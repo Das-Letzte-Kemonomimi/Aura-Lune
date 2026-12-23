@@ -1,7 +1,9 @@
 //! App configuration, visual themes and DSP presets.
 
+use crate::sql_helpers::unix_now_secs;
 use crate::{Database, DspPresetRecord, StorageError};
 use sqlx::Row;
+use sqlx::sqlite::SqliteRow;
 
 impl Database {
     /// Stores a DSP preset.
@@ -108,23 +110,7 @@ impl Database {
         .fetch_optional(&self.pool)
         .await?;
 
-        if let Some(r) = row {
-            let tokens_json: String = r.get("tokens_json");
-            let tokens: domain::ThemeTokens = serde_json::from_str(&tokens_json)?;
-
-            Ok(Some(domain::Theme {
-                id: r.get("id"),
-                name: r.get("name"),
-                schema_version: r.get::<i64, _>("schema_version") as u32,
-                tokens,
-                background_ref: r.get("background_ref"),
-                overlay_opacity: r.get::<f64, _>("overlay_opacity") as f32,
-                blur_radius: r.get::<f64, _>("blur_radius") as f32,
-                attribution: r.get("attribution"),
-            }))
-        } else {
-            Ok(None)
-        }
+        row.as_ref().map(theme_from_row).transpose()
     }
 
     /// Returns every available theme.
@@ -135,24 +121,7 @@ impl Database {
         .fetch_all(&self.pool)
         .await?;
 
-        let mut themes = Vec::with_capacity(rows.len());
-        for r in rows {
-            let tokens_json: String = r.get("tokens_json");
-            let tokens: domain::ThemeTokens = serde_json::from_str(&tokens_json)?;
-
-            themes.push(domain::Theme {
-                id: r.get("id"),
-                name: r.get("name"),
-                schema_version: r.get::<i64, _>("schema_version") as u32,
-                tokens,
-                background_ref: r.get("background_ref"),
-                overlay_opacity: r.get::<f64, _>("overlay_opacity") as f32,
-                blur_radius: r.get::<f64, _>("blur_radius") as f32,
-                attribution: r.get("attribution"),
-            });
-        }
-
-        Ok(themes)
+        rows.iter().map(theme_from_row).collect()
     }
 
     /// Stores an app setting (key-value).
@@ -179,6 +148,26 @@ impl Database {
             .await?;
 
         Ok(row.map(|r| r.get("value")))
+    }
+
+    /// The settings among `keys` that are stored, in one query.
+    pub async fn get_app_settings(
+        &self,
+        keys: &[&str],
+    ) -> Result<std::collections::HashMap<String, String>, StorageError> {
+        if keys.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+            "SELECT key, value FROM app_settings WHERE key IN (",
+        );
+        let mut list = query.separated(", ");
+        for key in keys {
+            list.push_bind(*key);
+        }
+        query.push(")");
+        let rows: Vec<(String, String)> = query.build_query_as().fetch_all(&self.pool).await?;
+        Ok(rows.into_iter().collect())
     }
 
     /// Every app setting in one query (e.g. at startup, instead of many reads).
@@ -221,10 +210,7 @@ impl Database {
             }
         }
 
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
         for (name, description, pinned, track_ids) in playlists {
             if let Ok(row) = sqlx::query(
                 "INSERT INTO playlists (name, description, created_at, updated_at, pinned) VALUES (?1, ?2, ?3, ?3, ?4) RETURNING id;",
@@ -254,4 +240,17 @@ impl Database {
         tx.commit().await?;
         Ok((restored_presets, restored_themes, restored_playlists))
     }
+}
+
+fn theme_from_row(row: &SqliteRow) -> Result<domain::Theme, StorageError> {
+    Ok(domain::Theme {
+        id: row.get("id"),
+        name: row.get("name"),
+        schema_version: row.get::<i64, _>("schema_version") as u32,
+        tokens: serde_json::from_str(row.get("tokens_json"))?,
+        background_ref: row.get("background_ref"),
+        overlay_opacity: row.get::<f64, _>("overlay_opacity") as f32,
+        blur_radius: row.get::<f64, _>("blur_radius") as f32,
+        attribution: row.get("attribution"),
+    })
 }

@@ -8,20 +8,20 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować wyda
 
 | Gałąź | Wyzwalacz | Wynik |
 |---|---|---|
-| **dev** | Push / PR na `dev` (`.github/workflows/ci.yml`) | Uruchamia tylko testy i linty (bez publikacji wydania) |
-| **stable (`main`)** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb`, przenośnym `.tar.gz` i `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
+| **dev** | Tylko ręcznie (*Actions → Run workflow*; push nie uruchamia CI) | Uruchamia tylko testy i linty (bez publikacji wydania) |
+| **stable (`main`)** | Push na `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `build-stable-windows` + `publish-stable-release`) | wydanie GitHub `vX.Y.Z` z `AppImage`, `.deb`, przenośnym `.tar.gz`, instalatorem Windows i przenośnym `.zip` oraz `SHA256SUMS` (pomijane bezpiecznie, jeśli tag `vX.Y.Z` już istnieje) |
 
 ```
-  dev (1.1.6-dev, przystępne opisy "isDev": true w src/data/changelog.json)
+  dev (1.1.6-dev, przystępne opisy w src/data/changelog/unreleased.json)
    │
-   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."
-   │    • promuje changelog.json, aktualizuje plakietki README, podbija wersje
+   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] [--codename "..."]
+   │    • przenosi opisy do pliku wydania, aktualizuje plakietki README, podbija wersje
    │    • uruchamia ./tests/run_all_tests.sh --fix i check-release-content.sh --strict-versions
    │    • commituje dev, scala dev ──▶ main (--no-ff), przewija dev (fast-forward), podbija na X.Y.(Z+1)-dev
    ▼
   git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml ──▶ buduje AppImage + .deb + tar.gz + SHA256SUMS ──▶ publikuje vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ tylko testy
+   ├──▶ origin/main ──▶ ci.yml ──▶ buduje paczki Linux + Windows + SHA256SUMS ──▶ publikuje vX.Y.Z
+   └──▶ origin/dev  (bez CI)
 ```
 
 ## 2. Jednorazowa konfiguracja GitHub
@@ -32,7 +32,7 @@ Jak przygotować wydanie Auralune jednym poleceniem lokalnie i opublikować wyda
 
 ### 3.1 Przygotowanie lokalne (`npm run release:prepare`)
 
-Upewnij się, że gałąź `dev` jest czysta, a `src/data/changelog.json` ma aktywny blok `isDev: true` z przystępnymi opisami po angielsku i polsku:
+Upewnij się, że gałąź `dev` jest czysta, a `src/data/changelog/unreleased.json` zawiera przystępne opisy po angielsku i polsku:
 
 ```bash
 # Podgląd bez zmian w plikach i gicie:
@@ -52,7 +52,7 @@ Sprawdź przygotowane commity (`git log --graph --oneline -n 6 main dev`), a nas
 git push origin main dev
 ```
 
-Push na `main` automatycznie buduje i publikuje `vX.Y.Z`, bez ręcznych kroków. Push na `dev` uruchamia tylko testy.
+Push na `main` automatycznie buduje i publikuje `vX.Y.Z`, bez ręcznych kroków. Push na `dev` nie uruchamia CI.
 
 ### 3.3 Sprawdzenie wyniku i AUR
 
@@ -73,8 +73,8 @@ Push na `main` automatycznie buduje i publikuje `vX.Y.Z`, bez ręcznych kroków.
 | Polecenie / Skrypt | Zastosowanie |
 |---|---|
 | `npm run release:prepare` | Promocja changeloga, plakietki README, podbicie wersji, pełne testy, merge `dev` → `main` i start kolejnego `-dev` (`scripts/release.mjs`). |
-| `npm run release:check [X.Y.Z]` | Sprawdza `changelog.json` oraz zgodność wersji w Cargo, npm, Tauri, `install.sh`, plikach Arch, `FEATURE_MATRIX.md`, `DEVELOPMENT.md` i `README*.md`. |
+| `npm run release:check [X.Y.Z]` | Sprawdza historię zmian oraz zgodność wersji w Cargo, npm, Tauri, `install.sh`, plikach Arch, `FEATURE_MATRIX.md`, `DEVELOPMENT.md` i `README*.md`. |
 | `npm run release:aur [X.Y.Z]` | Pobiera `SHA256SUMS` z opublikowanego `vX.Y.Z`, aktualizuje `PKGBUILD-bin` + `.SRCINFO`, commituje i wysyła na AUR. |
 | `packaging/bump-version.sh <X.Y.Z\|X.Y.Z-dev>` | Podmienia wersje w plikach aplikacji i pakietów (dla `-dev` tylko w plikach aplikacji). |
-| `packaging/check-release-content.sh <X.Y.Z> [--strict-versions]` | Sprawdza pięciojęzyczny `changelog.json`, plakietki README oraz opcjonalnie spójność wszystkich plików. |
-| `packaging/release-notes.sh <X.Y.Z> <codename\|date\|notes>` | Wyciąga metadane i notatki wydania z `src/data/changelog.json` przez `scripts/changelog.mjs`. |
+| `packaging/check-release-content.sh <X.Y.Z> [--strict-versions]` | Sprawdza historię zmian (en + pl), plakietki README oraz opcjonalnie spójność wszystkich plików. |
+| `packaging/release-notes.sh <X.Y.Z> <codename\|date\|notes>` | Wyciąga metadane i notatki wydania z `src/data/changelog/releases/` przez `scripts/changelog.mjs`. |

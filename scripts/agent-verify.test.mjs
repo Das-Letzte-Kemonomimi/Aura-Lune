@@ -96,7 +96,7 @@ describe('planPostToolChecks', () => {
     expect(planPostToolChecks('tests/run_all_tests.sh', root).map((c) => c.label)).toEqual([
       'bash -n tests/run_all_tests.sh',
     ]);
-    expect(planPostToolChecks('src/data/changelog.json', root).map((c) => c.label)).toEqual([
+    expect(planPostToolChecks('src/data/changelog/unreleased.json', root).map((c) => c.label)).toEqual([
       'changelog:validate',
     ]);
   });

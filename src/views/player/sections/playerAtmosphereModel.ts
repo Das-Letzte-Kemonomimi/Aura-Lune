@@ -1,5 +1,5 @@
 import type { Translations } from '../../../i18n';
-import type { AmbienceMode } from '../../../components/player';
+import type { AmbienceMode } from '../../../components/player/ambienceModes';
 import { formatTime } from '../../../utils/timeFormat';
 
 /** Button label for each ambience effect; `off` shows the group name. */

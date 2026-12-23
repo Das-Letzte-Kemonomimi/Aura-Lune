@@ -1,6 +1,6 @@
 import React from 'react';
 import { Download, ListPlus, Play, Plus, Volume2 } from '../../../components/ui/icons';
-import { invoke } from '../../../api/ipc';
+import { downloadYouTubeTrack } from '../../../api/downloads';
 import { Badge, CardOpenButton, trackListRow } from '../../../components/ui';
 import { canSyncProvider } from '../../../hooks/useServerSync';
 import type { Translations } from '../../../i18n';
@@ -65,7 +65,7 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
             <Play
               size={14}
               fill="currentColor"
-              className="invisible absolute inset-0 m-auto text-accent-pink group-focus-within/row:visible group-hover/row:visible"
+              className="invisible absolute inset-0 m-auto group-focus-within/row:visible group-hover/row:visible"
             />
           </>
         )}
@@ -102,14 +102,7 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
             label={loc.downloads.downloadTrack}
             tone="purple"
             onClick={() => {
-              void invoke('ytdlp_enqueue_provider_items', {
-                request: {
-                  provider_id: 'youtube',
-                  kind: 'track',
-                  external_id: track.id,
-                  title: track.title,
-                },
-              }).catch(() => undefined);
+              downloadYouTubeTrack(track.id, track.title);
             }}
           >
             <Download />

@@ -4,13 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[features]
-default = []
-analysis-ml = []
-
 [dependencies]
 bytemuck.workspace = true
-crossbeam-utils.workspace = true
 domain = { path = "../domain" }
 dsp-api = { path = "../dsp-api" }
 dsp-rubberband = { path = "../dsp-rubberband" }
@@ -25,15 +20,15 @@ tracing.workspace = true
 serde.workspace = true
 serde_json = { workspace = true }
 lofty.workspace = true
+rustfft.workspace = true
+rtrb.workspace = true
+ebur128.workspace = true
 sha1 = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_Graphics_Dxgi"] }
-
-[dev-dependencies]
-tracing-subscriber = "0.3"
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_Graphics_Dxgi", "Win32_Media_Audio", "Win32_System_Com"] }
 
 [lints]
 workspace = true

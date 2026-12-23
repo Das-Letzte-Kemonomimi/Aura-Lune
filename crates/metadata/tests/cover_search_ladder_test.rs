@@ -107,6 +107,57 @@ async fn picker_lists_a_wrong_result_but_auto_pick_rejects_it() {
     );
 }
 
+fn nier_parent_release_only(request_line: &str) -> String {
+    let is_deezer = request_line.contains("/search/album");
+    if !is_deezer {
+        return r#"{"results":[]}"#.to_string();
+    }
+    // Only the parent soundtrack exists online, under a different artist credit.
+    if request_line.contains("Weiss") {
+        return r#"{"data":[]}"#.to_string();
+    }
+    r#"{"data":[{"title":"NieR Replicant ver.1.22474487139... Original Soundtrack","artist":{"name":"Square Enix Music"},"nb_tracks":45,"cover_xl":"https://cdn.example/nier/1000x1000.jpg","cover_medium":"https://cdn.example/nier/250x250.jpg"}]}"#.to_string()
+}
+
+#[tokio::test]
+async fn closest_cover_finds_the_parent_release_of_an_edition_album() {
+    let base_url = spawn_mock(nier_parent_release_only).await;
+    let client = client(&base_url, "nier_closest");
+    let album = "NieR Replicant ver.1.22474487139... Soundtrack Weiss Edition";
+    let ctx = metadata::AlbumLookupContext {
+        year: Some(2021),
+        track_count: Some(20),
+        ..Default::default()
+    };
+
+    let exact = client
+        .find_best_cover_for_album(album, "NieR", None, &ctx, None)
+        .await;
+    assert!(exact.is_none(), "the strict lookup must keep rejecting it");
+
+    let closest = client
+        .find_closest_cover_for_album(album, "NieR", &ctx, None)
+        .await
+        .expect("the parent soundtrack is the closest cover");
+    assert!(closest.title.ends_with("Original Soundtrack"));
+}
+
+#[tokio::test]
+async fn closest_cover_rejects_an_unrelated_album() {
+    let base_url = spawn_mock(unrelated_album_for_everything).await;
+    let client = client(&base_url, "closest_wrong");
+
+    let closest = client
+        .find_closest_cover_for_album(
+            "NieR Replicant ver.1.22474487139... Soundtrack Weiss Edition",
+            "NieR",
+            &metadata::AlbumLookupContext::default(),
+            None,
+        )
+        .await;
+    assert!(closest.is_none());
+}
+
 fn homonym_and_tracklist_mock(request_line: &str) -> String {
     if request_line.contains("/search/album") {
         // Two same-name releases by "ELISA", distinguished by track count & Deezer tracklist.
@@ -203,8 +254,8 @@ async fn single_track_falls_back_to_deezer_when_itunes_misses() {
 
 #[tokio::test]
 async fn single_flight_dedupes_concurrent_searches_and_wakes_waiters_cleanly() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     let requests = Arc::new(AtomicUsize::new(0));
     let requests_srv = Arc::clone(&requests);
@@ -276,4 +327,57 @@ async fn single_flight_dedupes_concurrent_searches_and_wakes_waiters_cleanly() {
     assert!(recovered.iter().all(|c| !c.full_url.is_empty()));
 
     srv.abort();
+}
+
+/// What the default store answers for a Japanese song: its title is romanised in the song
+/// search, but the single named after it keeps the original title.
+fn japanese_single(request_line: &str) -> String {
+    if request_line.contains("entity=song") {
+        r#"{"results":[{"trackName":"antinomy","artistName":"amazarashi","collectionName":"antinomy - Single","artworkUrl100":"https://cdn.example/romaji/100x100bb.jpg"}]}"#.to_string()
+    } else if request_line.contains("entity=album") {
+        r#"{"results":[{"collectionName":"アンチノミー - Single","artistName":"amazarashi","artworkUrl100":"https://cdn.example/single/100x100bb.jpg"}]}"#.to_string()
+    } else {
+        r#"{"data":[]}"#.to_string()
+    }
+}
+
+#[tokio::test]
+async fn a_song_is_found_by_the_single_named_after_it() {
+    let base_url = spawn_mock(japanese_single).await;
+    let client = client(&base_url, "single");
+
+    let cover = client
+        .find_song_cover("amazarashi", "アンチノミー")
+        .await
+        .expect("the single is the song's cover");
+    assert_eq!(cover.full_url, "https://cdn.example/single/1200x1200bb.jpg");
+}
+
+#[tokio::test]
+async fn a_single_by_another_artist_is_not_taken() {
+    let base_url = spawn_mock(japanese_single).await;
+    let client = client(&base_url, "single_other");
+
+    assert!(
+        client
+            .find_song_cover("NieR", "アンチノミー")
+            .await
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn only_answering_stores_count_as_a_response() {
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let unreachable = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+
+    let offline = client(&unreachable, "offline");
+    offline.search_cover_candidates("Album", "Artist").await;
+    assert_eq!(offline.answered_requests(), 0);
+
+    let base_url = spawn_mock(unrelated_album_for_everything).await;
+    let online = client(&base_url, "online");
+    online.search_cover_candidates("Album", "Artist").await;
+    assert!(online.answered_requests() > 0);
 }

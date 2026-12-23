@@ -9,6 +9,14 @@ export function isBitPerfect(status: Pick<PlaybackStatus, 'processing_stages'>):
   return status.processing_stages?.length === 0;
 }
 
+/**
+ * Whether the stage converts the stream to what the output accepts. No player setting switches such
+ * a stage off.
+ */
+export function isOutputConversion(stage: ProcessingStage): boolean {
+  return stage === 'resample' || stage === 'channel_mix' || stage === 'sample_format';
+}
+
 /** Translated names of the stages that change the audio, in signal-chain order. */
 export function processingStageNames(
   loc: Translations,

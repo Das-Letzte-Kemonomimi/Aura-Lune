@@ -1,10 +1,10 @@
+use providers::ProviderError;
 use providers::model::{CatalogItemKind, CollectionDetail};
-use providers::youtube::paging::{append_remaining_pages, MAX_PLAYLIST_PAGES};
+use providers::youtube::paging::{MAX_PLAYLIST_PAGES, append_remaining_pages};
 use providers::youtube::parser::{
     parse_collection_detail, parse_playlist_continuation_token, parse_search_response,
 };
-use providers::ProviderError;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::cell::RefCell;
 
 fn text(runs: &[&str]) -> Value {

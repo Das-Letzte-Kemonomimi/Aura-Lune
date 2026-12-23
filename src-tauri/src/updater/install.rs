@@ -1,12 +1,12 @@
 //! Installing a downloaded update: download with SHA-256 verification (logic in `crates/downloads`),
 //! atomic replacement of the AppImage file and a restart through the launcher.
 
-use super::{UpdateAsset, UPDATE_PROGRESS_EVENT};
+use super::{InstallKind, UPDATE_PROGRESS_EVENT, UpdateAsset};
 use crate::commands::error::CommandError;
 use downloads::{DownloadProvider, HttpDownloadProvider};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{AppHandle, Emitter};
 
 /// Minimum interval between progress events (ms), so the WebView is not flooded.
@@ -46,6 +46,7 @@ pub fn looks_like_appimage(path: &Path) -> bool {
 /// every error; the running process keeps using the old file (the replacement is a `rename`).
 pub async fn download_and_replace(
     app: &AppHandle,
+    kind: InstallKind,
     asset: &UpdateAsset,
     expected_sha256: &str,
     target: &Path,
@@ -81,7 +82,7 @@ pub async fn download_and_replace(
         )
         .await?;
 
-    let result = crate::platform::updater::finalize_install(&staging, target).await;
+    let result = crate::platform::updater::finalize_install(kind, &staging, target).await;
     if result.is_err() {
         let _ = tokio::fs::remove_file(&staging).await;
     }
@@ -89,14 +90,17 @@ pub async fn download_and_replace(
 }
 
 /// What to start the new version with: the `~/.local/bin/auralune` launcher (handles missing FUSE),
-/// or as a last resort the AppImage itself.
-pub fn restart_target(home: Option<&Path>, appimage: Option<&str>) -> Option<PathBuf> {
-    crate::platform::updater::restart_target(home, appimage)
+/// the AppImage itself, or the staged Windows update payload.
+pub fn restart_target(
+    kind: InstallKind,
+    home: Option<&Path>,
+    appimage: Option<&str>,
+) -> Option<PathBuf> {
+    crate::platform::updater::restart_target(kind, home, appimage)
 }
 
-/// Starts a new instance in the background (in its own process group) after a short delay: only
-/// after the current one quits is the `single-instance` lock released, otherwise the new process would reach
-/// the still running old one and exit at once.
-pub fn spawn_detached_restart(target: &Path) -> Result<(), CommandError> {
-    crate::platform::updater::spawn_detached_restart(target)
+/// Starts a new instance in the background (in its own process group) after waiting for exit /
+/// lock release so the `single-instance` lock and file handles are gone before launch.
+pub fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
+    crate::platform::updater::spawn_detached_restart(kind, target)
 }

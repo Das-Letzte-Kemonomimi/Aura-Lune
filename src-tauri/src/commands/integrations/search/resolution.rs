@@ -2,8 +2,10 @@
 
 use super::{cache_meta, current_registry, loudness};
 use crate::AppState;
+use audio_engine::sync::RwLockExt;
 use audio_engine::{AudioEngineError, ResolvedSourceUri};
-use providers::{parse_logical_uri, ResolvedStream};
+use providers::{ResolvedStream, parse_logical_uri};
+use std::sync::{Arc, RwLock};
 
 /// How many upcoming queue items a pre-warm may still target. A pre-warm whose track has moved
 /// further away (or out of the queue) while it waited for its turn is dropped.
@@ -15,31 +17,27 @@ static PREWARM_GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(
 
 /// Logical URI of the track playing now, kept by the playback ticker. The providers read it to keep
 /// that track's cached file out of their cache prune.
-static PLAYING_URI: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+#[derive(Clone, Default)]
+pub struct PlayingUri(Arc<RwLock<Option<String>>>);
 
-/// Records the URI of the track playing now (`None` when nothing plays).
-pub fn note_playing_uri(uri: Option<&str>) {
-    let unchanged = PLAYING_URI
-        .read()
-        .map(|current| current.as_deref() == uri)
-        .unwrap_or(true);
-    if unchanged {
-        return;
+impl PlayingUri {
+    /// Records the URI of the track playing now (`None` when nothing plays).
+    pub fn note(&self, uri: Option<&str>) {
+        if self.0.read_safe().as_deref() != uri {
+            *self.0.write_safe() = uri.map(str::to_string);
+        }
     }
-    if let Ok(mut current) = PLAYING_URI.write() {
-        *current = uri.map(str::to_string);
-    }
-}
 
-/// YouTube video ids of the track playing now: at most one.
-pub fn playing_youtube_ids() -> Vec<String> {
-    let uri = PLAYING_URI.read().ok().and_then(|current| current.clone());
-    uri.as_deref()
-        .and_then(parse_logical_uri)
-        .filter(|(provider_id, _, _)| provider_id == "youtube")
-        .map(|(_, _, external_id)| external_id)
-        .into_iter()
-        .collect()
+    /// YouTube video ids of the track playing now: at most one.
+    pub fn youtube_ids(&self) -> Vec<String> {
+        let uri = self.0.read_safe().clone();
+        uri.as_deref()
+            .and_then(parse_logical_uri)
+            .filter(|(provider_id, _, _)| provider_id == "youtube")
+            .map(|(_, _, external_id)| external_id)
+            .into_iter()
+            .collect()
+    }
 }
 
 tokio::task_local! {
@@ -64,6 +62,15 @@ fn still_upcoming(state: &AppState, logical_uri: &str) -> bool {
     })
 }
 
+/// Waits for `future` on a thread that may or may not belong to the runtime.
+fn block_on_runtime<F: std::future::Future>(state: &AppState, future: F) -> F::Output {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        tokio::task::block_in_place(|| state.rt.block_on(future))
+    } else {
+        state.rt.block_on(future)
+    }
+}
+
 /// Resolves an `auralune-provider://` logical URI synchronously for `AudioEngine::load_uri`.
 pub fn resolve_provider_uri_blocking(
     state: &AppState,
@@ -72,44 +79,37 @@ pub fn resolve_provider_uri_blocking(
     let (provider_id, kind, external_id) = parse_logical_uri(logical_uri).ok_or_else(|| {
         AudioEngineError::Validation(format!("Invalid provider URI: {logical_uri}"))
     })?;
-    let registry = current_registry(state);
-    let provider = registry
+    let provider = block_on_runtime(state, current_registry(state))
         .get(&provider_id)
         .map_err(|e| AudioEngineError::Validation(e.to_string()))?;
 
-    if provider_id != "youtube" {
-        if let Some(cached_path) =
-            cache_meta::find_any_cached_audio(&state.provider_data_dir, &provider_id, &external_id)
-        {
-            providers::youtube::cache::touch_cache_file(&cached_path);
-            if let Ok(url) = reqwest::Url::from_file_path(&cached_path) {
-                let resolved_local = ResolvedStream {
-                    url: url.to_string(),
-                    local_path: Some(cached_path.to_string_lossy().into_owned()),
-                    ..Default::default()
-                };
-                if let Some(meta) =
-                    cache_meta::build_cached_track_meta(state, logical_uri, Some(&resolved_local))
-                {
-                    cache_meta::store_provider_track_meta(state, meta);
-                }
-                cache_meta::spawn_async_track_enrichment(
-                    state.clone(),
-                    logical_uri.to_string(),
-                    Some(resolved_local.clone()),
-                );
-                return Ok(ResolvedSourceUri::from_uri(resolved_local.url));
+    if provider_id != "youtube"
+        && let Some(cached_path) =
+            cache_meta::find_any_cached_audio(&state.providers.data_dir, &provider_id, &external_id)
+    {
+        providers::youtube::cache::touch_cache_file(&cached_path);
+        if let Ok(url) = reqwest::Url::from_file_path(&cached_path) {
+            let resolved_local = ResolvedStream {
+                url: url.to_string(),
+                local_path: Some(cached_path.to_string_lossy().into_owned()),
+                ..Default::default()
+            };
+            if let Some(meta) =
+                cache_meta::build_cached_track_meta(state, logical_uri, Some(&resolved_local))
+            {
+                cache_meta::store_provider_track_meta(state, meta);
             }
+            cache_meta::spawn_async_track_enrichment(
+                state.clone(),
+                logical_uri.to_string(),
+                Some(resolved_local.clone()),
+            );
+            return Ok(ResolvedSourceUri::from_uri(resolved_local.url));
         }
     }
 
     let started = std::time::Instant::now();
-    let fut = provider.resolve_stream(kind, &external_id);
-    let resolved = if tokio::runtime::Handle::try_current().is_ok() {
-        tokio::task::block_in_place(|| state.rt.block_on(fut))
-    } else {
-        state.rt.block_on(fut)
-    };
+    let resolved = block_on_runtime(state, provider.resolve_stream(kind, &external_id));
     tracing::info!(
         provider = provider_id.as_str(),
         external_id = external_id.as_str(),
@@ -165,12 +165,12 @@ pub fn invalidate_provider_stream(state: &AppState, logical_uri: &str) {
     let Some((provider_id, kind, external_id)) = parse_logical_uri(logical_uri) else {
         return;
     };
-    let registry = current_registry(state);
-    if let Ok(provider) = registry.get(&provider_id) {
-        state.rt.spawn(async move {
+    let task_state = state.clone();
+    state.rt.spawn(async move {
+        if let Ok(provider) = current_registry(&task_state).await.get(&provider_id) {
             provider.invalidate_stream(kind, &external_id).await;
-        });
-    }
+        }
+    });
 }
 
 /// Pre-warms `StreamUrlCache` and local metadata/audio cache for a queued `auralune-provider://`
@@ -191,7 +191,7 @@ pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
         );
         return;
     }
-    let registry = current_registry(state);
+    let registry = current_registry(state).await;
     if let Ok(provider) = registry.get(&provider_id) {
         let started = std::time::Instant::now();
         let result = BACKGROUND_RESOLVE
@@ -209,7 +209,7 @@ pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
                 loudness::schedule_analysis(&stream);
             }
             if let Some(meta) =
-                cache_meta::build_cached_track_meta(state, logical_uri, Some(&stream))
+                cache_meta::load_cached_track_meta(state, logical_uri, Some(stream.clone())).await
             {
                 cache_meta::store_provider_track_meta(state, meta);
             }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { type VolumeOsdPosition } from '../../../components';
+import type { VolumeOsdPosition } from '../../../components/player/VolumeOsd';
 import { Select, SettingRow } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 

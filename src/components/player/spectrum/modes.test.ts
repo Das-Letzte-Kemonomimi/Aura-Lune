@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MODE_DRAWERS, SPILL_DRAWERS, VISUALIZER_MODES, VisualizerRuntime, type SpectrumDrawState } from './index';
 import { sparkEdgeAlpha } from './modes/scenes';
+import { loudnessFraction } from './modes/loudness';
+import { meterFraction } from './modes/stereo';
 import { STARFIELD_STATE_KEY, type StarfieldState } from './modes/starfield';
 import { plasmaField } from './modes/plasma';
 import { buildRgbLut } from './palette';
@@ -12,6 +14,8 @@ import { ledGrid } from './modes/matrix';
 const mock = installCanvasMock();
 const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
 const ctxState = ctx as unknown as Record<string, unknown>;
+
+const SINE = Float32Array.from({ length: 400 }, (_, i) => Math.sin(i / 20) / 2);
 
 const state = (overrides: Partial<SpectrumDrawState> = {}): SpectrumDrawState => ({
   ctx,
@@ -25,6 +29,9 @@ const state = (overrides: Partial<SpectrumDrawState> = {}): SpectrumDrawState =>
   left: Array(32).fill(0.6),
   right: Array(32).fill(0.4),
   stereoCount: 32,
+  peakLevels: [0.6, 0.4],
+  loudness: [-9, -12],
+  scope: { left: SINE, right: SINE.map((v) => -v) },
   isPlaying: true,
   time: 3.4,
   gradients: new GradientCache(),
@@ -37,35 +44,42 @@ const count = (name: string) => mock.calls.filter((c) => c === name).length;
 const isDefault = (value: unknown, fallback: unknown) => typeof value === 'function' || value === fallback;
 
 describe('mode drawers (shared contract)', () => {
-  it.each(VISUALIZER_MODES)('%s draws without throwing for normal, silent, single-band, tiny and wide inputs', (mode) => {
-    const draw = MODE_DRAWERS[mode];
-    const rt = new VisualizerRuntime();
-    expect(() => draw(state({ rt }))).not.toThrow();
-    expect(() =>
-      draw(state({ rt, bands: Array(32).fill(0), peaks: Array(32).fill(0), left: Array(32).fill(0), right: Array(32).fill(0), isPlaying: false })),
-    ).not.toThrow();
-    expect(() => draw(state({ rt, bands: [0.7], peaks: [0.7], count: 1, left: [0.7], right: [0.7], stereoCount: 1 }))).not.toThrow();
-    expect(() => draw(state({ rt, width: 20, height: 10 }))).not.toThrow();
-    expect(() => draw(state({ rt, width: 1400, height: 72, dpr: 2 }))).not.toThrow();
-  });
-
-  it.each(VISUALIZER_MODES)('%s keeps save/restore balanced and leaves compositing and alpha at their defaults', (mode) => {
-    const rt = new VisualizerRuntime();
-    for (const s of [state({ rt }), state({ rt, width: 1400, height: 110 }), state({ rt, isPlaying: false })]) {
-      mock.calls.length = 0;
-      MODE_DRAWERS[mode](s);
-      expect(count('restore')).toBe(count('save'));
-      expect(isDefault(ctxState.globalCompositeOperation, 'source-over')).toBe(true);
-      expect(isDefault(ctxState.globalAlpha, 1)).toBe(true);
+  it('every mode draws without throwing for normal, silent, single-band, tiny and wide inputs', () => {
+    for (const mode of VISUALIZER_MODES) {
+      const draw = MODE_DRAWERS[mode];
+      const rt = new VisualizerRuntime();
+      expect(() => draw(state({ rt })), mode).not.toThrow();
+      expect(
+        () => draw(state({ rt, bands: Array(32).fill(0), peaks: Array(32).fill(0), left: Array(32).fill(0), right: Array(32).fill(0), isPlaying: false })),
+        mode,
+      ).not.toThrow();
+      expect(() => draw(state({ rt, bands: [0.7], peaks: [0.7], count: 1, left: [0.7], right: [0.7], stereoCount: 1 })), mode).not.toThrow();
+      expect(() => draw(state({ rt, width: 20, height: 10 })), mode).not.toThrow();
+      expect(() => draw(state({ rt, width: 1400, height: 72, dpr: 2 })), mode).not.toThrow();
     }
   });
 
-  it.each(VISUALIZER_MODES)('%s lets the loop sleep once paused and silent', (mode) => {
-    const rt = new VisualizerRuntime();
+  it('every mode keeps save/restore balanced and leaves compositing and alpha at their defaults', () => {
+    for (const mode of VISUALIZER_MODES) {
+      const rt = new VisualizerRuntime();
+      for (const s of [state({ rt }), state({ rt, width: 1400, height: 110 }), state({ rt, isPlaying: false })]) {
+        mock.calls.length = 0;
+        MODE_DRAWERS[mode](s);
+        expect(count('restore'), mode).toBe(count('save'));
+        expect(isDefault(ctxState.globalCompositeOperation, 'source-over'), mode).toBe(true);
+        expect(isDefault(ctxState.globalAlpha, 1), mode).toBe(true);
+      }
+    }
+  });
+
+  it('every mode lets the loop sleep once paused and silent', () => {
     const silent = { bands: Array(32).fill(0), peaks: Array(32).fill(0), left: Array(32).fill(0), right: Array(32).fill(0), isPlaying: false };
-    let busy: boolean | void = true;
-    for (let i = 0; i < 600 && busy === true; i++) busy = MODE_DRAWERS[mode](state({ rt, ...silent, dt: 1 / 30 }));
-    expect(busy).not.toBe(true);
+    for (const mode of VISUALIZER_MODES) {
+      const rt = new VisualizerRuntime();
+      let busy: boolean | void = true;
+      for (let i = 0; i < 600 && busy === true; i++) busy = MODE_DRAWERS[mode](state({ rt, ...silent, dt: 1 / 30 }));
+      expect(busy, mode).not.toBe(true);
+    }
   });
 });
 
@@ -79,7 +93,7 @@ describe('classic modes', () => {
     MODE_DRAWERS.bars(state({ gradients }));
     expect(count('createLinearGradient')).toBe(0);
     expect(first).toBeGreaterThan(0);
-    expect(first).toBeLessThanOrEqual(1); // all bars of the same height share one gradient
+    expect(first).toBeLessThanOrEqual(2); // the bars share one gradient, their reflection another
   });
 
   it('wave skips drawing with fewer than two bands (regression: division by zero)', () => {
@@ -87,6 +101,41 @@ describe('classic modes', () => {
     MODE_DRAWERS.wave(state({ bands: [0.5], count: 1 }));
     expect(mock.calls).not.toContain('quadraticCurveTo');
     expect(mock.calls).not.toContain('stroke');
+  });
+});
+
+describe('oscilloscope', () => {
+  it('draws the samples it is given, centred on the middle line', () => {
+    const y: number[] = [];
+    const lineTo = (_x: number, value: number) => void y.push(value);
+    const recording = new Proxy(ctx, { get: (target, key) => (key === 'lineTo' ? lineTo : Reflect.get(target, key)) });
+    const flat = new Float32Array(400);
+    MODE_DRAWERS.oscilloscope(state({ ctx: recording, scope: { left: flat.map(() => 1), right: flat }, isPlaying: false }));
+    expect(new Set(y.filter((v) => v !== 44)).size).toBe(1);
+    expect(Math.min(...y)).toBeGreaterThan(0);
+    expect(Math.min(...y)).toBeLessThan(10);
+  });
+});
+
+describe('new scene modes', () => {
+  it.each(['neon_city', 'fox_run', 'great_wave', 'ferrofluid'] as const)('%s builds its scenery once per size', (mode) => {
+    const rt = new VisualizerRuntime();
+    const gradients = new GradientCache();
+    const loud = (i: number) => state({ rt, gradients, bands: Array(32).fill(i % 8 < 2 ? 0.95 : 0.15), time: i / 60 });
+    for (let i = 0; i < 60; i++) MODE_DRAWERS[mode](loud(i));
+    const create = vi.spyOn(document, 'createElement');
+    mock.calls.length = 0;
+    for (let i = 60; i < 120; i++) MODE_DRAWERS[mode](loud(i));
+    expect(create.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(0);
+    expect(count('createLinearGradient') + count('createRadialGradient')).toBe(0);
+    create.mockRestore();
+  });
+
+  it('stereo mirror draws each channel on its own side', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 30; i++) MODE_DRAWERS.mirrored(state({ rt, left: Array(32).fill(0.9), right: Array(32).fill(0.1) }));
+    const half = columnsFor(160, 9, 12, 110);
+    expect(rt.columns('mir:l', half).levels[0]).toBeGreaterThan(rt.columns('mir:r', half).levels[0]);
   });
 });
 
@@ -138,7 +187,7 @@ describe('bar-family modes', () => {
     create.mockRestore();
   });
 
-  it('stereo split keeps the channels apart and peak meter shows the louder channel longer', () => {
+  it('stereo split keeps the channels apart and the peak meter reads dBFS', () => {
     const rt = new VisualizerRuntime();
     const loudLeft = { left: Array(32).fill(0.9), right: Array(32).fill(0.1) };
     for (let i = 0; i < 30; i++) MODE_DRAWERS.stereo_split(state({ rt, ...loudLeft }));
@@ -146,10 +195,22 @@ describe('bar-family modes', () => {
     expect(rt.columns('split:l', n).levels[0]).toBeGreaterThan(rt.columns('split:r', n).levels[0]);
 
     const meterRt = new VisualizerRuntime();
-    for (let i = 0; i < 30; i++) MODE_DRAWERS.peak_meter(state({ rt: meterRt, ...loudLeft }));
+    MODE_DRAWERS.peak_meter(state({ rt: meterRt, peakLevels: [1, 0.1] }));
     const meter = meterRt.columns('meter', 2);
-    expect(meter.levels[0]).toBeGreaterThan(meter.levels[1]);
-    expect(meter.peaks[0]).toBeGreaterThanOrEqual(meter.levels[0]);
+    expect(meter.levels[0]).toBe(1);
+    expect(meter.levels[1]).toBeCloseTo(meterFraction(-20), 6);
+    expect(meter.peaks[1]).toBe(meter.levels[1]);
+  });
+
+  it('loudness meter settles on its readings and falls to nothing in silence', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 60; i++) MODE_DRAWERS.loudness_meter(state({ rt, loudness: [-9, -18] }));
+    const meter = rt.columns('loudness', 2);
+    expect(meter.levels[0]).toBeCloseTo(loudnessFraction(-9), 2);
+    expect(meter.levels[1]).toBeCloseTo(loudnessFraction(-18), 2);
+    for (let i = 0; i < 300; i++) MODE_DRAWERS.loudness_meter(state({ rt, loudness: [-Infinity, -Infinity] }));
+    expect(meter.levels[0]).toBeLessThan(0.001);
+    expect([-Infinity, -36, 0, 3].map(loudnessFraction)).toEqual([0, 0, 1, 1]);
   });
 });
 
@@ -225,7 +286,7 @@ describe('scene modes', () => {
     for (let i = 0; i < 60; i++) MODE_DRAWERS.particles(loud(rt, i));
     mock.calls.length = 0;
     MODE_DRAWERS.particles(loud(rt, 60));
-    expect(count('fill')).toBe(1);
+    expect(count('fill')).toBe(2); // columns and their hot edge
     SPILL_DRAWERS.particles?.({ ...loud(rt, 60), spillTop: 48, spillX: 16 });
     expect(count('fill')).toBeGreaterThan(1);
     expect(count('fill')).toBeLessThanOrEqual(13);

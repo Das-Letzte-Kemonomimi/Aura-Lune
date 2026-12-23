@@ -1,11 +1,11 @@
 //! Pruning never deletes the files that are playing, even with the cache off.
 
 use async_trait::async_trait;
+use providers::ProviderError;
 use providers::model::{CatalogItemKind, ResolvedStream};
 use providers::provider::MusicProvider;
-use providers::youtube::cache::{prune_audio_cache_to_budget, MIN_VALID_AUDIO_BYTES};
+use providers::youtube::cache::{MIN_VALID_AUDIO_BYTES, prune_audio_cache_to_budget};
 use providers::youtube::{YouTubeConfig, YouTubeMusicProvider, YtDlpRequest, YtDlpRunner};
-use providers::ProviderError;
 use std::path::PathBuf;
 use std::sync::Arc;
 

@@ -19,6 +19,7 @@ export {
   IconArrowDown as ArrowDown,
   IconArrowLeft as ArrowLeft,
   IconArrowRight as ArrowRight,
+  IconArrowBarToUp as ArrowUpToLine,
   IconArrowUp as ArrowUp,
   IconArrowsMaximize as Maximize2,
   IconArrowsMinimize as Minimize2,

@@ -16,7 +16,7 @@ export type StemStudioHeaderProps = {} & {
   handleSwitchToOriginal: () => Promise<void>;
   t: Translations;
   isOriginalMode: boolean;
-  handleSwitchToStems: (startPlaying?: boolean | undefined) => Promise<void>;
+  handleSwitchToStems: (startPlaying?: boolean) => Promise<void>;
   handleReturnToOriginalAndClose: () => Promise<void>;
   activeMixName: string;
   mixes: StemProjectMix[];
@@ -46,7 +46,7 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
 }) => (
   <Card padding="none" className="mb-3 flex items-center justify-between px-5 py-3">
     <div className="flex items-center gap-3.5">
-      <IconTile tone="pink">
+      <IconTile>
         <Sliders size={22} />
       </IconTile>
       <div>
@@ -56,7 +56,7 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
           </h2>
           {project?.status === 'separating' && (
             <Badge tone="amber">
-              <Spinner size="sm" tone="amber" />
+              <Spinner size="sm" />
               {fmt(loc.stems.statusSeparating, String(Math.round(project.progress * 100)))}
             </Badge>
           )}
@@ -81,7 +81,7 @@ export const StemStudioHeader: React.FC<StemStudioHeaderProps> = ({
       />
 
       {/* Return to the original track and close the studio */}
-      <Button variant="tinted" tone="cyan" onClick={handleReturnToOriginalAndClose} title={t.stems.returnToOriginalCloseTooltip}>
+      <Button variant="secondary" onClick={handleReturnToOriginalAndClose} title={t.stems.returnToOriginalCloseTooltip}>
         <RotateCcw />
         {t.stems.returnToTrack}
       </Button>

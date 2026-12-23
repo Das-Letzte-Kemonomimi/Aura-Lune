@@ -1,7 +1,7 @@
 //! Re-reads lightweight tag metadata for rows written by an older scanner.
 
 use crate::tag_reader::extract_track_year;
-use crate::worker_pool::{run_blocking_worker_pool, SCAN_DB_BATCH_SIZE};
+use crate::worker_pool::{SCAN_DB_BATCH_SIZE, run_blocking_worker_pool};
 use crate::{LibraryError, LibraryScanner};
 use domain::genre::join_genres;
 use lofty::config::ParseOptions;
@@ -9,7 +9,7 @@ use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
 use lofty::tag::ItemKey;
 use std::path::Path;
-use storage::{Database, RefreshedTags, CURRENT_TAG_VERSION};
+use storage::{CURRENT_TAG_VERSION, Database, RefreshedTags};
 use tokio::sync::mpsc;
 use tracing::info;
 

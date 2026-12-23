@@ -1,9 +1,9 @@
 #![cfg(unix)]
 
-use desktop_integration::runtime_dir::{ensure_private_dir, WAYBAR_STATUS_FILE};
-use desktop_integration::{write_waybar_status_to_path, WaybarStatus};
+use desktop_integration::runtime_dir::{WAYBAR_STATUS_FILE, ensure_private_dir};
+use desktop_integration::{WaybarStatus, write_waybar_status_to_path};
 use std::fs;
-use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::PathBuf;
 
 fn scratch(name: &str) -> PathBuf {
@@ -62,7 +62,7 @@ fn waybar_status_file_is_private_and_replaces_stale_temp_symlink() {
     let victim = base.join("victim.txt");
     fs::write(&victim, "keep").unwrap();
     // A link left in place of the temp file must not redirect the write.
-    let tmp = PathBuf::from(format!("{}.tmp.{}", target.display(), std::process::id()));
+    let tmp = PathBuf::from(format!("{}.tmp.{}.0", target.display(), std::process::id()));
     symlink(&victim, &tmp).unwrap();
 
     write_waybar_status_to_path(&WaybarStatus::default(), &target).expect("write status");

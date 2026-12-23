@@ -1,0 +1,42 @@
+{
+  "version": "1.0.0",
+  "codename": "Kitsune Golden Master",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Narzędzie Diagnostyczne Linux Audio & System Health Check (AudioHealthCheckModal): kompleksowy audyt PipeWire, GStreamera, silników DSP Rubber Band v3 i SoundTouch, dekoderów oraz spójności bazy SQLite z opcją kopiowania raportu.",
+      "en": "Linux Audio & System Health Check (AudioHealthCheckModal): comprehensive real-time audit of PipeWire, GStreamer, Rubber Band v3 & SoundTouch DSP engines, audio decoders, and SQLite integrity with 1-click clipboard report export."
+    },
+    {
+      "pl": "Fabryczne Profile Sygnaturowe Auralune 1.0 (Mastering Sound Profiles): 1-klikowe zestrojenie toru audio: Anime Vocal Air (czysty wokal, ochrona formantów), Midnight Lo-Fi Tape (szum taśmy, crossfeed), Bit-Perfect Direct (czysty passthrough), Nightcore Club Anthem (+2 st, 1.25x), Ambient Slowed (0.84x, -1.5 st).",
+      "en": "Auralune 1.0 Signature Mastering Sound Profiles: 1-click audio chain tuning: Anime Vocal Air (formant-protected crisp vocals, wide M/S), Midnight Lo-Fi Tape (tape hiss, warm crossfeed), Bit-Perfect Direct (pure bypass), Nightcore (+2 st, 1.25x), Ambient Slowed (0.84x, -1.5 st)."
+    },
+    {
+      "pl": "Przycisk „Shuffle All” (Wymieszaj wszystko): natychmiastowe losowanie całej biblioteki, widoku przefiltrowanego lub albumu algorytmem Fisher-Yates z natychmiastowym rozpoczęciem odtwarzania w bibliotece, albumach i Palecie Komend (Ctrl+K).",
+      "en": "Shuffle All Button: instant Fisher-Yates randomization and playback launch of entire library, filtered tracks, or selected album in library header, album view, and Command Palette (Ctrl+K)."
+    },
+    {
+      "pl": "Dedykowany modal Pop-up Studio Lo-Fi FX (AnalogLoFiModal): przestronne okno dialogowe z tłem backdrop blur zastępujące ciasny popover na gramofonie i magnetofonie, suwak intensywności (0-100%) z presetami, wybór Winyl vs Taśma i auto-sync na pauzie.",
+      "en": "Dedicated Pop-up Modal Lo-Fi FX Studio (AnalogLoFiModal): spacious dialog modal with backdrop blur replacing cramped popover, 0-100% intensity slider with presets, Vinyl vs Tape switcher, and auto-sync on pause."
+    },
+    {
+      "pl": "Wizualne zróżnicowanie nośników taśmy (TapeDeckWidget): dedykowane motywy szpul NAB i taśmy dla typów FE-I (Ferro), CR-II (Chrome) i METAL (złoto champagne) oraz dynamiczna fizyka obrotów 7½ vs 3¾ IPS.",
+      "en": "Physical Tape Type Variations (TapeDeckWidget): tailored NAB aluminum reels and tape styling for FE-I (Ferro), CR-II (Chrome), and METAL (champagne gold) with 7½ vs 3¾ IPS rotation speed simulation."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Eliminacja zakleszczenia (deadlock) potoku audio podczas startu: usunięto konflikt blokad między wątkiem głównym GTK, potokiem GStreamer i PipeWire — przywracanie sesji i metadanych MPRIS odbywa się w sposób atomowy w backendzie.",
+      "en": "Eliminated startup audio pipeline deadlock: resolved mutex contention between GTK main loop, GStreamer, and PipeWire during session restoration."
+    },
+    {
+      "pl": "Kąt parkowania ramienia gramofonowego (VinylTurntable): ramię w stanie pauzy spoczywa bezpiecznie wewnątrz plinty pod kątem 0deg na podpórce arm cradle, z zabezpieczeniem overflow: hidden.",
+      "en": "Turntable tonearm parking angle: tonearm now parks vertically at 0deg on the arm rest cradle safely inside the card with overflow: hidden clipping."
+    },
+    {
+      "pl": "Kompletne przywracanie ostatnio granego utworu po restarcie: odtwarzacz natychmiast ładuje utwór w stanie gotowości (Standby), z zachowaną pozycją seek, tytułem, wykonawcą i podświetleniem w bibliotece.",
+      "en": "Complete last-played track restoration across restarts: tracks are loaded in Standby ready to play, preserving seek position, artwork, metadata, and library table highlighting."
+    }
+  ]
+}

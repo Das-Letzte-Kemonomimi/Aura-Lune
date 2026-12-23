@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { AnimeAmbienceFX, SpectrumVisualizer } from '../../../components';
+import { AnimeAmbienceFX } from '../../../components/player/AnimeAmbienceFX';
 import type { AmbienceMode } from '../../../components/player/ambienceModes';
-import type { Language } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { coverUrlWithSize } from '../../../utils/mediaUrl';
-import type { BigScreenAmbientSpectrum, BigScreenBackdropMode } from './bigScreenModel';
+import type { BigScreenBackdropMode } from './bigScreenModel';
+import { prefersReducedMotion } from '../../../utils/prefersReducedMotion';
 
 export interface BigScreenBackdropProps {
   mode: BigScreenBackdropMode;
@@ -13,14 +13,7 @@ export interface BigScreenBackdropProps {
   ambienceMode?: AmbienceMode;
   ambienceOpacity?: number;
   ambienceEnabled: boolean;
-  ambientSpectrum: BigScreenAmbientSpectrum;
-  currentLang: Language;
 }
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
 
 const COVER_AURA_FALLBACK_STYLE: React.CSSProperties = {
   background:
@@ -49,8 +42,6 @@ export const BigScreenBackdrop: React.FC<BigScreenBackdropProps> = React.memo(({
   ambienceMode = 'off',
   ambienceOpacity = 0.5,
   ambienceEnabled,
-  ambientSpectrum,
-  currentLang,
 }) => {
   const [reduceMotion] = useState(prefersReducedMotion);
   const largeCoverUrl = coverUrlWithSize(coverUrl, 768);
@@ -92,18 +83,6 @@ export const BigScreenBackdrop: React.FC<BigScreenBackdropProps> = React.memo(({
           opacity={ambienceOpacity}
           className="pointer-events-none absolute inset-0 z-2 size-full transition-opacity duration-700"
         />
-      )}
-
-      {/* Layer 3: Subtle bottom-edge ambient spectrum ribbon */}
-      {ambientSpectrum === 'ribbon' && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-3 opacity-35">
-          <SpectrumVisualizer
-            minimal
-            isPlaying={isPlaying}
-            currentLang={currentLang}
-            className="h-14 w-full"
-          />
-        </div>
       )}
     </div>
   );

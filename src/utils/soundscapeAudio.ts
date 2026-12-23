@@ -9,65 +9,30 @@
  * 5. Warm Cafe / Brown Noise (soothing, deep brown noise)
  */
 
-import type { Language } from '../i18n';
 
-export interface SoundscapeVolumes {
-  master: number;       // 0.0 - 1.0
-  rain: number;         // 0.0 - 1.0
-  vinyl: number;        // 0.0 - 1.0
-  campfire: number;     // 0.0 - 1.0
-  wind_chimes: number;  // 0.0 - 1.0
-  cafe_brown: number;   // 0.0 - 1.0
-}
+import {
+  DEFAULT_SOUNDSCAPE_VOLUMES,
+  type SoundscapePreset,
+  type SoundscapeVolumes,
+} from './soundscape/presets';
+import {
+  playCampfireSpark,
+  playDropletClick,
+  playVinylCrackle,
+  playWindChimeTing,
+  startCafeBrown,
+  startCampfire,
+  startRain,
+  startVinyl,
+  startWindChimes,
+} from './soundscape/synthesis';
 
-export interface SoundscapePreset {
-  id: string;
-  name: Record<Language, string>;
-  icon: string;
-  volumes: Partial<SoundscapeVolumes>;
-}
-
-export const SOUNDSCAPE_PRESETS: SoundscapePreset[] = [
-  {
-    id: 'lofi_study',
-    name: { pl: 'Lofi Study ☕', en: 'Lofi Study ☕', de: 'Lofi Lernen ☕', fi: 'Lofi-opiskelu ☕', la: 'Studium Lofi ☕', es: 'Estudio Lofi ☕', 'pt-BR': 'Estudo Lofi ☕', fr: 'Étude Lofi ☕', ru: 'Учёба Lo-Fi ☕', ja: 'Lo-Fi 勉強 ☕', 'zh-CN': 'Lo-Fi 学习 ☕' },
-    icon: '☕',
-    volumes: { master: 0.5, vinyl: 0.55, cafe_brown: 0.35, rain: 0.2, campfire: 0, wind_chimes: 0 },
-  },
-  {
-    id: 'rainy_tokyo',
-    name: { pl: 'Deszczowe Tokio 🌧️', en: 'Rainy Tokyo 🌧️', de: 'Regnerisches Tokio 🌧️', fi: 'Sateinen Tokio 🌧️', la: 'Tokyo pluviosa 🌧️', es: 'Tokio lluvioso 🌧️', 'pt-BR': 'Tóquio chuvosa 🌧️', fr: 'Tokyo pluvieux 🌧️', ru: 'Дождливый Токио 🌧️', ja: '雨の東京 🌧️', 'zh-CN': '雨夜东京 🌧️' },
-    icon: '🌧️',
-    volumes: { master: 0.55, rain: 0.75, vinyl: 0.25, wind_chimes: 0.15, campfire: 0, cafe_brown: 0 },
-  },
-  {
-    id: 'sakura_garden',
-    name: { pl: 'Ogród Sakury 🌸', en: 'Sakura Garden 🌸', de: 'Sakura-Garten 🌸', fi: 'Kirsikkapuutarha 🌸', la: 'Hortus Sakura 🌸', es: 'Jardín de sakura 🌸', 'pt-BR': 'Jardim de sakura 🌸', fr: 'Jardin de sakura 🌸', ru: 'Сад сакуры 🌸', ja: '桜の庭園 🌸', 'zh-CN': '樱花庭院 🌸' },
-    icon: '🌸',
-    volumes: { master: 0.5, wind_chimes: 0.7, rain: 0.15, vinyl: 0, campfire: 0, cafe_brown: 0 },
-  },
-  {
-    id: 'warm_hearth',
-    name: { pl: 'Ciepłe Ognisko 🔥', en: 'Warm Hearth 🔥', de: 'Warmes Lagerfeuer 🔥', fi: 'Lämmin nuotio 🔥', la: 'Focus calidus 🔥', es: 'Hogar cálido 🔥', 'pt-BR': 'Lareira aconchegante 🔥', fr: 'Foyer chaleureux 🔥', ru: 'Тёплый очаг 🔥', ja: '暖かい暖炉 🔥', 'zh-CN': '温暖炉火 🔥' },
-    icon: '🔥',
-    volumes: { master: 0.55, campfire: 0.8, vinyl: 0.35, rain: 0, wind_chimes: 0, cafe_brown: 0 },
-  },
-  {
-    id: 'deep_focus',
-    name: { pl: 'Głęboki Focus 🎧', en: 'Deep Focus 🎧', de: 'Tiefer Fokus 🎧', fi: 'Syvä keskittyminen 🎧', la: 'Intentio profunda 🎧', es: 'Concentración 🎧', 'pt-BR': 'Foco profundo 🎧', fr: 'Concentration 🎧', ru: 'Глубокий фокус 🎧', ja: '深い集中 🎧', 'zh-CN': '深度专注 🎧' },
-    icon: '🎧',
-    volumes: { master: 0.45, cafe_brown: 0.65, rain: 0.3, vinyl: 0.15, campfire: 0, wind_chimes: 0 },
-  },
-];
-
-export const DEFAULT_SOUNDSCAPE_VOLUMES: SoundscapeVolumes = {
-  master: 0.5,
-  rain: 0.0,
-  vinyl: 0.0,
-  campfire: 0.0,
-  wind_chimes: 0.0,
-  cafe_brown: 0.0,
-};
+export {
+  DEFAULT_SOUNDSCAPE_VOLUMES,
+  SOUNDSCAPE_PRESETS,
+  type SoundscapePreset,
+  type SoundscapeVolumes,
+} from './soundscape/presets';
 
 class SoundscapeEngine {
   private ctx: AudioContext | null = null;
@@ -80,13 +45,7 @@ class SoundscapeEngine {
   private gainWindChimes: GainNode | null = null;
   private gainCafeBrown: GainNode | null = null;
 
-  // Sources and timers
-  private rainSource: AudioBufferSourceNode | null = null;
-  private brownSource: AudioBufferSourceNode | null = null;
-  private windSource: AudioBufferSourceNode | null = null;
-  private vinylHissSource: AudioBufferSourceNode | null = null;
-  private campfireRumbleSource: AudioBufferSourceNode | null = null;
-
+  // State and timers
   private isRunning = false;
   private isMuted = false;
   private dropletTimer: number | null = null;
@@ -95,9 +54,6 @@ class SoundscapeEngine {
   private chimesTimer: number | null = null;
 
   private volumes: SoundscapeVolumes = { ...DEFAULT_SOUNDSCAPE_VOLUMES };
-
-  // Wind chime notes in the traditional Japanese Insen / Hirajoshi scale (Hz)
-  private readonly CHIME_PITCHES = [523.25, 587.33, 622.25, 783.99, 880.0, 1046.5];
 
   constructor() {
     this.loadSettings();
@@ -169,83 +125,11 @@ class SoundscapeEngine {
     this.gainCafeBrown.gain.setValueAtTime(this.volumes.cafe_brown, this.ctx.currentTime);
     this.gainCafeBrown.connect(this.masterGain);
 
-    this.setupRainSynthesis();
-    this.setupVinylSynthesis();
-    this.setupCampfireSynthesis();
-    this.setupWindChimesSynthesis();
-    this.setupCafeBrownSynthesis();
-  }
-
-  /**
-   * Generates a 5-second buffer of seamlessly looped pink noise
-   */
-  private createPinkNoiseBuffer(durationSeconds = 5): AudioBuffer {
-    if (!this.ctx) throw new Error('No AudioContext');
-    const bufferSize = this.ctx.sampleRate * durationSeconds;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-    for (let i = 0; i < bufferSize; i++) {
-      const white = Math.random() * 2 - 1;
-      b0 = 0.99886 * b0 + white * 0.0555179;
-      b1 = 0.99332 * b1 + white * 0.0750759;
-      b2 = 0.96900 * b2 + white * 0.1538520;
-      b3 = 0.86650 * b3 + white * 0.3104856;
-      b4 = 0.55000 * b4 + white * 0.5329522;
-      b5 = -0.7616 * b5 - white * 0.0168980;
-      data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
-      b6 = white * 0.115926;
-    }
-    return buffer;
-  }
-
-  /**
-   * Generates a 5-second buffer of brown noise (Brownian / red noise)
-   */
-  private createBrownNoiseBuffer(durationSeconds = 5): AudioBuffer {
-    if (!this.ctx) throw new Error('No AudioContext');
-    const bufferSize = this.ctx.sampleRate * durationSeconds;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-
-    let lastOut = 0.0;
-    for (let i = 0; i < bufferSize; i++) {
-      const white = Math.random() * 2 - 1;
-      data[i] = (lastOut + 0.02 * white) / 1.02;
-      lastOut = data[i];
-      data[i] *= 3.2; // Perceptual boost
-    }
-    return buffer;
-  }
-
-  // --- 1. Rain synthesis ---
-  private setupRainSynthesis() {
-    if (!this.ctx || !this.gainRain) return;
-
-    const pinkBuffer = this.createPinkNoiseBuffer(6);
-    this.rainSource = this.ctx.createBufferSource();
-    this.rainSource.buffer = pinkBuffer;
-    this.rainSource.loop = true;
-
-    // Low-pass filter with slow wind modulation
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(800, this.ctx.currentTime);
-
-    // LFO modulating the rain gusts
-    const lfo = this.ctx.createOscillator();
-    lfo.frequency.setValueAtTime(0.18, this.ctx.currentTime);
-    const lfoGain = this.ctx.createGain();
-    lfoGain.gain.setValueAtTime(260, this.ctx.currentTime);
-    lfo.connect(lfoGain);
-    lfoGain.connect(filter.frequency);
-    lfo.start();
-
-    this.rainSource.connect(filter);
-    filter.connect(this.gainRain);
-    this.rainSource.start();
-
+    startRain(this.ctx, this.gainRain);
+    startVinyl(this.ctx, this.gainVinyl);
+    startCampfire(this.ctx, this.gainCampfire);
+    startWindChimes(this.ctx, this.gainWindChimes);
+    startCafeBrown(this.ctx, this.gainCafeBrown);
   }
 
   private scheduleDroplet() {
@@ -259,46 +143,7 @@ class SoundscapeEngine {
 
   private playDropletClick() {
     if (!this.ctx || !this.gainRain || this.volumes.rain <= 0.01 || this.isMuted) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    // Random drop hit frequency
-    osc.frequency.setValueAtTime(1400 + Math.random() * 1800, now);
-    osc.frequency.exponentialRampToValueAtTime(400, now + 0.035);
-
-    const clickVol = (0.01 + Math.random() * 0.03) * this.volumes.rain;
-    gain.gain.setValueAtTime(clickVol, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
-
-    osc.connect(gain);
-    gain.connect(this.gainRain);
-    osc.start(now);
-    osc.stop(now + 0.04);
-  }
-
-  // --- 2. Vinyl synthesis ---
-  private setupVinylSynthesis() {
-    if (!this.ctx || !this.gainVinyl) return;
-
-    // Smooth, quiet turntable needle noise (high-pass)
-    const pinkBuffer = this.createPinkNoiseBuffer(4);
-    this.vinylHissSource = this.ctx.createBufferSource();
-    this.vinylHissSource.buffer = pinkBuffer;
-    this.vinylHissSource.loop = true;
-
-    const highpass = this.ctx.createBiquadFilter();
-    highpass.type = 'highpass';
-    highpass.frequency.setValueAtTime(3200, this.ctx.currentTime);
-
-    const hissGain = this.ctx.createGain();
-    hissGain.gain.setValueAtTime(0.12, this.ctx.currentTime);
-
-    this.vinylHissSource.connect(highpass);
-    highpass.connect(hissGain);
-    hissGain.connect(this.gainVinyl);
-    this.vinylHissSource.start();
-
+    playDropletClick(this.ctx, this.gainRain, this.volumes.rain);
   }
 
   private scheduleVinylClick() {
@@ -312,55 +157,7 @@ class SoundscapeEngine {
 
   private playVinylCrackle() {
     if (!this.ctx || !this.gainVinyl || this.volumes.vinyl <= 0.01 || this.isMuted) return;
-    const now = this.ctx.currentTime;
-
-    // Very short needle impulse (Dirac-like impulse click)
-    const buffer = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * 0.008), this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    const amp = (Math.random() > 0.88 ? 0.45 : 0.18) * (Math.random() * 2 - 1);
-    for (let i = 0; i < data.length; i++) {
-      data[i] = amp * Math.exp(-i / 8);
-    }
-
-    const src = this.ctx.createBufferSource();
-    src.buffer = buffer;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(2200 + Math.random() * 3000, now);
-    filter.Q.setValueAtTime(3.5, now);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.28, now);
-
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.gainVinyl);
-    src.start(now);
-  }
-
-  // --- 3. Campfire synthesis ---
-  private setupCampfireSynthesis() {
-    if (!this.ctx || !this.gainCampfire) return;
-
-    // Warm low rumble of the fire (brown noise low-pass)
-    const brownBuffer = this.createBrownNoiseBuffer(5);
-    this.campfireRumbleSource = this.ctx.createBufferSource();
-    this.campfireRumbleSource.buffer = brownBuffer;
-    this.campfireRumbleSource.loop = true;
-
-    const lowpass = this.ctx.createBiquadFilter();
-    lowpass.type = 'lowpass';
-    lowpass.frequency.setValueAtTime(380, this.ctx.currentTime);
-
-    const rumbleGain = this.ctx.createGain();
-    rumbleGain.gain.setValueAtTime(0.35, this.ctx.currentTime);
-
-    this.campfireRumbleSource.connect(lowpass);
-    lowpass.connect(rumbleGain);
-    rumbleGain.connect(this.gainCampfire);
-    this.campfireRumbleSource.start();
-
+    playVinylCrackle(this.ctx, this.gainVinyl);
   }
 
   private scheduleCampfirePop() {
@@ -374,65 +171,7 @@ class SoundscapeEngine {
 
   private playCampfireSpark() {
     if (!this.ctx || !this.gainCampfire || this.volumes.campfire <= 0.01 || this.isMuted) return;
-    const now = this.ctx.currentTime;
-    const isLoudPop = Math.random() > 0.85;
-    const dur = isLoudPop ? 0.06 : 0.025;
-
-    const buffer = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (isLoudPop ? 400 : 120));
-    }
-
-    const src = this.ctx.createBufferSource();
-    src.buffer = buffer;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(isLoudPop ? 1100 : 2400 + Math.random() * 1200, now);
-    filter.Q.setValueAtTime(2.0, now);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(isLoudPop ? 0.35 : 0.16, now);
-
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.gainCampfire);
-    src.start(now);
-  }
-
-  // --- 4. Wind and Japanese chimes synthesis (Wind & Chimes) ---
-  private setupWindChimesSynthesis() {
-    if (!this.ctx || !this.gainWindChimes) return;
-
-    // Gentle, undulating wind
-    const pinkBuffer = this.createPinkNoiseBuffer(6);
-    this.windSource = this.ctx.createBufferSource();
-    this.windSource.buffer = pinkBuffer;
-    this.windSource.loop = true;
-
-    const windFilter = this.ctx.createBiquadFilter();
-    windFilter.type = 'bandpass';
-    windFilter.frequency.setValueAtTime(520, this.ctx.currentTime);
-    windFilter.Q.setValueAtTime(2.8, this.ctx.currentTime);
-
-    // LFO modulating the wind whistle
-    const windLfo = this.ctx.createOscillator();
-    windLfo.frequency.setValueAtTime(0.12, this.ctx.currentTime);
-    const windLfoGain = this.ctx.createGain();
-    windLfoGain.gain.setValueAtTime(320, this.ctx.currentTime);
-    windLfo.connect(windLfoGain);
-    windLfoGain.connect(windFilter.frequency);
-    windLfo.start();
-
-    const windGain = this.ctx.createGain();
-    windGain.gain.setValueAtTime(0.25, this.ctx.currentTime);
-
-    this.windSource.connect(windFilter);
-    windFilter.connect(windGain);
-    windGain.connect(this.gainWindChimes);
-    this.windSource.start();
-
+    playCampfireSpark(this.ctx, this.gainCampfire);
   }
 
   private scheduleChime() {
@@ -446,49 +185,7 @@ class SoundscapeEngine {
 
   private playWindChimeTing() {
     if (!this.ctx || !this.gainWindChimes || this.volumes.wind_chimes <= 0.01 || this.isMuted) return;
-    const now = this.ctx.currentTime;
-    const fundamental = this.CHIME_PITCHES[Math.floor(Math.random() * this.CHIME_PITCHES.length)];
-
-    // A glass/metal Furin chime consists of a fundamental and an inharmonic partial
-    [1.0, 2.76].forEach((mult, idx) => {
-      if (!this.ctx || !this.gainWindChimes) return;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(fundamental * mult, now);
-
-      const vol = (idx === 0 ? 0.08 : 0.035) * this.volumes.wind_chimes;
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
-
-      osc.connect(gain);
-      gain.connect(this.gainWindChimes);
-      osc.start(now);
-      osc.stop(now + 1.85);
-    });
-  }
-
-  // --- 5. Brown noise / cafe synthesis (Cafe Brown) ---
-  private setupCafeBrownSynthesis() {
-    if (!this.ctx || !this.gainCafeBrown) return;
-
-    const brownBuffer = this.createBrownNoiseBuffer(6);
-    this.brownSource = this.ctx.createBufferSource();
-    this.brownSource.buffer = brownBuffer;
-    this.brownSource.loop = true;
-
-    const lowpass = this.ctx.createBiquadFilter();
-    lowpass.type = 'lowpass';
-    lowpass.frequency.setValueAtTime(500, this.ctx.currentTime);
-
-    const brownGain = this.ctx.createGain();
-    brownGain.gain.setValueAtTime(0.42, this.ctx.currentTime);
-
-    this.brownSource.connect(lowpass);
-    lowpass.connect(brownGain);
-    brownGain.connect(this.gainCafeBrown);
-    this.brownSource.start();
+    playWindChimeTing(this.ctx, this.gainWindChimes, this.volumes.wind_chimes);
   }
 
   // --- Public control API ---
@@ -496,7 +193,7 @@ class SoundscapeEngine {
   public start() {
     if (this.isRunning) {
       if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume();
+        void this.ctx.resume();
       }
       return;
     }
@@ -505,7 +202,7 @@ class SoundscapeEngine {
 
     this.isRunning = true;
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      void this.ctx.resume();
     }
     this.startEventTimers();
   }
@@ -535,7 +232,7 @@ class SoundscapeEngine {
     this.clearEventTimers();
 
     if (this.ctx && this.ctx.state === 'running') {
-      this.ctx.suspend();
+      void this.ctx.suspend();
     }
   }
 

@@ -1,11 +1,11 @@
-# Architektura Systemu — Kitsune Player (Auralune)
+# System Architecture — Kitsune Player (Auralune)
 
-## 1. Wizja i zasady nadrzędne
+## 1. Vision and guiding principles
 
-Kitsune Player (nazwa kodowa repozytorium: Auralune) to natywny, zoptymalizowany dla Linuksa odtwarzacz muzyki łączący ergonomię mobilnego Powerampa z elastycznością foobar2000 oraz estetyką anime (personalizacja, tła, rozmycie, szklane panele bez utraty czytelności).
+Kitsune Player (repository codename: Auralune) is a native, Linux-optimised music player that combines the ergonomics of mobile Poweramp with the flexibility of foobar2000 and an anime aesthetic (personalisation, backgrounds, blur, glass panels without loss of readability).
 
-### Żelazna zasada architektoniczna
-**Ścieżka audio czasu rzeczywistego jest całkowicie odseparowana od WebView (Tauri), bazy danych SQLite, zapytań sieciowych HTTP oraz blokujących operacji wejścia/wyjścia.**
+### The iron rule of the architecture
+**The real-time audio path is completely separated from the WebView (Tauri), the SQLite database, HTTP network requests and blocking I/O.**
 
 ```
 +-------------------------------------------------------------+
@@ -13,7 +13,7 @@ Kitsune Player (nazwa kodowa repozytorium: Auralune) to natywny, zoptymalizowany
 |           Zustand Store  |  TanStack Query  |  Theme Engine |
 +------------------------------+------------------------------+
                                | IPC (Tauri Commands / Events / Channels)
-                               | *Tylko komunikaty kontrolne i snapshoty stanu*
+                               | *Control messages and state snapshots only*
                                v
 +-------------------------------------------------------------+
 |               Desktop Integration & Service Layer           |
@@ -29,24 +29,24 @@ Kitsune Player (nazwa kodowa repozytorium: Auralune) to natywny, zoptymalizowany
 +-------------------------------+  +--------------------------+
 ```
 
-Próbki audio (PCM) **nigdy** nie są przesyłane przez mostek Tauri do frontendu. Frontend odbiera wyłącznie lekkie migawki stanu (aktualny czas, stan odtwarzania, poziomy głośności, tagi).
+Audio samples (PCM) are **never** sent over the Tauri bridge to the frontend. The frontend receives only lightweight state snapshots (current time, playback state, volume levels, tags).
 
 ---
 
-## 2. Podział na moduły (Workspace Rust)
+## 2. Module layout (Rust workspace)
 
-Zgodnie ze specyfikacją projektu, docelowa struktura modułowa obejmuje:
+According to the project specification, the target module structure includes:
 
-- `domain` (`crates/domain`): Niezależne od frameworków typy domenowe, encje (Track, Album, Artist, QueueItem, DspPreset, Theme), reguły walidacji i czyste funkcje pomocnicze.
-- `dsp-api` (`crates/dsp-api`): Ujednolicony kontrakt przetwarzania DSP (`AudioProcessor`), semantyka parametrów (`DspParams`: pitch w półtonach, tempo_ratio, rate_ratio), typy formatów audio i możliwości silnika (`DspCapabilities`).
-- `dsp-soundtouch` (`crates/dsp-soundtouch`): Adapter dla silnika SoundTouch (natywny lub przez element `pitch` GStreamera).
-- `dsp-rubberband` (`crates/dsp-rubberband`): Adapter dla silnika Rubber Band (poprzez `librubberband` C ABI / live stretcher).
-- `audio-engine` (`crates/audio-engine`): Zarządzanie pipeline'em GStreamera, pętla bus messages (Error, Warning, EOS, StateChanged), pozycjonowanie/seek, dynamiczne sterowanie DSP, wyjście PipeWire.
-- `library` (`crates/library`): Skaner biblioteki, ekstrakcja tagów, obsługa grafik okładek.
-- `metadata` (`crates/metadata`): Klient MusicBrainz i Cover Art Archive z cache'owaniem i throttlingiem.
-- `storage` (`crates/storage`): Warstwa SQLite, migracje bazy danych, repozytoria.
-- `desktop` (`src-tauri`): Warstwa integracji Tauri 2, komendy IPC, obsługa D-Bus MPRIS.
-- `ui` (`src`): Interfejs użytkownika React + TypeScript + CSS tokens.
+- `domain` (`crates/domain`): Framework-independent domain types, entities (Track, Album, Artist, QueueItem, DspPreset, Theme), validation rules and pure helper functions.
+- `dsp-api` (`crates/dsp-api`): The unified DSP processing contract (`AudioProcessor`), parameter semantics (`DspParams`: pitch in semitones, tempo_ratio, rate_ratio), audio format types and engine capabilities (`DspCapabilities`).
+- `dsp-soundtouch` (`crates/dsp-soundtouch`): Adapter for the SoundTouch engine (native or through GStreamer's `pitch` element).
+- `dsp-rubberband` (`crates/dsp-rubberband`): Adapter for the Rubber Band engine (through the `librubberband` C ABI / live stretcher).
+- `audio-engine` (`crates/audio-engine`): GStreamer pipeline management, the bus message loop (Error, Warning, EOS, StateChanged), positioning/seek, dynamic DSP control, PipeWire output.
+- `library` (`crates/library`): Library scanner, tag extraction, cover art handling.
+- `metadata` (`crates/metadata`): MusicBrainz and Cover Art Archive client with caching and throttling.
+- `storage` (`crates/storage`): SQLite layer, database migrations, repositories.
+- `desktop` (`src-tauri`): Tauri 2 integration layer, IPC commands, D-Bus MPRIS support.
+- `ui` (`src`): React + TypeScript + CSS tokens user interface.
 
 ---
 
@@ -75,8 +75,7 @@ uridecodebin            (auto demux & decode: FLAC, MP3, OGG/Opus, WAV, AAC…; 
   -> saturator          (identity element + F32 pad probe)
   -> stereo_widener     (identity element + F32 pad probe, Mid/Side)
   -> bs2b               (crossfeed)
-  -> rglimiter          (soft clip protector, enabled with "prevent clipping")
-  -> spectrum           (analyser for the visualisers, 512 bands)
+  -> rglimiter          (soft clip protector, enabled with "prevent clipping"; a pad probe on its output feeds the analyser of the visualisers)
   -> audioconvert -> audioresample
   -> volume             (user volume: linear gain 0..1, smooth ramps in pipeline/fades.rs)
   -> sink               (pulsesink via pipewire-pulse, then pipewiresink, then autoaudiosink)
@@ -108,8 +107,8 @@ With crossfade set above 0, a local track is joined through `audiomixer` (`pipel
 The sink plays each buffer at its running time, but upstream elements process audio as soon as there is room downstream. Anything before `queue_sink` therefore works on audio that is heard queue + sink buffer later (measured 0.7-0.8 s with the 600 ms default), anything after it only the sink ring buffer later (`buffer-time`: ~0.1-0.2 s at the 200 ms default, ~0.3 s once the saved "audio buffer" setting couples it to 600 ms, ~1.7 s at 2000 ms).
 
 - Pitch, tempo and rate (`auralune_dsp`) stay before the queue: Rubber Band produces bursty output and the queue slack is what keeps it from stuttering (raised from 80 ms in v1.0.4). Their changes are heard queue + sink buffer later.
-- The steady effects (EQ, PEQ, dynamics, widener, crossfeed, ReplayGain, limiter, reverb) and the analyser run after the queue, in the sink-paced thread.
-- The analyser still leads the listener by the sink buffer, so `pipeline/bus.rs` does not emit its messages on arrival: `spectrum_sync::SpectrumSync` holds them by stream time and releases the newest one the sink position (`query_raw_sink_position`, same timeline) has reached, half a ticker period early. Seeks and track changes show up as a backward timestamp and drop the old frames.
+- The steady effects (EQ, PEQ, dynamics, widener, crossfeed, ReplayGain, limiter, reverb) run after the queue, in the sink-paced thread.
+- The analyser (`analyser/`) taps the audio after the last effect. Its pad probe only copies samples and their stream time into a preallocated lock-free ring (`rtrb`); nothing is copied while no visualiser is shown. The `auralune-analyser` thread keeps the last seconds and, 60 times a second, measures the audio around the sink position: 64 bands per channel (an 8192-point FFT below 500 Hz, a 2048-point one above, at 44.1/48 kHz), sample peak, RMS, momentary and short-term loudness (EBU R128) and a triggered 25 ms oscilloscope trace. The probe leads the listener by the sink buffer, so the audio on both sides of that position is already there. Seeks and track changes start a new run of stream time, so one frame never mixes audio from before and after. The frames go to the window over a Tauri `Channel` (`start_visualizer`), not over the bus or the status events.
 
 ### Isolation and safety
 1. **No allocation in critical callbacks**: DSP parameters are passed asynchronously through thread-safe structures with atomics, or through GStreamer element properties.
@@ -118,41 +117,41 @@ The sink plays each buffer at its running time, but upstream elements process au
 
 ---
 
-## 4. Licencje i zgodność prawna
+## 4. Licences and legal compliance
 
-- **SoundTouch**: LGPL-2.1-or-later. Pozwala na dynamiczne linkowanie w projektach komercyjnych i open source.
-- **Rubber Band**: GPL-2.0-or-later. Linkowanie z Rubber Band wymaga udostępnienia kodu na licencji kompatybilnej z GPL (rekomendowana licencja całego projektu: **GPL-3.0-or-later**).
-- **GStreamer**: LGPL-2.1-or-later z wyjątkami dla niektórych wtyczek (bad/ugly).
+- **SoundTouch**: LGPL-2.1-or-later. Allows dynamic linking in commercial and open source projects.
+- **Rubber Band**: GPL-2.0-or-later. Linking with Rubber Band requires releasing the code under a GPL-compatible licence (recommended licence for the whole project: **GPL-3.0-or-later**).
+- **GStreamer**: LGPL-2.1-or-later, with exceptions for some plugins (bad/ugly).
 
 ---
 
-## 5. Tryb Pro Audio i kodeki Bluetooth (PipeWire)
+## 5. Pro Audio mode and Bluetooth codecs (PipeWire)
 
-### Tryb Pro Audio
-- Bezpośredni dostęp do kart dźwiękowych ALSA bez programowego resamplingu (bit-perfect).
-- Wybór profilu `pro-audio` karty dźwiękowej w PipeWire dla interfejsów audio i przetworników USB DAC.
-- Negocjacja formatu bez degradacji próbkowania (np. 96 kHz / 192 kHz / 24-bit).
+### Pro Audio mode
+- Direct access to ALSA sound cards without software resampling (bit-perfect).
+- Selection of the sound card's `pro-audio` profile in PipeWire for audio interfaces and USB DACs.
+- Format negotiation without sample rate degradation (e.g. 96 kHz / 192 kHz / 24-bit).
 
-### Wybór kodeków Bluetooth
-- Integracja z PipeWire / WirePlumber (`bluez5`) umożliwiająca wykrywanie podłączonych słuchawek i głośników Bluetooth oraz przełączanie profilu A2DP:
-  - **Sony LDAC** (`a2dp-sink-ldac` — wysoka jakość do 990 kbps, 96 kHz),
+### Bluetooth codec selection
+- Integration with PipeWire / WirePlumber (`bluez5`) that detects connected Bluetooth headphones and speakers and switches the A2DP profile:
+  - **Sony LDAC** (`a2dp-sink-ldac` — high quality up to 990 kbps, 96 kHz),
   - **Qualcomm aptX HD** (`a2dp-sink-aptx_hd`),
   - **Qualcomm aptX** (`a2dp-sink-aptx`),
   - **MPEG-4 AAC** (`a2dp-sink-aac`),
-  - **SBC-XQ** (`a2dp-sink-sbc_xq` — ulepszony SBC),
-  - **SBC** (`a2dp-sink` — standardowy).
+  - **SBC-XQ** (`a2dp-sink-sbc_xq` — improved SBC),
+  - **SBC** (`a2dp-sink` — standard).
 
 ---
 
-## 6. Obsługa formatu Opus i nieniszczący transkoder
+## 6. Opus support and the non-destructive transcoder
 
-- **Odtwarzanie Opus**: Natywne wsparcie dla plików `.opus` (kontener OGG) przez potok GStreamer z pełną obsługą pitch-shiftu i time-stretchingu.
-- **Transkodowanie**: Dedykowany potok eksportu pozwalający przekonwertować plik do formatu Opus, FLAC lub WAV. Operacja zawsze tworzy nowy plik docelowy i nigdy nie modyfikuje pliku źródłowego.
+- **Opus playback**: Native support for `.opus` files (OGG container) through the GStreamer pipeline, with full pitch-shift and time-stretch support.
+- **Transcoding**: A dedicated export pipeline that converts a file to Opus, FLAC or WAV. The operation always creates a new target file and never modifies the source file.
 
 ---
 
-## 7. Żelazna zasada nienaruszalności plików użytkownika (Read-Only Policy)
+## 7. The iron rule of user file inviolability (Read-Only Policy)
 
-- **Aplikacja jest w 100% bezpieczna dla dysku**: W całym kodzie backendu i UI **nie istnieje możliwość usunięcia fizycznego pliku audio z dysku**.
-- Wszelkie akcje usunięcia z kolejki, playlisty lub biblioteki modyfikują wyłącznie stan aplikacji / wpis w bazie SQLite, pozostawiając pliki na dysku nienaruszone.
+- **The application is 100% safe for the disk**: nowhere in the backend or UI code **is it possible to delete a physical audio file from disk**.
+- Every removal from the queue, a playlist or the library changes only the application state / the SQLite entry and leaves the files on disk untouched.
 

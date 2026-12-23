@@ -6,7 +6,7 @@ runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
-  - org.freedesktop.Sdk.Extension.node22
+  - org.freedesktop.Sdk.Extension.node24
 command: auralune
 
 finish-args:
@@ -193,7 +193,7 @@ modules:
   - name: auralune
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node24/bin
       env:
         CARGO_HOME: /run/build/auralune/cargo
         npm_config_cache: /run/build/auralune/flatpak-node/npm-cache

@@ -47,6 +47,29 @@ pub fn map_f32_samples_in_place(bytes: &mut [u8], mut f: impl FnMut(f32) -> f32)
     }
 }
 
+/// Samples handled at a time when a buffer is unaligned. Even, so stereo frames stay whole.
+const UNALIGNED_CHUNK: usize = 256;
+
+/// Runs `f` over the samples of the buffer in place: all at once, or in chunks through a stack
+/// copy when the buffer is unaligned. Every chunk but the last has an even number of samples.
+pub fn process_f32_in_place(bytes: &mut [u8], mut f: impl FnMut(&mut [f32])) {
+    if let Some(samples) = f32_samples_mut(bytes) {
+        f(samples);
+        return;
+    }
+    let mut scratch = [0.0f32; UNALIGNED_CHUNK];
+    for chunk in bytes.as_chunks_mut::<4>().0.chunks_mut(UNALIGNED_CHUNK) {
+        let samples = &mut scratch[..chunk.len()];
+        for (sample, raw) in samples.iter_mut().zip(chunk.iter()) {
+            *sample = f32::from_ne_bytes(*raw);
+        }
+        f(samples);
+        for (raw, sample) in chunk.iter_mut().zip(samples.iter()) {
+            *raw = sample.to_ne_bytes();
+        }
+    }
+}
+
 /// Applies `f` to every stereo frame (L, R) in place, even when the buffer is unaligned.
 pub fn map_stereo_frames_in_place(bytes: &mut [u8], mut f: impl FnMut(f32, f32) -> (f32, f32)) {
     if let Some(samples) = f32_samples_mut(bytes) {

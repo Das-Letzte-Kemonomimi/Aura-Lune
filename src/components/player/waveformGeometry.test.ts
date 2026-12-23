@@ -1,22 +1,35 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
+import { DEFAULT_WAVE_COLORS, type BandPalette } from './waveformColors';
 import {
+  bandShares,
   computeBarLayout,
   LOADING_PULSE_PERIOD_MS,
   loadingPulseAlpha,
+  peakLevel,
   resampleBands,
   resamplePeaks,
   sanitizeBands,
   sanitizePeaks,
+  spectralColor,
 } from './waveformGeometry';
 
 describe('sanitizePeaks', () => {
-  it('replaces empty data with a flat fallback wave', () => {
-    expect(sanitizePeaks([])).toHaveLength(120);
-    expect(sanitizePeaks(null).every((v) => v === 30)).toBe(true);
+  it('keeps missing data empty instead of inventing a wave', () => {
+    expect(sanitizePeaks([])).toEqual([]);
+    expect(sanitizePeaks(null)).toEqual([]);
   });
 
   it('clamps to 0..100 and zeroes non-finite values', () => {
     expect(sanitizePeaks([-5, 50, 150, NaN, Infinity])).toEqual([0, 50, 100, 0, 0]);
+  });
+});
+
+describe('peakLevel', () => {
+  it('draws silence as nothing and the loudest part at full height', () => {
+    expect(peakLevel(5)).toBe(0);
+    expect(peakLevel(100)).toBe(1);
+    expect(peakLevel(10)).toBeLessThan(0.1);
   });
 });
 
@@ -78,6 +91,19 @@ describe('loadingPulseAlpha', () => {
 });
 
 describe('spectral band helpers', () => {
+  it('colours a band with the palette it is given', () => {
+    const palette: BandPalette = { low: [10, 20, 30], mid: [40, 50, 60], high: [70, 80, 90] };
+    expect(spectralColor([1, 0, 0], palette)).toBe('rgba(10, 20, 30, 1)');
+    expect(spectralColor([0, 0, 0.4], palette, 0.5)).toBe('rgba(70, 80, 90, 0.5)');
+    expect(spectralColor([0, 0, 0], DEFAULT_WAVE_COLORS.bands)).toBe('rgba(168, 85, 247, 1)');
+  });
+
+  it('divides a bar into shares that fill it', () => {
+    const shares = bandShares([0.8, 0.4, 0.4]);
+    expect(shares).toEqual([0.5, 0.25, 0.25]);
+    expect(bandShares([0, 0, 0])).toEqual([0, 0, 0]);
+  });
+
   it('sanitizes band triples to 0..1 and returns empty for missing data', () => {
     expect(sanitizeBands(null)).toEqual([]);
     expect(sanitizeBands([])).toEqual([]);

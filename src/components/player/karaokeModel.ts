@@ -1,11 +1,8 @@
 /**
- * Timing of synced lyrics: which line and how much of each word has been sung, and writing the
- * lines back as LRC without losing word timing.
+ * Synced lyrics: which line is being sung, moving lines in time, and writing them back as LRC
+ * without losing word timing. The timing inside a line is in `lyricsTiming.ts`.
  */
 import type { LyricLineDto } from './lyricsStore';
-
-/** How long the last word of a line is filled when the file does not say where it ends. */
-const OPEN_WORD_MS = 1_500;
 
 /** Index of the line being sung at `lyricMs`, or -1 before the first one. */
 export function activeLineIndex(lines: readonly LyricLineDto[], lyricMs: number): number {
@@ -14,28 +11,13 @@ export function activeLineIndex(lines: readonly LyricLineDto[], lyricMs: number)
   return found;
 }
 
-/** How much (0..1) of word `index` has been sung at `lyricMs`. */
-export function wordProgress(
-  line: LyricLineDto,
-  index: number,
-  lyricMs: number,
-  nextLineMs: number | null,
-): number {
-  const words = line.words ?? [];
-  const word = words[index];
-  if (!word || lyricMs <= word.time_ms) return 0;
-  const end =
-    word.end_ms ?? words[index + 1]?.time_ms ?? Math.min(nextLineMs ?? Infinity, word.time_ms + OPEN_WORD_MS);
-  if (lyricMs >= end) return 1;
-  return (lyricMs - word.time_ms) / (end - word.time_ms);
-}
-
 /** The line moved by `deltaMs`, its words with it. */
 export function shiftLine(line: LyricLineDto, deltaMs: number): LyricLineDto {
   const shift = (ms: number) => Math.max(0, ms + deltaMs);
   return {
     ...line,
     time_ms: shift(line.time_ms),
+    ...(line.end_ms != null && { end_ms: shift(line.end_ms) }),
     ...(line.words && {
       words: line.words.map((word) => ({
         ...word,
@@ -44,6 +26,17 @@ export function shiftLine(line: LyricLineDto, deltaMs: number): LyricLineDto {
       })),
     }),
   };
+}
+
+/** Drops a line's `end_ms` when it is not strictly before the next line's start. */
+export function cleanLineEnds(lines: readonly LyricLineDto[]): LyricLineDto[] {
+  return lines.map((line, i) => {
+    const next = lines[i + 1];
+    if (line.end_ms == null || !next || line.end_ms < next.time_ms) return line;
+    const cleaned = { ...line };
+    delete cleaned.end_ms;
+    return cleaned;
+  });
 }
 
 /** `mm:ss.xx`, the LRC time format. */
@@ -55,11 +48,21 @@ export function formatLrcTime(ms: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
 }
 
-/** One LRC line; word-timed lines keep their `<mm:ss.xx>` tags. */
+/**
+ * A lyrics line as LRC; word-timed lines keep their `<mm:ss.xx>` tags. A translation follows as a
+ * second line with the same time, and the end of the singing as an empty line.
+ */
 export function toLrcLine(line: LyricLineDto): string {
+  const time = `[${formatLrcTime(line.time_ms)}]`;
+  const translations = (line.translation ?? '').split('\n').filter(Boolean).map((text) => `${time} ${text}`);
+  const end = line.end_ms == null ? [] : [`[${formatLrcTime(line.end_ms)}]`];
+  return [`${time} ${lrcText(line)}`, ...translations, ...end].join('\n');
+}
+
+function lrcText(line: LyricLineDto): string {
   const words = line.words ?? [];
-  if (words.length === 0) return `[${formatLrcTime(line.time_ms)}] ${line.text}`;
-  const body = words
+  if (words.length === 0) return line.text;
+  return words
     .map((word, i) => {
       const next = words[i + 1];
       // An end tag is only needed where the word stops before the next one starts.
@@ -67,5 +70,4 @@ export function toLrcLine(line: LyricLineDto): string {
       return `<${formatLrcTime(word.time_ms)}>${word.text}${ends ? `<${formatLrcTime(word.end_ms!)}>` : ''}`;
     })
     .join('');
-  return `[${formatLrcTime(line.time_ms)}] ${body}`;
 }

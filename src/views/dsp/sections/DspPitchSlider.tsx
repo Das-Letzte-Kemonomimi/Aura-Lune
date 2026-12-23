@@ -19,8 +19,8 @@ export const DspPitchSlider: React.FC<DspPitchSliderProps> = ({ dspCombination, 
   return (
     <SpeedSliderCard
       label={loc.dsp.pitch}
-      tone="pink"
       value={pitch}
+      neutral={0}
       onChange={handlePitchChange}
       sliderMin={caps?.min_pitch_semitones ?? -12}
       sliderMax={caps?.max_pitch_semitones ?? 12}

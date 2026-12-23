@@ -1,4 +1,4 @@
-use domain::autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed, CamelotKey};
+use domain::autoplay::{AutoplayCandidate, AutoplaySeed, CamelotKey, rank_candidates};
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 
 fn item(id: i64) -> QueueItem {
@@ -25,6 +25,18 @@ fn track(id: i64, artist: &str, genre: &str) -> AutoplayCandidate {
         artist: artist.to_string(),
         genre: Some(genre.to_string()),
         ..AutoplayCandidate::default()
+    }
+}
+
+#[test]
+fn a_key_is_written_as_its_camelot_code() {
+    for (name, code) in [
+        ("A m", "8A"),
+        ("C Maj", "8B"),
+        ("F# minor", "11A"),
+        ("12b", "12B"),
+    ] {
+        assert_eq!(CamelotKey::parse(name).unwrap().to_string(), code);
     }
 }
 

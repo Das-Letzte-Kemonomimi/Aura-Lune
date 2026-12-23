@@ -2,10 +2,10 @@
 //! optional single-entry zip extraction, `--version` self-check, atomic rename into place,
 //! and a small manifest recording which release asset each managed binary came from.
 
+use super::ToolId;
 use super::versions::{
     deno_archive_entry_for, deno_asset_name_for, version_token, ytdlp_asset_name_for,
 };
-use super::ToolId;
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::TargetOs;
 use crate::updater::check::parse_sha256sums;
@@ -117,13 +117,10 @@ pub fn read_manifest(data_dir: &Path) -> ToolsManifest {
 }
 
 fn write_manifest(data_dir: &Path, manifest: &ToolsManifest) -> Result<(), CommandError> {
-    let dir = crate::setup::managed_tools_dir_in(data_dir);
-    let path = dir.join(MANIFEST_FILE);
-    let tmp = dir.join(format!("{MANIFEST_FILE}.tmp"));
+    let path = crate::setup::managed_tools_dir_in(data_dir).join(MANIFEST_FILE);
     let body = serde_json::to_vec_pretty(manifest)
         .map_err(|e| CommandError::internal(format!("Failed to encode tools manifest: {e}")))?;
-    std::fs::write(&tmp, body)
-        .and_then(|()| std::fs::rename(&tmp, &path))
+    crate::fs_util::write_atomic(&path, body)
         .map_err(|e| CommandError::from(e).context("Failed to save tools manifest"))
 }
 
@@ -176,7 +173,11 @@ pub async fn fetch_expected_sha256(
 /// Fetches the latest published SHA-256 for `tool` on this machine's architecture.
 pub async fn fetch_latest_sha256(tool: ToolId) -> Result<String, CommandError> {
     let spec = install_spec(tool, std::env::consts::ARCH)?;
-    fetch_expected_sha256(&build_client(FETCH_TIMEOUT), &spec).await
+    fetch_expected_sha256(
+        &build_client(FETCH_TIMEOUT).map_err(metadata::MetadataError::from)?,
+        &spec,
+    )
+    .await
 }
 
 /// Removes staging files on every exit path unless the install committed them.
@@ -276,7 +277,11 @@ pub async fn install_tool(
     let label = tool.label();
     validate_asset_url(&spec.asset_url)?;
     ensure_public_https_url(&spec.asset_url).await?;
-    let expected_sha256 = fetch_expected_sha256(&build_client(FETCH_TIMEOUT), &spec).await?;
+    let expected_sha256 = fetch_expected_sha256(
+        &build_client(FETCH_TIMEOUT).map_err(metadata::MetadataError::from)?,
+        &spec,
+    )
+    .await?;
 
     let _guard = mutation_lock().lock().await;
     let bin_dir = crate::setup::managed_tools_dir_in(data_dir);
@@ -352,7 +357,7 @@ pub async fn remove_tool(data_dir: &Path, tool: ToolId) -> Result<(), CommandErr
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => {
             return Err(CommandError::from(e)
-                .context(format!("Failed to remove the managed {}", tool.label())))
+                .context(format!("Failed to remove the managed {}", tool.label())));
         }
     }
     let data = data_dir.to_path_buf();

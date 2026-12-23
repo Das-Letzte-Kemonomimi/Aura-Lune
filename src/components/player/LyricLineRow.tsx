@@ -2,105 +2,76 @@ import React from 'react';
 import { Clock } from '../ui/icons';
 import { cn } from '../../utils/cn';
 import { Badge, Button } from '../ui';
-import type { RomajiMode } from './lyricsModel';
+import { LyricLine, type LyricLineProps } from './LyricLine';
 
-export interface LyricLineRowProps {
+export interface LyricLineRowProps extends LyricLineProps {
   index: number;
-  text: string;
-  /** Pre-computed transliteration (null when the mode or the line needs none). */
-  romaji: string | null;
-  romajiMode: RomajiMode;
   isActive: boolean;
-  isPast: boolean;
+  /** Lines between this one and where the song is, capped at `MAX_DISTANCE`. */
+  distance: number;
+  /** The listener is scrolling through the lyrics, so all of them should be easy to read. */
+  browsing: boolean;
   isTarget: boolean;
   isSyncMode: boolean;
   /** Timestamp shown in sync mode. */
   timeLabel: string;
   syncActionLabel: string;
   syncTooltip: string;
-  /** Attached only to the active line (autoscroll target). */
-  lineRef?: React.Ref<HTMLDivElement>;
   /** Stable handlers (receive the line index). */
   onLineClick: (index: number) => void;
   onSetLineTime: (index: number) => void;
 }
 
+/** Lines further away than this look alike, and so are not rendered again. */
+export const MAX_DISTANCE = 3;
+const DIMMED = ['opacity-75', 'opacity-65', 'opacity-55', 'opacity-45'];
+
 /**
- * One synced lyric line. Memoised: the lyrics view re-renders on every position tick, but a line only
- * re-renders when its own flags change (it becomes active / past / the sync target), and its romaji
- * is computed once per lyrics load instead of per tick.
+ * One synced lyric line. Memoised: a line renders again only when its own look changes. All lines
+ * have one font size and weight; the one being sung stands out by its fill and a small scale, so
+ * nothing wraps differently or moves when the song reaches it.
  */
 export const LyricLineRow = React.memo(function LyricLineRow({
   index,
-  text,
-  romaji,
-  romajiMode,
   isActive,
-  isPast,
+  distance,
+  browsing,
   isTarget,
   isSyncMode,
   timeLabel,
   syncActionLabel,
   syncTooltip,
-  lineRef,
   onLineClick,
   onSetLineTime,
+  ...line
 }: LyricLineRowProps) {
   return (
-    <div
-      ref={lineRef}
-      className={cn(
-        'border-l-4',
-        'flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl px-4 py-2 leading-normal wrap-anywhere motion-safe:transition-[color,background-color,border-color,opacity,scale] motion-safe:duration-200',
-        isActive ? 'text-2xl font-bold' : 'text-base font-medium',
-        isActive ? 'text-fg' : isPast ? 'text-fg-secondary' : 'text-fg-muted',
-        isActive ? 'opacity-100' : isPast ? 'opacity-65' : 'opacity-45',
-        isTarget ? 'bg-accent-pink/20' : isActive ? 'bg-accent-purple/10' : 'bg-transparent',
-        isActive ? 'border-accent-cyan' : isTarget ? 'border-accent-pink' : 'border-transparent',
-        isActive && 'scale-104 text-shadow-glow',
-      )}
-      onClick={() => onLineClick(index)}
-    >
+    <div className={cn('flex max-w-full min-w-0 items-center gap-2.5 rounded-xl', isTarget && 'bg-accent-pink/20')}>
       {/* Timestamp in sync mode */}
       {isSyncMode && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 pl-2">
           <Badge mono>{timeLabel}</Badge>
-          <Button
-            variant="tinted"
-            tone="pink"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSetLineTime(index);
-            }}
-            title={syncTooltip}
-            className="text-xxs"
-          >
+          <Button variant="secondary" size="sm" onClick={() => onSetLineTime(index)} title={syncTooltip} className="text-xxs">
             <Clock /> {syncActionLabel}
           </Button>
         </div>
       )}
-
-      {/* Lyric line text with optional Romaji transliteration */}
-      {romajiMode === 'original' ? (
-        <span className="min-w-0 flex-1">{text}</span>
-      ) : romajiMode === 'romaji' ? (
-        <span className="min-w-0 flex-1">{romaji ?? text}</span>
-      ) : (
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
-          <span>{text}</span>
-          {romaji !== null && (
-            <span
-              className={cn(
-                'text-[0.72em] font-medium tracking-wide italic transition-[color,opacity] duration-200',
-                isActive ? 'text-accent-cyan opacity-95' : 'text-fg-secondary opacity-65',
-              )}
-            >
-              {romaji}
-            </span>
-          )}
-        </div>
-      )}
+      <button
+        type="button"
+        data-stationary
+        data-follow={isActive || undefined}
+        aria-current={isActive || undefined}
+        // The text itself is cut into pieces, and furigana would be read out twice.
+        aria-label={[line.line.text, line.line.translation].filter(Boolean).join('\n')}
+        onClick={() => onLineClick(index)}
+        className={cn(
+          'flex min-w-0 flex-1 justify-center rounded-xl px-4 py-1.5 text-center leading-normal font-bold text-fg',
+          'hover:opacity-100 focus-visible:opacity-100 motion-safe:transition-[opacity,scale] motion-safe:duration-300',
+          isActive ? 'opacity-100 motion-safe:scale-104' : browsing ? 'opacity-80' : DIMMED[distance],
+        )}
+      >
+        <LyricLine {...line} />
+      </button>
     </div>
   );
 });

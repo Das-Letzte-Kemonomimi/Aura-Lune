@@ -1,4 +1,4 @@
-use metadata::lyrics::{parse_lrc_content, LyricWordDto};
+use metadata::lyrics::{LyricWordDto, parse_lrc_content};
 
 #[test]
 fn test_parse_lrc_content() {
@@ -108,4 +108,44 @@ fn an_absurd_time_is_not_a_time() {
 
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].time_ms, 1_000);
+}
+
+#[test]
+fn an_offset_moves_lines_and_words_wherever_it_is_written() {
+    let lines = parse_lrc_content("[00:01.00]<00:01.00>one <00:02.00>two\n[offset:+500]");
+    assert_eq!(lines[0].time_ms, 500);
+    assert_eq!(lines[0].words[1].time_ms, 1_500);
+
+    let later = parse_lrc_content("[offset: -250]\n[00:01.00]one");
+    assert_eq!(later[0].time_ms, 1_250);
+    // Never before the start of the song.
+    assert_eq!(
+        parse_lrc_content("[offset:9000]\n[00:01.00]one")[0].time_ms,
+        0
+    );
+}
+
+#[test]
+fn an_empty_line_ends_the_one_before_it() {
+    let lines = parse_lrc_content(
+        "[00:00.00]\n[00:01.00]one\n[00:03.00]\n[00:20.00]<00:20.00>two <00:21.00>three\n[00:22.00]",
+    );
+
+    assert_eq!(lines.len(), 2);
+    assert_eq!((lines[0].time_ms, lines[0].end_ms), (1_000, Some(3_000)));
+    assert_eq!(lines[1].end_ms, Some(22_000));
+    assert_eq!(lines[1].words[1].end_ms, Some(22_000));
+}
+
+#[test]
+fn a_second_text_at_the_same_time_is_a_translation() {
+    let lines = parse_lrc_content(
+        "[00:01.00]きつね\n[00:05.00]つき\n[00:01.00]A fox\n[00:05.00]つき\n[00:05.00]The moon",
+    );
+
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].text, "きつね");
+    assert_eq!(lines[0].translation.as_deref(), Some("A fox"));
+    // The same text twice is not a translation.
+    assert_eq!(lines[1].translation.as_deref(), Some("The moon"));
 }

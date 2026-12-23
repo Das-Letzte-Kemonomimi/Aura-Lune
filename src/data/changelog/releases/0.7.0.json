@@ -1,0 +1,46 @@
+{
+  "version": "0.7.0",
+  "codename": "Gothic Embers & Verehrt 1999",
+  "date": "2026-10-31",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Nowy motyw Gothic 1999 (In Extremo): mroczna, gotycka estetyka ery Verehrt und Angespien z kutej stali, obsydianu, karmazynowej krwi i żaru pochodni.",
+      "en": "New Gothic 1999 (In Extremo) theme: dark medieval gothic rock aesthetic from the Verehrt und Angespien era with forged steel, obsidian, crimson blood, and torchlight."
+    },
+    {
+      "pl": "Efekt otoczenia Płonące Iskry / Embers 🔥: wznoszące się w górę, pulsujące żarem iskry ognia z pochodni i paleniska z subtelnym znoszeniem przez wiatr.",
+      "en": "Burning Embers Ambience FX 🔥: rising, pulsing sparks from torch fire and fortress hearths with gentle atmospheric wind drift."
+    },
+    {
+      "pl": "Responsywny układ biblioteki albumów (Siatka / Lista): elastyczny rozmiar kafelków (S/M/L), kompaktowy widok listy, filtrowanie okładek i sortowanie wg czasu trwania.",
+      "en": "Responsive Album Library Layout (Grid / List): adjustable tile sizing (S/M/L), compact list view, cover status filter, and duration/track count sorting."
+    },
+    {
+      "pl": "Sterowanie buforem audio i DSP: manualna konfiguracja bufora PipeWire (10–250 ms) oraz rozmiaru bloku DSP (256–8192 próbek) z przyciskiem przywracania wartości domyślnych.",
+      "en": "Audio Buffer & DSP Block Controls: manual tuning of PipeWire output buffer (10–250 ms) and DSP block size (256–8192 samples) with 1-click restore default values."
+    },
+    {
+      "pl": "Usprawniony dolny pasek odtwarzacza: dedykowane przyciski Shuffle i Loop oraz 1-klikowy przełącznik silnika DSP z podręcznym menu wyboru.",
+      "en": "Enhanced Bottom Player Bar: dedicated Shuffle and Loop buttons plus a 1-click split-button DSP engine switcher with contextual popover menu."
+    },
+    {
+      "pl": "Wsparcie arkuszy CUE Sheet (.cue): odtwarzanie pojedynczych utworów ze scalonych plików dźwiękowych oraz dodawanie ścieżek CUE do kolejki.",
+      "en": "CUE Sheet Support (.cue): split track navigation from single-file album containers and seamless queuing of cue indices."
+    },
+    {
+      "pl": "Pływające powiadomienie głośności (Volume OSD): centralny wskaźnik poziomu dźwięku pojawiający się przy regulacji kółkiem myszy i klawiaturą.",
+      "en": "Volume HUD Overlay (Volume OSD): floating center-screen volume badge appearing during scrollwheel and key shortcuts adjustments."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Wyeliminowano problem z gigantycznymi kartami albumów przy szerokich oknach dzięki zastosowaniu siatki z limitem maxWidth i auto-fill.",
+      "en": "Resolved giant album card stretching on wide displays by adopting auto-fill grid columns with strict max tile width constraints."
+    },
+    {
+      "pl": "Uporządkowano nagłówek odtwarzacza, przenosząc rozbudowane manifesty i opisy techniczne do dedykowanej sekcji O aplikacji (About).",
+      "en": "Cleaned up the top-left player header, moving extensive project manifests and technical credits to a dedicated About settings tab."
+    }
+  ]
+}

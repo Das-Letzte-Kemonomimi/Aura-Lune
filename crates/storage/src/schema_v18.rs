@@ -13,9 +13,11 @@ impl Database {
                 .await?;
         for (col, ddl) in [("source", "TEXT"), ("source_url", "TEXT")] {
             if !existing.iter().any(|c| c == col) {
-                sqlx::query(&format!("ALTER TABLE tracks ADD COLUMN {col} {ddl};"))
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ALTER TABLE tracks ADD COLUMN {col} {ddl};"
+                )))
+                .execute(&mut *tx)
+                .await?;
             }
         }
         sqlx::query(

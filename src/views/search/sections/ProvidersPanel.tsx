@@ -14,7 +14,7 @@ import {
   Card,
   Skeleton,
 } from '../../../components/ui';
-import { ToggleSwitch } from '../../../components';
+import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
 import type {
   ProviderCacheStats,
   ProviderStatus,
@@ -150,17 +150,17 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-black/35 text-fg">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tint text-fg">
                     {isSelfHostedId(provider.id) ? <HardDrive size={18} /> : <Globe size={18} />}
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-fg">{provider.display_name}</span>
                       {provider.is_default && (
-                        <Badge tone="cyan" size="sm">{copy.defaultFreeBadge}</Badge>
+                        <Badge size="sm">{copy.defaultFreeBadge}</Badge>
                       )}
                       {isSelfHostedId(provider.id) && (
-                        <Badge tone="purple" size="sm">{copy.selfHostedBadge}</Badge>
+                        <Badge size="sm">{copy.selfHostedBadge}</Badge>
                       )}
                     </div>
                     <p className="mt-0.5 text-xs text-fg-muted">
@@ -176,8 +176,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                 <div className="flex shrink-0 items-center gap-2.5">
                   {provider.id === 'youtube' && !isSignedIn && (
                     <Button
-                      variant="tinted"
-                      tone="cyan"
+                      variant="secondary"
                       size="sm"
                       onClick={() => toggleForm('youtube')}
                     >
@@ -187,8 +186,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
 
                   {isSelfHostedId(provider.id) && (
                     <Button
-                      variant="tinted"
-                      tone="cyan"
+                      variant="secondary"
                       size="sm"
                       onClick={() => toggleForm(provider.id as SelfHostedId)}
                     >
@@ -227,7 +225,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="min-w-0 flex-1">{provider.limitation.summary}</span>
                     {provider.id === 'youtube' && onManageTools && youtubeNeedsTools(toolsStatus) && (
-                      <Button variant="tinted" tone="cyan" size="sm" onClick={onManageTools}>
+                      <Button variant="secondary" size="sm" onClick={onManageTools}>
                         <Wrench />
                         {loc.tools.setUp}
                       </Button>
@@ -239,7 +237,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
               {provider.id === 'youtube' && toolsStatus === null && <Skeleton className="h-11" />}
 
               {provider.id === 'youtube' && toolsStatus && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-black/25 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/25 px-3 py-2 text-xs">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="font-semibold text-fg">{copy.ytdlpEngineLabel}</span>
                     <Badge tone={toolsStatus.yt_dlp.available ? 'cyan' : 'amber'} size="sm">
@@ -322,12 +320,12 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
         className={cn(
           'flex items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors',
           isGuestInUse
-            ? 'border-accent-cyan/55 bg-accent-cyan/10'
+            ? 'border-accent-purple/55 bg-accent-purple/15'
             : 'border-line bg-card/70 hover:border-line-accent hover:bg-surface-hover',
         )}
       >
         <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-black/35 text-accent-cyan">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-tint text-fg-secondary">
             <Users size={17} />
           </div>
           <div>
@@ -338,7 +336,7 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
           </div>
         </div>
         {isGuestInUse && (
-          <Badge tone="cyan" size="sm">
+          <Badge tone="purple" size="sm">
             <Check size={12} />
           </Badge>
         )}

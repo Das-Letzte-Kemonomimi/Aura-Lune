@@ -22,13 +22,16 @@ describe('ViewLoadingSkeleton', () => {
     { tab: 'downloads', navLabel: loc.nav.downloads },
   ];
 
-  it.each(cases)('renders accessible loading skeleton for $tab tab', ({ tab, navLabel }) => {
-    render(<ViewLoadingSkeleton tab={tab} layoutMaxWidth="1200px" loc={loc} />);
+  it('announces a busy, named loading state for every tab', () => {
+    for (const { tab, navLabel } of cases) {
+      render(<ViewLoadingSkeleton tab={tab} layoutMaxWidth="1200px" loc={loc} />);
 
-    const expectedLabel = `Loading ${navLabel}…`;
-    const status = screen.getByRole('status', { name: expectedLabel });
-    expect(status.getAttribute('aria-busy')).toBe('true');
-    expect(screen.getByText(expectedLabel)).toBeTruthy();
+      const expectedLabel = `Loading ${navLabel}…`;
+      const status = screen.getByRole('status', { name: expectedLabel });
+      expect(status.getAttribute('aria-busy'), tab).toBe('true');
+      expect(screen.getByText(expectedLabel), tab).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('falls back to English Now Playing label for redirect tabs or missing loc', () => {

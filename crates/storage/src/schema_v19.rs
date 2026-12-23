@@ -18,9 +18,11 @@ impl Database {
             ("pinned", "INTEGER NOT NULL DEFAULT 0"),
         ] {
             if !existing.iter().any(|c| c == col) {
-                sqlx::query(&format!("ALTER TABLE playlists ADD COLUMN {col} {ddl};"))
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ALTER TABLE playlists ADD COLUMN {col} {ddl};"
+                )))
+                .execute(&mut *tx)
+                .await?;
             }
         }
         sqlx::query(

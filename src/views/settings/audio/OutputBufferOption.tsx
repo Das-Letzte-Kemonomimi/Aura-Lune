@@ -14,7 +14,6 @@ export const OutputBufferOption: React.FC<OutputBufferOptionProps> = ({ audioBuf
   const fill = ((Math.min(SLIDER_MAX, Math.max(SLIDER_MIN, audioBufferMs)) - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN)) * 100;
   return (
     <PresetOptionCard
-      tone="pink"
       title={loc.settings.audioBufferTitle}
       description={loc.settings.audioBufferDesc}
       value={audioBufferMs}

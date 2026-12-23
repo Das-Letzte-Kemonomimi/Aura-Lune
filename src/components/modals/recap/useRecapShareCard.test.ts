@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { invokeMock } from '../../../test/ipcMock';
 import type { ShareCard } from './shareCard';
-import { SLIDE_PALETTES } from './stage/themes';
 import { useRecapShareCard } from './useRecapShareCard';
 
 vi.mock('./shareCard', async (importOriginal) => ({
@@ -18,7 +17,7 @@ describe('useRecapShareCard', () => {
   it('asks for a destination, draws the card and saves it there', async () => {
     invokeMock.mockResolvedValueOnce('/home/me/recap.png').mockResolvedValueOnce(undefined);
     const { result } = renderHook(() => useRecapShareCard());
-    await act(() => result.current.save(card, SLIDE_PALETTES.dusk));
+    await act(() => result.current.save(card));
     expect(invokeMock).toHaveBeenNthCalledWith(1, 'pick_save_destination', {
       defaultName: 'auralune-recap-your-2024.png',
       extension: 'png',
@@ -33,7 +32,7 @@ describe('useRecapShareCard', () => {
   it('does nothing when the dialog is cancelled', async () => {
     invokeMock.mockResolvedValueOnce(null);
     const { result } = renderHook(() => useRecapShareCard());
-    await act(() => result.current.save(card, SLIDE_PALETTES.dusk));
+    await act(() => result.current.save(card));
     expect(invokeMock).toHaveBeenCalledTimes(1);
     expect(result.current.state).toEqual({ kind: 'idle' });
   });
@@ -41,7 +40,7 @@ describe('useRecapShareCard', () => {
   it('reports a failed write', async () => {
     invokeMock.mockResolvedValueOnce('/etc/recap.png').mockRejectedValueOnce(new Error('not allowed'));
     const { result } = renderHook(() => useRecapShareCard());
-    await act(() => result.current.save(card, SLIDE_PALETTES.dusk));
+    await act(() => result.current.save(card));
     expect(result.current.state).toEqual({ kind: 'error', message: 'not allowed' });
   });
 });

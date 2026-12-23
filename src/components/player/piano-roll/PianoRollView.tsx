@@ -189,12 +189,11 @@ export const PianoRollView = React.memo(function PianoRollView({
             <Crosshair />
             {t.analysis.followMode}
           </Chip>
-          <Chip tone="purple" pressed={showLabels} onClick={() => setShowLabels((v) => !v)} title={t.analysis.noteLabelsTooltip}>
+          <Chip pressed={showLabels} onClick={() => setShowLabels((v) => !v)} title={t.analysis.noteLabelsTooltip}>
             <Type />
             {t.analysis.noteLabels}
           </Chip>
           <Chip
-            tone="purple"
             pressed={showAllKeyLabels}
             onClick={() => setShowAllKeyLabels((v) => !v)}
             title={t.analysis.allKeyLabelsTooltip}
@@ -239,7 +238,7 @@ export const PianoRollView = React.memo(function PianoRollView({
             </IconButton>
           </div>
 
-          <Button variant="tinted" tone="pink" onClick={handleExportMidi} disabled={!canExport} title={t.analysis.exportMidiTooltip}>
+          <Button variant="secondary" onClick={handleExportMidi} disabled={!canExport} title={t.analysis.exportMidiTooltip}>
             <Download />
             {t.analysis.downloadMidi}
           </Button>
@@ -261,7 +260,7 @@ export const PianoRollView = React.memo(function PianoRollView({
       <div className="relative min-h-80 flex-1 overflow-hidden rounded-2xl border border-line bg-deep">
         {loading && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-deep/85">
-            <Spinner size="lg" tone="purple" />
+            <Spinner size="lg" />
             <p className="text-sm text-fg-secondary">{t.analysis.transcribingNotes}</p>
           </div>
         )}

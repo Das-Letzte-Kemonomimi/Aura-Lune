@@ -202,7 +202,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
 
     // Not found in the cache and we have a file path: detect it automatically
     if (!hasStored && currentTrackPath) {
-      handleAutoDetect(currentTrackPath, currentTrackId);
+      void handleAutoDetect(currentTrackPath, currentTrackId);
     }
   }, [isOpen, currentTrackId, currentTrackPath, handleAutoDetect]);
 
@@ -303,12 +303,12 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           <div className="flex items-center gap-2 text-ui" role="status">
             {isDetecting ? (
               <>
-                <Spinner size="sm" tone="cyan" />
+                <Spinner size="sm" />
                 <span className="font-semibold text-accent-cyan">{loc.keyBpm.analyzing}</span>
               </>
             ) : (
               <>
-                <Sparkles size={16} className="text-accent-pink" />
+                <Sparkles size={16} />
                 <span className="text-fg-secondary">{loc.keyBpm.detectionSource}</span>
                 <Badge tone={SOURCE_TONES[detectionSource ?? 'manual']}>{loc.keyBpm[SOURCE_LABELS[detectionSource ?? 'manual']]}</Badge>
                 {detectError && <span className="ml-1.5 text-xs text-accent-red">({detectError})</span>}
@@ -317,7 +317,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           </div>
 
           <Button size="sm" onClick={() => handleAutoDetect(currentTrackPath, currentTrackId, true)} disabled={isDetecting || !currentTrackPath || isStreamUri(currentTrackPath)}>
-            <Wand2 className="text-accent-cyan" />
+            <Wand2 />
             {loc.keyBpm.autoDetect}
           </Button>
         </Card>
@@ -332,21 +332,21 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
             <KeyReadout label={loc.keyBpm.baseKey} keyName={originalKeyName} camelot={originalCamelot} camelotTone="pink" camelotTitle={loc.keyBpm.camelotNotation} />
             <div className="border-t border-line pt-2.5">
               <div className="mb-1 text-xs text-fg-muted">{loc.keyBpm.bpmTempoLabel}</div>
-              <div className="text-2xl font-bold text-accent-cyan">
+              <div className="text-2xl font-bold text-fg">
                 {baseBpm.toFixed(1)} <span className="text-sm font-semibold">BPM</span>
               </div>
             </div>
           </Card>
 
           <div className="flex flex-col items-center gap-1.5" aria-hidden="true">
-            <ArrowRight size={24} className="text-accent-cyan" />
+            <ArrowRight size={24} />
             <span className="text-xxs font-semibold text-fg-secondary">DSP</span>
           </div>
 
-          <Card padding="none" highlight="pink" className="flex flex-col gap-3 p-4.5">
+          <Card padding="none" highlight="cyan" className="flex flex-col gap-3 p-4.5">
             <div className="flex items-center justify-between">
-              <span className="label-caps text-accent-pink">{loc.keyBpm.outputDsp}</span>
-              <Badge tone="pink" size="xs" mono>
+              <span className="label-caps text-accent-cyan">{loc.keyBpm.outputDsp}</span>
+              <Badge tone="cyan" size="xs" mono>
                 {totalSemitones > 0 ? `+${totalSemitones.toFixed(1)}` : totalSemitones.toFixed(1)} st
               </Badge>
             </div>
@@ -354,11 +354,11 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
             <div className="border-t border-line pt-2.5">
               <div className="mb-1 text-xs text-fg-muted">{loc.keyBpm.effectiveBpm}</div>
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-accent-pink">
+                <span className="text-2xl font-bold text-accent-cyan">
                   {effectiveBpm.toFixed(1)} <span className="text-sm font-semibold">BPM</span>
                 </span>
                 {bpmDeltaPercent !== 0 && (
-                  <span className={cn('text-xs font-bold', bpmDeltaPercent > 0 ? 'text-accent-cyan' : 'text-accent-amber')}>
+                  <span className={cn('text-xs font-bold', 'text-fg-secondary')}>
                     ({bpmDeltaPercent > 0 ? `+${bpmDeltaPercent}` : bpmDeltaPercent}%)
                   </span>
                 )}
@@ -435,7 +435,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
                   setBaseBpm(Number(e.target.value) || 128);
                   setDetectionSource('manual');
                 }}
-                className="w-17.5 text-center font-bold text-accent-cyan"
+                className="w-17.5 text-center font-bold"
               />
               <IconButton
                 size="sm"
@@ -452,7 +452,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
           </div>
 
           {/* Flashes on each tap */}
-          <Button variant={tapActive ? 'primary' : 'tinted'} tone="pink" onClick={handleTap}>
+          <Button variant={tapActive ? 'tinted' : 'secondary'} tone="cyan" onClick={handleTap}>
             <Activity />
             {loc.keyBpm.tapTempo}
           </Button>
@@ -478,7 +478,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
         <Button
           variant="primary"
           onClick={() => {
-            handleSaveForTrack();
+            void handleSaveForTrack();
             onClose();
           }}
         >

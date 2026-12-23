@@ -10,7 +10,6 @@ import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { formatTime } from '../../utils/timeFormat';
 import { Button, Callout, Card, FieldLabel, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, TextArea, TextField } from '../ui';
-import { iconTileTones } from '../ui/tones';
 
 export interface CueTrackDto {
   number: number;
@@ -77,7 +76,6 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
         title={loc.cueSheet.title}
         subtitle={loc.cueSheet.subtitle}
         icon={<FileCode size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -127,7 +125,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
               {parsedSheet.tracks.map((track) => (
                 <Card key={track.number} padding="none" className="flex items-center justify-between px-3 py-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-5.5 text-ui font-bold text-accent-purple">
+                    <span className="w-5.5 text-ui font-bold text-fg-muted">
                       {track.number < 10 ? `0${track.number}` : track.number}
                     </span>
                     <div>
@@ -145,7 +143,6 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
                       size="sm"
                       label={loc.cueSheet.playFromIndexTooltip}
                       onClick={() => onPlayCueTrack(audioTargetOverride, track)}
-                      className={iconTileTones.purple}
                     >
                       <Play />
                     </IconButton>

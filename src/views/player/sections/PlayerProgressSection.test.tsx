@@ -5,9 +5,11 @@ import { PlayerProgressSection, type PlayerProgressSectionProps } from './Player
 import { getTranslations } from '../../../i18n';
 import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';
 
+const loc = getTranslations('en');
+
 function makeProps(overrides: Partial<PlayerProgressSectionProps> = {}): PlayerProgressSectionProps {
   return {
-    loc: getTranslations('en'),
+    loc,
     language: 'en',
     status: {
       ...DEFAULT_PLAYBACK_STATUS,
@@ -15,42 +17,15 @@ function makeProps(overrides: Partial<PlayerProgressSectionProps> = {}): PlayerP
       position_ms: 83000,
       duration_ms: 124000,
     },
-    dspCombination: {
-      pitchSt: 0,
-      tempoRatio: 1,
-      rateRatio: 1,
-      rateSemitones: 0,
-      totalPitchSemitones: 0,
-      totalSpeedRatio: 1,
-      totalKey: null,
-      totalBpm: null,
-      hasPitch: false,
-      hasTempo: false,
-      hasRate: false,
-      isCombined: false,
-      engine: 'RubberBand',
-    },
     loopPointA: null,
     loopPointB: null,
-    seekFadeEnabled: false,
     trackWaveformPeaks: [20, 50, 80, 40],
     trackWaveformBands: null,
     isWaveformLoading: false,
     currentBookmark: null,
     currentTrackBookmarks: [],
-    formatTime: (ms) => {
-      const totalSec = Math.floor(ms / 1000);
-      const min = Math.floor(totalSec / 60);
-      const sec = totalSec % 60;
-      return `${min}:${sec < 10 ? '0' : ''}${sec}`;
-    },
     formatTimeMs: (ms) => `${ms}ms`,
     setIsLoopEditorOpen: vi.fn(),
-    setIsPracticeModeOpen: vi.fn(),
-    practiceSession: { phase: 'idle', pass: 0, tempoPercent: 100, bpm: null },
-    setLoopPointA: vi.fn(),
-    setLoopPointB: vi.fn(),
-    handleToggleSeekFade: vi.fn(),
     handleSeek: vi.fn(),
     showMessage: vi.fn(),
     ...overrides,
@@ -64,11 +39,44 @@ describe('PlayerProgressSection', () => {
     vi.restoreAllMocks();
   });
 
-  it('toggles Seek Fade from the progress row', () => {
-    const handleToggleSeekFade = vi.fn();
-    render(<PlayerProgressSection {...makeProps({ handleToggleSeekFade })} />);
+  it('previews while the wave is dragged and seeks once on release', () => {
+    const handleSeekPreview = vi.fn();
+    const handleSeekCommit = vi.fn();
+    render(<PlayerProgressSection {...makeProps({ handleSeekPreview, handleSeekCommit })} />);
+    const bar = screen.getByRole('slider', { name: loc.bottomDock.seekLabel });
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 400, height: 64, right: 400, bottom: 64, x: 0, y: 0, toJSON: () => {},
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').player.seekFadeShort }));
-    expect(handleToggleSeekFade).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(bar, { clientX: 100, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(bar, { clientX: 200, pointerId: 1 });
+    expect(handleSeekPreview).toHaveBeenLastCalledWith(62000);
+    expect(handleSeekCommit).not.toHaveBeenCalled();
+
+    fireEvent.pointerUp(bar, { clientX: 200, pointerId: 1 });
+    expect(handleSeekCommit).toHaveBeenCalledTimes(1);
+    expect(handleSeekCommit).toHaveBeenCalledWith(62000);
+  });
+
+  it('jumps to loop points and bookmarks from their markers', () => {
+    const handleSeek = vi.fn();
+    const setIsLoopEditorOpen = vi.fn();
+    render(
+      <PlayerProgressSection
+        {...makeProps({
+          handleSeek,
+          setIsLoopEditorOpen,
+          loopPointA: 1000,
+          loopPointB: 5000,
+          currentTrackBookmarks: [{ id: 1, track_id: 1, name: 'Solo', position_ms: 60000, created_at: 0 }],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'B' }));
+    expect(handleSeek).toHaveBeenLastCalledWith(5000);
+    fireEvent.click(screen.getByRole('button', { name: 'Solo 1:00.000' }));
+    expect(handleSeek).toHaveBeenLastCalledWith(60000);
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'A' }));
+    expect(setIsLoopEditorOpen).toHaveBeenCalledWith(true);
   });
 });

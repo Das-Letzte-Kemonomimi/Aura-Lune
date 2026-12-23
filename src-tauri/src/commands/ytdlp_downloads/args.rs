@@ -118,8 +118,12 @@ pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandErro
 /// Builds the `-o` template inside `dest_dir`, escaping `%` characters in `dest_dir`.
 pub fn build_output_template(dest_dir: &Path, folder_structure: Option<&str>) -> String {
     let template_rel = match normalize_folder_structure(folder_structure) {
-        "artist_album" => "%(artist,uploader,channel|Unknown Artist)s/%(album,playlist_title|Singles)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s",
-        "playlist" => "%(playlist_title,album,uploader,channel|Downloads)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s",
+        "artist_album" => {
+            "%(artist,uploader,channel|Unknown Artist)s/%(album,playlist_title|Singles)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s"
+        }
+        "playlist" => {
+            "%(playlist_title,album,uploader,channel|Downloads)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s"
+        }
         _ => "%(title)s.%(ext)s",
     };
     // yt-dlp treats `%` inside directory paths as template placeholders, so escape as `%%`.
@@ -173,11 +177,11 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
                 args.push(items.join(","));
             }
         }
-        if let Some(max) = spec.max_items {
-            if max > 0 {
-                args.push("--max-downloads".to_string());
-                args.push(max.to_string());
-            }
+        if let Some(max) = spec.max_items
+            && max > 0
+        {
+            args.push("--max-downloads".to_string());
+            args.push(max.to_string());
         }
     } else {
         args.push("--no-playlist".to_string());

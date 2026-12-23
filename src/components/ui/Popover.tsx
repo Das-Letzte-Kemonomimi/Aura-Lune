@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { getDocumentZoom } from '../../utils/canvasDraw';
 import { cn } from '../../utils/cn';
 import { Check } from './icons';
 
@@ -66,19 +67,51 @@ const FIXED_MAX_HEIGHT_PX = 320;
 /** Viewport rectangle of a point or element a panel opens against. */
 export type PopoverAnchor = Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>;
 
-/** Viewport coordinates of a `fixed` panel, measured from the trigger when it opens. */
-function fixedPanelPosition(anchor: PopoverAnchor, align: 'start' | 'end', width?: number): React.CSSProperties {
-  const below = window.innerHeight - anchor.bottom;
-  const flip = below < FIXED_FLIP_ROOM_PX && anchor.top > below;
+/** Window size in the pixels that styles use. The UI scale is a `zoom` on `<html>`, which window sizes ignore. */
+function viewportSize() {
+  const zoom = getDocumentZoom();
+  return { width: window.innerWidth / zoom, height: window.innerHeight / zoom };
+}
+
+const scaleRect = ({ top, bottom, left, right }: PopoverAnchor, factor: number): PopoverAnchor => ({
+  top: top / factor,
+  bottom: bottom / factor,
+  left: left / factor,
+  right: right / factor,
+});
+
+/** How much larger `getBoundingClientRect` reports `el` than its styles say: the UI scale, or 1 in engines that leave zoom out. */
+function rectScale(el: HTMLElement): number {
+  const zoom = getDocumentZoom();
+  if (zoom === 1 || el.offsetWidth === 0) return zoom;
+  const ratio = el.getBoundingClientRect().width / el.offsetWidth;
+  return Math.abs(ratio - zoom) <= Math.abs(ratio - 1) ? zoom : 1;
+}
+
+/**
+ * Viewport coordinates of a `fixed` panel, measured from the trigger when it opens. A panel above
+ * its trigger ends at `topEdge`, the lower edge of whatever covers the top of the window.
+ */
+function fixedPanelPosition(
+  anchor: PopoverAnchor,
+  align: 'start' | 'end',
+  width?: number,
+  maxHeightPx = FIXED_MAX_HEIGHT_PX,
+  topEdge = 0,
+): React.CSSProperties {
+  const viewport = viewportSize();
+  const below = viewport.height - anchor.bottom;
+  // A panel taller than the default flips as soon as the other side has more of the room it wants.
+  const flip = below < Math.max(FIXED_FLIP_ROOM_PX, maxHeightPx * 0.75) && anchor.top - topEdge > below;
   const vertical = flip
-    ? { bottom: window.innerHeight - anchor.top + FIXED_GAP_PX }
+    ? { bottom: viewport.height - anchor.top + FIXED_GAP_PX }
     : { top: anchor.bottom + FIXED_GAP_PX };
-  const horizontal = align === 'end' ? { right: window.innerWidth - anchor.right } : { left: anchor.left };
-  const room = (flip ? anchor.top : below) - FIXED_GAP_PX * 2;
+  const horizontal = align === 'end' ? { right: viewport.width - anchor.right } : { left: anchor.left };
+  const room = (flip ? anchor.top - topEdge : below) - FIXED_GAP_PX * 2;
   return {
     ...vertical,
     ...horizontal,
-    maxHeight: Math.max(0, Math.min(room, FIXED_MAX_HEIGHT_PX)),
+    maxHeight: Math.max(0, Math.min(room, maxHeightPx)),
     ...(width !== undefined && { minWidth: width }),
   };
 }
@@ -88,9 +121,10 @@ function fixedPanelPosition(anchor: PopoverAnchor, align: 'start' | 'end', width
  * the window allows (covering the anchor beats scrolling a menu that would fit).
  */
 function anchoredTop(anchor: PopoverAnchor, height: number): number {
-  if (anchor.bottom + FIXED_GAP_PX + height <= window.innerHeight - FIXED_GAP_PX) return anchor.bottom + FIXED_GAP_PX;
+  const { height: viewportHeight } = viewportSize();
+  if (anchor.bottom + FIXED_GAP_PX + height <= viewportHeight - FIXED_GAP_PX) return anchor.bottom + FIXED_GAP_PX;
   if (anchor.top - FIXED_GAP_PX - height >= FIXED_GAP_PX) return anchor.top - FIXED_GAP_PX - height;
-  return Math.max(FIXED_GAP_PX, window.innerHeight - FIXED_GAP_PX - height);
+  return Math.max(FIXED_GAP_PX, viewportHeight - FIXED_GAP_PX - height);
 }
 
 export interface PopoverProps extends VariantProps<typeof panelVariants> {
@@ -116,6 +150,8 @@ export interface PopoverProps extends VariantProps<typeof panelVariants> {
   isOwnTrigger?: (target: Element) => boolean;
   /** Makes a `fixed` panel at least as wide as its trigger. */
   matchWidth?: boolean;
+  /** Tallest a `fixed` panel gets before it scrolls (default 320). */
+  maxHeightPx?: number;
   /** Classes for the wrapper around the trigger (`w-full` for a trigger that stretches). */
   rootClassName?: string;
   /** Classes for the panel. */
@@ -141,6 +177,7 @@ export function Popover({
   anchor,
   isOwnTrigger,
   matchWidth = false,
+  maxHeightPx,
   rootClassName,
   className,
   children,
@@ -158,19 +195,44 @@ export function Popover({
       return;
     }
     if (anchor) {
-      const { left, right } = fixedPanelPosition(anchor, align ?? 'start');
-      setFixedStyle({ left, right, top: anchor.bottom + FIXED_GAP_PX, maxHeight: window.innerHeight - FIXED_GAP_PX * 2 });
+      const point = scaleRect(anchor, getDocumentZoom());
+      const { left, right } = fixedPanelPosition(point, align ?? 'start');
+      setFixedStyle({ left, right, top: point.bottom + FIXED_GAP_PX, maxHeight: viewportSize().height - FIXED_GAP_PX * 2 });
       return;
     }
-    const rect = rootRef.current.getBoundingClientRect();
-    setFixedStyle(fixedPanelPosition(rect, align ?? 'start', matchWidth ? rect.width : undefined));
-  }, [open, fixed, anchor, align, matchWidth]);
+    const scale = rectScale(rootRef.current);
+    const rect = scaleRect(rootRef.current.getBoundingClientRect(), scale);
+    // The top bar covers panels of the view below it, so they stop at the edge of the view.
+    const viewTop = Math.max(0, rootRef.current.closest('main')?.getBoundingClientRect().top ?? 0) / scale;
+    setFixedStyle(fixedPanelPosition(rect, align ?? 'start', matchWidth ? rect.right - rect.left : undefined, maxHeightPx, viewTop));
+  }, [open, fixed, anchor, align, matchWidth, maxHeightPx]);
 
-  // An anchored menu is placed by its real height, known once it is in the document.
+  // An anchored menu is placed by its real height and width, known once it is in the document,
+  // and clamped inside the viewport horizontally so right-edge context menus never clip off-screen.
   useLayoutEffect(() => {
-    if (!anchor || !fixedStyle || !panelRef.current) return;
-    const top = anchoredTop(anchor, panelRef.current.offsetHeight);
-    if (top !== fixedStyle.top) setFixedStyle({ ...fixedStyle, top });
+    if (!fixedStyle || !panelRef.current) return;
+    const viewport = viewportSize();
+    const panelWidth = panelRef.current.offsetWidth;
+    let nextTop = fixedStyle.top;
+    let nextLeft = fixedStyle.left;
+    let nextRight = fixedStyle.right;
+    let changed = false;
+
+    if (anchor) {
+      const top = anchoredTop(scaleRect(anchor, getDocumentZoom()), panelRef.current.offsetHeight);
+      if (top !== nextTop) {
+        nextTop = top;
+        changed = true;
+      }
+    }
+    if (typeof nextLeft === 'number' && panelWidth > 0 && nextLeft + panelWidth > viewport.width - FIXED_GAP_PX) {
+      nextLeft = Math.max(FIXED_GAP_PX, viewport.width - FIXED_GAP_PX - panelWidth);
+      changed = true;
+    } else if (typeof nextRight === 'number' && panelWidth > 0 && viewport.width - nextRight - panelWidth < FIXED_GAP_PX) {
+      nextRight = Math.max(FIXED_GAP_PX, viewport.width - FIXED_GAP_PX - panelWidth);
+      changed = true;
+    }
+    if (changed) setFixedStyle({ ...fixedStyle, top: nextTop, left: nextLeft, right: nextRight });
   }, [anchor, fixedStyle]);
 
   // Without a trigger of its own, an anchored panel remembers where focus came from.
@@ -186,7 +248,8 @@ export function Popover({
   useEffect(() => {
     if (!open || !fixed) return;
     const onScroll = (e: Event) => {
-      if (e.target instanceof Node && panelRef.current?.contains(e.target)) return;
+      // So does a list elsewhere that scrolls by itself (lyrics following the song): it does not move the trigger.
+      if (e.target instanceof Element && !e.target.contains(rootRef.current)) return;
       onClose();
     };
     window.addEventListener('scroll', onScroll, true);
@@ -305,7 +368,7 @@ export function MenuItem({ icon, selected, danger, option, type = 'button', clas
       aria-checked={isChoice ? selected : undefined}
       aria-selected={option ? Boolean(selected) : undefined}
       className={cn(
-        'flex w-full shrink-0 items-center gap-2 rounded-lg border border-transparent bg-transparent px-3 py-2 text-left text-ui text-fg-secondary hover:bg-white/8 hover:text-fg aria-checked:bg-accent-pink/15 aria-checked:text-accent-pink aria-selected:bg-accent-pink/15 aria-selected:text-accent-pink',
+        'flex w-full shrink-0 items-center gap-2 rounded-lg border border-transparent bg-transparent px-3 py-2 text-left text-ui text-fg-secondary hover:bg-white/8 hover:text-fg aria-checked:bg-accent-purple/35 aria-checked:text-fg aria-selected:bg-accent-purple/35 aria-selected:text-fg',
         danger && 'text-accent-red hover:bg-accent-red/15 hover:text-accent-red',
         className,
       )}

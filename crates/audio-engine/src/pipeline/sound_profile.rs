@@ -9,13 +9,13 @@ impl AudioEngine {
     pub fn sound_profile(&self) -> SoundProfile {
         let inner = self.inner.lock_safe();
         SoundProfile {
-            equalizer_enabled: inner.equalizer_state.enabled,
-            equalizer_bands: inner.equalizer_state.bands,
-            equalizer_preamp_db: inner.eq_preamp_db,
+            equalizer_enabled: inner.effects.equalizer_state.enabled,
+            equalizer_bands: inner.effects.equalizer_state.bands,
+            equalizer_preamp_db: inner.effects.eq_preamp_db,
             auto_eq_name: None,
-            parametric_eq: inner.parametric_eq_state.clone(),
-            crossfeed: inner.crossfeed_config,
-            replaygain: inner.replaygain_config,
+            parametric_eq: inner.effects.parametric_eq_state.clone(),
+            crossfeed: inner.effects.crossfeed_config,
+            replaygain: inner.effects.replaygain_config,
         }
     }
 

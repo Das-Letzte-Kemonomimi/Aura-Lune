@@ -68,22 +68,21 @@ export function installCanvasMock(css = { width: 300, height: 100 }): CanvasMock
     get(target, prop: string) {
       if (prop in target) return target[prop];
       if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
-        return (...args: unknown[]) => {
+        return () => {
           calls.push(prop);
-          void args;
           return gradient;
         };
       }
       if (prop === 'measureText') return () => ({ width: 0 });
+      if (prop === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
       if (prop === 'createImageData') {
         return (w: number, h: number) => {
           calls.push(prop);
           return { width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) };
         };
       }
-      return (...args: unknown[]) => {
+      return () => {
         calls.push(prop);
-        void args;
       };
     },
     set(target, prop: string, value) {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { type PlaybackStatus } from '../../../types/player';
-import { useLiveStatus } from '../../../state/livePlayback';
+import { useLivePositionMs } from '../../../state/livePlayback';
 import { cssVars } from '../../../utils/cssVars';
 
 export interface DockProgressProps {
@@ -38,7 +38,7 @@ function useLiveElapsedMs(active: boolean, playing: boolean, resetKey: string | 
 
 /** Progress slider and timestamps: owns the live position subscription so the dock itself does not tick 10×/s. */
 export const DockProgress: React.FC<DockProgressProps> = ({
-  status: statusProp,
+  status,
   seekLabel,
   liveLabel,
   processingLabel,
@@ -48,20 +48,20 @@ export const DockProgress: React.FC<DockProgressProps> = ({
   onSeekPreview,
   onSeekCommit,
 }) => {
-  const status = useLiveStatus(statusProp);
+  const positionMs = useLivePositionMs(status.position_ms);
   const isTrackLoading = Boolean(status.is_loading);
   const isLive = !isTrackLoading && isLivePlayback(status, isStream);
-  const liveElapsedMs = useLiveElapsedMs(isLive, status.state === 'Playing', status.current_track?.id ?? '', status.position_ms);
+  const liveElapsedMs = useLiveElapsedMs(isLive, status.state === 'Playing', status.current_track?.id ?? '', positionMs);
   const seekProgressPercent =
     status.duration_ms && status.duration_ms > 0
-      ? Math.min(100, Math.max(0, (status.position_ms / status.duration_ms) * 100))
+      ? Math.min(100, Math.max(0, (positionMs / status.duration_ms) * 100))
       : 0;
 
   if (isTrackLoading) {
     return (
       <div className="flex w-full items-center gap-2.5" data-testid="dock-loading-progress">
         <span className="min-w-11 rounded-md bg-black/30 px-1.5 py-px text-center font-mono text-xs tabular-nums text-fg-muted">
-          {formatTime(status.position_ms)}
+          {formatTime(positionMs)}
         </span>
         <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-black/35" aria-hidden="true">
           <div className="h-full w-full rounded-full bg-linear-to-r from-accent-cyan/30 via-accent-cyan/85 to-accent-pink/60 motion-safe:animate-pulse" />
@@ -89,13 +89,13 @@ export const DockProgress: React.FC<DockProgressProps> = ({
 
   return (
     <div className="flex w-full items-center gap-2.5">
-      <span className="min-w-11 rounded-md bg-black/30 px-1.5 py-px text-center font-mono text-xs tabular-nums text-fg">{formatTime(status.position_ms)}</span>
+      <span className="min-w-11 rounded-md bg-black/30 px-1.5 py-px text-center font-mono text-xs tabular-nums text-fg">{formatTime(positionMs)}</span>
       <input
         type="range"
         aria-label={seekLabel}
         min={0}
         max={status.duration_ms || 100}
-        value={status.position_ms}
+        value={positionMs}
         onChange={(e) => {
           const val = Number(e.target.value);
           if (onSeekPreview) onSeekPreview(val);

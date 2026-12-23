@@ -12,29 +12,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  promoteDevRelease,
+  CHANGELOG_DIR,
+  UNRELEASED_PATH,
+  compareSemver,
+  hasNotes,
+  parseSemver,
+  readReleaseFiles,
+  readReleases,
+  readUnreleased,
+} from './changelog-store.mjs';
+import {
+  promoteUnreleased,
+  releaseReadinessErrors,
   todayIsoDate,
   validateChangelog,
 } from './changelog.mjs';
 
 const REPO = 'Das-Letzte-Kemonomimi/Aura-Lune';
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
-
-export function parseSemver(version) {
-  const m = SEMVER_RE.exec((version ?? '').trim());
-  if (!m) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
-}
-
-export function compareSemver(a, b) {
-  const pa = parseSemver(a);
-  const pb = parseSemver(b);
-  if (!pa || !pb) throw new Error(`Invalid SemVer comparison: "${a}" vs "${b}".`);
-  for (let i = 0; i < 3; i += 1) {
-    if (pa[i] !== pb[i]) return pa[i] - pb[i];
-  }
-  return 0;
-}
 
 export function bumpSemver(baseVersion, kind) {
   const parts = parseSemver(baseVersion);
@@ -56,8 +50,8 @@ export function nextDevVersion(stableVersion) {
   return `${bumpSemver(stableVersion, 'patch')}-dev`;
 }
 
-/** Suggests SemVer bump kind from the active dev changelog and latest version. */
-export function resolveTargetVersion({ spec, latestStableVersion, devEntry }) {
+/** Suggests SemVer bump kind from the unreleased notes and latest version. */
+export function resolveTargetVersion({ spec, latestStableVersion, unreleased }) {
   const cleanSpec = (spec ?? '').trim();
   const base = latestStableVersion || '0.0.0';
 
@@ -70,7 +64,7 @@ export function resolveTargetVersion({ spec, latestStableVersion, devEntry }) {
 
   let kind = cleanSpec;
   if (!kind || kind === 'auto') {
-    const hasAdded = Array.isArray(devEntry?.added) && devEntry.added.length > 0;
+    const hasAdded = (unreleased?.added?.length ?? 0) > 0;
     kind = hasAdded ? 'minor' : 'patch';
   }
   if (!['major', 'minor', 'patch'].includes(kind)) {
@@ -95,7 +89,7 @@ export function rewriteReadmeBadge(content, { version, codename, label = 'versio
   const badgeText = cleanName
     ? `${version}_${encodeShieldsPart(`${quotes === 'polish' ? '„' : '“'}${cleanName}”`)}`
     : version;
-  const nextLine = `    <a href="https://github.com/${REPO}/releases/tag/v${version}"><img src="https://img.shields.io/badge/${label}-${badgeText}-f43f5e.svg?style=for-the-badge" alt="${alt}" /></a>`;
+  const nextLine = `    <a href="https://github.com/${REPO}/releases/tag/v${version}"><img src="https://img.shields.io/badge/${label}-${badgeText}-f43f5e.svg?style=flat-square" alt="${alt}" /></a>`;
   const lineRe = /^[ \t]*<a href="https:\/\/github\.com\/[^"]+\/releases\/tag\/v[^"]+"><img src="https:\/\/img\.shields\.io\/badge\/(?:version|wersja)-[^"]+"[^>]*><\/a>/m;
   if (!lineRe.test(content)) {
     throw new Error(`Could not locate existing '${label}' shields badge line in README.`);
@@ -118,7 +112,6 @@ export function collectVersionState(root) {
   const developmentMd = read('DEVELOPMENT.md');
   const readmeEn = read('README.md');
   const readmePl = read('README.pl.md');
-  const changelog = JSON.parse(read(path.join('src', 'data', 'changelog.json')));
 
   const matchOne = (text, re) => re.exec(text)?.[1] ?? null;
 
@@ -136,7 +129,7 @@ export function collectVersionState(root) {
     developmentDeb: matchOne(developmentMd, /auralune_([0-9]+\.[0-9]+\.[0-9]+)_amd64\.deb/),
     readmeEnHasTag: (v) => readmeEn.includes(`releases/tag/v${v}`),
     readmePlHasTag: (v) => readmePl.includes(`releases/tag/v${v}`),
-    changelogTop: changelog[0] ?? null,
+    changelog: { unreleased: readUnreleased(root), releases: readReleases(root) },
   };
 }
 
@@ -172,10 +165,7 @@ export function verifyVersionParity(state, expectedVersion) {
   if (!state.readmePlHasTag(expectedVersion)) {
     errors.push(`README.pl.md: missing releases/tag/v${expectedVersion} badge link.`);
   }
-  const top = state.changelogTop;
-  if (!top || top.version !== expectedVersion || top.isLatest !== true || top.isDev === true) {
-    errors.push(`src/data/changelog.json[0]: must be finalized stable release ${expectedVersion} with isLatest=true.`);
-  }
+  errors.push(...releaseReadinessErrors(state.changelog, expectedVersion));
   return errors;
 }
 
@@ -188,9 +178,29 @@ function runGit(root, args, { allowFail = false } = {}) {
   }
 }
 
+function findGitBash() {
+  try {
+    let dir = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim();
+    while (dir) {
+      const bash = path.join(dir, 'bin', 'bash.exe');
+      if (fs.existsSync(bash) && fs.existsSync(path.join(dir, 'cmd', 'git.exe'))) {
+        return bash;
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  } catch {
+    // Fall back to PATH lookup.
+  }
+  return 'bash';
+}
+
 function runShell(root, cmd, args) {
   const isWinNpm = process.platform === 'win32' && cmd === 'npm';
-  const res = spawnSync(isWinNpm ? 'npm.cmd' : cmd, args, {
+  const isWinBash = process.platform === 'win32' && cmd === 'bash';
+  const bin = isWinNpm ? 'npm.cmd' : isWinBash ? findGitBash() : cmd;
+  const res = spawnSync(bin, args, {
     cwd: root,
     stdio: 'inherit',
     shell: isWinNpm,
@@ -253,8 +263,10 @@ function cmdCheck(root, versionArg) {
   if (!parseSemver(version)) {
     throw new Error(`Current version "${version}" is not a stable X.Y.Z version.`);
   }
-  const changelog = JSON.parse(fs.readFileSync(path.join(root, 'src/data/changelog.json'), 'utf8'));
-  const { errors: clErrors, warnings } = validateChangelog(changelog);
+  const { errors: clErrors, warnings } = validateChangelog({
+    unreleased: state.changelog.unreleased,
+    releaseFiles: readReleaseFiles(root),
+  });
   for (const w of warnings) console.warn(`⚠️  ${w}`);
   const parityErrors = verifyVersionParity(state, version);
   const allErrors = [...clErrors, ...parityErrors];
@@ -295,21 +307,17 @@ function cmdPrepare(root, flags, positional) {
 
   runShell(root, 'npm', ['run', 'skills:check']);
 
-  const changelogPath = path.join(root, 'src', 'data', 'changelog.json');
-  const changelog = JSON.parse(fs.readFileSync(changelogPath, 'utf8'));
-  const devEntry = changelog[0]?.isDev === true ? changelog[0] : null;
-  if (!devEntry) {
-    throw new Error('No active isDev=true entry in src/data/changelog.json. Add release highlights first via npm run changelog:add.');
+  const unreleased = readUnreleased(root);
+  if (!hasNotes(unreleased)) {
+    throw new Error(`No notes in ${UNRELEASED_PATH}. Add release highlights first via npm run changelog:add.`);
   }
 
-  const latestStable = latestGitTagVersion(root)
-    ?? changelog.find((r) => !r.isDev && r.isLatest)?.version
-    ?? changelog.find((r) => !r.isDev)?.version;
+  const latestStable = latestGitTagVersion(root) ?? readReleases(root)[0]?.version;
 
   const targetVersion = resolveTargetVersion({
     spec: flags.version ?? positional[0] ?? 'auto',
     latestStableVersion: latestStable,
-    devEntry,
+    unreleased,
   });
 
   const codename = typeof flags.codename === 'string' ? flags.codename.trim() : '';
@@ -342,11 +350,10 @@ function cmdPrepare(root, flags, positional) {
   const startMainSha = !prMode && !flags['no-merge'] ? runGit(root, ['rev-parse', 'main']) : null;
 
   try {
-    // 1. Promote changelog.json
-    const promoted = promoteDevRelease(changelog, { version: targetVersion, codename, date });
-    const { errors } = validateChangelog(promoted);
-    if (errors.length > 0) throw new Error(errors.join('\n'));
-    fs.writeFileSync(changelogPath, `${JSON.stringify(promoted, null, 2)}\n`, 'utf8');
+    // 1. Move the unreleased notes to their release file. Staged at once: that file is new, and the
+    // `git reset --hard` recovery below leaves untracked files behind.
+    promoteUnreleased(root, { version: targetVersion, codename, date });
+    runGit(root, ['add', '--', CHANGELOG_DIR]);
 
     // 2. Rewrite README badges
     const readmeEnPath = path.join(root, 'README.md');
@@ -378,8 +385,13 @@ function cmdPrepare(root, flags, positional) {
     cmdCheck(root, targetVersion);
 
     // 4. Full local quality gate
-    const testArgs = flags.fast ? ['--fix', '--fast'] : ['--fix'];
-    runShell(root, 'bash', ['tests/run_all_tests.sh', ...testArgs]);
+    if (process.platform === 'win32') {
+      const psArgs = ['-ExecutionPolicy', 'Bypass', '-File', 'tests\\run_all_tests.ps1', ...(flags.fast ? ['-Fix', '-Fast'] : ['-Fix'])];
+      runShell(root, 'powershell', psArgs);
+    } else {
+      const testArgs = flags.fast ? ['--fix', '--fast'] : ['--fix'];
+      runShell(root, 'bash', ['tests/run_all_tests.sh', ...testArgs]);
+    }
 
     // 5. Commit & branch topology
     const prepareCommitMsg = codename

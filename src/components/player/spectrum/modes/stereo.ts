@@ -1,9 +1,8 @@
 /**
  * Stereo Split (left channel grows up, right grows down from a centre line) and Peak Meter
- * (two segmented horizontal level bars with a dB scale, like a deck's peak meter).
+ * (the sample peak of each channel in dBFS on two segmented bars, like a deck's peak meter).
  */
 import { attackRelease, updateGravityPeaks } from '../../../../utils/peakBallistics';
-import { weightedBandLevel } from '../../vuMeterMath';
 import type { Drawer } from '../drawState';
 import { NEON } from '../palette';
 import { columnsFor, stepColumns } from './columns';
@@ -74,6 +73,8 @@ export const drawStereoSplit: Drawer = ({ ctx, width, height, dt, left, right, s
 /** Peak meter scale: dB marks and their position along the bar (`10^(dB/40)`, 0 dB = full). */
 export const METER_DB_MARKS = [-40, -20, -10, -6, -3, 0] as const;
 export const meterFraction = (db: number): number => Math.pow(10, db / 40);
+/** Bar fraction of a linear amplitude: `meterFraction` of its dBFS level, at most full. */
+export const meterLevel = (amplitude: number): number => Math.min(1, Math.sqrt(amplitude));
 /** Zone boundaries (fraction of the bar): green below, amber, red above. */
 const GREEN_UNTIL = 0.7;
 const AMBER_UNTIL = 0.88;
@@ -88,12 +89,13 @@ const METER_HOLD_SEC = 1.2;
 
 const zoneOf = (s: number, segs: number): number => (s < segs * GREEN_UNTIL ? 0 : s < segs * AMBER_UNTIL ? 1 : 2);
 
-export const drawPeakMeter: Drawer = ({ ctx, width, height, dt, left, right, stereoCount, rt }) => {
+export const drawPeakMeter: Drawer = ({ ctx, width, height, dt, peakLevels, isPlaying, rt }) => {
   const meter = rt.columns('meter', 2);
-  const levelL = Math.min(1, weightedBandLevel(left, 0, stereoCount));
-  const levelR = Math.min(1, weightedBandLevel(right, 0, stereoCount));
-  meter.levels[0] = attackRelease(meter.levels[0], levelL, dt);
-  meter.levels[1] = attackRelease(meter.levels[1], levelR, dt);
+  for (let ch = 0; ch < 2; ch++) {
+    const target = isPlaying ? meterLevel(peakLevels[ch]) : 0;
+    // A peak shows at once and in full; only the way down is smoothed
+    meter.levels[ch] = Math.max(target, attackRelease(meter.levels[ch], target, dt));
+  }
   const peaksMoving = updateGravityPeaks(meter.levels, meter.peaks, meter.velocity, meter.hold, 2, dt, METER_HOLD_SEC);
 
   const showScale = height >= LABEL_MIN_HEIGHT;

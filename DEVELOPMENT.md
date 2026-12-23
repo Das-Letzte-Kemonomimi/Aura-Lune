@@ -19,11 +19,12 @@ This document provides complete instructions for setting up the development envi
 4. [Development Workflow](#4-development-workflow)
    - [Running Frontend in Browser Dev Mode](#running-frontend-in-browser-dev-mode)
    - [Running Full Desktop App in Dev Mode (Tauri)](#running-full-desktop-app-in-dev-mode-tauri)
+   - [README pictures](#readme-pictures)
 5. [Development Pipeline](#5-development-pipeline)
 6. [Agent Skills (Claude Code and Antigravity)](#6-agent-skills-claude-code-and-antigravity)
    - [How the shared set works](#how-the-shared-set-works)
    - [Everyday commands](#everyday-commands)
-   - [Adding, removing and updating skills](#adding-removing-and-updating-skills)
+   - [Adding or updating skills](#adding-or-updating-skills)
    - [Skill troubleshooting](#skill-troubleshooting)
 7. [Code Quality & Linting](#7-code-quality--linting)
    - [Rust Code Formatting & Clippy](#rust-code-formatting--clippy)
@@ -182,8 +183,8 @@ sudo emerge --ask --noreplace \
 ### Windows 10 / 11 (`x86_64-pc-windows-msvc`)
 Native Windows builds use WebView2, GStreamer MSVC (`wasapi2sink`), and dynamically linked Rubber Band / SoundTouch via `vcpkg`:
 1. Install **Visual Studio Build Tools** with the **Desktop development with C++** workload (MSVC x64 + Windows 10/11 SDK).
-2. Install **Rust** (`rustup`, pinned version in `rust-toolchain.toml`) with the `x86_64-pc-windows-msvc` target, plus **Node.js 22 LTS**.
-3. Install **GStreamer 1.0 MSVC 64-bit** (**runtime** and **development** MSIs) to `C:\gstreamer\1.0\msvc_x86_64` and ensure `GSTREAMER_1_0_ROOT_MSVC_X86_64` is set, with `%GSTREAMER_1_0_ROOT_MSVC_X86_64%\bin` on `PATH` and `PKG_CONFIG_PATH=%GSTREAMER_1_0_ROOT_MSVC_X86_64%\lib\pkgconfig`.
+2. Install **Rust** (`rustup`, pinned version in `rust-toolchain.toml`) with the `x86_64-pc-windows-msvc` target, plus **Node.js 24 LTS**.
+3. Install **GStreamer 1.28 MSVC 64-bit** to `C:\gstreamer\1.0\msvc_x86_64`: run `packaging\windows\install-gstreamer.ps1` from an elevated PowerShell, or the installer from the GStreamer website with the *Runtime and development headers* type. Uninstall an older 1.x (two MSI packages) first, so that no old plugins stay in the folder. Ensure `GSTREAMER_1_0_ROOT_MSVC_X86_64` is set, with `%GSTREAMER_1_0_ROOT_MSVC_X86_64%\bin` on `PATH` and `PKG_CONFIG_PATH=%GSTREAMER_1_0_ROOT_MSVC_X86_64%\lib\pkgconfig`.
 4. Install **vcpkg**, set `VCPKG_ROOT`, and install the DSP libraries defined in `vcpkg.json`:
    ```powershell
    $env:VCPKG_DEFAULT_TRIPLET = "x64-windows"
@@ -198,7 +199,7 @@ Native Windows builds use WebView2, GStreamer MSVC (`wasapi2sink`), and dynamica
 ## 2. Toolchain Setup
 
 ### Node.js & npm
-Aura-Lune targets **Node.js 22 (Active LTS)** and **npm >= 10**. A `.nvmrc` file is provided in the repository root. npm only: never pnpm, yarn or bun.
+Aura-Lune targets **Node.js 24 LTS** and **npm >= 10**. A `.nvmrc` file is provided in the repository root. npm only: never pnpm, yarn or bun.
 
 Check your installation:
 ```bash
@@ -210,7 +211,7 @@ If you use [nvm](https://github.com/nvm-sh/nvm), load the configured version aut
 ```bash
 nvm use
 # or install it if not already present:
-nvm install 22
+nvm install 24
 ```
 
 ### Rust Toolchain
@@ -282,6 +283,24 @@ During development:
 - Edits in `src/**` automatically hot-reload in the desktop window.
 - Edits in `src-tauri/**` or `crates/**` automatically trigger a Rust recompile and app restart.
 
+### README pictures
+`npm run media:update` builds the app and recreates every picture of the READMEs in `docs/media/`. Run it after visible UI changes, then look at the pictures before you commit them. It needs Linux.
+
+```bash
+npm run media:update                                   # all pictures, with the bundled song
+npm run media:update -- --song "~/Music/song.flac"     # another song: a file, or words from its title
+npm run media:update -- --pick                         # search your library for the song
+npm run media:update -- --only 'library,stats_*'       # some pictures (--list names them all)
+npm run media:update -- --no-build                     # reuse the last `tauri build --debug`
+npm run media:update -- --help                         # all options
+```
+
+- **What is real**: the pictures show the titles, artists and covers of your own library. Listening history, ratings and favorites are generated. The script works on a temporary copy without your accounts, and never writes to your library.
+- **Without a library**, the library and stats pictures are skipped and keep their old version. The lyrics picture needs a song with synced lyrics: `--lyrics-song`, the chosen song if it has a `.lrc` file beside it, or *Omnia Sol Temperat* by In Extremo from your library.
+- **Song credit**: the script writes the song between the `media-song` comments of both READMEs. Keep those comments.
+- **Programs**: `bwrap`, `dbus-run-session`, `ffmpeg` and `ffprobe` with `libwebp`, `kwin_wayland`, `pactl`, `WebKitWebDriver` and `Xwayland`. The script names the missing ones.
+- **Adding a picture**: add a scene to `scripts/readme-media/scenes.mjs`, then show it in both READMEs.
+
 ---
 
 ## 5. Development Pipeline
@@ -299,9 +318,9 @@ This is the path every change takes, from a clean checkout to a published releas
 | 1 | **Prepare** | `git status`, then work on `dev` (large changes: a topic branch merged into `dev`). Read the nearest `AGENTS.md` for the area you touch. Run `npm run skills:check`. |
 | 2 | **Change** | Follow the patterns in the area's `AGENTS.md` and `docs/developer/`. Write tests with the change: Rust tests in the crate's `tests/` dir (or a `_test.rs` companion), frontend tests next to the source as `*.test.ts(x)`. Everything is in English. After adding or removing a Tauri command run `npm run gen:commands`. |
 | 3 | **Quality gates** | Run them **after your last edit**; CI fails on a single unformatted line. See the table below, or run everything with `./tests/run_all_tests.sh --fix`. |
-| 4 | **Changelog** | Humanize user-facing changes and append them directly to the active `isDev` entry in `src/data/changelog.json` via `npm run changelog:add` (`en` + `pl`; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
+| 4 | **Changelog** | Humanize user-facing changes and append them to `src/data/changelog/unreleased.json` via `npm run changelog:add` (`en` + `pl`; rules in [`CHANGELOG.md`](CHANGELOG.md), automation in [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md)). Developer tooling and pure refactors do not need an entry. |
 | 5 | **Commit** | [Conventional Commits](https://www.conventionalcommits.org/) with a scope: `feat(updates): …`, `fix(player): …`, `refactor(storage): …`, `docs(agents): …`. Imperative, lowercase summary, bullets in the body. Never skip hooks (`--no-verify`) and never force-push `main`. |
-| 6 | **CI** | Pushes and pull requests to `main`, `dev` or `develop` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` runs the checks only. To publish the rolling dev AppImage (with unreleased dev notes from `changelog.json`), push first, then run `npm run build:dev:remote` or *Actions → Run workflow* on `dev`. |
+| 6 | **CI** | Pushes and pull requests to `main` run the quality jobs described in [section 11](#11-continuous-integration-cicd). A push to `dev` does not start CI, so run the quality gates locally. To run the jobs on `dev`, push first, then use *Actions → Run workflow* and pick `dev`. |
 | 7 | **Release** | Never tag or publish by hand. See below. |
 
 Quality gates by language:
@@ -310,17 +329,17 @@ Quality gates by language:
 |---|---|
 | Rust (`.rs`, including tests) | `cargo fmt --all`, then `cargo fmt --all --check`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then `cargo nextest run --workspace --all-features` (or `cargo test --workspace -- --test-threads=1`) |
 | Frontend (`src/`, `scripts/`, frontend config) | `npm run lint`, `npm run typecheck`, `npm test` (there is no JS/TS auto-formatter: match the surrounding style) |
-| Changelog (`src/data/changelog.json`) | `npm run changelog:validate` (also covered by `npm test`) |
+| Changelog (`src/data/changelog/`) | `npm run changelog:validate` (also covered by `npm test`) |
 | Shell scripts (`.sh`) | `bash -n <file>` |
 | Skills (`skills/`) | `npm run skills:check` |
-| Everything | `./tests/run_all_tests.sh --fix` (formats Rust first, then runs the CI-parity suite) |
+| Everything | `./tests/run_all_tests.sh --fix`, on Windows `.\tests\run_all_tests.ps1 -Fix` (formats Rust first, then runs the CI-parity suite) |
 
 **Releasing** is prepared locally with one command; the stable release publishes automatically when pushing `main`:
 
-1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."` (promotes `src/data/changelog.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and bumps `dev` to `X.Y.(Z+1)-dev`).
+1. On `dev`, run `npm run release:prepare -- [patch|minor|major|X.Y.Z]` (add `--codename "..."` for a titled release; moves the unreleased notes to `src/data/changelog/releases/X.Y.Z.json`, updates README badges, bumps all version files via `packaging/bump-version.sh`, runs `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `dev` → `main` with `--no-ff`, fast-forwards `dev` to that merge, and bumps `dev` to `X.Y.(Z+1)-dev`).
 2. Push both branches: `git push origin main dev`.
-   - `origin/main` automatically runs CI, builds `AppImage` + `.deb`, generates `SHA256SUMS`, and publishes GitHub Release `vX.Y.Z`.
-   - `origin/dev` runs CI only; run `npm run build:dev:remote` if the rolling `dev-build` should be refreshed.
+   - `origin/main` automatically runs CI, builds the Linux (`AppImage`, `.deb`, portable `.tar.gz`) and Windows (NSIS installer, portable `.zip`) packages, generates `SHA256SUMS`, and publishes GitHub Release `vX.Y.Z`.
+   - `origin/dev` does not start CI.
 3. Optional post-publish (AUR): `npm run release:aur -- X.Y.Z`.
 
 The version bump follows the commit types: `fix`, `docs`, `chore`, `style`, `refactor` → patch; `feat` → minor; `feat!` or any breaking change → major. Full guides: [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md) and [`docs/RELEASING.md`](docs/RELEASING.md).
@@ -431,12 +450,21 @@ The repository provides a single, zero-Python bash script that mirrors the CI jo
 ./tests/run_all_tests.sh --bundle  # also build the AppImage (mirrors the dev-release job)
 ```
 
-The script executes seven sequential stages:
+On Windows, use the PowerShell version with the same stages. It finds GStreamer and `vcpkg_installed` itself (in a git worktree, the ones of the main checkout) and runs the audio tests without a sound device, as CI does:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1          # full suite
+powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1 -Fix     # format Rust first
+powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1 -Fast    # skip the audio tests
+powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1 -Bundle  # also build and verify the NSIS installer
+```
+
+The script executes seven stages and prints how long each one took. On Linux, stage 3 runs in the background while stage 4 compiles, and ends before the audio tests start; the Windows script runs everything in sequence, with stages 2 and 3 swapped:
 1. **Rust formatting**: `cargo fmt --all --check`.
-2. **Frontend lint and tests**: `oxlint` and the Vitest suites (unit tests plus the i18n parity checks).
-3. **Frontend type check and build**: `tsc -b && vite build`.
+2. **Frontend type check and build**: `tsc -b && vite build`.
+3. **Frontend lint and tests**: `oxlint` and the Vitest suites (unit tests plus the i18n parity checks).
 4. **Clippy**: `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (audio/desktop tests serialised by `.config/nextest.toml`), or single-threaded `cargo test` when nextest is not installed.
+5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (`.config/nextest.toml` runs the tests that share the sound device or wait on real timers one at a time, and up to four of the engine tests that play into their own fake output at once; on Windows all engine tests use a fake output), or single-threaded `cargo test` when nextest is not installed.
 6. **Desktop smoke test** (run separately only with `--fast`; otherwise part of stage 5): `tests/desktop_smoke_test.rs` verifies that the audio engine boots, storage migrations run, and desktop commands respond.
 7. **Shell syntax**: `bash -n` on every script.
 
@@ -511,9 +539,9 @@ After running `npm run tauri build`, the distribution artifacts are placed in th
 ```
 target/release/bundle/
 ├── appimage/
-│   └── Auralune_3.0.1_amd64.AppImage
+│   └── Auralune_3.1.0_amd64.AppImage
 └── deb/
-    └── auralune_3.0.1_amd64.deb
+    └── auralune_3.1.0_amd64.deb
 ```
 
 To test the generated AppImage:
@@ -530,35 +558,23 @@ Builds offline in the Flatpak sandbox, from source lists generated out of `Cargo
 
 ### Universal Linux Installer (`install.sh`)
 
-Aura-Lune provides an intelligent, rootless installer script that supports dual parallel channels (**Stable** and **Dev**) so that development builds never conflict with stable installations:
-
-#### Installing Stable Version
+Aura-Lune provides a rootless installer script for the latest stable release:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash
 ```
-- Installs binary launcher to `~/.local/bin/auralune`
-- Stores AppImage in `~/.local/share/auralune/auralune.AppImage`
-- Registers desktop shortcut `~/.local/share/applications/auralune.desktop` (`Auralune`)
+- Reads the newest version and its SHA-256 from the release's `SHA256SUMS`, and refuses a download that does not match
+- Stores the AppImage in `~/.local/share/auralune/auralune.AppImage`, the only place the in-app updater manages
+- Writes the launcher `~/.local/bin/auralune` and the menu entry `~/.local/share/applications/auralune.desktop`
 
-#### Installing Development Version (Parallel, Non-Conflicting)
-To install the development build directly from the `dev` branch:
+The launcher adds the host's GStreamer plugin path, which prevents missing audio sinks on minimal systems such as Arch Linux. Where FUSE is not available it starts the AppImage with `--appimage-extract-and-run`. `auralune --uninstall` removes the app but keeps the library, settings and AI models.
+
+Options (`./install.sh --help`): `--version X.Y.Z` installs a specific release, and `--appimage FILE` installs a local build:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/dev/install.sh | bash -s -- --dev
+./install.sh --appimage target/release/bundle/appimage/Auralune_*_amd64.AppImage
 ```
-*(Or in a local git repository on branch `dev`: `./install.sh`)*
-- Installs binary launcher to `~/.local/bin/auralune-dev`
-- Stores AppImage in `~/.local/share/auralune-dev/auralune-dev.AppImage`
-- Registers separate desktop shortcut `~/.local/share/applications/auralune-dev.desktop` (`Auralune (Dev)`)
-- Both stable and dev versions can be installed and run simultaneously without collision.
-- Built-in GStreamer host plugin path auto-detection prevents missing audio sinks on minimal systems like Arch Linux.
+There is no separate development channel. A local build **replaces** the stable installation, so for everyday development use `npm run tauri dev` or run the built AppImage directly.
 
-#### Zero-Maintenance Merge Architecture
-The installer automatically determines the target channel based on the following precedence:
-1. Explicit CLI flags: `--dev` or `--stable`
-2. Environment variables: `CHANNEL=dev` or `AURALUNE_CHANNEL=dev`
-3. Git branch name: if cloned on `dev` or `develop` branch
-4. Safe default: Remote curl invocations without flags strictly default to `stable`, guaranteeing that merging `dev` into `main` will never cause `main` to install development packages.
-5. GitHub Pre-releases: Bleeding-edge AppImages are published automatically under tag `dev` and can be downloaded standalone from GitHub Releases or installed via `curl .../dev/install.sh | bash -s -- --dev`.
+Tests: `npx vitest run scripts/install.test.mjs` (a temporary home folder and a fake `curl`, no network).
 
 ---
 
@@ -584,8 +600,9 @@ Aura-Lune installs themed icons into `~/.local/share/icons/hicolor` and triggers
 ### Testing In-App Updates
 The updater (Settings → Updates, `src-tauri/src/updater/`) decides everything from the build identity and the environment, so it can be exercised without publishing a release:
 
-- **Build identity** is embedded by `src-tauri/build.rs`: `AURALUNE_BUILD_COMMIT` (else `GITHUB_SHA`, else `git rev-parse HEAD`) and `AURALUNE_BUILD_CHANNEL` (`dev`/`stable`, else derived from a `-dev` version suffix). Fake an outdated dev build with `AURALUNE_BUILD_COMMIT=0000000 npm run tauri build -- --bundles appimage`, then install it with `./install.sh --dev` from the local bundle; the badge appears ~30 s after startup, **Download & install** verifies the checksum and swaps the AppImage, **Restart now** relaunches through `~/.local/bin/auralune-dev`.
-- **Install kind** comes from `APPIMAGE` (self-update only when it sits directly in `~/.local/share/auralune{,-dev}/` and is writable) and the build profile: unset `APPIMAGE` in a release build → `system` notice; debug builds without `APPIMAGE` → `dev_server` (no background checks). Exporting `APPIMAGE=~/.local/share/auralune-dev/auralune-dev.AppImage` and `AURALUNE_CHANNEL=dev` for `npm run tauri dev` exercises the managed UI path (do not press Install against your real AppImage). On the dev channel a plain `npm run tauri dev` run (no `APPIMAGE`) can also press **Download & install**: it writes `~/.local/share/auralune-dev/auralune-dev.AppImage` — i.e. it installs the dev build next to your source checkout.
+- **Build identity** is embedded by `src-tauri/build.rs`: the commit comes from `AURALUNE_BUILD_COMMIT` (else `GITHUB_SHA`, else `git rev-parse HEAD`), and the channel is `dev` when the version has a `-dev` suffix, else `stable`.
+- **What counts as an update**: there is a single stable track. The running version is compared with `releases/latest`, so to see an update offered, build with a version lower than the latest release.
+- **Install kind** on Linux comes from `APPIMAGE` and the build profile. Self-update works only when the AppImage sits directly in `~/.local/share/auralune/` and is writable; an AppImage anywhere else gets a notice. With `APPIMAGE` unset, a release build is `system` and a debug build is `dev_server`. Exporting `APPIMAGE=~/.local/share/auralune/auralune.AppImage` for `npm run tauri dev` exercises the managed UI path, but do not press Install there: it would overwrite your real AppImage.
 - **Throttling**: the last check time and result live in the `update_last_checked` / `update_last_result` settings; a non-forced check within 6 h returns the cached result. **Check now** always forces a request.
 - **Checksums**: releases must ship `SHA256SUMS` (or an asset `digest` from the API). The installer refuses to proceed without either.
 - Rust tests: `cargo test -p auralune-desktop --test updates_test --test install_identity_test` (a local HTTP server stands in for GitHub); `cargo test -p domain --test version_test`. Vitest: `useUpdateManager.test.ts`, `UpdatesSettingsView.test.tsx`.
@@ -594,14 +611,14 @@ The updater (Settings → Updates, `src-tauri/src/updater/`) decides everything 
 
 ## 11. Continuous Integration (CI/CD)
 
-The GitHub Actions workflow is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on all pushes, pull requests to `main`, `dev`, `develop`, and manual triggers (`workflow_dispatch`).
+The GitHub Actions workflow is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on pushes to `main`, pull requests to `main`, and manual triggers (`workflow_dispatch`).
 
-**Rolling dev build (manual only):** pushing to `dev` never builds or publishes the dev AppImage. Push your commits, then run `npm run build:dev:remote` (needs `gh auth login` once) or use *Actions → CI/CD & Release Pipeline → Run workflow* and pick `dev`. The run repeats the quality jobs and publishes `dev-build` only if they pass. A later push does not cancel it.
+**Checking `dev`:** a push to `dev` does not start the workflow. Run the quality gates locally, or use *Actions → CI/CD & Release Pipeline → Run workflow* and pick `dev`. A manual run executes every quality job and publishes nothing. A later push does not cancel it.
 
-The pipeline runs these quality jobs concurrently (all on `ubuntu-24.04`):
+The pipeline runs these quality jobs concurrently (on `ubuntu-24.04`, except `windows-check`). Pull requests run only the jobs for the areas they change:
 
 1. **`frontend` (Frontend Quality & Tests)**:
-   - Sets up Node.js 22 LTS with `npm` caching.
+   - Sets up Node.js 24 LTS with `npm` caching.
    - Runs `npm ci`.
    - Runs `npm run lint` (`oxlint` code quality and React linting).
    - Runs `npm test` (Vitest unit and localization parity tests).
@@ -617,11 +634,13 @@ The pipeline runs these quality jobs concurrently (all on `ubuntu-24.04`):
 3. **`rust-test` (Rust Tests)**:
    - Same toolchain, system libraries (plus PulseAudio) and stub bundle; installs `cargo-nextest`.
    - Starts a headless audio daemon (`pulseaudio -D` with `module-null-sink`) for real pipeline execution.
-   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: audio/desktop tests run one at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
+   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: engine and timing tests run one at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
 
-4. **`cargo-deny` (Dependency Audit)**: advisories, licenses and bans; report only.
+4. **`windows-check` (Windows Clippy & Tests)**: runs Clippy and the workspace tests on `windows-latest` (x86_64-msvc). It is informational: a failure does not block a release.
 
-Both Rust jobs build with the CI-only `[profile.ci]` from `Cargo.toml` (unoptimised dependencies, minimal debuginfo) and keep separate `Swatinem/rust-cache` entries, saved only from `dev` and `main`. After each push, `prune-caches` deletes superseded cache entries on that branch so the repository stays under GitHub's 10 GB cache limit.
+5. **`cargo-deny` (Dependency Audit)**: advisories, licenses and bans; report only.
+
+The Rust jobs build with the CI-only `[profile.ci]` from `Cargo.toml` (unoptimised dependencies, minimal debuginfo) and keep separate `Swatinem/rust-cache` entries, saved only from `dev` and `main`. After a push to `main` or a manual run, `prune-caches` deletes superseded cache entries on that branch so the repository stays under GitHub's 10 GB cache limit.
 
 ---
 *Maintained by Das Letzte Kemonomimi & Aura-Lune Core Engineering Agents.*

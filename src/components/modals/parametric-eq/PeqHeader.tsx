@@ -5,7 +5,7 @@ import { type ParametricEqStateDto } from '../../../utils/parametricEqMath';
 import type { ParametricEqModalProps } from '../ParametricEqModal';
 import type { Dispatch, SetStateAction } from 'react';
 import { Badge, Button, ModalHeader } from '../../ui';
-import { ToggleSwitch } from '../../common';
+import { ToggleSwitch } from '../../common/ToggleSwitch';
 
 export type PeqHeaderProps = Pick<ParametricEqModalProps, 'onClose'> & {
   /** Id of the heading, which names the dialog. */
@@ -31,7 +31,6 @@ export const PeqHeader: React.FC<PeqHeaderProps> = ({
     title={loc.parametricEq.title}
     subtitle={loc.parametricEq.subtitle}
     icon={<Sliders size={20} />}
-    tone="cyan"
     onClose={onClose}
     closeLabel={loc.common.close}
     actions={
@@ -44,7 +43,7 @@ export const PeqHeader: React.FC<PeqHeaderProps> = ({
         <Button size="sm" onClick={handleResetFlat} title={loc.parametricEq.resetAllBands}>
           <RotateCcw /> {loc.parametricEq.resetFlat}
         </Button>
-        <Button variant="tinted" tone="cyan" size="sm" onClick={() => setIsImportModalOpen(true)}>
+        <Button variant="secondary" size="sm" onClick={() => setIsImportModalOpen(true)}>
           <Upload /> {loc.parametricEq.importExportBtn}
         </Button>
       </>

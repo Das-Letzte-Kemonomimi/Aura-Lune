@@ -1,277 +1,324 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Auralune (Kitsune Player) 🌸🎧 — Universal Linux Installer
-# Works across all Linux distributions (Arch, Ubuntu, Debian, Fedora, openSUSE, etc.)
-# ==============================================================================
+# Auralune installer for Linux (x86_64, glibc). Installs into ~/.local, without root.
+#
+#   curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash
+#
+# Everything runs from main(), called on the last line, so a partly downloaded script does nothing.
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || echo "")"
-REPO="Das-Letzte-Kemonomimi/Aura-Lune"
-GITHUB_API="https://api.github.com/repos/${REPO}/releases"
+# Latest release at the time of writing. Rewritten by packaging/bump-version.sh, and used only when
+# the newest version cannot be looked up.
+VERSION="3.1.0"
 
-# Default base version for fallback
-VERSION="3.0.1"
-if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/src-tauri/tauri.conf.json" ]]; then
-    DETECTED_VER=$(grep -m1 '"version"' "$SCRIPT_DIR/src-tauri/tauri.conf.json" | sed -E 's/.*"version": "([^"]+)".*/\1/' || echo "")
-    if [[ -n "$DETECTED_VER" ]]; then
-        VERSION="$DETECTED_VER"
-    fi
+REPO="Das-Letzte-Kemonomimi/Aura-Lune"
+RELEASES="https://github.com/${REPO}/releases"
+ICON_URL="https://raw.githubusercontent.com/${REPO}/main/src-tauri/icons/icon_lineout.png"
+# The oldest glibc the release binaries start on (they are built on Ubuntu 24.04).
+MIN_GLIBC="2.39"
+
+# The in-app updater only manages an AppImage in exactly this folder, whatever XDG_DATA_HOME says.
+DATA_DIR="${HOME}/.local/share/auralune"
+APPIMAGE="${DATA_DIR}/auralune.AppImage"
+BIN_DIR="${HOME}/.local/bin"
+LAUNCHER="${BIN_DIR}/auralune"
+APPS_DIR="${HOME}/.local/share/applications"
+ICONS_DIR="${HOME}/.local/share/icons/hicolor"
+
+TMP_DIR=""
+
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    BOLD=$'\033[1m' ACCENT=$'\033[1;35m' GREEN=$'\033[1;32m' YELLOW=$'\033[1;33m' RESET=$'\033[0m'
+else
+    BOLD="" ACCENT="" GREEN="" YELLOW="" RESET=""
 fi
 
-# Colors and styling
-BOLD="\033[1m"
-GREEN="\033[1;32m"
-BLUE="\033[1;34m"
-PURPLE="\033[1;35m"
-CYAN="\033[1;36m"
-YELLOW="\033[1;33m"
-RED="\033[1;31m"
-RESET="\033[0m"
-
-# Installation paths in user space (~/.local) — completely rootless!
-INSTALL_DIR="${HOME}/.local/bin"
-APPS_DIR="${HOME}/.local/share/applications"
-ICONS_128_DIR="${HOME}/.local/share/icons/hicolor/128x128/apps"
-ICONS_512_DIR="${HOME}/.local/share/icons/hicolor/512x512/apps"
-
-APP_NAME="Auralune"
-APP_ID="auralune"
-BIN_NAME="auralune"
-DATA_DIR="${HOME}/.local/share/auralune"
-APPIMAGE_DEST="${DATA_DIR}/auralune.AppImage"
-LAUNCHER_DEST="${INSTALL_DIR}/auralune"
-DESKTOP_DEST="${APPS_DIR}/auralune.desktop"
-ICON_NAME="auralune"
-GITHUB_BRANCH="main"
-WM_CLASS="auralune"
-
-# Help function
-show_help() {
-    echo -e "${PURPLE}🌸 Auralune — Universal Linux Installer${RESET}"
-    echo ""
-    echo "Usage:"
-    echo "  ./install.sh                Install or update Auralune (latest stable release)"
-    echo "  ./install.sh --uninstall    Uninstall Auralune"
-    echo "  ${BIN_NAME} --uninstall      Same, from the installed launcher (no script needed)"
-    echo "  ./install.sh --help         Show this help"
-    echo ""
+step() { echo "${ACCENT}==>${RESET} $*"; }
+warn() { echo "${YELLOW}Warning:${RESET} $*" >&2; }
+die() {
+    echo "Error: $*" >&2
+    exit 1
 }
 
-# Handle uninstallation
-if [[ "${1:-}" == "--uninstall" || "${1:-}" == "-u" ]]; then
-    echo -e "${PURPLE}🌸 === Uninstalling ${APP_NAME} (${APP_ID}) === 🌸${RESET}"
-    rm -rf "$DATA_DIR"
-    rm -f "$LAUNCHER_DEST"
-    rm -f "$DESKTOP_DEST"
-    rm -f "$ICONS_128_DIR/${ICON_NAME}.png"
-    rm -f "$ICONS_512_DIR/${ICON_NAME}.png"
-    
-    if command -v update-desktop-database &>/dev/null; then
-        update-desktop-database "$APPS_DIR" 2>/dev/null || true
+usage() {
+    cat <<'EOF'
+Auralune installer for Linux
+
+Usage: install.sh [option]
+
+  (no option)         Install Auralune, or update it to the latest release
+  --version X.Y.Z     Install this release instead of the latest one
+  --appimage FILE     Install a local AppImage instead of downloading one
+  --uninstall, -u     Remove Auralune (keeps your library, settings and AI models)
+  --help, -h          Show this help
+
+With the one-line command, pass options after "bash -s --":
+  curl -fsSL <install.sh URL> | bash -s -- --version X.Y.Z
+
+Once installed, "auralune --uninstall" also removes it.
+EOF
+}
+
+refresh_menu() {
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
     fi
-    if command -v gtk-update-icon-cache &>/dev/null; then
-        gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" 2>/dev/null || true
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
     fi
-    
-    echo -e "${GREEN}✅ ${APP_NAME} has been successfully removed from your system.${RESET}"
-    exit 0
-fi
+}
 
-if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
-    show_help
-    exit 0
-fi
+# Copied into the launcher with `declare -f`, so it may only use $HOME and refresh_menu.
+remove_app() {
+    local share="$HOME/.local/share" size
+    rm -f "$share/auralune/auralune.AppImage" "$HOME/.local/bin/auralune"
+    # The app writes every icon size itself when it starts. Older versions added a second menu entry.
+    rm -f "$share/applications/auralune.desktop" "$share/applications/auralune-desktop.desktop"
+    for size in 16 24 32 48 64 128 256 512 1024; do
+        rm -f "$share/icons/hicolor/${size}x${size}/apps/auralune.png" \
+            "$share/icons/hicolor/${size}x${size}/apps/auralune-desktop.png"
+    done
+    rmdir "$share/auralune" 2>/dev/null || true
+    refresh_menu
 
-echo -e ""
-echo -e "${PURPLE}🌸 ========================================================== 🌸${RESET}"
-echo -e "${BOLD}      ${APP_NAME} — Universal Linux Installer      ${RESET}"
-echo -e "${CYAN}   Version: ${BOLD}v${VERSION}${RESET}${CYAN} • Hi-Res Audio • DSP    ${RESET}"
-echo -e "${PURPLE}🌸 ========================================================== 🌸${RESET}"
-echo -e ""
+    echo "Auralune has been removed."
+    local data="${XDG_DATA_HOME:-$share}" cache="${XDG_CACHE_HOME:-$HOME/.cache}" dir kept=()
+    for dir in "$data/com.auralune.player" "$data/auralune" "$cache/auralune"; do
+        if [[ -d "$dir" ]]; then kept+=("$dir"); fi
+    done
+    if ((${#kept[@]})); then
+        echo "Your library, settings, AI models and cache were kept. To delete them too, remove:"
+        printf '  %s\n' "${kept[@]}"
+    fi
+}
 
-# 1. CPU Architecture check
-ARCH=$(uname -m)
-if [[ "$ARCH" != "x86_64" && "$ARCH" != "amd64" ]]; then
-    echo -e "${RED}❌ Error: CPU architecture $ARCH is not supported. Required: x86_64 / amd64.${RESET}"
-    exit 1
-fi
+check_system() {
+    local arch glibc
+    arch="$(uname -m)"
+    [[ "$arch" == "x86_64" ]] || die "Auralune needs an x86_64 processor, this one is $arch."
 
-# 2. Create required directories
-mkdir -p "$INSTALL_DIR" "$DATA_DIR" "$APPS_DIR" "$ICONS_128_DIR" "$ICONS_512_DIR"
-
-# 3. Check if local AppImage is available
-SOURCE_APPIMAGE=""
-if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/target/release/bundle/appimage/Auralune_${VERSION}_amd64.AppImage" ]]; then
-    SOURCE_APPIMAGE="$SCRIPT_DIR/target/release/bundle/appimage/Auralune_${VERSION}_amd64.AppImage"
-elif [[ -n "$SCRIPT_DIR" ]] && ls "$SCRIPT_DIR"/target/release/bundle/appimage/*.AppImage 1>/dev/null 2>&1; then
-    SOURCE_APPIMAGE=$(ls -t "$SCRIPT_DIR"/target/release/bundle/appimage/*.AppImage | head -n 1)
-elif ls ./target/release/bundle/appimage/*.AppImage 1>/dev/null 2>&1; then
-    SOURCE_APPIMAGE=$(ls -t ./target/release/bundle/appimage/*.AppImage | head -n 1)
-elif [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/Auralune.AppImage" ]]; then
-    SOURCE_APPIMAGE="$SCRIPT_DIR/Auralune.AppImage"
-elif [[ -f "./Auralune.AppImage" ]]; then
-    SOURCE_APPIMAGE="./Auralune.AppImage"
-fi
-
-if [[ -n "$SOURCE_APPIMAGE" ]]; then
-    echo -e "${GREEN}📦 Found local AppImage package:${RESET} $SOURCE_APPIMAGE"
-    cp "$SOURCE_APPIMAGE" "$APPIMAGE_DEST"
-    chmod +x "$APPIMAGE_DEST"
-else
-    # 4. Download AppImage from GitHub Releases
-    echo -e "${BLUE}🔍 Fetching release assets from GitHub (${REPO})...${RESET}"
-
-    DOWNLOAD_URL=""
-    LATEST_JSON=$(curl -sSf "${GITHUB_API}/latest" 2>/dev/null || echo "")
-    if [[ -n "$LATEST_JSON" ]]; then
-        TAG_NAME=$(echo "$LATEST_JSON" | grep '"tag_name":' | head -n 1 | cut -d '"' -f 4 || echo "v${VERSION}")
-        DETECTED_TAG_VER="${TAG_NAME#v}"
-        if [[ -n "$DETECTED_TAG_VER" ]]; then
-            VERSION="$DETECTED_TAG_VER"
+    if glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null)"; then
+        glibc="${glibc##* }"
+        if [[ "$(printf '%s\n' "$MIN_GLIBC" "$glibc" | sort -V | head -n 1)" != "$MIN_GLIBC" ]]; then
+            warn "Auralune needs glibc $MIN_GLIBC or newer and this system has $glibc, so it may not start."
         fi
-
-        DOWNLOAD_URL=$(echo "$LATEST_JSON" | grep "browser_download_url" | grep -i "\.AppImage\"" | head -n 1 | cut -d '"' -f 4 || echo "")
+    elif [[ "$(ldd --version 2>&1 || true)" == *musl* ]]; then
+        die "Auralune needs a glibc distribution, musl is not supported."
     fi
+}
 
-    if [[ -z "$DOWNLOAD_URL" ]]; then
-        DOWNLOAD_URL="https://github.com/${REPO}/releases/download/v${VERSION}/Auralune_${VERSION}_amd64.AppImage"
-    fi
-
-    echo -e "${BLUE}⬇️  Downloading ${APP_NAME} AppImage...${RESET}"
-    echo -e "${CYAN}   URL: ${DOWNLOAD_URL}${RESET}"
-    
-    TMP_APPIMAGE=$(mktemp "${DATA_DIR}/${APP_ID}.download.XXXXXX")
-    DOWNLOAD_SUCCESS=false
-    if command -v curl &>/dev/null; then
-        if curl -fLC - --progress-bar -o "$TMP_APPIMAGE" "$DOWNLOAD_URL"; then
-            DOWNLOAD_SUCCESS=true
+# fetch URL FILE [progress]
+fetch() {
+    local progress=false
+    if [[ "${3:-}" == "progress" && -t 2 ]]; then progress=true; fi
+    if command -v curl >/dev/null 2>&1; then
+        if $progress; then
+            curl -fL --retry 3 --progress-bar -o "$2" "$1"
+        else
+            curl -fsSL --retry 3 -o "$2" "$1"
         fi
-    elif command -v wget &>/dev/null; then
-        if wget --show-progress -q -O "$TMP_APPIMAGE" "$DOWNLOAD_URL"; then
-            DOWNLOAD_SUCCESS=true
+    elif command -v wget >/dev/null 2>&1; then
+        if $progress; then
+            wget -q --show-progress -O "$2" "$1"
+        else
+            wget -q -O "$2" "$1"
         fi
     else
-        echo -e "${RED}❌ Error: 'curl' or 'wget' is required to download.${RESET}"
-        rm -f "$TMP_APPIMAGE"
-        exit 1
+        die "curl or wget is needed to download Auralune."
     fi
-    
-    if [[ "$DOWNLOAD_SUCCESS" != true || ! -s "$TMP_APPIMAGE" ]]; then
-        echo -e "${RED}❌ Error: Failed to download AppImage from: ${DOWNLOAD_URL}${RESET}"
-        rm -f "$TMP_APPIMAGE"
-        exit 1
+}
+
+sha256_of() { sha256sum "$1" | cut -d ' ' -f 1; }
+
+download_release() { # [version]
+    local sums="$TMP_DIR/SHA256SUMS" line expected file
+    command -v sha256sum >/dev/null 2>&1 || die "sha256sum is needed to check the download."
+
+    if [[ -n "${1:-}" ]]; then
+        VERSION="$1"
+        fetch "$RELEASES/download/v$VERSION/SHA256SUMS" "$sums" ||
+            die "Could not find release $VERSION. See $RELEASES"
+    else
+        step "Looking up the latest release"
+        if ! fetch "$RELEASES/latest/download/SHA256SUMS" "$sums"; then
+            warn "Could not look up the latest release, trying $VERSION."
+            fetch "$RELEASES/download/v$VERSION/SHA256SUMS" "$sums" ||
+                die "Could not reach GitHub. Check your connection and try again."
+        fi
     fi
 
-    mv "$TMP_APPIMAGE" "$APPIMAGE_DEST"
-    chmod +x "$APPIMAGE_DEST"
-fi
+    # The checksum list names the file, and so the version: "<sha256>  Auralune_X.Y.Z_amd64.AppImage".
+    line="$(grep -m1 -E '^[0-9a-f]{64} [ *]Auralune_[0-9]+\.[0-9]+\.[0-9]+_amd64\.AppImage$' "$sums" || true)"
+    [[ -n "$line" ]] || die "The release has no checksum for its AppImage, so it was not installed."
+    expected="${line%% *}"
+    file="${line:66}"
+    VERSION="${file#Auralune_}"
+    VERSION="${VERSION%_amd64.AppImage}"
 
-# 5. Install smart launcher with FUSE fallback and GStreamer plugin auto-detection
-echo -e "${BLUE}⚙️  Configuring ${APP_NAME} launcher (${LAUNCHER_DEST})...${RESET}"
-cat > "$LAUNCHER_DEST" <<EOF
+    if [[ -f "$APPIMAGE" && "$(sha256_of "$APPIMAGE")" == "$expected" ]]; then
+        step "Auralune $VERSION is already downloaded"
+        return
+    fi
+
+    step "Downloading Auralune $VERSION"
+    fetch "$RELEASES/download/v$VERSION/$file" "$TMP_DIR/$file" progress ||
+        die "The download failed. Your current installation was not changed."
+    [[ "$(sha256_of "$TMP_DIR/$file")" == "$expected" ]] ||
+        die "The downloaded file does not match its checksum. Your current installation was not changed."
+    install_appimage "$TMP_DIR/$file"
+}
+
+# Renames into place, so replacing the AppImage is safe while Auralune is running.
+install_appimage() {
+    chmod 755 "$1"
+    mv -f "$1" "$APPIMAGE"
+}
+
+write_launcher() {
+    local new="$TMP_DIR/launcher"
+    {
+        cat <<'EOF'
 #!/usr/bin/env bash
-# ${APP_NAME} smart launcher with automatic FUSE 2 fallback and GStreamer plugin detection
-APPIMAGE="${APPIMAGE_DEST}"
+# Auralune launcher, written by install.sh.
 
-# \`${BIN_NAME} --uninstall\` removes the launcher, AppImage, menu entry and icons.
-if [ "\${1:-}" = "--uninstall" ]; then
-    echo "Uninstalling ${APP_NAME}..."
-    rm -rf "${DATA_DIR}"
-    rm -f "${DESKTOP_DEST}" "${ICONS_128_DIR}/${ICON_NAME}.png" "${ICONS_512_DIR}/${ICON_NAME}.png"
-    command -v update-desktop-database &>/dev/null && update-desktop-database "${APPS_DIR}" 2>/dev/null
-    command -v gtk-update-icon-cache &>/dev/null && gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" 2>/dev/null
-    rm -f "${LAUNCHER_DEST}"
-    echo "${APP_NAME} has been removed. Your library database and settings were kept."
+EOF
+        declare -f refresh_menu remove_app
+        cat <<'EOF'
+
+if [[ "${1:-}" == "--uninstall" ]]; then
+    remove_app
     exit 0
 fi
 
-if [ ! -f "\$APPIMAGE" ]; then
-    echo "Error: Could not find ${APP_NAME} AppImage at \$APPIMAGE" >&2
+APPIMAGE="$HOME/.local/share/auralune/auralune.AppImage"
+if [[ ! -f "$APPIMAGE" ]]; then
+    echo "Auralune is missing ($APPIMAGE). Run the installer again." >&2
     exit 1
 fi
 
-# Ensure host GStreamer plugins are loaded correctly (fixes PipeWire/ALSA on Arch Linux & minimal distros)
-if [ -z "\${GST_PLUGIN_SYSTEM_PATH_1_0:-}" ]; then
-    for gp in /usr/lib/gstreamer-1.0 /usr/lib64/gstreamer-1.0 /usr/lib/x86_64-linux-gnu/gstreamer-1.0; do
-        if [ -d "\$gp" ]; then
-            export GST_PLUGIN_SYSTEM_PATH_1_0="\$gp"
+# Let the bundled GStreamer find the system's plugins too (PipeWire and ALSA outputs).
+if [[ -z "${GST_PLUGIN_SYSTEM_PATH_1_0:-}" ]]; then
+    for dir in /usr/lib/gstreamer-1.0 /usr/lib64/gstreamer-1.0 /usr/lib/x86_64-linux-gnu/gstreamer-1.0; do
+        if [[ -d "$dir" ]]; then
+            export GST_PLUGIN_SYSTEM_PATH_1_0="$dir"
             break
         fi
     done
 fi
 
-# Check FUSE 2 library
-HAS_FUSE=0
-if command -v fusermount &>/dev/null && (ldconfig -p 2>/dev/null | grep -q "libfuse\.so\.2" || [ -e /usr/lib/libfuse.so.2 ] || [ -e /usr/lib64/libfuse.so.2 ] || [ -e /usr/lib/x86_64-linux-gnu/libfuse.so.2 ]); then
-    HAS_FUSE=1
+# An AppImage mounts itself through FUSE. Where that is not possible, unpack it to run.
+if [[ -r /dev/fuse && -w /dev/fuse ]] && { command -v fusermount3 || command -v fusermount; } >/dev/null 2>&1; then
+    exec "$APPIMAGE" "$@"
 fi
+exec "$APPIMAGE" --appimage-extract-and-run "$@"
+EOF
+    } >"$new"
+    chmod 755 "$new"
+    mv -f "$new" "$LAUNCHER"
+}
 
-if [ "\$HAS_FUSE" -eq 1 ]; then
-    exec "\$APPIMAGE" "\$@"
-else
-    if "\$APPIMAGE" --appimage-version &>/dev/null 2>&1; then
-        exec "\$APPIMAGE" "\$@"
-    else
-        exec "\$APPIMAGE" --appimage-extract-and-run "\$@"
+# The app rewrites this entry, and the icon in the style chosen in Settings, when it starts.
+write_menu_entry() {
+    local icon="$ICONS_DIR/512x512/apps/auralune.png"
+    if [[ ! -f "$icon" ]]; then
+        if fetch "$ICON_URL" "$TMP_DIR/icon.png" 2>/dev/null; then
+            mv -f "$TMP_DIR/icon.png" "$icon"
+        else
+            warn "Could not download the icon. Auralune adds it the first time it starts."
+        fi
     fi
-fi
-EOF
-chmod +x "$LAUNCHER_DEST"
 
-# 6. Install hicolor icons (new "lineout" default; the app re-applies the style chosen in Settings on start)
-echo -e "${BLUE}🎨 Installing application icon...${RESET}"
-rm -f "$ICONS_128_DIR/${ICON_NAME}.png"
-if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/src-tauri/icons/icon_lineout.png" ]]; then
-    cp "$SCRIPT_DIR/src-tauri/icons/icon_lineout.png" "$ICONS_512_DIR/${ICON_NAME}.png"
-else
-    curl -sSf -o "$ICONS_512_DIR/${ICON_NAME}.png" "https://raw.githubusercontent.com/${REPO}/${GITHUB_BRANCH}/src-tauri/icons/icon_lineout.png" 2>/dev/null || true
-fi
-
-# 7. Configure desktop entry (.desktop)
-echo -e "${BLUE}📑 Creating desktop application shortcut (${DESKTOP_DEST})...${RESET}"
-cat > "$DESKTOP_DEST" <<EOF
+    cat >"$APPS_DIR/auralune.desktop" <<EOF
 [Desktop Entry]
-Type=Application
-Name=${APP_NAME}
+Name=Auralune
 GenericName=Music Player
-GenericName[en]=Music Player
-GenericName[pl]=Odtwarzacz Muzyki
-GenericName[de]=Musik-Player
-GenericName[fi]=Musiikkisoitin
-GenericName[la]=Concentus Lusor
-Comment=Kitsune Music Player (Hi-Res Audio, DSP, Anime Aesthetic, PipeWire)
-Comment[pl]=Natywny odtwarzacz muzyki z silnikiem DSP, anime aesthetic i obsługą PipeWire
-Exec=$LAUNCHER_DEST %U
-Icon=${ICON_NAME}
+GenericName[pl]=Odtwarzacz muzyki
+Comment=Poweramp & foobar2000 inspired Linux music player with anime aesthetics and real-time DSP
+Comment[pl]=Inspirowany Powerampem i foobar2000 odtwarzacz muzyki dla Linuksa z estetyką anime i silnikiem DSP
+Exec="$LAUNCHER" %U
+Icon=auralune
 Terminal=false
-StartupWMClass=${WM_CLASS}
-Categories=AudioVideo;Audio;Player;Music;
-MimeType=audio/flac;audio/x-flac;audio/mpeg;audio/ogg;audio/wav;audio/x-wav;audio/aac;audio/mp4;audio/x-m4a;audio/opus;
-Keywords=music;player;audio;kitsune;soundtouch;rubberband;pipewire;anime;radio;
+Type=Application
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/flac;audio/mpeg;audio/ogg;audio/opus;audio/x-wav;audio/aac;audio/m4a;audio/x-m4a;
+StartupNotify=true
+StartupWMClass=auralune
+Keywords=audio;music;player;dsp;soundtouch;rubberband;mpris;pipewire;
 EOF
-chmod +x "$DESKTOP_DEST"
+    refresh_menu
+}
 
-# 8. Update desktop database and icon cache
-if command -v update-desktop-database &>/dev/null; then
-    update-desktop-database "$APPS_DIR" 2>/dev/null || true
-fi
-if command -v gtk-update-icon-cache &>/dev/null; then
-    gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" 2>/dev/null || true
-fi
+path_hint() {
+    case ":$PATH:" in
+        *":$BIN_DIR:"*) return ;;
+    esac
+    echo
+    echo "${BOLD}~/.local/bin is not in your PATH.${RESET} To start Auralune from a terminal, run this once:"
+    case "${SHELL##*/}" in
+        fish) echo '  fish_add_path ~/.local/bin' ;;
+        zsh) echo "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc" ;;
+        *) echo "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc" ;;
+    esac
+}
 
-echo -e ""
-echo -e "${GREEN}✨ ========================================================== ✨${RESET}"
-echo -e "${BOLD}${GREEN}🎉 ${APP_NAME} v${VERSION} installed successfully!${RESET}"
-echo -e "${CYAN}🎧 You can launch the app from your application launcher (${APP_NAME})${RESET}"
-echo -e "${CYAN}   or from the terminal with:${RESET} ${BOLD}${BIN_NAME}${RESET}"
+main() {
+    local action=install version="" appimage=""
+    while (($#)); do
+        case "$1" in
+            --uninstall | -u) action=uninstall ;;
+            --help | -h)
+                usage
+                exit 0
+                ;;
+            --version)
+                version="${2:-}"
+                version="${version#v}"
+                [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--version needs a version like X.Y.Z."
+                shift
+                ;;
+            --appimage)
+                appimage="${2:-}"
+                [[ -f "$appimage" ]] || die "--appimage needs an existing file."
+                shift
+                ;;
+            *) die "Unknown option: $1 (see --help)" ;;
+        esac
+        shift
+    done
+    [[ -z "$version" || -z "$appimage" ]] || die "Use either --version or --appimage, not both."
 
-# Warning if ~/.local/bin is not in $PATH
-if [[ ":$PATH:" != *":$HOME/.local/bin:"* && ":$PATH:" != *":$HOME/.local/bin"* ]]; then
-    echo -e ""
-    echo -e "${YELLOW}💡 Note: ~/.local/bin is not in your PATH.${RESET}"
-    echo -e "${YELLOW}   To run '${BIN_NAME}' directly from the terminal, add to ~/.bashrc or ~/.zshrc:${RESET}"
-    echo -e "   ${BOLD}export PATH=\"\$HOME/.local/bin:\$PATH\"${RESET}"
-fi
-echo -e "${GREEN}✨ ========================================================== ✨${RESET}"
-echo -e ""
+    if [[ "$EUID" -eq 0 && -n "${SUDO_USER:-}" ]]; then
+        die "Run this without sudo. Auralune is installed for your own user."
+    fi
+
+    if [[ "$action" == "uninstall" ]]; then
+        remove_app
+        return
+    fi
+
+    check_system
+    mkdir -p "$DATA_DIR" "$BIN_DIR" "$APPS_DIR" "$ICONS_DIR/512x512/apps"
+    # Inside the install folder, so the final step is a rename on the same file system.
+    TMP_DIR="$(mktemp -d "$DATA_DIR/.install.XXXXXX")"
+    trap 'rm -rf "$TMP_DIR"' EXIT
+
+    local installed="Auralune"
+    if [[ -n "$appimage" ]]; then
+        step "Installing $appimage"
+        cp "$appimage" "$TMP_DIR/local.AppImage"
+        install_appimage "$TMP_DIR/local.AppImage"
+    else
+        download_release "$version"
+        installed="Auralune $VERSION"
+    fi
+
+    step "Adding the launcher and menu entry"
+    write_launcher
+    write_menu_entry
+
+    echo
+    echo "${GREEN}$installed is installed.${RESET} Open it from your app menu or run: ${BOLD}auralune${RESET}"
+    path_hint
+}
+
+main "$@"

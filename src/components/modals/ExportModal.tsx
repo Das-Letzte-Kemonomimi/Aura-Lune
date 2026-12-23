@@ -17,7 +17,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({ onClose, form }) => {
         titleId={titleId}
         title={form.loc.settings.exportOpus}
         icon={<FileAudio size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={form.loc.common.close}
       />

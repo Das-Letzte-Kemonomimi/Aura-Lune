@@ -97,10 +97,14 @@ export function useLibraryFolders({ startLibraryCheck, loadLibrary }: UseLibrary
     if (startupRef.current) return;
     startupRef.current = true;
     const checkOnStartup = async () => {
-      setWatchFolders((await getSetting('library_watch_folders')) !== 'false');
-      const enabled = (await getSetting('library_check_on_startup')) !== 'false';
+      const [watchSetting, checkSetting, folders] = await Promise.all([
+        getSetting('library_watch_folders'),
+        getSetting('library_check_on_startup'),
+        fetchFolders(),
+      ]);
+      const enabled = checkSetting !== 'false';
+      setWatchFolders(watchSetting !== 'false');
       setCheckOnStartup(enabled);
-      const folders = await fetchFolders();
       if (!enabled || folders.length === 0) return;
       await startLibraryCheck({ onlyIfChanged: true });
       await fetchFolders();

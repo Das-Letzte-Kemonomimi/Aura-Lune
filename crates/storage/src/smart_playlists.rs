@@ -1,13 +1,42 @@
 //! Saved smart playlists and the tracks their rules pick.
 
-use crate::{Database, StorageError, TrackRecord};
-use domain::smart_playlist::{SmartPlaylist, SmartRules, SmartTrack};
+use crate::{Database, StorageError};
 use domain::DomainError;
-use sqlx::Row;
+use domain::smart_playlist::{
+    DateTest, MatchMode, NumberTest, SmartPlaylist, SmartRule, SmartRules, SmartTrack,
+};
+use sqlx::{FromRow, Row};
 use tracing::warn;
 
-impl<'a> From<&'a TrackRecord> for SmartTrack<'a> {
-    fn from(track: &'a TrackRecord) -> Self {
+const SECONDS_PER_DAY: i64 = 86_400;
+
+/// The columns of a track that rules look at, without the rest of the row.
+#[derive(Debug, Clone, FromRow)]
+pub struct SmartTrackRow {
+    id: i64,
+    title: String,
+    artist: String,
+    genre: Option<String>,
+    format: String,
+    bit_depth: Option<i64>,
+    play_count: Option<i64>,
+    last_played_at: Option<i64>,
+    rating: Option<i64>,
+    is_favorite: Option<bool>,
+    bpm: Option<f64>,
+    initial_key: Option<String>,
+    added_at: Option<i64>,
+}
+
+impl SmartTrackRow {
+    /// The genre tag as stored.
+    pub fn genre(&self) -> Option<&str> {
+        self.genre.as_deref()
+    }
+}
+
+impl<'a> From<&'a SmartTrackRow> for SmartTrack<'a> {
+    fn from(track: &'a SmartTrackRow) -> Self {
         Self {
             id: track.id,
             title: &track.title,
@@ -23,6 +52,59 @@ impl<'a> From<&'a TrackRecord> for SmartTrack<'a> {
             key: track.initial_key.as_deref(),
             added_at: track.added_at,
         }
+    }
+}
+
+/// SQL that every track the rules pick satisfies, so the others are never loaded. It may let
+/// through a track too many, as [`SmartRules::select`] has the last word. `None` when the rules
+/// give nothing to go by.
+fn prefilter(rules: &SmartRules, now: i64) -> Option<String> {
+    let conditions = rules.rules.iter().map(|rule| rule_condition(rule, now));
+    let (conditions, joiner) = match rules.match_mode {
+        MatchMode::All => (conditions.flatten().collect::<Vec<_>>(), " AND "),
+        // One rule that SQL cannot judge may let any track in.
+        MatchMode::Any => (conditions.collect::<Option<Vec<_>>>()?, " OR "),
+    };
+    (!conditions.is_empty()).then(|| conditions.join(joiner))
+}
+
+fn rule_condition(rule: &SmartRule, now: i64) -> Option<String> {
+    match rule {
+        SmartRule::PlayCount(test) => Some(number_condition("COALESCE(play_count, 0)", *test)),
+        SmartRule::Rating(test) => Some(number_condition("COALESCE(rating, 0)", *test)),
+        SmartRule::Bpm(test) => Some(number_condition("bpm", *test)),
+        SmartRule::BitDepth(test) => Some(number_condition("bit_depth", *test)),
+        SmartRule::LastPlayed(test) => Some(date_condition("last_played_at", *test, now)),
+        SmartRule::DateAdded(test) => Some(date_condition("added_at", *test, now)),
+        SmartRule::Favorite { value: true } => Some("is_favorite = 1".to_string()),
+        SmartRule::Favorite { value: false } => Some("COALESCE(is_favorite, 0) = 0".to_string()),
+        SmartRule::Key(_) | SmartRule::Genre(_) | SmartRule::Format(_) => None,
+    }
+}
+
+/// Rules compare rounded values, so a value half a step outside still counts.
+fn number_condition(column: &str, test: NumberTest) -> String {
+    let (from, to) = match test {
+        NumberTest::Is(value) => (Some(value.round()), Some(value.round())),
+        NumberTest::AtLeast(value) => (Some(value), None),
+        NumberTest::AtMost(value) => (None, Some(value)),
+        NumberTest::Between(a, b) => (Some(a.min(b)), Some(a.max(b))),
+    };
+    // The debug form keeps the exponent of huge numbers, which SQL reads as well.
+    let from = from.map(|value| format!("{column} >= {:?}", value - 0.5));
+    let to = to.map(|value| format!("{column} <= {:?}", value + 0.5));
+    let bounds: Vec<String> = from.into_iter().chain(to).collect();
+    format!("({})", bounds.join(" AND "))
+}
+
+fn date_condition(column: &str, test: DateTest, now: i64) -> String {
+    let since = |days: u32| now - i64::from(days) * SECONDS_PER_DAY;
+    match test {
+        DateTest::WithinDays(days) => format!("({column} > 0 AND {column} >= {})", since(days)),
+        DateTest::NotWithinDays(days) => format!(
+            "({column} IS NULL OR {column} <= 0 OR {column} < {})",
+            since(days)
+        ),
     }
 }
 
@@ -116,8 +198,33 @@ impl Database {
         now: i64,
     ) -> Result<Vec<i64>, StorageError> {
         rules.validate()?;
-        let records = self.list_tracks().await?;
-        let tracks: Vec<SmartTrack<'_>> = records.iter().map(SmartTrack::from).collect();
-        Ok(rules.select(&tracks, now))
+        let records = self.smart_tracks(prefilter(rules, now).as_deref()).await?;
+        let rules = rules.clone();
+        tokio::task::spawn_blocking(move || {
+            let tracks: Vec<SmartTrack<'_>> = records.iter().map(SmartTrack::from).collect();
+            rules.select(&tracks, now)
+        })
+        .await
+        .map_err(|e| StorageError::Task(e.to_string()))
+    }
+
+    /// What rules look at, for every track in library order.
+    pub async fn list_smart_tracks(&self) -> Result<Vec<SmartTrackRow>, StorageError> {
+        self.smart_tracks(None).await
+    }
+
+    async fn smart_tracks(
+        &self,
+        condition: Option<&str>,
+    ) -> Result<Vec<SmartTrackRow>, StorageError> {
+        let filter = condition.map_or_else(String::new, |sql| format!("WHERE {sql}"));
+        let sql = format!(
+            "SELECT id, title, artist, genre, format, bit_depth, play_count, last_played_at,
+                    rating, is_favorite, bpm, initial_key, added_at
+             FROM tracks {filter} ORDER BY artist, album_id, track_no, title, id;"
+        );
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .fetch_all(&self.pool)
+            .await?)
     }
 }

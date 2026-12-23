@@ -1,4 +1,5 @@
 import { invoke } from '../api/ipc';
+import type { PlatformCapabilities } from '../utils/platform';
 
 export interface LogStatus {
   log_dir: string;
@@ -16,6 +17,50 @@ export interface FrontendErrorPayload {
   source: string;
   message: string;
   stack?: string;
+}
+
+/** GStreamer elements behind one feature; mirrors `commands::health::PluginHealthDto`. */
+export interface PluginHealth {
+  id: string;
+  found: string[];
+  /** Plugin sets that are missing (`good`, `libav`, …). Empty means that the feature works. */
+  missing_sets: string[];
+}
+
+/** Mirrors `commands::health::AudioSystemHealthDto`. */
+export interface AudioSystemHealth {
+  output: {
+    element: string | null;
+    backend_name: string;
+    backend_version: string | null;
+    /** `null` when the devices could not be listed. */
+    device_count: number | null;
+  };
+  engines: { engine: 'RubberBand' | 'SoundTouch'; error: string | null }[];
+  formats: PluginHealth[];
+  effects: PluginHealth[];
+  streaming: PluginHealth;
+  database: {
+    /** What SQLite found wrong with the file; empty means intact. */
+    problems: string[];
+    tracks_count: number | null;
+    albums_count: number | null;
+  };
+  gstreamer_version: string;
+  /** Known only while a track is loaded. */
+  sample_rate: number | null;
+  channels: number | null;
+  audio_buffer_ms: number;
+  dsp_block_size: number;
+  media_controls_active: boolean;
+  media_controls_backend: string;
+  waybar_ipc_active: boolean;
+  waybar_ipc_path: string;
+  fifo_ipc_active: boolean;
+  fifo_ipc_path: string;
+  /** The app brings its own GStreamer, so the user cannot add a missing plugin. */
+  bundled_plugins: boolean;
+  capabilities: PlatformCapabilities;
 }
 
 export function getLogStatus(): Promise<LogStatus> {

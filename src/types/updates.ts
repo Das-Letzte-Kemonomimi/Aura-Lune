@@ -7,6 +7,7 @@ export type InstallKind =
   | 'app_image_other'
   | 'windows_nsis'
   | 'windows_portable'
+  | 'windows_portable_read_only'
   | 'system'
   | 'dev_server'
   | 'flatpak';

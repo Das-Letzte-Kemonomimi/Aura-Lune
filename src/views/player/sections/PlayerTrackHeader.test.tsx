@@ -16,6 +16,7 @@ const sampleAlbum: AlbumRecord = {
 
 function makeProps(overrides: Partial<PlayerTrackHeaderProps> = {}): PlayerTrackHeaderProps {
   return {
+    loc: getTranslations('en'),
     status: {
       ...DEFAULT_PLAYBACK_STATUS,
       state: 'Playing',
@@ -48,38 +49,56 @@ describe('PlayerTrackHeader', () => {
     const handleOpenAlbumInLibrary = vi.fn();
     render(<PlayerTrackHeader {...makeProps({ handleOpenAlbumInLibrary })} />);
 
-    const albumButton = screen.getByRole('button', { name: 'Vollmond über Frankfurt' });
-    fireEvent.click(albumButton);
+    fireEvent.click(screen.getByRole('link', { name: 'Vollmond über Frankfurt' }));
 
     expect(handleOpenAlbumInLibrary).toHaveBeenCalledTimes(1);
     expect(handleOpenAlbumInLibrary).toHaveBeenCalledWith(sampleAlbum);
+  });
+
+  it('opens the album with Enter', () => {
+    const handleOpenAlbumInLibrary = vi.fn();
+    render(<PlayerTrackHeader {...makeProps({ handleOpenAlbumInLibrary })} />);
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Vollmond über Frankfurt' }), { key: 'Enter' });
+    expect(handleOpenAlbumInLibrary).toHaveBeenCalledWith(sampleAlbum);
+  });
+
+  it('stays on the page when the album name was selected for copying', () => {
+    const handleOpenAlbumInLibrary = vi.fn();
+    render(<PlayerTrackHeader {...makeProps({ handleOpenAlbumInLibrary })} />);
+    const album = screen.getByRole('link', { name: 'Vollmond über Frankfurt' });
+
+    window.getSelection()?.selectAllChildren(album);
+    fireEvent.click(album);
+    expect(handleOpenAlbumInLibrary).not.toHaveBeenCalled();
+
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(album);
+    expect(handleOpenAlbumInLibrary).toHaveBeenCalledTimes(1);
   });
 
   it('renders album name as plain text when currentAlbum is not in the library', () => {
     render(<PlayerTrackHeader {...makeProps({ currentAlbum: null })} />);
 
     expect(screen.getByText('Vollmond über Frankfurt')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Vollmond über Frankfurt' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Vollmond über Frankfurt' })).toBeNull();
   });
 
   it('renders a live stream badge when cleanLiveTitle is provided', () => {
     render(<PlayerTrackHeader {...makeProps({ cleanLiveTitle: 'Shibuya Radio' })} />);
-    expect(screen.getByText('LIVE: Shibuya Radio')).toBeTruthy();
+    expect(screen.getByText('Shibuya Radio').parentElement?.textContent).toBe('LIVE: Shibuya Radio');
   });
 
   it('tells which playlist the playing song comes from', () => {
-    const loc = getTranslations('en');
     render(
       <PlayerTrackHeader
-        {...makeProps({ loc, nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 1, playlistIndex: 0 } })}
+        {...makeProps({ nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 1, playlistIndex: 0 } })}
       />,
     );
     expect(screen.getByText('Playing from playlist: Road trip')).toBeTruthy();
   });
 
   it('shows no playlist badge when the song did not come from a playlist', () => {
-    const loc = getTranslations('en');
-    render(<PlayerTrackHeader {...makeProps({ loc })} />);
+    render(<PlayerTrackHeader {...makeProps()} />);
     expect(screen.queryByText(/Playing from playlist/)).toBeNull();
   });
 });

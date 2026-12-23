@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Activity, ChevronDown, Gauge, Power, RotateCcw, Save, Sliders, Sparkles } from '../../components/ui/icons';
-import { SpectrumVisualizer } from '../../components';
+import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
 import { type EqualizerPreset } from '../../types/equalizer';
 import type { DspPresetRecord, PlaybackStatus } from '../../types/player';
 import { type Language, getTranslations } from '../../i18n';
@@ -64,47 +64,47 @@ export interface DspStudioViewProps {
   newPresetName: string;
   setNewPresetName: (name: string) => void;
 
-  handleToggleDspAutoStartup: () => void | Promise<void>;
-  handleSaveDspStartupDefault: () => void | Promise<void>;
-  handleResetDsp: () => void | Promise<void>;
-  handleEngineChange: (engine: "Bypass" | "RubberBand" | "SoundTouch") => void | Promise<void>;
-  handleSetDspBlockSize: (size: number) => void | Promise<void>;
+  handleToggleDspAutoStartup: () => void | Promise<unknown>;
+  handleSaveDspStartupDefault: () => void | Promise<unknown>;
+  handleResetDsp: () => void | Promise<unknown>;
+  handleEngineChange: (engine: "Bypass" | "RubberBand" | "SoundTouch") => void | Promise<unknown>;
+  handleSetDspBlockSize: (size: number) => void | Promise<unknown>;
   handlePitchChange: (semitones: number) => void;
   handleTempoChange: (tempoRatio: number) => void;
   handleRateChange: (rateRatio: number) => void;
-  handleBassBoostChange: (boostDb: number) => void | Promise<void>;
-  handleToggleStereoWidener: (active: boolean) => void | Promise<void>;
-  handleStereoWidenerAmountChange: (amount: number) => void | Promise<void>;
-  handleToggleLimiter: (enabled: boolean) => void | Promise<void>;
+  handleBassBoostChange: (boostDb: number) => void | Promise<unknown>;
+  handleToggleStereoWidener: (active: boolean) => void | Promise<unknown>;
+  handleStereoWidenerAmountChange: (amount: number) => void | Promise<unknown>;
+  handleToggleLimiter: (enabled: boolean) => void | Promise<unknown>;
   handleSetCrossfeed: (
     enabled: boolean,
     preset: "Default" | "ChuMoy" | "JanMeier" | "Custom",
     fcut?: number,
     feed?: number
-  ) => void | Promise<void>;
+  ) => void | Promise<unknown>;
   handleUpdateReverb: (
     enabled: boolean,
     roomSize?: number,
     damping?: number,
     width?: number,
     level?: number
-  ) => void | Promise<void>;
-  handleLoadPreset: (preset: DspPresetRecord) => void | Promise<void>;
-  handleSavePreset: () => void | Promise<void>;
-  handleApplySignatureProfile: (profileId: string) => void | Promise<void>;
-  handleToggleEqAutoStartup: () => void | Promise<void>;
-  handleApplyEqPreset: (presetId: string) => void | Promise<void>;
-  handleResetEq: () => void | Promise<void>;
-  handleEqToggle: () => void | Promise<void>;
+  ) => void | Promise<unknown>;
+  handleLoadPreset: (preset: DspPresetRecord) => void | Promise<unknown>;
+  handleSavePreset: () => void | Promise<unknown>;
+  handleApplySignatureProfile: (profileId: string) => void | Promise<unknown>;
+  handleToggleEqAutoStartup: () => void | Promise<unknown>;
+  handleApplyEqPreset: (presetId: string) => void | Promise<unknown>;
+  handleResetEq: () => void | Promise<unknown>;
+  handleEqToggle: () => void | Promise<unknown>;
   handleEqBandChange: (bandIndex: number, gainDb: number) => void | Promise<void>;
   /** Always-on preamp (dB, ±15) and the graphic EQ Auto preamp. */
   preampDb: number;
   preampAuto: boolean;
   autoPreampValue: number;
-  handlePreampChange: (db: number) => void | Promise<void>;
-  handleTogglePreampAuto: () => void | Promise<void>;
+  handlePreampChange: (db: number) => void | Promise<unknown>;
+  handleTogglePreampAuto: () => void | Promise<unknown>;
   /** Clears the clip LED latch. */
-  handleResetClipIndicator: () => void | Promise<void>;
+  handleResetClipIndicator: () => void | Promise<unknown>;
   setIsParametricEqOpen: (open: boolean) => void;
   setIsAutoEqOpen: (open: boolean) => void;
   setIsDynamicsStudioOpen: (open: boolean) => void;
@@ -142,7 +142,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
           title={loc.dsp.title}
           description={loc.dsp.subtitle}
           icon={<Sliders />}
-          tone="purple"
           actions={
             <>
               <Popover
@@ -156,7 +155,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                   <Chip
                     size="md"
                     pressed={dspAutoStartup}
-                    tone="green"
                     onClick={() => setStartupOpen((open) => !open)}
                     title={loc.dsp.defaultEngineStartup}
                     aria-haspopup="dialog"
@@ -165,7 +163,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                     <Power />
                     <span>
                       {loc.dsp.startupShort}:{' '}
-                      <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-pink'}>
+                      <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-cyan'}>
                         {dspDefaultEngine}
                       </strong>
                     </span>
@@ -175,12 +173,11 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
               >
                 <div className="flex items-center justify-between gap-2 px-1 py-0.5 text-xs text-fg-secondary">
                   <span className="truncate">{loc.dsp.defaultEngineStartup}</span>
-                  <Badge tone={dspDefaultEngine === 'Bypass' ? 'green' : 'pink'}>{dspDefaultEngine}</Badge>
+                  <Badge tone={dspDefaultEngine === 'Bypass' ? 'green' : 'cyan'}>{dspDefaultEngine}</Badge>
                 </div>
                 <Chip
                   size="md"
                   pressed={dspAutoStartup}
-                  tone="green"
                   onClick={handleToggleDspAutoStartup}
                   title={loc.dsp.dspAutostart}
                   className="w-full justify-start"
@@ -188,8 +185,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                   <Power /> {loc.dsp.dspAutostartShort}
                 </Chip>
                 <Button
-                  variant="tinted"
-                  tone="amber"
+                  variant="secondary"
                   onClick={() => {
                     void handleSaveDspStartupDefault();
                     setStartupOpen(false);
@@ -235,10 +231,9 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       <Card id="dsp-time-pitch" variant="panel" padding="md" className="scroll-mt-4">
         <SectionHeader
           icon={<Gauge />}
-          tone="pink"
           title={loc.dsp.timePitchTitle}
         />
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:max-xl:[&>:last-child]:col-span-2 xl:grid-cols-3">
           <DspPitchSlider {...props} status={status} />
           <DspTempoSlider {...props} status={status} />
           <DspRateSlider {...props} status={status} />
@@ -252,15 +247,13 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
 
       {/* Live FFT spectrum analyser paired directly with Preamp & 10-band graphic EQ */}
       <div id="dsp-eq" className="flex scroll-mt-4 flex-col gap-4">
-        <Card padding="sm">
+        <Card variant="panel" padding="sm">
           <SectionHeader
             icon={<Activity />}
-            tone="cyan"
             title={loc.dsp.spectrumTitle}
             actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}
           />
           <SpectrumVisualizer
-            spectrum={status.spectrum}
             isPlaying={status.state === 'Playing'}
             currentLang={props.currentLang ?? props.language}
             className="mt-2.5 h-22 w-full"
@@ -277,7 +270,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       <Card id="dsp-mastering" variant="panel" padding="md" className="flex scroll-mt-4 flex-col gap-4">
         <SectionHeader
           icon={<Sparkles />}
-          tone="cyan"
           title={loc.dsp.spatialMasteringTitle}
         />
         <DspMasteringRack {...props} />

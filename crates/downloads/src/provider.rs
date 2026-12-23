@@ -1,0 +1,209 @@
+//! Downloads one file over HTTP.
+
+use super::*;
+
+/// Contract for audio download providers.
+#[async_trait::async_trait]
+pub trait DownloadProvider: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn supports_url(&self, url: &str) -> bool;
+    async fn download(
+        &self,
+        url: &str,
+        destination_path: &Path,
+        expected_sha256: Option<&str>,
+        cancel_flag: Arc<AtomicBool>,
+        progress_callback: Option<Box<dyn Fn(u64, Option<u64>) + Send + Sync>>,
+    ) -> Result<PathBuf, DownloadError>;
+}
+
+/// Direct download provider over HTTP/HTTPS.
+pub struct HttpDownloadProvider {
+    client: metadata::http::LazyClient,
+}
+
+impl Default for HttpDownloadProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl HttpDownloadProvider {
+    pub fn new() -> Self {
+        Self {
+            client: metadata::http::LazyClient::with_builder(
+                build_client,
+                std::time::Duration::from_secs(3600),
+            ),
+        }
+    }
+}
+
+fn build_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .user_agent(format!(
+            "Auralune/{} ( legal-download-client )",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .connect_timeout(std::time::Duration::from_secs(30))
+        .timeout(timeout)
+        // A download URL comes from the UI or a catalog: it may not bounce to a local address.
+        .redirect(metadata::http::redirect_policy())
+        .build()
+}
+
+#[async_trait::async_trait]
+impl DownloadProvider for HttpDownloadProvider {
+    fn name(&self) -> &'static str {
+        "DirectHttp"
+    }
+
+    fn supports_url(&self, url: &str) -> bool {
+        url.starts_with("http://") || url.starts_with("https://")
+    }
+
+    async fn download(
+        &self,
+        url: &str,
+        destination_path: &Path,
+        expected_sha256: Option<&str>,
+        cancel_flag: Arc<AtomicBool>,
+        progress_callback: Option<Box<dyn Fn(u64, Option<u64>) + Send + Sync>>,
+    ) -> Result<PathBuf, DownloadError> {
+        // 1. Validate the destination path against path traversal
+        let target = destination_path.to_path_buf();
+        tokio::task::spawn_blocking(move || validate_safe_destination_path(&target))
+            .await
+            .map_err(|e| DownloadError::General(e.to_string()))??;
+
+        // Make sure the destination directory exists
+        if let Some(parent) = destination_path.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+
+        // 2. Prepare the temp file next to the target file
+        let file_stem = destination_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("download");
+        // Counter in the name: parallel downloads to the same name do not share a temp file.
+        let temp_filename = format!(
+            ".auralune_tmp_{}_{}_{}",
+            std::process::id(),
+            next_sequence(),
+            file_stem
+        );
+        let temp_path = destination_path
+            .parent()
+            .map(|p| p.join(&temp_filename))
+            .unwrap_or_else(|| PathBuf::from(&temp_filename));
+
+        info!(
+            "Starting download {} -> temp file: {:?}",
+            domain::redact::redact_urls(url),
+            temp_path
+        );
+
+        // 3. Start the streaming download
+        let res = self.client.client()?.get(url).send().await?;
+        if !res.status().is_success() {
+            return Err(DownloadError::General(format!(
+                "Server returned HTTP error: {}",
+                res.status()
+            )));
+        }
+
+        let total_bytes = res.content_length();
+        let raw_file = tokio::fs::File::create(&temp_path).await?;
+        let mut file = tokio::io::BufWriter::with_capacity(256 * 1024, raw_file);
+        // Removes the temp file on every early exit (network/disk error, cancellation,
+        // checksum mismatch). Disarmed only after the atomic move.
+        let mut temp_guard = TempFileGuard::new(temp_path.clone());
+        let mut hasher = Sha256::new();
+        let mut downloaded_bytes: u64 = 0;
+
+        let mut stream = res;
+        let mut last_data = std::time::Instant::now();
+        let mut last_report: Option<std::time::Instant> = None;
+        let mut reported_bytes: Option<u64> = None;
+        loop {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Err(DownloadError::Cancelled);
+            }
+            // Short per-chunk timeout: cancellation works even on a stalled connection.
+            let chunk = match tokio::time::timeout(CANCEL_POLL_INTERVAL, stream.chunk()).await {
+                Err(_) => {
+                    if last_data.elapsed() > STALL_TIMEOUT {
+                        return Err(DownloadError::General(format!(
+                            "No data for {} s, download aborted",
+                            STALL_TIMEOUT.as_secs()
+                        )));
+                    }
+                    continue;
+                }
+                Ok(chunk) => match chunk? {
+                    Some(chunk) => chunk,
+                    None => break,
+                },
+            };
+            last_data = std::time::Instant::now();
+
+            file.write_all(&chunk).await?;
+            hasher.update(&chunk);
+            downloaded_bytes += chunk.len() as u64;
+
+            if let Some(ref cb) = progress_callback
+                && last_report.is_none_or(|at| at.elapsed() >= PROGRESS_INTERVAL)
+            {
+                cb(downloaded_bytes, total_bytes);
+                last_report = Some(std::time::Instant::now());
+                reported_bytes = Some(downloaded_bytes);
+            }
+        }
+        if let Some(ref cb) = progress_callback
+            && downloaded_bytes > 0
+            && reported_bytes != Some(downloaded_bytes)
+        {
+            cb(downloaded_bytes, total_bytes);
+        }
+
+        file.flush().await?;
+        file.get_ref().sync_all().await?;
+        drop(file);
+
+        // 4. Verify the SHA-256 checksum
+        let calculated_sha256 = hex::encode(hasher.finalize());
+        if let Some(expected) = expected_sha256 {
+            let clean_expected = expected.trim().to_lowercase();
+            if clean_expected != calculated_sha256.to_lowercase() {
+                return Err(DownloadError::ChecksumMismatch {
+                    expected: clean_expected,
+                    actual: calculated_sha256,
+                });
+            }
+            info!(
+                "SHA-256 checksum verified successfully ({})",
+                calculated_sha256
+            );
+        }
+
+        // 5. Atomically move the temp file to the destination path
+        tokio::fs::rename(&temp_path, destination_path).await?;
+        temp_guard.disarm();
+        info!(
+            "Download finished! Saved atomically to: {:?}",
+            destination_path
+        );
+
+        Ok(destination_path.to_path_buf())
+    }
+}
+
+/// Minimum time between two progress reports of one download.
+const PROGRESS_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// How often the cancellation flag is checked while the server sends no data.
+const CANCEL_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// After this long without any data the download is aborted.
+const STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);

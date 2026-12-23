@@ -1,28 +1,16 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 
-vi.mock('../../data/changelog.json', () => ({
-  default: [
-    {
-      version: '2.0.0-dev',
-      codename: 'Development Channel',
-      date: '2026-11-27',
-      author: 'Test Author',
-      isDev: true,
-      isLatest: false,
-      added: [{ en: 'Dev feature', pl: 'Funkcja dev', de: 'Dev-Funktion', fi: 'Dev-ominaisuus', la: 'Res dev' }],
-    },
-    {
-      version: '1.1.5',
-      codename: 'Latest Stable',
-      date: '2026-11-20',
-      author: 'Test Author',
-      isDev: false,
-      isLatest: true,
-      added: [{ en: 'Stable feature', pl: 'Funkcja', de: 'Funktion', fi: 'Ominaisuus', la: 'Res' }],
-    },
-  ],
-}));
+vi.mock('../changelog/changelogData', () => {
+  const counts = { added: 1, changed: 0, fixed: 0 };
+  return {
+    loadReleaseNotes: async () => ({ added: [{ en: 'A feature', pl: 'Funkcja' }] }),
+    releaseEntries: [
+      { version: '2.0.0-dev', counts, unreleased: true },
+      { version: '1.1.5', date: '2026-11-20', author: 'Test Author', counts },
+    ],
+  };
+});
 
 import { UpdatesSettingsView, type UpdatesSettingsViewProps } from './UpdatesSettingsView';
 import { getTranslations } from '../../i18n';
@@ -106,6 +94,51 @@ describe('UpdatesSettingsView', () => {
     expect(screen.queryByText(loc.updates.install)).toBeNull();
   });
 
+  it('offers install for Windows NSIS and writable Windows portable builds', () => {
+    const pNsis = props({
+      buildInfo: { ...build, install_kind: 'windows_nsis' },
+      info: { ...info, install_kind: 'windows_nsis', can_install: true },
+    });
+    const { rerender } = render(<UpdatesSettingsView {...pNsis} />);
+    expect(screen.getByText(loc.updates.kindWindowsNsis)).toBeTruthy();
+    expect(screen.getByText(loc.updates.install)).toBeTruthy();
+    expect(screen.queryByText(loc.updates.noticeWindowsPortable)).toBeNull();
+
+    const pPortable = props({
+      buildInfo: { ...build, install_kind: 'windows_portable' },
+      info: { ...info, install_kind: 'windows_portable', can_install: true },
+    });
+    rerender(<UpdatesSettingsView {...pPortable} />);
+    expect(screen.getByText(loc.updates.kindWindowsPortable)).toBeTruthy();
+    expect(screen.getByText(loc.updates.install)).toBeTruthy();
+    expect(screen.queryByText(loc.updates.noticeWindowsPortable)).toBeNull();
+  });
+
+  it('shows a manual update notice for read-only portable or missing portable archive', () => {
+    const { rerender } = render(
+      <UpdatesSettingsView
+        {...props({
+          buildInfo: { ...build, install_kind: 'windows_portable_read_only' },
+          info: { ...info, install_kind: 'windows_portable_read_only', can_install: false },
+        })}
+      />,
+    );
+    expect(screen.getByText(loc.updates.kindWindowsPortableReadOnly)).toBeTruthy();
+    expect(screen.getByText(loc.updates.noticeWindowsPortable)).toBeTruthy();
+    expect(screen.queryByText(loc.updates.install)).toBeNull();
+
+    rerender(
+      <UpdatesSettingsView
+        {...props({
+          buildInfo: { ...build, install_kind: 'windows_portable' },
+          info: { ...info, install_kind: 'windows_portable', can_install: false },
+        })}
+      />,
+    );
+    expect(screen.getByText(loc.updates.noticeWindowsPortable)).toBeTruthy();
+    expect(screen.queryByText(loc.updates.install)).toBeNull();
+  });
+
   it('shows restart after installation and the up-to-date message otherwise', () => {
     const p = props({ installed: true });
     const { rerender } = render(<UpdatesSettingsView {...p} />);
@@ -150,17 +183,17 @@ describe('UpdatesSettingsView release notes', () => {
 describe('UpdatesSettingsView layout', () => {
   afterEach(cleanup);
 
-  it('keeps the automatic check switch next to "Check now" and lists the changelog below', () => {
+  it('keeps the automatic check switch next to "Check now" and lists the changelog below', async () => {
     const p = props();
     render(<UpdatesSettingsView {...p} />);
     fireEvent.click(screen.getByRole('switch', { name: loc.updates.autoCheck }));
     expect(p.onToggleAutoCheck).toHaveBeenCalledWith(false);
-    expect(screen.getByRole('heading', { name: loc.changelog.title })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: loc.changelog.title })).toBeTruthy();
     expect(screen.queryByText(loc.changelog.devBadge)).toBeNull();
   });
 
-  it('shows dev changelog entries when running on the dev channel', () => {
+  it('shows dev changelog entries when running on the dev channel', async () => {
     render(<UpdatesSettingsView {...props({ buildInfo: { ...build, channel: 'dev' } })} />);
-    expect(screen.getByText(loc.changelog.devBadge)).toBeTruthy();
+    expect(await screen.findByText(loc.changelog.devBadge)).toBeTruthy();
   });
 });

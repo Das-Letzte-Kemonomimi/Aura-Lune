@@ -3,8 +3,8 @@ import { useMemo } from 'react';
 import { useShallowMemo } from '../../hooks/useShallowMemo';
 import { isStreamUri } from '../../utils/radioStation';
 import type { BottomPlaybackDockProps } from './BottomPlaybackDock';
+import { isDockVisible } from './dockVisibility';
 import type { usePlaybackController } from '../../hooks/usePlaybackController';
-import type { useDspManager } from '../../hooks/useDspManager';
 import type { PlaybackStatus, TrackRecord } from '../../types/player';
 import type { AlbumRecord } from '../../types/library';
 import type { PlayerBarLayout } from '../../hooks/usePlayerBarLayout';
@@ -26,10 +26,22 @@ export interface UseBottomPlaybackDockPropsOptions {
   queue: PlaybackQueue;
   formatTime: (ms: number) => string;
   formatVolumeValue: (gain: number) => string;
-  setActiveTab: (tab: AppTab) => void;
+  /** Opens Now Playing at its top. */
+  onOpenPlayer: () => void;
   setIsBigScreen: (big: boolean) => void;
-  playbackController: ReturnType<typeof usePlaybackController>;
-  dspManager: ReturnType<typeof useDspManager>;
+  playbackController: Pick<
+    ReturnType<typeof usePlaybackController>,
+    | 'handleToggleShuffle'
+    | 'handlePrevious'
+    | 'handlePlayPause'
+    | 'handleNext'
+    | 'handleCycleLoopMode'
+    | 'handleSeek'
+    | 'handleSeekPreview'
+    | 'handleSeekCommit'
+    | 'handleToggleMute'
+    | 'handleVolumeChange'
+  >;
   toggleMiniPlayer: () => void;
   layout: PlayerBarLayout;
   currentAlbum: AlbumRecord | null;
@@ -60,10 +72,9 @@ export function useBottomPlaybackDockProps(
     queue,
     formatTime,
     formatVolumeValue,
-    setActiveTab,
+    onOpenPlayer,
     setIsBigScreen,
     playbackController,
-    dspManager,
     toggleMiniPlayer,
     layout,
     currentAlbum,
@@ -81,15 +92,7 @@ export function useBottomPlaybackDockProps(
   const libraryTrack = isStream ? null : currentPlayingTrack;
   const isLyricsOpen = showLyrics && activeTab === 'player';
 
-  const isVisible =
-    (activeTab !== 'player' || isPlayerScrolledDown) &&
-    Boolean(
-      status.state === 'Playing' ||
-      status.state === 'Paused' ||
-      currentPlayingTrack ||
-      status.current_track ||
-      filePath
-    );
+  const isVisible = isDockVisible({ activeTab, isPlayerScrolledDown, status, currentPlayingTrack, filePath });
 
   const props = useMemo<BottomPlaybackDockProps>(
     () => ({
@@ -107,7 +110,7 @@ export function useBottomPlaybackDockProps(
       queue,
       formatTime,
       formatVolumeValue,
-      onOpenPlayer: () => setActiveTab('player'),
+      onOpenPlayer,
       onToggleShuffle: playbackController.handleToggleShuffle,
       onPrevious: playbackController.handlePrevious,
       onPlayPause: playbackController.handlePlayPause,
@@ -116,8 +119,6 @@ export function useBottomPlaybackDockProps(
       onSeek: playbackController.handleSeek,
       onSeekPreview: playbackController.handleSeekPreview,
       onSeekCommit: playbackController.handleSeekCommit,
-      onCycleDspEngine: dspManager.handleCycleDspEngine,
-      onSelectDspEngine: dspManager.handleEngineChange,
       onToggleMute: playbackController.handleToggleMute,
       onVolumeChange: playbackController.handleVolumeChange,
       onToggleMiniPlayer: toggleMiniPlayer,
@@ -146,7 +147,7 @@ export function useBottomPlaybackDockProps(
       queue,
       formatTime,
       formatVolumeValue,
-        setActiveTab,
+      onOpenPlayer,
       setIsBigScreen,
       playbackController.handleToggleShuffle,
       playbackController.handlePrevious,
@@ -158,8 +159,6 @@ export function useBottomPlaybackDockProps(
       playbackController.handleSeekCommit,
       playbackController.handleToggleMute,
       playbackController.handleVolumeChange,
-      dspManager.handleCycleDspEngine,
-      dspManager.handleEngineChange,
       toggleMiniPlayer,
       layout,
       isLyricsOpen,

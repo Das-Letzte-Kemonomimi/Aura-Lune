@@ -4,13 +4,12 @@
 //! to the keeper, sums the counters and deletes the duplicates. Paths of merged copies that still
 //! exist become aliases, so the scanner never re-adds them and playing them counts for the keeper.
 
+use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn};
 use crate::{Database, StorageError};
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqliteConnection};
 use std::collections::HashSet;
 use std::path::Path;
-
-const SQLITE_IN_CHUNK: usize = 500;
 
 /// The columns the library refresh needs to decide relinks and duplicate merges.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
@@ -42,12 +41,7 @@ pub struct MergeOutcome {
 }
 
 /// Tables whose rows simply follow the track (no per-track uniqueness).
-const MOVABLE_TABLES: &[&str] = &[
-    "play_events",
-    "listening_history",
-    "track_bookmarks",
-    "stem_projects",
-];
+const MOVABLE_TABLES: &[&str] = &["play_events", "track_bookmarks", "stem_projects"];
 
 /// Analysis caches that keep one row per track by convention (no unique constraint): the
 /// keeper's own row wins, otherwise the first duplicate's row moves over.
@@ -62,17 +56,13 @@ const KEYED_TABLES: &[&str] = &[
     "track_embeddings",
 ];
 
-fn placeholders(len: usize) -> String {
-    std::iter::repeat_n("?", len).collect::<Vec<_>>().join(", ")
-}
-
 /// Binds `?1` = keeper, `?2..` = the duplicate ids.
-fn bind_keeper_and_ids<'q>(
-    sql: &'q str,
+fn bind_keeper_and_ids(
+    sql: String,
     keeper_id: i64,
     dups: &[i64],
-) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>> {
-    let mut q = sqlx::query(sql).bind(keeper_id);
+) -> sqlx::query::Query<'static, sqlx::Sqlite, sqlx::sqlite::SqliteArguments> {
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
     for id in dups {
         q = q.bind(*id);
     }
@@ -132,23 +122,12 @@ impl Database {
         }
 
         for album_id in touched_albums {
-            Self::prune_empty_album_conn(&mut tx, album_id).await?;
+            prune_empty_album_conn(&mut tx, album_id).await?;
         }
         tx.commit().await?;
+        // Embeddings may have moved to the keeper.
+        self.sounds.clear().await;
         Ok(outcome)
-    }
-
-    pub(crate) async fn prune_empty_album_conn(
-        conn: &mut SqliteConnection,
-        album_id: i64,
-    ) -> Result<(), StorageError> {
-        sqlx::query(
-            "DELETE FROM albums WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = ?1);",
-        )
-        .bind(album_id)
-        .execute(conn)
-        .await?;
-        Ok(())
     }
 
     /// Moves the data of one chunk of duplicates to the keeper, folds their counters into it and
@@ -158,7 +137,7 @@ impl Database {
         keeper_id: i64,
         dups: &[i64],
     ) -> Result<Vec<i64>, StorageError> {
-        let ph = placeholders(dups.len());
+        let ph = in_placeholders(dups.len());
         // `?1` is the keeper; `?2..` are the duplicates (positional binds continue after ?1).
         let dup_list = (2..dups.len() + 2)
             .map(|n| format!("?{n}"))
@@ -167,7 +146,7 @@ impl Database {
 
         for table in MOVABLE_TABLES {
             bind_keeper_and_ids(
-                &format!("UPDATE {table} SET track_id = ?1 WHERE track_id IN ({dup_list});"),
+                format!("UPDATE {table} SET track_id = ?1 WHERE track_id IN ({dup_list});"),
                 keeper_id,
                 dups,
             )
@@ -176,10 +155,10 @@ impl Database {
         }
         for table in ONE_ROW_CACHES {
             for dup in dups {
-                sqlx::query(&format!(
+                sqlx::query(sqlx::AssertSqlSafe(format!(
                     "UPDATE {table} SET track_id = ?1 WHERE track_id = ?2 \
                      AND NOT EXISTS (SELECT 1 FROM {table} WHERE track_id = ?1);"
-                ))
+                )))
                 .bind(keeper_id)
                 .bind(*dup)
                 .execute(&mut *conn)
@@ -188,7 +167,7 @@ impl Database {
         }
         for table in KEYED_TABLES {
             bind_keeper_and_ids(
-                &format!(
+                format!(
                     "UPDATE OR IGNORE {table} SET track_id = ?1 WHERE track_id IN ({dup_list});"
                 ),
                 keeper_id,
@@ -199,7 +178,7 @@ impl Database {
         }
         Self::merge_playback_bookmark_conn(conn, keeper_id, dups).await?;
         bind_keeper_and_ids(
-            &format!("UPDATE track_path_aliases SET track_id = ?1 WHERE track_id IN ({dup_list});"),
+            format!("UPDATE track_path_aliases SET track_id = ?1 WHERE track_id IN ({dup_list});"),
             keeper_id,
             dups,
         )
@@ -212,14 +191,14 @@ impl Database {
             let sql = format!(
                 "SELECT DISTINCT album_id FROM tracks WHERE id IN ({ph}) AND album_id IS NOT NULL;"
             );
-            let mut q = sqlx::query_scalar(&sql);
+            let mut q = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
             for id in dups {
                 q = q.bind(*id);
             }
             q.fetch_all(&mut *conn).await?
         };
         let sql = format!("DELETE FROM tracks WHERE id IN ({ph});");
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
         for id in dups {
             q = q.bind(*id);
         }
@@ -241,7 +220,7 @@ impl Database {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        let mut q = sqlx::query_scalar::<_, i64>(&sql).bind(keeper_id);
+        let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
         for id in dups {
             q = q.bind(*id);
         }
@@ -294,7 +273,7 @@ impl Database {
             WHERE id = ?1;
             "#
         );
-        let mut q = sqlx::query(&sql).bind(keeper_id);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
         for id in dups {
             q = q.bind(*id);
         }
@@ -334,25 +313,41 @@ impl Database {
             .collect())
     }
 
-    /// The keeper's file is gone but a merged copy is still there: the copy becomes the track's
-    /// path and stops being an alias.
-    pub async fn promote_alias(&self, track_id: i64, alias_path: &str) -> Result<(), StorageError> {
+    /// The keepers' files are gone but a merged copy of each is still there: the copy becomes the
+    /// track's path and stops being an alias. Takes `(track id, alias path)` pairs.
+    pub async fn promote_aliases(&self, promotions: &[(i64, String)]) -> Result<(), StorageError> {
+        if promotions.is_empty() {
+            return Ok(());
+        }
         let mut tx = self.pool.begin().await?;
-        let deleted =
-            sqlx::query("DELETE FROM track_path_aliases WHERE path = ?1 AND track_id = ?2;")
-                .bind(alias_path)
-                .bind(track_id)
-                .execute(&mut *tx)
-                .await?;
-        if deleted.rows_affected() > 0 {
-            sqlx::query("UPDATE tracks SET path = ?1 WHERE id = ?2;")
-                .bind(alias_path)
-                .bind(track_id)
-                .execute(&mut *tx)
-                .await?;
+        for (track_id, alias_path) in promotions {
+            let deleted =
+                sqlx::query("DELETE FROM track_path_aliases WHERE path = ?1 AND track_id = ?2;")
+                    .bind(alias_path)
+                    .bind(track_id)
+                    .execute(&mut *tx)
+                    .await?;
+            if deleted.rows_affected() > 0 {
+                sqlx::query("UPDATE tracks SET path = ?1 WHERE id = ?2;")
+                    .bind(alias_path)
+                    .bind(track_id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
         }
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Which of these paths belong to merged copies.
+    pub async fn aliases_among(&self, paths: &[&str]) -> Result<HashSet<String>, StorageError> {
+        let found: Vec<String> = sqlx::query_scalar(
+            "SELECT path FROM track_path_aliases WHERE path IN (SELECT value FROM json_each(?1));",
+        )
+        .bind(serde_json::to_string(paths)?)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(found.into_iter().collect())
     }
 
     /// Forgets aliases whose files no longer exist (the caller checks the file system).
@@ -362,9 +357,9 @@ impl Database {
         for chunk in paths.chunks(SQLITE_IN_CHUNK) {
             let sql = format!(
                 "DELETE FROM track_path_aliases WHERE path IN ({});",
-                placeholders(chunk.len())
+                in_placeholders(chunk.len())
             );
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
             for p in chunk {
                 q = q.bind(p);
             }
@@ -377,9 +372,8 @@ impl Database {
     /// Writes a consistent copy of the whole database to `dest` (`VACUUM INTO`).
     /// `dest` must not exist yet.
     pub async fn library_backup_into(&self, dest: &Path) -> Result<(), StorageError> {
-        // The target is written as an SQL string literal with single quotes doubled.
-        let target = dest.to_string_lossy().replace('\'', "''");
-        sqlx::query(&format!("VACUUM INTO '{target}';"))
+        sqlx::query("VACUUM INTO ?1;")
+            .bind(dest.to_string_lossy())
             .execute(&self.pool)
             .await?;
         Ok(())

@@ -12,14 +12,15 @@ impl AudioEngine {
         if self.is_fading_in() {
             return;
         }
-        let user_volume = self.volume();
-        if user_volume <= 0.001 {
+        if self.volume() <= 0.001 {
             return;
         }
         let (gain, volume) = {
             let mut inner = self.inner.lock_safe();
             // Pause, stop and a seek that is still prerolling set the volume themselves.
-            if inner.state != PlaybackState::Playing || inner.deferred_seek_muted {
+            if inner.transport.state != PlaybackState::Playing
+                || inner.transport.deferred_seek_muted
+            {
                 return;
             }
             let (Some(duration), Some(position)) = (
@@ -29,23 +30,27 @@ impl AudioEngine {
                 return;
             };
             let gain = self.end_fade_gain(&inner, duration.saturating_sub(position));
-            let was_fading = std::mem::replace(&mut inner.end_fading, gain.is_some());
+            let was_fading = std::mem::replace(&mut inner.transport.end_fading, gain.is_some());
             if gain.is_none() && !was_fading {
                 return;
             }
             (gain.unwrap_or(1.0), inner.volume.clone())
         };
-        volume.set_property("volume", user_volume * gain);
+        volume.set_property("volume", self.fade_level() * gain);
     }
 
     /// The fade's gain with `left` of the track to go, or `None` outside the fade.
     fn end_fade_gain(&self, inner: &PipelineInner, left: Duration) -> Option<f64> {
-        let fade = Duration::from_millis(inner.crossfade_duration_ms / 2);
+        let fade = Duration::from_millis(inner.transport.crossfade_duration_ms / 2);
         if fade.is_zero()
             || left > fade
             || self.stop_after_current()
             || inner.is_looping_section()
-            || inner.deck.as_ref().is_some_and(deck::Deck::will_overlap)
+            || inner
+                .source
+                .deck
+                .as_ref()
+                .is_some_and(deck::Deck::will_overlap)
         {
             return None;
         }

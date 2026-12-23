@@ -8,9 +8,13 @@ use sqlx::SqliteConnection;
 /// Local calendar day number of an event, from its stored UTC offset.
 pub(super) const LOCAL_DAY: &str = "((e.started_at + e.utc_offset_min * 60) / 86400)";
 
+/// A history that starts this long before the range is a fair baseline for discoveries.
+const BASELINE_SECS: i64 = 14 * 86_400;
+/// How late into the previous period the history may start and still cover it.
+const PREVIOUS_SLACK_SECS: i64 = 86_400;
+
 /// Joins a track (`t`) to its canonical primary artist credits (`ar`).
-pub(super) const PRIMARY_ARTIST_JOIN: &str =
-    "LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary' \
+pub(super) const PRIMARY_ARTIST_JOIN: &str = "LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary' \
      LEFT JOIN artists ar ON ar.id = ta.artist_id";
 
 /// The canonical artist name, falling back to the raw tag for tracks without credits.
@@ -40,7 +44,7 @@ pub(super) async fn period_totals(
         i64,
         i64,
         i64,
-    ) = sqlx::query_as(&sql)
+    ) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(from)
         .bind(to)
         .fetch_one(&mut *conn)
@@ -48,7 +52,7 @@ pub(super) async fn period_totals(
 
     // Artists are counted by canonical primary credit (a separate query: the credit join may
     // give one event several rows, which must not inflate the sums above).
-    let distinct_artists: i64 = sqlx::query_scalar(&format!(
+    let distinct_artists: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT COUNT(DISTINCT {ARTIST_NAME})
         FROM play_events e
@@ -56,7 +60,7 @@ pub(super) async fn period_totals(
         {PRIMARY_ARTIST_JOIN}
         WHERE e.counted = 1 AND e.started_at >= ?1 AND e.started_at < ?2;
         "#
-    ))
+    )))
     .bind(from)
     .bind(to)
     .fetch_one(&mut *conn)
@@ -76,7 +80,7 @@ pub(super) async fn period_totals(
     .bind(to)
     .fetch_one(&mut *conn)
     .await?;
-    let new_artists: i64 = sqlx::query_scalar(&format!(
+    let new_artists: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT COUNT(*) FROM (
             SELECT MIN(e.started_at) AS first_at
@@ -86,7 +90,7 @@ pub(super) async fn period_totals(
             HAVING first_at >= ?1 AND first_at < ?2
         );
         "#
-    ))
+    )))
     .bind(from)
     .bind(to)
     .fetch_one(&mut *conn)
@@ -126,7 +130,8 @@ pub(super) async fn recap_totals(
         0
     };
 
-    let prev = if range.has_previous() {
+    let starts_by = |limit: i64| listening_since.is_some_and(|since| since <= limit);
+    let prev = if range.has_previous() && starts_by(range.prev_from + PREVIOUS_SLACK_SECS) {
         let totals = period_totals(conn, range.prev_from, range.prev_to).await?;
         (totals.listened_ms > 0).then_some(totals)
     } else {
@@ -137,6 +142,7 @@ pub(super) async fn recap_totals(
         current,
         days_in_range,
         avg_ms_per_active_day,
+        has_baseline: starts_by(range.from - BASELINE_SECS),
         prev,
         listening_since,
     })

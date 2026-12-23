@@ -1,9 +1,9 @@
 //! Live folder watching: while the app runs, new, changed, moved and deleted files in the music
 //! folders reach the library on their own.
 
-use crate::commands::library_refresh::{check_watched_folders, load_scan_roots, run_watched_paths};
 use crate::AppState;
-use library::{changes_settled, LibraryWatch, WatchBatch};
+use crate::commands::library_refresh::{check_watched_folders, load_scan_roots, run_watched_paths};
+use library::{LibraryWatch, WatchBatch, changes_settled};
 use std::time::Duration;
 use storage::Database;
 use tauri::{AppHandle, Manager};
@@ -13,8 +13,9 @@ use tracing::warn;
 /// App setting: `"false"` turns watching off.
 pub const WATCH_FOLDERS_SETTING: &str = "library_watch_folders";
 
-/// How often the watched folders are compared with the stored ones (added, removed, unplugged).
-const REARM_INTERVAL: Duration = Duration::from_secs(10);
+/// How often the watched folders are checked for drives that were plugged in or removed. Changes
+/// made in the app arrive at once through `LibraryJobs::watched_folders_changed`.
+const REARM_INTERVAL: Duration = Duration::from_secs(120);
 /// A check starts once the folders have been quiet this long...
 const QUIET: Duration = Duration::from_secs(3);
 /// ...or after this long, while a large copy is still running.
@@ -31,15 +32,19 @@ pub fn spawn_library_watcher(app: AppHandle) {
     let state = app.state::<AppState>().inner().clone();
     let (changes_tx, mut changes_rx) = mpsc::channel(64);
 
-    let db = state.db.clone();
+    let rearm = state.clone();
     state.rt.spawn(async move {
+        let db = &rearm.db;
         let mut watch = LibraryWatch::new(changes_tx);
         let mut interval = tokio::time::interval(REARM_INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            interval.tick().await;
-            let roots = if watching_enabled(&db).await {
-                load_scan_roots(&db).await
+            tokio::select! {
+                _ = interval.tick() => {}
+                () = rearm.jobs.watched_folders_changed.notified() => {}
+            }
+            let roots = if watching_enabled(db).await {
+                load_scan_roots(db).await
             } else {
                 Vec::new()
             };

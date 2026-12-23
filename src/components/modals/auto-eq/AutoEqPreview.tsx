@@ -6,7 +6,7 @@ import type { AutoEqProfile } from '../../../utils/autoEqDatabase';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { engineError, matchEngineToTarget } from '../../../utils/graphicEqMatch';
-import { ToggleSwitch } from '../../common';
+import { ToggleSwitch } from '../../common/ToggleSwitch';
 import { GraphicEqCurve } from '../../eq/GraphicEqCurve';
 import { Badge, Button, Card, EmptyState, SettingRow } from '../../ui';
 import type { AppliedSettings } from './autoEqPane';
@@ -98,7 +98,7 @@ export const AutoEqPreview: React.FC<AutoEqPreviewProps> = ({
 
         <Card padding="none" className="mt-4 px-3.5">
           <SettingRow
-            icon={<Wand2 size={16} className="text-accent-cyan" />}
+            icon={<Wand2 size={16} />}
             title={loc.autoEq.matchEngine}
             description={`${loc.autoEq.matchEngineDesc} ${fmt(loc.autoEq.matchDeviation, deviation.toFixed(1))}`}
             control={<ToggleSwitch checked={matchEngine} onChange={onMatchEngineChange} label={loc.autoEq.matchEngine} />}

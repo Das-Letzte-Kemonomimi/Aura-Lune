@@ -52,7 +52,7 @@ try {
         # Audio output & conversion
         "wasapi2sink", "audioconvert", "audioresample", "volume",
         # DSP & analysis
-        "equalizer-10bands", "equalizer-nbands", "audiodynamic", "spectrum",
+        "equalizer-10bands", "equalizer-nbands", "audiodynamic",
         "rgvolume", "rglimiter", "rganalysis", "appsink",
         # Decoders / parsers / encoders
         "flacdec", "flacenc", "opusdec", "opusenc", "oggmux",

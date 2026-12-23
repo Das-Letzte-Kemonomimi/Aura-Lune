@@ -52,7 +52,6 @@ export const ToolsSettingsView: React.FC<ToolsSettingsViewProps> = ({ language, 
       title={t.title}
       description={t.description}
       icon={<Wrench />}
-      tone="cyan"
       actions={
         <Button onClick={() => void checkUpdates()} disabled={!status || isChecking || busyTool !== null}>
           <RefreshCw className={cn(isChecking && 'motion-safe:animate-spin')} />

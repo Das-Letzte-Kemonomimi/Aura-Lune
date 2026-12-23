@@ -1,0 +1,28 @@
+{
+  "version": "1.0.6",
+  "codename": "PipeWire Pro-Audio Stream & Pure Float Pipeline",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "fixed": [
+    {
+      "pl": "Kompletna eliminacja rwania dźwięku (Audio Stuttering & Tearing Fix): przeniesienie bufora queue_sink (600ms) za analizator widma FFT i suwak głośności, izolując zlew wyjściowy od obciążenia obliczeniowego.",
+      "en": "Complete audio stuttering and tearing elimination: moved queue_sink buffer (600ms) after spectrum FFT and volume control, insulating output sink from processing load."
+    },
+    {
+      "pl": "Dedykowana konfiguracja PipeWire dla audiofilów (media.role=Music, node.latency=1024/48000): eliminacja wymuszania ciasnego trybu DAW (quantum 256 / 5.33ms) na Focusrite Scarlett Solo i zewnętrznych DAC.",
+      "en": "Dedicated PipeWire audiophile configuration (media.role=Music, node.latency=1024/48000): prevents tight DAW quantum (256 samples / 5.33ms) starvation on Focusrite Scarlett Solo and external USB DACs."
+    },
+    {
+      "pl": "Dynamiczne dopasowanie zegara (slave-method=resample): eliminacja dryfu częstotliwości próbkowania i okresowych zacięć buforów na przetwornikach audio.",
+      "en": "Dynamic clock matching (slave-method=resample): eliminates crystal drift and periodic buffer drops between GStreamer and external hardware DACs."
+    },
+    {
+      "pl": "Usunięcie elementu cutter z głównego toru audio: przywrócenie czystego 32-bitowego toru F32LE bez sztucznego obniżania głębi do 16-bit i ucinania cichych partii muzycznych.",
+      "en": "Removed cutter element from output audio chain: restored pure 32-bit float (F32LE) path without artificial 16-bit downsampling or cutting quiet acoustic sections."
+    },
+    {
+      "pl": "Buforowanie wejściowe queue_in (500ms) i wstępne napełnianie queue_sink (50ms): całkowite uodpornienie na opóźnienia odczytu z dysków USB i gładki start odtwarzania.",
+      "en": "Input decoupling queue_in (500ms) and initial queue_sink threshold (50ms): total resilience against USB disk jitter and click-free playback startup."
+    }
+  ]
+}

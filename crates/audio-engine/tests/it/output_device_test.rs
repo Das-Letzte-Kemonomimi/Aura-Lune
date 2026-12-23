@@ -1,6 +1,6 @@
 //! Output device selection. Every track here is digital silence, so running this is inaudible.
 
-use audio_engine::{write_wav_file, AudioEngine, PlayerEvent};
+use audio_engine::{AudioEngine, PlayerEvent, write_wav_file};
 use domain::PlaybackState;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

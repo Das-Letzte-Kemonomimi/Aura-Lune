@@ -1,6 +1,6 @@
 use audio_engine::{
-    analyze_waveform_and_silence, detect_silence_bounds, extract_track_waveform_spectrum,
-    write_wav_file,
+    analysis::detect_vocal_stretches, analyze_waveform_and_silence, detect_silence_bounds,
+    extract_track_waveform_spectrum, write_wav_file,
 };
 use std::sync::atomic::AtomicBool;
 
@@ -51,7 +51,8 @@ fn test_combined_decode_matches_separate_waveform_and_silence() {
 
     let combined = analyze_waveform_and_silence(uri, 160, Some(7), -50.0, Some(7_000), None)
         .expect("combined analysis");
-    let waveform = extract_track_waveform_spectrum(uri, 160, Some(7)).expect("waveform");
+    let separate = extract_track_waveform_spectrum(uri, 160, Some(7)).expect("decode");
+    let waveform = separate.waveform.expect("waveform");
     let silence = detect_silence_bounds(uri, -50.0, Some(7_000), None).expect("silence");
 
     let combined_waveform = combined
@@ -60,6 +61,7 @@ fn test_combined_decode_matches_separate_waveform_and_silence() {
     assert_eq!(combined_waveform.peaks, waveform.peaks);
     assert_eq!(combined_waveform.bands, waveform.bands);
     assert_eq!(combined_waveform.track_id, Some(7));
+    assert_eq!(combined.detail, Some(separate.detail));
     assert_eq!(combined.silence.expect("silence result"), silence);
     let _ = std::fs::remove_file(path);
 }
@@ -78,6 +80,19 @@ fn test_combined_decode_returns_nothing_when_cancelled() {
     )
     .expect("a cancel is not an error");
     assert!(combined.waveform.is_none());
+    assert!(combined.detail.is_none());
     assert_eq!(combined.silence.expect("silence result"), None);
     let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn finds_the_sung_part_of_a_vocal_stem() {
+    let path = silence_padded_wav("vocal_stretches");
+    let stretches = detect_vocal_stretches(path.to_str().unwrap()).expect("analysis");
+    assert_eq!(stretches.len(), 1, "{stretches:?}");
+    assert!((1_900..=2_050).contains(&stretches[0].start_ms));
+    assert!((4_950..=5_100).contains(&stretches[0].end_ms));
+    let _ = std::fs::remove_file(path);
+
+    assert!(detect_vocal_stretches("/no/such/vocals.wav").is_err());
 }

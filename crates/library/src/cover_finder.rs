@@ -4,8 +4,8 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 static EMBED_COVER_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -66,10 +66,10 @@ impl ScanContext {
     }
 
     pub(crate) fn mark_dir_mixed(&self, parent: Option<&Path>) {
-        if let Some(dir) = parent {
-            if let Ok(mut map) = self.dir_album_hint.write() {
-                map.insert(dir.to_path_buf(), None);
-            }
+        if let Some(dir) = parent
+            && let Ok(mut map) = self.dir_album_hint.write()
+        {
+            map.insert(dir.to_path_buf(), None);
         }
     }
 
@@ -154,10 +154,10 @@ fn find_cover_in_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 fn direct_cover_cached(ctx: &ScanContext, dir: &Path) -> Option<PathBuf> {
-    if let Ok(guard) = ctx.dir_direct_covers.read() {
-        if let Some(hit) = guard.get(dir) {
-            return hit.clone();
-        }
+    if let Ok(guard) = ctx.dir_direct_covers.read()
+        && let Some(hit) = guard.get(dir)
+    {
+        return hit.clone();
     }
     let found = find_cover_in_dir(dir);
     if let Ok(mut guard) = ctx.dir_direct_covers.write() {
@@ -242,33 +242,33 @@ pub(crate) fn resolve_cover_art_cached(
     scan_root: Option<&Path>,
     ctx: &ScanContext,
 ) -> Option<String> {
-    if let Some(tag) = tag {
-        if let Some(pic) = tag.pictures().first() {
-            let data = pic.data();
-            let mut hasher = Sha256::new();
-            hasher.update(data);
-            let hash_str = hex::encode(hasher.finalize());
-            let covers_dir = cache_dir.join("covers");
-            let target_path = covers_dir.join(format!("{hash_str}.jpg"));
+    if let Some(tag) = tag
+        && let Some(pic) = tag.pictures().first()
+    {
+        let data = pic.data();
+        let mut hasher = Sha256::new();
+        hasher.update(data);
+        let hash_str = hex::encode(hasher.finalize());
+        let covers_dir = cache_dir.join("covers");
+        let target_path = covers_dir.join(format!("{hash_str}.jpg"));
 
-            if !target_path.exists() {
-                let seq = EMBED_COVER_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-                let tmp_path = covers_dir.join(format!(
-                    ".tmp_{}_{}_{}.jpg",
-                    std::process::id(),
-                    seq,
-                    hash_str
-                ));
-                if fs::write(&tmp_path, data).is_ok() {
-                    if fs::rename(&tmp_path, &target_path).is_err() {
-                        let _ = fs::remove_file(&tmp_path);
-                    }
-                } else {
+        if !target_path.exists() {
+            let seq = EMBED_COVER_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let tmp_path = covers_dir.join(format!(
+                ".tmp_{}_{}_{}.jpg",
+                std::process::id(),
+                seq,
+                hash_str
+            ));
+            if fs::write(&tmp_path, data).is_ok() {
+                if fs::rename(&tmp_path, &target_path).is_err() {
                     let _ = fs::remove_file(&tmp_path);
                 }
+            } else {
+                let _ = fs::remove_file(&tmp_path);
             }
-            return Some(target_path.display().to_string());
         }
+        return Some(target_path.display().to_string());
     }
 
     file_path

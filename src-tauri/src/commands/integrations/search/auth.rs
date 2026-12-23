@@ -2,14 +2,15 @@
 
 use super::secrets;
 use super::{
-    current_active_provider_id, current_enabled_providers, current_registry,
-    ensure_provider_enabled_locked, provider_settings_lock, reload_registry_from_db,
-    youtube_cookies_file, JELLYFIN_TOKEN_KEY, JELLYFIN_URL_KEY, JELLYFIN_USER_ID_KEY,
-    JELLYFIN_USER_KEY, NAVIDROME_PASS_KEY, NAVIDROME_URL_KEY, NAVIDROME_USER_KEY,
-    SEARCH_ACTIVE_PROVIDER_KEY, YOUTUBE_ACCOUNT_LABEL_KEY, YOUTUBE_COOKIE_KEY,
+    JELLYFIN_TOKEN_KEY, JELLYFIN_URL_KEY, JELLYFIN_USER_ID_KEY, JELLYFIN_USER_KEY,
+    NAVIDROME_PASS_KEY, NAVIDROME_URL_KEY, NAVIDROME_USER_KEY, SEARCH_ACTIVE_PROVIDER_KEY,
+    YOUTUBE_ACCOUNT_LABEL_KEY, YOUTUBE_COOKIE_KEY, current_active_provider_id,
+    current_enabled_providers, current_registry, ensure_provider_enabled_locked,
+    reload_registry_from_db, youtube_cookies_file,
 };
-use crate::commands::error::CommandError;
 use crate::AppState;
+use crate::commands::error::CommandError;
+use audio_engine::sync::RwLockExt;
 use providers::youtube::innertube::to_netscape_cookies_txt;
 use providers::{
     JellyfinProvider, NavidromeConfig, NavidromeProvider, ProviderStatus, YouTubeConfig,
@@ -33,19 +34,17 @@ async fn activate_configured_provider(
     data_dir: &Path,
     provider_id: &str,
 ) -> Result<ProviderStatus, CommandError> {
-    let _settings_guard = provider_settings_lock().lock().await;
+    let _settings_guard = state.providers.settings_lock.lock().await;
     state
         .db
         .set_app_setting(SEARCH_ACTIVE_PROVIDER_KEY, provider_id)
         .await?;
-    if let Ok(mut guard) = state.active_search_provider.write() {
-        *guard = provider_id.to_string();
-    }
+    *state.providers.active.write_safe() = provider_id.to_string();
     ensure_provider_enabled_locked(state, provider_id).await?;
     reload_registry_from_db(state, data_dir).await?;
 
+    let registry = current_registry(state).await;
     let enabled = current_enabled_providers(state);
-    let registry = current_registry(state);
     registry
         .list_statuses_with_enabled(provider_id, &enabled)
         .into_iter()
@@ -168,7 +167,7 @@ pub async fn search_provider_sign_out(
     state: State<'_, AppState>,
 ) -> Result<ProviderStatus, CommandError> {
     info!("Tauri command: search_provider_sign_out('{}')", provider_id);
-    let _settings_guard = provider_settings_lock().lock().await;
+    let _settings_guard = state.providers.settings_lock.lock().await;
     let data_dir = app.path().app_data_dir()?;
     match provider_id.trim() {
         "youtube" => {
@@ -205,12 +204,14 @@ pub async fn search_provider_sign_out(
         &super::cache_meta::remote_audio_cache_dir(&data_dir),
         provider_id.trim(),
     );
-    let _ = tokio::fs::remove_file(browse_file).await;
+    let _ = tokio::fs::remove_file(&browse_file).await;
 
     reload_registry_from_db(&state, &data_dir).await?;
+    // The account's old provider may have written its last change in between.
+    let _ = tokio::fs::remove_file(&browse_file).await;
+    let registry = current_registry(&state).await;
     let active = current_active_provider_id(&state);
     let enabled = current_enabled_providers(&state);
-    let registry = current_registry(&state);
     registry
         .list_statuses_with_enabled(&active, &enabled)
         .into_iter()

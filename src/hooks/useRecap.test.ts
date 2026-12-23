@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { invokeMock } from '../test/ipcMock';
 import { useRecap, useTrackListeningStats } from './useRecap';
+import { cachedRecap, clearRecapCache, loadRecap } from '../state/recapCache';
 import type { Recap, RecapRange } from '../types/recap';
 
 const listenState = vi.hoisted(() => ({
@@ -124,5 +125,37 @@ describe('useTrackListeningStats', () => {
     invokeMock.mockRejectedValueOnce(new Error('boom'));
     const { result } = renderHook(() => useTrackListeningStats(1));
     await waitFor(() => expect(result.current.error).toBe('boom'));
+  });
+});
+
+describe('recap cache', () => {
+  const range: RecapRange = { kind: 'all_time' };
+
+  it('answers again at once until a play is recorded', async () => {
+    invokeMock.mockResolvedValueOnce(recapFor(10)).mockResolvedValueOnce(recapFor(20));
+    const first = renderHook(() => useRecap(range));
+    await waitFor(() => expect(first.result.current.data?.totals.listened_ms).toBe(10));
+    first.unmount();
+
+    const second = renderHook(() => useRecap(range));
+    expect(second.result.current).toMatchObject({ loading: false, data: { totals: { listened_ms: 10 } } });
+    await act(async () => {});
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    second.unmount();
+
+    clearRecapCache();
+    const third = renderHook(() => useRecap(range));
+    expect(third.result.current.loading).toBe(true);
+    await waitFor(() => expect(third.result.current.data?.totals.listened_ms).toBe(20));
+  });
+
+  it('does not keep an answer that was asked for before a play was recorded', async () => {
+    const slow = deferred<Recap>();
+    invokeMock.mockReturnValueOnce(slow.promise);
+    const asked = loadRecap(range);
+    clearRecapCache();
+    slow.resolve(recapFor(1));
+    await asked;
+    expect(cachedRecap(range)).toBeUndefined();
   });
 });

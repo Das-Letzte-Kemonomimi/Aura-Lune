@@ -2,7 +2,8 @@ mod common;
 
 use common::{make_dummy_track, setup_test_db};
 use domain::smart_playlist::{
-    NumberTest, SmartRule, SmartRules, SmartSort, SmartSortField, TextTest,
+    DateTest, KeyTest, MatchMode, NumberTest, SmartRule, SmartRules, SmartSort, SmartSortField,
+    SmartTrack, TextTest,
 };
 use storage::StorageError;
 
@@ -110,4 +111,110 @@ async fn matching_tracks_come_back_in_playlist_order() {
         .await
         .unwrap();
     assert_eq!(matched, vec![ids[2], ids[1]]);
+}
+
+/// Loading only what SQL lets through must not change what the rules pick.
+#[tokio::test]
+async fn preselecting_in_sql_picks_the_same_tracks_as_the_rules_alone() {
+    const NOW: i64 = 1_800_000_000;
+    const DAY: i64 = 86_400;
+    let db = setup_test_db().await;
+    for i in 0..240_i64 {
+        let mut track = make_dummy_track(
+            &format!("/music/{i}.flac"),
+            &format!("Song {}", i % 17),
+            &format!("Artist {}", i % 7),
+        );
+        track.format = ["FLAC", "MP3"][(i % 2) as usize].to_string();
+        track.bit_depth = [None, Some(16), Some(24)][(i % 3) as usize];
+        track.genre = [None, Some("Rock; Jazz".to_string())][(i % 2) as usize].clone();
+        track.initial_key = [None, Some("8A".to_string())][(i / 2 % 2) as usize].clone();
+        let id = db.upsert_track(&track).await.unwrap();
+        let at = |step: i64| match i % step {
+            0 => None,
+            1 => Some(0),
+            // Also right on the edge of the 30 days.
+            n => Some(NOW - 30 * DAY + (n - 3) * 7 * DAY),
+        };
+        sqlx::query(
+            "UPDATE tracks SET play_count = ?1, last_played_at = ?2, rating = ?3, is_favorite = ?4,
+                               bpm = ?5, added_at = COALESCE(?6, 0) WHERE id = ?7;",
+        )
+        .bind((i % 5 != 0).then_some(i % 9))
+        .bind(at(8))
+        .bind((i % 4 != 0).then_some(i % 6))
+        .bind((i % 3 != 0).then_some(i % 2))
+        .bind(
+            [
+                None,
+                Some(0.0),
+                Some(127.5),
+                Some(127.49),
+                Some(128.4),
+                Some(140.0),
+            ][(i % 6) as usize],
+        )
+        .bind(at(9))
+        .bind(id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+    let rows = db.list_smart_tracks().await.unwrap();
+    let tracks: Vec<SmartTrack<'_>> = rows.iter().map(SmartTrack::from).collect();
+
+    let number = [
+        NumberTest::Is(128.0),
+        NumberTest::Is(0.0),
+        NumberTest::AtLeast(3.5),
+        NumberTest::AtMost(4.0),
+        NumberTest::AtLeast(-1e20),
+        NumberTest::Between(140.0, 2.0),
+    ];
+    let date = [
+        DateTest::WithinDays(30),
+        DateTest::NotWithinDays(30),
+        DateTest::WithinDays(0),
+        DateTest::NotWithinDays(u32::MAX),
+    ];
+    let mut rules: Vec<SmartRule> = Vec::new();
+    for test in number {
+        rules.extend([
+            SmartRule::PlayCount(test),
+            SmartRule::Rating(test),
+            SmartRule::Bpm(test),
+            SmartRule::BitDepth(test),
+        ]);
+    }
+    for test in date {
+        rules.extend([SmartRule::LastPlayed(test), SmartRule::DateAdded(test)]);
+    }
+    rules.extend([
+        SmartRule::Favorite { value: true },
+        SmartRule::Favorite { value: false },
+        SmartRule::Genre(TextTest::Is("Jazz".to_string())),
+        SmartRule::Format(TextTest::IsNot("mp3".to_string())),
+        SmartRule::Key(KeyTest::Is("Am".to_string())),
+    ]);
+
+    let mut picked_some = 0;
+    for match_mode in [MatchMode::All, MatchMode::Any] {
+        for first in &rules {
+            for second in &rules {
+                let playlist = SmartRules {
+                    match_mode,
+                    rules: vec![first.clone(), second.clone()],
+                    sort: Some(SmartSort {
+                        field: SmartSortField::PlayCount,
+                        descending: true,
+                    }),
+                    limit: Some(150),
+                };
+                let ids = db.smart_playlist_track_ids(&playlist, NOW).await.unwrap();
+                assert_eq!(ids, playlist.select(&tracks, NOW), "{playlist:?}");
+                picked_some += usize::from(!ids.is_empty());
+            }
+        }
+    }
+    assert!(picked_some > 1000, "only {picked_some} rule sets matched");
 }

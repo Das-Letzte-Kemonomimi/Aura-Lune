@@ -42,14 +42,13 @@ Follow this end-to-end checklist whenever a change spans the Rust backend and Re
 2. Call `invoke<T>('command_name', { camelCaseArgs })` exclusively from `src/api/ipc.ts` inside a domain hook (`src/hooks/use*Manager.ts`), handling errors via `catch (e: unknown)` + `errorMessage(e)` / `isIpcError(e, code?)`.
    - Persisted settings: add key to `SETTING_KEYS` in `src/api/settings.ts` and use `getSetting` / `setSetting`.
    - Events (`auralune://<kebab-name>`): subscribe with `useTauriEvent(name, handler, enabled?)`, never raw `listen()`.
-   - Modals: add open/payload state in `hooks/useModalManager.ts`, lazy-register in `components/modals/AppModalsContainer.tsx`, and verify completeness in `useAppModalsProps`.
+   - Modals: add open/payload state in `hooks/useModalManager.ts`, write a host in `components/modals/hosts/` that lazy-loads the modal and reads its values from the app contexts, and render it in `components/modals/AppModalsContainer.tsx`.
 
 ## 5. Verification Gates
 
-Run tests covering both ends of the contract (and regenerate commands if you tweaked `lib.rs`):
+Run tests covering both ends of the contract. Rerun `npm run gen:commands` first only if `lib.rs` changed after section 3:
 
 ```bash
-npm run gen:commands
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test -p auralune-desktop --test ipc_contract_test --test command_error_test --test commands_dto_test --test security_config_test

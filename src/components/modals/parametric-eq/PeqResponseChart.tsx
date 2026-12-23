@@ -40,7 +40,7 @@ export const PeqResponseChart: React.FC<PeqResponseChartProps> = ({
       <div
         className={cn(
           'pointer-events-none absolute top-2.5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-3xl border px-3 py-1 text-xs font-bold shadow-lift shadow-black/35 backdrop-blur-xs',
-          state.enabled ? 'border-accent-green/35 bg-accent-green/15 text-accent-green' : 'border-accent-red/35 bg-accent-red/15 text-accent-red',
+          state.enabled ? 'border-accent-green/35 bg-accent-green/15 text-accent-green' : 'border-accent-amber/35 bg-accent-amber/15 text-accent-amber',
         )}
       >
         {state.enabled ? (

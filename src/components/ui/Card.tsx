@@ -3,17 +3,17 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { iconSize } from './iconSize';
 import { IconTile } from './IconTile';
-import { highlightTones, type Tone } from './tones';
+import { highlightTones, type Tone, type ToneOrNeutral } from './tones';
 
-const cardVariants = cva('border border-line', {
+const cardVariants = cva('border', {
   variants: {
     variant: {
-      /** Top-level surface of a view section. */
-      panel: 'rounded-2xl bg-surface shadow-panel',
-      /** Card inside a panel. */
-      card: 'rounded-xl bg-card',
+      /** Top-level surface of a view section: the only one with an outline. */
+      panel: 'rounded-2xl border-line bg-surface shadow-panel',
+      /** Card inside a panel. Its fill sets it apart; the clear border keeps room for `highlight`. */
+      card: 'rounded-xl border-transparent bg-card',
       /** Recessed well (readouts, code, previews). */
-      inset: 'rounded-xl bg-black/30',
+      inset: 'rounded-xl border-transparent bg-black/30',
     },
     padding: {
       none: '',
@@ -52,9 +52,10 @@ export function Card({ variant, padding, interactive, highlight, className, ...p
 export interface SectionHeaderProps {
   title: React.ReactNode;
   description?: React.ReactNode;
-  /** Icon shown in a tinted tile before the title. */
+  /** Icon shown in a tile before the title. */
   icon?: React.ReactNode;
-  tone?: Tone;
+  /** Colour of the icon tile; only for a section that reports a state (success, a warning). */
+  tone?: ToneOrNeutral;
   /** Controls aligned to the right of the title (buttons, a switch). */
   actions?: React.ReactNode;
   as?: 'h2' | 'h3';
@@ -68,17 +69,17 @@ export function SectionHeader({
   title,
   description,
   icon,
-  tone = 'purple',
+  tone = 'neutral',
   actions,
   as: Heading = 'h3',
   id,
   className,
 }: SectionHeaderProps) {
   return (
-    <div className={cn('flex items-start justify-between gap-4', className)}>
-      <div className="flex min-w-0 items-start gap-3">
+    <div className={cn('flex justify-between gap-4', description ? 'items-start' : 'items-center', className)}>
+      <div className={cn('flex min-w-0 gap-3', description ? 'items-start' : 'items-center')}>
         {icon && (
-          <IconTile size="sm" tone={tone}>
+          <IconTile size="sm" tone={tone} className={iconSize.sectionHeader}>
             {icon}
           </IconTile>
         )}
@@ -104,14 +105,14 @@ export interface PageHeaderProps extends VariantProps<typeof pageHeaderTitle> {
   description?: React.ReactNode;
   /** Icon shown in a tinted tile before the title. */
   icon?: React.ReactNode;
-  tone?: Tone;
+  tone?: ToneOrNeutral;
   /** Buttons aligned to the right of the heading; they wrap below it on narrow windows. */
   actions?: React.ReactNode;
   className?: string;
 }
 
 /** The h2 heading at the top of a view or settings tab. */
-export function PageHeader({ title, description, icon, tone = 'pink', size, actions, className }: PageHeaderProps) {
+export function PageHeader({ title, description, icon, tone = 'purple', size, actions, className }: PageHeaderProps) {
   return (
     <div className={cn('flex flex-wrap items-center justify-between gap-3', className)}>
       <div className="flex min-w-0 items-center gap-3">

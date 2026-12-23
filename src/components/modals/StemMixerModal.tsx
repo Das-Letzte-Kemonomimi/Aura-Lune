@@ -106,7 +106,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
       }
     };
 
-    fetchStems();
+    void fetchStems();
     return () => {
       isMounted = false;
     };
@@ -167,11 +167,11 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
 
   const toggleSolo = (stem: string) => {
     const newSolo = mixerState.solo_stem === stem ? undefined : stem;
-    updateMixer({ ...mixerState, solo_stem: newSolo });
+    void updateMixer({ ...mixerState, solo_stem: newSolo });
   };
 
   const toggleKaraoke = () => {
-    updateMixer({ ...mixerState, karaoke_mode: !mixerState.karaoke_mode });
+    void updateMixer({ ...mixerState, karaoke_mode: !mixerState.karaoke_mode });
   };
 
   const stemList: Array<{
@@ -242,12 +242,12 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
           </Chip>
 
           {!mixerState.enabled ? (
-            <Button variant="tinted" tone="green" onClick={handleLoadStemsToPlayer} disabled={!stems}>
+            <Button variant="secondary" onClick={handleLoadStemsToPlayer} disabled={!stems}>
               <Play />
               {t.stems.loadStemsBtn}
             </Button>
           ) : (
-            <Button variant="tinted" tone="cyan" onClick={handleRestoreOriginalTrack} title={t.stems.restoreOriginalTooltip}>
+            <Button variant="secondary" onClick={handleRestoreOriginalTrack} title={t.stems.restoreOriginalTooltip}>
               <RotateCcw />
               {t.stems.returnToTrackBtn}
             </Button>
@@ -356,7 +356,6 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
         title={t.stems.modalTitle}
         subtitle={displayTrackTitle}
         icon={<Layers size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={t.common.close}
       />

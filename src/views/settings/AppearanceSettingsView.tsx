@@ -1,7 +1,6 @@
 import React, { useId, useState } from 'react';
 import { Check, FolderOpen, Minus, Palette, Plus, Trash2, Upload, UploadCloud } from '../../components/ui/icons';
 import {
-  Badge,
   Button,
   IconButton,
   OptionCard,
@@ -16,16 +15,19 @@ import { highlightTones, iconTileTones } from '../../components/ui/tones';
 import { type Translations } from '../../i18n';
 import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
+import { BRIGHT_WALLPAPER_MIN_DIM } from '../../utils/wallpaperBrightness';
 import { isVideoBackgroundRef } from '../../utils/mediaUrl';
-import { type VolumeOsdPosition } from '../../components';
+import type { VolumeOsdPosition } from '../../components/player/VolumeOsd';
 import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
+import { ThemeCard } from '../../components/common/ThemeCard';
 import { NavTabsPicker } from './appearance/NavTabsPicker';
 import { VolumeOsdRow } from './appearance/VolumeOsdRow';
 import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
+import { useIsBrightWallpaper } from '../../hooks/useIsBrightWallpaper';
 import { SURFACE_OPACITY_MIN, usePageWidth, useSurfaceOpacity } from '../../hooks/useThemeManager';
 
 export interface AppearanceSettingsViewProps {
@@ -83,6 +85,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   volumeOsdPosition,
   onSetVolumeOsdPosition,
 }) => {
+  const isBrightWallpaper = useIsBrightWallpaper(themeBgImage);
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
   const [pageWidth, setPageWidth] = usePageWidth();
@@ -129,7 +132,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
       alt: 'Neon Lineout',
       title: loc.settings.iconStyleLineout,
       desc: loc.settings.iconStyleLineoutDesc,
-      tone: 'pink',
     },
     {
       style: 'classic',
@@ -137,57 +139,18 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
       alt: 'Classic Anime',
       title: loc.settings.iconStyleClassic,
       desc: loc.settings.iconStyleClassicDesc,
-      tone: 'purple',
     },
   ] as const;
 
   return (
-    <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />} tone="pink">
+    <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />}>
       {/* Anime theme presets */}
       <SettingsGroup label={loc.settings.themes}>
         {themes.length > 0 && (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(44),1fr))] gap-2 p-3">
-            {themes.map((th) => {
-              const isActive = currentTheme?.id === th.id;
-              const swatches = [
-                { label: loc.settings.tokenBg, color: th.tokens.bg_deep, bordered: true },
-                { label: loc.settings.tokenCard, color: th.tokens.bg_card, bordered: true },
-                { label: loc.settings.tokenPink, color: th.tokens.accent_pink, bordered: false },
-                { label: loc.settings.tokenPurple, color: th.tokens.accent_purple, bordered: false },
-                { label: loc.settings.tokenCyan, color: th.tokens.accent_cyan, bordered: false },
-              ];
-              return (
-                <OptionCard
-                  key={th.id}
-                  pressed={isActive}
-                  tone="pink"
-                  onClick={() => onSelectTheme(th.id)}
-                  className={cn(
-                    'min-w-0 gap-2 overflow-hidden px-3 py-2.5',
-                    isActive && 'shadow-halo shadow-accent-pink/25',
-                  )}
-                >
-                  <span className="flex w-full min-w-0 items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-sm font-bold text-fg">{th.name}</span>
-                    {isActive && <Badge tone="pink">{loc.settings.themeCurrent}</Badge>}
-                  </span>
-                  <span className="w-full text-xs leading-snug text-fg-muted">
-                    {th.attribution || 'Auralune Theme'}
-                  </span>
-                  {/* Token colour swatches (runtime theme colours) */}
-                  <span className="mt-auto flex items-center gap-1.5 pt-1">
-                    {swatches.map((sw) => (
-                      <span
-                        key={sw.label}
-                        title={`${sw.label}: ${sw.color}`}
-                        className={cn('size-5 rounded-md', sw.bordered && 'border border-line')}
-                        style={{ background: sw.color }}
-                      />
-                    ))}
-                  </span>
-                </OptionCard>
-              );
-            })}
+            {themes.map((theme) => (
+              <ThemeCard key={theme.id} theme={theme} active={currentTheme?.id === theme.id} onSelect={onSelectTheme} loc={loc} />
+            ))}
           </div>
         )}
       </SettingsGroup>
@@ -199,7 +162,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             <OptionCard
               key={opt.value}
               pressed={pageWidth === opt.value}
-              tone="cyan"
               onClick={() => setPageWidth(opt.value)}
               className="items-stretch gap-2 p-3 aria-pressed:text-fg"
             >
@@ -284,7 +246,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         >
           <SegmentedControl
             size="sm"
-            tone="cyan"
             label={loc.settings.uiScaleLayoutTitle}
             items={scaleOptions.map((item) => ({ value: String(item.scale), label: item.label }))}
             value={selectedScale ? String(selectedScale.scale) : ''}
@@ -316,7 +277,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
                   orientation="row"
                   key={opt.style}
                   pressed={isActive}
-                  tone={opt.tone}
                   onClick={() => onSelectIconStyle(opt.style)}
                   className="justify-start px-3 py-2.5 aria-pressed:text-fg"
                 >
@@ -376,7 +336,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             />
             <div className="flex flex-wrap gap-2">
               <Button onClick={onPickWallpaperFromDisk} title={loc.settings.chooseWallpaper}>
-                <FolderOpen className="text-accent-cyan" />
+                <FolderOpen />
                 {loc.settings.chooseFile}
               </Button>
               <Button onClick={onUploadBgImage}>
@@ -387,7 +347,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
 
             {/* Preview of the wallpaper in use */}
             {themeBgImage && (
-              <div className="flex items-center gap-3 rounded-xl border border-line bg-ink/20 p-2.5">
+              <div className="flex items-center gap-3 rounded-xl bg-ink/20 p-2.5">
                 {isVideoBackgroundRef(themeBgImage) ? (
                   <video
                     src={themeBgImage}
@@ -416,7 +376,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         <div className="flex flex-col gap-5 px-4 py-3">
           <SliderRow
             label={loc.settings.themeOpacity}
-            tone="cyan"
             min={0}
             max={0.9}
             step={0.05}
@@ -424,9 +383,11 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             format={(v) => `${Math.round(v * 100)}%`}
             onChange={onThemeOverlayChange}
           />
+          {isBrightWallpaper && themeOverlay < BRIGHT_WALLPAPER_MIN_DIM && (
+            <p className="-mt-3 text-xs text-fg-secondary">{loc.player.brightWallpaperNote}</p>
+          )}
           <SliderRow
             label={loc.settings.cardOpacity}
-            tone="amber"
             min={SURFACE_OPACITY_MIN}
             max={1}
             step={0.05}
@@ -436,7 +397,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           />
           <SliderRow
             label={loc.settings.ambienceOpacity}
-            tone="pink"
             min={AMBIENCE_OPACITY_MIN}
             max={1}
             step={0.05}
@@ -446,7 +406,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           />
           <SliderRow
             label={loc.settings.themeBlur}
-            tone="purple"
             min={0}
             max={30}
             step={1}

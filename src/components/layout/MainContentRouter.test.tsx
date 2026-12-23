@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
-import React from 'react';
-import { MainContentRouter, type MainContentRouterProps } from './MainContentRouter';
+import { TestAppContexts, type AppContextValues } from '../../test/appContexts';
+import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
+import { MainContentRouter } from './MainContentRouter';
 
 // Mock child views
 vi.mock('../../views/player/PlayerView', () => ({
@@ -29,55 +30,40 @@ vi.mock('../../views/stats/StatsDashboardView', () => ({
   StatsDashboardView: () => <div data-testid="stats-view">Stats View</div>,
 }));
 
-describe('MainContentRouter component', () => {
-  const dummyProps: MainContentRouterProps = {
-    mainContentRef: React.createRef<HTMLElement>(),
-    activeTab: 'player',
-    isPlayerScrolledDown: false,
-    layoutMaxWidth: '1200px',
-    playerProps: {} as any,
-    libraryProps: {} as any,
-    dspProps: {} as any,
-    playlistsProps: {} as any,
-    stemProjectsProps: {
-      currentLang: 'en',
-      onOpenProject: vi.fn(),
-      onOpenCreateProject: vi.fn(),
-    },
-    radioProps: {
-      currentLang: 'en',
-      currentStation: null,
-      isPlaying: false,
-      customStations: [],
-      onPlayStation: vi.fn(),
-      onStop: vi.fn(),
-      onOpenAddModal: vi.fn(),
-      onDeleteCustomStation: vi.fn(),
-    },
-    statsProps: {
-      tracks: [],
-      albums: [],
-      currentLang: 'en',
-      onPlayTrack: vi.fn(),
-      onOpenStatsModal: vi.fn(),
-    },
-  };
+const router = (values: AppContextValues) => (
+  <TestAppContexts {...values}>
+    <MainContentRouter />
+  </TestAppContexts>
+);
 
+describe('MainContentRouter component', () => {
   afterEach(() => {
     cleanup();
   });
 
   it('shows Now Playing loading skeleton before PlayerView resolves', async () => {
-    render(<MainContentRouter {...dummyProps} activeTab="player" />);
+    render(router({ shell: { activeTab: 'player' } }));
     expect(screen.getByRole('status', { name: 'Loading Now Playing…' })).toBeTruthy();
     expect(await screen.findByTestId('player-view')).toBeTruthy();
     expect(screen.queryByTestId('library-view')).toBeNull();
   });
 
   it('shows Library loading skeleton before LibraryView resolves', async () => {
-    render(<MainContentRouter {...dummyProps} activeTab="library" />);
+    render(router({ shell: { activeTab: 'library' } }));
     expect(screen.getByRole('status', { name: 'Loading Library…' })).toBeTruthy();
     expect(await screen.findByTestId('library-view')).toBeTruthy();
     expect(screen.queryByTestId('player-view')).toBeNull();
+  });
+
+  it('marks <main> with data-dock-visible only when the bottom dock is visible', () => {
+    const playing = { status: { ...DEFAULT_PLAYBACK_STATUS, state: 'Playing' as const } };
+    const { rerender } = render(router({ shell: { activeTab: 'player' }, playback: playing }));
+    expect(screen.getByRole('main').getAttribute('data-dock-visible')).toBeNull();
+
+    rerender(router({ shell: { activeTab: 'player', isPlayerScrolledDown: true }, playback: playing }));
+    expect(screen.getByRole('main').getAttribute('data-dock-visible')).toBe('true');
+
+    rerender(router({ shell: { activeTab: 'library' } }));
+    expect(screen.getByRole('main').getAttribute('data-dock-visible')).toBeNull();
   });
 });

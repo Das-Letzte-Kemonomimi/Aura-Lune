@@ -9,16 +9,14 @@ import {
   SHORTCUT_CATEGORIES,
   bindingFromEvent,
   findConflictDetail,
-  formatActionKeys,
-  formatBinding,
   getShortcutAction,
   isBrowserReserved,
-  keyNamesFor,
   shortcutCategoryLabel,
   type Binding,
   type DefaultBinding,
   type ShortcutActionId,
 } from '../../utils/shortcutBindings';
+import { formatActionKeys, formatBinding, keyNamesFor } from '../../utils/shortcutLabels';
 import { SettingsPage } from './SettingsPage';
 
 export interface ShortcutsSettingsViewProps {
@@ -150,7 +148,6 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
       title={loc.shortcuts.title}
       description={loc.shortcuts.editorHint}
       icon={<Keyboard />}
-      tone="cyan"
       actions={resetAllControl}
     >
       {SHORTCUT_CATEGORIES.map((category) => (
@@ -176,7 +173,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
                       <Button
                         size="sm"
                         variant={isCapturing ? 'tinted' : 'secondary'}
-                        tone="cyan"
+                        tone="purple"
                         aria-label={fmt(loc.shortcuts.changeLabel, label)}
                         aria-pressed={isCapturing}
                         onClick={() => (isCapturing ? setCapturing(null) : startCapture(action.id))}

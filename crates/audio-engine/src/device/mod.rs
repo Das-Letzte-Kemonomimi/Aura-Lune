@@ -2,7 +2,7 @@
 
 use crate::error::AudioEngineError;
 use domain::device::{AudioCard, AudioCardProfile, AudioSink, AudioSinkKind, BluetoothCodec};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -13,6 +13,31 @@ use linux as imp;
 mod windows;
 #[cfg(target_os = "windows")]
 use windows as imp;
+
+/// GStreamer's virtual default render device GUID used by `wasapi2`.
+pub const WASAPI2_DEFAULT_DEVICE_ID: &str = "{E6327CAD-DCEC-4949-AE8A-991E976A79D2}";
+
+/// Lightweight candidate extracted from GStreamer `DeviceMonitor` on Windows so filtering and
+/// default-endpoint matching stay pure and testable on every OS.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowsDeviceCandidate {
+    pub id: String,
+    pub label: String,
+    pub api: Option<String>,
+    pub is_default: bool,
+}
+
+impl WindowsDeviceCandidate {
+    fn is_virtual_default(&self) -> bool {
+        self.id.eq_ignore_ascii_case(WASAPI2_DEFAULT_DEVICE_ID)
+            || (self.is_default
+                && self
+                    .api
+                    .as_deref()
+                    .is_some_and(|a| a.eq_ignore_ascii_case("wasapi2"))
+                && !self.id.to_ascii_uppercase().contains("#MMDEVAPI#"))
+    }
+}
 
 /// Manager for audio output devices and (on Linux) PipeWire/PulseAudio card profiles.
 pub struct DeviceManager;
@@ -64,6 +89,73 @@ impl DeviceManager {
     /// Parses the output of `pactl list sinks`.
     pub fn parse_sinks(text: &str) -> Vec<AudioSink> {
         text.split("Sink #").filter_map(parse_sink).collect()
+    }
+
+    /// Selects the indices of Windows `Audio/Sink` candidates to expose:
+    /// prefers `wasapi2` over legacy `wasapi` (otherwise keeps all), deduplicates by ID,
+    /// and hides the virtual default placeholder whenever real hardware endpoints exist.
+    pub fn select_windows_sink_indices(candidates: &[WindowsDeviceCandidate]) -> Vec<usize> {
+        let has_api = |target: &str| {
+            candidates.iter().any(|c| {
+                c.api
+                    .as_deref()
+                    .is_some_and(|a| a.eq_ignore_ascii_case(target))
+            })
+        };
+        let preferred_api = if has_api("wasapi2") {
+            Some("wasapi2")
+        } else if has_api("wasapi") {
+            Some("wasapi")
+        } else {
+            None
+        };
+
+        let mut seen = HashSet::new();
+        let mut filtered = Vec::new();
+        for (idx, candidate) in candidates.iter().enumerate() {
+            if let Some(target) = preferred_api {
+                let matches = candidate
+                    .api
+                    .as_deref()
+                    .is_some_and(|a| a.eq_ignore_ascii_case(target));
+                if !matches {
+                    continue;
+                }
+            }
+            if seen.insert(candidate.id.as_str()) {
+                filtered.push(idx);
+            }
+        }
+
+        let has_real_device = filtered
+            .iter()
+            .any(|&idx| !candidates[idx].is_virtual_default());
+        if has_real_device {
+            filtered.retain(|&idx| !candidates[idx].is_virtual_default());
+        }
+        filtered
+    }
+
+    /// Resolves the default Windows sink ID from filtered candidates and an optional MMDevice
+    /// endpoint ID (`{0.0.0.00000000}.{guid}`), falling back to `is_default` or the first sink.
+    pub fn resolve_windows_default_sink(
+        sinks: &[WindowsDeviceCandidate],
+        default_endpoint_id: Option<&str>,
+    ) -> Option<String> {
+        if let Some(endpoint) = default_endpoint_id.filter(|id| !id.trim().is_empty()) {
+            let needle = endpoint.to_ascii_lowercase();
+            if let Some(matched) = sinks.iter().find(|sink| {
+                sink.id.eq_ignore_ascii_case(endpoint)
+                    || sink.id.to_ascii_lowercase().contains(&needle)
+            }) {
+                return Some(matched.id.clone());
+            }
+        }
+        sinks
+            .iter()
+            .find(|sink| sink.is_default)
+            .or_else(|| sinks.first())
+            .map(|sink| sink.id.clone())
     }
 
     /// Parses the output of `pactl list cards`.

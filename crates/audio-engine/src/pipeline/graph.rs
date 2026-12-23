@@ -124,19 +124,6 @@ impl AudioEngine {
         let (saturator, saturator_config) = probes::build_saturator()?;
         let (stereo_widener, stereo_widener_config) = probes::build_stereo_widener()?;
 
-        let spectrum = gst::ElementFactory::make("spectrum")
-            .name("spectrum_analyzer")
-            .property("bands", crate::spectrum::ANALYSER_BANDS)
-            .property("threshold", -75i32)
-            .property(
-                "interval",
-                crate::spectrum::SPECTRUM_INTERVAL.as_nanos() as u64,
-            )
-            .property("message-magnitude", true)
-            .property("post-messages", true)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("spectrum"))?;
-
         let volume = make_element("volume", "volume")?;
 
         // Audio output queue: 600 ms without an artificial min-threshold (0 = off),
@@ -187,6 +174,7 @@ impl AudioEngine {
         let clip_latched = probes::install_clip_probes(&stereo_widener, &rglimiter);
 
         let audioconvert_sink = make_element("audioconvert", "audioconvert_sink")?;
+        let dither_bits = probes::install_dither(&audioconvert_sink);
 
         // Crossfeed bypass wanted by the user (off by default), re-applied after every caps negotiation.
         let crossfeed_bypass = Arc::new(AtomicBool::new(true));
@@ -217,7 +205,6 @@ impl AudioEngine {
             &saturator,
             &stereo_widener,
             &rglimiter,
-            &spectrum,
             &volume,
             &audioconvert_sink,
             &audioresample_sink,
@@ -245,7 +232,7 @@ impl AudioEngine {
         // SoundTouch output and decoder jitter. Everything after it runs in the queue's
         // streaming thread, which the sink paces, so changes to the steady effects below
         // (EQ, PEQ, dynamics, widener, crossfeed, limiter, reverb) and the
-        // spectrum analyser lead the listener only by the sink ring buffer, not by queue +
+        // analyser lead the listener only by the sink ring buffer, not by queue +
         // ring buffer. Pitch / tempo / rate stay before the queue: they are what it protects.
         link_pair(
             dsp.upcast_ref::<gst::Element>(),
@@ -281,12 +268,11 @@ impl AudioEngine {
             link_pair(&stereo_widener, &rglimiter, "stereo_widener to rglimiter")?;
         }
 
-        // rglimiter -> spectrum -> audioconvert_sink -> audioresample_sink -> volume -> sink
-        // Placing volume right before the sink means a volume slider change takes effect
-        // without waiting for the queue buffer.
+        // rglimiter -> audioconvert_sink -> audioresample_sink -> volume -> sink
+        // Placing volume right before the sink means a change skips the queue, but not the sink's
+        // own buffer. Where the sink can apply the user's volume itself, the slider skips both.
         gst::Element::link_many([
             &rglimiter,
-            &spectrum,
             &audioconvert_sink,
             &audioresample_sink,
             &volume,
@@ -294,17 +280,53 @@ impl AudioEngine {
         ])
         .map_err(|_| {
             AudioEngineError::ElementLink(
-                "Failed to link the audio output chain to spectrum, volume and sink".into(),
+                "Failed to link the audio output chain to volume and sink".into(),
             )
         })?;
 
+        let limiter_output = rglimiter
+            .static_pad("src")
+            .ok_or(AudioEngineError::MissingElement("rglimiter"))?;
+        let analyser = Analyser::spawn(&limiter_output, &pipeline);
+
         let volume_element = volume.clone();
+        let stream_volume = sink::stream_volume(&sink);
         let atomic_volume = Arc::new(AtomicU64::new(1.0f64.to_bits()));
 
         let inner = Arc::new(Mutex::new(PipelineInner {
+            transport: TransportState {
+                state: PlaybackState::Stopped,
+                cached_duration: None,
+                base_media_pos: Duration::ZERO,
+                base_sink_pts: Duration::ZERO,
+                pending_seek: None,
+                deferred_seek_muted: false,
+                deferred_seek_started_at: None,
+                end_fading: false,
+                deferred_handover: None,
+                seek_seq: 0,
+                source_gen: 0,
+                crossfade_duration_ms: 1500,
+            },
+            effects: EffectsState {
+                equalizer_state: EqualizerState::default(),
+                bass_boost_db: 0.0,
+                eq_preamp_db: 0.0,
+                user_preamp_db: 0.0,
+                parametric_eq_state: ParametricEqState::default(),
+                dynamics_state: DynamicsState::default(),
+                replaygain_config: ReplayGainConfig::default(),
+                replaygain_album_mode: false,
+                crossfeed_config: CrossfeedConfig::default(),
+                silence_trimming_config: SilenceTrimmingConfig::default(),
+                reverb_enabled: false,
+                reverb_room_size: 0.5,
+                reverb_damping: 0.2,
+                reverb_width: 1.0,
+                reverb_level: 0.0,
+            },
+            source: SourceState::default(),
             pipeline,
-            deck: None,
-            current_uri: None,
             queue_in,
             _audioconvert_in: audioconvert_in,
             dsp,
@@ -320,49 +342,17 @@ impl AudioEngine {
             bs2b,
             crossfeed_bypass,
             rglimiter,
-            spectrum,
             volume,
             queue_sink: queue_sink.clone(),
             sink,
             audio_buffer_ms: 600,
             dsp_block_size: 2048,
-            state: PlaybackState::Stopped,
-            cached_duration: None,
             dsp_params: DspParams::default(),
             cached_capabilities: DspParams::default().engine.capabilities(),
             last_active_dsp: None,
-            equalizer_state: EqualizerState::default(),
-            bass_boost_db: 0.0,
-            eq_preamp_db: 0.0,
-            user_preamp_db: 0.0,
-            parametric_eq_state: ParametricEqState::default(),
-            dynamics_state: DynamicsState::default(),
-            replaygain_config: ReplayGainConfig::default(),
-            replaygain_album_mode: false,
-            crossfeed_config: CrossfeedConfig::default(),
-            silence_trimming_config: SilenceTrimmingConfig::default(),
-            reverb_enabled: false,
-            reverb_room_size: 0.5,
-            reverb_damping: 0.2,
-            reverb_width: 1.0,
-            reverb_level: 0.0,
-            base_media_pos: Duration::ZERO,
-            base_sink_pts: Duration::ZERO,
-            pending_seek: None,
-            deferred_seek_muted: false,
-            deferred_seek_started_at: None,
-            end_fading: false,
-            looped_section_uri: None,
-            deferred_handover: None,
-            seek_seq: 0,
-            source_gen: 0,
             _stereo_widener: stereo_widener,
             stereo_widener_config,
-            crossfade_duration_ms: 1500,
-            stem_mixer_elements: None,
-            stem_mixer_state: StemMixerState::default(),
-            original_track_uri: None,
-            active_stem_project_id: None,
+            dither_bits,
         }));
         // Sync rglimiter with the default limiter and ReplayGain settings.
         inner.lock_safe().apply_limiter_state();
@@ -372,9 +362,14 @@ impl AudioEngine {
         let fade_generation = Arc::new(AtomicU64::new(0));
         let fading_in_gen = Arc::new(AtomicU64::new(0));
         let source_gen = Arc::new(AtomicU64::new(0));
-        let volume_fader = Some(fades::VolumeFader::spawn(
-            volume_element.clone(),
-            Arc::clone(&fade_generation),
+        let ramp_generation = if stream_volume.is_some() {
+            Arc::new(AtomicU64::new(0))
+        } else {
+            Arc::clone(&fade_generation)
+        };
+        let volume_fader = Some(volume_fader::VolumeFader::spawn(
+            stream_volume.as_ref().unwrap_or(&volume_element).clone(),
+            Arc::clone(&ramp_generation),
         ));
         let silence_trimming_enabled = Arc::new(AtomicBool::new(false));
         Ok(Self {
@@ -388,10 +383,13 @@ impl AudioEngine {
             source_gen,
             load_generation: Arc::new(AtomicU64::new(0)),
             loading_gen: Arc::new(AtomicU64::new(0)),
-            dsp_resync_gen: Arc::new(AtomicU64::new(0)),
+            dsp_change_lock: Arc::default(),
+            dsp_resync: Arc::new(Debouncer::new("auralune-dsp-resync")),
             defer_remote_eos: Arc::new(AtomicBool::new(false)),
             manual_switches: Arc::new(AtomicU32::new(0)),
             volume_element,
+            stream_volume,
+            ramp_generation,
             atomic_volume,
             volume_fader,
             silence_trimming_enabled,
@@ -401,7 +399,7 @@ impl AudioEngine {
             reverb_switch_lock: Arc::new(Mutex::new(())),
             reverb_target: Arc::new(AtomicBool::new(false)),
             reverb_probe_pending: Arc::new(AtomicBool::new(false)),
-            spectrum_sync: Arc::new(Mutex::new(crate::spectrum_sync::SpectrumSync::new())),
+            analyser: Arc::new(analyser),
         })
     }
 }

@@ -64,7 +64,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
             variant={variant === 'toolbar' ? 'ghost' : 'secondary'}
             className={variant === 'toolbar' ? 'h-8 gap-1.5 rounded-xl px-2.5 text-fg-secondary hover:bg-white/8 hover:text-fg' : 'px-2.5 py-1.5'}
           >
-            <Globe className="text-accent-cyan" />
+            <Globe />
             <LanguageFlag code={activeOption.code} />
             <span lang={activeOption.code}>{activeOption.label}</span>
             <ChevronDown className="opacity-60" />

@@ -40,7 +40,11 @@ pub(super) fn validate_asset_binary(path: &Path) -> bool {
         && magic == *b"\x7fELF"
 }
 
-pub(super) async fn finalize_install(staging: &Path, target: &Path) -> Result<(), CommandError> {
+pub(super) async fn finalize_install(
+    _kind: InstallKind,
+    staging: &Path,
+    target: &Path,
+) -> Result<(), CommandError> {
     let check_path = staging.to_path_buf();
     let valid = tokio::task::spawn_blocking(move || validate_asset_binary(&check_path)).await?;
     if !valid {
@@ -54,14 +58,21 @@ pub(super) async fn finalize_install(staging: &Path, target: &Path) -> Result<()
         .map_err(|e| CommandError::from(e).context("Failed to replace the AppImage file"))
 }
 
-pub(super) fn restart_target(home: Option<&Path>, appimage: Option<&str>) -> Option<PathBuf> {
+pub(super) fn restart_target(
+    _kind: InstallKind,
+    home: Option<&Path>,
+    appimage: Option<&str>,
+) -> Option<PathBuf> {
     let launcher = home
         .map(|h| h.join(".local/bin/auralune"))
         .filter(|p| p.is_file());
     launcher.or_else(|| appimage.filter(|p| !p.is_empty()).map(PathBuf::from))
 }
 
-pub(super) fn spawn_detached_restart(target: &Path) -> Result<(), CommandError> {
+pub(super) fn spawn_detached_restart(
+    _kind: InstallKind,
+    target: &Path,
+) -> Result<(), CommandError> {
     let mut cmd = crate::platform::env::host_command("sh");
     cmd.arg("-c")
         .arg("sleep 2; exec \"$0\"")
@@ -73,4 +84,26 @@ pub(super) fn spawn_detached_restart(target: &Path) -> Result<(), CommandError> 
     cmd.spawn()
         .map(|_| ())
         .map_err(|e| CommandError::from(e).context("Failed to start the new version"))
+}
+
+// An AppImage is replaced as soon as it is downloaded, so quitting has nothing left to apply.
+pub(super) fn session_is_ending() -> bool {
+    false
+}
+
+pub(super) fn apply_on_quit(_kind: InstallKind, _target: &Path) -> Result<(), CommandError> {
+    Ok(())
+}
+
+pub(super) fn cleanup_stale_update_artifacts() {
+    if detect_install_kind() != InstallKind::AppImageManaged {
+        return;
+    }
+    let Some(appimage) = std::env::var("APPIMAGE").ok().filter(|p| !p.is_empty()) else {
+        return;
+    };
+    let stale = updater::install::staging_path(Path::new(&appimage));
+    if stale.is_file() {
+        let _ = std::fs::remove_file(stale);
+    }
 }

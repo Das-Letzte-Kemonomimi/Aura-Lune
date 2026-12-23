@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::TrackRecord;
+use storage::{TrackMetadataUpdate, TrackRecord};
 
 #[tokio::test]
 async fn test_artist_album_and_track_crud() {
@@ -48,15 +48,17 @@ async fn test_track_metadata_update() {
 
     db.update_track_metadata(
         track_id,
-        "Sparkle (Movie Ver.)",
-        "RADWIMPS",
-        Some("RADWIMPS"),
-        Some(8),
-        Some(1),
-        Some("Your Name."),
-        Some(2016),
-        Some("J-Rock"),
-        Some(" Yojiro Noda ; Radwimps "),
+        &TrackMetadataUpdate {
+            title: "Sparkle (Movie Ver.)",
+            artist: "RADWIMPS",
+            album_artist: Some("RADWIMPS"),
+            track_no: Some(8),
+            disc_no: Some(1),
+            album_title: Some("Your Name."),
+            year: Some(2016),
+            genre: Some("J-Rock"),
+            composer: Some(" Yojiro Noda ; Radwimps "),
+        },
     )
     .await
     .unwrap();
@@ -228,6 +230,19 @@ async fn test_playlist_lifecycle_and_track_ordering() {
 
     db.add_track_to_playlist(pl_id, t1_id).await.unwrap();
     db.add_track_to_playlist(pl_id, t2_id).await.unwrap();
+    let empty_id = db.create_playlist("Empty").await.unwrap();
+    let expected: Vec<String> = db
+        .get_playlist_tracks(pl_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|track| track.path)
+        .collect();
+    let paths = db.list_playlist_track_paths().await.unwrap();
+    assert_eq!(expected.len(), 2);
+    assert_eq!(paths[&pl_id], expected);
+    assert!(!paths.contains_key(&empty_id));
+    db.delete_playlist(empty_id).await.unwrap();
 
     let pl_tracks = db.get_playlist_tracks(pl_id).await.unwrap();
     assert_eq!(pl_tracks.len(), 2);
@@ -384,16 +399,18 @@ async fn test_background_cover_context_and_cooldowns() {
             .unwrap(),
         vec![album_id]
     );
-    assert!(db
-        .list_album_ids_needing_background_cover(false, 1100, 1100)
-        .await
-        .unwrap()
-        .is_empty());
-    assert!(db
-        .list_albums_needing_background_cover(1100, 1100, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        db.list_album_ids_needing_background_cover(false, 1100, 1100)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        db.list_albums_needing_background_cover(1100, 1100, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         db.list_albums_needing_background_cover(1200, 1100, 10)
             .await
@@ -403,14 +420,16 @@ async fn test_background_cover_context_and_cooldowns() {
     );
 
     // Setting cover_path via `update_album_cover_if_missing` succeeds once, then refuses overwrite.
-    assert!(db
-        .update_album_cover_if_missing(album_id, "/cache/covers/a1.jpg", Some("mbid-1"))
-        .await
-        .unwrap());
-    assert!(!db
-        .update_album_cover_if_missing(album_id, "/cache/covers/a2.jpg", None)
-        .await
-        .unwrap());
+    assert!(
+        db.update_album_cover_if_missing(album_id, "/cache/covers/a1.jpg", Some("mbid-1"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !db.update_album_cover_if_missing(album_id, "/cache/covers/a2.jpg", None)
+            .await
+            .unwrap()
+    );
     let updated = db.get_album_by_id(album_id).await.unwrap().unwrap();
     assert_eq!(updated.cover_path.as_deref(), Some("/cache/covers/a1.jpg"));
     assert_eq!(updated.release_mbid.as_deref(), Some("mbid-1"));
@@ -546,4 +565,45 @@ async fn test_cover_context_prefers_own_mbid_over_sibling_mbid() {
 
     let ctx = db.get_album_cover_context(own).await.unwrap().unwrap();
     assert_eq!(ctx.release_mbid.as_deref(), Some("own-mbid"));
+}
+
+#[tokio::test]
+async fn cover_context_recognises_split_albums_in_windows_folders() {
+    let db = setup_test_db().await;
+    let mut albums = Vec::new();
+    for (artist, path) in [
+        ("Sawano", r"C:\Music\OST\01.flac"),
+        ("Aimer", r"C:\Music\OST\02.flac"),
+        ("Someone", r"C:\Music\Other\01.flac"),
+    ] {
+        let album = db
+            .upsert_album("OST", artist, None, None, None)
+            .await
+            .unwrap();
+        let mut track = make_dummy_track(path, &format!("By {artist}"), artist);
+        track.album_id = Some(album);
+        db.upsert_track(&track).await.unwrap();
+        albums.push(album);
+    }
+
+    let context = db
+        .get_album_cover_context(albums[0])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(context.track_count, 2);
+    assert_eq!(context.sample_tracks, ["By Sawano", "By Aimer"]);
+
+    // Many albums at once give the same contexts as one at a time.
+    let all = db
+        .list_albums_needing_background_cover(0, 0, 10)
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 3);
+    for context in all {
+        let alone = db.get_album_cover_context(context.album.id).await.unwrap();
+        let alone = alone.unwrap();
+        assert_eq!(context.track_count, alone.track_count);
+        assert_eq!(context.sample_tracks, alone.sample_tracks);
+    }
 }

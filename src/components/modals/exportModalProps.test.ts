@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
 import { buildExportFormProps, type ExportModalSource } from './exportModalProps';
 import { getTranslations } from '../../i18n';

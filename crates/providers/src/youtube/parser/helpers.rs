@@ -194,19 +194,18 @@ pub(super) fn parse_responsive_item(item: &Value) -> Option<CatalogItem> {
         }
     }
 
-    if duration_ms.is_none() {
-        if let Some(fixed_cols) = item.get("fixedColumns").and_then(Value::as_array) {
-            for col in fixed_cols {
-                if let Some(txt) = col
-                    .get("musicResponsiveListItemFixedColumnRenderer")
-                    .and_then(|f| f.get("text"))
-                    .and_then(runs_text)
-                {
-                    if let Some(ms) = parse_duration_text_ms(&txt) {
-                        duration_ms = Some(ms);
-                        break;
-                    }
-                }
+    if duration_ms.is_none()
+        && let Some(fixed_cols) = item.get("fixedColumns").and_then(Value::as_array)
+    {
+        for col in fixed_cols {
+            if let Some(txt) = col
+                .get("musicResponsiveListItemFixedColumnRenderer")
+                .and_then(|f| f.get("text"))
+                .and_then(runs_text)
+                && let Some(ms) = parse_duration_text_ms(&txt)
+            {
+                duration_ms = Some(ms);
+                break;
             }
         }
     }

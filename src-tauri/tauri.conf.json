@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Auralune",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "identifier": "com.auralune.player",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -74,10 +74,16 @@
     ],
     "linux": {
       "deb": {
+        "desktopTemplate": "../packaging/deb/auralune.desktop.hbs",
         "recommends": [
           "fonts-noto-core",
           "fonts-noto-cjk"
         ]
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
       }
     }
   }

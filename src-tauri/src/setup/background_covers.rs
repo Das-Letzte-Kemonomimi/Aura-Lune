@@ -5,9 +5,9 @@
 //! `BACKGROUND_AUTO_ACCEPT_SCORE` (90+) with homonym/tracklist safeguards, and never overwrites
 //! user-selected or locally discovered covers (`update_album_cover_if_missing`).
 
-use crate::commands::metadata::sync_cover_to_discord_cache;
-use crate::media_protocol::album_cover_url_opt;
 use crate::AppState;
+use crate::commands::metadata::sync_cover_to_discord_cache;
+use audio_engine::sync::LockExt;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -67,21 +67,12 @@ impl Drop for ActiveWorkerGuard<'_> {
 }
 
 pub fn current_cover_sync_progress(state: &AppState) -> CoverSyncProgress {
-    state
-        .cover_sync
-        .progress
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
+    state.jobs.cover_sync.progress.lock_safe().clone()
 }
 
 fn publish_cover_sync_progress(app: &AppHandle, state: &AppState, progress: CoverSyncProgress) {
     {
-        let mut guard = state
-            .cover_sync
-            .progress
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut guard = state.jobs.cover_sync.progress.lock_safe();
         *guard = progress.clone();
     }
     let _ = app.emit(COVER_SYNC_PROGRESS_EVENT, progress);
@@ -93,6 +84,7 @@ pub async fn try_dispatch_background_cover_sync(
     state: &AppState,
 ) -> CoverSyncDispatchResult {
     if state
+        .jobs
         .cover_sync
         .active
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -118,7 +110,7 @@ pub async fn try_dispatch_background_cover_sync(
             total: 0,
         };
         publish_cover_sync_progress(app, state, progress.clone());
-        state.cover_sync.active.store(false, Ordering::Release);
+        state.jobs.cover_sync.active.store(false, Ordering::Release);
         return CoverSyncDispatchResult {
             started: false,
             already_running: false,
@@ -132,8 +124,12 @@ pub async fn try_dispatch_background_cover_sync(
         total: album_ids.len(),
     };
     publish_cover_sync_progress(app, state, progress.clone());
-    state.cover_sync.force_run.store(true, Ordering::Release);
-    state.cover_sync.notify.notify_one();
+    state
+        .jobs
+        .cover_sync
+        .force_run
+        .store(true, Ordering::Release);
+    state.jobs.cover_sync.notify.notify_one();
 
     CoverSyncDispatchResult {
         started: true,
@@ -170,23 +166,28 @@ pub fn spawn_background_cover_worker(app: AppHandle) {
     rt.spawn(async move {
         tokio::select! {
             _ = tokio::time::sleep(STARTUP_DELAY) => {}
-            _ = state.cover_sync.notify.notified() => {}
+            _ = state.jobs.cover_sync.notify.notified() => {}
         }
         loop {
-            let forced = state.cover_sync.force_run.swap(false, Ordering::AcqRel);
+            let forced = state
+                .jobs
+                .cover_sync
+                .force_run
+                .swap(false, Ordering::AcqRel);
             if forced || is_background_fetch_enabled(&state).await {
                 let claimed = forced
                     || state
+                        .jobs
                         .cover_sync
                         .active
                         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                         .is_ok();
                 if claimed {
-                    let _guard = ActiveWorkerGuard(&state.cover_sync.active);
+                    let _guard = ActiveWorkerGuard(&state.jobs.cover_sync.active);
                     run_pending_cover_pass(&app, &state, forced).await;
                 }
             }
-            state.cover_sync.notify.notified().await;
+            state.jobs.cover_sync.notify.notified().await;
         }
     });
 }
@@ -274,22 +275,19 @@ async fn process_one_album(
         .as_deref()
         .map(str::trim)
         .filter(|m| !m.is_empty())
+        && let Ok(path) = state.cover_archive.fetch_and_cache_cover(mbid).await
     {
-        if let Ok(path) = state.cover_archive.fetch_and_cache_cover(mbid).await {
-            let public_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
-            persist_and_emit(
-                app,
-                state,
-                album.id,
-                &album.title,
-                &album.album_artist,
-                path,
-                Some(mbid.to_string()),
-                Some(public_url),
-            )
-            .await;
-            return;
-        }
+        let public_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
+        persist_and_emit(
+            app,
+            state,
+            album,
+            path,
+            Some(mbid.to_string()),
+            Some(public_url),
+        )
+        .await;
+        return;
     }
 
     // 2. Otherwise require high-confidence metadata match (`>= BACKGROUND_AUTO_ACCEPT_SCORE`).
@@ -320,9 +318,7 @@ async fn process_one_album(
             persist_and_emit(
                 app,
                 state,
-                album.id,
-                &album.title,
-                &album.album_artist,
+                album,
                 path,
                 cand.release_mbid,
                 Some(cand.full_url),
@@ -342,17 +338,15 @@ async fn process_one_album(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn persist_and_emit(
     app: &AppHandle,
     state: &AppState,
-    album_id: i64,
-    album_title: &str,
-    album_artist: &str,
+    album: &storage::AlbumRecord,
     disk_path: std::path::PathBuf,
     release_mbid: Option<String>,
     remote_url: Option<String>,
 ) {
+    let album_id = album.id;
     let path_str = disk_path.to_string_lossy().to_string();
     let updated = match state
         .db
@@ -377,14 +371,17 @@ async fn persist_and_emit(
         sync_cover_to_discord_cache(
             state,
             Some(album_id),
-            Some(album_artist),
-            Some(album_title),
+            Some(&album.album_artist),
+            Some(&album.title),
             &url,
         );
     }
 
-    if let Some(cover_path) = album_cover_url_opt(album_id, &path_str) {
-        info!("Background cover fetched for album #{album_id} ('{album_title}')");
+    if let Some(cover_path) = state.cover_versions.url_opt(album_id, Some(&path_str)) {
+        info!(
+            "Background cover fetched for album #{album_id} ('{}')",
+            album.title
+        );
         let _ = app.emit(
             ALBUM_COVER_UPDATED_EVENT,
             AlbumCoverUpdatedPayload {

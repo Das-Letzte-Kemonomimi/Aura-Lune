@@ -59,14 +59,16 @@ async fn forgetting_a_device_removes_only_its_profile() {
     };
     db.save_device_sound_profile(&speakers).await.unwrap();
 
-    assert!(db
-        .delete_device_sound_profile("alsa_output.usb-headphones")
-        .await
-        .unwrap());
-    assert!(!db
-        .delete_device_sound_profile("alsa_output.usb-headphones")
-        .await
-        .unwrap());
+    assert!(
+        db.delete_device_sound_profile("alsa_output.usb-headphones")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !db.delete_device_sound_profile("alsa_output.usb-headphones")
+            .await
+            .unwrap()
+    );
     assert_eq!(
         db.list_device_sound_profiles().await.unwrap(),
         vec![("alsa_output.speakers".to_string(), "Speakers".to_string())]

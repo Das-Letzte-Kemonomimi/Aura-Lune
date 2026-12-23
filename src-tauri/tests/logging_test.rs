@@ -1,7 +1,7 @@
 use auralune_desktop::logging::{
+    CLIPBOARD_REPORT_MAX_BYTES, DiagnosticHeader, LogConfig, LogWriterHandle, RateLimiter,
     build_diagnostic_report_in_dir, clear_logs_in_dir, list_crash_log_files,
     list_session_log_files, log_status_in_dir, sanitize_log_text, write_crash_report,
-    DiagnosticHeader, LogConfig, LogWriterHandle, RateLimiter, CLIPBOARD_REPORT_MAX_BYTES,
 };
 use std::fs;
 use std::path::PathBuf;

@@ -1,7 +1,6 @@
 use domain::paths::{
-    check_write_target_for, has_allowed_extension, is_safe_file_token, is_windows_path,
+    PathFlavor, check_write_target_for, has_allowed_extension, is_safe_file_token, is_windows_path,
     is_windows_reserved_name, strip_file_uri_str, strip_verbatim_prefix, strip_verbatim_prefix_str,
-    PathFlavor,
 };
 use domain::renamer::{resolve_renamed_path, sanitize_filename_part};
 use std::path::{Path, PathBuf};

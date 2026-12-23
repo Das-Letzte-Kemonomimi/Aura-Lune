@@ -64,7 +64,7 @@ pub struct ValidateTokenResponse {
 /// ListenBrainz scrobbler client (the open MetaBrainz ecosystem).
 #[derive(Clone)]
 pub struct ListenBrainzClient {
-    client: reqwest::Client,
+    http: crate::http::LazyClient,
     base_url: String,
 }
 
@@ -76,12 +76,18 @@ impl Default for ListenBrainzClient {
 
 impl ListenBrainzClient {
     pub fn new() -> Self {
-        let client = crate::http::build_client(std::time::Duration::from_secs(10));
+        let http = crate::http::LazyClient::new(std::time::Duration::from_secs(10));
 
         Self {
-            client,
+            http,
             base_url: "https://api.listenbrainz.org/1".to_string(),
         }
+    }
+
+    fn client(&self) -> Result<&reqwest::Client, ScrobbleError> {
+        self.http
+            .client()
+            .map_err(|e| ScrobbleError::Network(format!("Failed to set up the HTTP client: {e}")))
     }
 
     /// Verifies the user's token with ListenBrainz and returns the user name.
@@ -95,7 +101,7 @@ impl ListenBrainzClient {
 
         let url = format!("{}/validate-token", self.base_url);
         let res = self
-            .client
+            .client()?
             .get(&url)
             .header("Authorization", format!("Token {clean_token}"))
             .send()
@@ -158,7 +164,7 @@ impl ListenBrainzClient {
 
         let url = format!("{}/submit-listens", self.base_url);
         let res = self
-            .client
+            .client()?
             .post(&url)
             .header("Authorization", format!("Token {clean_token}"))
             .json(&payload)
@@ -220,7 +226,7 @@ impl ListenBrainzClient {
 
         let url = format!("{}/submit-listens", self.base_url);
         let res = self
-            .client
+            .client()?
             .post(&url)
             .header("Authorization", format!("Token {clean_token}"))
             .json(&payload)

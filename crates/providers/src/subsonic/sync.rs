@@ -1,10 +1,10 @@
 //! Navidrome write-back through the Subsonic API.
 
-use super::{parser, NavidromeProvider};
-use crate::sync::{
-    require_id, require_name, stale_playlist, ServerPlaylist, ServerSync, ServerTrackState,
-};
+use super::{NavidromeProvider, parser};
 use crate::ProviderError;
+use crate::sync::{
+    ServerPlaylist, ServerSync, ServerTrackState, require_id, require_name, stale_playlist,
+};
 use async_trait::async_trait;
 use serde_json::Value;
 
@@ -33,7 +33,7 @@ impl NavidromeProvider {
     /// A change to what browsing shows; cached results would otherwise keep the old state.
     async fn write(&self, endpoint: &str, params: &[(&str, &str)]) -> Result<(), ProviderError> {
         self.send_change(endpoint, params).await?;
-        self.browse_cache.clear();
+        self.browse_cache.invalidate_user_library();
         Ok(())
     }
 }

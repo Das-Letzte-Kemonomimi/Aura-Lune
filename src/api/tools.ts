@@ -4,8 +4,21 @@ import type { ExternalToolsStatus, ToolId } from '../types/tools';
 export const TOOL_INSTALL_PROGRESS_EVENT = 'auralune://tool-install-progress';
 export const TOOLS_UPDATED_EVENT = 'auralune://tools-updated';
 
+let pendingStatus: Promise<ExternalToolsStatus> | null = null;
+
+/** Runs each tool to read its version, so callers that ask at the same time share one answer. */
 export function getToolsStatus(): Promise<ExternalToolsStatus> {
-  return invoke<ExternalToolsStatus>('tools_get_status');
+  if (pendingStatus) return pendingStatus;
+  const request = invoke<ExternalToolsStatus>('tools_get_status').finally(() => {
+    if (pendingStatus === request) pendingStatus = null;
+  });
+  pendingStatus = request;
+  return request;
+}
+
+/** Forgets a request that is still running (for tests). */
+export function resetToolsStatusRequest(): void {
+  pendingStatus = null;
 }
 
 /** Installs the latest release of `tool`, or updates the app-managed copy. */

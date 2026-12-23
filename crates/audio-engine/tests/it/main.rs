@@ -1,13 +1,16 @@
 //! All integration tests of this crate, linked as one binary: one module per area.
 //! Add a new test file next to this one and declare it here.
 
+mod analyser_levels_test;
 mod analysis_test;
+mod audio_path_test;
 mod auto_eq_apply_test;
 mod bass_boost_test;
 mod bit_perfect_status_test;
 mod common;
 mod crossfade_test;
 mod crossfeed_bypass_test;
+mod deck_leak_test;
 mod decode_and_waveform_test;
 mod device_and_model_manager_test;
 mod dsp_boundary_and_concurrency_test;
@@ -15,9 +18,8 @@ mod dsp_node_test;
 mod dsp_resync_test;
 mod early_seek_test;
 mod eos_transition_test;
-mod equalizer_and_spectrum_test;
 mod failed_switch_test;
-mod flac_slow_test;
+mod file_report_test;
 mod gapless_test;
 mod graphic_eq_response_test;
 mod limiter_state_test;
@@ -32,12 +34,17 @@ mod queue_playback_test;
 mod replaygain_off_test;
 mod replaygain_semantics_test;
 mod restore_play_test;
+mod rt_cell_test;
 mod rt_helpers_test;
+mod self_test_test;
 mod silence_detection_test;
 mod sound_clip_test;
 mod sound_models_test;
 mod sound_profile_test;
-mod spectrum_sync_test;
+mod spectrum_stereo_test;
 mod spectrum_test;
 mod stem_repeat_test;
+mod tag_preservation_test;
 mod uri_test;
+mod volume_fader_test;
+mod volume_test;

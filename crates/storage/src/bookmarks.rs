@@ -1,15 +1,13 @@
 //! Playback bookmarks and multi-point time markers (cue points).
 
+use crate::sql_helpers::unix_now_secs;
 use crate::{Database, StorageError};
 use sqlx::Row;
 
 impl Database {
     /// Stores the playback position (bookmark) of a track.
     pub async fn save_bookmark(&self, track_id: i64, position_ms: u64) -> Result<(), StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
 
         sqlx::query(
             r#"
@@ -56,10 +54,7 @@ impl Database {
         name: &str,
         position_ms: u64,
     ) -> Result<domain::TrackBookmark, StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
 
         let rec = sqlx::query(
             r#"

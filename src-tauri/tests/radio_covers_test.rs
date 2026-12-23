@@ -1,10 +1,10 @@
 use auralune_desktop::commands::playback::{
-    detect_station_api, normalize_gensokyo_album_art, parse_gensokyo_playing, parse_icy_tag,
-    parse_nightwave_plaza_status, StationApiKind,
+    StationApiKind, detect_station_api, normalize_gensokyo_album_art, parse_gensokyo_playing,
+    parse_icy_tag, parse_nightwave_plaza_status,
 };
 use auralune_desktop::commands::themes::{store_playlist_cover_file, store_radio_cover_file};
 use auralune_desktop::media_protocol::{
-    media_origin, parse_media_route, playlist_covers_dir, radio_covers_dir, MediaRoute,
+    MediaRoute, media_origin, parse_media_route, playlist_covers_dir, radio_covers_dir,
 };
 use serde_json::json;
 
@@ -173,8 +173,8 @@ fn stores_custom_playlist_cover_as_content_addressed_file() {
 
 #[test]
 fn recognizes_and_restores_radio_sessions_instead_of_demo_track() {
-    use auralune_desktop::setup::app_init::{
-        is_radio_session_state, restore_radio_session_item, SavedSessionState,
+    use auralune_desktop::setup::session::{
+        SavedSessionState, is_radio_session_state, restore_radio_session_item,
     };
 
     let radio_json = json!({

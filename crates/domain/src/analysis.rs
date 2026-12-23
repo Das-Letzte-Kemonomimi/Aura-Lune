@@ -69,6 +69,10 @@ pub struct TrackWaveformData {
     /// Normalised `[low, mid, high]` FFT band energies per bucket (`0.0..=1.0`).
     pub bands: Vec<[f32; 3]>,
     pub analyzer_version: String,
+    /// The decode ended early, so the buckets at the end are empty. Such a waveform is shown but
+    /// never saved.
+    #[serde(skip)]
+    pub partial: bool,
 }
 
 /// Metadata of a track's separated audio stems.
@@ -96,6 +100,8 @@ pub enum AiTaskType {
     SoundSimilarity,
     /// Turns a description into an embedding in the same space ("Describe a playlist").
     SoundDescription,
+    /// Finds how the kanji in Japanese lyrics are read.
+    LyricsReading,
 }
 
 impl AiTaskType {
@@ -106,6 +112,7 @@ impl AiTaskType {
             AiTaskType::NoteTranscription => "note_transcription",
             AiTaskType::SoundSimilarity => "sound_similarity",
             AiTaskType::SoundDescription => "sound_description",
+            AiTaskType::LyricsReading => "lyrics_reading",
         }
     }
 
@@ -116,6 +123,7 @@ impl AiTaskType {
             "note_transcription" => Some(AiTaskType::NoteTranscription),
             "sound_similarity" => Some(AiTaskType::SoundSimilarity),
             "sound_description" => Some(AiTaskType::SoundDescription),
+            "lyrics_reading" => Some(AiTaskType::LyricsReading),
             _ => None,
         }
     }
@@ -152,8 +160,6 @@ pub struct AiModelFile {
 /// Music analysis engine capabilities reported to the frontend.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AnalysisCapabilities {
-    pub ml_enabled: bool,
-    pub onnx_available: bool,
     pub gpu_available: bool,
     pub acceleration_provider: String, // "CPU", "CUDA", "ROCm", "Vulkan", "None"
     pub models: Vec<AiModelInfo>,
@@ -187,10 +193,10 @@ impl StemMixerState {
             return 1.0;
         }
 
-        if let Some(ref solo) = self.solo_stem {
-            if solo != stem {
-                return 0.0;
-            }
+        if let Some(ref solo) = self.solo_stem
+            && solo != stem
+        {
+            return 0.0;
         }
 
         match stem {

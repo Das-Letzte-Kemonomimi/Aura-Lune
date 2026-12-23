@@ -21,19 +21,24 @@ mod graph;
 mod output;
 mod probes;
 mod queue_ops;
+mod seek;
 mod sink;
 mod snapshot;
 mod sound_profile;
 mod source;
+mod stems;
 mod track_gain;
 mod track_source;
+mod track_switch;
 mod transport;
+mod volume_fader;
 
 pub use snapshot::EngineStatusSnapshot;
 
+use crate::analyser::Analyser;
+use crate::debounce::Debouncer;
 use crate::error::AudioEngineError;
 use crate::sync::LockExt;
-use crossbeam_utils::atomic::AtomicCell;
 use domain::analysis::{StemMixerState, StemSeparationData};
 use domain::crossfeed::CrossfeedConfig;
 use domain::dynamics::{DynamicsState, SaturatorConfig};
@@ -69,44 +74,32 @@ pub enum PlayerEvent {
     Error(String),
     Warning(String),
     Buffering(i32),
-    Spectrum(Vec<f32>),
     Tag(String),
 }
 
-/// Internal state of the audio pipeline.
-struct PipelineInner {
-    pipeline: gst::Pipeline,
-    /// The decoders of the playing track and its neighbour at a track change (not used for stems).
-    deck: Option<deck::Deck>,
-    current_uri: Option<String>,
-    queue_in: gst::Element,
-    _audioconvert_in: gst::Element,
-    dsp: crate::dsp_node::AuraluneDsp,
-    freeverb: Option<gst::Element>,
-    equalizer: gst::Element,
-    peq_preamp: gst::Element,
-    peq_equalizer: gst::Element,
-    /// Dedicated low-shelf stage for Bass Boost (independent of the graphic EQ and the PEQ).
-    bass_boost: gst::Element,
-    compressor: gst::Element,
-    compressor_makeup: gst::Element,
-    _saturator: gst::Element,
-    saturator_config: Arc<AtomicCell<SaturatorConfig>>,
-    bs2b: Option<gst::Element>,
-    /// Desired bs2b passthrough, read by `probes::install_crossfeed_passthrough_guard`.
-    crossfeed_bypass: Arc<AtomicBool>,
-    rglimiter: gst::Element,
-    spectrum: gst::Element,
-    volume: gst::Element,
-    queue_sink: gst::Element,
-    sink: gst::Element,
-    audio_buffer_ms: u64,
-    dsp_block_size: usize,
+/// Where playback is: its state, its position and a seek in progress.
+struct TransportState {
     state: PlaybackState,
     cached_duration: Option<Duration>,
-    dsp_params: DspParams,
-    cached_capabilities: DspCapabilities,
-    last_active_dsp: Option<DspParams>,
+    base_media_pos: Duration,
+    base_sink_pts: Duration,
+    /// Deferred seek target stored while the pipeline was `State::Null` (or unprerolled),
+    /// applied silently in `State::Paused` before transitioning to `Playing`.
+    pending_seek: Option<Duration>,
+    /// True while volume is held at `0.0` waiting for `MessageView::AsyncDone` to finish `pending_seek`.
+    deferred_seek_muted: bool,
+    deferred_seek_started_at: Option<Instant>,
+    /// The end-of-track fade has lowered the volume, see `end_fade.rs`.
+    end_fading: bool,
+    /// Stream `concat` switched to while a track change was under way, see `complete_handover`.
+    deferred_handover: Option<gst::GroupId>,
+    seek_seq: u64,
+    source_gen: u64,
+    crossfade_duration_ms: u64,
+}
+
+/// The sound settings as the listener chose them; the elements follow.
+struct EffectsState {
     equalizer_state: EqualizerState,
     eq_preamp_db: f64,
     /// Bass Boost low-shelf gain in dB (0 = off); independent of `equalizer_state`.
@@ -125,29 +118,57 @@ struct PipelineInner {
     reverb_damping: f64,
     reverb_width: f64,
     reverb_level: f64,
-    base_media_pos: Duration,
-    base_sink_pts: Duration,
-    /// Deferred seek target stored while the pipeline was `State::Null` (or unprerolled),
-    /// applied silently in `State::Paused` before transitioning to `Playing`.
-    pending_seek: Option<Duration>,
-    /// True while volume is held at `0.0` waiting for `MessageView::AsyncDone` to finish `pending_seek`.
-    deferred_seek_muted: bool,
-    deferred_seek_started_at: Option<Instant>,
-    /// The end-of-track fade has lowered the volume, see `end_fade.rs`.
-    end_fading: bool,
-    /// Stream `concat` switched to while a track change was under way, see `complete_handover`.
-    deferred_handover: Option<gst::GroupId>,
+}
+
+/// What is loaded: a track with its decoders, or the stems of one.
+#[derive(Default)]
+struct SourceState {
+    /// The decoders of the playing track and its neighbour at a track change (not used for stems).
+    deck: Option<deck::Deck>,
+    current_uri: Option<String>,
     /// URI of the track a section of which is being looped (A-B), see `set_section_loop`.
     looped_section_uri: Option<String>,
-    seek_seq: u64,
-    source_gen: u64,
-    _stereo_widener: gst::Element,
-    stereo_widener_config: Arc<AtomicCell<domain::dynamics::StereoWidenerConfig>>,
-    crossfade_duration_ms: u64,
     stem_mixer_elements: Option<StemMixerHandles>,
     stem_mixer_state: StemMixerState,
     original_track_uri: Option<String>,
     active_stem_project_id: Option<i64>,
+}
+
+/// Internal state of the audio pipeline.
+struct PipelineInner {
+    transport: TransportState,
+    effects: EffectsState,
+    source: SourceState,
+    pipeline: gst::Pipeline,
+    queue_in: gst::Element,
+    _audioconvert_in: gst::Element,
+    dsp: crate::dsp_node::AuraluneDsp,
+    freeverb: Option<gst::Element>,
+    equalizer: gst::Element,
+    peq_preamp: gst::Element,
+    peq_equalizer: gst::Element,
+    /// Dedicated low-shelf stage for Bass Boost (independent of the graphic EQ and the PEQ).
+    bass_boost: gst::Element,
+    compressor: gst::Element,
+    compressor_makeup: gst::Element,
+    _saturator: gst::Element,
+    saturator_config: probes::SaturatorControl,
+    bs2b: Option<gst::Element>,
+    /// Desired bs2b passthrough, read by `probes::install_crossfeed_passthrough_guard`.
+    crossfeed_bypass: Arc<AtomicBool>,
+    rglimiter: gst::Element,
+    volume: gst::Element,
+    queue_sink: gst::Element,
+    sink: gst::Element,
+    audio_buffer_ms: u64,
+    dsp_block_size: usize,
+    dsp_params: DspParams,
+    cached_capabilities: DspCapabilities,
+    last_active_dsp: Option<DspParams>,
+    _stereo_widener: gst::Element,
+    stereo_widener_config: probes::WidenerControl,
+    /// Depth the output is dithered at right now, 0 for none, see `probes::install_dither`.
+    dither_bits: Arc<AtomicU32>,
 }
 
 struct StemMixerHandles {
@@ -171,8 +192,8 @@ impl PipelineInner {
     /// so a disabled equaliser never colours the sound.
     fn apply_equalizer_bands(&self) {
         for i in 0..10 {
-            let val = if self.equalizer_state.enabled {
-                self.equalizer_state.bands[i]
+            let val = if self.effects.equalizer_state.enabled {
+                self.effects.equalizer_state.bands[i]
             } else {
                 0.0
             };
@@ -182,11 +203,11 @@ impl PipelineInner {
 
     fn update_preamp_volume(&self) {
         let total_db = domain::equalizer::combined_preamp_db(
-            self.user_preamp_db,
-            self.equalizer_state.enabled,
-            self.eq_preamp_db,
-            self.parametric_eq_state.enabled,
-            self.parametric_eq_state.preamp_db,
+            self.effects.user_preamp_db,
+            self.effects.equalizer_state.enabled,
+            self.effects.eq_preamp_db,
+            self.effects.parametric_eq_state.enabled,
+            self.effects.parametric_eq_state.preamp_db,
         );
         let linear = 10.0f64.powf(total_db / 20.0);
         self.peq_preamp.set_property("volume", linear);
@@ -195,9 +216,9 @@ impl PipelineInner {
     /// Whether the limiter should run, from the user switch and the ReplayGain settings.
     fn effective_limiter_enabled(&self) -> bool {
         domain::replaygain::effective_limiter_enabled(
-            self.dynamics_state.limiter.enabled,
-            self.replaygain_config.mode,
-            self.replaygain_config.prevent_clipping,
+            self.effects.dynamics_state.limiter.enabled,
+            self.effects.replaygain_config.mode,
+            self.effects.replaygain_config.prevent_clipping,
         )
     }
 
@@ -271,17 +292,26 @@ pub struct AudioEngine {
     load_generation: Arc<AtomicU64>,
     /// Generation of the latest in-flight track/stream load (0 when idle), so superseded loads don't pin `is_loading`.
     loading_gen: Arc<AtomicU64>,
-    /// Bumped on every DSP parameter change; the debounced flush resync runs only for the latest.
-    dsp_resync_gen: Arc<AtomicU64>,
+    /// Serialises DSP parameter and engine changes, which prepare processors without holding
+    /// `inner`. Taken before `inner`, never while holding it.
+    dsp_change_lock: Arc<Mutex<()>>,
+    /// Runs the flush resync once a burst of DSP parameter changes is over.
+    dsp_resync: Arc<Debouncer>,
     /// When true, `advance_after_eos` delegates uncached/remote `auralune-provider://` loads via `PlayerEvent::AdvancePending`.
     defer_remote_eos: Arc<AtomicBool>,
     /// Number of manual Next/Previous switches in progress; the end-of-track handler stands aside
     /// while it is not zero, so one track change never moves the queue twice.
     manual_switches: Arc<AtomicU32>,
+    /// Applies the fades, and the user's volume too unless `stream_volume` does.
     volume_element: gst::Element,
+    /// The sink, when it applies the user's volume after its own buffer (see `sink::stream_volume`).
+    stream_volume: Option<gst::Element>,
+    /// Generation of the user's volume ramp. The same counter as `fade_generation` unless
+    /// `stream_volume` is set.
+    ramp_generation: Arc<AtomicU64>,
     atomic_volume: Arc<AtomicU64>,
     /// Persistent fader worker handle (exits cleanly when the last engine clone drops).
-    volume_fader: Option<fades::VolumeFader>,
+    volume_fader: Option<volume_fader::VolumeFader>,
     /// Fast lock-free mirror of `silence_trimming_config.enabled` checked on every ticker frame.
     silence_trimming_enabled: Arc<AtomicBool>,
     /// Latched by the clip probes (`probes::install_clip_probes`) when a sample exceeds 0 dBFS.
@@ -296,14 +326,16 @@ pub struct AudioEngine {
     reverb_target: Arc<AtomicBool>,
     /// Prevents stacking multiple deferred `IDLE` probes if `reverb` toggles while paused.
     reverb_probe_pending: Arc<AtomicBool>,
-    /// Spectrum frames held until the sink plays their audio (`bus::release_heard_spectrum`).
-    /// Touched only by the playback ticker and `stop`, never by a streaming thread.
-    spectrum_sync: Arc<Mutex<crate::spectrum_sync::SpectrumSync<gst::Message>>>,
+    /// Measures the audio being heard for the visualizers and level meters.
+    analyser: Arc<Analyser>,
 }
 
 /// Releases the GStreamer resources safely when the pipeline controller is dropped.
 impl Drop for PipelineInner {
     fn drop(&mut self) {
         let _ = self.pipeline.set_state(gst::State::Null);
+        if let Some(deck) = self.source.deck.take() {
+            deck.remove(&self.pipeline);
+        }
     }
 }

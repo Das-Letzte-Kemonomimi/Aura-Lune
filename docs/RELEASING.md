@@ -8,20 +8,20 @@ How an Auralune release is prepared locally and published automatically when pus
 
 | Branch | Trigger | Result |
 |---|---|---|
-| **dev** | Push / PR to `dev` (`.github/workflows/ci.yml`) | Runs quality checks and tests only (no published release) |
-| **stable (`main`)** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, portable `.tar.gz`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
+| **dev** | Manual run only (*Actions → Run workflow*; a push does not start CI) | Runs quality checks and tests only (no published release) |
+| **stable (`main`)** | Push to `main` (`.github/workflows/ci.yml` → `verify-stable-release` + `build-stable-release` + `build-stable-windows` + `publish-stable-release`) | GitHub Release `vX.Y.Z` with `AppImage`, `.deb`, portable `.tar.gz`, Windows installer + portable `.zip`, and `SHA256SUMS` (skipped automatically if tag `vX.Y.Z` already exists) |
 
 ```
-  dev (1.1.6-dev, humanized entries in src/data/changelog.json)
+  dev (1.1.6-dev, humanized notes in src/data/changelog/unreleased.json)
    │
-   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] --codename "..."
-   │    • promotes changelog.json, rewrites README badges, bumps versions
+   ▼  npm run release:prepare -- [patch|minor|major|X.Y.Z] [--codename "..."]
+   │    • promotes the unreleased notes, rewrites README badges, bumps versions
    │    • runs ./tests/run_all_tests.sh --fix & check-release-content.sh --strict-versions
    │    • commits on dev, merges dev ──▶ main (--no-ff), fast-forwards dev, bumps it to X.Y.(Z+1)-dev
    ▼
   git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml ──▶ builds AppImage + .deb + tar.gz + SHA256SUMS ──▶ publishes vX.Y.Z
-   └──▶ origin/dev  ──▶ ci.yml ──▶ checks only
+   ├──▶ origin/main ──▶ ci.yml ──▶ builds Linux + Windows packages + SHA256SUMS ──▶ publishes vX.Y.Z
+   └──▶ origin/dev  (no CI)
 ```
 
 ## 2. One-Time GitHub Setup
@@ -32,7 +32,7 @@ How an Auralune release is prepared locally and published automatically when pus
 
 ### 3.1 Prepare locally (`npm run release:prepare`)
 
-Make sure `dev` is clean and `src/data/changelog.json` contains an active `isDev: true` block with listener-friendly `en` + `pl` entries:
+Make sure `dev` is clean and `src/data/changelog/unreleased.json` contains listener-friendly `en` + `pl` notes:
 
 ```bash
 # Preview without touching git or files:
@@ -52,7 +52,7 @@ Inspect the local commits (`git log --graph --oneline -n 6 main dev`), then push
 git push origin main dev
 ```
 
-Pushing `main` publishes `vX.Y.Z` once tests pass, with no manual step. Pushing `dev` runs checks only.
+Pushing `main` publishes `vX.Y.Z` once tests pass, with no manual step. Pushing `dev` does not start CI.
 
 ### 3.3 Check the result & sync AUR
 
@@ -73,8 +73,8 @@ Pushing `main` publishes `vX.Y.Z` once tests pass, with no manual step. Pushing 
 | Command / Script | Purpose |
 |---|---|
 | `npm run release:prepare` | Orchestrates changelog promotion, README badges, version bump, full tests, `dev` → `main` merge, and `next-dev` bump (`scripts/release.mjs`). |
-| `npm run release:check [X.Y.Z]` | Verifies `changelog.json` + exact version parity across Cargo, npm, Tauri, `install.sh`, Arch files, `FEATURE_MATRIX.md`, `DEVELOPMENT.md`, and `README*.md`. |
+| `npm run release:check [X.Y.Z]` | Verifies the changelog + exact version parity across Cargo, npm, Tauri, `install.sh`, Arch files, `FEATURE_MATRIX.md`, `DEVELOPMENT.md`, and `README*.md`. |
 | `npm run release:aur [X.Y.Z]` | Downloads `SHA256SUMS` from published `vX.Y.Z`, updates `PKGBUILD-bin` + `.SRCINFO`, commits, and pushes to AUR. |
 | `packaging/bump-version.sh <X.Y.Z\|X.Y.Z-dev>` | Rewrites version strings across manifests/packages (or only app manifests for `-dev`). |
-| `packaging/check-release-content.sh <X.Y.Z> [--strict-versions]` | Verifies `en` + `pl` `changelog.json`, README badges, and optionally full cross-file parity. |
-| `packaging/release-notes.sh <X.Y.Z> <codename\|date\|notes>` | Extracts release metadata from `src/data/changelog.json` via `scripts/changelog.mjs`. |
+| `packaging/check-release-content.sh <X.Y.Z> [--strict-versions]` | Verifies the `en` + `pl` changelog, README badges, and optionally full cross-file parity. |
+| `packaging/release-notes.sh <X.Y.Z> <codename\|date\|notes>` | Extracts release metadata from `src/data/changelog/releases/` via `scripts/changelog.mjs`. |

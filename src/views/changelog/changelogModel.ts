@@ -1,55 +1,45 @@
-export interface ChangelogItem {
+export const NOTE_SECTIONS = ['added', 'changed', 'fixed'] as const;
+export type NoteSection = (typeof NOTE_SECTIONS)[number];
+
+export interface ChangelogNote {
   pl: string;
   en: string;
 }
 
-export interface ChangelogRelease {
+/** The text of one release, or of `unreleased.json`. */
+export type ReleaseNotes = Partial<Record<NoteSection, ChangelogNote[]>>;
+
+/** One line of the release history. */
+export interface ReleaseEntry {
   version: string;
   codename?: string;
-  date: string;
-  author: string;
-  isLatest?: boolean;
-  isDev?: boolean;
-  added: ChangelogItem[];
-  changed?: ChangelogItem[];
-  fixed: ChangelogItem[];
+  /** `YYYY-MM-DD`; an unreleased entry has no date or author yet. */
+  date?: string;
+  author?: string;
+  counts: Record<NoteSection, number>;
+  unreleased?: boolean;
 }
 
-function hasAnyItems(rel: ChangelogRelease): boolean {
-  return (rel.added?.length ?? 0) + (rel.changed?.length ?? 0) + (rel.fixed?.length ?? 0) > 0;
+/** The entries a build channel shows: only `dev` sees unreleased notes, and only when there are some. */
+export function visibleEntries(entries: readonly ReleaseEntry[], channel: string): ReleaseEntry[] {
+  return entries.filter(
+    (entry) => !entry.unreleased || (channel === 'dev' && NOTE_SECTIONS.some((section) => entry.counts[section] > 0)),
+  );
 }
 
-/** Filters releases by build channel (`dev` sees non-empty `isDev` builds; `stable` hides them). */
-export function visibleReleases(releases: readonly ChangelogRelease[], channel?: string): ChangelogRelease[] {
-  if (channel === 'dev') return releases.filter((rel) => !rel.isDev || hasAnyItems(rel));
-  return releases.filter((rel) => !rel.isDev);
+export interface MajorGroup {
+  major: string;
+  entries: ReleaseEntry[];
 }
 
-/** Picks the release highlighted in the changelog header pill. */
-export function headerRelease(releases: readonly ChangelogRelease[], channel?: string): ChangelogRelease | undefined {
-  const visible = visibleReleases(releases, channel);
-  if (channel === 'dev') {
-    const devEntry = visible.find((rel) => rel.isDev);
-    if (devEntry) return devEntry;
+/** Splits entries (newest first) into runs that share a major version. */
+export function groupByMajor(entries: readonly ReleaseEntry[]): MajorGroup[] {
+  const groups: MajorGroup[] = [];
+  for (const entry of entries) {
+    const major = entry.version.split('.')[0];
+    const last = groups[groups.length - 1];
+    if (last?.major === major) last.entries.push(entry);
+    else groups.push({ major, entries: [entry] });
   }
-  return visible.find((rel) => rel.isLatest && !rel.isDev) ?? visible[0];
-}
-
-/** A page number, or a gap between two runs of page numbers. */
-export type PageItem = number | 'gap';
-
-/**
- * Page buttons for a paginator: always the first and last page, the pages within `delta` of the
- * current one, and a gap marker wherever pages are skipped.
- */
-export function pageItems(current: number, total: number, delta = 2): PageItem[] {
-  if (total <= 1) return [1];
-  const items: PageItem[] = [1];
-  const start = Math.max(2, current - delta);
-  const end = Math.min(total - 1, current + delta);
-  if (start > 2) items.push('gap');
-  for (let page = start; page <= end; page++) items.push(page);
-  if (end < total - 1) items.push('gap');
-  items.push(total);
-  return items;
+  return groups;
 }

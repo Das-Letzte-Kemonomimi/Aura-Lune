@@ -1,6 +1,5 @@
-/** Pure VU meter maths (no canvas): L/R levels from the spectrum, ballistics, dB scale. */
-import { smoothTo, tauFromFrameLerp, fallPerSec } from '../../utils/smoothing';
-import { BAND_COUNT } from '../../utils/spectrumBands';
+/** Pure VU meter maths (no canvas): needle position of an RMS level, ballistics, dB scale. */
+import { smoothTo, fallPerSec } from '../../utils/smoothing';
 
 export type VuTheme = 'amber' | 'sakura' | 'cyber';
 
@@ -61,12 +60,6 @@ export const VU_THEMES: Record<VuTheme, VuColors> = {
   },
 };
 
-/**
- * ITU-R BS.1770 psychoacoustic weights over 16 perceptual zones (bass → air). A channel with more
- * bands maps each band onto its zone proportionally, so 16 and 32 bands per channel weigh the same.
- */
-export const VU_WEIGHTS = [1.2, 1.3, 1.25, 1.2, 1.15, 1.1, 1.05, 1.0, 1.0, 1.0, 1.05, 1.1, 1.05, 1.0, 0.95, 0.9];
-
 /** Scale marks (position 0..1 on the arc → label). */
 export const VU_MARKS: readonly { norm: number; label: string }[] = [
   { norm: 0.0, label: '-20' },
@@ -111,51 +104,25 @@ export function calcDb(norm: number): string {
 }
 
 /**
- * Weighted mean level of `count` bands starting at `offset` (one channel, `0..1` per band).
- * Each band takes the weight of its proportional `VU_WEIGHTS` zone and the result is normalised
- * by the weights actually used, so a flat spectrum gives the same level for any band count.
+ * RMS level (dBFS) shown as 0 VU. Loud modern masters average about this much, so the needle works
+ * around the top of its scale; a broadcast alignment of -18 dBFS would pin it there.
  */
-export function weightedBandLevel(values: ArrayLike<number>, offset: number, count: number): number {
-  if (count <= 0) return 0;
-  let energy = 0;
-  let weights = 0;
-  for (let i = 0; i < count; i++) {
-    const w = VU_WEIGHTS[Math.floor((i * VU_WEIGHTS.length) / count)];
-    energy += (values[offset + i] || 0) * w;
-    weights += w;
+export const VU_REFERENCE_DBFS = -12;
+
+/** Needle deflection (0..1.05) for an RMS amplitude heard at the linear gain `volume`. */
+export function vuDeflection(rms: number, volume: number): number {
+  const vu = 20 * Math.log10(rms * volume) - VU_REFERENCE_DBFS;
+  if (!(vu > DB_POINTS[0].db)) return 0;
+  for (let i = 1; i < DB_POINTS.length; i++) {
+    const from = DB_POINTS[i - 1];
+    const to = DB_POINTS[i];
+    if (vu <= to.db) return from.n + ((vu - from.db) / (to.db - from.db)) * (to.n - from.n);
   }
-  return energy / weights;
+  return DB_POINTS[DB_POINTS.length - 1].n;
 }
 
-/** Gain from the weighted band level to the needle deflection. */
-const VU_LEVEL_GAIN = 1.45;
-
-/**
- * Raw channel levels (before ballistics). `2 * BAND_COUNT`+ values = L (first half) + R (second
- * half); fewer = mono, shown on both channels.
- */
-export function computeVuLevels(
-  spectrum: readonly number[],
-  volume: number,
-  isPlaying: boolean,
-): { left: number; right: number } {
-  if (!isPlaying || spectrum.length === 0) return { left: 0, right: 0 };
-
-  if (spectrum.length >= 2 * BAND_COUNT) {
-    const half = Math.floor(spectrum.length / 2);
-    return {
-      left: weightedBandLevel(spectrum, 0, half) * volume * VU_LEVEL_GAIN,
-      right: weightedBandLevel(spectrum, half, half) * volume * VU_LEVEL_GAIN,
-    };
-  }
-
-  const avg = weightedBandLevel(spectrum, 0, spectrum.length) * volume * VU_LEVEL_GAIN;
-  return { left: avg, right: avg };
-}
-
-/** Analog VU ballistics: fast attack, smooth decay (formerly the constants 0.35 / 0.08 per 60 Hz frame). */
-export const VU_ATTACK_TAU = tauFromFrameLerp(0.35);
-export const VU_DECAY_TAU = tauFromFrameLerp(0.08);
+/** The needle covers 99 % of a step in 300 ms, up and down (IEC 60268-17). */
+export const VU_TAU = 0.3 / Math.log(100);
 /** Peak indicator decay (formerly 0.015 per 60 Hz frame). */
 export const VU_PEAK_FALL_PER_SEC = fallPerSec(0.015);
 /** Peak threshold that lights the PEAK LED. */
@@ -167,8 +134,7 @@ export interface VuChannelState {
 }
 
 export function stepVuChannel(state: VuChannelState, raw: number, dtSec: number): VuChannelState {
-  const tau = raw > state.level ? VU_ATTACK_TAU : VU_DECAY_TAU;
-  const level = smoothTo(state.level, raw, dtSec, tau);
+  const level = smoothTo(state.level, raw, dtSec, VU_TAU);
   const peak = level > state.peak ? level : Math.max(0, state.peak - VU_PEAK_FALL_PER_SEC * dtSec);
   return { level, peak };
 }

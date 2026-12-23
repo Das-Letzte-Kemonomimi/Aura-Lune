@@ -1,6 +1,6 @@
 import type { LibrarySortField } from './trackModel';
 
-/** Every column the library track table can show, in display order. */
+/** Every column a track table can show, in the default display order. */
 export const LIBRARY_COLUMN_IDS = [
   'index',
   'title',
@@ -72,7 +72,7 @@ const SPECS: Record<LibraryColumnId, ColumnSpec> = {
   bpm: { group: 'audio', sortField: 'bpm', defaultWidth: 64, minWidth: 52, maxWidth: 96, align: 'end' },
   key: { group: 'audio', sortField: 'key', defaultWidth: 72, minWidth: 56, maxWidth: 110, align: 'center' },
   replayGain: { group: 'audio', defaultWidth: 84, minWidth: 64, maxWidth: 120, align: 'end' },
-  duration: { group: 'basic', sortField: 'duration', defaultWidth: 72, minWidth: 60, maxWidth: 100, align: 'end' },
+  duration: { group: 'basic', sortField: 'duration', defaultWidth: 72, minWidth: 68, maxWidth: 100, align: 'end' },
   plays: { group: 'stats', sortField: 'plays', defaultWidth: 72, minWidth: 56, maxWidth: 100, align: 'center' },
   playTime: { group: 'stats', sortField: 'play_time', defaultWidth: 96, minWidth: 72, maxWidth: 140, align: 'end' },
   lastPlayed: { group: 'stats', sortField: 'last_played', defaultWidth: 120, minWidth: 90, maxWidth: 180, align: 'start' },
@@ -81,7 +81,7 @@ const SPECS: Record<LibraryColumnId, ColumnSpec> = {
   modified: { group: 'file', sortField: 'date', defaultWidth: 110, minWidth: 90, maxWidth: 160, align: 'start' },
   fileSize: { group: 'file', sortField: 'file_size', defaultWidth: 84, minWidth: 64, maxWidth: 120, align: 'end' },
   path: { group: 'file', defaultWidth: 240, minWidth: 120, maxWidth: 600, align: 'start' },
-  actions: { group: 'basic', defaultWidth: 144, minWidth: 144, maxWidth: 144, align: 'center', required: true, resizable: false },
+  actions: { group: 'basic', defaultWidth: 104, minWidth: 104, maxWidth: 104, align: 'center', required: true, resizable: false },
 };
 
 /** Optional columns from the first to be hidden for lack of space to the last. */
@@ -113,7 +113,7 @@ const FIT_ORDER: readonly LibraryColumnId[] = [
   'artist',
 ];
 
-/** The column registry, in fixed display order. */
+/** The column registry, in the default display order. */
 export const LIBRARY_COLUMNS: readonly LibraryColumnDef[] = LIBRARY_COLUMN_IDS.map((id) => {
   const spec = SPECS[id];
   const fit = FIT_ORDER.indexOf(id);
@@ -139,8 +139,10 @@ export type LibraryColumnWidths = Partial<Record<LibraryColumnId, number>>;
 export interface LibraryTableConfig {
   /** Enabled columns, always in registry order and always including the required ones. */
   visible: LibraryColumnId[];
-  /** User-set widths in px; a missing entry means the default width. */
+  /** User-set widths in px; a missing entry means the column adapts to the window. */
   widths: LibraryColumnWidths;
+  /** Every column in the order the user dragged the headers into; missing = registry order. */
+  order?: LibraryColumnId[];
   /** Shorter rows with smaller covers. */
   compact: boolean;
   showCovers: boolean;
@@ -162,6 +164,29 @@ function normalizeVisible(ids: readonly unknown[]): LibraryColumnId[] {
   const set = new Set<LibraryColumnId>(REQUIRED_IDS);
   for (const id of ids) if (isLibraryColumnId(id)) set.add(id);
   return [...set].sort(byRegistryOrder);
+}
+
+/**
+ * A complete column order from a saved one: unknown and repeated ids are dropped, a column the saved
+ * order does not know yet follows its registry neighbour, and the row buttons stay last.
+ */
+export function normalizeOrder(ids: readonly unknown[]): LibraryColumnId[] {
+  const order: LibraryColumnId[] = [...new Set(ids.filter(isLibraryColumnId))].filter((id) => id !== 'actions');
+  LIBRARY_COLUMN_IDS.forEach((id, i) => {
+    if (id === 'actions' || order.includes(id)) return;
+    order.splice(i === 0 ? 0 : order.indexOf(LIBRARY_COLUMN_IDS[i - 1]) + 1, 0, id);
+  });
+  return [...order, 'actions'];
+}
+
+/** Moves a column to the place of `target`: after it when moving right, before it when moving left. */
+export function moveColumn(cfg: LibraryTableConfig, id: LibraryColumnId, target: LibraryColumnId): LibraryTableConfig {
+  if (id === target || id === 'actions' || target === 'actions') return cfg;
+  const order = normalizeOrder(cfg.order ?? LIBRARY_COLUMN_IDS);
+  const movingRight = order.indexOf(id) < order.indexOf(target);
+  const next = order.filter((other) => other !== id);
+  next.splice(next.indexOf(target) + (movingRight ? 1 : 0), 0, id);
+  return { ...cfg, order: next };
 }
 
 /** Saved width of a column clamped to its limits, or its default width. */
@@ -195,6 +220,7 @@ export function parseLibraryTableConfig(raw: string): LibraryTableConfig | undef
   return {
     visible,
     widths,
+    ...(Array.isArray(obj.order) && { order: normalizeOrder(obj.order) }),
     compact: typeof obj.compact === 'boolean' ? obj.compact : DEFAULT_LIBRARY_TABLE.compact,
     showCovers: typeof obj.showCovers === 'boolean' ? obj.showCovers : DEFAULT_LIBRARY_TABLE.showCovers,
   };
@@ -235,6 +261,52 @@ export function fitColumns(
     hiddenByFit.push(...shown.splice(drop, 1));
   }
   return { shown, hiddenByFit: hiddenByFit.sort(byRegistryOrder) };
+}
+
+/** How far above its minimum an adaptive column may stay, tried from roomy to tight. */
+const TIGHTEN_STEPS = [1, 0.8, 0.6, 0.45, 0.3] as const;
+
+export interface TableFit {
+  /** Columns to render, in the user's order. */
+  shown: LibraryColumnId[];
+  /** Chosen columns the window is too narrow for. */
+  hiddenByFit: LibraryColumnId[];
+  /** Width of every fixed column at this window size; not what is saved. */
+  widths: LibraryColumnWidths;
+}
+
+/**
+ * Fits the chosen columns into `available` px. Columns the user never resized narrow first, step by
+ * step; only when even the tightest step is too wide are columns hidden (see {@link fitColumns}).
+ */
+export function fitTable(
+  { visible, widths: saved, order }: Pick<LibraryTableConfig, 'visible' | 'widths' | 'order'>,
+  available: number,
+): TableFit {
+  const at = (factor: number): TableFit => {
+    const widths: LibraryColumnWidths = {};
+    for (const id of visible) {
+      if (id === 'title') continue;
+      const { minWidth, defaultWidth } = libraryColumn(id);
+      widths[id] = saved[id] === undefined ? Math.round(minWidth + (defaultWidth - minWidth) * factor) : columnWidth(saved, id);
+    }
+    return { ...fitColumns(visible, widths, available), widths };
+  };
+  let fit = at(TIGHTEN_STEPS[0]);
+  for (const factor of TIGHTEN_STEPS.slice(1)) {
+    if (fit.hiddenByFit.length === 0) break;
+    fit = at(factor);
+  }
+  if (!order) return fit;
+  return { ...fit, shown: [...fit.shown].sort((a, b) => order.indexOf(a) - order.indexOf(b)) };
+}
+
+/** The saved widths after resizing one column: only that column is stored, the others keep adapting. */
+export function saveResized(saved: LibraryColumnWidths, id: LibraryColumnId, next: LibraryColumnWidths): LibraryColumnWidths {
+  const widths = { ...saved };
+  if (next[id] === undefined) delete widths[id];
+  else widths[id] = columnWidth(next, id);
+  return widths;
 }
 
 /** `grid-template-columns` for the shown columns: fixed px tracks, Title flexible. */

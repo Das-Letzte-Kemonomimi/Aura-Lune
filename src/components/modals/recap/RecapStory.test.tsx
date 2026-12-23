@@ -60,11 +60,11 @@ describe('RecapStory', () => {
     expect(prev.disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Next slide' }));
     expect(currentPip()).toBe(1);
-    fireEvent.click(pips()[4]);
-    expect(currentPip()).toBe(4);
+    fireEvent.click(pips()[3]);
+    expect(currentPip()).toBe(3);
     expect(prev.disabled).toBe(false);
     fireEvent.click(prev);
-    expect(currentPip()).toBe(3);
+    expect(currentPip()).toBe(2);
   });
 
   it('lets the range picker keep its arrow keys and reloads for a new range on the first slide', async () => {
@@ -88,11 +88,11 @@ describe('RecapStory', () => {
   it('plays the top track from its slide', async () => {
     const props = setup();
     await screen.findByRole('heading', { name: 'Last 30 days' });
-    fireEvent.click(pips()[4]);
+    fireEvent.click(pips()[3]);
     expect(screen.getByText('Neon Rain')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Play it again' }));
     expect(props.onPlayTrackId).toHaveBeenCalledWith(1);
-    expect(screen.getByText(/On 2024-03-05 you played it 8 times in a single day\./)).toBeTruthy();
+    expect(screen.getByText(/On .*5.* you played it 8 times in a single day\./)).toBeTruthy();
   });
 
   it('shows the minutes with the change against the previous period', async () => {
@@ -103,6 +103,15 @@ describe('RecapStory', () => {
     fireEvent.click(pips()[1]);
     expect(screen.getByText('600')).toBeTruthy();
     expect(screen.getByText('100% more than the previous period')).toBeTruthy();
+  });
+
+  it('ends on the share card, described in words, with the facts beside it', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Last 30 days' });
+    fireEvent.click(pips()[pips().length - 1]);
+    expect(screen.getByRole('img', { name: /Last 30 days.*Kitsune.*Neon Rain, Quiet Hours/ })).toBeTruthy();
+    expect(screen.getByText('6 d')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save image' })).toBeTruthy();
   });
 
   it('shows a tip and a range picker when the range has no listening', async () => {

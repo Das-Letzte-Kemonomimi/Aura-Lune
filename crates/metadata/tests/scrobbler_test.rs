@@ -1,4 +1,4 @@
-use metadata::lastfm::{md5_hex, LastFmClient};
+use metadata::lastfm::{LastFmClient, md5_hex};
 use metadata::listenbrainz::{
     AdditionalInfoPayload, ListenItemPayload, SubmitListensRequest, TrackMetadataPayload,
 };
@@ -65,8 +65,8 @@ fn test_listenbrainz_payload_serialization() {
 
 #[tokio::test]
 async fn test_empty_credentials_are_rejected_as_validation_errors_without_network() {
-    use metadata::listenbrainz::ListenBrainzClient;
     use metadata::ScrobbleError;
+    use metadata::listenbrainz::ListenBrainzClient;
 
     let err = ListenBrainzClient::new()
         .validate_token("   ")

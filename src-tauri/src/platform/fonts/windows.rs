@@ -2,10 +2,10 @@
 
 use super::parse_font_families;
 use crate::commands::error::CommandError;
-use windows::core::{w, BOOL};
 use windows::Win32::Graphics::DirectWrite::{
-    DWriteCreateFactory, IDWriteFactory, IDWriteFontCollection, DWRITE_FACTORY_TYPE_SHARED,
+    DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory, IDWriteFontCollection,
 };
+use windows::core::{BOOL, w};
 
 fn enumerate_directwrite_families() -> Result<Vec<String>, CommandError> {
     // SAFETY: Standard DirectWrite factory creation and read-only system font collection query.
@@ -52,10 +52,10 @@ fn enumerate_directwrite_families() -> Result<Vec<String>, CommandError> {
                 continue;
             };
             let mut buf = vec![0u16; (len as usize) + 1];
-            if localized.GetString(target_idx, &mut buf).is_ok() {
-                if let Some(nul) = buf.iter().position(|&c| c == 0) {
-                    names.push(String::from_utf16_lossy(&buf[..nul]));
-                }
+            if localized.GetString(target_idx, &mut buf).is_ok()
+                && let Some(nul) = buf.iter().position(|&c| c == 0)
+            {
+                names.push(String::from_utf16_lossy(&buf[..nul]));
             }
         }
         Ok(parse_font_families(&names.join("\n")))

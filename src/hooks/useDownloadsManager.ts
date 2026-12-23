@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import { getSetting, setSetting } from '../api/settings';
+import { getSetting, setSetting, type SettingKey } from '../api/settings';
 import { getToolsStatus, TOOLS_UPDATED_EVENT } from '../api/tools';
+import { toolsStatusStore } from '../state/settingsData';
 import type {
   YtDlpEnqueueRequest,
   YtDlpItemDoneEvent,
@@ -12,12 +13,15 @@ import type {
 } from '../types/downloads';
 import type { TrackRecord } from '../types/library';
 import type { ExternalToolsStatus } from '../types/tools';
+import { useShallowMemo } from './useShallowMemo';
 import { useTauriEvent } from './useTauriEvent';
 
 export const YTDLP_PROGRESS_EVENT = 'auralune://ytdlp-download-progress';
 export const YTDLP_ITEM_DONE_EVENT = 'auralune://ytdlp-download-item-done';
 
 export interface UseDownloadsManagerOptions {
+  /** Whether the downloads are on screen. The job list and tool status load the first time. */
+  visible?: boolean;
   onLibraryUpdated?: () => void;
   onPlayTrack?: (track: TrackRecord) => void;
   onPlayPath?: (path: string) => void;
@@ -37,8 +41,14 @@ export function upsertDownloadJob(jobs: YtDlpJobDto[], incoming: YtDlpJobDto): Y
   return next;
 }
 
+/** Saves a preference that already applies on screen; a failure only means it is not remembered. */
+function saveSetting(key: SettingKey, value: string): void {
+  setSetting(key, value).catch((e: unknown) => console.warn(`Failed to save ${key}:`, errorMessage(e)));
+}
+
 export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const {
+    visible = true,
     onLibraryUpdated,
     onPlayTrack,
     onPlayPath,
@@ -75,7 +85,11 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     autoPlayFirstRef.current = autoPlayFirst;
   }, [autoPlayFirst]);
 
+  const [opened, setOpened] = useState(visible);
+  if (visible && !opened) setOpened(true);
+
   useEffect(() => {
+    if (!opened) return;
     let active = true;
 
     invoke<YtDlpJobDto[]>('ytdlp_list_jobs')
@@ -86,7 +100,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
         console.warn('Failed to load yt-dlp download queue:', errorMessage(e));
       });
 
-    getToolsStatus()
+    const known = toolsStatusStore.get();
+    (known ? Promise.resolve(known) : getToolsStatus())
       .then((status) => {
         if (active) setYtdlpMissing(!status.yt_dlp.available);
       })
@@ -94,7 +109,16 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
         console.warn('Failed to read external tools status:', errorMessage(e));
       });
 
-    Promise.all([
+    return () => {
+      active = false;
+    };
+  }, [opened]);
+
+  // Finished downloads are queued or played by these settings, so they load at once.
+  useEffect(() => {
+    let active = true;
+
+    void Promise.all([
       getSetting('ytdlp_default_dir').catch(() => null),
       getSetting('ytdlp_default_format').catch(() => null),
       getSetting('ytdlp_default_bitrate').catch(() => null),
@@ -119,6 +143,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   }, []);
 
   useTauriEvent<ExternalToolsStatus>(TOOLS_UPDATED_EVENT, (status) => {
+    toolsStatusStore.set(status);
     setYtdlpMissing(!status.yt_dlp.available);
   });
 
@@ -181,32 +206,32 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
 
   const setDefaultDir = useCallback((dir: string) => {
     setDefaultDirState(dir);
-    void setSetting('ytdlp_default_dir', dir).catch(() => undefined);
+    saveSetting('ytdlp_default_dir', dir);
   }, []);
 
   const setDefaultFormat = useCallback((fmt: string) => {
     setDefaultFormatState(fmt);
-    void setSetting('ytdlp_default_format', fmt).catch(() => undefined);
+    saveSetting('ytdlp_default_format', fmt);
   }, []);
 
   const setDefaultBitrate = useCallback((br: string) => {
     setDefaultBitrateState(br);
-    void setSetting('ytdlp_default_bitrate', br).catch(() => undefined);
+    saveSetting('ytdlp_default_bitrate', br);
   }, []);
 
   const setDefaultFolderStructure = useCallback((layout: string) => {
     setDefaultFolderStructureState(layout);
-    void setSetting('ytdlp_default_folder_structure', layout).catch(() => undefined);
+    saveSetting('ytdlp_default_folder_structure', layout);
   }, []);
 
   const setAutoQueue = useCallback((enabled: boolean) => {
     setAutoQueueState(enabled);
-    void setSetting('ytdlp_auto_queue', enabled ? 'true' : 'false').catch(() => undefined);
+    saveSetting('ytdlp_auto_queue', enabled ? 'true' : 'false');
   }, []);
 
   const setAutoPlayFirst = useCallback((enabled: boolean) => {
     setAutoPlayFirstState(enabled);
-    void setSetting('ytdlp_auto_play_first', enabled ? 'true' : 'false').catch(() => undefined);
+    saveSetting('ytdlp_auto_play_first', enabled ? 'true' : 'false');
   }, []);
 
   const probeUrl = useCallback(async (url: string): Promise<YtDlpProbeResultDto | null> => {
@@ -302,7 +327,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     });
   }, []);
 
-  return {
+  return useShallowMemo({
     jobs,
     ytdlpMissing,
     defaultDir,
@@ -334,7 +359,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     playItem,
     playItemNext,
     queueItem,
-  };
+  });
 }
 
 export type DownloadsManager = ReturnType<typeof useDownloadsManager>;

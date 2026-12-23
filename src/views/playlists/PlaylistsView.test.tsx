@@ -76,9 +76,7 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
     currentPlayingTrack: null,
     nowPlayingPlaylist: null,
     selectedPlaylist: null,
-    onSelectPlaylist: vi.fn(),
     playlistTracks: [],
-    onSetPlaylistTracks: vi.fn(),
     isLoadingTracks: false,
     onCreatePlaylist: vi.fn().mockResolvedValue(9),
     onUpdatePlaylistDetails: vi.fn().mockResolvedValue(true),
@@ -101,6 +99,9 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
     onAddTrackToQueue: vi.fn(),
     onAddTrackNextToQueue: vi.fn(),
     onToggleFavorite: vi.fn(),
+    onSetTrackRating: vi.fn(),
+    onShowTrackStats: vi.fn(),
+    onCreatePlaylistWithTracks: vi.fn().mockResolvedValue(undefined),
     onAddTracksToPlaylist: vi.fn().mockResolvedValue(undefined),
     onRemoveTrackFromPlaylist: vi.fn(),
     onRemoveTracksFromPlaylist: vi.fn().mockResolvedValue(undefined),
@@ -123,79 +124,188 @@ describe('PlaylistsView', () => {
     cleanup();
   });
 
-  it('renders 4-cover square mosaics, pinned/all sections, search, and delete ConfirmDialog', async () => {
+  const openNight = (overrides: Partial<PlaylistsViewProps> = {}) => {
+    const zeta = makeTrack(10, 'Zeta Track', 1, { bpm: 100 });
+    const alpha = makeTrack(11, 'Alpha Track', 2, { bpm: 140, is_favorite: true });
+    return buildProps({
+      selectedPlaylist: makePlaylist({ id: 1, name: 'Pinned Night', pinned: true, track_count: 3 }),
+      playlistTracks: [zeta, alpha, zeta],
+      tracks: [zeta, alpha, makeTrack(12, 'Library Only', 3)],
+      ...overrides,
+    });
+  };
+  const sortByTitle = () =>
+    fireEvent.click(within(screen.getAllByRole('columnheader')[2]).getByRole('button', { name: loc.library.sortTitle }));
+  const rows = () => screen.getAllByRole('row').slice(1);
+
+  it('finds playlists by their description and opens one from the shelf', () => {
     const props = buildProps();
     render(<PlaylistsView {...props} />);
 
-    expect(screen.getByText(/Pinned \(1\)/i)).toBeTruthy();
-    expect(screen.getByText(/All Playlists \(1\)/i)).toBeTruthy();
-    expect(screen.getAllByTestId('playlist-mosaic-frame')).toHaveLength(2);
-    expect(screen.getByText('Midnight vibes')).toBeTruthy();
+    expect(screen.getByText(loc.playlists.pickOne)).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: loc.playlists.find }), { target: { value: 'Midnight' } });
+    expect(screen.queryByRole('button', { name: 'Morning Run' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pinned Night' }));
+    expect(props.onOpenPlaylist).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+  });
 
-    // Search narrows across description
-    const search = screen.getByPlaceholderText(loc.playlists.searchPlaylists);
-    fireEvent.change(search, { target: { value: 'Midnight' } });
-    expect(screen.getByText('Pinned Night')).toBeTruthy();
-    expect(screen.queryByText('Morning Run')).toBeNull();
-    fireEvent.change(search, { target: { value: '' } });
+  it('acts on a playlist from its context menu and asks before deleting it', () => {
+    const props = buildProps();
+    render(<PlaylistsView {...props} />);
 
-    // Overflow -> Delete opens ConfirmDialog (never deletes without confirming)
-    const moreButtons = screen.getAllByRole('button', { name: loc.library.moreActions });
-    fireEvent.click(moreButtons[0]);
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Morning Run' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: loc.player.play }));
+    expect(props.onPlayPlaylist).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }));
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Pinned Night' }));
     fireEvent.click(screen.getByRole('menuitem', { name: loc.playlists.delete }));
     expect(props.onDeletePlaylist).not.toHaveBeenCalled();
-
-    const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: loc.playlists.delete }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: loc.playlists.delete }));
     expect(props.onDeletePlaylist).toHaveBeenCalledWith(1, 'Pinned Night');
   });
 
-  it('switches overview layout modes between Showcase, Compact, and List', () => {
-    const props = buildProps();
-    render(<PlaylistsView {...props} />);
-
-    fireEvent.click(screen.getByRole('tab', { name: loc.playlists.viewList }));
-    expect(screen.queryByTestId('playlist-mosaic-stacked')).toBeNull();
+  it('describes the open playlist and marks it on the shelf', () => {
+    render(<PlaylistsView {...openNight()} />);
+    expect(screen.getByRole('button', { name: 'Pinned Night' }).getAttribute('aria-current')).toBe('true');
+    expect(screen.getByText(/100–140 BPM/)).toBeTruthy();
   });
 
-  it('renders detail hero mosaic, stats, sort/save-order, bulk remove, favorite toggle, and Add Tracks modal', async () => {
-    const pl = makePlaylist({ id: 1, name: 'Pinned Night', pinned: true, track_count: 3 });
-    const t1 = makeTrack(10, 'Zeta Track', 1, { bpm: 100 });
-    const t2 = makeTrack(11, 'Alpha Track', 2, { bpm: 140, is_favorite: true });
-    const t3 = makeTrack(10, 'Zeta Track', 1, { bpm: 100 });
-    const props = buildProps({
-      selectedPlaylist: pl,
-      playlistTracks: [t1, t2, t3],
-      tracks: [t1, t2, makeTrack(12, 'Library Only', 3)],
-    });
-
+  it('sorts by a column header and keeps that order when asked', async () => {
+    const props = openNight();
     render(<PlaylistsView {...props} />);
 
-    // Detail hero shows BPM range & mosaic
-    expect(screen.getByText('100–140 BPM')).toBeTruthy();
-    expect(screen.getByTestId('playlist-mosaic-frame').getAttribute('data-cover-count')).toBe('2');
-
-    // Favorite toggle on first row
-    const favButtons = screen.getAllByRole('button', { name: loc.library.addToFavorites });
-    fireEvent.click(favButtons[0]);
-    expect(props.onToggleFavorite).toHaveBeenCalledWith(10, expect.anything());
-
-    // Change sort to Title -> Save order commits new order
-    fireEvent.click(screen.getByRole('combobox', { name: loc.playlists.customOrder }));
-    fireEvent.click(screen.getByRole('option', { name: loc.playlists.sortTrackTitle }));
+    sortByTitle();
+    expect(within(rows()[0]).getByText('Alpha Track')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: loc.playlists.saveOrder }));
-    expect(props.onReplacePlaylistTracks).toHaveBeenCalledWith(
-      1,
-      [11, 10, 10],
-      loc.notifications.playlistOrderSavedMsg,
-      true,
-    );
+    expect(props.onReplacePlaylistTracks).toHaveBeenCalledWith(1, [11, 10, 10], loc.notifications.playlistOrderSavedMsg, true);
+  });
 
-    // Open Add Tracks modal and add Library Only (id 12)
+  it('never saves an order while a search hides songs', () => {
+    render(<PlaylistsView {...openNight()} />);
+    sortByTitle();
+    fireEvent.change(screen.getByRole('textbox', { name: loc.playlists.searchTracks }), { target: { value: 'alpha' } });
+    expect(rows()).toHaveLength(1);
+    expect((screen.getByRole('button', { name: loc.playlists.saveOrder }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('moves a song with Alt and an arrow key, only in the playlist order', () => {
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
+    fireEvent.keyDown(rows()[0], { key: 'ArrowDown', altKey: true });
+    expect(props.onMovePlaylistTracks).toHaveBeenCalledWith(1, [0], 2);
+
+    fireEvent.change(screen.getByRole('textbox', { name: loc.playlists.searchTracks }), { target: { value: 'zeta' } });
+    fireEvent.keyDown(rows()[1], { key: 'ArrowUp', altKey: true });
+    expect(props.onMovePlaylistTracks).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes only the selected one of two entries of the same song', () => {
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
+    fireEvent.click(within(rows()[2]).getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: loc.playlists.removeSelected }));
+    expect(props.onRemoveTracksFromPlaylist).toHaveBeenCalledWith(1, [2]);
+  });
+
+  it('plays a song from its place in the playlist', () => {
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
+    fireEvent.click(rows()[2]);
+    expect(props.onPlayLibraryTrack).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 10 }),
+      expect.any(Array),
+      expect.objectContaining({ id: 1 }),
+      2,
+    );
+  });
+
+  it('adds library songs through the Add songs dialog', () => {
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
     fireEvent.click(screen.getByRole('button', { name: loc.playlists.addTracks }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByText('Library Only'));
     fireEvent.click(within(dialog).getByRole('button', { name: /Add 1 tracks/i }));
     expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [12]);
+  });
+});
+
+describe('a long playlist', () => {
+  const VIEW = 460;
+  const LENGTH = 1_000;
+  const longRows = () => screen.getAllByRole('row').slice(1);
+  const position = (row: Element | null) => Number((row as HTMLElement | null)?.dataset.row);
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(VIEW);
+    // jsdom has no layout: the list moves up as its page scrolls.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const scrolled = this.getAttribute('role') === 'rowgroup' ? (this.closest('main')?.scrollTop ?? 0) : 0;
+      return { top: -scrolled, height: 0 } as DOMRect;
+    });
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const openLong = () => {
+    const songs = Array.from({ length: LENGTH }, (_, i) => makeTrack(i + 1, `Song ${i + 1}`, 1));
+    const props = buildProps({
+      selectedPlaylist: makePlaylist({ id: 1, name: 'Long', track_count: LENGTH }),
+      playlistTracks: songs,
+      tracks: songs,
+    });
+    const view = render(
+      <main>
+        <PlaylistsView {...props} />
+      </main>,
+    );
+    return { props, main: view.container.querySelector('main') as HTMLElement };
+  };
+
+  it('renders only the rows around the visible ones', () => {
+    const { main } = openLong();
+    expect(longRows().length).toBeLessThan(60);
+    expect(screen.getByRole('table').getAttribute('aria-rowcount')).toBe(String(LENGTH + 1));
+
+    main.scrollTop = 500 * 46;
+    fireEvent.scroll(main);
+    const shown = longRows().map(position);
+    expect(shown).toContain(500);
+    expect(shown).not.toContain(0);
+    expect(shown.length).toBeLessThan(60);
+  });
+
+  it('goes to the last song with End, and selects up to it with Shift', () => {
+    const { main } = openLong();
+    const first = longRows()[0];
+    first.focus();
+    fireEvent.keyDown(first, { key: 'End', shiftKey: true });
+    fireEvent.scroll(main);
+    expect(position(document.activeElement)).toBe(LENGTH - 1);
+    expect(screen.getByRole('button', { name: loc.playlists.removeSelected })).toBeTruthy();
+    expect(longRows().every((row) => (within(row).getByRole('checkbox') as HTMLInputElement).checked)).toBe(true);
+  });
+
+  it('drops a dragged song at its place in the playlist, not in the rendered rows', () => {
+    const { props, main } = openLong();
+    main.scrollTop = 500 * 46;
+    fireEvent.scroll(main);
+    for (const row of longRows()) {
+      const top = (position(row) - 500) * 46;
+      row.getBoundingClientRect = () => ({ top, height: 44 }) as DOMRect;
+    }
+    const row = longRows().find((candidate) => position(candidate) === 500) as HTMLElement;
+    fireEvent.pointerDown(within(row).getByTitle(loc.queue.dragHandle), { button: 0, pointerId: 1, clientX: 0, clientY: 10 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 5 * 46 + 1 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(props.onMovePlaylistTracks).toHaveBeenCalledWith(1, [500], 505);
   });
 });

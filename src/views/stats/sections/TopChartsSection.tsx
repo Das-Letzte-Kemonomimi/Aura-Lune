@@ -16,6 +16,9 @@ export interface TopChartsSectionProps extends SectionProps {
   tracksById: ReadonlyMap<number, TrackRecord>;
   onPlayTrack: (track: TrackRecord) => void;
   onOpenStatsModal: (track: TrackRecord) => void;
+  /** Open an artist or an album of the list in the library. */
+  onOpenArtist: (name: string) => void;
+  onOpenAlbum: (albumId: number) => void;
 }
 
 export const TopChartsSection = React.memo(function TopChartsSection({
@@ -25,6 +28,8 @@ export const TopChartsSection = React.memo(function TopChartsSection({
   tracksById,
   onPlayTrack,
   onOpenStatsModal,
+  onOpenArtist,
+  onOpenAlbum,
 }: TopChartsSectionProps) {
   const [tab, setTab] = useState<Tab>('tracks');
   const comparable = recap.totals.prev !== null;
@@ -55,12 +60,7 @@ export const TopChartsSection = React.memo(function TopChartsSection({
           <IconButton size="sm" label={loc.stats.viewTrackStatsTooltip} onClick={() => onOpenStatsModal(track)}>
             <BarChart3 />
           </IconButton>
-          <IconButton
-            variant="primary"
-            size="sm"
-            label={loc.stats.playTrackTooltip}
-            onClick={() => onPlayTrack(track)}
-          >
+          <IconButton size="sm" label={loc.stats.playTrackTooltip} onClick={() => onPlayTrack(track)}>
             <Play fill="currentColor" />
           </IconButton>
         </>
@@ -69,15 +69,20 @@ export const TopChartsSection = React.memo(function TopChartsSection({
   };
 
   const items = recap.tops[tab];
+  const open = (index: number) => {
+    const item = items[index];
+    if (tab === 'artists') onOpenArtist(item.name);
+    if (tab === 'albums' && item.id !== null) onOpenAlbum(item.id);
+  };
+  const opens = tab === 'artists' || tab === 'albums';
+  const rows = items.map(toItem);
   return (
     <SectionFrame
       icon={<Medal size={16} />}
-      tone="amber"
       title={loc.stats.topCharts}
       aside={
         <SegmentedControl
           size="sm"
-          tone="amber"
           label={loc.stats.topCharts}
           items={[
             { value: 'tracks', label: loc.stats.tabTracks },
@@ -93,7 +98,13 @@ export const TopChartsSection = React.memo(function TopChartsSection({
       {items.length === 0 ? (
         <PanelHint>{tab === 'genres' ? loc.stats.genresHint : loc.stats.topEmpty}</PanelHint>
       ) : (
-        <BarList label={loc.stats.topCharts} items={items.map(toItem)} tone="amber" rankChipLabels={chipLabels} />
+        <BarList
+          label={loc.stats.topCharts}
+          items={rows}
+          tone="pink"
+          rankChipLabels={chipLabels}
+          onSelect={opens ? (key) => open(rows.findIndex((row) => row.key === key)) : undefined}
+        />
       )}
     </SectionFrame>
   );

@@ -5,15 +5,6 @@ const CURRENT = 'bg-linear-to-r from-accent-pink/20 to-transparent';
 
 export const trackRowHeight = { normal: 'h-14', compact: 'h-11' } as const;
 
-/** Surface of a stand-alone track row (library grid, search results). */
-export function trackCardRow(current: boolean, className?: string) {
-  return cn(
-    'rounded-xl border transition-colors duration-150',
-    current ? cn('border-accent-pink/60', CURRENT) : 'border-line bg-card hover:border-line-accent hover:bg-surface-hover',
-    className,
-  );
-}
-
 /** Surface of a `<tr>` in a track table (album, artist, playlist). */
 export function trackTableRow(current: boolean) {
   return cn(

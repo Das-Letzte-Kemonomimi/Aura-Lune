@@ -103,13 +103,13 @@ describe('WaveformCanvas Component', () => {
     expect(handleSeek).toHaveBeenCalledWith(0.75);
   });
   describe('scrolling DJ wave', () => {
-    // 480 peaks * (6.5 / 3) px = 1040 px for the whole wave => 1 px of dragging = 1/1040 of the track
+    // 16 s fill the 400 px => 100 px are 4 s, 2% of the 200 s track
     const manyPeaks = Array.from({ length: 480 }, (_, i) => 20 + (i % 60));
 
     function setup(overrides: Partial<React.ComponentProps<typeof WaveformCanvas>> = {}) {
       const onSeekPreview = vi.fn();
       const onSeekCommit = vi.fn();
-      const view = render(
+      const element = (props: Partial<React.ComponentProps<typeof WaveformCanvas>>) => (
         <WaveformCanvas
           peaks={manyPeaks}
           progress={50}
@@ -119,14 +119,17 @@ describe('WaveformCanvas Component', () => {
           initialStyle="scrolling"
           onSeekPreview={onSeekPreview}
           onSeekCommit={onSeekCommit}
-          {...overrides}
+          {...props}
         />
       );
+      const view = render(element(overrides));
       const el = view.container.querySelector('.waveform-container') as HTMLDivElement;
       vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
         left: 100, top: 0, width: 400, height: 64, right: 500, bottom: 64, x: 100, y: 0, toJSON: () => {},
       });
-      return { el, onSeekPreview, onSeekCommit };
+      const rerender = (props: Partial<React.ComponentProps<typeof WaveformCanvas>>) =>
+        view.rerender(element({ ...overrides, ...props }));
+      return { el, onSeekPreview, onSeekCommit, rerender, unmount: view.unmount };
     }
 
     it('drags the track under a fixed playhead instead of jumping to the pointer position', () => {
@@ -136,39 +139,116 @@ describe('WaveformCanvas Component', () => {
       fireEvent.pointerDown(el, { clientX: 400, button: 0, pointerId: 1 });
       expect(onSeekPreview).not.toHaveBeenCalled();
 
-      // Dragging left by 52 px moves the track forward by 52/1040 = 5%
-      fireEvent.pointerMove(el, { clientX: 348, pointerId: 1 });
-      expect(onSeekPreview).toHaveBeenLastCalledWith(expect.closeTo(0.55, 6));
+      // Dragging left by 100 px moves the track forward by 4 s
+      fireEvent.pointerMove(el, { clientX: 300, pointerId: 1 });
+      expect(onSeekPreview).toHaveBeenLastCalledWith(expect.closeTo(0.52, 6));
       expect(onSeekCommit).not.toHaveBeenCalled();
 
-      fireEvent.pointerUp(el, { clientX: 348, pointerId: 1 });
+      fireEvent.pointerUp(el, { clientX: 300, pointerId: 1 });
       expect(onSeekCommit).toHaveBeenCalledTimes(1);
-      expect(onSeekCommit).toHaveBeenCalledWith(expect.closeTo(0.55, 6));
+      expect(onSeekCommit).toHaveBeenCalledWith(expect.closeTo(0.52, 6));
+    });
+
+    it('Ctrl+wheel zooms, the plain wheel does not', () => {
+      const { el, onSeekPreview } = setup();
+      const dragLeft100 = () => {
+        fireEvent.pointerDown(el, { clientX: 400, button: 0, pointerId: 1 });
+        fireEvent.pointerMove(el, { clientX: 300, pointerId: 1 });
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+      };
+      expect(fireEvent.wheel(el, { deltaY: -100 })).toBe(true);
+      dragLeft100();
+      expect(onSeekPreview).toHaveBeenLastCalledWith(expect.closeTo(0.52, 6));
+
+      // Closer: 8 s fill the width, so the same drag covers half the time
+      expect(fireEvent.wheel(el, { deltaY: -100, ctrlKey: true })).toBe(false);
+      dragLeft100();
+      expect(onSeekPreview).toHaveBeenLastCalledWith(expect.closeTo(0.51, 6));
+    });
+
+    it('shows the whole track at full zoom, where a press seeks like in the other styles', () => {
+      localStorage.setItem('auralune_waveform_zoom', 'full');
+      const { el, onSeekPreview, onSeekCommit } = setup();
+      expect(el.parentElement!.querySelector('[data-wave-overview]')).toBeNull();
+      fireEvent.pointerDown(el, { clientX: 200, button: 0, pointerId: 1 });
+      expect(onSeekPreview).toHaveBeenLastCalledWith(0.25);
+      fireEvent.pointerUp(el, { clientX: 400, pointerId: 1 });
+      expect(onSeekCommit).toHaveBeenCalledWith(0.75);
+    });
+
+    it('stays on the whole track when compact and keeps the saved zoom', () => {
+      localStorage.setItem('auralune_waveform_zoom', '8');
+      const { el, onSeekPreview } = setup({ compact: true });
+      fireEvent.wheel(el, { deltaY: -100, ctrlKey: true });
+      fireEvent.pointerDown(el, { clientX: 200, button: 0, pointerId: 1 });
+      expect(onSeekPreview).toHaveBeenLastCalledWith(0.25);
+      expect(localStorage.getItem('auralune_waveform_zoom')).toBe('8');
+    });
+
+    it('scrubs the whole track on the overview', () => {
+      const { el, onSeekPreview, onSeekCommit } = setup();
+      const overview = el.parentElement!.querySelector('[data-wave-overview]') as HTMLElement;
+      vi.spyOn(overview, 'getBoundingClientRect').mockReturnValue({
+        left: 100, top: 0, width: 400, height: 14, right: 500, bottom: 14, x: 100, y: 0, toJSON: () => {},
+      });
+      fireEvent.pointerDown(overview, { clientX: 200, button: 0, pointerId: 1 });
+      expect(onSeekPreview).toHaveBeenLastCalledWith(0.25);
+      fireEvent.pointerUp(overview, { clientX: 400, pointerId: 1 });
+      expect(onSeekCommit).toHaveBeenCalledTimes(1);
+      expect(onSeekCommit).toHaveBeenCalledWith(0.75);
+    });
+
+    it('gives the seek up when the wave disappears during a drag', () => {
+      const onSeekCancel = vi.fn();
+      const { el, unmount } = setup({ onSeekCancel });
+      fireEvent.pointerDown(el, { clientX: 400, button: 0, pointerId: 1 });
+      unmount();
+      expect(onSeekCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('glides between the position updates while playing, and rests when paused', () => {
+      const canvasMock = installCanvasMock({ width: 400, height: 47 });
+      const raf = installFakeRaf();
+      try {
+        const { rerender } = setup({ isPlaying: true });
+        for (let i = 0; i < 5; i++) raf.step();
+        expect(raf.pending()).toBeGreaterThan(0);
+
+        rerender({ isPlaying: false });
+        raf.step();
+        raf.step();
+        expect(raf.pending()).toBe(0);
+      } finally {
+        raf.restore();
+        canvasMock.restore();
+      }
     });
 
     it('dragging right rewinds the track', () => {
       const { el, onSeekCommit } = setup();
       fireEvent.pointerDown(el, { clientX: 300, button: 0, pointerId: 1 });
-      fireEvent.pointerMove(el, { clientX: 352, pointerId: 1 });
-      fireEvent.pointerUp(el, { clientX: 352, pointerId: 1 });
-      expect(onSeekCommit).toHaveBeenCalledWith(expect.closeTo(0.45, 6));
+      fireEvent.pointerMove(el, { clientX: 400, pointerId: 1 });
+      fireEvent.pointerUp(el, { clientX: 400, pointerId: 1 });
+      expect(onSeekCommit).toHaveBeenCalledWith(expect.closeTo(0.48, 6));
     });
 
-    it('a plain click (no drag) does not seek', () => {
+    it('a click goes to the clicked moment', () => {
       const { el, onSeekPreview, onSeekCommit } = setup();
-      fireEvent.pointerDown(el, { clientX: 250, button: 0, pointerId: 1 });
-      fireEvent.pointerMove(el, { clientX: 251, pointerId: 1 }); // below the threshold
-      fireEvent.pointerUp(el, { clientX: 251, pointerId: 1 });
+      // 100 px right of the needle (x = 300) is 4 s later
+      fireEvent.pointerDown(el, { clientX: 400, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(el, { clientX: 401, pointerId: 1 }); // below the drag threshold
+      fireEvent.pointerUp(el, { clientX: 400, pointerId: 1 });
       expect(onSeekPreview).not.toHaveBeenCalled();
-      expect(onSeekCommit).not.toHaveBeenCalled();
+      expect(onSeekCommit).toHaveBeenCalledTimes(1);
+      expect(onSeekCommit).toHaveBeenCalledWith(expect.closeTo(0.52, 6));
     });
 
     it('clamps to the start and end of the track', () => {
       const { el, onSeekCommit } = setup();
       fireEvent.pointerDown(el, { clientX: 500, button: 0, pointerId: 1 });
-      fireEvent.pointerMove(el, { clientX: 100, pointerId: 1 }); // -400 px => +38% => 88%
-      fireEvent.pointerMove(el, { clientX: -2000, pointerId: 1 }); // far to the left => 100%
-      fireEvent.pointerUp(el, { clientX: -2000, pointerId: 1 });
+      fireEvent.pointerMove(el, { clientX: 100, pointerId: 1 }); // -400 px => +16 s
+      fireEvent.pointerMove(el, { clientX: -4000, pointerId: 1 }); // far to the left => 100%
+      fireEvent.pointerUp(el, { clientX: -4000, pointerId: 1 });
       expect(onSeekCommit).toHaveBeenLastCalledWith(1);
     });
 
@@ -186,6 +266,90 @@ describe('WaveformCanvas Component', () => {
 
       fireEvent.pointerDown(el, { clientX: 300, button: 0, pointerId: 1 });
       expect(screen.queryByText('1:40')).toBeNull();
+    });
+  });
+
+  describe('seek bar', () => {
+    function setup(overrides: Partial<React.ComponentProps<typeof WaveformCanvas>> = {}) {
+      const handlers = { onSeekPreview: vi.fn(), onSeekCommit: vi.fn(), onSeekCancel: vi.fn() };
+      render(
+        <WaveformCanvas peaks={dummyPeaks} progress={50} durationMs={100_000} positionMs={50_000} currentLang="en" {...handlers} {...overrides} />,
+      );
+      const slider = screen.getByRole('slider', { name: 'Track position' });
+      vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 400, height: 64, right: 400, bottom: 64, x: 0, y: 0, toJSON: () => {},
+      });
+      return { slider, ...handlers };
+    }
+
+    it('tells its position and length', () => {
+      const { slider } = setup();
+      expect(slider.getAttribute('aria-valuenow')).toBe('50');
+      expect(slider.getAttribute('aria-valuemax')).toBe('100');
+      expect(slider.getAttribute('aria-valuetext')).toBe('0:50');
+    });
+
+    it.each([
+      ['ArrowLeft', 0.45],
+      ['ArrowRight', 0.55],
+      ['PageDown', 0.2],
+      ['PageUp', 0.8],
+      ['Home', 0],
+      ['End', 1],
+    ])('%s seeks once and keeps the key from the app shortcuts', (key, expected) => {
+      const appShortcut = vi.fn();
+      window.addEventListener('keydown', appShortcut);
+      try {
+        const { slider, onSeekCommit } = setup();
+        fireEvent.keyDown(slider, { key });
+        expect(onSeekCommit).toHaveBeenCalledTimes(1);
+        expect(onSeekCommit).toHaveBeenCalledWith(expect.closeTo(expected, 9));
+        expect(appShortcut).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener('keydown', appShortcut);
+      }
+    });
+
+    it('leaves other keys and shortcuts to the app', () => {
+      const appShortcut = vi.fn();
+      window.addEventListener('keydown', appShortcut);
+      try {
+        const { slider, onSeekCommit } = setup();
+        fireEvent.keyDown(slider, { key: 'ArrowRight', ctrlKey: true });
+        fireEvent.keyDown(slider, { key: ' ' });
+        expect(onSeekCommit).not.toHaveBeenCalled();
+        expect(appShortcut).toHaveBeenCalledTimes(2);
+      } finally {
+        window.removeEventListener('keydown', appShortcut);
+      }
+    });
+
+    it.each(['mirror', 'scrolling'] as const)('%s: Escape gives a drag up without seeking', (initialStyle) => {
+      const appShortcut = vi.fn();
+      window.addEventListener('keydown', appShortcut);
+      try {
+        const { slider, onSeekCommit, onSeekCancel } = setup({ initialStyle });
+        fireEvent.pointerDown(slider, { clientX: 100, button: 0, pointerId: 1 });
+        fireEvent.pointerMove(slider, { clientX: 150, pointerId: 1 });
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        fireEvent.pointerUp(slider, { clientX: 150, pointerId: 1 });
+        expect(onSeekCancel).toHaveBeenCalledTimes(1);
+        expect(onSeekCommit).not.toHaveBeenCalled();
+        // Escape would otherwise also close Full Screen
+        expect(appShortcut).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener('keydown', appShortcut);
+      }
+    });
+
+    it('does not seek while the length is unknown', () => {
+      const { slider, onSeekPreview, onSeekCommit } = setup({ durationMs: 0, positionMs: 0, progress: 0 });
+      fireEvent.pointerDown(slider, { clientX: 100, button: 0, pointerId: 1 });
+      fireEvent.pointerUp(slider, { clientX: 100, pointerId: 1 });
+      fireEvent.keyDown(slider, { key: 'End' });
+      expect(onSeekPreview).not.toHaveBeenCalled();
+      expect(onSeekCommit).not.toHaveBeenCalled();
+      expect(slider.getAttribute('aria-disabled')).toBe('true');
     });
   });
 

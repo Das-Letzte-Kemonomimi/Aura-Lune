@@ -7,8 +7,8 @@
 use crate::artist_credit::{artist_match_key, parse_artist_credits};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 /// Most library tracks linked to one person or connection.
 const MAX_LINKED_TRACKS: usize = 50;

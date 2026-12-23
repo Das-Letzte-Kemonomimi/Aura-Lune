@@ -14,21 +14,19 @@ export interface LibraryPaginationProps {
   page: number;
   pageSize: number;
   total: number;
-  summary?: string;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   loc: Translations;
 }
 
 /**
- * Range summary, page buttons and the rows-per-page choice under (and above) the track table. Long
+ * Range, page buttons and the rows-per-page choice in the footer of the track table. Long
  * lists show a constant 11 page slots (`1 2 3 4 5 6 7 … 10 11 12`), so the bar keeps its width while paging.
  */
 export const LibraryPagination = React.memo(function LibraryPagination({
   page,
   pageSize,
   total,
-  summary,
   onPageChange,
   onPageSizeChange,
   loc,
@@ -40,18 +38,8 @@ export const LibraryPagination = React.memo(function LibraryPagination({
   const items = pageWindow(page, count, width > 0 && width < NARROW_BAR_PX ? NARROW_WINDOW : undefined);
 
   return (
-    <div ref={rootRef} className="flex flex-wrap items-center justify-between gap-3 text-xs text-fg-muted">
-      <div className="flex flex-wrap items-center gap-2">
-        <span aria-live="polite">
-          {total === 0 ? '0' : fmt(loc.library.pageRange, String(start + 1), String(end), String(total))}
-        </span>
-        {summary && (
-          <>
-            <span aria-hidden="true">•</span>
-            <span>{summary}</span>
-          </>
-        )}
-      </div>
+    <div ref={rootRef} className="flex min-w-0 grow flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-fg-muted">
+      <span aria-live="polite">{total === 0 ? '0' : fmt(loc.library.pageRange, String(start + 1), String(end), String(total))}</span>
 
       {count > 1 && (
         <nav aria-label={loc.library.pageNav} className="flex items-center gap-1">

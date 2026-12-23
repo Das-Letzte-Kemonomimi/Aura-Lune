@@ -1,0 +1,68 @@
+{
+  "version": "2.2.1",
+  "codename": "Station Bloom",
+  "date": "2026-12-01",
+  "author": "Das Letzte Kemonomimi & Kamuri",
+  "added": [
+    {
+      "en": "Added station cover art across the 3-column Anime Radio grid, custom cover uploads stored locally for your own streams, and live song artwork lookup (including Discord Rich Presence) that falls back cleanly to the station cover.",
+      "pl": "Dodano okładki stacji w 3-kolumnowej siatce Radia Anime, lokalny wybór własnych okładek dla dodanych strumieni oraz pobieranie okładek aktualnie granych utworów (także dla Discord Rich Presence) z bezpiecznym powrotem do okładki stacji."
+    }
+  ],
+  "changed": [
+    {
+      "en": "Redesigned the Now Playing queue for speed and long playlists: smooth bounded scrolling, instant jump-to-playing, an Up Next view showing real shuffle order, multi-track selection, drag-and-drop block reordering, and quick cleanup tools.",
+      "pl": "Przeprojektowano kolejkę odtwarzania w widoku Teraz odtwarzane z myślą o płynności przy bardzo długich listach: wydzielono przewijanie z buforowaniem, dodano przycisk szybkiego skoku do granego utworu, widok Następne zgodny z tasowaniem, zaznaczanie wielu pozycji, płynne przeciąganie oraz narzędzia czyszczenia kolejki."
+    },
+    {
+      "en": "When an update is available, a floating Update pill now appears in the top-right corner of the Settings button as well as the Updates tab.",
+      "pl": "Gdy dostępna jest aktualizacja, w prawym górnym rogu przycisku Ustawień oraz karty Aktualizacje pojawia się etykieta Aktualizacja."
+    },
+    {
+      "en": "Removed the status dots from the Update pill next to the Auralune logo and the playback state label above the track title.",
+      "pl": "Usunięto kropki statusu z etykiety Aktualizacji obok logo Auralune oraz z etykiety stanu odtwarzania nad tytułem utworu."
+    },
+    {
+      "en": "Streamlined the Now Playing deck: grouped the status and track actions at the top, aligned track time and Seek Fade on the waveform bar, and upgraded the bottom DSP strip with direct engine switching, pitch/tempo steppers, and active effect badges.",
+      "pl": "Uporządkowano widok Teraz odtwarzane: połączono pasek statusu i akcji utworu u góry, wyrównano czas utworu i Seek Fade na pasku fali oraz przeprojektowano dolny pasek DSP o bezpośredni wybór silnika, przyciski skoku tonacji/tempa i wskaźniki aktywnych efektów."
+    }
+  ],
+  "fixed": [
+    {
+      "en": "Volume sliders and the volume pop-up now show a one-bar speaker on low volumes instead of an empty speaker, and the %/dB badge keeps a steady width so the slider stays put while dragging.",
+      "pl": "Suwaki głośności i wyskakujący wskaźnik pokazują teraz ikonę głośnika z jedną kreską przy niskiej głośności zamiast pustego głośnika, a etykieta %/dB zachowuje stałą szerokość i nie przesuwa suwaka podczas regulacji."
+    },
+    {
+      "en": "Fixed the Website link next to Play on featured Anime Radio cards so station homepages open directly in your default browser.",
+      "pl": "Naprawiono przycisk Strona WWW obok przycisku Odtwarzaj na kartach polecanych stacji Radia Anime, aby otwierał stronę stacji bezpośrednio w domyślnej przeglądarce."
+    },
+    {
+      "en": "Fixed Anime Radio station and live broadcast cards turning nearly transparent while playing over a custom wallpaper, and placed the Curated Stations heading inside a matching readable panel.",
+      "pl": "Naprawiono problem w Radiu Anime, przez który aktywne karty stacji oraz górny panel transmisji na żywo stawały się niemal przezroczyste na tle własnej tapety, a nagłówek Polecanych Stacji umieszczono na czytelnym panelu."
+    },
+    {
+      "en": "Fixed reopening the app after closing while listening to Anime Radio so it cleanly remembers your last radio station, title, and cover without mixing in tracks from your queue.",
+      "pl": "Naprawiono ponowne otwieranie aplikacji po zamknięciu w trakcie słuchania Radia Anime: odtwarzacz poprawnie przywraca nazwę stacji, tytuł i okładkę radia bez mieszania ich z utworami z kolejki."
+    },
+    {
+      "en": "Placed the Preamp and 10-Band Graphic Equalizer side by side in Equalizer & DSP so the Preamp uses only the compact width it needs while the equalizer fills the rest of the row.",
+      "pl": "Umieszczono Przedwzmacniacz i 10-pasmowy Korektor Graficzny w jednym wierszu w zakładce Korektor i DSP, dzięki czemu przedwzmacniacz zajmuje tylko niezbędną szerokość, a korektor wypełnia resztę miejsca."
+    },
+    {
+      "en": "Recap & Stats now automatically refreshes genre tags for libraries scanned before updating (and on drag-and-drop or tag edits), and groups genre variants like J-Pop, JPop, and J-POP into one entry regardless of case, spaces, or punctuation.",
+      "pl": "Podsumowanie i Statystyki automatycznie odświeżają teraz tagi gatunków w bibliotekach zeskanowanych przed aktualizacją (a także przy przeciąganiu i edycji tagów) oraz łączą warianty tego samego gatunku (np. J-Pop, JPop, J-POP) w jedną pozycję niezależnie od wielkości liter, spacji i znaków specjalnych."
+    },
+    {
+      "en": "Reorganized Sound DNA in Recap & Stats into two balanced charts per row (Keys & Genres on top, Tempo & Music by era below) with 10-year, 5-year, and 1-year era filters.",
+      "pl": "Uporządkowano sekcję Sound DNA w Podsumowaniu i Statystykach na po dwa wykresy w wierszu (Tonacje i Gatunki u góry, Tempo oraz Muzyka według epoki niżej) z przełącznikiem okresów co 10 lat, 5 lat i 1 rok."
+    },
+    {
+      "en": "Placed the \"No listening data in this range yet\" message in Recap & Stats inside a solid panel card matching Your library so it stays readable over custom wallpapers.",
+      "pl": "Umieszczono komunikat „Brak danych słuchania dla tego zakresu” w Podsumowaniu i Statystykach na czytelnym panelu dopasowanym do karty Twoja biblioteka, aby był dobrze widoczny na tle własnej tapety."
+    },
+    {
+      "en": "Redesigned the Habits card in Recap & Stats to display Skip rate, Completion rate, and Shuffle share as balanced radial ring gauges instead of thin progress bars.",
+      "pl": "Przeprojektowano kartę Nawyki w Podsumowaniu i Statystykach: odsetek pominięć, ukończeń oraz trybu losowego prezentowany jest teraz jako czytelne wskaźniki pierścieniowe zamiast cienkich pasków postępu."
+    }
+  ]
+}

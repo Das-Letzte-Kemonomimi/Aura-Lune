@@ -1,6 +1,7 @@
 /** Locale-aware formatting shared by the Stats sections. Pure: all text comes from the dictionary and `Intl`. */
 import type { Language, Translations } from '../../i18n';
-import type { Recap } from '../../types/recap';
+import type { Recap, RecapRhythm } from '../../types/recap';
+import { fmt } from '../../utils/fmt';
 import { formatListenTime } from '../../utils/timeFormat';
 
 /** The BCP 47 tag to format with; falls back to English where `Intl` lacks the language (Latin). */
@@ -74,6 +75,8 @@ export interface StatsFormat {
   percent: (share: number) => string;
   /** "07:00". */
   hour: (hour: number) => string;
+  /** "You listen most between 22:00 and 01:00…", or `null` without listening. */
+  peakSentence: (rhythm: RecapRhythm) => string | null;
   /** Weekday names, Monday first. */
   weekdays: { long: string[]; short: string[] };
   monthName: (month: number) => string;
@@ -85,6 +88,10 @@ export interface StatsFormat {
   dateFromSecs: (secs: number) => string;
   /** A `YYYY-MM-DD` date as a readable day ("March 5, 2024"). */
   dateLabel: (date: string) => string;
+  /** A `YYYY-MM-DD` date without its year, for chart axes ("Mar 5"). */
+  dayMonth: (date: string) => string;
+  /** The days from `start` to `end` (`YYYY-MM-DD`, inclusive) as "Mar 1 – 7, 2024"; one day is written once. */
+  period: (start: string, end: string) => string;
   /** The unit-aware length of a streak or span, "5 d". */
   days: (count: number) => string;
 }
@@ -99,13 +106,22 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
     Array.from({ length: 7 }, (_, i) =>
       new Intl.DateTimeFormat(locale, { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))),
     );
+  const hour = (value: number) => `${String(value).padStart(2, '0')}:00`;
+  const weekdays = { long: weekdayNames('long'), short: weekdayNames('short') };
+  const mediumDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+  const dayMonthDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const midnight = (date: string) => new Date(`${date}T00:00:00Z`);
   return {
     time: (ms) => formatListenTime(ms, units),
     number: (value) => numberFormat.format(value),
     compact: (value) => compactFormat.format(value),
     percent: (share) => `${Math.round(share * 100)}%`,
-    hour: (hour) => `${String(hour).padStart(2, '0')}:00`,
-    weekdays: { long: weekdayNames('long'), short: weekdayNames('short') },
+    hour,
+    peakSentence: ({ peak_window: peak, peak_weekday: weekday }) =>
+      peak === null || weekday === null
+        ? null
+        : fmt(loc.stats.peakSentence, hour(peak.start), hour(peak.end), weekdays.long[weekday]),
+    weekdays,
     monthName: (month) =>
       new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, 1))),
     shortMonthName: (date) =>
@@ -115,6 +131,8 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
     dateFromSecs: (secs) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(secs * 1000)),
     dateLabel: (date) =>
       new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
+    dayMonth: (date) => dayMonthDate.format(midnight(date)),
+    period: (start, end) => mediumDate.formatRange(midnight(start), midnight(end)),
     days: (count) => `${count} ${loc.stats.daysUnit}`,
   };
 }

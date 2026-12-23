@@ -3,17 +3,17 @@
 
 use auralune_desktop::platform::TargetOs;
 use auralune_desktop::updater::check::{
-    check_release, digest_sha256, evaluate_stable, is_bazzite_like, parse_sha256sums,
-    resolve_sha256, select_asset, select_asset_for, target_os_for_install_kind, CheckContext,
-    GhAsset, GhRelease,
+    CheckContext, GhAsset, GhRelease, check_release, digest_sha256, evaluate_stable,
+    is_bazzite_like, parse_sha256sums, resolve_sha256, select_asset, select_asset_for,
+    select_asset_for_kind, target_os_for_install_kind,
 };
 #[cfg(target_os = "linux")]
 use auralune_desktop::updater::install::restart_target;
 use auralune_desktop::updater::install::{looks_like_appimage, staging_path, validate_asset_url};
 use auralune_desktop::updater::{
+    CHECK_INTERVAL_SECS, InstallKind, RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS, UpdateAsset,
     background_check_due, can_self_install, checks_for_updates, retry_paused, should_check,
-    startup_check_due, InstallKind, UpdateAsset, CHECK_INTERVAL_SECS, RETRY_AFTER_FAILURE_SECS,
-    STARTUP_MIN_GAP_SECS,
+    startup_check_due,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -104,16 +104,18 @@ fn asset_selection_falls_back_and_ignores_non_appimages() {
             .name,
         "Auralune_1.2.0_amd64.AppImage"
     );
-    assert!(select_asset_for(
-        &[asset("linuxdeploy-plugin-appimage.AppImage")],
-        TargetOs::Linux,
-        false
-    )
-    .is_none());
+    assert!(
+        select_asset_for(
+            &[asset("linuxdeploy-plugin-appimage.AppImage")],
+            TargetOs::Linux,
+            false
+        )
+        .is_none()
+    );
 }
 
 #[test]
-fn windows_asset_selection_picks_setup_installer_only() {
+fn windows_asset_selection_matches_install_kind() {
     let assets = vec![
         asset("Auralune_2.7.1_amd64.AppImage"),
         asset("Auralune_2.7.1_x64-portable.zip"),
@@ -126,6 +128,24 @@ fn windows_asset_selection_picks_setup_installer_only() {
             .unwrap()
             .name,
         "Auralune_2.7.1_x64-setup.exe"
+    );
+    assert_eq!(
+        select_asset_for_kind(&assets, InstallKind::WindowsNsis, false)
+            .unwrap()
+            .name,
+        "Auralune_2.7.1_x64-setup.exe"
+    );
+    assert_eq!(
+        select_asset_for_kind(&assets, InstallKind::WindowsPortable, false)
+            .unwrap()
+            .name,
+        "Auralune_2.7.1_x64-portable.zip"
+    );
+    assert_eq!(
+        select_asset_for_kind(&assets, InstallKind::WindowsPortableReadOnly, false)
+            .unwrap()
+            .name,
+        "Auralune_2.7.1_x64-portable.zip"
     );
     assert_eq!(
         select_asset_for(&assets, TargetOs::Linux, false)
@@ -148,12 +168,47 @@ fn windows_asset_selection_picks_setup_installer_only() {
         target_os_for_install_kind(InstallKind::WindowsPortable),
         TargetOs::Windows
     );
-    assert!(select_asset_for(
-        &[asset("Auralune_2.7.1_x64-portable.zip")],
-        TargetOs::Windows,
-        false
+    assert_eq!(
+        target_os_for_install_kind(InstallKind::WindowsPortableReadOnly),
+        TargetOs::Windows
+    );
+    assert!(
+        select_asset_for(
+            &[asset("Auralune_2.7.1_x64-portable.zip")],
+            TargetOs::Windows,
+            false
+        )
+        .is_none()
+    );
+
+    // evaluate_stable sets can_install correctly for Windows portable variants.
+    let portable_ctx = ctx("stable", "2.7.0", "x", InstallKind::WindowsPortable);
+    let with_zip =
+        evaluate_stable(&release("v2.7.1", "main", assets.clone()), &portable_ctx).unwrap();
+    assert!(with_zip.available && with_zip.can_install);
+    assert_eq!(
+        with_zip.asset.unwrap().name,
+        "Auralune_2.7.1_x64-portable.zip"
+    );
+
+    let without_zip = evaluate_stable(
+        &release(
+            "v2.7.1",
+            "main",
+            vec![asset("Auralune_2.7.1_x64-setup.exe")],
+        ),
+        &portable_ctx,
     )
-    .is_none());
+    .unwrap();
+    assert!(without_zip.available && !without_zip.can_install);
+
+    let ro_ctx = ctx("stable", "2.7.0", "x", InstallKind::WindowsPortableReadOnly);
+    let ro_info = evaluate_stable(&release("v2.7.1", "main", assets), &ro_ctx).unwrap();
+    assert!(ro_info.available && !ro_info.can_install);
+    assert_eq!(
+        ro_info.asset.unwrap().name,
+        "Auralune_2.7.1_x64-portable.zip"
+    );
 }
 
 #[test]
@@ -185,6 +240,55 @@ fn sha256sums_are_parsed_in_text_and_binary_mode() {
         parse_sha256sums("abc123  file.AppImage\n", "file.AppImage"),
         None
     );
+}
+
+#[test]
+fn sha256sums_parse_powershell_get_filehash_format() {
+    let deno_hash_upper = "A450F28DE01BCAD49005EB4A1963883E871C19A0A1F642292882E5D079F3482D";
+    let deno_hash_lower = deno_hash_upper.to_ascii_lowercase();
+    let single = format!(
+        "\u{feff}\r\nAlgorithm : SHA256\r\nHash      : {deno_hash_upper}\r\nPath      : C:\\a\\deno\\deno\\target\\release\\deno-x86_64-pc-windows-msvc.zip\r\n\r\n"
+    );
+    assert_eq!(
+        parse_sha256sums(&single, "deno-x86_64-pc-windows-msvc.zip").as_deref(),
+        Some(deno_hash_lower.as_str())
+    );
+    assert_eq!(parse_sha256sums(&single, "other.zip"), None);
+
+    let multi = format!(
+        "Algorithm : SHA256\r\nHash      : {}\r\nPath      : C:\\build\\first.zip\r\n\r\nAlgorithm : SHA256\r\nHash      : {}\r\nPath      : /tmp/second.zip\r\n",
+        SHA_A.to_ascii_uppercase(),
+        SHA_B.to_ascii_uppercase()
+    );
+    assert_eq!(
+        parse_sha256sums(&multi, "first.zip").as_deref(),
+        Some(SHA_A)
+    );
+    assert_eq!(
+        parse_sha256sums(&multi, "second.zip").as_deref(),
+        Some(SHA_B)
+    );
+
+    let no_blank_sep = format!(
+        "Algorithm : SHA256\nHash : {SHA_A}\nPath : C:\\first.zip\nAlgorithm : SHA256\nHash : {SHA_B}\nPath : C:\\second.zip\n"
+    );
+    assert_eq!(
+        parse_sha256sums(&no_blank_sep, "first.zip").as_deref(),
+        Some(SHA_A)
+    );
+    assert_eq!(
+        parse_sha256sums(&no_blank_sep, "second.zip").as_deref(),
+        Some(SHA_B)
+    );
+
+    let sha512 = format!("Algorithm : SHA512\nHash : {SHA_A}\nPath : C:\\file.zip\n");
+    assert_eq!(parse_sha256sums(&sha512, "file.zip"), None);
+
+    let md5 = "Algorithm : MD5\nHash : d41d8cd98f00b204e9800998ecf8427e\nPath : C:\\file.zip\n";
+    assert_eq!(parse_sha256sums(md5, "file.zip"), None);
+
+    let short_hash = "Algorithm : SHA256\nHash : abcdef\nPath : C:\\file.zip\n";
+    assert_eq!(parse_sha256sums(short_hash, "file.zip"), None);
 }
 
 #[test]
@@ -422,7 +526,7 @@ async fn stable_channel_reads_releases_latest_only() {
         (200, "", release_json("v1.3.0", "main")),
     );
     let base = serve(routes);
-    let client = metadata::http::build_client(std::time::Duration::from_secs(5));
+    let client = metadata::http::build_client(std::time::Duration::from_secs(5)).unwrap();
 
     let info = check_release(&client, &http_ctx(&base, "stable", "1.1.6", "x"))
         .await
@@ -446,7 +550,7 @@ async fn rate_limit_and_missing_release_are_reported_with_codes() {
         ),
     );
     let base = serve(routes);
-    let client = metadata::http::build_client(std::time::Duration::from_secs(5));
+    let client = metadata::http::build_client(std::time::Duration::from_secs(5)).unwrap();
 
     let limited = check_release(&client, &http_ctx(&base, "stable", "1.1.6", "x"))
         .await
@@ -469,7 +573,7 @@ async fn checksum_comes_from_digest_then_sha256sums_and_is_otherwise_refused() {
         (200, "", format!("{SHA_B}  Auralune_amd64.AppImage\n")),
     );
     let base = serve(routes);
-    let client = metadata::http::build_client(std::time::Duration::from_secs(5));
+    let client = metadata::http::build_client(std::time::Duration::from_secs(5)).unwrap();
     let mut asset = UpdateAsset {
         name: "Auralune_amd64.AppImage".to_string(),
         url: "https://github.com/o/r/a".to_string(),
@@ -532,21 +636,21 @@ fn restart_prefers_the_launcher_and_falls_back_to_the_appimage() {
     std::fs::create_dir_all(&bin).unwrap();
     let appimage = "/home/u/.local/share/auralune/auralune.AppImage";
     assert_eq!(
-        restart_target(Some(&home), Some(appimage)),
+        restart_target(InstallKind::AppImageManaged, Some(&home), Some(appimage)),
         Some(Path::new(appimage).to_path_buf())
     );
     assert_eq!(
-        restart_target(Some(&home), None),
+        restart_target(InstallKind::AppImageManaged, Some(&home), None),
         None,
         "without a launcher and without APPIMAGE there is nothing to start"
     );
     std::fs::write(bin.join("auralune"), "#!/bin/sh\n").unwrap();
     assert_eq!(
-        restart_target(Some(&home), Some(appimage)),
+        restart_target(InstallKind::AppImageManaged, Some(&home), Some(appimage)),
         Some(bin.join("auralune"))
     );
     assert_eq!(
-        restart_target(Some(&home), None),
+        restart_target(InstallKind::AppImageManaged, Some(&home), None),
         Some(bin.join("auralune"))
     );
     let _ = std::fs::remove_dir_all(&home);

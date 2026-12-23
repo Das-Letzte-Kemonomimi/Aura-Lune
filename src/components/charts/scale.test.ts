@@ -2,14 +2,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   calendarCells,
-  collapseSmall,
   intensityLevel,
   maxOf,
   normalize,
   parseCamelot,
   polarToCartesian,
   ringSegmentPath,
-  sliceAngles,
   sparklineGeometry,
   weekdayOf,
 } from './scale';
@@ -50,20 +48,6 @@ describe('polar geometry', () => {
 
   it('keeps a full circle drawable', () => {
     expect(ringSegmentPath(50, 50, 20, 40, 0, 360)).not.toContain('NaN');
-  });
-});
-
-describe('sliceAngles', () => {
-  it('splits a circle in proportion and skips empty values', () => {
-    const slices = sliceAngles([1, 0, 3]);
-    expect(slices.map((s) => s.index)).toEqual([0, 2]);
-    expect(slices[0]).toMatchObject({ startDeg: 0, endDeg: 90, fraction: 0.25 });
-    expect(slices[1]).toMatchObject({ startDeg: 90, endDeg: 360 });
-  });
-
-  it('is empty when there is nothing to show', () => {
-    expect(sliceAngles([0, 0])).toEqual([]);
-    expect(sliceAngles([])).toEqual([]);
   });
 });
 
@@ -120,42 +104,5 @@ describe('parseCamelot', () => {
 
   it('rejects everything else', () => {
     for (const bad of ['0A', '13B', '8C', 'C major', '', '8']) expect(parseCamelot(bad)).toBeNull();
-  });
-});
-
-describe('collapseSmall', () => {
-  const data = [
-    { label: 'A', value: 50 },
-    { label: 'B', value: 5 },
-    { label: 'C', value: 30 },
-    { label: 'D', value: 10 },
-    { label: 'E', value: 0 },
-  ];
-
-  it('leaves a short list alone and drops empty entries', () => {
-    const { items, hasOther } = collapseSmall(data, 4, 'Other');
-    expect(hasOther).toBe(false);
-    expect(items.map((i) => i.label)).toEqual(['A', 'B', 'C', 'D']);
-  });
-
-  it('keeps the largest entries in their original order and sums the rest at the end', () => {
-    const { items, hasOther } = collapseSmall(data, 2, 'Other');
-    expect(hasOther).toBe(true);
-    expect(items).toEqual([
-      { label: 'A', value: 50 },
-      { label: 'C', value: 30 },
-      { label: 'Other', value: 15 },
-    ]);
-  });
-
-  it('keeps the name of a lone leftover entry', () => {
-    const { items, hasOther } = collapseSmall(data, 3, 'Other');
-    expect(hasOther).toBe(true);
-    expect(items.map((i) => i.label)).toEqual(['A', 'C', 'D', 'B']);
-  });
-
-  it('merges an outside remainder into "other", even for a short list', () => {
-    expect(collapseSmall(data, 4, 'Other', 7).items.at(-1)).toEqual({ label: 'Other', value: 7 });
-    expect(collapseSmall(data, 3, 'Other', 7).items.at(-1)).toEqual({ label: 'Other', value: 12 });
   });
 });

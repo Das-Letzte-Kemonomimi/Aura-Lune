@@ -1,10 +1,8 @@
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 import type { Playlist } from '../../types/playlist';
-import { isHiRes } from '../library/sections/trackModel';
+import { isHiRes, trackComparator, type LibrarySortField } from '../library/sections/trackModel';
 
 export type PlaylistSortField = 'updated' | 'name' | 'tracks' | 'duration' | 'created';
-export type PlaylistLayoutMode = 'showcase' | 'compact' | 'list';
-export type PlaylistTrackSortField = 'custom' | 'title' | 'artist' | 'album' | 'duration' | 'added' | 'bpm';
 export type SortDirection = 'asc' | 'desc';
 
 export interface CollectionSummary {
@@ -193,12 +191,13 @@ export function deriveLivePlaylistCovers(
 
 /**
  * Filters and sorts playlist entries while preserving each entry's true 0-based database `entryIndex`.
+ * `default` is the playlist's own order.
  */
 export function filterAndSortPlaylistEntries(
   tracks: readonly TrackRecord[],
   albumsById: ReadonlyMap<number, AlbumRecord>,
   query: string,
-  sortField: PlaylistTrackSortField,
+  sortField: LibrarySortField,
   sortDir: SortDirection,
 ): PlaylistTrackEntry[] {
   const q = query.trim().toLowerCase();
@@ -217,37 +216,11 @@ export function filterAndSortPlaylistEntries(
     entries.push({ track, entryIndex });
   });
 
-  if (sortField === 'custom') return entries;
+  if (sortField === 'default') return entries;
 
-  const dir = sortDir === 'asc' ? 1 : -1;
-  entries.sort((a, b) => {
-    let cmp = 0;
-    switch (sortField) {
-      case 'title':
-        cmp = a.track.title.localeCompare(b.track.title, undefined, { sensitivity: 'base' });
-        break;
-      case 'artist':
-        cmp = a.track.artist.localeCompare(b.track.artist, undefined, { sensitivity: 'base' });
-        break;
-      case 'album': {
-        const albA = (a.track.album_id != null ? albumsById.get(a.track.album_id)?.title : '') ?? '';
-        const albB = (b.track.album_id != null ? albumsById.get(b.track.album_id)?.title : '') ?? '';
-        cmp = albA.localeCompare(albB, undefined, { sensitivity: 'base' });
-        break;
-      }
-      case 'duration':
-        cmp = (a.track.duration_ms || 0) - (b.track.duration_ms || 0);
-        break;
-      case 'added':
-        cmp = (a.track.added_at || 0) - (b.track.added_at || 0);
-        break;
-      case 'bpm':
-        cmp = (a.track.bpm || 0) - (b.track.bpm || 0);
-        break;
-    }
-    if (cmp !== 0) return cmp * dir;
-    return a.entryIndex - b.entryIndex;
+  const compare = trackComparator(sortField, sortDir, (albumId) => {
+    const album = albumsById.get(albumId);
+    return album && { title: album.title, albumArtist: album.album_artist, year: album.year ?? 0 };
   });
-
-  return entries;
+  return entries.sort((a, b) => compare(a.track, b.track) || a.entryIndex - b.entryIndex);
 }

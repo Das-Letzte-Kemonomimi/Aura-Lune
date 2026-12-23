@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { clampIndex, tapZone } from './recapStoryModel';
+import { prefersReducedMotion } from '../../../utils/prefersReducedMotion';
 
 /** A press shorter than this is a tap that turns the page; a longer one only holds the story. */
 export const HOLD_THRESHOLD_MS = 220;
@@ -20,12 +21,6 @@ function isControlTarget(target: EventTarget | null): boolean {
 /** Space also activates a focused button or link: leave it to them. */
 function isActivatableTarget(target: EventTarget | null): boolean {
   return isControlTarget(target) || (target instanceof Element && target.closest('button, a, [role="button"]') !== null);
-}
-
-export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
 }
 
 /**

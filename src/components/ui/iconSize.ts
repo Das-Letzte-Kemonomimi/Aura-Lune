@@ -1,6 +1,6 @@
 /**
  * The icon size of each control, so call sites never pass `size` to an icon inside a `Button`,
- * `IconButton`, `Chip` or `PageHeader`. The rules apply to direct `<svg>` children only; an icon
+ * `IconButton`, `Chip`, `PageHeader` or `SectionHeader`. The rules apply to direct `<svg>` children only; an icon
  * that must differ (a transport glyph, a rating star) says so with its own `size-*` class.
  * Every class is written out in full so Tailwind can find it.
  */
@@ -17,4 +17,5 @@ export const iconSize = {
   iconButton: { xs: px12, sm: px14, toolbar: px16, md: px18, lg: px20, xl: px24, '2xl': px28 },
   chip: { xs: px12, sm: px14, md: px16, lg: px18 },
   pageHeader: px20,
+  sectionHeader: "[&>svg]:size-4.5",
 } as const;

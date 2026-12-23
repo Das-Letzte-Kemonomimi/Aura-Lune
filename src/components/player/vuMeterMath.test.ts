@@ -1,13 +1,12 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import {
-  VU_ATTACK_TAU,
-  VU_DECAY_TAU,
   VU_PEAK_FALL_PER_SEC,
+  VU_REFERENCE_DBFS,
   calcDb,
-  computeVuLevels,
-  weightedBandLevel,
   isVuSettled,
   stepVuChannel,
+  vuDeflection,
   type VuChannelState,
 } from './vuMeterMath';
 
@@ -30,39 +29,26 @@ describe('calcDb (locks the dial scale)', () => {
   });
 });
 
-describe('computeVuLevels', () => {
-  it('is silent when paused or without data', () => {
-    expect(computeVuLevels([0.5, 0.5], 1, false)).toEqual({ left: 0, right: 0 });
-    expect(computeVuLevels([], 1, true)).toEqual({ left: 0, right: 0 });
+describe('vuDeflection', () => {
+  const amplitude = (dbfs: number) => Math.pow(10, dbfs / 20);
+
+  it('puts the needle on the printed mark of the level', () => {
+    for (const db of [-10, -7, -5, -3]) {
+      expect(calcDb(vuDeflection(amplitude(VU_REFERENCE_DBFS + db), 1))).toBe(`${db}.0 dB`);
+    }
+    expect(calcDb(vuDeflection(amplitude(VU_REFERENCE_DBFS), 1))).toBe('0.0 dB');
+    expect(calcDb(vuDeflection(amplitude(VU_REFERENCE_DBFS + 3), 1))).toBe('+3.0 dB');
   });
 
-  it('uses 64 values as true stereo (0..31 = L, 32..63 = R)', () => {
-    const spectrum = [...Array(32).fill(0.8), ...Array(32).fill(0.2)];
-    const { left, right } = computeVuLevels(spectrum, 1, true);
-    expect(left).toBeGreaterThan(right);
-    expect(left).toBeCloseTo(0.8 * 1.45, 6);
-    expect(right).toBeCloseTo(0.2 * 1.45, 6);
+  it('rests below the scale and stops above it', () => {
+    expect(vuDeflection(0, 1)).toBe(0);
+    expect(vuDeflection(1, 0)).toBe(0);
+    expect(vuDeflection(amplitude(-40), 1)).toBe(0);
+    expect(vuDeflection(1, 1)).toBe(1.05);
   });
 
-  it('falls back to mono (same level on both channels) for fewer than 64 values and scales with volume', () => {
-    const { left, right } = computeVuLevels(Array(16).fill(0.5), 0.5, true);
-    expect(left).toBe(right);
-    expect(left).toBeCloseTo(0.5 * 0.5 * 1.45, 6);
-  });
-
-  it('gives the same level for a flat spectrum at any band count', () => {
-    const flat16 = computeVuLevels(Array(16).fill(0.6), 1, true);
-    const flat32 = computeVuLevels(Array(32).fill(0.6), 1, true);
-    const flat64 = computeVuLevels(Array(64).fill(0.6), 1, true);
-    expect(flat32.left).toBeCloseTo(flat16.left, 10);
-    expect(flat64.left).toBeCloseTo(flat32.left, 10);
-    expect(flat64.right).toBeCloseTo(flat32.right, 10);
-  });
-
-  it('weights the bass zones the same for 16 and 32 bands per channel', () => {
-    const bassOnly = (n: number) => Array.from({ length: n }, (_, i) => (i < n / 8 ? 1 : 0));
-    expect(weightedBandLevel(bassOnly(32), 0, 32)).toBeCloseTo(weightedBandLevel(bassOnly(16), 0, 16), 10);
-    expect(weightedBandLevel([], 0, 0)).toBe(0);
+  it('lowers the reading by 6 dB at half the volume', () => {
+    expect(vuDeflection(0.2, 0.5)).toBeCloseTo(vuDeflection(0.1, 1), 10);
   });
 });
 
@@ -73,11 +59,11 @@ describe('stepVuChannel ballistics', () => {
     return s;
   };
 
-  it('attacks faster than it decays (analog VU feel)', () => {
-    expect(VU_ATTACK_TAU).toBeLessThan(VU_DECAY_TAU);
-    const up = run({ level: 0, peak: 0 }, 1, 0.1, 1 / 60);
-    const down = run({ level: 1, peak: 1 }, 0, 0.1, 1 / 60);
-    expect(up.level).toBeGreaterThan(1 - down.level);
+  it('covers 99 % of a step in 300 ms, up and down', () => {
+    const up = run({ level: 0, peak: 0 }, 1, 0.3, 1 / 60);
+    const down = run({ level: 1, peak: 1 }, 0, 0.3, 1 / 60);
+    expect(up.level).toBeCloseTo(0.99, 6);
+    expect(down.level).toBeCloseTo(0.01, 6);
   });
 
   it('is frame-rate independent', () => {

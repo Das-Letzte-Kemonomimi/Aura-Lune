@@ -1,7 +1,7 @@
 //! Smart playlists in the profile backup.
 
 use auralune_desktop::commands::integrations::{
-    export_smart_playlists, restore_smart_playlists, ProfileBackupDto, SmartPlaylistExportDto,
+    ProfileBackupDto, SmartPlaylistExportDto, export_smart_playlists, restore_smart_playlists,
 };
 use domain::smart_playlist::SmartRules;
 use storage::Database;

@@ -1,21 +1,34 @@
 #!/usr/bin/env node
-// Single-source-of-truth changelog pipeline for `src/data/changelog.json`.
+// Changelog commands. The files live in `src/data/changelog/`; see `changelog-store.mjs`.
 //
-// Commands:
-//   npm run changelog:validate               Check schema, dev/latest flags, and en/pl parity
-//   npm run changelog:add -- ...             Append a humanized entry to the active `isDev` release
-//   npm run changelog:promote -- X.Y.Z "..." Promote the active `isDev` entry to a stable release
+//   npm run changelog:validate               Check every file: schema, en/pl parity, plain wording
+//   npm run changelog:add -- ...             Add a note to `unreleased.json`
+//   npm run changelog:promote -- X.Y.Z "..." Turn the unreleased notes into `releases/X.Y.Z.json`
 //   node scripts/changelog.mjs notes <ver> <codename|date|notes>
+//   node scripts/changelog.mjs check-release <ver>
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  DEFAULT_AUTHOR,
+  RELEASES_DIR,
+  SECTIONS,
+  UNRELEASED_PATH,
+  compareSemver,
+  emptyNotes,
+  hasNotes,
+  parseSemver,
+  readReleaseFiles,
+  readReleases,
+  readUnreleased,
+  releasePath,
+  writeRelease,
+  writeUnreleased,
+} from './changelog-store.mjs';
 
 /** Release notes ship in these languages only; every other UI language shows `en`. */
 export const LANGUAGES = ['en', 'pl'];
-export const SECTIONS = ['added', 'changed', 'fixed'];
-export const DEFAULT_AUTHOR = 'Das Letzte Kemonomimi & Kamuri';
-export const DEV_CODENAME = 'Development Channel';
-export const CHANGELOG_REL_PATH = path.join('src', 'data', 'changelog.json');
+const RELEASE_FIELDS = ['version', 'codename', 'date', 'author', ...SECTIONS];
 
 const TECHNICAL_PATTERNS = [
   { label: 'internal source filename', re: /\b[A-Za-z0-9_-]+\.(rs|tsx|ts|mjs|sh|ya?ml)\b/g },
@@ -46,204 +59,151 @@ export function humanizeWarnings(item) {
   return warnings;
 }
 
-function itemCount(release) {
-  return SECTIONS.reduce((sum, key) => sum + (Array.isArray(release?.[key]) ? release[key].length : 0), 0);
+function isRealDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
 
-/** Validates the full `changelog.json` array against schema, channel invariants, and locale parity. */
-export function validateChangelog(releases) {
+function isObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Checks the added/changed/fixed lists that a release and `unreleased.json` share. */
+function noteErrors(file, notes) {
   const errors = [];
-  const warnings = [];
-
-  if (!Array.isArray(releases)) {
-    return { errors: ['changelog.json root must be a JSON array.'], warnings };
+  for (const section of SECTIONS) {
+    const items = notes[section];
+    if (items === undefined) continue;
+    if (!Array.isArray(items)) {
+      errors.push(`${file}: '${section}' must be an array.`);
+      continue;
+    }
+    items.forEach((item, idx) => {
+      const label = `${file}: ${section}[${idx}]`;
+      if (!isObject(item)) {
+        errors.push(`${label} must be an object with en and pl texts.`);
+        return;
+      }
+      for (const lang of LANGUAGES) {
+        if (typeof item[lang] !== 'string' || item[lang].trim().length === 0) {
+          errors.push(`${label} is missing its '${lang}' text.`);
+        }
+      }
+      for (const key of Object.keys(item)) {
+        if (!LANGUAGES.includes(key)) {
+          errors.push(`${label} has an unsupported language '${key}' (only ${LANGUAGES.join(', ')}).`);
+        }
+      }
+    });
   }
+  return errors;
+}
 
-  const seenVersions = new Set();
-  const devIndices = [];
-  const latestIndices = [];
-  let firstStableIndex = -1;
+function unknownFieldErrors(file, value, allowed) {
+  return Object.keys(value)
+    .filter((key) => !allowed.includes(key))
+    .map((key) => `${file}: unknown field '${key}'.`);
+}
 
-  releases.forEach((rel, idx) => {
-    const label = `entry[${idx}] (${rel?.version ?? 'unknown'})`;
-    if (!rel || typeof rel !== 'object') {
-      errors.push(`${label}: must be an object.`);
-      return;
-    }
-
-    for (const field of ['version', 'date', 'author']) {
-      if (typeof rel[field] !== 'string' || rel[field].trim().length === 0) {
-        errors.push(`${label}: missing non-empty '${field}'.`);
-      }
-    }
-    if (rel.codename !== undefined && typeof rel.codename !== 'string') {
-      errors.push(`${label}: 'codename' must be a string when provided.`);
-    }
-
-    if (typeof rel.date === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(rel.date)) {
-      errors.push(`${label}: date '${rel.date}' must use YYYY-MM-DD format.`);
-    }
-
-    if (typeof rel.version === 'string') {
-      if (seenVersions.has(rel.version)) {
-        errors.push(`${label}: duplicate version '${rel.version}'.`);
-      }
-      seenVersions.add(rel.version);
-    }
-
-    if (rel.isDev === true) {
-      devIndices.push(idx);
-      if (idx !== 0) {
-        errors.push(`${label}: isDev=true entry must be at index 0.`);
-      }
-      if (rel.isLatest === true) {
-        errors.push(`${label}: isDev=true entry cannot also have isLatest=true.`);
-      }
-    } else if (firstStableIndex === -1) {
-      firstStableIndex = idx;
-    }
-
-    if (rel.isLatest === true) {
-      latestIndices.push(idx);
-    }
-
-    for (const sec of SECTIONS) {
-      if (rel[sec] === undefined) continue;
-      if (!Array.isArray(rel[sec])) {
-        errors.push(`${label}: '${sec}' must be an array.`);
-        continue;
-      }
-      rel[sec].forEach((item, itemIdx) => {
-        if (!item || typeof item !== 'object') {
-          errors.push(`${label}.${sec}[${itemIdx}]: must be a localized object.`);
-          return;
-        }
-        for (const lang of LANGUAGES) {
-          if (typeof item[lang] !== 'string' || item[lang].trim().length === 0) {
-            errors.push(`${label}.${sec}[${itemIdx}]: missing or empty '${lang}' string.`);
-          }
-        }
-        for (const key of Object.keys(item)) {
-          if (!LANGUAGES.includes(key)) {
-            errors.push(`${label}.${sec}[${itemIdx}]: unsupported language '${key}' (only ${LANGUAGES.join(', ')}).`);
-          }
-        }
-        if (rel.isDev === true) {
-          for (const w of humanizeWarnings(item)) {
-            warnings.push(`${label}.${sec}[${itemIdx}] ${w}`);
-          }
-        }
-      });
-    }
-
-    if (itemCount(rel) === 0) {
-      errors.push(`${label}: must contain at least one item in added, changed, or fixed.`);
-    }
-  });
-
-  if (devIndices.length > 1) {
-    errors.push(`Multiple isDev=true entries found at indices ${devIndices.join(', ')} (at most one allowed).`);
+function releaseErrors(file, release) {
+  if (!isObject(release)) return [`${file}: must be an object.`];
+  const errors = [...unknownFieldErrors(file, release, RELEASE_FIELDS), ...noteErrors(file, release)];
+  if (typeof release.version !== 'string' || !parseSemver(release.version)) {
+    errors.push(`${file}: 'version' must be X.Y.Z.`);
+  } else if (file !== releasePath(release.version)) {
+    errors.push(`${file}: file name does not match version '${release.version}'.`);
   }
-  if (latestIndices.length !== 1) {
-    errors.push(`Expected exactly one stable entry with isLatest=true, found ${latestIndices.length}.`);
-  } else if (firstStableIndex !== -1 && latestIndices[0] !== firstStableIndex) {
-    errors.push(`isLatest=true must be on the newest stable release (index ${firstStableIndex}), not index ${latestIndices[0]}.`);
+  if (typeof release.date !== 'string' || !isRealDate(release.date)) {
+    errors.push(`${file}: 'date' must be a real date in YYYY-MM-DD format.`);
   }
+  if (typeof release.author !== 'string' || release.author.trim().length === 0) {
+    errors.push(`${file}: missing 'author'.`);
+  }
+  if (release.codename !== undefined && (typeof release.codename !== 'string' || !release.codename.trim())) {
+    errors.push(`${file}: 'codename' must be a non-empty string when present.`);
+  }
+  if (!hasNotes(release)) errors.push(`${file}: has no notes.`);
+  return errors;
+}
 
+/**
+ * Validates the unreleased notes and the release files (`{ file, release }`). Only unreleased notes
+ * are checked for technical wording: shipped ones stay as they were published.
+ */
+export function validateChangelog({ unreleased, releaseFiles }) {
+  const errors = releaseFiles.flatMap(({ file, release }) => releaseErrors(file, release));
+  if (releaseFiles.length === 0) errors.push(`${RELEASES_DIR}: has no releases.`);
+  if (!isObject(unreleased)) {
+    return { errors: [...errors, `${UNRELEASED_PATH}: must be an object.`], warnings: [] };
+  }
+  errors.push(
+    ...unknownFieldErrors(UNRELEASED_PATH, unreleased, SECTIONS),
+    ...noteErrors(UNRELEASED_PATH, unreleased),
+  );
+  const warnings = SECTIONS.flatMap((section) =>
+    (Array.isArray(unreleased[section]) ? unreleased[section] : []).flatMap((item, idx) =>
+      humanizeWarnings(item).map((warning) => `${UNRELEASED_PATH}: ${section}[${idx}] ${warning}`),
+    ),
+  );
   return { errors, warnings };
 }
 
-/** Appends a localized item to the active `isDev` release (creating it at index 0 if absent). */
-export function addChangelogEntry(
-  releases,
-  { section, item, version, date = todayIsoDate(), author = DEFAULT_AUTHOR },
-) {
+/** Returns the unreleased notes with `item` added to `section`; an identical note is not repeated. */
+export function addNote(unreleased, { section, item }) {
   if (!SECTIONS.includes(section)) {
     throw new Error(`Invalid section "${section}". Expected one of: ${SECTIONS.join(', ')}.`);
   }
-  if (!item || typeof item !== 'object') {
-    throw new Error('Item payload must be an object with en and pl keys.');
-  }
-
-  const normalized = {};
+  const note = {};
   for (const lang of LANGUAGES) {
-    const val = typeof item[lang] === 'string' ? item[lang].trim() : '';
-    if (!val) {
-      throw new Error(`Missing or empty "${lang}" translation in changelog item.`);
-    }
-    normalized[lang] = val;
+    const text = typeof item?.[lang] === 'string' ? item[lang].trim() : '';
+    if (!text) throw new Error(`Missing or empty "${lang}" translation in changelog item.`);
+    note[lang] = text;
   }
-
-  const next = releases.map((r) => ({ ...r }));
-  let devEntry = next[0]?.isDev === true ? { ...next[0] } : null;
-
-  if (!devEntry) {
-    devEntry = {
-      version: version || '0.0.0-dev',
-      codename: DEV_CODENAME,
-      date,
-      author,
-      isDev: true,
-      isLatest: false,
-      added: [],
-      changed: [],
-      fixed: [],
-    };
-    next.unshift(devEntry);
-  } else {
-    devEntry.date = date;
-    if (version) devEntry.version = version;
-    next[0] = devEntry;
-  }
-
-  const targetList = Array.isArray(devEntry[section]) ? [...devEntry[section]] : [];
-  const duplicate = targetList.some(
-    (existing) => existing.en === normalized.en && existing.pl === normalized.pl,
-  );
-  if (!duplicate) {
-    targetList.push(normalized);
-  }
-  devEntry[section] = targetList;
-
-  if (!Array.isArray(devEntry.added)) devEntry.added = [];
-  if (!Array.isArray(devEntry.fixed)) devEntry.fixed = [];
-
-  return next;
+  const next = { ...emptyNotes(), ...unreleased };
+  if (next[section].some(({ en, pl }) => en === note.en && pl === note.pl)) return next;
+  return { ...next, [section]: [...next[section], note] };
 }
 
-/** Promotes the active `isDev` entry at index 0 into a finalized stable release. */
-export function promoteDevRelease(
-  releases,
-  { version, codename, date = todayIsoDate(), author },
+/** Builds the release that ships the unreleased notes. `releases` is every earlier one, newest first. */
+export function buildRelease(
+  { unreleased, releases },
+  { version, codename, date = todayIsoDate(), author = DEFAULT_AUTHOR },
 ) {
-  if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
-    throw new Error(`Invalid release version "${version}" (expected X.Y.Z).`);
+  if (!parseSemver(version)) throw new Error(`Invalid release version "${version}" (expected X.Y.Z).`);
+  if (!hasNotes(unreleased)) throw new Error(`${UNRELEASED_PATH} has no notes to release.`);
+  const latest = releases[0]?.version;
+  if (latest && compareSemver(version, latest) <= 0) {
+    throw new Error(`Release ${version} must be newer than ${latest}.`);
   }
-  if (!releases[0]?.isDev) {
-    throw new Error('No active isDev entry at changelog[0] to promote.');
+  const name = typeof codename === 'string' ? codename.trim() : '';
+  const release = { version, ...(name ? { codename: name } : {}), date, author };
+  for (const section of SECTIONS) {
+    if (unreleased[section]?.length > 0) release[section] = unreleased[section];
   }
-  if (itemCount(releases[0]) === 0) {
-    throw new Error('Cannot promote an empty isDev changelog entry.');
-  }
+  const errors = releaseErrors(releasePath(version), release);
+  if (errors.length > 0) throw new Error(errors.join('\n'));
+  return release;
+}
 
-  const next = releases.map((r) => ({ ...r, isLatest: false }));
-  const promoted = { ...next[0] };
-  delete promoted.isDev;
-  promoted.version = version;
-  if (typeof codename === 'string' && codename.trim().length > 0) {
-    promoted.codename = codename.trim();
-  } else {
-    delete promoted.codename;
-  }
-  promoted.date = date;
-  if (author && author.trim()) promoted.author = author.trim();
-  promoted.isLatest = true;
-  if (Array.isArray(promoted.changed) && promoted.changed.length === 0) {
-    delete promoted.changed;
-  }
-  next[0] = promoted;
+/** Writes the unreleased notes to their release file and empties `unreleased.json`. */
+export function promoteUnreleased(root, options) {
+  const release = buildRelease({ unreleased: readUnreleased(root), releases: readReleases(root) }, options);
+  writeRelease(root, release);
+  writeUnreleased(root, emptyNotes());
+  return release;
+}
 
-  return next;
+/** Problems that keep `version` from being published; empty when its notes are in place. */
+export function releaseReadinessErrors({ unreleased, releases }, version) {
+  const errors = [];
+  if (releases[0]?.version !== version) {
+    errors.push(`${RELEASES_DIR}: newest release is "${releases[0]?.version}", expected "${version}".`);
+  }
+  if (hasNotes(unreleased)) {
+    errors.push(`${UNRELEASED_PATH}: still has notes that are not part of ${version}.`);
+  }
+  return errors;
 }
 
 /** Renders a single release's bullets as clean Markdown release notes. */
@@ -263,11 +223,11 @@ export function formatReleaseNotes(release, lang = 'en') {
   return blocks.join('\n\n');
 }
 
-/** Extracts `codename`, `date`, or `notes` for a specific version from `changelog.json`. */
+/** Extracts `codename`, `date`, or `notes` for a specific version. */
 export function extractReleaseField(releases, version, field, lang = 'en') {
   const rel = releases.find((r) => r.version === version);
   if (!rel) {
-    throw new Error(`Version "${version}" not found in src/data/changelog.json.`);
+    throw new Error(`Version "${version}" not found in ${RELEASES_DIR}.`);
   }
   switch (field) {
     case 'codename':
@@ -279,27 +239,6 @@ export function extractReleaseField(releases, version, field, lang = 'en') {
     default:
       throw new Error(`Unknown field "${field}" (expected codename|date|notes).`);
   }
-}
-
-function readPackageVersion(root) {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    return typeof pkg.version === 'string' ? pkg.version : '1.0.0-dev';
-  } catch {
-    return '1.0.0-dev';
-  }
-}
-
-function readChangelog(root) {
-  return JSON.parse(fs.readFileSync(path.join(root, CHANGELOG_REL_PATH), 'utf8'));
-}
-
-function writeChangelog(root, releases) {
-  fs.writeFileSync(
-    path.join(root, CHANGELOG_REL_PATH),
-    `${JSON.stringify(releases, null, 2)}\n`,
-    'utf8',
-  );
 }
 
 function parseFlags(argv) {
@@ -330,8 +269,8 @@ function main() {
 
   try {
     if (cmd === 'validate') {
-      const releases = readChangelog(root);
-      const { errors, warnings } = validateChangelog(releases);
+      const releaseFiles = readReleaseFiles(root);
+      const { errors, warnings } = validateChangelog({ unreleased: readUnreleased(root), releaseFiles });
       for (const w of warnings) console.warn(`⚠️  ${w}`);
       if (errors.length > 0) {
         for (const e of errors) console.error(`❌ ${e}`);
@@ -341,7 +280,7 @@ function main() {
         console.error(`❌ Failing due to ${warnings.length} humanization warning(s).`);
         process.exit(1);
       }
-      console.log(`✅ Validated ${releases.length} changelog entries across ${LANGUAGES.length} languages.`);
+      console.log(`✅ Validated ${releaseFiles.length} releases and the unreleased notes.`);
       return;
     }
 
@@ -352,62 +291,36 @@ function main() {
       } else if (typeof flags.file === 'string') {
         payload = JSON.parse(fs.readFileSync(path.resolve(root, flags.file), 'utf8'));
       } else {
-        payload = {
-          type: flags.type,
-          item: {
-            en: flags.en,
-            pl: flags.pl,
-          },
-        };
+        payload = { type: flags.type, item: { en: flags.en, pl: flags.pl } };
       }
 
       const section = payload.type ?? payload.section;
       const item = payload.item ?? payload;
-      const pkgVersion = readPackageVersion(root);
-      const version = typeof flags.version === 'string'
-        ? flags.version
-        : (pkgVersion.endsWith('-dev') ? pkgVersion : `${pkgVersion}-dev`);
-
-      const current = readChangelog(root);
-      const updated = addChangelogEntry(current, {
-        section,
-        item,
-        version,
-        date: typeof flags.date === 'string' ? flags.date : todayIsoDate(),
-        author: typeof flags.author === 'string' ? flags.author : DEFAULT_AUTHOR,
-      });
-
-      const { errors } = validateChangelog(updated);
-      if (errors.length > 0) {
-        for (const e of errors) console.error(`❌ ${e}`);
-        process.exit(1);
-      }
-      for (const w of humanizeWarnings(item)) {
-        console.warn(`⚠️  ${w}`);
-      }
-      writeChangelog(root, updated);
-      console.log(`✅ Added ${section} entry to ${updated[0].version} in ${CHANGELOG_REL_PATH}.`);
+      writeUnreleased(root, addNote(readUnreleased(root), { section, item }));
+      for (const w of humanizeWarnings(item)) console.warn(`⚠️  ${w}`);
+      console.log(`✅ Added ${section} note to ${UNRELEASED_PATH}.`);
       return;
     }
 
     if (cmd === 'promote') {
-      const version = flags.version ?? positional[0];
-      const codename = flags.codename ?? positional[1];
-      const current = readChangelog(root);
-      const updated = promoteDevRelease(current, {
-        version,
-        codename,
-        date: typeof flags.date === 'string' ? flags.date : todayIsoDate(),
+      const release = promoteUnreleased(root, {
+        version: flags.version ?? positional[0],
+        codename: flags.codename ?? positional[1],
+        date: typeof flags.date === 'string' ? flags.date : undefined,
         author: typeof flags.author === 'string' ? flags.author : undefined,
       });
-      const { errors } = validateChangelog(updated);
-      if (errors.length > 0) {
-        for (const e of errors) console.error(`❌ ${e}`);
-        process.exit(1);
-      }
-      writeChangelog(root, updated);
-      const label = typeof codename === 'string' && codename.trim() ? `v${version} ("${codename.trim()}")` : `v${version}`;
-      console.log(`✅ Promoted changelog[0] to ${label} with isLatest=true.`);
+      console.log(`✅ Moved the unreleased notes to ${releasePath(release.version)}.`);
+      return;
+    }
+
+    if (cmd === 'check-release') {
+      const [version] = positional;
+      const errors = releaseReadinessErrors(
+        { unreleased: readUnreleased(root), releases: readReleases(root) },
+        version,
+      );
+      for (const e of errors) console.error(`❌ ${e}`);
+      if (errors.length > 0) process.exit(1);
       return;
     }
 
@@ -416,13 +329,13 @@ function main() {
       if (!version) {
         throw new Error('Usage: node scripts/changelog.mjs notes <X.Y.Z> <codename|date|notes>');
       }
-      const releases = readChangelog(root);
+      const releases = readReleases(root);
       const lang = typeof flags.lang === 'string' ? flags.lang : 'en';
       process.stdout.write(`${extractReleaseField(releases, version, field, lang)}\n`);
       return;
     }
 
-    console.error('Usage: node scripts/changelog.mjs <validate|add|promote|notes>');
+    console.error('Usage: node scripts/changelog.mjs <validate|add|promote|notes|check-release>');
     process.exit(2);
   } catch (err) {
     console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);

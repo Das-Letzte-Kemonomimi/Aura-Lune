@@ -1,6 +1,6 @@
 //! Linux native dialogs (kdialog / zenity), Dolphin/FileManager1/xdg-open, and fatal startup error dialog.
 
-use super::{dialog_outcome, DialogOutcome};
+use super::{DialogOutcome, dialog_outcome};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::env::host_command;
 use tracing::error;
@@ -238,12 +238,10 @@ pub(super) fn open_containing_folder(file_path: &str) -> Result<String, CommandE
                 "string:\"\"",
             ])
             .spawn()
+            && let Ok(status) = child.wait()
+            && status.success()
         {
-            if let Ok(status) = child.wait() {
-                if status.success() {
-                    return Ok(target_dir.to_string_lossy().to_string());
-                }
-            }
+            return Ok(target_dir.to_string_lossy().to_string());
         }
     }
 

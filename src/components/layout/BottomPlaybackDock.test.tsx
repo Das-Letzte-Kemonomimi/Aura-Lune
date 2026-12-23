@@ -73,8 +73,6 @@ describe('BottomPlaybackDock component', () => {
     onSeek: vi.fn(),
     onSeekPreview: vi.fn(),
     onSeekCommit: vi.fn(),
-    onCycleDspEngine: vi.fn(),
-    onSelectDspEngine: vi.fn(),
     onToggleMute: vi.fn(),
     onVolumeChange: vi.fn(),
     formatVolumeValue: (gain: number) => `${Math.round(gain * 100)}%`,
@@ -172,11 +170,9 @@ describe('BottomPlaybackDock component', () => {
     expect(onToggleMute).toHaveBeenCalledTimes(1);
   });
 
-  it('wires transport toggles, DSP popover menu, and view controls', () => {
+  it('wires transport toggles, pitch and tempo badges, and view controls', () => {
     const onToggleShuffle = vi.fn();
     const onCycleLoopMode = vi.fn();
-    const onCycleDspEngine = vi.fn();
-    const onSelectDspEngine = vi.fn();
     const onOpenBigScreen = vi.fn();
     const onToggleMiniPlayer = vi.fn();
 
@@ -191,8 +187,6 @@ describe('BottomPlaybackDock component', () => {
         }}
         onToggleShuffle={onToggleShuffle}
         onCycleLoopMode={onCycleLoopMode}
-        onCycleDspEngine={onCycleDspEngine}
-        onSelectDspEngine={onSelectDspEngine}
         onOpenBigScreen={onOpenBigScreen}
         onToggleMiniPlayer={onToggleMiniPlayer}
       />
@@ -207,13 +201,6 @@ describe('BottomPlaybackDock component', () => {
 
     expect(screen.getByText('+2 st')).toBeDefined();
     expect(screen.getByText('1.15x')).toBeDefined();
-
-    fireEvent.click(screen.getByRole('button', { name: /rubber band/i }));
-    expect(onCycleDspEngine).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', { name: loc.bottomDock.selectDspEngineList }));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /soundtouch/i }));
-    expect(onSelectDspEngine).toHaveBeenCalledWith('SoundTouch');
 
     fireEvent.click(screen.getByRole('button', { name: loc.nav.miniPlayer }));
     expect(onToggleMiniPlayer).toHaveBeenCalledTimes(1);

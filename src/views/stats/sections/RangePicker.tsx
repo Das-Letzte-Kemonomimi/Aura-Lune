@@ -41,7 +41,6 @@ export const RangePicker = React.memo(function RangePicker({
     <div className={cn('flex flex-wrap items-center gap-3', className)}>
       <SegmentedControl
         size="sm"
-        tone="purple"
         label={loc.stats.rangeLabel}
         items={RANGE_PRESETS.map((preset) => ({ value: preset, label: PRESET_LABELS[preset](loc) }))}
         value={selection.preset}

@@ -4,11 +4,12 @@
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use crate::AppState;
+use audio_engine::sync::LockExt;
 use library::{RefreshMode, RefreshProgress, RefreshSummary};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use storage::{ArtistIndexEntry, Database};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -47,14 +48,11 @@ pub struct LibraryJobState {
 
 impl LibraryJobState {
     pub(super) fn current(&self) -> LibraryRefreshProgressDto {
-        self.progress
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.progress.lock_safe().clone()
     }
 
     pub(super) fn store(&self, dto: &LibraryRefreshProgressDto) {
-        *self.progress.lock().unwrap_or_else(|e| e.into_inner()) = dto.clone();
+        *self.progress.lock_safe() = dto.clone();
     }
 
     pub(super) fn reset_cancel(&self) -> Arc<AtomicBool> {
@@ -89,7 +87,7 @@ impl ProgressEmitter {
 
     pub(super) fn publish_phase(&self, phase: &'static str, processed: usize, total: usize) {
         {
-            let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+            let mut last = self.last.lock_safe();
             let due = last.is_none_or(|(at, last_phase)| {
                 last_phase != phase || at.elapsed() >= PROGRESS_MIN_INTERVAL
             });
@@ -127,7 +125,7 @@ pub async fn refresh_library(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RefreshSummary, CommandError> {
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     if job.current().running {
         return Err(CommandError::validation(
             "A library refresh is already running",
@@ -141,7 +139,7 @@ pub async fn refresh_library(
 /// Cancels the currently running library scan or refresh, if any.
 #[tauri::command]
 pub async fn cancel_library_job(state: State<'_, AppState>) -> Result<bool, CommandError> {
-    Ok(state.library_job.request_cancel())
+    Ok(state.jobs.library.request_cancel())
 }
 
 /// Runs one refresh and reports its progress. The caller holds the library job lock.
@@ -150,7 +148,7 @@ pub(super) async fn run_refresh(
     app: &AppHandle,
     state: &AppState,
 ) -> Result<RefreshSummary, CommandError> {
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let cancel = job.reset_cancel();
     let roots = load_scan_roots(&state.db).await;
     let backup = prepare_backup(app).await?;
@@ -177,7 +175,7 @@ pub(super) async fn run_refresh(
     prune_old_backups(&backup).await?;
     let summary = result.map_err(|e| CommandError::from(e).context("Library refresh failed"))?;
     if !summary.cancelled && (mode == RefreshMode::Full || summary.has_changes()) {
-        state.cover_sync.notify.notify_one();
+        state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
     }
     Ok(summary)
@@ -193,7 +191,7 @@ pub(crate) async fn run_watched_paths(
     if paths.is_empty() {
         return Ok(());
     }
-    let _guard = state.library_job.lock.lock().await;
+    let _guard = state.jobs.library.lock.lock().await;
     let mut existing: Vec<PathBuf> = Vec::new();
     let mut vanished: Vec<String> = Vec::new();
     let checked = tokio::task::spawn_blocking(move || {
@@ -250,7 +248,7 @@ pub(crate) async fn run_watched_paths(
         } else if !touched_ids.is_empty() {
             let _ = state.db.reconcile_artists_for_tracks(&touched_ids).await;
         }
-        state.cover_sync.notify.notify_one();
+        state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, changed);
     }
     Ok(())
@@ -262,7 +260,7 @@ pub(crate) async fn check_watched_folders(
     app: &AppHandle,
     state: &AppState,
 ) -> Result<(), CommandError> {
-    let _guard = state.library_job.lock.lock().await;
+    let _guard = state.jobs.library.lock.lock().await;
     let roots = load_scan_roots(&state.db).await;
     let backup = new_backup_path(app, WATCH_BACKUP_PREFIX).await?;
     let result = library::refresh_library(
@@ -277,7 +275,7 @@ pub(crate) async fn check_watched_folders(
     prune_backups_in_parent(&backup, WATCH_BACKUP_PREFIX).await?;
     let summary = result?;
     if summary.has_changes() {
-        state.cover_sync.notify.notify_one();
+        state.jobs.cover_sync.notify.notify_one();
         // The UI reloads on any count above zero, removals included.
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
     }
@@ -313,7 +311,7 @@ async fn prune_backups_in_parent(backup: &Path, prefix: &'static str) -> Result<
 pub async fn get_library_refresh_progress(
     state: State<'_, AppState>,
 ) -> Result<LibraryRefreshProgressDto, CommandError> {
-    Ok(state.library_job.current())
+    Ok(state.jobs.library.current())
 }
 
 #[tauri::command]
@@ -325,7 +323,7 @@ pub async fn get_artist_index(
         return Ok(index);
     }
     // A library from before artist credits existed: build them once.
-    let _guard = state.library_job.lock.lock().await;
+    let _guard = state.jobs.library.lock.lock().await;
     state.db.reconcile_artists().await?;
     Ok(state.db.artist_index().await?)
 }
@@ -337,10 +335,10 @@ pub async fn reconcile_library_incremental_unlocked(state: &AppState, track_ids:
     if let Err(err) = state.db.reconcile_albums().await {
         warn!("Album regrouping failed: {err}");
     }
-    if !track_ids.is_empty() {
-        if let Err(err) = state.db.reconcile_artists_for_tracks(track_ids).await {
-            warn!("Incremental artist regrouping failed: {err}");
-        }
+    if !track_ids.is_empty()
+        && let Err(err) = state.db.reconcile_artists_for_tracks(track_ids).await
+    {
+        warn!("Incremental artist regrouping failed: {err}");
     }
     debug!(
         "Incremental library regrouping ({} tracks) took {:?}",
@@ -352,7 +350,7 @@ pub async fn reconcile_library_incremental_unlocked(state: &AppState, track_ids:
 /// Regroups albums and artists after a scan or tag edit. Skipped while a refresh runs (the
 /// refresh regroups at its end anyway).
 pub async fn reconcile_library(state: &AppState) {
-    let Ok(_guard) = state.library_job.lock.try_lock() else {
+    let Ok(_guard) = state.jobs.library.lock.try_lock() else {
         debug!("Library regrouping skipped: a library job is running");
         return;
     };

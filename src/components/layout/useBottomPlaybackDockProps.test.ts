@@ -18,10 +18,6 @@ describe('useBottomPlaybackDockProps', () => {
       handleToggleMute: vi.fn(),
       handleVolumeChange: vi.fn(),
     };
-    const mockDspManager: any = {
-      handleCycleDspEngine: vi.fn(),
-      handleEngineChange: vi.fn(),
-    };
 
     const { result, rerender } = renderHook(
       (props: any) => useBottomPlaybackDockProps(props),
@@ -42,7 +38,6 @@ describe('useBottomPlaybackDockProps', () => {
           setActiveTab: vi.fn(),
           setIsBigScreen: vi.fn(),
           playbackController: mockPlaybackController,
-          dspManager: mockDspManager,
           toggleMiniPlayer: vi.fn(),
         },
       }
@@ -68,7 +63,6 @@ describe('useBottomPlaybackDockProps', () => {
       setActiveTab: vi.fn(),
       setIsBigScreen: vi.fn(),
       playbackController: mockPlaybackController,
-      dspManager: mockDspManager,
       toggleMiniPlayer: vi.fn(),
     });
 

@@ -358,9 +358,11 @@ async fn jellyfin_opens_a_playlist_in_playlist_order() {
 
     // Removal works by position, so the page must list entries as the playlist orders them.
     assert_eq!(detail.tracks.len(), 2);
-    assert!(sent(&log)
-        .iter()
-        .any(|r| r == "GET /Playlists/pl-1/Items?userId=user-42"));
+    assert!(
+        sent(&log)
+            .iter()
+            .any(|r| r == "GET /Playlists/pl-1/Items?userId=user-42")
+    );
 }
 
 /// A change that may already have happened must not be repeated behind the user's back.
@@ -383,4 +385,28 @@ async fn changes_are_sent_exactly_once() {
         .await;
     assert!(matches!(failed, Err(ProviderError::Network(_))));
     assert_eq!(sent(&log).len(), 1);
+}
+
+/// Playing a track changes no page the app keeps, so opening the library again asks for nothing.
+#[tokio::test]
+async fn jellyfin_forgets_the_library_after_favorites_but_not_after_plays() {
+    let (base, log) = mock_server(jellyfin_reply).await;
+    let config = JellyfinConfig {
+        server_url: base,
+        username: "alice".to_string(),
+        user_id: "user-42".to_string(),
+        access_token: "token".to_string(),
+    };
+    let provider = JellyfinProvider::with_browse_cache(config, None, true);
+    let sync = provider.server_sync().unwrap();
+    provider.get_user_library().await.unwrap();
+    assert!(!sent(&log).is_empty());
+
+    sync.report_play("tr-1", 1_700_000_000).await.unwrap();
+    provider.get_user_library().await.unwrap();
+    assert_eq!(sent(&log), ["POST /UserPlayedItems/tr-1?userId=user-42"]);
+
+    sync.set_favorite("tr-1", true).await.unwrap();
+    provider.get_user_library().await.unwrap();
+    assert!(sent(&log).len() > 1);
 }

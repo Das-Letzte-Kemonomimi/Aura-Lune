@@ -5,11 +5,11 @@
 //! `update_check_enabled = false` setting. Every result is sent to the UI (`auralune://update-checked`):
 //! nothing is downloaded without the user's decision.
 
+use crate::AppState;
 use crate::commands::updates::{cached_info, perform_check, unix_now};
 use crate::updater::{
     self, InstallKind, SETTING_ENABLED, SETTING_LAST_CHECKED, UPDATE_CHECKED_EVENT,
 };
-use crate::AppState;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::{debug, info, warn};

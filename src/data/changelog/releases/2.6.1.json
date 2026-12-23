@@ -1,0 +1,12 @@
+{
+  "version": "2.6.1",
+  "codename": "Radio & Karaoke",
+  "date": "2026-12-14",
+  "author": "Das Letzte Kemonomimi & Kamuri",
+  "fixed": [
+    {
+      "en": "Restored sessions now play from the first press of Play, and queued tracks keep their playlist actions after reopening Aura-Lune.",
+      "pl": "Po przywróceniu sesji muzyka zaczyna grać po pierwszym naciśnięciu Play, a utwory w kolejce zachowują informację o playliście i dostępne dla niej opcje."
+    }
+  ]
+}

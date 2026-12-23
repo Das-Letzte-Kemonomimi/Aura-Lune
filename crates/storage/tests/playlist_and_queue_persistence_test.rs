@@ -541,10 +541,11 @@ async fn edit_pin_move_bulk_remove_replace_duplicate_and_cover_work() {
 
     // Update details & duplicate name validation
     let other = db.create_playlist("Taken").await.unwrap();
-    assert!(db
-        .update_playlist_details(pl, "Taken", "Desc", true)
-        .await
-        .is_err());
+    assert!(
+        db.update_playlist_details(pl, "Taken", "Desc", true)
+            .await
+            .is_err()
+    );
     db.update_playlist_details(pl, "Renamed", "New description", true)
         .await
         .unwrap();
@@ -603,4 +604,63 @@ async fn edit_pin_move_bulk_remove_replace_duplicate_and_cover_work() {
         db.count_playlists_using_cover("abc123.png").await.unwrap(),
         1
     );
+}
+
+/// The previews come from the whole playlist, not only from its first few tracks.
+#[tokio::test]
+async fn playlist_previews_show_the_first_different_covers_and_artists() {
+    let db = setup_test_db().await;
+    let playlist = db.create_playlist("Mix").await.unwrap();
+    let mut track_ids = Vec::new();
+    let mut albums = Vec::new();
+    for (number, (artist, cover)) in [
+        ("Żółć", Some("a.jpg")),
+        ("żółć", Some("a.jpg")), // another spelling, and another album with the same cover
+        ("Aimer", None),
+        ("aimer", Some("  ")),
+        ("  ", Some("b.jpg")),
+        ("Beatles", Some("c.jpg")),
+        ("Cher", Some("d.jpg")),
+        ("Dio", Some("e.jpg")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let album = db
+            .upsert_album(&format!("Album {number}"), artist, None, cover, None)
+            .await
+            .unwrap();
+        albums.push(album);
+        for copy in 0..10 {
+            let mut track = make_dummy_track(&format!("/m/{number}-{copy}.flac"), "Song", artist);
+            track.album_id = Some(album);
+            track_ids.push(db.upsert_track(&track).await.unwrap());
+        }
+    }
+    db.add_tracks_to_playlist(playlist, &track_ids[..40])
+        .await
+        .unwrap();
+    db.add_tracks_to_playlist(playlist, &track_ids[40..])
+        .await
+        .unwrap();
+
+    let shown = db.list_playlists().await.unwrap().remove(0);
+    assert_eq!(shown.track_count, 80);
+    assert_eq!(shown.cover_urls, ["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+    assert_eq!(
+        shown.cover_album_ids,
+        [albums[0], albums[4], albums[5], albums[6]]
+    );
+    assert_eq!(shown.preview_artists, ["Żółć", "Aimer", "Beatles"]);
+    let order: Vec<i64> = db
+        .get_playlist_tracks(playlist)
+        .await
+        .unwrap()
+        .iter()
+        .map(|track| track.id)
+        .collect();
+    assert_eq!(order, track_ids);
+
+    let copy = db.duplicate_playlist(playlist, "Copy").await.unwrap();
+    assert_eq!(db.get_playlist_tracks(copy).await.unwrap().len(), 80);
 }

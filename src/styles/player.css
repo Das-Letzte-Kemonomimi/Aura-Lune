@@ -1,0 +1,123 @@
+/*
+ * The Now Playing stage: layout that utilities cannot express (deck sizing, the cover glow, the
+ * seven-segment counter). Colours come from the hardware tokens in theme.css.
+ *
+ * `useStageSize` sets `data-size` from the stage's own width (`wide`, `mid`, `narrow`,
+ * `stack`), because the UI scale setting zooms the page and media queries would not notice.
+ */
+
+/* A window too low for the full-height display: the player drops a size. */
+@custom-variant short (@media (height < 40rem));
+
+@layer components {
+  .player-stage {
+    --deck: 22.25rem;
+    position: relative;
+    z-index: 0;
+    display: grid;
+    grid-template-columns: var(--deck) minmax(0, 1fr);
+    gap: 0 1rem;
+    transition: grid-template-columns 0.2s var(--ease-out-expo);
+  }
+
+  /*
+   * Only an open menu lifts the stage over the panel below and its sticky headers; otherwise the
+   * menus of that panel have to open over the stage.
+   */
+  .player-stage:has([aria-expanded='true']) {
+    z-index: 20;
+  }
+
+  /* The column stays about as wide as the display is tall, so a larger visualizer enlarges the deck. */
+  .player-stage[data-visualizer='large'] {
+    --deck: 28rem;
+  }
+
+  .player-stage[data-visualizer='large'][data-size='mid'] {
+    --deck: 25rem;
+  }
+
+  .player-stage[data-size='narrow'] {
+    --deck: 17.5rem;
+  }
+
+  .player-stage[data-size='narrow'][data-visualizer='large'] {
+    --deck: 20rem;
+  }
+
+  .player-stage[data-size='stack'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /*
+   * The deck takes its height from the display and faceplate beside it and never sets it: with
+   * `container-type: size` its content cannot push the row taller.
+   */
+  .player-deck-body {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    container-type: size;
+  }
+
+  .player-stage[data-size='stack'] .player-deck-body {
+    flex: none;
+    height: 20rem;
+  }
+
+  /*
+   * The stage is lit by the record: a blurred copy of the cover behind the deck. The blur is static
+   * and only opacity is transitioned, since an animated blur is slow in WebKitGTK.
+   */
+  .player-aura {
+    position: absolute;
+    top: -20%;
+    left: -4%;
+    width: 62%;
+    height: 140%;
+    background-color: color-mix(in srgb, var(--accent-purple), var(--accent-pink) 25%);
+    background-position: center;
+    background-size: cover;
+    background-blend-mode: multiply;
+    filter: blur(56px) brightness(0.75) saturate(1.2);
+    mask-image: linear-gradient(90deg, black 45%, transparent);
+    opacity: 0.5;
+    transition: opacity 0.8s ease;
+  }
+
+  .player-stage[data-playing='true'] .player-aura {
+    opacity: 0.85;
+  }
+
+  .seven-segment {
+    display: inline-flex;
+    gap: 2px;
+    height: 2rem;
+    fill: var(--lit-cyan);
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent-cyan) 60%, transparent));
+
+    & > svg {
+      display: block;
+      width: auto;
+      height: 100%;
+    }
+
+    /* Unlit segments stay faintly visible, as on a real display. */
+    & [data-lit='false'] {
+      fill: rgb(255 255 255 / 0.07);
+    }
+  }
+
+  @media (height < 40rem) {
+    .seven-segment {
+      height: 1.625rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .player-stage,
+    .player-aura {
+      transition: none;
+    }
+  }
+}

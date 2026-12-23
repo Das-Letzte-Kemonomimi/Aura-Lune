@@ -11,7 +11,6 @@ import {
 import {
   Badge,
   Button,
-  Card,
   Chip,
   IconButton,
   MenuDivider,
@@ -83,7 +82,7 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
   const authBadge = (() => {
     if (!activeProvider) return null;
     if (activeProvider.auth_status.kind === 'guest') {
-      return <Badge tone="cyan" size="sm">{copy.guestBadge}</Badge>;
+      return <Badge size="sm">{copy.guestBadge}</Badge>;
     }
     if (activeProvider.auth_status.kind === 'signed_in') {
       return (
@@ -99,12 +98,11 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
   const hasEnabledProviders = enabledProviders.length > 0;
 
   return (
-    <Card variant="panel" padding="row" className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          variant={canGoHome ? 'tinted' : 'ghost'}
-          tone={canGoHome ? 'cyan' : undefined}
+          variant={canGoHome ? 'secondary' : 'ghost'}
           disabled={!canGoHome}
           onClick={onGoHome}
           aria-label={copy.homeBtn}
@@ -127,8 +125,7 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
           trigger={
             <Button
               type="button"
-              variant="tinted"
-              tone="purple"
+              variant="secondary"
               role="combobox"
               aria-haspopup="listbox"
               aria-expanded={providerMenuOpen}
@@ -230,13 +227,12 @@ export const SearchToolbar: React.FC<SearchToolbarProps> = React.memo(({
           <Chip
             key={chip.id}
             pressed={filterKind === chip.id}
-            tone="purple"
             onClick={() => onFilterChange(chip.id)}
           >
             {chip.label}
           </Chip>
         ))}
       </div>
-    </Card>
+    </div>
   );
 });

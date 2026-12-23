@@ -55,30 +55,20 @@ pub async fn ytdlp_enqueue_provider_items(
     let (url, download_playlist) =
         args::youtube_provider_item_url(&request.kind, &request.external_id)?;
 
-    let target_dir = state
+    let mut defaults = state
         .db
-        .get_app_setting("ytdlp_default_dir")
+        .get_app_settings(&[
+            "ytdlp_default_dir",
+            "ytdlp_default_format",
+            "ytdlp_default_bitrate",
+            "ytdlp_default_folder_structure",
+        ])
         .await
-        .ok()
-        .flatten();
-    let format = state
-        .db
-        .get_app_setting("ytdlp_default_format")
-        .await
-        .ok()
-        .flatten();
-    let bitrate = state
-        .db
-        .get_app_setting("ytdlp_default_bitrate")
-        .await
-        .ok()
-        .flatten();
-    let folder_structure = state
-        .db
-        .get_app_setting("ytdlp_default_folder_structure")
-        .await
-        .ok()
-        .flatten();
+        .unwrap_or_default();
+    let target_dir = defaults.remove("ytdlp_default_dir");
+    let format = defaults.remove("ytdlp_default_format");
+    let bitrate = defaults.remove("ytdlp_default_bitrate");
+    let folder_structure = defaults.remove("ytdlp_default_folder_structure");
 
     state.ytdlp_downloads.set_app_handle(app);
     state

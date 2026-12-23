@@ -1,6 +1,7 @@
 //! System tray setup and main window event handling.
 
 use crate::AppState;
+use audio_engine::sync::RwLockExt;
 use std::sync::atomic::Ordering;
 use tauri::Manager;
 
@@ -43,10 +44,10 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
 
     let icon_style = app
         .state::<AppState>()
-        .app_icon_style
-        .read()
-        .map(|s| s.clone())
-        .unwrap_or_else(|_| "lineout".to_string());
+        .settings
+        .icon_style
+        .read_safe()
+        .clone();
 
     if let Some(tray_icon) = load_tray_icon(app, &icon_style) {
         let mut builder = tauri::tray::TrayIconBuilder::with_id(TRAY_ID);
@@ -62,15 +63,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
             .show_menu_on_left_click(false)
             .on_menu_event(|app, event| match event.id.as_ref() {
                 "tray_show" => {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.show();
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    }
-                    // Mark window as revealed so the safety timer does not fight a tray hide.
-                    let state = app.state::<AppState>();
-                    state.window_revealed.store(true, Ordering::SeqCst);
-                    state.window_hidden.store(false, Ordering::SeqCst);
+                    show_main_window(app);
                 }
                 "tray_play_pause" => {
                     // The same paths as the UI commands: MPRIS, Discord and the queue save stay consistent,
@@ -119,17 +112,13 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
                 {
                     let app = tray.app_handle();
                     if let Some(window) = app.get_webview_window("main") {
-                        let state = app.state::<AppState>();
                         if window.is_visible().unwrap_or(false) {
                             let _ = window.hide();
+                            let state = app.state::<AppState>();
                             state.window_hidden.store(true, Ordering::SeqCst);
+                            super::window_layout::save_in_background(app, &state);
                         } else {
-                            let _ = window.show();
-                            let _ = window.unminimize();
-                            let _ = window.set_focus();
-                            // Mark revealed so the safety timer does not fight a subsequent hide.
-                            state.window_revealed.store(true, Ordering::SeqCst);
-                            state.window_hidden.store(false, Ordering::SeqCst);
+                            show_main_window(app);
                         }
                     }
                 }
@@ -140,17 +129,30 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
+/// Brings the main window to the front, also from the tray or the taskbar.
+pub fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    if let Some(state) = app.try_state::<AppState>() {
+        // Marked as revealed, so the safety timer does not show it again after a later hide.
+        state.window_revealed.store(true, Ordering::SeqCst);
+        state.window_hidden.store(false, Ordering::SeqCst);
+    }
+}
+
 /// Updates the system tray icon on the main thread when `app_icon_style` changes.
 pub fn update_tray_icon(app: &tauri::AppHandle, style: &str) {
     let app_handle = app.clone();
     let style = crate::commands::system_icons::normalize_icon_style(style).to_string();
     if let Err(e) = app.run_on_main_thread(move || {
-        if let Some(tray) = app_handle.tray_by_id(TRAY_ID) {
-            if let Some(icon) = load_tray_icon(&app_handle, &style) {
-                if let Err(e) = tray.set_icon(Some(icon)) {
-                    tracing::warn!("Failed to update system tray icon: {e}");
-                }
-            }
+        if let Some(tray) = app_handle.tray_by_id(TRAY_ID)
+            && let Some(icon) = load_tray_icon(&app_handle, &style)
+            && let Err(e) = tray.set_icon(Some(icon))
+        {
+            tracing::warn!("Failed to update system tray icon: {e}");
         }
     }) {
         tracing::warn!("Failed to schedule tray icon update on main thread: {e}");
@@ -177,12 +179,11 @@ pub fn sync_tray_visibility(app: &tauri::AppHandle, enabled: bool) {
 pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let close_to_tray = app
         .state::<AppState>()
+        .settings
         .close_to_tray
         .load(Ordering::Relaxed);
-    if close_to_tray {
-        if let Err(e) = create_tray_icon(app.handle()) {
-            tracing::warn!("Failed to initialize system tray icon: {e}");
-        }
+    if close_to_tray && let Err(e) = create_tray_icon(app.handle()) {
+        tracing::warn!("Failed to initialize system tray icon: {e}");
     }
 
     // Minimise to the system tray when the window closes
@@ -194,11 +195,15 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
                 // Value from memory (updated by `set_app_setting`), with no database query
                 // and no `block_on` on the main thread on every window close.
                 let state = app_handle.state::<AppState>();
-                if state.close_to_tray.load(Ordering::Relaxed) {
+                if state.settings.close_to_tray.load(Ordering::Relaxed) {
                     api.prevent_close();
                     let _ = main_window_clone.hide();
                     state.window_hidden.store(true, Ordering::SeqCst);
+                    super::window_layout::save_in_background(&app_handle, &state);
                 }
+            }
+            tauri::WindowEvent::Resized(size) => {
+                super::window_layout::on_resized(&main_window_clone, *size);
             }
             tauri::WindowEvent::Focused(true) => {
                 if let Some(state) = app_handle.try_state::<AppState>() {

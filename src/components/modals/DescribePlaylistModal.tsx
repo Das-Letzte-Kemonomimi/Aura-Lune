@@ -39,7 +39,7 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
   const note = result ? soundNote(result, loc) : null;
   const count = result?.tracks.length ?? 0;
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     void find();
   };
@@ -66,7 +66,6 @@ export const DescribePlaylistModal: React.FC<DescribePlaylistModalProps> = ({ lo
         title={loc.describe.title}
         subtitle={loc.describe.subtitle}
         icon={<Sparkles size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />

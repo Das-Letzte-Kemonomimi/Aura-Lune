@@ -1,8 +1,9 @@
 //! One track's decoder: a bin with a single `src` pad, with its own ReplayGain and fade.
 
-use super::envelope::{install_fade, Fade, FadeControl};
+use super::envelope::{Fade, FadeControl, install_fade};
 use super::track_gain::{GainSettings, TrackGain};
 use super::*;
+use gstreamer_audio as gst_audio;
 
 /// What a source decodes.
 #[derive(Debug, Clone)]
@@ -47,6 +48,8 @@ struct StreamMarks {
 pub(super) struct TrackSource {
     bin: gst::Bin,
     output: gst::Pad,
+    /// Where the decoder's pad arrives, before the conversion to `F32LE`.
+    decoded: gst::Pad,
     /// The join input it feeds; `None` while it is held back.
     input: Option<gst::Pad>,
     /// The probe holding the first buffer back until the source joins.
@@ -59,10 +62,15 @@ pub(super) struct TrackSource {
 
 impl TrackSource {
     /// Builds the decoder for `spec` and adds it to the pipeline, not yet joined or started.
+    ///
+    /// When `locked` is `true`, the bin's state is locked before adding it to `pipeline`, so
+    /// parent state transitions skip it and cannot race with `discard` or return `ASYNC` to the
+    /// pipeline while it prerolls.
     pub(super) fn build(
         pipeline: &gst::Pipeline,
         spec: SourceSpec,
         settings: GainSettings,
+        locked: bool,
     ) -> Result<Self, AudioEngineError> {
         let make = |factory: &'static str| {
             gst::ElementFactory::make(factory)
@@ -92,6 +100,7 @@ impl TrackSource {
         let convert_sink = convert
             .static_pad("sink")
             .ok_or(AudioEngineError::MissingElement("audioconvert.sink"))?;
+        let decoded = convert_sink.clone();
         decoder.connect_pad_added(move |_, pad| link_audio_pad(pad, &convert_sink));
 
         let relay_src = relay
@@ -108,10 +117,14 @@ impl TrackSource {
         let fade: FadeControl = Arc::default();
         install_fade(&output, Arc::clone(&fade));
 
+        if locked {
+            bin.set_locked_state(true);
+        }
         pipeline.add(&bin)?;
         Ok(Self {
             bin,
             output,
+            decoded,
             input: None,
             hold: None,
             spec,
@@ -173,6 +186,22 @@ impl TrackSource {
         }
     }
 
+    /// Transitions a state-locked prepared source directly to `Playing`.
+    pub(super) fn start_playing(&self) {
+        if let Err(err) = self.bin.set_state(gst::State::Playing) {
+            debug!("Failed to start prepared track source: {err:?}");
+        }
+    }
+
+    /// Unlocks the bin so it follows parent pipeline state transitions again.
+    pub(super) fn unlock_state(&self) {
+        self.bin.set_locked_state(false);
+    }
+
+    pub(super) fn bin(&self) -> gst::Bin {
+        self.bin.clone()
+    }
+
     /// Disconnects and removes the source. Releasing the input first wakes a decoder thread that
     /// is waiting inside the join for its turn.
     pub(super) fn unplug(self, pipeline: &gst::Pipeline, join: &gst::Element) {
@@ -200,18 +229,18 @@ impl TrackSource {
     /// Rises from silence over the first `length` of the track; zero removes the fade-in.
     /// Fades are changed only under `source_lock`.
     pub(super) fn set_fade_in(&self, length: Duration) {
-        self.fade.store(Fade {
+        self.fade.update(|fade| Fade {
             in_ns: length.as_nanos() as u64,
-            ..self.fade.load()
+            ..fade
         });
     }
 
     /// Falls to silence over `length`, starting at media time `from`; zero removes the fade-out.
     pub(super) fn set_fade_out(&self, from: Duration, length: Duration) {
-        self.fade.store(Fade {
+        self.fade.update(|fade| Fade {
             out_from_ns: from.as_nanos() as u64,
             out_ns: length.as_nanos() as u64,
-            ..self.fade.load()
+            ..fade
         });
     }
 
@@ -261,6 +290,12 @@ impl TrackSource {
         let caps = self.output.current_caps()?;
         let s = caps.structure(0)?;
         Some((s.get("rate").ok()?, s.get("channels").ok()?))
+    }
+
+    /// What the decoder delivers, in the file's own sample format.
+    pub(super) fn decoded_info(&self) -> Option<gst_audio::AudioInfo> {
+        let caps = self.decoded.current_caps()?;
+        gst_audio::AudioInfo::from_caps(&caps).ok()
     }
 
     /// When the mixer reaches this track's media time `at`, in nanoseconds of running time.
@@ -319,10 +354,10 @@ fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
         if src.find_property("location-trusted").is_some() {
             src.set_property("location-trusted", true);
         }
-        if let Some(ref ua) = user_agent {
-            if src.find_property("user-agent").is_some() {
-                src.set_property("user-agent", ua.as_str());
-            }
+        if let Some(ref ua) = user_agent
+            && src.find_property("user-agent").is_some()
+        {
+            src.set_property("user-agent", ua.as_str());
         }
         if !headers.is_empty() && src.find_property("extra-headers").is_some() {
             let mut extra = gst::Structure::new_empty("extra-headers");
@@ -336,13 +371,10 @@ fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
     Ok(decoder)
 }
 
-/// Connects the decoder's audio stream (other streams, such as cover art, stay unconnected).
+/// Connects the decoder's audio stream. A decoder that starts over
+/// adds its pad again, which then takes the place of the old one.
 fn link_audio_pad(pad: &gst::Pad, sink: &gst::Pad) {
-    let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
-    if !caps
-        .structure(0)
-        .is_some_and(|s| s.name().starts_with("audio/"))
-    {
+    if !crate::pads::is_audio_pad(pad) {
         return;
     }
     if let Some(peer) = sink.peer() {

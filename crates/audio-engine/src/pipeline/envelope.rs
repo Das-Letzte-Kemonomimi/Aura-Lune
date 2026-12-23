@@ -2,7 +2,10 @@
 //! streaming thread: atomics only, no allocation (crates/AGENTS.md, "Real-Time Audio Safety").
 
 use super::*;
-use domain::crossfade::equal_power_gains;
+use crate::rt_cell::{RtCell, RtWords};
+use domain::crossfade::{fade_in_gain, fade_out_gain};
+
+const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 /// How a track's loudness changes over its own timestamps. A short track can still be fading in
 /// when its fade-out is already scheduled, so it carries both.
@@ -21,21 +24,67 @@ impl Fade {
         self.in_ns == 0 && self.out_ns == 0
     }
 
-    fn gain(self, at_ns: u64) -> f32 {
-        let mut gain = 1.0;
-        if self.in_ns > 0 {
-            gain *= equal_power_gains(at_ns as f64 / self.in_ns as f64).1;
+    /// Whether the fade leaves audio between two media times at full level.
+    fn is_unity_between(self, start_ns: u64, end_ns: u64) -> bool {
+        (self.in_ns == 0 || start_ns >= self.in_ns)
+            && (self.out_ns == 0 || end_ns <= self.out_from_ns)
+    }
+
+    /// Fades interleaved samples in place; the first one plays at `start_ns`.
+    fn apply(self, bytes: &mut [u8], start_ns: u64, channels: usize, rate: u32) {
+        let end_ns = start_ns + buffer_ns(bytes.len(), channels, rate);
+        let rising = self.in_ns > 0 && start_ns < self.in_ns;
+        let falling = self.out_ns > 0 && end_ns > self.out_from_ns;
+        let step = NANOS_PER_SECOND as f64 / f64::from(rate);
+        let in_ns = self.in_ns as f64;
+        let out_ns = self.out_ns as f64;
+        let since_fall = start_ns as f64 - self.out_from_ns as f64;
+
+        let mut frame = 0u64;
+        let mut left_in_frame = 0usize;
+        let mut gain = 1.0f32;
+        crate::rt::map_f32_samples_in_place(bytes, |sample| {
+            if left_in_frame == 0 {
+                let elapsed = frame as f64 * step;
+                let mut level = 1.0;
+                if rising {
+                    level *= fade_in_gain((start_ns as f64 + elapsed) / in_ns);
+                }
+                if falling {
+                    level *= fade_out_gain((since_fall + elapsed) / out_ns);
+                }
+                gain = level as f32;
+                left_in_frame = channels;
+                frame += 1;
+            }
+            left_in_frame -= 1;
+            sample * gain
+        });
+    }
+}
+
+/// How long `bytes` of F32LE audio play. `channels` and `rate` must not be zero.
+fn buffer_ns(bytes: usize, channels: usize, rate: u32) -> u64 {
+    let frames = (bytes / (size_of::<f32>() * channels)) as u64;
+    frames * NANOS_PER_SECOND / u64::from(rate)
+}
+
+impl RtWords<3> for Fade {
+    fn to_words(self) -> [u64; 3] {
+        [self.in_ns, self.out_from_ns, self.out_ns]
+    }
+
+    fn from_words([in_ns, out_from_ns, out_ns]: [u64; 3]) -> Self {
+        Self {
+            in_ns,
+            out_from_ns,
+            out_ns,
         }
-        if self.out_ns > 0 {
-            let progress = at_ns.saturating_sub(self.out_from_ns) as f64 / self.out_ns as f64;
-            gain *= equal_power_gains(progress).0;
-        }
-        gain as f32
     }
 }
 
 /// The fade of one track, set by the control plane and read for every buffer.
-pub(super) type FadeControl = Arc<AtomicCell<Fade>>;
+pub(super) type FadeControl = Arc<RtCell<Fade, 3>>;
 
 /// Applies `fade` to the F32LE audio leaving `pad`.
 pub(super) fn install_fade(pad: &gst::Pad, fade: FadeControl) {
@@ -44,18 +93,18 @@ pub(super) fn install_fade(pad: &gst::Pad, fade: FadeControl) {
     {
         let (channels, rate) = (Arc::clone(&channels), Arc::clone(&rate));
         pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
-            if let Some(gst::EventView::Caps(caps)) = info.event().map(|event| event.view()) {
-                if let Some(s) = caps.caps().structure(0) {
-                    let read = |name| s.get::<i32>(name).map_or(0, |v| v.max(0) as u32);
-                    channels.store(read("channels"), Ordering::Relaxed);
-                    rate.store(read("rate"), Ordering::Relaxed);
-                }
+            if let Some(gst::EventView::Caps(caps)) = info.event().map(|event| event.view())
+                && let Some(s) = caps.caps().structure(0)
+            {
+                let read = |name| s.get::<i32>(name).map_or(0, |v| v.max(0) as u32);
+                channels.store(read("channels"), Ordering::Relaxed);
+                rate.store(read("rate"), Ordering::Relaxed);
             }
             gst::PadProbeReturn::Ok
         });
     }
     pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
-        let fade = fade.load();
+        let fade = fade.load_rt();
         if fade.is_none() {
             return gst::PadProbeReturn::Ok;
         }
@@ -63,7 +112,7 @@ pub(super) fn install_fade(pad: &gst::Pad, fade: FadeControl) {
             return gst::PadProbeReturn::Ok;
         };
         let channels = channels.load(Ordering::Relaxed) as usize;
-        let rate = u64::from(rate.load(Ordering::Relaxed));
+        let rate = rate.load(Ordering::Relaxed);
         let Some(pts) = buffer.pts() else {
             return gst::PadProbeReturn::Ok;
         };
@@ -71,17 +120,13 @@ pub(super) fn install_fade(pad: &gst::Pad, fade: FadeControl) {
             return gst::PadProbeReturn::Ok;
         }
         let start_ns = pts.nseconds();
+        // Checked before `make_mut`, which copies a buffer that is shared.
+        let end_ns = start_ns + buffer_ns(buffer.size(), channels, rate);
+        if fade.is_unity_between(start_ns, end_ns) {
+            return gst::PadProbeReturn::Ok;
+        }
         if let Ok(mut map) = buffer.make_mut().map_writable() {
-            let mut index = 0usize;
-            let mut gain = 1.0f32;
-            crate::rt::map_f32_samples_in_place(map.as_mut_slice(), |sample| {
-                if index.is_multiple_of(channels) {
-                    let frame = (index / channels) as u64;
-                    gain = fade.gain(start_ns + frame * 1_000_000_000 / rate);
-                }
-                index += 1;
-                sample * gain
-            });
+            fade.apply(map.as_mut_slice(), start_ns, channels, rate);
         }
         gst::PadProbeReturn::Ok
     });
@@ -117,15 +162,19 @@ pub(super) fn watch_mixer_position(pad: &gst::Pad) -> Arc<AtomicU64> {
     }
     let reached = Arc::clone(&position);
     pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
-        if let Some(gst::PadProbeData::Buffer(ref buffer)) = info.data {
-            if let Some(pts) = buffer.pts() {
-                let end = pts.nseconds() + buffer.duration().map_or(0, |d| d.nseconds());
-                let running = end.saturating_sub(start.load(Ordering::Relaxed))
-                    + base.load(Ordering::Relaxed);
-                reached.store(running, Ordering::Release);
-            }
+        if let Some(gst::PadProbeData::Buffer(ref buffer)) = info.data
+            && let Some(pts) = buffer.pts()
+        {
+            let end = pts.nseconds() + buffer.duration().map_or(0, |d| d.nseconds());
+            let running =
+                end.saturating_sub(start.load(Ordering::Relaxed)) + base.load(Ordering::Relaxed);
+            reached.store(running, Ordering::Release);
         }
         gst::PadProbeReturn::Ok
     });
     position
 }
+
+#[cfg(test)]
+#[path = "envelope_test.rs"]
+mod tests;

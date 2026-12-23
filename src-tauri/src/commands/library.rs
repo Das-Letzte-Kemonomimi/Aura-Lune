@@ -1,14 +1,14 @@
 //! Commands for managing the music library, indexing, statistics and track metadata.
 
 use super::error::CommandError;
-use super::library_refresh::{reconcile_library_incremental_unlocked, ProgressEmitter};
+use super::library_refresh::{ProgressEmitter, reconcile_library_incremental_unlocked};
 use crate::AppState;
 use domain::queue::QueueItem;
 use library::ScanOptions;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use storage::{
     AlbumRecord, AlbumWithStatsRecord, DuplicateGroup, LibrarySummary, LibraryTrackPage,
     LibraryTrackQuery, TrackRecord,
@@ -47,7 +47,7 @@ pub async fn scan_library(
         return Err(CommandError::validation("The scan path must not be empty"));
     }
 
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let _guard = job.lock.lock().await;
     let cancel = job.reset_cancel();
     let emitter = Arc::new(ProgressEmitter::new(app.clone(), job.clone()));
@@ -77,6 +77,7 @@ pub async fn scan_library(
 
     if !summary.cancelled {
         super::library_refresh::remember_scan_root(&state.db, &folder_path).await;
+        state.jobs.watched_folders_changed.notify_one();
     }
     if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
         if summary.removed_stale > 0 {
@@ -85,7 +86,7 @@ pub async fn scan_library(
         } else {
             reconcile_library_incremental_unlocked(&state, &touched_ids).await;
         }
-        state.cover_sync.notify.notify_one();
+        state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
     Ok(ScanSummaryDto {
@@ -113,7 +114,7 @@ pub async fn scan_paths(
         });
     }
 
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let _guard = job.lock.lock().await;
     let cancel = job.reset_cancel();
     let emitter = Arc::new(ProgressEmitter::new(app.clone(), job.clone()));
@@ -147,6 +148,7 @@ pub async fn scan_paths(
         for path in &paths {
             super::library_refresh::remember_scan_root(&state.db, path).await;
         }
+        state.jobs.watched_folders_changed.notify_one();
     }
     if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
         if summary.removed_stale > 0 {
@@ -155,7 +157,7 @@ pub async fn scan_paths(
         } else {
             reconcile_library_incremental_unlocked(&state, &touched_ids).await;
         }
-        state.cover_sync.notify.notify_one();
+        state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
     Ok(ScanSummaryDto {
@@ -192,11 +194,10 @@ pub async fn get_library_albums_with_stats(
 ) -> Result<Vec<AlbumWithStatsRecord>, CommandError> {
     let mut albums = state.db.list_albums_with_stats().await?;
     for entry in &mut albums {
-        entry.album.cover_path = entry
-            .album
-            .cover_path
-            .as_deref()
-            .and_then(|cp| crate::media_protocol::album_cover_url_opt(entry.album.id, cp));
+        let album = &mut entry.album;
+        album.cover_path = state
+            .cover_versions
+            .url_opt(album.id, album.cover_path.as_deref());
     }
     Ok(albums)
 }
@@ -253,8 +254,7 @@ pub async fn shuffle_library_query(
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
         let active = state.engine.set_queue_with_position(items, Some(0), None)?;
-        super::queue::after_track_switch(&state, active.as_ref());
-        super::queue::persist_queue_state(&state);
+        super::queue::after_track_switch(&state, active.as_ref(), true);
         if active.is_some() {
             super::playback::play_internal(&state)?;
         }
@@ -270,15 +270,42 @@ pub async fn get_library_tracks(
     state.db.list_tracks().await.map_err(CommandError::from)
 }
 
+/// A library track found by its path, with its album's title.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct FoundTrackDto {
+    pub track: TrackRecord,
+    pub album: Option<String>,
+}
+
+/// Looks up library tracks by path or `file://` URI. The answer has one entry per path, in order;
+/// `null` means the library does not hold it.
+#[tauri::command]
+pub async fn find_library_tracks(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<Vec<Option<FoundTrackDto>>, CommandError> {
+    let ids = state.db.find_track_ids_by_paths_or_uris(&paths).await?;
+    let track_ids: Vec<i64> = ids.values().copied().collect();
+    let tracks = state.db.get_tracks_with_album_by_ids(&track_ids).await?;
+    Ok(paths
+        .iter()
+        .map(|path| {
+            let (track, album) = tracks.get(ids.get(path)?)?.clone();
+            Some(FoundTrackDto { track, album })
+        })
+        .collect())
+}
+
 /// Runs the one-shot startup tag refresh for tracks scanned before `CURRENT_TAG_VERSION` (e.g. genres).
 pub async fn run_startup_tag_refresh(state: &AppState, app_handle: &AppHandle) {
-    let _guard = state.tag_refresh.lock.lock().await;
-    if state.tag_refresh.initial_done.load(Ordering::Acquire) {
+    let _guard = state.jobs.tag_refresh.lock.lock().await;
+    if state.jobs.tag_refresh.initial_done.load(Ordering::Acquire) {
         return;
     }
     match state.scanner.refresh_outdated_tags(&state.db).await {
         Ok(updated) => {
             state
+                .jobs
                 .tag_refresh
                 .initial_done
                 .store(true, Ordering::Release);
@@ -288,6 +315,7 @@ pub async fn run_startup_tag_refresh(state: &AppState, app_handle: &AppHandle) {
         }
         Err(err) => {
             state
+                .jobs
                 .tag_refresh
                 .initial_done
                 .store(true, Ordering::Release);
@@ -298,17 +326,18 @@ pub async fn run_startup_tag_refresh(state: &AppState, app_handle: &AppHandle) {
 
 /// Ensures any pre-update tracks have their tags (genres) refreshed before querying Recap & Stats.
 pub async fn ensure_library_tags_refreshed(state: &AppState) {
-    if state.tag_refresh.initial_done.load(Ordering::Acquire) {
+    if state.jobs.tag_refresh.initial_done.load(Ordering::Acquire) {
         return;
     }
-    let _guard = state.tag_refresh.lock.lock().await;
-    if state.tag_refresh.initial_done.load(Ordering::Acquire) {
+    let _guard = state.jobs.tag_refresh.lock.lock().await;
+    if state.jobs.tag_refresh.initial_done.load(Ordering::Acquire) {
         return;
     }
     if let Err(err) = state.scanner.refresh_outdated_tags(&state.db).await {
         warn!("On-demand library tag refresh failed: {err}");
     }
     state
+        .jobs
         .tag_refresh
         .initial_done
         .store(true, Ordering::Release);
@@ -321,10 +350,9 @@ pub async fn get_library_albums(
     let started = std::time::Instant::now();
     let mut albums = state.db.list_albums().await?;
     for album in &mut albums {
-        album.cover_path = album
-            .cover_path
-            .as_deref()
-            .and_then(|cp| crate::media_protocol::album_cover_url_opt(album.id, cp));
+        album.cover_path = state
+            .cover_versions
+            .url_opt(album.id, album.cover_path.as_deref());
     }
     info!(
         "get_library_albums mapped {} albums in {:?}",
@@ -359,7 +387,7 @@ pub async fn set_track_rating(
         .map_err(CommandError::from)
 }
 
-/// Deletes every recorded play (events and legacy history). Lifetime per-track counters stay.
+/// Deletes every recorded play. Lifetime per-track counters stay.
 #[tauri::command]
 pub async fn clear_listening_history(state: State<'_, AppState>) -> Result<(), CommandError> {
     state
@@ -398,18 +426,16 @@ pub async fn delete_track_record(
     delete_file: bool,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    if delete_file {
-        if let Some(track) = state.db.get_track_by_id(track_id).await? {
-            // Delete the record only after the file was deleted, otherwise the UI would report
-            // success while the file stays on disk (and comes back on the next scan).
-            let p = audio_engine::uri::local_path(&track.path);
-            match tokio::fs::remove_file(&p).await {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    return Err(CommandError::from(e)
-                        .context(format!("Failed to delete the file {}", p.display())));
-                }
+    if delete_file && let Some(track) = state.db.get_track_by_id(track_id).await? {
+        // Delete the record only after the file was deleted, otherwise the UI would report
+        // success while the file stays on disk (and comes back on the next scan).
+        let p = audio_engine::uri::local_path(&track.path);
+        match tokio::fs::remove_file(&p).await {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(CommandError::from(e)
+                    .context(format!("Failed to delete the file {}", p.display())));
             }
         }
     }

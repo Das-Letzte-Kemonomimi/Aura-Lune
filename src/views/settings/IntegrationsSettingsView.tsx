@@ -9,7 +9,7 @@ export type IntegrationsSettingsViewProps = DiscordSectionProps & ListenBrainzSe
 
 /** Integrations: Discord Rich Presence and the ListenBrainz and Last.fm scrobblers. */
 export const IntegrationsSettingsView: React.FC<IntegrationsSettingsViewProps> = (props) => (
-  <SettingsPage title={props.loc.settings.nav.integrations} icon={<Plug />} tone="purple">
+  <SettingsPage title={props.loc.settings.nav.integrations} icon={<Plug />}>
     <DiscordSection {...props} />
     <ListenBrainzSection {...props} />
     <LastfmSection {...props} />

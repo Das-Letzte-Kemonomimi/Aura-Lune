@@ -74,7 +74,6 @@ export const PlayerBarSettingsGroup: React.FC<{ loc: Translations }> = ({ loc })
           <OptionCard
             key={value}
             pressed={layout === value}
-            tone="cyan"
             onClick={() => setLayout(value)}
             className="min-w-0 items-stretch gap-2 p-2 aria-pressed:text-fg"
           >

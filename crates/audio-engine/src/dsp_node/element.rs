@@ -1,7 +1,8 @@
 //! GStreamer element subclass wiring, streaming-thread `chain`, and pad event handlers.
 
 use super::state::{
-    engine_to_u8, is_bypass_u8, DspNodeState, PreparedEngine, Processors, MAX_BLOCKS_PER_CHAIN,
+    DspNodeState, LATENCY_UNKNOWN, MAX_BLOCKS_PER_CHAIN, PreparedEngine, Processors, engine_to_u8,
+    is_bypass_u8,
 };
 use crate::rt::{self, RateLimiter};
 use crate::sync::LockExt;
@@ -9,7 +10,7 @@ use dsp_api::{AudioFormat, AudioProcessor, DspEngine};
 use gst::prelude::*;
 use gst::subclass::prelude::*;
 use gstreamer as gst;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use tracing::{info, warn};
 
@@ -61,6 +62,8 @@ pub struct AuraluneDspImpl {
     pub(super) engine: Arc<AtomicU8>,
     /// Set when switching to Bypass: `chain` clears the FIFO once under the lock.
     pub(super) bypass_reset_pending: Arc<AtomicBool>,
+    /// Written by the state, see `DspNodeState::publish_latency`.
+    pub(super) latency_us: Arc<AtomicU64>,
 }
 
 #[glib::object_subclass]
@@ -76,10 +79,13 @@ impl ObjectSubclass for AuraluneDspImpl {
         let templ = klass.pad_template("src").unwrap();
         let srcpad = gst::Pad::builder_from_template(&templ).build();
 
+        let latency_us = Arc::new(AtomicU64::new(LATENCY_UNKNOWN));
+
         Self {
             sinkpad,
             srcpad,
-            state: Arc::new(Mutex::new(DspNodeState::new())),
+            state: Arc::new(Mutex::new(DspNodeState::new(Arc::clone(&latency_us)))),
+            latency_us,
             engine: Arc::new(AtomicU8::new(engine_to_u8(DspEngine::Bypass))),
             bypass_reset_pending: Arc::new(AtomicBool::new(false)),
         }
@@ -222,7 +228,7 @@ impl AuraluneDspImpl {
             }
 
             // Put the produced samples into the elastic FIFO
-            state.fifo.extend(out_buffer.iter().copied());
+            state.fifo.extend(out_buffer.iter());
             state.out_buffer = out_buffer;
 
             // Drain available samples in blocks of up to block_size frames; pushing right away
@@ -328,7 +334,7 @@ impl AuraluneDspImpl {
                         DspEngine::RubberBand => state.processors.rubberband.drain(&mut out_buffer),
                         DspEngine::SoundTouch => state.processors.soundtouch.drain(&mut out_buffer),
                     };
-                    state.fifo.extend(out_buffer.iter().copied());
+                    state.fifo.extend(out_buffer.iter());
                     state.out_buffer = out_buffer;
                     while let Some(block) = state.take_block(4096, None) {
                         tail.push(block);
@@ -361,6 +367,7 @@ impl AuraluneDspImpl {
                 None
             };
             let engine = state.params.engine;
+            state.publish_latency();
             if state.is_prepared_for(engine, format) {
                 drop(state);
                 drop(old_procs);

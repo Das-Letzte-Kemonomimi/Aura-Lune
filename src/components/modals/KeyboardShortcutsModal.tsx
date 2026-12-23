@@ -25,7 +25,6 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
         title={loc.shortcuts.title}
         subtitle={loc.shortcuts.subtitle}
         icon={<Keyboard size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -34,7 +33,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
         <div className="grid grid-cols-2 gap-4">
           {SHORTCUT_CATEGORIES.map((category) => (
             <Card key={category} variant="inset" padding="sm" className="flex flex-col gap-2.5">
-              <h4 className="label-caps text-accent-cyan">{shortcutCategoryLabel(category, loc)}</h4>
+              <h4 className="label-caps">{shortcutCategoryLabel(category, loc)}</h4>
               <div className="flex flex-col gap-2">
                 {SHORTCUT_ACTIONS.filter((a) => a.category === category).map((action) => (
                   <div key={action.id} className="flex items-center justify-between gap-2 text-ui">
@@ -46,7 +45,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
             </Card>
           ))}
         </div>
-        <Button variant="tinted" tone="cyan" onClick={() => {
+        <Button variant="secondary" onClick={() => {
             onClose();
             requestOpenSettings('shortcuts');
           }} className="self-end">

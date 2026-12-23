@@ -38,14 +38,13 @@ function makeProps(overrides: Partial<QueueRowProps> = {}) {
     isSelected: false,
     isFocused: false,
     isBeingDragged: false,
-    hasAnySelection: false,
     canDrag: true,
     compact: false,
     showCovers: true,
     shown: ['index', 'title', 'artist', 'duration', 'actions'],
     env,
     topPx: 120,
-    rowHeightPx: 56,
+    rowHeightPx: 44,
     ...handlers,
     ...overrides,
   };
@@ -72,7 +71,7 @@ describe('QueueRow', () => {
     render(<QueueRow {...props} />);
 
     fireEvent.click(screen.getByRole('checkbox', { name: loc.queue.selectTrack }));
-    expect(handlers.onToggleSelect).toHaveBeenCalledWith(4, 2, 'q-1', expect.anything());
+    expect(handlers.onToggleSelect).toHaveBeenCalledWith(2, 'q-1', false);
     expect(handlers.onRowClick).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('option'));

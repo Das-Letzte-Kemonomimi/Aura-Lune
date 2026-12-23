@@ -2,6 +2,7 @@
 
 use crate::commands::playback::{ActiveRadioContext, RadioRuntimeState};
 use audio_engine::AudioEngine;
+use audio_engine::sync::LockExt;
 use domain::queue::QueueItem;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -244,12 +245,12 @@ pub fn save_session_sync(
     engine: &AudioEngine,
     radio: &Mutex<RadioRuntimeState>,
 ) {
-    let active_radio = radio.lock().ok().and_then(|r| r.active.clone());
+    let active_radio = radio.lock_safe().active.clone();
     let snapshot = build_session_snapshot(engine, active_radio.as_ref());
-    if let Ok(json) = serde_json::to_string(&snapshot) {
-        if let Err(e) = rt.block_on(db.set_app_setting(SESSION_SETTING_KEY, &json)) {
-            warn!("Failed to persist playback session state on exit: {}", e);
-        }
+    if let Ok(json) = serde_json::to_string(&snapshot)
+        && let Err(e) = rt.block_on(db.set_app_setting(SESSION_SETTING_KEY, &json))
+    {
+        warn!("Failed to persist playback session state on exit: {}", e);
     }
 }
 
@@ -300,12 +301,12 @@ impl SessionSaver {
                 if closed_bg.load(Ordering::Acquire) {
                     return;
                 }
-                let active_radio = radio.lock().ok().and_then(|r| r.active.clone());
+                let active_radio = radio.lock_safe().active.clone();
                 let snapshot = build_session_snapshot(&engine, active_radio.as_ref());
-                if let Ok(json) = serde_json::to_string(&snapshot) {
-                    if let Err(e) = db.set_app_setting(SESSION_SETTING_KEY, &json).await {
-                        warn!("Failed to save playback session state: {}", e);
-                    }
+                if let Ok(json) = serde_json::to_string(&snapshot)
+                    && let Err(e) = db.set_app_setting(SESSION_SETTING_KEY, &json).await
+                {
+                    warn!("Failed to save playback session state: {}", e);
                 }
             }
         });

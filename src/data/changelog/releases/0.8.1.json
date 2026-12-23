@@ -1,0 +1,16 @@
+{
+  "version": "0.8.1",
+  "codename": "Parametric Warmth & Studio Dynamics",
+  "date": "2026-11-01",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Wielopasmowy Korektor Parametryczny (Parametric EQ Studio): zaawansowany procesor PEQ (od 1 do 32 pasm) z filtrami Peak, Low Shelf i High Shelf, precyzyjną dobrocią Q, kalkulacją bezpiecznego zapasu dynamiki (Safe Preamp), fabrycznymi presetami (Harman Target Baseline, Vocal Clarity, Sub-Bass Punch) oraz pełnym importem/eksportem profili EqualizerAPO / AutoEQ .txt.",
+      "en": "Multi-Band Parametric Equalizer Studio (PEQ Studio): advanced parametric equalizer (1 to 32 bands) with Peak, Low Shelf, and High Shelf filters, Q bandwidth control, Safe Preamp clipping prevention, factory presets (Harman Target, Vocal Clarity, Sub-Bass Punch), and full EqualizerAPO / AutoEQ .txt import/export."
+    },
+    {
+      "pl": "Studio Dynamiki & Lampy (Dynamics & Warmth Studio): kompresor dynamiki z regulacją progu (-60..0 dBFS), stosunku ratio (1:1..20:1), przełączaniem Soft/Hard Knee i wzmocnieniem Makeup Gain, połączony z bezalokacyjną emulacją nasycenia lampowego (parzyste harmoniczne triody), taśmy magnetofonowej (arctan) i master limiterem słuchawkowym chroniącym słuch.",
+      "en": "Dynamics & Analog Warmth Studio: Dynamic Range Compressor (audiodynamic with threshold, ratio, soft/hard knee, and makeup gain) paired with zero-allocation waveshaping saturation (Triode even harmonic warmth, tape saturation arctan compression) and headphone protection limiter."
+    }
+  ]
+}

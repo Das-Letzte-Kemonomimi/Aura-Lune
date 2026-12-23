@@ -1,17 +1,14 @@
-import type { useAudioSettings } from '../../hooks/useAudioSettings';
-import type { useSoundProfiles } from '../../hooks/useSoundProfiles';
-import type { useLibraryManager } from '../../hooks/useLibraryManager';
-import type { useThemeManager } from '../../hooks/useThemeManager';
-import type { useModalManager } from '../../hooks/useModalManager';
-import type { useSessionManager } from '../../hooks/useSessionManager';
-import type { useScrobblerManager } from '../../hooks/useScrobblerManager';
-import type { useDspManager } from '../../hooks/useDspManager';
-import type { usePlaybackController } from '../../hooks/usePlaybackController';
-import type { UpdateManager } from '../../hooks/useUpdateManager';
-import type { useAudioMasteringEffects } from '../../hooks/useAudioMasteringEffects';
-import type { useAppPreferences } from '../../hooks/useAppPreferences';
-import React from 'react';
-import type { Language, Translations } from '../../i18n';
+import {
+  useDspActions,
+  useDspState,
+  useLibraryActions,
+  useLibraryState,
+  useModalActions,
+  usePreferencesActions,
+  usePreferencesState,
+  useShellActions,
+  useShellState,
+} from '../../contexts/appContexts';
 import type { GeneralSettingsViewProps } from './GeneralSettingsView';
 import type { PlaybackSettingsViewProps } from './PlaybackSettingsView';
 import type { OutputSettingsViewProps } from './OutputSettingsView';
@@ -25,322 +22,213 @@ import type { UpdatesSettingsViewProps } from './UpdatesSettingsView';
 import type { AboutSettingsViewProps } from './AboutSettingsView';
 import type { DataSettingsViewProps } from './DataSettingsView';
 
-export interface UseAppSettingsModalPropsParams {
-  audioSettings?: ReturnType<typeof useAudioSettings>;
-  themeManager?: ReturnType<typeof useThemeManager>;
-  modalManager?: ReturnType<typeof useModalManager>;
-  sessionManager?: ReturnType<typeof useSessionManager>;
-  scrobblerManager?: ReturnType<typeof useScrobblerManager>;
-  libraryManager?: ReturnType<typeof useLibraryManager>;
-  dspManager?: ReturnType<typeof useDspManager>;
-  playbackController?: ReturnType<typeof usePlaybackController>;
-  masteringEffects?: ReturnType<typeof useAudioMasteringEffects>;
-  preferences?: ReturnType<typeof useAppPreferences>;
-  soundProfiles?: ReturnType<typeof useSoundProfiles>;
-  updateManager: UpdateManager;
-  language: Language;
-  loc: Translations;
-  appVersion: string;
-  showMessage: (msg: string, isError?: boolean) => void;
-  audioDevices?: Partial<{
-    instantVolume: boolean;
-    setInstantVolume: React.Dispatch<React.SetStateAction<boolean>>;
-    volumeUnit: import("../../hooks/useVolumeUnit").VolumeUnit;
-    handleSetVolumeUnit: (unit: import("../../hooks/useVolumeUnit").VolumeUnit) => void;
-    volumeCurve: import("../../utils/volumeCurve").VolumeCurve;
-    handleSetVolumeCurve: (curve: import("../../utils/volumeCurve").VolumeCurve) => void;
-    volumeOsdPosition: import("../../components/player/VolumeOsd").VolumeOsdPosition;
-    setVolumeOsdPosition: React.Dispatch<React.SetStateAction<import("../../components/player/VolumeOsd").VolumeOsdPosition>>;
-    listeningHistoryEnabled: boolean;
-    setListeningHistoryEnabled: (enabled: boolean) => void;
-    desktopNotificationsEnabled: boolean;
-    setDesktopNotificationsEnabled: (enabled: boolean) => void;
-    albumPlaybackMode: import("../../types/playback").AlbumPlaybackBehavior;
-    setAlbumPlaybackMode: React.Dispatch<React.SetStateAction<import("../../types/playback").AlbumPlaybackBehavior>>;
-  }>;
-  themes?: Partial<{
-    setLanguage: (lang: import("../../i18n").Language) => void;
-    buttonGlowEnabled: boolean;
-    setButtonGlowEnabled: React.Dispatch<React.SetStateAction<boolean>>;
-    customBgPath: string;
-    setCustomBgPath: React.Dispatch<React.SetStateAction<string>>;
-    themeBgImage: string | null;
-    isExternalWallpaperDrag?: boolean;
-    handlePickWallpaperFromDisk: () => Promise<void>;
-    handleWallpaperDrop: (e: React.DragEvent) => Promise<void>;
-    handleUploadBgImage: () => Promise<void>;
-    handleRemoveBgImage: () => Promise<void>;
-    handleThemeOverlayChange: (value: number) => void;
-    handleThemeBlurChange: (value: number) => void;
-    handleSelectIconStyle: (style: "lineout" | "classic") => Promise<void>;
-    handleExportTheme: () => Promise<void>;
-    handleImportTheme: () => Promise<void>;
-  }>;
-  about?: Partial<{
-    appIconStyle: AboutSettingsViewProps['appIconStyle'];
-    setIsHealthCheckModalOpen: (v: boolean) => void;
-    setIsOnboardingOpen: (v: boolean) => void;
-  }>;
-  backup?: Partial<{
-    handleExportProfileBackup: () => Promise<void>;
-    handleImportProfileBackup: () => Promise<void>;
-    closeToTray: boolean;
-    handleToggleCloseToTray: (enabled: boolean) => Promise<void>;
-    handleClearListeningHistory: () => Promise<void>;
-    autoFetchCoversBg: boolean;
-    handleToggleAutoFetchCoversBg: (enabled: boolean) => Promise<void>;
-    handleTriggerBackgroundCoverFetch: () => Promise<void>;
-    coverSyncProgress: import('../../types/library').CoverSyncProgress;
-    discordRpcEnabled: boolean;
-    discordRpcConnected: boolean;
-    discordClientId: string;
-    handleToggleDiscordRpc: (enabled: boolean) => Promise<void>;
-    handleSaveDiscordClientId: (newId: string) => Promise<void>;
-    crossfadeDuration: number;
-    handleCrossfadeDurationChange: (ms: number) => Promise<unknown>;
-  }>;
-}
-
-/**
- * Builds the Settings window tab props from the domain hooks and overrides from `App`.
- * Each tab merges several managers; the type assertions describe where the values come from
- * (field types are checked, completeness is not; React contexts will replace this eventually).
- */
-export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams) {
-  const { language, loc, updateManager } = params;
-
-  const audioDevices = {
-    ...(params.audioSettings || {}),
-    // "Restore the session at start-up" belongs to useSessionManager (it was missing here before,
-    // so the toggle in the Devices tab did nothing).
-    ...(params.sessionManager || {}),
-    ...(params.dspManager || {}),
-    ...(params.modalManager || {}),
-    ...(params.preferences || {}),
-    ...(params.soundProfiles || {}),
-    ...(params.audioDevices || {}),
-  } as ReturnType<typeof useAudioSettings> &
-    ReturnType<typeof useSoundProfiles> &
-    ReturnType<typeof useSessionManager> &
-    ReturnType<typeof useDspManager> &
-    ReturnType<typeof useModalManager> &
-    ReturnType<typeof useAppPreferences> &
-    Required<NonNullable<UseAppSettingsModalPropsParams['audioDevices']>>;
-  const themes = {
-    ...(params.themeManager || {}),
-    ...(params.preferences || {}),
-    ...(params.themes || {}),
-  } as ReturnType<typeof useThemeManager> &
-    ReturnType<typeof useAppPreferences> &
-    Required<NonNullable<UseAppSettingsModalPropsParams['themes']>>;
-  const about = {
-    ...(params.themeManager || {}),
-    ...(params.modalManager || {}),
-    ...params.about,
-  } as ReturnType<typeof useThemeManager> &
-    ReturnType<typeof useModalManager> &
-    Required<NonNullable<UseAppSettingsModalPropsParams['about']>>;
-  const backup = {
-    ...(params.sessionManager || {}),
-    ...(params.scrobblerManager || {}),
-    ...(params.masteringEffects || {}),
-    ...(params.preferences || {}),
-    ...(params.backup || {}),
-  } as ReturnType<typeof useSessionManager> &
-    ReturnType<typeof useScrobblerManager> &
-    ReturnType<typeof useAudioMasteringEffects> &
-    ReturnType<typeof useAppPreferences> &
-    Required<NonNullable<UseAppSettingsModalPropsParams['backup']>>;
+/** The props of every settings page, read from the app contexts. */
+export function useAppSettingsModalProps() {
+  const prefs = usePreferencesState();
+  const prefsActions = usePreferencesActions();
+  const shell = useShellState();
+  const { setIsBigScreen } = useShellActions();
+  const modalActions = useModalActions();
+  const dsp = useDspState();
+  const dspActions = useDspActions();
+  const library = useLibraryState();
+  const libraryActions = useLibraryActions();
+  const { language, loc, updateManager } = prefs;
+  const { showMessage } = prefsActions;
 
   const generalProps: GeneralSettingsViewProps = {
     loc,
     language,
-    onLanguageChange: themes.setLanguage,
-    restoreSessionOnStartup: audioDevices.restoreSessionOnStartup,
-    onToggleRestoreSessionOnStartup: audioDevices.handleToggleRestoreSessionOnStartup,
-    closeToTray: backup.closeToTray,
-    onToggleCloseToTray: backup.handleToggleCloseToTray,
-    onClearListeningHistory: backup.handleClearListeningHistory,
-    desktopNotificationsEnabled: audioDevices.desktopNotificationsEnabled,
+    onLanguageChange: prefsActions.changeLanguage,
+    restoreSessionOnStartup: prefs.restoreSessionOnStartup,
+    onToggleRestoreSessionOnStartup: prefsActions.handleToggleRestoreSessionOnStartup,
+    closeToTray: prefs.closeToTray,
+    onToggleCloseToTray: prefsActions.handleToggleCloseToTray,
+    onClearListeningHistory: prefsActions.handleClearListeningHistory,
+    desktopNotificationsEnabled: prefs.desktopNotificationsEnabled,
     onToggleDesktopNotifications: () => {
-      audioDevices.setDesktopNotificationsEnabled(!audioDevices.desktopNotificationsEnabled);
+      prefsActions.setDesktopNotificationsEnabled(!prefs.desktopNotificationsEnabled);
     },
-    albumPlaybackMode: audioDevices.albumPlaybackMode,
+    albumPlaybackMode: prefs.albumPlaybackMode,
     onSetAlbumPlaybackMode: (mode) => {
-      audioDevices.setAlbumPlaybackMode(mode);
+      prefsActions.setAlbumPlaybackMode(mode);
     },
-    listeningHistoryEnabled: audioDevices.listeningHistoryEnabled,
+    listeningHistoryEnabled: prefs.listeningHistoryEnabled,
     onToggleListeningHistory: () => {
-      audioDevices.setListeningHistoryEnabled(!audioDevices.listeningHistoryEnabled);
+      prefsActions.setListeningHistoryEnabled(!prefs.listeningHistoryEnabled);
     },
-    onOpenOnboarding: () => about.setIsOnboardingOpen(true),
+    onOpenOnboarding: () => {
+      // Setup shows the wallpaper through, so nothing may stay open behind it.
+      modalActions.setIsSettingsOpen(false);
+      setIsBigScreen(false);
+      modalActions.setIsOnboardingOpen(true);
+    },
   };
 
   const appearanceProps: AppearanceSettingsViewProps = {
     loc,
-    buttonGlowEnabled: themes.buttonGlowEnabled,
-    onToggleGlow: () => themes.setButtonGlowEnabled((prev: boolean) => !prev),
-    uiScale: themes.uiScale,
-    onResetScale: themes.handleResetScale,
-    onSelectScale: themes.handleSelectScale,
-    themes: themes.themes,
-    currentTheme: themes.currentTheme,
-    onSelectTheme: themes.handleSelectTheme,
-    customBgPath: themes.customBgPath,
-    onCustomBgPathChange: themes.setCustomBgPath,
-    themeBgImage: themes.themeBgImage,
-    isExternalWallpaperDrag: themes.isExternalWallpaperDrag,
-    onPickWallpaperFromDisk: themes.handlePickWallpaperFromDisk,
-    onWallpaperDrop: themes.handleWallpaperDrop,
-    onUploadBgImage: themes.handleUploadBgImage,
-    onRemoveBgImage: themes.handleRemoveBgImage,
-    themeOverlay: themes.themeOverlay,
-    onThemeOverlayChange: themes.handleThemeOverlayChange,
-    themeBlur: themes.themeBlur,
-    onThemeBlurChange: themes.handleThemeBlurChange,
-    appIconStyle: themes.appIconStyle,
-    onSelectIconStyle: themes.handleSelectIconStyle,
-    volumeOsdPosition: audioDevices.volumeOsdPosition,
-    onSetVolumeOsdPosition: audioDevices.setVolumeOsdPosition,
+    buttonGlowEnabled: prefs.buttonGlowEnabled,
+    onToggleGlow: () => prefsActions.setButtonGlowEnabled((prev) => !prev),
+    uiScale: prefs.uiScale,
+    onResetScale: prefsActions.handleResetScale,
+    onSelectScale: prefsActions.handleSelectScale,
+    themes: prefs.themes,
+    currentTheme: prefs.currentTheme,
+    onSelectTheme: prefsActions.handleSelectTheme,
+    customBgPath: prefs.customBgPath,
+    onCustomBgPathChange: prefsActions.setCustomBgPath,
+    themeBgImage: prefs.themeBgImage,
+    isExternalWallpaperDrag: shell.isDraggingWallpaper,
+    onPickWallpaperFromDisk: prefsActions.handlePickWallpaperFromDisk,
+    onWallpaperDrop: prefsActions.handleWallpaperDrop,
+    onUploadBgImage: prefsActions.handleUploadBgImage,
+    onRemoveBgImage: prefsActions.handleRemoveBgImage,
+    themeOverlay: prefs.themeOverlay,
+    onThemeOverlayChange: prefsActions.handleThemeOverlayChange,
+    themeBlur: prefs.themeBlur,
+    onThemeBlurChange: prefsActions.handleThemeBlurChange,
+    appIconStyle: prefs.appIconStyle,
+    onSelectIconStyle: prefsActions.handleSelectIconStyle,
+    volumeOsdPosition: prefs.volumeOsdPosition,
+    onSetVolumeOsdPosition: prefsActions.setVolumeOsdPosition,
   };
 
   const playbackProps: PlaybackSettingsViewProps = {
     loc,
-    crossfadeDuration: backup.crossfadeDuration,
-    onCrossfadeDurationChange: backup.handleCrossfadeDurationChange,
-    autoplayEnabled: audioDevices.autoplayEnabled,
-    onToggleAutoplay: audioDevices.handleToggleAutoplay,
-    seekFadeEnabled: audioDevices.seekFadeEnabled,
-    onToggleSeekFade: audioDevices.handleToggleSeekFade,
-    silenceTrimmingEnabled: audioDevices.silenceTrimmingEnabled,
-    silenceTrimmingThreshold: audioDevices.silenceTrimmingThreshold,
-    onSetSilenceTrimming: audioDevices.handleSetSilenceTrimming,
-    instantVolume: audioDevices.instantVolume,
+    crossfadeDuration: dsp.crossfadeDuration,
+    onCrossfadeDurationChange: dspActions.handleCrossfadeDurationChange,
+    autoplayEnabled: dsp.autoplayEnabled,
+    onToggleAutoplay: dspActions.handleToggleAutoplay,
+    seekFadeEnabled: dsp.seekFadeEnabled,
+    onToggleSeekFade: dspActions.handleToggleSeekFade,
+    silenceTrimmingEnabled: dsp.silenceTrimmingEnabled,
+    silenceTrimmingThreshold: dsp.silenceTrimmingThreshold,
+    onSetSilenceTrimming: dspActions.handleSetSilenceTrimming,
+    instantVolume: prefs.instantVolume,
     onToggleInstantVolume: () => {
-      audioDevices.setInstantVolume(!audioDevices.instantVolume);
+      prefsActions.setInstantVolume(!prefs.instantVolume);
     },
-    volumeUnit: audioDevices.volumeUnit,
-    onSetVolumeUnit: audioDevices.handleSetVolumeUnit,
-    volumeCurve: audioDevices.volumeCurve,
-    onSetVolumeCurve: audioDevices.handleSetVolumeCurve,
-    replaygainMode: audioDevices.replaygainMode,
-    replaygainPreAmp: audioDevices.replaygainPreAmp,
-    replaygainFallbackGain: audioDevices.replaygainFallbackGain,
-    replaygainPreventClipping: audioDevices.replaygainPreventClipping,
-    onSetReplayGain: audioDevices.handleSetReplayGain,
-    replaygainStatus: audioDevices.replaygainStatus,
-    replaygainScanWriteTags: audioDevices.replaygainScanWriteTags,
-    onToggleReplaygainScanWriteTags: () => audioDevices.setReplaygainScanWriteTags((prev: boolean) => !prev),
-    onScanLibraryReplayGain: audioDevices.handleScanLibraryReplayGain,
-    isReplaygainScanning: audioDevices.isReplaygainScanning,
+    volumeUnit: prefs.volumeUnit,
+    onSetVolumeUnit: prefsActions.handleSetVolumeUnit,
+    volumeCurve: prefs.volumeCurve,
+    onSetVolumeCurve: prefsActions.handleSetVolumeCurve,
+    replaygainMode: dsp.replaygainMode,
+    replaygainPreAmp: dsp.replaygainPreAmp,
+    replaygainFallbackGain: dsp.replaygainFallbackGain,
+    replaygainPreventClipping: dsp.replaygainPreventClipping,
+    onSetReplayGain: dspActions.handleSetReplayGain,
+    replaygainStatus: dsp.replaygainStatus,
+    replaygainScanWriteTags: dsp.replaygainScanWriteTags,
+    onToggleReplaygainScanWriteTags: () => dspActions.setReplaygainScanWriteTags((prev) => !prev),
+    onScanLibraryReplayGain: dspActions.handleScanLibraryReplayGain,
+    isReplaygainScanning: dsp.isReplaygainScanning,
   };
 
   const audioProps: OutputSettingsViewProps = {
     loc,
-    onOpenHealthCheck: () => audioDevices.setIsHealthCheckModalOpen(true),
-    onRefreshDevices: audioDevices.refreshDevices,
-    outputs: audioDevices.outputs,
-    onRefreshOutputs: audioDevices.refreshOutputs,
-    onSelectOutput: audioDevices.handleSelectOutput,
-    soundProfiles: audioDevices.soundProfiles,
-    onRefreshSoundProfiles: audioDevices.refreshSoundProfiles,
-    onRememberSoundProfile: audioDevices.rememberSoundProfile,
-    onForgetSoundProfile: audioDevices.forgetSoundProfile,
-    cards: audioDevices.cards,
-    onDisableProAudio: audioDevices.handleDisableProAudio,
-    onEnableProAudio: audioDevices.handleEnableProAudio,
-    onSetCardProfile: audioDevices.handleSetCardProfile,
-    onSetBluetoothCodec: audioDevices.handleSetBluetoothCodec,
+    onOpenHealthCheck: () => modalActions.setIsHealthCheckModalOpen(true),
+    onRefreshDevices: dspActions.refreshDevices,
+    outputs: dsp.outputs,
+    onRefreshOutputs: dspActions.refreshOutputs,
+    onSelectOutput: dspActions.handleSelectOutput,
+    soundProfiles: dsp.soundProfiles,
+    onRefreshSoundProfiles: dspActions.refreshSoundProfiles,
+    onRememberSoundProfile: dspActions.rememberSoundProfile,
+    onForgetSoundProfile: dspActions.forgetSoundProfile,
+    cards: dsp.cards,
+    onDisableProAudio: dspActions.handleDisableProAudio,
+    onEnableProAudio: dspActions.handleEnableProAudio,
+    onSetCardProfile: dspActions.handleSetCardProfile,
+    onSetBluetoothCodec: dspActions.handleSetBluetoothCodec,
   };
 
   const engineProps: EngineSettingsViewProps = {
     loc,
-    dspAutoStartup: audioDevices.dspAutoStartup,
-    onToggleDspAutoStartup: audioDevices.handleToggleDspAutoStartup,
-    dspDefaultEngine: audioDevices.dspDefaultEngine,
-    onSetDefaultDspEngine: audioDevices.handleSetDefaultDspEngine,
-    audioBufferMs: audioDevices.audioBufferMs,
-    onSetAudioBuffer: audioDevices.handleSetAudioBuffer,
-    dspBlockSize: audioDevices.dspBlockSize,
-    onSetDspBlockSize: audioDevices.handleSetDspBlockSize,
-    crossfeedEnabled: audioDevices.crossfeedEnabled,
-    crossfeedPreset: audioDevices.crossfeedPreset,
-    crossfeedFcut: audioDevices.crossfeedFcut,
-    crossfeedFeed: audioDevices.crossfeedFeed,
-    onSetCrossfeed: audioDevices.handleSetCrossfeed,
+    dspAutoStartup: dsp.dspAutoStartup,
+    onToggleDspAutoStartup: dspActions.handleToggleDspAutoStartup,
+    dspDefaultEngine: dsp.dspDefaultEngine,
+    onSetDefaultDspEngine: dspActions.handleSetDefaultDspEngine,
+    audioBufferMs: dsp.audioBufferMs,
+    onSetAudioBuffer: dspActions.handleSetAudioBuffer,
+    dspBlockSize: dsp.dspBlockSize,
+    onSetDspBlockSize: dspActions.handleSetDspBlockSize,
+    crossfeedEnabled: dsp.crossfeedEnabled,
+    crossfeedPreset: dsp.crossfeedPreset,
+    crossfeedFcut: dsp.crossfeedFcut,
+    crossfeedFeed: dsp.crossfeedFeed,
+    onSetCrossfeed: dspActions.handleSetCrossfeed,
   };
 
-  const library = (params.libraryManager || {}) as ReturnType<typeof useLibraryManager>;
   const libraryProps: LibrarySettingsViewProps = {
     loc,
-    libraryFolders: library.libraryFolders ?? [],
-    libraryFoldersBusy: library.libraryFoldersBusy ?? false,
-    libraryFoldersError: library.libraryFoldersError ?? null,
-    libraryFolderCoveredBy: library.libraryFolderCoveredBy ?? null,
-    onReloadLibraryFolders: library.reloadLibraryFolders,
-    onAddLibraryFolder: library.handleAddLibraryFolder,
-    onRemoveLibraryFolder: library.handleRemoveLibraryFolder,
-    onCheckLibraryFolders: library.handleCheckLibraryFolders,
-    onFullScan: library.startLibraryRefresh,
-    checkLibraryOnStartup: library.checkLibraryOnStartup ?? true,
-    onToggleCheckLibraryOnStartup: library.handleToggleCheckLibraryOnStartup,
-    watchLibraryFolders: library.watchLibraryFolders ?? true,
-    onToggleWatchLibraryFolders: library.handleToggleWatchLibraryFolders,
-    libraryRefresh: library.libraryRefresh ?? { running: false, phase: '', processed: 0, total: 0 },
-    libraryRefreshSummary: library.libraryRefreshSummary ?? null,
-    dismissLibraryRefreshSummary: library.dismissLibraryRefreshSummary,
-    autoFetchCoversBg: backup.autoFetchCoversBg ?? true,
-    onToggleAutoFetchCoversBg: backup.handleToggleAutoFetchCoversBg,
-    onTriggerBackgroundCoverFetch: backup.handleTriggerBackgroundCoverFetch,
-    coverSyncProgress: backup.coverSyncProgress,
+    libraryFolders: library.libraryFolders,
+    libraryFoldersBusy: library.libraryFoldersBusy,
+    libraryFoldersError: library.libraryFoldersError,
+    libraryFolderCoveredBy: library.libraryFolderCoveredBy,
+    onReloadLibraryFolders: libraryActions.reloadLibraryFolders,
+    onAddLibraryFolder: libraryActions.handleAddLibraryFolder,
+    onRemoveLibraryFolder: libraryActions.handleRemoveLibraryFolder,
+    onCheckLibraryFolders: libraryActions.handleCheckLibraryFolders,
+    onFullScan: libraryActions.startLibraryRefresh,
+    checkLibraryOnStartup: library.checkLibraryOnStartup,
+    onToggleCheckLibraryOnStartup: libraryActions.handleToggleCheckLibraryOnStartup,
+    watchLibraryFolders: library.watchLibraryFolders,
+    onToggleWatchLibraryFolders: libraryActions.handleToggleWatchLibraryFolders,
+    libraryRefresh: library.libraryRefresh,
+    libraryRefreshSummary: library.libraryRefreshSummary,
+    dismissLibraryRefreshSummary: libraryActions.dismissLibraryRefreshSummary,
+    autoFetchCoversBg: prefs.autoFetchCoversBg,
+    onToggleAutoFetchCoversBg: prefsActions.handleToggleAutoFetchCoversBg,
+    onTriggerBackgroundCoverFetch: libraryActions.handleTriggerBackgroundCoverFetch,
+    coverSyncProgress: library.coverSyncProgress,
   };
 
   const integrationsProps: IntegrationsSettingsViewProps = {
     loc,
-    discordRpcEnabled: backup.discordRpcEnabled,
-    discordRpcConnected: backup.discordRpcConnected,
-    discordClientId: backup.discordClientId,
-    onToggleDiscordRpc: backup.handleToggleDiscordRpc,
-    onSaveDiscordClientId: backup.handleSaveDiscordClientId,
-    listenbrainzEnabled: backup.listenbrainzEnabled,
-    listenbrainzToken: backup.listenbrainzToken,
-    listenbrainzUser: backup.listenbrainzUser,
-    listenbrainzStatusMsg: backup.listenbrainzStatusMsg,
-    listenbrainzTesting: backup.listenbrainzTesting,
-    onToggleListenbrainz: backup.handleToggleListenbrainz,
-    onListenbrainzTokenChange: backup.handleListenbrainzTokenChange,
-    onTestListenbrainz: backup.handleTestListenbrainz,
-    lastfmEnabled: backup.lastfmEnabled,
-    lastfmUsername: backup.lastfmUsername,
-    lastfmSessionKey: backup.lastfmSessionKey,
-    lastfmPendingToken: backup.lastfmPendingToken,
-    lastfmTesting: backup.lastfmTesting,
-    lastfmStatusMsg: backup.lastfmStatusMsg,
-    lastfmCustomKey: backup.lastfmCustomKey,
-    lastfmCustomSecret: backup.lastfmCustomSecret,
-    onToggleLastfm: backup.handleToggleLastfm,
-    onConnectLastfm: backup.handleConnectLastfm,
-    onConfirmLastfmAuth: backup.handleConfirmLastfmAuth,
-    onDisconnectLastfm: backup.handleDisconnectLastfm,
-    onManualLastfmSessionKeyChange: backup.handleManualLastfmSessionKeyChange,
-    onValidateLastfmSession: backup.handleValidateLastfmSession,
-    onSaveLastfmCustomKeys: backup.handleSaveLastfmCustomKeys,
+    discordRpcEnabled: prefs.discordRpcEnabled,
+    discordRpcConnected: prefs.discordRpcConnected,
+    discordClientId: prefs.discordClientId,
+    onToggleDiscordRpc: prefsActions.handleToggleDiscordRpc,
+    onSaveDiscordClientId: prefsActions.handleSaveDiscordClientId,
+    listenbrainzEnabled: prefs.listenbrainzEnabled,
+    listenbrainzToken: prefs.listenbrainzToken,
+    listenbrainzUser: prefs.listenbrainzUser,
+    listenbrainzStatusMsg: prefs.listenbrainzStatusMsg,
+    listenbrainzTesting: prefs.listenbrainzTesting,
+    onToggleListenbrainz: prefsActions.handleToggleListenbrainz,
+    onListenbrainzTokenChange: prefsActions.handleListenbrainzTokenChange,
+    onTestListenbrainz: prefsActions.handleTestListenbrainz,
+    lastfmEnabled: prefs.lastfmEnabled,
+    lastfmUsername: prefs.lastfmUsername,
+    lastfmSessionKey: prefs.lastfmSessionKey,
+    lastfmPendingToken: prefs.lastfmPendingToken,
+    lastfmTesting: prefs.lastfmTesting,
+    lastfmStatusMsg: prefs.lastfmStatusMsg,
+    lastfmCustomKey: prefs.lastfmCustomKey,
+    lastfmCustomSecret: prefs.lastfmCustomSecret,
+    onToggleLastfm: prefsActions.handleToggleLastfm,
+    onConnectLastfm: prefsActions.handleConnectLastfm,
+    onConfirmLastfmAuth: prefsActions.handleConfirmLastfmAuth,
+    onDisconnectLastfm: prefsActions.handleDisconnectLastfm,
+    onManualLastfmSessionKeyChange: prefsActions.handleManualLastfmSessionKeyChange,
+    onValidateLastfmSession: prefsActions.handleValidateLastfmSession,
+    onSaveLastfmCustomKeys: prefsActions.handleSaveLastfmCustomKeys,
   };
 
   const dataProps: DataSettingsViewProps = {
     loc,
-    onExportBackup: backup.handleExportProfileBackup,
-    onImportBackup: backup.handleImportProfileBackup,
-    jsonExportContent: themes.jsonExportContent,
-    onExportTheme: themes.handleExportTheme,
-    jsonImportContent: themes.jsonImportContent,
-    onJsonImportContentChange: themes.setJsonImportContent,
-    onImportTheme: themes.handleImportTheme,
+    onExportBackup: libraryActions.handleExportProfileBackup,
+    onImportBackup: libraryActions.handleImportProfileBackup,
+    jsonExportContent: prefs.jsonExportContent,
+    onExportTheme: prefsActions.handleExportTheme,
+    jsonImportContent: prefs.jsonImportContent,
+    onJsonImportContentChange: prefsActions.setJsonImportContent,
+    onImportTheme: prefsActions.handleImportTheme,
   };
 
   const providersProps: ProvidersSettingsViewProps = {
     loc,
-    showMessage: params.showMessage,
+    showMessage: showMessage,
   };
 
   const toolsProps: ToolsSettingsViewProps = { language, loc };
@@ -365,13 +253,13 @@ export function useAppSettingsModalProps(params: UseAppSettingsModalPropsParams)
   };
 
   const aboutProps: AboutSettingsViewProps = {
-    appIconStyle: about.appIconStyle,
-    appVersion: params.appVersion,
+    appIconStyle: prefs.appIconStyle,
+    appVersion: prefs.appVersion,
     buildInfo: updateManager.buildInfo,
     language,
     loc,
-    onOpenHealthCheck: () => about.setIsHealthCheckModalOpen(true),
-    showMessage: params.showMessage,
+    onOpenHealthCheck: () => modalActions.setIsHealthCheckModalOpen(true),
+    showMessage: showMessage,
   };
 
   return {

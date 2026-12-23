@@ -33,9 +33,16 @@ async fn folder_list(state: &AppState) -> Result<Vec<LibraryFolderDto>, CommandE
             .collect::<Vec<_>>()
     })
     .await?;
+    let counts: Vec<_> = checked
+        .iter()
+        .map(|(path, _)| {
+            let (db, path) = (state.db.clone(), path.clone());
+            tokio::spawn(async move { db.count_tracks_under(&path).await })
+        })
+        .collect();
     let mut folders = Vec::with_capacity(checked.len());
-    for (path, available) in checked {
-        let track_count = state.db.count_tracks_under(&path).await?.max(0) as u64;
+    for ((path, available), count) in checked.into_iter().zip(counts) {
+        let track_count = count.await??.max(0) as u64;
         folders.push(LibraryFolderDto {
             path,
             track_count,
@@ -65,6 +72,7 @@ pub async fn add_library_folder(
     info!("Adding library folder {}", canonical.display());
     let roots = merge_scan_roots(load_scan_roots(&state.db).await, canonical);
     save_scan_roots(&state.db, &roots).await?;
+    state.jobs.watched_folders_changed.notify_one();
     folder_list(&state).await
 }
 
@@ -76,7 +84,7 @@ pub async fn remove_library_folder(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<usize, CommandError> {
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let removed = {
         let _guard = job.lock.lock().await;
         let mut roots = load_scan_roots(&state.db).await;
@@ -91,6 +99,7 @@ pub async fn remove_library_folder(
         prune_old_backups(&backup).await?;
         let removed = library::remove_folder(&state.db, &root).await?;
         save_scan_roots(&state.db, &roots).await?;
+        state.jobs.watched_folders_changed.notify_one();
         removed
     };
     reconcile_library(&state).await;
@@ -105,7 +114,7 @@ pub async fn check_library_folders(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<RefreshSummary, CommandError> {
-    let job = state.library_job.clone();
+    let job = state.jobs.library.clone();
     let _guard = job.lock.lock().await;
     run_refresh(RefreshMode::Quick, &app, &state).await
 }

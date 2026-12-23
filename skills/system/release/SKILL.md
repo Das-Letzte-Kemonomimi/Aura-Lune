@@ -17,9 +17,9 @@ Never push, force-push, tag, or run AUR pushes without explicit user confirmatio
 
 1. Clean `dev` checkout synced with `origin/dev`, and local `main` behind or equal to `dev` (`git status --short` empty).
 2. Confirm anything you cannot derive:
-   - Target SemVer (`patch`, `minor`, `major`, or explicit `X.Y.Z` — `scripts/release.mjs` recommends `minor` if `changelog[0].added` is non-empty, else `patch`).
+   - Target SemVer (`patch`, `minor`, `major`, or explicit `X.Y.Z` — `scripts/release.mjs` recommends `minor` if `unreleased.json` has `added` notes, else `patch`).
    - Release **codename** is optional (omit it for plain `vX.Y.Z` releases; pass `--codename` / `--codename-pl` only if you want a title).
-3. Ensure `src/data/changelog.json` has a non-empty `isDev: true` entry at index `0` with listener-friendly, humanized text in `en` and `pl` only — see `CHANGELOG.md`.
+3. Ensure `src/data/changelog/unreleased.json` has listener-friendly, humanized notes in `en` and `pl` only — see `CHANGELOG.md`.
 
 ## 1. Dry-run first, then prepare locally
 
@@ -29,7 +29,7 @@ Always run `--dry-run` first to verify version resolution and repo state cleanly
 npm run release:prepare -- <patch|minor|major|X.Y.Z> [--codename "<Codename>" --codename-pl "<Polski Kryptonim>"] --dry-run
 ```
 
-Then run without `--dry-run` (which promotes `changelog.json`, updates `README.md` / `README.pl.md` badges, runs `packaging/bump-version.sh`, runs `packaging/check-release-content.sh ... --strict-versions`, executes `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `--no-ff` into `main`, fast-forwards `dev` to that merge commit, and commits `chore: start X.Y.(Z+1)-dev` on `dev`):
+Then run without `--dry-run` (which moves the unreleased notes to `releases/X.Y.Z.json`, updates `README.md` / `README.pl.md` badges, runs `packaging/bump-version.sh`, runs `packaging/check-release-content.sh ... --strict-versions`, executes `./tests/run_all_tests.sh --fix`, commits on `dev`, merges `--no-ff` into `main`, fast-forwards `dev` to that merge commit, and commits `chore: start X.Y.(Z+1)-dev` on `dev`):
 
 ```bash
 npm run release:prepare -- <patch|minor|major|X.Y.Z> [--codename "<Codename>" --codename-pl "<Polski Kryptonim>"]

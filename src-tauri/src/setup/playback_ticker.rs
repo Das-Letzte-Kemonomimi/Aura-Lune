@@ -7,22 +7,27 @@
 //! The ticker runs on its own thread, independent of the UI, and on every tick:
 //! 1. builds the status through [`tick_status`] (drains the bus, updates Waybar),
 //! 2. remembers it as the snapshot returned by the `get_status` command,
-//! 3. emits the [`PLAYBACK_STATUS_EVENT`] event to the frontend,
+//! 3. emits [`PLAYBACK_STATUS_EVENT`] when something changed, else the small
+//!    [`PLAYBACK_PROGRESS_EVENT`],
 //! 4. syncs MPRIS after an automatic track change,
 //! 5. records play events (listening time, skips, play counts) through the pure
 //!    [`ListeningTracker`] and persists them idempotently,
 //! 6. applies silence trimming at the start and end of a track (when enabled),
 //! 7. fills the queue with similar tracks before it runs out (Autoplay).
 
-use crate::commands::playback::{sync_mpris_from_queue_item, tick_status, PlaybackStatusDto};
+use crate::AppState;
+use crate::commands::playback::{
+    PlaybackProgressDto, PlaybackStatusDto, TickState, sync_mpris_from_queue_item, tick_status,
+};
 use crate::setup::autoplay::AutoplayFiller;
 use crate::setup::server_plays::{ServerPlay, ServerPlayWatch};
 use crate::setup::silence_trim::SilenceTrimmer;
-use crate::AppState;
-use domain::listening::{outro_ms, EndReason, ListeningTracker, PlaybackSample};
+use audio_engine::sync::{LockExt, RwLockExt};
 use domain::PlaybackState;
-use std::sync::atomic::Ordering;
+use domain::listening::{EndReason, ListeningTracker, PlaybackSample, outro_ms};
+use domain::queue::LoopMode;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use storage::PlayEventUpsert;
 use tauri::{AppHandle, Emitter, Manager};
@@ -30,38 +35,59 @@ use tracing::{info, warn};
 
 /// Name of the event carrying the playback status (`PlaybackStatusDto`).
 pub const PLAYBACK_STATUS_EVENT: &str = "auralune://playback-status";
+/// Name of the event carrying only what moves while a track plays ([`PlaybackProgressDto`]).
+pub const PLAYBACK_PROGRESS_EVENT: &str = "auralune://playback-progress";
 /// Event with a playback (GStreamer) error message for the UI: `{ "message": "…" }`.
 pub const PLAYBACK_ERROR_EVENT: &str = "auralune://playback-error";
 /// Emitted when a play first reaches the play threshold:
 /// `{ "track_id", "play_count", "last_played_at" }`.
 pub const PLAY_RECORDED_EVENT: &str = "auralune://play-recorded";
 
-/// Tick interval while playing (smooth progress bar and visualisations). Matches
-/// `audio_engine::spectrum::SPECTRUM_INTERVAL`, so each tick shows one fresh spectrum frame.
+/// Tick interval while playing (smooth progress bar).
 pub const TICK_PLAYING: Duration = Duration::from_millis(50);
 /// Tick interval while paused / stopped.
 pub const TICK_IDLE: Duration = Duration::from_millis(250);
 /// Keepalive / tray-hidden emit interval.
 pub const EMIT_KEEPALIVE: Duration = Duration::from_secs(1);
 
-/// Decides whether the ticker should emit [`PLAYBACK_STATUS_EVENT`] on this tick.
+/// What to send to the frontend on this tick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Emit {
+    Nothing,
+    /// [`PLAYBACK_PROGRESS_EVENT`]
+    Progress,
+    /// [`PLAYBACK_STATUS_EVENT`]
+    Status,
+}
+
+/// Picks the event for this tick.
 ///
-/// Always emits the first status (`prev` is `None`). While the window is hidden in the tray,
-/// emits are capped at once per second (`>= EMIT_KEEPALIVE`). Otherwise emits whenever the DTO
-/// changed or at least `EMIT_KEEPALIVE` has passed since the last emit.
-pub fn should_emit(
+/// `prev` is what the frontend knows (the status behind the last event of either kind) and
+/// `since_status` the time since the last full status. The full status goes out when something
+/// other than the position changed, and at least once a second. While the window is
+/// hidden in the tray only that once-a-second status is sent.
+pub fn choose_emit(
     prev: Option<&PlaybackStatusDto>,
     next: &PlaybackStatusDto,
-    since_last: Duration,
+    since_status: Duration,
     hidden: bool,
-) -> bool {
+) -> Emit {
     let Some(prev) = prev else {
-        return true;
+        return Emit::Status;
     };
-    if hidden {
-        return since_last >= EMIT_KEEPALIVE;
+    if since_status >= EMIT_KEEPALIVE {
+        return Emit::Status;
     }
-    prev != next || since_last >= EMIT_KEEPALIVE
+    if hidden {
+        return Emit::Nothing;
+    }
+    if !next.same_except_live(prev) {
+        return Emit::Status;
+    }
+    if next.position_ms != prev.position_ms {
+        return Emit::Progress;
+    }
+    Emit::Nothing
 }
 
 /// Ticker stop flag and the lock of the running tick: [`stop_playback_ticker`] waits until
@@ -96,21 +122,21 @@ fn run(app: AppHandle) {
     let mut track_watch = TrackChangeWatcher::default();
     let mut trimmer = SilenceTrimmer::default();
     let mut autoplay = AutoplayFiller::default();
-    let mut last_prewarmed_uris: Vec<String> = Vec::new();
+    let mut prewarmer = Prewarmer::default();
+    let mut tick_state = TickState::for_app();
     let mut last_emitted: Option<Arc<PlaybackStatusDto>> = None;
-    let mut last_emitted_at = Instant::now();
+    let mut last_status_at = Instant::now();
     let mut last_playback_state: Option<PlaybackState> = None;
 
     let mut errors = Vec::new();
     loop {
-        let tick_guard = TICK_IN_PROGRESS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tick_guard = TICK_IN_PROGRESS.lock_safe();
         if STOP_REQUESTED.load(Ordering::SeqCst) {
             info!("Playback ticker stopped");
             return;
         }
-        let status = Arc::new(tick_status(&state, &mut errors));
+        let tick = tick_status(&state, &mut tick_state, &mut errors);
+        let status = &tick.status;
         for message in errors.drain(..) {
             let _ = app.emit(
                 PLAYBACK_ERROR_EVENT,
@@ -119,23 +145,34 @@ fn run(app: AppHandle) {
         }
         let now_ms = started.elapsed().as_millis() as u64;
 
-        if let Ok(mut cached) = state.last_status.write() {
-            *cached = Some(Arc::clone(&status));
-        }
+        *state.last_status.write_safe() = Some(Arc::clone(status));
 
         let hidden = state.window_hidden.load(Ordering::Relaxed);
-        if should_emit(
+        let emit = choose_emit(
             last_emitted.as_deref(),
-            &status,
-            last_emitted_at.elapsed(),
+            status,
+            last_status_at.elapsed(),
             hidden,
-        ) {
-            let _ = app.emit(PLAYBACK_STATUS_EVENT, status.as_ref());
-            last_emitted = Some(Arc::clone(&status));
-            last_emitted_at = Instant::now();
+        );
+        match emit {
+            Emit::Nothing => {}
+            Emit::Progress => {
+                let progress = PlaybackProgressDto {
+                    position_ms: status.position_ms,
+                    duration_ms: status.duration_ms,
+                };
+                let _ = app.emit(PLAYBACK_PROGRESS_EVENT, progress);
+            }
+            Emit::Status => {
+                let _ = app.emit(PLAYBACK_STATUS_EVENT, status.as_ref());
+                last_status_at = Instant::now();
+            }
+        }
+        if emit != Emit::Nothing {
+            last_emitted = Some(Arc::clone(status));
         }
 
-        if track_watch.changed(&status) {
+        if track_watch.changed(status) {
             if let Some(item) = &status.current_track {
                 sync_mpris_from_queue_item(item, &state);
             }
@@ -148,17 +185,21 @@ fn run(app: AppHandle) {
         }
         last_playback_state = Some(status.state);
 
-        record_listening(&app, &state, &status, now_ms, trimmer.audible_end_ms());
-
-        crate::commands::integrations::note_playing_uri(
-            status.current_track.as_ref().map(|t| t.uri.as_str()),
+        let outro_ms = outro_ms(
+            track_duration_ms(status),
+            tick.crossfade_ms,
+            trimmer.audible_end_ms(),
         );
-        trimmer.on_tick(&state, &status);
-        autoplay.on_tick(&state, &status, trimmer.audible_end_ms());
-        maybe_prewarm_next_provider_track(&state, &status, &mut last_prewarmed_uris);
+        record_listening(&app, &state, status, now_ms, outro_ms);
+
+        let playing_uri = status.current_track.as_ref().map(|t| t.uri.as_str());
+        state.providers.playing_uri.note(playing_uri);
+        trimmer.on_tick(&state, &tick);
+        autoplay.on_tick(&state, status, trimmer.audible_end_ms());
+        prewarmer.on_tick(&state, status);
         drop(tick_guard);
 
-        std::thread::sleep(next_interval(&status));
+        std::thread::sleep(next_interval(status));
     }
 }
 
@@ -183,47 +224,64 @@ pub fn prewarm_wanted(status: &PlaybackStatusDto, provider_cache_enabled: bool) 
         && status.position_ms >= PREWARM_MIN_PLAY_MS
 }
 
+/// Everything that decides which tracks come next.
+type UpcomingKey = (u64, Option<usize>, usize, bool, LoopMode);
+
 /// Pre-warms up to two upcoming queued `auralune-provider://` items shortly after playback starts
 /// so manual skips and automatic track transitions stay smooth without cold stalls.
-fn maybe_prewarm_next_provider_track(
-    state: &AppState,
-    status: &PlaybackStatusDto,
-    last_prewarmed_uris: &mut Vec<String>,
-) {
-    if STOP_REQUESTED.load(Ordering::Relaxed)
-        || !prewarm_wanted(status, state.provider_cache_enabled.load(Ordering::Relaxed))
-    {
-        return;
-    }
-    let upcoming_uris: Vec<String> = state.engine.with_queue(|q| {
-        if q.loop_mode == domain::queue::LoopMode::Track {
-            return Vec::new();
+#[derive(Default)]
+struct Prewarmer {
+    /// The queue state looked at last. The queue is read again only when it changes.
+    seen: Option<UpcomingKey>,
+    prewarmed_uris: Vec<String>,
+}
+
+impl Prewarmer {
+    fn on_tick(&mut self, state: &AppState, status: &PlaybackStatusDto) {
+        if STOP_REQUESTED.load(Ordering::Relaxed)
+            || !prewarm_wanted(
+                status,
+                state.providers.cache_enabled.load(Ordering::Relaxed),
+            )
+        {
+            return;
         }
-        q.peek_upcoming(PREWARM_LOOKAHEAD)
-            .into_iter()
-            .map(|it| it.uri.clone())
-            .filter(|uri| uri.starts_with("auralune-provider://"))
-            .collect()
-    });
-    if upcoming_uris.is_empty() {
-        last_prewarmed_uris.clear();
-        return;
-    }
-    let to_prewarm: Vec<String> = upcoming_uris
-        .iter()
-        .filter(|uri| !last_prewarmed_uris.contains(uri))
-        .cloned()
-        .collect();
-    if to_prewarm.is_empty() {
-        return;
-    }
-    *last_prewarmed_uris = upcoming_uris;
-    let st = state.clone();
-    state.rt.spawn(async move {
-        for uri in to_prewarm {
-            crate::commands::integrations::prewarm_provider_uri(&st, &uri).await;
+        let key = (
+            status.queue_items_revision,
+            status.current_index,
+            status.shuffle_cursor,
+            status.shuffle,
+            status.loop_mode,
+        );
+        if self.seen.replace(key) == Some(key) {
+            return;
         }
-    });
+        let upcoming_uris: Vec<String> = state.engine.with_queue(|q| {
+            if q.loop_mode == LoopMode::Track {
+                return Vec::new();
+            }
+            q.peek_upcoming(PREWARM_LOOKAHEAD)
+                .into_iter()
+                .map(|it| it.uri.clone())
+                .filter(|uri| uri.starts_with("auralune-provider://"))
+                .collect()
+        });
+        let to_prewarm: Vec<String> = upcoming_uris
+            .iter()
+            .filter(|uri| !self.prewarmed_uris.contains(uri))
+            .cloned()
+            .collect();
+        self.prewarmed_uris = upcoming_uris;
+        if to_prewarm.is_empty() {
+            return;
+        }
+        let st = state.clone();
+        state.rt.spawn(async move {
+            for uri in to_prewarm {
+                crate::commands::integrations::prewarm_provider_uri(&st, &uri).await;
+            }
+        });
+    }
 }
 
 /// Detects a change of the current queue item (by `id`), including the automatic move after EOS.
@@ -235,12 +293,12 @@ pub struct TrackChangeWatcher {
 impl TrackChangeWatcher {
     /// Returns `true` on the first tick with a different track than before.
     pub fn changed(&mut self, status: &PlaybackStatusDto) -> bool {
-        let id = status.current_track.as_ref().map(|t| t.id.clone());
-        if id == self.last_id {
+        let id = status.current_track.as_ref().map(|t| t.id.as_str());
+        if id == self.last_id.as_deref() {
             return false;
         }
         let is_first_observation = self.last_id.is_none();
-        self.last_id = id;
+        self.last_id = id.map(str::to_string);
         // The first read after start-up is the state restored from the session, so MPRIS is not overwritten.
         !is_first_observation
     }
@@ -261,6 +319,14 @@ fn wall_clock() -> (i64, i32) {
     (now.timestamp(), now.offset().local_minus_utc() / 60)
 }
 
+/// The engine's duration, or the one in the queue until the engine knows it.
+fn track_duration_ms(status: &PlaybackStatusDto) -> u64 {
+    status
+        .duration_ms
+        .or_else(|| status.current_track.as_ref().map(|t| t.duration_ms))
+        .unwrap_or(0)
+}
+
 /// Builds the tracker input from the playback status of one tick.
 pub fn playback_sample(
     status: &PlaybackStatusDto,
@@ -276,10 +342,7 @@ pub fn playback_sample(
         queue_item_id: track.map(|t| t.id.clone()),
         track_id: track.and_then(|t| t.track_id),
         position_ms: status.position_ms,
-        duration_ms: status
-            .duration_ms
-            .or_else(|| track.map(|t| t.duration_ms))
-            .unwrap_or(0),
+        duration_ms: track_duration_ms(status),
         playing: status.state == PlaybackState::Playing,
         shuffle: status.shuffle,
         loop_mode: status.loop_mode,
@@ -299,30 +362,21 @@ fn record_listening(
     state: &AppState,
     status: &PlaybackStatusDto,
     now_ms: u64,
-    audible_end_ms: Option<u64>,
+    outro_ms: u64,
 ) {
     let (wall_secs, utc_offset_min) = wall_clock();
     let mut sample = playback_sample(status, now_ms, wall_secs, utc_offset_min);
-    sample.outro_ms = outro_ms(
-        sample.duration_ms,
-        state.engine.crossfade_duration_ms(),
-        audible_end_ms,
-    );
-    if state.listening_history_enabled.load(Ordering::Relaxed) {
+    sample.outro_ms = outro_ms;
+    if state.settings.listening_history.load(Ordering::Relaxed) {
         let uri = status.current_track.as_ref().map(|t| t.uri.as_str());
-        let play = SERVER_PLAYS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .on_sample(sample.clone(), uri);
+        let play = SERVER_PLAYS.lock_safe().on_sample(&sample, uri);
         if let Some(play) = play {
             send_server_play(state, play);
         }
     }
     let updates = {
-        let mut tracker = LISTENING
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !state.listening_history_enabled.load(Ordering::Relaxed) {
+        let mut tracker = LISTENING.lock_safe();
+        if !state.settings.listening_history.load(Ordering::Relaxed) {
             let _ = tracker.flush_all(EndReason::Interrupted, wall_secs);
             return;
         }
@@ -353,9 +407,11 @@ fn record_listening(
 /// Sends one play to the server it came from, in the background. A failure only costs that
 /// server its play count, so it is logged and not retried.
 fn send_server_play(state: &AppState, play: ServerPlay) {
-    let provider = crate::commands::integrations::search::provider_by_id(state, &play.provider_id);
+    let task_state = state.clone();
     state.rt.spawn(async move {
-        let Some(provider) = provider else {
+        let provider =
+            crate::commands::integrations::search::provider_by_id(&task_state, &play.provider_id);
+        let Some(provider) = provider.await else {
             return;
         };
         let Some(server) = provider.server_sync() else {
@@ -376,8 +432,7 @@ fn send_server_play(state: &AppState, play: ServerPlay) {
 pub fn flush_listening_on_exit(state: &AppState) {
     let (wall_secs, _) = wall_clock();
     let updates = LISTENING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .lock_safe()
         .flush_all(EndReason::Interrupted, wall_secs);
     for update in updates {
         if let Err(e) = state

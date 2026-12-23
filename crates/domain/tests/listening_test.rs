@@ -1,6 +1,6 @@
 use domain::listening::{
-    classify_end, completed_position_ms, outro_ms, play_threshold_ms, EndReason, ListeningTracker,
-    PlayUpdate, PlaybackSample, FLUSH_EVERY_MS, MAX_TICK_GAP_MS,
+    EndReason, FLUSH_EVERY_MS, ListeningTracker, MAX_TICK_GAP_MS, PlayUpdate, PlaybackSample,
+    classify_end, completed_position_ms, outro_ms, play_threshold_ms,
 };
 use domain::queue::LoopMode;
 

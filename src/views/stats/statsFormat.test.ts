@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import en from '../../locales/en.json';
 import { calendarSpan, createStatsFormat, intlLocale, localDateString } from './statsFormat';

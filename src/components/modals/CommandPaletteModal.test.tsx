@@ -54,6 +54,7 @@ function makeProps(overrides: Partial<React.ComponentProps<typeof CommandPalette
     onResetDsp: vi.fn(),
     onOpenBigScreen: vi.fn(),
     onOpenReplayGainScanner: vi.fn(),
+    onOpenAudioPath: vi.fn(),
     onSelectTab: vi.fn(),
     ...overrides,
   };
@@ -96,5 +97,17 @@ describe('CommandPaletteModal', () => {
 
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onPlayTrack).toHaveBeenCalledWith(sampleTrack);
+  });
+
+  it('finds the audio path inspector and opens it', () => {
+    const props = makeProps();
+    render(<CommandPaletteModal {...props} />);
+
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+    fireEvent.change(input, { target: { value: 'audio path' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(props.onOpenAudioPath).toHaveBeenCalledTimes(1);
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 });

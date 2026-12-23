@@ -78,7 +78,6 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
             value={replaygainMode}
             onChange={(m) => set(m)}
             label={loc.settings.replaygainTitle}
-            tone="purple"
           />
         }
       />
@@ -88,7 +87,6 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
         <div className="flex flex-col gap-3 px-4 py-3">
           <SliderRow
             label={loc.settings.replaygainPreampTagged}
-            tone="purple"
             min={TAGGED_PREAMP_MIN_DB}
             max={TAGGED_PREAMP_MAX_DB}
             step={0.5}
@@ -98,7 +96,6 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
           />
           <SliderRow
             label={loc.settings.replaygainPreampUntagged}
-            tone="purple"
             min={UNTAGGED_PREAMP_MIN_DB}
             max={UNTAGGED_PREAMP_MAX_DB}
             step={0.5}
@@ -142,8 +139,8 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
         compact
         title={loc.settings.scanReplayGainLibrary}
         control={
-          <Button variant="tinted" tone="purple" onClick={onScanLibraryReplayGain} disabled={isReplaygainScanning}>
-            {isReplaygainScanning ? <Spinner size="sm" tone="purple" /> : <Activity />}
+          <Button variant="secondary" onClick={onScanLibraryReplayGain} disabled={isReplaygainScanning}>
+            {isReplaygainScanning ? <Spinner size="sm" /> : <Activity />}
             {isReplaygainScanning ? loc.settings.scanReplayGainScanning : loc.settings.scanReplayGainLibrary}
           </Button>
         }

@@ -13,7 +13,7 @@ export interface AlphaJumpRailProps {
 /** Vertical A–Z strip: letters with no entries are disabled, `#` collects numbers and symbols. */
 export const AlphaJumpRail = React.memo(function AlphaJumpRail({ letterIndex, onJump, label, otherLabel }: AlphaJumpRailProps) {
   return (
-    <nav aria-label={label} className="sticky top-16 z-20 flex shrink-0 flex-col items-center self-start rounded-xl border border-line bg-black/30 py-1">
+    <nav aria-label={label} className="sticky top-11 flex w-6 flex-col items-center">
       {JUMP_LETTERS.map((letter) => {
         const index = letterIndex.get(letter);
         return (

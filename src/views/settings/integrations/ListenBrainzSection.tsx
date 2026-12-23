@@ -53,8 +53,7 @@ export const ListenBrainzSection: React.FC<ListenBrainzSectionProps> = ({
               onChange={(e) => onListenbrainzTokenChange(e.target.value)}
             />
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               disabled={listenbrainzTesting || !listenbrainzToken.trim()}
               onClick={onTestListenbrainz}
             >

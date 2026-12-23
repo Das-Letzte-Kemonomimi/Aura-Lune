@@ -11,12 +11,14 @@ pub async fn add_download_job(
     expected_sha256: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let destination_path = super::paths::ensure_writable(std::path::Path::new(&destination_path))?
+    let destination_path = super::paths::ensure_writable_async(destination_path)
+        .await?
         .to_string_lossy()
         .into_owned();
     info!(
         "Tauri command: add_download_job(url: '{}', dest: '{}')",
-        remote_url, destination_path
+        domain::redact::redact_urls(&remote_url),
+        destination_path
     );
     state
         .downloads

@@ -1,22 +1,22 @@
 //! Windows hardware (GPU) acceleration detection via CUDA and DXGI.
 
-use windows::core::w;
 use windows::Win32::Foundation::FreeLibrary;
 use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
+    CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
 };
 use windows::Win32::System::LibraryLoader::LoadLibraryW;
+use windows::core::w;
 
 pub(super) fn detect_acceleration_provider() -> (bool, String) {
     // 1. Check for NVIDIA CUDA driver DLL.
     // SAFETY: loading and immediately freeing `nvcuda.dll` only probes driver presence.
-    if let Ok(module) = unsafe { LoadLibraryW(w!("nvcuda.dll")) } {
-        if !module.is_invalid() {
-            unsafe {
-                let _ = FreeLibrary(module);
-            }
-            return (true, "CUDA (NVIDIA TensorRT / CUDA)".to_string());
+    if let Ok(module) = unsafe { LoadLibraryW(w!("nvcuda.dll")) }
+        && !module.is_invalid()
+    {
+        unsafe {
+            let _ = FreeLibrary(module);
         }
+        return (true, "CUDA (NVIDIA TensorRT / CUDA)".to_string());
     }
 
     // 2. Enumerate DXGI adapters for a non-software GPU (DirectML / Direct3D 12).

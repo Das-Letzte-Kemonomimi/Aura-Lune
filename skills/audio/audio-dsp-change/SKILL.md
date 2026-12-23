@@ -12,8 +12,8 @@ Use Context7 (`resolve-library-id` → `query-docs`) for `gstreamer 0.25` / `gli
 Before editing, identify which context the code runs in:
 
 - **Hot Audio Thread** (`dsp_node.rs`, `pipeline/probes.rs`, `dsp-rubberband`, `dsp-soundtouch`): Real-time streaming thread.
-- **Control Plane** (`pipeline/{graph,dsp,effects,equalizer,fades,source,transport,queue_ops,snapshot}.rs`): Runs from commands/ticker off the streaming callback.
-- **Offline Analysis / Tagging** (`analysis/`, `hpss.rs`, `stem_separator.rs`, `transcoder.rs`, `metadata_editor.rs`): Runs inside `spawn_blocking` or worker threads.
+- **Control Plane** (`pipeline/{graph,dsp,effects,equalizer,fades,source,stems,transport,seek,queue_ops,track_switch,snapshot}.rs`): Runs from commands/ticker off the streaming callback.
+- **Offline Analysis / Tagging** (`analysis/`, `hpss.rs`, `stem_separator/`, `transcoder/`, `metadata_editor.rs`): Runs inside `spawn_blocking` or worker threads.
 
 ## 2. Apply Real-Time & Pipeline Invariants
 
@@ -22,12 +22,12 @@ Before editing, identify which context the code runs in:
    - `auralune_dsp` holds its state mutex only for one buffer swap/process call; `prepare()` for new caps or block sizes must run **outside** the lock.
    - Bypass is lock-free (`AtomicU8` + `gst_base::BaseTransform::set_passthrough`); when exiting Bypass into active DSP, rebase the timeline in `pipeline/dsp.rs`.
 2. **Thread communication & sample buffers**:
-   - Pass probe/control settings through atomics (`AtomicCell`, `AtomicBool`, `AtomicU64`) or pre-allocated ring buffers; cache Caps-derived channel counts rather than querying per buffer.
+   - Pass probe/control settings through atomics (`rt_cell::RtCell`, `AtomicBool`, `AtomicU64`) or pre-allocated ring buffers; cache Caps-derived channel counts rather than querying per buffer.
    - Convert buffer bytes to `f32` strictly via `audio_engine::rt` (`f32_samples`, `map_f32_samples_in_place`, `map_stereo_frames_in_place`) — never `slice::from_raw_parts`. Throttle logs with `rt::RateLimiter`.
 3. **Locking, URIs & Bus ownership**:
    - Lock order in `pipeline/`: `inner` may be held while acquiring `queue`, **never the reverse**. Always use `sync::LockExt::lock_safe()`, never `lock().unwrap()`.
    - Construct GStreamer URIs only via `audio_engine::uri` (`media_uri`, `media_uri_checked`, `local_path`).
-   - Drain bus messages only in `pipeline/bus.rs::poll_events` (driven by `playback_ticker.rs`).
+   - Drain bus messages only in `pipeline/bus/mod.rs::poll_events` (driven by `playback_ticker.rs`).
 4. **Windows native DSP & sink rules**:
    - Build `rubberband` and `soundtouch` via `vcpkg` using the **dynamic `x64-windows` triplet** (upstream `rubberband` rejects static Windows triplets like `x64-windows-static-md`). Runtime DSP and GStreamer DLLs must be staged directly beside `auralune-desktop.exe` (`./`), not only under `gstreamer\bin\`.
    - Keep platform-specific sink code inside `crates/audio-engine/src/pipeline/sink/{linux,windows}.rs`; guard `sink.find_property("device")` before querying device properties.
@@ -41,7 +41,7 @@ Before editing, identify which context the code runs in:
 ## 4. Mandatory Verification Sequence
 
 1. Add or update tests in `crates/audio-engine/tests/it/` (declare new files in `it/main.rs`) (or companion `src/*_test.rs` via `#[path = "..."]`, never inline `mod tests`).
-2. Format, lint, and run GStreamer tests **single-threaded**:
+2. For work inside the audio and DSP crates, format, lint, and run GStreamer tests **single-threaded**:
    ```bash
    cargo fmt --all --check
    cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -49,4 +49,4 @@ Before editing, identify which context the code runs in:
    cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture
    ```
    *(On headless Linux hosts without PipeWire/PulseAudio, load a PulseAudio null sink `DummyOutput`. On headless Windows CI, set `AURALUNE_HEADLESS_AUDIO=1` to use the clocked `fakesink` fallback in `pipeline/sink/windows.rs`. Always construct test URIs with `media_uri(...)`, never `format!("file://{path}")`.)*
-3. Before finishing cross-crate work, run `./tests/run_all_tests.sh --fix`.
+3. For cross-crate work, run `./tests/run_all_tests.sh --fix` once at the end instead of the step 2 commands.

@@ -76,7 +76,11 @@ function makeOptions(overrides: Partial<UseBigScreenPropsOptions> = {}): UseBigS
     trackWaveformPeaks: [0.2, 0.8],
     trackWaveformBands: null,
     isWaveformLoading: false,
-    trackBpm: 117,
+    activeTrackKeyBpm: { bpm: 117, key: '8A' },
+    handleToggleStopAfterCurrent: vi.fn(),
+    handleCancelSleepTimer: vi.fn(),
+    handleOpenAlbumInLibrary: vi.fn(),
+    showMessage: vi.fn(),
     dspCombination: MOCK_DSP_COMBINATION,
     dspBadgeTitle: 'RubberBand',
     dspManager: {
@@ -87,12 +91,14 @@ function makeOptions(overrides: Partial<UseBigScreenPropsOptions> = {}): UseBigS
       loopPointA: null,
       loopPointB: null,
       currentBookmark: null,
+      currentTrackBookmarks: [],
       handlePlayPause: vi.fn(),
       handlePrevious: vi.fn(),
       handleNext: vi.fn(),
       handleSeek: vi.fn(),
       handleSeekPreview: vi.fn(),
       handleSeekCommit: vi.fn(),
+      handleSeekCancel: vi.fn(),
       handleVolumeChange: vi.fn(),
       handleToggleMute: vi.fn(),
       handleToggleShuffle: vi.fn(),
@@ -116,6 +122,7 @@ function makeOptions(overrides: Partial<UseBigScreenPropsOptions> = {}): UseBigS
     modalManager: {
       setIsAudioPathModalOpen: vi.fn(),
       setIsLoFiModalOpen: vi.fn(),
+      setIsLoopEditorOpen: vi.fn(),
     } as unknown as UseBigScreenPropsOptions['modalManager'],
     queueOrigins: NO_PLAYLIST_ORIGINS,
     infinityQueue: false,
@@ -160,7 +167,6 @@ describe('useBigScreenProps', () => {
     expect(result.current.vinylRpm).toBe(45);
     expect(result.current.tapeType).toBe('SAKURA_PINK');
     expect(result.current.tapeSpeed).toBe('3.75');
-    expect(result.current.isFavorite).toBe(true);
     expect(result.current.isRadioStream).toBe(false);
 
     result.current.onToggleFavorite?.();

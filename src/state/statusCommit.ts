@@ -1,25 +1,74 @@
 import type { PlaybackStatus } from '../types/playback';
 
-/** Fields that change every frame: they go to `livePlayback` and never force a commit. */
-const LIVE_FIELDS = new Set<keyof PlaybackStatus>(['position_ms', 'spectrum']);
+type FieldComparers = { [K in keyof Required<PlaybackStatus>]: (a: PlaybackStatus[K], b: PlaybackStatus[K]) => boolean };
 
-function sameValue(a: unknown, b: unknown): boolean {
+const same = (a: unknown, b: unknown): boolean => Object.is(a, b);
+
+/** For fields that are read from `livePlayback`: a change never forces a commit. */
+const live = (): boolean => true;
+
+function sameItems(a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean {
   if (a === b) return true;
-  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
-  return JSON.stringify(a) === JSON.stringify(b);
+  return a !== undefined && b !== undefined && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
+}
+
+/** Compares objects whose values are all primitives. */
+function sameFields<T extends object>(a: T | null | undefined, b: T | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a) as (keyof T)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
+}
+
+/** One comparer per field: a new field of `PlaybackStatus` does not compile until it is listed here. */
+const COMPARERS: FieldComparers = {
+  position_ms: live,
+  volume: live,
+  state: same,
+  duration_ms: same,
+  pitch_semitones: same,
+  tempo_ratio: same,
+  rate_ratio: same,
+  engine: same,
+  capabilities: sameFields,
+  loop_mode: same,
+  shuffle: same,
+  stop_after_current: same,
+  current_index: same,
+  shuffle_cursor: same,
+  queue_items_revision: same,
+  current_track: sameFields,
+  equalizer_enabled: same,
+  equalizer_bands: sameItems,
+  parametric_eq_enabled: same,
+  compressor_enabled: same,
+  saturator_enabled: same,
+  limiter_enabled: same,
+  clip_detected: same,
+  replaygain_config: sameFields,
+  replaygain_status: sameItems,
+  live_stream_title: same,
+  live_stream_cover_url: same,
+  provider_cover_url: same,
+  is_stems_active: same,
+  active_stem_project_id: same,
+  is_loading: same,
+  processing_stages: sameItems,
+  audio_path: sameFields,
+};
+
+const FIELDS = Object.keys(COMPARERS) as (keyof PlaybackStatus)[];
+
+function sameField<K extends keyof PlaybackStatus>(key: K, a: PlaybackStatus, b: PlaybackStatus): boolean {
+  return COMPARERS[key](a[key], b[key]);
 }
 
 /**
  * Whether a new status frame should update the React state.
  *
- * `true` only when something other than the "live" fields (`position_ms`, `spectrum`)
- * changed (state, track, DSP, volume, EQ…). While playing uninterrupted, `App` stays idle.
+ * `true` only when something other than the "live" fields (`position_ms`, `volume`)
+ * changed (state, track, DSP, EQ…). While playing uninterrupted, `App` stays idle.
  */
 export function shouldCommitStatus(prev: PlaybackStatus, next: PlaybackStatus): boolean {
-  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]) as Set<keyof PlaybackStatus>;
-  for (const key of keys) {
-    if (LIVE_FIELDS.has(key)) continue;
-    if (!sameValue(prev[key], next[key])) return true;
-  }
-  return false;
+  return FIELDS.some((key) => !sameField(key, prev, next));
 }

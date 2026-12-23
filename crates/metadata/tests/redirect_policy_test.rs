@@ -1,4 +1,4 @@
-use metadata::http::{redirect_verdict, RedirectVerdict, MAX_REDIRECTS};
+use metadata::http::{MAX_REDIRECTS, RedirectVerdict, redirect_verdict};
 use reqwest::Url;
 
 fn url(text: &str) -> Url {

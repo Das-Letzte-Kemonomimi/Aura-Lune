@@ -1,5 +1,5 @@
 use auralune_desktop::commands::library_refresh::{
-    merge_scan_roots, prune_backups, LibraryRefreshProgressDto,
+    LibraryRefreshProgressDto, merge_scan_roots, prune_backups,
 };
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};

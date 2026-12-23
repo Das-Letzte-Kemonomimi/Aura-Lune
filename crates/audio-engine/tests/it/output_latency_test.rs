@@ -1,7 +1,7 @@
-//! Graph order that keeps effect changes and the spectrum close to what is heard.
+//! Graph order that keeps effect changes close to what is heard.
 //!
 //! The 600 ms output queue must sit right after `auralune_dsp` (it absorbs the
-//! Rubber Band / SoundTouch bursts), with the steady effects and the analyser after it,
+//! Rubber Band / SoundTouch bursts), with the steady effects after it,
 //! so they lead the listener only by the sink ring buffer.
 
 use audio_engine::AudioEngine;
@@ -37,7 +37,6 @@ fn test_output_queue_sits_between_dsp_and_effects() {
         "peq_equalizer",
         "compressor_dynamics",
         "rglimiter",
-        "spectrum_analyzer",
         "volume",
     ] {
         assert!(
@@ -45,10 +44,6 @@ fn test_output_queue_sits_between_dsp_and_effects() {
             "{effect} must run after the output queue: {chain:?}"
         );
     }
-    assert!(
-        index_of(&chain, "rglimiter") < index_of(&chain, "spectrum_analyzer"),
-        "the analyser sees the final processed signal"
-    );
     assert_eq!(
         index_of(&chain, "volume") + 1,
         index_of(&chain, "sink"),

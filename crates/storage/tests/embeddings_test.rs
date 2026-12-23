@@ -27,13 +27,14 @@ async fn an_analysed_track_is_no_longer_pending() {
         .unwrap();
     db.save_embedding(&pending[1], MODEL, None).await.unwrap();
 
-    assert!(db
-        .pending_embeddings(MODEL, 0, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        db.pending_embeddings(MODEL, 0, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
-        db.list_embeddings(MODEL).await.unwrap(),
+        db.embeddings_of(MODEL, &[first, second]).await.unwrap(),
         [(first, vec![0.25, -1.0])]
     );
     assert_eq!(
@@ -91,9 +92,66 @@ async fn removing_a_track_removes_its_embedding() {
 
     db.delete_track(id).await.unwrap();
 
-    assert!(db.list_embeddings(MODEL).await.unwrap().is_empty());
+    assert!(
+        db.sound_matrix(MODEL)
+            .await
+            .unwrap()
+            .read()
+            .unwrap()
+            .is_empty()
+    );
     // A result arriving for a removed track is dropped, not an error.
     db.save_embedding(&pending[0], MODEL, Some(&[1.0]))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn the_embeddings_in_memory_follow_the_database() {
+    let db = setup_test_db().await;
+    let ids = [
+        add(&db, "one").await,
+        add(&db, "two").await,
+        add(&db, "three").await,
+    ];
+    let pending = db.pending_embeddings(MODEL, 0, 10).await.unwrap();
+    let known = |db: Database| async move {
+        let matrix = db.sound_matrix(MODEL).await.unwrap();
+        let matrix = matrix.read().unwrap();
+        let mut found: Vec<(i64, f32)> = matrix.similarities(&[1.0, 0.0], |_| true).collect();
+        found.sort_by_key(|(id, _)| *id);
+        found
+    };
+    assert!(known(db.clone()).await.is_empty());
+
+    db.save_embedding(&pending[0], MODEL, Some(&[2.0, 0.0]))
+        .await
+        .unwrap();
+    db.save_embedding(&pending[1], MODEL, Some(&[0.0, 1.0]))
+        .await
+        .unwrap();
+    assert_eq!(known(db.clone()).await, [(ids[0], 1.0), (ids[1], 0.0)]);
+
+    // Replaced, then found to be unreadable.
+    db.save_embedding(&pending[1], MODEL, Some(&[-1.0, 0.0]))
+        .await
+        .unwrap();
+    assert_eq!(known(db.clone()).await, [(ids[0], 1.0), (ids[1], -1.0)]);
+    db.save_embedding(&pending[1], MODEL, None).await.unwrap();
+    assert_eq!(known(db.clone()).await, [(ids[0], 1.0)]);
+
+    // Merging moves the embedding; deleting a track takes its embedding along.
+    db.merge_tracks(ids[2], &[ids[0]], &[]).await.unwrap();
+    assert_eq!(known(db.clone()).await, [(ids[2], 1.0)]);
+    db.delete_tracks_by_ids(&[(ids[2], None)]).await.unwrap();
+    assert!(known(db.clone()).await.is_empty());
+    assert_eq!(
+        db.sound_matrix("other")
+            .await
+            .unwrap()
+            .read()
+            .unwrap()
+            .len(),
+        0
+    );
 }

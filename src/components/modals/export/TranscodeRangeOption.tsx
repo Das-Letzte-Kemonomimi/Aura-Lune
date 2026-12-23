@@ -113,7 +113,6 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
   return (
     <ToggleCard
       icon={<Scissors size={20} />}
-      tone="cyan"
       title={loc.settings.transcodeApplyRange}
       checked={transcodeApplyRange}
       onChange={onTranscodeApplyRangeChange}
@@ -130,14 +129,14 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
           {(hasLoop || currentTrackBookmarks.length >= 2) && (
             <div className="flex flex-wrap items-center gap-2">
               {hasLoop && (
-                <Button variant="tinted" tone="cyan" size="sm" onClick={handleApplyLoopFromPlayer}>
+                <Button variant="secondary" size="sm" onClick={handleApplyLoopFromPlayer}>
                   <Repeat />
                   {loc.settings.transcodeFromPlayer} (A: {loopPointA !== null ? formatTimeMs(loopPointA) : '0ms'} → B:{' '}
                   {loopPointB !== null ? formatTimeMs(loopPointB) : '—'})
                 </Button>
               )}
               {currentTrackBookmarks.length >= 2 && (
-                <Button variant="tinted" tone="pink" size="sm" onClick={handleApplyBookmarksRange}>
+                <Button variant="secondary" size="sm" onClick={handleApplyBookmarksRange}>
                   <Bookmark />
                   {fmt(loc.settings.transcodeApplySavedBookmarks, String(currentTrackBookmarks.length))}
                 </Button>
@@ -151,10 +150,8 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
               {currentTrackBookmarks.map((bm) => (
                 <span key={bm.id} className="flex items-center gap-1 rounded-md bg-white/5 px-1.5 py-0.5 text-xxs">
                   <span className="font-semibold text-fg">{bm.name}</span>
-                  <span className="font-mono text-accent-cyan">({formatTimeMs(bm.position_ms)})</span>
+                  <span className="font-mono text-accent-amber">({formatTimeMs(bm.position_ms)})</span>
                   <Button
-                    variant="tinted"
-                    tone="cyan"
                     size="sm"
                     className="px-1.5 py-0 text-xxs"
                     onClick={() => onTranscodeRangeAChange(formatTimeMs(bm.position_ms))}
@@ -163,8 +160,6 @@ export const TranscodeRangeOption: React.FC<TranscodeRangeOptionProps> = ({
                     A
                   </Button>
                   <Button
-                    variant="tinted"
-                    tone="pink"
                     size="sm"
                     className="px-1.5 py-0 text-xxs"
                     onClick={() => onTranscodeRangeBChange(formatTimeMs(bm.position_ms))}

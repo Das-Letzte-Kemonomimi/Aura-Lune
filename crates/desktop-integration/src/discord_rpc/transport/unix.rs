@@ -1,6 +1,6 @@
 //! Discord Unix domain socket discovery and connection handshake.
 
-use super::{read_ipc_frame, send_ipc_frame, BoxedIpcRead, BoxedIpcWrite, HANDSHAKE_TIMEOUT};
+use super::{BoxedIpcRead, BoxedIpcWrite, HANDSHAKE_TIMEOUT, read_ipc_frame, send_ipc_frame};
 use std::path::PathBuf;
 use tokio::net::UnixStream;
 use tracing::{debug, info};
@@ -18,14 +18,14 @@ fn find_discord_socket_candidates() -> Vec<PathBuf> {
         // Paths for Flatpak clients (Vesktop, WebCord, Discord and others):
         // Flatpak mounts a per-app xdg-run at $XDG_RUNTIME_DIR/.flatpak/<app_id>/xdg-run/
         let flatpak_dir = base.join(".flatpak");
-        if flatpak_dir.is_dir() {
-            if let Ok(entries) = std::fs::read_dir(&flatpak_dir) {
-                for entry in entries.flatten() {
-                    let app_xdg_run = entry.path().join("xdg-run");
-                    if app_xdg_run.is_dir() {
-                        for i in 0..10 {
-                            candidates.push(app_xdg_run.join(format!("discord-ipc-{i}")));
-                        }
+        if flatpak_dir.is_dir()
+            && let Ok(entries) = std::fs::read_dir(&flatpak_dir)
+        {
+            for entry in entries.flatten() {
+                let app_xdg_run = entry.path().join("xdg-run");
+                if app_xdg_run.is_dir() {
+                    for i in 0..10 {
+                        candidates.push(app_xdg_run.join(format!("discord-ipc-{i}")));
                     }
                 }
             }

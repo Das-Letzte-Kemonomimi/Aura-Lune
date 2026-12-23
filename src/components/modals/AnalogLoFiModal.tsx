@@ -16,17 +16,15 @@ import {
   RangeSlider,
   SettingRow,
   StatusDot,
-  type Tone,
 } from '../ui';
-import { textTones } from '../ui/tones';
-import { ToggleSwitch } from '../common';
+import { ToggleSwitch } from '../common/ToggleSwitch';
 import type { Translations } from '../../i18n';
 
-/** The two simulated media, each with its own tone. */
+/** The two simulated media. */
 const MEDIA = [
-  { mode: 'vinyl', desc: 'vinylDesc', tone: 'pink', icon: <Disc size={20} /> },
-  { mode: 'tape', desc: 'tapeDesc', tone: 'cyan', icon: <CassetteTape size={20} /> },
-] as const satisfies readonly { mode: VinylSimConfig['mode']; desc: keyof Translations['analogLoFi']; tone: Tone; icon: React.ReactNode }[];
+  { mode: 'vinyl', desc: 'vinylDesc', icon: <Disc size={20} /> },
+  { mode: 'tape', desc: 'tapeDesc', icon: <CassetteTape size={20} /> },
+] as const satisfies readonly { mode: VinylSimConfig['mode']; desc: keyof Translations['analogLoFi']; icon: React.ReactNode }[];
 
 export interface AnalogLoFiModalProps {
   isOpen: boolean;
@@ -108,7 +106,7 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
       <ModalBody className="flex flex-col gap-5">
         {/* Main ON / OFF toggle */}
         <Callout
-          tone={config.enabled ? 'pink' : 'purple'}
+          tone="cyan"
           className={cn('flex items-center justify-between gap-4', !config.enabled && 'border-line bg-white/5')}
         >
           <div>
@@ -122,7 +120,8 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
           </div>
 
           <Button
-            variant={config.enabled ? 'primary' : 'secondary'}
+            variant={config.enabled ? 'tinted' : 'secondary'}
+            tone="cyan"
             aria-pressed={config.enabled}
             onClick={() => vinylSimulator.setEnabled(!config.enabled)}
           >
@@ -139,8 +138,8 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
             {MEDIA.map((m) => {
               const selected = config.mode === m.mode;
               return (
-                <OptionCard key={m.mode} tone={m.tone} pressed={selected} onClick={() => vinylSimulator.setMode(m.mode)}>
-                  <span className={cn('flex w-full items-center justify-between', selected ? textTones[m.tone] : 'text-fg-secondary')}>
+                <OptionCard key={m.mode} pressed={selected} onClick={() => vinylSimulator.setMode(m.mode)}>
+                  <span className={cn('flex w-full items-center justify-between', selected ? 'text-fg' : 'text-fg-secondary')}>
                     <span className="flex items-center gap-2">
                       {m.icon}
                       <span className="text-md font-extrabold">{t.analogLoFi[m.mode]}</span>
@@ -158,10 +157,10 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
         <Card padding="sm" className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <label htmlFor={`${titleId}-intensity`} className="flex items-center gap-2 text-sm font-bold text-fg">
-              <Volume2 size={18} className="text-accent-purple" />
+              <Volume2 size={18} />
               {t.analogLoFi.noiseIntensity}
             </label>
-            <strong className="font-mono text-lg text-accent-pink">{Math.round(config.intensity * 100)}%</strong>
+            <strong className="font-mono text-lg text-fg">{Math.round(config.intensity * 100)}%</strong>
           </div>
           <RangeSlider
             id={`${titleId}-intensity`}

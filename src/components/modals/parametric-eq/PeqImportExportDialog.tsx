@@ -36,7 +36,6 @@ export const PeqImportExportDialog: React.FC<PeqImportExportDialogProps> = ({
         title={loc.parametricEq.importExportTitle}
         subtitle={loc.parametricEq.importExportDesc}
         icon={<Upload size={20} />}
-        tone="cyan"
         onClose={close}
         closeLabel={loc.common.close}
       />

@@ -43,7 +43,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
       <Card highlight="cyan" role="status" aria-live="polite">
         <div className="mb-2 flex items-center justify-between gap-3 text-ui">
           <span className="flex items-center gap-2 font-semibold">
-            <RefreshCw size={14} className="text-accent-cyan motion-safe:animate-spin" />
+            <RefreshCw size={14} className="motion-safe:animate-spin" />
             {phaseLabel}
           </span>
           <div className="flex items-center gap-2">
@@ -59,7 +59,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
             )}
           </div>
         </div>
-        <ProgressBar value={total > 0 ? (processed / total) * 100 : 0} tone="cyan" label={phaseLabel} />
+        <ProgressBar value={total > 0 ? (processed / total) * 100 : 0} label={phaseLabel} />
       </Card>
     );
   }
@@ -93,7 +93,7 @@ export const LibraryRefreshPanel: React.FC<LibraryRefreshPanelProps> = ({
               {fmt(loc.library.refreshSummary.possible_duplicates, String(summary.possible_duplicates))}
               {setIsDuplicateFinderOpen && (
                 <Button size="sm" onClick={() => setIsDuplicateFinderOpen(true)}>
-                  <Copy className="text-accent-cyan" />
+                  <Copy />
                   {loc.library.duplicateFinder}
                 </Button>
               )}

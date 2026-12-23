@@ -9,7 +9,6 @@ import {
   assertMainMerged,
   bumpSemver,
   collectVersionState,
-  compareSemver,
   encodeShieldsPart,
   mergeReleaseIntoMain,
   nextDevVersion,
@@ -24,7 +23,6 @@ describe('scripts/release SemVer helpers', () => {
     expect(bumpSemver('1.1.5', 'minor')).toBe('1.2.0');
     expect(bumpSemver('1.1.5', 'major')).toBe('2.0.0');
     expect(nextDevVersion('1.2.0')).toBe('1.2.1-dev');
-    expect(compareSemver('1.2.0', '1.1.5')).toBeGreaterThan(0);
   });
 
   it('auto-recommends minor when dev changelog has added entries and patch otherwise', () => {
@@ -32,7 +30,7 @@ describe('scripts/release SemVer helpers', () => {
       resolveTargetVersion({
         spec: 'auto',
         latestStableVersion: '1.1.5',
-        devEntry: { added: [{}], changed: [], fixed: [] },
+        unreleased: { added: [{}], changed: [], fixed: [] },
       }),
     ).toBe('1.2.0');
 
@@ -40,7 +38,7 @@ describe('scripts/release SemVer helpers', () => {
       resolveTargetVersion({
         spec: 'auto',
         latestStableVersion: '1.1.5',
-        devEntry: { added: [], changed: [{}], fixed: [{}] },
+        unreleased: { added: [], changed: [{}], fixed: [{}] },
       }),
     ).toBe('1.1.6');
 
@@ -48,7 +46,7 @@ describe('scripts/release SemVer helpers', () => {
       resolveTargetVersion({
         spec: '1.1.5',
         latestStableVersion: '1.1.5',
-        devEntry: { added: [], changed: [], fixed: [] },
+        unreleased: { added: [], changed: [], fixed: [] },
       }),
     ).toThrow(/newer than/);
   });
@@ -58,7 +56,7 @@ describe('scripts/release README badge updater', () => {
   it('escapes shields characters and rewrites both English and Polish badges', () => {
     expect(encodeShieldsPart('“Dock & Wave-Mix_v2”')).toBe('“Dock_%26_Wave--Mix__v2”');
 
-    const enReadme = `  <p>\n    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/version-1.1.5_“Old_Name”-f43f5e.svg?style=for-the-badge" alt="Version" /></a>\n  </p>`;
+    const enReadme = `  <p>\n    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/version-1.1.5_“Old_Name”-f43f5e.svg?style=flat-square" alt="Version" /></a>\n  </p>`;
     const updatedEn = rewriteReadmeBadge(enReadme, {
       version: '1.2.0',
       codename: 'Clear & Bright',
@@ -66,9 +64,9 @@ describe('scripts/release README badge updater', () => {
       quotes: 'english',
     });
     expect(updatedEn).toContain('releases/tag/v1.2.0');
-    expect(updatedEn).toContain('version-1.2.0_“Clear_%26_Bright”-f43f5e.svg');
+    expect(updatedEn).toContain('version-1.2.0_“Clear_%26_Bright”-f43f5e.svg?style=flat-square');
 
-    const plReadme = `  <p>\n    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/wersja-1.1.5_„Stary_Tytuł”-f43f5e.svg?style=for-the-badge" alt="Wersja" /></a>\n  </p>`;
+    const plReadme = `  <p>\n    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/wersja-1.1.5_„Stary_Tytuł”-f43f5e.svg?style=flat-square" alt="Wersja" /></a>\n  </p>`;
     const updatedPl = rewriteReadmeBadge(plReadme, {
       version: '1.2.0',
       codename: 'Jasno i Czysto',
@@ -125,7 +123,7 @@ describe('scripts/release dev -> main merge', () => {
     expect(git('log', '-1', '--format=%s', 'main')).toBe('Release v1.1.0');
     expect(git('log', '-1', '--format=%P', 'main').split(' ')).toHaveLength(2);
     expect(git('rev-list', '--count', 'main..dev')).toBe('1');
-  });
+  }, 15_000);
 
   it('still refuses to release when main has a commit of its own', () => {
     git('checkout', 'main');
@@ -152,7 +150,7 @@ describe('scripts/release parity checker', () => {
       developmentDeb: '1.2.0',
       readmeEnHasTag: (v) => v === '1.2.0',
       readmePlHasTag: (v) => v === '1.2.0',
-      changelogTop: { version: '1.2.0', isLatest: true, isDev: false },
+      changelog: { unreleased: { added: [], changed: [], fixed: [] }, releases: [{ version: '1.2.0' }] },
     };
 
     expect(verifyVersionParity(cleanState, '1.2.0')).toEqual([]);

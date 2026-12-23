@@ -166,7 +166,6 @@ describe('SearchView', () => {
     expect(screen.getByText('Moods & moments')).toBeTruthy();
     const jpopImg = await screen.findByAltText('J-Pop');
     expect(jpopImg.getAttribute('src')).toBe('https://img.example/jpop-playlist.jpg');
-    expect(jpopImg.closest('button')?.className).toContain('border-t-4');
 
     fireEvent.click(screen.getByText('J-Pop'));
 

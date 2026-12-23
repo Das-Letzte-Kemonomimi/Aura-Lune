@@ -54,6 +54,7 @@ export type ShortcutActionId =
   | 'zoomOut'
   | 'resetScale'
   | 'searchLibrary'
+  | 'nextVisualizer'
   | 'openSettings'
   | 'commandPalette'
   | 'goPlayer'
@@ -134,6 +135,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
     label: (l) => l.shortcuts.resetUiScale,
   },
   { id: 'searchLibrary', category: 'view', defaults: [key('KeyF'), key('KeyF', { mod: true })], label: (l) => l.shortcuts.searchLibrary },
+  { id: 'nextVisualizer', category: 'view', defaults: [key('KeyV')], label: (l) => l.shortcuts.nextVisualizer },
   { id: 'openSettings', category: 'view', defaults: [key('Comma', { mod: true, chars: [','] })], label: (l) => l.settings.title },
   { id: 'commandPalette', category: 'view', defaults: [key('KeyK', { mod: true })], fixed: true, label: (l) => l.shortcuts.commandPalette },
 
@@ -292,9 +294,6 @@ export function bindingFromEvent(e: KeyEventLike): Binding | null {
   if (!e.code || UNASSIGNABLE_CODES.has(e.code)) return null;
   return { code: e.code, mod: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey };
 }
-
-const sameBinding = (a: Binding, b: Binding): boolean =>
-  a.code === b.code && a.mod === b.mod && a.shift === b.shift && a.alt === b.alt;
 
 /**
  * Whether two combinations would fire on the same key press. A `chars` default ignores Shift, and
@@ -459,102 +458,3 @@ export function matchAction(e: KeyEventLike, bindings: ResolvedBindings): Shortc
 // ---------------------------------------------------------------------------
 // Display
 // ---------------------------------------------------------------------------
-
-/** What `navigator.keyboard.getLayoutMap()` returns: key code → the character on the user's layout. */
-export type KeyboardLayout = ReadonlyMap<string, string>;
-
-const NAMED_KEYS: Readonly<Record<string, string>> = {
-  ArrowLeft: '←',
-  ArrowRight: '→',
-  ArrowUp: '↑',
-  ArrowDown: '↓',
-  Space: 'Space',
-  Backspace: 'Backspace',
-  Delete: 'Delete',
-  Insert: 'Insert',
-  Home: 'Home',
-  End: 'End',
-  PageUp: 'Page Up',
-  PageDown: 'Page Down',
-  NumpadAdd: 'Num +',
-  NumpadSubtract: 'Num -',
-  NumpadMultiply: 'Num *',
-  NumpadDivide: 'Num /',
-  NumpadDecimal: 'Num .',
-};
-
-const PLAIN_KEYS: Readonly<Record<string, string>> = {
-  Backquote: '`',
-  Minus: '-',
-  Equal: '=',
-  BracketLeft: '[',
-  BracketRight: ']',
-  Backslash: '\\',
-  Semicolon: ';',
-  Quote: "'",
-  Comma: ',',
-  Period: '.',
-  Slash: '/',
-  IntlBackslash: '\\',
-};
-
-function keyLabel(code: string, layout: KeyboardLayout | null): string {
-  const named = NAMED_KEYS[code];
-  if (named) return named;
-  const fromLayout = layout?.get(code);
-  if (fromLayout) return fromLayout.length === 1 ? fromLayout.toUpperCase() : fromLayout;
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
-  if (/^Digit\d$/.test(code)) return code.slice(5);
-  if (/^Numpad\d$/.test(code)) return `Num ${code.slice(6)}`;
-  return PLAIN_KEYS[code] ?? code;
-}
-
-/** How the modifier keys and Space are written in the user's language. */
-export interface KeyNames {
-  mod: string;
-  alt: string;
-  shift: string;
-  space: string;
-}
-
-export const ENGLISH_KEY_NAMES: KeyNames = { mod: 'Ctrl', alt: 'Alt', shift: 'Shift', space: 'Space' };
-
-/** The key names of a UI language. */
-export function keyNamesFor(loc: Translations): KeyNames {
-  const { keyCtrl, keyAlt, keyShift, keySpace } = loc.shortcuts;
-  return { mod: keyCtrl, alt: keyAlt, shift: keyShift, space: keySpace };
-}
-
-/** Readable text for a combination, e.g. `Ctrl + Shift + K`. */
-export function formatBinding(
-  binding: Binding | DefaultBinding,
-  layout: KeyboardLayout | null = null,
-  names: KeyNames = ENGLISH_KEY_NAMES,
-): string {
-  if ('display' in binding && binding.display) {
-    // A built-in label may spell out a modifier or Space (`Ctrl + +`): write those in the user's language.
-    return binding.display.replace(/\bCtrl\b/g, names.mod).replace(/\bSpace\b/g, names.space);
-  }
-  const parts: string[] = [];
-  if (binding.mod) parts.push(names.mod);
-  if (binding.alt) parts.push(names.alt);
-  if (binding.shift) parts.push(names.shift);
-  parts.push(binding.code === 'Space' ? names.space : keyLabel(binding.code, layout));
-  return parts.join(' + ');
-}
-
-/** All keys of an action, e.g. `F2 / Shift + M`. */
-export function formatActionKeys(
-  bindings: readonly DefaultBinding[],
-  layout: KeyboardLayout | null = null,
-  names: KeyNames = ENGLISH_KEY_NAMES,
-): string {
-  return bindings.map((b) => formatBinding(b, layout, names)).join(' / ');
-}
-
-/** Whether the bindings differ from the defaults. */
-export function isCustomized(bindings: ResolvedBindings, id: ShortcutActionId): boolean {
-  const defaults = getShortcutAction(id).defaults;
-  const current = bindings[id];
-  return current.length !== defaults.length || current.some((b, i) => !sameBinding(b, defaults[i]));
-}

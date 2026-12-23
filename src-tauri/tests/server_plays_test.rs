@@ -29,7 +29,7 @@ fn sample(second: u64, item: &str) -> PlaybackSample {
 fn play(uri: &str, seconds: u64) -> Vec<ServerPlay> {
     let mut watch = ServerPlayWatch::new();
     (0..=seconds)
-        .filter_map(|s| watch.on_sample(sample(s, "item-1"), Some(uri)))
+        .filter_map(|s| watch.on_sample(&sample(s, "item-1"), Some(uri)))
         .collect()
 }
 

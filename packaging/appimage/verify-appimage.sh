@@ -92,7 +92,7 @@ if [[ ! -x "$ROOT/usr/bin/auralune-desktop" ]]; then
 fi
 
 DESKTOP_FILE="$ROOT/usr/share/applications/Auralune.desktop"
-if [[ ! -f "$DESKTOP_FILE" ]] || ! grep -q "^Exec=auralune-desktop$" "$DESKTOP_FILE"; then
+if [[ ! -f "$DESKTOP_FILE" ]] || ! grep -q "^Exec=auralune-desktop %U$" "$DESKTOP_FILE"; then
     echo "::error::AppImage missing valid Auralune.desktop entry: $APPIMAGE" >&2
     exit 1
 fi

@@ -5,16 +5,16 @@
 //! entries and a private file fallback (`0600` on Unix) when the OS store is unavailable.
 
 use crate::commands::error::CommandError;
-use crate::platform::secrets::{default_secret_store, open_private_file_create_new, SecretStore};
+use crate::fs_util::StagedFile;
+use crate::platform::secrets::{SecretStore, default_secret_store, open_private_file_create_new};
+use audio_engine::sync::LockExt;
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use tracing::warn;
 
 static FALLBACK_SECRETS_LOCK: Mutex<()> = Mutex::new(());
-static PRIVATE_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub fn private_secrets_file(data_dir: &Path) -> PathBuf {
     data_dir.join("providers").join(".secrets.json")
@@ -35,24 +35,15 @@ pub fn write_private_file_0600(
     })?;
     std::fs::create_dir_all(parent)
         .map_err(|e| CommandError::from(e).context("Failed to create provider data dir"))?;
-    let seq = PRIVATE_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = parent.join(format!(".tmp.{}.{seq}", std::process::id()));
-
-    let write_res = (|| -> std::io::Result<()> {
-        let mut file = open_private_file_create_new(&tmp_path)?;
+    let write = || -> std::io::Result<()> {
+        let staged = StagedFile::beside(path);
+        let mut file = open_private_file_create_new(staged.path())?;
         file.write_all(bytes)?;
         file.sync_all()?;
-        // Release the handle before renaming (Windows refuses to rename open files).
         drop(file);
-        std::fs::rename(&tmp_path, path)?;
-        Ok(())
-    })();
-
-    if let Err(err) = write_res {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(CommandError::from(err).context(context));
-    }
-    Ok(())
+        staged.persist(path)
+    };
+    write().map_err(|e| CommandError::from(e).context(context))
 }
 
 fn read_fallback_map(path: &Path) -> HashMap<String, String> {
@@ -64,10 +55,10 @@ fn read_fallback_map(path: &Path) -> HashMap<String, String> {
 
 fn write_fallback_map(path: &Path, map: &HashMap<String, String>) -> Result<(), CommandError> {
     if map.is_empty() {
-        if let Err(e) = std::fs::remove_file(path) {
-            if e.kind() != std::io::ErrorKind::NotFound {
-                return Err(CommandError::from(e).context("Failed to remove empty secrets file"));
-            }
+        if let Err(e) = std::fs::remove_file(path)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(CommandError::from(e).context("Failed to remove empty secrets file"));
         }
         return Ok(());
     }
@@ -110,9 +101,7 @@ pub fn store_provider_secret_with_store(
 ) -> Result<(), CommandError> {
     let fallback_path = private_secrets_file(data_dir);
     let stored_in_keyring = store.set(key, value);
-    let _guard = FALLBACK_SECRETS_LOCK
-        .lock()
-        .unwrap_or_else(|p| p.into_inner());
+    let _guard = FALLBACK_SECRETS_LOCK.lock_safe();
     let mut map = read_fallback_map(&fallback_path);
     if stored_in_keyring {
         if map.remove(key).is_some() {
@@ -144,9 +133,7 @@ pub fn delete_provider_secret_with_store(
 ) -> Result<(), CommandError> {
     store.delete(key);
     let fallback_path = private_secrets_file(data_dir);
-    let _guard = FALLBACK_SECRETS_LOCK
-        .lock()
-        .unwrap_or_else(|p| p.into_inner());
+    let _guard = FALLBACK_SECRETS_LOCK.lock_safe();
     let mut map = read_fallback_map(&fallback_path);
     if map.remove(key).is_some() {
         write_fallback_map(&fallback_path, &map)?;
@@ -197,13 +184,17 @@ pub async fn hydrate_and_migrate_provider_secrets_with_store(
         let mut out = HashMap::new();
         let fallback_map = {
             let _guard = FALLBACK_SECRETS_LOCK
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
+                .lock_safe();
             read_fallback_map(&private_secrets_file(&dir))
         };
+        let keys: Vec<&str> = keys_owned.iter().map(String::as_str).collect();
+        let mut stored = store.get_many(&keys);
         let mut scrub_keys = Vec::new();
         for key in keys_owned {
-            if let Some(secret) = store.get(&key).or_else(|| fallback_map.get(&key).cloned()) {
+            if let Some(secret) = stored
+                .remove(&key)
+                .or_else(|| fallback_map.get(&key).cloned())
+            {
                 out.insert(key.clone(), secret);
                 if legacy_values.contains_key(&key) {
                     scrub_keys.push(key);

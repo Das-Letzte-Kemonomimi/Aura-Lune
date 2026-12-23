@@ -1,46 +1,46 @@
-# ADR 0008: Kolejka odtwarzania (Playback Queue) i zarządzanie playlistami
+# ADR 0008: Playback queue and playlist management
 
-- **Status**: Zaakceptowany
-- **Data**: 2026-10-17
-- **Autorzy**: Zespół Kitsune Player / Auralune
-- **Kontekst**: Wymóg MVP: pełna obsługa kolejki odtwarzania (`play/pause/stop/next/previous/queue`), trybów zapętlania (`LoopMode`: None, Track, Queue), losowego odtwarzania (`Shuffle`), zarządzania playlistami w bazie SQLite oraz synchronizacji z interfejsem D-Bus MPRIS 2.2.
+- **Status**: Accepted
+- **Date**: 2026-10-17
+- **Authors**: Kitsune Player / Auralune Team
+- **Context**: MVP requirement: full playback queue support (`play/pause/stop/next/previous/queue`), loop modes (`LoopMode`: None, Track, Queue), random playback (`Shuffle`), playlist management in the SQLite database, and synchronisation with the D-Bus MPRIS 2.2 interface.
 
 ---
 
-## 1. Architektura kolejki (Domain Model)
+## 1. Queue architecture (Domain Model)
 
-1. **Struktura `PlaybackQueue`**:
-   - Czysta, bezstanowa logika domenowa w `crates/domain/src/queue.rs`:
-     - `items: Vec<QueueItem>` – uporządkowana lista pozycji,
-     - `current_index: Option<usize>` – wskaźnik aktywnego utworu,
-     - `loop_mode: LoopMode` – `None`, `Track` (zapętlenie jednego utworu), `Queue` (zapętlenie całej kolejki),
-     - `shuffle: bool` – losowa kolejność odtwarzania oparta o deterministyczną permutację indeksów `shuffle_order`.
-2. **Nawigacja `next` i `previous`**:
+1. **The `PlaybackQueue` structure**:
+   - Pure, stateless domain logic in `crates/domain/src/queue.rs`:
+     - `items: Vec<QueueItem>` – ordered list of items,
+     - `current_index: Option<usize>` – pointer to the active track,
+     - `loop_mode: LoopMode` – `None`, `Track` (loop one track), `Queue` (loop the whole queue),
+     - `shuffle: bool` – random playback order based on a deterministic permutation of indexes, `shuffle_order`.
+2. **`next` and `previous` navigation**:
    - `next()`:
-     - Jeśli `LoopMode::Track`: powtarza bieżący utwór od początku.
-     - W trybie `Shuffle`: przechodzi do kolejnego indeksu w `shuffle_order`.
-     - W trybie sekwencyjnym: inkrementuje `current_index`. Jeśli osiągnięto koniec i aktywny jest `LoopMode::Queue`, powraca na początek kolejki (indeks 0).
+     - With `LoopMode::Track`: repeats the current track from the beginning.
+     - In `Shuffle` mode: moves to the next index in `shuffle_order`.
+     - In sequential mode: increments `current_index`. If the end is reached and `LoopMode::Queue` is active, it returns to the start of the queue (index 0).
    - `previous()`:
-     - Wycofuje do poprzedniego utworu lub (jeśli odtwarzanie trwało > 3 sekundy) resetuje pozycję bieżącego utworu.
+     - Goes back to the previous track or (if playback has lasted > 3 seconds) resets the position of the current track.
 
 ---
 
-## 2. Baza danych SQLite (Playlisty i kolejka)
+## 2. SQLite database (Playlists and queue)
 
-1. Tabela `playlists`:
+1. The `playlists` table:
    - `id INTEGER PRIMARY KEY AUTOINCREMENT`,
    - `name TEXT NOT NULL UNIQUE`,
    - `created_at INTEGER NOT NULL`.
-2. Tabela `playlist_tracks`:
-   - Relacja N:M z zachowaniem kolejności (`position INTEGER`).
-   - Kaskadowe usuwanie przy usunięciu playlisty (`ON DELETE CASCADE`).
-3. Tabela `queue_state`:
-   - Trwały zapis zawartości kolejki pomiędzy sesjami programu.
+2. The `playlist_tracks` table:
+   - An N:M relation that preserves order (`position INTEGER`).
+   - Cascading delete when a playlist is deleted (`ON DELETE CASCADE`).
+3. The `queue_state` table:
+   - Persists the queue contents between program sessions.
 
 ---
 
-## 3. Integracja z silnikiem audio i MPRIS
+## 3. Integration with the audio engine and MPRIS
 
-- Silnik `AudioEngine` posiada bezpośredni dostęp do `PlaybackQueue`.
-- Wykrycie sygnału `PlayerEvent::Eos` (End of Stream) powoduje automatyczne przejście do następnego utworu w kolejce (`play_next()`).
-- Zdarzenia D-Bus MPRIS `Next` i `Previous` wywołują metody silnika kolejki i powiadamiają środowisko pulpitu (KDE/GNOME).
+- `AudioEngine` has direct access to `PlaybackQueue`.
+- Detecting the `PlayerEvent::Eos` (End of Stream) signal automatically moves to the next track in the queue (`play_next()`).
+- The D-Bus MPRIS events `Next` and `Previous` call the queue engine's methods and notify the desktop environment (KDE/GNOME).

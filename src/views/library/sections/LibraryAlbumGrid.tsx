@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Disc, Search } from '../../../components/ui/icons';
+import { Search } from '../../../components/ui/icons';
 import { invoke } from '../../../api/ipc';
 import type { LibraryViewProps } from '../LibraryView';
 import type { AlbumRecord, AlbumWithStatsRecord, TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
+import { AddMusicState } from '../../../components/library/AddMusicState';
 import { Button, EmptyState } from '../../../components/ui';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import { AlphaJumpRail } from './AlphaJumpRail';
@@ -16,7 +17,7 @@ import { AlbumRow, AlbumTile, type AlbumActions } from './AlbumTiles';
 
 const DEFAULT_ALBUM_PAGE_SIZE = 50;
 
-export type LibraryAlbumGridProps = Pick<LibraryViewProps, 'sortedAlbums' | 'albums' | 'loc' | 'setAlbumCoverFilter' | 'albumSortField' | 'albumViewMode' | 'albumGridSize' | 'librarySearch' | 'setLibrarySearch' | 'tracks' | 'handleOpenAlbumDetail' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleOpenCoverPicker' | 'handleOpenMbModal' | 'currentPlayingTrack' | 'status'> & {
+export type LibraryAlbumGridProps = Pick<LibraryViewProps, 'sortedAlbums' | 'albums' | 'loc' | 'setAlbumCoverFilter' | 'albumSortField' | 'albumViewMode' | 'albumGridSize' | 'librarySearch' | 'setLibrarySearch' | 'tracks' | 'handleOpenAlbumDetail' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleOpenCoverPicker' | 'handleOpenMbModal' | 'currentPlayingTrack' | 'status' | 'libraryRefresh' | 'handlePickFolder' | 'handlePickFiles'> & {
   formatAlbumDuration: (ms: number) => string;
 };
 
@@ -41,7 +42,10 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
   handleOpenAlbumDetail,
   handleOpenCoverPicker,
   handleOpenMbModal,
+  handlePickFiles,
+  handlePickFolder,
   handlePlayAlbum,
+  libraryRefresh,
   librarySearch,
   loc,
   setAlbumCoverFilter,
@@ -154,7 +158,12 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
       <div className="min-w-0 flex-1">
       {sortedAlbums.length === 0 ? (
         albums.length === 0 ? (
-          <EmptyState icon={<Disc size={28} />} title={loc.library.emptyAlbums} />
+          <AddMusicState
+            loc={loc}
+            scan={libraryRefresh}
+            onAddFolder={() => void handlePickFolder()}
+            onAddFiles={() => void handlePickFiles()}
+          />
         ) : (
           <EmptyState
             icon={<Search size={28} />}

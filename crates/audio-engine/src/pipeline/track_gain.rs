@@ -101,8 +101,8 @@ fn hold_unity_gain_while(
 impl PipelineInner {
     pub(super) fn gain_settings(&self) -> GainSettings {
         GainSettings {
-            config: self.replaygain_config,
-            album_mode: self.replaygain_album_mode,
+            config: self.effects.replaygain_config,
+            album_mode: self.effects.replaygain_album_mode,
         }
     }
 
@@ -110,23 +110,24 @@ impl PipelineInner {
     /// keeps its level, so a change at the handover cannot make it jump.
     pub(super) fn apply_replaygain(&self) {
         let settings = self.gain_settings();
-        if let Some(deck) = &self.deck {
+        if let Some(deck) = &self.source.deck {
             deck.current.gain().apply(settings);
             if let Some(next) = &deck.next {
                 next.source.gain().apply(settings);
             }
         }
-        if let Some(stems) = &self.stem_mixer_elements {
+        if let Some(stems) = &self.source.stem_mixer_elements {
             stems.gain.apply(settings);
         }
     }
 
     /// (target gain, applied gain) of the playing source in dB.
     pub(super) fn replaygain_gains(&self) -> (f64, f64) {
-        if let Some(deck) = &self.deck {
+        if let Some(deck) = &self.source.deck {
             return deck.current.gain().gains();
         }
-        self.stem_mixer_elements
+        self.source
+            .stem_mixer_elements
             .as_ref()
             .map_or((0.0, 0.0), |stems| stems.gain.gains())
     }

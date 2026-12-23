@@ -2,6 +2,7 @@
 
 use crate::cover_archive::CoverArtArchiveClient;
 use crate::error::MetadataError;
+use crate::http::{BodyError, read_bounded_body};
 use crate::net_guard;
 use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};
@@ -60,22 +61,12 @@ async fn read_image_body(resp: reqwest::Response) -> Result<Vec<u8>, MetadataErr
             "Server returned {content_type} instead of a cover image"
         )));
     }
-    if resp
-        .content_length()
-        .is_some_and(|len| len > MAX_COVER_BYTES)
-    {
-        return Err(MetadataError::Query("The cover exceeds 20 MB".into()));
-    }
-    // Streaming: a server without Content-Length (chunked) cannot exceed the limit either.
-    let mut resp = resp;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await? {
-        if bytes.len() as u64 + chunk.len() as u64 > MAX_COVER_BYTES {
-            return Err(MetadataError::Query("The cover exceeds 20 MB".into()));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
+    read_bounded_body(resp, MAX_COVER_BYTES)
+        .await
+        .map_err(|e| match e {
+            BodyError::TooLarge => MetadataError::Query("The cover exceeds 20 MB".into()),
+            BodyError::Network(e) => e.into(),
+        })
 }
 
 impl CoverArtArchiveClient {
@@ -95,7 +86,7 @@ impl CoverArtArchiveClient {
         let url = format!("https://coverartarchive.org/release/{mbid}/front-500");
         info!("Downloading cover from Cover Art Archive: {}", url);
 
-        let resp = self.http.get(&url).send().await?;
+        let resp = self.http.client()?.get(&url).send().await?;
 
         if !resp.status().is_success() {
             warn!(
@@ -131,7 +122,7 @@ impl CoverArtArchiveClient {
         let covers_dir = self.cache_dir.join("covers");
         tokio::fs::create_dir_all(&covers_dir).await?;
 
-        let resp = self.http.get(url).send().await?;
+        let resp = self.http.client()?.get(url).send().await?;
 
         if !resp.status().is_success() {
             return Err(MetadataError::Query(format!(

@@ -1,18 +1,38 @@
 //! Library-wide figures, play-count milestones and the years that have data.
 
 use super::dto::{MilestoneDto, MonthCountDto, RecapLibraryDto};
-use crate::stats::forgotten_tracks;
 use crate::StorageError;
-use domain::recap_range::ResolvedRange;
+use crate::stats::forgotten_tracks;
+use domain::recap_range::{ResolvedRange, local_date};
 use sqlx::SqliteConnection;
+use std::collections::HashMap;
 
 const FORGOTTEN_GEMS_LIMIT: i64 = 5;
 const GROWTH_MONTHS: i64 = 36;
 const MILESTONES: [i64; 5] = [100, 500, 1_000, 5_000, 10_000];
 
+/// Every month from the first one with an added track (at most `GROWTH_MONTHS` back) to the
+/// current one, so a month without additions shows as zero instead of vanishing.
+fn fill_months(added: &HashMap<i64, i64>, current: i64) -> Vec<MonthCountDto> {
+    let Some(&first) = added.keys().min() else {
+        return Vec::new();
+    };
+    (first.max(current - GROWTH_MONTHS + 1)..=current)
+        .map(|index| MonthCountDto {
+            month: format!(
+                "{:04}-{:02}",
+                index.div_euclid(12),
+                index.rem_euclid(12) + 1
+            ),
+            count: added.get(&index).copied().unwrap_or(0),
+        })
+        .collect()
+}
+
 pub(super) async fn recap_library(
     conn: &mut SqliteConnection,
     now_secs: i64,
+    utc_offset_min: i32,
 ) -> Result<RecapLibraryDto, StorageError> {
     let (total_tracks, never_played, favorites, rated): (i64, i64, i64, i64) = sqlx::query_as(
         r#"
@@ -26,27 +46,27 @@ pub(super) async fn recap_library(
     .fetch_one(&mut *conn)
     .await?;
 
-    let mut growth: Vec<(String, i64)> = sqlx::query_as(
+    // Months are numbered `year * 12 + month - 1`.
+    let added: HashMap<i64, i64> = sqlx::query_as(
         r#"
-        SELECT strftime('%Y-%m', added_at, 'unixepoch') AS month, COUNT(*)
-        FROM tracks WHERE added_at > 0
-        GROUP BY month ORDER BY month DESC LIMIT ?1;
+        SELECT CAST(strftime('%Y', added_at, 'unixepoch') AS INTEGER) * 12
+               + CAST(strftime('%m', added_at, 'unixepoch') AS INTEGER) - 1 AS month,
+               COUNT(*)
+        FROM tracks WHERE added_at > 0 GROUP BY month;
         "#,
     )
-    .bind(GROWTH_MONTHS)
     .fetch_all(&mut *conn)
-    .await?;
-    growth.reverse();
+    .await?
+    .into_iter()
+    .collect();
+    let (year, month, _) = local_date(now_secs, utc_offset_min);
 
     Ok(RecapLibraryDto {
         total_tracks,
         never_played,
         favorites,
         rated,
-        growth: growth
-            .into_iter()
-            .map(|(month, count)| MonthCountDto { month, count })
-            .collect(),
+        growth: fill_months(&added, i64::from(year) * 12 + i64::from(month) - 1),
         forgotten_gems: forgotten_tracks(conn, now_secs, FORGOTTEN_GEMS_LIMIT).await?,
     })
 }

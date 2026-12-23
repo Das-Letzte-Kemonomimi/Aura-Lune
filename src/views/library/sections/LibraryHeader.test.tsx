@@ -6,7 +6,6 @@ import { LibraryHeader, type LibraryHeaderProps } from './LibraryHeader';
 function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderProps {
   return {
     loc: getTranslations('en'),
-    filteredTracks: [],
     tracks: [],
     albums: [],
     albumsWithoutCoverCount: 0,
@@ -21,8 +20,6 @@ function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderP
     libraryRefresh: { running: false, phase: '', processed: 0, total: 0 },
     startLibraryRefresh: vi.fn(async () => {}),
     handleTriggerBackgroundCoverFetch: vi.fn(async () => {}),
-    setIsFacetsFilterEnabled: vi.fn(),
-    isFacetsFilterEnabled: false,
     setIsDuplicateFinderOpen: vi.fn(),
     setIsFileRenamerOpen: vi.fn(),
     setIsCueModalOpen: vi.fn(),
@@ -67,7 +64,6 @@ describe('LibraryHeader', () => {
     );
 
     const trigger = screen.getByRole('button', { name: 'More actions' });
-    expect(trigger.textContent?.trim()).toBe('More actions');
     fireEvent.click(trigger);
     const item = screen.getByRole('menuitem', { name: 'Sync Missing Covers' });
     expect(item.textContent?.trim()).toBe('Sync Missing Covers');
@@ -97,17 +93,26 @@ describe('LibraryHeader', () => {
     expect(handleTriggerBackgroundCoverFetch).not.toHaveBeenCalled();
   });
 
-  it('puts the Refresh library button first and starts a refresh on click', () => {
+  it('starts a library refresh from the menu', () => {
     const startLibraryRefresh = vi.fn(async () => {});
     render(<LibraryHeader {...buildProps({ startLibraryRefresh })} />);
 
-    const buttons = screen.getAllByRole('button');
-    expect(buttons[0].textContent).toContain('Refresh library');
-    fireEvent.click(buttons[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Refresh library' }));
     expect(startLibraryRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('disables the Refresh library button and shows the percentage while running', () => {
+  it('acts on the filtered list', () => {
+    const listActions = { play: vi.fn(), addToQueue: vi.fn(), saveAsPlaylist: vi.fn() };
+    render(<LibraryHeader {...buildProps({ listActions })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play list' }));
+    expect(listActions.play).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add this list to the queue' }));
+    expect(listActions.addToQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Refresh library and shows the percentage while running', () => {
     const startLibraryRefresh = vi.fn(async () => {});
     render(
       <LibraryHeader
@@ -118,7 +123,8 @@ describe('LibraryHeader', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: /Refresh library/i }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    const button = screen.getByRole('menuitem', { name: /Refresh library/i }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.textContent).toContain('25%');
   });

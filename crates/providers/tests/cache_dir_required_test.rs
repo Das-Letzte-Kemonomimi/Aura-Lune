@@ -1,10 +1,10 @@
 //! The YouTube provider never invents a cache directory under `/tmp`.
 
 use async_trait::async_trait;
+use providers::ProviderError;
 use providers::model::{CatalogItemKind, ResolvedStream};
 use providers::provider::MusicProvider;
 use providers::youtube::{YouTubeConfig, YouTubeMusicProvider, YtDlpRequest, YtDlpRunner};
-use providers::ProviderError;
 use std::sync::Arc;
 
 struct NeverRunner;

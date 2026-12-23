@@ -4,11 +4,11 @@
 //! The recognised phrases are English, like the sound model's.
 
 use crate::genre::{genre_key, statistic_genres};
-use crate::similarity::rank_by_similarity;
 use crate::smart_playlist::{
     DateTest, MatchMode, NumberTest, SmartRule, SmartRules, SmartSort, SmartSortField, SmartTrack,
     TextTest,
 };
+use crate::sound_matrix::{SoundMatrix, most_similar};
 use std::collections::{HashMap, HashSet};
 
 /// Songs in a described playlist when the description names no number.
@@ -288,7 +288,7 @@ pub struct DescribedPlaylist {
 }
 
 /// Picks the tracks for a request. `target` is the embedding of [`PlaylistRequest::sound`],
-/// when the text model could make one; `embeddings` are those of the analysed tracks.
+/// when the text model could make one; `sounds` holds the analysed tracks.
 ///
 /// Without a usable sound match the filters decide alone, and a description with no filters
 /// finds nothing rather than something random.
@@ -296,7 +296,7 @@ pub fn pick_tracks(
     request: &PlaylistRequest,
     tracks: &[SmartTrack<'_>],
     target: Option<&[f32]>,
-    embeddings: &[(i64, Vec<f32>)],
+    sounds: &SoundMatrix,
     now: i64,
 ) -> DescribedPlaylist {
     let filtered = request.filtered(tracks, now);
@@ -316,12 +316,9 @@ pub fn pick_tracks(
         return by_filters(SoundMatch::NoModel);
     };
     let wanted: HashSet<i64> = filtered.iter().copied().collect();
-    let ranked: Vec<i64> = rank_by_similarity(
-        target,
-        embeddings
-            .iter()
-            .filter(|(id, _)| wanted.contains(id))
-            .map(|(id, e)| (*id, e.as_slice())),
+    let ranked: Vec<i64> = most_similar(
+        sounds.similarities(target, |id| wanted.contains(&id)),
+        wanted.len(),
     )
     .into_iter()
     .map(|(id, _)| id)

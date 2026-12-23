@@ -1,17 +1,17 @@
-//! Sound sources: loading files/streams, stems and multitrack projects.
+//! Sound sources: loading files and streams.
 
 use super::*;
 
 struct LoadingGuard<'a> {
     target: &'a AtomicU64,
-    gen: u64,
+    generation: u64,
 }
 
 impl Drop for LoadingGuard<'_> {
     fn drop(&mut self) {
-        let _ = self
-            .target
-            .compare_exchange(self.gen, 0, Ordering::SeqCst, Ordering::SeqCst);
+        let _ =
+            self.target
+                .compare_exchange(self.generation, 0, Ordering::SeqCst, Ordering::SeqCst);
     }
 }
 
@@ -35,7 +35,7 @@ impl AudioEngine {
         self.loading_gen.store(req_gen, Ordering::SeqCst);
         let _loading_guard = LoadingGuard {
             target: &self.loading_gen,
-            gen: req_gen,
+            generation: req_gen,
         };
         let (stored_uri, resolved_source) = if is_provider_uri {
             let resolver = self.stream_uri_resolver.get().ok_or_else(|| {
@@ -70,265 +70,86 @@ impl AudioEngine {
             resolved: resolved_source,
             provider: is_provider_uri,
         };
-        let (crossfade_ms, settings) = {
-            let inner = self.inner.lock_safe();
-            (inner.crossfade_duration_ms, inner.gain_settings())
-        };
-        // A mixer only where a crossfade can happen; otherwise tracks are joined sample-exactly.
-        let mixed = crossfade_ms > 0 && spec.is_local_file();
-        let deck = deck::Deck::new(&pipeline, &queue_sink_pad, spec, mixed, settings)?;
-
-        {
-            let mut inner = self.inner.lock_safe();
-            inner.deck = Some(deck);
-            inner.current_uri = Some(stored_uri.clone());
-            if !stored_uri.starts_with("stem") {
-                inner.original_track_uri = Some(stored_uri.clone());
-                inner.active_stem_project_id = None;
-            }
-            inner.state = PlaybackState::Stopped;
-        }
-
-        info!("Loaded URI: {}", domain::redact::redact_urls(&stored_uri));
+        self.install_deck_unlocked(&pipeline, &queue_sink_pad, stored_uri, spec)?;
         Ok(true)
     }
 
-    /// Loads a track's separated stems into the pipeline with a synchronous multitrack mixer (audiomixer).
+    /// Loads the current queue item ahead of the first Play, so that Play only has to start it.
+    /// The position stored for it is kept. Returns `false` when there is nothing to load, when
+    /// something is loaded already, or when another load has started: that one goes first.
     ///
-    /// Each stem (vocals, drums, bass, other) has its own `volume` element,
-    /// which allows smooth, silent balance changes, solo and instant vocal muting (karaoke mode).
-    pub fn load_stems(
-        &self,
-        stems: &StemSeparationData,
-        initial_state: StemMixerState,
-        original_uri: Option<String>,
-        seek_pos: Option<Duration>,
-        start_playing: bool,
-    ) -> Result<(), AudioEngineError> {
-        let _source_guard = self.source_lock.lock_safe();
-        let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
-        let (audiomixer, gain_el) = self.add_stem_mixer(&pipeline, &queue_sink_pad)?;
-
-        let stem_list = [
-            ("vocals", &stems.vocals_path),
-            ("drums", &stems.drums_path),
-            ("bass", &stems.bass_path),
-            ("other", &stems.other_path),
-        ];
-
-        let mut stem_volumes = std::collections::HashMap::new();
-        let mut stem_elements = Vec::new();
-
-        for (name, path_str) in stem_list {
-            let uri = crate::uri::media_uri(path_str);
-            let gain = initial_state.get_effective_volume(name);
-            let (volume, elements) = Self::add_stem_branch(&pipeline, &audiomixer, &uri, gain)?;
-            stem_volumes.insert(name.to_string(), volume);
-            stem_elements.extend(elements);
-        }
-
-        let _ = audiomixer.sync_state_with_parent();
-
-        let (volume_el, start_source_gen) = {
-            let mut inner = self.inner.lock_safe();
-            if let Some(orig) = original_uri {
-                inner.original_track_uri = Some(orig);
-            }
-            inner.active_stem_project_id = None;
-            inner.stem_mixer_elements = Some(StemMixerHandles {
-                audiomixer,
-                gain: gain_el,
-                stem_volumes,
-                stem_elements,
-                project_mix: None,
-            });
-            inner.stem_mixer_state = initial_state;
-            inner.current_uri = Some(format!("stems://{}", stems.track_id));
-            Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
-            (inner.volume.clone(), inner.source_gen)
+    /// A provider track is left alone: resolving it goes to the network.
+    pub fn preload_current(&self) -> Result<bool, AudioEngineError> {
+        let load_generation = self.load_generation.load(Ordering::SeqCst);
+        let Some(item) = self.current_queue_item() else {
+            return Ok(false);
         };
-
-        if start_playing {
-            self.finish_stem_start_unlocked(&pipeline, &volume_el, seek_pos, start_source_gen);
+        if item.uri.starts_with("auralune-provider://") {
+            return Ok(false);
         }
+        let uri = crate::uri::media_uri_checked(&item.uri)?;
 
-        info!("Loaded stems for track {}", stems.track_id);
-        Ok(())
-    }
-
-    /// Updates the gain and mute state of each track in the stem mixer in real time.
-    pub fn set_stem_mixer_state(&self, state: StemMixerState) -> Result<(), AudioEngineError> {
-        let mut inner = self.inner.lock_safe();
-        inner.stem_mixer_state = state.clone();
-
-        if let Some(ref handles) = inner.stem_mixer_elements {
-            for (name, vol_el) in &handles.stem_volumes {
-                let eff_vol = state.get_effective_volume(name);
-                vol_el.set_property("volume", eff_vol);
-            }
-        }
-        Ok(())
-    }
-
-    /// Returns the current stem mixer state.
-    pub fn get_stem_mixer_state(&self) -> StemMixerState {
-        let inner = self.inner.lock_safe();
-        inner.stem_mixer_state.clone()
-    }
-
-    /// Loads the multitrack for a stem project (Moises-like stem project) with any number of channels.
-    /// All channels are mixed sample-accurately by an `audiomixer`
-    /// integrated with the main DSP chain (Rubber Band, SoundTouch, EQ, limiter).
-    pub fn load_stem_project_channels(
-        &self,
-        project_id: i64,
-        channels: &[StemChannel],
-        master_volume: f32,
-        original_uri: Option<String>,
-        seek_pos: Option<Duration>,
-        start_playing: bool,
-    ) -> Result<(), AudioEngineError> {
         let _source_guard = self.source_lock.lock_safe();
-        let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
-        let (audiomixer, gain_el) = self.add_stem_mixer(&pipeline, &queue_sink_pad)?;
-
-        let has_solo = channels.iter().any(|c| c.solo);
-        let mut stem_volumes = std::collections::HashMap::new();
-        let mut stem_elements = Vec::new();
-
-        for ch in channels {
-            let uri = crate::uri::media_uri(&ch.file_path);
-            let gain = domain::effective_channel_gain(ch, has_solo, master_volume);
-            let (volume, elements) = Self::add_stem_branch(&pipeline, &audiomixer, &uri, gain)?;
-            stem_volumes.insert(ch.id.clone(), volume);
-            stem_elements.extend(elements);
-        }
-
-        let _ = audiomixer.sync_state_with_parent();
-
-        let (volume_el, start_source_gen) = {
-            let mut inner = self.inner.lock_safe();
-            if let Some(orig) = original_uri {
-                inner.original_track_uri = Some(orig);
-            }
-            inner.active_stem_project_id = Some(project_id);
-            inner.stem_mixer_elements = Some(StemMixerHandles {
-                audiomixer,
-                gain: gain_el,
-                stem_volumes,
-                stem_elements,
-                project_mix: Some((channels.to_vec(), master_volume)),
-            });
-            inner.current_uri = Some(format!("stemproject://{project_id}"));
-            Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
-            (inner.volume.clone(), inner.source_gen)
-        };
-
-        if start_playing {
-            self.finish_stem_start_unlocked(&pipeline, &volume_el, seek_pos, start_source_gen);
-        }
-
-        info!(
-            "Loaded stem project {} ({} channels)",
-            project_id,
-            channels.len()
-        );
-        Ok(())
-    }
-
-    /// Updates the gains of every project channel in real time.
-    pub fn apply_stem_project_mix(
-        &self,
-        channels: &[StemChannel],
-        master_volume: f32,
-    ) -> Result<(), AudioEngineError> {
-        let mut inner = self.inner.lock_safe();
-        let has_solo = channels.iter().any(|c| c.solo);
-
-        if let Some(ref mut handles) = inner.stem_mixer_elements {
-            if handles.project_mix.is_some() {
-                handles.project_mix = Some((channels.to_vec(), master_volume));
-            }
-            for ch in channels {
-                let gain = domain::effective_channel_gain(ch, has_solo, master_volume);
-
-                if let Some(vol_el) = handles.stem_volumes.get(&ch.id) {
-                    vol_el.set_property("volume", gain);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Channels and master volume of the Stem Project being played, as heard: fader moves that
-    /// were never saved included. `None` while no project plays.
-    pub fn stem_project_mix(&self) -> Option<(Vec<StemChannel>, f32)> {
-        let inner = self.inner.lock_safe();
-        inner.stem_mixer_elements.as_ref()?.project_mix.clone()
-    }
-
-    /// Restores playback of the original track (leaving the stem mixer / stem project),
-    /// keeping the current playback position and state (Playing / Paused).
-    pub fn restore_original_track(&self) -> Result<(), AudioEngineError> {
-        let (orig_uri, pos, was_playing) = {
+        let (pipeline, queue_in) = {
             let inner = self.inner.lock_safe();
-            let pos = inner
-                .pipeline
-                .query_position::<gst::ClockTime>()
-                .map(|t| Duration::from_nanos(t.nseconds()))
-                .unwrap_or(inner.base_media_pos);
-            let was_playing = inner.state == PlaybackState::Playing;
-            let uri = inner.original_track_uri.clone().or_else(|| {
-                self.queue
-                    .lock_safe()
-                    .current_item()
-                    .map(|it| it.uri.clone())
-            });
-            (uri, pos, was_playing)
+            let idle = inner.source.current_uri.is_none()
+                && inner.source.deck.is_none()
+                && inner.source.stem_mixer_elements.is_none();
+            if !idle || self.load_generation.load(Ordering::SeqCst) != load_generation {
+                return Ok(false);
+            }
+            (inner.pipeline.clone(), inner.queue_in.clone())
         };
+        let queue_sink_pad = queue_in
+            .static_pad("sink")
+            .ok_or(AudioEngineError::MissingElement("queue_in.sink"))?;
+        let spec = deck::SourceSpec {
+            resolved: ResolvedSourceUri::from_uri(uri.clone()),
+            provider: false,
+        };
+        self.install_deck_unlocked(&pipeline, &queue_sink_pad, uri, spec)?;
+        Ok(true)
+    }
 
-        if let Some(uri) = orig_uri {
-            info!(
-                "Restoring the original track: {} (position: {:?}, was_playing: {})",
-                uri, pos, was_playing
-            );
-            self.load_uri(&uri)?;
-            if !pos.is_zero() {
-                let _ = self.seek(pos);
-            }
-            if was_playing {
-                let _ = self.play();
-            }
-            Ok(())
-        } else {
-            Err(AudioEngineError::FileNotFound(
-                "No saved original track to restore".into(),
-            ))
+    /// Builds the decoder for `spec` and makes it the current source. Callers must hold
+    /// `self.source_lock` and have removed the source before it.
+    fn install_deck_unlocked(
+        &self,
+        pipeline: &gst::Pipeline,
+        queue_sink_pad: &gst::Pad,
+        uri: String,
+        spec: deck::SourceSpec,
+    ) -> Result<(), AudioEngineError> {
+        let (crossfade_ms, settings) = {
+            let inner = self.inner.lock_safe();
+            (inner.transport.crossfade_duration_ms, inner.gain_settings())
+        };
+        // A mixer only where a crossfade can happen; otherwise tracks are joined sample-exactly.
+        let mixed = crossfade_ms > 0 && spec.is_local_file();
+        let deck = deck::Deck::new(pipeline, queue_sink_pad, spec, mixed, settings)?;
+
+        info!("Loaded URI: {}", domain::redact::redact_urls(&uri));
+        let mut inner = self.inner.lock_safe();
+        inner.source.deck = Some(deck);
+        if !uri.starts_with("stem") {
+            inner.source.original_track_uri = Some(uri.clone());
+            inner.source.active_stem_project_id = None;
         }
-    }
-
-    /// Whether stems (audiomixer) are active in the audio pipeline.
-    pub fn is_stems_active(&self) -> bool {
-        let inner = self.inner.lock_safe();
-        inner.stem_mixer_elements.is_some()
-    }
-
-    /// ID of the active stem project (if one is loaded).
-    pub fn active_stem_project_id(&self) -> Option<i64> {
-        let inner = self.inner.lock_safe();
-        inner.active_stem_project_id
+        inner.source.current_uri = Some(uri);
+        inner.transport.state = PlaybackState::Stopped;
+        Ok(())
     }
 
     /// URI of the original track associated with the stems.
     pub fn original_track_uri(&self) -> Option<String> {
         let inner = self.inner.lock_safe();
-        inner.original_track_uri.clone()
+        inner.source.original_track_uri.clone()
     }
 
     /// Returns the player's current loaded URI (global).
     pub fn current_uri(&self) -> Option<String> {
         let inner = self.inner.lock_safe();
-        inner.current_uri.clone()
+        inner.source.current_uri.clone()
     }
 
     /// Stops the pipeline and removes the current source (decoder or stem mixer) without holding
@@ -339,27 +160,28 @@ impl AudioEngine {
         self.bump_fade_generation();
         let (pipeline, queue_in, dsp, sink, old_deck, old_stems) = {
             let mut inner = self.inner.lock_safe();
-            inner.cached_duration = None;
-            inner.current_uri = None;
-            inner.state = PlaybackState::Stopped;
-            inner.base_media_pos = Duration::ZERO;
-            inner.base_sink_pts = Duration::ZERO;
-            inner.pending_seek = None;
-            inner.deferred_seek_muted = false;
-            inner.deferred_seek_started_at = None;
-            inner.source_gen = inner.source_gen.wrapping_add(1);
-            self.source_gen.store(inner.source_gen, Ordering::SeqCst);
+            inner.transport.cached_duration = None;
+            inner.source.current_uri = None;
+            inner.transport.state = PlaybackState::Stopped;
+            inner.transport.base_media_pos = Duration::ZERO;
+            inner.transport.base_sink_pts = Duration::ZERO;
+            inner.transport.pending_seek = None;
+            inner.transport.deferred_seek_muted = false;
+            inner.transport.deferred_seek_started_at = None;
+            inner.transport.source_gen = inner.transport.source_gen.wrapping_add(1);
+            self.source_gen
+                .store(inner.transport.source_gen, Ordering::SeqCst);
             (
                 inner.pipeline.clone(),
                 inner.queue_in.clone(),
                 inner.dsp.clone(),
                 inner.sink.clone(),
-                inner.deck.take(),
-                inner.stem_mixer_elements.take(),
+                inner.source.deck.take(),
+                inner.source.stem_mixer_elements.take(),
             )
         };
 
-        let _ = pipeline.set_state(gst::State::Null);
+        let _ = self.close_output(&pipeline);
         dsp.reset();
         self.apply_output_target(&sink);
 
@@ -384,142 +206,5 @@ impl AudioEngine {
             let _ = pipeline.remove(old_stems.gain.element());
         }
         Ok((pipeline, queue_sink_pad))
-    }
-
-    /// Adds `audiomixer ! rgvolume` linked to the `queue_in` input (the stem / project source).
-    fn add_stem_mixer(
-        &self,
-        pipeline: &gst::Pipeline,
-        queue_sink_pad: &gst::Pad,
-    ) -> Result<(gst::Element, track_gain::TrackGain), AudioEngineError> {
-        let audiomixer = gst::ElementFactory::make("audiomixer")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("audiomixer"))?;
-        let settings = self.inner.lock_safe().gain_settings();
-        let gain = track_gain::TrackGain::new(None, settings)?;
-        pipeline.add_many([&audiomixer, gain.element()])?;
-        audiomixer
-            .link(gain.element())
-            .map_err(|_| AudioEngineError::ElementLink("Failed to link the stem mixer".into()))?;
-        gain.element()
-            .static_pad("src")
-            .ok_or(AudioEngineError::MissingElement("rgvolume.src"))?
-            .link(queue_sink_pad)?;
-        let _ = gain.element().sync_state_with_parent();
-        Ok((audiomixer, gain))
-    }
-
-    /// Builds the branch of one stem: `uridecodebin → audioconvert → audioresample → volume → mixer`.
-    /// Returns the `volume` element (for the mixer controls) and every element created.
-    fn add_stem_branch(
-        pipeline: &gst::Pipeline,
-        audiomixer: &gst::Element,
-        uri: &str,
-        gain: f64,
-    ) -> Result<(gst::Element, [gst::Element; 4]), AudioEngineError> {
-        let make = |factory: &'static str| {
-            gst::ElementFactory::make(factory)
-                .build()
-                .map_err(|_| AudioEngineError::MissingElement(factory))
-        };
-        let decoder = gst::ElementFactory::make("uridecodebin")
-            .property("uri", uri)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("uridecodebin"))?;
-        let audioconvert = make("audioconvert")?;
-        let audioresample = make("audioresample")?;
-        let volume = gst::ElementFactory::make("volume")
-            .property("volume", gain)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("volume"))?;
-
-        pipeline.add_many([&decoder, &audioconvert, &audioresample, &volume])?;
-        gst::Element::link_many([&audioconvert, &audioresample, &volume])
-            .map_err(|_| AudioEngineError::ElementLink("Failed to link the stem branch".into()))?;
-
-        let mixer_sink_pad = audiomixer
-            .request_pad_simple("sink_%u")
-            .ok_or(AudioEngineError::MissingElement("audiomixer.sink_%u"))?;
-        volume
-            .static_pad("src")
-            .ok_or(AudioEngineError::MissingElement("volume.src"))?
-            .link(&mixer_sink_pad)?;
-
-        let conv_sink_pad = audioconvert
-            .static_pad("sink")
-            .ok_or(AudioEngineError::MissingElement("audioconvert.sink"))?;
-        decoder.connect_pad_added(move |_bin, src_pad| {
-            let caps = src_pad
-                .current_caps()
-                .unwrap_or_else(|| src_pad.query_caps(None));
-            let is_audio = caps
-                .structure(0)
-                .is_some_and(|s| s.name().starts_with("audio/"));
-            if is_audio && !conv_sink_pad.is_linked() {
-                let _ = src_pad.link(&conv_sink_pad);
-            }
-        });
-
-        for el in [&decoder, &audioconvert, &audioresample, &volume] {
-            let _ = el.sync_state_with_parent();
-        }
-        Ok((
-            volume.clone(),
-            [decoder, audioconvert, audioresample, volume],
-        ))
-    }
-
-    fn prepare_stem_start_locked(
-        inner: &mut PipelineInner,
-        seek_pos: Option<Duration>,
-        start_playing: bool,
-    ) {
-        let pos = seek_pos.unwrap_or(Duration::ZERO);
-        inner.base_media_pos = pos;
-        inner.base_sink_pts = pos;
-        inner.pending_seek = seek_pos.filter(|p| !p.is_zero());
-        inner.deferred_seek_muted = false;
-        inner.deferred_seek_started_at = None;
-        inner.state = if start_playing {
-            PlaybackState::Playing
-        } else {
-            PlaybackState::Stopped
-        };
-    }
-
-    fn finish_stem_start_unlocked(
-        &self,
-        pipeline: &gst::Pipeline,
-        volume: &gst::Element,
-        seek_pos: Option<Duration>,
-        start_source_gen: u64,
-    ) {
-        let target_pos = seek_pos.filter(|p| !p.is_zero());
-        if let Some(pos) = target_pos {
-            volume.set_property("volume", 0.0f64);
-            let seeked =
-                Self::preroll_and_seek_unlocked(pipeline, pos, Duration::from_millis(1500))
-                    .unwrap_or(false);
-            let mut inner = self.inner.lock_safe();
-            if inner.source_gen != start_source_gen {
-                return;
-            }
-            inner.base_media_pos = pos;
-            inner.base_sink_pts = pos;
-            if seeked {
-                inner.pending_seek = None;
-                inner.deferred_seek_muted = false;
-                inner.deferred_seek_started_at = None;
-                drop(inner);
-                volume.set_property("volume", self.volume());
-            } else {
-                inner.pending_seek = Some(pos);
-                inner.deferred_seek_muted = true;
-                inner.deferred_seek_started_at = Some(Instant::now());
-            }
-        } else {
-            volume.set_property("volume", self.volume());
-        }
-        let _ = pipeline.set_state(gst::State::Playing);
     }
 }

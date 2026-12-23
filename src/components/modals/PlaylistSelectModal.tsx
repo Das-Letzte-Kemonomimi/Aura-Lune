@@ -12,18 +12,19 @@ import { Button, EmptyState, IconButton, ModalBody, ModalHeader, ModalShell, Tex
 export interface PlaylistSelectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  track: TrackRecord | null;
+  /** The songs to add. */
+  tracks: readonly TrackRecord[];
   playlists: Playlist[];
   albums?: AlbumRecord[];
-  onSelectPlaylist: (playlistId: number, trackId: number) => void;
-  onCreateAndAdd?: (name: string, trackId: number) => Promise<void> | void;
+  onSelectPlaylist: (playlistId: number, trackIds: number[]) => void;
+  onCreateAndAdd?: (name: string, trackIds: number[]) => Promise<void> | void;
   loc: Translations;
 }
 
 export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
   isOpen,
   onClose,
-  track,
+  tracks,
   playlists,
   albums = [],
   onSelectPlaylist,
@@ -47,14 +48,15 @@ export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
     );
   }, [playlists, search]);
 
-  if (!isOpen || !track) return null;
+  if (!isOpen || tracks.length === 0) return null;
+  const trackIds = tracks.map((track) => track.id);
 
   const handleQuickCreate = async () => {
     const trimmed = quickName.trim();
     if (!trimmed || !onCreateAndAdd || creating) return;
     setCreating(true);
     try {
-      await onCreateAndAdd(trimmed, track.id);
+      await onCreateAndAdd(trimmed, trackIds);
       setQuickName('');
     } finally {
       setCreating(false);
@@ -66,9 +68,8 @@ export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
       <ModalHeader
         titleId={`${id}-title`}
         title={loc.playlists.title}
-        subtitle={fmt(loc.playlists.addToModalSubtitle, track.title)}
+        subtitle={tracks.length === 1 ? fmt(loc.playlists.addToModalSubtitle, tracks[0].title) : fmt(loc.playlists.addManySubtitle, String(tracks.length))}
         icon={<FolderPlus size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -130,7 +131,7 @@ export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
                 <button
                   key={pl.id}
                   type="button"
-                  onClick={() => onSelectPlaylist(pl.id, track.id)}
+                  onClick={() => onSelectPlaylist(pl.id, trackIds)}
                   className="flex w-full items-center gap-3 rounded-xl border border-line bg-card/60 px-3 py-2 text-left transition-colors hover:border-accent-pink/50 hover:bg-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-pink/60"
                 >
                   <PlaylistMosaicCover

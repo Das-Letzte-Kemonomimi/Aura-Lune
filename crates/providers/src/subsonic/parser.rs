@@ -1,10 +1,10 @@
 //! Pure JSON parsers for Subsonic / OpenSubsonic REST API (`f=json`).
 
-use crate::model::{
-    build_provider_cover_url, BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind,
-    CollectionDetail,
-};
 use crate::ProviderError;
+use crate::model::{
+    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    build_provider_cover_url,
+};
 use serde_json::Value;
 
 const PROVIDER_ID: &str = "navidrome";
@@ -212,20 +212,14 @@ pub fn parse_search3(
     let include_albums = filter_kind.is_none() || filter_kind == Some(CatalogItemKind::Album);
     let include_artists = filter_kind.is_none() || filter_kind == Some(CatalogItemKind::Artist);
 
-    if include_songs {
-        if let Some(songs) = res.get("song").and_then(Value::as_array) {
-            items.extend(songs.iter().filter_map(parse_song));
-        }
+    if include_songs && let Some(songs) = res.get("song").and_then(Value::as_array) {
+        items.extend(songs.iter().filter_map(parse_song));
     }
-    if include_albums {
-        if let Some(albums) = res.get("album").and_then(Value::as_array) {
-            items.extend(albums.iter().filter_map(parse_album));
-        }
+    if include_albums && let Some(albums) = res.get("album").and_then(Value::as_array) {
+        items.extend(albums.iter().filter_map(parse_album));
     }
-    if include_artists {
-        if let Some(artists) = res.get("artist").and_then(Value::as_array) {
-            items.extend(artists.iter().filter_map(parse_artist));
-        }
+    if include_artists && let Some(artists) = res.get("artist").and_then(Value::as_array) {
+        items.extend(artists.iter().filter_map(parse_artist));
     }
     Ok(items)
 }
@@ -472,16 +466,14 @@ pub fn parse_artist_detail(
     let cover_url = cover_url_from_val(artist);
 
     let mut tracks: Vec<CatalogItem> = Vec::new();
-    if let Some(top_val) = top_songs_body {
-        if let Ok(top_root) = unwrap_subsonic_response(top_val) {
-            if let Some(arr) = top_root
-                .get("topSongs")
-                .and_then(|t| t.get("song"))
-                .and_then(Value::as_array)
-            {
-                tracks.extend(arr.iter().filter_map(parse_song));
-            }
-        }
+    if let Some(top_val) = top_songs_body
+        && let Ok(top_root) = unwrap_subsonic_response(top_val)
+        && let Some(arr) = top_root
+            .get("topSongs")
+            .and_then(|t| t.get("song"))
+            .and_then(Value::as_array)
+    {
+        tracks.extend(arr.iter().filter_map(parse_song));
     }
     Ok(CollectionDetail {
         id,

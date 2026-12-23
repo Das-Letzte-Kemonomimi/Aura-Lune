@@ -1,15 +1,19 @@
 /** Pure wave geometry functions (no canvas), testable in jsdom. */
 import type { SpectralBandTriple } from '../../types/analysis';
+import { rgba, type BandPalette, type Rgb } from './waveformColors';
 
-const FALLBACK_LENGTH = 120;
-const FALLBACK_VALUE = 30;
+/** Peak (0..100) of a silent stretch: the backend never sends less (`MIN_AMPLITUDE` in `audio-engine`). */
+const SILENT_PEAK = 5;
 
-/** Returns peaks in the 0..100 range; empty data is replaced with a flat wave, NaN/∞ → 0. */
+/** Returns peaks in the 0..100 range; no data stays empty, NaN/∞ → 0. */
 export function sanitizePeaks(peaks: readonly number[] | null | undefined): number[] {
-  if (!peaks || peaks.length === 0) {
-    return Array.from({ length: FALLBACK_LENGTH }, () => FALLBACK_VALUE);
-  }
+  if (!peaks) return [];
   return peaks.map((v) => (Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0));
+}
+
+/** Drawn loudness (0..1) of a peak. Silence is 0, so quiet and silent parts look different. */
+export function peakLevel(peak: number): number {
+  return Math.min(1, Math.max(0, (peak - SILENT_PEAK) / (100 - SILENT_PEAK)));
 }
 
 /** Clamps spectral `[low, mid, high]` triples to `0..1`, returning `[]` when no bands exist. */
@@ -78,26 +82,21 @@ export function resampleBands(
   return out;
 }
 
-/**
- * Maps a `[low, mid, high]` FFT band triple into an Aura-Lune neon RGB(A) color:
- * - Low (Bass): Rose/Pink `#f43f5e` (244, 63, 94)
- * - Mid (Body/Vocals): Purple `#a855f7` (168, 85, 247)
- * - High (Presence/Air): Cyan `#06b6d4` (6, 182, 212)
- */
-export function spectralColor(band: SpectralBandTriple, alpha = 1): string {
-  const [l, m, h] = band;
-  // Slightly sharpen dominant frequency band so bass drops, vocals, and hi-hats stand apart.
-  const wl = Math.pow(Math.max(0, l), 1.35);
-  const wm = Math.pow(Math.max(0, m), 1.35);
-  const wh = Math.pow(Math.max(0, h), 1.35);
+/** Mixes the palette by how strong bass, mids and treble are; the strongest one leads. */
+export function spectralColor(band: SpectralBandTriple, palette: BandPalette, alpha = 1): string {
+  // The levels are log-compressed and so close together: sharpen them, or every mix looks the same grey-violet.
+  const [wl, wm, wh] = band.map((v) => Math.pow(Math.max(0, v), 3));
   const sum = wl + wm + wh;
-  if (sum <= 1e-4) {
-    return alpha >= 0.999 ? 'rgb(168, 85, 247)' : `rgba(168, 85, 247, ${alpha})`;
-  }
-  const r = Math.round((wl * 244 + wm * 168 + wh * 6) / sum);
-  const g = Math.round((wl * 63 + wm * 85 + wh * 182) / sum);
-  const b = Math.round((wl * 94 + wm * 247 + wh * 212) / sum);
-  return alpha >= 0.999 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  if (sum <= 1e-4) return rgba(palette.mid, alpha);
+  const channel = (c: 0 | 1 | 2) => Math.round((wl * palette.low[c] + wm * palette.mid[c] + wh * palette.high[c]) / sum);
+  const mixed: Rgb = [channel(0), channel(1), channel(2)];
+  return rgba(mixed, alpha);
+}
+
+/** How a bar is divided between bass, mids and treble; the parts add up to 1 (or to 0 in silence). */
+export function bandShares([low, mid, high]: SpectralBandTriple): SpectralBandTriple {
+  const sum = low + mid + high;
+  return sum <= 1e-4 ? [0, 0, 0] : [low / sum, mid / sum, high / sum];
 }
 
 export interface BarLayout {

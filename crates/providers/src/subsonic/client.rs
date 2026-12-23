@@ -1,9 +1,9 @@
 //! Subsonic / OpenSubsonic HTTP client with `md5(password + salt)` auth signing.
 
-use crate::shared::{
-    now_epoch_ms, read_bounded_image_response, validate_self_hosted_url, ProviderHttp,
-};
 use crate::ProviderError;
+use crate::shared::{
+    ProviderHttp, now_epoch_ms, read_bounded_image_response, validate_self_hosted_url,
+};
 use md5::{Digest, Md5};
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -97,7 +97,7 @@ impl SubsonicClient {
         extra_params: &[(&str, &str)],
     ) -> Result<Value, ProviderError> {
         let url = self.signed_url(cfg, endpoint, extra_params)?;
-        let resp = self.http.send(self.http.client().get(url)).await?;
+        let resp = self.http.send(self.http.client()?.get(url)).await?;
         Self::read_json(resp).await
     }
 
@@ -109,7 +109,7 @@ impl SubsonicClient {
         extra_params: &[(&str, &str)],
     ) -> Result<Value, ProviderError> {
         let url = self.signed_url(cfg, endpoint, extra_params)?;
-        let resp = self.http.send_once(self.http.client().get(url)).await?;
+        let resp = self.http.send_once(self.http.client()?.get(url)).await?;
         Self::read_json(resp).await
     }
 
@@ -134,7 +134,7 @@ impl SubsonicClient {
         extra_params: &[(&str, &str)],
     ) -> Result<(Vec<u8>, String), ProviderError> {
         let url = self.signed_url(cfg, endpoint, extra_params)?;
-        let resp = self.http.send(self.http.client().get(url)).await?;
+        let resp = self.http.send(self.http.client()?.get(url)).await?;
         read_bounded_image_response(resp, "Navidrome").await
     }
 }

@@ -69,12 +69,12 @@ export const LastfmSection: React.FC<LastfmSectionProps> = ({
         control={
           <div className="flex flex-wrap justify-end gap-2">
             {!lastfmPendingToken ? (
-              <Button variant="tinted" tone="cyan" disabled={lastfmTesting} onClick={onConnectLastfm}>
+              <Button variant="secondary" disabled={lastfmTesting} onClick={onConnectLastfm}>
                 <ExternalLink />
                 {loc.settings.lastfmConnectBtn}
               </Button>
             ) : (
-              <Button variant="tinted" tone="green" disabled={lastfmTesting} onClick={onConfirmLastfmAuth}>
+              <Button variant="secondary" disabled={lastfmTesting} onClick={onConfirmLastfmAuth}>
                 <CheckCircle />
                 {loc.settings.lastfmConfirmAuthBtn}
               </Button>
@@ -97,8 +97,7 @@ export const LastfmSection: React.FC<LastfmSectionProps> = ({
               onChange={(e) => onManualLastfmSessionKeyChange(e.target.value)}
             />
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               disabled={lastfmTesting || !lastfmSessionKey.trim()}
               onClick={onValidateLastfmSession}
             >

@@ -58,9 +58,11 @@ async fn a_burst_of_changes_becomes_one_signal() {
     assert!(matches!(settled, Some(WatchBatch::Paths(ref p)) if p.len() == 5));
     assert!(writer.is_finished(), "settled before the burst ended");
     let _tx = writer.await.unwrap();
-    assert!(timeout(SILENCE, changes_settled(&mut rx, quiet, ARRIVES))
-        .await
-        .is_err());
+    assert!(
+        timeout(SILENCE, changes_settled(&mut rx, quiet, ARRIVES))
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

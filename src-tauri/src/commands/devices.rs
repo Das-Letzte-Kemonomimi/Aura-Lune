@@ -51,12 +51,12 @@ pub async fn set_audio_output(
     let choice = device.clone();
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
         // Only devices the sound server lists are accepted from the UI.
-        if let Some(name) = &choice {
-            if !DeviceManager::sink_exists(name) {
-                return Err(CommandError::validation(format!(
-                    "Unknown output device: {name}"
-                )));
-            }
+        if let Some(name) = &choice
+            && !DeviceManager::sink_exists(name)
+        {
+            return Err(CommandError::validation(format!(
+                "Unknown output device: {name}"
+            )));
         }
         engine.set_output_device(choice).map_err(CommandError::from)
     })

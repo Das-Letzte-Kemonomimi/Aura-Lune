@@ -91,13 +91,12 @@ export interface AiModelInfo {
   companions?: { file_size: number }[];
 }
 
+/** Mirrors `domain::AnalysisCapabilities`. */
 export interface AnalysisCapabilities {
-  hardware_acceleration: boolean;
-  accelerator_device: string;
-  stem_separation_available: boolean;
-  chord_detection_available: boolean;
-  note_transcription_available: boolean;
-  installed_models: AiModelInfo[];
+  gpu_available: boolean;
+  /** Name of the GPU backend, or `CPU`. */
+  acceleration_provider: string;
+  models: AiModelInfo[];
 }
 
 export type StemQualityTier = 'high_quality' | 'experimental' | 'dsp_fallback' | 'unavailable';
@@ -210,3 +209,13 @@ export interface TrackWaveformData {
 }
 
 
+
+/** Progress of the background tempo and key analysis. */
+export interface TempoAnalysisStatus {
+  enabled: boolean;
+  running: boolean;
+  analysed: number;
+  /** Tracks without a clear tempo or key. */
+  unclear: number;
+  total: number;
+}

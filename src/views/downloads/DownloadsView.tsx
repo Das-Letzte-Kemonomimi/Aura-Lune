@@ -26,11 +26,10 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, downloads, on
           title={loc.downloads.title}
           description={loc.downloads.subtitle}
           icon={<Download size={20} />}
-          tone="purple"
           actions={
             <>
               {activeCount > 0 && (
-                <Badge tone="cyan" mono>
+                <Badge mono>
                   {activeCount}
                 </Badge>
               )}
@@ -50,8 +49,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, downloads, on
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 flex-1">{loc.tools.urlImportNeedsYtdlp}</span>
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               size="sm"
               onClick={() => requestOpenSettings('tools')}
             >

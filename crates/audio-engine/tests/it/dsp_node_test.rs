@@ -1,6 +1,6 @@
 //! Tests for the `auralune_dsp` element in a real GStreamer pipeline.
 
-use audio_engine::dsp_node::{register_dsp_element, AuraluneDsp};
+use audio_engine::dsp_node::{AuraluneDsp, register_dsp_element};
 use dsp_api::{DspEngine, DspParams};
 use gstreamer as gst;
 use gstreamer::prelude::*;
@@ -57,10 +57,10 @@ fn run(with_dsp: Option<DspParams>, switch_engine_after: Option<(usize, DspEngin
         out.bytes
             .extend_from_slice(buffer.map_readable().unwrap().as_slice());
         buffers += 1;
-        if let (Some(dsp), Some((after, engine))) = (&dsp, switch_engine_after) {
-            if buffers == after {
-                dsp.set_engine(engine);
-            }
+        if let (Some(dsp), Some((after, engine))) = (&dsp, switch_engine_after)
+            && buffers == after
+        {
+            dsp.set_engine(engine);
         }
     }
     assert!(sink.is_eos(), "the pipeline must reach EOS (no deadlock)");
@@ -193,10 +193,10 @@ fn test_only_active_engine_is_prepared() {
             .is_some()
         {
             buffers += 1;
-            if let Some((after, next_engine)) = switch_after {
-                if buffers == after {
-                    dsp.set_engine(next_engine);
-                }
+            if let Some((after, next_engine)) = switch_after
+                && buffers == after
+            {
+                dsp.set_engine(next_engine);
             }
         }
         assert!(sink.is_eos());
@@ -224,7 +224,7 @@ fn test_only_active_engine_is_prepared() {
 }
 
 /// Regression (BUG-024): the blocks built by the element carry no DISCONT flag of their own, so
-/// the downstream `spectrum` kept its pre-seek timestamps and the FFT bars froze after a seek
+/// the analyser downstream kept its pre-seek timestamps and the FFT bars froze after a seek
 /// while Rubber Band / SoundTouch was active.
 fn first_block_flags_after_flush_seek(engine: DspEngine) -> (bool, bool) {
     gst::init().unwrap();
@@ -290,7 +290,7 @@ fn test_rubberband_marks_first_block_after_flush_seek_as_discont() {
     assert!(first, "the first block of the stream starts a timeline");
     assert!(
         after_seek,
-        "the first block after a flush seek must carry DISCONT so `spectrum` resyncs"
+        "the first block after a flush seek must carry DISCONT so the analyser resyncs"
     );
 }
 

@@ -14,7 +14,7 @@ import { getTranslations, type Language } from '../../i18n';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { fmt } from '../../utils/fmt';
 import { Badge, Button, Callout, Card, EmptyState, IconButton, PageHeader, TextField, ViewPage, ConfirmDialog } from '../../components/ui';
-import { StemProjectsCardSkeleton } from '../../components';
+import { StemProjectsCardSkeleton } from '../../components/layout/skeletons/MediaViewsSkeleton';
 
 interface StemProjectsLibraryViewProps {
   onOpenProject: (projectId: number) => void;
@@ -49,7 +49,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
   }, []);
 
   useEffect(() => {
-    loadProjects();
+    void loadProjects();
   }, [loadProjects]);
 
   useTauriEvent<StemProjectProgressPayload>('auralune://stem-project-progress', (payload) => {
@@ -61,7 +61,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       )
     );
     if (payload.status === 'ready') {
-      loadProjects();
+      void loadProjects();
     }
   });
 
@@ -104,7 +104,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
         return <Badge tone="green" className="font-bold">{t.stems.statusReady}</Badge>;
       case 'separating':
         return (
-          <Badge tone="amber" className="font-bold">
+          <Badge tone="cyan" className="font-bold">
             <Sparkles size={10} className="motion-safe:animate-spin" />
             {fmt(t.stems.statusSeparating, String(Math.round(project.progress * 100)))}
           </Badge>
@@ -112,7 +112,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
       case 'failed':
         return <Badge tone="red" className="font-bold">{t.stems.statusFailed}</Badge>;
       default:
-        return <Badge tone="cyan" className="font-bold">{t.stems.statusQueued}</Badge>;
+        return <Badge className="font-bold">{t.stems.statusQueued}</Badge>;
     }
   };
 
@@ -161,13 +161,13 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
                         value={editingTitle}
                         onChange={(e) => setEditingTitle(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSaveRename(project.id);
+                          if (e.key === 'Enter') void handleSaveRename(project.id);
                           if (e.key === 'Escape') setEditingProjectId(null);
                         }}
                         className="flex-1"
                         autoFocus
                       />
-                      <Button variant="primary" size="sm" onClick={() => handleSaveRename(project.id)}>
+                      <Button size="sm" onClick={() => handleSaveRename(project.id)}>
                         {t.common.save}
                       </Button>
                     </div>
@@ -199,7 +199,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
 
               {/* Action buttons */}
               <div className="mt-auto flex items-center justify-between pt-1.5">
-                <Button variant="primary" onClick={() => onOpenProject(project.id)}>
+                <Button onClick={() => onOpenProject(project.id)}>
                   <Play fill="currentColor" />
                   {t.stems.openStudio}
                 </Button>
@@ -212,7 +212,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
                     size="sm"
                     label={t.stems.deleteProject}
                     onClick={() => setPendingDelete({ id: project.id, title: project.title })}
-                    className="text-accent-red hover:text-accent-red"
+                    className="hover:text-accent-red"
                   >
                     <Trash2 />
                   </IconButton>

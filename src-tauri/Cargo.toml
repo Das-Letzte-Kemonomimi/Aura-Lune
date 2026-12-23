@@ -11,7 +11,6 @@ crate-type = ["rlib"]
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
-analysis-ml = ["audio-engine/analysis-ml"]
 
 [dependencies]
 tauri = { version = "2", features = ["image-png", "tray-icon"] }
@@ -22,6 +21,7 @@ dsp-api = { path = "../crates/dsp-api" }
 storage = { path = "../crates/storage" }
 library = { path = "../crates/library" }
 desktop-integration = { path = "../crates/desktop-integration" }
+lyrics-text = { path = "../crates/lyrics-text" }
 metadata = { path = "../crates/metadata" }
 downloads = { path = "../crates/downloads" }
 providers = { path = "../crates/providers" }
@@ -41,7 +41,7 @@ glib = { workspace = true }
 walkdir = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
-url = "2"
+url = { workspace = true }
 zip.workspace = true
 reqwest = { workspace = true }
 chrono = { workspace = true }
@@ -55,8 +55,8 @@ libc.workspace = true
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-rfd = "0.15"
-windows = { version = "0.62", features = [
+rfd = "0.18"
+windows = { workspace = true, features = [
     "Data_Xml_Dom",
     "UI_Notifications",
     "Win32_Foundation",

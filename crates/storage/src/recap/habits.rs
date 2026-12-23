@@ -6,11 +6,17 @@ use super::totals::LOCAL_DAY;
 use crate::StorageError;
 use domain::recap_range::ResolvedRange;
 use sqlx::SqliteConnection;
+use std::collections::HashSet;
 
 /// A gap longer than this between the end of one play and the start of the next opens a new session.
 const SESSION_GAP_SECS: i64 = 30 * 60;
 
-/// Longest run of consecutive days, and the run that ends on `last_day` (or the day before it).
+/// Shorter sessions are a quick check of a track, not listening.
+const MIN_SESSION_MS: i64 = 60_000;
+/// Different tracks of one album in a row that make it album listening.
+const ALBUM_RUN_TRACKS: usize = 3;
+
+/// Longest run of consecutive days, and the last run when it reaches `last_day` or the day before.
 fn streaks(days: &[i64], last_day: i64) -> (i64, i64) {
     let mut longest = 0;
     let mut run = 0;
@@ -31,6 +37,67 @@ fn streaks(days: &[i64], last_day: i64) -> (i64, i64) {
     (longest, current)
 }
 
+/// Median of an ascending list; 0 when it is empty.
+fn median(sorted: &[i64]) -> i64 {
+    let Some(last) = sorted.len().checked_sub(1) else {
+        return 0;
+    };
+    (sorted[last / 2] + sorted[sorted.len() / 2]) / 2
+}
+
+/// Local days with listening in `[from, to)`, ascending.
+async fn listening_days(
+    conn: &mut SqliteConnection,
+    from: i64,
+    to: i64,
+) -> Result<Vec<i64>, StorageError> {
+    let sql = format!(
+        "SELECT DISTINCT {LOCAL_DAY} AS day FROM play_events e \
+         WHERE e.started_at >= ?1 AND e.started_at < ?2 ORDER BY day;"
+    );
+    let days = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(from)
+        .bind(to)
+        .fetch_all(&mut *conn)
+        .await?;
+    Ok(days)
+}
+
+/// Share of counted listening time spent playing an album: at least `ALBUM_RUN_TRACKS` different
+/// tracks of it with nothing else in between.
+async fn album_share(
+    conn: &mut SqliteConnection,
+    range: &ResolvedRange,
+) -> Result<f64, StorageError> {
+    let plays: Vec<(Option<i64>, i64, i64)> = sqlx::query_as(
+        r#"
+        SELECT t.album_id, e.track_id, e.listened_ms
+        FROM play_events e JOIN tracks t ON t.id = e.track_id
+        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.counted = 1
+        ORDER BY e.started_at, e.id;
+        "#,
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let total_ms: i64 = plays.iter().map(|&(_, _, ms)| ms).sum();
+    if total_ms == 0 {
+        return Ok(0.0);
+    }
+    let album_ms: i64 = plays
+        .chunk_by(|a, b| a.0.is_some() && a.0 == b.0)
+        .filter(|run| {
+            let tracks: HashSet<i64> = run.iter().map(|&(_, track_id, _)| track_id).collect();
+            tracks.len() >= ALBUM_RUN_TRACKS
+        })
+        .flatten()
+        .map(|&(_, _, ms)| ms)
+        .sum();
+    Ok(album_ms as f64 / total_ms as f64)
+}
+
 /// `(session_start, listened_ms)` for every session, in chronological order.
 async fn sessions(
     conn: &mut SqliteConnection,
@@ -40,7 +107,9 @@ async fn sessions(
         r#"
         WITH ev AS (
             SELECT id, started_at AS s,
-                   COALESCE(ended_at, started_at + listened_ms / 1000) AS e,
+                   -- A track left paused for hours does not hold its session open.
+                   MIN(COALESCE(ended_at, started_at + listened_ms / 1000),
+                       started_at + listened_ms / 1000 + ?3) AS e,
                    listened_ms
             FROM play_events
             WHERE started_at >= ?1 AND started_at < ?2 AND listened_ms > 0
@@ -69,26 +138,25 @@ pub(super) async fn recap_habits(
     conn: &mut SqliteConnection,
     range: &ResolvedRange,
     utc_offset_min: i32,
+    now_secs: i64,
 ) -> Result<RecapHabitsDto, StorageError> {
     let sessions = sessions(conn, range).await?;
-    let session_count = sessions.len() as i64;
-    let total_session_ms: i64 = sessions.iter().map(|&(_, ms)| ms).sum();
+    let mut lengths: Vec<i64> = sessions.iter().map(|&(_, ms)| ms).collect();
+    lengths.sort_unstable();
+    let real = lengths.partition_point(|&ms| ms < MIN_SESSION_MS);
+    if real < lengths.len() {
+        lengths.drain(..real);
+    }
     let longest_session = sessions
         .iter()
         .max_by_key(|&&(_, ms)| ms)
         .map(|&(started_at, ms)| LongestSessionDto { ms, started_at });
 
-    let days_sql = format!(
-        "SELECT DISTINCT {LOCAL_DAY} AS day FROM play_events e \
-         WHERE e.started_at >= ?1 AND e.started_at < ?2 ORDER BY day;"
-    );
-    let days: Vec<i64> = sqlx::query_scalar(&days_sql)
-        .bind(range.from)
-        .bind(range.to)
-        .fetch_all(&mut *conn)
-        .await?;
-    let last_day = (range.to - 1 + i64::from(utc_offset_min) * 60).div_euclid(86_400);
-    let (longest_streak_days, current_streak_days) = streaks(&days, last_day);
+    let today = (now_secs + i64::from(utc_offset_min) * 60).div_euclid(86_400);
+    let days = listening_days(conn, range.from, range.to).await?;
+    let (longest_streak_days, _) = streaks(&days, today);
+    // The current streak is about today, so a short or past range must not cut it off.
+    let (_, current_streak_days) = streaks(&listening_days(conn, 0, now_secs + 1).await?, today);
 
     // Only plays that ended deliberately say anything about skipping; interrupted and legacy
     // rows (no end information) stay out of the rates.
@@ -108,12 +176,15 @@ pub(super) async fn recap_habits(
     let ended = (completed + skipped + stopped) as f64;
     let rate = |n: i64| if ended > 0.0 { n as f64 / ended } else { 0.0 };
 
+    // One skip is an accident; the track has to be skipped at least as often as it is played.
     let most_skipped: Option<(i64, String, String, i64)> = sqlx::query_as(
         r#"
-        SELECT t.id, t.title, t.artist, COUNT(*) AS skips
+        SELECT t.id, t.title, t.artist, SUM(e.end_reason = 'skipped') AS skips
         FROM play_events e JOIN tracks t ON t.id = e.track_id
-        WHERE e.started_at >= ?1 AND e.started_at < ?2 AND e.end_reason = 'skipped'
-        GROUP BY t.id ORDER BY skips DESC, t.id ASC LIMIT 1;
+        WHERE e.started_at >= ?1 AND e.started_at < ?2
+          AND e.end_reason IN ('completed', 'skipped', 'stopped')
+        GROUP BY t.id HAVING skips >= 2 AND skips * 2 >= COUNT(*)
+        ORDER BY skips DESC, t.id ASC LIMIT 1;
         "#,
     )
     .bind(range.from)
@@ -129,16 +200,18 @@ pub(super) async fn recap_habits(
         GROUP BY t.id, day ORDER BY plays DESC, day DESC, t.id ASC LIMIT 1;
         "#
     );
-    let on_repeat: Option<(i64, String, String, i64, i64)> = sqlx::query_as(&repeat_sql)
-        .bind(range.from)
-        .bind(range.to)
-        .fetch_optional(&mut *conn)
-        .await?;
+    let on_repeat: Option<(i64, String, String, i64, i64)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(repeat_sql))
+            .bind(range.from)
+            .bind(range.to)
+            .fetch_optional(&mut *conn)
+            .await?;
 
-    let (listened_ms, shuffle_ms, first_play, last_play): (i64, i64, Option<i64>, Option<i64>) =
+    // The oldest history does not say whether shuffle was on.
+    let (tracked_ms, shuffle_ms, first_play, last_play): (i64, i64, Option<i64>, Option<i64>) =
         sqlx::query_as(
             r#"
-            SELECT COALESCE(SUM(listened_ms), 0),
+            SELECT COALESCE(SUM(CASE WHEN end_reason IS NOT 'legacy' THEN listened_ms END), 0),
                    COALESCE(SUM(CASE WHEN shuffle = 1 THEN listened_ms END), 0),
                    MIN(started_at), MAX(started_at)
             FROM play_events WHERE started_at >= ?1 AND started_at < ?2;
@@ -150,12 +223,8 @@ pub(super) async fn recap_habits(
         .await?;
 
     Ok(RecapHabitsDto {
-        sessions: session_count,
-        avg_session_ms: if session_count > 0 {
-            total_session_ms / session_count
-        } else {
-            0
-        },
+        sessions: lengths.len() as i64,
+        typical_session_ms: median(&lengths),
         longest_session,
         longest_streak_days,
         current_streak_days,
@@ -174,11 +243,12 @@ pub(super) async fn recap_habits(
             plays,
             date: day_label(day),
         }),
-        shuffle_share: if listened_ms > 0 {
-            shuffle_ms as f64 / listened_ms as f64
+        shuffle_share: if tracked_ms > 0 {
+            shuffle_ms as f64 / tracked_ms as f64
         } else {
             0.0
         },
+        album_share: album_share(conn, range).await?,
         first_play,
         last_play,
     })
