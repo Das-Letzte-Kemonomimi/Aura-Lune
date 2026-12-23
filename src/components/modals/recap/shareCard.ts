@@ -1,13 +1,14 @@
 /**
- * The Recap share card: the facts it shows (shared by the summary slide and the exported image)
- * and the Canvas 2D drawing that turns them into a 1080×1920 PNG.
+ * The Recap share card: the facts it shows and the one Canvas 2D drawing used both for the
+ * preview on the summary slide and for the 1080×1920 PNG, so the two always match.
  */
 import type { Translations } from '../../../i18n';
 import type { Recap } from '../../../types/recap';
 import { derivePersonas } from '../../../views/stats/recapModel';
 import { personaTitle } from '../../../views/stats/sections/personaLabels';
 import type { StatsFormat } from '../../../views/stats/statsFormat';
-import type { SlidePalette } from './stage/themes';
+import { artistCovers, storyCovers } from './recapStoryModel';
+import { SHARE_CARD_SLEEVE } from './sleeves';
 
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1920;
@@ -27,9 +28,10 @@ export interface ShareCard {
 export function buildShareCard(recap: Recap, loc: Translations, format: StatsFormat, title: string): ShareCard {
   const persona = derivePersonas(recap)[0];
   const { tops } = recap;
+  const [cover] = [...artistCovers(recap), ...storyCovers(recap)];
   return {
     title,
-    cover: tops.artists[0]?.cover_path ?? tops.tracks[0]?.cover_path ?? tops.albums[0]?.cover_path ?? null,
+    cover: cover ?? null,
     artists: tops.artists.slice(0, LIST_LENGTH).map((artist) => artist.name),
     tracks: tops.tracks.slice(0, LIST_LENGTH).map((track) => track.name),
     minutes: format.number(Math.round(recap.totals.listened_ms / 60_000)),
@@ -46,11 +48,37 @@ export function buildShareCard(recap: Recap, loc: Translations, format: StatsFor
   };
 }
 
-/** Resolves a theme colour (`var(--accent-pink)`) to the value a canvas understands. */
+/** The card in words, for screen readers. */
+export function shareCardText({ title, artists, tracks, minutes, genre, persona, labels }: ShareCard): string {
+  const parts: Array<[string, string | null]> = [
+    [labels.artists, artists.join(', ')],
+    [labels.tracks, tracks.join(', ')],
+    [labels.minutes, minutes],
+    [labels.genre, genre],
+    [labels.persona, persona],
+  ];
+  return [title, ...parts.flatMap(([label, value]) => (value ? `${label}: ${value}` : []))].join('. ');
+}
+
+/** Facts for the last slide that no other slide tells. */
+export function summaryFacts(recap: Recap, loc: Translations, format: StatsFormat): { label: string; value: string }[] {
+  const { habits, totals, audiophile } = recap;
+  const facts: { label: string; value: string }[] = [];
+  if (habits.longest_streak_days > 1) facts.push({ label: loc.stats.kpiStreak, value: format.days(habits.longest_streak_days) });
+  if (habits.longest_session) facts.push({ label: loc.stats.longestSession, value: format.time(habits.longest_session.ms) });
+  if (totals.has_baseline && totals.new_tracks > 0) facts.push({ label: loc.stats.kpiDiscoveries, value: format.number(totals.new_tracks) });
+  if (audiophile.hires_share > 0) facts.push({ label: loc.stats.hiresShare, value: format.percent(audiophile.hires_share) });
+  return facts;
+}
+
+/** A CSS colour built from theme variables, as the plain value a canvas understands. */
 function resolveColour(value: string): string {
-  const match = /^var\((--[\w-]+)\)$/.exec(value.trim());
-  if (!match) return value;
-  return getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim() || '#b163ff';
+  const probe = document.createElement('span');
+  probe.style.color = value;
+  document.body.append(probe);
+  const { color } = getComputedStyle(probe);
+  probe.remove();
+  return color;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -72,119 +100,125 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return `${cut}…`;
 }
 
-function drawCard(ctx: CanvasRenderingContext2D, card: ShareCard, palette: SlidePalette, cover: HTMLImageElement | null) {
-  const W = SHARE_CARD_WIDTH;
-  const H = SHARE_CARD_HEIGHT;
-  const font = (weight: number, size: number) => `${weight} ${size}px "Outfit Variable", Outfit, sans-serif`;
+const MARGIN = 84;
+const INNER = SHARE_CARD_WIDTH - MARGIN * 2;
+const GAP = 48;
 
-  // Backdrop: dark base, two colour glows, a soft vignette.
-  ctx.fillStyle = '#0b0714';
-  ctx.fillRect(0, 0, W, H);
-  const glow = (x: number, y: number, r: number, colour: string) => {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, colour);
-    g.addColorStop(1, 'transparent');
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalAlpha = 1;
+/** Draws the card in its own 1080×1920 units; the caller scales the context. */
+function drawCard(ctx: CanvasRenderingContext2D, card: ShareCard, cover: HTMLImageElement | null) {
+  const paper = resolveColour(SHARE_CARD_SLEEVE.paper);
+  const ink = resolveColour(SHARE_CARD_SLEEVE.ink);
+  const setFont = (weight: number, size: number) => {
+    ctx.font = `${weight} ${size}px "Outfit Variable", Outfit, sans-serif`;
   };
-  glow(W * 0.1, H * 0.08, W * 0.95, resolveColour(palette.from));
-  glow(W * 0.95, H * 0.9, W * 1.05, resolveColour(palette.to));
-  glow(W * 0.6, H * 0.45, W * 0.5, resolveColour(palette.blob));
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.fillRect(0, 0, W, H);
+  /** The largest size from `size` down to `minSize` in which `value` fits. */
+  const fitSize = (value: string, weight: number, size: number, maxWidth: number, minSize: number) => {
+    let fitted = size;
+    setFont(weight, fitted);
+    while (fitted > minSize && ctx.measureText(value).width > maxWidth) {
+      fitted = Math.max(minSize, fitted - 4);
+      setFont(weight, fitted);
+    }
+    return fitted;
+  };
+  const text = (value: string, x: number, y: number, weight: number, size: number, maxWidth: number, minSize = size) => {
+    setFont(weight, fitSize(value, weight, size, maxWidth, minSize));
+    ctx.fillText(fitText(ctx, value, maxWidth), x, y);
+  };
 
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, SHARE_CARD_WIDTH, SHARE_CARD_HEIGHT);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'center';
-  ctx.font = font(700, 34);
-  ctx.fillText(card.labels.brand.toUpperCase(), W / 2, 120);
-  ctx.font = font(900, 96);
-  ctx.fillText(fitText(ctx, card.title, W - 160), W / 2, 230);
+  text(card.labels.brand, MARGIN, 122, 700, 38, INNER);
+  text(card.title, MARGIN, 236, 900, 112, INNER, 64);
 
-  // The cover, or a gradient tile when there is none (or it could not be loaded cleanly).
-  const size = 560;
-  const x = (W - size) / 2;
-  const y = 300;
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(x, y, size, size, 48);
-  ctx.clip();
+  const top = 284;
   if (cover) {
-    ctx.drawImage(cover, x, y, size, size);
+    // Fill the square from the middle of the picture, as `object-cover` does.
+    const side = Math.min(cover.naturalWidth, cover.naturalHeight);
+    ctx.drawImage(cover, (cover.naturalWidth - side) / 2, (cover.naturalHeight - side) / 2, side, side, MARGIN, top, INNER, INNER);
   } else {
-    const tile = ctx.createLinearGradient(x, y, x + size, y + size);
-    tile.addColorStop(0, resolveColour(palette.from));
-    tile.addColorStop(1, resolveColour(palette.to));
-    ctx.fillStyle = tile;
-    ctx.fillRect(x, y, size, size);
+    // No cover: a bare record.
+    const disc = (radius: number, colour: string) => {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.arc(SHARE_CARD_WIDTH / 2, top + INNER / 2, radius, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    disc(INNER / 2, ink);
+    disc(INNER / 6, paper);
+    disc(16, ink);
+    ctx.fillStyle = ink;
   }
-  ctx.restore();
 
-  // Two columns of ranks.
-  const column = (label: string, items: string[], left: number) => {
-    ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.font = font(700, 32);
-    ctx.fillText(label.toUpperCase(), left, 980);
-    ctx.fillStyle = '#ffffff';
+  const half = (INNER - GAP) / 2;
+  // One size for both lists: names shrink together, and only what still does not fit is cut.
+  const nameWidth = half - 46;
+  const nameSize = Math.min(42, ...[...card.artists, ...card.tracks].map((name) => fitSize(name, 700, 42, nameWidth, 34)));
+  const list = (label: string, items: string[], x: number) => {
+    if (items.length === 0) return;
+    text(label, x, 1274, 500, 34, half);
     items.forEach((item, i) => {
-      ctx.font = font(900, 44);
-      ctx.fillText(`${i + 1}`, left, 1050 + i * 68);
-      ctx.font = font(700, 42);
-      ctx.fillText(fitText(ctx, item, 400), left + 50, 1050 + i * 68);
+      const y = 1336 + i * 58;
+      text(String(i + 1), x, y, 900, nameSize, 40);
+      text(item, x + 46, y, 700, nameSize, nameWidth);
     });
   };
-  column(card.labels.artists, card.artists, 90);
-  column(card.labels.tracks, card.tracks, W / 2 + 30);
+  list(card.labels.artists, card.artists, MARGIN);
+  list(card.labels.tracks, card.tracks, MARGIN + half + GAP);
 
-  // Facts row.
-  const facts: Array<[string, string]> = [[card.labels.minutes, card.minutes]];
-  if (card.genre) facts.push([card.labels.genre, card.genre]);
+  ctx.fillRect(MARGIN, 1640, INNER, 4);
+  const facts = [
+    [card.labels.minutes, card.minutes],
+    [card.labels.genre, card.genre],
+    [card.labels.persona, card.persona],
+  ].filter((fact): fact is [string, string] => fact[1] !== null);
+  const width = (INNER - GAP * (facts.length - 1)) / facts.length;
+  // One size for all three, so they read as one row.
+  const factSize = Math.min(...facts.map(([, value]) => fitSize(value, 900, 64, width, 34)));
   facts.forEach(([label, value], i) => {
-    const left = i === 0 ? 90 : W / 2 + 30;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.font = font(700, 32);
-    ctx.fillText(label.toUpperCase(), left, 1460);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = font(900, 72);
-    ctx.fillText(fitText(ctx, value, 440), left, 1545);
+    const x = MARGIN + i * (width + GAP);
+    text(label, x, 1708, 500, 32, width, 24);
+    text(value, x, 1786, 900, factSize, width);
   });
-  if (card.persona) {
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.font = font(700, 32);
-    ctx.fillText(card.labels.persona.toUpperCase(), W / 2, 1670);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = font(900, 64);
-    ctx.fillText(fitText(ctx, card.persona, W - 180), W / 2, 1745);
-  }
-  ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  ctx.font = font(700, 30);
-  ctx.fillText('auralune', W / 2, H - 70);
 }
 
 /**
- * Draws the card and returns it as a `data:image/png;base64,…` URL. A cover that would taint the
- * canvas (no CORS answer) is dropped and the card is drawn again with a gradient tile instead.
+ * Draws the card on `canvas`, `width` pixels wide, and returns the cover it used. `wanted` is asked
+ * after the font and the cover have loaded; when it says no, nothing is drawn.
  */
-export async function renderShareCardPng(card: ShareCard, palette: SlidePalette): Promise<string> {
-  if (typeof document !== 'undefined' && document.fonts?.ready) await document.fonts.ready;
-  const canvas = document.createElement('canvas');
-  canvas.width = SHARE_CARD_WIDTH;
-  canvas.height = SHARE_CARD_HEIGHT;
+export async function paintShareCard(
+  canvas: HTMLCanvasElement,
+  card: ShareCard,
+  width: number,
+  wanted: () => boolean = () => true,
+): Promise<HTMLImageElement | null> {
+  const [cover] = await Promise.all([card.cover ? loadImage(card.cover) : null, document.fonts?.ready]);
+  if (!wanted()) return null;
+  canvas.width = width;
+  canvas.height = Math.round((width * SHARE_CARD_HEIGHT) / SHARE_CARD_WIDTH);
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D is not available');
-  const cover = card.cover ? await loadImage(card.cover) : null;
-  drawCard(ctx, card, palette, cover);
+  if (!ctx) return null;
+  ctx.scale(width / SHARE_CARD_WIDTH, width / SHARE_CARD_WIDTH);
+  drawCard(ctx, card, cover);
+  return cover;
+}
+
+/**
+ * The card as a `data:image/png;base64,…` URL. A cover that would taint the canvas (no CORS answer)
+ * is dropped and the card is drawn again without it.
+ */
+export async function renderShareCardPng(card: ShareCard): Promise<string> {
+  const canvas = document.createElement('canvas');
+  if (!canvas.getContext('2d')) throw new Error('Canvas 2D is not available');
+  const cover = await paintShareCard(canvas, card, SHARE_CARD_WIDTH);
   try {
     return canvas.toDataURL('image/png');
   } catch (e: unknown) {
     if (!(e instanceof DOMException) || e.name !== 'SecurityError' || !cover) throw e;
-    drawCard(ctx, card, palette, null);
+    await paintShareCard(canvas, { ...card, cover: null }, SHARE_CARD_WIDTH);
     return canvas.toDataURL('image/png');
   }
 }

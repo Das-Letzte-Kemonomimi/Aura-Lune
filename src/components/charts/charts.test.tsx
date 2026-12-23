@@ -130,8 +130,8 @@ describe('RadialClock', () => {
     const paths = [...container.querySelectorAll('path')];
     expect(paths).toHaveLength(24);
     expect(paths[22].getAttribute('fill-opacity')).toBe('1');
-    expect(paths[8].getAttribute('fill-opacity')).toBe('0.5');
-    expect(paths[0].getAttribute('fill-opacity')).toBe('0.12');
+    expect(paths[8].getAttribute('fill-opacity')).toBe('0.6');
+    expect(paths[0].getAttribute('fill-opacity')).toBe('0.2');
     expect(paths[22].getAttribute('data-tip')).toBe('22:00: 90');
     expect(tableRows(container)).toHaveLength(24);
   });

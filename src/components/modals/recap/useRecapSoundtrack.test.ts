@@ -24,8 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const levelTarget = { current: null };
-const base: RecapSoundtrackOptions = { enabled: true, trackId: 1, paused: false, levelTarget };
+const base: RecapSoundtrackOptions = { enabled: true, trackId: 1, paused: false };
 
 describe('useRecapSoundtrack', () => {
   it('serves tracks by id through the media protocol', () => {

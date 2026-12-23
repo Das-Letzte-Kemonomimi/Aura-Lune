@@ -3,16 +3,18 @@ import { describe, it, expect } from 'vitest';
 import en from '../../../locales/en.json';
 import {
   albumEquivalent,
+  artistCovers,
   buildSlides,
   clampIndex,
   hasListening,
+  headlineSize,
   rangeTitle,
-  slideCover,
   slideDurationMs,
-  slideThemes,
   soundtrackFor,
   soundtrackStartSec,
+  storyCovers,
   tapZone,
+  topDecade,
 } from './recapStoryModel';
 import { emptyRecap, listenedRecap, richRecap, topItem } from '../../../test/recapFixture';
 
@@ -31,41 +33,27 @@ describe('buildSlides', () => {
       'intro',
       'minutes',
       'top_artist',
-      'top_tracks',
       'top_track',
-      'sound',
+      'more_tracks',
+      'genre',
       'rhythm',
-      'audio',
-      'habits',
       'summary',
     ]);
   });
 
-  it('skips the audio slide when hi-res and DSP values are all zero', () => {
-    const recap = richRecap();
-    recap.audiophile.hires_share = 0;
-    recap.audiophile.dsp = { tempo_ms: 0, pitch_ms: 0, eq_ms: 0, stems_ms: 0, tracked_ms: 1 };
-    expect(buildSlides(recap)).not.toContain('audio');
-    recap.audiophile.dsp.stems_ms = 1;
-    expect(buildSlides(recap)).toContain('audio');
-  });
-
-  it('skips the data slides whose data is missing', () => {
-    const recap = listenedRecap((r) => {
-      r.tops.artists = [topItem('A')];
-      r.sound.keys = [{ key: '8B', plays: 1 }];
-      r.totals.new_tracks = 2;
-    });
-    expect(buildSlides(recap)).toEqual(['intro', 'minutes', 'top_artist', 'sound', 'habits', 'summary']);
-  });
-
-  it('counts down only when there is more than one entry, and reveals the top genre', () => {
+  it('shows the rest of a list only when there is more than its #1', () => {
     const recap = listenedRecap((r) => {
       r.tops.artists = [topItem('A'), topItem('B')];
       r.tops.tracks = [topItem('T', { id: 1 })];
-      r.tops.genres = [topItem('Synthwave')];
     });
-    expect(buildSlides(recap)).toEqual(['intro', 'minutes', 'top_artists', 'top_artist', 'top_track', 'genre', 'summary']);
+    expect(buildSlides(recap)).toEqual(['intro', 'minutes', 'top_artist', 'more_artists', 'top_track', 'summary']);
+  });
+
+  it('has a genre slide for a known genre or a known decade', () => {
+    const genre = listenedRecap((r) => (r.tops.genres = [topItem('Synthwave')]));
+    const decade = listenedRecap((r) => (r.sound.decades = [{ decade: 1990, plays: 1 }]));
+    expect(buildSlides(genre)).toContain('genre');
+    expect(buildSlides(decade)).toContain('genre');
   });
 });
 
@@ -112,42 +100,54 @@ describe('tapZone and clampIndex', () => {
   });
 });
 
-describe('slideCover', () => {
-  it('uses the subject of the slide and falls back to any cover', () => {
+describe('artistCovers', () => {
+  it("shows only the top artist's own covers, each once", () => {
     const recap = listenedRecap((r) => {
-      r.tops.artists = [topItem('A', { cover_path: 'cover://artist' })];
-      r.tops.tracks = [topItem('T', { cover_path: null }), topItem('T2', { cover_path: 'cover://track' })];
+      r.tops.artists = [topItem('Moon', { cover_path: 'c://moon' }), topItem('Sun', { cover_path: 'c://sun' })];
+      r.tops.albums = [
+        topItem('Day', { subtitle: 'Sun', cover_path: 'c://day' }),
+        topItem('Night', { subtitle: 'Moon', cover_path: 'c://night' }),
+        topItem('Dusk', { subtitle: 'Moon' }),
+      ];
+      r.tops.tracks = [
+        topItem('T1', { subtitle: 'Moon', cover_path: 'c://night' }),
+        topItem('T2', { subtitle: 'Moon', cover_path: 'c://single' }),
+      ];
     });
-    expect(slideCover('top_artist', recap)).toBe('cover://artist');
-    expect(slideCover('top_track', recap)).toBe('cover://track');
-    expect(slideCover('minutes', recap)).toBe('cover://track');
-    expect(slideCover('minutes', emptyRecap())).toBeNull();
+    expect(artistCovers(recap)).toEqual(['c://moon', 'c://night', 'c://single']);
+    expect(storyCovers(recap)).toEqual(['c://day', 'c://night', 'c://single', 'c://moon', 'c://sun']);
+  });
+
+  it('has none without a top artist', () => {
+    expect(artistCovers(emptyRecap())).toEqual([]);
+  });
+});
+
+describe('topDecade', () => {
+  it('is the most played decade, the older one on a tie', () => {
+    const decades = (list: [number, number][]) =>
+      topDecade(listenedRecap((r) => (r.sound.decades = list.map(([decade, plays]) => ({ decade, plays })))));
+    expect(decades([[1980, 2], [2010, 9]])).toBe(2010);
+    expect(decades([[2010, 4], [1980, 4]])).toBe(1980);
+    expect(decades([])).toBeNull();
+  });
+});
+
+describe('headlineSize', () => {
+  it('shrinks for long names and for long words', () => {
+    expect(headlineSize('Kitsune')).toBe('huge');
+    expect(headlineSize('Godspeed You! Black Emperor')).toBe('large');
+    expect(headlineSize('Einstürzende')).toBe('large');
+    expect(headlineSize('Rindfleischetikettierung')).toBe('medium');
+    expect(headlineSize('A very long title that goes on and on for a while')).toBe('medium');
   });
 });
 
 describe('slideDurationMs', () => {
-  it('waits on the intro and the end and gives countdowns the longest time', () => {
+  it('waits on the intro and the end and gives lists the longest time', () => {
     expect(slideDurationMs('intro')).toBeNull();
     expect(slideDurationMs('summary')).toBeNull();
-    expect(slideDurationMs('top_artists')).toBeGreaterThan(slideDurationMs('minutes') ?? 0);
-    expect(slideDurationMs('top_track')).toBeGreaterThan(slideDurationMs('sound') ?? 0);
-  });
-});
-
-describe('slideThemes', () => {
-  it('never gives two neighbouring slides the same colours', () => {
-    const stories = [
-      buildSlides(richRecap()),
-      ['intro', 'minutes', 'summary'] as const,
-      // `top_track` and `summary` share a preferred scheme with `intro`: they must still differ from their neighbours.
-      ['intro', 'top_track', 'summary'] as const,
-      ['minutes', 'sound'] as const,
-    ];
-    for (const slides of stories) {
-      const themes = slideThemes([...slides]);
-      expect(themes).toHaveLength(slides.length);
-      themes.slice(1).forEach((theme, i) => expect(theme).not.toBe(themes[i]));
-    }
+    expect(slideDurationMs('more_artists')).toBeGreaterThan(slideDurationMs('minutes') ?? 0);
   });
 });
 
@@ -162,7 +162,7 @@ describe('soundtrackFor', () => {
     expect(soundtrackFor('top_track', recap)).toBe(1);
     expect(soundtrackFor('summary', recap)).toBe(1);
     expect(soundtrackFor('minutes', recap)).toBe(2);
-    expect(soundtrackFor('habits', recap)).toBe(2);
+    expect(soundtrackFor('rhythm', recap)).toBe(2);
   });
 
   it("plays the top artist's own track on the artist slides", () => {
@@ -171,7 +171,7 @@ describe('soundtrackFor', () => {
       r.tops.tracks = [topItem('A', { id: 1, subtitle: 'Sun' }), topItem('B', { id: 2, subtitle: 'Moon' })];
     });
     expect(soundtrackFor('top_artist', recap)).toBe(2);
-    expect(soundtrackFor('top_artists', recap)).toBe(2);
+    expect(soundtrackFor('more_artists', recap)).toBe(2);
   });
 });
 

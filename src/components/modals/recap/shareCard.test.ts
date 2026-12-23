@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../../../locales/en.json';
 import { createStatsFormat } from '../../../views/stats/statsFormat';
 import { listenedRecap, richRecap, topItem } from '../../../test/recapFixture';
-import { buildShareCard, shareCardFileName } from './shareCard';
+import { buildShareCard, shareCardFileName, shareCardText, summaryFacts } from './shareCard';
 
 const format = createStatsFormat(en, 'en');
 
@@ -28,6 +28,32 @@ describe('buildShareCard', () => {
     expect(card.artists).toEqual([]);
     expect(card.genre).toBeNull();
     expect(card.cover).toBeNull();
+  });
+});
+
+describe('shareCardText', () => {
+  it('reads the card aloud without the parts it lacks', () => {
+    const card = buildShareCard(listenedRecap((r) => (r.tops.artists = [topItem('A'), topItem('B')])), en, format, 'Your 2024');
+    const text = shareCardText({ ...card, persona: null });
+    expect(text).toContain('Your 2024. ');
+    expect(text).toContain(`${card.labels.artists}: A, B`);
+    expect(text).not.toContain(card.labels.genre);
+  });
+});
+
+describe('summaryFacts', () => {
+  const labels = (recap: Parameters<typeof summaryFacts>[0]) => summaryFacts(recap, en, format).map((fact) => fact.label);
+
+  it('tells what no other slide does', () => {
+    expect(labels(richRecap())).toEqual([en.stats.kpiStreak, en.stats.longestSession, en.stats.kpiDiscoveries, en.stats.hiresShare]);
+  });
+
+  it('counts discoveries only against an earlier history, and leaves out empty facts', () => {
+    const recap = richRecap();
+    recap.totals.has_baseline = false;
+    recap.habits.longest_streak_days = 1;
+    recap.audiophile.hires_share = 0;
+    expect(labels(recap)).toEqual([en.stats.longestSession]);
   });
 });
 
