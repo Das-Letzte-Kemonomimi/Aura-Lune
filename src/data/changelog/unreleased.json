@@ -177,6 +177,10 @@
     {
       "en": "The mini player has the same hi-fi look, now with the album name, a digital counter and a waveform you can drag to seek.",
       "pl": "Miniodtwarzacz ma ten sam wygląd hi-fi, a do tego nazwę albumu, cyfrowy licznik i falę utworu, którą można przeciągać, aby przewijać."
+    },
+    {
+      "en": "Your listening statistics are redesigned. The first page shows how much you listened, day by day, and your top music at once; rhythm, sound and library have their own tabs, and artists and albums open in your library.",
+      "pl": "Statystyki słuchania mają nowy wygląd. Pierwsza strona od razu pokazuje, ile słuchasz dzień po dniu i czego najwięcej, a rytm, brzmienie i biblioteka mają osobne karty. Wykonawców i albumy otworzysz stąd w bibliotece."
     }
   ],
   "fixed": [

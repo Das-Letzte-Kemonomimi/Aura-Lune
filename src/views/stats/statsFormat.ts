@@ -88,6 +88,10 @@ export interface StatsFormat {
   dateFromSecs: (secs: number) => string;
   /** A `YYYY-MM-DD` date as a readable day ("March 5, 2024"). */
   dateLabel: (date: string) => string;
+  /** A `YYYY-MM-DD` date without its year, for chart axes ("Mar 5"). */
+  dayMonth: (date: string) => string;
+  /** The days from `start` to `end` (`YYYY-MM-DD`, inclusive) as "Mar 1 – 7, 2024"; one day is written once. */
+  period: (start: string, end: string) => string;
   /** The unit-aware length of a streak or span, "5 d". */
   days: (count: number) => string;
 }
@@ -104,6 +108,9 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
     );
   const hour = (value: number) => `${String(value).padStart(2, '0')}:00`;
   const weekdays = { long: weekdayNames('long'), short: weekdayNames('short') };
+  const mediumDate = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+  const dayMonthDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const midnight = (date: string) => new Date(`${date}T00:00:00Z`);
   return {
     time: (ms) => formatListenTime(ms, units),
     number: (value) => numberFormat.format(value),
@@ -124,6 +131,8 @@ export function createStatsFormat(loc: Translations, language: Language): StatsF
     dateFromSecs: (secs) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(secs * 1000)),
     dateLabel: (date) =>
       new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`)),
+    dayMonth: (date) => dayMonthDate.format(midnight(date)),
+    period: (start, end) => mediumDate.formatRange(midnight(start), midnight(end)),
     days: (count) => `${count} ${loc.stats.daysUnit}`,
   };
 }

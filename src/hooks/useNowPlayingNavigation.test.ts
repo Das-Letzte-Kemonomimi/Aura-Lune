@@ -45,4 +45,14 @@ describe('useNowPlayingNavigation', () => {
     expect(options.setSelectedArtistName).toHaveBeenCalledWith('Host');
     expect(options.setActiveTab).toHaveBeenCalledWith('library');
   });
+
+  it('opens an artist by name without asking for the artist index', () => {
+    const options = makeOptions();
+    const { result } = renderHook(() => useNowPlayingNavigation(options));
+    act(() => result.current.openArtistByName('Kitsune'));
+    expect(options.setSelectedArtistName).toHaveBeenCalledWith('Kitsune');
+    expect(options.setLibrarySearch).toHaveBeenCalledWith('');
+    expect(options.setActiveTab).toHaveBeenCalledWith('library');
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
 });

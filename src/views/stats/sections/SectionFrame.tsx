@@ -21,6 +21,11 @@ export function SectionFrame({ icon, title, aside, className, children }: Sectio
   );
 }
 
+/** The heading of one chart inside a panel. */
+export const ChartTitle = ({ children, className }: { children: React.ReactNode; className?: string }) => (
+  <h4 className={cn('label-caps mb-2', className)}>{children}</h4>
+);
+
 /** A quiet line for a panel whose data is missing. */
 export const PanelHint = ({ children }: { children: React.ReactNode }) => (
   <p className="py-4 text-center text-ui text-fg-muted">{children}</p>

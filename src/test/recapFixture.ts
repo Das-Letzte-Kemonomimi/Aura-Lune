@@ -122,6 +122,7 @@ export function richRecap(): Recap {
   recap.to = Date.UTC(2024, 3, 1) / 1000;
   recap.prev_from = Date.UTC(2024, 1, 1) / 1000;
   recap.prev_to = recap.from;
+  recap.totals.listening_since = Date.UTC(2023, 4, 1) / 1000;
   recap.available_years = [2024, 2023];
   recap.tops.tracks = [
     topItem('Neon Rain', { id: 1, subtitle: 'Kitsune', plays: 20, listened_ms: 3_600_000, prev_rank: 3 }),
