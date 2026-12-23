@@ -129,7 +129,7 @@ impl AudioEngine {
                 return;
             }
         }
-        let finished = {
+        let (finished, promoted_bin) = {
             let mut inner = self.inner.lock_safe();
             let sink_pos = Self::query_raw_sink_position(&inner);
             let position = Self::calculate_media_position(&mut inner);
@@ -144,6 +144,8 @@ impl AudioEngine {
                 return;
             };
             let old = std::mem::replace(&mut deck.current, next.source);
+            deck.current.unlock_state();
+            let promoted_bin = deck.current.bin();
             deck.rejected = None;
             let finished = if length.is_zero() {
                 Some((pipeline, deck.join.clone(), old))
@@ -157,11 +159,12 @@ impl AudioEngine {
             let into_new = position.map_or(Duration::ZERO, |p| p.saturating_sub(starts_at));
             let sink_pts = sink_pos.unwrap_or(inner.base_sink_pts);
             self.adopt_current_source(&mut inner, into_new, sink_pts);
-            finished
+            (finished, promoted_bin)
         };
         if let Some((pipeline, join, old)) = finished {
             old.unplug(&pipeline, &join);
         }
+        let _ = promoted_bin.sync_state_with_parent();
         info!("Crossfading into the next track");
         if matches!(following, Following::Repeat { .. }) {
             events.push(PlayerEvent::TrackLooped);
