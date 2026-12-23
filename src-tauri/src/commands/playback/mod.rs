@@ -11,6 +11,7 @@ use super::error::CommandError;
 use crate::AppState;
 use crate::commands::queue::after_track_switch;
 use audio_engine::sync::{LockExt, RwLockExt};
+pub(crate) use desktop_sync::parse_discord_metadata_keys;
 pub use desktop_sync::*;
 use domain::PlaybackState;
 use domain::bit_perfect::ProcessingStage;

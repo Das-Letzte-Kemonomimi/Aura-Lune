@@ -42,14 +42,15 @@ impl DiscordRpcWorker {
 
         let now_unix = unix_now();
 
-        let elapsed_secs = self.current_position_ms / 1000;
+        let position_ms = self.live_position_ms();
+        let elapsed_secs = position_ms / 1000;
         let start_time = now_unix.saturating_sub(elapsed_secs);
         self.last_start_unix = Some(start_time);
 
         let activity = build_activity_payload(
             &track,
             self.playback_state,
-            self.current_position_ms,
+            position_ms,
             self.current_duration_ms,
             now_unix,
         );

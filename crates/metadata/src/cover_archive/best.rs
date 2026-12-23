@@ -43,11 +43,7 @@ impl CoverArtArchiveClient {
                 return Some(best);
             }
         }
-        let title = title_hint?.trim();
-        if title.is_empty() || cover_query::is_neutral_artist(&clean_artist_name(artist)) {
-            return None;
-        }
-        self.find_cover_by_song(artist, title).await
+        self.find_song_cover(artist, title_hint?).await
     }
 
     /// Closest release for Discord Rich Presence when no candidate reaches `AUTO_ACCEPT_SCORE`

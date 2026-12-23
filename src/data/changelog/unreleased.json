@@ -163,6 +163,10 @@
     {
       "en": "The bit-perfect badge no longer shows when the audio is converted for your output, for example to another sample rate, and the Audio Path Inspector names the conversion.",
       "pl": "Oznaczenie bit-perfect nie pojawia się już, gdy dźwięk jest przekształcany dla wyjścia, na przykład na inną częstotliwość próbkowania, a Inspektor ścieżki dźwięku nazywa to przekształcenie."
+    },
+    {
+      "en": "Discord now shows the album cover as soon as a song starts, finds covers for singles filed under another album artist, and remembers its searches between restarts.",
+      "pl": "Discord pokazuje teraz okładkę od razu po rozpoczęciu utworu, znajduje okładki singli przypisanych do innego wykonawcy albumu i pamięta wyniki wyszukiwania po ponownym uruchomieniu."
     }
   ]
 }

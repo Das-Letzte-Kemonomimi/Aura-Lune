@@ -59,6 +59,11 @@ pub(super) async fn finalize_applied_album_cover(
         let _ = state.db.link_track_to_album(tid, album_id).await;
     }
 
+    // Lookups saved for the old cover would bring it back.
+    if let Err(e) = state.db.delete_discord_cover_lookups(album_id).await {
+        warn!("Failed to forget the Discord cover lookups of album #{album_id}: {e}");
+    }
+
     if let Some(url) = remote_url {
         sync_cover_to_discord_cache(state, Some(album_id), artist, album_title, url);
     } else {

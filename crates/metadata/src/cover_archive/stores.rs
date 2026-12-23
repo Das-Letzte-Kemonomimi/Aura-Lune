@@ -23,6 +23,7 @@ impl CoverArtArchiveClient {
         if !resp.status().is_success() {
             return Vec::new();
         }
+        self.note_answer();
 
         let json = match resp.json::<serde_json::Value>().await {
             Ok(j) => j,
@@ -97,6 +98,7 @@ impl CoverArtArchiveClient {
         if !resp.status().is_success() {
             return Vec::new();
         }
+        self.note_answer();
 
         let json = match resp.json::<serde_json::Value>().await {
             Ok(j) => j,
@@ -184,13 +186,13 @@ impl CoverArtArchiveClient {
         Some(matched)
     }
 
-    /// Single-song cover lookup: tries iTunes first, then falls back to Deezer track search,
-    /// accepting only a track whose title and artist match.
-    pub(super) async fn find_cover_by_song(
-        &self,
-        artist: &str,
-        title: &str,
-    ) -> Option<CoverCandidateDto> {
+    /// Cover of one song: the store's song entry, or else the single or EP named after it.
+    /// Only a title and artist that both match are accepted.
+    pub async fn find_song_cover(&self, artist: &str, title: &str) -> Option<CoverCandidateDto> {
+        let (artist, title) = (artist.trim(), title.trim());
+        if title.is_empty() || cover_query::is_neutral_artist(&clean_artist_name(artist)) {
+            return None;
+        }
         let cleaned_artist = clean_artist_name(artist);
         let wanted_title = cover_query::normalize(&clean_album_title(title));
 
@@ -200,9 +202,47 @@ impl CoverArtArchiveClient {
         {
             return Some(cand);
         }
-
-        self.find_deezer_cover_by_song(artist, &cleaned_artist, title, &wanted_title)
+        if let Some(cand) = self
+            .find_deezer_cover_by_song(artist, &cleaned_artist, title, &wanted_title)
             .await
+        {
+            return Some(cand);
+        }
+        self.find_single_named_after_song(artist, &cleaned_artist, title, &wanted_title)
+            .await
+    }
+
+    /// The song searches of some stores romanise Japanese titles, while the single named after
+    /// the song keeps the original one.
+    async fn find_single_named_after_song(
+        &self,
+        artist: &str,
+        cleaned_artist: &str,
+        title: &str,
+        wanted_title: &str,
+    ) -> Option<CoverCandidateDto> {
+        let term = format!("{cleaned_artist} {title}");
+        let url = format!(
+            "{}/search?term={}&entity=album&limit=8",
+            self.itunes_base_url,
+            urlencoding::encode(term.trim())
+        );
+        self.query_itunes(&url, "", "")
+            .await
+            .into_iter()
+            .find(|cand| {
+                let name = cand
+                    .title
+                    .strip_suffix(" - Single")
+                    .or_else(|| cand.title.strip_suffix(" - EP"))
+                    .unwrap_or(&cand.title);
+                cover_query::normalize(&clean_album_title(name)) == wanted_title
+                    && cover_query::artists_match(artist, &cand.artist)
+            })
+            .map(|cand| CoverCandidateDto {
+                match_score: 90,
+                ..cand
+            })
     }
 
     async fn find_itunes_cover_by_song(
@@ -326,6 +366,7 @@ impl CoverArtArchiveClient {
         if !resp.status().is_success() {
             return None;
         }
+        self.note_answer();
         resp.json().await.ok()
     }
 }

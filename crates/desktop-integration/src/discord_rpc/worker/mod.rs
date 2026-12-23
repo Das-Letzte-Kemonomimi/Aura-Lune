@@ -20,6 +20,14 @@ use tracing::{debug, info};
 
 use activity::time_until_overrun;
 
+/// How long a new track waits for its cover before it is sent with the logo.
+const COVER_WAIT: Duration = Duration::from_secs(4);
+
+fn same_track(a: &DiscordTrackInfo, b: &DiscordTrackInfo) -> bool {
+    let same = |x: &str, y: &str| x.trim().eq_ignore_ascii_case(y.trim());
+    same(&a.title, &b.title) && same(&a.artist, &b.artist) && same(&a.album, &b.album)
+}
+
 fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -49,6 +57,10 @@ pub(super) struct DiscordRpcWorker {
     dirty: bool,
     last_sent_at: Option<tokio::time::Instant>,
     last_start_unix: Option<u64>,
+    /// Since when `current_position_ms` has been advancing.
+    position_at: tokio::time::Instant,
+    /// Set while a new track is held back for its cover.
+    cover_hold: Option<tokio::time::Instant>,
 }
 
 impl DiscordRpcWorker {
@@ -77,6 +89,8 @@ impl DiscordRpcWorker {
             dirty: false,
             last_sent_at: None,
             last_start_unix: None,
+            position_at: tokio::time::Instant::now(),
+            cover_hold: None,
         }
     }
 
@@ -96,6 +110,19 @@ impl DiscordRpcWorker {
             || (estimated_current_pos_ms as i64 - position_ms as i64).abs() > 2500
     }
 
+    fn set_position(&mut self, position_ms: u64) {
+        self.current_position_ms = position_ms;
+        self.position_at = tokio::time::Instant::now();
+    }
+
+    /// The reported position, moved on by the time that has passed while playing.
+    fn live_position_ms(&self) -> u64 {
+        if self.playback_state != PlaybackState::Playing {
+            return self.current_position_ms;
+        }
+        self.current_position_ms + self.position_at.elapsed().as_millis() as u64
+    }
+
     fn schedule_flush(&self, flush_deadline: &mut Option<tokio::time::Instant>) {
         let now = tokio::time::Instant::now();
         // Fast 60ms settle: micro-bursts of commands (UpdateTrack + UpdatePlayback)
@@ -107,6 +134,7 @@ impl DiscordRpcWorker {
             None => now,
         };
         let target = std::cmp::max(settle, min_interval);
+        let target = self.cover_hold.map_or(target, |hold| target.max(hold));
         if let Some(existing) = *flush_deadline {
             if target < existing {
                 *flush_deadline = Some(target);
@@ -171,16 +199,28 @@ impl DiscordRpcWorker {
                 cmd = rx.recv() => {
                     let Some(command) = cmd else { break };
                     match command {
-                        DiscordRpcCommand::UpdateTrack(mut track) => {
+                        DiscordRpcCommand::UpdateTrack { mut track, awaiting_cover } => {
+                            let previous = self
+                                .current_track
+                                .as_ref()
+                                .filter(|prev| same_track(prev, &track));
+                            let new_track = previous.is_none();
                             if track.art_url.is_none()
-                                && let Some(prev) = &self.current_track {
-                                    let same_track = prev.title.trim().eq_ignore_ascii_case(track.title.trim())
-                                        && prev.artist.trim().eq_ignore_ascii_case(track.artist.trim())
-                                        && prev.album.trim().eq_ignore_ascii_case(track.album.trim());
-                                    if same_track {
-                                        track.art_url = prev.art_url.clone();
-                                    }
-                                }
+                                && let Some(prev) = previous
+                            {
+                                track.art_url = prev.art_url.clone();
+                            }
+                            if new_track {
+                                self.position_at = tokio::time::Instant::now();
+                            }
+                            if new_track || track.art_url.is_some() {
+                                self.cover_hold = None;
+                            }
+                            if new_track && awaiting_cover && track.art_url.is_none() {
+                                self.cover_hold = Some(tokio::time::Instant::now() + COVER_WAIT);
+                                // A flush already due would send the track without its cover.
+                                flush_deadline = None;
+                            }
                             let track_changed = self.current_track.as_ref() != Some(&track);
                             if track.duration_ms > 0 {
                                 self.current_duration_ms = track.duration_ms;
@@ -195,6 +235,23 @@ impl DiscordRpcWorker {
                                 self.schedule_flush(&mut flush_deadline);
                             }
                         }
+                        DiscordRpcCommand::ResolveCover { track, art_url } => {
+                            if let Some(current) = self
+                                .current_track
+                                .as_mut()
+                                .filter(|current| same_track(current, &track))
+                            {
+                                let new_art = art_url.is_some() && art_url != current.art_url;
+                                if new_art {
+                                    current.art_url = art_url;
+                                }
+                                let was_held = self.cover_hold.take().is_some();
+                                if new_art || was_held {
+                                    self.dirty = true;
+                                    self.schedule_flush(&mut flush_deadline);
+                                }
+                            }
+                        }
                         DiscordRpcCommand::UpdatePlayback {
                             state,
                             position_ms,
@@ -207,7 +264,7 @@ impl DiscordRpcWorker {
                                 self.current_duration_ms = duration_ms;
                             }
                             let pos_jump = self.detect_position_jump(position_ms);
-                            self.current_position_ms = position_ms;
+                            self.set_position(position_ms);
                             if state_changed || dur_changed || pos_jump {
                                 self.dirty = true;
                                 self.schedule_flush(&mut flush_deadline);
@@ -215,14 +272,14 @@ impl DiscordRpcWorker {
                         }
                         DiscordRpcCommand::UpdatePosition(pos) => {
                             let pos_jump = self.detect_position_jump(pos);
-                            self.current_position_ms = pos;
+                            self.set_position(pos);
                             if pos_jump {
                                 self.dirty = true;
                                 self.schedule_flush(&mut flush_deadline);
                             }
                         }
                         DiscordRpcCommand::TrackLooped => {
-                            self.current_position_ms = 0;
+                            self.set_position(0);
                             self.last_start_unix = None;
                             self.dirty = true;
                             self.schedule_flush(&mut flush_deadline);
@@ -231,6 +288,7 @@ impl DiscordRpcWorker {
                             self.playback_state = PlaybackState::Stopped;
                             self.dirty = false;
                             flush_deadline = None;
+                            self.cover_hold = None;
                             self.clear_discord_activity().await;
                         }
                         DiscordRpcCommand::SetEnabled(enabled) => {
@@ -245,6 +303,7 @@ impl DiscordRpcWorker {
                                 self.reset_reconnect_backoff();
                                 self.dirty = false;
                                 flush_deadline = None;
+                                self.cover_hold = None;
                                 self.clear_discord_activity().await;
                                 self.disconnect();
                             }
@@ -277,6 +336,7 @@ impl DiscordRpcWorker {
                 }
                 _ = flush_fut => {
                     flush_deadline = None;
+                    self.cover_hold = None;
                     if self.dirty {
                         self.dirty = false;
                         self.last_sent_at = Some(tokio::time::Instant::now());
@@ -294,7 +354,7 @@ impl DiscordRpcWorker {
                         && let Some(start_t) = self.last_start_unix {
                             let dur_secs = self.current_duration_ms / 1000;
                             if dur_secs > 0 && now_unix > start_t + dur_secs + 1 {
-                                self.current_position_ms = 0;
+                                self.set_position(0);
                                 self.last_start_unix = Some(now_unix);
                                 self.dirty = true;
                                 self.schedule_flush(&mut flush_deadline);
