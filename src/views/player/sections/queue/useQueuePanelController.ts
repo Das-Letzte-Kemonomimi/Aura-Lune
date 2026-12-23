@@ -10,6 +10,8 @@ import { useQueueVirtualScroll } from '../../../../hooks/useQueueVirtualScroll';
 import { useQueuePointerDrag } from '../../../../hooks/useQueuePointerDrag';
 import { GRIP_GUTTER_PX, useTrackTableFit } from '../../../../components/track-table';
 import { createLibraryCellEnv } from '../../../library/sections/libraryColumnCells';
+import { useQueuePanelKeys } from './useQueuePanelKeys';
+import { useQueueSelectionActions } from './useQueueSelectionActions';
 import type { QueueRowMenuTarget } from './QueueRowContextMenu';
 import { computeRangeSelection, type QueueViewMode } from './queueModel';
 import { QUEUE_LIBRARY_ACTIONS, type QueueCellEnv, type QueueRowActions } from './queueColumnCells';
@@ -287,211 +289,54 @@ export function useQueuePanelController({
     [providerMetaByUri, queueLookup],
   );
 
-  const selectedOriginalIndices = useMemo(() => {
-    if (validSelectedIds.size === 0) return [];
-    const out: number[] = [];
-    for (let i = 0; i < queue.items.length; i += 1) {
-      if (validSelectedIds.has(queue.items[i].id)) out.push(i);
-    }
-    return out;
-  }, [queue.items, validSelectedIds]);
+  const {
+    handlePlayNextSelected,
+    handleMoveSelectedTop,
+    handleMoveSelectedBottom,
+    handleRemoveSelected,
+    isAllDisplayedSelected,
+    handleToggleSelectAllDisplayed,
+    selectedDurationMs,
+  } = useQueueSelectionActions({
+    queue,
+    queueRef,
+    validSelectedIds,
+    setSelectedIds,
+    selectionAnchorRef,
+    isShuffledOrder,
+    displayCount,
+    displayIndices,
+    handleClearSelection,
+    handleMoveQueueItems,
+    handleMoveShuffleItems,
+    handleRemoveQueueItems,
+  });
 
-  const selectedShufflePositions = useMemo(() => {
-    if (!isShuffledOrder || validSelectedIds.size === 0) return [];
-    const out: number[] = [];
-    const { items, shuffle_order } = queue;
-    for (let pos = 0; pos < shuffle_order.length; pos += 1) {
-      const item = items[shuffle_order[pos]];
-      if (item && validSelectedIds.has(item.id)) out.push(pos);
-    }
-    return out;
-  }, [isShuffledOrder, queue, validSelectedIds]);
-
-  const handlePlayNextSelected = useCallback(() => {
-    if (isShuffledOrder && handleMoveShuffleItems) {
-      if (selectedShufflePositions.length === 0) return;
-      void handleMoveShuffleItems(selectedShufflePositions, queueRef.current.shuffle_cursor + 1);
-      return;
-    }
-    if (selectedOriginalIndices.length === 0) return;
-    const insertSlot = queueRef.current.current_index !== null ? queueRef.current.current_index + 1 : 0;
-    void handleMoveQueueItems(selectedOriginalIndices, insertSlot);
-  }, [isShuffledOrder, handleMoveShuffleItems, selectedShufflePositions, selectedOriginalIndices, handleMoveQueueItems]);
-
-  const handleMoveSelectedTop = useCallback(() => {
-    if (isShuffledOrder && handleMoveShuffleItems) {
-      if (selectedShufflePositions.length === 0) return;
-      void handleMoveShuffleItems(selectedShufflePositions, 0);
-      return;
-    }
-    if (selectedOriginalIndices.length === 0) return;
-    void handleMoveQueueItems(selectedOriginalIndices, 0);
-  }, [isShuffledOrder, handleMoveShuffleItems, selectedShufflePositions, selectedOriginalIndices, handleMoveQueueItems]);
-
-  const handleMoveSelectedBottom = useCallback(() => {
-    if (isShuffledOrder && handleMoveShuffleItems) {
-      if (selectedShufflePositions.length === 0) return;
-      void handleMoveShuffleItems(selectedShufflePositions, queueRef.current.shuffle_order.length);
-      return;
-    }
-    if (selectedOriginalIndices.length === 0) return;
-    void handleMoveQueueItems(selectedOriginalIndices, queueRef.current.items.length);
-  }, [isShuffledOrder, handleMoveShuffleItems, selectedShufflePositions, selectedOriginalIndices, handleMoveQueueItems]);
-
-  const handleRemoveSelected = useCallback(() => {
-    if (validSelectedIds.size === 0) return;
-    const ids = Array.from(validSelectedIds);
-    setSelectedIds(new Set());
-    selectionAnchorRef.current = null;
-    void handleRemoveQueueItems(ids);
-  }, [validSelectedIds, handleRemoveQueueItems]);
-
-  const isAllDisplayedSelected = useMemo(() => {
-    if (displayCount === 0 || validSelectedIds.size < displayCount) return false;
-    for (let d = 0; d < displayCount; d += 1) {
-      const orig = displayIndices ? displayIndices[d] : d;
-      const item = queue.items[orig];
-      if (item && !validSelectedIds.has(item.id)) return false;
-    }
-    return true;
-  }, [displayCount, displayIndices, queue.items, validSelectedIds]);
-
-  const handleToggleSelectAllDisplayed = useCallback(() => {
-    if (isAllDisplayedSelected) {
-      handleClearSelection();
-      return;
-    }
-    const next = new Set<string>();
-    for (let d = 0; d < displayCount; d += 1) {
-      const orig = displayIndices ? displayIndices[d] : d;
-      const item = queue.items[orig];
-      if (item) next.add(item.id);
-    }
-    setSelectedIds(next);
-  }, [isAllDisplayedSelected, handleClearSelection, displayCount, displayIndices, queue.items]);
-
-  const handlePanelKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isInput = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-        return;
-      }
-
-      if (isInput) {
-        if (e.key === 'Escape' && searchQuery) {
-          e.preventDefault();
-          setSearchQuery('');
-        }
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
-        if (displayCount > 0) {
-          e.preventDefault();
-          handleToggleSelectAllDisplayed();
-        }
-        return;
-      }
-
-      if (e.key === 'Escape') {
-        if (menuTarget) {
-          setMenuTarget(null);
-          return;
-        }
-        if (validSelectedIds.size > 0) {
-          e.preventDefault();
-          handleClearSelection();
-        }
-        return;
-      }
-
-      if (e.key.toLowerCase() === 'j' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (currentDisplayIndex >= 0) {
-          e.preventDefault();
-          handleJumpToPlaying();
-        }
-        return;
-      }
-
-      if (displayCount === 0) return;
-
-      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        if (!canDragReorder || focusedDisplayIdx < 0 || focusedDisplayIdx >= displayCount) return;
-        e.preventDefault();
-        const delta = e.key === 'ArrowUp' ? -1 : 1;
-        const targetIdx = focusedDisplayIdx + delta;
-        if (targetIdx >= 0 && targetIdx < displayCount) {
-          handleDragMoveSingle(focusedDisplayIdx, targetIdx);
-          setFocusedDisplayIdx(targetIdx);
-          scrollToDisplayIndex(targetIdx, 'nearest');
-        }
-        return;
-      }
-
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End' || e.key === 'PageDown' || e.key === 'PageUp') {
-        e.preventDefault();
-        let next = focusedDisplayIdx < 0 ? Math.max(0, currentDisplayIndex) : focusedDisplayIdx;
-        if (e.key === 'ArrowDown') next = Math.min(displayCount - 1, next + 1);
-        else if (e.key === 'ArrowUp') next = Math.max(0, next - 1);
-        else if (e.key === 'Home') next = 0;
-        else if (e.key === 'End') next = displayCount - 1;
-        else if (e.key === 'PageDown') next = Math.min(displayCount - 1, next + 10);
-        else if (e.key === 'PageUp') next = Math.max(0, next - 10);
-        setFocusedDisplayIdx(next);
-        scrollToDisplayIndex(next, 'nearest');
-        return;
-      }
-
-      if (e.key === 'Enter' && focusedDisplayIdx >= 0 && focusedDisplayIdx < displayCount) {
-        e.preventDefault();
-        const resolved = getItemAtDisplay(focusedDisplayIdx);
-        if (resolved) handlePlayQueueIndex(resolved.originalIdx, resolved.item);
-        return;
-      }
-
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        if (validSelectedIds.size > 0) {
-          handleRemoveSelected();
-        } else if (focusedDisplayIdx >= 0 && focusedDisplayIdx < displayCount) {
-          const resolved = getItemAtDisplay(focusedDisplayIdx);
-          if (resolved) void handleRemoveFromQueue(resolved.item.id);
-        }
-      }
-    },
-    [
-      canDragReorder,
-      currentDisplayIndex,
-      displayCount,
-      focusedDisplayIdx,
-      getItemAtDisplay,
-      handleClearSelection,
-      handleDragMoveSingle,
-      handleJumpToPlaying,
-      handlePlayQueueIndex,
-      handleRemoveFromQueue,
-      handleRemoveSelected,
-      handleToggleSelectAllDisplayed,
-      menuTarget,
-      scrollToDisplayIndex,
-      searchQuery,
-      validSelectedIds.size,
-    ],
-  );
-
-  // Sync browser focus to newly keyboard-navigated row only when list already holds focus.
-  useEffect(() => {
-    if (focusedDisplayIdx < 0) return;
-    const viewport = scrollViewportRef.current;
-    if (!viewport || !viewport.contains(document.activeElement)) return;
-    const row = viewport.querySelector<HTMLElement>(`[data-queue-row-idx="${focusedDisplayIdx}"]`);
-    row?.focus({ preventScroll: true });
-  }, [focusedDisplayIdx, startIndex, endIndex]);
+  const handlePanelKeyDown = useQueuePanelKeys({
+    searchQuery,
+    setSearchQuery,
+    searchInputRef,
+    scrollViewportRef,
+    menuTarget,
+    setMenuTarget,
+    canDragReorder,
+    currentDisplayIndex,
+    displayCount,
+    focusedDisplayIdx,
+    setFocusedDisplayIdx,
+    startIndex,
+    endIndex,
+    selectedCount: validSelectedIds.size,
+    getItemAtDisplay,
+    scrollToDisplayIndex,
+    handleClearSelection,
+    handleDragMoveSingle,
+    handleJumpToPlaying,
+    handlePlayQueueIndex,
+    handleRemoveFromQueue,
+    handleRemoveSelected,
+    handleToggleSelectAllDisplayed,
+  });
 
   const handleCleanup = useCallback(
     (action: QueueCleanupAction) => {
@@ -541,11 +386,6 @@ export function useQueuePanelController({
     }
     return rows;
   }, [startIndex, endIndex, getItemAtDisplay, providerMetaByUri, queueLookup]);
-
-  const selectedDurationMs = useMemo(
-    () => selectedOriginalIndices.reduce((total, i) => total + (queue.items[i]?.duration_ms ?? 0), 0),
-    [queue.items, selectedOriginalIndices],
-  );
 
   return {
     searchQuery,
