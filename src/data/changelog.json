@@ -60,6 +60,10 @@
       {
         "en": "Radio, Search, Downloads, Stem Projects, the equalizer, your statistics, settings and dialogs now share the same calmer look, and the main button on each page is easier to spot.",
         "pl": "Radio, wyszukiwarka, pobieranie, projekty stemów, korektor, statystyki, ustawienia i okna dialogowe mają teraz ten sam spokojniejszy wygląd, a główny przycisk na każdej stronie łatwiej zauważyć."
+      },
+      {
+        "en": "Playlists now open with a roomy gallery of large covers when none is selected, and clicking the playlist you already have open no longer reloads it.",
+        "pl": "Playlisty pokazują teraz przestronną galerię dużych okładek, gdy żadna nie jest wybrana, a ponowne kliknięcie otwartej playlisty nie przeładowuje jej już."
       }
     ],
     "fixed": [

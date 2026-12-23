@@ -81,6 +81,9 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
     setMenu(null);
   };
 
+  // With no playlist open the shelf turns into a gallery of large covers.
+  const gallery = selectedId === null;
+
   const sleeves = visible.map((playlist) => (
     <button
       key={playlist.id}
@@ -99,30 +102,46 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
         setMenu({ playlist, anchor: atPointer ? new DOMRect(e.clientX, e.clientY, 0, 0) : box });
       }}
       className={cn(
-        'group flex items-center gap-5 rounded-xl border border-line bg-black/25 p-2 pr-3 text-left hover:bg-tint aria-current:border-accent-purple aria-current:bg-accent-purple/30 short:p-1.5',
-        showAll ? 'min-w-0' : 'max-w-88 shrink-0 grow basis-58',
+        'group rounded-xl border border-line bg-black/25 text-left hover:bg-tint aria-current:border-accent-purple aria-current:bg-accent-purple/30',
+        gallery
+          ? 'flex min-w-0 flex-col gap-3 p-3'
+          : cn('flex items-center gap-5 p-2 pr-3 short:p-1.5', showAll ? 'min-w-0' : 'max-w-88 shrink-0 grow basis-58'),
       )}
     >
-      <span className="sleeve-record size-12 short:size-8.5">
+      {gallery ? (
         <PlaylistMosaicCover
           size="fill"
+          highRes
           coverUrls={playlist.cover_urls}
           coverAlbumIds={playlist.cover_album_ids}
           customCoverUrl={playlist.custom_cover_url}
           albumsById={albumsById}
-          className="rounded-lg"
+          className="rounded-lg shadow-md"
         />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-ui font-semibold text-fg">{playlist.name}</span>
-        <span className="block truncate text-xs text-fg-muted">
-          {[fmt(loc.library.artistTracksCount, String(playlist.track_count)), formatAlbumDuration(playlist.total_duration_ms)]
-            .filter(Boolean)
-            .join(', ')}
+      ) : (
+        <span className="sleeve-record size-12 short:size-8.5">
+          <PlaylistMosaicCover
+            size="fill"
+            coverUrls={playlist.cover_urls}
+            coverAlbumIds={playlist.cover_album_ids}
+            customCoverUrl={playlist.custom_cover_url}
+            albumsById={albumsById}
+            className="rounded-lg"
+          />
         </span>
+      )}
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="min-w-0 flex-1">
+          <span className={cn('block truncate font-semibold text-fg', gallery ? 'text-base' : 'text-ui')}>{playlist.name}</span>
+          <span className="block truncate text-xs text-fg-muted">
+            {[fmt(loc.library.artistTracksCount, String(playlist.track_count)), formatAlbumDuration(playlist.total_duration_ms)]
+              .filter(Boolean)
+              .join(', ')}
+          </span>
+        </span>
+        {playlist.id === playingId && <EqBars />}
+        {playlist.pinned && <Pin size={13} role="img" aria-label={loc.playlists.pinnedBadge} className="shrink-0 text-accent-amber" />}
       </span>
-      {playlist.id === playingId && <EqBars />}
-      {playlist.pinned && <Pin size={13} role="img" aria-label={loc.playlists.pinnedBadge} className="shrink-0 text-accent-amber" />}
     </button>
   ));
 
@@ -156,7 +175,7 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
             }
           />
         </div>
-        {showAll && (
+        {(showAll || gallery) && (
           <Select
             aria-label={loc.library.sortBy}
             className="w-44"
@@ -171,9 +190,11 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
             ]}
           />
         )}
-        <Button aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-          <LayoutGrid /> {showAll ? loc.playlists.showOneRow : loc.playlists.showAll}
-        </Button>
+        {!gallery && (
+          <Button aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+            <LayoutGrid /> {showAll ? loc.playlists.showOneRow : loc.playlists.showAll}
+          </Button>
+        )}
         <Popover
           open={newOpen}
           onClose={() => setNewOpen(false)}
@@ -196,6 +217,8 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
 
       {visible.length === 0 ? (
         playlists.length > 0 && <p className="py-2 text-ui text-fg-muted">{fmt(loc.playlists.noMatchingPlaylists, search.trim())}</p>
+      ) : gallery ? (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(48),1fr))] gap-4 p-0.5">{sleeves}</div>
       ) : showAll ? (
         <div className="grid max-h-70 grid-cols-[repeat(auto-fill,minmax(--spacing(58),1fr))] gap-2 overflow-y-auto p-0.5">{sleeves}</div>
       ) : (
