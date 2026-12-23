@@ -2,9 +2,12 @@
 
 use super::super::error::CommandError;
 use crate::AppState;
+use domain::vocals::VocalStretch;
 use metadata::{AcoustidClient, LyricsDto, ReleaseCandidateDto, TrackFingerprintMatchDto};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
 use tauri::State;
-use tracing::info;
+use tracing::{info, warn};
 
 #[tauri::command]
 pub async fn save_lyrics_lrc(
@@ -58,6 +61,88 @@ pub async fn get_lyrics(
     )
     .await;
     Ok(lyrics)
+}
+
+/// Where a song may be sung, for placing lyrics that have no times.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct SingingTimesDto {
+    /// True when the stretches come from separated vocals; otherwise there is one at most, the
+    /// audible part of the song.
+    pub from_vocals: bool,
+    pub stretches: Vec<VocalStretch>,
+}
+
+/// Finds the sung parts of a library track in its separated vocals, if it has any.
+#[tauri::command]
+pub async fn get_singing_times(
+    track_id: i64,
+    state: State<'_, AppState>,
+) -> Result<SingingTimesDto, CommandError> {
+    let track = state
+        .db
+        .get_track_by_id(track_id)
+        .await?
+        .ok_or_else(|| CommandError::not_found("Track not found"))?;
+    let stems = vocal_stems(&state, track_id).await?;
+    let duration_ms = u64::try_from(track.duration_ms).ok();
+    Ok(
+        tokio::task::spawn_blocking(move || singing_times(&stems, &track.path, duration_ms))
+            .await?,
+    )
+}
+
+/// The vocal stems of a track, most complete first: a whole vocal stem holds the backing vocals
+/// too, but the lead alone follows the lyrics just as well.
+async fn vocal_stems(state: &AppState, track_id: i64) -> Result<Vec<PathBuf>, CommandError> {
+    let mut paths = Vec::new();
+    if let Some(stems) = state.db.get_stem_tracks(track_id).await? {
+        paths.push(PathBuf::from(stems.vocals_path));
+    }
+    let projects = state.db.list_stem_projects().await?;
+    let ready = projects.into_iter().filter(|project| {
+        project.track_id == track_id && project.status == domain::StemProjectStatus::Ready
+    });
+    for project in ready {
+        for id in ["vocals", "lead_vocal"] {
+            let channel = project.channels.iter().find(|channel| channel.id == id);
+            paths.extend(channel.map(|channel| PathBuf::from(&channel.file_path)));
+        }
+    }
+    Ok(paths)
+}
+
+/// Blocking.
+fn singing_times(stems: &[PathBuf], track_path: &str, duration_ms: Option<u64>) -> SingingTimesDto {
+    for stem in stems.iter().filter(|path| path.is_file()) {
+        match audio_engine::analysis::detect_vocal_stretches(&stem.to_string_lossy()) {
+            Ok(stretches) if !stretches.is_empty() => {
+                return SingingTimesDto {
+                    from_vocals: true,
+                    stretches,
+                };
+            }
+            Ok(_) => info!("The separated vocals do not show where the singing is"),
+            Err(e) => warn!("Could not read the separated vocals: {e}"),
+        }
+    }
+    SingingTimesDto {
+        from_vocals: false,
+        stretches: audible_part(track_path, duration_ms).into_iter().collect(),
+    }
+}
+
+fn audible_part(track_path: &str, duration_ms: Option<u64>) -> Option<VocalStretch> {
+    if !Path::new(track_path).is_file() {
+        return None;
+    }
+    let threshold_db = domain::SilenceTrimmingConfig::default().threshold_db;
+    let bounds = audio_engine::detect_silence_bounds(track_path, threshold_db, duration_ms, None)
+        .inspect_err(|e| warn!("Could not find the audible part of the track: {e}"))
+        .ok()??;
+    Some(VocalStretch {
+        start_ms: bounds.start_ms,
+        end_ms: bounds.end_ms.or(duration_ms)?,
+    })
 }
 
 #[tauri::command]

@@ -1506,7 +1506,7 @@
     "endOfLyrics": "End of lyrics",
     "clickAtTime": "Set timestamp at:",
     "lrcSavedSuccess": "LRC file saved successfully:",
-    "autoDistributedSuccess": "Timestamps evenly distributed across track duration!",
+    "autoDistributedSuccess": "Line times estimated. Check them before you save.",
     "errorPrefix": "Error fetching lyrics:",
     "retry": "Retry",
     "localLrcBadge": "Local .lrc",

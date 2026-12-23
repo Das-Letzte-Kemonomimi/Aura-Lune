@@ -1506,7 +1506,7 @@
     "endOfLyrics": "Tekstin loppu",
     "clickAtTime": "Aseta aikaleima hetkeen:",
     "lrcSavedSuccess": "LRC-tiedosto tallennettu:",
-    "autoDistributedSuccess": "Aikaleimat jaettu tasaisesti kappaleen kestolle!",
+    "autoDistributedSuccess": "Rivien ajat arvioitu. Tarkista ne ennen tallennusta.",
     "errorPrefix": "Virhe ladattaessa tekstiä:",
     "retry": "Yritä uudelleen",
     "localLrcBadge": "Paikallinen .lrc",

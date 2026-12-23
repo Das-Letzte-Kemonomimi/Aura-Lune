@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { activeLineIndex, shiftLine, toLrcLine, wordProgress } from './karaokeModel';
+import { activeLineIndex, shiftLine, toLrcLine } from './karaokeModel';
 import type { LyricLineDto } from './lyricsStore';
 
 const line: LyricLineDto = {
@@ -20,28 +20,6 @@ describe('activeLineIndex', () => {
     expect(activeLineIndex(lines, 999)).toBe(-1);
     expect(activeLineIndex(lines, 1_000)).toBe(0);
     expect(activeLineIndex(lines, 90_000)).toBe(1);
-  });
-});
-
-describe('wordProgress', () => {
-  it('fills a word between its start and end', () => {
-    expect(wordProgress(line, 0, 11_000, null)).toBe(0);
-    expect(wordProgress(line, 0, 12_250, null)).toBe(0.5);
-    expect(wordProgress(line, 0, 12_900, null)).toBe(1);
-  });
-
-  it('waits through a pause before the next word', () => {
-    expect(wordProgress(line, 1, 13_200, null)).toBe(1);
-    expect(wordProgress(line, 2, 13_200, null)).toBe(0);
-  });
-
-  it('gives an open last word a short length, never past the next line', () => {
-    expect(wordProgress(line, 2, 14_150, null)).toBe(0.5);
-    expect(wordProgress(line, 2, 13_650, 13_900)).toBe(0.5);
-  });
-
-  it('is zero for a line without words', () => {
-    expect(wordProgress({ time_ms: 0, text: 'a' }, 0, 500, null)).toBe(0);
   });
 });
 

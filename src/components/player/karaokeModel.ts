@@ -1,33 +1,14 @@
 /**
- * Timing of synced lyrics: which line and how much of each word has been sung, and writing the
- * lines back as LRC without losing word timing.
+ * Synced lyrics: which line is being sung, moving lines in time, and writing them back as LRC
+ * without losing word timing. The timing inside a line is in `lyricsTiming.ts`.
  */
 import type { LyricLineDto } from './lyricsStore';
-
-/** How long the last word of a line is filled when the file does not say where it ends. */
-const OPEN_WORD_MS = 1_500;
 
 /** Index of the line being sung at `lyricMs`, or -1 before the first one. */
 export function activeLineIndex(lines: readonly LyricLineDto[], lyricMs: number): number {
   let found = -1;
   for (let i = 0; i < lines.length && lines[i].time_ms <= lyricMs; i++) found = i;
   return found;
-}
-
-/** How much (0..1) of word `index` has been sung at `lyricMs`. */
-export function wordProgress(
-  line: LyricLineDto,
-  index: number,
-  lyricMs: number,
-  nextLineMs: number | null,
-): number {
-  const words = line.words ?? [];
-  const word = words[index];
-  if (!word || lyricMs <= word.time_ms) return 0;
-  const end =
-    word.end_ms ?? words[index + 1]?.time_ms ?? Math.min(nextLineMs ?? Infinity, word.time_ms + OPEN_WORD_MS);
-  if (lyricMs >= end) return 1;
-  return (lyricMs - word.time_ms) / (end - word.time_ms);
 }
 
 /** The line moved by `deltaMs`, its words with it. */

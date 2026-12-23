@@ -41,6 +41,7 @@ import {
   buildLyricsTrackKey,
   clearTrackPreviousLyrics,
   fetchLyrics,
+  fetchSingingTimes,
   loadTrackLyrics,
   revertAutoDistributeTrackLyrics,
   setTrackLyrics,
@@ -58,6 +59,8 @@ interface LyricsViewProps {
   trackArtist: string;
   trackAlbum?: string | null;
   trackPath?: string | null;
+  /** Library id, to find separated vocals when placing untimed lyrics. */
+  trackId?: number | null;
   durationSec?: number | null;
   currentPositionMs: number;
   currentLang?: Language;
@@ -94,6 +97,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   trackArtist,
   trackAlbum,
   trackPath,
+  trackId,
   durationSec,
   currentPositionMs: fallbackPositionMs,
   currentLang = 'en',
@@ -116,6 +120,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
   const handleToggleAutoScroll = () => setAutoScroll(!autoScroll);
   const [isSyncMode, setIsSyncMode] = useState<boolean>(false);
+  const [isPlacing, setIsPlacing] = useState(false);
   const [syncTargetIndex, setSyncTargetIndex] = useState<number>(0);
   const [saveSuccessMsg, showSaveSuccessMsg] = useTimedMessage();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -149,7 +154,9 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     };
   }, [loadLyrics]);
 
+  const shownTrackKeyRef = useRef(trackKey);
   useEffect(() => {
+    shownTrackKeyRef.current = trackKey;
     setSyncTargetIndex(0);
     showSaveSuccessMsg(null);
   }, [trackKey, showSaveSuccessMsg]);
@@ -217,10 +224,17 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       .join('\n');
   }, [lyrics, romajiMode]);
 
-  // Automatic line layout (Auto-Sync) along the track duration
-  const handleAutoDistribute = () => {
-    if (!autoDistributeTrackLyrics(trackKey, durationSec)) return;
-    showSaveSuccessMsg(loc.lyricsView.autoDistributedSuccess, 4000);
+  // Estimated line times (Auto-Sync), from the separated vocals where the track has them
+  const handleAutoDistribute = async () => {
+    if (isPlacing) return;
+    setIsPlacing(true);
+    const singing = await fetchSingingTimes(trackId);
+    setIsPlacing(false);
+    const placed = autoDistributeTrackLyrics(trackKey, durationSec, singing);
+    // The song may have changed in the meantime; the message belongs to the old one.
+    if (placed && shownTrackKeyRef.current === trackKey) {
+      showSaveSuccessMsg(loc.lyricsView.autoDistributedSuccess, 4000);
+    }
   };
 
   // Revert back to the lyrics state before Auto-Distribute was clicked
@@ -405,7 +419,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               <RotateCcw /> {loc.lyricsView.undoAutoDistribute}
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={handleAutoDistribute}>
+          <Button variant="secondary" size="sm" disabled={isPlacing} onClick={() => void handleAutoDistribute()}>
             <Wand2 /> {loc.lyricsView.autoDistribute}
           </Button>
 
@@ -524,7 +538,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               <div className="text-left text-ui text-fg-secondary">
                 {loc.lyricsView.staticNotice}
               </div>
-              <Button variant="primary" onClick={handleAutoDistribute}>
+              <Button variant="primary" disabled={isPlacing} onClick={() => void handleAutoDistribute()}>
                 <Wand2 /> {loc.lyricsView.autoSyncAction}
               </Button>
             </Callout>

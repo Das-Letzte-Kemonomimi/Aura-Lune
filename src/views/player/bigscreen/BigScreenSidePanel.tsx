@@ -90,6 +90,7 @@ export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(
       trackArtist={artist}
       trackAlbum={album}
       trackPath={trackPath}
+      trackId={status.current_track?.track_id ?? null}
       durationSec={durationSec}
       currentPositionMs={status.position_ms}
       currentLang={currentLang}

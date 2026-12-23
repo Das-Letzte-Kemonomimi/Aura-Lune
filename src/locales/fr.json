@@ -1506,7 +1506,7 @@
     "endOfLyrics": "Fin des paroles",
     "clickAtTime": "Définir le temps à :",
     "lrcSavedSuccess": "Fichier LRC enregistré :",
-    "autoDistributedSuccess": "Horodatages répartis uniformément sur la durée de la piste !",
+    "autoDistributedSuccess": "Durées des lignes estimées. Vérifiez-les avant d’enregistrer.",
     "errorPrefix": "Erreur paroles :",
     "retry": "Réessayer",
     "localLrcBadge": ".lrc local",

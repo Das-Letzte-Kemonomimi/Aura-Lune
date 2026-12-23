@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
+import { parsePlainLyrics, placeLines, type SingingTimes, type UntimedLine } from './lyricsPlacement';
+import { isJapaneseLyrics } from './lyricsTiming';
 
 export interface LyricWordDto {
   time_ms: number;
@@ -196,43 +198,46 @@ export function setTrackOffsetMs(
   });
 }
 
+/** Where a library track is sung, or `null` when that is not known. */
+export async function fetchSingingTimes(trackId: number | null | undefined): Promise<SingingTimes | null> {
+  if (trackId == null) return null;
+  try {
+    return (await invoke<SingingTimes | null>('get_singing_times', { trackId })) ?? null;
+  } catch (e: unknown) {
+    // The lines can be placed without it, only less exactly.
+    console.warn('Could not find where the song is sung:', errorMessage(e));
+    return null;
+  }
+}
+
+/** Replaces the times of all lines with estimated ones, which can be undone. */
 export function autoDistributeTrackLyrics(
   trackKey: string,
   durationSec?: number | null,
+  singing: SingingTimes | null = null,
 ): boolean {
   if (!trackKey) return false;
   const current = getEntry(trackKey);
   const lyrics = current.lyrics;
   if (!lyrics) return false;
 
-  const linesToProcess =
+  const untimed: UntimedLine[] =
     lyrics.lines.length > 0
-      ? lyrics.lines
-      : (lyrics.plain_lyrics || '')
-          .split('\n')
-          .map((l) => l.trim())
-          .filter((l) => l.length > 0)
-          .map((text): LyricLineDto => ({ time_ms: 0, text }));
+      ? lyrics.lines.map((line, i) => ({
+          text: line.text,
+          translation: line.translation,
+          startsStanza: i === 0 || lyrics.lines[i - 1].end_ms != null,
+        }))
+      : parsePlainLyrics(lyrics.plain_lyrics ?? '');
+  if (untimed.length === 0) return false;
 
-  if (linesToProcess.length === 0) return false;
-
-  const totalDurMs = durationSec && durationSec > 10 ? durationSec * 1000 : 180000;
-  const startDelayMs = 6000; // 6s intro
-  const availableMs = Math.max(10000, totalDurMs - startDelayMs - 12000); // 12s outro
-  const stepMs = availableMs / linesToProcess.length;
-
-  const distributed = linesToProcess.map((line, idx) => ({
-    time_ms: Math.round(startDelayMs + idx * stepMs),
-    text: line.text,
-    ...(line.translation && { translation: line.translation }),
-  }));
-
+  const durationMs = durationSec && durationSec > 10 ? durationSec * 1000 : 180_000;
   setEntry(trackKey, {
     ...current,
     previousLyrics: current.previousLyrics ?? lyrics,
     lyrics: {
       is_synced: true,
-      lines: distributed,
+      lines: placeLines(untimed, singing, durationMs, isJapaneseLyrics(lyrics)),
       plain_lyrics: lyrics.plain_lyrics,
       language: lyrics.language,
       source: 'auto_distributed',

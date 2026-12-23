@@ -1506,7 +1506,7 @@
     "endOfLyrics": "Fin de la letra",
     "clickAtTime": "Marcar tiempo en:",
     "lrcSavedSuccess": "Archivo LRC guardado:",
-    "autoDistributedSuccess": "¡Marcas repartidas por toda la pista!",
+    "autoDistributedSuccess": "Tiempos de los versos estimados. Revísalos antes de guardar.",
     "errorPrefix": "Error al buscar la letra:",
     "retry": "Reintentar",
     "localLrcBadge": ".lrc local",

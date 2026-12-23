@@ -5,9 +5,9 @@ import {
   fetchLyrics,
   loadTrackLyrics,
   useTrackLyrics,
-  type LyricLineDto,
 } from '../../../components/player/lyricsStore';
-import { activeLineIndex, wordProgress } from '../../../components/player/karaokeModel';
+import { activeLineIndex } from '../../../components/player/karaokeModel';
+import { isJapaneseLyrics, timeLyrics, unitProgress, type TimedUnit } from '../../../components/player/lyricsTiming';
 import {
   DEFAULT_ROMAJI_MODE,
   parseRomajiMode,
@@ -40,29 +40,25 @@ export interface BigScreenKaraokeProps {
 const wordClass =
   'bg-[linear-gradient(90deg,var(--accent-pink)_var(--sung),var(--text-primary)_var(--sung))] bg-clip-text text-transparent';
 
-const Words: React.FC<{ line: LyricLineDto; lyricMs: number; nextLineMs: number | null }> = ({
-  line,
-  lyricMs,
-  nextLineMs,
-}) => (
+const SungText: React.FC<{ units: readonly TimedUnit[]; lyricMs: number }> = ({ units, lyricMs }) => (
   <>
-    {line.words?.map((word, i) => {
-      const progress = wordProgress(line, i, lyricMs, nextLineMs);
+    {units.map((unit, i) => {
+      const progress = unitProgress(unit, lyricMs);
       return (
         <span
-          key={`${word.time_ms}-${i}`}
+          key={i}
           data-sung={Math.round(progress * 100)}
           className={wordClass}
           style={cssVars({ '--sung': `${progress * 100}%` })}
         >
-          {word.text}
+          {unit.text}
         </span>
       );
     })}
   </>
 );
 
-/** Big Screen karaoke: the line being sung in large type, filled word by word when the lyrics allow. */
+/** Big Screen karaoke: the line being sung in large type, filled as it is sung. */
 export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
   trackTitle,
   trackArtist,
@@ -98,6 +94,8 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
       romajiMode === 'romaji' || hasJapaneseCharacters(line.text) ? toRomaji(line.text) : null,
     );
   }, [lines, romajiMode]);
+
+  const timedLines = useMemo(() => (lyrics ? timeLyrics(lines, isJapaneseLyrics(lyrics)) : []), [lyrics, lines]);
 
   const lyricMs = positionMs - offsetMs;
   const active = activeLineIndex(lines, lyricMs);
@@ -146,16 +144,16 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
                     isActive
                       ? 'text-[clamp(2rem,5vw,4.5rem)] font-extrabold'
                       : 'text-[clamp(1.125rem,2.2vw,2rem)] font-semibold text-fg-muted',
-                    isActive && (!line.words?.length || showRomajiOnly) && 'text-accent-pink',
+                    isActive && showRomajiOnly && 'text-accent-pink',
                     index < active && 'opacity-50',
                   )}
                 >
                   {showRomajiOnly ? (
                     romaji
-                  ) : isActive && line.words?.length ? (
-                    <Words line={line} lyricMs={lyricMs} nextLineMs={lines[index + 1]?.time_ms ?? null} />
+                  ) : isActive ? (
+                    <SungText units={timedLines[index].units} lyricMs={lyricMs} />
                   ) : (
-                    line.text || '♪'
+                    line.text
                   )}
                 </p>
                 {romajiMode === 'dual' && romaji && (

@@ -23,6 +23,30 @@ describe('LyricsView messages', () => {
     vi.useRealTimers();
   });
 
+  it('places untimed lines where the separated vocals are sung', async () => {
+    const loc = getTranslations('en').lyricsView;
+    const onSeek = vi.fn();
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_lyrics') {
+        return { lines: [], plain_lyrics: 'first line\nsecond line', is_synced: false, source: 'lrclib' };
+      }
+      return cmd === 'get_singing_times'
+        ? { from_vocals: true, stretches: [{ start_ms: 20_000, end_ms: 23_000 }, { start_ms: 90_000, end_ms: 93_000 }] }
+        : undefined;
+    });
+    render(
+      <LyricsView trackTitle="Song" trackArtist="Artist" trackId={7} durationSec={200} currentPositionMs={0} onSeek={onSeek} />,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.click(screen.getAllByRole('button', { name: loc.autoDistribute })[0]);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(invokeMock).toHaveBeenCalledWith('get_singing_times', { trackId: 7 });
+
+    fireEvent.click(screen.getByText('second line'));
+    expect(onSeek).toHaveBeenLastCalledWith(90_000);
+  });
+
   it('keeps the saved message its full time after an Auto-Sync just before', async () => {
     const loc = getTranslations('en').lyricsView;
     render(

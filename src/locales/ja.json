@@ -1506,7 +1506,7 @@
     "endOfLyrics": "歌詞の終わり",
     "clickAtTime": "時刻を設定:",
     "lrcSavedSuccess": "LRC ファイルを保存しました:",
-    "autoDistributedSuccess": "トラックの長さに合わせてタイムスタンプを均等配分しました！",
+    "autoDistributedSuccess": "各行の時間を推定しました。保存前に確認してください。",
     "errorPrefix": "歌詞の取得エラー:",
     "retry": "再試行",
     "localLrcBadge": "ローカル .lrc",
