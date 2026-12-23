@@ -95,6 +95,8 @@ export interface LibraryTrackQuery {
   page: number;
   page_size: number;
   include_letter_offsets?: boolean;
+  skip_groups?: boolean;
+  skip_summary?: boolean;
 }
 
 export type TrackGroupBy = 'album' | 'artist' | 'year';

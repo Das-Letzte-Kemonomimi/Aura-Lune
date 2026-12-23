@@ -181,7 +181,7 @@ export const drawOscilloscope: Drawer = ({ ctx, width, height, dpr, dt, bands, c
   });
   if (grid) ctx.drawImage(grid, 0, 0, width, height);
   const glass = rt.layer('scope:glass', w, h), g = glass?.getContext('2d');
-  if (!glass || !g) return;
+  if (!glass || !g || count === 0) return;
   const t = time * 3, pts = Math.max(90, Math.min(420, Math.round(width / 2.5)));
   const trace = (c: CanvasRenderingContext2D) => {
     c.beginPath();

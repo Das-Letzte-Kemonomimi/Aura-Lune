@@ -9,11 +9,9 @@ import { cn } from '../../utils/cn';
 import { Button, IconButton, Kbd, StatusDot } from '../ui';
 
 export interface AppHeaderProps {
-  appVersion: string;
   /** A new version (not skipped), or a downloaded update waiting for a restart. */
   updateAvailable: boolean;
   updateTitle: string;
-  onOpenUpdates: () => void;
   appIconStyle: string;
   activeTab: MainTabType;
   onSelectTab: (tab: MainTabType) => void;
@@ -36,7 +34,7 @@ const TRIM_STEPS = [
   'search counts labels brand current',
 ] as const;
 
-export const AppHeader: React.FC<AppHeaderProps> = ({
+export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   updateAvailable,
   updateTitle,
   appIconStyle,
@@ -65,8 +63,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           src={appIconStyle === 'classic' ? '/icon_classic_128.png' : '/icon_lineout_128.png'}
           alt="Auralune Logo"
           className={cn(
-            'size-8 shrink-0 rounded-xl border border-line-accent bg-black/25 object-contain shadow-halo-lg',
-            appIconStyle === 'classic' ? 'shadow-accent-purple/45' : 'p-0.5 shadow-accent-pink/45',
+            'size-8 shrink-0 rounded-xl border border-line-accent bg-black/25 object-contain',
+            appIconStyle !== 'classic' && 'p-0.5',
           )}
         />
         <h1 className="flex items-center gap-1.5 text-xl font-extrabold tracking-tight whitespace-nowrap">
@@ -93,7 +91,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           onClick={onOpenCommandPalette}
           title={loc.nav.commandPaletteTitle}
           aria-label={loc.nav.commandPaletteTitle}
-          className="h-8 rounded-xl px-2.5 text-fg-secondary hover:bg-white/8 hover:text-fg"
+          className="h-8 rounded-xl px-2.5 text-fg-secondary hover:bg-tint hover:text-fg"
         >
           <Command />
           <Kbd size="xs" className="group-data-[trim~=search]/bar:hidden">Ctrl K</Kbd>
@@ -124,4 +122,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </div>
     </header>
   );
-};
+});
+
+AppHeader.displayName = 'AppHeader';

@@ -54,8 +54,8 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         </span>
         <span
           className={cn(
-            tab.group === 'search' && 'group-data-[trim~=search]/bar:hidden',
-            tab.group !== 'search' && (isActive ? 'group-data-[trim~=current]/bar:hidden' : 'group-data-[trim~=labels]/bar:hidden'),
+            tab.group === 'search' && 'group-data-[trim~=search]/bar:sr-only',
+            tab.group !== 'search' && (isActive ? 'group-data-[trim~=current]/bar:sr-only' : 'group-data-[trim~=labels]/bar:sr-only'),
           )}
         >
           {tab.label}

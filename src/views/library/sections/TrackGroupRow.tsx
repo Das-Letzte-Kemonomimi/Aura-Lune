@@ -13,12 +13,14 @@ export interface TrackGroupRowProps {
   /** First track of the group on this page. */
   first: TrackRecord;
   album: AlbumRecord | undefined;
+  /** Total columns in the parent table (gutter + visible columns) for `aria-colspan`. */
+  colSpan?: number;
   onPlay: () => void;
   onSelect: () => void;
 }
 
 /** Heading of an album, artist or year in a grouped track table, with the group's own totals. */
-export function TrackGroupRow({ loc, groupBy, group, first, album, onPlay, onSelect }: TrackGroupRowProps) {
+export function TrackGroupRow({ loc, groupBy, group, first, album, colSpan, onPlay, onSelect }: TrackGroupRowProps) {
   const name =
     groupBy === 'album' ? (album?.title ?? loc.library.unknownAlbum)
     : groupBy === 'artist' ? group.key || loc.player.unknownArtist
@@ -30,21 +32,23 @@ export function TrackGroupRow({ loc, groupBy, group, first, album, onPlay, onSel
     formatAlbumDuration(group.duration_ms),
   ].filter(Boolean);
   return (
-    <div role="row" className="flex items-center gap-3 px-1.5 pt-4 pb-1.5 first:pt-2">
-      <div role="cell" className="flex min-w-0 flex-1 items-center gap-3">
-        {groupBy === 'album' && <TrackCover src={album?.cover_path} size="lg" />}
-        <div className="min-w-0">
-          <h3 className="truncate text-md font-semibold text-fg" title={name}>{name}</h3>
-          <p className="truncate text-xs text-fg-muted">{meta.join(', ')}</p>
+    <div role="row" className="px-1.5 pt-4 pb-1.5 first:pt-2">
+      <div role="cell" aria-colspan={colSpan} className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {groupBy === 'album' && <TrackCover src={album?.cover_path} size="lg" />}
+          <div className="min-w-0">
+            <h3 className="truncate text-md font-semibold text-fg" title={name}>{name}</h3>
+            <p className="truncate text-xs text-fg-muted">{meta.join(', ')}</p>
+          </div>
         </div>
-      </div>
-      <div role="cell" className="flex shrink-0 gap-1.5">
-        <Button variant="ghost" size="sm" onClick={onSelect} aria-label={fmt(loc.library.selectRow, name)}>
-          <Check /> {loc.library.select}
-        </Button>
-        <Button variant="secondary" size="sm" onClick={onPlay} aria-label={`${loc.player.play}: ${name}`}>
-          <Play fill="currentColor" /> {loc.player.play}
-        </Button>
+        <div className="flex shrink-0 gap-1.5">
+          <Button variant="ghost" size="sm" onClick={onSelect} aria-label={fmt(loc.library.selectRow, name)}>
+            <Check /> {loc.library.select}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={onPlay} aria-label={`${loc.player.play}: ${name}`}>
+            <Play fill="currentColor" /> {loc.player.play}
+          </Button>
+        </div>
       </div>
     </div>
   );

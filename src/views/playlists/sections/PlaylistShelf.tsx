@@ -91,6 +91,8 @@ export function PlaylistShelf(props: PlaylistShelfProps) {
       onClick={() => onOpen(playlist)}
       onContextMenu={(e) => {
         e.preventDefault();
+        // Focus the sleeve before opening so Escape/Tab returns focus to this sleeve, not whatever had focus earlier.
+        e.currentTarget.focus({ preventScroll: true });
         const box = e.currentTarget.getBoundingClientRect();
         // The menu key reports no pointer position: open at the sleeve itself.
         const atPointer = e.clientX > 0 || e.clientY > 0;

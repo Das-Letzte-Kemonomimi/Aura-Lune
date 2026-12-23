@@ -15,7 +15,7 @@ export const drawNeonCity: Drawer = (s) => {
   const street = Math.round(height * 0.8);
   const cell = clamp(height / 26, 3.2, 8);
   const b = beat(s, 0.3);
-  const towers = rt.cached<Tower[]>('city:towers', () => {
+  const { towers, signs } = rt.cached<{ towers: Tower[]; signs: number[] }>('city:towers', () => {
     const rng = mulberry32(41), list: Tower[] = [];
     for (let x = cell * 0.4, i = 0; x < width - cell * 2; i++) {
       const cols = 3 + Math.floor(rng() * 4);
@@ -23,9 +23,9 @@ export const drawNeonCity: Drawer = (s) => {
       list.push({ x, w: (cols + 0.6) * cell, h: (rows + 0.8) * cell, color: Math.floor(rng() * 4), cols, rows, skip: 2 + Math.floor(rng() * 5) });
       x += (cols + 1.1) * cell;
     }
-    return list;
+    const signIndices = list.map((_, i) => i).filter((i) => i % 4 === 1 && list[i].h < street * 0.72);
+    return { towers: list, signs: signIndices };
   });
-  const signs = towers.map((_, i) => i).filter((i) => i % 4 === 1 && towers[i].h < street * 0.72);
 
   const back = rt.layer('city:back', width * dpr, height * dpr, (g) => {
     g.scale(dpr, dpr);

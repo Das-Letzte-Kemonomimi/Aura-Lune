@@ -29,11 +29,11 @@ const SIZE_CLASSES: Record<PlaylistMosaicSize, string> = {
   fill: 'aspect-square w-full rounded-xl',
 };
 
-const EMPTY_ICON_CLASSES: Record<PlaylistMosaicSize, number> = {
-  sm: 18,
-  md: 28,
-  lg: 48,
-  fill: 44,
+const EMPTY_ICON_CLASSES: Record<PlaylistMosaicSize, string> = {
+  sm: 'size-4.5',
+  md: 'size-7',
+  lg: 'size-12',
+  fill: 'size-1/2 max-h-11 max-w-11',
 };
 
 /**
@@ -74,7 +74,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
     >
       {covers.length === 0 ? (
         <div className="flex size-full items-center justify-center bg-linear-135 from-accent-pink/25 via-accent-purple/20 to-accent-cyan/15 text-accent-pink">
-          <ListMusic size={EMPTY_ICON_CLASSES[size]} aria-hidden="true" />
+          <ListMusic className={EMPTY_ICON_CLASSES[size]} aria-hidden="true" />
         </div>
       ) : covers.length === 1 ? (
         <img

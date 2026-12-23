@@ -66,4 +66,10 @@ describe('useTrimToFit', () => {
     renderHook(() => useTrimToFit({ current: bar }, { current: content }, STEPS));
     expect(bar.dataset.trim).toBe('counts labels');
   });
+
+  it('tolerates a 1px subpixel rounding delta without dropping a step', () => {
+    const { bar, content } = makeBar(() => 299);
+    renderHook(() => useTrimToFit({ current: bar }, { current: content }, STEPS));
+    expect(bar.dataset.trim).toBe('');
+  });
 });

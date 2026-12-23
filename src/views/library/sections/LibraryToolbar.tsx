@@ -1,7 +1,9 @@
 import React from 'react';
+import { invoke } from '../../../api/ipc';
 import { Badge, Button, IconButton, SegmentedControl, TextField } from '../../../components/ui';
 import { Disc, Layers, LayoutGrid, List, Mic2, Music, Search, X } from '../../../components/ui/icons';
 import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
+import type { TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
 import { LibraryColumnPicker } from './LibraryColumnPicker';
@@ -65,10 +67,20 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
   const direction = { ascLabel: loc.library.sortAscTooltip, descLabel: loc.library.sortDescTooltip };
 
   const playFirstResult = () => {
-    if (librarySubView === 'tracks' && sortedTracks.length > 0) handlePlayLibraryTrack(sortedTracks[0]);
+    if (librarySubView === 'tracks' && sortedTracks.length > 0) {
+      void handlePlayLibraryTrack(sortedTracks[0]);
+      return;
+    }
     if (librarySubView !== 'albums' || sortedAlbums.length === 0) return;
-    const albumTracks = tracks.filter((track) => track.album_id === sortedAlbums[0].id);
-    if (albumTracks.length > 0) handlePlayLibraryTrack(albumTracks[0], albumTracks);
+    const album = sortedAlbums[0];
+    const inMemory = tracks.filter((track) => track.album_id === album.id);
+    if (inMemory.length > 0) {
+      void handlePlayLibraryTrack(inMemory[0], inMemory);
+      return;
+    }
+    void invoke<TrackRecord[] | undefined>('get_album_tracks', { albumId: album.id }).then((list) => {
+      if (list && list.length > 0) void handlePlayLibraryTrack(list[0], list);
+    });
   };
 
   return (

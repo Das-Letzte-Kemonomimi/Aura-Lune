@@ -62,6 +62,7 @@ export type LibraryTracksViewProps = LibraryRowActionProps &
     | 'tracks'
   > & {
     table?: LibraryTableConfigApi;
+    setSmartPlaylistFilter?: LibraryViewProps['setSmartPlaylistFilter'];
     onHiddenByFitChange?: (hidden: readonly LibraryColumnId[]) => void;
     onQueueTracks: (tracks: TrackRecord[]) => void;
     onAddTracksToPlaylist: (tracks: TrackRecord[]) => void;
@@ -102,6 +103,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     onHiddenByFitChange,
     onQueueTracks,
     setLibrarySearch,
+    setSmartPlaylistFilter,
     setTagEditorTrack,
     setTrackPageNumber,
     setTrackPageSize,
@@ -130,7 +132,11 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
   const page = isSqlPaged
     ? clampPage(trackPageNumber ?? trackPage.page, total, pageSize)
     : clampPage(pageState.key === listKey ? pageState.page : 1, total, pageSize);
-  const { start, end } = pageRange(page, total, pageSize);
+  // Derive row numbering from the *loaded* page so rows do not jump while the next SQL page loads.
+  const loadedPage = isSqlPaged ? clampPage(trackPage.page, total, trackPage.page_size) : page;
+  const loadedPageSize = isSqlPaged ? trackPage.page_size : pageSize;
+  const { start } = pageRange(loadedPage, total, loadedPageSize);
+  const { end } = pageRange(page, total, pageSize);
   const pageTracks = useMemo(
     () => (isSqlPaged ? trackPage.tracks : sortedTracks.slice(start, end)),
     [isSqlPaged, trackPage, sortedTracks, start, end],
@@ -171,20 +177,25 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
   const hasRail = letterIndex !== null && letterIndex.size > 0;
 
   // The row can sit on another page: switch to it first, then scroll it into view.
-  const [pendingJump, setPendingJump] = useState<number | null>(null);
+  const [pendingJump, setPendingJump] = useState<{ index: number; key: string } | null>(null);
+  const jumpContextKey = `${libraryFilterKey ?? listKey}|${sortField}|${sortOrder}|${pageSize}`;
   const jumpToTrack = useCallback(
     (index: number) => {
       setPage(pageOfIndex(index, pageSize));
-      setPendingJump(index);
+      setPendingJump({ index, key: jumpContextKey });
     },
-    [pageSize, setPage],
+    [jumpContextKey, pageSize, setPage],
   );
-  const loadedPage = isSqlPaged ? trackPage.page : page;
   useEffect(() => {
-    if (pendingJump === null || loadedPage !== pageOfIndex(pendingJump, pageSize)) return;
-    rowsRef.current?.querySelector(`[data-row="${pendingJump - start}"]`)?.scrollIntoView({ block: 'center' });
+    if (pendingJump === null) return;
+    if (pendingJump.key !== jumpContextKey) {
+      setPendingJump(null);
+      return;
+    }
+    if (loadedPage !== pageOfIndex(pendingJump.index, pageSize)) return;
+    rowsRef.current?.querySelector(`[data-row="${pendingJump.index - start}"]`)?.scrollIntoView({ block: 'center' });
     setPendingJump(null);
-  }, [loadedPage, pageSize, pendingJump, start]);
+  }, [jumpContextKey, loadedPage, pageSize, pendingJump, start]);
 
   const playingId = activeTrackId ?? currentPlayingTrack?.id ?? null;
   const onPageIndex = playingId === null ? -1 : pageTracks.findIndex((track) => track.id === playingId);
@@ -240,6 +251,8 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     },
     onSelectAll: selection.toggleAll,
     onClear: selection.clear,
+    hasSelection: selected.size > 0,
+    resetKey: `${libraryFilterKey ?? listKey}|${loadedPage}`,
   });
 
   const summary = [
@@ -283,6 +296,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
             group={group}
             first={firstTrack}
             album={firstTrack.album_id != null ? albumById.get(firstTrack.album_id) : undefined}
+            colSpan={shown.length + 1}
             onPlay={() => void withTracks(members(), (list) => list.length > 0 && void handlePlayLibraryTrack(list[0], list))}
             onSelect={() => void withTracks(members(), selection.add)}
           />
@@ -317,7 +331,14 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
           librarySearch ? (
             <Button onClick={() => setLibrarySearch('')}>{loc.library.clearSearch}</Button>
           ) : (
-            <Button onClick={clearTrackFilters}>{loc.facetsFilter.clearFilters}</Button>
+            <Button
+              onClick={() => {
+                clearTrackFilters();
+                setSmartPlaylistFilter?.('all');
+              }}
+            >
+              {loc.facetsFilter.clearFilters}
+            </Button>
           )
         }
       />
@@ -331,7 +352,8 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
         style={cssVars({ '--track-cols': fit.template })}
         className={cn('track-table text-sm data-resizing:cursor-col-resize data-resizing:select-none', hasRail && 'track-table-railed')}
       >
-        <div role="table" aria-rowcount={total + 1} aria-label={loc.library.title}>
+        <div ref={setMeasureEl} aria-hidden="true" />
+        <div role="table" aria-rowcount={total + 1 + groups.length} aria-label={loc.library.title}>
           <TrackTableHeader
             loc={loc}
             fit={fit}
@@ -341,7 +363,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
             onResize={table.resize}
             onMove={table.move}
           />
-          <div ref={setMeasureEl} aria-hidden="true" />
           <div role="rowgroup" ref={rowsRef} {...rowGroupProps} className="flex flex-col gap-0.5 pt-1.5">
             {groups.length > 0 ? renderGroups() : pageTracks.map(renderRow)}
           </div>

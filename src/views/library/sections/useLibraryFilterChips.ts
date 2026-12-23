@@ -95,7 +95,13 @@ export function useLibraryFilterChips(props: LibraryFilterChipProps): { filters:
     () => smartDraftFromFilters(trackFilters, [libraryFormatFilter, facetSelectedFormat], smartPlaylistFilter),
     [facetSelectedFormat, libraryFormatFilter, smartPlaylistFilter, trackFilters],
   );
-  // Filters a smart playlist has no rule for: say so rather than save something wider in silence.
+  // Filters a smart playlist has no exact rule for: say so rather than save something wider in silence.
+  const hasPartialCollection =
+    smartPlaylistFilter === 'history' ||
+    smartPlaylistFilter === 'forgotten' ||
+    smartPlaylistFilter === 'downloaded' ||
+    smartPlaylistFilter === 'hires' ||
+    smartPlaylistFilter.startsWith('saved:');
   const isPartial =
     librarySearch.trim() !== '' ||
     facetSelectedArtist !== null ||
@@ -103,7 +109,8 @@ export function useLibraryFilterChips(props: LibraryFilterChipProps): { filters:
     facetSelectedComposer !== null ||
     trackFilters.decade !== null ||
     libraryFormatFilter === 'lossless' ||
-    hideDuplicates;
+    hideDuplicates ||
+    hasPartialCollection;
   if (!draft) return { filters };
   return {
     filters,

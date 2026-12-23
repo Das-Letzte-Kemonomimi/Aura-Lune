@@ -8,6 +8,10 @@ export interface RowKeyboardOptions {
   onReorder?: (row: HTMLElement, delta: -1 | 1) => void;
   onSelectAll: () => void;
   onClear: () => void;
+  /** When false, Escape is left to parent handlers instead of being swallowed. */
+  hasSelection?: boolean;
+  /** Resets the tab-stop row back to 0 when the page or list changes. */
+  resetKey?: string;
 }
 
 const PAGE_ROWS = 10;
@@ -17,8 +21,9 @@ const PAGE_ROWS = 10;
  * arrows, Home, End and Page keys move from there. Enter plays, Space selects, Ctrl+A selects all and
  * Escape clears. Handled keys never reach the player's own hotkeys.
  */
-export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onClear }: RowKeyboardOptions) {
-  const [focusRow, setFocusRow] = useState(0);
+export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onClear, hasSelection = true, resetKey = '' }: RowKeyboardOptions) {
+  const [focusState, setFocusState] = useState({ resetKey, row: 0 });
+  const focusRow = focusState.resetKey === resetKey ? focusState.row : 0;
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     const row = e.target as HTMLElement;
@@ -53,6 +58,7 @@ export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onCle
       return;
     }
     if (e.key === 'Escape') {
+      if (!hasSelection) return;
       done();
       onClear();
       return;
@@ -69,14 +75,17 @@ export function useRowKeyboard({ onPlay, onToggle, onReorder, onSelectAll, onCle
     if (next === null) return;
     done();
     const target = rows[Math.min(Math.max(next, 0), last)];
-    if (e.shiftKey && target !== row) onToggle(target, true);
+    if (e.shiftKey && target !== row) {
+      if (!hasSelection) onToggle(row, false);
+      onToggle(target, true);
+    }
     target.focus();
   };
 
   const onFocus = useCallback((e: React.FocusEvent<HTMLElement>) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>('[data-row]');
-    if (row) setFocusRow(Number(row.dataset.row));
-  }, []);
+    if (row) setFocusState({ resetKey, row: Number(row.dataset.row) });
+  }, [resetKey]);
 
   return { focusRow, rowGroupProps: { onKeyDown, onFocus } };
 }

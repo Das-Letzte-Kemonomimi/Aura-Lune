@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Minus, Plus, RotateCcw, Sparkles } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
@@ -91,6 +91,18 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
   useTrimToFit(rowRef, rowRef, TRIM_STEPS);
   const [vibesOpen, setVibesOpen] = useState(false);
   const closeVibes = useCallback(() => setVibesOpen(false), []);
+
+  // Close the folded Vibes popover if the row widens and hides its trigger via `data-trim`.
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!vibesOpen || !el || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      const trim = el.dataset.trim ?? '';
+      if (!trim.split(' ').includes('vibes')) setVibesOpen(false);
+    });
+    observer.observe(el, { attributes: true, attributeFilter: ['data-trim'] });
+    return () => observer.disconnect();
+  }, [vibesOpen]);
 
   const { min_pitch_semitones: lowPitch, max_pitch_semitones: highPitch, min_tempo_ratio: lowTempo, max_tempo_ratio: highTempo } = status.capabilities;
   const minPitch = lowPitch < 0 ? lowPitch : -12;

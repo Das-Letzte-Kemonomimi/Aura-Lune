@@ -10,7 +10,7 @@ const DRAG_THRESHOLD_PX = 6;
  * window handles file drops natively, which turns HTML drag and drop off inside it on Windows.
  */
 export function useColumnDrag(onMove: (id: LibraryColumnId, target: LibraryColumnId) => void) {
-  const session = useRef<{ id: LibraryColumnId; pointerId: number; startX: number; active: boolean } | null>(null);
+  const session = useRef<{ id: LibraryColumnId; pointerId: number; startX: number; active: boolean; over: LibraryColumnId | null } | null>(null);
   const suppressClick = useRef(false);
   const [drag, setDrag] = useState<{ id: LibraryColumnId; over: LibraryColumnId | null } | null>(null);
 
@@ -19,8 +19,15 @@ export function useColumnDrag(onMove: (id: LibraryColumnId, target: LibraryColum
     session.current = null;
     if (!current?.active) return;
     // The click that follows the release would sort by the column that was just moved.
-    suppressClick.current = commit;
-    if (commit && drag?.over && drag.over !== current.id) onMove(current.id, drag.over);
+    // Clear on the next task if no click fires (e.g. pointer released outside the button) so a later
+    // keyboard Enter/Space on the same header is never swallowed.
+    if (commit) {
+      suppressClick.current = true;
+      queueMicrotask(() => {
+        suppressClick.current = false;
+      });
+      if (current.over && current.over !== current.id) onMove(current.id, current.over);
+    }
     setDrag(null);
   };
 
@@ -28,7 +35,7 @@ export function useColumnDrag(onMove: (id: LibraryColumnId, target: LibraryColum
     onPointerDown: (e: React.PointerEvent) => {
       suppressClick.current = false;
       if (e.button !== 0) return;
-      session.current = { id, pointerId: e.pointerId, startX: e.clientX, active: false };
+      session.current = { id, pointerId: e.pointerId, startX: e.clientX, active: false, over: null };
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const current = session.current;
@@ -41,14 +48,14 @@ export function useColumnDrag(onMove: (id: LibraryColumnId, target: LibraryColum
       const header = e.currentTarget.closest('[data-track-header]');
       const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-column]');
       const over = cell && header?.contains(cell) ? cell.getAttribute('data-column') : null;
-      setDrag((prev) => {
-        // Off the header the last target stays, so the pointer does not have to follow a thin strip.
-        const target = isLibraryColumnId(over) && over !== 'actions' ? over : (prev?.over ?? null);
-        return prev?.id === id && prev.over === target ? prev : { id, over: target };
-      });
+      // Off the header the last target stays, so the pointer does not have to follow a thin strip.
+      const target = isLibraryColumnId(over) && over !== 'actions' ? over : current.over;
+      current.over = target;
+      setDrag((prev) => (prev?.id === id && prev.over === target ? prev : { id, over: target }));
     },
     onPointerUp: () => end(true),
     onPointerCancel: () => end(false),
+    onLostPointerCapture: () => end(false),
     onClickCapture: (e: React.MouseEvent) => {
       if (!suppressClick.current) return;
       suppressClick.current = false;

@@ -58,7 +58,7 @@ export function TrackTableRow({
         if (e.shiftKey) e.preventDefault();
       }}
       className={cn(
-        'track-row group relative grid scroll-mt-11 cursor-pointer items-center outline-none [grid-template-columns:var(--track-cols)] focus-visible:ring-2 focus-visible:ring-accent-purple focus-visible:ring-inset',
+        'track-row group relative grid scroll-mt-11 cursor-pointer grid-cols-(--track-cols) items-center outline-none focus-visible:ring-2 focus-visible:ring-accent-purple focus-visible:ring-inset',
         compact ? trackTableRowHeight.compact : trackTableRowHeight.normal,
         trackTableRowSurface(current, selected),
         dragged && 'opacity-45',

@@ -25,11 +25,12 @@ export function ScrollRow({ currentKey, className, children, ...props }: ScrollR
     // Not a React handler: those are passive, and the page must not scroll along.
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || e.ctrlKey) return;
+      const delta = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? e.deltaY * el.clientWidth : e.deltaY;
       const end = el.scrollWidth - el.clientWidth;
-      const blocked = e.deltaY > 0 ? el.scrollLeft >= end - 1 : el.scrollLeft <= 0;
+      const blocked = delta > 0 ? el.scrollLeft >= end - 1 : el.scrollLeft <= 0;
       if (blocked) return;
       e.preventDefault();
-      el.scrollLeft += e.deltaY;
+      el.scrollLeft += delta;
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
@@ -47,9 +48,11 @@ export function ScrollRow({ currentKey, className, children, ...props }: ScrollR
     const el = ref.current;
     const item = el?.querySelector<HTMLElement>('[aria-current="true"], [aria-pressed="true"]');
     if (!el || !item) return;
-    const left = item.offsetLeft - el.offsetLeft;
+    const elRect = el.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+    const left = itemRect.left - elRect.left + el.scrollLeft;
     if (left < el.scrollLeft) el.scrollLeft = left;
-    else if (left + item.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = left + item.offsetWidth - el.clientWidth;
+    else if (left + itemRect.width > el.scrollLeft + el.clientWidth) el.scrollLeft = left + itemRect.width - el.clientWidth;
   }, [currentKey]);
 
   return (

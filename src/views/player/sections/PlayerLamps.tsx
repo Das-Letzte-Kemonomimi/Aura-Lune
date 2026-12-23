@@ -53,7 +53,7 @@ function Lamp({ tone, lit = true, title, onClick, children }: LampProps) {
     return <span title={title} aria-hidden={!lit || undefined} className={cn(look, 'py-0.5')}>{children}</span>;
   }
   return (
-    <button type="button" data-stationary title={title} onClick={onClick} className={cn(look, 'bg-white/8 px-1.5 py-0.5 hover:bg-white/15')}>
+    <button type="button" data-stationary title={title} onClick={onClick} className={cn(look, 'bg-tint px-1.5 py-0.5 hover:bg-tint-strong')}>
       {children}
     </button>
   );
@@ -103,7 +103,7 @@ export const PlayerLamps: React.FC<PlayerLampsProps> = React.memo(({
       <Lamp tone={bitPerfect ? 'green' : 'cyan'} title={signalTitle} onClick={() => setIsAudioPathModalOpen(true)}>
         {bitPerfect ? loc.player.bitPerfect : change ? `DSP ${change}` : 'DSP'}
       </Lamp>
-      <Lamp tone="purple" lit={(currentPlayingTrack?.channels ?? 2) >= 2} title={loc.audioPath.stereo}>
+      <Lamp tone="purple" lit={Boolean(currentPlayingTrack && (currentPlayingTrack.channels ?? 2) >= 2)} title={loc.audioPath.stereo}>
         <span lang="ja">ステレオ</span>
       </Lamp>
       <Lamp tone="cyan" lit={Boolean(currentPlayingTrack && isHiRes(currentPlayingTrack))}>Hi-Res</Lamp>

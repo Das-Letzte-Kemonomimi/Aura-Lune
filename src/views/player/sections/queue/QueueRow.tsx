@@ -121,7 +121,7 @@ export const QueueRow: React.FC<QueueRowProps> = React.memo(({
         transform: `translate3d(0, ${topPx}px, 0)`,
       }}
       className={cn(
-        'group absolute inset-x-0 top-0 grid contain-strict cursor-pointer items-center overflow-hidden outline-none [grid-template-columns:var(--track-cols)]',
+        'group absolute inset-x-0 top-0 grid contain-strict cursor-pointer grid-cols-(--track-cols) items-center overflow-hidden outline-none',
         trackTableRowSurface(isCurrent, isSelected),
         isBeingDragged && 'opacity-45',
         isFocused && 'ring-2 ring-accent-purple ring-inset',

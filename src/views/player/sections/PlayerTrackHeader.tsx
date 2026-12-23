@@ -34,9 +34,9 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
 
   return (
     <div className="min-w-0 flex-1">
-      <h1 className="truncate text-2xl leading-tight font-extrabold tracking-tight text-fg" title={effectiveDisplayTitle}>
+      <h2 className="truncate text-2xl leading-tight font-extrabold tracking-tight text-fg" title={effectiveDisplayTitle}>
         {effectiveDisplayTitle}
-      </h1>
+      </h2>
       <div className="mt-0.5 flex min-h-5 min-w-0 items-center gap-x-2.5">
         <span className="min-w-0 truncate text-md font-semibold text-lit-pink" title={effectiveDisplayArtist}>
           {effectiveDisplayArtist}

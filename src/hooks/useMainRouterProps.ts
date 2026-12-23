@@ -17,7 +17,6 @@ import type { usePlaybackQueue } from './usePlaybackQueue';
 import type { usePlaylistManager } from './usePlaylistManager';
 import type { useMusicBrainzManager } from './useMusicBrainzManager';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
-import type { useAppPreferences } from './useAppPreferences';
 import type { useSearchIntegrations } from './useSearchIntegrations';
 import type { DownloadsManager } from './useDownloadsManager';
 import type {
@@ -56,8 +55,7 @@ type ManagerOutputs = ReturnType<typeof useLibraryManager> &
   ReturnType<typeof usePlaylistManager> &
   ReturnType<typeof useMusicBrainzManager> &
   ReturnType<typeof useAudioMasteringEffects> &
-  ReturnType<typeof useAudioSettings> &
-  ReturnType<typeof useAppPreferences>;
+  ReturnType<typeof useAudioSettings>;
 
 export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   /** The main tab the handlers are called from. */
@@ -72,7 +70,6 @@ export type UseMainRouterPropsParams = Partial<MainViewInputs> & {
   musicbrainz?: ReturnType<typeof useMusicBrainzManager>;
   mastering?: ReturnType<typeof useAudioMasteringEffects>;
   audioSettings?: ReturnType<typeof useAudioSettings>;
-  preferences?: ReturnType<typeof useAppPreferences>;
   searchManager?: ReturnType<typeof useSearchIntegrations>;
   downloadsManager?: DownloadsManager;
 };
@@ -90,7 +87,6 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     ...(params.mastering || {}),
     // Crossfeed and the single-track ReplayGain scan (previously not passed, so the buttons did nothing).
     ...(params.audioSettings || {}),
-    ...(params.preferences || {}),
     ...(params.queueManager ? {
       handlePlayQueueIndex: params.queueManager.playQueueIndex,
       handleRemoveFromQueue: params.queueManager.removeFromQueue,
@@ -103,9 +99,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
       confirmSaveQueueAsPlaylist: params.queueManager.confirmSaveQueueAsPlaylist,
       handleAddTrackToQueue: params.queueManager.addTrackToQueue,
       handleAddTrackNextToQueue: params.queueManager.addTrackNextToQueue,
-    } : {}),
-    ...(params.mastering ? {
-      limiterActive: params.mastering.limiterEnabled,
+      handleAddUrisToQueue: params.queueManager.addUrisToQueue,
     } : {}),
     ...params,
   } as MainViewInputs & ManagerOutputs & Pick<UseMainRouterPropsParams, 'modals'>;
@@ -153,6 +147,10 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
       const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId: pl.id });
       if (tr.length === 0) {
         p.showMessage(p.loc.playlists.empty, true);
+        return;
+      }
+      if (p.handleAddUrisToQueue) {
+        await p.handleAddUrisToQueue(tr.map((t) => t.path));
         return;
       }
       await invoke('add_uris_to_queue', { uris: tr.map((t) => t.path) });
@@ -294,10 +292,8 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     handleSelectTapeType: p.handleSelectTapeType,
     activeDspVibe: p.activeDspVibe,
     handleApplyDspVibe: p.handleApplyDspVibe,
-    dspBadgeText: p.dspBadgeText,
     dspBadgeTitle: p.dspBadgeTitle,
     dspCombination: p.dspCombination,
-    lastActiveDspEngineRef: p.lastActiveDspEngineRef,
     trackWaveformPeaks: p.trackWaveformPeaks,
     trackWaveformBands: p.trackWaveformBands,
     isWaveformLoading: p.isWaveformLoading,
@@ -309,7 +305,6 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     currentTrackBookmarks: p.currentTrackBookmarks,
     handleSaveBookmark: p.handleSaveBookmark,
     handleDeleteBookmark: p.handleDeleteBookmark,
-    handleJumpToBookmark: p.handleJumpToBookmark,
     queue: p.queue,
     isQuickLoadOpen: p.isQuickLoadOpen,
     setIsQuickLoadOpen: p.setIsQuickLoadOpen,
@@ -323,12 +318,10 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     handleClearQueue: p.handleClearQueue,
     setTrackToAddToPlaylist: p.setTrackToAddToPlaylist,
     setShowPlaylistModal: p.setShowPlaylistModal,
-    mainContentRef: p.mainContentRef,
     handleSeek: p.handleSeek,
     handleSeekPreview: p.handleSeekPreview,
     handleSeekCommit: p.handleSeekCommit,
     handlePlayPause: p.handlePlayPause,
-    handleStop: p.handleStop,
     handlePrevious: p.handlePrevious,
     handleNext: p.handleNext,
     handleToggleShuffle: p.handleToggleShuffle,
@@ -361,7 +354,6 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     albums: p.albums,
     filteredTracks: p.filteredTracks,
     sortedTracks: p.sortedTracks,
-    filteredAlbums: p.filteredAlbums,
     sortedAlbums: p.sortedAlbums,
     activeTrackId: p.activeTrackId,
     currentPlayingTrack: p.currentPlayingTrack,
@@ -437,6 +429,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     handlePlayLibraryTrack: p.handlePlayLibraryTrack,
     handleAddTrackToQueue: p.handleAddTrackToQueue,
     handleAddTrackNextToQueue: p.handleAddTrackNextToQueue,
+    handleAddUrisToQueue: p.handleAddUrisToQueue,
     handlePlayAlbum: p.handlePlayAlbum,
     handleAddAlbumToQueue: p.handleAddAlbumToQueue,
     handleToggleFavorite: p.handleToggleFavorite,
@@ -583,6 +576,7 @@ export function useMainRouterProps(params: UseMainRouterPropsParams) {
     formatTime: p.formatTime,
     onAddTrackToQueue: p.handleAddTrackToQueue,
     onAddTrackNextToQueue: p.handleAddTrackNextToQueue,
+    onAddUrisToQueue: p.handleAddUrisToQueue,
     onToggleFavorite: p.handleToggleFavorite,
     onSetTrackRating: p.handleSetTrackRating,
     onShowTrackStats: handleStatsOpenModal,

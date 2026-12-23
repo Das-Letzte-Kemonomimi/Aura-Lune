@@ -1,7 +1,6 @@
 import type { Playlist } from '../../types/playlist';
 export type { Playlist } from '../../types/playlist';
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
 import { ListMusic, Plus, RotateCcw, Save, Search, Sparkles, Trash2, Upload, X } from '../../components/ui/icons';
 import type { Translations } from '../../i18n';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
@@ -69,6 +68,7 @@ export interface PlaylistsViewProps {
   formatTime: (ms: number) => string;
   onAddTrackToQueue: (track: TrackRecord, e: React.MouseEvent) => void;
   onAddTrackNextToQueue?: (track: TrackRecord, e: React.MouseEvent) => void;
+  onAddUrisToQueue?: (uris: string[]) => Promise<void>;
   onToggleFavorite: (trackId: number, e?: React.MouseEvent) => void;
   onSetTrackRating: (trackId: number, stars: number) => void;
   onShowTrackStats: (track: TrackRecord) => void;
@@ -122,10 +122,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   onPlayLibraryTrack,
   onShuffleAll,
   refreshQueue,
-  showMessage,
   formatTime,
   onAddTrackToQueue,
   onAddTrackNextToQueue,
+  onAddUrisToQueue,
   onToggleFavorite,
   onSetTrackRating,
   onShowTrackStats,
@@ -221,13 +221,11 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
 
   const handleQueueTracks = async (targetTracks: readonly TrackRecord[]) => {
     if (targetTracks.length === 0) return;
-    try {
-      await invoke('add_uris_to_queue', { uris: targetTracks.map((t) => t.path) });
-      await refreshQueue();
-      showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(targetTracks.length)));
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    if (onAddUrisToQueue) {
+      await onAddUrisToQueue(targetTracks.map((t) => t.path));
+      return;
     }
+    await refreshQueue();
   };
 
   const handleSort = (field: LibrarySortField) => {

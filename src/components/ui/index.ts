@@ -81,7 +81,7 @@ export type { Tone, ToneOrNeutral } from './tones';
 export { ScrollRow, type ScrollRowProps } from './ScrollRow';
 export { EqBars } from './EqBars';
 export { ViewPage } from './ViewPage';
-export { trackListRow, trackRowHeight, trackTableRow } from './trackRow';
+export { trackListRow, trackTableRow } from './trackRow';
 export { DetailHero, type DetailHeroProps } from './DetailHero';
 export { iconSize } from './iconSize';
 export { IconTile, type IconTileProps } from './IconTile';

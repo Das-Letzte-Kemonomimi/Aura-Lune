@@ -9,10 +9,8 @@ const loc = getTranslations('en');
 
 function makeProps(overrides: Partial<AppHeaderProps> = {}): AppHeaderProps {
   return {
-    appVersion: '2.2.1-dev',
     updateAvailable: false,
     updateTitle: 'Update available: v2.3.0',
-    onOpenUpdates: vi.fn(),
     appIconStyle: 'classic',
     activeTab: 'player',
     onSelectTab: vi.fn(),
@@ -35,7 +33,7 @@ describe('AppHeader', () => {
     expect(screen.queryByTestId('settings-update-dot')).toBeNull();
     expect(settingsButton.getAttribute('title')).toBe(loc.settings.title);
 
-    rerender(<AppHeader {...makeProps({ updateAvailable: true, onOpenUpdates: props.onOpenUpdates })} />);
+    rerender(<AppHeader {...makeProps({ updateAvailable: true })} />);
     expect(screen.getByTestId('settings-update-dot')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update available: v2.3.0' })).toBeNull();
     expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} — Update available: v2.3.0`);

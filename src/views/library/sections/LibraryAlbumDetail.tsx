@@ -14,7 +14,6 @@ import {
   Tag as TagIcon,
   Users, Radio,
 } from '../../../components/ui/icons';
-import { errorMessage, invoke } from '../../../api/ipc';
 import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
@@ -24,7 +23,7 @@ import { isHiRes } from './trackModel';
 import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
 import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
 
-export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleShuffleAll' | 'refreshQueue' | 'showMessage' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
+export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleShuffleAll' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
   selectedAlbumDetail: NonNullable<LibraryViewProps['selectedAlbumDetail']>;
   t: LibraryViewProps['loc'];
 };
@@ -34,6 +33,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   activeTrackId,
   currentPlayingTrack,
   formatTime,
+  handleAddAlbumToQueue,
   handleAddTrackToQueue,
   handleBackFromAlbumDetail,
   handleOpenContainingFolder,
@@ -43,13 +43,10 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   handleShuffleAll,
   handleToggleFavorite,
   loc,
-  refreshQueue,
   selectedAlbumDetail,
   setCreateStemProjectTrack,
   setIsCreateStemProjectOpen,
   setTagEditorTrack,
-  showMessage,
-  t,
   tracks,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -154,15 +151,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
               variant="secondary"
               disabled={empty}
               title={loc.library.addToQueue}
-              onClick={async () => {
-                try {
-                  await invoke('add_uris_to_queue', { uris: albumTracks.map((track) => track.path) });
-                  await refreshQueue();
-                  showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(albumTracks.length)));
-                } catch (e: unknown) {
-                  showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
-                }
-              }}
+              onClick={() => void handleAddAlbumToQueue(albumTracks)}
             >
               <Plus /> {loc.library.addAlbumToQueue}
             </Button>

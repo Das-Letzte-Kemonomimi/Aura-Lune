@@ -10,7 +10,9 @@
     --inset-r: var(--panel);
     margin-inline: calc(var(--panel) * -1);
     padding-inline: var(--inset-l) var(--inset-r);
-    overflow-x: clip;
+    border-bottom-left-radius: calc(var(--radius-2xl, 1rem) - 1px);
+    border-bottom-right-radius: calc(var(--radius-2xl, 1rem) - 1px);
+    overflow: clip;
   }
 
   /* The rail stands on the table's right inset, so the bands still span the panel. */
@@ -52,14 +54,21 @@
   }
 
   /*
-   * Stays on the player bar while the list scrolls. `<main>` already keeps clear of the bar with its
-   * padding (`pb-above-dock-3`), and sticky boxes stop at that padding: what is left is its
-   * 0.75rem gap and the 0.625rem around the app.
+   * Stays visible at the bottom edge while the list scrolls. When the fixed player bar is visible,
+   * `<main data-dock-visible>` clears it with `pb-above-dock-3` (`--dock-height + 0.75rem`) and
+   * sticky boxes stop at that padding: pulling the footer down by the 0.75rem gap plus the app's
+   * outer bottom padding (`--app-pb`) seats it flush on the dock. Without the dock (e.g. Now
+   * Playing while the stage transport is on screen), `<main>` has no bottom padding, so `bottom: 0`
+   * keeps the footer cleanly inside `<main>` without clipping.
    */
   .track-foot {
     position: sticky;
-    bottom: -1.375rem;
+    bottom: 0;
     z-index: 10;
+  }
+
+  main[data-dock-visible='true'] .track-foot {
+    bottom: calc(-0.75rem - var(--app-pb, 0.625rem));
   }
 
   /* A low window keeps the room for songs, unless the footer holds the selection's actions. */
