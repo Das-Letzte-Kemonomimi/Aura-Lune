@@ -257,3 +257,35 @@ async fn a_failed_load_keeps_the_shared_sound() {
         "the speakers must not get the headphones' sound"
     );
 }
+
+#[tokio::test]
+async fn a_change_after_a_look_that_found_nothing_is_still_saved() {
+    let app = fresh_app().await;
+    app.profiles
+        .remember(HEADPHONES, "Headphones")
+        .await
+        .unwrap();
+    app.profiles.follow(HEADPHONES).await.unwrap();
+    app.profiles.follow(HEADPHONES).await.unwrap();
+
+    app.set_crossfeed(true);
+    app.profiles.follow(HEADPHONES).await.unwrap();
+
+    let stored = app.db.get_device_sound_profile(HEADPHONES).await.unwrap();
+    assert!(stored.expect("saved").profile.crossfeed.enabled);
+}
+
+#[tokio::test]
+async fn knows_whether_any_device_has_a_sound() {
+    let app = fresh_app().await;
+    assert!(!app.profiles.any_saved().await.unwrap());
+
+    app.profiles
+        .remember(HEADPHONES, "Headphones")
+        .await
+        .unwrap();
+    assert!(app.profiles.any_saved().await.unwrap());
+
+    app.profiles.forget(HEADPHONES).await.unwrap();
+    assert!(!app.profiles.any_saved().await.unwrap());
+}

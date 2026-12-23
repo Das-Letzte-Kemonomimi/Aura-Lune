@@ -1,7 +1,9 @@
 //! Background Discord RPC worker loop and connection state management.
 
 use super::activity::build_activity_payload;
-use super::transport::{connect_and_handshake, read_ipc_frame, send_ipc_frame, BoxedIpcWrite};
+use super::transport::{
+    connect_and_handshake, read_ipc_frame, send_ipc_frame, BoxedIpcRead, BoxedIpcWrite,
+};
 use super::{
     next_reconnect_backoff, DiscordRpcCommand, DiscordRpcStatus, DiscordTrackInfo,
     DEFAULT_DISCORD_CLIENT_ID,
@@ -9,14 +11,36 @@ use super::{
 use domain::PlaybackState;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::task::JoinHandle;
 use tracing::{debug, info};
+
+/// How long until Discord's progress bar has passed the end of a track that started at
+/// `start_unix`; the bar has to be reset if the track is still playing by then.
+fn time_until_overrun(start_unix: u64, duration_ms: u64, now_unix: u64) -> Option<Duration> {
+    let duration_secs = duration_ms / 1000;
+    (duration_secs > 0)
+        .then(|| Duration::from_secs((start_unix + duration_secs + 2).saturating_sub(now_unix)))
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
 
 /// Internal worker that handles the Discord IPC transport.
 pub(super) struct DiscordRpcWorker {
     enabled: bool,
     client_id: String,
     writer: Option<BoxedIpcWrite>,
+    /// Reads Discord's answers and reports when it closes the connection.
+    reader: Option<JoinHandle<()>>,
+    /// Counts connections, so a late report about an old one is ignored.
+    connection_id: u64,
+    closed_tx: UnboundedSender<u64>,
+    closed_rx: UnboundedReceiver<u64>,
     status: Arc<RwLock<DiscordRpcStatus>>,
     current_track: Option<DiscordTrackInfo>,
     playback_state: PlaybackState,
@@ -36,10 +60,15 @@ impl DiscordRpcWorker {
         client_id: String,
         status: Arc<RwLock<DiscordRpcStatus>>,
     ) -> Self {
+        let (closed_tx, closed_rx) = unbounded_channel();
         Self {
             enabled,
             client_id,
             writer: None,
+            reader: None,
+            connection_id: 0,
+            closed_tx,
+            closed_rx,
             status,
             current_track: None,
             playback_state: PlaybackState::Stopped,
@@ -60,10 +89,7 @@ impl DiscordRpcWorker {
     }
 
     fn detect_position_jump(&self, position_ms: u64) -> bool {
-        let now_unix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now_unix = unix_now();
         let estimated_current_pos_ms = if let Some(st) = self.last_start_unix {
             now_unix.saturating_sub(st) * 1000
         } else {
@@ -117,7 +143,10 @@ impl DiscordRpcWorker {
                 && self.current_duration_ms > 0
             {
                 self.last_start_unix
-                    .map(|_| now_instant + Duration::from_millis(1500))
+                    .and_then(|start| {
+                        time_until_overrun(start, self.current_duration_ms, unix_now())
+                    })
+                    .map(|wait| now_instant + wait)
             } else {
                 None
             };
@@ -244,6 +273,12 @@ impl DiscordRpcWorker {
                         }
                     }
                 }
+                Some(id) = self.closed_rx.recv() => {
+                    if id == self.connection_id && self.writer.is_some() {
+                        info!("Discord closed the connection");
+                        self.connection_lost();
+                    }
+                }
                 _ = flush_fut => {
                     flush_deadline = None;
                     if self.dirty {
@@ -253,10 +288,7 @@ impl DiscordRpcWorker {
                     }
                 }
                 _ = maintenance_fut => {
-                    let now_unix = SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_secs();
+                    let now_unix = unix_now();
 
                     // If the track is playing, has a known length and the Discord time passed that length (the bar reached 100%),
                     // while the player is still playing (e.g. the track looped without an explicit notification), update the position.
@@ -319,6 +351,39 @@ impl DiscordRpcWorker {
 
     fn disconnect(&mut self) {
         self.writer = None;
+        if let Some(reader) = self.reader.take() {
+            // It holds the other half of the connection, which stays open until it is gone.
+            reader.abort();
+        }
+        self.update_shared_status();
+    }
+
+    /// Discord went away: shows that at once and tries again soon.
+    fn connection_lost(&mut self) {
+        self.disconnect();
+        self.reconnect_attempts = 0;
+        self.schedule_reconnect();
+    }
+
+    fn schedule_reconnect(&mut self) {
+        let backoff = next_reconnect_backoff(self.reconnect_attempts);
+        self.reconnect_attempts = self.reconnect_attempts.saturating_add(1);
+        self.next_connect_at = Some(tokio::time::Instant::now() + backoff);
+    }
+
+    /// Takes over a connection whose handshake is done.
+    fn attach(&mut self, mut read_half: BoxedIpcRead, write_half: BoxedIpcWrite) {
+        self.connection_id += 1;
+        let id = self.connection_id;
+        let closed = self.closed_tx.clone();
+        self.reader = Some(tokio::spawn(async move {
+            while let Ok((opcode, _)) = read_ipc_frame(&mut read_half).await {
+                tracing::trace!("Discord IPC response opcode {opcode}");
+            }
+            let _ = closed.send(id);
+        }));
+        self.writer = Some(write_half);
+        self.reset_reconnect_backoff();
         self.update_shared_status();
     }
 
@@ -337,21 +402,11 @@ impl DiscordRpcWorker {
             connect_and_handshake(&self.client_id).await
         {
             info!("Connected to Discord RPC via {endpoint}");
-            tokio::spawn(async move {
-                let mut reader = read_half;
-                while let Ok((opcode, _)) = read_ipc_frame(&mut reader).await {
-                    tracing::trace!("Discord IPC response opcode {opcode}");
-                }
-            });
-            self.writer = Some(write_half);
-            self.reset_reconnect_backoff();
-            self.update_shared_status();
+            self.attach(read_half, write_half);
             return true;
         }
 
-        let backoff = next_reconnect_backoff(self.reconnect_attempts);
-        self.reconnect_attempts = self.reconnect_attempts.saturating_add(1);
-        self.next_connect_at = Some(tokio::time::Instant::now() + backoff);
+        self.schedule_reconnect();
         self.update_shared_status();
         false
     }
@@ -381,10 +436,7 @@ impl DiscordRpcWorker {
         let nonce = self.next_nonce();
         let pid = std::process::id();
 
-        let now_unix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
+        let now_unix = unix_now();
 
         let elapsed_secs = self.current_position_ms / 1000;
         let start_time = now_unix.saturating_sub(elapsed_secs);
@@ -411,7 +463,7 @@ impl DiscordRpcWorker {
         if let Some(writer) = self.writer.as_mut() {
             if let Err(e) = send_ipc_frame(writer, 1, &payload).await {
                 debug!("Failed to send SET_ACTIVITY to Discord: {}", e);
-                self.disconnect();
+                self.connection_lost();
             } else {
                 info!("Sent the activity to Discord RPC: {}", track.title);
                 self.update_shared_status();
@@ -440,7 +492,7 @@ impl DiscordRpcWorker {
         if let Some(writer) = self.writer.as_mut() {
             if let Err(e) = send_ipc_frame(writer, 1, &payload).await {
                 debug!("Failed to clear the Discord activity: {}", e);
-                self.disconnect();
+                self.connection_lost();
             } else {
                 debug!("Cleared the Discord RPC activity");
                 self.update_shared_status();
@@ -448,3 +500,7 @@ impl DiscordRpcWorker {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "worker_test.rs"]
+mod tests;

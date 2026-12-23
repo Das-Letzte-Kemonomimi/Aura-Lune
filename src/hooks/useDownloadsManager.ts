@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import { getToolsStatus, TOOLS_UPDATED_EVENT } from '../api/tools';
+import { toolsStatusStore } from '../state/settingsData';
 import type {
   YtDlpEnqueueRequest,
   YtDlpItemDoneEvent,
@@ -18,6 +19,8 @@ export const YTDLP_PROGRESS_EVENT = 'auralune://ytdlp-download-progress';
 export const YTDLP_ITEM_DONE_EVENT = 'auralune://ytdlp-download-item-done';
 
 export interface UseDownloadsManagerOptions {
+  /** Whether the downloads are on screen. The job list and tool status load the first time. */
+  visible?: boolean;
   onLibraryUpdated?: () => void;
   onPlayTrack?: (track: TrackRecord) => void;
   onPlayPath?: (path: string) => void;
@@ -39,6 +42,7 @@ export function upsertDownloadJob(jobs: YtDlpJobDto[], incoming: YtDlpJobDto): Y
 
 export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const {
+    visible = true,
     onLibraryUpdated,
     onPlayTrack,
     onPlayPath,
@@ -75,7 +79,11 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     autoPlayFirstRef.current = autoPlayFirst;
   }, [autoPlayFirst]);
 
+  const [opened, setOpened] = useState(visible);
+  if (visible && !opened) setOpened(true);
+
   useEffect(() => {
+    if (!opened) return;
     let active = true;
 
     invoke<YtDlpJobDto[]>('ytdlp_list_jobs')
@@ -86,13 +94,23 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
         console.warn('Failed to load yt-dlp download queue:', errorMessage(e));
       });
 
-    getToolsStatus()
+    const known = toolsStatusStore.get();
+    (known ? Promise.resolve(known) : getToolsStatus())
       .then((status) => {
         if (active) setYtdlpMissing(!status.yt_dlp.available);
       })
       .catch((e: unknown) => {
         console.warn('Failed to read external tools status:', errorMessage(e));
       });
+
+    return () => {
+      active = false;
+    };
+  }, [opened]);
+
+  // Finished downloads are queued or played by these settings, so they load at once.
+  useEffect(() => {
+    let active = true;
 
     Promise.all([
       getSetting('ytdlp_default_dir').catch(() => null),
@@ -119,6 +137,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   }, []);
 
   useTauriEvent<ExternalToolsStatus>(TOOLS_UPDATED_EVENT, (status) => {
+    toolsStatusStore.set(status);
     setYtdlpMissing(!status.yt_dlp.available);
   });
 

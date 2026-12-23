@@ -7,6 +7,7 @@ use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
 use domain::window::{MiniPlayerMemory, WindowLayout, DEFAULT_WINDOW_SIZE};
 use gstreamer as gst;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager, State};
 use tracing::{debug, info};
@@ -58,6 +59,25 @@ pub async fn get_app_setting(
         .map_err(CommandError::from)
 }
 
+/// Every stored setting at once, so the UI starts with one call instead of one per setting.
+/// Provider sign-ins that an older version left in the database are never sent.
+#[tauri::command]
+pub async fn get_all_app_settings(
+    state: State<'_, AppState>,
+) -> Result<HashMap<String, String>, CommandError> {
+    Ok(without_provider_secrets(
+        state.db.list_app_settings().await?,
+    ))
+}
+
+/// Drops the provider sign-ins from a set of settings.
+pub fn without_provider_secrets(mut settings: HashMap<String, String>) -> HashMap<String, String> {
+    for key in super::integrations::search::PROVIDER_SECRET_KEYS {
+        settings.remove(key);
+    }
+    settings
+}
+
 #[tauri::command]
 pub async fn set_app_setting(
     key: String,
@@ -92,6 +112,8 @@ pub async fn set_app_setting(
         && value != "false"
     {
         state.jobs.cover_sync.notify.notify_one();
+    } else if key == crate::setup::library_watcher::WATCH_FOLDERS_SETTING {
+        state.jobs.watched_folders_changed.notify_one();
     }
     Ok(())
 }

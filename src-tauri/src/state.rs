@@ -159,6 +159,8 @@ pub struct LibraryJobs {
     pub tag_refresh: TagRefreshState,
     /// One library-wide job at a time (refresh, regrouping) and the last refresh progress.
     pub library: Arc<LibraryJobState>,
+    /// Wakes the folder watcher after the music folders or its setting changed.
+    pub watched_folders_changed: tokio::sync::Notify,
 }
 
 pub struct ProviderRuntime {

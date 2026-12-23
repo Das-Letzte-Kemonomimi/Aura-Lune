@@ -704,6 +704,7 @@ export default function App() {
   });
 
   const downloadsManager = useDownloadsManager({
+    visible: activeTab === 'downloads',
     onLibraryUpdated: loadLibrary,
     onPlayTrack: handlePlayLibraryTrack,
     onPlayPath: (path) => {

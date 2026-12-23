@@ -1,5 +1,7 @@
 import { beforeEach, vi } from 'vitest';
 import { invokeMock } from './ipcMock';
+import { resetSettingsSnapshot } from '../api/settings';
+import { resetToolsStatusRequest } from '../api/tools';
 import { livePlayback } from '../state/livePlayback';
 import { resetSettingsData } from '../state/settingsData';
 
@@ -13,4 +15,6 @@ beforeEach(() => {
   invokeMock.mockResolvedValue(undefined);
   livePlayback.reset();
   resetSettingsData();
+  resetSettingsSnapshot();
+  resetToolsStatusRequest();
 });

@@ -65,6 +65,7 @@ pub async fn add_library_folder(
     info!("Adding library folder {}", canonical.display());
     let roots = merge_scan_roots(load_scan_roots(&state.db).await, canonical);
     save_scan_roots(&state.db, &roots).await?;
+    state.jobs.watched_folders_changed.notify_one();
     folder_list(&state).await
 }
 
@@ -91,6 +92,7 @@ pub async fn remove_library_folder(
         prune_old_backups(&backup).await?;
         let removed = library::remove_folder(&state.db, &root).await?;
         save_scan_roots(&state.db, &roots).await?;
+        state.jobs.watched_folders_changed.notify_one();
         removed
     };
     reconcile_library(&state).await;
