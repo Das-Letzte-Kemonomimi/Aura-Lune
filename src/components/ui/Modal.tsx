@@ -23,6 +23,8 @@ const backdropVariants = cva(
         center: 'items-center',
         /** Anchored near the top, for search-style dialogs (command palette). */
         top: 'items-start pt-[12vh]',
+        /** Covers the window without dimming it (first-run setup); pair with `size: 'window'`. */
+        window: 'items-stretch bg-transparent p-0',
       },
       layer: {
         /** Ordinary modal. */
@@ -59,6 +61,8 @@ const panelVariants = cva(
         '3xl': 'max-w-270',
         /** Workspaces that use the whole window (studios, editors). */
         full: 'h-[90vh] max-w-[96vw]',
+        /** The whole window, showing the wallpaper; pair with `placement: 'window'`. */
+        window: 'max-h-none max-w-none rounded-none border-0 bg-transparent shadow-none',
       },
     },
     defaultVariants: { size: 'md' },
@@ -155,7 +159,7 @@ export function ModalShell({
 
   return (
     <div
-      className={backdropVariants({ layer, placement })}
+      className={cn(backdropVariants({ layer, placement }))}
       style={z !== LAYER_Z[layer ?? 'modal'] ? { zIndex: z } : undefined}
       onPointerDown={(e) => {
         pressStartedOnBackdrop.current = e.target === e.currentTarget;

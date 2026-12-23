@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { Folder, FolderPlus, RefreshCw, Trash2 } from '../../components/ui/icons';
-import { Badge, Button, Callout, IconButton, SettingRow, SettingsGroup } from '../../components/ui';
+import React, { useEffect } from 'react';
+import { FolderPlus, RefreshCw } from '../../components/ui/icons';
+import { Button, Callout, SettingRow, SettingsGroup } from '../../components/ui';
 import type { Translations } from '../../i18n';
 import type { LibraryFolder, LibraryRefreshProgress, LibraryRefreshSummary } from '../../types/library';
 import { fmt } from '../../utils/fmt';
+import { LibraryFolderList } from '../../components/library/LibraryFolderList';
 import { LibraryRefreshPanel } from '../library/sections/LibraryRefreshPanel';
 import { ToggleRow } from './ToggleRow';
 
@@ -47,7 +48,6 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
   libraryRefreshSummary,
   dismissLibraryRefreshSummary,
 }) => {
-  const [confirmingPath, setConfirmingPath] = useState<string | null>(null);
   const text = loc.settings.libraryFolders;
   const disabled = libraryFoldersBusy || libraryRefresh.running;
 
@@ -55,11 +55,6 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
   useEffect(() => {
     onReloadLibraryFolders?.();
   }, [onReloadLibraryFolders]);
-
-  const handleConfirmRemove = (path: string) => {
-    setConfirmingPath(null);
-    onRemoveLibraryFolder(path);
-  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -75,47 +70,7 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
         {libraryFolders.length === 0 ? (
           <p className="px-4 py-3 text-ui text-fg-muted">{text.empty}</p>
         ) : (
-          <ul className="divide-y divide-line">
-            {libraryFolders.map((folder) => (
-              <li key={folder.path} className="px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <Folder size={16} className="shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-mono text-ui text-fg" title={folder.path}>
-                      {folder.path}
-                    </p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-                      {fmt(text.songs, String(folder.track_count))}
-                      {!folder.available && (
-                        <Badge tone="amber" size="xs">
-                          {text.unavailable}
-                        </Badge>
-                      )}
-                    </p>
-                  </div>
-                  <IconButton
-                    size="sm"
-                    label={fmt(text.removeLabel, folder.path)}
-                    disabled={disabled}
-                    onClick={() => setConfirmingPath(folder.path)}
-                  >
-                    <Trash2 />
-                  </IconButton>
-                </div>
-                {confirmingPath === folder.path && (
-                  <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-                    <p className="mr-auto text-xs text-fg-muted">{fmt(text.removeConfirm, String(folder.track_count))}</p>
-                    <Button variant="danger" size="sm" disabled={disabled} onClick={() => handleConfirmRemove(folder.path)}>
-                      {text.remove}
-                    </Button>
-                    <Button size="sm" onClick={() => setConfirmingPath(null)}>
-                      {loc.common.cancel}
-                    </Button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+          <LibraryFolderList loc={loc} folders={libraryFolders} disabled={disabled} onRemove={onRemoveLibraryFolder} />
         )}
         <SettingRow
           compact

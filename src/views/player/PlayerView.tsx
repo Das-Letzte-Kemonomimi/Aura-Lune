@@ -23,6 +23,8 @@ import { PlayerSoundRow } from './sections/PlayerSoundRow';
 import { PlayerToolsRow } from './sections/PlayerToolsRow';
 
 export interface PlayerViewProps {
+  /** Shown above the stage while there is no music yet. */
+  welcomePanel?: React.ReactNode;
   layoutMaxWidth: string;
   language: Language;
   loc: ReturnType<typeof getTranslations>;
@@ -200,6 +202,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
     revealPlayerPanel,
     onPlayerPanelRevealed,
     onTransportVisibilityChange,
+    welcomePanel,
   } = props;
 
   const stageRef = React.useRef<HTMLElement>(null);
@@ -221,6 +224,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
 
   return (
     <div className="mx-auto flex flex-col gap-4 pb-6" style={{ maxWidth: layoutMaxWidth }}>
+      {welcomePanel}
       <section
         ref={stageRef}
         aria-label={loc.nav.nowPlaying}

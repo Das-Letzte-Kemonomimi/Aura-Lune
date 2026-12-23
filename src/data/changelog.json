@@ -92,6 +92,10 @@
       {
         "en": "If your system is set to reduce motion, ambience effects show a still picture.",
         "pl": "Jeśli w systemie włączono ograniczenie ruchu, efekty nastroju pokazują nieruchomy obraz."
+      },
+      {
+        "en": "The first start is new: a short full-window setup asks for your language, music folder, look and sound output, and you can continue while your songs load. Skipped it? Now Playing and the Library show how to add music.",
+        "pl": "Pierwsze uruchomienie jest nowe: krótka konfiguracja na całe okno pyta o język, folder z muzyką, wygląd i urządzenie dźwiękowe, a dalej można przejść już w trakcie wczytywania utworów. Pominięta? Ekran odtwarzania i Biblioteka pokażą, jak dodać muzykę."
       }
     ],
     "fixed": [

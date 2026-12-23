@@ -3,6 +3,7 @@ import {
   useLibraryActions,
   useLibraryState,
   useModalActions,
+  useModalState,
   usePlaybackState,
   usePreferencesState,
   useShellActions,
@@ -21,6 +22,7 @@ export function NotificationsHost() {
   const { status, currentPlayingTrack, filePath, transcode } = usePlaybackState();
   const { libraryRefresh } = useLibraryState();
   const { cancelLibraryJob } = useLibraryActions();
+  const { isOnboardingOpen } = useModalState();
   const { setIsExportOpen } = useModalActions();
   const openExport = useCallback(() => setIsExportOpen(true), [setIsExportOpen]);
   const dockVisible = isDockVisible({ activeTab, isPlayerScrolledDown, status, currentPlayingTrack, filePath });
@@ -32,7 +34,10 @@ export function NotificationsHost() {
       closeLabel={loc.common.close}
       aboveDock={!isBigScreen && dockVisible}
     >
-      <BackgroundScanBadge libraryRefresh={libraryRefresh} onCancel={() => void cancelLibraryJob()} loc={loc} />
+      {/* The first-run setup shows the scan itself. */}
+      {!isOnboardingOpen && (
+        <BackgroundScanBadge libraryRefresh={libraryRefresh} onCancel={() => void cancelLibraryJob()} loc={loc} />
+      )}
       <BackgroundExportBadge
         isTranscoding={transcode.isTranscoding}
         transcodeProgress={transcode.transcodeProgress}

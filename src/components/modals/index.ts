@@ -20,7 +20,6 @@ export * from './KeyBpmModal';
 export * from './LoopEditorModal';
 export * from './ModelManagerModal';
 export * from './MusicAnalysisModal';
-export * from './OnboardingModal';
 export * from './ParametricEqModal';
 export * from './PlaylistSelectModal';
 export * from './PracticeModeModal';

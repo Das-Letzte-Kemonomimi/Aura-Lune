@@ -6,6 +6,7 @@ import {
   useModalActions,
   usePreferencesActions,
   usePreferencesState,
+  useShellActions,
   useShellState,
 } from '../../contexts/appContexts';
 import type { GeneralSettingsViewProps } from './GeneralSettingsView';
@@ -26,6 +27,7 @@ export function useAppSettingsModalProps() {
   const prefs = usePreferencesState();
   const prefsActions = usePreferencesActions();
   const shell = useShellState();
+  const { setIsBigScreen } = useShellActions();
   const modalActions = useModalActions();
   const dsp = useDspState();
   const dspActions = useDspActions();
@@ -55,7 +57,12 @@ export function useAppSettingsModalProps() {
     onToggleListeningHistory: () => {
       prefsActions.setListeningHistoryEnabled(!prefs.listeningHistoryEnabled);
     },
-    onOpenOnboarding: () => modalActions.setIsOnboardingOpen(true),
+    onOpenOnboarding: () => {
+      // Setup shows the wallpaper through, so nothing may stay open behind it.
+      modalActions.setIsSettingsOpen(false);
+      setIsBigScreen(false);
+      modalActions.setIsOnboardingOpen(true);
+    },
   };
 
   const appearanceProps: AppearanceSettingsViewProps = {

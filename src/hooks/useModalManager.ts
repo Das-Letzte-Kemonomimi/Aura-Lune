@@ -204,6 +204,7 @@ export function useModalManager() {
     setShowDownloadHub,
     isQuickLoadOpen,
     setIsQuickLoadOpen,
+    onboardingCompleted,
     isOnboardingOpen,
     setIsOnboardingOpen,
     completeOnboarding,

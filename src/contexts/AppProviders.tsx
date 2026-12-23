@@ -98,6 +98,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   const { showNext: showNextVisualizer } = useVisualizerMode();
   useHotkeysManager({
+    enabled: !modals.isOnboardingOpen,
     statusRef: playback.statusRef,
     handlePlayPause: playback.handlePlayPause,
     handleNext: playback.handleNext,

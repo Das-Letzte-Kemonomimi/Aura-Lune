@@ -371,3 +371,22 @@ describe('useHotkeysManager', () => {
     });
   });
 });
+
+describe('useHotkeysManager while the first-run setup is open', () => {
+  afterEach(cleanup);
+
+  it('ignores every shortcut until it is enabled again', () => {
+    const props = makeProps();
+    const { rerender } = renderHook(({ enabled }) => useHotkeysManager({ ...props, enabled }), {
+      initialProps: { enabled: false },
+    });
+    press('Space', ' ');
+    press('Escape', 'Escape');
+    expect(props.handlePlayPause).not.toHaveBeenCalled();
+    expect(props.setIsBigScreen).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    press('Space', ' ');
+    expect(props.handlePlayPause).toHaveBeenCalledTimes(1);
+  });
+});

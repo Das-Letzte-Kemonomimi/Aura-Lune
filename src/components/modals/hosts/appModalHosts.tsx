@@ -10,12 +10,10 @@ import {
   usePreferencesState,
   useShellActions,
 } from '../../../contexts/appContexts';
-import type { VolumeOsdPosition } from '../../player/VolumeOsd';
 import { DescribePlaylistHost } from '../DescribePlaylistHost';
 import { SongActionsHost } from '../SongActionsHost';
 
 const KeyboardShortcutsModal = React.lazy(() => import('../KeyboardShortcutsModal').then((m) => ({ default: m.KeyboardShortcutsModal })));
-const OnboardingModal = React.lazy(() => import('../OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
 const CommandPaletteModal = React.lazy(() => import('../CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })));
 
 /** What track menus open through `state/songActions` and `state/describePlaylist`: always listening. */
@@ -38,28 +36,6 @@ export function KeyboardShortcutsModalHost() {
   const { loc } = usePreferencesState();
   const { setIsShortcutsModalOpen } = useModalActions();
   return <KeyboardShortcutsModal isOpen onClose={() => setIsShortcutsModalOpen(false)} loc={loc} />;
-}
-
-/** The first-run wizard. */
-export function OnboardingModalHost() {
-  const { language, listeningHistoryEnabled, instantVolume, volumeOsdPosition } = usePreferencesState();
-  const { changeLanguage, setListeningHistoryEnabled, setInstantVolume, setVolumeOsdPosition } = usePreferencesActions();
-  const { completeOnboarding } = useModalActions();
-
-  return (
-    <OnboardingModal
-      isOpen
-      onClose={completeOnboarding}
-      currentLang={language}
-      onLanguageChange={changeLanguage}
-      listeningHistoryEnabled={listeningHistoryEnabled}
-      onListeningHistoryEnabledChange={setListeningHistoryEnabled}
-      instantVolume={instantVolume}
-      onInstantVolumeChange={setInstantVolume}
-      volumeOsdPosition={volumeOsdPosition}
-      onVolumeOsdPositionChange={(position) => setVolumeOsdPosition(position as VolumeOsdPosition)}
-    />
-  );
 }
 
 /** The command palette (Ctrl+K). */
