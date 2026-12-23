@@ -1,42 +1,48 @@
 import React, { useMemo, useState } from 'react';
-import { Button, Callout, Card, EmptyState, ViewPage } from '../../components/ui';
-import { AlertTriangle, BarChart3 } from '../../components/ui/icons';
+import { Button, Callout, Card, EmptyState, PageHeader, SegmentedControl, ViewPage } from '../../components/ui';
+import { AlertTriangle, BarChart3, Sparkles } from '../../components/ui/icons';
 import { useRecap } from '../../hooks/useRecap';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
-import type { AlbumRecord, TrackRecord } from '../../types/library';
+import type { TrackRecord } from '../../types/library';
 import { derivePersonas } from './recapModel';
 import { RANGE_STORAGE_KEY, defaultSelection, parseSelection, toRecapRange, type RangeSelection } from './rangeModel';
 import { createStatsFormat } from './statsFormat';
 import { computeLibraryComposition } from './statsModel';
-import { AudiophileSection } from './sections/AudiophileSection';
-import { HabitsSection } from './sections/HabitsSection';
-import { HeroSection } from './sections/HeroSection';
-import { KpiRow } from './sections/KpiRow';
-import { LibrarySection } from './sections/LibrarySection';
-import { RhythmSection } from './sections/RhythmSection';
-import { SoundDnaSection } from './sections/SoundDnaSection';
+import { RangePicker } from './sections/RangePicker';
 import { StatsLoading } from './sections/StatsLoading';
-import { TopChartsSection } from './sections/TopChartsSection';
+import { LibraryTab } from './tabs/LibraryTab';
+import { OverviewTab } from './tabs/OverviewTab';
+import { RhythmTab } from './tabs/RhythmTab';
+import { SoundTab } from './tabs/SoundTab';
 
 export interface StatsDashboardViewProps {
   tracks: TrackRecord[];
-  albums: AlbumRecord[];
   currentLang: Language;
   onPlayTrack: (track: TrackRecord) => void;
   onOpenStatsModal: (track: TrackRecord) => void;
+  onOpenArtist: (name: string) => void;
+  onOpenAlbum: (albumId: number) => void;
   onOpenRecapModal?: () => void;
 }
 
+const STATS_TABS = ['overview', 'rhythm', 'sound', 'library'] as const;
+type StatsTab = (typeof STATS_TABS)[number];
+
+const TAB_STORAGE_KEY = 'auralune_stats_tab';
+
+const parseTab = (raw: string | null): StatsTab => STATS_TABS.find((tab) => tab === raw) ?? 'overview';
 const serializeSelection = (selection: RangeSelection) => JSON.stringify(selection);
 
-/** The explorable Stats tab: a range selector over eight sections, all fed by one `useRecap` call. */
+/** Listening statistics: one range over the Overview, Rhythm and Sound tabs, plus the Library tab, which has no range. */
 export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
   tracks,
   currentLang,
   onPlayTrack,
   onOpenStatsModal,
+  onOpenArtist,
+  onOpenAlbum,
   onOpenRecapModal,
 }) => {
   const loc = getTranslations(currentLang);
@@ -48,24 +54,84 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
     parse: parseSelection,
     serialize: serializeSelection,
   });
+  const [tab, setTab] = usePersistedState<StatsTab>(TAB_STORAGE_KEY, 'overview', { parse: parseTab });
   const { data: recap, loading, error, reload } = useRecap(toRecapRange(selection));
 
   const composition = useMemo(() => computeLibraryComposition(tracks), [tracks]);
   const tracksById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
   const personas = useMemo(() => (recap ? derivePersonas(recap) : []), [recap]);
-  const hasListening = recap !== null && (recap.totals.plays > 0 || recap.totals.listened_ms > 0);
+
+  const tabLabels: Record<StatsTab, string> = {
+    overview: loc.stats.viewOverview,
+    rhythm: loc.stats.viewRhythm,
+    sound: loc.stats.viewSound,
+    library: loc.stats.viewLibrary,
+  };
+
+  const content = () => {
+    if (!recap) return null;
+    const section = { recap, loc, format };
+    if (tab === 'library') return <LibraryTab {...section} composition={composition} onPlayTrack={onPlayTrack} />;
+    if (recap.totals.plays === 0 && recap.totals.listened_ms === 0) {
+      return (
+        <Card variant="panel" padding="none">
+          <EmptyState
+            icon={<BarChart3 size={22} />}
+            title={loc.stats.rangeEmpty}
+            description={loc.recapModal.noHistoryDesc}
+          />
+        </Card>
+      );
+    }
+    if (tab === 'rhythm') return <RhythmTab {...section} utcOffsetMin={utcOffsetMin} nowSecs={nowSecs} />;
+    if (tab === 'sound') return <SoundTab {...section} />;
+    return (
+      <OverviewTab
+        {...section}
+        utcOffsetMin={utcOffsetMin}
+        personas={personas}
+        tracksById={tracksById}
+        onPlayTrack={onPlayTrack}
+        onOpenStatsModal={onOpenStatsModal}
+        onOpenArtist={onOpenArtist}
+        onOpenAlbum={onOpenAlbum}
+      />
+    );
+  };
 
   return (
     <ViewPage>
-      <HeroSection
-        loc={loc}
-        format={format}
-        selection={selection}
-        onSelectionChange={setSelection}
-        availableYears={recap?.available_years ?? []}
-        personas={personas}
-        onOpenRecapModal={onOpenRecapModal}
-      />
+      <div className="flex flex-col gap-4">
+        <PageHeader
+          icon={<BarChart3 />}
+          title={loc.stats.title}
+          actions={
+            onOpenRecapModal && (
+              <Button variant="secondary" onClick={onOpenRecapModal} title={loc.nav.recapTitle || loc.nav.recap}>
+                <Sparkles /> {loc.nav.recap}
+              </Button>
+            )
+          }
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SegmentedControl
+            label={loc.stats.title}
+            items={STATS_TABS.map((value) => ({ value, label: tabLabels[value] }))}
+            value={tab}
+            onChange={setTab}
+          />
+          {tab !== 'library' && (
+            <RangePicker
+              loc={loc}
+              format={format}
+              selection={selection}
+              onSelectionChange={setSelection}
+              availableYears={recap?.available_years ?? []}
+              className="flex flex-wrap items-center gap-2"
+            />
+          )}
+        </div>
+      </div>
 
       {loading && <StatsLoading label={loc.stats.loading} />}
 
@@ -82,39 +148,10 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
         </Callout>
       )}
 
-      {recap && !hasListening && (
-        <>
-          <Card variant="panel" padding="none" data-testid="stats-range-empty-card">
-            <EmptyState
-              icon={<BarChart3 size={22} />}
-              title={loc.stats.rangeEmpty}
-              description={loc.recapModal.noHistoryDesc}
-            />
-          </Card>
-          <LibrarySection recap={recap} loc={loc} format={format} composition={composition} onPlayTrack={onPlayTrack} />
-        </>
-      )}
-
-      {recap && hasListening && (
-        <>
-          <KpiRow recap={recap} loc={loc} format={format} />
-          {/* Two cards side by side where there is room (a full-HD window), one under the other where not. */}
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(104),1fr))] items-stretch gap-5">
-            <TopChartsSection
-              recap={recap}
-              loc={loc}
-              format={format}
-              tracksById={tracksById}
-              onPlayTrack={onPlayTrack}
-              onOpenStatsModal={onOpenStatsModal}
-            />
-            <HabitsSection recap={recap} loc={loc} format={format} />
-          </div>
-          <RhythmSection recap={recap} loc={loc} format={format} utcOffsetMin={utcOffsetMin} nowSecs={nowSecs} />
-          <SoundDnaSection recap={recap} loc={loc} format={format} />
-          <AudiophileSection recap={recap} loc={loc} format={format} />
-          <LibrarySection recap={recap} loc={loc} format={format} composition={composition} onPlayTrack={onPlayTrack} />
-        </>
+      {recap && (
+        <div role="tabpanel" aria-label={tabLabels[tab]} className="flex flex-col gap-5">
+          {content()}
+        </div>
       )}
     </ViewPage>
   );
