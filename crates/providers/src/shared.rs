@@ -5,7 +5,7 @@ use crate::model::{
     build_provider_cover_url, BrowseSection, CatalogItem, ResolvedStream, PROVIDER_COVER_URL_PREFIX,
 };
 use crate::ProviderError;
-use metadata::http::{build_client, read_bounded_body, send_with_retry, BodyError, RateLimiter};
+use metadata::http::{read_bounded_body, send_with_retry, BodyError, LazyClient, RateLimiter};
 use std::collections::HashMap;
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -15,35 +15,28 @@ const MAX_CACHE_ENTRIES: usize = 512;
 /// Shared HTTP transport with uniform User-Agent, retries, and optional rate limiting.
 #[derive(Debug)]
 pub struct ProviderHttp {
-    client: reqwest::Client,
+    client: LazyClient,
     rate_limiter: Option<RateLimiter>,
 }
 
 impl ProviderHttp {
     pub fn new(timeout: Duration, min_interval: Option<Duration>) -> Self {
         Self {
-            client: build_client(timeout),
+            client: LazyClient::new(timeout),
             rate_limiter: min_interval.map(RateLimiter::new),
         }
     }
 
     /// Direct HTTP client bypassing system proxies (for self-hosted LAN/localhost servers).
     pub fn new_direct(timeout: Duration) -> Self {
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .user_agent(metadata::http::USER_AGENT)
-            .connect_timeout(Duration::from_secs(5).min(timeout))
-            .timeout(timeout)
-            .build()
-            .unwrap_or_else(|_| build_client(timeout));
         Self {
-            client,
+            client: LazyClient::with_builder(build_direct_client, timeout),
             rate_limiter: None,
         }
     }
 
-    pub fn client(&self) -> &reqwest::Client {
-        &self.client
+    pub fn client(&self) -> Result<&reqwest::Client, ProviderError> {
+        self.client.client().map_err(request_failed)
     }
 
     pub async fn send(
@@ -67,6 +60,15 @@ impl ProviderHttp {
         }
         request.send().await.map_err(request_failed)
     }
+}
+
+fn build_direct_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .no_proxy()
+        .user_agent(metadata::http::USER_AGENT)
+        .connect_timeout(Duration::from_secs(5).min(timeout))
+        .timeout(timeout)
+        .build()
 }
 
 fn request_failed(e: reqwest::Error) -> ProviderError {

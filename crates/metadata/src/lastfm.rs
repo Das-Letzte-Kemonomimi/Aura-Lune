@@ -52,7 +52,7 @@ pub struct LastFmAuthOverride<'a> {
 
 #[derive(Clone)]
 pub struct LastFmClient {
-    client: reqwest::Client,
+    http: crate::http::LazyClient,
     base_url: String,
 }
 
@@ -64,12 +64,18 @@ impl Default for LastFmClient {
 
 impl LastFmClient {
     pub fn new() -> Self {
-        let client = crate::http::build_client(std::time::Duration::from_secs(12));
+        let http = crate::http::LazyClient::new(std::time::Duration::from_secs(12));
 
         Self {
-            client,
+            http,
             base_url: "https://ws.audioscrobbler.com/2.0/".to_string(),
         }
+    }
+
+    fn client(&self) -> Result<&reqwest::Client, ScrobbleError> {
+        self.http
+            .client()
+            .map_err(|e| ScrobbleError::Network(format!("Failed to set up the HTTP client: {e}")))
     }
 
     /// Computes the `api_sig` signature following the Last.fm rules:
@@ -98,7 +104,7 @@ impl LastFmClient {
             crate::urlencoding::encode(key)
         );
 
-        let res = self.client.get(&url).send().await.map_err(|e| {
+        let res = self.client()?.get(&url).send().await.map_err(|e| {
             ScrobbleError::Network(format!(
                 "Network error while fetching the Last.fm token: {e}"
             ))
@@ -146,7 +152,7 @@ impl LastFmClient {
         params.insert("format", "json".to_string());
 
         let res = self
-            .client
+            .client()?
             .post(&self.base_url)
             .form(&params)
             .send()
@@ -212,7 +218,7 @@ impl LastFmClient {
         params.insert("format", "json".to_string());
 
         let res = self
-            .client
+            .client()?
             .post(&self.base_url)
             .form(&params)
             .send()
@@ -280,7 +286,7 @@ impl LastFmClient {
         params.insert("format", "json".to_string());
 
         let res = self
-            .client
+            .client()?
             .post(&self.base_url)
             .form(&params)
             .send()
@@ -350,7 +356,7 @@ impl LastFmClient {
         params.insert("format", "json".to_string());
 
         let res = self
-            .client
+            .client()?
             .post(&self.base_url)
             .form(&params)
             .send()

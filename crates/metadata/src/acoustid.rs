@@ -50,7 +50,7 @@ fn fpcalc_command() -> tokio::process::Command {
 /// AcoustID client for generating fingerprints and searching metadata.
 #[derive(Clone, Debug)]
 pub struct AcoustidClient {
-    http: reqwest::Client,
+    http: crate::http::LazyClient,
     /// AcoustID: at most 3 requests per second (shared by client clones).
     limiter: std::sync::Arc<crate::http::RateLimiter>,
 }
@@ -64,7 +64,7 @@ impl Default for AcoustidClient {
 impl AcoustidClient {
     pub fn new() -> Self {
         Self {
-            http: crate::http::build_client(Duration::from_secs(12)),
+            http: crate::http::LazyClient::new(Duration::from_secs(12)),
             limiter: std::sync::Arc::new(crate::http::RateLimiter::new(Duration::from_millis(340))),
         }
     }
@@ -172,7 +172,7 @@ impl AcoustidClient {
         ];
 
         let resp = crate::http::send_with_retry_paced(
-            self.http.post(ACOUSTID_API_URL).form(&params),
+            self.http.client()?.post(ACOUSTID_API_URL).form(&params),
             &self.limiter,
         )
         .await?;

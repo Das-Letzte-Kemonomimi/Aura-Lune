@@ -83,7 +83,7 @@ impl InnerTubeClient {
             .http
             .send(
                 self.http
-                    .client()
+                    .client()?
                     .get(YTM_ORIGIN)
                     .header("Accept-Language", "en-US,en;q=0.9"),
             )
@@ -133,7 +133,7 @@ impl InnerTubeClient {
 
         let mut req = self
             .http
-            .client()
+            .client()?
             .post(url)
             .header("Origin", YTM_ORIGIN)
             .header("Referer", format!("{YTM_ORIGIN}/"))
@@ -192,7 +192,7 @@ impl InnerTubeClient {
         });
         let mut req = self
             .http
-            .client()
+            .client()?
             .post(format!("{YT_ORIGIN}/youtubei/v1/search?prettyPrint=false"))
             .header("Origin", YT_ORIGIN)
             .json(&payload);

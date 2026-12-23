@@ -91,7 +91,7 @@ pub struct CatalogStatus {
 }
 
 pub struct AutoEqCatalogClient {
-    http: reqwest::Client,
+    http: http::LazyClient,
     dir: PathBuf,
     base_url: String,
     /// Production clients only talk to [`AUTOEQ_HOST`] over https; tests point at a local server.
@@ -127,7 +127,7 @@ impl AutoEqCatalogClient {
 
     fn build(cache_dir: impl AsRef<Path>, base_url: &str, ttl: Duration, pinned: bool) -> Self {
         Self {
-            http: http::build_client(REQUEST_TIMEOUT),
+            http: http::LazyClient::new(REQUEST_TIMEOUT),
             dir: cache_dir.as_ref().join("autoeq"),
             base_url: base_url.trim_end_matches('/').to_string(),
             pinned,
@@ -176,7 +176,7 @@ impl AutoEqCatalogClient {
     /// Downloads a text file, refusing anything larger than `max_bytes` (checked while streaming,
     /// so a server without `Content-Length` cannot exceed it either).
     async fn get_text(&self, url: reqwest::Url, max_bytes: u64) -> Result<String, MetadataError> {
-        let resp = http::send_with_retry(self.http.get(url.clone())).await?;
+        let resp = http::send_with_retry(self.http.client()?.get(url.clone())).await?;
         let status = resp.status();
         if !status.is_success() {
             return Err(query_error(format!(

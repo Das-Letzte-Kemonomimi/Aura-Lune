@@ -522,7 +522,7 @@ async fn stable_channel_reads_releases_latest_only() {
         (200, "", release_json("v1.3.0", "main")),
     );
     let base = serve(routes);
-    let client = metadata::http::build_client(std::time::Duration::from_secs(5));
+    let client = metadata::http::build_client(std::time::Duration::from_secs(5)).unwrap();
 
     let info = check_release(&client, &http_ctx(&base, "stable", "1.1.6", "x"))
         .await
@@ -546,7 +546,7 @@ async fn rate_limit_and_missing_release_are_reported_with_codes() {
         ),
     );
     let base = serve(routes);
-    let client = metadata::http::build_client(std::time::Duration::from_secs(5));
+    let client = metadata::http::build_client(std::time::Duration::from_secs(5)).unwrap();
 
     let limited = check_release(&client, &http_ctx(&base, "stable", "1.1.6", "x"))
         .await
@@ -569,7 +569,7 @@ async fn checksum_comes_from_digest_then_sha256sums_and_is_otherwise_refused() {
         (200, "", format!("{SHA_B}  Auralune_amd64.AppImage\n")),
     );
     let base = serve(routes);
-    let client = metadata::http::build_client(std::time::Duration::from_secs(5));
+    let client = metadata::http::build_client(std::time::Duration::from_secs(5)).unwrap();
     let mut asset = UpdateAsset {
         name: "Auralune_amd64.AppImage".to_string(),
         url: "https://github.com/o/r/a".to_string(),

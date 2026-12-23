@@ -173,7 +173,11 @@ pub async fn fetch_expected_sha256(
 /// Fetches the latest published SHA-256 for `tool` on this machine's architecture.
 pub async fn fetch_latest_sha256(tool: ToolId) -> Result<String, CommandError> {
     let spec = install_spec(tool, std::env::consts::ARCH)?;
-    fetch_expected_sha256(&build_client(FETCH_TIMEOUT), &spec).await
+    fetch_expected_sha256(
+        &build_client(FETCH_TIMEOUT).map_err(metadata::MetadataError::from)?,
+        &spec,
+    )
+    .await
 }
 
 /// Removes staging files on every exit path unless the install committed them.
@@ -273,7 +277,11 @@ pub async fn install_tool(
     let label = tool.label();
     validate_asset_url(&spec.asset_url)?;
     ensure_public_https_url(&spec.asset_url).await?;
-    let expected_sha256 = fetch_expected_sha256(&build_client(FETCH_TIMEOUT), &spec).await?;
+    let expected_sha256 = fetch_expected_sha256(
+        &build_client(FETCH_TIMEOUT).map_err(metadata::MetadataError::from)?,
+        &spec,
+    )
+    .await?;
 
     let _guard = mutation_lock().lock().await;
     let bin_dir = crate::setup::managed_tools_dir_in(data_dir);

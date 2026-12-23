@@ -10,7 +10,10 @@ impl CoverArtArchiveClient {
         default_artist: &str,
     ) -> Vec<CoverCandidateDto> {
         debug!("Searching Deezer covers: {}", url);
-        let req = self.http.get(url).send();
+        let Ok(http) = self.http.client() else {
+            return Vec::new();
+        };
+        let req = http.get(url).send();
 
         let resp = match tokio::time::timeout(FAST_SEARCH_TIMEOUT, req).await {
             Ok(Ok(r)) => r,
@@ -81,7 +84,10 @@ impl CoverArtArchiveClient {
         default_artist: &str,
     ) -> Vec<CoverCandidateDto> {
         debug!("Searching iTunes covers: {}", url);
-        let req = self.http.get(url).send();
+        let Ok(http) = self.http.client() else {
+            return Vec::new();
+        };
+        let req = http.get(url).send();
 
         let resp = match tokio::time::timeout(FAST_SEARCH_TIMEOUT, req).await {
             Ok(Ok(r)) => r,
@@ -310,10 +316,13 @@ impl CoverArtArchiveClient {
 
     /// GET with the fast interactive search timeout; `None` on any failure.
     pub(super) async fn get_json(&self, url: &str) -> Option<serde_json::Value> {
-        let resp = tokio::time::timeout(FAST_SEARCH_TIMEOUT, self.http.get(url).send())
-            .await
-            .ok()?
-            .ok()?;
+        let resp = tokio::time::timeout(
+            FAST_SEARCH_TIMEOUT,
+            self.http.client().ok()?.get(url).send(),
+        )
+        .await
+        .ok()?
+        .ok()?;
         if !resp.status().is_success() {
             return None;
         }
