@@ -107,6 +107,57 @@ async fn picker_lists_a_wrong_result_but_auto_pick_rejects_it() {
     );
 }
 
+fn nier_parent_release_only(request_line: &str) -> String {
+    let is_deezer = request_line.contains("/search/album");
+    if !is_deezer {
+        return r#"{"results":[]}"#.to_string();
+    }
+    // Only the parent soundtrack exists online, under a different artist credit.
+    if request_line.contains("Weiss") {
+        return r#"{"data":[]}"#.to_string();
+    }
+    r#"{"data":[{"title":"NieR Replicant ver.1.22474487139... Original Soundtrack","artist":{"name":"Square Enix Music"},"nb_tracks":45,"cover_xl":"https://cdn.example/nier/1000x1000.jpg","cover_medium":"https://cdn.example/nier/250x250.jpg"}]}"#.to_string()
+}
+
+#[tokio::test]
+async fn closest_cover_finds_the_parent_release_of_an_edition_album() {
+    let base_url = spawn_mock(nier_parent_release_only).await;
+    let client = client(&base_url, "nier_closest");
+    let album = "NieR Replicant ver.1.22474487139... Soundtrack Weiss Edition";
+    let ctx = metadata::AlbumLookupContext {
+        year: Some(2021),
+        track_count: Some(20),
+        ..Default::default()
+    };
+
+    let exact = client
+        .find_best_cover_for_album(album, "NieR", None, &ctx, None)
+        .await;
+    assert!(exact.is_none(), "the strict lookup must keep rejecting it");
+
+    let closest = client
+        .find_closest_cover_for_album(album, "NieR", &ctx, None)
+        .await
+        .expect("the parent soundtrack is the closest cover");
+    assert!(closest.title.ends_with("Original Soundtrack"));
+}
+
+#[tokio::test]
+async fn closest_cover_rejects_an_unrelated_album() {
+    let base_url = spawn_mock(unrelated_album_for_everything).await;
+    let client = client(&base_url, "closest_wrong");
+
+    let closest = client
+        .find_closest_cover_for_album(
+            "NieR Replicant ver.1.22474487139... Soundtrack Weiss Edition",
+            "NieR",
+            &metadata::AlbumLookupContext::default(),
+            None,
+        )
+        .await;
+    assert!(closest.is_none());
+}
+
 fn homonym_and_tracklist_mock(request_line: &str) -> String {
     if request_line.contains("/search/album") {
         // Two same-name releases by "ELISA", distinguished by track count & Deezer tracklist.

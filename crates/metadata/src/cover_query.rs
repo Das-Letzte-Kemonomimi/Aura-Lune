@@ -13,6 +13,9 @@ pub const AUTO_ACCEPT_SCORE: u8 = 75;
 /// Stricter [`match_score`] required for unattended background cover fetching across the library.
 pub const BACKGROUND_AUTO_ACCEPT_SCORE: u8 = 90;
 
+/// Minimum [`closest_match_score`] for the Discord-only "closest release" fallback.
+pub const CLOSEST_ACCEPT_SCORE: u8 = 80;
+
 /// Additional metadata describing an album being matched, used to disambiguate same-name artists
 /// and homonymous album titles (e.g. `ELISA` anime vs `Elisa`, `ef` anime vs Swedish band `ef`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -445,6 +448,40 @@ pub fn match_score_with_context(
     }
 
     score.clamp(0, 100) as u8
+}
+
+/// Fewest words a title variant needs to count as distinctive for [`closest_match_score`].
+const CLOSEST_MIN_TOKENS: usize = 3;
+
+/// Scores a candidate by title identity with a distinctive variant of the wanted album title, so an
+/// edition or arrangement album (`... Soundtrack Weiss Edition`) finds its parent release
+/// (`... Original Soundtrack`). Artist and track count are not penalised; a matching artist only
+/// adds a tie-break bonus. Returns 0 unless the cleaned candidate title equals a variant of at least
+/// [`CLOSEST_MIN_TOKENS`] words, so short or generic titles (`ef`, `Greatest Hits`) never match.
+pub fn closest_match_score(album: &str, artist: &str, cand_title: &str, cand_artist: &str) -> u8 {
+    if is_unknown_album(album) {
+        return 0;
+    }
+    let wanted_full = normalize(&clean_album_title(album));
+    let candidate = normalize(&clean_album_title(cand_title));
+    let identical = album_variants(album).into_iter().any(|variant| {
+        let norm = normalize(&variant);
+        norm == candidate
+            && tokens(&norm).len() >= CLOSEST_MIN_TOKENS
+            && !is_short_derived_variant(&variant, &wanted_full)
+    });
+    if !identical {
+        return 0;
+    }
+    let cleaned_artist = clean_artist_name(artist);
+    let bonus = if !is_neutral_artist(&cleaned_artist)
+        && artist_matches(&split_artists(&cleaned_artist), cand_artist)
+    {
+        15
+    } else {
+        0
+    };
+    80 + bonus
 }
 
 /// True when the query metadata alone is prone to homonym/short-name collisions

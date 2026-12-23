@@ -4,6 +4,7 @@ use desktop_integration::HostBridgeError;
 use domain::queue::QueueItem;
 use domain::PlaybackState;
 use tauri::State;
+use tracing::info;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -575,6 +576,13 @@ pub(super) fn spawn_discord_cover_search(
             Some(mbid) => cover_archive.release_front_url(mbid).await,
             None => None,
         };
+        let cover_url = |c: metadata::CoverCandidateDto| {
+            if c.thumbnail_url.is_empty() {
+                c.full_url
+            } else {
+                c.thumbnail_url
+            }
+        };
         if found.is_none() {
             found = cover_archive
                 .find_best_cover_for_album(
@@ -585,24 +593,44 @@ pub(super) fn spawn_discord_cover_search(
                     Some(&mb),
                 )
                 .await
-                .map(|c| {
-                    if c.thumbnail_url.is_empty() {
-                        c.full_url
-                    } else {
-                        c.thumbnail_url
-                    }
-                });
+                .map(cover_url);
+        }
+
+        // No exact cover: fall back to the closest release (e.g. the parent soundtrack of an
+        // edition album). It is cached in memory only, so a later exact match can replace it.
+        let mut approximate = false;
+        if found.is_none() {
+            if let Some(closest) = cover_archive
+                .find_closest_cover_for_album(
+                    &lookup.album,
+                    &lookup.artist,
+                    &lookup.context,
+                    Some(&mb),
+                )
+                .await
+            {
+                info!(
+                    "Discord cover for '{}': approximate match '{}'",
+                    lookup.album, closest.title
+                );
+                approximate = true;
+                found = Some(cover_url(closest));
+            }
         }
 
         let best_url = found.filter(|u| u.starts_with("http://") || u.starts_with("https://"));
         let Some(best_url) = best_url else {
+            info!("Discord cover for '{}': none found", lookup.album);
             if let Ok(mut c) = cache.write() {
                 c.remember_miss(cache_key);
             }
             return;
         };
-        if let Some(aid) = lookup.album_id {
-            let _ = db.set_album_remote_cover_url(aid, Some(&best_url)).await;
+        if !approximate {
+            info!("Discord cover for '{}': exact match", lookup.album);
+            if let Some(aid) = lookup.album_id {
+                let _ = db.set_album_remote_cover_url(aid, Some(&best_url)).await;
+            }
         }
         if let Ok(mut c) = cache.write() {
             c.insert_album_and_key(lookup.album_id, &cache_key, &best_url);

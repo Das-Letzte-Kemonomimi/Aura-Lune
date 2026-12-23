@@ -28,6 +28,7 @@ pub use cover_archive::*;
 pub use cover_io::MAX_COVER_BYTES;
 pub use cover_query::{
     AlbumLookupContext, CandidateContext, AUTO_ACCEPT_SCORE, BACKGROUND_AUTO_ACCEPT_SCORE,
+    CLOSEST_ACCEPT_SCORE,
 };
 pub use error::{MetadataError, ScrobbleError};
 pub use lastfm::*;
