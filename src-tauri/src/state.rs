@@ -65,10 +65,18 @@ impl AppState {
         &self,
         job: impl FnOnce(&AppState) -> T + Send + 'static,
     ) -> Result<T, tokio::task::JoinError> {
-        let _turn = self.command_turn.lock().await;
         let state = self.clone();
-        tokio::task::spawn_blocking(move || job(&state)).await
+        run_in_turn(&self.command_turn, move || job(&state)).await
     }
+}
+
+/// Runs `job` on a blocking thread when it gets `turn`, which callers get in the order they asked.
+pub async fn run_in_turn<T: Send + 'static>(
+    turn: &tokio::sync::Mutex<()>,
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, tokio::task::JoinError> {
+    let _turn = turn.lock().await;
+    tokio::task::spawn_blocking(job).await
 }
 
 impl Deref for AppState {
