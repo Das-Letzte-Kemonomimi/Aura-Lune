@@ -178,9 +178,29 @@ function runGit(root, args, { allowFail = false } = {}) {
   }
 }
 
+function findGitBash() {
+  try {
+    let dir = execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim();
+    while (dir) {
+      const bash = path.join(dir, 'bin', 'bash.exe');
+      if (fs.existsSync(bash) && fs.existsSync(path.join(dir, 'cmd', 'git.exe'))) {
+        return bash;
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  } catch {
+    // Fall back to PATH lookup.
+  }
+  return 'bash';
+}
+
 function runShell(root, cmd, args) {
   const isWinNpm = process.platform === 'win32' && cmd === 'npm';
-  const res = spawnSync(isWinNpm ? 'npm.cmd' : cmd, args, {
+  const isWinBash = process.platform === 'win32' && cmd === 'bash';
+  const bin = isWinNpm ? 'npm.cmd' : isWinBash ? findGitBash() : cmd;
+  const res = spawnSync(bin, args, {
     cwd: root,
     stdio: 'inherit',
     shell: isWinNpm,
@@ -365,8 +385,13 @@ function cmdPrepare(root, flags, positional) {
     cmdCheck(root, targetVersion);
 
     // 4. Full local quality gate
-    const testArgs = flags.fast ? ['--fix', '--fast'] : ['--fix'];
-    runShell(root, 'bash', ['tests/run_all_tests.sh', ...testArgs]);
+    if (process.platform === 'win32') {
+      const psArgs = ['-ExecutionPolicy', 'Bypass', '-File', 'tests\\run_all_tests.ps1', ...(flags.fast ? ['-Fix', '-Fast'] : ['-Fix'])];
+      runShell(root, 'powershell', psArgs);
+    } else {
+      const testArgs = flags.fast ? ['--fix', '--fast'] : ['--fix'];
+      runShell(root, 'bash', ['tests/run_all_tests.sh', ...testArgs]);
+    }
 
     // 5. Commit & branch topology
     const prepareCommitMsg = codename

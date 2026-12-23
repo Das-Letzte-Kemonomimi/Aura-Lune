@@ -104,8 +104,8 @@ describe('LyricsView messages', () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
 
     const saveCall = invokeMock.mock.calls.find(([cmd]) => cmd === 'save_lyrics_lrc');
-    expect(saveCall).toBeDefined();
-    const content = (saveCall?.[1] as { lrcContent: string }).lrcContent;
+    if (!saveCall) throw new Error('expected save_lyrics_lrc call');
+    const content = (saveCall[1] as { lrcContent: string }).lrcContent;
     expect(content).toContain('[00:10.00] first line');
     expect(content).not.toContain('[00:14.00]');
     expect(content).toContain('[00:13.00] second line');
@@ -121,8 +121,8 @@ describe('LyricsView messages', () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
 
     const secondSave = invokeMock.mock.calls.find(([cmd]) => cmd === 'save_lyrics_lrc');
-    expect(secondSave).toBeDefined();
-    expect((secondSave?.[1] as { lrcContent: string }).lrcContent).not.toContain('[00:14.00]');
+    if (!secondSave) throw new Error('expected second save_lyrics_lrc call');
+    expect((secondSave[1] as { lrcContent: string }).lrcContent).not.toContain('[00:14.00]');
   });
 });
 

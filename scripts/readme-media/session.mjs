@@ -64,7 +64,7 @@ function privateEnv(base, dirs, extra) {
  */
 export function sandboxed(runtimeDir, sockets, argv) {
   const binds = sockets.flatMap((name) => {
-    const socket = path.join(runtimeDir, name);
+    const socket = path.posix.join(runtimeDir, name);
     return ['--bind', socket, socket];
   });
   return ['bwrap', '--die-with-parent', '--dev-bind', '/', '/', '--tmpfs', runtimeDir, ...binds, '--', ...argv];

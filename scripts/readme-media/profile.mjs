@@ -67,6 +67,7 @@ const HOUR_WEIGHTS = [2, 1, 0, 0, 0, 0, 1, 3, 5, 5, 4, 4, 5, 5, 5, 6, 8, 10, 12,
 
 /** Invents what the user's own data would reveal or lacks. Same tracks, day and seed: same result. */
 export function generateHistory(tracks, { now, utcOffsetMin, seed = 20 }) {
+  if (tracks.length === 0) return { details: [], events: [] };
   const random = createRandom(seed);
   const today = Math.floor((now + utcOffsetMin * 60) / DAY);
 
@@ -166,9 +167,14 @@ export function anonymize(db, { now, utcOffsetMin, sourceDir, targetDir }) {
 
   // Files opened once from a download or desktop folder are not part of the collection.
   if (folders.length > 0) {
+    const isInFolder = (file, folder) => {
+      const sep = folder.includes('\\') ? '\\' : '/';
+      const prefix = folder.endsWith(sep) ? folder : `${folder}${sep}`;
+      return file.startsWith(prefix);
+    };
     const remove = db.prepare('DELETE FROM tracks WHERE id = ?');
     for (const { id, path: file } of db.prepare('SELECT id, path FROM tracks').all()) {
-      if (!folders.some((folder) => file.startsWith(path.join(folder, path.sep)))) remove.run(id);
+      if (!folders.some((folder) => isInFolder(file, folder))) remove.run(id);
     }
   }
   db.prepare('UPDATE albums SET cover_path = replace(cover_path, ?, ?)').run(sourceDir, targetDir);
