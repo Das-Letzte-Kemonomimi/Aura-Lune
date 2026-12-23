@@ -60,8 +60,30 @@ function renderView(props: Partial<LibraryTracksViewProps> = {}) {
     handlePlayLibraryTrack,
   } as unknown as LibraryTracksViewProps;
   const fallback = new Proxy(base, { get: (target, key) => (key in target ? target[key as keyof typeof target] : vi.fn()) });
-  render(<LibraryTracksView {...fallback} {...props} />);
-  return { handleSort, handlePlayLibraryTrack };
+  const { container } = render(
+    <main>
+      <LibraryTracksView {...fallback} {...props} />
+    </main>,
+  );
+  return { handleSort, handlePlayLibraryTrack, main: container.querySelector('main') as HTMLElement };
+}
+
+/** jsdom has no layout: gives the page a height, and moves the list up as the page scrolls. */
+function stubLayout() {
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(460);
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const scrolled = this.getAttribute('role') === 'rowgroup' ? (this.closest('main')?.scrollTop ?? 0) : 0;
+    return { top: -scrolled, height: 0 } as DOMRect;
+  });
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    cb(0);
+    return 1;
+  });
+}
+
+function restoreLayout() {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 }
 
 describe('LibraryTracksView', () => {
@@ -112,23 +134,22 @@ describe('LibraryTracksView', () => {
 
   describe('Go to playing track', () => {
     const many = Array.from({ length: 250 }, (_, i) => mk(i + 1, `Song ${i + 1}`));
+    beforeEach(stubLayout);
+    afterEach(restoreLayout);
 
     it('is not offered while nothing is playing', () => {
       renderView();
       expect(screen.queryByRole('button', { name: loc.library.goToPlaying })).toBeNull();
     });
 
-    it('opens the page of the playing track and scrolls its row into view', () => {
-      const scrollIntoView = vi.fn();
-      Element.prototype.scrollIntoView = scrollIntoView;
-      renderView({ tracks: many, sortedTracks: many, activeTrackId: 230 });
+    it('opens the page of the playing track', () => {
+      const { main } = renderView({ tracks: many, sortedTracks: many, activeTrackId: 230 });
       expect(screen.queryByText('Song 230')).toBeNull();
-      scrollIntoView.mockClear();
 
       fireEvent.click(screen.getByRole('button', { name: loc.library.goToPlaying }));
 
+      fireEvent.scroll(main);
       expect(screen.getByText('Song 230')).toBeTruthy();
-      expect(scrollIntoView).toHaveBeenCalled();
     });
 
     it('looks through the whole list for a track on another backend page', async () => {
@@ -226,5 +247,62 @@ describe('LibraryTracksView', () => {
     const { handlePlayLibraryTrack } = renderView();
     fireEvent.click(screen.getAllByRole('row')[2]);
     expect(handlePlayLibraryTrack).toHaveBeenCalledWith(tracks[1]);
+  });
+
+  describe('a page of 500 songs', () => {
+    const LENGTH = 500;
+    const ROW_STRIDE = 46;
+    const many = Array.from({ length: LENGTH }, (_, i) => mk(i + 1, `Song ${i + 1}`));
+    const fullPage = { ...pageOf(many, LENGTH), page_size: LENGTH };
+    const songRows = () => screen.getAllByRole('row').filter((row) => row.dataset.row !== undefined);
+    const position = (row: Element | null) => Number((row as HTMLElement | null)?.dataset.row);
+
+    beforeEach(stubLayout);
+    afterEach(restoreLayout);
+
+    it('renders only the rows around the visible ones', () => {
+      const { main } = renderView({ trackPage: fullPage, trackPageSize: LENGTH });
+      expect(songRows().length).toBeLessThan(60);
+      expect(screen.getByRole('table').getAttribute('aria-rowcount')).toBe(String(LENGTH + 1));
+
+      main.scrollTop = 300 * ROW_STRIDE;
+      fireEvent.scroll(main);
+      const shown = songRows().map(position);
+      expect(shown).toContain(300);
+      expect(shown).not.toContain(0);
+      expect(shown.length).toBeLessThan(60);
+    });
+
+    it('goes to the last song with End, and selects up to it with Shift', () => {
+      const { main } = renderView({ trackPage: fullPage, trackPageSize: LENGTH });
+      const first = songRows()[0];
+      first.focus();
+      fireEvent.keyDown(first, { key: 'End', shiftKey: true });
+      fireEvent.scroll(main);
+      expect(position(document.activeElement)).toBe(LENGTH - 1);
+      expect(screen.getByRole('toolbar', { name: `${LENGTH} selected` })).toBeTruthy();
+    });
+
+    it('scrolls to the playing song', () => {
+      const { main } = renderView({ trackPage: fullPage, trackPageSize: LENGTH, activeTrackId: 400 });
+      expect(screen.queryByText('Song 400')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: loc.library.goToPlaying }));
+      fireEvent.scroll(main);
+      expect(screen.getByText('Song 400')).toBeTruthy();
+    });
+
+    it('keeps the heading of each group with its songs while scrolling', () => {
+      const groups = Array.from({ length: 50 }, (_, i) => ({ key: `Band ${i + 1}`, track_count: 10, duration_ms: 0, page_rows: 10 }));
+      const { main } = renderView({ groupBy: 'artist', trackPage: { ...fullPage, groups }, trackPageSize: LENGTH, activeTrackId: 295 });
+      expect(songRows().length).toBeLessThan(60);
+
+      fireEvent.click(screen.getByRole('button', { name: loc.library.goToPlaying }));
+      fireEvent.scroll(main);
+      expect(screen.getByText('Song 295')).toBeTruthy();
+      expect(songRows().length).toBeLessThan(60);
+      const heading = screen.getByRole('heading', { level: 3, name: 'Band 30' });
+      const next = heading.closest('[role="row"]')?.nextElementSibling ?? null;
+      expect(position(next)).toBe(290);
+    });
   });
 });

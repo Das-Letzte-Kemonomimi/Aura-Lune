@@ -275,6 +275,10 @@
     {
       "en": "On the Scrolling DJ Wave, a click now jumps to the spot you clicked, and the A-B loop is drawn in the right place.",
       "pl": "Na Przewijanej Fali DJ kliknięcie przenosi teraz do wskazanego miejsca, a pętla A-B jest rysowana tam, gdzie powinna."
+    },
+    {
+      "en": "The library opens, sorts and changes pages much faster when it shows many songs per page, such as 500.",
+      "pl": "Biblioteka znacznie szybciej się otwiera, sortuje i zmienia strony, gdy pokazuje dużo utworów na stronie, na przykład 500."
     }
   ]
 }

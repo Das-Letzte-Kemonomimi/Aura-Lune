@@ -70,6 +70,7 @@ function renderRow(props: Partial<LibraryTrackRowProps> = {}) {
       isCurrent={false}
       compact={false}
       showCovers
+      height={44}
       env={env}
       {...props}
     />,

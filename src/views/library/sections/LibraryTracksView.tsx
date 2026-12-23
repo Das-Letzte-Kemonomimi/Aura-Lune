@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CHECKBOX_GUTTER_PX,
+  TRACK_ROW_GAP_PX,
   TrackTableFooter,
   TrackTableHeader,
   useRowKeyboard,
@@ -14,7 +15,7 @@ import { useNodeWidth } from '../../../hooks/useElementWidth';
 import { type LibraryTableConfigApi, useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import { errorMessage } from '../../../api/ipc';
-import type { TrackRecord } from '../../../types/library';
+import type { LibraryTrackGroup, TrackRecord } from '../../../types/library';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
 import { formatBytes } from '../../../utils/fileSizeFormat';
@@ -30,6 +31,7 @@ import { LibraryPagination } from './LibraryPagination';
 import { LibraryTrackRow } from './LibraryTrackRow';
 import { DEFAULT_PAGE_SIZE, clampPage, pageCount, pageOfIndex, pageRange, parsePageSize } from './paginationModel';
 import { TrackGroupRow } from './TrackGroupRow';
+import { useLibraryVirtualRows } from './useLibraryVirtualRows';
 import { useLibraryRowActions, type LibraryRowActionProps } from './useLibraryRowActions';
 
 export type LibraryTracksViewProps = LibraryRowActionProps &
@@ -73,6 +75,7 @@ export type LibraryTracksViewProps = LibraryRowActionProps &
 /** Collections with an order of their own, where an A–Z rail would point at the wrong rows. */
 const RANKED_COLLECTIONS: ReadonlySet<string> = new Set(['history', 'top_played', 'top_rated', 'high_bpm', 'forgotten']);
 
+const NO_GROUPS: readonly LibraryTrackGroup[] = [];
 const trackId = (track: TrackRecord): number => track.id;
 const sum = (tracks: readonly TrackRecord[], field: 'duration_ms' | 'file_size'): number =>
   tracks.reduce((total, track) => total + (track[field] || 0), 0);
@@ -81,6 +84,7 @@ const sum = (tracks: readonly TrackRecord[], field: 'duration_ms' | 'file_size')
  * The library's track table: header band, one page of rows (grouped by album, artist or year on
  * request) and a footer with totals and pages. The columns are the user's choice fitted to the width
  * (`useTrackTableFit`); header and rows share one grid template, so resizing re-renders no row.
+ * Only the rows near the visible part of the page are rendered, whatever the page size.
  * A selection survives paging and sorting and ends when a filter changes the list.
  */
 export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
@@ -146,7 +150,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
   );
 
   const topRef = useRef<HTMLDivElement>(null);
-  const rowsRef = useRef<HTMLDivElement>(null);
   const setPage = useCallback(
     (next: number) => {
       if (isSqlPaged && setTrackPageNumber) setTrackPageNumber(next);
@@ -165,7 +168,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
   const albumById = useMemo(() => propAlbumById ?? new Map(albums.map((album) => [album.id, album])), [albums, propAlbumById]);
 
   // A–Z rail: letter positions come from the backend when it pages the list.
-  const groups = isSqlPaged && groupBy !== 'none' ? (trackPage.groups ?? []) : [];
+  const groups = isSqlPaged && groupBy !== 'none' ? (trackPage.groups ?? NO_GROUPS) : NO_GROUPS;
   const isRanked = smartPlaylistFilter.startsWith('saved:') || RANKED_COLLECTIONS.has(smartPlaylistFilter);
   const railField: 'title' | 'artist' | null =
     groups.length > 0 ? null
@@ -178,6 +181,12 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     return buildLetterIndex(sortedTracks, (track) => track[railField]);
   }, [isSqlPaged, railField, sortedTracks, trackPage]);
   const hasRail = letterIndex !== null && letterIndex.size > 0;
+
+  const localTable = useLibraryTableConfig();
+  const table = propTable ?? localTable;
+  const { cfg } = table;
+  const { rowsRef, rowHeight, headingHeight, visibleItems, topSpacerHeight, bottomSpacerHeight, scrollToRow, focusRowAt } =
+    useLibraryVirtualRows({ trackCount: pageTracks.length, groups, compact: cfg.compact, groupCovers: groupBy === 'album' });
 
   // The row can sit on another page: switch to it first, then scroll it into view.
   const [pendingJump, setPendingJump] = useState<{ index: number; key: string } | null>(null);
@@ -196,9 +205,9 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
       return;
     }
     if (loadedPage !== pageOfIndex(pendingJump.index, pageSize)) return;
-    rowsRef.current?.querySelector(`[data-row="${pendingJump.index - start}"]`)?.scrollIntoView({ block: 'center' });
+    scrollToRow(pendingJump.index - start);
     setPendingJump(null);
-  }, [jumpContextKey, loadedPage, pageSize, pendingJump, start]);
+  }, [jumpContextKey, loadedPage, pageSize, pendingJump, scrollToRow, start]);
 
   const playingId = activeTrackId ?? currentPlayingTrack?.id ?? null;
   const onPageIndex = playingId === null ? -1 : pageTracks.findIndex((track) => track.id === playingId);
@@ -225,9 +234,6 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     });
   };
 
-  const localTable = useLibraryTableConfig();
-  const table = propTable ?? localTable;
-  const { cfg } = table;
   const tableRef = useRef<HTMLDivElement>(null);
   const [measureEl, setMeasureEl] = useState<HTMLDivElement | null>(null);
   const fit = useTrackTableFit(cfg, useNodeWidth(measureEl), CHECKBOX_GUTTER_PX);
@@ -256,6 +262,13 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     onClear: selection.clear,
     hasSelection: selected.size > 0,
     resetKey: `${libraryFilterKey ?? listKey}|${loadedPage}`,
+    virtual: {
+      rowCount: pageTracks.length,
+      reveal: (position, range) => {
+        if (range) toggle(pageTracks[position].id, true);
+        focusRowAt(position);
+      },
+    },
   });
 
   const summary = [
@@ -263,6 +276,10 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     formatAlbumDuration(isSqlPaged ? trackPage.total_duration_ms : sum(sortedTracks, 'duration_ms')),
     formatBytes(isSqlPaged ? trackPage.total_size_bytes : sum(sortedTracks, 'file_size')),
   ];
+
+  // The tab stop stays on a rendered row, so Tab always reaches the list.
+  const visibleRows = visibleItems.filter((item) => item.kind === 'track');
+  const tabStop = Math.min(Math.max(focusRow, visibleRows[0]?.position ?? 0), visibleRows[visibleRows.length - 1]?.position ?? 0);
 
   const renderRow = (track: TrackRecord, position: number) => (
     <LibraryTrackRow
@@ -274,39 +291,33 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
       shown={shown}
       isCurrent={track.id === activeTrackId || track.id === currentPlayingTrack?.id}
       selected={selected.has(track.id)}
-      focusable={position === Math.min(focusRow, pageTracks.length - 1)}
+      focusable={position === tabStop}
       compact={cfg.compact}
       showCovers={cfg.showCovers}
+      height={rowHeight}
       env={env}
       onToggle={toggle}
     />
   );
 
-  /** Rows of the page with a heading in front of every group. */
-  const renderGroups = () => {
-    let position = 0;
-    return groups.map((group, i) => {
-      const first = position;
-      position += group.page_rows;
-      const firstTrack = pageTracks[first];
-      if (!firstTrack || groupBy === 'none') return null;
-      const members = () => fetchListedTracks({ group_key: group.key });
-      return (
-        <React.Fragment key={`${group.key}-${i}`}>
-          <TrackGroupRow
-            loc={loc}
-            groupBy={groupBy}
-            group={group}
-            first={firstTrack}
-            album={firstTrack.album_id != null ? albumById.get(firstTrack.album_id) : undefined}
-            colSpan={shown.length + 1}
-            onPlay={() => void withTracks(members(), (list) => list.length > 0 && void handlePlayLibraryTrack(list[0], list))}
-            onSelect={() => void withTracks(members(), selection.add)}
-          />
-          {pageTracks.slice(first, position).map((track, k) => renderRow(track, first + k))}
-        </React.Fragment>
-      );
-    });
+  const renderHeading = (group: LibraryTrackGroup, position: number, key: string) => {
+    if (groupBy === 'none') return null;
+    const first = pageTracks[position];
+    const members = () => fetchListedTracks({ group_key: group.key });
+    return (
+      <TrackGroupRow
+        key={key}
+        loc={loc}
+        groupBy={groupBy}
+        group={group}
+        first={first}
+        album={first.album_id != null ? albumById.get(first.album_id) : undefined}
+        colSpan={shown.length + 1}
+        height={headingHeight}
+        onPlay={() => void withTracks(members(), (list) => list.length > 0 && void handlePlayLibraryTrack(list[0], list))}
+        onSelect={() => void withTracks(members(), selection.add)}
+      />
+    );
   };
 
   if (total === 0) {
@@ -358,7 +369,11 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
             onMove={table.move}
           />
           <div role="rowgroup" ref={rowsRef} {...rowGroupProps} className="flex flex-col gap-0.5 pt-1.5">
-            {groups.length > 0 ? renderGroups() : pageTracks.map(renderRow)}
+            {topSpacerHeight > 0 && <div aria-hidden="true" style={{ height: topSpacerHeight - TRACK_ROW_GAP_PX }} />}
+            {visibleItems.map((item) =>
+              item.kind === 'track' ? renderRow(pageTracks[item.position], item.position) : renderHeading(item.group, item.position, item.key),
+            )}
+            {bottomSpacerHeight > 0 && <div aria-hidden="true" style={{ height: bottomSpacerHeight - TRACK_ROW_GAP_PX }} />}
           </div>
         </div>
 

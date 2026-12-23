@@ -18,6 +18,8 @@ export interface LibraryTrackRowProps {
   focusable: boolean;
   compact: boolean;
   showCovers: boolean;
+  /** Exact height (px): the table renders only its visible rows. */
+  height: number;
   env: LibraryCellEnv;
   onToggle: (trackId: number, range: boolean) => void;
 }
@@ -34,6 +36,7 @@ export const LibraryTrackRow = React.memo(function LibraryTrackRow({
   focusable,
   compact,
   showCovers,
+  height,
   env,
   onToggle,
 }: LibraryTrackRowProps) {
@@ -57,6 +60,7 @@ export const LibraryTrackRow = React.memo(function LibraryTrackRow({
       focusable={focusable}
       compact={compact}
       shown={shown}
+      height={height}
       renderCell={(id) => renderLibraryCell(id, row, env)}
       onPlay={() => env.actions.play(track)}
       onToggle={(range) => onToggle(track.id, range)}
