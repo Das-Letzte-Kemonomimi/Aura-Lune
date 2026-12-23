@@ -101,6 +101,10 @@
     {
       "en": "The release history in Settings is easier to browse: the newest version is open, and older ones are single lines you can expand, grouped by major version.",
       "pl": "Historię wydań w Ustawieniach łatwiej przeglądać: najnowsza wersja jest rozwinięta, a starsze to pojedyncze wiersze do rozwinięcia, pogrupowane według głównej wersji."
+    },
+    {
+      "en": "The Windows version now plays through a newer release of its audio system, GStreamer 1.28.",
+      "pl": "Wersja dla Windows odtwarza teraz dźwięk przez nowsze wydanie systemu audio, GStreamer 1.28."
     }
   ],
   "fixed": [
@@ -139,6 +143,14 @@
     {
       "en": "The window no longer grows a little each time you close the mini player.",
       "pl": "Okno nie powiększa się już trochę po każdym zamknięciu miniodtwarzacza."
+    },
+    {
+      "en": "Editing a song's tags no longer removes its other artists.",
+      "pl": "Edycja tagów utworu nie usuwa już pozostałych wykonawców."
+    },
+    {
+      "en": "The AI model and stem windows now show correctly whether your graphics card is used.",
+      "pl": "Okna modeli AI i ścieżek pokazują teraz poprawnie, czy używana jest karta graficzna."
     }
   ]
 }
