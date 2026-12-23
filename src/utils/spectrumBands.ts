@@ -10,6 +10,10 @@ export const LEVEL_RANGE_DB = 75;
 export const DISPLAY_FLOOR_DB = -65;
 export const DISPLAY_CEILING_DB = -5;
 
+/** Range of the bands (`DISPLAY_MIN_HZ` / `DISPLAY_MAX_HZ` in `audio-engine`), spaced evenly in octaves. */
+export const BANDS_MIN_HZ = 30;
+export const BANDS_MAX_HZ = 20_000;
+
 /** Time constants (s) of a band: quick to rise, slow to fall. */
 export const BAND_ATTACK_TAU = 0.015;
 export const BAND_RELEASE_TAU = 0.15;
@@ -30,10 +34,19 @@ export function foldBands(left: ArrayLike<number>, right: ArrayLike<number>, out
   for (let i = 0; i < left.length; i++) out[i] = meanPowerLevel(left[i], right[i]);
 }
 
-/** Bar height (0..1) of a backend level: linear in dB from `DISPLAY_FLOOR_DB` to `DISPLAY_CEILING_DB`. */
-export function bandHeight(level: number): number {
-  const db = (level - 1) * LEVEL_RANGE_DB;
+/** Bar height (0..1) of a dBFS value: linear from `DISPLAY_FLOOR_DB` to `DISPLAY_CEILING_DB`. */
+export function heightOfDb(db: number): number {
   return Math.min(1, Math.max(0, (db - DISPLAY_FLOOR_DB) / (DISPLAY_CEILING_DB - DISPLAY_FLOOR_DB)));
+}
+
+/** Bar height (0..1) of a backend level. */
+export function bandHeight(level: number): number {
+  return heightOfDb((level - 1) * LEVEL_RANGE_DB);
+}
+
+/** Frequency (Hz) in the middle of column `i` when the bands are drawn as `n` columns. */
+export function columnHz(i: number, n: number): number {
+  return BANDS_MIN_HZ * (BANDS_MAX_HZ / BANDS_MIN_HZ) ** ((i + 0.5) / n);
 }
 
 export interface BandState {

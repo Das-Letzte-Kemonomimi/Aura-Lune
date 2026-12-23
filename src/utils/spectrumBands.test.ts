@@ -1,6 +1,16 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BAND_COUNT, bandHeight, foldBands, meanPowerLevel, updateBands, type BandState } from './spectrumBands';
+import {
+  BAND_COUNT,
+  LEVEL_RANGE_DB,
+  bandHeight,
+  columnHz,
+  foldBands,
+  heightOfDb,
+  meanPowerLevel,
+  updateBands,
+  type BandState,
+} from './spectrumBands';
 
 describe('foldBands', () => {
   it('folds L and R by power, reusing the output array', () => {
@@ -59,5 +69,18 @@ describe('updateBands', () => {
     expect(moving).toBe(false);
     expect(s.smoothed.slice(0, 16).every((v) => v === 0)).toBe(true);
     expect(s.peaks.slice(0, 16).every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('scale labels', () => {
+  it('puts a dBFS mark where a bar of that level ends', () => {
+    for (const db of [-10, -30, -50]) expect(heightOfDb(db)).toBeCloseTo(bandHeight(1 + db / LEVEL_RANGE_DB), 6);
+  });
+
+  it('names the frequency in the middle of a column, from 30 Hz to 20 kHz', () => {
+    expect(columnHz(-0.5, 32)).toBeCloseTo(30, 6);
+    expect(columnHz(31.5, 32)).toBeCloseTo(20_000, 3);
+    // The middle of two pooled bands is the edge between them
+    expect(columnHz(4, 32)).toBeCloseTo(columnHz(8.5, 64), 6);
   });
 });
