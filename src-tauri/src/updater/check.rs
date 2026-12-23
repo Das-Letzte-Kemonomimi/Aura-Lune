@@ -137,13 +137,76 @@ fn is_sha256_hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Looks up the checksum of `file_name` in the `SHA256SUMS` contents (`<hex>  <name>` or `<hex> *<name>`).
+/// Looks up the checksum of `file_name` in `SHA256SUMS` (GNU `<hex>  <name>` / `<hex> *<name>`)
+/// or PowerShell `Get-FileHash | Format-List` (`Algorithm` / `Hash` / `Path`) contents.
 pub fn parse_sha256sums(text: &str, file_name: &str) -> Option<String> {
-    text.lines().find_map(|line| {
+    let text = text.trim_start_matches('\u{feff}');
+    if let Some(hash) = text.lines().find_map(|line| {
         let (hash, rest) = line.trim().split_once(char::is_whitespace)?;
         let name = rest.trim_start().trim_start_matches('*');
         (name == file_name && is_sha256_hex(hash)).then(|| hash.to_ascii_lowercase())
-    })
+    }) {
+        return Some(hash);
+    }
+    parse_powershell_file_hash(text, file_name)
+}
+
+fn check_powershell_hash_block(
+    algorithm: Option<&str>,
+    hash: Option<&str>,
+    path: Option<&str>,
+    file_name: &str,
+) -> Option<String> {
+    if !algorithm.is_some_and(|a| a.eq_ignore_ascii_case("SHA256")) {
+        return None;
+    }
+    let hash = hash?;
+    if !is_sha256_hex(hash) {
+        return None;
+    }
+    let path = path?;
+    let basename = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    (basename == file_name).then(|| hash.to_ascii_lowercase())
+}
+
+fn parse_powershell_file_hash(text: &str, file_name: &str) -> Option<String> {
+    let mut algorithm: Option<&str> = None;
+    let mut hash: Option<&str> = None;
+    let mut path: Option<&str> = None;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if let Some(found) = check_powershell_hash_block(algorithm, hash, path, file_name) {
+                return Some(found);
+            }
+            algorithm = None;
+            hash = None;
+            path = None;
+            continue;
+        }
+        let Some((key, value)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        if key.eq_ignore_ascii_case("algorithm") {
+            if algorithm.is_some() {
+                if let Some(found) = check_powershell_hash_block(algorithm, hash, path, file_name) {
+                    return Some(found);
+                }
+                hash = None;
+                path = None;
+            }
+            algorithm = Some(value);
+        } else if key.eq_ignore_ascii_case("hash") {
+            hash = Some(value);
+        } else if key.eq_ignore_ascii_case("path") {
+            path = Some(value);
+        }
+    }
+
+    check_powershell_hash_block(algorithm, hash, path, file_name)
 }
 
 fn truncate_notes(body: Option<&str>) -> Option<String> {
