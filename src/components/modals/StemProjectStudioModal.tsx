@@ -1,8 +1,4 @@
 import React, { useState, useEffect, useCallback, useId, useRef } from 'react';
-import {
-  Play,
-  Pause,
-} from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import type {
   StemProject,
@@ -15,10 +11,11 @@ import { getTranslations, type Language } from '../../i18n';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { StemStudioWorkspace } from './stem-studio/StemStudioWorkspace';
+import { applyStemPreset } from './stem-studio/stemPresets';
+import { StemStudioTransport } from './stem-studio/StemStudioTransport';
 import { StemStudioHeader } from './stem-studio/StemStudioHeader';
 import { fmt } from '../../utils/fmt';
-import { formatTime } from '../../utils/timeFormat';
-import { Button, Callout, Card, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, RangeSlider, TextField } from '../ui';
+import { Button, Callout, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
 
 export interface StemProjectStudioModalProps {
   isOpen: boolean;
@@ -188,6 +185,19 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     }
   }, [loc]);
 
+  const handleTransportPlayPause = async () => {
+    if (isOriginalMode) {
+      onPlayPause?.();
+    } else {
+      if (!isPlaying) {
+        await handleSwitchToStems(true);
+        if (!isPlaying) onPlayPause?.();
+      } else {
+        onPlayPause?.();
+      }
+    }
+  };
+
   // Return to the original track and close the studio window
   const handleReturnToOriginalAndClose = async () => {
     try {
@@ -281,54 +291,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
   // Quick presets
   const handleApplyPreset = (presetType: string) => {
     updateChannelsAndSync(masterVolume, (prev) =>
-      prev.map((ch) => {
-        let mute = false;
-        let solo = false;
-        const volume = 0.75;
-
-        switch (presetType) {
-          case 'karaoke':
-            if (ch.id === 'lead_vocal' || ch.id === 'vocals') mute = true;
-            break;
-          case 'acapella':
-            if (ch.id === 'lead_vocal' || ch.id === 'backing_vocals' || ch.id === 'vocals')
-              solo = true;
-            break;
-          case 'drums_only':
-            if (ch.parent_stem === 'drums' || ch.id === 'drums') solo = true;
-            break;
-          case 'rhythm_section':
-            if (
-              ch.parent_stem === 'drums' ||
-              ch.id === 'drums' ||
-              ch.id === 'bass'
-            )
-              solo = true;
-            break;
-          case 'instrumental':
-            if (
-              ch.id === 'lead_vocal' ||
-              ch.id === 'backing_vocals' ||
-              ch.id === 'vocals'
-            )
-              mute = true;
-            break;
-          case 'practice_guitar':
-            if (
-              ch.parent_stem === 'guitars' ||
-              ch.id === 'guitar' ||
-              ch.id === 'lead_guitar' ||
-              ch.id === 'rhythm_guitar' ||
-              ch.id === 'acoustic_guitar'
-            )
-              mute = true;
-            break;
-          default:
-            break;
-        }
-
-        return { ...ch, volume, mute, solo };
-      }),
+      prev.map((ch) => applyStemPreset(ch, presetType)),
     );
   };
 
@@ -481,57 +444,14 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         <StemStudioWorkspace {...props} channels={channels} anySoloActive={anySoloActive} setHoveredChannelId={setHoveredChannelId} handleToggleSolo={handleToggleSolo} t={t} handleToggleMute={handleToggleMute} handlePanChange={handlePanChange} handleVolumeChange={handleVolumeChange} masterVolume={masterVolume} setMasterVolume={setMasterVolume} applyMixToEngine={applyMixToEngine} handleResetAllToUnity={handleResetAllToUnity} handleApplyPreset={handleApplyPreset} />
 
         {/* 3. BOTTOM PLAYBACK CONTROL CONSOLE (TRANSPORT BAR) */}
-        <Card padding="none" className="mt-3 flex items-center justify-between rounded-2xl px-5 py-3">
-          <div className="flex items-center gap-3.5">
-            <IconButton
-              size="lg"
-              variant="primary"
-              label={isPlaying ? loc.player.pause : loc.player.play}
-              onClick={async () => {
-                if (isOriginalMode) {
-                  onPlayPause?.();
-                } else {
-                  if (!isPlaying) {
-                    await handleSwitchToStems(true);
-                    if (!isPlaying) onPlayPause?.();
-                  } else {
-                    onPlayPause?.();
-                  }
-                }
-              }}
-            >
-              {isPlaying ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
-            </IconButton>
-
-            <span className="font-mono text-sm font-bold text-fg">
-              {Math.floor(currentTimeMs / 60000)}:
-              {Math.floor((currentTimeMs % 60000) / 1000)
-                .toString()
-                .padStart(2, '0')}
-              {' / '}
-              {Math.floor(durationMs / 60000)}:
-              {Math.floor((durationMs % 60000) / 1000)
-                .toString()
-                .padStart(2, '0')}
-            </span>
-          </div>
-
-          {/* Progress bar */}
-          <div className="min-w-40 flex-1 sm:mx-4">
-            <RangeSlider
-              min={0}
-              max={durationMs || 100}
-              value={currentTimeMs}
-              onChange={(v) => onSeek?.(v)}
-              aria-label={t.stems.seekLabel}
-              aria-valuetext={`${formatTime(currentTimeMs)} / ${formatTime(durationMs)}`}
-            />
-          </div>
-
-          <div className="flex items-center gap-3 text-xs text-fg-secondary">
-            <span>{t.stems.shortcutsHint}</span>
-          </div>
-        </Card>
+        <StemStudioTransport
+          currentTimeMs={currentTimeMs}
+          durationMs={durationMs}
+          isPlaying={isPlaying}
+          onPlayPause={handleTransportPlayPause}
+          onSeek={onSeek}
+          t={t}
+        />
       </ModalShell>
 
       {/* Save mix dialog: a sibling of the studio shell, one layer above it, so Escape closes it first. */}
