@@ -27,7 +27,7 @@ export const SaveQueueModal: React.FC<SaveQueueModalProps> = ({
 
   const loc = getTranslations(currentLang);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = playlistName.trim();
     if (!trimmed || isSubmitting) return;

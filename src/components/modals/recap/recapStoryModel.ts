@@ -1,10 +1,10 @@
 /**
  * Pure rules of the Recap story: which slides exist and in what order, how long each one runs,
- * its colour scheme, which track the soundtrack plays behind it, titles, the album equivalent
+ * its covers, which track the soundtrack plays behind it, titles, the album equivalent
  * and tap zones.
  */
 import type { Translations } from '../../../i18n';
-import type { Recap } from '../../../types/recap';
+import type { Recap, TopItem } from '../../../types/recap';
 import { fmt } from '../../../utils/fmt';
 import type { RangeSelection } from '../../../views/stats/rangeModel';
 import { intlLocale } from '../../../views/stats/statsFormat';
@@ -13,15 +13,12 @@ import type { Language } from '../../../i18n';
 export type SlideId =
   | 'intro'
   | 'minutes'
-  | 'top_artists'
   | 'top_artist'
-  | 'top_tracks'
+  | 'more_artists'
   | 'top_track'
+  | 'more_tracks'
   | 'genre'
-  | 'sound'
   | 'rhythm'
-  | 'audio'
-  | 'habits'
   | 'summary';
 
 /** A recap with no listening at all has no story, only the empty state. */
@@ -32,21 +29,16 @@ export function hasListening(recap: Recap): boolean {
 /** The slides that have something to say, in story order. Slides without data are left out. */
 export function buildSlides(recap: Recap): SlideId[] {
   if (!hasListening(recap)) return [];
-  const { audiophile, sound, habits, rhythm, tops } = recap;
-  const dspMs = audiophile.dsp.tempo_ms + audiophile.dsp.pitch_ms + audiophile.dsp.eq_ms + audiophile.dsp.stems_ms;
+  const { rhythm, tops } = recap;
   const slides: Array<[SlideId, boolean]> = [
     ['intro', true],
     ['minutes', true],
-    // A countdown needs someone to count down to: with a single entry only the reveal shows.
-    ['top_artists', tops.artists.length > 1],
     ['top_artist', tops.artists.length > 0],
-    ['top_tracks', tops.tracks.length > 1],
+    ['more_artists', tops.artists.length > 1],
     ['top_track', tops.tracks.length > 0],
-    ['genre', tops.genres.length > 0],
-    ['sound', sound.avg_bpm !== null || sound.decades.length > 0 || sound.keys.length > 0],
-    ['rhythm', rhythm.peak_hour !== null],
-    ['audio', audiophile.hires_share > 0 || dspMs > 0],
-    ['habits', habits.sessions > 0 || habits.longest_streak_days > 0 || recap.totals.new_tracks > 0],
+    ['more_tracks', tops.tracks.length > 1],
+    ['genre', tops.genres.length > 0 || topDecade(recap) !== null],
+    ['rhythm', rhythm.peak_window !== null],
     ['summary', true],
   ];
   return slides.filter(([, present]) => present).map(([id]) => id);
@@ -100,19 +92,38 @@ export function clampIndex(index: number, count: number): number {
   return Math.max(0, Math.min(index, Math.max(0, count - 1)));
 }
 
-/** The cover that fills the blurred background behind a slide; `null` when the slide has no subject. */
-export function slideCover(id: SlideId, recap: Recap): string | null {
-  const first = (items: Recap['tops']['tracks']) => items.find((item) => item.cover_path)?.cover_path ?? null;
-  switch (id) {
-    case 'top_artists':
-    case 'top_artist':
-      return first(recap.tops.artists) ?? first(recap.tops.albums);
-    case 'top_tracks':
-    case 'top_track':
-      return first(recap.tops.tracks);
-    default:
-      return first(recap.tops.albums) ?? first(recap.tops.tracks) ?? first(recap.tops.artists);
-  }
+/** The distinct covers of a list, in order. */
+function coversOf(items: readonly TopItem[]): string[] {
+  return [...new Set(items.flatMap((item) => item.cover_path ?? []))];
+}
+
+/** Covers of the #1 artist's own music, most played first; never another artist's. */
+export function artistCovers({ tops }: Recap): string[] {
+  const top = tops.artists[0];
+  if (!top) return [];
+  const own = (item: TopItem) => item.subtitle === top.name;
+  return coversOf([top, ...tops.albums.filter(own), ...tops.tracks.filter(own)]);
+}
+
+/** Covers of everything the story is about, for its first page. */
+export function storyCovers({ tops }: Recap): string[] {
+  return coversOf([...tops.albums, ...tops.tracks, ...tops.artists]);
+}
+
+/** The decade with the most plays; the older one wins a tie. */
+export function topDecade({ sound }: Recap): number | null {
+  const [top] = [...sound.decades].sort((a, b) => b.plays - a.plays || a.decade - b.decade);
+  return top?.decade ?? null;
+}
+
+export type HeadlineSize = 'huge' | 'large' | 'medium';
+
+/** The largest type in which a name still fits its column, judged by its length and its longest word. */
+export function headlineSize(text: string): HeadlineSize {
+  const longestWord = Math.max(0, ...text.split(/\s+/).map((word) => word.length));
+  if (longestWord <= 8 && text.length <= 18) return 'huge';
+  if (longestWord <= 14 && text.length <= 40) return 'large';
+  return 'medium';
 }
 
 /** How long a slide runs before the story moves on; `null` waits for the listener (intro, the end). */
@@ -121,65 +132,23 @@ export function slideDurationMs(id: SlideId): number | null {
     case 'intro':
     case 'summary':
       return null;
-    case 'top_artists':
-    case 'top_tracks':
-      return 9_000;
-    case 'top_artist':
-    case 'top_track':
-    case 'rhythm':
-      return 8_000;
-    default:
+    case 'minutes':
       return 6_500;
+    default:
+      return 8_000;
   }
-}
-
-/** The colour schemes of the story; `stage/themes.ts` turns each into a gradient and blobs. */
-export const SLIDE_THEMES = ['dusk', 'lagoon', 'ember', 'aurora', 'neon', 'sunrise'] as const;
-export type SlideTheme = (typeof SLIDE_THEMES)[number];
-
-const PREFERRED_THEME: Record<SlideId, SlideTheme> = {
-  intro: 'dusk',
-  minutes: 'lagoon',
-  top_artists: 'ember',
-  top_artist: 'aurora',
-  top_tracks: 'neon',
-  top_track: 'dusk',
-  genre: 'sunrise',
-  sound: 'lagoon',
-  rhythm: 'aurora',
-  audio: 'neon',
-  habits: 'ember',
-  summary: 'dusk',
-};
-
-/**
- * The colour scheme of every slide of a story. Each slide has its own, and when slides without data
- * drop out and two neighbours would match, the later one moves on to the next scheme.
- */
-export function slideThemes(slides: SlideId[]): SlideTheme[] {
-  const themes: SlideTheme[] = [];
-  for (const id of slides) {
-    let theme = PREFERRED_THEME[id];
-    const previous = themes[themes.length - 1];
-    if (theme === previous) theme = SLIDE_THEMES[(SLIDE_THEMES.indexOf(theme) + 1) % SLIDE_THEMES.length];
-    themes.push(theme);
-  }
-  return themes;
 }
 
 /** Rank (0-based) in the top tracks that plays behind each slide; a short list falls back to its last entry. */
 const SOUNDTRACK_RANK: Record<SlideId, number> = {
   intro: 1,
   minutes: 1,
-  top_artists: 0,
   top_artist: 0,
-  top_tracks: 0,
+  more_artists: 0,
   top_track: 0,
+  more_tracks: 0,
   genre: 2,
-  sound: 2,
   rhythm: 3,
-  audio: 3,
-  habits: 4,
   summary: 0,
 };
 
@@ -191,7 +160,7 @@ const SOUNDTRACK_RANK: Record<SlideId, number> = {
 export function soundtrackFor(id: SlideId, recap: Recap): number | null {
   const playable = recap.tops.tracks.filter((track): track is typeof track & { id: number } => track.id !== null);
   if (playable.length === 0) return null;
-  if (id === 'top_artists' || id === 'top_artist') {
+  if (id === 'top_artist' || id === 'more_artists') {
     const artist = recap.tops.artists[0]?.name;
     const byArtist = artist ? playable.find((track) => track.subtitle === artist) : undefined;
     if (byArtist) return byArtist.id;

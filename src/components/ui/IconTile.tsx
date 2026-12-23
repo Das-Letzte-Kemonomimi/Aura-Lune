@@ -1,7 +1,7 @@
 import type React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
-import { iconTileTones, type Tone } from './tones';
+import { iconTileTones, type ToneOrNeutral } from './tones';
 
 const iconTileVariants = cva('flex shrink-0 items-center justify-center', {
   variants: {
@@ -20,7 +20,7 @@ const iconTileVariants = cva('flex shrink-0 items-center justify-center', {
 });
 
 export interface IconTileProps extends VariantProps<typeof iconTileVariants> {
-  tone?: Tone;
+  tone?: ToneOrNeutral;
   className?: string;
   children: React.ReactNode;
 }

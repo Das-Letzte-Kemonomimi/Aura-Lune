@@ -1,9 +1,10 @@
 //! Recap top lists (tracks, artists, albums, genres) with rank movement against the previous period.
 
 use super::dto::{RecapTopsDto, TopItemDto};
-use super::genres::{ranked_genres, GENRE_SQL};
+use super::genres::{GENRE_SQL, ranked_genres};
 use crate::StorageError;
 use domain::recap_range::ResolvedRange;
+use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 use std::collections::HashMap;
 
@@ -35,18 +36,24 @@ impl Kind {
             }
             Kind::Artist => {
                 r#"
-                SELECT COALESCE(ar.name, t.artist) AS key, COALESCE(ar.name, t.artist) AS name,
-                       NULL AS subtitle, NULL AS id,
-                       MIN(t.album_id) AS album_id, MIN(a.cover_path) AS cover_path,
-                       COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
-                FROM play_events e
-                JOIN tracks t ON t.id = e.track_id
-                LEFT JOIN albums a ON a.id = t.album_id
-                LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary'
-                LEFT JOIN artists ar ON ar.id = ta.artist_id
-                WHERE e.started_at >= ?1 AND e.started_at < ?2
-                  AND TRIM(COALESCE(ar.name, t.artist)) != ''
-                GROUP BY COALESCE(ar.name, t.artist)
+                SELECT name AS key, name, NULL AS subtitle, NULL AS id, album_id, cover_path,
+                       SUM(plays) AS plays, SUM(ms) AS ms,
+                       -- With one MAX() SQLite takes album_id and cover_path from that same row:
+                       -- the artist's most played album that has a cover.
+                       MAX(CASE WHEN cover_path IS NULL THEN -1 ELSE ms END) AS cover_ms
+                FROM (
+                    SELECT COALESCE(ar.name, t.artist) AS name, a.id AS album_id, a.cover_path,
+                           COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
+                    FROM play_events e
+                    JOIN tracks t ON t.id = e.track_id
+                    LEFT JOIN albums a ON a.id = t.album_id
+                    LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary'
+                    LEFT JOIN artists ar ON ar.id = ta.artist_id
+                    WHERE e.started_at >= ?1 AND e.started_at < ?2
+                      AND TRIM(COALESCE(ar.name, t.artist)) != ''
+                    GROUP BY 1, a.id
+                )
+                GROUP BY name
                 "#
             }
             Kind::Album => {
@@ -66,8 +73,10 @@ impl Kind {
     }
 }
 
-/// Every ranked row of the window. Genres order by listening time; the others by plays first,
-/// then listening time, then a stable key.
+/// Plays first, then listening time, then a stable key.
+const RANK_ORDER: &str = "plays DESC, ms DESC, key ASC";
+
+/// The ranked rows of the window: the first `TOP_LIMIT`, or every genre, ordered by listening time.
 async fn ranked(
     conn: &mut SqliteConnection,
     kind: Kind,
@@ -77,19 +86,15 @@ async fn ranked(
     if matches!(kind, Kind::Genre) {
         return ranked_genres(conn, from, to).await;
     }
-    let sql = format!("{} ORDER BY plays DESC, ms DESC, key ASC;", kind.sql());
-    let rows = sqlx::query(&sql)
+    let sql = format!("{} ORDER BY {RANK_ORDER} LIMIT {TOP_LIMIT};", kind.sql());
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(from)
         .bind(to)
         .fetch_all(&mut *conn)
         .await?;
     rows.iter()
         .map(|row| {
-            // The key is an integer id for tracks and albums, text otherwise.
-            let key = match row.try_get::<String, _>("key") {
-                Ok(text) => text,
-                Err(_) => row.try_get::<i64, _>("key")?.to_string(),
-            };
+            let key = row_key(row)?;
             let item = TopItemDto {
                 id: row.try_get("id")?,
                 name: row.try_get("name")?,
@@ -107,6 +112,48 @@ async fn ranked(
         .map_err(StorageError::from)
 }
 
+/// The key is an integer id for tracks and albums, text otherwise.
+fn row_key(row: &SqliteRow) -> Result<String, sqlx::Error> {
+    match row.try_get::<String, _>("key") {
+        Ok(text) => Ok(text),
+        Err(_) => Ok(row.try_get::<i64, _>("key")?.to_string()),
+    }
+}
+
+/// Where the items with these keys ranked in the window; those not in it are left out.
+async fn ranks_of(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    keys: &[&str],
+    from: i64,
+    to: i64,
+) -> Result<HashMap<String, u32>, StorageError> {
+    if matches!(kind, Kind::Genre) {
+        return Ok(ranked_genres(conn, from, to)
+            .await?
+            .into_iter()
+            .zip(1..)
+            .map(|((key, _), rank)| (key, rank))
+            .collect());
+    }
+    let sql = format!(
+        "SELECT key, rank FROM (
+             SELECT key, ROW_NUMBER() OVER (ORDER BY {RANK_ORDER}) AS rank FROM ({})
+         ) WHERE CAST(key AS TEXT) IN (SELECT value FROM json_each(?3));",
+        kind.sql()
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(from)
+        .bind(to)
+        .bind(serde_json::to_string(keys)?)
+        .fetch_all(&mut *conn)
+        .await?;
+    rows.iter()
+        .map(|row| Ok((row_key(row)?, row.try_get("rank")?)))
+        .collect::<Result<_, sqlx::Error>>()
+        .map_err(StorageError::from)
+}
+
 async fn top_list(
     conn: &mut SqliteConnection,
     kind: Kind,
@@ -114,17 +161,12 @@ async fn top_list(
     total_ms: i64,
 ) -> Result<(Vec<TopItemDto>, i64), StorageError> {
     let current = ranked(conn, kind, range.from, range.to).await?;
-    let previous: HashMap<String, u32> = if range.has_previous() {
-        ranked(conn, kind, range.prev_from, range.prev_to)
-            .await?
-            .into_iter()
-            .enumerate()
-            .map(|(index, (key, _))| (key, index as u32 + 1))
-            .collect()
+    let keys: Vec<&str> = current.iter().map(|(key, _)| key.as_str()).collect();
+    let previous = if range.has_previous() && !keys.is_empty() {
+        ranks_of(conn, kind, &keys, range.prev_from, range.prev_to).await?
     } else {
         HashMap::new()
     };
-    let has_previous = !previous.is_empty();
 
     let rest_ms = current
         .iter()
@@ -138,8 +180,7 @@ async fn top_list(
             if total_ms > 0 {
                 item.share = item.listened_ms as f64 / total_ms as f64;
             }
-            // Without any previous history nothing is "new": there is nothing to compare with.
-            item.prev_rank = has_previous.then(|| previous.get(&key).copied()).flatten();
+            item.prev_rank = previous.get(&key).copied();
             item
         })
         .collect();

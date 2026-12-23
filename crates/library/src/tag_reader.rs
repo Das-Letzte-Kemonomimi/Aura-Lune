@@ -1,15 +1,17 @@
 //! Blocking lofty tag extraction and cached cover resolution for a single audio file.
 
-use crate::cover_finder::{resolve_cover_art_cached, ScanContext};
-use crate::flac_md5::read_flac_audio_md5_file;
+use crate::cover_finder::{ScanContext, resolve_cover_art_cached};
+use crate::flac_md5::read_flac_audio_md5;
 use crate::scanner::LibraryError;
 use domain::genre::join_genres;
 use lofty::config::ParseOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
+use std::fs::File;
+use std::io::{BufReader, Seek};
 use std::path::Path;
-use storage::{ScannedTrack, TrackRecord, CURRENT_TAG_VERSION};
+use storage::{CURRENT_TAG_VERSION, ScannedTrack, TrackRecord};
 
 struct BasicAlbumTags {
     artist: String,
@@ -93,7 +95,20 @@ pub(crate) fn read_track_file_cached(
 ) -> Result<ScannedTrack, LibraryError> {
     let parent = file_path.parent();
     let skip_cover = ctx.should_skip_embedded_cover(parent);
-    let mut tagged_file = Probe::open(file_path)?
+    let mut file = BufReader::new(File::open(file_path)?);
+    // Read from the same open file, before the tags.
+    let audio_md5 = if domain::paths::has_allowed_extension(file_path, &["flac"]) {
+        let md5 = read_flac_audio_md5(&mut file);
+        file.rewind()?;
+        md5
+    } else {
+        None
+    };
+    let probe = match FileType::from_path(file_path) {
+        Some(file_type) => Probe::with_file_type(file, file_type),
+        None => Probe::new(file),
+    };
+    let mut tagged_file = probe
         .options(ParseOptions::new().read_cover_art(!skip_cover))
         .read()?;
 
@@ -204,11 +219,6 @@ pub(crate) fn read_track_file_cached(
     let is_compilation = tag
         .and_then(|t| t.get_string(ItemKey::FlagCompilation))
         .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
-    let audio_md5 = if format == "FLAC" {
-        read_flac_audio_md5_file(file_path)
-    } else {
-        None
-    };
 
     let record = TrackRecord {
         id: 0,

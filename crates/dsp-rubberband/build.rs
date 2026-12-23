@@ -9,35 +9,35 @@ fn vcpkg_triplet() -> String {
 
 fn candidate_lib_dirs(triplet: &str) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Ok(explicit) = std::env::var("RUBBERBAND_LIB_DIR") {
-        if !explicit.trim().is_empty() {
-            dirs.push(PathBuf::from(explicit));
-        }
+    if let Ok(explicit) = std::env::var("RUBBERBAND_LIB_DIR")
+        && !explicit.trim().is_empty()
+    {
+        dirs.push(PathBuf::from(explicit));
     }
-    if let Ok(installed) = std::env::var("VCPKG_INSTALLED_DIR") {
-        if !installed.trim().is_empty() {
-            dirs.push(PathBuf::from(installed).join(triplet).join("lib"));
-        }
+    if let Ok(installed) = std::env::var("VCPKG_INSTALLED_DIR")
+        && !installed.trim().is_empty()
+    {
+        dirs.push(PathBuf::from(installed).join(triplet).join("lib"));
     }
-    if let Ok(manifest_dir) = std::env::var("CARGO_MANIFEST_DIR") {
-        if let Some(workspace_root) = Path::new(&manifest_dir).ancestors().nth(2) {
-            dirs.push(
-                workspace_root
-                    .join("vcpkg_installed")
-                    .join(triplet)
-                    .join("lib"),
-            );
-        }
+    if let Ok(manifest_dir) = std::env::var("CARGO_MANIFEST_DIR")
+        && let Some(workspace_root) = Path::new(&manifest_dir).ancestors().nth(2)
+    {
+        dirs.push(
+            workspace_root
+                .join("vcpkg_installed")
+                .join(triplet)
+                .join("lib"),
+        );
     }
-    if let Ok(vcpkg_root) = std::env::var("VCPKG_ROOT") {
-        if !vcpkg_root.trim().is_empty() {
-            dirs.push(
-                PathBuf::from(vcpkg_root)
-                    .join("installed")
-                    .join(triplet)
-                    .join("lib"),
-            );
-        }
+    if let Ok(vcpkg_root) = std::env::var("VCPKG_ROOT")
+        && !vcpkg_root.trim().is_empty()
+    {
+        dirs.push(
+            PathBuf::from(vcpkg_root)
+                .join("installed")
+                .join(triplet)
+                .join("lib"),
+        );
     }
     dirs
 }

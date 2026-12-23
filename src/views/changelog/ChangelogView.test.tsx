@@ -1,74 +1,81 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { getTranslations } from '../../i18n';
+import type { ReleaseEntry, ReleaseNotes } from './changelogModel';
 
-vi.mock('../../data/changelog.json', () => ({
-  default: [
-    {
-      version: '2.0.0-dev',
-      codename: 'Development Channel',
-      date: '2026-11-27',
-      author: 'Test Author',
-      isDev: true,
-      isLatest: false,
-      added: [{ en: 'Dev feature', pl: 'Funkcja dev' }],
-    },
-    {
-      version: '1.1.5',
-      codename: 'Latest Stable',
-      date: '2026-11-20',
-      author: 'Test Author',
-      isDev: false,
-      isLatest: true,
-      added: [{ en: 'Stable feature', pl: 'Funkcja' }],
-    },
-    ...['1.1.4', '1.1.3', '1.1.2', '1.1.1', '1.1.0'].map((version) => ({
-      version,
-      codename: `Release ${version}`,
-      date: '2026-11-01',
-      author: 'Test Author',
-      isDev: false,
-      isLatest: false,
-      fixed: [{ en: 'Bug fix', pl: 'Poprawka' }],
-    })),
-  ],
+const { loadReleaseNotes } = vi.hoisted(() => ({
+  loadReleaseNotes: vi.fn<(entry: ReleaseEntry) => Promise<ReleaseNotes>>(),
 }));
+
+vi.mock('./changelogData', () => {
+  const counts = { added: 0, changed: 0, fixed: 1 };
+  return {
+    loadReleaseNotes,
+    releaseEntries: [
+      { version: '2.0.1-dev', counts, unreleased: true },
+      ...['2.0.0', '1.1.0', '1.0.0', '0.9.0'].map((version) => ({
+        version,
+        date: '2026-11-20',
+        author: 'Test Author',
+        counts,
+      })),
+    ] satisfies ReleaseEntry[],
+  };
+});
 
 import { ChangelogView } from './ChangelogView';
 
-describe('ChangelogView component', () => {
-  afterEach(() => {
-    cleanup();
-  });
+const loc = getTranslations('en').changelog;
+const row = (name: RegExp) => screen.getByRole('button', { name });
 
-  it('renders stable releases and hides dev entries on stable channel', () => {
+describe('ChangelogView', () => {
+  beforeEach(() => {
+    loadReleaseNotes.mockReset();
+    loadReleaseNotes.mockImplementation(async ({ version }) => ({
+      fixed: [{ en: `Fix in ${version}`, pl: `Poprawka w ${version}` }],
+    }));
+  });
+  afterEach(cleanup);
+
+  it('opens the newest release and loads no other text', async () => {
     render(<ChangelogView currentLang="en" channel="stable" />);
-    expect(screen.getByText('Changelog & Release Notes')).toBeTruthy();
-    expect(screen.getAllByText(/v1\.1\.5/i).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Fix in 2.0.0')).toBeTruthy();
+    expect(row(/v2\.0\.0/).getAttribute('aria-expanded')).toBe('true');
+    expect(row(/v1\.1\.0/).getAttribute('aria-expanded')).toBe('false');
+    expect(loadReleaseNotes).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/-dev/)).toBeNull();
   });
 
-  it('renders the dev entry with dev badge when channel is dev', () => {
+  it('puts unreleased notes first on dev builds', async () => {
     render(<ChangelogView currentLang="en" channel="dev" />);
-    expect(screen.getByText('DEV BUILD')).toBeTruthy();
-    expect(screen.getAllByText(/v1\.1\.5/i).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Fix in 2.0.1-dev')).toBeTruthy();
+    expect(screen.getByText(loc.devBadge)).toBeTruthy();
+    expect(row(/v2\.0\.0/).textContent).toContain(loc.latestBadge);
   });
 
-  it('renders pagination and paginated releases', () => {
-    render(<ChangelogView currentLang="en" />);
-    // Check pagination information
-    expect(screen.getByText(/Total:\s*\d+\s*releases/i)).toBeTruthy();
-    expect(screen.getByText(/Page 1 of/i)).toBeTruthy();
-    // Next button should be present and clickable
-    const nextBtn = screen.getByRole('button', { name: /Next/i });
-    expect(nextBtn).toBeTruthy();
-    fireEvent.click(nextBtn);
-    expect(screen.getByText(/Page 2 of/i)).toBeTruthy();
+  it('lists the previous major version and folds away older ones', () => {
+    render(<ChangelogView currentLang="en" channel="stable" />);
+    expect(row(/v1\.0\.0/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /v0\.9\.0/ })).toBeNull();
+    fireEvent.click(row(/^Version 0/));
+    expect(row(/v0\.9\.0/)).toBeTruthy();
   });
 
-  it('allows changing items per page', () => {
-    render(<ChangelogView currentLang="en" />);
-    const button3 = screen.getByTestId('page-size-3');
-    fireEvent.click(button3);
-    expect(screen.getByText(/Page 1 of/i)).toBeTruthy();
+  it('opens several releases at once and shows Polish text in Polish', async () => {
+    render(<ChangelogView currentLang="pl" channel="stable" />);
+    fireEvent.click(row(/v1\.1\.0/));
+    expect(await screen.findByText('Poprawka w 1.1.0')).toBeTruthy();
+    expect(screen.getByText('Poprawka w 2.0.0')).toBeTruthy();
+  });
+
+  it('says when notes fail to load and tries again on reopening', async () => {
+    loadReleaseNotes.mockRejectedValueOnce(new Error('gone'));
+    render(<ChangelogView currentLang="en" channel="stable" />);
+    expect((await screen.findByRole('alert')).textContent).toBe(loc.loadError);
+
+    fireEvent.click(row(/v2\.0\.0/));
+    fireEvent.click(row(/v2\.0\.0/));
+    expect(await screen.findByText('Fix in 2.0.0')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

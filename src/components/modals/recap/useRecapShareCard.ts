@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import { errorMessage, invoke } from '../../../api/ipc';
 import { renderShareCardPng, shareCardFileName, type ShareCard } from './shareCard';
-import type { SlidePalette } from './stage/themes';
 
 export type ShareCardSaveState =
   | { kind: 'idle' }
@@ -13,7 +12,7 @@ export type ShareCardSaveState =
 export function useRecapShareCard() {
   const [state, setState] = useState<ShareCardSaveState>({ kind: 'idle' });
 
-  const save = useCallback(async (card: ShareCard, palette: SlidePalette) => {
+  const save = useCallback(async (card: ShareCard) => {
     try {
       const path = await invoke<string | null>('pick_save_destination', {
         defaultName: shareCardFileName(card.title),
@@ -21,7 +20,7 @@ export function useRecapShareCard() {
       });
       if (!path) return;
       setState({ kind: 'saving' });
-      const dataBase64 = await renderShareCardPng(card, palette);
+      const dataBase64 = await renderShareCardPng(card);
       await invoke('save_recap_image', { path, dataBase64 });
       setState({ kind: 'saved', path });
     } catch (e: unknown) {

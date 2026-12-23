@@ -1,12 +1,12 @@
 //! Request retries, delays and the rate limiter (`metadata::http`).
 
 use metadata::http::{
-    build_client, is_retryable_status, retry_delay, send_with_retry, RateLimiter, USER_AGENT,
+    RateLimiter, USER_AGENT, build_client, is_retryable_status, retry_delay, send_with_retry,
 };
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// Local server that answers with the given statuses in turn; returns the address and a request counter.
@@ -52,7 +52,7 @@ fn serve_statuses(
 #[tokio::test]
 async fn test_retries_transient_503_then_succeeds() {
     let (url, hits, agents) = serve_statuses(vec![503, 503, 200]);
-    let client = build_client(Duration::from_secs(5));
+    let client = build_client(Duration::from_secs(5)).unwrap();
     let resp = send_with_retry(client.get(&url)).await.unwrap();
     assert_eq!(resp.status(), 200);
     assert_eq!(hits.load(Ordering::SeqCst), 3);
@@ -62,7 +62,7 @@ async fn test_retries_transient_503_then_succeeds() {
 #[tokio::test]
 async fn test_does_not_retry_client_errors() {
     let (url, hits, _) = serve_statuses(vec![404, 200]);
-    let resp = send_with_retry(build_client(Duration::from_secs(5)).get(&url))
+    let resp = send_with_retry(build_client(Duration::from_secs(5)).unwrap().get(&url))
         .await
         .unwrap();
     assert_eq!(resp.status(), 404);
@@ -72,7 +72,7 @@ async fn test_does_not_retry_client_errors() {
 #[tokio::test]
 async fn test_gives_up_after_max_attempts() {
     let (url, hits, _) = serve_statuses(vec![503, 503, 503, 200]);
-    let resp = send_with_retry(build_client(Duration::from_secs(5)).get(&url))
+    let resp = send_with_retry(build_client(Duration::from_secs(5)).unwrap().get(&url))
         .await
         .unwrap();
     assert_eq!(
@@ -99,7 +99,7 @@ fn test_retry_policy() {
     assert_eq!(
         retry_delay(1, Some("3600")),
         Duration::from_secs(5),
-        "Retry-After ograniczone"
+        "Retry-After is capped"
     );
     assert_eq!(
         retry_delay(1, Some("Wed, 21 Oct 2026")),

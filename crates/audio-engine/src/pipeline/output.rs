@@ -56,6 +56,23 @@ impl AudioEngine {
         self.restart_output_unlocked(&pipeline, None)
     }
 
+    /// Remembers the output device without looking for it: at startup nothing plays yet, and it is
+    /// applied when playback starts.
+    pub fn prefer_output_device(&self, device: Option<String>) {
+        *self.preferred_output.lock_safe() = device;
+    }
+
+    /// Takes the pipeline to `Null`. Always close the output through here: `wasapi2sink` forgets
+    /// its volume with the stream, and the next one would start at full level.
+    pub(super) fn close_output(
+        &self,
+        pipeline: &gst::Pipeline,
+    ) -> Result<(), gst::StateChangeError> {
+        let result = pipeline.set_state(gst::State::Null).map(|_| ());
+        self.restore_stream_volume();
+        result
+    }
+
     /// Points an idle sink at the preferred device, or at the system default when there is no
     /// preference or the device is unplugged (the preference is kept for next time).
     /// Only call while the sink is in `Null`.
@@ -79,7 +96,7 @@ impl AudioEngine {
     /// Whether what is loaded can seek. A track is asked directly: a mixer answers "no" whatever
     /// feeds it.
     fn can_seek(&self, pipeline: &gst::Pipeline) -> bool {
-        if let Some(deck) = &self.inner.lock_safe().deck {
+        if let Some(deck) = &self.inner.lock_safe().source.deck {
             return deck.current.is_seekable();
         }
         let mut seeking = gst::query::Seeking::new(gst::Format::Time);
@@ -97,14 +114,14 @@ impl AudioEngine {
         self.bump_fade_generation();
         let (state, position, sink, volume, dsp, unused_reverb) = {
             let mut inner = self.inner.lock_safe();
-            let pending = inner.pending_seek.take();
+            let pending = inner.transport.pending_seek.take();
             let position = seek_to
                 .or(pending)
                 .or_else(|| Self::calculate_media_position(&mut inner));
-            inner.deferred_seek_muted = false;
-            inner.deferred_seek_started_at = None;
+            inner.transport.deferred_seek_muted = false;
+            inner.transport.deferred_seek_started_at = None;
             (
-                inner.state,
+                inner.transport.state,
                 position,
                 inner.sink.clone(),
                 inner.volume.clone(),
@@ -114,15 +131,14 @@ impl AudioEngine {
         };
 
         volume.set_property("volume", 0.0f64);
-        pipeline.set_state(gst::State::Null)?;
+        self.close_output(pipeline)?;
         Self::park_reverb(unused_reverb);
         self.rebuild_deck_unlocked()?;
         dsp.reset();
-        self.clear_spectrum_sync();
         self.apply_output_target(&sink);
 
         if state == PlaybackState::Stopped {
-            volume.set_property("volume", self.volume());
+            volume.set_property("volume", self.fade_level());
             return Ok(());
         }
 
@@ -134,13 +150,13 @@ impl AudioEngine {
         {
             let mut inner = self.inner.lock_safe();
             let base = resume_at.unwrap_or(Duration::ZERO);
-            inner.base_media_pos = base;
-            inner.base_sink_pts = base;
+            inner.transport.base_media_pos = base;
+            inner.transport.base_sink_pts = base;
             if deferred {
                 // Stay muted until `MessageView::AsyncDone` applies the seek.
-                inner.pending_seek = resume_at;
-                inner.deferred_seek_muted = true;
-                inner.deferred_seek_started_at = Some(Instant::now());
+                inner.transport.pending_seek = resume_at;
+                inner.transport.deferred_seek_muted = true;
+                inner.transport.deferred_seek_started_at = Some(Instant::now());
             }
         }
 
@@ -150,7 +166,7 @@ impl AudioEngine {
             gst::State::Paused
         })?;
         if !deferred {
-            volume.set_property("volume", self.volume());
+            volume.set_property("volume", self.fade_level());
         }
         Ok(())
     }

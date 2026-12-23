@@ -26,11 +26,11 @@ export function isChoiceMissing(state: AudioOutputs): boolean {
   return state.selected !== null && !findSink(state, state.selected);
 }
 
-/** "16-bit" for `s16le`, "32-bit float" for `float32le`. */
+/** "16-bit" for `s16le`/`S16LE`, "32-bit float" for `float32le`/`F32LE`. */
 export function bitDepthLabel(format: string | null): string | null {
-  const match = format?.match(/^(float|s|u)(\d+)/);
+  const match = format?.match(/^(float|f|s|u)(\d+)/i);
   if (!match) return null;
-  return match[1] === 'float' ? `${match[2]}-bit float` : `${match[2]}-bit`;
+  return match[1].toLowerCase().startsWith('f') ? `${match[2]}-bit float` : `${match[2]}-bit`;
 }
 
 export function sampleRateLabel(hz: number | null): string | null {

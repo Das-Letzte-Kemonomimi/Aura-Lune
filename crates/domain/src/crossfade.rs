@@ -17,6 +17,19 @@ pub fn overlap(
 /// Equal-power gains `(outgoing, incoming)` at `progress` through the overlap (0 = its start,
 /// 1 = its end). Their squares always add up to one, so the loudness does not dip in the middle.
 pub fn equal_power_gains(progress: f64) -> (f64, f64) {
-    let angle = progress.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2;
-    (angle.cos(), angle.sin())
+    (fade_out_gain(progress), fade_in_gain(progress))
+}
+
+/// The outgoing half of [`equal_power_gains`].
+pub fn fade_out_gain(progress: f64) -> f64 {
+    angle(progress).cos()
+}
+
+/// The incoming half of [`equal_power_gains`].
+pub fn fade_in_gain(progress: f64) -> f64 {
+    angle(progress).sin()
+}
+
+fn angle(progress: f64) -> f64 {
+    progress.clamp(0.0, 1.0) * std::f64::consts::FRAC_PI_2
 }

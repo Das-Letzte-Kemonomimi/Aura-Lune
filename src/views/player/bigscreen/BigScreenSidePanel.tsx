@@ -1,43 +1,57 @@
 import React from 'react';
-import { LyricsView } from '../../../components';
+import { LyricsView } from '../../../components/player/LyricsView';
 import type { VocalsState } from '../../../hooks/useKaraokeVocals';
-import type { Language, Translations } from '../../../i18n';
+import type { Translations } from '../../../i18n';
 import type { BigScreenSidePanel as BigScreenSidePanelKind } from './bigScreenModel';
 import type { BigScreenViewProps } from './bigScreenTypes';
 import { BigScreenKaraoke } from './BigScreenKaraoke';
 import { BigScreenQueuePanel } from './BigScreenQueuePanel';
 
-export interface BigScreenSidePanelProps {
+export type BigScreenSidePanelProps = Pick<
+  BigScreenViewProps,
+  | 'status'
+  | 'title'
+  | 'artist'
+  | 'album'
+  | 'trackPath'
+  | 'currentLang'
+  | 'queue'
+  | 'tracks'
+  | 'albums'
+  | 'infinityQueue'
+  | 'onPlayQueueIndex'
+  | 'onCreateStemProject'
+  | 'onSeek'
+> & {
   panel: Exclude<BigScreenSidePanelKind, 'none'>;
-  title: string;
-  artist: string;
-  album?: string | null;
-  trackPath?: string | null;
-  durationMs?: number | null;
-  positionMs: number;
-  currentLang: Language;
   vocals: VocalsState;
-  props: BigScreenViewProps;
   t: Translations;
-  onSeek: (positionMs: number) => void;
+  showHud: boolean;
   onClose: () => void;
-}
+};
 
 export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(({
   panel,
+  status,
   title,
   artist,
   album,
   trackPath,
-  durationMs,
-  positionMs,
-  currentLang,
-  vocals,
-  props,
-  t,
+  currentLang = 'en',
+  queue,
+  tracks,
+  albums,
+  infinityQueue,
+  onPlayQueueIndex,
+  onCreateStemProject,
   onSeek,
+  vocals,
+  t,
+  showHud,
   onClose,
 }) => {
+  const durationSec = status.duration_ms ? status.duration_ms / 1000 : null;
+
   if (panel === 'karaoke') {
     return (
       <BigScreenKaraoke
@@ -45,10 +59,10 @@ export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(
         trackArtist={artist}
         trackAlbum={album}
         trackPath={trackPath}
-        durationSec={durationMs ? durationMs / 1000 : null}
-        positionMs={positionMs}
+        durationSec={durationSec}
+        positionMs={status.position_ms}
         vocals={vocals}
-        onCreateStemProject={props.onCreateStemProject}
+        onCreateStemProject={onCreateStemProject}
         t={t}
       />
     );
@@ -57,11 +71,11 @@ export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(
   if (panel === 'queue') {
     return (
       <BigScreenQueuePanel
-        queue={props.queue}
-        tracks={props.tracks}
-        albums={props.albums}
-        infinityQueue={props.infinityQueue}
-        onPlayQueueIndex={props.onPlayQueueIndex}
+        queue={queue}
+        tracks={tracks}
+        albums={albums}
+        infinityQueue={infinityQueue}
+        onPlayQueueIndex={onPlayQueueIndex}
         onClose={onClose}
         t={t}
       />
@@ -71,15 +85,19 @@ export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(
   return (
     <LyricsView
       variant="cinema"
+      chromeVisible={showHud}
       trackTitle={title}
       trackArtist={artist}
       trackAlbum={album}
       trackPath={trackPath}
-      durationSec={durationMs ? durationMs / 1000 : null}
-      currentPositionMs={positionMs}
+      trackId={status.current_track?.track_id ?? null}
+      durationSec={durationSec}
+      currentPositionMs={status.position_ms}
       currentLang={currentLang}
       onSeek={onSeek}
       onClose={onClose}
     />
   );
 });
+
+BigScreenSidePanel.displayName = 'BigScreenSidePanel';

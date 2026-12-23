@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { Database, Trash2 } from '../../../components/ui/icons';
 import { Button, Card, FieldLabel, SettingRow, TextField } from '../../../components/ui';
-import { ToggleSwitch } from '../../../components';
+import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
 import type { ProviderCacheStats } from '../../../types/integrations';
 import { formatBytes } from '../../../utils/fileSizeFormat';
 import { fmt } from '../../../utils/fmt';
@@ -53,7 +53,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
   const maxBytes = maxMb * 1024 * 1024;
   const usagePct = maxBytes > 0 ? Math.min(100, Math.round((usedBytes / maxBytes) * 100)) : 0;
 
-  const applyCustomLimit = async (e: React.FormEvent) => {
+  const applyCustomLimit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!onUpdateCacheSettings) return;
     const parsed = Math.round(Number(cacheLimitInputMb));
@@ -88,7 +88,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
           />
         )}
 
-        <div className="flex flex-col gap-2 rounded-xl border border-line bg-black/25 p-3">
+        <div className="flex flex-col gap-2 rounded-xl bg-black/25 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-fg">
               {fmt(
@@ -120,7 +120,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
                       type="button"
                       size="sm"
                       variant={maxMb === preset.mb ? 'tinted' : 'ghost'}
-                      tone={maxMb === preset.mb ? 'cyan' : undefined}
+                      tone="purple"
                       disabled={isSubmitting}
                       onClick={() => {
                         setCacheLimitInputMb(String(preset.mb));
@@ -147,8 +147,7 @@ export const StreamCacheCard: React.FC<StreamCacheCardProps> = ({
                 <span className="text-xs font-mono text-fg-muted">MB</span>
                 <Button
                   type="submit"
-                  variant="tinted"
-                  tone="purple"
+                  variant="secondary"
                   size="sm"
                   disabled={isSubmitting}
                 >

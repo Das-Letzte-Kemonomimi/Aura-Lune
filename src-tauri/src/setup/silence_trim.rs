@@ -4,7 +4,8 @@
 //! - on a track change, detects the silence bounds in the background (`audio_engine::detect_silence_bounds`)
 //!   and stores them in the database (`track_silence_bounds`), so later plays do not decode the file;
 //!   when the seekbar waveform is not cached either, one decode builds both
-//!   (`audio_engine::analyze_waveform_and_silence`) and the waveform request waits for it,
+//!   (`audio_engine::analyze_waveform_and_silence`), keeps the waveform's detail in memory, and
+//!   the waveform request waits for it,
 //! - at the start of playback, seeks past the leading silence,
 //! - on reaching the trailing silence, seeks to just before the end of the file; the rest
 //!   (repeat, "stop after current", crossfade, next track) is handled by the engine's normal EOS path.
@@ -12,14 +13,15 @@
 //! Why not the GStreamer `cutter` element: it only handles S8/S16 (it would break the
 //! F32 / bit-perfect path), and dropping buffers on a synchronised output does not shorten playback.
 
-use crate::commands::playback::{seek_internal, skip_to_track_end_internal, PlaybackStatusDto};
-use crate::commands::waveform::{
-    cached_waveform, file_mtime_secs, store_waveform, WaveformCacheState, WaveformJob,
-    DEFAULT_WAVEFORM_BUCKETS,
-};
 use crate::AppState;
-use domain::silence::{trim_action, Overlap, SilenceBounds, TrimAction};
+use crate::commands::playback::{Tick, seek_internal, skip_to_track_end_internal};
+use crate::commands::waveform::{
+    DEFAULT_WAVEFORM_BUCKETS, WaveformCacheState, WaveformJob, cached_waveform, file_mtime_secs,
+    store_waveform,
+};
+use audio_engine::sync::LockExt;
 use domain::PlaybackState;
+use domain::silence::{Overlap, SilenceBounds, TrimAction, trim_action};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -33,7 +35,8 @@ type DetectionSlot = Arc<Mutex<Option<Option<SilenceBounds>>>>;
 
 #[derive(Debug, Default)]
 pub struct SilenceTrimmer {
-    track_key: Option<String>,
+    /// The track and threshold that the fields below belong to.
+    track: Option<(String, f64)>,
     bounds: Option<SilenceBounds>,
     detection: Option<DetectionSlot>,
     /// Cancels decoding of the previous track after a track or threshold change.
@@ -50,24 +53,28 @@ impl SilenceTrimmer {
         self.bounds.and_then(|bounds| bounds.end_ms)
     }
 
-    pub fn on_tick(&mut self, state: &AppState, status: &PlaybackStatusDto) {
-        if !state.engine.is_silence_trimming_enabled() {
-            if self.track_key.is_some() {
-                self.reset_idle();
+    pub fn on_tick(&mut self, state: &AppState, tick: &Tick) {
+        let config = tick.silence_trimming;
+        let status = &tick.status;
+        if !config.enabled {
+            if self.track.is_some() {
+                self.reset(None);
             }
             return;
         }
-        let config = state.engine.silence_trimming_config();
         let Some(item) = status.current_track.as_ref() else {
             return;
         };
 
-        // The key includes the threshold: changing it mid-track restarts detection.
-        let key = format!("{}@{}", item.id, config.threshold_db);
-        if self.track_key.as_deref() != Some(key.as_str()) {
-            self.reset_for(key);
+        // Changing the threshold mid-track restarts detection.
+        let is_same = self
+            .track
+            .as_ref()
+            .is_some_and(|(id, threshold)| *id == item.id && *threshold == config.threshold_db);
+        if !is_same {
+            self.reset(Some((item.id.clone(), config.threshold_db)));
         }
-        if !config.enabled || is_stream(&item.uri) {
+        if is_stream(&item.uri) {
             return;
         }
 
@@ -79,7 +86,7 @@ impl SilenceTrimmer {
         }
         self.collect_detection();
         // Noted on every tick: the crossfade may be over before the bounds are known.
-        let overlap = if state.engine.is_overlapping() {
+        let overlap = if tick.is_overlapping {
             self.overlapped = true;
             Overlap::Active
         } else if self.overlapped {
@@ -134,19 +141,12 @@ impl SilenceTrimmer {
         }
     }
 
-    fn reset_idle(&mut self) {
-        if let Some(cancel) = self.cancel.take() {
-            cancel.store(true, Ordering::Relaxed);
-        }
-        *self = Self::default();
-    }
-
-    fn reset_for(&mut self, key: String) {
+    fn reset(&mut self, track: Option<(String, f64)>) {
         if let Some(cancel) = self.cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
         *self = Self {
-            track_key: Some(key),
+            track,
             ..Self::default()
         };
     }
@@ -155,10 +155,7 @@ impl SilenceTrimmer {
         let Some(slot) = &self.detection else {
             return;
         };
-        let ready = slot
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        let ready = slot.lock_safe().take();
         if let Some(result) = ready {
             self.bounds = result;
             // A track with no detectable sound (or an analysis error): skip nothing and do not
@@ -190,14 +187,15 @@ impl SilenceTrimmer {
         let track_id = item.track_id;
         let expected = duration_ms.or(Some(item.duration_ms)).filter(|d| *d > 0);
         let waveform_cache = state.waveform_cache.clone();
-        // Claimed synchronously, before the frontend's waveform request for the new track can
-        // arrive, so that request waits for this decode instead of starting its own. Released
-        // (dropped) as soon as it is clear the waveform is not needed from here.
-        let waveform_job = std::fs::canonicalize(audio_engine::uri::local_path(&uri).as_path())
-            .ok()
-            .map(domain::paths::strip_verbatim_prefix)
-            .and_then(|path| waveform_cache.begin_job(&path).map(|job| (path, job)));
         state.rt.spawn(async move {
+            // Claimed first, so that the frontend's waveform request for the new track waits for
+            // this decode instead of starting its own. Released (dropped) as soon as it is clear
+            // the waveform is not needed from here.
+            let path = tokio::fs::canonicalize(audio_engine::uri::local_path(&uri).as_path()).await;
+            let waveform_job = path
+                .ok()
+                .map(domain::paths::strip_verbatim_prefix)
+                .and_then(|path| waveform_cache.begin_job(&path).map(|job| (path, job)));
             let modified = match track_id {
                 Some(id) => db
                     .get_track_by_id(id)
@@ -208,14 +206,12 @@ impl SilenceTrimmer {
                 None => None,
             };
 
-            if let (Some(id), Some(mtime)) = (track_id, modified) {
-                if let Ok(Some(cached)) = db.get_silence_bounds(id, threshold_db, mtime).await {
-                    debug!("Silence bounds from the cache for track {}", id);
-                    if let Ok(mut s) = slot.lock() {
-                        *s = Some(Some(cached));
-                    }
-                    return;
-                }
+            if let (Some(id), Some(mtime)) = (track_id, modified)
+                && let Ok(Some(cached)) = db.get_silence_bounds(id, threshold_db, mtime).await
+            {
+                debug!("Silence bounds from the cache for track {}", id);
+                *slot.lock_safe() = Some(Some(cached));
+                return;
             }
 
             let detected = detect_bounds(
@@ -247,14 +243,12 @@ impl SilenceTrimmer {
                 }
             };
 
-            if let (Some(id), Some(mtime), Some(b)) = (track_id, modified, bounds.as_ref()) {
-                if let Err(e) = db.save_silence_bounds(id, threshold_db, mtime, b).await {
-                    warn!("Failed to save the silence bounds: {}", e);
-                }
+            if let (Some(id), Some(mtime), Some(b)) = (track_id, modified, bounds.as_ref())
+                && let Err(e) = db.save_silence_bounds(id, threshold_db, mtime, b).await
+            {
+                warn!("Failed to save the silence bounds: {}", e);
             }
-            if let Ok(mut s) = slot.lock() {
-                *s = Some(bounds);
-            }
+            *slot.lock_safe() = Some(bounds);
         });
     }
 }
@@ -330,6 +324,9 @@ async fn detect_bounds(
     .await?;
     let silence = match combined {
         Ok(result) => {
+            if let Some(detail) = result.detail {
+                waveform_cache.write_detail(path.clone(), mtime, Arc::new(detail));
+            }
             if let Some(waveform) = &result.waveform {
                 store_waveform(
                     db,

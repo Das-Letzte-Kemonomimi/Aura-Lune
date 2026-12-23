@@ -36,10 +36,10 @@ export const CoverLoadingOverlay: React.FC<CoverLoadingOverlayProps> = ({
     >
       {pill ? (
         <div className="flex size-12 items-center justify-center rounded-full border border-white/15 bg-black/70 shadow-panel">
-          <Spinner size={size} tone="cyan" label={label} />
+          <Spinner size={size} label={label} />
         </div>
       ) : (
-        <Spinner size={size} tone="cyan" label={label} />
+        <Spinner size={size} label={label} />
       )}
     </div>
   );

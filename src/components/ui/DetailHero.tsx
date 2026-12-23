@@ -10,10 +10,6 @@ export interface DetailHeroProps {
   title: React.ReactNode;
   /** Artwork URL; the fallback icon shows without one. */
   coverUrl?: string | null;
-  /** Optional custom artwork slot rendered inside the hero square frame (e.g. a playlist mosaic). */
-  coverSlot?: React.ReactNode;
-  /** Optional class override for the outer artwork container. */
-  coverClassName?: string;
   fallbackIcon: React.ReactNode;
   /** `lg` gives the artwork and title more room, for pages built around the artwork. */
   size?: 'md' | 'lg';
@@ -23,8 +19,6 @@ export interface DetailHeroProps {
   coverOverlay?: React.ReactNode;
   /** Blurs the artwork behind the whole panel. */
   backdrop?: boolean;
-  /** Optional custom ambient backdrop element when `backdrop` is enabled. */
-  backdropSlot?: React.ReactNode;
   /** Badges above the title. */
   eyebrow?: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -40,14 +34,11 @@ export function DetailHero({
   backLabel,
   title,
   coverUrl,
-  coverSlot,
-  coverClassName,
   fallbackIcon,
   size = 'md',
   coverShape = 'square',
   coverOverlay,
   backdrop = false,
-  backdropSlot,
   eyebrow,
   subtitle,
   meta,
@@ -56,22 +47,20 @@ export function DetailHero({
   const large = size === 'lg';
   return (
     <Card variant="panel" padding="md" className="@container relative overflow-hidden">
-      {backdrop &&
-        (backdropSlot ??
-          (coverUrl && (
-            <div
-              aria-hidden="true"
-              className={cn(
-                'pointer-events-none absolute -inset-8 bg-cover bg-center blur-3xl',
-                large ? 'opacity-25' : 'opacity-15',
-              )}
-              style={{ backgroundImage: `url("${coverUrl}")` }}
-            />
-          )))}
+      {backdrop && coverUrl && (
+        <div
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute -inset-8 bg-cover bg-center blur-3xl',
+            large ? 'opacity-25' : 'opacity-15',
+          )}
+          style={{ backgroundImage: `url("${coverUrl}")` }}
+        />
+      )}
 
       <div className="relative mb-4 flex">
         <Button size="sm" onClick={onBack}>
-          <ArrowLeft className="text-accent-cyan" />
+          <ArrowLeft />
           {backLabel}
         </Button>
       </div>
@@ -80,17 +69,16 @@ export function DetailHero({
         <div
           className={cn(
             'relative shrink-0',
-            coverClassName ?? (large ? 'size-36 @lg:size-48' : 'size-28 @lg:size-36'),
+            large ? 'size-36 @lg:size-48' : 'size-28 @lg:size-36',
           )}
         >
           <div
             className={cn(
-              'flex size-full items-center justify-center overflow-hidden border border-accent-pink/35 bg-linear-135 from-accent-pink/25 to-accent-purple/25 text-accent-pink shadow-halo-lg shadow-accent-pink/20 [&>svg]:size-11',
+              'flex size-full items-center justify-center overflow-hidden border border-accent-pink/35 bg-linear-135 from-accent-pink/25 to-accent-purple/25 text-accent-pink shadow-panel [&>svg]:size-11',
               coverShape === 'round' ? 'rounded-full' : 'rounded-2xl',
             )}
           >
-            {coverSlot ??
-              (coverUrl ? <img src={coverUrl} alt="" className="size-full object-cover" /> : fallbackIcon)}
+            {coverUrl ? <img src={coverUrl} alt="" className="size-full object-cover" /> : fallbackIcon}
           </div>
           {coverOverlay}
         </div>

@@ -29,15 +29,15 @@ export const BackgroundScanBadge: React.FC<BackgroundScanBadgeProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className="bg-modal pointer-events-auto flex w-full min-w-70 items-center gap-3 rounded-2xl border border-accent-cyan px-4.5 py-3 shadow-halo-xl shadow-accent-cyan/30 motion-safe:animate-fade-in"
+      className="bg-modal pointer-events-auto flex w-full min-w-70 items-center gap-3 rounded-2xl border border-line-accent px-4.5 py-3 shadow-panel motion-safe:animate-fade-in"
     >
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-cyan/20 text-accent-cyan">
-        <Spinner tone="current" />
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-purple/20 text-accent-purple">
+        <Spinner />
       </div>
       <div className="min-w-0 flex-1">
         <div className="mb-0.5 flex items-center justify-between gap-2">
           <span className="truncate text-ui font-bold text-fg">{loc.notifications.scanBackground}</span>
-          <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-accent-cyan">
+          <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-fg">
             {percent !== null ? `${percent}%` : processed > 0 ? String(processed) : ''}
           </span>
         </div>

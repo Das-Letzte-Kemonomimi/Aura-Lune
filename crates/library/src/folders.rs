@@ -49,12 +49,14 @@ pub async fn remove_folder(db: &Database, root: &Path) -> Result<usize, LibraryE
     db.delete_alias_paths(&aliases_inside).await?;
 
     let mut doomed: Vec<(i64, Option<i64>)> = Vec::new();
+    let mut promotions: Vec<(i64, String)> = Vec::new();
     for (track_id, _, album_id) in db.tracks_under(&root.to_string_lossy()).await? {
-        match copies_outside.get(&track_id) {
-            Some(copy) => db.promote_alias(track_id, copy).await?,
+        match copies_outside.remove(&track_id) {
+            Some(copy) => promotions.push((track_id, copy)),
             None => doomed.push((track_id, album_id)),
         }
     }
+    db.promote_aliases(&promotions).await?;
     let removed = db.delete_tracks_by_ids(&doomed).await?;
     info!(
         "Removed library folder {} ({removed} tracks)",

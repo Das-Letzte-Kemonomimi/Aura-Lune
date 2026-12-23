@@ -56,32 +56,38 @@ function makeEnv(): { env: LibraryCellEnv; actions: { [K in keyof LibraryRowActi
 
 function renderRow(props: Partial<LibraryTrackRowProps> = {}) {
   const { env, actions } = makeEnv();
+  const onToggle = vi.fn();
   render(
     <LibraryTrackRow
       track={track}
       index={4}
+      position={4}
+      selected={false}
+      focusable
+      onToggle={onToggle}
       album={album}
       shown={['index', 'title', 'genre', 'bpm', 'key', 'duration', 'plays', 'actions']}
       isCurrent={false}
       compact={false}
       showCovers
+      height={44}
       env={env}
       {...props}
     />,
   );
-  return { actions, row: screen.getByRole('row') };
+  return { actions, onToggle, row: screen.getByRole('row') };
 }
 
 describe('LibraryTrackRow', () => {
-  it('renders one cell per chosen column with its value', () => {
+  it('renders the selection box and one cell per chosen column with its value', () => {
     const { row } = renderRow();
     const cells = within(row).getAllByRole('cell');
-    expect(cells).toHaveLength(8);
-    expect(cells[0].textContent).toContain('5');
-    expect(cells[2].textContent).toContain('Jazz');
-    expect(cells[3].textContent).toContain('122');
-    expect(cells[4].textContent).toContain('8A');
-    expect(cells[5].textContent).toContain('200s');
+    expect(cells).toHaveLength(9);
+    expect(cells[1].textContent).toContain('5');
+    expect(cells[3].textContent).toContain('Jazz');
+    expect(cells[4].textContent).toContain('122');
+    expect(cells[5].textContent).toContain('8A');
+    expect(cells[6].textContent).toContain('200s');
   });
 
   it('puts artist and album in the title subline only when their columns are hidden', () => {
@@ -96,7 +102,7 @@ describe('LibraryTrackRow', () => {
   it('marks the current row with aria-current and keeps track index visible', () => {
     const { row } = renderRow({ isCurrent: true });
     expect(row.getAttribute('aria-current')).toBe('true');
-    expect(within(row).getAllByRole('cell')[0].textContent).toContain('5');
+    expect(within(row).getAllByRole('cell')[1].textContent).toContain('5');
     cleanup();
     expect(renderRow().row.hasAttribute('aria-current')).toBe(false);
   });
@@ -105,6 +111,17 @@ describe('LibraryTrackRow', () => {
     const { row, actions } = renderRow();
     fireEvent.click(row);
     expect(actions.play).toHaveBeenCalledWith(track);
+  });
+
+  it('selects instead of playing on Ctrl or Shift and a click, or with the box', () => {
+    const { row, actions, onToggle } = renderRow();
+    fireEvent.click(row, { ctrlKey: true });
+    expect(onToggle).toHaveBeenLastCalledWith(7, false);
+    fireEvent.click(row, { shiftKey: true });
+    expect(onToggle).toHaveBeenLastCalledWith(7, true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Song' }));
+    expect(onToggle).toHaveBeenCalledTimes(3);
+    expect(actions.play).not.toHaveBeenCalled();
   });
 
   it('runs row actions without playing the row', () => {
@@ -133,8 +150,8 @@ describe('LibraryTrackRow', () => {
   it('shows a dash for missing values', () => {
     const { row } = renderRow({ track: { ...track, genre: null, bpm: null }, shown: ['title', 'genre', 'bpm', 'actions'] });
     const cells = within(row).getAllByRole('cell');
-    expect(cells[1].textContent).toContain('—');
     expect(cells[2].textContent).toContain('—');
+    expect(cells[3].textContent).toContain('—');
   });
 
   it('exposes full quality details via title tooltip', () => {

@@ -4,7 +4,7 @@ set -euo pipefail
 # ==============================================================================
 # Auralune: release-notes.sh <X.Y.Z> <codename|date|notes>
 #
-# Extracts release data from src/data/changelog.json via scripts/changelog.mjs:
+# Extracts release data from src/data/changelog/releases/ via scripts/changelog.mjs:
 #   codename  -> codename for the release
 #   date      -> YYYY-MM-DD release date
 #   notes     -> clean Markdown release notes (English)

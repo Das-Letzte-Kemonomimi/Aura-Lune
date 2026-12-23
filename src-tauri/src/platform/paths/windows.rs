@@ -2,11 +2,11 @@
 
 use super::{APP_DIR_NAME, APP_IDENTIFIER};
 use std::path::PathBuf;
-use windows::core::GUID;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{
-    FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, SHGetKnownFolderPath, KF_FLAG_DEFAULT,
+    FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
 };
+use windows::core::GUID;
 
 pub(super) const REQUIRES_HANDLE_RELEASE_BEFORE_WRITE: bool = true;
 

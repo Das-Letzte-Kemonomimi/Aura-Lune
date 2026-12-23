@@ -1,0 +1,62 @@
+{
+  "version": "0.6.0",
+  "codename": "foobar2000 Power Tools & Kitsune Facets",
+  "date": "2026-10-25",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Transliteracja Romaji tekstów japońskich (Hepburn Romanization): silnik Hiragana/Katakana z digrafami Youon, podwajaniem sokuon, choonpu i trybem dwuwiersza karaoke (JOYSOUND/DAM).",
+      "en": "Romaji Lyrics Transliteration (Hepburn Romanization): Hiragana/Katakana engine with Youon digraphs, sokuon doubling, choonpu, and dual karaoke display mode (JOYSOUND/DAM style)."
+    },
+    {
+      "pl": "Pływający pasek tekstu na pulpicie (Desktop Lyrics Overlay): półprzezroczysty, przesuwalny widżet karaoke z podglądem nadchodzącego wersu, przełącznikiem Romaji i kontrolkami.",
+      "en": "Floating Desktop Lyrics Overlay: draggable glass karaoke HUD bar with upcoming line preview, Romaji toggle, and compact playback controls."
+    },
+    {
+      "pl": "Tryb Wirującego Winylu i Retro Kasety Magnetofonowej w BigScreenView: realistyczna płyta LP z metalicznym ramieniem gramofonu oraz kaseta magnetofonowa z lat 90. z kręcącymi się szpulami.",
+      "en": "Spinning Vinyl LP & Retro Cassette Visualizer in BigScreenView: realistic grooved vinyl record with moving tonearm, plus authentic 90s audio cassette with rotating tape spools."
+    },
+    {
+      "pl": "Bauer Crossfeed dla słuchawek (bs2b): wirtualizacja akustyki głośników stereo redukująca zmęczenie uszu (presety Default 30°/3m, Chu Moy, Jan Meier Corda oraz Custom).",
+      "en": "Bauer Headphone Crossfeed (bs2b): binaural speaker virtualization reducing ear fatigue on hard-panned stereo recordings (Default 30°/3m, Chu Moy, Jan Meier Corda, and Custom presets)."
+    },
+    {
+      "pl": "Automatyczne pomijanie ciszy (Silence Trimming): płynne przeskakiwanie cichych przerw i intencji bezdźwięcznych poniżej konfigurowalnego progu dBFS.",
+      "en": "Automatic Silence Trimming: instant seamless skip over silent intros, outros, and excessive gaps below configurable dBFS threshold."
+    },
+    {
+      "pl": "Inteligentny ReplayGain (Smart Gain): tryb Auto samoczynnie dobierający Album Gain dla spójnych albumów lub Track Gain dla trybu losowego i miksów, z suwakiem Fallback Gain.",
+      "en": "Smart ReplayGain (Auto Track/Album Gain): dynamically selects Album Gain for sequential albums or Track Gain for shuffle/mixes, with untagged Fallback Gain slider."
+    },
+    {
+      "pl": "Oficjalne scrobblowanie do Last.fm (Last.fm 2.0 API): autoryzacja sesji w przeglądarce, status Teraz Odtwarzane, scrobblowanie po 50% czasu utworu i wsparcie własnych kluczy API.",
+      "en": "Official Last.fm 2.0 Scrobbler: web browser authentication, Now Playing status, scrobbling after 50% playtime, and custom API key support."
+    },
+    {
+      "pl": "Wielopunktowe znaczniki CUE / Bookmarks: dodawanie nazwanych punktów w czasie odtwarzania, edycja i diamentowe markery na osi czasu z szybkim skokiem.",
+      "en": "Multi-point Track Bookmarks / Cue Points: add named cue points during playback, inline editing, and clickable diamond timeline markers."
+    },
+    {
+      "pl": "Masowy Auto-Renamer / Organizator plików: zmiana nazw i ścieżek na dysku według wzorców tagów (%track%, %artist%, %album%, %title%) z podglądem na żywo i aktualizacją bazy.",
+      "en": "Batch Auto-Renamer & File Organizer: tag-based file renaming and folder reorganization (%track%, %artist%, %album%, %title%) with live preview and DB synchronization."
+    },
+    {
+      "pl": "Panel filtrów fasetowych (Facets): 3-kolumnowe błyskawiczne filtrowanie biblioteki [Format -> Artysta -> Album] w stylu Columns UI foobar2000.",
+      "en": "Facets Filter Pane: 3-column instant library browsing [Format -> Artist -> Album] in foobar2000 Columns UI style."
+    },
+    {
+      "pl": "Wyszukiwarka duplikatów audio: wykrywanie zdublowanych utworów, porównywanie bitrate/sample rate i bezpieczne usuwanie z dysku lub biblioteki.",
+      "en": "Audio Duplicate Finder: detects identical songs across formats, compares bitrate/sample rate, and safely removes files from disk or library."
+    },
+    {
+      "pl": "Eksport i transkodowanie pętli A-B z DSP: zapis zaznaczonego fragmentu utworu do formatów FLAC, MP3, OGG lub WAV z uwzględnieniem pitch/tempo.",
+      "en": "A-B Loop Export & Transcoding with DSP: export loop selections to FLAC, MP3, OGG, or WAV while preserving pitch-shift and tempo-stretch."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Wydajność wirtualizacji listy utworów oraz optymalizacja zapytań indeksowanych w bazie SQLite.",
+      "en": "Library track list rendering performance and optimized indexed queries in SQLite storage."
+    }
+  ]
+}

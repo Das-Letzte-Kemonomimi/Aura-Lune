@@ -3,6 +3,7 @@
  * right edge; bass at the bottom. Two offscreen buffers at device resolution are ping-ponged, so a
  * frame copies the old image shifted left and paints only the new columns.
  */
+import { BANDS_MAX_HZ, BANDS_MIN_HZ } from '../../../../utils/spectrumBands';
 import { resampleBands } from '../../../../utils/spectrumResample';
 import type { Drawer } from '../drawState';
 import { HEAT_STOPS, buildColorLut } from '../palette';
@@ -12,9 +13,6 @@ export const SPECTROGRAM_PX_PER_SEC = 48;
 /** Most frequency rows painted per column (device px rows are merged above this). */
 const MAX_ROWS = 96;
 const GUIDE_COLOR = 'rgba(255, 255, 255, 0.06)';
-/** The display bands span this range on a log axis (see `audio-engine` `DISPLAY_MIN_HZ`/`MAX_HZ`). */
-const AXIS_MIN_HZ = 30;
-const AXIS_MAX_HZ = 20_000;
 const GUIDE_HZ = [100, 1_000, 10_000] as const;
 
 interface ScrollState {
@@ -26,7 +24,7 @@ interface ScrollState {
 
 /** Height fraction (0 = bottom) of a frequency on the log axis. */
 export function spectrogramFraction(hz: number): number {
-  return Math.log(hz / AXIS_MIN_HZ) / Math.log(AXIS_MAX_HZ / AXIS_MIN_HZ);
+  return Math.log(hz / BANDS_MIN_HZ) / Math.log(BANDS_MAX_HZ / BANDS_MIN_HZ);
 }
 
 export const drawSpectrogram: Drawer = ({ ctx, width, height, dpr, dt, bands, count, isPlaying, rt }) => {

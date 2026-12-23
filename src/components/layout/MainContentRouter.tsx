@@ -1,131 +1,90 @@
-import type { AppTab } from '../../types/navigation';
 import React, { Suspense } from 'react';
+import {
+  useLibraryState,
+  usePlaybackState,
+  usePreferencesState,
+  useShellState,
+} from '../../contexts/appContexts';
+import type { AppTab } from '../../types/navigation';
 import { cn } from '../../utils/cn';
-import type { Language } from '../../i18n';
-import type { PlayerViewProps } from '../../views';
-import type { LibraryViewProps } from '../../views';
-import type { DspStudioViewProps } from '../../views';
-import type { PlaylistsViewProps } from '../../views';
-import type { SearchViewProps } from '../../views';
-import type { RadioStation } from '../../utils/radioStation.ts';
-import type { StatsDashboardViewProps } from '../../views';
-import type { DownloadsViewProps } from '../../views';
 import { ViewLoadingSkeleton } from './ViewLoadingSkeleton';
+import { isDockVisible } from './dockVisibility';
 
-const PlayerView = React.lazy(() => import('../../views/player/PlayerView').then((m) => ({ default: m.PlayerView })));
-const LibraryView = React.lazy(() => import('../../views/library/LibraryView').then((m) => ({ default: m.LibraryView })));
-const DspStudioView = React.lazy(() => import('../../views/dsp/DspStudioView').then((m) => ({ default: m.DspStudioView })));
-const PlaylistsView = React.lazy(() => import('../../views/playlists/PlaylistsView').then((m) => ({ default: m.PlaylistsView })));
-const SearchView = React.lazy(() => import('../../views/search/SearchView').then((m) => ({ default: m.SearchView })));
-const StemProjectsLibraryView = React.lazy(() => import('../../views/stems/StemProjectsLibraryView').then((m) => ({ default: m.StemProjectsLibraryView })));
-const RadioView = React.lazy(() => import('../../views/playlists/RadioView').then((m) => ({ default: m.RadioView })));
-const StatsDashboardView = React.lazy(() => import('../../views/stats/StatsDashboardView').then((m) => ({ default: m.StatsDashboardView })));
-const DownloadsView = React.lazy(() => import('../../views/downloads/DownloadsView').then((m) => ({ default: m.DownloadsView })));
+const PlayerViewHost = React.lazy(() => import('./viewHosts/PlayerViewHost').then((m) => ({ default: m.PlayerViewHost })));
+const LibraryViewHost = React.lazy(() => import('./viewHosts/LibraryViewHost').then((m) => ({ default: m.LibraryViewHost })));
+const DspStudioViewHost = React.lazy(() => import('./viewHosts/DspStudioViewHost').then((m) => ({ default: m.DspStudioViewHost })));
+const PlaylistsViewHost = React.lazy(() => import('./viewHosts/PlaylistsViewHost').then((m) => ({ default: m.PlaylistsViewHost })));
+const SearchViewHost = React.lazy(() => import('./viewHosts/SearchViewHost').then((m) => ({ default: m.SearchViewHost })));
+const StemProjectsViewHost = React.lazy(() => import('./viewHosts/StemProjectsViewHost').then((m) => ({ default: m.StemProjectsViewHost })));
+const RadioViewHost = React.lazy(() => import('./viewHosts/RadioViewHost').then((m) => ({ default: m.RadioViewHost })));
+const StatsViewHost = React.lazy(() => import('./viewHosts/StatsViewHost').then((m) => ({ default: m.StatsViewHost })));
+const DownloadsViewHost = React.lazy(() => import('./viewHosts/DownloadsViewHost').then((m) => ({ default: m.DownloadsViewHost })));
 
-export interface StemProjectsRouterProps {
-  currentLang: Language;
-  onOpenProject: (pid: number) => void;
-  onOpenCreateProject: () => void;
-}
+/** The outline of a view while its code loads, shaped like what the listener left there. */
+function ViewFallback({ tab }: { tab: AppTab }) {
+  const { layoutMaxWidth, loc, nowPlayingVisualMode } = usePreferencesState();
+  const { playerTab } = useShellState();
+  const library = useLibraryState();
 
-export interface RadioRouterProps {
-  currentLang: Language;
-  currentStation: RadioStation | null;
-  isPlaying: boolean;
-  liveStreamTitle?: string | null;
-  liveStreamCoverUrl?: string | null;
-  customStations: RadioStation[];
-  onPlayStation: (station: RadioStation) => void;
-  onStop: () => void;
-  onOpenAddModal: () => void;
-  onDeleteCustomStation: (id: string) => void;
-}
-
-export interface MainContentRouterProps {
-  mainContentRef: React.RefObject<HTMLElement | null>;
-  activeTab: AppTab;
-  isPlayerScrolledDown: boolean;
-  layoutMaxWidth: string;
-  playerProps: PlayerViewProps;
-  libraryProps: LibraryViewProps;
-  dspProps: DspStudioViewProps;
-  playlistsProps: PlaylistsViewProps;
-  searchProps?: SearchViewProps;
-  stemProjectsProps: StemProjectsRouterProps;
-  radioProps: RadioRouterProps;
-  statsProps?: StatsDashboardViewProps;
-  downloadsProps?: DownloadsViewProps;
-}
-
-export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
-  mainContentRef,
-  activeTab,
-  isPlayerScrolledDown,
-  layoutMaxWidth,
-  playerProps,
-  libraryProps,
-  dspProps,
-  playlistsProps,
-  searchProps,
-  stemProjectsProps,
-  radioProps,
-  statsProps,
-  downloadsProps,
-}) => {
-  const loc = playerProps?.loc ?? libraryProps?.loc ?? dspProps?.loc ?? playlistsProps?.loc;
-  const fallback = (
+  return (
     <ViewLoadingSkeleton
-      tab={activeTab}
+      tab={tab}
       layoutMaxWidth={layoutMaxWidth}
       loc={loc}
-      visualMode={playerProps?.nowPlayingVisualMode}
-      showLyrics={playerProps?.showLyrics}
-      librarySubView={libraryProps?.librarySubView}
-      albumViewMode={libraryProps?.albumViewMode}
-      albumGridSize={libraryProps?.albumGridSize}
-      hasSelectedAlbumDetail={Boolean(libraryProps?.selectedAlbumDetail)}
-      hasSelectedPlaylist={Boolean(playlistsProps?.selectedPlaylist)}
+      visualMode={nowPlayingVisualMode}
+      showLyrics={playerTab === 'lyrics'}
+      librarySubView={library.librarySubView}
+      albumViewMode={library.albumViewMode}
+      albumGridSize={library.albumGridSize}
+      hasSelectedAlbumDetail={Boolean(library.selectedAlbumDetail)}
+      hasSelectedPlaylist={Boolean(library.selectedPlaylist)}
     />
   );
+}
+
+/** Takes no props: only the open view follows the player, not the frame around it. */
+const ActiveView = React.memo(function ActiveView() {
+  const { activeTab } = useShellState();
+  const { layoutMaxWidth } = usePreferencesState();
+
+  if (activeTab === 'player') {
+    return (
+      <Suspense key="player" fallback={<ViewFallback tab="player" />}>
+        <PlayerViewHost />
+      </Suspense>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full px-1 py-2 sm:px-2" style={{ maxWidth: layoutMaxWidth }}>
+      <Suspense key={activeTab} fallback={<ViewFallback tab={activeTab} />}>
+        {activeTab === 'library' && <LibraryViewHost />}
+        {activeTab === 'dsp' && <DspStudioViewHost />}
+        {activeTab === 'playlists' && <PlaylistsViewHost />}
+        {activeTab === 'search' && <SearchViewHost />}
+        {activeTab === 'stem-projects' && <StemProjectsViewHost />}
+        {activeTab === 'radio' && <RadioViewHost />}
+        {activeTab === 'stats' && <StatsViewHost />}
+        {activeTab === 'downloads' && <DownloadsViewHost />}
+      </Suspense>
+    </div>
+  );
+});
+
+/** The scrolling main area with the open view. */
+export function MainContentRouter() {
+  const { mainContentRef, activeTab, isPlayerScrolledDown } = useShellState();
+  const { status, currentPlayingTrack, filePath } = usePlaybackState();
+  const dockVisible = isDockVisible({ activeTab, isPlayerScrolledDown, status, currentPlayingTrack, filePath });
 
   return (
     <main
       ref={mainContentRef}
+      data-dock-visible={dockVisible ? 'true' : undefined}
       // Reserves clearance for the BottomPlaybackDock (`--dock-height`) when visible.
-      className={cn('min-h-0 flex-1 overflow-y-auto will-change-scroll', (activeTab !== 'player' || isPlayerScrolledDown) && 'pb-above-dock-3')}
+      className={cn('min-h-0 flex-1 overflow-y-auto will-change-scroll', dockVisible && 'pb-above-dock-3')}
     >
-      {/* Tab 1: Player View */}
-      {activeTab === 'player' && (
-        <Suspense key="player" fallback={fallback}>
-          <PlayerView {...playerProps} />
-        </Suspense>
-      )}
-
-      {/* Tabs 2–7 share a unified container aligned to layoutMaxWidth */}
-      {activeTab !== 'player' && (
-        <div className="mx-auto w-full px-1 py-2 sm:px-2" style={{ maxWidth: layoutMaxWidth }}>
-          <Suspense key={activeTab} fallback={fallback}>
-            {activeTab === 'library' && <LibraryView {...libraryProps} />}
-            {activeTab === 'dsp' && <DspStudioView {...dspProps} />}
-            {activeTab === 'playlists' && <PlaylistsView {...playlistsProps} />}
-            {activeTab === 'search' && (
-              <SearchView
-                {...(searchProps ?? { loc })}
-              />
-            )}
-            {activeTab === 'stem-projects' && (
-              <StemProjectsLibraryView
-                currentLang={stemProjectsProps.currentLang}
-                onOpenProject={stemProjectsProps.onOpenProject}
-                onOpenCreateProject={stemProjectsProps.onOpenCreateProject}
-              />
-            )}
-            {activeTab === 'radio' && <RadioView {...radioProps} />}
-            {activeTab === 'stats' && statsProps && <StatsDashboardView {...statsProps} />}
-            {activeTab === 'downloads' && downloadsProps && <DownloadsView {...downloadsProps} />}
-          </Suspense>
-        </div>
-      )}
+      <ActiveView />
     </main>
   );
-});
+}

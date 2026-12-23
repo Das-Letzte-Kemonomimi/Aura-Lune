@@ -1,5 +1,4 @@
 export * from './AppModalsContainer';
-export * from './useAppModalsProps';
 
 export * from './AddRadioStationModal';
 export * from './AnalogLoFiModal';
@@ -21,7 +20,6 @@ export * from './KeyBpmModal';
 export * from './LoopEditorModal';
 export * from './ModelManagerModal';
 export * from './MusicAnalysisModal';
-export * from './OnboardingModal';
 export * from './ParametricEqModal';
 export * from './PlaylistSelectModal';
 export * from './PracticeModeModal';

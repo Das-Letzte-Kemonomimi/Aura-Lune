@@ -32,7 +32,9 @@ function makeProps(overrides: Partial<UseHotkeysManagerProps> = {}) {
     setIsScanFolderOpen: vi.fn(),
     setIsShortcutsModalOpen: vi.fn(),
     setIsCommandPaletteOpen: vi.fn(),
-    setShowLyrics: vi.fn(),
+    handleToggleLyrics: vi.fn(),
+    handleShowQueue: vi.fn(),
+    handleNextVisualizer: vi.fn(),
     setLoopPointA: vi.fn(),
     setLoopPointB: vi.fn(),
     setActiveTab: vi.fn(),
@@ -145,7 +147,7 @@ describe('useHotkeysManager', () => {
     press('KeyT', 't', { ctrlKey: true });
     press('KeyS', 's', { ctrlKey: true });
     press('Digit1', '1', { ctrlKey: true });
-    expect(props.setShowLyrics).not.toHaveBeenCalled();
+    expect(props.handleToggleLyrics).not.toHaveBeenCalled();
     expect(props.handleToggleShuffle).not.toHaveBeenCalled();
     expect(props.setActiveTab).not.toHaveBeenCalled();
 
@@ -155,6 +157,16 @@ describe('useHotkeysManager', () => {
     press('Space', ' ');
     expect(props.handlePlayPause).not.toHaveBeenCalled();
     select.remove();
+  });
+
+  it.each([
+    ['KeyT', 't', 'handleToggleLyrics'],
+    ['KeyQ', 'q', 'handleShowQueue'],
+    ['KeyV', 'v', 'handleNextVisualizer'],
+  ] as const)('%s reaches its Now Playing action', (code, key, handler) => {
+    const { props } = renderHotkeys();
+    press(code, key);
+    expect(props[handler]).toHaveBeenCalledTimes(1);
   });
 
   describe('seeking', () => {
@@ -255,19 +267,13 @@ describe('useHotkeysManager', () => {
   });
 
   describe('switching views', () => {
-    it.each([
-      ['Digit1', '1', 'player'],
-      ['Digit2', '2', 'library'],
-      ['Digit3', '3', 'playlists'],
-      ['Digit4', '4', 'dsp'],
-      ['Digit5', '5', 'search'],
-      ['Digit6', '6', 'stem-projects'],
-      ['Digit7', '7', 'radio'],
-      ['Digit8', '8', 'stats'],
-    ])('%s opens %s', (code, key, tab) => {
+    it('opens its view with each of the number keys', () => {
+      const views = ['player', 'library', 'playlists', 'dsp', 'search', 'stem-projects', 'radio', 'stats'];
       const { props } = renderHotkeys();
-      press(code, key);
-      expect(props.setActiveTab).toHaveBeenCalledWith(tab);
+      views.forEach((view, index) => {
+        press(`Digit${index + 1}`, `${index + 1}`);
+        expect(props.setActiveTab, view).toHaveBeenLastCalledWith(view);
+      });
     });
 
     it('skips a view the user hid from the navigation', () => {
@@ -363,5 +369,24 @@ describe('useHotkeysManager', () => {
       expect(document.activeElement).toBe(slider);
       slider.remove();
     });
+  });
+});
+
+describe('useHotkeysManager while the first-run setup is open', () => {
+  afterEach(cleanup);
+
+  it('ignores every shortcut until it is enabled again', () => {
+    const props = makeProps();
+    const { rerender } = renderHook(({ enabled }) => useHotkeysManager({ ...props, enabled }), {
+      initialProps: { enabled: false },
+    });
+    press('Space', ' ');
+    press('Escape', 'Escape');
+    expect(props.handlePlayPause).not.toHaveBeenCalled();
+    expect(props.setIsBigScreen).not.toHaveBeenCalled();
+
+    rerender({ enabled: true });
+    press('Space', ' ');
+    expect(props.handlePlayPause).toHaveBeenCalledTimes(1);
   });
 });

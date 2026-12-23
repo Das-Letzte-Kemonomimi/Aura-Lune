@@ -1,7 +1,8 @@
-import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import { Button, Callout, EmptyState, IconButton, ModalShell, Spinner } from '../../ui';
 import { AlertTriangle, Pause, Play, Sparkles, Volume2, VolumeX, X } from '../../ui/icons';
 import { cn } from '../../../utils/cn';
+import { cssVars } from '../../../utils/cssVars';
 import { fmt } from '../../../utils/fmt';
 import { useRecap } from '../../../hooks/useRecap';
 import type { Language } from '../../../i18n';
@@ -10,33 +11,20 @@ import type { Recap } from '../../../types/recap';
 import { defaultSelection, toRecapRange, type RangeSelection } from '../../../views/stats/rangeModel';
 import { createStatsFormat } from '../../../views/stats/statsFormat';
 import { RangePicker } from '../../../views/stats/sections/RangePicker';
-import {
-  buildSlides,
-  rangeTitle,
-  slideCover,
-  slideDurationMs,
-  slideThemes,
-  soundtrackFor,
-  type SlideId,
-} from './recapStoryModel';
-import { buildShareCard } from './shareCard';
-import { RecapBackdrop } from './stage/RecapBackdrop';
-import { SLIDE_PALETTES } from './stage/themes';
+import { buildSlides, rangeTitle, slideDurationMs, soundtrackFor, type SlideId } from './recapStoryModel';
+import { buildShareCard, summaryFacts } from './shareCard';
+import { SLIDE_SLEEVES } from './sleeves';
 import { useRecapShareCard } from './useRecapShareCard';
 import { useRecapSoundtrack } from './useRecapSoundtrack';
-import { prefersReducedMotion, useStoryNavigation } from './useStoryNavigation';
-import { AudioSlide } from './slides/AudioSlide';
+import { useStoryNavigation } from './useStoryNavigation';
 import { GenreSlide } from './slides/GenreSlide';
-import { HabitsSlide } from './slides/HabitsSlide';
 import { IntroSlide } from './slides/IntroSlide';
 import { MinutesSlide } from './slides/MinutesSlide';
 import { RhythmSlide } from './slides/RhythmSlide';
-import { SoundSlide } from './slides/SoundSlide';
+import { RunnersUpSlide } from './slides/RunnersUpSlide';
 import { SummarySlide } from './slides/SummarySlide';
 import { TopArtistSlide } from './slides/TopArtistSlide';
-import { TopArtistsSlide } from './slides/TopArtistsSlide';
 import { TopTrackSlide } from './slides/TopTrackSlide';
-import { TopTracksSlide } from './slides/TopTracksSlide';
 
 interface AuraluneRecapModalProps {
   isOpen: boolean;
@@ -46,13 +34,12 @@ interface AuraluneRecapModalProps {
 }
 
 /**
- * The recap as a full-screen story in the spirit of Spotify Wrapped: one bold slide per fact,
+ * The recap as a full-screen story: one flat poster per fact, each like a record sleeve, with
  * progress bars that fill as it plays, tap to skip, hold to pause, an optional soundtrack of the
  * listener's own top tracks, and a share card to save as an image. The range is chosen on the first slide.
  */
 export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, onClose, onPlayTrackId, currentLang }) => {
   const titleId = useId();
-  const stageRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const loc = getTranslations(currentLang);
   const format = useMemo(() => createStatsFormat(loc, currentLang), [loc, currentLang]);
@@ -67,49 +54,28 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
   const recap = data ?? lastRecap;
 
   const slides = useMemo(() => (recap ? buildSlides(recap) : []), [recap]);
-  const themes = useMemo(() => slideThemes(slides), [slides]);
   const resetKey = JSON.stringify(selection);
   const { index, next, prev, goTo, paused, held, userPaused, togglePause, surfaceHandlers, timed } = useStoryNavigation({
     count: slides.length,
     resetKey,
   });
   const current: SlideId | undefined = slides[index];
-  const theme = themes[index] ?? 'dusk';
+  const { paper, ink } = SLIDE_SLEEVES[current ?? 'intro'];
 
   const [soundtrackOn, setSoundtrackOn] = useState(false);
   useRecapSoundtrack({
     enabled: isOpen && soundtrackOn && slides.length > 0,
     trackId: recap && current ? soundtrackFor(current, recap) : null,
     paused,
-    levelTarget: stageRef,
   });
   const share = useRecapShareCard();
 
-  // Pointer parallax for the backdrop blobs: written straight to CSS variables, never to React state.
-  const [reducedMotion] = useState(prefersReducedMotion);
-  const pointerFrame = useRef(0);
-  const onPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (reducedMotion || pointerFrame.current) return;
-      const { clientX, clientY } = e;
-      pointerFrame.current = requestAnimationFrame(() => {
-        pointerFrame.current = 0;
-        const stage = stageRef.current;
-        if (!stage) return;
-        const rect = stage.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        stage.style.setProperty('--px', (((clientX - rect.left) / rect.width) * 2 - 1).toFixed(3));
-        stage.style.setProperty('--py', (((clientY - rect.top) / rect.height) * 2 - 1).toFixed(3));
-      });
-    },
-    [reducedMotion],
-  );
+  const title = rangeTitle(selection, loc, currentLang);
+  const card = useMemo(() => (recap ? buildShareCard(recap, loc, format, title) : null), [recap, loc, format, title]);
 
   if (!isOpen) return null;
 
-  const title = rangeTitle(selection, loc, currentLang);
-  const cover = recap && current ? slideCover(current, recap) : null;
-  const slideProps = recap ? { recap, loc, format, language: currentLang } : null;
+  const slideProps = recap ? { recap, loc, format } : null;
 
   const renderSlide = (id: SlideId) => {
     if (!slideProps) return null;
@@ -118,39 +84,47 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
         return <IntroSlide {...slideProps} title={title} selection={selection} onSelectionChange={setSelection} />;
       case 'minutes':
         return <MinutesSlide {...slideProps} />;
-      case 'top_artists':
-        return <TopArtistsSlide {...slideProps} />;
       case 'top_artist':
         return <TopArtistSlide {...slideProps} />;
-      case 'top_tracks':
-        return <TopTracksSlide {...slideProps} />;
-      case 'top_track':
-        return <TopTrackSlide {...slideProps} onPlayTrackId={onPlayTrackId} />;
-      case 'genre':
-        return <GenreSlide {...slideProps} />;
-      case 'sound':
-        return <SoundSlide {...slideProps} />;
-      case 'rhythm':
-        return <RhythmSlide {...slideProps} />;
-      case 'audio':
-        return <AudioSlide {...slideProps} />;
-      case 'habits':
-        return <HabitsSlide {...slideProps} />;
-      case 'summary': {
-        const card = buildShareCard(slideProps.recap, loc, format, title);
+      case 'more_artists':
         return (
-          <SummarySlide
-            card={card}
-            saveState={share.state}
-            onSave={() => void share.save(card, SLIDE_PALETTES[theme])}
-            saveLabels={{
-              save: loc.recapModal.saveImage,
-              saved: loc.recapModal.savedImage,
-              failed: loc.recapModal.saveImageFailed,
-            }}
+          <RunnersUpSlide
+            lead={loc.recapModal.topArtistsLead}
+            items={slideProps.recap.tops.artists}
+            detail={(artist) => fmt(loc.recapModal.topTrackPlays, format.number(artist.plays))}
           />
         );
-      }
+      case 'top_track':
+        return <TopTrackSlide {...slideProps} onPlayTrackId={onPlayTrackId} />;
+      case 'more_tracks':
+        return (
+          <RunnersUpSlide
+            lead={loc.recapModal.topTracksLead}
+            items={slideProps.recap.tops.tracks}
+            detail={(track) => track.subtitle}
+          />
+        );
+      case 'genre':
+        return <GenreSlide {...slideProps} />;
+      case 'rhythm':
+        return <RhythmSlide {...slideProps} />;
+      case 'summary':
+        return (
+          card && (
+            <SummarySlide
+              lead={title}
+              card={card}
+              facts={summaryFacts(slideProps.recap, loc, format)}
+              saveState={share.state}
+              onSave={() => void share.save(card)}
+              saveLabels={{
+                save: loc.recapModal.saveImage,
+                saved: loc.recapModal.savedImage,
+                failed: loc.recapModal.saveImageFailed,
+              }}
+            />
+          )
+        );
     }
   };
 
@@ -170,7 +144,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
     );
   } else if (!recap) {
     body = (
-      <div role="status" aria-live="polite" className="flex items-center gap-3 text-white/85">
+      <div role="status" aria-live="polite" className="flex items-center gap-3">
         <Spinner />
         <span>{loc.recapModal.generating}</span>
       </div>
@@ -191,7 +165,8 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
     );
   } else if (current) {
     body = (
-      <div key={`${resetKey}-${current}`} className="flex w-full justify-center">
+      // The one entrance: the whole sleeve slides out of the shelf.
+      <div key={`${resetKey}-${current}`} className="w-full max-w-400 motion-safe:animate-recap-enter">
         {renderSlide(current)}
       </div>
     );
@@ -202,15 +177,19 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
   const runsOnItsOwn = timed && duration !== null && index < slides.length - 1;
 
   return (
-    <ModalShell onClose={onClose} layer="top" size="full" labelledBy={titleId} className="bg-black">
+    <ModalShell onClose={onClose} layer="top" size="full" labelledBy={titleId}>
       <h2 id={titleId} className="sr-only">
         {loc.recapModal.title}
       </h2>
       <div
-        ref={stageRef}
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden select-none"
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden transition-colors duration-500 select-none"
+        // The sleeve's ink replaces the theme's text colours, so the shared controls follow it too.
+        style={{
+          backgroundColor: paper,
+          color: ink,
+          ...cssVars({ '--text-primary': ink, '--text-secondary': ink, '--text-muted': ink, '--fg-secondary': ink }),
+        }}
         aria-label={loc.recapModal.storyLabel}
-        onPointerMove={onPointerMove}
         onWheel={(e) => {
           // The slide body lets presses through to the story surface, so the wheel lands on the
           // surface instead of the body: scroll a tall slide by hand.
@@ -219,8 +198,6 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
           body.scrollTop += e.deltaY;
         }}
       >
-        <RecapBackdrop theme={theme} cover={cover} />
-
         {showNavigation && (
           // Tap the left third to go back, anywhere else to go forward; press and hold to pause.
           // Keyboard and screen-reader users have the arrow keys, Space and the buttons below.
@@ -237,13 +214,13 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
                     aria-label={fmt(loc.recapModal.slideN, i + 1, slides.length)}
                     aria-current={i === index ? 'step' : undefined}
                     onClick={() => goTo(i)}
-                    className="relative block h-1.5 w-full overflow-hidden rounded-full bg-white/25"
+                    className="relative block h-1.5 w-full overflow-hidden rounded-full bg-current/25"
                   >
                     {i === index && runsOnItsOwn ? (
                       <span
                         key={`${resetKey}-${index}`}
                         data-progress="running"
-                        className="absolute inset-0 origin-left rounded-full bg-white animate-recap-bar"
+                        className="absolute inset-0 origin-left rounded-full bg-current animate-recap-bar"
                         style={{ animationDuration: `${duration}ms`, animationPlayState: paused ? 'paused' : 'running' }}
                         onAnimationEnd={(e) => {
                           if (e.target === e.currentTarget) next();
@@ -252,7 +229,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
                     ) : (
                       <span
                         className={cn(
-                          'absolute inset-0 origin-left rounded-full bg-white transition-[scale] duration-300',
+                          'absolute inset-0 origin-left rounded-full bg-current transition-[scale] duration-300',
                           i <= index ? 'scale-x-100' : 'scale-x-0',
                         )}
                       />
@@ -295,15 +272,16 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ isOpen, 
           </div>
         )}
 
-        <div ref={bodyRef} className="pointer-events-none relative z-10 flex min-h-0 flex-1 overflow-y-auto p-8">
+        <div ref={bodyRef} className="pointer-events-none relative z-10 flex min-h-0 flex-1 overflow-y-auto px-8 py-6 md:px-16">
           {/* `my-auto` centres a short slide but, unlike `items-center`, never pushes the top of a
               tall one out of the scrollable area. */}
           <div className="my-auto flex w-full justify-center">{body}</div>
         </div>
 
-        {showNavigation && index === 0 && (
-          <p className="pointer-events-none relative z-10 pb-4 text-center text-sm font-semibold text-white/85">
-            {loc.recapModal.holdHint}
+        {/* The summary has the range as its heading. */}
+        {showNavigation && current !== 'summary' && (
+          <p className="pointer-events-none relative z-10 mx-auto w-full max-w-432 px-8 pb-5 text-sm font-bold md:px-16">
+            {index === 0 ? loc.recapModal.holdHint : title}
           </p>
         )}
       </div>

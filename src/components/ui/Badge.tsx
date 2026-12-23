@@ -39,7 +39,7 @@ export function UpdateBadge({ label, className, ...props }: UpdateBadgeProps) {
     <span
       aria-hidden="true"
       className={cn(
-        'inline-flex items-center justify-center rounded-full border border-accent-green/50 bg-ink/95 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green shadow-halo-sm shadow-accent-green/35',
+        'inline-flex items-center justify-center rounded-full border border-accent-green/50 bg-ink/95 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green',
         className,
       )}
       {...props}
@@ -60,7 +60,7 @@ export function Kbd({ size = 'sm', className, ...props }: KbdProps) {
     <kbd
       className={cn(
         'rounded-md border border-line bg-white/8 font-mono font-bold whitespace-nowrap',
-        size === 'sm' ? 'px-2 py-0.5 text-xs text-accent-pink' : 'px-1.5 py-0.5 text-2xs text-fg-secondary',
+        size === 'sm' ? 'px-2 py-0.5 text-xs text-fg' : 'px-1.5 py-0.5 text-2xs text-fg-secondary',
         className,
       )}
       {...props}

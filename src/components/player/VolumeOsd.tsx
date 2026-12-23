@@ -86,12 +86,12 @@ export const VolumeOsd: React.FC<VolumeOsdProps> = ({ volume: volumeProp, positi
     <div
       role="status"
       className={cn(
-        'pointer-events-none fixed z-130 flex min-w-45 flex-col items-center gap-3 rounded-2xl border border-accent-pink/35 bg-ink/85 px-6 py-4 shadow-modal motion-safe:animate-fade-in-scale',
+        'pointer-events-none fixed z-130 flex min-w-45 flex-col items-center gap-3 rounded-2xl border border-line-accent bg-ink/85 px-6 py-4 shadow-modal motion-safe:animate-fade-in-scale',
         OSD_POSITIONS[position] ?? OSD_POSITIONS[DEFAULT_VOLUME_OSD_POSITION],
       )}
     >
       <div className="flex items-center gap-2.5">
-        <VolumeIcon gain={volume} size={26} className={percentage < 50 && percentage > 0 ? 'text-accent-cyan' : 'text-accent-pink'} />
+        <VolumeIcon gain={volume} size={26} className="text-fg" />
         <div className="flex items-baseline gap-1.5">
           <span className="font-mono text-2xl font-extrabold tracking-tight text-fg">
             {displayValue}

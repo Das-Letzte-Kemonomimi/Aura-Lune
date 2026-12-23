@@ -2,7 +2,7 @@ import React from 'react';
 import { Activity, Headphones, Power, Sliders } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
-import { ToggleSwitch } from '../../../components';
+import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
 import {
   Button,
   Card,
@@ -53,10 +53,9 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
   const dynamicsOn = status.compressor_enabled || status.saturator_enabled;
 
   return (
-    <Card highlight={Boolean(status.equalizer_enabled) && 'pink'} className="min-w-0 flex-1" data-testid="dsp-eq-card">
+    <Card variant="panel" highlight={Boolean(status.equalizer_enabled) && 'cyan'} className="min-w-0 flex-1" data-testid="dsp-eq-card">
       <SectionHeader
         icon={<Sliders size={18} />}
-        tone="pink"
         title={loc.dsp.equalizer}
         description={loc.dsp.eqDesc}
         actions={<ToggleSwitch checked={Boolean(status.equalizer_enabled)} onChange={handleEqToggle} label={loc.dsp.equalizer} />}
@@ -77,8 +76,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
 
         {/* AutoEQ headphone profile database */}
         <Button
-          variant="tinted"
-          tone="cyan"
+          variant="secondary"
           size="sm"
           onClick={() => setIsAutoEqOpen(true)}
           title={loc.dsp.autoEqHarmanTooltip}
@@ -88,29 +86,27 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
 
         {/* Multi-band parametric equalizer; the dot shows it is processing */}
         <Button
-          variant="tinted"
-          tone="purple"
+          variant="secondary"
           size="sm"
           onClick={() => setIsParametricEqOpen(true)}
           title={loc.parametricEq.subtitle}
         >
           <Sliders /> {loc.dsp.peqStudioBtn}
-          {status.parametric_eq_enabled && <StatusDot tone="purple" />}
+          {status.parametric_eq_enabled && <StatusDot tone="cyan" />}
         </Button>
 
         {/* Dynamics & tube studio (compressor / saturator) */}
         <Button
-          variant="tinted"
-          tone="pink"
+          variant="secondary"
           size="sm"
           onClick={() => setIsDynamicsStudioOpen(true)}
           title={loc.dsp.dynamicsStudioTooltip}
         >
           <Activity /> {loc.dsp.dynamicsStudioBtn}
-          {dynamicsOn && <StatusDot tone="pink" />}
+          {dynamicsOn && <StatusDot tone="cyan" />}
         </Button>
 
-        <Chip pressed={eqAutoStartup} tone="green" onClick={handleToggleEqAutoStartup} title={loc.dsp.eqAutostart}>
+        <Chip pressed={eqAutoStartup} onClick={handleToggleEqAutoStartup} title={loc.dsp.eqAutostart}>
           <Power /> {loc.dsp.eqAutostartShort}
         </Chip>
       </div>

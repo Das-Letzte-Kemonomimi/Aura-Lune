@@ -7,17 +7,20 @@
 //! - the engine's before-next hook ([`install_next_hook`]) fills it first when "Next" is asked on
 //!   the final track, whatever asked: UI, tray, MPRIS or the control socket.
 
-use crate::commands::playback::PlaybackStatusDto;
-use crate::commands::queue::{new_queue_item_id, QueueSaver};
 use crate::AppState;
-use audio_engine::sound_models::SOUND_MODEL_ID;
+use crate::commands::playback::PlaybackStatusDto;
+use crate::commands::queue::{QueueSaver, new_queue_item_id};
 use audio_engine::AudioEngine;
-use domain::autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed};
-use domain::queue::{PlaybackQueue, QueueItem};
-use domain::similarity::{average, rank_by_similarity};
+use audio_engine::sound_models::SOUND_MODEL_ID;
+use audio_engine::sync::RwLockExt;
 use domain::PlaybackState;
+use domain::autoplay::{AutoplayCandidate, AutoplaySeed, rank_candidates};
+use domain::queue::{PlaybackQueue, QueueItem};
+use domain::similarity::average;
+use domain::sound_matrix::{SoundMatrix, most_similar};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage::{Database, StorageError, TrackRecord};
 use tracing::{info, warn};
@@ -49,12 +52,13 @@ pub struct AutoplayFiller {
 
 impl AutoplayFiller {
     /// Whether to fill now. `audible_end_ms` is where trailing silence is skipped, if it is.
+    /// `queue_at_end` locks the queue, so it is asked only when everything else allows a fill.
     pub fn should_fill(
         &mut self,
         status: &PlaybackStatusDto,
         audible_end_ms: Option<u64>,
         enabled: bool,
-        queue_at_end: bool,
+        queue_at_end: impl FnOnce() -> bool,
     ) -> bool {
         let Some(item) = status.current_track.as_ref() else {
             self.filled_item = None;
@@ -67,14 +71,15 @@ impl AutoplayFiller {
             self.filled_item = None;
             return false;
         }
-        if !queue_at_end {
+        if !enabled || status.state != PlaybackState::Playing {
+            return false;
+        }
+        if !queue_at_end() {
             // Tracks follow (perhaps our own batch): if they are cleared, fill again.
             self.filled_item = None;
             return false;
         }
-        let wanted = enabled
-            && status.state == PlaybackState::Playing
-            && !status.stop_after_current
+        let wanted = !status.stop_after_current
             && item.track_id.is_some()
             && self.filled_item.as_deref() != Some(item.id.as_str());
         if wanted {
@@ -89,8 +94,8 @@ impl AutoplayFiller {
         status: &PlaybackStatusDto,
         audible_end_ms: Option<u64>,
     ) {
-        let enabled = state.autoplay_enabled.load(Ordering::Relaxed);
-        let at_end = state.engine.with_queue(PlaybackQueue::wants_autoplay);
+        let enabled = state.settings.autoplay.load(Ordering::Relaxed);
+        let at_end = || state.engine.with_queue(PlaybackQueue::wants_autoplay);
         if !self.should_fill(status, audible_end_ms, enabled, at_end) {
             return;
         }
@@ -111,7 +116,7 @@ impl AutoplayFiller {
 pub fn install_next_hook(state: &AppState) {
     let db = state.db.clone();
     let saver = state.queue_saver.clone();
-    let enabled = state.autoplay_enabled.clone();
+    let enabled = state.settings.autoplay.clone();
     let rt = state.rt.handle().clone();
     state.engine.set_before_next_hook(Box::new(move |engine| {
         if !enabled.load(Ordering::Relaxed) || engine.stop_after_current() {
@@ -258,18 +263,45 @@ struct Picked {
     by_sound: bool,
 }
 
-/// How alike each analysed track sounds to the seed tracks, most alike first. Empty when none
-/// of the seed tracks has been analysed.
-async fn sound_likeness(db: &Database, seed_ids: &[i64]) -> Result<Vec<(i64, f32)>, StorageError> {
+/// The analysed library next to the average sound of the seed tracks.
+struct Likeness {
+    sounds: Arc<RwLock<SoundMatrix>>,
+    target: Arc<[f32]>,
+}
+
+impl Likeness {
+    /// How alike the `tag_matches` sound, followed by the [`SOUND_CANDIDATES`] most similar
+    /// tracks outside them and `exclude`.
+    async fn compare(
+        &self,
+        tag_matches: HashSet<i64>,
+        exclude: &[i64],
+    ) -> Result<(HashMap<i64, f32>, Vec<(i64, f32)>), StorageError> {
+        let (sounds, target) = (self.sounds.clone(), self.target.clone());
+        let taken: HashSet<i64> = exclude.iter().chain(&tag_matches).copied().collect();
+        tokio::task::spawn_blocking(move || {
+            let sounds = sounds.read_safe();
+            let of_matches = sounds
+                .similarities(&target, |id| tag_matches.contains(&id))
+                .collect();
+            let others = sounds.similarities(&target, |id| !taken.contains(&id));
+            (of_matches, most_similar(others, SOUND_CANDIDATES))
+        })
+        .await
+        .map_err(|e| StorageError::Task(e.to_string()))
+    }
+}
+
+/// `None` when none of the seed tracks has been analysed.
+async fn sound_likeness(db: &Database, seed_ids: &[i64]) -> Result<Option<Likeness>, StorageError> {
     let seed = db.embeddings_of(SOUND_MODEL_ID, seed_ids).await?;
     let Some(target) = average(seed.iter().map(|(_, e)| e.as_slice())) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
-    let all = db.list_embeddings(SOUND_MODEL_ID).await?;
-    Ok(rank_by_similarity(
-        &target,
-        all.iter().map(|(id, e)| (*id, e.as_slice())),
-    ))
+    Ok(Some(Likeness {
+        sounds: db.sound_matrix(SOUND_MODEL_ID).await?,
+        target: target.into(),
+    }))
 }
 
 async fn pick_similar_tracks(
@@ -293,7 +325,6 @@ async fn pick_similar_tracks(
         .into_iter()
         .collect();
     let likeness = sound_likeness(db, seed_ids).await?;
-    let similarity: HashMap<i64, f32> = likeness.iter().copied().collect();
 
     let mut picked: Vec<i64> = Vec::with_capacity(batch);
     // Similar tracks not heard lately first, then any similar track.
@@ -305,17 +336,15 @@ async fn pick_similar_tracks(
         let mut records = db
             .list_autoplay_candidates(&seed, &exclude, played_before, CANDIDATE_LIMIT)
             .await?;
-        let taken: HashSet<i64> = exclude
-            .iter()
-            .copied()
-            .chain(records.iter().map(|r| r.id))
-            .collect();
-        let alike: Vec<i64> = likeness
-            .iter()
-            .map(|(id, _)| *id)
-            .filter(|id| !taken.contains(id))
-            .take(SOUND_CANDIDATES)
-            .collect();
+        let mut similarity: HashMap<i64, f32> = HashMap::new();
+        let mut alike: Vec<i64> = Vec::new();
+        if let Some(likeness) = &likeness {
+            let tag_matches = records.iter().map(|record| record.id).collect();
+            let (of_matches, others) = likeness.compare(tag_matches, &exclude).await?;
+            similarity = of_matches;
+            alike = others.iter().map(|(id, _)| *id).collect();
+            similarity.extend(others);
+        }
         let mut alike_records = db.get_tracks_with_album_by_ids(&alike).await?;
         records.extend(
             alike
@@ -346,7 +375,7 @@ async fn pick_similar_tracks(
 
     Ok(Picked {
         ids: picked,
-        by_sound: !likeness.is_empty(),
+        by_sound: likeness.is_some(),
     })
 }
 

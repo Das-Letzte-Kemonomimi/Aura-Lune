@@ -9,7 +9,7 @@ mod frontend;
 mod model;
 mod tokenizer;
 
-pub use frontend::{MelFrontend, FRAMES, MEL_BANDS, SAMPLE_RATE, WINDOW_SAMPLES};
+pub use frontend::{FRAMES, MEL_BANDS, MelFrontend, SAMPLE_RATE, WINDOW_SAMPLES};
 pub use model::{AudioEncoder, TextEncoder};
 pub use tokenizer::Tokenizer;
 

@@ -90,9 +90,11 @@ https://stream.example.com/live
 
     // Entry 2: Windows backslash normalized
     assert_eq!(playlist.entries[1].title.as_deref(), Some("Song Beta"));
-    assert!(playlist.entries[1]
-        .path_or_uri
-        .contains("subfolder/track2.mp3"));
+    assert!(
+        playlist.entries[1]
+            .path_or_uri
+            .contains("subfolder/track2.mp3")
+    );
 
     // Entry 3: HTTP Stream (not prepended with base path)
     assert_eq!(

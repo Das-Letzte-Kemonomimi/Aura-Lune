@@ -3,17 +3,19 @@
 //! GitHub requests go only from Rust (the WebView CSP blocks them in the frontend). All builds
 //! check the single stable release track (`releases/latest`).
 
+use crate::AppState;
 use crate::commands::error::CommandError;
 use crate::updater::check::{self, CheckContext};
+use crate::updater::on_quit::PendingUpdate;
 use crate::updater::{
-    self, install, BuildInfo, UpdateInfo, GITHUB_API_BASE, SETTING_LAST_CHECKED,
-    SETTING_LAST_RESULT,
+    self, BuildInfo, GITHUB_API_BASE, SETTING_LAST_CHECKED, SETTING_LAST_RESULT, UpdateInfo,
+    install,
 };
-use crate::AppState;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage::Database;
 use tauri::{AppHandle, State};
+use tracing::warn;
 
 /// Timeout of a single GitHub API request.
 const API_TIMEOUT: Duration = Duration::from_secs(20);
@@ -21,6 +23,11 @@ const API_TIMEOUT: Duration = Duration::from_secs(20);
 const CHECKSUMS_TIMEOUT: Duration = Duration::from_secs(30);
 
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+static PENDING: PendingUpdate = PendingUpdate::new();
+
+pub(crate) fn is_installing() -> bool {
+    INSTALLING.load(Ordering::SeqCst)
+}
 
 /// Releases the install-in-progress flag on errors and panics too.
 struct InstallGuard;
@@ -56,8 +63,8 @@ fn current_install_target(build: &BuildInfo) -> Option<std::path::PathBuf> {
 
 /// Version, commit, channel and installation kind of the running app.
 #[tauri::command]
-pub fn get_build_info() -> BuildInfo {
-    updater::current_build_info()
+pub async fn get_build_info() -> Result<BuildInfo, CommandError> {
+    Ok(tokio::task::spawn_blocking(updater::current_build_info).await?)
 }
 
 pub(crate) async fn cached_info(db: &Database, build: &BuildInfo) -> Option<UpdateInfo> {
@@ -81,14 +88,15 @@ pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, Com
         .get_app_setting(SETTING_LAST_CHECKED)
         .await?
         .and_then(|v| v.parse::<u64>().ok());
-    if !updater::should_check(now, last_checked, force) {
-        if let Some(info) = cached_info(db, &build).await {
-            return Ok(info);
-        }
+    if !updater::should_check(now, last_checked, force)
+        && let Some(info) = cached_info(db, &build).await
+    {
+        return Ok(info);
     }
 
     let prefer_bazzite = crate::platform::updater::prefer_bazzite().await;
-    let client = metadata::http::build_client(API_TIMEOUT);
+    let client =
+        metadata::http::build_client(API_TIMEOUT).map_err(metadata::MetadataError::from)?;
     let ctx = CheckContext {
         api_base: GITHUB_API_BASE,
         channel: &build.channel,
@@ -122,16 +130,20 @@ pub async fn check_for_update(
     perform_check(&state.db, force).await
 }
 
-/// Downloads, verifies (SHA-256) and replaces the AppImage. Allowed only for `install.sh` installations.
+/// Downloads, verifies (SHA-256) and replaces/stages the update for self-updating installations.
 #[tauri::command]
 pub async fn install_update(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let build = updater::current_build_info();
+    let build = tokio::task::spawn_blocking(|| BuildInfo {
+        install_kind: crate::platform::updater::probe_install_kind(),
+        ..updater::current_build_info()
+    })
+    .await?;
     if !updater::can_self_install(build.install_kind) {
         return Err(CommandError::validation(
-            "Automatic updates are only supported for managed AppImage or Windows installer builds",
+            "Automatic updates are only supported for managed AppImage, Windows installer, or writable Windows portable builds",
         ));
     }
     let target = current_install_target(&build).ok_or_else(|| {
@@ -146,23 +158,51 @@ pub async fn install_update(
         .as_ref()
         .filter(|_| info.available)
         .ok_or_else(|| CommandError::validation("No update available to install"))?;
-    let client = metadata::http::build_client(CHECKSUMS_TIMEOUT);
+    let client =
+        metadata::http::build_client(CHECKSUMS_TIMEOUT).map_err(metadata::MetadataError::from)?;
     let sha256 = check::resolve_sha256(&client, asset).await?;
-    install::download_and_replace(&app, asset, &sha256, &target).await
+    install::download_and_replace(&app, build.install_kind, asset, &sha256, &target).await?;
+    PENDING.staged(build.install_kind);
+    Ok(())
 }
 
 /// Quits the app the normal way (queue and volume saved in `RunEvent::Exit`) and starts
-/// the new version through the launcher.
+/// the new version or update helper.
 #[tauri::command]
 pub async fn restart_after_update(app: AppHandle) -> Result<(), CommandError> {
-    let build = updater::current_build_info();
-    let home = crate::platform::paths::home_dir();
-    let appimage = current_install_target(&build).map(|p| p.to_string_lossy().into_owned());
-    let target =
-        install::restart_target(home.as_deref(), appimage.as_deref()).ok_or_else(|| {
-            CommandError::validation("Neither a launcher nor an AppImage file was found")
-        })?;
-    install::spawn_detached_restart(&target)?;
+    if is_installing() {
+        return Err(CommandError::validation(
+            "An update is still being installed",
+        ));
+    }
+    tokio::task::spawn_blocking(|| {
+        let build = updater::current_build_info();
+        let home = crate::platform::paths::home_dir();
+        let appimage = current_install_target(&build).map(|p| p.to_string_lossy().into_owned());
+        let target =
+            install::restart_target(build.install_kind, home.as_deref(), appimage.as_deref())
+                .ok_or_else(|| {
+                    CommandError::validation("No staged update or launcher was found to restart")
+                })?;
+        install::spawn_detached_restart(build.install_kind, &target)
+    })
+    .await??;
+    PENDING.handed_over();
     app.exit(0);
     Ok(())
+}
+
+/// Called while the app quits: applies a downloaded update that still waits, without reopening.
+pub(crate) fn apply_pending_on_quit() {
+    let session_ending = crate::platform::updater::session_is_ending();
+    let Some(kind) = PENDING.take_on_quit(session_ending, is_installing()) else {
+        return;
+    };
+    let Some(target) = install::restart_target(kind, None, None) else {
+        warn!("The downloaded update is gone; nothing to apply on quit");
+        return;
+    };
+    if let Err(e) = crate::platform::updater::apply_on_quit(kind, &target) {
+        warn!("Failed to apply the update on quit: {}", e);
+    }
 }

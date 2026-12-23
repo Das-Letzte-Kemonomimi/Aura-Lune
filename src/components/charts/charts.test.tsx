@@ -5,10 +5,10 @@ import {
   CalendarHeatmap,
   CamelotWheel,
   ColumnChart,
-  Donut,
   RadialClock,
   RankChip,
   Sparkline,
+  TrendChart,
   WeekHeatmap,
 } from './index';
 
@@ -29,10 +29,10 @@ describe('instant tooltips', () => {
 
   it('shows the text of the hovered element at once and hides it when the pointer leaves', () => {
     const { container } = render(<ColumnChart label="Weekday" tableHeaders={headers} data={data} />);
-    const tip = container.querySelector('figure > div[aria-hidden="true"]') as HTMLElement;
+    const tip = container.querySelector('figure > div[aria-hidden="true"]:last-child') as HTMLElement;
     expect(tip.style.display).toBe('none');
 
-    fireEvent.pointerMove(container.querySelectorAll('rect')[1], { clientX: 40, clientY: 30 });
+    fireEvent.pointerMove(container.querySelectorAll('[data-tip]')[1], { clientX: 40, clientY: 30 });
     expect(tip.style.display).toBe('block');
     expect(tip.textContent).toBe('Tue: 5');
 
@@ -42,10 +42,10 @@ describe('instant tooltips', () => {
 
   it('hides the tooltip over parts of the chart that carry none', () => {
     const { container } = render(<ColumnChart label="Weekday" tableHeaders={headers} data={data} />);
-    const tip = container.querySelector('figure > div[aria-hidden="true"]') as HTMLElement;
-    fireEvent.pointerMove(container.querySelectorAll('rect')[0], { clientX: 10, clientY: 10 });
+    const tip = container.querySelector('figure > div[aria-hidden="true"]:last-child') as HTMLElement;
+    fireEvent.pointerMove(container.querySelectorAll('[data-tip]')[0], { clientX: 10, clientY: 10 });
     expect(tip.style.display).toBe('block');
-    fireEvent.pointerMove(container.querySelector('line')!, { clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(container.querySelector('figure')!, { clientX: 10, clientY: 10 });
     expect(tip.style.display).toBe('none');
   });
 });
@@ -55,7 +55,7 @@ describe('shared chart behaviour', () => {
     const { container } = render(
       <ColumnChart label="Listening by weekday" tableHeaders={headers} data={[{ label: 'Mon', value: 3 }]} />,
     );
-    expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('[data-tip]')?.parentElement?.getAttribute('aria-hidden')).toBe('true');
     const table = screen.getByRole('table', { name: 'Listening by weekday' });
     // Hidden through a wrapper: `sr-only` on the table itself would not shrink it.
     expect(table.parentElement?.classList.contains('sr-only')).toBe(true);
@@ -64,6 +64,9 @@ describe('shared chart behaviour', () => {
 });
 
 describe('ColumnChart', () => {
+  const drawn = (container: HTMLElement) => container.querySelector('figure > div[aria-hidden="true"]') as HTMLElement;
+  const columns = (container: HTMLElement) => [...container.querySelectorAll('[data-tip]')] as HTMLElement[];
+
   it('scales bars to the largest value and formats tooltips and table values', () => {
     const { container } = render(
       <ColumnChart
@@ -77,26 +80,14 @@ describe('ColumnChart', () => {
         formatValue={(v) => `${v} min`}
       />,
     );
-    const heights = [...container.querySelectorAll('rect')].map((r) => Number(r.getAttribute('height')));
-    expect(heights[0]).toBeGreaterThan(heights[1]);
+    const heights = [...container.querySelectorAll<HTMLElement>('.chart-mark')].map((bar) => parseFloat(bar.style.height));
     expect(heights[1]).toBeCloseTo(heights[0] / 2);
     expect(heights[2]).toBe(0);
-    expect(container.querySelector('rect')?.getAttribute('data-tip')).toBe('Mon: 10 min');
+    expect(columns(container)[0].dataset.tip).toBe('Mon: 10 min');
     expect(tableRows(container)[1]).toEqual(['Tue', '5 min']);
   });
 
-  it('dims everything but the highlighted column and can thin out axis labels', () => {
-    const data = Array.from({ length: 6 }, (_, i) => ({ label: `L${i}`, value: i + 1 }));
-    const { container } = render(
-      <ColumnChart label="x" tableHeaders={headers} data={data} highlightIndex={2} labelEvery={2} />,
-    );
-    const opacities = [...container.querySelectorAll('rect')].map((r) => r.getAttribute('fill-opacity'));
-    expect(opacities.filter((o) => o === '0.9')).toHaveLength(1);
-    expect(opacities[2]).toBe('0.9');
-    expect(container.querySelectorAll('svg text')).toHaveLength(3);
-  });
-
-  it('writes a compact value above each bar that has room for it', () => {
+  it('writes a compact value above each bar when they all fit, and none over an empty bar', () => {
     const { container } = render(
       <ColumnChart
         label="Decades"
@@ -110,31 +101,23 @@ describe('ColumnChart', () => {
         caption="Bar height = plays"
       />,
     );
-    const texts = [...container.querySelectorAll('svg text')].map((t) => t.textContent);
-    expect(texts).toContain('5');
-    expect(texts).toContain('4.2K');
-    // An empty bar gets no "0" over it.
-    expect(texts.filter((t) => t === '0')).toHaveLength(0);
+    expect(columns(container).map((column) => column.textContent)).toEqual(['51990s', '2000s', '4.2K2010s']);
     expect(container.textContent).toContain('Bar height = plays');
   });
 
-  it('leaves out the value of a bar too narrow for it and keeps it in the tooltip', () => {
-    const data = Array.from({ length: 40 }, (_, i) => ({ label: String(i), value: 1000 + i }));
+  it('names fewer columns and drops the values of a crowded chart, keeping both in the tooltip', () => {
+    const data = Array.from({ length: 40 }, (_, i) => ({ label: String(1980 + i), value: 1000 + i }));
     const { container } = render(
-      <ColumnChart label="Crowded" tableHeaders={headers} data={data} formatBarLabel={(v) => String(v)} labelEvery={50} />,
+      <ColumnChart label="Crowded" tableHeaders={headers} data={data} formatBarLabel={(v) => String(v)} />,
     );
-    expect([...container.querySelectorAll('svg text')].map((t) => t.textContent)).not.toContain('1000');
-    expect(container.querySelectorAll('rect')[0].getAttribute('data-tip')).toBe('0: 1000');
+    const names = within(drawn(container)).getAllByText(/^\d+$/).map((el) => el.textContent);
+    expect(names).toEqual(['1980', '1985', '1990', '1995', '2000', '2005', '2010', '2015']);
+    expect(columns(container)[1].dataset.tip).toBe('1981: 1001');
   });
 
-  it('draws no values over the bars unless asked to', () => {
-    const { container } = render(<ColumnChart label="Weekday" tableHeaders={headers} data={[{ label: 'Mon', value: 3 }]} labelEvery={2} />);
-    expect(container.querySelectorAll('svg text')).toHaveLength(1);
-  });
-
-  it('draws nothing but the baseline for an empty series', () => {
+  it('draws no columns for an empty series', () => {
     const { container } = render(<ColumnChart label="x" tableHeaders={headers} data={[]} />);
-    expect(container.querySelectorAll('rect')).toHaveLength(0);
+    expect(columns(container)).toHaveLength(0);
   });
 });
 
@@ -147,8 +130,8 @@ describe('RadialClock', () => {
     const paths = [...container.querySelectorAll('path')];
     expect(paths).toHaveLength(24);
     expect(paths[22].getAttribute('fill-opacity')).toBe('1');
-    expect(paths[8].getAttribute('fill-opacity')).toBe('0.5');
-    expect(paths[0].getAttribute('fill-opacity')).toBe('0.12');
+    expect(paths[8].getAttribute('fill-opacity')).toBe('0.6');
+    expect(paths[0].getAttribute('fill-opacity')).toBe('0.2');
     expect(paths[22].getAttribute('data-tip')).toBe('22:00: 90');
     expect(tableRows(container)).toHaveLength(24);
   });
@@ -283,89 +266,26 @@ describe('CalendarHeatmap', () => {
   });
 });
 
-describe('Donut', () => {
-  it('draws a slice per positive value with percentages and cycles tones', () => {
-    const { container } = render(
-      <Donut
-        label="Formats"
-        tableHeaders={headers}
-        data={[
-          { label: 'FLAC', value: 75 },
-          { label: 'MP3', value: 0 },
-          { label: 'OGG', value: 25 },
-        ]}
-        tones={['cyan']}
-        centerLabel="3 h"
-      />,
-    );
-    const paths = [...container.querySelectorAll('path')];
-    expect(paths).toHaveLength(2);
-    expect(paths[0].getAttribute('data-tip')).toBe('FLAC: 75 (75%)');
-    expect(paths[1].classList.contains('text-accent-cyan')).toBe(true);
-    expect(container.querySelector('svg text')?.textContent).toBe('3 h');
-    expect(tableRows(container)).toHaveLength(3);
+describe('TrendChart', () => {
+  const points = [
+    { name: '5 March 2024', tick: '5 Mar', value: 30 },
+    { name: '6 March 2024', tick: '6 Mar', value: 0 },
+  ];
+
+  it('answers the pointer over the whole column, silent ones included', () => {
+    const { container } = render(<TrendChart label="Per day" tableHeaders={headers} points={points} axisMax={60} />);
+    const columns = container.querySelectorAll('[data-tip]');
+    expect([...columns].map((column) => column.getAttribute('data-tip'))).toEqual(['5 March 2024: 30', '6 March 2024: 0']);
+    expect(tableRows(container)).toEqual([
+      ['5 March 2024', '30'],
+      ['6 March 2024', '0'],
+    ]);
   });
 
-  it('lists every slice in a legend with its value and share', () => {
-    const { container } = render(
-      <Donut
-        label="Formats"
-        tableHeaders={headers}
-        data={[
-          { label: 'FLAC', value: 900 },
-          { label: 'MP3', value: 99 },
-          { label: 'WAV', value: 1 },
-        ]}
-        formatValue={(v) => `${v} min`}
-      />,
-    );
-    const rows = [...container.querySelectorAll('ul li')].map((li) => li.textContent);
-    expect(rows).toEqual(['FLAC900 min90%', 'MP399 min10%', 'WAV1 min<1%']);
-  });
-
-  it('merges the smallest slices into a gray "other" entry when given a name for it', () => {
-    const data = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((label, i) => ({ label, value: 70 - i * 10 }));
-    const { container } = render(
-      <Donut label="Genres" tableHeaders={headers} data={data} tones={['pink', 'cyan', 'green']} otherLabel="Other" />,
-    );
-    const paths = [...container.querySelectorAll('path')];
-    expect(paths).toHaveLength(4);
-    expect(paths[3].getAttribute('data-tip')).toBe('Other: 100 (36%)');
-    expect(paths[3].classList.contains('text-fg-muted')).toBe(true);
-    // Every input row stays in the table for screen readers.
-    expect(tableRows(container)).toHaveLength(7);
-  });
-
-  it('adds a remainder given from outside to "other" and to the table', () => {
-    const { container } = render(
-      <Donut label="Genres" tableHeaders={headers} data={[{ label: 'A', value: 75 }]} otherLabel="Other" otherValue={25} />,
-    );
-    const paths = [...container.querySelectorAll('path')];
-    expect(paths[1].getAttribute('data-tip')).toBe('Other: 25 (25%)');
-    expect(tableRows(container)).toHaveLength(2);
-  });
-
-  it('shows an empty ring when there is nothing to split', () => {
-    const { container } = render(<Donut label="d" tableHeaders={headers} data={[{ label: 'A', value: 0 }]} />);
-    expect(container.querySelectorAll('path')).toHaveLength(0);
-    expect(container.querySelectorAll('circle')).toHaveLength(1);
-  });
-
-  it('draws callout labels next to slices that are large enough when sliceLabels is enabled', () => {
-    const { container } = render(
-      <Donut
-        label="Genres"
-        tableHeaders={headers}
-        sliceLabels
-        data={[
-          { label: 'J-Pop', value: 60 },
-          { label: 'Rock', value: 36 },
-          { label: 'Ambient', value: 4 },
-        ]}
-      />,
-    );
-    const texts = [...container.querySelectorAll('svg text')].map((el) => el.textContent);
-    expect(texts).toEqual(['J-Pop 60%', 'Rock 36%']);
+  it('names only a few columns of a long range', () => {
+    const many = Array.from({ length: 62 }, (_, i) => ({ name: `day ${i}`, tick: `tick ${i}`, value: 1 }));
+    render(<TrendChart label="Per day" tableHeaders={headers} points={many} axisMax={1} />);
+    expect(screen.getAllByText(/^tick/).length).toBeLessThanOrEqual(6);
   });
 });
 

@@ -1,0 +1,20 @@
+{
+  "version": "0.9.2",
+  "codename": "Kitsune Memory & Persistent Flow",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Pełne zapamiętywanie stanu sesji odtwarzania przy ponownym uruchomieniu (Session Persistence): automatyczne utrwalanie i odtwarzanie ostatnio odtwarzanego utworu, precyzyjnej pozycji czasowej w milisekundach, poziomu głośności (wartości liniowej oraz decybeli studyjnych dB), parametrów DSP oraz trybu widoku po ponownym uruchomieniu aplikacji.",
+      "en": "Full Playback Session Persistence across restarts: automatically remembers and restores the last played track, exact millisecond playback position, volume level (linear and studio decibels dB), DSP parameters, and active view mode upon application restart."
+    },
+    {
+      "pl": "Dedykowany przełącznik w Ustawieniach: stylowy guzik w oknie Ustawienia -> Audio & Urządzenia umożliwiający pełną kontrolę nad włączaniem i wyłączaniem zapamiętywania sesji z podglądem stanu.",
+      "en": "Dedicated Settings toggle: clean toggle button in Settings -> Audio & Devices providing complete control to enable or disable session restoration with instant status indication."
+    },
+    {
+      "pl": "Hybrydowy mechanizm utrwalania stanu bez skoków głośności: natychmiastowe ładowanie głośności w silniku PipeWire/GStreamer od startu backendu Rust, buforowany zapis do bazy SQLite oraz obsługa zdarzenia beforeunload.",
+      "en": "Hybrid state persistence without volume spikes: instant volume initialization in PipeWire/GStreamer engine from backend start, debounced SQLite persistence, and beforeunload handling."
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "version": "1.0.5",
+  "codename": "Audible Queue & Seamless Transitions",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "fixed": [
+    {
+      "pl": "Przywracanie głośności po kliknięciu utworu w kolejce (Audible Queue Playback): usunięto problem wyciszenia dźwięku (volume = 0.0) po play_index oraz set_queue — mikro-fade-in 32ms przywraca głośność do poziomu nominalnego.",
+      "en": "Audible queue playback volume restoration: fixed muted audio (volume = 0.0) after play_index and set_queue — smooth 32ms micro-fade-in safely restores volume to nominal level."
+    },
+    {
+      "pl": "Gwarancja nominalnej głośności w komendzie play(): bezwzględne przywracanie właściwości volume elementu GStreamera do user_volume, uniemożliwiające odtwarzanie w ciszy.",
+      "en": "Nominal volume guarantee in play() command: strict restoration of GStreamer volume element to user_volume, preventing any silent playback state."
+    },
+    {
+      "pl": "Błyskawiczny restart bieżącego utworu (seek do zera) zamiast niszczenia potoku przy ponownym kliknięciu aktywnego utworu oraz optymistyczne przełączenie stanu odtwarzania w UI.",
+      "en": "Instant seek-to-zero restart for currently active track without rebuilding pipeline on re-click, plus optimistic UI playback state switch."
+    }
+  ]
+}

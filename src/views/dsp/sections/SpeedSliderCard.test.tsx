@@ -9,8 +9,8 @@ function renderCard(onChange = vi.fn(), value = 1) {
   render(
     <SpeedSliderCard
       label="Tempo"
-      tone="cyan"
       value={value}
+      neutral={1}
       onChange={onChange}
       sliderMin={0.5}
       sliderMax={2}

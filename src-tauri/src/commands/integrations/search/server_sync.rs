@@ -7,8 +7,11 @@ use providers::{MusicProvider, ServerPlaylist, ServerSync, ServerTrackState};
 use std::sync::Arc;
 use tauri::State;
 
-fn provider(state: &AppState, provider_id: &str) -> Result<Arc<dyn MusicProvider>, CommandError> {
-    Ok(current_registry(state).get(provider_id)?)
+async fn provider(
+    state: &AppState,
+    provider_id: &str,
+) -> Result<Arc<dyn MusicProvider>, CommandError> {
+    Ok(current_registry(state).await.get(provider_id)?)
 }
 
 fn sync(provider: &Arc<dyn MusicProvider>) -> Result<&dyn ServerSync, CommandError> {
@@ -26,7 +29,7 @@ pub async fn server_track_state(
     track_id: String,
     state: State<'_, AppState>,
 ) -> Result<ServerTrackState, CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?.track_state(&track_id).await?)
 }
 
@@ -37,7 +40,7 @@ pub async fn server_set_favorite(
     favorite: bool,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?.set_favorite(&track_id, favorite).await?)
 }
 
@@ -48,7 +51,7 @@ pub async fn server_set_rating(
     rating: u8,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?.set_rating(&track_id, rating).await?)
 }
 
@@ -57,7 +60,7 @@ pub async fn server_playlists(
     provider_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<ServerPlaylist>, CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?.playlists().await?)
 }
 
@@ -68,7 +71,7 @@ pub async fn server_create_playlist(
     track_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?.create_playlist(&name, &track_ids).await?)
 }
 
@@ -79,7 +82,7 @@ pub async fn server_add_to_playlist(
     track_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?
         .add_to_playlist(&playlist_id, &track_ids)
         .await?)
@@ -93,7 +96,7 @@ pub async fn server_remove_from_playlist(
     track_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?
         .remove_from_playlist(&playlist_id, index, &track_id)
         .await?)
@@ -106,7 +109,7 @@ pub async fn server_rename_playlist(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?
         .rename_playlist(&playlist_id, &name)
         .await?)
@@ -118,6 +121,6 @@ pub async fn server_delete_playlist(
     playlist_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let provider = provider(&state, &provider_id)?;
+    let provider = provider(&state, &provider_id).await?;
     Ok(sync(&provider)?.delete_playlist(&playlist_id).await?)
 }

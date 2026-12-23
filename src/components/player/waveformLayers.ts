@@ -1,20 +1,15 @@
 /**
- * Static waveform layers: the wave body of the `smooth`, `bars` and `mirror` styles depends only on
+ * Static waveform layers: the wave body of the whole-track styles and of the DJ wave's overview depends only on
  * (peaks, bands, size, colours), not on the playback position. It is drawn once into two offscreen canvases
  * (all unplayed / all played) and every progress tick only blits them with a clip at the playhead,
  * instead of rebuilding the spline or every bar 10×/s.
  */
 import type { SpectralBandTriple } from '../../types/analysis';
 import { roundRectPath } from '../../utils/canvasDraw';
-import { computeBarLayout, resampleBands, resamplePeaks, spectralColor } from './waveformGeometry';
+import { rgba, type WaveColors } from './waveformColors';
+import { bandShares, computeBarLayout, peakLevel, resampleBands, resamplePeaks, spectralColor } from './waveformGeometry';
 
-export type LayeredWaveStyle = 'smooth' | 'bars' | 'mirror';
-
-export interface WaveColors {
-  start: string;
-  end: string;
-  unplayed: string;
-}
+export type LayeredWaveStyle = 'smooth' | 'bars' | 'mirror' | 'overview';
 
 export interface WaveLayerSpec {
   style: LayeredWaveStyle;
@@ -32,41 +27,15 @@ export interface WaveLayers {
   played: HTMLCanvasElement;
 }
 
-const FALLBACK_START = '#f43f5e';
-const FALLBACK_END = '#a855f7';
-
-/** Horizontal gradient for the played part (start → end colour). */
+/** Gradient of the played part along the track (start → end colour). */
 export function horizontalPlayedGradient(
   ctx: CanvasRenderingContext2D,
   width: number,
   colors: WaveColors,
 ): CanvasGradient {
   const grad = ctx.createLinearGradient(0, 0, width, 0);
-  try {
-    grad.addColorStop(0, colors.start);
-    grad.addColorStop(1, colors.end);
-  } catch {
-    grad.addColorStop(0, FALLBACK_START);
-    grad.addColorStop(1, FALLBACK_END);
-  }
-  return grad;
-}
-
-/** Vertical gradient for played bars (start → end → cyan). */
-export function verticalPlayedGradient(
-  ctx: CanvasRenderingContext2D,
-  height: number,
-  colors: WaveColors,
-): CanvasGradient {
-  const grad = ctx.createLinearGradient(0, 0, 0, height);
-  try {
-    grad.addColorStop(0, colors.start);
-    grad.addColorStop(0.5, colors.end);
-    grad.addColorStop(1, '#06b6d4');
-  } catch {
-    grad.addColorStop(0, FALLBACK_START);
-    grad.addColorStop(1, FALLBACK_END);
-  }
+  grad.addColorStop(0, colors.start);
+  grad.addColorStop(1, colors.end);
   return grad;
 }
 
@@ -75,24 +44,23 @@ function hasSpectral(spec: WaveLayerSpec): boolean {
 }
 
 /**
- * Bar layout of the `bars` / `mirror` styles. The gaps and minimum widths are small on purpose: the
- * track is analysed into many fine buckets (see `WAVEFORM_BUCKETS`), so a wave 1200 px wide shows
- * several hundred thin bars. Narrower canvases pool the buckets down to what fits.
+ * Bar layout of the `bars` / `mirror` styles. Mirror shows the fine buckets of the analysis (see
+ * `WAVEFORM_BUCKETS`) as thin bars; Cyber Bars pools them into wide LED columns.
  */
 export function barLayoutFor(spec: Pick<WaveLayerSpec, 'style' | 'width' | 'peaks'>) {
   return spec.style === 'mirror'
     ? computeBarLayout(spec.width, spec.peaks.length, 1, 1.5)
-    : computeBarLayout(spec.width, spec.peaks.length, 1.5, 1.5);
+    : computeBarLayout(spec.width, spec.peaks.length, 2, 4);
 }
 
 /**
- * The x (CSS px) up to which the played layer is shown. Smooth: exactly the playhead.
+ * The x (CSS px) up to which the played layer is shown. Smooth and overview: exactly the playhead.
  * Bars/mirror: a bar counts as played once its centre is at or left of the playhead, so the clip
  * snaps into the gap after the last played bar (a bar is never cut in half).
  */
 export function playedClipX(spec: WaveLayerSpec, currentX: number): number {
   if (currentX <= 0) return 0;
-  if (spec.style === 'smooth') return Math.min(spec.width, currentX);
+  if (spec.style === 'smooth' || spec.style === 'overview') return Math.min(spec.width, currentX);
   const { count, barWidth, step } = barLayoutFor(spec);
   const reach = currentX - barWidth / 2;
   if (reach < 0) return 0;
@@ -101,173 +69,183 @@ export function playedClipX(spec: WaveLayerSpec, currentX: number): number {
   return played * step - (step - barWidth) / 2;
 }
 
-function drawSmooth(ctx: CanvasRenderingContext2D, spec: WaveLayerSpec, played: boolean): void {
-  const { peaks, width, height, colors } = spec;
-  // The curve needs at least 2 points (otherwise division by zero → NaN).
-  const smoothPeaks = peaks.length >= 2 ? peaks : [peaks[0] ?? 0, peaks[0] ?? 0];
-  const count = smoothPeaks.length;
-  const step = width / (count - 1);
-  const midY = height / 2;
+/** Opacity of the frequency colours before and after the playhead. */
+const BAND_UNPLAYED_ALPHA = 0.48;
+const BAND_PLAYED_ALPHA = 1;
 
-  const topX = new Float64Array(count);
-  const topY = new Float64Array(count);
-  const bottomY = new Float64Array(count);
-  for (let i = 0; i < count; i++) {
-    const amp = Math.max(0.12, smoothPeaks[i] / 100) * (midY - 4);
-    topX[i] = i * step;
-    topY[i] = midY - amp;
-    bottomY[i] = midY + amp * 0.85;
-  }
+/** Rounds a coordinate to whole device pixels, so bars and segments stay crisp at any scale. */
+type Snap = (value: number) => number;
 
-  // Closed Catmull-Rom outline: upper curve forwards, lower curve back from right to left.
-  const tracePath = () => {
-    ctx.beginPath();
-    ctx.moveTo(topX[0], topY[0]);
-    for (let i = 0; i < count - 1; i++) {
-      const i0 = Math.max(0, i - 1);
-      const i3 = Math.min(count - 1, i + 2);
-      ctx.bezierCurveTo(
-        topX[i] + (topX[i + 1] - topX[i0]) / 6,
-        topY[i] + (topY[i + 1] - topY[i0]) / 6,
-        topX[i + 1] - (topX[i3] - topX[i]) / 6,
-        topY[i + 1] - (topY[i3] - topY[i]) / 6,
-        topX[i + 1],
-        topY[i + 1],
-      );
-    }
-    ctx.lineTo(topX[count - 1], bottomY[count - 1]);
-    for (let i = count - 1; i > 0; i--) {
-      const i0 = Math.min(count - 1, i + 1);
-      const i3 = Math.max(0, i - 2);
-      ctx.bezierCurveTo(
-        topX[i] + (topX[i - 1] - topX[i0]) / 6,
-        bottomY[i] + (bottomY[i - 1] - bottomY[i0]) / 6,
-        topX[i - 1] - (topX[i3] - topX[i]) / 6,
-        bottomY[i - 1] - (bottomY[i3] - bottomY[i]) / 6,
-        topX[i - 1],
-        bottomY[i - 1],
-      );
-    }
-    ctx.closePath();
-  };
+type LayerDrawer = (ctx: CanvasRenderingContext2D, spec: WaveLayerSpec, played: boolean, snap: Snap) => void;
 
-  // 1. Unplayed body (also under the played part, as the played fill is translucent).
-  tracePath();
-  ctx.fillStyle = colors.unplayed;
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  if (!played) return;
+/** Horizontal distance of the smooth outline's points (px), at least: closer ones only add jitter. */
+const SMOOTH_POINT_STEP = 3;
+/** Half the thickness (px) of the outline in silence. */
+const SMOOTH_MIN_HALF = 0.75;
 
-  // 2. Played body on top (no shadowBlur for WebKitGTK compositor stability).
-  tracePath();
-  if (hasSpectral(spec)) {
-    const spectralGrad = ctx.createLinearGradient(0, 0, width, 0);
-    const stopCount = Math.min(24, spec.bands.length);
-    for (let s = 0; s < stopCount; s++) {
-      const t = stopCount > 1 ? s / (stopCount - 1) : 0;
-      const idx = Math.min(spec.bands.length - 1, Math.round(t * (spec.bands.length - 1)));
-      spectralGrad.addColorStop(t, spectralColor(spec.bands[idx], 0.92));
-    }
-    ctx.fillStyle = spectralGrad;
-  } else {
-    ctx.fillStyle = verticalPlayedGradient(ctx, height, colors);
-  }
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.lineWidth = 1.75;
-  ctx.stroke();
+/** One pass of a 1-2-1 average: calms the outline without moving its peaks. */
+function soften(values: readonly number[]): number[] {
+  return values.map((v, i) => (((values[i - 1] ?? v) + 2 * v + (values[i + 1] ?? v)) / 4));
 }
 
-function drawBars(ctx: CanvasRenderingContext2D, spec: WaveLayerSpec, played: boolean): void {
-  const { height, colors } = spec;
-  const layout = barLayoutFor(spec);
-  const barPeaks = resamplePeaks(spec.peaks, layout.count);
-  const barBands = hasSpectral(spec) ? resampleBands(spec.bands, layout.count) : [];
-  const { barWidth, step } = layout;
-  const r = Math.min(barWidth / 2, 4);
-  const barHeight = (i: number) => Math.max(8, (Math.max(14, barPeaks[i]) / 100) * (height - 6));
+/** Adds a Catmull-Rom curve through the points to the path, which already stands on the first one. */
+function curveThrough(ctx: CanvasRenderingContext2D, xs: readonly number[], ys: readonly number[]): void {
+  const last = xs.length - 1;
+  for (let i = 0; i < last; i++) {
+    const before = Math.max(0, i - 1);
+    const after = Math.min(last, i + 2);
+    ctx.bezierCurveTo(
+      xs[i] + (xs[i + 1] - xs[before]) / 6,
+      ys[i] + (ys[i + 1] - ys[before]) / 6,
+      xs[i + 1] - (xs[after] - xs[i]) / 6,
+      ys[i + 1] - (ys[after] - ys[i]) / 6,
+      xs[i + 1],
+      ys[i + 1],
+    );
+  }
+}
 
-  if (barBands.length === barPeaks.length && barBands.length > 0) {
-    for (let i = 0; i < barPeaks.length; i++) {
-      const h = barHeight(i);
-      ctx.fillStyle = spectralColor(barBands[i], played ? 0.95 : 0.22);
-      ctx.beginPath();
-      roundRectPath(ctx, i * step, (height - h) / 2, barWidth, h, r);
-      ctx.fill();
+/** Smooth Wave: one calm filled outline in the theme's gradient. */
+const drawSmooth: LayerDrawer = (ctx, spec, played) => {
+  const { width, height, colors } = spec;
+  const pooled = soften(resamplePeaks(spec.peaks, Math.max(2, width / SMOOTH_POINT_STEP)).map(peakLevel));
+  // The curve needs at least 2 points (otherwise division by zero → NaN).
+  const levels = pooled.length >= 2 ? pooled : [pooled[0] ?? 0, pooled[0] ?? 0];
+  const midY = height / 2;
+  const xs = levels.map((_, i) => (i * width) / (levels.length - 1));
+  const halves = levels.map((level) => Math.max(SMOOTH_MIN_HALF, level * (midY - 4)));
+  const top = halves.map((half) => midY - half);
+  const bottom = halves.map((half) => midY + half);
+
+  ctx.beginPath();
+  ctx.moveTo(xs[0], top[0]);
+  curveThrough(ctx, xs, top);
+  ctx.lineTo(width, bottom[bottom.length - 1]);
+  curveThrough(ctx, [...xs].reverse(), [...bottom].reverse());
+  ctx.closePath();
+  ctx.fillStyle = played ? horizontalPlayedGradient(ctx, width, colors) : colors.unplayed;
+  ctx.fill();
+};
+
+/** Height of one LED and its gap (px). */
+const LED_HEIGHT = 3;
+const LED_PITCH = 4;
+const LED_OFF = 'rgba(255, 255, 255, 0.07)';
+
+/** Cyber Bars: wide columns of LED segments, coloured by the strongest frequencies. */
+const drawBars: LayerDrawer = (ctx, spec, played, snap) => {
+  const { height, colors } = spec;
+  const { count, barWidth, step } = barLayoutFor(spec);
+  const peaks = resamplePeaks(spec.peaks, count);
+  const bands = hasSpectral(spec) ? resampleBands(spec.bands, count) : [];
+  const rows = Math.max(1, Math.floor((height - 4) / LED_PITCH));
+  const floor = height - 2;
+
+  /** Adds rows `from..to` (0 = bottom) of a column to the path. */
+  const addLeds = (column: number, from: number, to: number) => {
+    const x = snap(column * step);
+    const w = snap(column * step + barWidth) - x;
+    for (let row = from; row < to; row++) {
+      const y = snap(floor - row * LED_PITCH - LED_HEIGHT);
+      ctx.rect(x, y, w, snap(floor - row * LED_PITCH) - y);
     }
+  };
+  const lit = peaks.map((peak) => Math.round(peakLevel(peak) * rows));
+
+  ctx.beginPath();
+  lit.forEach((n, i) => addLeds(i, n, rows));
+  ctx.fillStyle = LED_OFF;
+  ctx.fill();
+
+  if (bands.length === 0) {
+    ctx.beginPath();
+    lit.forEach((n, i) => addLeds(i, 0, n));
+    ctx.fillStyle = played ? horizontalPlayedGradient(ctx, spec.width, colors) : colors.unplayed;
+    ctx.fill();
     return;
   }
-
-  ctx.fillStyle = played ? verticalPlayedGradient(ctx, height, colors) : colors.unplayed;
-  ctx.beginPath();
-  for (let i = 0; i < barPeaks.length; i++) {
-    const h = barHeight(i);
-    roundRectPath(ctx, i * step, (height - h) / 2, barWidth, h, r);
-  }
-  ctx.fill();
-}
-
-function drawMirror(ctx: CanvasRenderingContext2D, spec: WaveLayerSpec, played: boolean): void {
-  const { width, height, colors } = spec;
-  const layout = barLayoutFor(spec);
-  const barPeaks = resamplePeaks(spec.peaks, layout.count);
-  const barBands = hasSpectral(spec) ? resampleBands(spec.bands, layout.count) : [];
-  const { barWidth, step } = layout;
-  const midY = height / 2;
-  const cap = Math.min(barWidth / 2, 3);
-
-  if (barBands.length === barPeaks.length && barBands.length > 0) {
-    for (let i = 0; i < barPeaks.length; i++) {
-      const x = i * step;
-      const [low, mid, high] = barBands[i];
-      const upperHeight = Math.max(5, (Math.max(12, barPeaks[i]) / 100) * (midY - 4));
-      // Lower reflection emphasises bass/low-mid weight so kicks punch downward.
-      const bassWeight = 0.55 * low + 0.3 * mid + 0.15 * high;
-      const lowerHeight = Math.max(4, upperHeight * (0.45 + 0.5 * bassWeight));
-
-      ctx.fillStyle = spectralColor(barBands[i], played ? 0.95 : 0.22);
-      ctx.beginPath();
-      roundRectPath(ctx, x, midY - upperHeight - 1, barWidth, upperHeight, [cap, cap, 0, 0]);
-      ctx.fill();
-
-      ctx.fillStyle = spectralColor([low, mid * 0.7, high * 0.4], played ? 0.48 : 0.14);
-      ctx.beginPath();
-      roundRectPath(ctx, x, midY + 1, barWidth, lowerHeight, [0, 0, cap, cap]);
-      ctx.fill();
-    }
-  } else {
-    // Upper half (main) and lower half (mirror with a lower opacity), one fill per half.
-    ctx.save();
-    ctx.fillStyle = played ? horizontalPlayedGradient(ctx, width, colors) : colors.unplayed;
+  lit.forEach((n, i) => {
+    if (n === 0) return;
     ctx.beginPath();
-    for (let i = 0; i < barPeaks.length; i++) {
-      const h = Math.max(5, (Math.max(12, barPeaks[i]) / 100) * (midY - 4));
-      roundRectPath(ctx, i * step, midY - h - 1, barWidth, h, [cap, cap, 0, 0]);
-    }
+    addLeds(i, 0, n);
+    ctx.fillStyle = spectralColor(bands[i], colors.bands, played ? BAND_PLAYED_ALPHA : BAND_UNPLAYED_ALPHA);
     ctx.fill();
-    ctx.globalAlpha = played ? 0.45 : 0.15;
+  });
+};
+
+/** Mirror Spectrum: loudness above the line, its bass, mids and treble (from the line down) below it. */
+const drawMirror: LayerDrawer = (ctx, spec, played, snap) => {
+  const { width, height, colors } = spec;
+  const { count, barWidth, step } = barLayoutFor(spec);
+  const levels = resamplePeaks(spec.peaks, count).map(peakLevel);
+  const bands = hasSpectral(spec) ? resampleBands(spec.bands, count) : [];
+  const lineY = Math.round(height / 2);
+  const upper = lineY - 4;
+  const lower = height - lineY - 4;
+  const column = (i: number): [x: number, w: number] => {
+    const x = snap(i * step);
+    return [x, snap(i * step + barWidth) - x];
+  };
+
+  ctx.beginPath();
+  levels.forEach((level, i) => {
+    const [x, w] = column(i);
+    const h = level * upper;
+    if (h > 0) roundRectPath(ctx, x, lineY - 1 - h, w, h, [w / 2, w / 2, 0, 0]);
+  });
+  ctx.fillStyle = played ? horizontalPlayedGradient(ctx, width, colors) : colors.unplayed;
+  ctx.fill();
+
+  if (bands.length === 0) {
     ctx.beginPath();
-    for (let i = 0; i < barPeaks.length; i++) {
-      const h = Math.max(5, (Math.max(12, barPeaks[i]) / 100) * (midY - 4));
-      roundRectPath(ctx, i * step, midY + 1, barWidth, h * 0.75, [0, 0, cap, cap]);
-    }
+    levels.forEach((level, i) => {
+      const [x, w] = column(i);
+      ctx.rect(x, lineY + 1, w, level * lower);
+    });
+    ctx.save();
+    ctx.globalAlpha = 0.5;
     ctx.fill();
     ctx.restore();
+  } else {
+    const shares = bands.map(bandShares);
+    const alpha = played ? BAND_PLAYED_ALPHA : BAND_UNPLAYED_ALPHA;
+    // One path per band: a layer is three fills instead of one per bar.
+    (['low', 'mid', 'high'] as const).forEach((name, band) => {
+      ctx.beginPath();
+      levels.forEach((level, i) => {
+        const [x, w] = column(i);
+        const depth = level * lower;
+        const above = shares[i].slice(0, band).reduce((sum, share) => sum + share, 0);
+        const y = lineY + 1 + above * depth;
+        ctx.rect(x, y, w, shares[i][band] * depth);
+      });
+      ctx.fillStyle = rgba(colors.bands[name], alpha);
+      ctx.fill();
+    });
   }
 
-  // Central zero line
-  const zeroY = Math.round(midY) + 0.5;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, zeroY);
-  ctx.lineTo(width, zeroY);
-  ctx.stroke();
-}
+  // The centre line: all that is left of a silent stretch.
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.fillRect(0, lineY - 0.5, width, 1);
+};
 
-const DRAWERS: Record<LayeredWaveStyle, (ctx: CanvasRenderingContext2D, spec: WaveLayerSpec, played: boolean) => void> = {
+/** The slim strip above the DJ wave: the loudness of the whole track, one column per pixel. */
+const drawOverview: LayerDrawer = (ctx, spec, played, snap) => {
+  const { width, height, colors } = spec;
+  const levels = resamplePeaks(spec.peaks, width).map(peakLevel);
+  const step = width / levels.length;
+  ctx.beginPath();
+  levels.forEach((level, i) => {
+    const x = snap(i * step);
+    const h = Math.max(1, level * (height - 2));
+    ctx.rect(x, (height - h) / 2, snap((i + 1) * step) - x, h);
+  });
+  ctx.fillStyle = played ? horizontalPlayedGradient(ctx, width, colors) : colors.unplayed;
+  ctx.fill();
+};
+
+const DRAWERS: Record<LayeredWaveStyle, LayerDrawer> = {
+  overview: drawOverview,
   smooth: drawSmooth,
   bars: drawBars,
   mirror: drawMirror,
@@ -285,7 +263,8 @@ function renderLayer(
   const ctx = layer.getContext('2d');
   if (!ctx) return null;
   ctx.setTransform(backingWidth / spec.width, 0, 0, backingHeight / spec.height, 0, 0);
-  DRAWERS[spec.style](ctx, spec, played);
+  const scale = backingWidth / spec.width;
+  DRAWERS[spec.style](ctx, spec, played, (value) => Math.round(value * scale) / scale);
   return layer;
 }
 
@@ -315,160 +294,22 @@ export function blitWaveLayers(ctx: CanvasRenderingContext2D, layers: WaveLayers
   ctx.restore();
 }
 
-/** Everything the scrolling wave's strips depend on (not the canvas width or the playback position). */
-export interface ScrollLayerSpec {
-  peaks: number[];
-  /** Spectral colours per peak (empty or a different length = monochrome gradient). */
-  bands: SpectralBandTriple[];
-  /** CSS height (px). */
-  height: number;
-  /** Horizontal slot of one bar (px). */
-  unitWidth: number;
-  /** Drawn width of one bar (px), at most `unitWidth`. */
-  barWidth: number;
-  colors: WaveColors;
-}
+/** The layers last drawn, drawn again only when something they show has changed. */
+export class WaveLayerCache {
+  private key = '';
+  private peaks: number[] | null = null;
+  private bands: SpectralBandTriple[] | null = null;
+  private layers: WaveLayers | null = null;
 
-const SCROLL_BAR_RADIUS = 0.75;
-
-function scrollBarHeight(peak: number, height: number): number {
-  return Math.max(10, (Math.max(16, peak) / 100) * (height - 8));
-}
-
-function renderScrollLayer(spec: ScrollLayerSpec, scaleX: number, scaleY: number, played: boolean): HTMLCanvasElement | null {
-  const layer = document.createElement('canvas');
-  layer.width = Math.max(1, Math.ceil(spec.peaks.length * spec.unitWidth * scaleX));
-  layer.height = Math.max(1, Math.round(spec.height * scaleY));
-  const ctx = layer.getContext('2d');
-  if (!ctx) return null;
-  ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-  const midY = spec.height / 2;
-  const { peaks, bands, unitWidth, barWidth } = spec;
-
-  if (bands.length > 0 && bands.length === peaks.length) {
-    for (let i = 0; i < peaks.length; i++) {
-      const h = scrollBarHeight(peaks[i], spec.height);
-      ctx.fillStyle = spectralColor(bands[i], played ? 0.95 : 0.25);
-      ctx.beginPath();
-      roundRectPath(ctx, i * unitWidth, midY - h / 2, barWidth, h, SCROLL_BAR_RADIUS);
-      ctx.fill();
+  /** `colorKey` must change with `spec.colors`. */
+  get(spec: WaveLayerSpec, backingWidth: number, backingHeight: number, colorKey: string): WaveLayers | null {
+    const key = `${spec.style}|${spec.width}x${spec.height}|${backingWidth}x${backingHeight}|${colorKey}`;
+    if (this.key !== key || this.peaks !== spec.peaks || this.bands !== spec.bands) {
+      this.key = key;
+      this.peaks = spec.peaks;
+      this.bands = spec.bands;
+      this.layers = renderWaveLayers(spec, backingWidth, backingHeight);
     }
-    return layer;
+    return this.layers;
   }
-
-  ctx.fillStyle = played ? verticalPlayedGradient(ctx, spec.height, spec.colors) : 'rgba(255, 255, 255, 0.22)';
-  ctx.beginPath();
-  for (let i = 0; i < peaks.length; i++) {
-    const h = scrollBarHeight(peaks[i], spec.height);
-    roundRectPath(ctx, i * unitWidth, midY - h / 2, barWidth, h, SCROLL_BAR_RADIUS);
-  }
-  ctx.fill();
-  return layer;
-}
-
-/**
- * Draws the whole scrolling wave once, as a played and an unplayed strip (`peaks.length × unitWidth` px wide).
- * `scaleX` / `scaleY` map CSS px to backing pixels. A tick then only blits a window of the strips
- * ([`blitScrollLayers`]) instead of filling every visible bar again.
- */
-export function renderScrollLayers(spec: ScrollLayerSpec, scaleX: number, scaleY: number): WaveLayers | null {
-  if (spec.peaks.length === 0 || spec.height <= 0 || scaleX <= 0 || scaleY <= 0) return null;
-  const unplayed = renderScrollLayer(spec, scaleX, scaleY, false);
-  const played = renderScrollLayer(spec, scaleX, scaleY, true);
-  if (!unplayed || !played) return null;
-  return { unplayed, played };
-}
-
-/**
- * How many bars lie at or left of the needle (they are the played ones) when the wave is scrolled by
- * `offset` px, and the strip x (px) where the played part ends: in the gap after the last played bar.
- */
-export function scrollPlayedSplit(
-  offset: number,
-  unitWidth: number,
-  barWidth: number,
-  count: number,
-): { played: number; clipX: number } {
-  const played = Math.max(0, Math.min(count, Math.floor(offset / unitWidth) + 1));
-  const clipX = played >= count ? count * unitWidth : played * unitWidth - (unitWidth - barWidth) / 2;
-  return { played, clipX };
-}
-
-/**
- * Blits the visible window of the scrolling strips. The strip origin sits `offset` px left of the needle
- * (`playheadX`); the played strip fills everything left of the split, the unplayed strip the rest.
- * Positions are snapped to whole device pixels so the bars stay crisp.
- */
-export function blitScrollLayers(
-  ctx: CanvasRenderingContext2D,
-  layers: WaveLayers,
-  view: { playheadX: number; offset: number; unitWidth: number; barWidth: number; count: number; scaleX: number },
-): void {
-  const { playheadX, offset, unitWidth, barWidth, count, scaleX } = view;
-  const stripWidth = layers.unplayed.width;
-  const stripHeight = layers.unplayed.height;
-  const canvasWidth = ctx.canvas.width;
-  const originX = Math.round((playheadX - offset) * scaleX);
-  const { clipX } = scrollPlayedSplit(offset, unitWidth, barWidth, count);
-  const clip = Math.max(0, Math.min(stripWidth, Math.round(clipX * scaleX)));
-
-  const slice = (strip: HTMLCanvasElement, from: number, to: number) => {
-    const start = Math.max(from, -originX);
-    const end = Math.min(to, canvasWidth - originX);
-    if (end <= start) return;
-    ctx.drawImage(strip, start, 0, end - start, stripHeight, originX + start, 0, end - start, stripHeight);
-  };
-
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  slice(layers.played, 0, clip);
-  slice(layers.unplayed, clip, stripWidth);
-  ctx.restore();
-}
-
-/** Playhead marker of the layered styles, drawn every tick over the blitted layers. */
-export function drawPlayhead(
-  ctx: CanvasRenderingContext2D,
-  style: LayeredWaveStyle,
-  currentX: number,
-  width: number,
-  height: number,
-): void {
-  if (currentX <= 0 || currentX >= width) return;
-  const midY = height / 2;
-  ctx.save();
-  if (style === 'bars') {
-    // Crisp halo dot
-    ctx.beginPath();
-    ctx.arc(currentX, midY, 8, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.32)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(currentX, midY, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.restore();
-    return;
-  }
-
-  // Laser line: translucent halo stroke + white core
-  ctx.beginPath();
-  ctx.moveTo(currentX, 2);
-  ctx.lineTo(currentX, height - 2);
-  ctx.strokeStyle = 'rgba(244, 63, 94, 0.32)';
-  ctx.lineWidth = style === 'smooth' ? 6 : 5;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(currentX, 2);
-  ctx.lineTo(currentX, height - 2);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  if (style === 'smooth') {
-    ctx.fillStyle = '#f43f5e';
-    ctx.beginPath();
-    ctx.arc(currentX, midY, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
 }

@@ -1,17 +1,17 @@
 //! Live folder watching: file system events on the library folders become a "something changed"
 //! signal, which the app answers with a quick library refresh.
 
+use crate::LibraryScanner;
 use crate::folders::is_folder_available;
 #[cfg(target_os = "linux")]
 use crate::mounts::mount_points;
-use crate::LibraryScanner;
 use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
 use notify::{Config, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio::sync::mpsc;
-use tokio::time::{timeout, Instant};
+use tokio::time::{Instant, timeout};
 use tracing::{info, warn};
 
 /// Updates between tries at a folder that could not be watched.

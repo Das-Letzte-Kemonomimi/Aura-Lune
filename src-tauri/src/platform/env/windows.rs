@@ -4,6 +4,8 @@ use std::ffi::{OsStr, OsString};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 
+use super::StartupEnv;
+
 pub(super) const YTDLP_BIN_NAME: &str = "yt-dlp.exe";
 pub(super) const DENO_BIN_NAME: &str = "deno.exe";
 pub(super) const NODE_BIN_NAMES: &[&str] = &["node.exe"];
@@ -131,17 +133,17 @@ pub(super) fn main_window_raw_handle(app: &tauri::App) -> Option<isize> {
         .map(|h| h.0 as isize)
 }
 
-fn prepend_to_path(entry: &Path) {
+fn prepend_to_path(env: &StartupEnv, entry: &Path) {
     let mut entries = vec![entry.to_path_buf()];
     if let Some(current) = std::env::var_os("PATH") {
         entries.extend(std::env::split_paths(&current).filter(|p| p != entry));
     }
     if let Ok(joined) = std::env::join_paths(entries) {
-        std::env::set_var("PATH", joined);
+        env.set("PATH", joined);
     }
 }
 
-pub(super) fn init_environment() {
+pub(super) fn init_environment(env: &StartupEnv) {
     glib::set_prgname(Some("auralune"));
     glib::set_application_name("Auralune");
 
@@ -161,30 +163,30 @@ pub(super) fn init_environment() {
     if let Some(gst_root) = bundled_root {
         let bin_dir = gst_root.join("bin");
         if bin_dir.is_dir() {
-            prepend_to_path(&bin_dir);
+            prepend_to_path(env, &bin_dir);
         }
         if let Some(dir) = exe_dir.as_deref() {
-            prepend_to_path(dir);
+            prepend_to_path(env, dir);
         }
         let plugin_dir = gst_root.join("lib").join("gstreamer-1.0");
         if plugin_dir.is_dir() {
-            std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", &plugin_dir);
-            std::env::set_var("GST_PLUGIN_PATH_1_0", &plugin_dir);
-            std::env::remove_var("GST_PLUGIN_SYSTEM_PATH");
-            std::env::remove_var("GST_PLUGIN_PATH");
+            env.set("GST_PLUGIN_SYSTEM_PATH_1_0", &plugin_dir);
+            env.set("GST_PLUGIN_PATH_1_0", &plugin_dir);
+            env.remove("GST_PLUGIN_SYSTEM_PATH");
+            env.remove("GST_PLUGIN_PATH");
         }
         let scanner = gst_root
             .join("libexec")
             .join("gstreamer-1.0")
             .join("gst-plugin-scanner.exe");
         if scanner.is_file() {
-            std::env::set_var("GST_PLUGIN_SCANNER_1_0", &scanner);
+            env.set("GST_PLUGIN_SCANNER_1_0", &scanner);
         }
         if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
             let reg_dir = PathBuf::from(local_app_data).join("auralune");
             let _ = std::fs::create_dir_all(&reg_dir);
             let reg_path = reg_dir.join(format!("gst-registry-{}.bin", env!("CARGO_PKG_VERSION")));
-            std::env::set_var("GST_REGISTRY_1_0", reg_path);
+            env.set("GST_REGISTRY_1_0", reg_path);
         }
         return;
     }
@@ -194,7 +196,7 @@ pub(super) fn init_environment() {
     {
         let bin_dir = PathBuf::from(root).join("bin");
         if bin_dir.is_dir() {
-            prepend_to_path(&bin_dir);
+            prepend_to_path(env, &bin_dir);
         }
     }
 }

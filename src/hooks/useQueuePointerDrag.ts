@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { QueueItem } from '../types/queue';
+import { getDocumentZoom } from '../utils/canvasDraw';
 
 export interface UseQueuePointerDragOptions {
   enabled: boolean;
@@ -94,7 +95,8 @@ export function useQueuePointerDrag({
         dropLineRef.current.style.transform = `translateY(${slot * stride - 1}px)`;
       }
       if (dragPillRef.current) {
-        dragPillRef.current.style.transform = `translate3d(${Math.round(clientX + 14)}px, ${Math.round(clientY + 12)}px, 0)`;
+        const zoom = getDocumentZoom();
+        dragPillRef.current.style.transform = `translate3d(${Math.round(clientX / zoom + 14)}px, ${Math.round(clientY / zoom + 12)}px, 0)`;
       }
     },
     [containerRef, listboxRef],
@@ -139,7 +141,7 @@ export function useQueuePointerDrag({
       stopAutoScroll();
       setDragState({ active: false, count: 0, draggedIdSet: new Set() });
 
-      if (!commit || !s || !s.activated) return;
+      if (!commit || !s || !s.activated || !latestPropsRef.current.enabled) return;
 
       const { fromIndices, fromIdx, insertSlot } = s;
       const { onMoveSingle: moveSingle, onMoveBatch: moveBatch } = latestPropsRef.current;
@@ -199,13 +201,23 @@ export function useQueuePointerDrag({
       finishSession(false);
     };
 
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && sessionRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        finishSession(false);
+      }
+    };
+
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKeyDown, true);
       stopAutoScroll();
     };
   }, [finishSession, stepAutoScroll, stopAutoScroll, updateDropSlotFromPointer]);

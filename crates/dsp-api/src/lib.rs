@@ -67,16 +67,53 @@ pub struct DspCapabilities {
     pub description: String,
 }
 
+/// Rate limits, the same for every engine.
+pub const MIN_RATE_RATIO: f64 = 0.15;
+pub const MAX_RATE_RATIO: f64 = 4.0;
+
+/// The numeric ranges an engine accepts, available without allocating.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DspLimits {
+    pub min_pitch_semitones: f64,
+    pub max_pitch_semitones: f64,
+    pub min_tempo_ratio: f64,
+    pub max_tempo_ratio: f64,
+}
+
 impl DspEngine {
-    pub fn capabilities(&self) -> DspCapabilities {
+    pub const fn limits(self) -> DspLimits {
         match self {
-            DspEngine::Bypass => DspCapabilities {
-                engine: *self,
-                name: "Direct Bypass (No DSP)".to_string(),
+            DspEngine::Bypass | DspEngine::RubberBand => DspLimits {
                 min_pitch_semitones: -24.0,
                 max_pitch_semitones: 24.0,
                 min_tempo_ratio: 0.15,
                 max_tempo_ratio: 4.0,
+            },
+            DspEngine::SoundTouch => DspLimits {
+                min_pitch_semitones: -12.0,
+                max_pitch_semitones: 12.0,
+                min_tempo_ratio: 0.5,
+                max_tempo_ratio: 2.0,
+            },
+        }
+    }
+
+    /// Everything the UI shows about the engine. Allocates; use [`Self::limits`] on audio paths.
+    pub fn capabilities(&self) -> DspCapabilities {
+        let DspLimits {
+            min_pitch_semitones,
+            max_pitch_semitones,
+            min_tempo_ratio,
+            max_tempo_ratio,
+        } = self.limits();
+        match self {
+            DspEngine::Bypass => DspCapabilities {
+                engine: *self,
+                name: "Direct Bypass (No DSP)".to_string(),
+                min_pitch_semitones,
+                max_pitch_semitones,
+                min_tempo_ratio,
+                max_tempo_ratio,
                 supports_formants: false,
                 description:
                     "Bit-perfect direct stream without DSP (zero CPU overhead)".to_string(),
@@ -84,10 +121,10 @@ impl DspEngine {
             DspEngine::RubberBand => DspCapabilities {
                 engine: *self,
                 name: "Rubber Band".to_string(),
-                min_pitch_semitones: -24.0,
-                max_pitch_semitones: 24.0,
-                min_tempo_ratio: 0.15,
-                max_tempo_ratio: 4.0,
+                min_pitch_semitones,
+                max_pitch_semitones,
+                min_tempo_ratio,
+                max_tempo_ratio,
                 supports_formants: true,
                 description:
                     "Precise Rubber Band R3 engine (as in Music Speed Changer, clean tempo down to 15%, transients)".to_string(),
@@ -95,10 +132,10 @@ impl DspEngine {
             DspEngine::SoundTouch => DspCapabilities {
                 engine: *self,
                 name: "SoundTouch".to_string(),
-                min_pitch_semitones: -12.0,
-                max_pitch_semitones: 12.0,
-                min_tempo_ratio: 0.5,
-                max_tempo_ratio: 2.0,
+                min_pitch_semitones,
+                max_pitch_semitones,
+                min_tempo_ratio,
+                max_tempo_ratio,
                 supports_formants: false,
                 description:
                     "Lightweight SoundTouch engine (low CPU overhead)".to_string(),
@@ -172,9 +209,10 @@ impl DspParams {
         Ok(params)
     }
 
-    /// Validates the parameter ranges against the selected engine's capabilities.
+    /// Validates the parameter ranges against the selected engine's limits. Runs under the audio
+    /// lock, so valid parameters must not allocate.
     pub fn validate(&self) -> Result<(), DspError> {
-        let caps = self.engine.capabilities();
+        let caps = self.engine.limits();
         if !self.pitch_semitones.is_finite()
             || self.pitch_semitones < caps.min_pitch_semitones
             || self.pitch_semitones > caps.max_pitch_semitones
@@ -196,7 +234,9 @@ impl DspParams {
                 self.tempo_ratio, caps.min_tempo_ratio, caps.max_tempo_ratio, self.engine
             )));
         }
-        if !self.rate_ratio.is_finite() || self.rate_ratio < 0.15 || self.rate_ratio > 4.0 {
+        if !self.rate_ratio.is_finite()
+            || !(MIN_RATE_RATIO..=MAX_RATE_RATIO).contains(&self.rate_ratio)
+        {
             return Err(DspError::InvalidParameter(format!(
                 "rate_ratio ({}) outside the allowed range [0.15, 4.0]",
                 self.rate_ratio

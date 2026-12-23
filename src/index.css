@@ -3,3 +3,6 @@
 @import './styles/theme.css';
 @import './styles/base.css';
 @import './styles/utilities.css';
+@import './styles/player.css';
+@import './styles/track-table.css';
+@import './styles/playlist-shelf.css';

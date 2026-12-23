@@ -85,7 +85,7 @@ export const AutoEqProfileList: React.FC<AutoEqProfileListProps> = ({
                       <Check size={12} /> {loc.autoEq.active}
                     </Badge>
                   )}
-                  <ChevronRight size={16} className={isSelected ? 'text-accent-pink' : 'text-fg-muted'} />
+                  <ChevronRight size={16} className={isSelected ? 'text-accent-purple' : 'text-fg-muted'} />
                 </span>
               </OptionCard>
             );

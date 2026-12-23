@@ -13,7 +13,7 @@ set -euo pipefail
 #  * dev version (X.Y.Z-dev) -> app files only (Cargo/Tauri/npm); the
 #                               "latest release" files keep the released number.
 #
-# Content (CHANGELOG, changelog.json, README badges) is NOT generated:
+# Content (CHANGELOG, src/data/changelog/, README badges) is NOT generated:
 # the content step ("/release") does that, and this script only checks it is consistent.
 # ==============================================================================
 
@@ -62,7 +62,7 @@ if [[ "$PREV_RELEASE" != "$NEW" ]]; then
     stale=$(grep -rnF --exclude-dir=node_modules --exclude-dir=target --exclude-dir=target-fedora \
         --exclude-dir=.git --exclude-dir=worktrees --exclude-dir=.agents --exclude-dir=.claude \
         --exclude=package-lock.json --exclude=Cargo.lock \
-        --exclude=CHANGELOG.md --exclude=changelog.json \
+        --exclude=CHANGELOG.md \
         --exclude=PKGBUILD-git --exclude-dir=locales \
         -e "$PREV_RELEASE" \
         install.sh README.md README.pl.md docs/FEATURE_MATRIX.md DEVELOPMENT.md packaging/archlinux \

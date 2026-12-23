@@ -1,4 +1,23 @@
 {
+  "app": {
+    "windows": [
+      {
+        "title": "Auralune — Kitsune Music Player",
+        "width": 1200,
+        "height": 820,
+        "minWidth": 880,
+        "minHeight": 560,
+        "center": true,
+        "preventOverflow": true,
+        "resizable": true,
+        "fullscreen": false,
+        "windowClassname": "auralune",
+        "visible": false,
+        "useHttpsScheme": true,
+        "backgroundColor": "#090a12"
+      }
+    ]
+  },
   "bundle": {
     "targets": [
       "nsis"

@@ -1,8 +1,8 @@
 //! Runs CLAP's two ONNX encoders with `tract`, on one CPU thread.
 
-use crate::frontend::{MelFrontend, FRAMES, MEL_BANDS};
-use crate::tokenizer::{Tokenizer, PAD_ID};
 use crate::EmbedError;
+use crate::frontend::{FRAMES, MEL_BANDS, MelFrontend};
+use crate::tokenizer::{PAD_ID, Tokenizer};
 use std::path::Path;
 use std::sync::Arc;
 use tract_onnx::prelude::*;

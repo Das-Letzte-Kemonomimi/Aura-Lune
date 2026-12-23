@@ -1,138 +1,136 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BarChart3, Crosshair, FilePlus, FolderOpen, FolderPlus, ListPlus, Search, Sliders, SortAscending, SortDescending, Tag as TagIcon, Users, Radio } from '../../../components/ui/icons';
-import type { LibraryViewProps } from '../LibraryView';
-import { usePersistedState } from '../../../hooks/usePersistedState';
-import { fmt } from '../../../utils/fmt';
-import { cn } from '../../../utils/cn';
-import { Button, EmptyState, IconButton } from '../../../components/ui';
+import {
+  CHECKBOX_GUTTER_PX,
+  TRACK_ROW_GAP_PX,
+  TrackTableFooter,
+  TrackTableHeader,
+  useRowKeyboard,
+  useRowSelection,
+  useTrackTableFit,
+} from '../../../components/track-table';
+import { AddMusicState } from '../../../components/library/AddMusicState';
+import { Button, EmptyState } from '../../../components/ui';
+import { Crosshair, Search } from '../../../components/ui/icons';
+import { useNodeWidth } from '../../../hooks/useElementWidth';
 import { type LibraryTableConfigApi, useLibraryTableConfig } from '../../../hooks/useLibraryTableConfig';
-import { useElementWidth } from '../../../hooks/useElementWidth';
+import { usePersistedState } from '../../../hooks/usePersistedState';
+import { errorMessage } from '../../../api/ipc';
+import type { LibraryTrackGroup, TrackRecord } from '../../../types/library';
+import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
-import type { TrackRecord } from '../../../types/library';
-import type { TrackMenuEntry } from './trackRowParts';
-import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
-import { libraryColumnLabels, librarySortLabels } from './libraryLabels';
-import { ALIGN_CLASS, createLibraryCellEnv, type LibraryCellEnv, type LibraryRowActions } from './libraryColumnCells';
-import { LibraryTrackRow } from './LibraryTrackRow';
-import { ColumnResizeHandle } from './ColumnResizeHandle';
-import { fitColumns, gridTemplate, libraryColumn, type LibraryColumnId } from './libraryColumnsModel';
+import { formatBytes } from '../../../utils/fileSizeFormat';
+import { fmt } from '../../../utils/fmt';
+import { formatAlbumDuration } from '../../../utils/timeFormat';
+import type { LibraryViewProps } from '../LibraryView';
 import { AlphaJumpRail } from './AlphaJumpRail';
 import { buildLetterIndex } from './alphaIndexModel';
+import { LibraryBulkActions } from './LibraryBulkActions';
+import { createLibraryCellEnv, type LibraryCellEnv } from './libraryColumnCells';
+import type { LibraryColumnId } from './libraryColumnsModel';
 import { LibraryPagination } from './LibraryPagination';
-import { DEFAULT_PAGE_SIZE, clampPage, pageOfIndex, pageRange, parsePageSize } from './paginationModel';
+import { LibraryTrackRow } from './LibraryTrackRow';
+import { DEFAULT_PAGE_SIZE, clampPage, pageCount, pageOfIndex, pageRange, parsePageSize } from './paginationModel';
+import { TrackGroupRow } from './TrackGroupRow';
+import { useLibraryVirtualRows } from './useLibraryVirtualRows';
+import { useLibraryRowActions, type LibraryRowActionProps } from './useLibraryRowActions';
 
-export type LibraryTracksViewProps = Pick<LibraryViewProps, 'loc' | 'albums' | 'smartPlaylistFilter' | 'sortedTracks' | 'tracks' | 'sortField' | 'sortOrder' | 'librarySearch' | 'handlePlayLibraryTrack' | 'handleSort' | 'handlePickFolder' | 'handlePickFiles' | 'setLibrarySearch' | 'activeTrackId' | 'currentPlayingTrack' | 'status' | 'formatTime' | 'setStatsModalTrack' | 'handleSetTrackRating' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'handleScanTrackReplayGain' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen' | 'handleAddTrackNextToQueue' | 'setTrackToAddToPlaylist' | 'setShowPlaylistModal' | 'handleOpenContainingFolder' | 'librarySummary' | 'trackPage' | 'trackPageNumber' | 'setTrackPageNumber' | 'trackPageSize' | 'setTrackPageSize' | 'albumById'> & {
-  table?: LibraryTableConfigApi;
-  onHiddenByFitChange?: (hidden: readonly LibraryColumnId[]) => void;
-};
+export type LibraryTracksViewProps = LibraryRowActionProps &
+  Pick<
+    LibraryViewProps,
+    | 'activeTrackId'
+    | 'albumById'
+    | 'albums'
+    | 'clearTrackFilters'
+    | 'currentPlayingTrack'
+    | 'fetchListedTracks'
+    | 'formatTime'
+    | 'groupBy'
+    | 'handlePickFiles'
+    | 'handlePickFolder'
+    | 'handleSort'
+    | 'libraryFilterKey'
+    | 'libraryRefresh'
+    | 'librarySearch'
+    | 'librarySummary'
+    | 'setLibrarySearch'
+    | 'setTrackPageNumber'
+    | 'setTrackPageSize'
+    | 'showMessage'
+    | 'smartPlaylistFilter'
+    | 'sortField'
+    | 'sortOrder'
+    | 'sortedTracks'
+    | 'trackPage'
+    | 'trackPageNumber'
+    | 'trackPageSize'
+    | 'tracks'
+  > & {
+    table?: LibraryTableConfigApi;
+    setSmartPlaylistFilter?: LibraryViewProps['setSmartPlaylistFilter'];
+    onHiddenByFitChange?: (hidden: readonly LibraryColumnId[]) => void;
+    onQueueTracks: (tracks: TrackRecord[]) => void;
+    onAddTracksToPlaylist: (tracks: TrackRecord[]) => void;
+  };
 
-type SortField = LibraryViewProps['sortField'];
-type Loc = LibraryViewProps['loc'];
+/** Collections with an order of their own, where an A–Z rail would point at the wrong rows. */
+const RANKED_COLLECTIONS: ReadonlySet<string> = new Set(['history', 'top_played', 'top_rated', 'high_bpm', 'forgotten']);
 
-/** Readable name of a sort field for the "Sorting: …" summary. */
-const sortFieldLabel = (loc: Loc, field: SortField): string =>
-  field === 'default' ? '#' : librarySortLabels(loc)[field];
-
-/** Horizontal room the rows lose inside the table: the row group's `p-1.5` and each row's 1px border. */
-const TABLE_INSET_PX = 14;
-
-/** Column header cell: a sort button when the column sorts, with `aria-sort` on the cell, and an optional resize handle. */
-function SortableHeader({
-  id,
-  label,
-  tooltip,
-  sortField,
-  sortOrder,
-  onSort,
-  resizeHandle,
-}: {
-  id: LibraryColumnId;
-  label: string;
-  tooltip: string;
-  sortField: SortField;
-  sortOrder: 'asc' | 'desc';
-  onSort: (field: SortField) => void;
-  resizeHandle?: React.ReactNode;
-}) {
-  const def = libraryColumn(id);
-  const field = def.sortField;
-  const active = field !== undefined && sortField === field;
-  return (
-    <div
-      role="columnheader"
-      aria-sort={field === undefined ? undefined : active ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
-      className={cn('relative flex h-full min-w-0 items-center px-3', ALIGN_CLASS[def.align])}
-    >
-      {field === undefined ? (
-        <span className="truncate" title={label}>{label}</span>
-      ) : (
-        <Button
-          variant="ghost"
-          onClick={() => onSort(field)}
-          title={tooltip}
-          className={cn('label-caps min-w-0 gap-1 p-0 text-xs font-bold', active ? 'text-accent-pink' : 'text-fg-muted')}
-        >
-          <span className="truncate">{label}</span>
-          {active && (sortOrder === 'asc' ? <SortAscending className="shrink-0" /> : <SortDescending className="shrink-0" />)}
-        </Button>
-      )}
-      {resizeHandle}
-    </div>
-  );
-}
+const NO_GROUPS: readonly LibraryTrackGroup[] = [];
+const trackId = (track: TrackRecord): number => track.id;
+const sum = (tracks: readonly TrackRecord[], field: 'duration_ms' | 'file_size'): number =>
+  tracks.reduce((total, track) => total + (track[field] || 0), 0);
 
 /**
- * The track table: smart collections, then a CSS-grid table styled like the Now Playing queue. The user
- * picks its columns (`LibraryColumnPicker`); columns that do not fit the width are hidden by priority
- * (`fitColumns`). Header and rows share one `--lib-cols` grid template; dragging a column edge
- * (`ColumnResizeHandle`) rewrites that variable live and Title absorbs the difference. Columns, widths and
- * density persist in `useLibraryTableConfig`. Rows are paginated (page size persisted), so the table
- * never mounts more than one page of rows.
+ * The library's track table: header band, one page of rows (grouped by album, artist or year on
+ * request) and a footer with totals and pages. The columns are the user's choice fitted to the width
+ * (`useTrackTableFit`); header and rows share one grid template, so resizing re-renders no row.
+ * Only the rows near the visible part of the page are rendered, whatever the page size.
+ * A selection survives paging and sorting and ends when a filter changes the list.
  */
-export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
-  activeTrackId,
-  albums,
-  currentPlayingTrack,
-  formatTime,
-  handleAddTrackNextToQueue,
-  handleAddTrackToQueue,
-  handleOpenContainingFolder,
-  handlePickFiles,
-  handlePickFolder,
-  handlePlayLibraryTrack,
-  handleScanTrackReplayGain,
-  handleSetTrackRating,
-  handleSort,
-  handleToggleFavorite,
-  librarySearch,
-  loc,
-  onHiddenByFitChange,
-  setCreateStemProjectTrack,
-  setIsCreateStemProjectOpen,
-  setLibrarySearch,
-  setShowPlaylistModal,
-  setStatsModalTrack,
-  setTagEditorTrack,
-  setTrackToAddToPlaylist,
-  smartPlaylistFilter,
-  sortField,
-  sortOrder,
-  sortedTracks,
-  table: propTable,
-  tracks,
-  librarySummary,
-  trackPage,
-  trackPageNumber,
-  setTrackPageNumber,
-  trackPageSize,
-  setTrackPageSize,
-  albumById: propAlbumById,
-}) => {
+export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
+  const {
+    activeTrackId,
+    albums,
+    clearTrackFilters,
+    currentPlayingTrack,
+    fetchListedTracks,
+    formatTime,
+    groupBy,
+    handlePickFiles,
+    handlePickFolder,
+    handlePlayLibraryTrack,
+    handleSetTrackRating,
+    handleSort,
+    libraryFilterKey,
+    libraryRefresh,
+    librarySearch,
+    librarySummary,
+    loc,
+    onAddTracksToPlaylist,
+    onHiddenByFitChange,
+    onQueueTracks,
+    setLibrarySearch,
+    setSmartPlaylistFilter,
+    setTagEditorTrack,
+    setTrackPageNumber,
+    setTrackPageSize,
+    showMessage,
+    smartPlaylistFilter,
+    sortField,
+    sortOrder,
+    sortedTracks,
+    table: propTable,
+    trackPage,
+    trackPageNumber,
+    trackPageSize,
+    tracks,
+    albumById: propAlbumById,
+  } = props;
+
+  // The backend pages the list; until its first answer arrives (or when it fails) the list is cut here.
   const isSqlPaged = trackPage != null;
   const total = isSqlPaged ? trackPage.total : sortedTracks.length;
-  const totalInLibrary = isSqlPaged ? trackPage.library_total : (librarySummary?.total_tracks || tracks.length);
-
-  // Pagination: SQLite-backed when `trackPage` is provided, otherwise client-side slice fallback.
+  const totalInLibrary = isSqlPaged ? trackPage.library_total : librarySummary?.total_tracks || tracks.length;
   const [localPageSize, setLocalPageSize] = usePersistedState('auralune_library_page_size', DEFAULT_PAGE_SIZE, { parse: parsePageSize });
   const pageSize = isSqlPaged ? (trackPageSize ?? trackPage.page_size) : localPageSize;
   const setPageSize = isSqlPaged && setTrackPageSize ? setTrackPageSize : setLocalPageSize;
@@ -141,277 +139,277 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = ({
   const page = isSqlPaged
     ? clampPage(trackPageNumber ?? trackPage.page, total, pageSize)
     : clampPage(pageState.key === listKey ? pageState.page : 1, total, pageSize);
-  const { start, end } = pageRange(page, total, pageSize);
+  // Derive row numbering from the *loaded* page so rows do not jump while the next SQL page loads.
+  const loadedPage = isSqlPaged ? clampPage(trackPage.page, total, trackPage.page_size) : page;
+  const loadedPageSize = isSqlPaged ? trackPage.page_size : pageSize;
+  const { start } = pageRange(loadedPage, total, loadedPageSize);
+  const { end } = pageRange(page, total, pageSize);
   const pageTracks = useMemo(
     () => (isSqlPaged ? trackPage.tracks : sortedTracks.slice(start, end)),
     [isSqlPaged, trackPage, sortedTracks, start, end],
   );
 
   const topRef = useRef<HTMLDivElement>(null);
-  const rowsRef = useRef<HTMLDivElement>(null);
-  const goToPage = useCallback((next: number) => {
-    if (isSqlPaged && setTrackPageNumber) {
-      setTrackPageNumber(next);
-    } else {
-      setPageState({ key: listKey, page: next });
-    }
-    topRef.current?.scrollIntoView({ block: 'start' });
-  }, [isSqlPaged, listKey, setTrackPageNumber]);
+  const setPage = useCallback(
+    (next: number) => {
+      if (isSqlPaged && setTrackPageNumber) setTrackPageNumber(next);
+      else setPageState({ key: listKey, page: next });
+    },
+    [isSqlPaged, listKey, setTrackPageNumber],
+  );
+  const goToPage = useCallback(
+    (next: number) => {
+      setPage(next);
+      topRef.current?.scrollIntoView({ block: 'start' });
+    },
+    [setPage],
+  );
 
-  // Cover, album title and year come from the album (tracks carry none of them).
-  const localAlbumById = useMemo(() => (propAlbumById ? propAlbumById : new Map(albums.map((album) => [album.id, album]))), [albums, propAlbumById]);
-  const albumById = propAlbumById ?? localAlbumById;
+  const albumById = useMemo(() => propAlbumById ?? new Map(albums.map((album) => [album.id, album])), [albums, propAlbumById]);
 
-  // A–Z rail: built from SQLite offsets when paged, otherwise from sortedTracks.
-  const reordersBySmartFilter =
-    smartPlaylistFilter.startsWith('saved:') ||
-    smartPlaylistFilter === 'history' ||
-    smartPlaylistFilter === 'top_played' ||
-    smartPlaylistFilter === 'top_rated' ||
-    smartPlaylistFilter === 'high_bpm' ||
-    smartPlaylistFilter === 'forgotten';
+  // A–Z rail: letter positions come from the backend when it pages the list.
+  const groups = isSqlPaged && groupBy !== 'none' ? (trackPage.groups ?? NO_GROUPS) : NO_GROUPS;
+  const isRanked = smartPlaylistFilter.startsWith('saved:') || RANKED_COLLECTIONS.has(smartPlaylistFilter);
   const railField: 'title' | 'artist' | null =
-    sortField === 'title' ? 'title' : sortField === 'artist' || (sortField === 'default' && !reordersBySmartFilter) ? 'artist' : null;
+    groups.length > 0 ? null
+    : sortField === 'title' ? 'title'
+    : sortField === 'artist' || (sortField === 'default' && !isRanked) ? 'artist'
+    : null;
   const letterIndex = useMemo(() => {
     if (!railField) return null;
-    if (isSqlPaged) {
-      if (trackPage.letter_offsets.length === 0) return null;
-      return new Map<string, number>(trackPage.letter_offsets);
-    }
+    if (isSqlPaged) return new Map<string, number>(trackPage.letter_offsets);
     return buildLetterIndex(sortedTracks, (track) => track[railField]);
   }, [isSqlPaged, railField, sortedTracks, trackPage]);
+  const hasRail = letterIndex !== null && letterIndex.size > 0;
 
-  // A letter can sit on another page: switch to it first, then scroll its row into view.
-  const [pendingJump, setPendingJump] = useState<number | null>(null);
-  const jumpToTrack = useCallback((index: number) => {
-    const targetPage = pageOfIndex(index, pageSize);
-    if (isSqlPaged && setTrackPageNumber) {
-      setTrackPageNumber(targetPage);
-      topRef.current?.scrollIntoView({ block: 'start' });
-    } else {
-      setPageState({ key: listKey, page: targetPage });
-    }
-    setPendingJump(index);
-  }, [isSqlPaged, listKey, pageSize, setTrackPageNumber]);
-  useEffect(() => {
-    if (pendingJump === null || page !== pageOfIndex(pendingJump, pageSize)) return;
-    rowsRef.current?.children[pendingJump - start]?.scrollIntoView({ block: 'start' });
-    setPendingJump(null);
-  }, [pendingJump, page, pageSize, start]);
-
-  // "Go to playing track": the row may sit on another page, so this reuses the A–Z rail's jump.
-  const playingId = activeTrackId ?? currentPlayingTrack?.id ?? null;
-  const playingIndex = useMemo(
-    () =>
-      playingId === null
-        ? -1
-        : isSqlPaged
-          ? pageTracks.findIndex((track) => track.id === playingId) >= 0
-            ? start + pageTracks.findIndex((track) => track.id === playingId)
-            : -1
-          : sortedTracks.findIndex((track) => track.id === playingId),
-    [isSqlPaged, pageTracks, playingId, sortedTracks, start],
-  );
-  const goToPlaying = useCallback(() => {
-    if (playingIndex >= 0) jumpToTrack(playingIndex);
-  }, [jumpToTrack, playingIndex]);
-
-  const summaryParts = [
-    total !== totalInLibrary ? fmt(loc.library.resultsCount, String(total), String(totalInLibrary)) : null,
-    sortField !== 'default' || sortOrder !== 'asc'
-      ? fmt(loc.library.sortedBy, sortFieldLabel(loc, sortField), sortOrder === 'asc' ? loc.library.sortedAsc : loc.library.sortedDesc)
-      : null,
-    smartPlaylistFilter === 'history' ? loc.library.sortedNewest : null,
-    smartPlaylistFilter === 'top_played' ? loc.library.sortedPlays : null,
-  ].filter(Boolean);
-  const summaryText = summaryParts.length > 0 ? summaryParts.join(' • ') : undefined;
-
-  // Columns: the user's choice, minus what the measured width cannot hold.
   const localTable = useLibraryTableConfig();
   const table = propTable ?? localTable;
   const { cfg } = table;
+  const { rowsRef, rowHeight, headingHeight, visibleItems, topSpacerHeight, bottomSpacerHeight, scrollToRow, focusRowAt } =
+    useLibraryVirtualRows({ trackCount: pageTracks.length, groups, compact: cfg.compact, groupCovers: groupBy === 'album' });
+
+  // The row can sit on another page: switch to it first, then scroll it into view.
+  const [pendingJump, setPendingJump] = useState<{ index: number; key: string } | null>(null);
+  const jumpContextKey = `${libraryFilterKey ?? listKey}|${sortField}|${sortOrder}|${pageSize}`;
+  const jumpToTrack = useCallback(
+    (index: number) => {
+      setPage(pageOfIndex(index, pageSize));
+      setPendingJump({ index, key: jumpContextKey });
+    },
+    [jumpContextKey, pageSize, setPage],
+  );
+  useEffect(() => {
+    if (pendingJump === null) return;
+    if (pendingJump.key !== jumpContextKey) {
+      setPendingJump(null);
+      return;
+    }
+    if (loadedPage !== pageOfIndex(pendingJump.index, pageSize)) return;
+    scrollToRow(pendingJump.index - start);
+    setPendingJump(null);
+  }, [jumpContextKey, loadedPage, pageSize, pendingJump, scrollToRow, start]);
+
+  const playingId = activeTrackId ?? currentPlayingTrack?.id ?? null;
+  const onPageIndex = playingId === null ? -1 : pageTracks.findIndex((track) => track.id === playingId);
+  const playingIndex = isSqlPaged ? (onPageIndex < 0 ? -1 : start + onPageIndex) : sortedTracks.findIndex((track) => track.id === playingId);
+  const canFindPlaying = playingIndex >= 0 || (isSqlPaged && total > pageTracks.length);
+
+  /** Runs `action` on tracks that still have to be read, and reports a failed read. */
+  const withTracks = async (read: Promise<TrackRecord[]>, action: (list: TrackRecord[]) => void) => {
+    try {
+      action(await read);
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  };
+  const goToPlaying = () => {
+    if (playingIndex >= 0) {
+      jumpToTrack(playingIndex);
+      return;
+    }
+    void withTracks(fetchListedTracks(), (list) => {
+      const index = list.findIndex((track) => track.id === playingId);
+      if (index >= 0) jumpToTrack(index);
+      else showMessage(loc.library.playingNotInList);
+    });
+  };
+
   const tableRef = useRef<HTMLDivElement>(null);
-  const tableWidth = useElementWidth(tableRef);
-  const available = tableWidth > 0 ? tableWidth - TABLE_INSET_PX : 0;
-  const { shown, hiddenByFit } = useMemo(() => fitColumns(cfg.visible, cfg.widths, available), [available, cfg.visible, cfg.widths]);
+  const [measureEl, setMeasureEl] = useState<HTMLDivElement | null>(null);
+  const fit = useTrackTableFit(cfg, useNodeWidth(measureEl), CHECKBOX_GUTTER_PX);
+  const { hiddenByFit, shown } = fit;
   useEffect(() => {
     onHiddenByFitChange?.(hiddenByFit);
   }, [hiddenByFit, onHiddenByFitChange]);
-  const template = gridTemplate(shown, cfg.widths);
-  const titleIndex = shown.indexOf('title');
-  const labels = libraryColumnLabels(loc);
 
-  // Stable handlers and shared cell inputs, so memoised rows re-render only when their own data changes.
-  const actions = useMemo<LibraryRowActions>(() => ({
-    play: (track) => handlePlayLibraryTrack(track),
-    toggleFavorite: (id, e) => handleToggleFavorite(id, e),
-    addToQueue: (track, e) => handleAddTrackToQueue(track, e),
-    openStats: (track) => setStatsModalTrack(track),
-    rate: (id, stars) => handleSetTrackRating(id, stars),
-    openFolder: (path, e) => handleOpenContainingFolder(path, e),
-    menuEntries: (track: TrackRecord): TrackMenuEntry[] => [
-      { label: loc.library.playNext, icon: <ListPlus size={15} className="text-accent-purple" />, onSelect: (e) => handleAddTrackNextToQueue(track, e) },
-      { label: loc.library.addToPlaylist, icon: <FolderPlus size={15} className="text-accent-amber" />, onSelect: () => { setTrackToAddToPlaylist(track); setShowPlaylistModal(true); } },
-      { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} className="text-accent-cyan" />, onSelect: () => setTagEditorTrack(track) },
-      { label: loc.settings.scanReplayGainTrack, icon: <Activity size={15} className="text-accent-purple" />, onSelect: () => handleScanTrackReplayGain(track) },
-      { label: loc.library.createStemProjectTooltip, icon: <Sliders size={15} className="text-accent-pink" />, onSelect: () => { setCreateStemProjectTrack(track); setIsCreateStemProjectOpen(true); } },
-      { label: loc.discovery.startRadio, icon: <Radio size={15} className="text-accent-cyan" />, onSelect: () => requestSongRadio(track.id) },
-      { label: loc.credits.menuItem, icon: <Users size={15} className="text-accent-purple" />, onSelect: () => requestSongCredits(track.id) },
-      { label: loc.player.trackStats, icon: <BarChart3 size={15} className="text-accent-amber" />, onSelect: () => setStatsModalTrack(track) },
-      { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} className="text-accent-cyan" />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
-    ],
-  }), [
-    handleAddTrackNextToQueue,
-    handleAddTrackToQueue,
-    handleOpenContainingFolder,
-    handlePlayLibraryTrack,
-    handleScanTrackReplayGain,
-    handleSetTrackRating,
-    handleToggleFavorite,
-    loc,
-    setCreateStemProjectTrack,
-    setIsCreateStemProjectOpen,
-    setShowPlaylistModal,
-    setStatsModalTrack,
-    setTagEditorTrack,
-    setTrackToAddToPlaylist,
-  ]);
+  const actions = useLibraryRowActions(props);
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
   const env = useMemo<LibraryCellEnv>(() => createLibraryCellEnv(loc, actions, formatTime, nowSec), [actions, formatTime, loc, nowSec]);
 
+  const selection = useRowSelection(pageTracks, trackId, libraryFilterKey ?? listKey);
+  const { chosen, selected, toggle } = selection;
+  const rowTrack = (row: HTMLElement): TrackRecord | undefined => pageTracks[Number(row.dataset.row)];
+  const { focusRow, rowGroupProps } = useRowKeyboard({
+    onPlay: (row) => {
+      const track = rowTrack(row);
+      if (track) actions.play(track);
+    },
+    onToggle: (row, range) => {
+      const track = rowTrack(row);
+      if (track) toggle(track.id, range);
+    },
+    onSelectAll: selection.toggleAll,
+    onClear: selection.clear,
+    hasSelection: selected.size > 0,
+    resetKey: `${libraryFilterKey ?? listKey}|${loadedPage}`,
+    virtual: {
+      rowCount: pageTracks.length,
+      reveal: (position, range) => {
+        if (range) toggle(pageTracks[position].id, true);
+        focusRowAt(position);
+      },
+    },
+  });
+
+  const summary = [
+    total === totalInLibrary ? fmt(loc.library.artistTracksCount, String(total)) : fmt(loc.library.resultsCount, String(total), String(totalInLibrary)),
+    formatAlbumDuration(isSqlPaged ? trackPage.total_duration_ms : sum(sortedTracks, 'duration_ms')),
+    formatBytes(isSqlPaged ? trackPage.total_size_bytes : sum(sortedTracks, 'file_size')),
+  ];
+
+  // The tab stop stays on a rendered row, so Tab always reaches the list.
+  const visibleRows = visibleItems.filter((item) => item.kind === 'track');
+  const tabStop = Math.min(Math.max(focusRow, visibleRows[0]?.position ?? 0), visibleRows[visibleRows.length - 1]?.position ?? 0);
+
+  const renderRow = (track: TrackRecord, position: number) => (
+    <LibraryTrackRow
+      key={track.id}
+      track={track}
+      index={start + position}
+      position={position}
+      album={track.album_id != null ? albumById.get(track.album_id) : undefined}
+      shown={shown}
+      isCurrent={track.id === activeTrackId || track.id === currentPlayingTrack?.id}
+      selected={selected.has(track.id)}
+      focusable={position === tabStop}
+      compact={cfg.compact}
+      showCovers={cfg.showCovers}
+      height={rowHeight}
+      env={env}
+      onToggle={toggle}
+    />
+  );
+
+  const renderHeading = (group: LibraryTrackGroup, position: number, key: string) => {
+    if (groupBy === 'none') return null;
+    const first = pageTracks[position];
+    const members = () => fetchListedTracks({ group_key: group.key });
+    return (
+      <TrackGroupRow
+        key={key}
+        loc={loc}
+        groupBy={groupBy}
+        group={group}
+        first={first}
+        album={first.album_id != null ? albumById.get(first.album_id) : undefined}
+        colSpan={shown.length + 1}
+        height={headingHeight}
+        onPlay={() => void withTracks(members(), (list) => list.length > 0 && void handlePlayLibraryTrack(list[0], list))}
+        onSelect={() => void withTracks(members(), selection.add)}
+      />
+    );
+  };
+
+  if (total === 0) {
+    return totalInLibrary === 0 ? (
+      <AddMusicState
+        loc={loc}
+        scan={libraryRefresh}
+        onAddFolder={() => void handlePickFolder()}
+        onAddFiles={() => void handlePickFiles()}
+      />
+    ) : (
+      <EmptyState
+        icon={<Search size={28} />}
+        title={librarySearch ? fmt(loc.library.emptySearchTracks, librarySearch) : loc.library.emptyFiltered}
+        action={
+          librarySearch ? (
+            <Button onClick={() => setLibrarySearch('')}>{loc.library.clearSearch}</Button>
+          ) : (
+            <Button
+              onClick={() => {
+                clearTrackFilters();
+                setSmartPlaylistFilter?.('all');
+              }}
+            >
+              {loc.facetsFilter.clearFilters}
+            </Button>
+          )
+        }
+      />
+    );
+  }
+
   return (
-    <div ref={topRef} className="scroll-mt-2">
-      {total === 0 && summaryText && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-ui text-fg-muted">{summaryText}</span>
+    <div ref={topRef} className="relative -mb-5">
+      <div
+        ref={tableRef}
+        style={cssVars({ '--track-cols': fit.template })}
+        className={cn('track-table text-sm data-resizing:cursor-col-resize data-resizing:select-none', hasRail && 'track-table-railed')}
+      >
+        <div ref={setMeasureEl} aria-hidden="true" />
+        <div role="table" aria-rowcount={total + 1 + groups.length} aria-label={loc.library.title}>
+          <TrackTableHeader
+            loc={loc}
+            fit={fit}
+            tableRef={tableRef}
+            selection={{ all: selection.all, some: selection.some, onToggleAll: selection.toggleAll }}
+            sort={{ field: sortField, order: sortOrder, onSort: handleSort }}
+            onResize={table.resize}
+            onMove={table.move}
+          />
+          <div role="rowgroup" ref={rowsRef} {...rowGroupProps} className="flex flex-col gap-0.5 pt-1.5">
+            {topSpacerHeight > 0 && <div aria-hidden="true" style={{ height: topSpacerHeight - TRACK_ROW_GAP_PX }} />}
+            {visibleItems.map((item) =>
+              item.kind === 'track' ? renderRow(pageTracks[item.position], item.position) : renderHeading(item.group, item.position, item.key),
+            )}
+            {bottomSpacerHeight > 0 && <div aria-hidden="true" style={{ height: bottomSpacerHeight - TRACK_ROW_GAP_PX }} />}
+          </div>
         </div>
-      )}
 
-      {total > 0 && (
-        <div className="mb-2 flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <LibraryPagination
-              page={page}
-              pageSize={pageSize}
-              total={total}
-              summary={summaryText}
-              onPageChange={goToPage}
-              onPageSizeChange={setPageSize}
+        <TrackTableFooter
+          loc={loc}
+          selectedCount={selected.size}
+          selectedSummary={[formatAlbumDuration(sum(chosen, 'duration_ms')), formatBytes(sum(chosen, 'file_size'))].filter(Boolean).join(', ')}
+          onClearSelection={selection.clear}
+          keepContent={pageCount(total, pageSize) > 1}
+          bulkActions={
+            <LibraryBulkActions
               loc={loc}
+              tracks={chosen}
+              onPlay={(list) => void handlePlayLibraryTrack(list[0], list)}
+              onAddToQueue={onQueueTracks}
+              onAddToPlaylist={onAddTracksToPlaylist}
+              onRate={(list, stars) => list.forEach((track) => handleSetTrackRating(track.id, stars))}
+              onEditTags={setTagEditorTrack}
             />
-          </div>
+          }
+        >
+          <span>{summary.filter(Boolean).join(', ')}</span>
           {playingId !== null && (
-            <IconButton size="sm" label={loc.library.goToPlaying} disabled={playingIndex < 0} onClick={goToPlaying}>
-              <Crosshair />
-            </IconButton>
+            <Button variant="ghost" size="sm" disabled={!canFindPlaying} onClick={goToPlaying}>
+              <Crosshair /> {loc.library.goToPlaying}
+            </Button>
           )}
+          <LibraryPagination page={page} pageSize={pageSize} total={total} onPageChange={goToPage} onPageSizeChange={setPageSize} loc={loc} />
+        </TrackTableFooter>
+      </div>
+
+      {hasRail && (
+        <div className="pointer-events-none absolute top-11 right-0 bottom-14 *:pointer-events-auto">
+          <AlphaJumpRail letterIndex={letterIndex} onJump={jumpToTrack} label={loc.library.alphaJumpLabel} otherLabel={loc.library.alphaJumpOther} />
         </div>
       )}
-
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div
-            ref={tableRef}
-            role="table"
-            aria-rowcount={total + 1}
-            aria-label={loc.library.title}
-            style={cssVars({ '--lib-cols': template })}
-            className="overflow-clip rounded-xl border border-line bg-black/15 text-sm data-resizing:cursor-col-resize data-resizing:select-none"
-          >
-            <div role="rowgroup" className="sticky top-0 z-10 border-b border-line bg-surface/95 px-1.5">
-              <div
-                role="row"
-                aria-rowindex={1}
-                className="grid h-9 items-center border-x border-transparent label-caps [grid-template-columns:var(--lib-cols)]"
-              >
-                {shown.map((id, i) => (
-                  <SortableHeader
-                    key={id}
-                    id={id}
-                    label={labels[id]}
-                    tooltip={id === 'index' ? loc.library.sortDefaultTooltip : fmt(loc.library.sortColumnTooltip, labels[id])}
-                    sortField={sortField}
-                    sortOrder={sortOrder}
-                    onSort={handleSort}
-                    resizeHandle={
-                      libraryColumn(id).resizable && (
-                        <ColumnResizeHandle
-                          id={id}
-                          label={fmt(loc.library.resizeColumn, id === 'index' ? loc.library.colIndex : labels[id])}
-                          edge={i < titleIndex ? 'end' : 'start'}
-                          shown={shown}
-                          widths={cfg.widths}
-                          available={available}
-                          tableRef={tableRef}
-                          onCommit={table.setWidths}
-                        />
-                      )
-                    }
-                  />
-                ))}
-              </div>
-            </div>
-            <div role="rowgroup" ref={rowsRef} className="flex flex-col gap-1 p-1.5">
-              {total === 0 ? (
-                <div role="row">
-                  <div role="cell">
-                    {totalInLibrary === 0 ? (
-                      <EmptyState
-                        icon={<FolderPlus size={28} className="text-accent-purple" />}
-                        title={loc.library.empty}
-                        description={loc.library.emptyHint}
-                        action={
-                          <div className="flex flex-wrap justify-center gap-2.5">
-                            <Button variant="primary" onClick={handlePickFolder}>
-                              <FolderPlus /> {loc.library.addFolder}...
-                            </Button>
-                            <Button onClick={handlePickFiles}>
-                              <FilePlus className="text-accent-cyan" /> {loc.library.addFiles}...
-                            </Button>
-                          </div>
-                        }
-                      />
-                    ) : (
-                      <EmptyState
-                        icon={<Search size={28} />}
-                        title={fmt(loc.library.emptySearchTracks, librarySearch)}
-                        action={<Button onClick={() => setLibrarySearch('')}>{loc.library.clearSearch}</Button>}
-                      />
-                    )}
-                  </div>
-                </div>
-              ) : (
-                pageTracks.map((track, localIdx) => {
-                  const isCurrent = (activeTrackId != null && activeTrackId === track.id) || (currentPlayingTrack != null && currentPlayingTrack.id === track.id);
-                  return (
-                    <LibraryTrackRow
-                      key={track.id}
-                      track={track}
-                      index={start + localIdx}
-                      album={track.album_id != null ? albumById.get(track.album_id) : undefined}
-                      shown={shown}
-                      isCurrent={isCurrent}
-                      compact={cfg.compact}
-                      showCovers={cfg.showCovers}
-                      env={env}
-                    />
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {total > 0 && (
-            <div className="mt-3">
-              <LibraryPagination page={page} pageSize={pageSize} total={total} onPageChange={goToPage} onPageSizeChange={setPageSize} loc={loc} />
-            </div>
-          )}
-        </div>
-
-        {letterIndex && letterIndex.size > 0 && (
-          <AlphaJumpRail letterIndex={letterIndex} onJump={jumpToTrack} label={loc.library.alphaJumpLabel} otherLabel={loc.library.alphaJumpOther} />
-        )}
-      </div>
     </div>
   );
 };

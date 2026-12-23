@@ -46,13 +46,12 @@ export const OutputSettingsView: React.FC<OutputSettingsViewProps> = (props) => 
     <SettingsPage
       title={loc.settings.nav.audio}
       icon={<Speaker />}
-      tone="green"
       actions={
         <>
           <Button onClick={onOpenHealthCheck}>
             <Activity /> {loc.settings.runHealthCheck}
           </Button>
-          <Button variant="tinted" tone="green" onClick={onRefreshDevices}>
+          <Button variant="secondary" onClick={onRefreshDevices}>
             <RefreshCw /> {loc.library.refresh}
           </Button>
         </>

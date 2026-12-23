@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
+import { prefersReducedMotion } from '../utils/prefersReducedMotion';
 
 const DURATION_MS = 600;
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
-}
 
 /**
  * Eases a number from its previous value to `target`, so a figure that changes (a new range, a

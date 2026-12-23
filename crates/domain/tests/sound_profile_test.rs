@@ -1,4 +1,4 @@
-use domain::{plan_switch, ProfileSwitch};
+use domain::{ProfileSwitch, plan_switch};
 
 #[test]
 fn devices_without_a_profile_keep_sharing_one_sound() {

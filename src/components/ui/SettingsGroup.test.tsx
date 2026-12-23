@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { SettingRow } from './Card';
-import { ToggleSwitch } from '../common';
+import { ToggleSwitch } from '../common/ToggleSwitch';
 
 afterEach(cleanup);
 

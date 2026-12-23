@@ -5,8 +5,7 @@ use crate::bridge::PlaybackHostBridge;
 use audio_engine::AudioEngine;
 use domain::PlaybackState;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
-use windows::core::{factory, HSTRING};
+use std::sync::{Arc, mpsc};
 use windows::Foundation::{TimeSpan, TypedEventHandler, Uri};
 use windows::Media::{
     MediaPlaybackStatus, MediaPlaybackType, PlaybackPositionChangeRequestedEventArgs,
@@ -17,8 +16,9 @@ use windows::Media::{
 use windows::Storage::StorageFile;
 use windows::Storage::Streams::RandomAccessStreamReference;
 use windows::Win32::Foundation::{HWND, RPC_E_CHANGED_MODE};
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::WinRT::ISystemMediaTransportControlsInterop;
+use windows::core::{HSTRING, factory};
 
 /// 100-nanosecond ticks per millisecond (`TimeSpan::Duration`).
 const TICKS_PER_MS: i64 = 10_000;
@@ -28,6 +28,52 @@ enum SmtcOp {
     PlaybackStatus(PlaybackState),
     Seeked(u64),
     Shutdown,
+}
+
+/// A request from the system's media controls.
+enum SmtcAction {
+    Play,
+    Pause,
+    Stop,
+    Next,
+    Previous,
+    SeekTo(u64),
+}
+
+/// Runs the requests in order on their own thread. Switching tracks and seeking wait for short
+/// fades, which would hold up the COM thread that delivers the events. The thread ends once the
+/// event handlers, which hold the senders, are removed.
+fn spawn_action_worker(
+    bridge: Arc<dyn PlaybackHostBridge>,
+) -> std::io::Result<mpsc::Sender<SmtcAction>> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("auralune-smtc-actions".to_string())
+        .spawn(move || {
+            while let Ok(action) = rx.recv() {
+                match action {
+                    SmtcAction::Play => {
+                        let _ = bridge.play();
+                    }
+                    SmtcAction::Pause => {
+                        let _ = bridge.pause();
+                    }
+                    SmtcAction::Stop => {
+                        let _ = bridge.stop();
+                    }
+                    SmtcAction::Next => {
+                        let _ = bridge.next();
+                    }
+                    SmtcAction::Previous => {
+                        let _ = bridge.previous();
+                    }
+                    SmtcAction::SeekTo(position_ms) => {
+                        let _ = bridge.seek_to(position_ms);
+                    }
+                }
+            }
+        })?;
+    Ok(tx)
 }
 
 /// WinRT SMTC controller implementing [`MediaControls`].
@@ -165,35 +211,26 @@ fn init_smtc_session(
     smtc.SetIsPreviousEnabled(true)?;
     smtc.SetPlaybackStatus(MediaPlaybackStatus::Stopped)?;
 
-    let btn_bridge = Arc::clone(&bridge);
+    let actions = spawn_action_worker(bridge)?;
+    let btn_actions = actions.clone();
     let btn_token = smtc.ButtonPressed(&TypedEventHandler::<
         SystemMediaTransportControls,
         SystemMediaTransportControlsButtonPressedEventArgs,
     >::new(move |_, args| {
         if let Some(args) = args.as_ref() {
-            match args.Button()? {
-                SystemMediaTransportControlsButton::Play => {
-                    let _ = btn_bridge.play();
-                }
-                SystemMediaTransportControlsButton::Pause => {
-                    let _ = btn_bridge.pause();
-                }
-                SystemMediaTransportControlsButton::Stop => {
-                    let _ = btn_bridge.stop();
-                }
-                SystemMediaTransportControlsButton::Next => {
-                    let _ = btn_bridge.next();
-                }
-                SystemMediaTransportControlsButton::Previous => {
-                    let _ = btn_bridge.previous();
-                }
-                _ => {}
-            }
+            let action = match args.Button()? {
+                SystemMediaTransportControlsButton::Play => SmtcAction::Play,
+                SystemMediaTransportControlsButton::Pause => SmtcAction::Pause,
+                SystemMediaTransportControlsButton::Stop => SmtcAction::Stop,
+                SystemMediaTransportControlsButton::Next => SmtcAction::Next,
+                SystemMediaTransportControlsButton::Previous => SmtcAction::Previous,
+                _ => return Ok(()),
+            };
+            let _ = btn_actions.send(action);
         }
         Ok(())
     }))?;
 
-    let seek_bridge = Arc::clone(&bridge);
     let seek_token = smtc.PlaybackPositionChangeRequested(&TypedEventHandler::<
         SystemMediaTransportControls,
         PlaybackPositionChangeRequestedEventArgs,
@@ -202,7 +239,7 @@ fn init_smtc_session(
             let requested = args.RequestedPlaybackPosition()?;
             if requested.Duration >= 0 {
                 let pos_ms = (requested.Duration / TICKS_PER_MS) as u64;
-                let _ = seek_bridge.seek_to(pos_ms);
+                let _ = actions.send(SmtcAction::SeekTo(pos_ms));
             }
         }
         Ok(())
@@ -212,11 +249,12 @@ fn init_smtc_session(
     tracing::info!("Initialised Windows SMTC media controls");
 
     let mut current_duration_ms: u64 = 0;
+    let mut last_art: Option<LocalArt> = None;
     while let Ok(op) = rx.recv() {
         match op {
             SmtcOp::Track(info) => {
                 current_duration_ms = info.duration_ms;
-                let _ = apply_track(&smtc, &info);
+                let _ = apply_track(&smtc, &info, &mut last_art);
             }
             SmtcOp::PlaybackStatus(state) => {
                 let status = match state {
@@ -242,6 +280,7 @@ fn init_smtc_session(
 fn apply_track(
     smtc: &SystemMediaTransportControls,
     info: &MediaTrackInfo,
+    last_art: &mut Option<LocalArt>,
 ) -> windows::core::Result<()> {
     let updater = smtc.DisplayUpdater()?;
     updater.SetType(MediaPlaybackType::Music)?;
@@ -250,24 +289,44 @@ fn apply_track(
     music.SetArtist(&HSTRING::from(info.artist.as_str()))?;
     music.SetAlbumTitle(&HSTRING::from(info.album.as_str()))?;
 
-    let thumbnail = info.art_url.as_deref().and_then(load_thumbnail);
+    let thumbnail = info
+        .art_url
+        .as_deref()
+        .and_then(|url| load_thumbnail(url, last_art));
     let _ = updater.SetThumbnail(thumbnail.as_ref());
     updater.Update()?;
     apply_timeline(smtc, 0, info.duration_ms)
 }
 
-fn load_thumbnail(url: &str) -> Option<RandomAccessStreamReference> {
+/// The cover file opened last. Tracks of one album share it, and opening waits for the system.
+struct LocalArt {
+    url: String,
+    file: StorageFile,
+}
+
+fn load_thumbnail(
+    url: &str,
+    last_art: &mut Option<LocalArt>,
+) -> Option<RandomAccessStreamReference> {
     if url.starts_with("https://") {
         let uri = Uri::CreateUri(&HSTRING::from(url)).ok()?;
         return RandomAccessStreamReference::CreateFromUri(&uri).ok();
     }
     if url.starts_with("file://") || domain::paths::is_windows_path(url) {
+        if let Some(art) = last_art.as_ref().filter(|art| art.url == url) {
+            return RandomAccessStreamReference::CreateFromFile(&art.file).ok();
+        }
         let local = decode_local_art_path(url)?;
         let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(local.as_str()))
             .ok()?
             .join()
             .ok()?;
-        return RandomAccessStreamReference::CreateFromFile(&file).ok();
+        let thumbnail = RandomAccessStreamReference::CreateFromFile(&file).ok();
+        *last_art = Some(LocalArt {
+            url: url.to_string(),
+            file,
+        });
+        return thumbnail;
     }
     None
 }

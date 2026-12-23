@@ -28,6 +28,7 @@ export type ProcessingStage =
   | 'replay_gain'
   | 'crossfade'
   | 'resample'
+  | 'channel_mix'
   | 'dsp_engine'
   | 'pitch_tempo'
   | 'reverb'
@@ -40,7 +41,26 @@ export type ProcessingStage =
   | 'stereo_widener'
   | 'crossfeed'
   | 'limiter'
+  | 'sample_format'
   | 'volume';
+
+/** Mirrors `domain::output_path::AudioPathInfo`. `null` means the engine does not know the value. */
+export interface AudioPathInfo {
+  source_sample_rate: number | null;
+  source_channels: number | null;
+  dsp_latency_ms: number | null;
+  /** GStreamer factory name of the output element. */
+  sink: string | null;
+  output_format: string | null;
+  output_sample_rate: number | null;
+  buffer_ms: number;
+}
+
+/** Payload of `auralune://playback-progress`, sent between two full statuses. */
+export interface PlaybackProgress {
+  position_ms: number;
+  duration_ms: number | null;
+}
 
 export interface PlaybackStatus {
   state: 'Playing' | 'Paused' | 'Stopped';
@@ -67,7 +87,6 @@ export interface PlaybackStatus {
   limiter_enabled?: boolean;
   /** A sample above 0 dBFS was seen since the last `reset_clip_indicator`. */
   clip_detected?: boolean;
-  spectrum?: number[];
   replaygain_config?: {
     mode: 'Off' | 'Track' | 'Album';
     pre_amp_db: number;
@@ -82,4 +101,6 @@ export interface PlaybackStatus {
   is_loading?: boolean;
   /** Stages that currently change samples, in signal-chain order. Empty means bit-perfect. */
   processing_stages?: ProcessingStage[];
+  /** Formats, buffer and latency on the way to the output. */
+  audio_path?: AudioPathInfo;
 }

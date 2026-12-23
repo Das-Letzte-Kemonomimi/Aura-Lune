@@ -8,17 +8,17 @@ import type { Dispatch, SetStateAction } from 'react';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
 import { fmt } from '../../../utils/fmt';
-import { Button, Card, Chip, RangeSlider, SectionHeader, SliderRow, VerticalFader, type Tone } from '../../ui';
+import { Button, Card, Chip, RangeSlider, SectionHeader, SliderRow, VerticalFader } from '../../ui';
 
 /** One-click stem mixes, in the order of the preset grid. */
 const QUICK_MODES = [
-  { id: 'karaoke', label: 'karaokeMode', tone: 'pink' },
-  { id: 'acapella', label: 'acapellaSolo', tone: 'purple' },
-  { id: 'drums_only', label: 'drumsOnly', tone: 'amber' },
-  { id: 'rhythm_section', label: 'rhythmDrumsBass', tone: 'cyan' },
-  { id: 'instrumental', label: 'instrumental', tone: 'green' },
-  { id: 'practice_guitar', label: 'practiceNoGuitar', tone: 'red' },
-] as const satisfies readonly { id: string; label: keyof Translations['stems']; tone: Tone }[];
+  { id: 'karaoke', label: 'karaokeMode' },
+  { id: 'acapella', label: 'acapellaSolo' },
+  { id: 'drums_only', label: 'drumsOnly' },
+  { id: 'rhythm_section', label: 'rhythmDrumsBass' },
+  { id: 'instrumental', label: 'instrumental' },
+  { id: 'practice_guitar', label: 'practiceNoGuitar' },
+] as const satisfies readonly { id: string; label: keyof Translations['stems'] }[];
 
 /** Pan readout: `C`, `40L` or `25R`. */
 const formatPan = (pan: number) =>
@@ -185,7 +185,7 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
         format={(v) => `${Math.round(v * 100)}%`}
         onChange={(v) => {
           setMasterVolume(v);
-          applyMixToEngine(channels, v);
+          void applyMixToEngine(channels, v);
         }}
       />
 
@@ -201,8 +201,7 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
           {QUICK_MODES.map((mode) => (
             <Button
               key={mode.id}
-              variant="tinted"
-              tone={mode.tone}
+              variant="secondary"
               size="sm"
               onClick={() => handleApplyPreset(mode.id)}
               className="px-1.5 text-xxs whitespace-normal"
@@ -218,13 +217,13 @@ export const StemStudioWorkspace: React.FC<StemStudioWorkspaceProps> = ({
         <div className="mt-auto flex flex-col gap-1.5 border-t border-line pt-2.5">
           <span className="label-caps">{t.stems.trackAnalysis}</span>
           {onOpenChords && (
-            <Button variant="tinted" tone="pink" size="sm" onClick={onOpenChords} className="justify-start">
+            <Button variant="secondary" size="sm" onClick={onOpenChords} className="justify-start">
               <Music />
               {t.stems.chordsFromBass}
             </Button>
           )}
           {onOpenPianoRoll && (
-            <Button variant="tinted" tone="purple" size="sm" onClick={onOpenPianoRoll} className="justify-start">
+            <Button variant="secondary" size="sm" onClick={onOpenPianoRoll} className="justify-start">
               <Piano />
               {t.stems.vocalPianoRollBtn}
             </Button>

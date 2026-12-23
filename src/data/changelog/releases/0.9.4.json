@@ -1,0 +1,24 @@
+{
+  "version": "0.9.4",
+  "codename": "Kitsune Vintage Tape & Audio Path",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Akustyczny Fingerprinting i Autotagowanie (Chromaprint / AcoustID): rozpoznawanie utworów bez tagów bezpośrednio z fali dźwiękowej za pomocą narzędzia fpcalc oraz API AcoustID / MusicBrainz z poziomu Edytora Tagów (przycisk „Wykryj z fali audio”) wraz z wyborem wariantów wydań.",
+      "en": "Acoustic Fingerprinting & Autotagging (Chromaprint / AcoustID): identify untagged audio files directly from acoustic waveform using fpcalc and AcoustID / MusicBrainz REST API inside Tag Editor with candidate release picker."
+    },
+    {
+      "pl": "Symulator Brzmienia Winylowego & Taśmy (Lo-Fi Vinyl & Tape Noise FX): proceduralny generator szumu mikrorowków winyla, obrotowego sweepu 33⅓/45 RPM, trzasków kurzu i pomruku igły oraz szumu taśmy chromowej zintegrowany z gramofonem VinylTurntable z auto-sync na pauzie.",
+      "en": "Lo-Fi Vinyl & Tape Noise FX Simulator: procedural synthesizer of vinyl micro-groove hiss, 33⅓/45 RPM cyclic rotation sweep, dust crackle, stylus rumble, and chrome tape hiss integrated into VinylTurntable with auto-sync on pause."
+    },
+    {
+      "pl": "Retro Magnetofon Szpulowy / Kaseta Studyjna (TapeDeckWidget): 4. tryb wizualny w sekcji Now Playing z obracającymi się szpulami aluminiowymi NAB, fizycznym przemieszczaniem nawoju taśmy zależnym od pozycji w utworze, mechanicznym licznikiem obrotów i przełącznikiem prędkości 7½ / 3¾ IPS.",
+      "en": "Retro Reel-to-Reel Tape Deck (TapeDeckWidget): 4th visual mode in Now Playing featuring rotating aluminum NAB reels with physical tape spool transfer physics, mechanical 4-digit counter, and 7½ / 3¾ IPS tape speed toggle."
+    },
+    {
+      "pl": "Audiophile Audio Path & Bit-Perfect Stream Inspector (AudioPathInspectorModal): interaktywny inspektor pełnego łańcucha sygnałowego audio w stylu Powerampa po kliknięciu plakietki PipeWire, wizualizacja 4 etapów toru, wskaźnik BIT-PERFECT DIRECT oraz 1-klikowy reset do czystego passthrough.",
+      "en": "Audiophile Audio Path & Bit-Perfect Stream Inspector (AudioPathInspectorModal): Poweramp-style interactive signal path inspector opened by clicking PipeWire badge, 4-stage pipeline visualization, BIT-PERFECT DIRECT status, and 1-click passthrough reset."
+    }
+  ]
+}

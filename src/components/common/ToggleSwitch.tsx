@@ -29,7 +29,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onChange, l
     />
     <span
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 rounded-full bg-white/20 transition-[background-color,box-shadow] duration-200 peer-checked:bg-accent-gradient peer-checked:shadow-halo-sm peer-checked:shadow-accent-purple/45 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-purple"
+      className="pointer-events-none absolute inset-0 rounded-full bg-white/20 transition-colors duration-200 peer-checked:bg-accent-purple peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent-purple"
     />
     <span
       aria-hidden="true"

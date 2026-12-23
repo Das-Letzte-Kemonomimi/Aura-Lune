@@ -1,8 +1,8 @@
 //! Quick "check for changes" and library folder removal.
 
 use library::{
-    refresh_library, remove_folder, LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary,
-    SETTING_LIBRARY_MOUNT_POINTS,
+    LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, SETTING_LIBRARY_MOUNT_POINTS,
+    refresh_library, remove_folder,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

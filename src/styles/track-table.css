@@ -1,0 +1,80 @@
+/*
+ * The track table shared by Library, Playlists and the queue. Its header and footer are bands that
+ * reach the edges of the panel around it, which takes negative margins matched by padding: `--panel`
+ * is the panel's own padding, `--inset-l` / `--inset-r` the room beside the columns.
+ */
+@layer components {
+  .track-table {
+    --panel: 1.25rem;
+    --inset-l: var(--panel);
+    --inset-r: var(--panel);
+    margin-inline: calc(var(--panel) * -1);
+    padding-inline: var(--inset-l) var(--inset-r);
+    border-bottom-left-radius: calc(var(--radius-2xl, 1rem) - 1px);
+    border-bottom-right-radius: calc(var(--radius-2xl, 1rem) - 1px);
+    overflow: clip;
+  }
+
+  /* The rail stands on the table's right inset, so the bands still span the panel. */
+  .track-table-railed {
+    --inset-r: calc(var(--panel) + 1.5rem + 0.5rem);
+  }
+
+  .track-band {
+    margin-inline: calc(var(--inset-l) * -1) calc(var(--inset-r) * -1);
+    padding-inline: var(--inset-l) var(--inset-r);
+    background: var(--band);
+  }
+
+  /* Rows outside the window cost no layout or paint. A row with an open menu must not clip it. */
+  .track-row {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 2.75rem;
+  }
+
+  .track-row:has([aria-expanded='true']) {
+    content-visibility: visible;
+  }
+
+  .track-row[data-drop]::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent-purple);
+  }
+
+  .track-row[data-drop='before']::after {
+    top: 0;
+  }
+
+  .track-row[data-drop='after']::after {
+    bottom: 0;
+  }
+
+  /*
+   * Stays visible at the bottom edge while the list scrolls. When the fixed player bar is visible,
+   * `<main data-dock-visible>` clears it with `pb-above-dock-3` (`--dock-height + 0.75rem`) and
+   * sticky boxes stop at that padding: pulling the footer down by the 0.75rem gap plus the app's
+   * outer bottom padding (`--app-pb`) seats it flush on the dock. Without the dock (e.g. Now
+   * Playing while the stage transport is on screen), `<main>` has no bottom padding, so `bottom: 0`
+   * keeps the footer cleanly inside `<main>` without clipping.
+   */
+  .track-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+  }
+
+  main[data-dock-visible='true'] .track-foot {
+    bottom: calc(-0.75rem - var(--app-pb, 0.625rem));
+  }
+
+  /* A low window keeps the room for songs, unless the footer holds the selection's actions. */
+  @media (height < 40rem) {
+    .track-foot:not(:has([role='toolbar'])) {
+      position: static;
+    }
+  }
+}

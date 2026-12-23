@@ -77,10 +77,10 @@ fn ensure_writable_applies_home_rules_when_home_is_a_symlink() {
                 spelling.display()
             );
         }
-        assert!(check(
-            spelling.join(".local/share/com.auralune.player/providers/youtube/cookies.txt")
-        )
-        .is_err());
+        assert!(
+            check(spelling.join(".local/share/com.auralune.player/providers/youtube/cookies.txt"))
+                .is_err()
+        );
     }
 }
 

@@ -43,7 +43,10 @@ async fn fail_track_writes(db: &Database, event: &str) {
         "CREATE TRIGGER fail_writes BEFORE {event} ON tracks \
          BEGIN SELECT RAISE(ABORT, 'forced write failure'); END;"
     );
-    sqlx::query(&sql).execute(db.pool()).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .execute(db.pool())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

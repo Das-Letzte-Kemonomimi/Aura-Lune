@@ -1,0 +1,26 @@
+{
+  "version": "0.5.0",
+  "codename": "Velvet Discord & Kitsune Resonance",
+  "date": "2026-10-25",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Natywna integracja Discord Rich Presence (RPC) dla Linuksa: bezpośrednia, bezblokadowa obsługa gniazda Unix Domain Socket ($XDG_RUNTIME_DIR/discord-ipc-0..9) wspierająca oficjalnego Discorda, Vesktop, WebCord, ArmCord oraz Flatpak.",
+      "en": "Native Discord Rich Presence (RPC) for Linux: direct, non-blocking Unix Domain Socket client ($XDG_RUNTIME_DIR/discord-ipc-0..9) supporting official Discord, Vesktop, WebCord, ArmCord, and Flatpak."
+    },
+    {
+      "pl": "Status „Słucha” (Listening) z tytułem utworu, artystą, albumem, okładką, czasem na żywo (pasek postępu) oraz przyciskiem do Auralune.",
+      "en": "Listening activity with track title, artist, album, cover artwork, live progress bar, and clickable button to Auralune player."
+    },
+    {
+      "pl": "Dedykowana szklana karta w Ustawieniach z neonowym wskaźnikiem połączenia na żywo, przełącznikiem i konfigurowalnym Client ID.",
+      "en": "Dedicated glassmorphic card in Settings with live glowing connection indicator, toggle switch, and custom Discord Client ID."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Ciche wznawianie sesji IPC w tle po restarcie klienta Discord bez blokowania wątków odtwarzacza ani UI.",
+      "en": "Silent background IPC session recovery on Discord client restarts without blocking audio threads or UI."
+    }
+  ]
+}

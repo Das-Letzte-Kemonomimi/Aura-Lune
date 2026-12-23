@@ -11,6 +11,7 @@ import { readCachedKeyBpm } from '../utils/keyBpmCache';
 import { isProviderUri } from '../utils/providerUri';
 import { usePreloadedCover } from './usePreloadedCover';
 import { useTauriEvent } from './useTauriEvent';
+import { useWaveformDetail } from './useWaveformDetail';
 
 export interface UseCurrentTrackInfoOptions {
   tracks: TrackRecord[];
@@ -433,7 +434,7 @@ export function useCurrentTrackInfo({
   }, [currentRadioStation, cleanLiveTitle, currentPlayingTrack?.artist, status.current_track?.artist, activeProviderMeta?.artist, status.current_track?.title, tracks.length, isPlayingRadio, loc.player.unknownArtist]);
 
   // 10. Real FFT Spectral Waveform Profile (extracted via Rust/GStreamer + SQLite cache)
-  const WAVEFORM_BUCKETS = 480;
+  const WAVEFORM_BUCKETS = 960;
   const WAVEFORM_SESSION_CACHE_CAP = 64;
   const waveformCacheRef = useRef<Map<string, { peaks: number[]; bands: SpectralBandTriple[] }>>(new Map());
   const [waveformState, setWaveformState] = useState<{
@@ -512,6 +513,10 @@ export function useCurrentTrackInfo({
   const trackWaveformPeaks = waveformState.peaks;
   const trackWaveformBands = waveformState.bands;
   const isWaveformLoading = waveformState.isLoading;
+  // Only once this track's overview is in: that has waited for a download, and its decode brings the detail along.
+  const hasOverview =
+    waveformState.peaks.length > 0 && waveformState.key === `${waveformSourcePath}|${waveformTrackId ?? ''}`;
+  const trackWaveformZoom = useWaveformDetail({ path: hasOverview ? waveformSourcePath : null, trackId: waveformTrackId });
 
   return {
     currentPlayingTrack,
@@ -527,6 +532,7 @@ export function useCurrentTrackInfo({
     effectiveDisplayArtist,
     trackWaveformPeaks,
     trackWaveformBands,
+    trackWaveformZoom,
     isWaveformLoading,
     isPlayingRadio,
   };

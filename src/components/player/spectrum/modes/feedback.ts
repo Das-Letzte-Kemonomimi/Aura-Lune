@@ -73,7 +73,7 @@ export const drawFeedbackWarp: Drawer = ({ ctx, width, height, dpr, dt, bands, c
 
   if (isPlaying) {
     const energy = mean(bands, 0, count);
-    const bass = mean(bands, 0, Math.min(4, count));
+    const bass = mean(bands, 0, Math.max(1, count / 8));
     if (rt.onset.update(bands, count, dt) > 0) state.beat = 1;
     state.hue = (state.hue + dt * (HUE_SPEED_BASE + HUE_SPEED_ENERGY * energy)) % HUE_STEPS;
 

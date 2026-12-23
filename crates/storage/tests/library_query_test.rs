@@ -146,10 +146,261 @@ async fn test_query_library_tracks_pagination_search_and_offsets() {
     db.reconcile_artists_for_tracks(&[new_id]).await.unwrap();
 
     let index = db.artist_index().await.unwrap();
-    assert!(index
-        .iter()
-        .any(|a| a.name == "LiSA" && a.primary_track_ids.contains(&extra_id)));
-    assert!(index
-        .iter()
-        .any(|a| a.name == "Kenshi Yonezu" && a.primary_track_ids.contains(&new_id)));
+    assert!(
+        index
+            .iter()
+            .any(|a| a.name == "LiSA" && a.primary_track_ids.contains(&extra_id))
+    );
+    assert!(
+        index
+            .iter()
+            .any(|a| a.name == "Kenshi Yonezu" && a.primary_track_ids.contains(&new_id))
+    );
+}
+
+/// Track with the fields the library filters read; everything else comes from the dummy track.
+async fn add_track(
+    db: &storage::Database,
+    title: &str,
+    artist: &str,
+    album_id: Option<i64>,
+    edit: impl FnOnce(&mut storage::TrackRecord),
+) -> i64 {
+    let mut track = make_dummy_track(&format!("/f/{title}.flac"), title, artist);
+    track.album_id = album_id;
+    edit(&mut track);
+    db.upsert_track(&track).await.unwrap()
+}
+
+async fn titles(db: &storage::Database, query: LibraryTrackQuery) -> Vec<String> {
+    let page = db
+        .query_library_tracks(&LibraryTrackQuery {
+            sort_field: "title".to_string(),
+            page: 1,
+            page_size: 50,
+            ..query
+        })
+        .await
+        .unwrap();
+    page.tracks.into_iter().map(|t| t.title).collect()
+}
+
+#[tokio::test]
+async fn filters_by_rating_tempo_decade_key_and_genre() {
+    let db = setup_test_db().await;
+    let album = db
+        .upsert_album("Nineties", "Various", Some(1994), None, None)
+        .await
+        .unwrap();
+    let a = add_track(&db, "a", "X", Some(album), |t| {
+        t.bpm = Some(90.0);
+        t.initial_key = Some("8A".to_string());
+        t.genre = Some("J-Rock; Anime".to_string());
+    })
+    .await;
+    let b = add_track(&db, "b", "X", None, |t| {
+        t.year = Some(2003);
+        t.bpm = Some(120.0);
+        t.initial_key = Some("Am".to_string());
+        t.genre = Some("Rock".to_string());
+    })
+    .await;
+    add_track(&db, "c", "X", None, |_| {}).await;
+    db.set_track_rating(a, 5).await.unwrap();
+    db.set_track_rating(b, 3).await.unwrap();
+
+    let min_rating = LibraryTrackQuery {
+        min_rating: Some(4),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, min_rating).await, ["a"]);
+
+    // The upper end is exclusive, and an unknown tempo is outside every range.
+    let below_120 = LibraryTrackQuery {
+        max_bpm: Some(120.0),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, below_120).await, ["a"]);
+    let from_120 = LibraryTrackQuery {
+        min_bpm: Some(120.0),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, from_120).await, ["b"]);
+
+    // The album's year stands in for a missing track year.
+    let nineties = LibraryTrackQuery {
+        decade: Some(1990),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, nineties).await, ["a"]);
+
+    // Both notations of A minor match, and a value that is no key matches nothing.
+    let a_minor = LibraryTrackQuery {
+        key: Some("8A".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, a_minor).await, ["a", "b"]);
+    let no_key = LibraryTrackQuery {
+        key: Some("???".to_string()),
+        ..Default::default()
+    };
+    assert!(titles(&db, no_key).await.is_empty());
+
+    // One genre of a multi-value tag matches as a whole, not as part of another name.
+    let rock = LibraryTrackQuery {
+        facet_genre: Some("Rock".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, rock).await, ["b"]);
+    let anime = LibraryTrackQuery {
+        facet_genre: Some("Anime".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, anime).await, ["a"]);
+}
+
+#[tokio::test]
+async fn totals_and_groups_cover_matches_on_every_page() {
+    let db = setup_test_db().await;
+    let zeta = db
+        .upsert_album("Zeta", "X", Some(2001), None, None)
+        .await
+        .unwrap();
+    let alpha = db
+        .upsert_album("Alpha", "Y", Some(2010), None, None)
+        .await
+        .unwrap();
+    for (title, artist, album, track_no) in [
+        ("z2", "X", Some(zeta), 2),
+        ("z1", "X", Some(zeta), 1),
+        ("a1", "Y", Some(alpha), 1),
+        ("loose", "X", None, 1),
+    ] {
+        add_track(&db, title, artist, album, |t| {
+            t.track_no = Some(track_no);
+            t.duration_ms = 1000;
+            t.file_size = 10;
+        })
+        .await;
+    }
+    let by_album = LibraryTrackQuery {
+        sort_field: "default".to_string(),
+        group_by: Some("album".to_string()),
+        page: 1,
+        page_size: 2,
+        ..Default::default()
+    };
+
+    let page = db.query_library_tracks(&by_album).await.unwrap();
+    assert_eq!((page.total, page.tracks.len()), (4, 2));
+    assert_eq!((page.total_duration_ms, page.total_size_bytes), (4000, 40));
+    let order: Vec<&str> = page.tracks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(order, ["a1", "z1"]);
+    // Zeta continues on the next page: its total counts both tracks, `page_rows` only this one.
+    let zeta_group = &page.groups[1];
+    assert_eq!(zeta_group.key, zeta.to_string());
+    assert_eq!((zeta_group.track_count, zeta_group.page_rows), (2, 1));
+
+    let one_group = db
+        .query_library_tracks(&LibraryTrackQuery {
+            group_key: Some(zeta.to_string()),
+            page_size: 50,
+            ..by_album.clone()
+        })
+        .await
+        .unwrap();
+    assert_eq!(one_group.total, 2);
+
+    let by_year = db
+        .query_library_tracks(&LibraryTrackQuery {
+            group_by: Some("year".to_string()),
+            page_size: 50,
+            ..by_album
+        })
+        .await
+        .unwrap();
+    let years: Vec<&str> = by_year.groups.iter().map(|g| g.key.as_str()).collect();
+    assert_eq!(years, ["2010", "2001", ""]);
+}
+
+#[tokio::test]
+async fn facet_whitespace_camelot_key_sort_and_hires_threshold() {
+    let db = setup_test_db().await;
+    add_track(&db, "k10a", "A", None, |t| {
+        t.initial_key = Some("10A".to_string());
+        t.genre = Some(" Rock ;  Pop ".to_string());
+        t.composer = Some(" Yuki Kajiura ;  Sawano ".to_string());
+        t.bit_depth = Some(16);
+        t.sample_rate = 64_000;
+    })
+    .await;
+    add_track(&db, "k2a", "A", None, |t| {
+        t.initial_key = Some("2A".to_string());
+        t.genre = Some(" Ambient ".to_string());
+        t.bit_depth = Some(16);
+        t.sample_rate = 88_200;
+    })
+    .await;
+    add_track(&db, "kam", "A", None, |t| {
+        t.initial_key = Some("Am".to_string());
+        t.bit_depth = Some(24);
+        t.sample_rate = 48_000;
+    })
+    .await;
+
+    // Facets normalize whitespace around `;` and leading/trailing spaces.
+    assert_eq!(
+        titles(
+            &db,
+            LibraryTrackQuery {
+                facet_genre: Some("Pop".to_string()),
+                ..Default::default()
+            }
+        )
+        .await,
+        ["k10a"]
+    );
+    assert_eq!(
+        titles(
+            &db,
+            LibraryTrackQuery {
+                facet_genre: Some("Ambient".to_string()),
+                ..Default::default()
+            }
+        )
+        .await,
+        ["k2a"]
+    );
+    assert_eq!(
+        titles(
+            &db,
+            LibraryTrackQuery {
+                facet_composer: Some("Sawano".to_string()),
+                ..Default::default()
+            }
+        )
+        .await,
+        ["k10a"]
+    );
+
+    // Key sort follows Camelot wheel order (2A < 8A/Am < 10A), not ASCII ("10A" < "2A").
+    let by_key_asc = db
+        .query_library_tracks(&LibraryTrackQuery {
+            sort_field: "key".to_string(),
+            sort_order: "asc".to_string(),
+            page: 1,
+            page_size: 50,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let key_order: Vec<&str> = by_key_asc.tracks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(key_order, ["k2a", "kam", "k10a"]);
+
+    // Hi-Res matches 24-bit or >= 88.2 kHz (excluding 16-bit / 64 kHz).
+    let hires = LibraryTrackQuery {
+        smart_filter: Some("hires".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, hires).await, ["k2a", "kam"]);
 }

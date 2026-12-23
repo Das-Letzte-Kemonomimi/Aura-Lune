@@ -1,6 +1,6 @@
 use providers::youtube::cache::{
-    cached_dir_stats, find_cached_audio_file, is_audio_cache_filename, part_file_name,
-    prune_audio_cache_to_budget, remove_stale_part_files, MIN_VALID_AUDIO_BYTES,
+    MIN_VALID_AUDIO_BYTES, cached_dir_stats, find_cached_audio_file, is_audio_cache_filename,
+    part_file_name, prune_audio_cache_to_budget, remove_stale_part_files,
 };
 use std::time::{Duration, SystemTime};
 
@@ -93,5 +93,21 @@ fn stale_part_files_are_removed_and_fresh_ones_stay() {
         "a download in progress is younger than the limit"
     );
     assert!(complete.exists(), "complete files are never swept");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cached_audio_is_found_under_usual_and_unusual_extensions() {
+    let dir = temp_dir("extensions");
+    write_audio(&dir.join("usual.webm"));
+    write_audio(&dir.join("unusual.flac"));
+    std::fs::write(dir.join("short.opus"), b"cut off").unwrap();
+    write_audio(&dir.join("short.wav"));
+
+    let found = |id: &str| find_cached_audio_file(&dir, id);
+    assert_eq!(found("usual"), Some(dir.join("usual.webm")));
+    assert_eq!(found("unusual"), Some(dir.join("unusual.flac")));
+    assert_eq!(found("short"), Some(dir.join("short.wav")));
+    assert_eq!(found("usu"), None);
     let _ = std::fs::remove_dir_all(&dir);
 }

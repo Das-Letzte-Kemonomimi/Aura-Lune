@@ -1,4 +1,4 @@
-use domain::bit_perfect::{active_stages, ProcessingStage, SignalPath};
+use domain::bit_perfect::{PcmFormat, ProcessingStage, SignalPath, active_stages, dither_bits};
 use domain::dynamics::{SaturatorConfig, SaturatorMode, StereoWidenerConfig};
 use domain::replaygain::ReplayGainMode;
 
@@ -181,4 +181,96 @@ fn stage_names_serialise_in_snake_case_for_the_ui() {
     let json = serde_json::to_string(&[ProcessingStage::ReplayGain, ProcessingStage::GraphicEq])
         .expect("serialise stages");
     assert_eq!(json, r#"["replay_gain","graphic_eq"]"#);
+}
+
+#[test]
+fn converting_the_stream_for_the_output_breaks_bit_perfect() {
+    assert_only(ProcessingStage::Resample, |p| p.resampled = true);
+    assert_only(ProcessingStage::ChannelMix, |p| p.channels_mixed = true);
+    assert_only(ProcessingStage::SampleFormat, |p| {
+        p.samples_converted = true
+    });
+}
+
+const fn int(bits: u32) -> PcmFormat {
+    PcmFormat { bits, float: false }
+}
+
+const fn float(bits: u32) -> PcmFormat {
+    PcmFormat { bits, float: true }
+}
+
+#[test]
+fn samples_survive_an_output_that_can_hold_every_value() {
+    for (decoded, output) in [
+        (int(16), int(16)),
+        (int(20), int(20)),
+        (int(16), int(24)),
+        (int(16), int(32)),
+        (int(24), int(24)),
+        (int(16), float(32)),
+        (int(24), float(64)),
+        (float(32), float(32)),
+        (float(32), float(64)),
+    ] {
+        assert!(decoded.survives(output), "{decoded:?} -> {output:?}");
+    }
+}
+
+#[test]
+fn samples_change_when_precision_is_lost() {
+    for (decoded, output) in [
+        (int(24), int(16)),
+        (int(16), int(8)),
+        // The processing chain is 32-bit float, which holds 24 bits.
+        (int(32), int(32)),
+        (int(32), float(32)),
+        (float(64), float(64)),
+        (float(32), int(32)),
+        (float(32), int(24)),
+    ] {
+        assert!(!decoded.survives(output), "{decoded:?} -> {output:?}");
+    }
+}
+
+#[test]
+fn an_exact_path_into_a_shallow_output_is_not_dithered() {
+    assert_eq!(dither_bits(&SignalPath::default(), int(16)), None);
+    // The volume is applied after the conversion, to samples that are already integers.
+    let quieter = SignalPath {
+        volume: 0.5,
+        ..SignalPath::default()
+    };
+    assert_eq!(dither_bits(&quieter, int(16)), None);
+}
+
+#[test]
+fn changed_samples_are_dithered_down_to_a_shallow_integer_output() {
+    let limited = SignalPath {
+        limiter_active: true,
+        ..SignalPath::default()
+    };
+    let narrowed = SignalPath {
+        samples_converted: true,
+        ..SignalPath::default()
+    };
+    for path in [limited, narrowed] {
+        for bits in [8, 16, 20] {
+            assert_eq!(dither_bits(&path, int(bits)), Some(bits));
+        }
+        // The quantisation error of a deeper output is inaudible, and a float one has none.
+        for output in [int(24), int(32), float(32)] {
+            assert_eq!(dither_bits(&path, output), None, "{output:?}");
+        }
+    }
+}
+
+#[test]
+fn only_shallow_integer_outputs_take_dither() {
+    for bits in [8, 16, 20] {
+        assert!(int(bits).takes_dither(), "{bits}-bit");
+    }
+    for output in [int(24), int(32), float(32)] {
+        assert!(!output.takes_dither(), "{output:?}");
+    }
 }

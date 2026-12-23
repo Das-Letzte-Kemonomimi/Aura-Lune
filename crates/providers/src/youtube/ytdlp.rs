@@ -2,8 +2,8 @@
 
 use super::cache::{self, CachedYouTubeSidecar};
 use super::quality::{StreamQuality, YTDLP_AUDIO_FORMAT};
-use crate::model::{LimitationSeverity, ProviderLimitation, ResolvedStream};
 use crate::ProviderError;
+use crate::model::{LimitationSeverity, ProviderLimitation, ResolvedStream};
 use async_trait::async_trait;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -19,8 +19,7 @@ const SLOW_RESOLVE_WARN: Duration = Duration::from_secs(5);
 /// Never combine it with `default` in one run: `visionos,default` was refused with HTTP 403.
 pub const PRIMARY_PLAYER_CLIENT: &str = "visionos";
 const CACHE_TOUCH_MIN_AGE: Duration = Duration::from_secs(5 * 60);
-const YTDLP_PRINT_FORMAT: &str =
-    "%(acodec)s\t%(abr)s\t%(asr)s\t%(ext)s\t%(title)s\t%(artist,uploader,channel)s\t%(album)s\t%(duration)s\t%(thumbnail)s\t%(format_id)s";
+const YTDLP_PRINT_FORMAT: &str = "%(acodec)s\t%(abr)s\t%(asr)s\t%(ext)s\t%(title)s\t%(artist,uploader,channel)s\t%(album)s\t%(duration)s\t%(thumbnail)s\t%(format_id)s";
 
 /// One yt-dlp download of a YouTube track's audio into the stream cache.
 #[derive(Debug, Clone, Copy)]
@@ -242,6 +241,8 @@ pub fn should_retry_with_default_client(err: &ProviderError) -> bool {
     }
 }
 
+/// Downloads the track, replacing any cached file of it. Callers look in the cache first.
+///
 /// Shared `yt-dlp` download invocation using `yt-dlp` directly as the transport base so
 /// YouTube anti-bot checks, PoTokens, retries, and cookies work reliably and GStreamer
 /// plays a local `file://` audio stream with full timeline seeking.
@@ -258,14 +259,12 @@ pub async fn run_ytdlp_command(
         quality,
     } = *request;
     let safe_id = cache::sanitize_cache_id(video_id);
-    if !use_fallback_client {
-        if let Some(cached) = resolve_cached_local_stream(cache_dir, video_id, quality) {
-            return Ok(cached);
-        }
-    }
     // A file left over from a lower quality tier (or a failed client) would make yt-dlp report
     // "already downloaded" and keep it, mislabelled with the new tier.
-    cache::remove_cached_audio_files(cache_dir, &safe_id);
+    let (dir, id) = (cache_dir.to_path_buf(), safe_id.clone());
+    tokio::task::spawn_blocking(move || cache::remove_cached_audio_files(&dir, &id))
+        .await
+        .map_err(|e| ProviderError::Internal(format!("Cache cleanup failed: {e}")))?;
 
     tokio::fs::create_dir_all(cache_dir).await.map_err(|e| {
         ProviderError::Internal(format!(
@@ -296,7 +295,9 @@ pub async fn run_ytdlp_command(
         cmd.arg("--extractor-args").arg(extractor_args);
     }
 
-    if let Some(cookies) = cookies_path.filter(|p| p.exists()) {
+    if let Some(cookies) = cookies_path
+        && tokio::fs::metadata(cookies).await.is_ok()
+    {
         cmd.arg("--cookies").arg(cookies);
     }
 
@@ -351,7 +352,22 @@ pub async fn run_ytdlp_command(
         );
     }
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let cache_dir = cache_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        register_download(&cache_dir, &safe_id, &stdout, quality)
+    })
+    .await
+    .map_err(|e| ProviderError::Internal(format!("Reading the download failed: {e}")))?
+}
+
+/// Finds the file yt-dlp wrote and records its details next to it. Blocking.
+fn register_download(
+    cache_dir: &Path,
+    safe_id: &str,
+    stdout: &str,
+    quality: StreamQuality,
+) -> Result<ResolvedStream, ProviderError> {
     let lines: Vec<&str> = stdout
         .lines()
         .map(str::trim)
@@ -366,14 +382,14 @@ pub async fn run_ytdlp_command(
         .find(|p| crate::shared::is_file_inside_dir(cache_dir, p));
 
     let final_path = printed_path
-        .or_else(|| cache::find_cached_audio_file(cache_dir, &safe_id))
+        .or_else(|| cache::find_cached_audio_file(cache_dir, safe_id))
         .ok_or_else(|| {
             ProviderError::NotFound(
                 "yt-dlp finished without writing a playable audio file.".to_string(),
             )
         })?;
 
-    let merged_sidecar = match (cache::read_sidecar_meta(cache_dir, &safe_id), parsed_meta) {
+    let merged_sidecar = match (cache::read_sidecar_meta(cache_dir, safe_id), parsed_meta) {
         (Some(mut existing), Some(fresh)) => {
             if existing.title.is_none() {
                 existing.title = fresh.title;
@@ -413,7 +429,7 @@ pub async fn run_ytdlp_command(
         sc
     });
     if let Some(ref sc) = merged_sidecar {
-        cache::write_sidecar_meta(cache_dir, &safe_id, sc);
+        cache::write_sidecar_meta(cache_dir, safe_id, sc);
     }
 
     path_to_resolved_stream(&final_path, merged_sidecar.as_ref())

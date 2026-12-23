@@ -83,16 +83,16 @@ pub fn map_desktop_entry_to_ytdlp_browser_with_home(
         return Some("firefox".to_string());
     }
     if id.contains("firefox") {
-        if !home_dir.is_some_and(|h| h.join(".mozilla/firefox").is_dir()) {
-            if let Some(dir) = first_existing_dir(
+        if !home_dir.is_some_and(|h| h.join(".mozilla/firefox").is_dir())
+            && let Some(dir) = first_existing_dir(
                 home_dir,
                 &[
                     ".var/app/org.mozilla.firefox/.mozilla/firefox",
                     "snap/firefox/common/.mozilla/firefox",
                 ],
-            ) {
-                return Some(format!("firefox:{}", dir.display()));
-            }
+            )
+        {
+            return Some(format!("firefox:{}", dir.display()));
         }
         return Some("firefox".to_string());
     }
@@ -100,10 +100,9 @@ pub fn map_desktop_entry_to_ytdlp_browser_with_home(
         if let Some(dir) = first_existing_dir(
             home_dir,
             &[".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"],
-        ) {
-            if !home_dir.is_some_and(|h| h.join(".config/BraveSoftware/Brave-Browser").is_dir()) {
-                return Some(format!("brave:{}", dir.display()));
-            }
+        ) && !home_dir.is_some_and(|h| h.join(".config/BraveSoftware/Brave-Browser").is_dir())
+        {
+            return Some(format!("brave:{}", dir.display()));
         }
         return Some("brave".to_string());
     }
@@ -120,10 +119,9 @@ pub fn map_desktop_entry_to_ytdlp_browser_with_home(
         if let Some(dir) = first_existing_dir(
             home_dir,
             &[".var/app/org.chromium.Chromium/config/chromium"],
-        ) {
-            if !home_dir.is_some_and(|h| h.join(".config/chromium").is_dir()) {
-                return Some(format!("chromium:{}", dir.display()));
-            }
+        ) && !home_dir.is_some_and(|h| h.join(".config/chromium").is_dir())
+        {
+            return Some(format!("chromium:{}", dir.display()));
         }
         return Some("chromium".to_string());
     }
@@ -131,10 +129,9 @@ pub fn map_desktop_entry_to_ytdlp_browser_with_home(
         if let Some(dir) = first_existing_dir(
             home_dir,
             &[".var/app/com.google.Chrome/config/google-chrome"],
-        ) {
-            if !home_dir.is_some_and(|h| h.join(".config/google-chrome").is_dir()) {
-                return Some(format!("chrome:{}", dir.display()));
-            }
+        ) && !home_dir.is_some_and(|h| h.join(".config/google-chrome").is_dir())
+        {
+            return Some(format!("chrome:{}", dir.display()));
         }
         return Some("chrome".to_string());
     }

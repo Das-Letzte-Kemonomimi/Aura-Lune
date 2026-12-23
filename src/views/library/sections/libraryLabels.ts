@@ -1,4 +1,6 @@
 import type { Translations } from '../../../i18n';
+import { fmt } from '../../../utils/fmt';
+import { TEMPO_RANGES, type TempoRange } from './libraryFilterModel';
 import { LIBRARY_SORT_FIELDS, type LibrarySortField } from './trackModel';
 import type { LibraryColumnGroup, LibraryColumnId } from './libraryColumnsModel';
 
@@ -81,4 +83,12 @@ export function libraryColumnGroupLabels(loc: Translations): Record<LibraryColum
     stats: l.columnsGroupStats,
     file: l.columnsGroupFile,
   };
+}
+
+/** Name of a tempo range in BPM. */
+export function tempoLabel(loc: Translations, tempo: TempoRange): string {
+  const { min, max } = TEMPO_RANGES[tempo];
+  if (min === null) return fmt(loc.library.tempoUnder, String(max));
+  if (max === null) return fmt(loc.library.tempoFrom, String(min));
+  return fmt(loc.playlists.bpmRange, String(min), String(max));
 }

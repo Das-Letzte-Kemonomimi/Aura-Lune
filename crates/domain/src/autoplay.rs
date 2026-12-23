@@ -7,6 +7,7 @@ use crate::album_grouping::{UNKNOWN_ARTIST, VARIOUS_ARTISTS};
 use crate::genre::{split_genres, statistic_genres};
 use crate::queue::SplitMix64;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 
 /// Most tracks one batch takes from a single album, while other albums are available.
 const MAX_PER_ALBUM: usize = 2;
@@ -94,6 +95,12 @@ fn push_name(names: &mut Vec<String>, raw: &str) {
 pub struct CamelotKey {
     pub number: u8,
     pub minor: bool,
+}
+
+impl fmt::Display for CamelotKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{}", self.number, if self.minor { 'A' } else { 'B' })
+    }
 }
 
 impl CamelotKey {
@@ -206,10 +213,9 @@ pub fn rank_candidates(
             }
             if let (Some(seed_key), Some(key)) =
                 (seed.key, track.key.as_deref().and_then(CamelotKey::parse))
+                && seed_key.is_compatible(key)
             {
-                if seed_key.is_compatible(key) {
-                    score += COMPATIBLE_KEY;
-                }
+                score += COMPATIBLE_KEY;
             }
             if let Some(similarity) = track.similarity.filter(|_| most > least) {
                 score += SOUNDS_ALIKE * f64::from((similarity - least) / (most - least));

@@ -2,12 +2,12 @@
 //! retries, protection against redirects to local addresses); the conclusions drawn from the response
 //! are in the pure functions below.
 
-use super::{InstallKind, UpdateAsset, UpdateInfo, CHECKSUMS_ASSET};
+use super::{CHECKSUMS_ASSET, InstallKind, UpdateAsset, UpdateInfo};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::TargetOs;
 use metadata::http::send_with_retry;
-use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 /// Maximum length of the release notes passed to the UI.
 const MAX_NOTES_CHARS: usize = 4000;
@@ -68,12 +68,47 @@ pub fn is_bazzite_like(os_release: &str) -> bool {
 /// Maps an `InstallKind` to the OS whose release asset should be downloaded.
 pub fn target_os_for_install_kind(kind: InstallKind) -> TargetOs {
     match kind {
-        InstallKind::WindowsNsis | InstallKind::WindowsPortable => TargetOs::Windows,
+        InstallKind::WindowsNsis
+        | InstallKind::WindowsPortable
+        | InstallKind::WindowsPortableReadOnly => TargetOs::Windows,
         InstallKind::AppImageManaged
         | InstallKind::AppImageOther
         | InstallKind::Flatpak
         | InstallKind::System => TargetOs::Linux,
         InstallKind::DevServer => TargetOs::CURRENT,
+    }
+}
+
+fn find_windows_asset<'a>(assets: &'a [GhAsset], suffix: &str) -> Option<&'a GhAsset> {
+    let is_auralune = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("auralune");
+    let matches = || {
+        assets
+            .iter()
+            .filter(|a| a.name.to_ascii_lowercase().ends_with(suffix))
+    };
+    matches().find(is_auralune).or_else(|| matches().next())
+}
+
+/// Picks the release asset matching a specific [`InstallKind`]:
+/// - `WindowsPortable` / `WindowsPortableReadOnly`: `*-portable.zip` (preferring `auralune`).
+/// - `WindowsNsis`: `*-setup.exe` (preferring `auralune`).
+/// - `DevServer` on Windows: `*-setup.exe`, falling back to `*-portable.zip`.
+/// - Linux kinds: `.AppImage`, ignoring bundler helpers and honoring `prefer_bazzite`.
+pub fn select_asset_for_kind(
+    assets: &[GhAsset],
+    kind: InstallKind,
+    prefer_bazzite: bool,
+) -> Option<&GhAsset> {
+    match kind {
+        InstallKind::WindowsPortable | InstallKind::WindowsPortableReadOnly => {
+            find_windows_asset(assets, "-portable.zip")
+        }
+        InstallKind::WindowsNsis => find_windows_asset(assets, "-setup.exe"),
+        InstallKind::DevServer if TargetOs::CURRENT == TargetOs::Windows => {
+            find_windows_asset(assets, "-setup.exe")
+                .or_else(|| find_windows_asset(assets, "-portable.zip"))
+        }
+        _ => select_asset_for(assets, target_os_for_install_kind(kind), prefer_bazzite),
     }
 }
 
@@ -87,16 +122,7 @@ pub fn select_asset_for(
 ) -> Option<&GhAsset> {
     let is_auralune = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("auralune");
     match os {
-        TargetOs::Windows => {
-            let installers = || {
-                assets
-                    .iter()
-                    .filter(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
-            };
-            installers()
-                .find(is_auralune)
-                .or_else(|| installers().next())
-        }
+        TargetOs::Windows => find_windows_asset(assets, "-setup.exe"),
         TargetOs::Linux => {
             let is_bundler_tool =
                 |name: &str| name.starts_with("linuxdeploy") || name.contains("appimagetool");
@@ -137,13 +163,76 @@ fn is_sha256_hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Looks up the checksum of `file_name` in the `SHA256SUMS` contents (`<hex>  <name>` or `<hex> *<name>`).
+/// Looks up the checksum of `file_name` in `SHA256SUMS` (GNU `<hex>  <name>` / `<hex> *<name>`)
+/// or PowerShell `Get-FileHash | Format-List` (`Algorithm` / `Hash` / `Path`) contents.
 pub fn parse_sha256sums(text: &str, file_name: &str) -> Option<String> {
-    text.lines().find_map(|line| {
+    let text = text.trim_start_matches('\u{feff}');
+    if let Some(hash) = text.lines().find_map(|line| {
         let (hash, rest) = line.trim().split_once(char::is_whitespace)?;
         let name = rest.trim_start().trim_start_matches('*');
         (name == file_name && is_sha256_hex(hash)).then(|| hash.to_ascii_lowercase())
-    })
+    }) {
+        return Some(hash);
+    }
+    parse_powershell_file_hash(text, file_name)
+}
+
+fn check_powershell_hash_block(
+    algorithm: Option<&str>,
+    hash: Option<&str>,
+    path: Option<&str>,
+    file_name: &str,
+) -> Option<String> {
+    if !algorithm.is_some_and(|a| a.eq_ignore_ascii_case("SHA256")) {
+        return None;
+    }
+    let hash = hash?;
+    if !is_sha256_hex(hash) {
+        return None;
+    }
+    let path = path?;
+    let basename = path.rsplit(['\\', '/']).next().unwrap_or(path);
+    (basename == file_name).then(|| hash.to_ascii_lowercase())
+}
+
+fn parse_powershell_file_hash(text: &str, file_name: &str) -> Option<String> {
+    let mut algorithm: Option<&str> = None;
+    let mut hash: Option<&str> = None;
+    let mut path: Option<&str> = None;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if let Some(found) = check_powershell_hash_block(algorithm, hash, path, file_name) {
+                return Some(found);
+            }
+            algorithm = None;
+            hash = None;
+            path = None;
+            continue;
+        }
+        let Some((key, value)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        if key.eq_ignore_ascii_case("algorithm") {
+            if algorithm.is_some() {
+                if let Some(found) = check_powershell_hash_block(algorithm, hash, path, file_name) {
+                    return Some(found);
+                }
+                hash = None;
+                path = None;
+            }
+            algorithm = Some(value);
+        } else if key.eq_ignore_ascii_case("hash") {
+            hash = Some(value);
+        } else if key.eq_ignore_ascii_case("path") {
+            path = Some(value);
+        }
+    }
+
+    check_powershell_hash_block(algorithm, hash, path, file_name)
 }
 
 fn truncate_notes(body: Option<&str>) -> Option<String> {
@@ -156,8 +245,7 @@ fn update_asset(
     kind: InstallKind,
     prefer_bazzite: bool,
 ) -> Option<UpdateAsset> {
-    let os = target_os_for_install_kind(kind);
-    let asset = select_asset_for(&release.assets, os, prefer_bazzite)?;
+    let asset = select_asset_for_kind(&release.assets, kind, prefer_bazzite)?;
     let checksums_url = release
         .assets
         .iter()

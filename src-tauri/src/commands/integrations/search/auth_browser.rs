@@ -1,11 +1,11 @@
 //! Default-browser sign-in and cookie import flow for YouTube Music.
 
 use super::persist_verified_youtube_session;
-use crate::commands::dialogs::open_external_url;
-use crate::commands::error::{CommandError, ErrorCode};
 use crate::AppState;
-use providers::youtube::innertube::{extract_sapisid, to_cookie_header};
+use crate::commands::error::{CommandError, ErrorCode};
+use crate::platform::dialogs::open_external_url;
 use providers::ProviderStatus;
+use providers::youtube::innertube::{extract_sapisid, to_cookie_header};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager, State};
@@ -180,7 +180,7 @@ fn create_private_temp_cookie_path(data_dir: &Path) -> Result<TempFileGuard, Com
 #[tauri::command]
 pub async fn search_open_youtube_auth_browser() -> Result<(), CommandError> {
     info!("Tauri command: search_open_youtube_auth_browser");
-    tokio::task::spawn_blocking(|| open_external_url(YOUTUBE_AUTH_URL.to_string()))
+    tokio::task::spawn_blocking(|| open_external_url(YOUTUBE_AUTH_URL))
         .await
         .map_err(|e| CommandError::internal(format!("Browser launch task failed: {e}")))??;
     Ok(())

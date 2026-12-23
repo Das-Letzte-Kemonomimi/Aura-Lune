@@ -1,12 +1,16 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LIBRARY_TABLE,
   columnWidth,
   fitColumns,
+  fitTable,
   gridTemplate,
   libraryColumn,
+  moveColumn,
   parseLibraryTableConfig,
   resizeColumn,
+  saveResized,
   toggleColumn,
   type LibraryColumnId,
 } from './libraryColumnsModel';
@@ -98,15 +102,71 @@ describe('fitColumns', () => {
   });
 });
 
+describe('fitTable', () => {
+  const { visible } = DEFAULT_LIBRARY_TABLE;
+  const needed = fixedSum(visible) + 200;
+
+  it('tightens columns the user never resized before it hides one', () => {
+    const fit = fitTable({ visible, widths: {} }, needed - 60);
+    expect(fit.hiddenByFit).toEqual([]);
+    expect(fit.widths.artist).toBeLessThan(180);
+    expect(fit.widths.artist).toBeGreaterThanOrEqual(90);
+  });
+
+  it('keeps a width the user chose', () => {
+    expect(fitTable({ visible, widths: { artist: 200 } }, needed - 60).widths.artist).toBe(200);
+  });
+
+  it('hides columns once the tightest step is still too wide', () => {
+    const fit = fitTable({ visible, widths: {} }, 560);
+    expect(fit.hiddenByFit).toContain('added');
+    expect(fit.shown).toContain('title');
+  });
+
+  it('shows the columns in the order the user chose', () => {
+    const cfg = moveColumn(DEFAULT_LIBRARY_TABLE, 'duration', 'title');
+    expect(fitTable(cfg, 0).shown.slice(0, 4)).toEqual(['index', 'duration', 'title', 'artist']);
+  });
+});
+
+describe('moveColumn', () => {
+  const shown = (cfg: typeof DEFAULT_LIBRARY_TABLE) => fitTable(cfg, 0).shown;
+
+  it('puts a column after the target when it moves right and before it when it moves left', () => {
+    expect(shown(moveColumn(DEFAULT_LIBRARY_TABLE, 'artist', 'quality')).slice(1, 5)).toEqual(['title', 'year', 'quality', 'artist']);
+    expect(shown(moveColumn(DEFAULT_LIBRARY_TABLE, 'quality', 'artist')).slice(1, 5)).toEqual(['title', 'quality', 'artist', 'year']);
+  });
+
+  it('keeps the row buttons last', () => {
+    expect(moveColumn(DEFAULT_LIBRARY_TABLE, 'actions', 'title')).toBe(DEFAULT_LIBRARY_TABLE);
+    expect(moveColumn(DEFAULT_LIBRARY_TABLE, 'title', 'actions')).toBe(DEFAULT_LIBRARY_TABLE);
+  });
+
+  it('survives saving, and a column unknown to the saved order follows its registry neighbour', () => {
+    const moved = moveColumn(DEFAULT_LIBRARY_TABLE, 'rating', 'title');
+    expect(parseLibraryTableConfig(JSON.stringify(moved))).toEqual(moved);
+    const old = parseLibraryTableConfig(JSON.stringify({ order: ['title', 'ghost', 'index', 'title'] }));
+    expect(old?.order?.slice(0, 3)).toEqual(['title', 'artist', 'album']);
+    expect(old?.order).toHaveLength(moved.order?.length ?? 0);
+  });
+});
+
+describe('saveResized', () => {
+  it('stores the resized column only and forgets it on reset', () => {
+    expect(saveResized({ year: 60 }, 'artist', { artist: 220, album: 111 })).toEqual({ year: 60, artist: 220 });
+    expect(saveResized({ year: 60, artist: 220 }, 'artist', { album: 111 })).toEqual({ year: 60 });
+  });
+});
+
 describe('gridTemplate', () => {
   it('gives fixed px tracks and a flexible title', () => {
-    expect(gridTemplate(['index', 'title', 'artist', 'actions'], { artist: 220 })).toBe('48px minmax(200px,1fr) 220px 144px');
+    expect(gridTemplate(['index', 'title', 'artist', 'actions'], { artist: 220 })).toBe('48px minmax(200px,1fr) 220px 104px');
   });
 });
 
 describe('resizeColumn', () => {
   const shown: LibraryColumnId[] = ['index', 'title', 'artist', 'duration', 'actions'];
-  // 48 + 180 + 72 + 144 = 444 fixed; with Title at its 200px minimum the table needs 644px.
+  // 48 + 180 + 72 + 104 = 404 fixed; with Title at its 200px minimum the table needs 604px.
   const roomy = 2000;
 
   it('grows a column left of Title with the pointer (handle on its right edge)', () => {
@@ -130,8 +190,8 @@ describe('resizeColumn', () => {
   });
 
   it('stops growing when Title reaches its minimum width', () => {
-    // 50px to spare above the 644px the table needs.
-    expect(resizeColumn(shown, {}, 'artist', -200, 694)).toEqual({ artist: 230 });
+    // 50px to spare above the 604px the table needs.
+    expect(resizeColumn(shown, {}, 'artist', -200, 654)).toEqual({ artist: 230 });
   });
 
   it('never forces a shrink when the table is already too narrow, but still allows one', () => {

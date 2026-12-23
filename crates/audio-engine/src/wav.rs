@@ -22,7 +22,7 @@ pub fn write_wav_file(
     sample_rate: u32,
     channels: u16,
 ) -> Result<u64, AudioEngineError> {
-    write_atomically(path, |writer| {
+    write_atomically(path, true, |writer| {
         write_header(writer, samples.len(), sample_rate, channels)?;
         write_samples(writer, samples.iter().copied())
     })
@@ -36,8 +36,35 @@ pub fn write_wav_file_stereo(
     right: &[f32],
     sample_rate: u32,
 ) -> Result<u64, AudioEngineError> {
+    write_stereo(path, left, right, sample_rate, true)
+}
+
+/// [`write_wav_file_stereo`] without waiting for the disk. The caller runs [`sync_file`] before
+/// it records the file as complete.
+pub(crate) fn write_wav_file_stereo_unsynced(
+    path: &Path,
+    left: &[f32],
+    right: &[f32],
+    sample_rate: u32,
+) -> Result<u64, AudioEngineError> {
+    write_stereo(path, left, right, sample_rate, false)
+}
+
+/// Waits until a written file is on the disk.
+pub(crate) fn sync_file(path: &Path) -> std::io::Result<()> {
+    // Windows flushes only through a handle that may write.
+    File::options().write(true).open(path)?.sync_all()
+}
+
+fn write_stereo(
+    path: &Path,
+    left: &[f32],
+    right: &[f32],
+    sample_rate: u32,
+    sync: bool,
+) -> Result<u64, AudioEngineError> {
     let n = left.len().min(right.len());
-    write_atomically(path, |writer| {
+    write_atomically(path, sync, |writer| {
         write_header(writer, n * 2, sample_rate, 2)?;
         write_samples(
             writer,
@@ -51,6 +78,7 @@ pub fn write_wav_file_stereo(
 
 fn write_atomically(
     path: &Path,
+    sync: bool,
     write: impl FnOnce(&mut BufWriter<File>) -> std::io::Result<()>,
 ) -> Result<u64, AudioEngineError> {
     if let Some(parent) = path.parent() {
@@ -65,7 +93,10 @@ fn write_atomically(
             let mut writer = BufWriter::with_capacity(WRITE_BUFFER_BYTES, file);
             write(&mut writer)?;
             writer.flush()?;
-            writer.get_ref().sync_all()
+            if sync {
+                writer.get_ref().sync_all()?;
+            }
+            Ok(())
         })
         .and_then(|()| fs::rename(&partial, path));
     if let Err(e) = result {

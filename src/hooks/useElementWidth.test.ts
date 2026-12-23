@@ -53,7 +53,9 @@ describe('useElementWidth', () => {
       FakeResizeObserver.instances[0].fire();
     });
     expect(result.current).toBe(640);
-    act(() => vi.runAllTimers());
+    act(() => {
+      vi.runAllTimers();
+    });
     expect(result.current).toBe(900);
   });
 

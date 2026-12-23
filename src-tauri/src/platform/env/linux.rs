@@ -3,6 +3,8 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
+use super::StartupEnv;
+
 pub(super) const YTDLP_BIN_NAME: &str = "yt-dlp";
 pub(super) const DENO_BIN_NAME: &str = "deno";
 pub(super) const NODE_BIN_NAMES: &[&str] = &["node", "nodejs"];
@@ -178,10 +180,10 @@ where
     }
 
     for name in ["GST_REGISTRY_1_0", "GST_REGISTRY"] {
-        if let Some(raw) = find_var(name) {
-            if Path::new(raw).file_name() == Some(OsStr::new("gst-registry-appimage.bin")) {
-                to_remove.push(name);
-            }
+        if let Some(raw) = find_var(name)
+            && Path::new(raw).file_name() == Some(OsStr::new("gst-registry-appimage.bin"))
+        {
+            to_remove.push(name);
         }
     }
 
@@ -295,7 +297,7 @@ fn return_large_allocations_to_the_system() {
     }
 }
 
-pub(super) fn init_environment() {
+pub(super) fn init_environment(env: &StartupEnv) {
     return_large_allocations_to_the_system();
 
     // The desktop matches the window to its desktop entry by this name.
@@ -321,23 +323,23 @@ pub(super) fn init_environment() {
         if let Some(parent) = reg_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        std::env::set_var("GST_REGISTRY_1_0", &reg_path);
-        std::env::set_var("GST_REGISTRY", &reg_path);
+        env.set("GST_REGISTRY_1_0", &reg_path);
+        env.set("GST_REGISTRY", &reg_path);
     }
 
     if let Some(bundled_gst) = bundled_gst_plugins_dir(appdir.as_deref()) {
         // Bundled AppImage plugins match the bundled libgstreamer/libglib ABI.
-        std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", &bundled_gst);
-        std::env::set_var("GST_PLUGIN_PATH_1_0", &bundled_gst);
-        std::env::remove_var("GST_PLUGIN_SYSTEM_PATH");
-        std::env::remove_var("GST_PLUGIN_PATH");
+        env.set("GST_PLUGIN_SYSTEM_PATH_1_0", &bundled_gst);
+        env.set("GST_PLUGIN_PATH_1_0", &bundled_gst);
+        env.remove("GST_PLUGIN_SYSTEM_PATH");
+        env.remove("GST_PLUGIN_PATH");
 
         if let Some(scanner) = bundled_gst_scanner(appdir.as_deref()) {
-            std::env::set_var("GST_PLUGIN_SCANNER_1_0", &scanner);
-            std::env::set_var("GST_PLUGIN_SCANNER", &scanner);
+            env.set("GST_PLUGIN_SCANNER_1_0", &scanner);
+            env.set("GST_PLUGIN_SCANNER", &scanner);
         } else {
-            std::env::remove_var("GST_PLUGIN_SCANNER_1_0");
-            std::env::remove_var("GST_PLUGIN_SCANNER");
+            env.remove("GST_PLUGIN_SCANNER_1_0");
+            env.remove("GST_PLUGIN_SCANNER");
         }
     } else {
         // Fixes missing GStreamer plugins when running outside a self-contained GStreamer AppImage.
@@ -361,9 +363,9 @@ pub(super) fn init_environment() {
                 match std::env::var(var) {
                     Ok(current) if current.contains("/gstreamer-1.0") => {}
                     Ok(current) if !current.is_empty() => {
-                        std::env::set_var(var, format!("{current}:{joined}"));
+                        env.set(var, format!("{current}:{joined}"));
                     }
-                    _ => std::env::set_var(var, &joined),
+                    _ => env.set(var, &joined),
                 }
             }
         }
@@ -376,7 +378,7 @@ pub(super) fn init_environment() {
                 "/usr/libexec/gstreamer-1.0/gst-plugin-scanner",
             ];
             if let Some(scanner) = scanner_paths.into_iter().find(|p| Path::new(p).is_file()) {
-                std::env::set_var("GST_PLUGIN_SCANNER", scanner);
+                env.set("GST_PLUGIN_SCANNER", scanner);
             }
         }
     }
@@ -390,7 +392,7 @@ pub(super) fn init_environment() {
             "/usr/libexec/webkit2gtk-4.1",
         ];
         if let Some(wp) = webkit_paths.into_iter().find(|p| Path::new(p).is_dir()) {
-            std::env::set_var("WEBKIT_EXEC_PATH", wp);
+            env.set("WEBKIT_EXEC_PATH", wp);
         }
     }
 }

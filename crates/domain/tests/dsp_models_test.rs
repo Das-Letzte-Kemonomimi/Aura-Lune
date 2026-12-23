@@ -272,8 +272,8 @@ fn test_combined_preamp_combination_table() {
 #[test]
 fn test_combined_preamp_clamps() {
     use domain::equalizer::{
-        combined_preamp_db, TOTAL_PREAMP_MAX_DB, TOTAL_PREAMP_MIN_DB, USER_PREAMP_MAX_DB,
-        USER_PREAMP_MIN_DB,
+        TOTAL_PREAMP_MAX_DB, TOTAL_PREAMP_MIN_DB, USER_PREAMP_MAX_DB, USER_PREAMP_MIN_DB,
+        combined_preamp_db,
     };
     // The user preamp alone is clamped to ±15 dB.
     assert_eq!(
@@ -332,7 +332,7 @@ fn test_replaygain_two_preamps_map_to_rgvolume() {
 
 #[test]
 fn export_range_duration_scales_with_dsp_speed() {
-    use domain::transcode::{scale_by_speed, DspExportSettings, TimeRange};
+    use domain::transcode::{DspExportSettings, TimeRange, scale_by_speed};
 
     let range = TimeRange::new(1_000, Some(5_000)).unwrap();
     // Faster playback shortens the file, slower playback lengthens it.
@@ -388,7 +388,7 @@ fn test_parametric_eq_corrupt_saved_state_is_rejected() {
 #[test]
 fn test_dsp_models_sanitize_non_finite_inputs() {
     use domain::dynamics::{CompressorConfig, SaturatorConfig, SaturatorMode};
-    use domain::equalizer::{combined_preamp_db, EqualizerState};
+    use domain::equalizer::{EqualizerState, combined_preamp_db};
     use domain::parametric_eq::{ParametricBand, ParametricFilterType};
 
     assert_eq!(EqualizerState::clamp_gain(f64::NAN), 0.0);
@@ -430,4 +430,70 @@ fn test_dsp_models_sanitize_non_finite_inputs() {
     };
     assert_eq!(sat.process_sample(f32::NAN), 0.0);
     assert!(sat.process_sample(0.5).is_finite());
+}
+
+#[test]
+fn test_buffer_processing_matches_the_per_sample_functions() {
+    let samples: Vec<f32> = (-200..=201).map(|i| i as f32 / 90.0).collect();
+    for mode in [
+        SaturatorMode::Off,
+        SaturatorMode::TubeWarmth,
+        SaturatorMode::TapeSaturation,
+        SaturatorMode::Overdrive,
+    ] {
+        for (enabled, drive, warmth, mix) in [
+            (true, 1.0, 0.0, 1.0),
+            (true, 2.4, 0.65, 0.8),
+            (true, 99.0, -3.0, f32::NAN),
+            (false, 2.0, 0.5, 0.5),
+        ] {
+            let config = SaturatorConfig {
+                enabled,
+                mode,
+                drive,
+                warmth,
+                mix,
+            };
+            let mut buffer = samples.clone();
+            config.prepare().process_samples_in_place(&mut buffer);
+            for (sample, out) in samples.iter().zip(&buffer) {
+                let expected = config.process_sample(*sample);
+                assert!(
+                    (out - expected).abs() < 2e-6,
+                    "{config:?} at {sample}: {out} instead of {expected}"
+                );
+            }
+        }
+    }
+
+    let mut broken = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    SaturatorConfig {
+        enabled: true,
+        ..SaturatorConfig::default()
+    }
+    .prepare()
+    .process_samples_in_place(&mut broken);
+    assert_eq!(broken, [0.0; 3]);
+
+    for config in [
+        StereoWidenerConfig::new(true, 0.15),
+        StereoWidenerConfig::new(true, 1.0),
+        StereoWidenerConfig::new(true, 0.0),
+        StereoWidenerConfig::new(false, 0.7),
+    ] {
+        let mut buffer = samples.clone();
+        buffer.push(0.3);
+        let input = buffer.clone();
+        config.process_stereo_in_place(&mut buffer);
+        for (frame, out) in input
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(buffer.as_chunks::<2>().0)
+        {
+            let (l, r) = config.process_frame(frame[0], frame[1]);
+            assert!((l - out[0]).abs() < 2e-6 && (r - out[1]).abs() < 2e-6);
+        }
+        assert_eq!(buffer.last(), Some(&0.3));
+    }
 }

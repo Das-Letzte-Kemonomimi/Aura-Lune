@@ -41,12 +41,13 @@ Aura-Lune/
 ├── src/                     # React 19 frontend (see src/AGENTS.md)
 │   ├── api/                 # Typed IPC: ipc.ts, settings.ts, commands.generated.ts
 │   ├── components/          # common/, layout/, library/, modals/, player/
-│   ├── hooks/               # Domain hooks and prop-builder hooks
+│   ├── hooks/               # Domain hooks
+│   ├── contexts/            # App contexts (state/actions per domain) and their providers
 │   ├── state/               # livePlayback store, status commit rules
 │   ├── views/               # Feature screens (player, library, dsp, playlists, stats, settings…)
 │   ├── types/  utils/       # Backend contracts, DSP math, formatters
 │   ├── locales/  i18n.ts    # en, pl, de, fi, la dictionaries
-│   ├── data/changelog.json  # In-app changelog
+│   ├── data/changelog/      # In-app changelog: unreleased.json, releases/X.Y.Z.json
 │   └── test/                # Vitest setup and shared IPC mock
 ├── src-tauri/               # Tauri host crate `auralune-desktop` (see src-tauri/AGENTS.md)
 │   ├── src/{lib.rs, main.rs, setup/, commands/, updater/}
@@ -55,10 +56,10 @@ Aura-Lune/
 ├── crates/                  # Core Rust crates (see crates/AGENTS.md)
 │   ├── domain/  dsp-api/  dsp-rubberband/  dsp-soundtouch/
 │   ├── audio-engine/  storage/  library/  metadata/
-│   ├── downloads/  desktop-integration/  cli-spike/
+│   ├── downloads/  desktop-integration/
 ├── public/                  # Static web assets (favicons, app icons)
 ├── scripts/                 # Node tooling (changelog.mjs, release.mjs, generate-command-names.mjs, skills.mjs)
-├── tests/                   # run_all_tests.sh (CI parity) + fixtures
+├── tests/                   # run_all_tests.sh / .ps1 (CI parity) + fixtures
 ├── packaging/               # AppImage, Arch (PKGBUILD*), release helper scripts
 ├── docs/                    # developer/ (this folder), adr/, RELEASING.md, architecture.md
 ├── .github/                 # ci.yml (CI + dev/stable release publishing), setup-build-env action

@@ -14,7 +14,6 @@ import {
   Tag as TagIcon,
   Users, Radio,
 } from '../../../components/ui/icons';
-import { errorMessage, invoke } from '../../../api/ipc';
 import type { LibraryViewProps } from '../LibraryView';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
@@ -24,7 +23,7 @@ import { isHiRes } from './trackModel';
 import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
 import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
 
-export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleShuffleAll' | 'refreshQueue' | 'showMessage' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
+export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleShuffleAll' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
   selectedAlbumDetail: NonNullable<LibraryViewProps['selectedAlbumDetail']>;
   t: LibraryViewProps['loc'];
 };
@@ -34,6 +33,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   activeTrackId,
   currentPlayingTrack,
   formatTime,
+  handleAddAlbumToQueue,
   handleAddTrackToQueue,
   handleBackFromAlbumDetail,
   handleOpenContainingFolder,
@@ -43,13 +43,10 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   handleShuffleAll,
   handleToggleFavorite,
   loc,
-  refreshQueue,
   selectedAlbumDetail,
   setCreateStemProjectTrack,
   setIsCreateStemProjectOpen,
   setTagEditorTrack,
-  showMessage,
-  t,
   tracks,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -79,18 +76,18 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   const empty = albumTracks.length === 0;
 
   const menuEntries = (track: (typeof albumTracks)[number]): TrackMenuEntry[] => [
-    { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} className="text-accent-cyan" />, onSelect: () => setTagEditorTrack(track) },
+    { label: loc.library.tagEditorTooltip, icon: <TagIcon size={15} />, onSelect: () => setTagEditorTrack(track) },
     {
       label: loc.library.createStemProjectTooltip,
-      icon: <Sliders size={15} className="text-accent-pink" />,
+      icon: <Sliders size={15} />,
       onSelect: () => {
         setCreateStemProjectTrack(track);
         setIsCreateStemProjectOpen(true);
       },
     },
-    { label: loc.discovery.startRadio, icon: <Radio size={15} className="text-accent-cyan" />, onSelect: () => requestSongRadio(track.id) },
-    { label: loc.credits.menuItem, icon: <Users size={15} className="text-accent-purple" />, onSelect: () => requestSongCredits(track.id) },
-    { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} className="text-accent-cyan" />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
+    { label: loc.discovery.startRadio, icon: <Radio size={15} />, onSelect: () => requestSongRadio(track.id) },
+    { label: loc.credits.menuItem, icon: <Users size={15} />, onSelect: () => requestSongCredits(track.id) },
+    { label: loc.library.openContainingFolder, icon: <FolderOpen size={15} />, onSelect: (e) => handleOpenContainingFolder(track.path, e) },
   ];
 
   return (
@@ -107,20 +104,20 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
             size="sm"
             label={loc.covers.matchCover}
             onClick={() => handleOpenCoverPicker(selectedAlbumDetail)}
-            className="absolute right-1.5 bottom-1.5 text-accent-pink"
+            className="absolute right-1.5 bottom-1.5"
           >
             <Sparkles />
           </IconButton>
         }
         eyebrow={
           <>
-            <Badge tone="pink" className="tracking-wider uppercase">{loc.library.albumBadge}</Badge>
+            <Badge className="tracking-wider uppercase">{loc.library.albumBadge}</Badge>
             {hasHiRes && <Badge tone="cyan" className="font-bold uppercase">{loc.library.hiResAudioBadge}</Badge>}
             {uniqueFormats.map((format) => (
               <Badge key={format} mono>{format}</Badge>
             ))}
             {selectedAlbumDetail.release_mbid && (
-              <Badge tone="cyan" mono>MBID: {selectedAlbumDetail.release_mbid.slice(0, 8)}...</Badge>
+              <Badge mono>MBID: {selectedAlbumDetail.release_mbid.slice(0, 8)}...</Badge>
             )}
           </>
         }
@@ -134,7 +131,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
         meta={
           <>
             <span className="flex items-center gap-1.5">
-              <Music size={14} className="text-accent-cyan" /> {albumTracks.length} {loc.library.tracks}
+              <Music size={14} /> {albumTracks.length} {loc.library.tracks}
             </span>
             <span aria-hidden="true">•</span>
             <span className="flex items-center gap-1.5 font-mono tabular-nums">
@@ -147,23 +144,14 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
             <Button variant="primary" onClick={() => handlePlayAlbum(albumTracks, 0)} disabled={empty}>
               <Play fill="currentColor" /> {loc.library.playFromStart}
             </Button>
-            <Button variant="tinted" tone="pink" onClick={() => handleShuffleAll(albumTracks)} disabled={empty} title={loc.library.shuffleAlbumTooltip}>
+            <Button variant="secondary" onClick={() => handleShuffleAll(albumTracks)} disabled={empty} title={loc.library.shuffleAlbumTooltip}>
               <Shuffle /> {loc.library.shuffleAlbum}
             </Button>
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               disabled={empty}
               title={loc.library.addToQueue}
-              onClick={async () => {
-                try {
-                  await invoke('add_uris_to_queue', { uris: albumTracks.map((track) => track.path) });
-                  await refreshQueue();
-                  showMessage(fmt(t.notifications.loadedTracksToQueueMsg, String(albumTracks.length)));
-                } catch (e: unknown) {
-                  showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
-                }
-              }}
+              onClick={() => void handleAddAlbumToQueue(albumTracks)}
             >
               <Plus /> {loc.library.addAlbumToQueue}
             </Button>
@@ -184,7 +172,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
               }
             >
               <MenuItem
-                icon={<Sparkles size={15} className="text-accent-pink" />}
+                icon={<Sparkles size={15} />}
                 onClick={() => {
                   setMoreOpen(false);
                   handleOpenCoverPicker(selectedAlbumDetail);
@@ -194,7 +182,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
               </MenuItem>
               {!empty && (
                 <MenuItem
-                  icon={<FolderOpen size={15} className="text-accent-cyan" />}
+                  icon={<FolderOpen size={15} />}
                   onClick={(e) => {
                     setMoreOpen(false);
                     handleOpenContainingFolder(albumTracks[0].path, e);
@@ -239,7 +227,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                   <React.Fragment key={track.id}>
                     {showDiscHeader && (
                       <tr>
-                        <td colSpan={6} className="border-b border-line bg-black/20 px-3 py-1.5 label-caps text-accent-cyan">
+                        <td colSpan={6} className="border-b border-line bg-black/20 px-3 py-1.5 label-caps">
                           {fmt(loc.library.discHeader, String(disc))}
                         </td>
                       </tr>
@@ -274,10 +262,10 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                           >
                             <Heart fill={track.is_favorite ? 'currentColor' : 'none'} />
                           </TrackAction>
-                          <TrackAction label={loc.player.play} tone="pink" onClick={() => handlePlayLibraryTrack(track, albumTracks)}>
+                          <TrackAction label={loc.player.play} tone="neutral" onClick={() => handlePlayLibraryTrack(track, albumTracks)}>
                             <Play />
                           </TrackAction>
-                          <TrackAction label={loc.library.addToQueue} tone="cyan" onClick={(e) => handleAddTrackToQueue(track, e)}>
+                          <TrackAction label={loc.library.addToQueue} tone="neutral" onClick={(e) => handleAddTrackToQueue(track, e)}>
                             <Plus />
                           </TrackAction>
                           <TrackRowMenu label={loc.library.moreActions} entries={menuEntries(track)} />

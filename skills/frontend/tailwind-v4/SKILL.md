@@ -12,7 +12,8 @@ description: Styling Aura-Lune React components with Tailwind CSS v4: theme toke
 | `src/index.css` | Entry importing Tailwind and the partials below. No rules of its own. |
 | `src/styles/theme.css` | `:root` runtime theme defaults, `@theme inline` colour/shadow bridge, `@theme` scales, keyframes |
 | `src/styles/base.css` | `@layer base`: element defaults (body, range, select, buttons, scrollbars) |
-| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `bottom-above-dock-*`, `pb-above-dock-*`, `scrollbar-none`, `tooltip-surface`) |
+| `src/styles/utilities.css` | `@layer components` (`label-caps`, `skeleton-shimmer`, `anime-*`) and `@utility` helpers (`bg-accent-gradient`, `range-fill`, `bg-modal`, `bg-cover-placeholder`, `bottom-above-dock-*`, `pb-above-dock-*`, `scrollbar-none`, `tooltip-surface`, `bg-glass`, `bg-metal`) |
+| `src/styles/player.css` | The Now Playing stage (`player-stage`, `player-deck-body`, `player-aura`, `seven-segment`) and the `short:` variant (window lower than 40rem) |
 | `src/utils/cn.ts` | `cn()` = `clsx` + project-aware `tailwind-merge` |
 | `src/components/ui/` | Shared primitives (`ModalShell`, `Button`, `IconButton`, `Card`, `SettingRow`, `TextField`, `Badge`, `Popover`, `Callout`, `tones.ts`, …) |
 | `src/utils/cssVars.ts` | `cssVars()` types runtime `--*` custom properties for `style` |
@@ -23,14 +24,34 @@ There is no `tailwind.config.*`, and never `@tailwind` directives: v4 is configu
 
 The theme engine (`useThemeManager`) rewrites `--bg-*`, `--accent-*`, and `--text-*` on `<html>` at runtime:
 
-- **Surfaces**: `bg-deep`, `bg-surface`, `bg-surface-hover`, `bg-card`, `bg-ink`, `bg-field`, `bg-modal`, `bg-accent-gradient`
+- **Surfaces**: `bg-deep`, `bg-surface`, `bg-surface-hover`, `bg-card`, `bg-ink`, `bg-field`, `bg-modal`, `bg-accent-gradient`; neutral control fill `bg-tint` / `hover:bg-tint-strong`; current page `bg-place text-white`
 - **Borders**: `border-line` (subtle), `border-line-accent` (emphasis)
 - **Text**: `text-fg`, `text-fg-secondary`, `text-fg-muted`
 - **Accents**: `{bg,text,border,fill,…}-accent-{pink,purple,cyan,green,amber}`, fixed `accent-red`, `on-accent`; fixed brands `discord`, `lastfm`, `listenbrainz`
 - **Shadows**: `shadow-panel`, `shadow-modal`, `shadow-drawer`, `shadow-dock`, tintable `shadow-halo-sm|halo|halo-md|halo-lg|halo-xl|halo-2xl` (pair with e.g. `shadow-accent-cyan/40`), `shadow-lift`
-- **Text shadows / Fonts**: `text-shadow-soft|deep|glow`; `font-sans` (Outfit), `font-mono` (JetBrains Mono)
+- **Now Playing hardware** (stage only): `bg-glass` (display), `bg-metal` + `inset-shadow-plate` (faceplate), `inset-shadow-well`; on the glass `text-lit-{pink,purple,cyan,green,amber}` with `text-shadow-lamp` for a lamp that is on and `text-unlit` for one that is off
+- **Text shadows / Fonts**: `text-shadow-soft|deep|glow|lamp`; `font-sans` (Outfit), `font-mono` (JetBrains Mono)
 
 Use slash opacity (`bg-accent-pink/15`, `border-accent-cyan/35`) in multiples of 5 (plus `/8` for hover surfaces) so utilities compile to live `color-mix()`. Colours outside the theme use Tailwind defaults (`text-slate-300`, `text-sky-400`), never hex. Tints come from `components/ui/tones.ts`.
+
+### Colour Roles
+
+Each colour has one job. Everything else is neutral.
+
+| Colour | Job |
+|---|---|
+| `bg-accent-gradient` | Play, plus at most one main action per screen (`primary`) |
+| purple | Where you are: selected page, tab, filter, option (the default tone of the primitives) |
+| pink | The music: artist, progress, favourite, playing row |
+| cyan | The signal: format, engine, active sound processing |
+| green | Bit-perfect, success |
+| amber | Marks and warnings: bookmarks, ratings, missing items |
+| red | Destructive actions, errors |
+
+- An action gets `variant="secondary"` and an uncoloured icon. Never pick a `tone` to tell neighbouring buttons apart; `tinted` reports a state that is on.
+- Numbers, dates and section icons stay neutral. A chart takes one colour by what it measures (pink = songs played, purple = your habits, cyan = audio quality); use several only to tell categories apart.
+- One surface level per section: a page section is `Card variant="panel"` (bordered); cards inside it have no border.
+- Glow (`shadow-halo-*`) belongs only to the stage, the play button and the playing row.
 
 ## Scales (rem/em Only)
 
@@ -42,7 +63,7 @@ Use slash opacity (`bg-accent-pink/15`, `border-accent-cyan/35`) in multiples of
 - **Radius**: `rounded-md` (small controls, badges), `rounded-lg` (buttons, fields, chips), `rounded-xl` (cards, popovers), `rounded-2xl` (modals, panels), `rounded-full` (round icons, dots).
 - **z-index** (local inside a component: `z-1`…`z-20`; app layers): `30` header · `40` dock · `50` queue drawer/popovers · `60` `modal` · `70` `nested` · `80` `system` · `90` `studio` · `100` `tool` · `110` `toolDialog` · `115` desktop lyrics · `120` `top` (command palette, recap, key/BPM) · `124` drag-and-drop overlay · `125` toast (`Toaster`) · `130` volume OSD · `140` startup splash and fatal error.
   `ModalShell`'s `layer` acts as a floor so nested dialogs stay above parent studios and Escape closes the topmost dialog. Render nested dialogs next to the parent shell, not inside a `z-*` + `position` wrapper.
-- **Breakpoints & Grids**: `max-nav:` (62.5rem); arbitrary grid tracks use `--spacing(n)` (`grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))]`). Reserve `px` only for 1–2px hairlines, shadow/blur offsets inside tokens, or canvas math.
+- **Breakpoints & Grids**: Tailwind defaults; window breakpoints ignore the UI scale (`zoom` on `<html>`), so size to the container (`@container`) or measure (`useTrimToFit`, as in the top bar); arbitrary grid tracks use `--spacing(n)` (`grid-cols-[repeat(auto-fit,minmax(--spacing(70),1fr))]`). Reserve `px` only for 1–2px hairlines, shadow/blur offsets inside tokens, or canvas math.
 
 ## Workflow & Rules
 

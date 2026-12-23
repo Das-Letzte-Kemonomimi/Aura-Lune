@@ -1,6 +1,6 @@
 //! Discord Windows named-pipe transport (`\\.\pipe\discord-ipc-{0..9}`).
 
-use super::{read_ipc_frame, send_ipc_frame, BoxedIpcRead, BoxedIpcWrite, HANDSHAKE_TIMEOUT};
+use super::{BoxedIpcRead, BoxedIpcWrite, HANDSHAKE_TIMEOUT, read_ipc_frame, send_ipc_frame};
 use tokio::net::windows::named_pipe::ClientOptions;
 use tracing::{debug, info};
 

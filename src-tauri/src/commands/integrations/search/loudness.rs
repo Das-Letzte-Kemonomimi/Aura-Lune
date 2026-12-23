@@ -7,12 +7,14 @@
 //! if the file were tagged. The first play of a new download stays at the untagged preamp: the
 //! gain is not changed mid-track.
 
-use providers::youtube::{read_sidecar_meta, write_sidecar_meta};
+use audio_engine::sync::LockExt;
 use providers::ResolvedStream;
+use providers::youtube::{read_sidecar_meta, write_sidecar_meta};
 use std::collections::HashSet;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -33,12 +35,6 @@ static QUEUED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 
 fn queued() -> &'static Mutex<HashSet<PathBuf>> {
     QUEUED.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Size and modification time of a file: enough to tell that the file at a path was replaced.
@@ -79,12 +75,12 @@ pub fn schedule_analysis(stream: &ResolvedStream) {
         return;
     }
     let path = PathBuf::from(local);
-    if !path.is_file() || !lock(queued()).insert(path.clone()) {
+    if !path.is_file() || !queued().lock_safe().insert(path.clone()) {
         return;
     }
     let sender = QUEUE.get_or_init(|| Mutex::new(spawn_worker()));
-    if lock(sender).send(path.clone()).is_err() {
-        lock(queued()).remove(&path);
+    if sender.lock_safe().send(path.clone()).is_err() {
+        queued().lock_safe().remove(&path);
     }
 }
 
@@ -92,17 +88,22 @@ fn spawn_worker() -> Sender<PathBuf> {
     let (tx, rx) = mpsc::channel::<PathBuf>();
     let spawned = std::thread::Builder::new()
         .name("provider-loudness".to_string())
-        .spawn(move || {
-            for path in rx {
-                std::thread::sleep(ANALYSIS_START_DELAY);
-                analyze_and_store(&path);
-                lock(queued()).remove(&path);
-            }
-        });
+        .spawn(move || run_worker(rx, ANALYSIS_START_DELAY, analyze_and_store));
     if let Err(e) = spawned {
         tracing::warn!("Could not start the provider loudness worker: {e}");
     }
     tx
+}
+
+fn run_worker(jobs: Receiver<PathBuf>, delay: Duration, analyze: impl Fn(&Path)) {
+    for path in jobs {
+        std::thread::sleep(delay);
+        // A decoder panic on a damaged file must not end the worker: it is never started again.
+        if panic::catch_unwind(AssertUnwindSafe(|| analyze(&path))).is_err() {
+            tracing::warn!(file = %path.display(), "Loudness analysis panicked");
+        }
+        queued().lock_safe().remove(&path);
+    }
 }
 
 fn analyze_and_store(path: &Path) {
@@ -139,3 +140,7 @@ fn analyze_and_store(path: &Path) {
         "Measured loudness of a cached provider track"
     );
 }
+
+#[cfg(test)]
+#[path = "loudness_test.rs"]
+mod tests;

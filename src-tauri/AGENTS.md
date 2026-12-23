@@ -15,7 +15,7 @@ src-tauri/
 ├── src/
 │   ├── main.rs           # Entry point, calls lib::run()
 │   ├── lib.rs            # Builder: plugins, AppState, generate_handler![…], run events
-│   ├── setup/            # app_init, autoplay, linux_env, playback_ticker, silence_trim, tray,
+│   ├── setup/            # app_init, restore, window_layout, startup_tasks, autoplay, linux_env, playback_ticker, silence_trim, tray,
 │   │                     # update_checker, shutdown, fatal
 │   ├── platform/         # OS façades (mod.rs + linux.rs/windows.rs): browser, dialogs, env,
 │   │                     # fonts, health, icons, notifications, paths, secrets, updater
@@ -49,7 +49,7 @@ A command that no frontend `invoke()` uses is dead: remove the wrapper, but keep
 
 ### Blocking contract
 
-Tauri runs non-`async` commands on the main thread. Anything that sleeps (fades), spawns a process (`pactl`), decodes audio, or touches engine pipeline state is `pub async fn` and runs its body in `tokio::task::spawn_blocking`: clone `AppState` first. Blocking file I/O inside async commands uses `tokio::fs` or `spawn_blocking`.
+Tauri runs non-`async` commands on the main thread. Anything that sleeps (fades), spawns a process (`pactl`), decodes audio, or touches engine pipeline state is `pub async fn` and runs its body in `tokio::task::spawn_blocking`: clone `AppState` first. Quick engine setters and queue edits use `AppState::run_in_order`, so that of two rapid changes the later one wins. Blocking file I/O inside async commands uses `tokio::fs` or `spawn_blocking`; check UI paths there with `paths::ensure_readable_async` / `ensure_writable_async`.
 
 ### Path contract
 
@@ -57,7 +57,7 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 
 ### Playback & state
 
-- `setup/playback_ticker.rs` is **the only driver of the engine bus**: it calls `tick_status` (drains `poll_events`: EOS → next track, loops, spectrum, Waybar), caches `Arc<PlaybackStatusDto>` in `AppState.last_status`, and emits `auralune://playback-status` only on DTO changes or at the 1 s keepalive (capped at 1 Hz while `AppState.window_hidden` is set) alongside `auralune://playback-error`. Commands that need a status call `snapshot_status` (no bus side effects), **never `tick_status`**. Playback must never depend on the webview.
+- `setup/playback_ticker.rs` is **the only driver of the engine bus**: it calls `tick_status` (drains `poll_events`: EOS → next track, loops, Waybar), caches `Arc<PlaybackStatusDto>` in `AppState.last_status`, and emits the full `auralune://playback-status` when anything but the position changed or at the 1 s keepalive, and the small `auralune://playback-progress` on the other ticks (only the 1 Hz status while `AppState.window_hidden` is set) alongside `auralune://playback-error`. Commands that need a status call `snapshot_status` (no bus side effects), **never `tick_status`**. Playback must never depend on the webview.
 - Queue persistence: `persist_queue_state` only signals `AppState.queue_saver` (`QueueSaver`, one debounced writer, 300 ms). Never spawn ad-hoc save tasks.
 - Queue items not from the library get `queue::new_queue_item_id(prefix)` (time + process-wide counter). Never build IDs from a timestamp alone.
 - Tray actions and the single-instance handler call the same `*_internal` functions as the commands (`play_internal`, `play_next_internal`, …). Never duplicate the logic.
@@ -89,7 +89,10 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 | Logging | `tracing::{info, warn, error, debug}`, never `println!` |
 | String formatting | `format!("{variable}")`, not `format!("{}", variable)` |
 | App handle | Pass `AppHandle` / `State<'_, AppState>`, not `Window`, when possible |
-| Locks | `lock_safe()` from `audio_engine::sync`, not `lock().unwrap()` |
+| Locks | `lock_safe()`, `read_safe()`, `write_safe()` from `audio_engine::sync`, not `lock().unwrap()` and not `if let Ok(…)`, which skips the work. Bind the value before an `if let`: its body would run with the lock held |
+| Files | Replace a file with `fs_util::write_atomic` (or `StagedFile` when it is written in pieces) |
+| One at a time | `single_flight::SingleFlightLocks` for work that must not run twice at once per key |
+| Track switches | `commands::queue::after_track_switch` after every one: MPRIS, radio state, queue and session |
 | Events | `auralune://<kebab-name>`; the frontend subscribes with `useTauriEvent` |
 | Tests | `tests/*.rs` (integration) or `#[cfg(test)] #[path = "…_test.rs"]`, never inline modules |
 

@@ -1,0 +1,50 @@
+{
+  "version": "0.4.0",
+  "codename": "Kitsune Horizons & Poweramp Legacy",
+  "date": "2026-10-25",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Crate crates/downloads & Legal Download Hub: bezpieczny moduł pobierania legalnych nagrań audio (Archive.org, Creative Commons, podcasty i feedy RSS) z weryfikacją SHA-256 i atomowym zapisem do biblioteki.",
+      "en": "Crate crates/downloads & Legal Download Hub: secure download manager for legal audio sources (Archive.org, Creative Commons, RSS podcasts) with SHA-256 verification and atomic library import."
+    },
+    {
+      "pl": "Płynny Crossfade (krzywa equal-power cos/sin) oraz zaawansowane efekty DSP: Bass Boost (pobudzenie sub-basu 31-125 Hz), Stereo Widener (baza stereo) i True-Peak Limiter chroniący przed clippingiem.",
+      "en": "Smooth Crossfade (equal-power cos/sin curve) and advanced DSP: Bass Boost (sub-bass exciter 31-125 Hz), Stereo Widener, and True-Peak Limiter protecting against digital clipping."
+    },
+    {
+      "pl": "Import i Eksport Playlist M3U / M3U8 & Kopia zapasowa profilu: pełne wsparcie standardu UTF-8 M3U8 oraz eksport/import motywów, presetów DSP i konfiguracji jako JSON.",
+      "en": "M3U / M3U8 Playlist Import & Export & Profile Backup: full UTF-8 M3U8 standard support and complete JSON profile backup/restore (themes, DSP presets, playlists)."
+    },
+    {
+      "pl": "Scrobbler ListenBrainz (ekosystem MetaBrainz): oficjalna integracja REST API z automatycznym scroblowaniem odtworzeń (>50% czasu utworu) oraz statusem Playing Now.",
+      "en": "ListenBrainz Scrobbler (MetaBrainz ecosystem): official REST API client with automatic scrobbling (>50% elapsed) and Playing Now status."
+    },
+    {
+      "pl": "Linux System Tray & Odtwarzanie w tle: ikona w tacce systemowej z szybkim menu sterowania oraz konfigurowalna opcja minimalizacji do zasobnika zamiast zamykania.",
+      "en": "Linux System Tray & Background Playback: tray icon with quick control menu and configurable close-to-tray mode."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Eliminacja zakleszczenia (deadlock) przy uruchamianiu odtwarzania: bezblokadowe sygnały GStreamer (AtomicU8) oraz zmiana stanu potoku i mikro-fade poza blokadą mutexu.",
+      "en": "Eliminated audio engine deadlock when starting playback: lock-free GStreamer notifications (AtomicU8) and non-blocking pipeline state changes outside mutex."
+    },
+    {
+      "pl": "Pojedyncze kliknięcie w kolejce odtwarzania: natychmiastowe uruchomienie utworu jednym kliknięciem zamiast wymaganego podwójnego kliknięcia.",
+      "en": "Playback queue single click: clicking any track in the queue now starts playback immediately instead of requiring a double click."
+    },
+    {
+      "pl": "Stylowanie pól wyboru (select) odporne na jasne motywy GTK: wyłączenie natywnego widgetu GTK w WebKit, ciemne tło z akcentem i wysoki kontrast białych liter.",
+      "en": "Dropdown (select) styling immune to light GTK themes: disabled native WebKit GTK widget, dark anime glassmorphism style, and high-contrast white text."
+    },
+    {
+      "pl": "Rozdzielenie kolumn czasu i akcji w kolejce: poszerzenie kolumny akcji do 140px, całkowicie eliminujące nakładanie się ikony Play na cyfry czasu trwania.",
+      "en": "Fixed queue layout overlap: expanded actions column to 140px and adjusted padding, fully preventing Play button collision with track duration."
+    },
+    {
+      "pl": "Pełne tłumaczenia Ustawień: dodanie brakujących kluczy wielojęzycznych dla sekcji ListenBrainz i Crossfade we wszystkich 5 językach.",
+      "en": "Complete Settings translations: added missing i18n keys for ListenBrainz and Crossfade across all 5 supported languages."
+    }
+  ]
+}

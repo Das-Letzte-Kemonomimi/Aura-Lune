@@ -28,7 +28,7 @@ const API_BASE_URL: &str = "https://musicbrainz.org/ws/2";
 
 /// MusicBrainz API client.
 pub struct MusicBrainzClient {
-    http: reqwest::Client,
+    http: http::LazyClient,
     limiter: Arc<http::RateLimiter>,
     base_url: String,
 }
@@ -47,7 +47,7 @@ impl MusicBrainzClient {
     /// A client for another server with the same API (tests use a local one).
     pub fn with_base_url(base_url: impl Into<String>) -> Self {
         Self {
-            http: http::build_client(Duration::from_secs(10)),
+            http: http::LazyClient::new(Duration::from_secs(10)),
             // MusicBrainz: at most 1 request per second.
             limiter: Arc::new(http::RateLimiter::new(Duration::from_millis(1050))),
             base_url: base_url.into().trim_end_matches('/').to_string(),
@@ -58,7 +58,11 @@ impl MusicBrainzClient {
     pub(crate) async fn get_json(&self, path: &str) -> Result<serde_json::Value, MetadataError> {
         let url = format!("{}{path}", self.base_url);
         debug!("MusicBrainz API request: {url}");
-        let request = self.http.get(&url).header("Accept", "application/json");
+        let request = self
+            .http
+            .client()?
+            .get(&url)
+            .header("Accept", "application/json");
         let resp = http::send_with_retry_paced(request, &self.limiter).await?;
         if !resp.status().is_success() {
             return Err(MetadataError::Query(format!(

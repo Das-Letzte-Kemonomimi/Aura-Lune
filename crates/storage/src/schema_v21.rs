@@ -102,41 +102,39 @@ impl Database {
                 .bind("library.scanRoots")
                 .fetch_optional(&mut *tx)
                 .await?;
-        if let Some(json) = raw_roots {
-            if let Ok(roots) = serde_json::from_str::<Vec<String>>(&json) {
-                let mut normalized = Vec::with_capacity(roots.len());
-                let mut changed = false;
-                for root in roots {
-                    let clean = domain::paths::strip_verbatim_prefix_str(&root).into_owned();
-                    if clean != root {
-                        changed = true;
-                    }
-                    let already_present = normalized.iter().any(|existing: &String| {
-                        if domain::paths::is_windows_path(existing)
-                            || domain::paths::is_windows_path(&clean)
-                        {
-                            existing
-                                .replace('/', "\\")
-                                .eq_ignore_ascii_case(&clean.replace('/', "\\"))
-                        } else {
-                            existing == &clean
-                        }
-                    });
-                    if already_present {
-                        changed = true;
+        if let Some(json) = raw_roots
+            && let Ok(roots) = serde_json::from_str::<Vec<String>>(&json)
+        {
+            let mut normalized = Vec::with_capacity(roots.len());
+            let mut changed = false;
+            for root in roots {
+                let clean = domain::paths::strip_verbatim_prefix_str(&root).into_owned();
+                if clean != root {
+                    changed = true;
+                }
+                let already_present = normalized.iter().any(|existing: &String| {
+                    if domain::paths::is_windows_path(existing)
+                        || domain::paths::is_windows_path(&clean)
+                    {
+                        existing
+                            .replace('/', "\\")
+                            .eq_ignore_ascii_case(&clean.replace('/', "\\"))
                     } else {
-                        normalized.push(clean);
+                        existing == &clean
                     }
+                });
+                if already_present {
+                    changed = true;
+                } else {
+                    normalized.push(clean);
                 }
-                if changed {
-                    if let Ok(encoded) = serde_json::to_string(&normalized) {
-                        sqlx::query("UPDATE app_settings SET value = ?1 WHERE key = ?2;")
-                            .bind(&encoded)
-                            .bind("library.scanRoots")
-                            .execute(&mut *tx)
-                            .await?;
-                    }
-                }
+            }
+            if changed && let Ok(encoded) = serde_json::to_string(&normalized) {
+                sqlx::query("UPDATE app_settings SET value = ?1 WHERE key = ?2;")
+                    .bind(&encoded)
+                    .bind("library.scanRoots")
+                    .execute(&mut *tx)
+                    .await?;
             }
         }
 

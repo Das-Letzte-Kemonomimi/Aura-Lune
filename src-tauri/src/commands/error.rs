@@ -132,6 +132,18 @@ impl From<sound_embed::EmbedError> for CommandError {
     }
 }
 
+impl From<lyrics_text::LyricsTextError> for CommandError {
+    fn from(e: lyrics_text::LyricsTextError) -> Self {
+        use lyrics_text::LyricsTextError as E;
+        let code = match &e {
+            E::Load(_) | E::Io(_) => ErrorCode::Io,
+            E::Archive(_) => ErrorCode::Validation,
+            E::Read(_) => ErrorCode::Internal,
+        };
+        Self::new(code, e.to_string())
+    }
+}
+
 impl From<audio_engine::AnalysisError> for CommandError {
     fn from(e: audio_engine::AnalysisError) -> Self {
         use audio_engine::AnalysisError as E;
@@ -155,6 +167,16 @@ impl From<metadata::ScrobbleError> for CommandError {
         let code = match &e {
             metadata::ScrobbleError::Validation(_) => ErrorCode::Validation,
             _ => ErrorCode::Network,
+        };
+        Self::new(code, e.to_string())
+    }
+}
+
+impl From<crate::logging::LoggingError> for CommandError {
+    fn from(e: crate::logging::LoggingError) -> Self {
+        let code = match &e {
+            crate::logging::LoggingError::Io { .. } => ErrorCode::Io,
+            _ => ErrorCode::Internal,
         };
         Self::new(code, e.to_string())
     }

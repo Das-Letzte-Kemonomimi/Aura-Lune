@@ -82,7 +82,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
       }
     };
 
-    loadData();
+    void loadData();
   }, [isOpen, effectiveTrackTitle, t.stems.title]);
 
   if (!isOpen) return null;
@@ -154,17 +154,17 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         {/* Detected hardware */}
         <Card variant="inset" padding="row" className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <Cpu size={18} className="text-accent-cyan" />
+            <Cpu size={18} />
             <span className="text-sm text-fg-secondary">{t.stems.computeAccelerator}</span>
           </div>
           <span
             className={cn(
               'flex items-center gap-1.5 text-sm font-bold',
-              capabilities?.hardware_acceleration ? 'text-accent-green' : 'text-accent-purple',
+              capabilities?.gpu_available ? 'text-accent-green' : 'text-accent-purple',
             )}
           >
             <Zap size={14} />
-            {capabilities?.accelerator_device || t.stems.detectingHardware}
+            {capabilities?.acceleration_provider || t.stems.detectingHardware}
           </span>
         </Card>
 
@@ -203,7 +203,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
                   </div>
 
                   {isSelected ? (
-                    <CheckCircle2 size={20} className="shrink-0 text-accent-pink" aria-hidden="true" />
+                    <CheckCircle2 size={20} className="shrink-0 text-accent-purple" aria-hidden="true" />
                   ) : (
                     <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-white/30" />
                   )}
@@ -219,7 +219,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
           <div className="flex flex-wrap gap-1.5">
             {calculatedStems.map((stem) => (
               <Badge size="md" key={stem} className="gap-1.5">
-                <Music size={12} className="text-accent-pink" />
+                <Music size={12} />
                 {stem}
               </Badge>
             ))}
@@ -229,11 +229,11 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         {/* Estimates (time and size) */}
         <Card variant="inset" padding="row" className="flex gap-3">
           <div className="flex flex-1 items-center gap-2 text-ui text-fg-secondary">
-            <Clock size={16} className="text-accent-amber" />
+            <Clock size={16} />
             <span>{fmt(t.stems.estimatedTime, String(estimatedTimeSec))}</span>
           </div>
           <div className="flex flex-1 items-center gap-2 text-ui text-fg-secondary">
-            <HardDrive size={16} className="text-accent-cyan" />
+            <HardDrive size={16} />
             <span>{fmt(t.stems.diskSpace, String(Math.round(calculatedStems.length * 8.5)))}</span>
           </div>
         </Card>
@@ -246,7 +246,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
         <Button variant="primary" onClick={handleCreate} disabled={isSubmitting || !projectTitle.trim() || !effectiveTrackId}>
           {isSubmitting ? (
             <>
-              <Spinner size="sm" tone="current" />
+              <Spinner size="sm" />
               {t.stems.creatingProject}
             </>
           ) : (

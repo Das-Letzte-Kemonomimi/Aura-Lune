@@ -1,6 +1,6 @@
 use audio_engine::analysis::{
-    analyze_track_key_bpm, detect_bpm_from_samples, detect_key_from_samples, parse_musical_key,
-    CHROMATIC_NOTES,
+    CHROMATIC_NOTES, analyze_track_key_bpm, detect_bpm_from_samples, detect_key_from_samples,
+    find_bpm, find_key, measure_track_key_bpm, parse_musical_key,
 };
 use std::f64::consts::PI;
 use std::path::PathBuf;
@@ -65,6 +65,14 @@ fn test_detect_bpm_synthetic_clicks() {
 }
 
 #[test]
+fn silence_and_scraps_have_no_tempo_or_key() {
+    for samples in [vec![0.0; 22_050 * 10], vec![0.5; 100]] {
+        assert_eq!(find_bpm(&samples, 22_050.0), None);
+        assert_eq!(find_key(&samples, 22_050.0), None);
+    }
+}
+
+#[test]
 fn test_analyze_track_key_bpm_fixture() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let root = manifest_dir.parent().unwrap().parent().unwrap();
@@ -79,6 +87,8 @@ fn test_analyze_track_key_bpm_fixture() {
         let info = res.unwrap();
         assert!(info.bpm >= 40.0 && info.bpm <= 280.0);
         assert_eq!(info.base_key_index, 9, "440Hz is note A (index 9)");
+        let measured = measure_track_key_bpm(wav_path.to_str().unwrap()).unwrap();
+        assert_eq!(measured.key_name, Some(info.key_name));
     }
 }
 
@@ -376,8 +386,8 @@ fn test_stem_separation_lifecycle_and_reconstruction() {
 #[test]
 fn test_stem_mixer_pipeline_playback() {
     use audio_engine::{AudioEngine, StemSeparator};
-    use domain::analysis::StemMixerState;
     use domain::PlaybackState;
+    use domain::analysis::StemMixerState;
     use std::path::Path;
     use std::thread;
     use std::time::Duration;
@@ -618,6 +628,7 @@ fn test_extract_track_waveform_spectrum() {
         count,
         Some(99),
     )
+    .and_then(|decode| decode.waveform)
     .expect("Extracting the FFT spectral waveform should succeed");
     let peaks = &spectral.peaks;
 
@@ -647,10 +658,12 @@ fn test_extract_track_waveform_spectrum() {
 
     assert_eq!(spectral.bands.len(), count);
     assert_eq!(spectral.track_id, Some(99));
-    assert!(spectral
-        .bands
-        .iter()
-        .all(|b| b.iter().all(|&v| (0.0..=1.0).contains(&v))));
+    assert!(
+        spectral
+            .bands
+            .iter()
+            .all(|b| b.iter().all(|&v| (0.0..=1.0).contains(&v)))
+    );
     let max_low = spectral.bands.iter().map(|b| b[0]).fold(0.0f32, f32::max);
     let max_mid = spectral.bands.iter().map(|b| b[1]).fold(0.0f32, f32::max);
     let max_high = spectral.bands.iter().map(|b| b[2]).fold(0.0f32, f32::max);

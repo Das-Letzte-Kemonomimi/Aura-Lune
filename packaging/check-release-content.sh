@@ -5,8 +5,8 @@ set -euo pipefail
 # Auralune: check-release-content.sh <X.Y.Z> [--strict-versions]
 #
 # Checks that the release content is ready (promoted changelog + README badges):
-#   * changelog.json passes full validation (schema, en + pl, isDev/isLatest),
-#   * entry 0 matches <X.Y.Z> with isLatest=true and isDev != true,
+#   * the changelog passes full validation (schema, en + pl),
+#   * the newest release file is <X.Y.Z> and no unreleased notes are left,
 #   * release-notes.sh produces non-empty release notes,
 #   * the README badges point at the release tag.
 # With --strict-versions, also checks Cargo/npm/Tauri/install.sh/Arch/docs parity
@@ -26,16 +26,16 @@ fi
 fail=0
 bad() { echo "❌ $*" >&2; fail=1; }
 
-# changelog.json (Single Source of Truth)
-JSON=src/data/changelog.json
+# Changelog (Single Source of Truth)
+CHANGELOG=src/data/changelog
 if ! node scripts/changelog.mjs validate >/dev/null 2>&1; then
     node scripts/changelog.mjs validate >&2 || true
-    bad "$JSON: failed validation (run 'npm run changelog:validate')."
-elif ! node -e 'const [v, p] = process.argv.slice(1); const top = JSON.parse(require("node:fs").readFileSync(p, "utf8"))[0]; process.exit(top && top.version === v && top.isLatest === true && !top.isDev ? 0 : 1);' "$VERSION" "$JSON" >/dev/null 2>&1; then
-    bad "$JSON: entry 0 is not promoted to stable version $VERSION with isLatest=true (run 'npm run changelog:promote -- $VERSION \"Codename\"')."
+    bad "$CHANGELOG: failed validation (run 'npm run changelog:validate')."
+elif ! node scripts/changelog.mjs check-release "$VERSION" >&2; then
+    bad "$CHANGELOG: $VERSION is not promoted (run 'npm run changelog:promote -- $VERSION \"Codename\"')."
 else
     notes=$(packaging/release-notes.sh "$VERSION" notes || true)
-    [[ -n "${notes//[[:space:]]/}" ]] || bad "$JSON: release notes for $VERSION are empty."
+    [[ -n "${notes//[[:space:]]/}" ]] || bad "$CHANGELOG: release notes for $VERSION are empty."
 fi
 
 # README badges

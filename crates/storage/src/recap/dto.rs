@@ -25,7 +25,9 @@ pub struct RecapTotalsDto {
     pub current: PeriodTotalsDto,
     pub days_in_range: i64,
     pub avg_ms_per_active_day: i64,
-    /// `None` for all time and when the previous period has no history to compare with.
+    /// True when the history reaches far enough before the range for "new" tracks to mean something.
+    pub has_baseline: bool,
+    /// `None` for all time and unless the history covers the whole previous period.
     pub prev: Option<PeriodTotalsDto>,
     /// Start of the very first recorded play, in unix seconds.
     pub listening_since: Option<i64>,
@@ -66,6 +68,13 @@ pub struct DailyDto {
     pub ms: i64,
 }
 
+/// Local hours `[start, end)`; `end` is smaller than `start` when the window crosses midnight.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HourWindowDto {
+    pub start: u32,
+    pub end: u32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RecapRhythmDto {
     /// Listening time per local hour of day (24 entries).
@@ -75,8 +84,9 @@ pub struct RecapRhythmDto {
     /// `heatmap[weekday][hour]`, Monday first.
     pub heatmap: Vec<Vec<i64>>,
     pub daily: Vec<DailyDto>,
-    pub peak_hour: Option<u32>,
-    /// Monday = 0.
+    /// The three busiest hours in a row.
+    pub peak_window: Option<HourWindowDto>,
+    /// The weekday with the most listening per occurrence, Monday = 0.
     pub peak_weekday: Option<u32>,
 }
 
@@ -106,11 +116,13 @@ pub struct OnRepeatDto {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RecapHabitsDto {
+    /// Sessions of at least a minute (all of them when none is that long).
     pub sessions: i64,
-    pub avg_session_ms: i64,
+    /// The median length of those sessions.
+    pub typical_session_ms: i64,
     pub longest_session: Option<LongestSessionDto>,
     pub longest_streak_days: i64,
-    /// The streak that ends on the last day of the range (or the day before it).
+    /// The streak still alive today, whatever the range.
     pub current_streak_days: i64,
     /// Skipped plays out of plays that ended deliberately, `0.0..=1.0`.
     pub skip_rate: f64,
@@ -118,8 +130,10 @@ pub struct RecapHabitsDto {
     pub most_skipped_track: Option<MostSkippedDto>,
     /// The most counted plays of one track within a single local day.
     pub on_repeat: Option<OnRepeatDto>,
-    /// Share of listening time with shuffle on.
+    /// Share of listening time with shuffle on, out of the time it was recorded for.
     pub shuffle_share: f64,
+    /// Share of counted listening time spent in runs of three or more tracks of one album.
+    pub album_share: f64,
     pub first_play: Option<i64>,
     pub last_play: Option<i64>,
 }
@@ -153,8 +167,12 @@ pub struct ReleaseYearDto {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RecapSoundDto {
     pub bpm_histogram: Vec<BpmBucketDto>,
-    pub avg_bpm: Option<f64>,
+    pub median_bpm: Option<f64>,
+    /// Share of plays with a known tempo, `0.0..=1.0`.
+    pub bpm_coverage: f64,
     pub keys: Vec<KeyCountDto>,
+    /// Share of plays with a known key, `0.0..=1.0`.
+    pub key_coverage: f64,
     pub decades: Vec<DecadeDto>,
     pub release_years: Vec<ReleaseYearDto>,
     pub avg_track_ms: i64,
@@ -173,6 +191,8 @@ pub struct DspUsageDto {
     pub pitch_ms: i64,
     pub eq_ms: i64,
     pub stems_ms: i64,
+    /// Listening time with DSP details recorded; the oldest history has none.
+    pub tracked_ms: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -197,7 +217,7 @@ pub struct RecapLibraryDto {
     pub never_played: i64,
     pub favorites: i64,
     pub rated: i64,
-    /// Tracks added per month, the most recent 36 months.
+    /// Tracks added per month, months without any included, at most the last 36.
     pub growth: Vec<MonthCountDto>,
     pub forgotten_gems: Vec<TrackRecord>,
 }
@@ -217,6 +237,9 @@ pub struct MilestoneDto {
 pub struct RecapDto {
     pub from: i64,
     pub to: i64,
+    /// The period `totals.prev` and the rank movements compare with; empty for all time.
+    pub prev_from: i64,
+    pub prev_to: i64,
     pub totals: RecapTotalsDto,
     pub tops: RecapTopsDto,
     pub rhythm: RecapRhythmDto,

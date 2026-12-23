@@ -4,13 +4,14 @@ import { cn } from '../../utils/cn';
 import { Chip, type Tone } from '../ui';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
 import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
-import { livePlayback, useSpectrumConsumer } from '../../state/livePlayback';
+import { currentVolume } from '../../state/livePlayback';
+import { currentVisualizerFrame, useVisualizerFeed } from '../../state/visualizerFeed';
 import { drawVuDynamic, renderVuFaceLayer } from './vuFace';
 import {
   VU_THEMES,
-  computeVuLevels,
   isVuSettled,
   stepVuChannel,
+  vuDeflection,
   type VuChannelState,
   type VuTheme,
 } from './vuMeterMath';
@@ -23,7 +24,6 @@ const VU_THEME_CHIPS: readonly { id: VuTheme; label: string; title: string; tone
 ];
 
 interface VuMeterWidgetProps {
-  spectrum?: number[];
   volume?: number;
   isPlaying: boolean;
   style?: React.CSSProperties;
@@ -32,23 +32,22 @@ interface VuMeterWidgetProps {
 }
 
 export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
-  spectrum = [],
   volume = 1.0,
   isPlaying,
   style,
   className,
   theme: initialTheme = 'sakura',
 }) => {
-  useSpectrumConsumer();
+  useVisualizerFeed();
   // Shared by the main player and BigScreen; `initialTheme` is only the default when nothing is saved.
   const [theme, handleSelectTheme] = usePersistedState<VuTheme>('auralune_vumeter_theme', initialTheme, {
     parse: parseOneOf(['amber', 'sakura', 'cyber'] as const),
   });
 
-  // The latest values for the drawing loop (without restarting it on every 50 ms spectrum tick)
-  const propsRef = useRef({ spectrum, volume, isPlaying });
+  // The latest values for the drawing loop (without restarting it)
+  const propsRef = useRef({ volume, isPlaying });
   useEffect(() => {
-    propsRef.current = { spectrum, volume, isPlaying };
+    propsRef.current = { volume, isPlaying };
   });
 
   const leftRef = useRef<VuChannelState>({ level: 0, peak: 0 });
@@ -57,14 +56,13 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
 
   const { canvasRef, invalidate } = useCanvasLoop(
     ({ ctx, width, height, dt }) => {
-      const { spectrum: spectrumProp, volume: vol, isPlaying: playing } = propsRef.current;
+      const { volume: vol, isPlaying: playing } = propsRef.current;
 
-      // Spectrum straight from the store (the prop is only a fallback before the first status)
-      const live = livePlayback.getSnapshot();
-      const spec = live.ready && live.spectrum.length > 0 ? live.spectrum : spectrumProp;
-      const raw = computeVuLevels(spec, vol, playing);
-      leftRef.current = stepVuChannel(leftRef.current, raw.left, dt);
-      rightRef.current = stepVuChannel(rightRef.current, raw.right, dt);
+      const { rms } = currentVisualizerFrame();
+      const gain = currentVolume(vol);
+      const deflection = (channel: number) => (playing ? vuDeflection(rms[channel], gain) : 0);
+      leftRef.current = stepVuChannel(leftRef.current, deflection(0), dt);
+      rightRef.current = stepVuChannel(rightRef.current, deflection(1), dt);
 
       const colors = VU_THEMES[theme];
       const canvas = ctx.canvas;
@@ -87,7 +85,7 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
       return !(isVuSettled(leftRef.current, playing) && isVuSettled(rightRef.current, playing));
     },
     {
-      // Needle ballistics on 20 Hz data: 30 fps is visually identical and halves the draw cost.
+      // A needle this slow: 30 fps is visually identical and halves the draw cost.
       maxFps: 30,
       onResize: () => {
         faceRef.current = { layer: null, key: '' };
@@ -107,7 +105,7 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Gauge size={13} className="text-accent-pink" />
+          <Gauge size={13} />
           <span className="text-xs font-extrabold tracking-wider whitespace-nowrap text-fg">
             VU-METER
           </span>

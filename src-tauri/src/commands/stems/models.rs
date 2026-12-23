@@ -2,8 +2,9 @@
 
 use super::super::error::CommandError;
 use crate::AppState;
+use audio_engine::lyrics_dictionary::LYRICS_DICTIONARY_ID;
 use audio_engine::{
-    list_available_model_packs, list_available_models, remove_model_file, StemSeparator,
+    StemSeparator, list_available_model_packs, list_available_models, remove_model_file,
 };
 use domain::{
     AiModelFile, AiModelInfo, ModelPackInfo, PlaybackState, QueueItem, StemMixerState,
@@ -32,8 +33,8 @@ pub struct ModelDownloadProgressPayload {
 
 /// Returns a list of installed and available AI stem separation models.
 #[tauri::command]
-pub fn list_ai_models() -> Result<Vec<AiModelInfo>, CommandError> {
-    Ok(list_available_models())
+pub async fn list_ai_models() -> Result<Vec<AiModelInfo>, CommandError> {
+    Ok(tokio::task::spawn_blocking(list_available_models).await?)
 }
 
 /// Deletes a downloaded AI model file from disk.
@@ -68,6 +69,16 @@ async fn download_companion(file: &AiModelFile) -> Result<(), CommandError> {
     Ok(())
 }
 
+/// Unpacks a downloaded, checked archive into the model's folder and removes the archive.
+async fn unpack_dictionary(archive: PathBuf, folder: PathBuf) -> Result<(), CommandError> {
+    tokio::task::spawn_blocking(move || {
+        let installed = lyrics_text::install_dictionary(&archive, &folder);
+        let _ = std::fs::remove_file(&archive);
+        Ok(installed?)
+    })
+    .await?
+}
+
 /// Downloads an AI model, verifying the checksum of every file.
 #[tauri::command]
 pub async fn download_ai_model(
@@ -85,7 +96,13 @@ pub async fn download_ai_model(
         .download_url
         .ok_or_else(|| CommandError::validation("Model has no download URL defined"))?;
 
-    let dest_path = PathBuf::from(&model.file_path);
+    let model_path = PathBuf::from(&model.file_path);
+    let is_dictionary = model.id == LYRICS_DICTIONARY_ID;
+    let dest_path = if is_dictionary {
+        model_path.with_extension("zip")
+    } else {
+        model_path.clone()
+    };
     if let Some(parent) = dest_path.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
     }
@@ -146,6 +163,9 @@ pub async fn download_ai_model(
             CommandError::from(e).context(format!("Failed to download model {model_id}"))
         })?;
 
+    if is_dictionary {
+        unpack_dictionary(dest_path, model_path).await?;
+    }
     state.sound_analysis.wake();
 
     let _ = app_handle.emit(

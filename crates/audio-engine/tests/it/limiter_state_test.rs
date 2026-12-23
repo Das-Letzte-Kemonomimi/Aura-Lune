@@ -3,7 +3,7 @@
 
 use audio_engine::AudioEngine;
 use domain::dynamics::DynamicsState;
-use domain::replaygain::{effective_limiter_enabled, ReplayGainConfig, ReplayGainMode};
+use domain::replaygain::{ReplayGainConfig, ReplayGainMode, effective_limiter_enabled};
 
 const MODES: [ReplayGainMode; 4] = [
     ReplayGainMode::Off,

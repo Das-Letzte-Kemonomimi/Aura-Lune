@@ -162,7 +162,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
     }
   };
 
-  const handleStartDownload = async (e: React.FormEvent) => {
+  const handleStartDownload = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -299,7 +299,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
           </div>
 
           <Button type="submit" variant="primary" size="lg" disabled={isSubmitting} className="mt-1.5">
-            {isSubmitting ? <Spinner size="sm" tone="current" /> : <Download />}
+            {isSubmitting ? <Spinner size="sm" /> : <Download />}
             {isSubmitting ? loc.downloadHub.starting : loc.downloadHub.startDownload}
           </Button>
         </form>
@@ -321,7 +321,7 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
             <EmptyState
               icon={<Download size={28} />}
               title={loc.downloadHub.emptyQueue}
-              className="rounded-xl border border-dashed border-line bg-black/20"
+              className="rounded-xl bg-black/20"
             />
           ) : (
             <div className="flex flex-col gap-2.5">
@@ -346,14 +346,13 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
 
                       <div className="flex items-center gap-2">
                         {job.state === 'Downloading' && (
-                          <Button variant="danger" size="sm" onClick={() => handleCancelJob(job.id)}>
+                          <Button size="sm" onClick={() => handleCancelJob(job.id)}>
                             {loc.common.cancel}
                           </Button>
                         )}
                         {job.state === 'Completed' && (
                           <Button
-                            variant="tinted"
-                            tone="green"
+                            variant="secondary"
                             size="sm"
                             onClick={() => {
                               onRefreshLibrary();

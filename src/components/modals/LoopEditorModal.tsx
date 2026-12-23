@@ -5,8 +5,7 @@ import { type Language, type Translations, getTranslations } from '../../i18n';
 import { formatTimeMs } from '../../utils/timeFormat';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
-import { Button, Callout, Card, ModalBody, ModalFooter, ModalHeader, ModalShell, NudgeButtons, TextField } from '../ui';
-import { textTones } from '../ui/tones';
+import { Button, Card, ModalBody, ModalFooter, ModalHeader, ModalShell, NudgeButtons, TextField } from '../ui';
 import { loopPointInputText, validateLoopInputs } from './loopEditorModel';
 
 export interface LoopEditorModalProps {
@@ -42,7 +41,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
   loc: propLoc,
   currentLang = 'pl',
 }) => {
-  // Live position/spectrum (livePlayback): this component renders, not the whole app.
+  // Live position (livePlayback): this component renders, not the whole app.
   const currentPositionMs = useLivePositionMs(currentPositionMsProp);
   const loc = propLoc || getTranslations(currentLang);
   const [inputA, setInputA] = useState('');
@@ -82,7 +81,6 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
         title={loc.player.editLoopTitle}
         subtitle={loc.player.editLoopDesc}
         icon={<Clock size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={loc.common.close}
       />
@@ -91,13 +89,12 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
         {/* Current track position */}
         <Card variant="inset" padding="none" className="flex items-center justify-between px-3 py-2 text-ui">
           <span className="text-fg-muted">{loc.player.useCurrentPos}:</span>
-          <span className="font-mono font-bold text-accent-cyan">
+          <span className="font-mono font-bold text-fg">
             {formatTimeMs(currentPositionMs)} ({currentPositionMs} ms)
           </span>
         </Card>
 
         <LoopPointCard
-          tone="cyan"
           label={loc.player.loopPointA}
           input={inputA}
           onInput={setInputA}
@@ -113,7 +110,6 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           onSeek={onSeek}
         />
         <LoopPointCard
-          tone="pink"
           label={loc.player.loopPointB}
           input={inputB}
           onInput={setInputB}
@@ -138,19 +134,19 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
             </span>
           </div>
           {!isOrderValid && (
-            <div className="flex items-center gap-1.5 text-accent-pink">
+            <div className="flex items-center gap-1.5 text-fg-secondary">
               <AlertCircle size={14} />
               <span>{loc.player.loopBMustBeGreaterThanA}</span>
             </div>
           )}
           {!isWithinTrack && (
-            <div className="flex items-center gap-1.5 text-accent-pink">
+            <div className="flex items-center gap-1.5 text-fg-secondary">
               <AlertCircle size={14} />
               <span>{loc.player.loopPointBeyondTrack}</span>
             </div>
           )}
           {(!isAValid || !isBValid) && (
-            <div className="flex items-center gap-1.5 text-accent-pink">
+            <div className="flex items-center gap-1.5 text-fg-secondary">
               <AlertCircle size={14} />
               <span>{loc.player.invalidTimeFormat}</span>
             </div>
@@ -158,16 +154,12 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
         </Card>
       </ModalBody>
 
-      <ModalFooter className="flex-wrap justify-between">
-        <Button variant="danger" onClick={handleClear}>
-          <RotateCcw /> {loc.player.clearLoop}
-        </Button>
-
+      <ModalFooter className="flex-col items-stretch gap-3">
+        {/* What can be done with the range, above the buttons that close the editor */}
         <div className="flex flex-wrap gap-2">
           {onExportLoop && (
             <Button
-              variant="tinted"
-              tone="cyan"
+              size="sm"
               disabled={invalidRange || nothingSet}
               title={loc.loopEditor.exportLoopTitle}
               onClick={() => {
@@ -180,8 +172,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           )}
           {onSaveAsTrackBookmarks && (
             <Button
-              variant="tinted"
-              tone="pink"
+              size="sm"
               disabled={invalidRange || nothingSet}
               title={loc.loopEditor.saveBookmarksTitle}
               onClick={() => onSaveAsTrackBookmarks(parsedA, parsedB)}
@@ -189,6 +180,12 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
               <Bookmark /> {loc.loopEditor.saveBookmarks}
             </Button>
           )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" onClick={handleClear} className="mr-auto">
+            <RotateCcw /> {loc.player.clearLoop}
+          </Button>
           <Button onClick={onClose}>{loc.common.cancel}</Button>
           <Button variant="primary" onClick={handleApply} disabled={invalidRange}>
             <Check /> {loc.player.applyAndClose}
@@ -204,7 +201,6 @@ const formatNudge = (ms: number) =>
   `${ms > 0 ? '+' : '−'}${Math.abs(ms) >= 1000 ? `${Math.abs(ms) / 1000}s` : `${Math.abs(ms)}ms`}`;
 
 interface LoopPointCardProps {
-  tone: 'cyan' | 'pink';
   label: string;
   input: string;
   onInput: (value: string) => void;
@@ -223,7 +219,6 @@ interface LoopPointCardProps {
 
 /** Editor for one loop point: time field, "set now", "jump" and fine nudges. */
 function LoopPointCard({
-  tone,
   label,
   input,
   onInput,
@@ -239,11 +234,11 @@ function LoopPointCard({
   onSeek,
 }: LoopPointCardProps) {
   return (
-    <Callout tone={tone} className="flex flex-col gap-2.5">
+    <Card padding="sm" className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
-        <span className={cn('text-sm font-extrabold', textTones[tone])}>{label}</span>
+        <span className="text-sm font-extrabold text-fg">{label}</span>
         <div className="flex gap-1.5">
-          <Button variant="tinted" tone={tone} size="sm" onClick={onSetNow}>
+          <Button size="sm" onClick={onSetNow}>
             {setNowLabel}
           </Button>
           {parsed !== null && (
@@ -266,7 +261,7 @@ function LoopPointCard({
         />
         <div className="min-w-25 text-right font-mono text-ui">
           {parsed !== null ? (
-            <span className={cn('font-bold', textTones[tone])}>{formatTimeMs(parsed)}</span>
+            <span className="font-bold text-accent-amber">{formatTimeMs(parsed)}</span>
           ) : (
             <span className="text-fg-muted">--:--.---</span>
           )}
@@ -285,6 +280,6 @@ function LoopPointCard({
           className="flex-wrap"
         />
       </div>
-    </Callout>
+    </Card>
   );
 }

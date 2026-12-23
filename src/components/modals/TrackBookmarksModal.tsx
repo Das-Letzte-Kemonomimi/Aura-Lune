@@ -7,7 +7,6 @@ import { type TrackBookmarkDto } from '../../types/player';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { fmt } from '../../utils/fmt';
 import { Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField, ConfirmDialog } from '../ui';
-import { iconTileTones } from '../ui/tones';
 
 export type { TrackBookmarkDto };
 
@@ -36,7 +35,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   onSetAsLoop,
   currentLang = 'pl',
 }) => {
-  // Live position/spectrum (livePlayback): this component renders, not the whole app.
+  // Live position (livePlayback): this component renders, not the whole app.
   const currentPositionMs = useLivePositionMs(currentPositionMsProp);
   const loc = getTranslations(currentLang);
   const [bookmarks, setBookmarks] = useState<TrackBookmarkDto[]>([]);
@@ -192,7 +191,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                 variant="secondary"
                 label={loc.trackBookmarks.insertCurrentPos}
                 onClick={() => setNewBookmarkTime(`${currentPositionMs}ms`)}
-                className="text-accent-cyan"
               >
                 <Clock />
               </IconButton>
@@ -224,7 +222,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
           {bookmarks.length >= 2 && onExportRange && (
             <Callout tone="cyan" className="mb-1 flex items-center justify-between gap-3">
               <div className="flex flex-col">
-                <span className="text-ui font-bold text-accent-cyan">{loc.trackBookmarks.exportRangeWithBookmarks}</span>
+                <span className="text-ui font-bold text-fg">{loc.trackBookmarks.exportRangeWithBookmarks}</span>
                 <span className="text-xs text-fg-muted">
                   {fmt(loc.trackBookmarks.rangeFirstToLast, bookmarks[0].name, bookmarks[bookmarks.length - 1].name)}
                 </span>
@@ -242,7 +240,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                   </Button>
                 )}
                 <Button
-                  variant="primary"
                   size="sm"
                   onClick={() => {
                     onExportRange(bookmarks[0].position_ms, bookmarks[bookmarks.length - 1].position_ms);
@@ -266,7 +263,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                   size="sm"
                   label={loc.trackBookmarks.seekAndPlay}
                   onClick={() => onSeek(bm.position_ms)}
-                  className={iconTileTones.cyan}
                 >
                   <Play />
                 </IconButton>
@@ -285,7 +281,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                       size="sm"
                       label={loc.common.save}
                       onClick={() => handleUpdateName(bm.id)}
-                      className="text-accent-pink"
                     >
                       <Check />
                     </IconButton>
@@ -296,7 +291,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                 ) : (
                   <div className="flex min-w-0 flex-col">
                     <span className="truncate text-sm font-semibold text-fg">{bm.name}</span>
-                    <span className="font-mono text-xs text-accent-cyan">{formatTimeMs(bm.position_ms)}</span>
+                    <span className="font-mono text-xs text-accent-amber">{formatTimeMs(bm.position_ms)}</span>
                   </div>
                 )}
               </div>
@@ -304,8 +299,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
               <div className="flex shrink-0 items-center gap-1">
                 {onSetAsLoop && (
                   <Button
-                    variant="tinted"
-                    tone="cyan"
                     size="sm"
                     onClick={() => onSetAsLoop(bm.position_ms, null)}
                     title={loc.trackBookmarks.setLoopA}
@@ -315,8 +308,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                 )}
                 {onSetAsLoop && (
                   <Button
-                    variant="tinted"
-                    tone="pink"
                     size="sm"
                     onClick={() => onSetAsLoop(null, bm.position_ms)}
                     title={loc.trackBookmarks.setLoopB}
@@ -332,7 +323,6 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                       onExportRange(bm.position_ms, bookmarks[idx + 1].position_ms);
                       onClose();
                     }}
-                    className="text-accent-cyan"
                   >
                     <Scissors />
                   </IconButton>
@@ -353,7 +343,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
                   size="sm"
                   label={loc.trackBookmarks.deleteBookmark}
                   onClick={() => handleDeleteBookmark(bm.id)}
-                  className="text-accent-red hover:text-accent-red"
+                  className="hover:text-accent-red"
                 >
                   <Trash2 />
                 </IconButton>

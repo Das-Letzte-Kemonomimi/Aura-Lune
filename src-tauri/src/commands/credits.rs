@@ -2,7 +2,7 @@
 
 use super::error::CommandError;
 use crate::AppState;
-use domain::credits::{link_to_library, LinkedCredits};
+use domain::credits::{LinkedCredits, link_to_library};
 use serde::Serialize;
 use tauri::State;
 use tracing::info;

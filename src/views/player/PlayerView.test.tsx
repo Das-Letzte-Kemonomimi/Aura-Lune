@@ -9,11 +9,6 @@ type SectionProps = Record<string, unknown>;
 
 const seen = vi.hoisted(() => ({} as Record<string, SectionProps[]>));
 
-vi.mock('../../components', () => ({
-  LyricsView: () => null,
-  SpectrumVisualizer: () => null,
-}));
-
 /** Replaces a section with a stub that records the props it was rendered with. */
 function stubSection(name: string) {
   return (props: SectionProps) => {
@@ -22,16 +17,12 @@ function stubSection(name: string) {
   };
 }
 
-vi.mock('./sections/PlayerQueuePanel', () => ({ PlayerQueuePanel: stubSection('PlayerQueuePanel') }));
-vi.mock('./sections/PlayerDspMiniBar', () => ({ PlayerDspMiniBar: stubSection('PlayerDspMiniBar') }));
-vi.mock('./sections/PlayerTransportControls', () => ({ PlayerTransportControls: stubSection('PlayerTransportControls') }));
-vi.mock('./sections/PlayerProgressSection', () => ({ PlayerProgressSection: stubSection('PlayerProgressSection') }));
-vi.mock('./sections/PlayerQuickDspVibes', () => ({ PlayerQuickDspVibes: stubSection('PlayerQuickDspVibes') }));
-vi.mock('./sections/PlayerVisualColumn', () => ({ PlayerVisualColumn: stubSection('PlayerVisualColumn') }));
-vi.mock('./sections/PlayerToolbar', () => ({ PlayerToolbar: stubSection('PlayerToolbar') }));
-vi.mock('./sections/PlayerTrackHeader', () => ({ PlayerTrackHeader: stubSection('PlayerTrackHeader') }));
-vi.mock('./sections/PlayerTrackTools', () => ({ PlayerTrackTools: stubSection('PlayerTrackTools') }));
-vi.mock('./sections/PlayerAtmosphereBar', () => ({ PlayerAtmosphereBar: stubSection('PlayerAtmosphereBar') }));
+vi.mock('./sections/PlayerDeck', () => ({ PlayerDeck: stubSection('PlayerDeck') }));
+vi.mock('./sections/PlayerDisplay', () => ({ PlayerDisplay: stubSection('PlayerDisplay') }));
+vi.mock('./sections/PlayerFaceplate', () => ({ PlayerFaceplate: stubSection('PlayerFaceplate') }));
+vi.mock('./sections/PlayerSoundRow', () => ({ PlayerSoundRow: stubSection('PlayerSoundRow') }));
+vi.mock('./sections/PlayerToolsRow', () => ({ PlayerToolsRow: stubSection('PlayerToolsRow') }));
+vi.mock('./sections/PlayerPanel', () => ({ PlayerPanel: stubSection('PlayerPanel') }));
 
 beforeEach(() => {
   for (const key of Object.keys(seen)) delete seen[key];
@@ -49,11 +40,11 @@ function makeProps(overrides: Partial<PlayerViewProps> = {}): PlayerViewProps {
     effectiveDisplayTitle: 'Title',
     effectiveDisplayArtist: 'Artist',
     filePath: null,
-    showLyrics: false,
-    setShowLyrics: vi.fn(),
+    playerTab: 'queue',
+    setPlayerTab: vi.fn(),
     handleSeek: vi.fn(),
     ambienceMode: 'off',
-    onCycleAmbience: vi.fn(),
+    onSelectAmbience: vi.fn(),
     isSoundscapeOpen: false,
     setIsSoundscapeOpen: vi.fn(),
     setIsSleepTimerOpen: vi.fn(),
@@ -71,16 +62,23 @@ function makeProps(overrides: Partial<PlayerViewProps> = {}): PlayerViewProps {
 const lastProps = (name: string): SectionProps => (seen[name] ?? []).at(-1) ?? {};
 
 describe('PlayerView', () => {
-  it('gives the sleep countdown only to the atmosphere bar', () => {
+  it('gives the sleep countdown only to the display and the faceplate', () => {
     render(<PlayerView {...makeProps()} />);
 
-    expect(lastProps('PlayerAtmosphereBar').sleepTimerRemainingSec).toBe(300);
-    expect(lastProps('PlayerAtmosphereBar').sleepTimerTargetMode).toBe('time');
-
-    for (const name of ['PlayerVisualColumn', 'PlayerTrackTools', 'PlayerToolbar', 'PlayerQueuePanel']) {
+    for (const name of ['PlayerDisplay', 'PlayerFaceplate']) {
+      expect(lastProps(name).sleepTimerRemainingSec, name).toBe(300);
+      expect(lastProps(name).sleepTimerTargetMode, name).toBe('time');
+    }
+    for (const name of ['PlayerDeck', 'PlayerSoundRow', 'PlayerToolsRow', 'PlayerPanel']) {
       expect(seen[name]?.length, `${name} rendered`).toBeGreaterThan(0);
       expect('sleepTimerRemainingSec' in lastProps(name), `${name} must not receive the countdown`).toBe(false);
       expect('sleepTimerTargetMode' in lastProps(name), `${name} must not receive the timer mode`).toBe(false);
     }
+  });
+
+  it('answers a request to show the panel once', () => {
+    const onPlayerPanelRevealed = vi.fn();
+    render(<PlayerView {...makeProps({ revealPlayerPanel: true, onPlayerPanelRevealed })} />);
+    expect(onPlayerPanelRevealed).toHaveBeenCalledTimes(1);
   });
 });

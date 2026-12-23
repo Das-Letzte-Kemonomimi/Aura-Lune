@@ -1,5 +1,4 @@
 import type { PlaybackStatus } from './playback';
-import { BAND_COUNT } from '../utils/spectrumBands';
 // Shared types are defined in the domain modules (library / playback / audioDevices)
 // and only re-exported here: one source of truth for the backend contracts.
 export type { TrackRecord, AlbumRecord, ReleaseCandidateDto, SampleTrackDto } from './library';
@@ -32,7 +31,6 @@ export const DEFAULT_PLAYBACK_STATUS: PlaybackStatus = {
   compressor_enabled: false,
   saturator_enabled: false,
   limiter_enabled: true,
-  spectrum: Array(BAND_COUNT).fill(0.05),
 };
 
 export interface TrackBookmarkDto {

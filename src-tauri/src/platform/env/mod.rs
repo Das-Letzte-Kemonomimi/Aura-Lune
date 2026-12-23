@@ -1,5 +1,6 @@
 //! Process environment, WebView configuration, host subprocess spawning, and managed tool lookup.
 
+use audio_engine::sync::RwLockExt;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
@@ -75,17 +76,14 @@ pub fn managed_deno_path_in(data_dir: &Path) -> PathBuf {
 
 /// Stores the launch configuration chosen by the tools manager after probing versions.
 pub fn set_ytdlp_launch(launch: YtDlpLaunch) {
-    if let Ok(mut guard) = YTDLP_LAUNCH.write() {
-        *guard = Some(launch);
-    }
+    *YTDLP_LAUNCH.write_safe() = Some(launch);
 }
 
 /// Returns the current yt-dlp launch configuration (the probed one, or a quick presence-based guess).
 pub fn current_ytdlp_launch() -> YtDlpLaunch {
-    if let Ok(guard) = YTDLP_LAUNCH.read() {
-        if let Some(ref launch) = *guard {
-            return launch.clone();
-        }
+    let known = YTDLP_LAUNCH.read_safe().clone();
+    if let Some(launch) = known {
+        return launch;
     }
     quick_ytdlp_launch(app_data_dir(), host_path_without_appdir().as_deref())
 }
@@ -229,8 +227,38 @@ pub fn ytdlp_tokio_command() -> tokio::process::Command {
 }
 
 /// Initialises the process environment (allocator, GStreamer paths, glib names).
-pub fn init_environment() {
-    imp::init_environment();
+///
+/// # Safety
+///
+/// Must run before the process starts a second thread: it edits the environment, which other
+/// threads may be reading.
+pub unsafe fn init_environment() {
+    // SAFETY: the caller guarantees that this is the only thread.
+    let env = unsafe { StartupEnv::new() };
+    imp::init_environment(&env);
+}
+
+/// Permission to change the process environment. It exists only inside [`init_environment`], so
+/// a later edit, when other threads run, does not compile without a new `unsafe` block.
+struct StartupEnv(());
+
+impl StartupEnv {
+    /// # Safety
+    ///
+    /// No other thread may exist while the value is in use.
+    unsafe fn new() -> Self {
+        Self(())
+    }
+
+    fn set(&self, name: &str, value: impl AsRef<OsStr>) {
+        // SAFETY: `new` requires that no other thread reads the environment meanwhile.
+        unsafe { std::env::set_var(name, value) };
+    }
+
+    fn remove(&self, name: &str) {
+        // SAFETY: as in `set`.
+        unsafe { std::env::remove_var(name) };
+    }
 }
 
 /// Applies platform-specific WebView tweaks after window creation.

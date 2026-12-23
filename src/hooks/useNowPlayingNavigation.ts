@@ -32,14 +32,7 @@ export interface UseNowPlayingNavigationOptions extends OpenAlbumDeps {
 export function useNowPlayingNavigation(options: UseNowPlayingNavigationOptions) {
   const openAlbum = useStableCallback((album: AlbumRecord) => openAlbumInLibrary(options, album));
 
-  const openArtist = useStableCallback(async (track: TrackRecord) => {
-    let name = track.artist;
-    try {
-      const index = await invoke<ArtistIndexEntry[]>('get_artist_index');
-      if (Array.isArray(index)) name = pickPrimaryArtist(index, track.id, track.artist);
-    } catch (e: unknown) {
-      console.warn('Failed to load the artist index:', errorMessage(e));
-    }
+  const openArtistByName = useStableCallback((name: string) => {
     // A leftover search would filter the artist out of the list.
     options.setLibrarySearch('');
     options.setLibrarySubView('artists');
@@ -48,5 +41,16 @@ export function useNowPlayingNavigation(options: UseNowPlayingNavigationOptions)
     if (options.mainContentRef.current) options.mainContentRef.current.scrollTop = 0;
   });
 
-  return { openAlbum, openArtist };
+  const openArtist = useStableCallback(async (track: TrackRecord) => {
+    let name = track.artist;
+    try {
+      const index = await invoke<ArtistIndexEntry[]>('get_artist_index');
+      if (Array.isArray(index)) name = pickPrimaryArtist(index, track.id, track.artist);
+    } catch (e: unknown) {
+      console.warn('Failed to load the artist index:', errorMessage(e));
+    }
+    openArtistByName(name);
+  });
+
+  return { openAlbum, openArtist, openArtistByName };
 }

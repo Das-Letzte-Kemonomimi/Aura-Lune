@@ -7,10 +7,8 @@ const loc = getTranslations('en');
 
 function makeOptions(overrides: Partial<Parameters<typeof useAppHeaderProps>[0]> = {}): Parameters<typeof useAppHeaderProps>[0] {
   return {
-    appVersion: '1.0.0',
     updateAvailable: false,
     updateTitle: '',
-    onOpenUpdates: vi.fn(),
     themeManager: { appIconStyle: 'default' } as never,
     modalManager: {
       isSettingsOpen: false,

@@ -1,12 +1,16 @@
 use super::PlaybackStatusDto;
-use crate::setup::playback_ticker::PLAYBACK_ERROR_EVENT;
 use crate::AppState;
+use crate::commands::queue::after_track_switch;
+use crate::setup::playback_ticker::PLAYBACK_ERROR_EVENT;
+use audio_engine::sync::{LockExt, RwLockExt};
 use audio_engine::{EngineStatusSnapshot, PlayerEvent};
-use domain::queue::QueueItem;
 use domain::PlaybackState;
-use std::time::Duration;
+use domain::queue::QueueItem;
+use domain::silence::SilenceTrimmingConfig;
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 use tauri::Emitter;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 /// Whether the current source is a live stream (internet radio).
 /// Finite remote tracks from search providers (`auralune-provider://` / `provider-*`) are NOT live streams.
@@ -28,26 +32,103 @@ pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Opt
 
 /// Tells Discord and OS media controls that the current track started over (Repeat).
 fn notify_track_looped(state: &AppState) {
-    if let Some(discord) = &state.discord_rpc {
+    if let Some(discord) = &state.integrations.discord_rpc {
         discord.track_looped();
     }
-    state.media_controls.emit_seeked(0);
+    state.integrations.media_controls.emit_seeked(0);
+}
+
+/// How often the desktop bar status is refreshed.
+const WAYBAR_INTERVAL: Duration = Duration::from_millis(500);
+
+/// What the ticker remembers from one tick to the next.
+#[derive(Default)]
+pub struct TickState {
+    last_pos_ms: u64,
+    last_track_id: Option<String>,
+    waybar: Option<WaybarExport>,
+}
+
+impl TickState {
+    /// State for the running app: also exports the desktop bar status where there is a bar.
+    pub fn for_app() -> Self {
+        Self {
+            waybar: crate::platform::current_capabilities()
+                .supports_waybar_ipc
+                .then(WaybarExport::start)
+                .flatten(),
+            ..Self::default()
+        }
+    }
+
+    /// Whether the same track went back (repeat, seek) since the last tick.
+    fn jumped_back(&mut self, track_id: Option<&str>, pos_ms: u64) -> bool {
+        let prev_pos = std::mem::replace(&mut self.last_pos_ms, pos_ms);
+        if track_id != self.last_track_id.as_deref() {
+            self.last_track_id = track_id.map(str::to_string);
+            return false;
+        }
+        let is_loop_restart = prev_pos > 3000 && pos_ms < 2500;
+        let is_major_rewind = prev_pos > pos_ms + 4000;
+        track_id.is_some() && (is_loop_restart || is_major_rewind)
+    }
+}
+
+/// Writes the desktop bar status on its own thread, so a slow disk never delays the ticker.
+struct WaybarExport {
+    tx: mpsc::Sender<desktop_integration::WaybarStatus>,
+    last_sent: Instant,
+}
+
+impl WaybarExport {
+    fn start() -> Option<Self> {
+        let (tx, rx) = mpsc::channel::<desktop_integration::WaybarStatus>();
+        std::thread::Builder::new()
+            .name("auralune-waybar".into())
+            .spawn(move || {
+                while let Ok(mut status) = rx.recv() {
+                    // After a slow write only the newest status matters.
+                    while let Ok(newer) = rx.try_recv() {
+                        status = newer;
+                    }
+                    let _ = desktop_integration::write_waybar_status(&status);
+                }
+            })
+            .inspect_err(|e| warn!("Failed to start the Waybar status thread: {e}"))
+            .ok()?;
+        Some(Self {
+            tx,
+            last_sent: Instant::now(),
+        })
+    }
+
+    fn on_tick(&mut self, snap: &EngineStatusSnapshot, pos_ms: u64, dur_ms: Option<u64>) {
+        if self.last_sent.elapsed() < WAYBAR_INTERVAL {
+            return;
+        }
+        self.last_sent = Instant::now();
+        let _ = self.tx.send(waybar_status(snap, pos_ms, dur_ms));
+    }
+}
+
+/// The status of one tick, with the engine settings that the rest of the tick needs. All of it
+/// comes from one engine snapshot.
+pub struct Tick {
+    pub status: Arc<PlaybackStatusDto>,
+    pub crossfade_ms: u64,
+    pub silence_trimming: SilenceTrimmingConfig,
+    pub is_overlapping: bool,
 }
 
 /// One playback ticker tick: the **only** place that drains the engine bus
-/// (`poll_events`: EOS → next track, loop, tags, spectrum), detects position jumps back
+/// (`poll_events`: EOS → next track, loop, tags), detects position jumps back
 /// and writes the Waybar status. Called only by `setup::playback_ticker`; commands
 /// read [`snapshot_status`] or the buffered `AppState.last_status`.
-pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatusDto {
-    let mut latest_spectrum_event: Option<Vec<f32>> = None;
+pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<String>) -> Tick {
     let mut pending_tags: Vec<String> = Vec::new();
 
-    let active_item_before_poll = state.engine.current_item();
     for event in state.engine.poll_events() {
         match event {
-            PlayerEvent::Spectrum(mags) => {
-                latest_spectrum_event = Some(mags);
-            }
             PlayerEvent::TrackLooped => {
                 info!("get_status: received PlayerEvent::TrackLooped (track looped / Repeat)");
                 notify_track_looped(state);
@@ -64,7 +145,7 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
                             let message = format!("Failed to repeat the remote track: {e}");
                             error!("{message}");
                             let code = crate::commands::error::CommandError::from(e).code;
-                            if let Some(app) = st.provider_events.get() {
+                            if let Some(app) = st.providers.events.get() {
                                 let _ = app.emit(
                                     PLAYBACK_ERROR_EVENT,
                                     serde_json::json!({ "message": message, "code": code }),
@@ -82,12 +163,7 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
                     .rt
                     .spawn_blocking(move || match st.engine.finish_eos_advance(item) {
                         Ok(Some(played)) => {
-                            if !played.id.starts_with("radio-") {
-                                super::clear_radio_state(&st);
-                            }
-                            super::sync_mpris_from_queue_item(&played, &st);
-                            crate::commands::queue::persist_queue_cursor(&st);
-                            st.session_saver.request_save();
+                            after_track_switch(&st, Some(&played), false);
                         }
                         Ok(None) => {}
                         Err(e) => {
@@ -95,7 +171,7 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
                             error!("{message}");
                             // The code lets the UI offer a fix (e.g. open Settings → External tools).
                             let code = crate::commands::error::CommandError::from(e).code;
-                            if let Some(app) = st.provider_events.get() {
+                            if let Some(app) = st.providers.events.get() {
                                 let _ = app.emit(
                                     PLAYBACK_ERROR_EVENT,
                                     serde_json::json!({ "message": message, "code": code }),
@@ -106,14 +182,11 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
             }
             PlayerEvent::Error(message) => {
                 error!("Playback error: {message}");
-                if message.contains("403") || message.contains("Forbidden") {
-                    if let Some(ref item) = active_item_before_poll {
-                        if item.uri.starts_with("auralune-provider://") {
-                            crate::commands::integrations::invalidate_provider_stream(
-                                state, &item.uri,
-                            );
-                        }
-                    }
+                if (message.contains("403") || message.contains("Forbidden"))
+                    && let Some(item) = state.engine.current_item()
+                    && item.uri.starts_with("auralune-provider://")
+                {
+                    crate::commands::integrations::invalidate_provider_stream(state, &item.uri);
                 }
                 errors.push(message);
             }
@@ -123,18 +196,6 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
 
     let snap = state.engine.status_snapshot();
     let live_stream = is_live_stream(snap.current_item.as_ref(), snap.current_uri.as_deref());
-
-    if snap.state != PlaybackState::Playing {
-        if let Ok(mut s) = state.latest_spectrum.lock() {
-            if !s.is_empty() {
-                s.clear();
-            }
-        }
-    } else if let Some(mags) = latest_spectrum_event {
-        if let Ok(mut s) = state.latest_spectrum.lock() {
-            *s = mags;
-        }
-    }
 
     for tag in pending_tags {
         handle_stream_tag(state, snap.current_item.as_ref(), live_stream, tag);
@@ -146,35 +207,25 @@ pub fn tick_status(state: &AppState, errors: &mut Vec<String>) -> PlaybackStatus
     let pos_ms = snap.position.map(|d| d.as_millis() as u64).unwrap_or(0);
     let dur_ms = snap.duration.map(|d| d.as_millis() as u64);
 
-    let prev_pos = state
-        .last_reported_pos_ms
-        .swap(pos_ms, std::sync::atomic::Ordering::Relaxed);
-    let current_track_id = snap.current_item.as_ref().map(|it| it.id.clone());
-    let same_track = state
-        .last_reported_track_id
-        .lock()
-        .map(|mut guard| {
-            let prev = guard.take();
-            *guard = current_track_id.clone();
-            prev.is_some() && prev == current_track_id
-        })
-        .unwrap_or(false);
-    if snap.state == PlaybackState::Playing && same_track {
-        let is_loop_restart = prev_pos > 3000 && pos_ms < 2500;
-        let is_major_rewind = prev_pos > pos_ms + 4000;
-        if is_loop_restart || is_major_rewind {
-            info!(
-                "Detected a position jump back/loop from {prev_pos} ms to {pos_ms} ms, syncing Discord RPC and MPRIS"
-            );
-            if let Some(discord) = &state.discord_rpc {
-                discord.update_playback_status(PlaybackState::Playing, pos_ms, dur_ms.unwrap_or(0));
-            }
-            state.media_controls.emit_seeked(pos_ms);
+    let track_id = snap.current_item.as_ref().map(|item| item.id.as_str());
+    let jumped_back = tick.jumped_back(track_id, pos_ms);
+    if jumped_back && snap.state == PlaybackState::Playing {
+        info!("Detected a position jump back/loop to {pos_ms} ms, syncing Discord RPC and MPRIS");
+        if let Some(discord) = &state.integrations.discord_rpc {
+            discord.update_playback_status(PlaybackState::Playing, pos_ms, dur_ms.unwrap_or(0));
         }
+        state.integrations.media_controls.emit_seeked(pos_ms);
     }
 
-    maybe_write_waybar(state, &snap, pos_ms, dur_ms);
-    build_status_dto(state, snap, live_stream)
+    if let Some(waybar) = &mut tick.waybar {
+        waybar.on_tick(&snap, pos_ms, dur_ms);
+    }
+    Tick {
+        crossfade_ms: snap.crossfade_duration_ms,
+        silence_trimming: snap.silence_trimming,
+        is_overlapping: snap.is_overlapping,
+        status: Arc::new(build_status_dto(state, snap, live_stream)),
+    }
 }
 
 fn handle_stream_tag(
@@ -188,20 +239,12 @@ fn handle_stream_tag(
         return;
     }
 
-    let unchanged = state
-        .radio
-        .lock()
-        .map(|mut r| {
-            if r.latest_tag.as_deref() == Some(tag.as_str()) {
-                true
-            } else {
-                r.latest_tag = Some(tag.clone());
-                false
-            }
-        })
-        .unwrap_or(false);
-    if unchanged {
-        return;
+    {
+        let mut radio = state.radio.lock_safe();
+        if radio.latest_tag.as_deref() == Some(tag.as_str()) {
+            return;
+        }
+        radio.latest_tag = Some(tag.clone());
     }
 
     info!("Received a tag from the live stream: {tag}");
@@ -212,29 +255,11 @@ fn handle_stream_tag(
     super::handle_radio_tag_update(state, station_album, &tag);
 }
 
-fn maybe_write_waybar(
-    state: &AppState,
+fn waybar_status(
     snap: &EngineStatusSnapshot,
     pos_ms: u64,
     dur_ms: Option<u64>,
-) {
-    let should_update = state
-        .last_waybar_write
-        .lock()
-        .map(|mut last_t| {
-            if last_t.elapsed() >= Duration::from_millis(500) {
-                *last_t = std::time::Instant::now();
-                true
-            } else {
-                false
-            }
-        })
-        .unwrap_or(false);
-
-    if !should_update {
-        return;
-    }
-
+) -> desktop_integration::WaybarStatus {
     let (title, artist, album) = if let Some(item) = snap.current_item.as_ref() {
         (
             item.title.clone(),
@@ -273,7 +298,7 @@ fn maybe_write_waybar(
     };
     let tooltip = format!("{title}\n{artist}\n{album}\nStatus: {state_str} | Vol: {vol_pct}%");
 
-    let waybar = desktop_integration::WaybarStatus {
+    desktop_integration::WaybarStatus {
         text,
         alt: class_str.to_string(),
         tooltip,
@@ -287,9 +312,7 @@ fn maybe_write_waybar(
         state: state_str.to_string(),
         position_ms: (pos_ms / 1000) * 1000,
         duration_ms: dur_ms.unwrap_or(0),
-    };
-
-    let _ = desktop_integration::write_waybar_status(&waybar);
+    }
 }
 
 /// Current playback status without side effects on the engine bus (does not call
@@ -300,37 +323,38 @@ pub fn snapshot_status(state: &AppState) -> PlaybackStatusDto {
     build_status_dto(state, snap, live_stream)
 }
 
+/// The length that the status reports: the engine's, or, while stopped, the one the current
+/// track is listed with. The engine learns a length only once the track runs, so a restored
+/// track would otherwise have a position but no length, and the seek bars show it at the end.
+pub fn status_duration_ms(snap: &EngineStatusSnapshot) -> Option<u64> {
+    if let Some(duration) = snap.duration {
+        return Some(duration.as_millis() as u64);
+    }
+    if snap.state != PlaybackState::Stopped {
+        return None;
+    }
+    snap.current_item
+        .as_ref()
+        .map(|item| item.duration_ms)
+        .filter(|&ms| ms > 0)
+}
+
 fn build_status_dto(
     state: &AppState,
     snap: EngineStatusSnapshot,
     live_stream: bool,
 ) -> PlaybackStatusDto {
     let pos_ms = snap.position.map(|d| d.as_millis() as u64).unwrap_or(0);
-    let dur_ms = snap.duration.map(|d| d.as_millis() as u64);
+    let dur_ms = status_duration_ms(&snap);
 
-    let spectrum = if snap.state == PlaybackState::Playing {
-        state
-            .latest_spectrum
-            .lock()
-            .map(|s| s.clone())
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
     let (live_stream_title, live_stream_cover_url) = if live_stream {
-        state
-            .radio
-            .lock()
-            .ok()
-            .map(|r| {
-                let active_stream_id = r.active.as_ref().map(|a| a.stream_id);
-                let cover = r
-                    .latest_cover
-                    .as_ref()
-                    .and_then(|(sid, url)| (active_stream_id == Some(*sid)).then(|| url.clone()));
-                (r.latest_tag.clone(), cover)
-            })
-            .unwrap_or((None, None))
+        let radio = state.radio.lock_safe();
+        let active_stream_id = radio.active.as_ref().map(|a| a.stream_id);
+        let cover = radio
+            .latest_cover
+            .as_ref()
+            .and_then(|(sid, url)| (active_stream_id == Some(*sid)).then(|| url.clone()));
+        (radio.latest_tag.clone(), cover)
     } else {
         (None, None)
     };
@@ -340,17 +364,11 @@ fn build_status_dto(
         .as_ref()
         .filter(|item| item.uri.starts_with("auralune-provider://"))
         .and_then(|item| {
-            state
-                .provider_covers
-                .read()
-                .ok()
-                .and_then(|cache| cache.get(&item.uri).cloned())
+            let known = state.providers.covers.read_safe().get(&item.uri).cloned();
+            known
                 .or_else(|| {
-                    state
-                        .provider_track_meta
-                        .read()
-                        .ok()
-                        .and_then(|meta| meta.get(&item.uri).and_then(|m| m.cover_url.clone()))
+                    let meta = state.providers.track_meta.read_safe();
+                    meta.get(&item.uri).and_then(|m| m.cover_url.clone())
                 })
                 .or_else(|| {
                     providers::parse_logical_uri(&item.uri).and_then(|(pid, kind, ext_id)| {
@@ -385,7 +403,6 @@ fn build_status_dto(
         saturator_enabled: snap.saturator_enabled,
         limiter_enabled: snap.limiter_enabled,
         clip_detected: snap.clip_detected,
-        spectrum,
         replaygain_config: snap.replaygain_config,
         replaygain_status: snap.replaygain_status,
         live_stream_title,
@@ -395,5 +412,6 @@ fn build_status_dto(
         active_stem_project_id: snap.active_stem_project_id,
         is_loading: snap.is_loading,
         processing_stages: snap.processing_stages,
+        audio_path: snap.audio_path,
     }
 }

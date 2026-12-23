@@ -149,25 +149,34 @@ pub fn write_sidecar_meta(cache_dir: &Path, video_id: &str, meta: &CachedProvide
     }
 }
 
+/// Extensions yt-dlp and the servers save audio under, the most likely first.
+const AUDIO_CACHE_EXTENSIONS: &[&str] = &["opus", "webm", "m4a", "mp4", "ogg", "mp3"];
+
+fn is_valid_audio_file(metadata: &std::fs::Metadata) -> bool {
+    metadata.is_file() && metadata.len() >= MIN_VALID_AUDIO_BYTES
+}
+
+/// The cached audio of a track. Blocking. Asks for the usual names first: the directory may hold
+/// thousands of files.
 pub fn find_cached_audio_file(cache_dir: &Path, safe_id: &str) -> Option<PathBuf> {
+    let usual = AUDIO_CACHE_EXTENSIONS
+        .iter()
+        .map(|ext| cache_dir.join(format!("{safe_id}.{ext}")))
+        .find(|path| std::fs::metadata(path).is_ok_and(|m| is_valid_audio_file(&m)));
+    if usual.is_some() {
+        return usual;
+    }
     let entries = std::fs::read_dir(cache_dir).ok()?;
     let prefix = format!("{safe_id}.");
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
         if !name.starts_with(&prefix) || !is_audio_cache_filename(name) {
             continue;
         }
-        if entry
-            .metadata()
-            .map(|m| m.len() >= MIN_VALID_AUDIO_BYTES)
-            .unwrap_or(false)
-        {
+        if std::fs::metadata(&path).is_ok_and(|m| is_valid_audio_file(&m)) {
             return Some(path);
         }
     }
@@ -200,10 +209,10 @@ pub fn remove_cached_audio_files(cache_dir: &Path, safe_id: &str) {
     };
     let prefix = format!("{safe_id}.");
     for entry in entries.flatten() {
-        if let Some(name) = entry.file_name().to_str() {
-            if name.starts_with(&prefix) {
-                let _ = std::fs::remove_file(entry.path());
-            }
+        if let Some(name) = entry.file_name().to_str()
+            && name.starts_with(&prefix)
+        {
+            let _ = std::fs::remove_file(entry.path());
         }
     }
 }

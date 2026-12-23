@@ -4,14 +4,14 @@
 //! It must never be felt: one thread at the lowest CPU priority, one track at a time with a
 //! pause in between. The model is loaded when there is something to do and freed afterwards.
 
-use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID};
+use super::idle_worker::IdleWorker;
 use audio_engine::AnalysisError;
-use domain::similarity::{average, sound_clip_starts_ms, SOUND_CLIP_MS};
+use audio_engine::sound_models::{SOUND_MODEL_ID, installed_model};
+use audio_engine::sync::LockExt;
+use domain::similarity::{SOUND_CLIP_MS, average, sound_clip_starts_ms};
 use sound_embed::{AudioEncoder, EmbedError};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use storage::{Database, PendingEmbedding, StorageError};
 use tracing::{debug, info, warn};
@@ -23,10 +23,6 @@ const BATCH: i64 = 20;
 /// Tracks in a row the model may fail to run on before the model itself is taken to be broken.
 const RUN_FAILURES_IN_A_ROW: usize = 3;
 const PAUSE_BETWEEN_TRACKS: Duration = Duration::from_millis(250);
-/// Leaves startup (library check, covers) alone.
-const STARTUP_DELAY: Duration = Duration::from_secs(20);
-/// How often to look for new tracks when nothing wakes the worker.
-const IDLE_CHECK: Duration = Duration::from_secs(5 * 60);
 
 /// Why a track could not be analysed.
 #[derive(Debug, thiserror::Error)]
@@ -53,46 +49,35 @@ pub enum PassError {
     Model(String),
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// The background analyser: whether it may run, whether it is running, and why it stopped.
 pub struct SoundAnalysis {
-    enabled: AtomicBool,
-    running: AtomicBool,
+    worker: IdleWorker,
     /// Set when the model failed; cleared by [`SoundAnalysis::wake`].
     error: Mutex<Option<String>>,
-    waker: SyncSender<()>,
-    wakes: Mutex<Option<Receiver<()>>>,
 }
 
 impl SoundAnalysis {
     pub fn new(enabled: bool) -> Self {
-        let (waker, wakes) = sync_channel(1);
         Self {
-            enabled: AtomicBool::new(enabled),
-            running: AtomicBool::new(false),
+            worker: IdleWorker::new("sound-analysis", enabled),
             error: Mutex::new(None),
-            waker,
-            wakes: Mutex::new(Some(wakes)),
         }
     }
 
     pub fn is_enabled(&self) -> bool {
-        self.enabled.load(Ordering::Relaxed)
+        self.worker.is_enabled()
     }
 
     pub fn is_running(&self) -> bool {
-        self.running.load(Ordering::Relaxed)
+        self.worker.is_running()
     }
 
     pub fn error(&self) -> Option<String> {
-        lock(&self.error).clone()
+        self.error.lock_safe().clone()
     }
 
     pub fn set_enabled(&self, enabled: bool) {
-        self.enabled.store(enabled, Ordering::Relaxed);
+        self.worker.set_enabled(enabled);
         if enabled {
             self.wake();
         }
@@ -100,34 +85,18 @@ impl SoundAnalysis {
 
     /// Looks for work now, trying again even if the model failed before.
     pub fn wake(&self) {
-        *lock(&self.error) = None;
-        // A full channel means a wake-up is already waiting.
-        let _ = self.waker.try_send(());
+        *self.error.lock_safe() = None;
+        self.worker.wake();
     }
 
     /// Starts the worker thread. Later calls do nothing.
     pub fn start(self: &Arc<Self>, db: Arc<Database>, runtime: tokio::runtime::Handle) {
-        let Some(wakes) = lock(&self.wakes).take() else {
-            return;
-        };
         let analysis = self.clone();
-        let spawned = std::thread::Builder::new()
-            .name("sound-analysis".to_string())
-            .spawn(move || {
-                lower_priority();
-                let mut wait = STARTUP_DELAY;
-                loop {
-                    // A timeout and a wake-up both mean: look for work.
-                    let _ = wakes.recv_timeout(wait);
-                    wait = IDLE_CHECK;
-                    if analysis.is_enabled() && analysis.error().is_none() {
-                        runtime.block_on(analysis.run_pass(&db));
-                    }
-                }
-            });
-        if let Err(e) = spawned {
-            warn!("Could not start the sound analysis thread: {e}");
-        }
+        self.worker.start(move || {
+            if analysis.is_enabled() && analysis.error().is_none() {
+                runtime.block_on(analysis.run_pass(&db));
+            }
+        });
     }
 
     /// Analyses what is pending with the installed model, if there is one.
@@ -143,7 +112,7 @@ impl SoundAnalysis {
             || self.is_enabled() && model_file.is_file(),
             PAUSE_BETWEEN_TRACKS,
             |track| {
-                self.running.store(true, Ordering::Relaxed);
+                self.worker.set_running(true);
                 if encoder.is_none() {
                     info!("Analysing the sound of the library");
                     let loaded = AudioEncoder::load(model_file)
@@ -157,10 +126,10 @@ impl SoundAnalysis {
             },
         )
         .await;
-        self.running.store(false, Ordering::Relaxed);
+        self.worker.set_running(false);
         if let Err(e) = result {
             warn!("Sound analysis stopped: {e}");
-            *lock(&self.error) = Some(e.to_string());
+            *self.error.lock_safe() = Some(e.to_string());
         }
     }
 }
@@ -253,9 +222,4 @@ fn embed_track(encoder: &AudioEncoder, track: &PendingEmbedding) -> Result<Vec<f
     } else {
         ClipError::File(problem)
     })
-}
-
-/// Gives the calling thread the lowest priority, so decoding and the audio threads always win.
-fn lower_priority() {
-    crate::platform::env::lower_current_thread_priority();
 }

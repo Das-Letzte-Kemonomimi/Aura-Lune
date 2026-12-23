@@ -43,10 +43,14 @@ fn output_template_escapes_percent_in_directory_and_formats_layouts() {
         build_output_template(dir, Some("flat")),
         format!("{prefix}%(title)s.%(ext)s")
     );
-    assert!(build_output_template(dir, Some("artist_album"))
-        .starts_with(format!("{prefix}%(artist").as_str()));
-    assert!(build_output_template(dir, Some("playlist"))
-        .starts_with(format!("{prefix}%(playlist_title").as_str()));
+    assert!(
+        build_output_template(dir, Some("artist_album"))
+            .starts_with(format!("{prefix}%(artist").as_str())
+    );
+    assert!(
+        build_output_template(dir, Some("playlist"))
+            .starts_with(format!("{prefix}%(playlist_title").as_str())
+    );
 }
 
 #[test]

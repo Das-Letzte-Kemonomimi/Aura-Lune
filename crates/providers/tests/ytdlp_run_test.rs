@@ -3,9 +3,9 @@
 
 #![cfg(unix)]
 
-use providers::youtube::cache::{write_sidecar_meta, CachedYouTubeSidecar};
-use providers::youtube::ytdlp::{run_ytdlp_command, YtDlpRequest};
 use providers::youtube::StreamQuality;
+use providers::youtube::cache::{CachedYouTubeSidecar, write_sidecar_meta};
+use providers::youtube::ytdlp::{YtDlpRequest, run_ytdlp_command};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -119,10 +119,12 @@ async fn a_printed_path_inside_the_cache_is_used() {
 
     let local = PathBuf::from(stream.local_path.expect("local path"));
     assert_eq!(local.file_name().unwrap(), "vid1.m4a");
-    assert!(local
-        .canonicalize()
-        .unwrap()
-        .starts_with(sandbox.cache.canonicalize().unwrap()));
+    assert!(
+        local
+            .canonicalize()
+            .unwrap()
+            .starts_with(sandbox.cache.canonicalize().unwrap())
+    );
 }
 
 #[tokio::test]

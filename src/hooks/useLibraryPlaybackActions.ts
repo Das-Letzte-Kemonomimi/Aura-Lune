@@ -1,16 +1,13 @@
 import React, { useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import { currentPositionMs } from '../state/livePlayback';
 import { useStableCallback } from './useStableCallback';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { LibraryTrackQuery } from '../types/library';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import type { AlbumPlaybackBehavior } from '../types/playback';
-import type { TrackStatsData } from '../components';
+import type { TrackStatsData } from '../components/modals/TrackStatsModal';
 import type { Translations } from '../i18n';
-import { basenameOf } from '../utils/exportPaths';
-import { formatTime, formatTimeMs } from '../utils/timeFormat';
-import { vinylSimulator } from '../utils/vinylSimulator';
+import { formatTime } from '../utils/timeFormat';
 import { fmt } from '../utils/fmt';
 import {
   buildPlaylistOrigins,
@@ -18,6 +15,10 @@ import {
   type PlaylistOrigins,
   type PlaylistRef,
 } from '../utils/playlistOrigins';
+import { useBookmarkActions } from './libraryPlayback/useBookmarkActions';
+import { useFilePlayback } from './libraryPlayback/useFilePlayback';
+import { useSignatureProfiles } from './libraryPlayback/useSignatureProfiles';
+import { useTrackActions } from './libraryPlayback/useTrackActions';
 
 export interface UseLibraryPlaybackActionsOptions {
   tracks: TrackRecord[];
@@ -49,7 +50,7 @@ export interface UseLibraryPlaybackActionsOptions {
   handleScanPaths: (
     paths: string[],
     options?: { skipAutoActivate?: boolean },
-  ) => Promise<{ tracks: TrackRecord[]; albums: AlbumRecord[] } | null | void>;
+  ) => Promise<boolean>;
   filteredTracks: TrackRecord[];
   /** Optional SQLite query builder for server-side Shuffle All on 50k+ libraries. */
   buildCurrentTrackQuery?: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
@@ -94,150 +95,6 @@ export function useLibraryPlaybackActions({
   loc,
 }: UseLibraryPlaybackActionsOptions) {
   const isPlayingLibraryTrackRef = useRef<boolean>(false);
-
-  // Player control: load a file directly
-  const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
-    try {
-      setFilePath(path);
-      const matchingTrack = tracks.find((t) => t.path === path || path.endsWith(t.path));
-      setActiveTrackId(matchingTrack ? matchingTrack.id : null);
-      const matchingAlbum = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
-      const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
-
-      const filename = basenameOf(path);
-      invoke('update_mpris_metadata', {
-        title: matchingTrack?.title || filename,
-        artist: matchingTrack?.artist || 'Local File',
-        album: matchingAlbum?.title || 'Auralune Player',
-        durationMs: matchingTrack?.duration_ms || 0,
-        artUrl: appCover,
-        trackId: matchingTrack?.id ?? null,
-        albumId: matchingAlbum?.id ?? matchingTrack?.album_id ?? null,
-      }).catch((e: unknown) => console.warn('Failed to update MPRIS metadata:', errorMessage(e)));
-
-      await invoke('load_file', { path });
-
-      // Linux desktop notification (libnotify / D-Bus)
-      if (desktopNotificationsEnabled) {
-        invoke('show_desktop_notification', {
-          title: matchingTrack?.title || filename,
-          body: matchingTrack?.artist || 'Local File',
-          icon: null,
-        }).catch((e: unknown) => console.warn('Failed to show desktop notification:', errorMessage(e)));
-      }
-
-      showMessage(fmt(loc.notifications.fileLoaded, path));
-      return true;
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-      return false;
-    }
-  });
-
-  const handleLoadAndPlay = useStableCallback(async (path: string, seekMs?: number) => {
-    const loaded = await handleLoadFile(path);
-    if (!loaded) return;
-    try {
-      await invoke('play');
-      if (seekMs !== undefined) {
-        await handleSeek(seekMs);
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
-  });
-
-  // System audio file picker (kdialog Dolphin / zenity)
-  const handlePickFiles = useStableCallback(async () => {
-    try {
-      const selected = await invoke<string[]>('pick_files');
-      if (selected && selected.length > 0) {
-        showMessage(fmt(loc.notifications.filesSelectedDolphin, String(selected.length)));
-        await handleScanPaths(selected);
-
-        const items: QueueItem[] = selected.map((filePath, idx) => {
-          const matchingTrack = tracks.find((tr) => tr.path === filePath || filePath.endsWith(tr.path));
-          const alb = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
-          const fname = basenameOf(filePath);
-          return {
-            id: `picked-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
-            track_id: matchingTrack?.id ?? null,
-            uri: filePath,
-            title: matchingTrack?.title || fname,
-            artist: matchingTrack?.artist || 'Local File',
-            album: alb?.title || null,
-            duration_ms: matchingTrack?.duration_ms || 0,
-          };
-        });
-
-        if (albumPlaybackMode === 'replace') {
-          await invoke('set_queue', { items, startIndex: 0 });
-          await refreshQueue();
-        } else if (albumPlaybackMode === 'append') {
-          await invoke('extend_and_play_queue', { items, offset: 0 });
-          await refreshQueue();
-        } else {
-          await handleLoadFile(selected[0]);
-          await invoke('play');
-          await refreshQueue();
-        }
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
-    }
-  });
-
-  // Dropped files or folders (drag & drop)
-  const handleDropPaths = useStableCallback(async (paths: string[]) => {
-    if (!paths || paths.length === 0) return;
-    const singlePath = paths.length === 1 ? paths[0] : null;
-    const isSingleAudio = Boolean(
-      singlePath && /\.(flac|mp3|ogg|wav|m4a|aac|opus|alac|aiff|ape|wma)$/i.test(singlePath),
-    );
-    try {
-      const scanned = await handleScanPaths(paths, { skipAutoActivate: isSingleAudio });
-      if (singlePath && isSingleAudio) {
-        const latestTracks = scanned?.tracks ?? tracks;
-        const matchedTrack = latestTracks.find(
-          (t) => t.path === singlePath || singlePath.endsWith(t.path) || t.path.endsWith(singlePath),
-        );
-        const targetPath = matchedTrack?.path ?? singlePath;
-        const matchingAlb = matchedTrack
-          ? albums.find((a) => a.id === matchedTrack.album_id)
-          : null;
-        const fname = basenameOf(targetPath);
-        setActiveTrackId(matchedTrack?.id ?? null);
-        setFilePath(targetPath);
-
-        if (albumPlaybackMode === 'single') {
-          await invoke('load_file', { path: targetPath });
-          await invoke('play');
-        } else {
-          const item: QueueItem = {
-            id: `drop-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            track_id: matchedTrack?.id ?? null,
-            uri: targetPath,
-            title: matchedTrack?.title || fname,
-            artist: matchedTrack?.artist || 'Local File',
-            album: matchingAlb?.title || null,
-            duration_ms: matchedTrack?.duration_ms || 0,
-          };
-          if (albumPlaybackMode === 'append') {
-            await invoke('extend_and_play_queue', { items: [item], offset: 0 });
-          } else {
-            await invoke('set_queue', { items: [item], startIndex: 0 });
-          }
-        }
-        await refreshQueue();
-        const nextStatus = await invoke<PlaybackStatus | null>('get_status').catch(() => null);
-        if (nextStatus) {
-          setStatus(nextStatus);
-        }
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
-    }
-  });
 
   // Play a library track, with bookmarks, the queue context and the global loop
   const handlePlayLibraryTrack = useStableCallback(async (track: TrackRecord, contextTracks?: TrackRecord[], playlist?: PlaylistRef, startIndexOverride?: number) => {
@@ -393,7 +250,7 @@ export function useLibraryPlaybackActions({
     );
     if (sorted.length > 0) {
       const target = sorted[startIndex] || sorted[0];
-      handlePlayLibraryTrack(target, sorted);
+      void handlePlayLibraryTrack(target, sorted);
     }
   });
 
@@ -407,7 +264,7 @@ export function useLibraryPlaybackActions({
         await refreshQueue();
         showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(sorted.length)));
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     }
   });
@@ -419,8 +276,8 @@ export function useLibraryPlaybackActions({
       ? sourceTracks
       : (tracks.length > 0 ? (filteredTracks.length > 0 ? filteredTracks : tracks) : []);
 
-    // Server-side SQLite shuffle when the full 50k track list is not loaded in JS memory.
-    if (pool.length === 0 && !playlist && buildCurrentTrackQuery) {
+    // The backend shuffles the whole filtered list; in memory there may be only the page on screen.
+    if (!sourceTracks?.length && !playlist && buildCurrentTrackQuery) {
       try {
         const active = await invoke<QueueItem | null>('shuffle_library_query', {
           query: buildCurrentTrackQuery({ page: 1, page_size: 50 }),
@@ -488,228 +345,44 @@ export function useLibraryPlaybackActions({
           : `🔀 Shuffled and started ${shuffled.length} tracks!`
       );
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   });
 
-  // Auralune signature profiles (mastering sound profiles)
-  const handleApplySignatureProfile = useStableCallback(async (profileId: string) => {
-    try {
-      if (profileId === 'vocal_air') {
-        await invoke('set_dsp_params', {
-          engine: 'RubberBand',
-          pitchSemitones: 0.0,
-          tempoRatio: 1.0,
-          rateRatio: 1.0,
-        });
-        const vocalBands = [0, 0, -1, 0, 0, 1.5, 2.5, 2.0, 1.5, 0];
-        await invoke('set_equalizer_params', { enabled: true, bands: vocalBands });
-        await invoke('set_stereo_widener', { active: true, amount: 0.35 });
-        await invoke('set_limiter_enabled', { enabled: true });
-        vinylSimulator.setEnabled(false);
-        setStatus((prev) => ({
-          ...prev,
-          engine: 'RubberBand',
-          pitch_semitones: 0.0,
-          tempo_ratio: 1.0,
-          rate_ratio: 1.0,
-          equalizer_enabled: true,
-          equalizer_bands: vocalBands,
-        }));
-        showMessage('🌸 Applied profile: Anime Vocal Air (clean vocals, wider stage)');
-      } else if (profileId === 'lofi_tape') {
-        await invoke('set_dsp_params', {
-          engine: 'SoundTouch',
-          pitchSemitones: -0.5,
-          tempoRatio: 0.94,
-          rateRatio: 0.94,
-        });
-        const tapeBands = [2.5, 2.0, 1.0, 0, 0, 0, -1.0, -2.0, -3.0, -4.0];
-        await invoke('set_equalizer_params', { enabled: true, bands: tapeBands });
-        await invoke('set_crossfeed_config', {
-          config: { enabled: true, preset: 'Default', fcut_hz: 700, feed_tenth_db: 45 },
-        });
-        vinylSimulator.setEnabled(true);
-        vinylSimulator.setMode('tape');
-        vinylSimulator.setIntensity(0.32);
-        setStatus((prev) => ({
-          ...prev,
-          engine: 'SoundTouch',
-          pitch_semitones: -0.5,
-          tempo_ratio: 0.94,
-          rate_ratio: 0.94,
-          equalizer_enabled: true,
-          equalizer_bands: tapeBands,
-        }));
-        showMessage(loc.notifications.lofiPresetApplied);
-      } else if (profileId === 'bit_perfect') {
-        await invoke('set_dsp_params', {
-          engine: 'Bypass',
-          pitchSemitones: 0.0,
-          tempoRatio: 1.0,
-          rateRatio: 1.0,
-        });
-        await invoke('set_equalizer_params', { enabled: false, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
-        await invoke('set_stereo_widener', { active: false, amount: 0.0 });
-        await invoke('set_limiter_enabled', { enabled: false });
-        await invoke('set_crossfeed_config', {
-          config: { enabled: false, preset: 'Default', fcut_hz: 700, feed_tenth_db: 45 },
-        });
-        vinylSimulator.setEnabled(false);
-        setStatus((prev) => ({
-          ...prev,
-          engine: 'Bypass',
-          pitch_semitones: 0.0,
-          tempo_ratio: 1.0,
-          rate_ratio: 1.0,
-          equalizer_enabled: false,
-          equalizer_bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        }));
-        showMessage('🎧 Applied profile: Audiophile Bit-Perfect (passthrough without DSP)');
-      } else if (profileId === 'nightcore') {
-        await invoke('set_dsp_params', {
-          engine: 'RubberBand',
-          pitchSemitones: 2.0,
-          tempoRatio: 1.25,
-          rateRatio: 1.25,
-        });
-        const clubBands = [3.0, 2.5, 0, 0, 1.0, 1.5, 2.0, 3.0, 3.5, 2.0];
-        await invoke('set_equalizer_params', { enabled: true, bands: clubBands });
-        await invoke('set_limiter_enabled', { enabled: true });
-        await invoke('set_stereo_widener', { active: true, amount: 0.40 });
-        vinylSimulator.setEnabled(false);
-        setStatus((prev) => ({
-          ...prev,
-          engine: 'RubberBand',
-          pitch_semitones: 2.0,
-          tempo_ratio: 1.25,
-          rate_ratio: 1.25,
-          equalizer_enabled: true,
-          equalizer_bands: clubBands,
-        }));
-        showMessage('⚡ Applied profile: Nightcore Club Anthem (+2 st, 1.25x, Limiter)');
-      } else if (profileId === 'slowed') {
-        await invoke('set_dsp_params', {
-          engine: 'RubberBand',
-          pitchSemitones: -1.5,
-          tempoRatio: 0.84,
-          rateRatio: 0.84,
-        });
-        const ambientBands = [2.5, 2.0, 1.0, 0, 0, 0, -1.0, -1.5, -2.0, -2.5];
-        await invoke('set_equalizer_params', { enabled: true, bands: ambientBands });
-        await invoke('set_stereo_widener', { active: true, amount: 0.55 });
-        vinylSimulator.setEnabled(false);
-        setStatus((prev) => ({
-          ...prev,
-          engine: 'RubberBand',
-          pitch_semitones: -1.5,
-          tempo_ratio: 0.84,
-          rate_ratio: 0.84,
-          equalizer_enabled: true,
-          equalizer_bands: ambientBands,
-        }));
-        showMessage('🌌 Applied profile: Ambient Slowed & Space (0.84x, -1.5 st, Wide M/S)');
-      }
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
-    }
+  const { handleLoadFile, handleLoadAndPlay, handlePickFiles, handleDropPaths } = useFilePlayback({
+    tracks,
+    albums,
+    trackDirectCover,
+    setFilePath,
+    setActiveTrackId,
+    setStatus,
+    desktopNotificationsEnabled,
+    albumPlaybackMode,
+    refreshQueue,
+    handleSeek,
+    handleScanPaths,
+    showMessage,
+    loc,
   });
-
-  // Save a bookmark for the active track
-  const handleSaveBookmark = useStableCallback(async () => {
-    if (!activeTrackId) {
-      showMessage(loc.notifications.firstSelectTrack, true);
-      return;
-    }
-    const positionMs = currentPositionMs(status.position_ms);
-    try {
-      await invoke('save_bookmark', {
-        trackId: activeTrackId,
-        positionMs,
-      });
-      setCurrentBookmark(positionMs);
-      showMessage(fmt(loc.notifications.bookmarkSaved, formatTimeMs(positionMs)));
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
-    }
+  const { handleApplySignatureProfile } = useSignatureProfiles({
+    setStatus,
+    showMessage,
+    loc,
   });
-
-  // Delete a bookmark for the active track
-  const handleDeleteBookmark = useStableCallback(async (e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    if (!activeTrackId) return;
-    try {
-      await invoke('delete_bookmark', { trackId: activeTrackId });
-      setCurrentBookmark(null);
-      showMessage(loc.player.bookmarkDeleted);
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
-    }
+  const { handleSaveBookmark, handleDeleteBookmark, handleJumpToBookmark } = useBookmarkActions({
+    activeTrackId,
+    status,
+    setCurrentBookmark,
+    handleSeek,
+    showMessage,
+    loc,
   });
-
-  // Jump to a saved bookmark
-  const handleJumpToBookmark = useStableCallback(async (pos: number) => {
-    await handleSeek(pos);
-    showMessage(fmt(loc.player.bookmarkJump, formatTime(pos)));
-  });
-
-  // Reset the track's play count
-  const handleResetTrackPlays = useStableCallback(async (trackId: number) => {
-    try {
-      await invoke('reset_track_plays', { trackId });
-      setTracks((prev) =>
-        prev.map((t) =>
-          t.id === trackId
-            ? { ...t, play_count: 0, last_played_at: null }
-            : t
-        )
-      );
-      if (statsModalTrack && statsModalTrack.id === trackId) {
-        setStatsModalTrack((prev: TrackStatsData | null) => (prev ? { ...prev, play_count: 0, last_played_at: null } : null));
-      }
-      showMessage(loc.notifications.trackStatsReset);
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
-    }
-  });
-
-  // Open the parent folder
-  const handleOpenContainingFolder = useStableCallback(async (rawPath: string, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    if (!rawPath) return;
-    try {
-      const folder = await invoke<string>('open_containing_folder', { filePath: rawPath });
-      showMessage(fmt(loc.notifications.openedFolder, folder));
-    } catch (err: unknown) {
-      console.error('Failed to open containing folder:', errorMessage(err));
-      showMessage(fmt(loc.notifications.openFolderError, errorMessage(err)), true);
-    }
-  });
-
-  // Set the star rating (0-5)
-  const handleSetTrackRating = useStableCallback(async (trackId: number, rating: number) => {
-    try {
-      await invoke('set_track_rating', { trackId, rating });
-      setTracks((prev) =>
-        prev.map((t) => (t.id === trackId ? { ...t, rating } : t))
-      );
-    } catch (err: unknown) {
-      console.error('Failed to save the track rating:', errorMessage(err));
-    }
-  });
-
-  // Toggle a favourite (Favorites ❤️)
-  const handleToggleFavorite = useStableCallback(async (trackId: number, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    try {
-      const isFav = await invoke<boolean>('toggle_favorite', { trackId });
-      setTracks((prev) =>
-        prev.map((t) => (t.id === trackId ? { ...t, is_favorite: isFav } : t))
-      );
-      showMessage(isFav ? loc.notifications.addedFavorite : loc.notifications.removedFavorite);
-    } catch (err: unknown) {
-      console.error('Failed to toggle the favourite:', errorMessage(err));
-    }
+  const { handleResetTrackPlays, handleOpenContainingFolder, handleSetTrackRating, handleToggleFavorite } = useTrackActions({
+    setTracks,
+    statsModalTrack,
+    setStatsModalTrack,
+    showMessage,
+    loc,
   });
 
   return {

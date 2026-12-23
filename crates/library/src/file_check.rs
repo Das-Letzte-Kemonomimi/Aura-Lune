@@ -1,10 +1,10 @@
 //! Whether a stored path is really gone. Deleting a track loses its plays, rating and playlist
 //! entries, so anything short of "the file is not there" keeps it.
 
+use crate::LibraryError;
 use crate::folders::is_folder_available;
 use crate::mounts::AbsentDrives;
-use crate::LibraryError;
-use domain::library_dedupe::{classify_missing, MissingKind};
+use domain::library_dedupe::{MissingKind, classify_missing};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

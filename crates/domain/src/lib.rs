@@ -1,6 +1,7 @@
 pub mod album_grouping;
 pub mod analysis;
 pub mod artist_credit;
+pub mod audio_report;
 pub mod autoeq;
 pub mod autoplay;
 pub mod bit_perfect;
@@ -18,6 +19,7 @@ pub mod genre;
 pub mod library_dedupe;
 pub mod listening;
 pub mod m3u;
+pub mod output_path;
 pub mod parametric_eq;
 pub mod paths;
 pub mod playlist;
@@ -29,52 +31,54 @@ pub mod replaygain;
 pub mod silence;
 pub mod similarity;
 pub mod smart_playlist;
+pub mod sound_matrix;
 pub mod sound_profile;
 pub mod stem_project;
 pub mod theme;
 pub mod transcode;
 pub mod version;
+pub mod vocals;
 pub mod window;
 
 pub use analysis::{
     AiModelFile, AiModelInfo, AiTaskType, AnalysisCapabilities, BeatPoint, ChordSegment,
     DetectedNote, StemMixerState, StemSeparationData, TrackChordsData, TrackTranscriptionData,
 };
-pub use autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed, CamelotKey};
+pub use autoplay::{AutoplayCandidate, AutoplaySeed, CamelotKey, rank_candidates};
 pub use bookmark::TrackBookmark;
 pub use crossfeed::{CrossfeedConfig, CrossfeedPreset};
 pub use cue::{CueSheet, CueTrack};
 pub use dynamics::{
-    CompressorConfig, DynamicsPreset, DynamicsState, LimiterConfig, SaturatorConfig, SaturatorMode,
-    StereoWidenerConfig,
+    CompressorConfig, DynamicsPreset, DynamicsState, LimiterConfig, PreparedSaturator,
+    SaturatorConfig, SaturatorMode, StereoWidenerConfig,
 };
 pub use equalizer::{
-    EqualizerPreset, EqualizerPresetCategory, EqualizerState, EQUALIZER_FREQUENCIES,
-    EQUALIZER_LABELS,
+    EQUALIZER_FREQUENCIES, EQUALIZER_LABELS, EqualizerPreset, EqualizerPresetCategory,
+    EqualizerState,
 };
 pub use error::DomainError;
 pub use m3u::{ImportM3uResult, M3uEntry, M3uPlaylist};
 pub use parametric_eq::{
-    ParametricBand, ParametricEqPreset, ParametricEqState, ParametricFilterType,
     MAX_PARAMETRIC_FREQ, MAX_PARAMETRIC_GAIN_DB, MAX_PARAMETRIC_Q, MAX_PREAMP_DB,
-    MIN_PARAMETRIC_FREQ, MIN_PARAMETRIC_GAIN_DB, MIN_PARAMETRIC_Q, MIN_PREAMP_DB,
+    MIN_PARAMETRIC_FREQ, MIN_PARAMETRIC_GAIN_DB, MIN_PARAMETRIC_Q, MIN_PREAMP_DB, ParametricBand,
+    ParametricEqPreset, ParametricEqState, ParametricFilterType,
 };
 pub use playlist::Playlist;
 pub use queue::{LoopMode, PlaybackQueue, QueueCleanupAction, QueueItem, QueueMutationAck};
 pub use renamer::{
-    format_pattern_for_track, resolve_renamed_path, sanitize_filename_part, RenamePreviewItem,
-    RenamerTrackInfo,
+    RenamePreviewItem, RenamerTrackInfo, format_pattern_for_track, resolve_renamed_path,
+    sanitize_filename_part,
 };
 pub use replaygain::{ReplayGainConfig, ReplayGainMode};
 pub use silence::{SilenceBounds, SilenceScanner, SilenceTrimmingConfig, TrimAction};
 pub use smart_playlist::{SmartPlaylist, SmartRule, SmartRules, SmartTrack};
-pub use sound_profile::{plan_switch, ProfileSwitch, SoundProfile};
+pub use sound_profile::{ProfileSwitch, SoundProfile, plan_switch};
 pub use stem_project::{
-    default_stem_color, default_stem_label, effective_channel_gain, slider_to_db,
-    slider_to_linear_gain, ChannelMixSetting, ModelPackInfo, StemChannel, StemProject,
-    StemProjectMix, StemProjectStatus, StemQualityTier,
+    ChannelMixSetting, ModelPackInfo, StemChannel, StemProject, StemProjectMix, StemProjectStatus,
+    StemQualityTier, default_stem_color, default_stem_label, effective_channel_gain, slider_to_db,
+    slider_to_linear_gain,
 };
-pub use theme::{default_themes, upgrade_builtin_theme, Theme, ThemeTokens};
+pub use theme::{Theme, ThemeTokens, default_themes, upgrade_builtin_theme};
 pub use transcode::{DspExportSettings, ExportFormat, TimeRange};
 
 use serde::{Deserialize, Serialize};

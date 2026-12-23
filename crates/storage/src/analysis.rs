@@ -1,3 +1,4 @@
+use crate::sql_helpers::unix_now_secs;
 use crate::{
     CachedTrackChords, CachedTrackTranscription, CachedTrackWaveform, Database, NewTrackChords,
     StorageError,
@@ -10,10 +11,7 @@ impl Database {
 
     /// Stores the chord detection result and the bar grid of a track.
     pub async fn save_track_chords(&self, entry: &NewTrackChords<'_>) -> Result<(), StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
         let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM track_chords WHERE track_id = ?1;")
             .bind(entry.track_id)
@@ -89,10 +87,7 @@ impl Database {
         notes_json: &str,
         bpm: Option<f64>,
     ) -> Result<(), StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
         // One entry per track: old ones (also of another analyser version) are deleted in the same transaction.
         let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM track_transcriptions WHERE track_id = ?1;")
@@ -148,10 +143,7 @@ impl Database {
         analyzer_version: &str,
         file_modified_time: i64,
     ) -> Result<(), StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
         sqlx::query(
             r#"
             INSERT INTO track_waveforms (
@@ -243,10 +235,7 @@ impl Database {
         file_modified_time: i64,
         bounds: &domain::SilenceBounds,
     ) -> Result<(), StorageError> {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
         sqlx::query(
             r#"
             INSERT INTO track_silence_bounds

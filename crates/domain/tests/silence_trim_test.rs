@@ -1,5 +1,5 @@
 use domain::silence::{
-    find_silence_bounds, trim_action, Overlap, SilenceBounds, TrimAction, LEADING_PREROLL_MS,
+    LEADING_PREROLL_MS, Overlap, SilenceBounds, TrimAction, find_silence_bounds, trim_action,
 };
 
 const SR: u32 = 8_000;
@@ -117,7 +117,7 @@ fn test_trim_action_keeps_short_or_unknown_trailing_silence() {
 
 #[test]
 fn streaming_scanner_matches_whole_buffer_analysis_for_any_chunking() {
-    use domain::silence::{find_silence_bounds, SilenceScanner};
+    use domain::silence::{SilenceScanner, find_silence_bounds};
     let rate = 22_050;
     let mut samples = vec![0.0f32; rate as usize]; // 1 s of silence
     samples.extend((0..rate as usize * 2).map(|i| (i as f32 * 0.05).sin() * 0.5)); // 2 s tonu

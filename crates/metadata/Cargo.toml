@@ -13,7 +13,11 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-md-5 = "0.11.0"
+md-5 = { workspace = true }
+unicode-normalization = { workspace = true }
+chardetng = { workspace = true }
+encoding_rs = { workspace = true }
+serde-saphyr = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true }

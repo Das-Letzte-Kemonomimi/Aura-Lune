@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { autoEqTargetResponseDb, engineError, matchEngineToTarget } from './graphicEqMatch';
 import { GRAPHIC_EQ_MAX_DB, GRAPHIC_EQ_MIN_DB, graphicEqResponseDb } from './graphicEqResponse';

@@ -1,6 +1,6 @@
 use domain::smart_playlist::{
-    DateTest, KeyTest, MatchMode, NumberTest, SmartRule, SmartRules, SmartSort, SmartSortField,
-    SmartTrack, TextTest, MAX_LIMIT, MAX_RULES,
+    DateTest, KeyTest, MAX_LIMIT, MAX_RULES, MatchMode, NumberTest, SmartRule, SmartRules,
+    SmartSort, SmartSortField, SmartTrack, TextTest,
 };
 
 const NOW: i64 = 1_800_000_000;

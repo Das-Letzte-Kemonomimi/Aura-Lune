@@ -117,6 +117,21 @@ describe('usePlaylistManager', () => {
     expect(result.current.isPlaylistTracksLoading).toBe(false);
   });
 
+  it('does not reload a playlist that is already open', async () => {
+    invokeMock.mockImplementation((cmd: string) => Promise.resolve(cmd === 'list_playlists' ? [] : []));
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+    const pl: Playlist = { id: 1, name: 'First', track_count: 0, created_at: 1000 };
+    const trackLoads = () => invokeMock.mock.calls.filter(([cmd]) => cmd === 'get_playlist_tracks').length;
+
+    await act(async () => {
+      await result.current.handleOpenPlaylist(pl);
+    });
+    await act(async () => {
+      await result.current.handleOpenPlaylist(pl);
+    });
+    expect(trackLoads()).toBe(1);
+  });
+
   it('updates details, toggles pin, duplicates, and handles bulk remove + reorder with Undo', async () => {
     const pl: Playlist = { id: 7, name: 'Night Mix', created_at: 1000, track_count: 3, pinned: false };
     const trA = { id: 10, title: 'A' } as TrackRecord;

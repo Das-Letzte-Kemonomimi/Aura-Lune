@@ -1,6 +1,6 @@
 use audio_engine::rt::{
-    bytes_exceed_full_scale, exceeds_full_scale, extend_f32_samples, f32_samples,
-    map_f32_samples_in_place, map_stereo_frames_in_place, RateLimiter,
+    RateLimiter, bytes_exceed_full_scale, exceeds_full_scale, extend_f32_samples, f32_samples,
+    map_f32_samples_in_place, map_stereo_frames_in_place, process_f32_in_place,
 };
 
 fn bytes_of(samples: &[f32]) -> Vec<u8> {
@@ -138,4 +138,20 @@ fn test_full_scale_bytes_ignore_trailing_partial_sample() {
     let mut bytes = bytes_of(&[0.25, -0.75]);
     bytes.extend_from_slice(&2.0f32.to_ne_bytes()[..3]);
     assert!(!bytes_exceed_full_scale(&bytes));
+}
+
+#[test]
+fn test_whole_buffer_processing_matches_on_unaligned_buffers() {
+    let samples: Vec<f32> = (0..1_001).map(|i| i as f32).collect();
+    let mut chunks = Vec::new();
+    let (mut buf, off) = misaligned(&samples);
+    process_f32_in_place(&mut buf[off..off + samples.len() * 4], |chunk| {
+        chunks.push(chunk.len());
+        chunk.iter_mut().for_each(|s| *s += 0.5);
+    });
+    let mut out = Vec::new();
+    extend_f32_samples(&buf[off..off + samples.len() * 4], &mut out);
+    let expected: Vec<f32> = samples.iter().map(|s| s + 0.5).collect();
+    assert_eq!(out, expected);
+    assert!(chunks.iter().rev().skip(1).all(|len| len % 2 == 0));
 }

@@ -126,7 +126,7 @@ export interface SliderRowProps {
   step?: number;
   /** Readout text; defaults to the raw number. */
   format?: (value: number) => string;
-  /** Colour of the readout. */
+  /** Colour of the readout; plain unless it means something (a level that clips). */
   tone?: Tone;
   /** Signed nudge steps shown under the slider (see `NudgeButtons`). */
   nudges?: readonly number[];
@@ -144,7 +144,7 @@ export function SliderRow({
   max,
   step = 1,
   format = String,
-  tone = 'pink',
+  tone,
   nudges,
   disabled,
   className,
@@ -156,7 +156,7 @@ export function SliderRow({
         <label htmlFor={id} className="text-xs font-semibold text-fg-secondary">
           {label}
         </label>
-        <Badge mono className={textTones[tone]}>
+        <Badge mono className={tone ? textTones[tone] : 'text-fg'}>
           {format(value)}
         </Badge>
       </div>

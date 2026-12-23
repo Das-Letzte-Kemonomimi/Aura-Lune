@@ -1,7 +1,7 @@
 //! Directory walk: collects supported audio files with their size and modification time.
 
-use crate::folders::is_folder_available;
 use crate::LibraryScanner;
+use crate::folders::is_folder_available;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -129,10 +129,10 @@ pub(crate) fn walk_audio_files_with_cancel(
             file_size: metadata.len() as i64,
             modified_time,
         });
-        if out.files.len().is_multiple_of(WALK_PROGRESS_EVERY) {
-            if let Some(cb) = on_progress {
-                cb(out.files.len());
-            }
+        if out.files.len().is_multiple_of(WALK_PROGRESS_EVERY)
+            && let Some(cb) = on_progress
+        {
+            cb(out.files.len());
         }
     }
     if let Some(cb) = on_progress {

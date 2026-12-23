@@ -1,5 +1,5 @@
 use metadata::{
-    clean_album_title, clean_artist_name, urlencoding, CoverArtArchiveClient, MusicBrainzClient,
+    CoverArtArchiveClient, MusicBrainzClient, clean_album_title, clean_artist_name, urlencoding,
 };
 
 #[test]

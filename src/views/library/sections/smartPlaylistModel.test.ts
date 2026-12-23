@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { SmartRules } from '../../../types/smartPlaylist';
 import { SMART_FIELDS, draftFromPlaylist, draftToRule, draftToRules, newRuleDraft, newSmartDraft } from './smartPlaylistModel';

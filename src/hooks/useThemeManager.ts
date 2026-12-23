@@ -263,12 +263,12 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     scheduleBackgroundSave(overlayRef.current, value);
   }, [scheduleBackgroundSave]);
 
-  const handleSelectTheme = useCallback(async (themeId: string) => {
+  const handleSelectTheme = useCallback(async (themeId: string, { quiet = false }: { quiet?: boolean } = {}) => {
     try {
       await flushPendingSave();
       const th = await invoke<Theme>('set_active_theme', { themeId });
       applyThemeToDom(th);
-      showMessage(fmt(loc.notifications.themeActivated, th.name));
+      if (!quiet) showMessage(fmt(loc.notifications.themeActivated, th.name));
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }

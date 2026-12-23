@@ -21,10 +21,10 @@ fn app_data_root() -> PathBuf {
     }
     #[cfg(not(windows))]
     {
-        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-            if !xdg.trim().is_empty() {
-                return PathBuf::from(xdg).join("auralune");
-            }
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
+            && !xdg.trim().is_empty()
+        {
+            return PathBuf::from(xdg).join("auralune");
         }
         if let Ok(home) = std::env::var("HOME") {
             return PathBuf::from(home)
@@ -43,10 +43,10 @@ fn app_cache_root() -> PathBuf {
     }
     #[cfg(not(windows))]
     {
-        if let Ok(xdg) = std::env::var("XDG_CACHE_HOME") {
-            if !xdg.trim().is_empty() {
-                return PathBuf::from(xdg).join("auralune");
-            }
+        if let Ok(xdg) = std::env::var("XDG_CACHE_HOME")
+            && !xdg.trim().is_empty()
+        {
+            return PathBuf::from(xdg).join("auralune");
         }
         if let Ok(home) = std::env::var("HOME") {
             return PathBuf::from(home).join(".cache").join("auralune");
@@ -72,27 +72,29 @@ pub fn get_stem_projects_cache_dir() -> PathBuf {
 
 /// Computes the SHA-256 checksum of a file.
 pub fn calculate_file_sha256(path: &Path) -> io::Result<String> {
-    let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 65536];
+    read_in_chunks(&mut File::open(path)?, |chunk| hasher.update(chunk))?;
+    Ok(hex::encode(hasher.finalize()))
+}
 
+/// Passes the rest of a file to `consume` piece by piece, so it never has to fit in memory.
+fn read_in_chunks(file: &mut File, mut consume: impl FnMut(&[u8])) -> io::Result<()> {
+    let mut buffer = [0u8; 65536];
     loop {
         let count = file.read(&mut buffer)?;
         if count == 0 {
-            break;
+            return Ok(());
         }
-        hasher.update(&buffer[..count]);
+        consume(&buffer[..count]);
     }
-
-    Ok(hex::encode(hasher.finalize()))
 }
 
 /// Computes a file's git blob id: SHA-1 over `blob <size>\0` and the contents.
 pub fn git_blob_sha1(path: &Path) -> io::Result<String> {
-    let contents = fs::read(path)?;
+    let mut file = File::open(path)?;
     let mut hasher = Sha1::new();
-    hasher.update(format!("blob {}\0", contents.len()));
-    hasher.update(&contents);
+    hasher.update(format!("blob {}\0", file.metadata()?.len()));
+    read_in_chunks(&mut file, |chunk| hasher.update(chunk))?;
     Ok(hex::encode(hasher.finalize()))
 }
 
@@ -129,13 +131,13 @@ fn file_hash_cache() -> &'static FileHashCache {
 pub fn cached_file_sha256(path: &Path) -> io::Result<String> {
     let meta = fs::metadata(path)?;
     let key = (path.to_path_buf(), meta.len(), meta.modified()?);
-    if let Ok(mut cache) = file_hash_cache().lock() {
-        if let Some(pos) = cache.iter().position(|(k, _)| *k == key) {
-            let entry = cache.remove(pos).expect("position is in range");
-            let hash = entry.1.clone();
-            cache.push_back(entry);
-            return Ok(hash);
-        }
+    if let Ok(mut cache) = file_hash_cache().lock()
+        && let Some(pos) = cache.iter().position(|(k, _)| *k == key)
+    {
+        let entry = cache.remove(pos).expect("position is in range");
+        let hash = entry.1.clone();
+        cache.push_back(entry);
+        return Ok(hash);
     }
     let hash = calculate_file_sha256(path)?;
     if let Ok(mut cache) = file_hash_cache().lock() {
@@ -218,6 +220,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
         },
     ];
     catalog.extend(crate::sound_models::sound_models(&models_dir));
+    catalog.push(crate::lyrics_dictionary::lyrics_dictionary(&models_dir));
     catalog
 }
 
@@ -232,7 +235,8 @@ pub fn list_available_models() -> Vec<AiModelInfo> {
 
 /// Whether every file of the model is on disk.
 pub fn is_installed(model: &AiModelInfo) -> bool {
-    let present = |path: &str| fs::metadata(path).is_ok_and(|m| m.len() > 0);
+    // A folder appears only once everything in it is there.
+    let present = |path: &str| fs::metadata(path).is_ok_and(|m| m.is_dir() || m.len() > 0);
     present(&model.file_path) && model.companions.iter().all(|c| present(&c.file_path))
 }
 
@@ -418,13 +422,10 @@ pub fn detect_acceleration_provider() -> (bool, String) {
 
 /// Returns the system's music-analysis capabilities as reported to the UI.
 pub fn get_analysis_capabilities() -> AnalysisCapabilities {
-    let ml_enabled = cfg!(feature = "analysis-ml");
     let (gpu_available, provider) = detect_acceleration_provider();
     let models = list_available_models();
 
     AnalysisCapabilities {
-        ml_enabled,
-        onnx_available: ml_enabled,
         gpu_available,
         acceleration_provider: provider,
         models,
@@ -441,7 +442,10 @@ pub fn remove_model_file(model_id: &str) -> io::Result<bool> {
         std::iter::once(&target.file_path).chain(target.companions.iter().map(|c| &c.file_path));
     let mut removed = false;
     for path in paths.map(Path::new) {
-        if path.exists() {
+        if path.is_dir() {
+            fs::remove_dir_all(path)?;
+            removed = true;
+        } else if path.exists() {
             fs::remove_file(path)?;
             removed = true;
         }

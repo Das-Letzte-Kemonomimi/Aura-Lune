@@ -1,6 +1,6 @@
 use domain::autoeq::{
-    index_sources, is_safe_segment, parse_fixed_band_eq, parse_index_md, search_index, AutoEqForm,
-    AutoEqIndexEntry, AutoEqQuery, MAX_PAGE_SIZE,
+    AutoEqForm, AutoEqIndexEntry, AutoEqQuery, MAX_PAGE_SIZE, index_sources, is_safe_segment,
+    parse_fixed_band_eq, parse_index_md, search_index,
 };
 
 // Real upstream file: results/oratory1990/over-ear/Sennheiser HD 600/Sennheiser HD 600 FixedBandEQ.txt

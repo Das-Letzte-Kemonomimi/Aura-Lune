@@ -1,0 +1,20 @@
+{
+  "version": "1.0.1",
+  "codename": "Kitsune Precision & Stereo Balance",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "fixed": [
+    {
+      "pl": "Balans stereofoniczny i fizyka wskaźnika VU (VuMeterWidget): pełnopasmowa psychoakustyczna analiza energii ITU-R BS.1770 dla obu kanałów oraz zsynchronizowanie cyfrowego odczytu decybeli na tarczy LCD z fizyczną podziałką.",
+      "en": "VU-Meter Stereo Balance & Ballistics (VuMeterWidget): full-bandwidth ITU-R BS.1770 psychoacoustic energy analysis for both channels and synchronization of the digital dB LCD readout with the dial markings."
+    },
+    {
+      "pl": "Kąt wychylenia ramienia gramofonowego (VinylTurntable): wierzchołek ramienia opada teraz precyzyjnie w lewo na rowki wirującej płyty winylowej, a w stanie pauzy spoczywa w uchwycie.",
+      "en": "Vinyl Turntable Tonearm Angle (VinylTurntable): tonearm needle now swings accurately to the left onto the spinning vinyl grooves, resting in its arm cradle when paused."
+    },
+    {
+      "pl": "Wdrożenie komend set_dsp_params i set_equalizer_params w backendzie Tauri: eliminacja błędu Error: Command set_dsp_params not found przy aktywacji Profili Sygnaturowych Auralune 1.0.",
+      "en": "Implementation of set_dsp_params and set_equalizer_params Tauri commands: resolved Error: Command set_dsp_params not found when triggering 1.0 Signature Mastering Profiles."
+    }
+  ]
+}

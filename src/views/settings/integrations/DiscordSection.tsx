@@ -93,7 +93,7 @@ export const DiscordSection: React.FC<DiscordSectionProps> = ({
                   placeholder={DEFAULT_DISCORD_CLIENT_ID}
                 />
                 {isEditingDiscordClientId && discordClientIdInput !== discordClientId && (
-                  <Button variant="tinted" tone="purple" onClick={saveDiscordClientId}>
+                  <Button variant="secondary" onClick={saveDiscordClientId}>
                     {loc.common.save}
                   </Button>
                 )}

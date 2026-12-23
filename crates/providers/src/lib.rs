@@ -1,6 +1,7 @@
 //! Streaming & self-hosted music providers (YouTube Music, Navidrome, and Jellyfin).
 
 pub mod browse_cache;
+mod category_covers;
 pub mod error;
 pub mod jellyfin;
 pub mod model;
@@ -13,15 +14,15 @@ pub mod youtube;
 pub use error::ProviderError;
 pub use jellyfin::{JellyfinConfig, JellyfinProvider};
 pub use model::{
-    build_logical_uri, build_provider_cover_url, decode_uri_segment, encode_uri_segment,
-    format_provider_quality_label, parse_logical_uri, BrowseCategory, BrowseSection, CatalogItem,
-    CatalogItemKind, CollectionDetail, LimitationSeverity, ProviderAuthKind, ProviderAuthStatus,
-    ProviderCacheStats, ProviderCapabilities, ProviderLimitation, ProviderStatus,
-    ProviderTrackMeta, ResolvedStream, SearchResults, PROVIDER_COVER_URL_PREFIX,
-    PROVIDER_URI_SCHEME,
+    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    LimitationSeverity, PROVIDER_COVER_URL_PREFIX, PROVIDER_URI_SCHEME, ProviderAuthKind,
+    ProviderAuthStatus, ProviderCacheStats, ProviderCapabilities, ProviderLimitation,
+    ProviderStatus, ProviderTrackMeta, ResolvedStream, SearchResults, build_logical_uri,
+    build_provider_cover_url, decode_uri_segment, encode_uri_segment,
+    format_provider_quality_label, parse_logical_uri,
 };
 pub use provider::MusicProvider;
-pub use shared::{parse_duration_text_ms, validate_self_hosted_url, ProviderHttp, StreamUrlCache};
+pub use shared::{ProviderHttp, StreamUrlCache, parse_duration_text_ms, validate_self_hosted_url};
 pub use subsonic::{NavidromeConfig, NavidromeProvider};
 pub use sync::{ServerPlaylist, ServerSync, ServerTrackState};
 pub use youtube::{YouTubeConfig, YouTubeMusicProvider};

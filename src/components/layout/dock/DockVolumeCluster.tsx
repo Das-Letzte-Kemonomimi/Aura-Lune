@@ -2,7 +2,7 @@ import React from 'react';
 import { type Translations } from '../../../i18n';
 import { useLiveVolume } from '../../../state/livePlayback';
 import { IconButton, ToolGroup } from '../../ui';
-import { VolumeIcon, VolumeSlider } from '../../player';
+import { VolumeIcon, VolumeSlider } from '../../player/VolumeSlider';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 
 /** Volume + mute controls: reads `livePlayback` volume so drag/smooth fades avoid dock re-renders. */

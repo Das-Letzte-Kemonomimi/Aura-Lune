@@ -30,21 +30,24 @@ async fn test_track_waveform_profile_storage() {
     assert_eq!(hit.analyzer_version, "fft-v1");
 
     // Stale analyzer version, different sample count, or changed mtime must miss
-    assert!(db
-        .get_track_waveform_profile(track_id, 2, "fft-v2", 1_700_000_123)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(db
-        .get_track_waveform_profile(track_id, 160, "fft-v1", 1_700_000_123)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(db
-        .get_track_waveform_profile(track_id, 2, "fft-v1", 1_700_000_999)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        db.get_track_waveform_profile(track_id, 2, "fft-v2", 1_700_000_123)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        db.get_track_waveform_profile(track_id, 160, "fft-v1", 1_700_000_123)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        db.get_track_waveform_profile(track_id, 2, "fft-v1", 1_700_000_999)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -123,18 +126,20 @@ async fn test_track_chords_ignore_stale_version_and_keep_one_row() {
     };
 
     save("1.0.0", r#"[{"chord":"old"}]"#).await;
-    assert!(db
-        .get_track_chords(track_id, "2.0.0")
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        db.get_track_chords(track_id, "2.0.0")
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     save("2.0.0", r#"[{"chord":"new"}]"#).await;
-    assert!(db
-        .get_track_chords(track_id, "1.0.0")
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        db.get_track_chords(track_id, "1.0.0")
+            .await
+            .unwrap()
+            .is_none()
+    );
     let current = db
         .get_track_chords(track_id, "2.0.0")
         .await
@@ -160,11 +165,12 @@ async fn test_transcription_cache_ignores_other_versions_and_keeps_one_row() {
     db.save_track_transcription(track_id, "h1", "1.0.0", "[]", Some(100.0))
         .await
         .unwrap();
-    assert!(db
-        .get_track_transcription(track_id, "2.0.0")
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        db.get_track_transcription(track_id, "2.0.0")
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     db.save_track_transcription(
         track_id,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { Copy, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
+import { useTimedMessage } from '../../hooks/useTimedMessage';
 import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { formatTime } from '../../utils/timeFormat';
@@ -48,7 +49,7 @@ export function DuplicateFinderModal({
   const [groups, setGroups] = useState<DuplicateGroupDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [successMsg, showSuccessMsg] = useTimedMessage();
   const [pendingDeleteTrack, setPendingDeleteTrack] = useState<{ id: number; title: string } | null>(null);
 
   const loadDuplicates = useCallback(async () => {
@@ -66,7 +67,7 @@ export function DuplicateFinderModal({
   }, []);
 
   useEffect(() => {
-    loadDuplicates();
+    void loadDuplicates();
   }, [loadDuplicates]);
 
   const handleRemoveFromDb = (trackId: number, title: string) => {
@@ -80,8 +81,7 @@ export function DuplicateFinderModal({
 
     try {
       await invoke('delete_track_record', { trackId, deleteFile: false });
-      setSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title));
-      setTimeout(() => setSuccessMsg(null), 3000);
+      showSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title), 3000);
       await loadDuplicates();
       onLibraryChanged?.();
     } catch (err: unknown) {
@@ -105,7 +105,6 @@ export function DuplicateFinderModal({
         title={loc.duplicateFinder.title}
         subtitle={loc.duplicateFinder.subtitle}
         icon={<Copy size={20} />}
-        tone="cyan"
         onClose={onClose}
         closeLabel={loc.common.close}
         actions={
@@ -159,13 +158,13 @@ export function DuplicateFinderModal({
             {groups.map((group, idx) => (
               <div
                 key={idx}
-                className="flex flex-col gap-2.5 rounded-xl border border-line bg-white/3 p-3.5"
+                className="flex flex-col gap-2.5 rounded-xl bg-white/5 p-3.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-md font-bold text-accent-pink">
+                  <span className="text-md font-bold text-fg">
                     🎵 {group.key}
                   </span>
-                  <Badge tone="cyan" size="md">
+                  <Badge size="md">
                     {group.count} {loc.duplicateFinder.copies}
                   </Badge>
                 </div>
@@ -177,10 +176,10 @@ export function DuplicateFinderModal({
                     return (
                       <div
                         key={track.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-line bg-black/30 px-3 py-2"
+                        className="flex items-center justify-between gap-3 rounded-lg bg-black/25 px-3 py-2"
                       >
                         <div className="flex min-w-30 items-center gap-2">
-                          <Badge tone={isLossless ? 'green' : 'neutral'}>{track.format.toUpperCase()}</Badge>
+                          <Badge tone={isLossless ? 'cyan' : 'neutral'}>{track.format.toUpperCase()}</Badge>
                           <span className="font-mono text-xs text-fg-muted">
                             {track.bit_depth ? `${track.bit_depth}-bit ` : ''}
                             {Math.round(track.sample_rate / 1000)}kHz
@@ -205,7 +204,7 @@ export function DuplicateFinderModal({
                             size="sm"
                             label={loc.duplicateFinder.playFile}
                             onClick={() => onPlayTrack(track.path)}
-                            className="border-accent-cyan/35 bg-accent-cyan/15 text-accent-cyan hover:text-accent-cyan"
+                            variant="secondary"
                           >
                             <Play />
                           </IconButton>

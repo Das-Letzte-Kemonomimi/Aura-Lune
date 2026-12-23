@@ -1,0 +1,26 @@
+{
+  "version": "1.1.5",
+  "codename": "Player Dock Harmony & Waveform Precision",
+  "date": "2026-11-15",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Kompletny 8-przyciskowy pasek narzędzi doku odtwarzacza (Bookmark, Points, A, B, Sliders, Moon, Keyboard, Lyrics) przywrócony 1:1 według wzorca graficznego.",
+      "en": "Complete 8-button player dock toolbar (Bookmark, Points, A, B, Sliders, Moon, Keyboard, Lyrics) restored 1:1 matching design reference."
+    },
+    {
+      "pl": "Interaktywna strefa pętli A-B na płótnie fali dźwiękowej (WaveformCanvas) z podświetleniem gradientowym i wskaźnikami punktów skoku.",
+      "en": "Interactive A-B loop zone on the WaveformCanvas with gradient highlight and click-to-seek point markers."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Naprawiono stałą widoczność stanu pętli nad waveformem oraz skok seek po kliknięciu znaczników A i B na osi czasu.",
+      "en": "Fixed persistent loop state visibility above waveform and seek on timeline A/B marker click."
+    },
+    {
+      "pl": "Zweryfikowano niezawodne pobieranie modeli AI z bezpośrednich mirrorów HuggingFace ONNX z eliminacją błędu 404.",
+      "en": "Verified reliable AI model downloads from direct HuggingFace ONNX mirrors eliminating 404 errors."
+    }
+  ]
+}

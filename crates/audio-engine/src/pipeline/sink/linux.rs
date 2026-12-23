@@ -57,6 +57,12 @@ pub(super) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
         .map_err(|_| AudioEngineError::MissingElement("autoaudiosink"))
 }
 
+/// None: PulseAudio and PipeWire remember a stream's volume between runs and may link it to the
+/// device level, so the user's volume stays in the pipeline.
+pub(super) fn stream_volume(_sink: &gst::Element) -> Option<gst::Element> {
+    None
+}
+
 /// The sink property that names the target device: `pulsesink` and `pipewiresink` differ, and
 /// `autoaudiosink` has none.
 pub(super) fn target_property(sink: &gst::Element) -> Option<&'static str> {

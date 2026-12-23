@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { Translations } from '../i18n';
 import type { AppliedSoundProfile, SoundProfilesOverview } from '../types/soundProfiles';
@@ -26,7 +26,7 @@ export interface UseSoundProfilesOptions {
   audio: AudioControls;
   adoptEqualizer: ReturnType<typeof useDspManager>['adoptEqualizer'];
   /** Resolves once the saved sound settings have been sent to the engine. */
-  settingsRestored: MutableRefObject<Promise<unknown>>;
+  settingsRestored: RefObject<Promise<unknown>>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }

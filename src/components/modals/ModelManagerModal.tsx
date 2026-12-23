@@ -55,14 +55,14 @@ export function ModelManagerModal({
         <Card padding="sm">
           <SectionHeader
             icon={<Zap size={18} />}
-            tone={capabilities.hardware_acceleration ? 'green' : 'amber'}
+            tone={capabilities.gpu_available ? 'green' : 'amber'}
             title={
               <span className="flex items-center gap-2">
                 {t.aiModels.device}
-                <span className="font-mono text-accent-pink">{capabilities.accelerator_device}</span>
+                <span className="font-mono text-fg">{capabilities.acceleration_provider}</span>
               </span>
             }
-            description={capabilities.hardware_acceleration ? t.aiModels.gpuDetected : t.aiModels.cpuDetected}
+            description={capabilities.gpu_available ? t.aiModels.gpuDetected : t.aiModels.cpuDetected}
           />
         </Card>
       )}
@@ -82,7 +82,6 @@ export function ModelManagerModal({
         title={t.aiModels.title}
         subtitle={t.aiModels.subtitle}
         icon={<Cpu size={20} />}
-        tone="purple"
         onClose={onClose}
         closeLabel={t.common.close}
       />

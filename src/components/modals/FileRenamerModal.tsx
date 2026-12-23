@@ -87,7 +87,7 @@ export function FileRenamerModal({
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      updatePreview(pattern);
+      void updatePreview(pattern);
     }, 250);
     return () => clearTimeout(timer);
   }, [pattern, updatePreview]);
@@ -183,7 +183,7 @@ export function FileRenamerModal({
               onClick={() => updatePreview(pattern)}
               className="self-center"
             >
-              {isLoading ? <Spinner size="sm" tone="current" /> : <RefreshCw />}
+              {isLoading ? <Spinner size="sm" /> : <RefreshCw />}
             </IconButton>
           </div>
 

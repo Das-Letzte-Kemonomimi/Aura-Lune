@@ -40,27 +40,14 @@ export const BigScreenQueuePanel: React.FC<BigScreenQueuePanelProps> = React.mem
   const lookup = useMemo(() => buildQueueTrackLookup(tracks, albums), [tracks, albums]);
   const upcoming = useMemo(() => resolveUpcomingQueueEntries(queue, 80), [queue]);
 
-  const currentItem =
-    queue && queue.current_index !== null && queue.current_index >= 0
-      ? queue.items[queue.current_index] ?? null
-      : null;
-
   return (
     <div className="flex size-full min-h-0 flex-col overflow-hidden">
-      {/* Compact translucent header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/60 bg-ink/45 px-4 py-2.5 backdrop-blur-sm">
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-linear-135 from-accent-cyan to-accent-purple text-on-accent">
-            <ListMusic size={17} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-md font-bold text-fg">{t.bigScreen.upNextQueue}</h2>
-              <Badge tone="cyan" size="xs" mono>
-                {upcoming.length}
-              </Badge>
-            </div>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+        <div className="flex items-center gap-2">
+          <h2 className="text-md font-bold text-fg">{t.bigScreen.upNextQueue}</h2>
+          <Badge tone="neutral" size="xs" mono>
+            {upcoming.length}
+          </Badge>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -85,23 +72,8 @@ export const BigScreenQueuePanel: React.FC<BigScreenQueuePanelProps> = React.mem
         </div>
       </div>
 
-      {/* Currently playing pinned banner */}
-      {currentItem && (
-        <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-accent-pink/30 bg-accent-pink/10 px-3.5 py-2 backdrop-blur-sm">
-          <span className="shrink-0 text-2xs font-bold tracking-wider text-accent-pink uppercase">
-            {t.bigScreen.nowPlayingLabel}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">
-            {currentItem.title}
-          </span>
-          <span className="hidden truncate text-xs text-fg-secondary sm:inline">
-            {currentItem.artist}
-          </span>
-        </div>
-      )}
-
       {/* Scrollable upcoming list */}
-      <div className="mt-2 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto mask-[linear-gradient(to_bottom,transparent_0%,black_5%,black_92%,transparent_100%)] py-3 pr-1">
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto mask-[linear-gradient(to_bottom,transparent_0%,black_5%,black_92%,transparent_100%)] py-3 pr-1">
         {upcoming.length === 0 ? (
           <div className="flex flex-1 items-center justify-center">
             <EmptyState icon={<ListMusic size={28} />} title={t.bigScreen.upNextEmpty} />

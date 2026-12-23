@@ -1,5 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": {
+    "typeAware": true
+  },
   "ignorePatterns": [
     "dist/**",
     "target/**",
@@ -44,7 +47,12 @@
       }
     ],
     "react-hooks/exhaustive-deps": "error",
-    "typescript/no-explicit-any": "warn"
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-deprecated": "error",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/unbound-method": "off"
   },
   "overrides": [
     {

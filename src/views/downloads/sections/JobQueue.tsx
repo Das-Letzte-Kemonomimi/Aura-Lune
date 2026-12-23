@@ -65,7 +65,6 @@ export const JobQueue: React.FC<JobQueueProps> = ({
         title={loc.downloads.queueTitle}
         description={loc.downloads.queueSubtitle}
         icon={<ListMusic size={18} />}
-        tone="cyan"
         actions={
           hasFinished ? (
             <Button size="sm" onClick={onClearFinished}>
@@ -110,7 +109,7 @@ export const JobQueue: React.FC<JobQueueProps> = ({
                         {job.format === 'best' ? loc.urlImport.formatOriginal : job.format.toUpperCase()}
                       </Badge>
                       {job.is_playlist && job.total_items > 0 && (
-                        <Badge tone="purple" size="xs" mono>
+                        <Badge size="xs" mono>
                           {job.completed_items}/{job.total_items}
                         </Badge>
                       )}
@@ -121,13 +120,12 @@ export const JobQueue: React.FC<JobQueueProps> = ({
                   <div className="flex shrink-0 items-center gap-1.5">
                     {isActive && (
                       <IconButton
-                        variant="danger"
                         size="sm"
                         title={loc.common.cancel}
                         label={fmt(loc.downloads.cancelJobAria, job.title)}
                         onClick={() => onCancelJob(job.id)}
                       >
-                        <X size={14} />
+                        <X />
                       </IconButton>
                     )}
                     {canRetry && (
@@ -160,9 +158,7 @@ export const JobQueue: React.FC<JobQueueProps> = ({
                 )}
 
                 {job.error && (
-                  <div className="rounded-lg border border-accent-red/30 bg-accent-red/10 px-2.5 py-1.5 text-xs text-accent-red">
-                    {job.error}
-                  </div>
+                  <p className="text-xs text-accent-red">{job.error}</p>
                 )}
 
                 {job.items.length > 1 && (

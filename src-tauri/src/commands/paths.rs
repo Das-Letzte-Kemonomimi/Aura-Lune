@@ -58,7 +58,7 @@ fn resolve_for_write(path: &Path) -> Result<PathBuf, CommandError> {
 
 /// `dir` as given, plus where it really is. Write targets are compared after symlink
 /// resolution, so a home reached through a link (`/home` -> `/var/home`) needs both names.
-fn with_resolved(dir: &Path) -> impl Iterator<Item = PathBuf> {
+fn with_resolved(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
     std::iter::once(dir.to_path_buf()).chain(resolve_for_write(dir).ok())
 }
 
@@ -173,6 +173,22 @@ pub fn ensure_readable(path: &Path, extensions: &[&str]) -> Result<PathBuf, Comm
         )));
     }
     Ok(resolved)
+}
+
+/// [`ensure_writable`] for async commands: resolving links reads the disk, which can be slow on
+/// network drives.
+pub async fn ensure_writable_async(path: impl Into<PathBuf>) -> Result<PathBuf, CommandError> {
+    let path = path.into();
+    tokio::task::spawn_blocking(move || ensure_writable(&path)).await?
+}
+
+/// [`ensure_readable`] for async commands.
+pub async fn ensure_readable_async(
+    path: impl Into<PathBuf>,
+    extensions: &'static [&'static str],
+) -> Result<PathBuf, CommandError> {
+    let path = path.into();
+    tokio::task::spawn_blocking(move || ensure_readable(&path, extensions)).await?
 }
 
 /// Audio file extensions (the list shared with `domain::paths`).

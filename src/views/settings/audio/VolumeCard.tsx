@@ -31,7 +31,6 @@ export const VolumeCard: React.FC<VolumeCardProps> = ({
       control={
         <SegmentedControl
           size="sm"
-          tone="cyan"
           label={loc.settings.volumeSliderResponse}
           items={[
             { value: 'smooth', label: loc.settings.volumeSliderSmooth },
@@ -52,7 +51,6 @@ export const VolumeCard: React.FC<VolumeCardProps> = ({
       control={
         <SegmentedControl
           size="sm"
-          tone="cyan"
           label={loc.settings.volumeUnitTitle}
           items={[
             { value: 'percent', label: '%' },
@@ -72,7 +70,6 @@ export const VolumeCard: React.FC<VolumeCardProps> = ({
       control={
         <SegmentedControl
           size="sm"
-          tone="cyan"
           label={loc.settings.volumeCurveTitle}
           items={[
             { value: 'cubic', label: loc.settings.volumeCurveCubic },

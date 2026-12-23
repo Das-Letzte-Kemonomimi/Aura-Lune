@@ -4,22 +4,27 @@ use super::error::CommandError;
 use super::integrations::search::cache_meta::resolve_provider_audio_path;
 use super::waveform::allowed_waveform_extensions;
 use crate::AppState;
+use crate::setup::tempo_analysis::TEMPO_ANALYSIS_SETTING;
 use audio_engine::{
+    CHORD_ANALYZER_VERSION, TRANSCRIPTION_ANALYZER_VERSION, TrackKeyBpm,
     analyze_track_chords_and_grid, analyze_track_transcription, export_chords_to_chordpro,
     export_chords_to_json, export_chords_to_text, export_transcription_to_midi,
-    get_analysis_capabilities as engine_get_analysis_capabilities, parse_chord_symbol, TrackKeyBpm,
-    CHORD_ANALYZER_VERSION, TRANSCRIPTION_ANALYZER_VERSION,
+    get_analysis_capabilities as engine_get_analysis_capabilities, parse_chord_symbol,
 };
 use domain::analysis::{
     AnalysisCapabilities, ChordSegment, TrackChordsData, TrackTranscriptionData,
 };
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use storage::{CachedTrackChords, CachedTrackTranscription, NewTrackChords};
 use tauri::State;
 
 /// The local audio file behind a track the UI wants analysed: a file on disk, or the cached
 /// download of a streaming provider track. Live radio never ends, so there is nothing to analyse.
-async fn resolve_analysis_source(state: &AppState, path: &str) -> Result<PathBuf, CommandError> {
+pub(super) async fn resolve_analysis_source(
+    state: &AppState,
+    path: &str,
+) -> Result<PathBuf, CommandError> {
     if path.starts_with("http://") || path.starts_with("https://") {
         return Err(CommandError::validation("Live radio cannot be analysed."));
     }
@@ -44,28 +49,25 @@ pub async fn detect_track_key_bpm(
 ) -> Result<TrackKeyBpm, CommandError> {
     let recompute = force_recompute.unwrap_or(false);
     // 1. Check whether the BPM and key are already stored in the database (unless a recompute is forced)
-    if !recompute {
-        if let Some(id) = track_id {
-            if let Ok(Some((bpm, key_name))) = state.db.get_track_key_bpm(id).await {
-                if let Some((base_key_index, is_minor)) =
-                    audio_engine::analysis::parse_musical_key(&key_name)
-                {
-                    let camelot = if is_minor {
-                        audio_engine::analysis::CAMELOT_MINOR[base_key_index].to_string()
-                    } else {
-                        audio_engine::analysis::CAMELOT_MAJOR[base_key_index].to_string()
-                    };
-                    return Ok(TrackKeyBpm {
-                        bpm,
-                        key_name,
-                        camelot,
-                        base_key_index,
-                        is_minor,
-                        source: "database".to_string(),
-                    });
-                }
-            }
-        }
+    if !recompute
+        && let Some(id) = track_id
+        && let Ok(Some((bpm, key_name))) = state.db.get_track_key_bpm(id).await
+        && let Some((base_key_index, is_minor)) =
+            audio_engine::analysis::parse_musical_key(&key_name)
+    {
+        let camelot = if is_minor {
+            audio_engine::analysis::CAMELOT_MINOR[base_key_index].to_string()
+        } else {
+            audio_engine::analysis::CAMELOT_MAJOR[base_key_index].to_string()
+        };
+        return Ok(TrackKeyBpm {
+            bpm,
+            key_name,
+            camelot,
+            base_key_index,
+            is_minor,
+            source: "database".to_string(),
+        });
     }
 
     // 2. If not in the database, run the analysis in the background (tokio spawn_blocking)
@@ -99,6 +101,48 @@ pub async fn save_track_key_bpm(
         .db
         .update_track_key_bpm(track_id, bpm, &key_name)
         .await?;
+    Ok(())
+}
+
+/// Progress of the background tempo and key analysis.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TempoAnalysisStatusDto {
+    pub enabled: bool,
+    pub running: bool,
+    pub analysed: i64,
+    /// Tracks without a clear tempo or key.
+    pub unclear: i64,
+    pub total: i64,
+}
+
+#[tauri::command]
+pub async fn get_tempo_analysis_status(
+    state: State<'_, AppState>,
+) -> Result<TempoAnalysisStatusDto, CommandError> {
+    let counts = state.db.tempo_key_counts().await?;
+    Ok(TempoAnalysisStatusDto {
+        enabled: state.tempo_analysis.is_enabled(),
+        running: state.tempo_analysis.is_running(),
+        analysed: counts.analysed,
+        unclear: counts.unclear,
+        total: counts.total,
+    })
+}
+
+/// Pauses or resumes the background tempo and key analysis.
+#[tauri::command]
+pub async fn set_tempo_analysis_enabled(
+    enabled: bool,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    state
+        .db
+        .set_app_setting(
+            TEMPO_ANALYSIS_SETTING,
+            if enabled { "true" } else { "false" },
+        )
+        .await?;
+    state.tempo_analysis.set_enabled(enabled);
     Ok(())
 }
 
@@ -175,12 +219,11 @@ pub async fn detect_track_chords(
 ) -> Result<TrackChordsData, CommandError> {
     let recompute = force_recompute.unwrap_or(false);
 
-    if let (false, Some(id)) = (recompute, track_id) {
-        if let Ok(Some(cached)) = state.db.get_track_chords(id, CHORD_ANALYZER_VERSION).await {
-            if let Some(data) = chords_from_cache(&state, id, cached).await {
-                return Ok(data);
-            }
-        }
+    if let (false, Some(id)) = (recompute, track_id)
+        && let Ok(Some(cached)) = state.db.get_track_chords(id, CHORD_ANALYZER_VERSION).await
+        && let Some(data) = chords_from_cache(&state, id, cached).await
+    {
+        return Ok(data);
     }
 
     let resolved = resolve_analysis_source(&state, &path).await?;
@@ -296,16 +339,14 @@ pub async fn detect_track_transcription(
 ) -> Result<TrackTranscriptionData, CommandError> {
     let recompute = force_recompute.unwrap_or(false);
 
-    if let (false, Some(id)) = (recompute, track_id) {
-        if let Ok(Some(cached)) = state
+    if let (false, Some(id)) = (recompute, track_id)
+        && let Ok(Some(cached)) = state
             .db
             .get_track_transcription(id, TRANSCRIPTION_ANALYZER_VERSION)
             .await
-        {
-            if let Some(data) = transcription_from_cache(&state, id, cached).await {
-                return Ok(data);
-            }
-        }
+        && let Some(data) = transcription_from_cache(&state, id, cached).await
+    {
+        return Ok(data);
     }
 
     let resolved = resolve_analysis_source(&state, &path).await?;
@@ -317,19 +358,19 @@ pub async fn detect_track_transcription(
     .await
     .map_err(|e| CommandError::from(e).context("Analysis thread error"))??;
 
-    if let Some(id) = track_id {
-        if let Ok(json) = serde_json::to_string(&analysis_res.notes) {
-            let _ = state
-                .db
-                .save_track_transcription(
-                    id,
-                    &analysis_res.file_hash,
-                    &analysis_res.analyzer_version,
-                    &json,
-                    Some(analysis_res.bpm),
-                )
-                .await;
-        }
+    if let Some(id) = track_id
+        && let Ok(json) = serde_json::to_string(&analysis_res.notes)
+    {
+        let _ = state
+            .db
+            .save_track_transcription(
+                id,
+                &analysis_res.file_hash,
+                &analysis_res.analyzer_version,
+                &json,
+                Some(analysis_res.bpm),
+            )
+            .await;
     }
 
     Ok(analysis_res)
@@ -358,7 +399,7 @@ pub async fn export_transcription_midi(
     export_path: String,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let resolved = super::paths::ensure_writable(std::path::Path::new(&export_path))?;
+    let resolved = super::paths::ensure_writable_async(export_path).await?;
     if !domain::paths::has_allowed_extension(&resolved, &["mid", "midi"]) {
         return Err(CommandError::validation(
             "A MIDI file must have the .mid or .midi extension",

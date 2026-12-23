@@ -1,30 +1,7 @@
 import { useCallback } from 'react';
 import { AMBIENCE_MODES, type AmbienceMode } from '../components/player/ambienceModes';
-import type { Translations } from '../i18n';
 import { soundscapeEngine } from '../utils/soundscapeAudio';
 import { parseOneOf, usePersistedState } from './usePersistedState';
-
-export interface UseAmbienceModeOptions {
-  loc: Translations;
-  showMessage: (msg: string, isError?: boolean) => void;
-}
-
-/** The toast shown after switching to each mode. */
-const AMBIENCE_MESSAGE_KEYS: Record<AmbienceMode, keyof Translations['notifications']> = {
-  off: 'ambienceOff',
-  sakura: 'ambienceSakura',
-  neon_rain: 'ambienceNeon',
-  fireflies: 'ambienceFireflies',
-  snow: 'ambienceSnow',
-  meteor_shower: 'ambienceMeteor',
-  matrix_rain: 'ambienceMatrix',
-  momiji: 'ambienceMomiji',
-  embers: 'ambienceGothicEmbers',
-};
-
-function nextAmbienceMode(mode: AmbienceMode): AmbienceMode {
-  return AMBIENCE_MODES[(AMBIENCE_MODES.indexOf(mode) + 1) % AMBIENCE_MODES.length];
-}
 
 export const AMBIENCE_OPACITY_KEY = 'auralune_ambience_opacity';
 export const AMBIENCE_OPACITY_DEFAULT = 0.55;
@@ -40,26 +17,25 @@ export function useAmbienceOpacity() {
   });
 }
 
-export function useAmbienceMode({ loc, showMessage }: UseAmbienceModeOptions) {
+export function useAmbienceMode() {
   // Persisted by the hook itself: callers must not write the key again.
   const [ambienceMode, setAmbienceMode] = usePersistedState<AmbienceMode>('auralune_ambience_mode', 'off', {
     parse: parseOneOf(AMBIENCE_MODES),
   });
 
-  const cycleAmbienceMode = useCallback(() => {
-    const next = nextAmbienceMode(ambienceMode);
-    setAmbienceMode(next);
-    showMessage(loc.notifications[AMBIENCE_MESSAGE_KEYS[next]]);
+  /** Switches the effect from the UI and lets the matching background sounds follow. */
+  const selectAmbienceMode = useCallback((mode: AmbienceMode) => {
+    setAmbienceMode(mode);
     try {
-      soundscapeEngine.syncWithVisualAmbience(next);
+      soundscapeEngine.syncWithVisualAmbience(mode);
     } catch {
       // Web Audio API may be unavailable or blocked before a user gesture in tests/browser.
     }
-  }, [ambienceMode, setAmbienceMode, loc.notifications, showMessage]);
+  }, [setAmbienceMode]);
 
   return {
     ambienceMode,
     setAmbienceMode,
-    cycleAmbienceMode,
+    selectAmbienceMode,
   };
 }

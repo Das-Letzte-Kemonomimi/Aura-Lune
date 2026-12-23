@@ -1,10 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import { Layers, Search, X } from '../ui/icons';
+import React, { useMemo, useState } from 'react';
+import { Search } from '../ui/icons';
 import type { Translations } from '../../i18n';
-import { fmt } from '../../utils/fmt';
-import { cn } from '../../utils/cn';
 import { splitTagValues } from '../../utils/tagValues';
-import { Badge, Button, Card, TextField } from '../ui';
+import { decadeLabel, decadeOf } from '../../views/library/sections/libraryFilterModel';
+import { Card, TextField } from '../ui';
 
 export interface FacetTrack {
   id: number;
@@ -12,6 +11,8 @@ export interface FacetTrack {
   artist: string;
   album_artist?: string | null;
   composer?: string | null;
+  genre?: string | null;
+  year?: number | null;
   album_id?: number | null;
   format: string;
   duration_ms: number;
@@ -24,86 +25,94 @@ export interface FacetAlbum {
   year?: number | null;
 }
 
-interface FacetsFilterPaneProps {
-  tracks: FacetTrack[];
-  albums: FacetAlbum[];
-  selectedFormat: string | null;
-  selectedArtist: string | null;
-  selectedComposer: string | null;
-  selectedAlbumId: number | null;
-  onSelectFormat: (format: string | null) => void;
-  onSelectArtist: (artist: string | null) => void;
-  onSelectComposer: (composer: string | null) => void;
-  onSelectAlbumId: (albumId: number | null) => void;
-  onResetAll: () => void;
+export interface FacetSelection {
+  genre: string | null;
+  artist: string | null;
+  album: number | null;
+  composer: string | null;
+  format: string | null;
+  decade: number | null;
+}
+type FacetKey = keyof FacetSelection;
+type FacetValue = string | number;
+
+export interface FacetsFilterPaneProps {
+  tracks: readonly FacetTrack[];
+  albums: readonly FacetAlbum[];
+  selected: FacetSelection;
+  onSelect: (patch: Partial<FacetSelection>) => void;
   loc: Translations;
 }
 
-interface FacetEntry<K> {
-  key: K;
-  label: string;
-  count: number;
-}
-
-interface FacetColumnProps<K> {
+interface FacetDef {
+  key: FacetKey;
   heading: string;
-  /** Number of distinct values before the search narrows them. */
-  total: number;
   searchPlaceholder: string;
-  search: string;
-  onSearch: (q: string) => void;
-  allLabel: string;
-  allCount: number;
-  entries: FacetEntry<K>[];
-  selected: K | null;
-  onSelect: (key: K | null) => void;
+  valuesOf: (track: FacetTrack) => readonly FacetValue[];
+  labelOf: (value: FacetValue) => string;
+  /** Newest or largest first instead of A to Z. */
+  descending?: boolean;
+  /** Hidden while no track has a value for it. */
+  optional?: boolean;
 }
 
-const facetRow = 'flex w-full justify-between gap-1.5 rounded-sm px-2 py-1 text-left text-xs font-normal text-fg-secondary hover:bg-white/5 hover:text-fg aria-pressed:bg-accent-pink aria-pressed:font-bold aria-pressed:text-on-accent';
+const facetRow =
+  'flex w-full shrink-0 justify-between gap-1.5 rounded-md px-2 py-1 text-left text-xs text-fg-secondary hover:bg-white/5 hover:text-fg aria-pressed:bg-accent-purple/35 aria-pressed:font-semibold aria-pressed:text-fg';
 
 /** One facet column: heading with the value count, a search field and the selectable values. */
-function FacetColumn<K extends string | number>({
-  heading,
-  total,
-  searchPlaceholder,
-  search,
-  onSearch,
-  allLabel,
-  allCount,
-  entries,
-  selected,
-  onSelect,
-}: FacetColumnProps<K>) {
+function FacetColumn({ def, tracks, selected, allLabel, onSelect }: {
+  def: FacetDef;
+  tracks: readonly FacetTrack[];
+  selected: FacetValue | null;
+  allLabel: string;
+  onSelect: (value: FacetValue | null) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const entries = useMemo(() => {
+    const counts = new Map<FacetValue, number>();
+    // A track with several genres or composers counts once under each of them.
+    for (const track of tracks) for (const value of def.valuesOf(track)) counts.set(value, (counts.get(value) ?? 0) + 1);
+    // The selection stays listed even when the other columns leave it no tracks.
+    if (selected !== null && !counts.has(selected)) counts.set(selected, 0);
+    const list = [...counts].map(([value, count]) => ({ value, count, label: def.labelOf(value) }));
+    list.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+    return def.descending ? list.reverse() : list;
+  }, [def, selected, tracks]);
+  const query = search.trim().toLowerCase();
+  const visible = query ? entries.filter((entry) => entry.label.toLowerCase().includes(query)) : entries;
+
   return (
-    <Card padding="none" className="flex flex-col overflow-hidden rounded-lg">
-      <div className="border-b border-line bg-black/20 px-2.5 py-1.5 text-xs font-bold text-fg-secondary">
-        {heading} ({total})
+    <Card padding="none" className="flex h-46 min-w-0 flex-col overflow-hidden">
+      <div className="flex items-baseline justify-between gap-2 px-2.5 pt-2 text-xs font-semibold text-fg">
+        <span className="truncate">{def.heading}</span>
+        <span className="font-mono text-xxs text-fg-muted">{entries.length}</span>
       </div>
-      <div className="border-b border-line p-1.5">
+      <div className="p-1.5">
         <TextField
           size="sm"
           icon={<Search size={12} />}
-          aria-label={searchPlaceholder}
-          placeholder={searchPlaceholder}
+          aria-label={def.searchPlaceholder}
+          placeholder={def.searchPlaceholder}
           value={search}
-          onChange={(e) => onSearch(e.target.value)}
+          onChange={(e) => setSearch(e.target.value)}
         />
       </div>
-      <div role="group" aria-label={heading} className="flex-1 overflow-y-auto p-1">
-        <button type="button" aria-pressed={selected === null} onClick={() => onSelect(null)} className={facetRow}>
-          <span>{allLabel}</span>
-          <span className="font-mono opacity-70">{allCount}</span>
+      <div role="group" aria-label={def.heading} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-1">
+        <button type="button" data-stationary aria-pressed={selected === null} onClick={() => onSelect(null)} className={facetRow}>
+          <span className="truncate">{allLabel}</span>
+          <span className="font-mono opacity-70">{tracks.length}</span>
         </button>
-        {entries.map((entry) => (
+        {visible.map(({ value, label, count }) => (
           <button
-            key={entry.key}
+            key={value}
             type="button"
-            aria-pressed={selected === entry.key}
-            onClick={() => onSelect(entry.key === selected ? null : entry.key)}
-            className={cn(facetRow, 'text-fg')}
+            data-stationary
+            aria-pressed={selected === value}
+            onClick={() => onSelect(value === selected ? null : value)}
+            className={facetRow}
           >
-            <span className="truncate">{entry.label}</span>
-            <span className="font-mono opacity-70">{entry.count}</span>
+            <span className="truncate">{label}</span>
+            <span className="font-mono opacity-70">{count}</span>
           </button>
         ))}
       </div>
@@ -111,213 +120,69 @@ function FacetColumn<K extends string | number>({
   );
 }
 
-export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({
-  tracks,
-  albums,
-  selectedFormat,
-  selectedArtist,
-  selectedComposer,
-  selectedAlbumId,
-  onSelectFormat,
-  onSelectArtist,
-  onSelectComposer,
-  onSelectAlbumId,
-  onResetAll,
-  loc,
-}) => {
-  const [formatSearch, setFormatSearch] = useState('');
-  const [artistSearch, setArtistSearch] = useState('');
-  const [composerSearch, setComposerSearch] = useState('');
-  const [albumSearch, setAlbumSearch] = useState('');
+/**
+ * Facet columns that narrow the track list. Every column counts the tracks the other columns leave,
+ * so the order of picking does not matter.
+ */
+export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({ tracks, albums, selected, onSelect, loc }) => {
+  const defs = useMemo<FacetDef[]>(() => {
+    const albumById = new Map(albums.map((album) => [album.id, album]));
+    const f = loc.facetsFilter;
+    const present = <T extends FacetValue>(value: T | null | undefined): readonly T[] => (value ? [value] : []);
+    return [
+      { key: 'genre', heading: loc.library.sortGenre, searchPlaceholder: f.search, valuesOf: (t) => splitTagValues(t.genre), labelOf: String, optional: true },
+      { key: 'artist', heading: loc.library.sortArtist, searchPlaceholder: f.searchArtist, valuesOf: (t) => present(t.artist.trim()), labelOf: String },
+      {
+        key: 'album',
+        heading: loc.library.sortAlbum,
+        searchPlaceholder: f.searchAlbum,
+        valuesOf: (t) => present(t.album_id),
+        labelOf: (id) => {
+          const album = albumById.get(Number(id));
+          if (!album) return `#${id}`;
+          return album.year ? `${album.title} (${album.year})` : album.title;
+        },
+      },
+      { key: 'composer', heading: loc.library.sortComposer, searchPlaceholder: f.searchComposer, valuesOf: (t) => splitTagValues(t.composer), labelOf: String, optional: true },
+      { key: 'format', heading: loc.library.format, searchPlaceholder: f.search, valuesOf: (t) => present(t.format.toUpperCase()), labelOf: String },
+      {
+        key: 'decade',
+        heading: loc.library.decade,
+        searchPlaceholder: f.search,
+        valuesOf: (t) => present(decadeOf(t.year || (t.album_id ? albumById.get(t.album_id)?.year : null))),
+        labelOf: (decade) => decadeLabel(Number(decade)),
+        descending: true,
+        optional: true,
+      },
+    ];
+  }, [albums, loc]);
 
-  // 1. Count and filter the formats
-  const formatCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const t of tracks) {
-      const fmt = t.format.toUpperCase();
-      map.set(fmt, (map.get(fmt) || 0) + 1);
-    }
-    return Array.from(map.entries())
-      .map(([format, count]) => ({ format, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [tracks]);
-
-  const filteredFormats = useMemo(() => {
-    if (!formatSearch.trim()) return formatCounts;
-    const q = formatSearch.toLowerCase();
-    return formatCounts.filter((f) => f.format.toLowerCase().includes(q));
-  }, [formatCounts, formatSearch]);
-
-  // 2. Tracks narrowed to the selected format (for the artist column)
-  const tracksInFormat = useMemo(() => {
-    if (!selectedFormat) return tracks;
-    return tracks.filter((t) => t.format.toUpperCase() === selectedFormat);
-  }, [tracks, selectedFormat]);
-
-  const artistCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const t of tracksInFormat) {
-      const a = t.artist.trim() || loc.facetsFilter.unknownArtist;
-      map.set(a, (map.get(a) || 0) + 1);
-    }
-    return Array.from(map.entries())
-      .map(([artist, count]) => ({ artist, count }))
-      .sort((a, b) => a.artist.localeCompare(b.artist));
-  }, [tracksInFormat, loc.facetsFilter.unknownArtist]);
-
-  const filteredArtists = useMemo(() => {
-    if (!artistSearch.trim()) return artistCounts;
-    const q = artistSearch.toLowerCase();
-    return artistCounts.filter((a) => a.artist.toLowerCase().includes(q));
-  }, [artistCounts, artistSearch]);
-
-  // 3. Tracks narrowed to the format and artist (for the album column)
-  const tracksInArtist = useMemo(() => {
-    if (!selectedArtist) return tracksInFormat;
-    return tracksInFormat.filter((t) => t.artist.trim() === selectedArtist);
-  }, [tracksInFormat, selectedArtist]);
-
-  // A track with several composers counts once under each of them.
-  const composerCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const t of tracksInArtist) {
-      for (const name of splitTagValues(t.composer)) {
-        map.set(name, (map.get(name) || 0) + 1);
-      }
-    }
-    return Array.from(map.entries())
-      .map(([composer, count]) => ({ composer, count }))
-      .sort((a, b) => a.composer.localeCompare(b.composer));
-  }, [tracksInArtist]);
-
-  const filteredComposers = useMemo(() => {
-    if (!composerSearch.trim()) return composerCounts;
-    const q = composerSearch.toLowerCase();
-    return composerCounts.filter((c) => c.composer.toLowerCase().includes(q));
-  }, [composerCounts, composerSearch]);
-
-  // A library without composer tags keeps the three columns.
-  const hasComposers = useMemo(() => selectedComposer !== null || tracks.some((t) => splitTagValues(t.composer).length > 0), [tracks, selectedComposer]);
-
-  // 4. Tracks narrowed further to the composer (for the album column)
-  const tracksInComposer = useMemo(() => {
-    if (!selectedComposer) return tracksInArtist;
-    return tracksInArtist.filter((t) => splitTagValues(t.composer).includes(selectedComposer));
-  }, [tracksInArtist, selectedComposer]);
-
-  const albumMap = useMemo(() => {
-    const m = new Map<number, FacetAlbum>();
-    for (const a of albums) {
-      m.set(a.id, a);
-    }
-    return m;
-  }, [albums]);
-
-  const albumCounts = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const t of tracksInComposer) {
-      if (t.album_id) {
-        map.set(t.album_id, (map.get(t.album_id) || 0) + 1);
-      }
-    }
-    return Array.from(map.entries())
-      .map(([albumId, count]) => {
-        const alb = albumMap.get(albumId);
-        return {
-          albumId,
-          title: alb ? alb.title : `Album #${albumId}`,
-          year: alb ? alb.year : null,
-          count,
-        };
-      })
-      .sort((a, b) => a.title.localeCompare(b.title));
-  }, [tracksInComposer, albumMap]);
-
-  const filteredAlbums = useMemo(() => {
-    if (!albumSearch.trim()) return albumCounts;
-    const q = albumSearch.toLowerCase();
-    return albumCounts.filter((a) => a.title.toLowerCase().includes(q));
-  }, [albumCounts, albumSearch]);
-
-  const hasActiveFilter = selectedFormat !== null || selectedArtist !== null || selectedComposer !== null || selectedAlbumId !== null;
+  const columns = useMemo(
+    () =>
+      defs
+        .filter((def) => !def.optional || selected[def.key] !== null || tracks.some((track) => def.valuesOf(track).length > 0))
+        .map((def) => {
+          const others = defs.filter((other) => other.key !== def.key && selected[other.key] !== null);
+          const left = others.length === 0
+            ? tracks
+            : tracks.filter((track) => others.every((other) => other.valuesOf(track).includes(selected[other.key] as FacetValue)));
+          return { def, tracks: left };
+        }),
+    [defs, selected, tracks],
+  );
 
   return (
-    <Card variant="inset" padding="none" className="flex flex-col gap-2 p-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Layers size={16} className="text-accent-pink" />
-          <span className="text-ui font-bold text-fg">{loc.facetsFilter.title}</span>
-          {hasActiveFilter && (
-            <Badge tone="cyan" mono>
-              {fmt(loc.facetsFilter.activeFilter, String(tracksInComposer.length))}
-            </Badge>
-          )}
-        </div>
-        {hasActiveFilter && (
-          <Button variant="danger" size="sm" onClick={onResetAll}>
-            <X />
-            {loc.facetsFilter.clearFilters}
-          </Button>
-        )}
-      </div>
-
-      <div
-        className={cn(
-          'grid grid-cols-1 gap-2.5 md:h-52.5',
-          hasComposers ? 'md:grid-cols-[minmax(--spacing(34),--spacing(44))_1fr_1fr_1fr]' : 'md:grid-cols-[minmax(--spacing(34),--spacing(44))_1fr_1fr]',
-        )}
-      >
+    <section aria-label={loc.facetsFilter.title} className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(42),1fr))] gap-2">
+      {columns.map(({ def, tracks: left }) => (
         <FacetColumn
-          heading={loc.facetsFilter.formatHeader}
-          total={formatCounts.length}
-          searchPlaceholder={loc.facetsFilter.search}
-          search={formatSearch}
-          onSearch={setFormatSearch}
+          key={def.key}
+          def={def}
+          tracks={left}
+          selected={selected[def.key]}
           allLabel={loc.facetsFilter.all}
-          allCount={tracks.length}
-          entries={filteredFormats.map((f) => ({ key: f.format, label: f.format, count: f.count }))}
-          selected={selectedFormat}
-          onSelect={onSelectFormat}
+          onSelect={(value) => onSelect({ [def.key]: value })}
         />
-        <FacetColumn
-          heading={loc.facetsFilter.artistHeader}
-          total={artistCounts.length}
-          searchPlaceholder={loc.facetsFilter.searchArtist}
-          search={artistSearch}
-          onSearch={setArtistSearch}
-          allLabel={loc.facetsFilter.allArtists}
-          allCount={tracksInFormat.length}
-          entries={filteredArtists.map((a) => ({ key: a.artist, label: a.artist, count: a.count }))}
-          selected={selectedArtist}
-          onSelect={onSelectArtist}
-        />
-        {hasComposers && (
-          <FacetColumn
-            heading={loc.facetsFilter.composerHeader}
-            total={composerCounts.length}
-            searchPlaceholder={loc.facetsFilter.searchComposer}
-            search={composerSearch}
-            onSearch={setComposerSearch}
-            allLabel={loc.facetsFilter.all}
-            allCount={tracksInArtist.length}
-            entries={filteredComposers.map((c) => ({ key: c.composer, label: c.composer, count: c.count }))}
-            selected={selectedComposer}
-            onSelect={onSelectComposer}
-          />
-        )}
-        <FacetColumn
-          heading={loc.facetsFilter.albumHeader}
-          total={albumCounts.length}
-          searchPlaceholder={loc.facetsFilter.searchAlbum}
-          search={albumSearch}
-          onSearch={setAlbumSearch}
-          allLabel={loc.facetsFilter.all}
-          allCount={tracksInComposer.length}
-          entries={filteredAlbums.map((a) => ({ key: a.albumId, label: a.year ? `${a.title} (${a.year})` : a.title, count: a.count }))}
-          selected={selectedAlbumId}
-          onSelect={onSelectAlbumId}
-        />
-      </div>
-    </Card>
+      ))}
+    </section>
   );
 };

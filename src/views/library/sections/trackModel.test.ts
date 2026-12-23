@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
   FORGOTTEN_MIN_AGE_SECONDS,
@@ -69,36 +70,42 @@ describe('trackComparator', () => {
     expect(ids(list, 'genre', 'desc')).toEqual([4, 3, 5, 2, 1]);
   });
 
-  it.each<[TrackSortField, Partial<TrackRecord>, Partial<TrackRecord>, Partial<TrackRecord>]>([
-    ['genre', { genre: 'Ambient' }, { genre: 'Jazz' }, { genre: '  ' }],
-    ['composer', { composer: 'Bach' }, { composer: 'Zimmer' }, { composer: null }],
-    ['bpm', { bpm: 90 }, { bpm: 128 }, { bpm: 0 }],
-    ['key', { initial_key: '1A' }, { initial_key: '8B' }, { initial_key: 'nonsense' }],
-    ['rating', { rating: 2 }, { rating: 5 }, { rating: 0 }],
-    ['last_played', { last_played_at: 100 }, { last_played_at: 200 }, { last_played_at: null }],
-    ['bitrate', { file_size: 1_000_000, duration_ms: 10_000 }, { file_size: 4_000_000, duration_ms: 10_000 }, { file_size: 0 }],
-    ['album', { album_id: 2 }, { album_id: 1 }, {}],
-    ['album_artist', { album_id: 3 }, { album_artist: 'Band' }, {}],
-    ['track_no', { track_no: 1 }, { track_no: 2 }, { track_no: null }],
-  ])('sorts by %s and keeps a missing value last in both directions', (field, low, high, missing) => {
-    const list = [mk(1, missing), mk(2, high), mk(3, low)];
-    expect(ids(list, field, 'asc')).toEqual([3, 2, 1]);
-    expect(ids(list, field, 'desc')).toEqual([2, 3, 1]);
+  it('sorts each field in both directions and keeps a missing value last', () => {
+    const cases: [TrackSortField, Partial<TrackRecord>, Partial<TrackRecord>, Partial<TrackRecord>][] = [
+      ['genre', { genre: 'Ambient' }, { genre: 'Jazz' }, { genre: '  ' }],
+      ['composer', { composer: 'Bach' }, { composer: 'Zimmer' }, { composer: null }],
+      ['bpm', { bpm: 90 }, { bpm: 128 }, { bpm: 0 }],
+      ['key', { initial_key: '1A' }, { initial_key: '8B' }, { initial_key: 'nonsense' }],
+      ['rating', { rating: 2 }, { rating: 5 }, { rating: 0 }],
+      ['last_played', { last_played_at: 100 }, { last_played_at: 200 }, { last_played_at: null }],
+      ['bitrate', { file_size: 1_000_000, duration_ms: 10_000 }, { file_size: 4_000_000, duration_ms: 10_000 }, { file_size: 0 }],
+      ['album', { album_id: 2 }, { album_id: 1 }, {}],
+      ['album_artist', { album_id: 3 }, { album_artist: 'Band' }, {}],
+      ['track_no', { track_no: 1 }, { track_no: 2 }, { track_no: null }],
+    ];
+    for (const [field, low, high, missing] of cases) {
+      const list = [mk(1, missing), mk(2, high), mk(3, low)];
+      expect(ids(list, field, 'asc'), field).toEqual([3, 2, 1]);
+      expect(ids(list, field, 'desc'), field).toEqual([2, 3, 1]);
+    }
   });
 
-  it.each<[TrackSortField, Partial<TrackRecord>, Partial<TrackRecord>]>([
-    ['play_time', { total_play_time_ms: 1000 }, { total_play_time_ms: 9000 }],
-    ['file_size', { file_size: 10 }, { file_size: 20 }],
-    ['plays', { play_count: 1 }, { play_count: 3 }],
-    ['date', { modified_time: 5 }, { modified_time: 9 }],
-    ['duration', { duration_ms: 1000 }, { duration_ms: 2000 }],
-    ['format', { format: 'FLAC' }, { format: 'MP3' }],
-    ['title', { title: 'a' }, { title: 'b' }],
-    ['artist', { artist: 'a' }, { artist: 'b' }],
-  ])('sorts by %s in both directions', (field, low, high) => {
-    const list = [mk(1, high), mk(2, low)];
-    expect(ids(list, field, 'asc')).toEqual([2, 1]);
-    expect(ids(list, field, 'desc')).toEqual([1, 2]);
+  it('sorts the always-present fields in both directions', () => {
+    const cases: [TrackSortField, Partial<TrackRecord>, Partial<TrackRecord>][] = [
+      ['play_time', { total_play_time_ms: 1000 }, { total_play_time_ms: 9000 }],
+      ['file_size', { file_size: 10 }, { file_size: 20 }],
+      ['plays', { play_count: 1 }, { play_count: 3 }],
+      ['date', { modified_time: 5 }, { modified_time: 9 }],
+      ['duration', { duration_ms: 1000 }, { duration_ms: 2000 }],
+      ['format', { format: 'FLAC' }, { format: 'MP3' }],
+      ['title', { title: 'a' }, { title: 'b' }],
+      ['artist', { artist: 'a' }, { artist: 'b' }],
+    ];
+    for (const [field, low, high] of cases) {
+      const list = [mk(1, high), mk(2, low)];
+      expect(ids(list, field, 'asc'), field).toEqual([2, 1]);
+      expect(ids(list, field, 'desc'), field).toEqual([1, 2]);
+    }
   });
 
   it('sorts by track number within the disc', () => {

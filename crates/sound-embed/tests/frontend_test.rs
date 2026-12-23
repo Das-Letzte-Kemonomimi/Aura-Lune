@@ -1,7 +1,7 @@
 mod common;
 
 use common::tone;
-use sound_embed::{MelFrontend, FRAMES, MEL_BANDS, SAMPLE_RATE, WINDOW_SAMPLES};
+use sound_embed::{FRAMES, MEL_BANDS, MelFrontend, SAMPLE_RATE, WINDOW_SAMPLES};
 
 const SILENCE_DB: f32 = -100.0;
 
@@ -49,7 +49,9 @@ fn a_clip_that_does_not_fit_twice_is_followed_by_silence() {
     let six_seconds = SAMPLE_RATE as usize * 6;
     let spectrogram = MelFrontend::new().log_mel(&tone(1_000.0, six_seconds));
     assert!(frame(&spectrogram, 300).iter().any(|db| *db > 0.0));
-    assert!(frame(&spectrogram, 900)
-        .iter()
-        .all(|db| (db - SILENCE_DB).abs() < 1e-3));
+    assert!(
+        frame(&spectrogram, 900)
+            .iter()
+            .all(|db| (db - SILENCE_DB).abs() < 1e-3)
+    );
 }

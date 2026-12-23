@@ -1,0 +1,26 @@
+{
+  "version": "0.7.7",
+  "codename": "Precision Loop & Seamless Flow",
+  "date": "2026-11-01",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Precyzyjne kolejkowanie pojedynczych utworów (Single-Track Playback): kliknięcie utworu w tabeli biblioteki, wynikach wyszukiwania, palecie komend (Ctrl+K) lub statystykach odtwarza wyłącznie ten konkretny utwór (jako 1-elementową kolejkę w trybie replace lub dopisując go na koniec w trybie append), eliminując niepożądane dodawanie całej biblioteki.",
+      "en": "Single-track playback queuing: clicking a track in library table, search results, command palette (Ctrl+K) or stats plays only that specific track (as a 1-item queue in replace mode or appending it in append mode), eliminating accidental queuing of the entire library."
+    },
+    {
+      "pl": "Pływający dolny dock odtwarzacza (Now Playing Floating Dock): gdy kolejka lub widok odtwarzacza jest przewijany w dół, na dole ekranu pojawia się dokujący pasek sterowania (Play/Pause, Seek, głośność, okładka) wraz z przyciskiem szybkiego powrotu na górę.",
+      "en": "Floating Now Playing dock on scroll: scrolling down a long queue smoothly docks the essential player controls (Play/Pause, seekbar, volume, cover) at the bottom edge with a one-click scroll-to-top button."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Precyzyjny eksport fragmentu A-B z DSP: seek potoku transkodera przeniesiono przed filtr DSP pitch (bezpośrednio na audioresample). Zapobiega to przesunięciu punktów startu i końca przez współczynnik tempa/szybkości (Nightcore/Slowed) i gwarantuje eksport zgodny z zaznaczeniem co do próbki.",
+      "en": "Accurate A-B loop DSP export: moved transcoder seek upstream of the pitch DSP filter (directly onto audioresample). This prevents tempo/rate scaling from shifting start and end cut points (Nightcore/Slowed), ensuring sample-accurate range export."
+    },
+    {
+      "pl": "Naprawa 3 trybów kolejkowania (albumPlaybackMode) i eliminacja zalewania kolejki: poprawiono tryby Replace, Append i Single w Ustawieniach, naprawiono dodawanie plików zewnętrznych oraz przycisków w kolejce, a także usunięto błąd wirtualizacji Virtual Scroll.",
+      "en": "Fixed 3 queuing modes (albumPlaybackMode) & library overflow: resolved Replace, Append, and Single modes in Settings, fixed external file opening and queue action buttons, and corrected row offset calculation in Virtual Scroll."
+    }
+  ]
+}

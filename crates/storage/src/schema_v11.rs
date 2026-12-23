@@ -29,9 +29,11 @@ impl Database {
                     continue;
                 }
                 // Table and column names are constants from this file, never external data.
-                sqlx::query(&format!("ALTER TABLE {table} ADD COLUMN {name} {ddl};"))
-                    .execute(&mut *tx)
-                    .await?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ALTER TABLE {table} ADD COLUMN {name} {ddl};"
+                )))
+                .execute(&mut *tx)
+                .await?;
             }
         }
         sqlx::query(

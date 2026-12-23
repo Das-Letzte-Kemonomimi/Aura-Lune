@@ -75,12 +75,40 @@ export interface LibraryTrackQuery {
   facet_artist?: string | null;
   facet_composer?: string | null;
   facet_album_id?: number | null;
+  /** One genre of a track's `; ` separated list. */
+  facet_genre?: string | null;
+  /** First year of a decade, e.g. 1990. */
+  decade?: number | null;
+  /** Lowest rating to include (1–5). */
+  min_rating?: number | null;
+  min_bpm?: number | null;
+  /** Exclusive. */
+  max_bpm?: number | null;
+  /** Musical key in any notation the app knows. */
+  key?: string | null;
+  group_by?: TrackGroupBy | null;
+  /** Only the tracks of this group (see `LibraryTrackGroup.key`). */
+  group_key?: string | null;
   hide_duplicates?: boolean;
   sort_field: string;
   sort_order: string;
   page: number;
   page_size: number;
   include_letter_offsets?: boolean;
+  skip_groups?: boolean;
+  skip_summary?: boolean;
+}
+
+export type TrackGroupBy = 'album' | 'artist' | 'year';
+
+/** A run of tracks on one page that share an album, artist or year, with totals over every page. */
+export interface LibraryTrackGroup {
+  /** Album id, artist name or year as text; empty = none. */
+  key: string;
+  track_count: number;
+  duration_ms: number;
+  /** Consecutive rows of the group on this page. */
+  page_rows: number;
 }
 
 export interface LibraryTrackPage {
@@ -91,6 +119,17 @@ export interface LibraryTrackPage {
   library_total: number;
   library_duration_ms: number;
   letter_offsets: Array<[string, number]>;
+  /** Length and size of every matching track, not only this page. */
+  total_duration_ms?: number;
+  total_size_bytes?: number;
+  /** Groups in page order; empty without `group_by`. */
+  groups?: LibraryTrackGroup[];
+}
+
+/** A library track found by its path, with its album's title (`find_library_tracks`). */
+export interface FoundTrack {
+  track: TrackRecord;
+  album: string | null;
 }
 
 export interface AlbumWithStatsRecord extends AlbumRecord {

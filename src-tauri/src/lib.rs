@@ -5,25 +5,23 @@
 //! Tauri commands only control the player, query state and index the library.
 
 use audio_engine::AudioEngine;
-use downloads::DownloadManager;
-use library::LibraryScanner;
-use metadata::autoeq::AutoEqCatalogClient;
-use metadata::{CoverArtArchiveClient, LastFmClient, ListenBrainzClient, MusicBrainzClient};
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
-use storage::Database;
+use std::sync::Arc;
 use tauri::Manager;
 use tracing::info;
 
 pub mod commands;
+pub mod fs_util;
 pub mod logging;
 pub mod media_cache;
 pub mod media_protocol;
 pub mod platform;
 pub mod setup;
+pub mod single_flight;
+pub mod state;
 pub mod updater;
 
 pub use commands::analysis::*;
+pub use commands::audio_report::*;
 pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
 pub use commands::credits::*;
@@ -34,6 +32,7 @@ pub use commands::discovery::*;
 pub use commands::downloads::*;
 pub use commands::dsp::*;
 pub use commands::fonts::*;
+pub use commands::health::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
 pub use commands::library_folders::*;
@@ -54,95 +53,12 @@ pub use commands::tools::{tools_check_updates, tools_get_status, tools_install, 
 pub use commands::updates::*;
 pub use commands::waveform::*;
 pub use commands::ytdlp_downloads::*;
-
-#[derive(Clone)]
-pub struct AppState {
-    pub engine: Arc<AudioEngine>,
-    pub db: Arc<Database>,
-    pub scanner: Arc<LibraryScanner>,
-    pub rt: Arc<tokio::runtime::Runtime>,
-    pub media_controls: Arc<dyn desktop_integration::MediaControls>,
-    pub discord_rpc: Option<Arc<desktop_integration::DiscordRpcController>>,
-    pub mb: Arc<MusicBrainzClient>,
-    pub cover_archive: Arc<CoverArtArchiveClient>,
-    /// Online AutoEQ catalog (index and profile downloads, disk cache).
-    pub autoeq: Arc<AutoEqCatalogClient>,
-    pub listenbrainz: Arc<ListenBrainzClient>,
-    pub lastfm: Arc<LastFmClient>,
-    pub downloads: Arc<DownloadManager>,
-    pub latest_spectrum: Arc<Mutex<Vec<f32>>>,
-    /// Consolidated radio stream context, ICY tag, and resolved online cover.
-    pub radio: Arc<Mutex<RadioRuntimeState>>,
-    /// Bounded cover-URL + temporary-miss cache for Discord Rich Presence.
-    pub discord_cover_cache: Arc<std::sync::RwLock<DiscordCoverCache>>,
-    pub last_reported_pos_ms: Arc<std::sync::atomic::AtomicU64>,
-    /// Last track ID observed by `tick_status` so track switches don't emit false Seeked(0) signals.
-    pub last_reported_track_id: Arc<Mutex<Option<String>>>,
-    pub control_ipc: Option<Arc<desktop_integration::ControlIpcServer>>,
-    pub last_waybar_write: Arc<Mutex<std::time::Instant>>,
-    /// The last playback status computed by the ticker (`setup::playback_ticker`).
-    pub last_status: Arc<std::sync::RwLock<Option<Arc<PlaybackStatusDto>>>>,
-    /// Cache of the `close_to_tray` setting (read when handling window close, without blocking).
-    pub close_to_tray: Arc<std::sync::atomic::AtomicBool>,
-    /// Cache of the `listening_history_enabled` setting (read every tick, so never from the database).
-    pub listening_history_enabled: Arc<std::sync::atomic::AtomicBool>,
-    /// Cache of the `desktop_notifications_enabled` setting (checked before spawning `notify-send`).
-    pub desktop_notifications_enabled: Arc<std::sync::atomic::AtomicBool>,
-    /// Cache of the `autoplay_enabled` setting (read every tick and on every "Next").
-    pub autoplay_enabled: Arc<std::sync::atomic::AtomicBool>,
-    /// Analyses the library's sound in the background (see `setup::sound_analysis`).
-    pub sound_analysis: Arc<setup::sound_analysis::SoundAnalysis>,
-    /// Cache of the `app_icon_style` setting (`"lineout"` or `"classic"`).
-    pub app_icon_style: Arc<std::sync::RwLock<String>>,
-    /// Whether the main window has already been revealed to the Wayland compositor.
-    /// Set to `true` on first `reveal_main_window` call or by the safety timer.
-    pub window_revealed: Arc<std::sync::atomic::AtomicBool>,
-    /// Whether the main window is currently hidden (minimised to tray), throttles ticker emits.
-    pub window_hidden: Arc<std::sync::atomic::AtomicBool>,
-    /// Coalesces rapid MPRIS volume updates to <= 10 Hz.
-    pub mpris_volume: Arc<MprisVolumeCoalescer>,
-    /// The only writer of the queue state (see `persist_queue_state`).
-    pub queue_saver: QueueSaver,
-    /// The only writer of `playback_session_state`.
-    pub session_saver: crate::setup::session::SessionSaver,
-    /// Loads and saves the sound of each output device.
-    pub sound_profiles: Arc<setup::sound_profiles::SoundProfiles>,
-    /// Background album cover synchronization worker state & progress.
-    pub cover_sync: Arc<setup::background_covers::CoverSyncState>,
-    /// Startup / on-demand tag-refresh gate.
-    pub tag_refresh: Arc<TagRefreshState>,
-    /// One library-wide job at a time (refresh, regrouping) and the last refresh progress.
-    pub library_job: Arc<commands::library_refresh::LibraryJobState>,
-    /// Shared per-instance in-flight waveform decode deduplication and non-library memory cache.
-    pub waveform_cache: Arc<WaveformCacheState>,
-    /// Streaming/self-hosted search provider registry (YouTube Music, Navidrome, Jellyfin).
-    pub providers: Arc<std::sync::RwLock<Arc<providers::ProviderRegistry>>>,
-    /// Currently selected provider ID for the Search tab.
-    pub active_search_provider: Arc<std::sync::RwLock<String>>,
-    /// User-enabled provider IDs shown in the Search dropdown (`youtube`, `navidrome`, `jellyfin`).
-    pub enabled_search_providers: Arc<std::sync::RwLock<Vec<String>>>,
-    /// Maps `auralune-provider://...` URIs to cover art URLs for the active queue.
-    pub provider_covers: Arc<std::sync::RwLock<std::collections::HashMap<String, String>>>,
-    /// Cached & asynchronously enriched metadata / quality pills for remote provider items.
-    pub provider_track_meta:
-        Arc<std::sync::RwLock<std::collections::HashMap<String, providers::ProviderTrackMeta>>>,
-    /// Persistent app data root for provider audio/metadata/artwork caching.
-    pub provider_data_dir: std::path::PathBuf,
-    /// Shared InnerTube client preserving Guest `VisitorData` + API key bootstrap across reloads.
-    pub youtube_innertube: Arc<providers::youtube::innertube::InnerTubeClient>,
-    /// Live mirror of `provider_cache_enabled` (read by media protocol & enrichment without DB hits).
-    pub provider_cache_enabled: Arc<std::sync::atomic::AtomicBool>,
-    /// Live mirror of `provider_cache_max_mb` (used by background cache pruning).
-    pub provider_cache_max_mb: Arc<std::sync::atomic::AtomicU64>,
-    /// AppHandle hook so background provider enrichment can emit UI update events.
-    pub provider_events: Arc<std::sync::OnceLock<tauri::AppHandle>>,
-    /// FIFO queue manager for background yt-dlp audio downloads.
-    pub ytdlp_downloads: Arc<commands::ytdlp_downloads::YtDlpDownloadManager>,
-}
+pub use state::AppState;
 
 pub fn run() {
     let launch_started = std::time::Instant::now();
-    platform::env::init_environment();
+    // SAFETY: this is the first thing `main` does, so no other thread exists yet.
+    unsafe { platform::env::init_environment() };
 
     logging::init_logging();
 
@@ -177,27 +93,18 @@ pub fn run() {
                 argv, cwd
             );
 
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-
-            if let Some(state) = app.try_state::<AppState>() {
-                state.window_revealed.store(true, Ordering::SeqCst);
-                state.window_hidden.store(false, Ordering::SeqCst);
-            }
+            setup::tray::show_main_window(app);
 
             let files = extract_audio_paths_from_args(&argv, Some(&cwd));
-            if !files.is_empty() {
-                if let Some(state) = app.try_state::<AppState>() {
-                    let state_clone = state.inner().clone();
-                    let app_handle = app.clone();
-                    let rt = state_clone.rt.clone();
-                    rt.spawn(async move {
-                        enqueue_and_play_files(files, &state_clone, &app_handle).await;
-                    });
-                }
+            if !files.is_empty()
+                && let Some(state) = app.try_state::<AppState>()
+            {
+                let state_clone = state.inner().clone();
+                let app_handle = app.clone();
+                let rt = state_clone.rt.clone();
+                rt.spawn(async move {
+                    enqueue_and_play_files(files, &state_clone, &app_handle).await;
+                });
             }
         }))
         .setup({
@@ -224,7 +131,8 @@ pub fn run() {
             list_dsp_presets,
             load_dsp_preset,
             set_volume,
-            set_spectrum_enabled,
+            start_visualizer,
+            stop_visualizer,
             get_status,
             set_equalizer_band,
             set_equalizer_bands,
@@ -264,6 +172,7 @@ pub fn run() {
             set_card_profile,
             save_lyrics_lrc,
             get_app_setting,
+            get_all_app_settings,
             set_app_setting,
             transcode_file,
             scan_library,
@@ -293,6 +202,7 @@ pub fn run() {
             get_sample_track,
             get_app_version,
             get_library_tracks,
+            find_library_tracks,
             get_library_albums,
             save_bookmark,
             get_bookmark,
@@ -377,6 +287,8 @@ pub fn run() {
             describe_playlist,
             create_playlist_from_tracks,
             get_lyrics,
+            get_singing_times,
+            annotate_lyrics,
             set_mini_player_mode,
             toggle_favorite,
             get_recap,
@@ -469,6 +381,10 @@ pub fn run() {
             set_dsp_block_size,
             get_dsp_block_size,
             get_analysis_capabilities,
+            get_tempo_analysis_status,
+            set_tempo_analysis_enabled,
+            analyze_audio_file,
+            cancel_audio_report,
             list_ai_models,
             delete_ai_model,
             download_ai_model,
@@ -480,6 +396,7 @@ pub fn run() {
             get_cached_transcription,
             export_transcription_midi,
             get_track_waveform,
+            get_track_waveform_detail,
             start_stem_separation,
             get_track_stems,
             load_track_stems,

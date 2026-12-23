@@ -48,29 +48,6 @@ export function ringSegmentPath(
   ].join(' ');
 }
 
-export interface Slice {
-  index: number;
-  value: number;
-  fraction: number;
-  startDeg: number;
-  endDeg: number;
-}
-
-/** Consecutive slices around a circle, one per positive value; zero values are skipped. */
-export function sliceAngles(values: readonly number[]): Slice[] {
-  const total = values.reduce((sum, v) => sum + Math.max(0, v), 0);
-  if (total <= 0) return [];
-  let angle = 0;
-  const slices: Slice[] = [];
-  values.forEach((value, index) => {
-    if (value <= 0) return;
-    const fraction = value / total;
-    slices.push({ index, value, fraction, startDeg: angle, endDeg: angle + fraction * 360 });
-    angle += fraction * 360;
-  });
-  return slices;
-}
-
 export interface SparklineGeometry {
   /** `x,y` pairs for a polyline. */
   points: string;
@@ -146,40 +123,4 @@ export function parseCamelot(key: string): CamelotPosition | null {
   const match = /^(1[0-2]|[1-9])([AB])$/i.exec(key.trim());
   if (!match) return null;
   return { number: Number(match[1]), letter: match[2].toUpperCase() as 'A' | 'B' };
-}
-
-export interface Share {
-  label: string;
-  value: number;
-}
-
-export interface CollapsedShares {
-  items: Share[];
-  /** The last item is the merged remainder, not an entry of the input. */
-  hasOther: boolean;
-}
-
-/**
- * Keeps the `maxRanked` largest entries (in their original order) and sums the rest into one
- * trailing `otherLabel` entry, so a chart never needs more colours than it has. Zero and negative
- * values are dropped. `otherValue` is a remainder the caller already left out of `data`; it always
- * joins the merged entry. A lone leftover entry keeps its own name instead of becoming "other".
- * `hasOther` says the last item is the remainder slice.
- */
-export function collapseSmall(
-  data: readonly Share[],
-  maxRanked: number,
-  otherLabel: string,
-  otherValue = 0,
-): CollapsedShares {
-  const positive = data.filter((d) => d.value > 0);
-  const extra = Math.max(0, otherValue);
-  if (positive.length <= maxRanked && extra === 0) return { items: positive, hasOther: false };
-  const keep = new Set([...positive].sort((a, b) => b.value - a.value).slice(0, Math.max(1, maxRanked)));
-  const rest = positive.filter((d) => !keep.has(d));
-  const merged =
-    rest.length === 1 && extra === 0
-      ? rest[0]
-      : { label: otherLabel, value: rest.reduce((sum, d) => sum + d.value, extra) };
-  return { items: [...positive.filter((d) => keep.has(d)), merged], hasOther: true };
 }

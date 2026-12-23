@@ -1,11 +1,9 @@
 //! Crash, diagnostic logging, and report export IPC commands.
 
 use super::error::CommandError;
-use crate::logging::{self, DiagnosticHeader, LogStatusDto, RateLimiter};
 use crate::AppState;
+use crate::logging::{self, DiagnosticHeader, LogStatusDto, RateLimiter};
 use chrono::Utc;
-use gstreamer as gst;
-use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::State;
@@ -35,12 +33,6 @@ fn truncate_str(s: &str, max_bytes: usize) -> &str {
 fn collect_diagnostic_header(state: &AppState) -> DiagnosticHeader {
     let build = crate::updater::current_build_info();
     let status = logging::log_status();
-    let (major, minor, micro, nano) = gst::version();
-    let gstreamer_version = if nano > 0 {
-        format!("{major}.{minor}.{micro}.{nano}")
-    } else {
-        format!("{major}.{minor}.{micro}")
-    };
     let (sample_rate, channels) = state.engine.stream_format().unwrap_or((0, 0));
     let buffer_ms = state.engine.audio_buffer_duration_ms();
     let dsp_block = state.engine.dsp_block_size();
@@ -59,7 +51,7 @@ fn collect_diagnostic_header(state: &AppState) -> DiagnosticHeader {
         commit_short: build.commit_short,
         os_arch: format!("{}/{}", build.capabilities.platform, std::env::consts::ARCH),
         audio_backend: build.capabilities.audio_backend_label,
-        gstreamer_version,
+        gstreamer_version: super::health::gstreamer_version(),
         engine_summary,
         verbose_enabled: status.verbose_enabled,
         log_dir: status.log_dir,
@@ -80,7 +72,7 @@ pub async fn get_log_status() -> Result<LogStatusDto, CommandError> {
 /// Enables or disables session-only verbose (DEBUG) logging without changing disk caps.
 #[tauri::command]
 pub fn set_verbose_logging(enabled: bool) -> Result<bool, CommandError> {
-    logging::set_verbose_logging(enabled).map_err(CommandError::internal)
+    logging::set_verbose_logging(enabled).map_err(CommandError::from)
 }
 
 /// Returns a sanitized diagnostic report (compact ~16 KiB by default for Discord/GitHub clipboard).
@@ -89,11 +81,13 @@ pub async fn get_diagnostic_report(
     compact: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let header = collect_diagnostic_header(&state);
     let compact = compact.unwrap_or(true);
-    tokio::task::spawn_blocking(move || logging::build_diagnostic_report(&header, compact))
-        .await
-        .map_err(CommandError::from)
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        logging::build_diagnostic_report(&collect_diagnostic_header(&state), compact)
+    })
+    .await
+    .map_err(CommandError::from)
 }
 
 /// Exports the full sanitized diagnostic report to a `.txt` file.
@@ -119,11 +113,12 @@ pub async fn export_diagnostic_logs(
         }
     };
 
-    let safe_path = super::paths::ensure_writable(Path::new(&target_path))?;
-    let header = collect_diagnostic_header(&state);
-    let report =
-        tokio::task::spawn_blocking(move || logging::build_diagnostic_report(&header, false))
-            .await?;
+    let safe_path = super::paths::ensure_writable_async(target_path).await?;
+    let state = state.inner().clone();
+    let report = tokio::task::spawn_blocking(move || {
+        logging::build_diagnostic_report(&collect_diagnostic_header(&state), false)
+    })
+    .await?;
 
     tokio::fs::write(&safe_path, report.as_bytes()).await?;
     Ok(Some(safe_path.to_string_lossy().into_owned()))
@@ -144,7 +139,7 @@ pub async fn open_logs_folder() -> Result<String, CommandError> {
 #[tauri::command]
 pub async fn clear_diagnostic_logs() -> Result<LogStatusDto, CommandError> {
     tokio::task::spawn_blocking(|| {
-        logging::clear_logs().map_err(CommandError::internal)?;
+        logging::clear_logs()?;
         Ok(logging::log_status())
     })
     .await?

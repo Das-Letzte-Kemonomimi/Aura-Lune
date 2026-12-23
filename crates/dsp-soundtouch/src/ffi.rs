@@ -4,7 +4,7 @@ use std::os::raw::{c_double, c_float, c_int, c_uint, c_void};
 
 pub type SoundTouchHandle = *mut c_void;
 
-extern "C" {
+unsafe extern "C" {
     pub fn soundtouch_create() -> SoundTouchHandle;
     pub fn soundtouch_destroy(handle: SoundTouchHandle);
 

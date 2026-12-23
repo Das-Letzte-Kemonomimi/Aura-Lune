@@ -32,10 +32,9 @@ export const DspPreampRack: React.FC<DspPreampRackProps> = ({
   preampDb,
   status,
 }) => (
-  <Card className="flex flex-col md:w-auto md:max-w-56 md:shrink-0" data-testid="dsp-preamp-card">
+  <Card variant="panel" className="flex flex-col md:w-auto md:max-w-56 md:shrink-0" data-testid="dsp-preamp-card">
     <SectionHeader
       icon={<Gauge size={18} />}
-      tone="purple"
       title={loc.dsp.preamp}
       description={loc.dsp.preampBlockDesc}
     />

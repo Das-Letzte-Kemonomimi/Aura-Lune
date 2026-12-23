@@ -5,8 +5,8 @@
 //! ten peak filters at 31 Hz ... 16 kHz (the same ten bands as the graphic equalizer); gains are
 //! clamped to the engine range.
 
-use crate::equalizer::{MAX_BAND_GAIN_DB, MIN_BAND_GAIN_DB};
 use crate::DomainError;
+use crate::equalizer::{MAX_BAND_GAIN_DB, MIN_BAND_GAIN_DB};
 use serde::{Deserialize, Serialize};
 
 /// Centre frequencies of the ten `FixedBandEQ` filters in Hz.
@@ -277,11 +277,7 @@ fn match_rank(name_lower: &str, first_word: &str, query: &str) -> u8 {
     let word_start = name_lower
         .split(|c: char| c.is_whitespace() || "-_/()".contains(c))
         .any(|part| part.starts_with(first_word));
-    if word_start {
-        1
-    } else {
-        2
-    }
+    if word_start { 1 } else { 2 }
 }
 
 /// Searches the index. Every search word must appear in the model name or its source (case

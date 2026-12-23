@@ -39,7 +39,16 @@ pub struct DiscordRpcStatus {
 
 /// Internal commands sent to the Discord RPC worker loop.
 pub(super) enum DiscordRpcCommand {
-    UpdateTrack(DiscordTrackInfo),
+    UpdateTrack {
+        track: DiscordTrackInfo,
+        /// A cover lookup is running and will report with `ResolveCover`.
+        awaiting_cover: bool,
+    },
+    /// The end of a cover lookup started for `track`.
+    ResolveCover {
+        track: DiscordTrackInfo,
+        art_url: Option<String>,
+    },
     UpdatePlayback {
         state: PlaybackState,
         position_ms: u64,
@@ -97,7 +106,28 @@ impl DiscordRpcController {
 
     /// Updates the metadata of the playing track.
     pub fn update_track(&self, info: DiscordTrackInfo) {
-        let _ = self.tx.send(DiscordRpcCommand::UpdateTrack(info));
+        let _ = self.tx.send(DiscordRpcCommand::UpdateTrack {
+            track: info,
+            awaiting_cover: false,
+        });
+    }
+
+    /// Like [`Self::update_track`] while a cover is still being looked up: a new track is held
+    /// back for a few seconds so Discord gets it once, with the cover. The lookup must end with
+    /// [`Self::resolve_cover`].
+    pub fn update_track_awaiting_cover(&self, info: DiscordTrackInfo) {
+        let _ = self.tx.send(DiscordRpcCommand::UpdateTrack {
+            track: info,
+            awaiting_cover: true,
+        });
+    }
+
+    /// Reports the end of a cover lookup. Ignored when another track is playing by now.
+    pub fn resolve_cover(&self, info: DiscordTrackInfo, art_url: Option<String>) {
+        let _ = self.tx.send(DiscordRpcCommand::ResolveCover {
+            track: info,
+            art_url,
+        });
     }
 
     /// Updates the playback state (Playing, Paused, Stopped) with the position.

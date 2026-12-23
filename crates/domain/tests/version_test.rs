@@ -1,6 +1,6 @@
 //! Semantic version comparison (`domain::version`).
 
-use domain::version::{is_newer, Version};
+use domain::version::{Version, is_newer};
 
 #[test]
 fn release_is_newer_than_its_dev_prerelease() {

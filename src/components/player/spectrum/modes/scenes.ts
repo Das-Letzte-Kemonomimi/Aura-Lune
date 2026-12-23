@@ -1,6 +1,6 @@
 /**
  * Scene visualizers: Synthwave (an outrun horizon whose sun, mountains and grid speed follow the
- * music) and Sparks (faint analyzer columns throwing off particles on rises and beats; the
+ * music) and Sparks (analyzer columns throwing off particles on rises and beats; the
  * particles are drawn in an unclipped spill pass so they fly out of the frame).
  */
 import type { Drawer } from '../drawState';
@@ -37,7 +37,7 @@ export const drawSynthwave: Drawer = ({ ctx, width, height, dpr, dt, bands, coun
   const horizon = height * 0.58;
   const scene = rt.cached<SynthState>('synth:state', () => ({ phase: 0, pulse: 0 }));
   const energy = mean(bands, 0, count);
-  const bass = mean(bands, 0, Math.min(4, count));
+  const bass = mean(bands, 0, Math.max(1, count / 8));
 
   if (isPlaying) {
     scene.phase = (scene.phase + dt * (GRID_BASE_SPEED + GRID_ENERGY_SPEED * energy)) % 1;
@@ -143,7 +143,7 @@ const SPARK_LIFE_SPREAD = 0.6;
 const SPARK_RISE = 0.04;
 const BURST_MIN = 16;
 const BURST_SPREAD = 24;
-const COLUMN_ALPHA = 0.18;
+const COLUMN_EDGE = '#ffd98a';
 const SPARK_SIZE = 2;
 /** Precomputed fill per colour × alpha bucket, so a frame is at most 12 fills of sparks. */
 const SPARK_BUCKETS = 4;
@@ -197,11 +197,11 @@ export const drawParticles: Drawer = ({ ctx, width, height, dt, bands, count, is
   for (let i = 0; i < n; i++) prev[i] = cols.levels[i];
   const alive = pool.step(dt, SPARK_GRAVITY, SPARK_DRAG, height + SPARK_SIZE);
 
-  ctx.globalAlpha = COLUMN_ALPHA;
   ctx.fillStyle = gradients.get(`sparks:cols:${height}`, () => {
     const g = ctx.createLinearGradient(0, height, 0, 0);
-    g.addColorStop(0, NEON.cyan);
-    g.addColorStop(1, NEON.purple);
+    g.addColorStop(0, 'rgba(6, 182, 212, 0.25)');
+    g.addColorStop(0.6, 'rgba(168, 85, 247, 0.6)');
+    g.addColorStop(1, 'rgba(255, 77, 148, 0.85)');
     return g;
   });
   ctx.beginPath();
@@ -210,7 +210,13 @@ export const drawParticles: Drawer = ({ ctx, width, height, dt, bands, count, is
     if (h > 0.25) ctx.rect(i * pitch + 1, height - h, barW, h);
   }
   ctx.fill();
-  ctx.globalAlpha = 1;
+  // The hot edge the sparks fly off
+  ctx.fillStyle = COLUMN_EDGE;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    if (cols.levels[i] > 0.02) ctx.rect(i * pitch + 1, height - cols.levels[i] * span, barW, 1.6);
+  }
+  ctx.fill();
 
   return alive > 0 || cols.moving;
 };

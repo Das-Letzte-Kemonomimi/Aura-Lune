@@ -2,8 +2,8 @@
 //! ordinary empty folder, and its files look deleted. So every scan remembers where drives were
 //! mounted, and tracks below an absent one are kept.
 
-use crate::folders::is_folder_available;
 use crate::LibraryError;
+use crate::folders::is_folder_available;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use storage::Database;
@@ -40,11 +40,11 @@ impl AbsentDrives {
             (stored, survey)
         })
         .await?;
-        if survey.remember != stored {
-            if let Ok(json) = serde_json::to_string(&survey.remember) {
-                db.set_app_setting(SETTING_LIBRARY_MOUNT_POINTS, &json)
-                    .await?;
-            }
+        if survey.remember != stored
+            && let Ok(json) = serde_json::to_string(&survey.remember)
+        {
+            db.set_app_setting(SETTING_LIBRARY_MOUNT_POINTS, &json)
+                .await?;
         }
         Ok(Self(survey.absent))
     }

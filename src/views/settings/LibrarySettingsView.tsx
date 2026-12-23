@@ -24,7 +24,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
   coverSyncProgress,
   ...folderProps
 }) => (
-  <SettingsPage title={loc.settings.nav.library} icon={<Music />} tone="cyan">
+  <SettingsPage title={loc.settings.nav.library} icon={<Music />}>
     <MusicFoldersGroup loc={loc} {...folderProps} />
 
     <SettingsGroup label={loc.settings.group.coverArt}>
@@ -38,8 +38,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
         {autoFetchCoversBg && (
           <div className="flex justify-end">
             <Button
-              variant="tinted"
-              tone="cyan"
+              variant="secondary"
               size="sm"
               disabled={coverSyncProgress?.running}
               aria-busy={coverSyncProgress?.running}
@@ -47,7 +46,7 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
             >
               {coverSyncProgress?.running ? (
                 <>
-                  <Spinner tone="current" />
+                  <Spinner />
                   {loc.library.syncingMissingCovers}
                   {coverSyncProgress.total > 0 && (
                     <Badge tone="cyan" size="xs" mono>

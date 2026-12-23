@@ -1,20 +1,19 @@
 use super::error::CommandError;
 use crate::AppState;
+use crate::fs_util::{StagedFile, write_atomic};
 use domain::Theme;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{Manager, State};
 use tracing::warn;
 
 use super::paths::{
-    ext_for_media_mime as ext_for_bg_mime, media_mime_for_ext as mime_for_bg_ext,
-    normalize_media_ext as normalize_bg_ext, BACKGROUND_EXTENSIONS,
+    BACKGROUND_EXTENSIONS, ext_for_media_mime as ext_for_bg_mime,
+    media_mime_for_ext as mime_for_bg_ext, normalize_media_ext as normalize_bg_ext,
 };
 const MAX_IMAGE_BG_BYTES: usize = 25 * 1024 * 1024;
 const MAX_VIDEO_BG_BYTES: usize = 100 * 1024 * 1024;
-static BG_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn max_bg_bytes_for_ext(ext: &str) -> usize {
     match ext {
@@ -53,12 +52,12 @@ where
     std::fs::create_dir_all(dest_dir)
         .map_err(|e| CommandError::from(e).context("Failed to create media storage directory"))?;
 
-    let seq = BG_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = dest_dir.join(format!(".tmp_{}_{}.part", std::process::id(), seq));
+    // The final name is the hash, known only after the copy.
+    let staged = StagedFile::beside(&dest_dir.join("media"));
 
     let mut reader = std::fs::File::open(&resolved)
         .map_err(|e| CommandError::from(e).context("Failed to open the media file"))?;
-    let mut writer = std::fs::File::create(&tmp_path)
+    let mut writer = std::fs::File::create(staged.path())
         .map_err(|e| CommandError::from(e).context("Failed to stage the media file"))?;
 
     let mut hasher = Sha256::new();
@@ -74,17 +73,15 @@ where
         }
         total = total.saturating_add(n);
         if total > max_size {
-            let _ = std::fs::remove_file(&tmp_path);
             return Err(CommandError::validation(format!(
                 "The file is too large (max. {} MB)",
                 max_size / (1024 * 1024)
             )));
         }
         hasher.update(&buf[..n]);
-        if let Err(e) = writer.write_all(&buf[..n]) {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err(CommandError::from(e).context("Failed to write the media file"));
-        }
+        writer
+            .write_all(&buf[..n])
+            .map_err(|e| CommandError::from(e).context("Failed to write the media file"))?;
     }
     drop(writer);
 
@@ -92,11 +89,10 @@ where
     let file_name = format!("{sha_hex}.{clean_ext}");
     let dest_path = dest_dir.join(&file_name);
 
-    if dest_path.exists() {
-        let _ = std::fs::remove_file(&tmp_path);
-    } else if let Err(e) = std::fs::rename(&tmp_path, &dest_path) {
-        let _ = std::fs::remove_file(&tmp_path);
-        return Err(CommandError::from(e).context("Failed to finalise media file"));
+    if !dest_path.exists() {
+        staged
+            .persist(&dest_path)
+            .map_err(|e| CommandError::from(e).context("Failed to finalise media file"))?;
     }
 
     Ok(url_builder(&file_name))
@@ -167,22 +163,14 @@ pub fn store_background_bytes(
     }
 
     let bg_dir = crate::media_protocol::backgrounds_dir(data_dir);
-    std::fs::create_dir_all(&bg_dir)
-        .map_err(|e| CommandError::from(e).context("Failed to create backgrounds directory"))?;
 
     let sha_hex = hex::encode(Sha256::digest(bytes));
     let file_name = format!("{sha_hex}.{clean_ext}");
     let dest_path = bg_dir.join(&file_name);
 
     if !dest_path.exists() {
-        let seq = BG_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let tmp_path = bg_dir.join(format!(".tmp_{}_{}.part", std::process::id(), seq));
-        std::fs::write(&tmp_path, bytes)
+        write_atomic(&dest_path, bytes)
             .map_err(|e| CommandError::from(e).context("Failed to write background file"))?;
-        if let Err(e) = std::fs::rename(&tmp_path, &dest_path) {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err(CommandError::from(e).context("Failed to finalise background file"));
-        }
     }
 
     Ok(crate::media_protocol::background_url(&file_name))

@@ -75,7 +75,7 @@ const CardSection: React.FC<CardSectionProps> = ({
               title="Pro Audio"
               control={
                 proAudioOn ? (
-                  <Button variant="tinted" tone="pink" size="sm" onClick={() => onDisableProAudio(card.name)}>
+                  <Button variant="secondary" size="sm" onClick={() => onDisableProAudio(card.name)}>
                     <X /> {loc.settings.proAudioOff}
                   </Button>
                 ) : (
@@ -94,7 +94,6 @@ const CardSection: React.FC<CardSectionProps> = ({
                   <Chip
                     key={p.name}
                     size="xs"
-                    tone="cyan"
                     pressed={card.active_profile === p.name}
                     onClick={() => onSetBluetoothCodec(card.name, p.bluetooth_codec ?? '')}
                   >

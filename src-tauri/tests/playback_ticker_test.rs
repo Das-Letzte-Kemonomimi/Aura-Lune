@@ -1,10 +1,11 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
 use auralune_desktop::setup::playback_ticker::{
-    playback_sample, should_emit, EMIT_KEEPALIVE, TICK_PLAYING,
+    EMIT_KEEPALIVE, Emit, TICK_PLAYING, choose_emit, playback_sample,
 };
+use domain::PlaybackState;
+use domain::output_path::AudioPathInfo;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
-use domain::PlaybackState;
 use dsp_api::DspEngine;
 use std::time::Duration;
 
@@ -33,7 +34,6 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
         saturator_enabled: false,
         limiter_enabled: false,
         clip_detected: false,
-        spectrum: Vec::new(),
         replaygain_config: ReplayGainConfig::default(),
         replaygain_status: (0.0, 0.0, false),
         live_stream_title: None,
@@ -43,59 +43,74 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
         active_stem_project_id: None,
         is_loading: false,
         processing_stages: Vec::new(),
+        audio_path: AudioPathInfo::default(),
     }
 }
 
 #[test]
-fn test_should_emit_policy_visible_and_hidden() {
-    let paused_a = sample_dto(PlaybackState::Paused, 5_000);
-    let paused_same = sample_dto(PlaybackState::Paused, 5_000);
-    let playing_next = sample_dto(PlaybackState::Playing, 5_100);
+fn test_full_status_only_when_something_structural_changed() {
+    let playing = sample_dto(PlaybackState::Playing, 5_000);
+    let emit = |next: &PlaybackStatusDto| choose_emit(Some(&playing), next, TICK_PLAYING, false);
 
-    // First emit always goes through.
-    assert!(should_emit(
-        None,
-        &paused_a,
-        Duration::from_millis(0),
-        false
-    ));
-    assert!(should_emit(None, &paused_a, Duration::from_millis(0), true));
+    assert_eq!(
+        choose_emit(None, &playing, Duration::ZERO, false),
+        Emit::Status
+    );
+    assert_eq!(emit(&playing.clone()), Emit::Nothing);
 
-    // Unchanged visible status skips until the 1 s keepalive boundary.
-    assert!(!should_emit(
-        Some(&paused_a),
-        &paused_same,
-        Duration::from_millis(250),
-        false
-    ));
-    assert!(should_emit(
-        Some(&paused_a),
-        &paused_same,
-        EMIT_KEEPALIVE,
-        false
-    ));
+    let moved = PlaybackStatusDto {
+        position_ms: 5_050,
+        ..playing.clone()
+    };
+    assert_eq!(emit(&moved), Emit::Progress);
 
-    // Any visible change emits immediately.
-    assert!(should_emit(
-        Some(&paused_a),
-        &playing_next,
-        TICK_PLAYING,
-        false
-    ));
+    for changed in [
+        PlaybackStatusDto {
+            state: PlaybackState::Paused,
+            ..moved.clone()
+        },
+        PlaybackStatusDto {
+            volume: 0.7,
+            ..moved.clone()
+        },
+        PlaybackStatusDto {
+            queue_items_revision: 1,
+            ..moved.clone()
+        },
+        PlaybackStatusDto {
+            duration_ms: None,
+            ..moved.clone()
+        },
+        // The next track can negotiate another output format.
+        PlaybackStatusDto {
+            audio_path: AudioPathInfo {
+                output_sample_rate: Some(96_000),
+                ..AudioPathInfo::default()
+            },
+            ..moved.clone()
+        },
+    ] {
+        assert_eq!(emit(&changed), Emit::Status);
+    }
+    // Progress events do not count as the keepalive.
+    assert_eq!(
+        choose_emit(Some(&playing), &moved, EMIT_KEEPALIVE, false),
+        Emit::Status
+    );
+}
 
-    // While hidden in tray, even changed frames wait for the 1 s cap.
-    assert!(!should_emit(
-        Some(&paused_a),
-        &playing_next,
-        Duration::from_millis(500),
-        true
-    ));
-    assert!(should_emit(
-        Some(&paused_a),
-        &playing_next,
-        EMIT_KEEPALIVE,
-        true
-    ));
+#[test]
+fn test_hidden_window_gets_one_full_status_a_second() {
+    let before = sample_dto(PlaybackState::Paused, 5_000);
+    let after = sample_dto(PlaybackState::Playing, 5_100);
+    let emit = |since| choose_emit(Some(&before), &after, since, true);
+
+    assert_eq!(
+        choose_emit(None, &after, Duration::ZERO, true),
+        Emit::Status
+    );
+    assert_eq!(emit(Duration::from_millis(500)), Emit::Nothing);
+    assert_eq!(emit(EMIT_KEEPALIVE), Emit::Status);
 }
 
 #[test]

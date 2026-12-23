@@ -1,8 +1,8 @@
 //! YouTube Music InnerTube HTTP client (`VisitorData` guest bootstrap + `SAPISIDHASH` auth).
 
-use crate::shared::{now_epoch_ms, ProviderHttp};
 use crate::ProviderError;
-use serde_json::{json, Value};
+use crate::shared::{ProviderHttp, now_epoch_ms};
+use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use std::sync::RwLock;
 use std::time::Duration;
@@ -27,6 +27,8 @@ struct BootstrapState {
 pub struct InnerTubeClient {
     http: ProviderHttp,
     bootstrap: RwLock<Option<BootstrapState>>,
+    /// Held while the start page is fetched, so requests made at the same time share one fetch.
+    bootstrapping: tokio::sync::Mutex<()>,
 }
 
 impl InnerTubeClient {
@@ -34,21 +36,29 @@ impl InnerTubeClient {
         Self {
             http: ProviderHttp::new(HTTP_TIMEOUT, Some(Duration::from_millis(150))),
             bootstrap: RwLock::new(None),
+            bootstrapping: tokio::sync::Mutex::new(()),
         }
     }
 
+    fn fresh_bootstrap(&self) -> Option<BootstrapState> {
+        let guard = self.bootstrap.read().ok()?;
+        let state = guard.as_ref()?;
+        let ttl = if state.is_fallback {
+            BOOTSTRAP_FAILURE_TTL_MS
+        } else {
+            BOOTSTRAP_TTL_MS
+        };
+        (now_epoch_ms().saturating_sub(state.fetched_at_ms) < ttl).then(|| state.clone())
+    }
+
     async fn ensure_bootstrap(&self) -> BootstrapState {
-        if let Ok(guard) = self.bootstrap.read() {
-            if let Some(state) = guard.as_ref() {
-                let ttl = if state.is_fallback {
-                    BOOTSTRAP_FAILURE_TTL_MS
-                } else {
-                    BOOTSTRAP_TTL_MS
-                };
-                if now_epoch_ms().saturating_sub(state.fetched_at_ms) < ttl {
-                    return state.clone();
-                }
-            }
+        if let Some(state) = self.fresh_bootstrap() {
+            return state;
+        }
+        let _fetching = self.bootstrapping.lock().await;
+        // Another request may have fetched it meanwhile.
+        if let Some(state) = self.fresh_bootstrap() {
+            return state;
         }
 
         let fetched = self
@@ -73,7 +83,7 @@ impl InnerTubeClient {
             .http
             .send(
                 self.http
-                    .client()
+                    .client()?
                     .get(YTM_ORIGIN)
                     .header("Accept-Language", "en-US,en;q=0.9"),
             )
@@ -123,7 +133,7 @@ impl InnerTubeClient {
 
         let mut req = self
             .http
-            .client()
+            .client()?
             .post(url)
             .header("Origin", YTM_ORIGIN)
             .header("Referer", format!("{YTM_ORIGIN}/"))
@@ -182,7 +192,7 @@ impl InnerTubeClient {
         });
         let mut req = self
             .http
-            .client()
+            .client()?
             .post(format!("{YT_ORIGIN}/youtubei/v1/search?prettyPrint=false"))
             .header("Origin", YT_ORIGIN)
             .json(&payload);
@@ -335,12 +345,12 @@ pub fn to_netscape_cookies_txt(raw: &str) -> String {
 pub fn extract_sapisid(cookie_header: &str) -> Option<String> {
     for target in ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"] {
         for part in cookie_header.split(';') {
-            if let Some((k, v)) = part.trim().split_once('=') {
-                if k.trim() == target {
-                    let val = v.trim();
-                    if !val.is_empty() {
-                        return Some(val.to_string());
-                    }
+            if let Some((k, v)) = part.trim().split_once('=')
+                && k.trim() == target
+            {
+                let val = v.trim();
+                if !val.is_empty() {
+                    return Some(val.to_string());
                 }
             }
         }

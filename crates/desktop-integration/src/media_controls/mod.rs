@@ -15,6 +15,9 @@ mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::SmtcMediaControls;
 
+mod late;
+pub use late::LateMediaControls;
+
 mod noop;
 pub use noop::NoopMediaControls;
 
@@ -51,6 +54,21 @@ pub async fn start_media_controls(
     bridge: Arc<dyn PlaybackHostBridge>,
 ) -> Arc<dyn MediaControls> {
     start_media_controls_with_window(engine, bridge, None).await
+}
+
+/// Starts the backend in the background and returns controls that can be used right away.
+pub fn start_media_controls_in_background(
+    runtime: &tokio::runtime::Handle,
+    engine: Arc<AudioEngine>,
+    bridge: Arc<dyn PlaybackHostBridge>,
+    raw_window_handle: Option<isize>,
+) -> Arc<dyn MediaControls> {
+    let controls = Arc::new(LateMediaControls::default());
+    let late = Arc::clone(&controls);
+    runtime.spawn(async move {
+        late.attach(start_media_controls_with_window(engine, bridge, raw_window_handle).await);
+    });
+    controls
 }
 
 /// Starts the platform's OS media controls backend bound to the host window handle when required

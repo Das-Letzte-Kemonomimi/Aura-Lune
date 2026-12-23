@@ -1,11 +1,12 @@
 //! Internal state, FIFO management, and processor preparation for `AuraluneDsp`.
 
-use crate::rt;
 use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams};
 use dsp_rubberband::RubberBandProcessor;
 use dsp_soundtouch::SoundTouchProcessor;
 use gstreamer as gst;
 use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tracing::{debug, warn};
 
 /// Maximum number of output blocks pushed from one `chain` call.
@@ -17,6 +18,8 @@ const MIN_PREPARE_BLOCK: usize = 2048;
 const TYPICAL_INPUT_FRAMES: usize = 4096;
 /// The slowest tempo of both engines is 0.15×, so output can be ~6.7× longer than input.
 const MAX_STRETCH_FACTOR: usize = 7;
+/// Published latency while no processor can report one.
+pub(super) const LATENCY_UNKNOWN: u64 = u64::MAX;
 
 pub(super) fn engine_to_u8(engine: DspEngine) -> u8 {
     match engine {
@@ -101,11 +104,14 @@ pub(super) struct DspNodeState {
     /// The segment sent downstream and the timestamp where the processed output ends in it.
     segment: Option<gst::FormattedSegment<gst::ClockTime>>,
     output_end_ns: Option<u64>,
+    /// Latency of the active processor in microseconds, read without the state lock.
+    latency_us: Arc<AtomicU64>,
 }
 
 impl DspNodeState {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(latency_us: Arc<AtomicU64>) -> Self {
         Self {
+            latency_us,
             params: DspParams::default(),
             format: None,
             rubberband_prepared: None,
@@ -121,6 +127,25 @@ impl DspNodeState {
             segment: None,
             output_end_ns: None,
         }
+    }
+
+    /// Publishes the active processor's latency. Call after anything that may change it.
+    pub(super) fn publish_latency(&self) {
+        let engine = self.params.engine;
+        let micros = self
+            .format
+            .filter(|&format| self.is_prepared_for(engine, format))
+            .and_then(|format| {
+                let frames = match engine {
+                    DspEngine::Bypass => return Some(0),
+                    DspEngine::RubberBand => self.processors.rubberband.latency_frames(),
+                    DspEngine::SoundTouch => self.processors.soundtouch.latency_frames(),
+                };
+                // Both libraries delay the audio, so zero means the processor failed to prepare.
+                (frames > 0).then(|| frames as u64 * 1_000_000 / u64::from(format.sample_rate))
+            });
+        self.latency_us
+            .store(micros.unwrap_or(LATENCY_UNKNOWN), Ordering::Relaxed);
     }
 
     fn prep_spec(format: AudioFormat, block_size: usize) -> (AudioFormat, usize) {
@@ -177,6 +202,7 @@ impl DspNodeState {
             }
         };
         self.reserve_processing_buffers(format);
+        self.publish_latency();
         old
     }
 
@@ -208,6 +234,7 @@ impl DspNodeState {
             }
         }
 
+        self.publish_latency();
         Ok(())
     }
 
@@ -217,6 +244,7 @@ impl DspNodeState {
         if old_engine != engine {
             self.on_engine_changed(old_engine, engine);
         }
+        self.publish_latency();
     }
 
     /// On an engine change reset both processors, clear the FIFO so samples from the old
@@ -297,25 +325,15 @@ impl DspNodeState {
             let out_mut = out.get_mut()?;
             {
                 let mut map = out_mut.map_writable().ok()?;
-                let fifo = &mut self.fifo;
-                let bytes = map.as_mut_slice();
-                match rt::f32_samples_mut(bytes) {
-                    Some(dst) => {
-                        for (d, s) in dst.iter_mut().zip(fifo.drain(..samples)) {
-                            *d = s;
-                        }
-                    }
-                    None => {
-                        for (chunk, s) in bytes
-                            .as_chunks_mut::<4>()
-                            .0
-                            .iter_mut()
-                            .zip(fifo.drain(..samples))
-                        {
-                            *chunk = s.to_ne_bytes();
-                        }
-                    }
-                }
+                let (front, back) = self.fifo.as_slices();
+                let from_front = front.len().min(samples);
+                // Copied as bytes, so the alignment of the buffer does not matter.
+                let (head, tail) = map
+                    .as_mut_slice()
+                    .split_at_mut(from_front * size_of::<f32>());
+                head.copy_from_slice(bytemuck::cast_slice(&front[..from_front]));
+                tail.copy_from_slice(bytemuck::cast_slice(&back[..samples - from_front]));
+                self.fifo.drain(..samples);
             }
             out_mut.set_pts(gst::ClockTime::from_nseconds(frame_pts_ns));
             out_mut.set_duration(gst::ClockTime::from_nseconds(

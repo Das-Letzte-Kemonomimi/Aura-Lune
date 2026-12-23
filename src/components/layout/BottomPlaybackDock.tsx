@@ -1,7 +1,7 @@
 import type { AppTab } from '../../types/navigation';
 import React from 'react';
 import { type Language, type Translations } from '../../i18n';
-import { type PlaybackStatus, type TrackRecord, type DspEngineType } from '../../types/player';
+import { type PlaybackStatus, type TrackRecord } from '../../types/player';
 import { type PlaybackQueue } from '../../types/queue';
 import type { PlayerBarLayout } from '../../hooks/usePlayerBarLayout';
 import { cn } from '../../utils/cn';
@@ -35,8 +35,6 @@ export interface BottomPlaybackDockProps {
   onSeek: (ms: number) => void;
   onSeekPreview?: (ms: number) => void;
   onSeekCommit?: (ms: number) => void;
-  onCycleDspEngine: () => void;
-  onSelectDspEngine: (engine: DspEngineType) => void;
   onToggleMute: () => void;
   onVolumeChange: (val: number) => void;
   /** Volume readout in the user's unit (`useVolumeUnit().formatVolumeValue`). */

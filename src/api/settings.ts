@@ -60,12 +60,66 @@ export const SETTING_KEYS = [
 
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
-/** Reads a setting; `null` when it has not been saved yet. */
-export function getSetting(key: SettingKey): Promise<string | null> {
+type StoredSettings = Record<string, string>;
+
+/** How long reads are answered from the snapshot taken when the app starts. */
+export const STARTUP_SNAPSHOT_MS = 5000;
+
+/** All settings, read once when the window starts; `null` when that read failed. */
+let startupSnapshot: Promise<StoredSettings | null> | null = null;
+let snapshotExpired = false;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+/** Values written while the snapshot is in use; it may have been read before them. */
+const writtenSinceStart = new Map<SettingKey, string>();
+
+function expireSnapshot(): void {
+  clearTimeout(expiryTimer);
+  snapshotExpired = true;
+  startupSnapshot = null;
+  writtenSinceStart.clear();
+}
+
+/** Starts over as a freshly opened window (for tests). */
+export function resetSettingsSnapshot(): void {
+  expireSnapshot();
+  snapshotExpired = false;
+}
+
+async function loadSnapshot(): Promise<StoredSettings | null> {
+  try {
+    const all = await invoke<StoredSettings | undefined>('get_all_app_settings');
+    return all && typeof all === 'object' ? all : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads a setting; `null` when it has not been saved yet. While the app starts, all reads share
+ * one request for the whole table; afterwards each asks the backend, which may have changed it.
+ */
+export async function getSetting(key: SettingKey): Promise<string | null> {
+  if (!snapshotExpired) {
+    if (!startupSnapshot) {
+      startupSnapshot = loadSnapshot();
+      expiryTimer = setTimeout(expireSnapshot, STARTUP_SNAPSHOT_MS);
+    }
+    const all = await startupSnapshot;
+    const written = writtenSinceStart.get(key);
+    if (written !== undefined) return written;
+    if (all) return Object.hasOwn(all, key) ? all[key] : null;
+  }
   return invoke<string | null>('get_app_setting', { key });
 }
 
 /** Writes a setting (overwrites the previous value). */
-export function setSetting(key: SettingKey, value: string): Promise<void> {
-  return invoke<void>('set_app_setting', { key, value });
+export async function setSetting(key: SettingKey, value: string): Promise<void> {
+  if (!snapshotExpired) writtenSinceStart.set(key, value);
+  try {
+    await invoke<void>('set_app_setting', { key, value });
+  } catch (e: unknown) {
+    // The stored value is no longer known here, so ask the backend from now on.
+    expireSnapshot();
+    throw e;
+  }
 }

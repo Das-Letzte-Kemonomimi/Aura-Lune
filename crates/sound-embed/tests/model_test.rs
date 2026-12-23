@@ -2,9 +2,9 @@
 
 mod common;
 
-use common::{tone, TempFile, MERGES, VOCAB};
+use common::{MERGES, TempFile, VOCAB, tone};
 use prost::Message;
-use sound_embed::{AudioEncoder, EmbedError, TextEncoder, FRAMES, MEL_BANDS, WINDOW_SAMPLES};
+use sound_embed::{AudioEncoder, EmbedError, FRAMES, MEL_BANDS, TextEncoder, WINDOW_SAMPLES};
 use tract_onnx::pb;
 
 const FLOAT: i32 = pb::tensor_proto::DataType::Float as i32;

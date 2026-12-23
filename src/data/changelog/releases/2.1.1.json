@@ -1,0 +1,28 @@
+{
+  "version": "2.1.1",
+  "codename": "Liquid Waveform",
+  "date": "2026-11-28",
+  "author": "Das Letzte Kemonomimi & Kamuri",
+  "added": [
+    {
+      "en": "While a new track's waveform is still being prepared, the progress bar now blinks gently so you can tell it is loading.",
+      "pl": "Gdy fala nowego utworu jest jeszcze przygotowywana, pasek postępu delikatnie pulsuje, dzięki czemu widać, że trwa ładowanie."
+    }
+  ],
+  "changed": [
+    {
+      "en": "Waveforms are now much more detailed: about three times as many, thinner bars show every beat and quiet passage of a track.",
+      "pl": "Fale dźwiękowe są teraz znacznie bardziej szczegółowe: około trzy razy więcej, cieńszych słupków pokazuje każdy beat i cichy fragment utworu."
+    },
+    {
+      "en": "Settings now opens with every tab ready, so switching between tabs is instant and no longer shows loading placeholders. Hovering the settings button also gets it ready in advance.",
+      "pl": "Ustawienia otwierają się z gotowymi wszystkimi kartami, więc przełączanie między nimi jest natychmiastowe i nie pokazuje już ekranów ładowania. Najechanie na przycisk ustawień dodatkowo przygotowuje je z wyprzedzeniem."
+    }
+  ],
+  "fixed": [
+    {
+      "en": "Waveforms on loud, heavily compressed tracks no longer look like solid blocks: bar heights now follow how loud the music actually sounds, so quiet and loud passages stand out clearly.",
+      "pl": "Fale dźwiękowe głośnych, mocno skompresowanych utworów nie wyglądają już jak jednolite prostokąty: wysokość słupków odpowiada teraz temu, jak głośno naprawdę brzmi muzyka, więc ciche i głośne fragmenty wyraźnie się różnią."
+    }
+  ]
+}

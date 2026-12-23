@@ -1,62 +1,41 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BAND_COUNT, boostBand, foldBands, splitStereo, updateBands, type BandState } from './spectrumBands';
+import {
+  BAND_COUNT,
+  LEVEL_RANGE_DB,
+  bandHeight,
+  columnHz,
+  foldBands,
+  heightOfDb,
+  meanPowerLevel,
+  updateBands,
+  type BandState,
+} from './spectrumBands';
 
 describe('foldBands', () => {
-  it('averages L and R for 64 values, reusing the output array', () => {
-    const spectrum = [...Array(BAND_COUNT).fill(0.2), ...Array(BAND_COUNT).fill(0.6)];
+  it('folds L and R by power, reusing the output array', () => {
     const out: number[] = [];
-    expect(foldBands(spectrum, out)).toBe(BAND_COUNT);
+    foldBands(Array(BAND_COUNT).fill(0.6), Array(BAND_COUNT).fill(0.6), out);
     expect(out).toHaveLength(BAND_COUNT);
-    expect(out.every((v) => Math.abs(v - 0.4) < 1e-12)).toBe(true);
-    const same = out;
-    foldBands(spectrum, out);
-    expect(out).toBe(same);
-  });
-
-  it('passes through mono input and falls back to BAND_COUNT zeros without data', () => {
-    const out: number[] = [];
-    expect(foldBands([0.1, 0.2, 0.3], out)).toBe(3);
-    expect(out.slice(0, 3)).toEqual([0.1, 0.2, 0.3]);
-    expect(foldBands(Array(BAND_COUNT).fill(0.5), out)).toBe(BAND_COUNT);
-    expect(foldBands([], out)).toBe(BAND_COUNT);
-    expect(foldBands(undefined, out)).toBe(BAND_COUNT);
-    expect(out.slice(0, BAND_COUNT).every((v) => v === 0)).toBe(true);
+    expect(out.every((v) => Math.abs(v - 0.6) < 1e-12)).toBe(true);
   });
 });
 
-describe('splitStereo', () => {
-  it('copies the L and R halves of a stereo spectrum', () => {
-    const spectrum = [...Array(BAND_COUNT).fill(0.2), ...Array(BAND_COUNT).fill(0.6)];
-    const left: number[] = [];
-    const right: number[] = [];
-    expect(splitStereo(spectrum, left, right)).toBe(BAND_COUNT);
-    expect(left.every((v) => v === 0.2)).toBe(true);
-    expect(right.every((v) => v === 0.6)).toBe(true);
-  });
-
-  it('duplicates mono input into both channels', () => {
-    const left: number[] = [];
-    const right: number[] = [];
-    expect(splitStereo([0.1, 0.9], left, right)).toBe(2);
-    expect(left.slice(0, 2)).toEqual([0.1, 0.9]);
-    expect(right.slice(0, 2)).toEqual([0.1, 0.9]);
-  });
-
-  it('fills both channels with zeros without data', () => {
-    const left = Array(BAND_COUNT).fill(1);
-    const right = Array(BAND_COUNT).fill(1);
-    expect(splitStereo(undefined, left, right)).toBe(BAND_COUNT);
-    expect(left.every((v) => v === 0) && right.every((v) => v === 0)).toBe(true);
+describe('meanPowerLevel', () => {
+  it('costs a hard-panned band 3 dB and never drops below 0', () => {
+    expect((meanPowerLevel(0.8, 0) - 0.8) * 75).toBeCloseTo(-3.01, 2);
+    expect(meanPowerLevel(0, 0.8)).toBe(meanPowerLevel(0.8, 0));
+    expect(meanPowerLevel(0, 0)).toBe(0);
   });
 });
 
-describe('boostBand', () => {
-  it('lifts quiet bands, clamps to 1 and floors at 0', () => {
-    expect(boostBand(0)).toBe(0);
-    expect(boostBand(0.25)).toBeCloseTo(Math.pow(0.25, 0.72) * 1.35, 10);
-    expect(boostBand(5)).toBe(1);
-    expect(boostBand(-1)).toBe(0);
+describe('bandHeight', () => {
+  it('is linear in dB between -65 and -5 dBFS', () => {
+    const at = (db: number) => bandHeight(1 + db / 75);
+    expect(at(-35)).toBeCloseTo(0.5, 10);
+    expect(at(-5)).toBeCloseTo(1, 10);
+    expect(at(-65)).toBeCloseTo(0, 10);
+    expect([at(0), at(-75)]).toEqual([1, 0]);
   });
 });
 
@@ -90,5 +69,18 @@ describe('updateBands', () => {
     expect(moving).toBe(false);
     expect(s.smoothed.slice(0, 16).every((v) => v === 0)).toBe(true);
     expect(s.peaks.slice(0, 16).every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('scale labels', () => {
+  it('puts a dBFS mark where a bar of that level ends', () => {
+    for (const db of [-10, -30, -50]) expect(heightOfDb(db)).toBeCloseTo(bandHeight(1 + db / LEVEL_RANGE_DB), 6);
+  });
+
+  it('names the frequency in the middle of a column, from 30 Hz to 20 kHz', () => {
+    expect(columnHz(-0.5, 32)).toBeCloseTo(30, 6);
+    expect(columnHz(31.5, 32)).toBeCloseTo(20_000, 3);
+    // The middle of two pooled bands is the edge between them
+    expect(columnHz(4, 32)).toBeCloseTo(columnHz(8.5, 64), 6);
   });
 });

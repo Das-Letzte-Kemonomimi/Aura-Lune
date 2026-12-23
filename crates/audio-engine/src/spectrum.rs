@@ -1,108 +1,90 @@
-//! Turns GStreamer spectrum analyser (`spectrum`) data into visualisation bands.
+//! Turns FFT bins into visualisation bands.
 //!
 //! Pure functions (no GStreamer), tested in `tests/it/spectrum_test.rs`.
 
-use std::time::Duration;
-
-/// Lower bound of the visualisation's dynamic range (dBFS).
+/// Lower bound of the analyser scale (dBFS); quieter bands become 0.
 pub const SPECTRUM_FLOOR_DB: f32 = -75.0;
-/// Number of bands per channel emitted to the UI.
-pub const DISPLAY_BANDS: usize = 32;
-/// Linear bands requested from the `spectrum` element (FFT size `2 * bands - 2` = 2046 points,
-/// ~46 ms at 44.1 kHz, which fits inside one [`SPECTRUM_INTERVAL`]). Each bin is ~21.5 Hz wide,
-/// so even the lowest of the 32 logarithmic display bands mostly get bins of their own
-/// (with 64 bands one bin covered 0-344 Hz and swallowed the whole bass range).
-pub const ANALYSER_BANDS: u32 = 1024;
-/// Interval between `spectrum` analyser messages. Must match the playback ticker's
-/// playing interval, so every tick has exactly one fresh frame to show.
-pub const SPECTRUM_INTERVAL: Duration = Duration::from_millis(50);
-/// Sample rate assumed when the analyser caps are not known yet.
-pub const DEFAULT_SAMPLE_RATE: u32 = 44_100;
-/// Lowest and highest edge (Hz) of the logarithmic display bands.
+/// Number of bands per channel emitted to the UI (`BAND_COUNT` in `src/utils/spectrumBands.ts`).
+pub const DISPLAY_BANDS: usize = 64;
+/// Bands below this frequency come from the long FFT, the others from the short one. Bass notes lie
+/// a few Hz apart and need the long one; hits in the treble need the short one to stay crisp.
+pub const CROSSOVER_HZ: f32 = 500.0;
+/// Equivalent noise bandwidth of the Hann window in bins. Dividing a sum of bins by it makes both
+/// a sine and noise read their true level.
+const WINDOW_ENBW_BINS: f32 = 1.5;
+/// Frequency range covered by the display bands (30 Hz sub-bass to 20 kHz air).
 pub const DISPLAY_MIN_HZ: f32 = 30.0;
 pub const DISPLAY_MAX_HZ: f32 = 20_000.0;
 
-/// Normalises dBFS levels (`SPECTRUM_FLOOR_DB..=0`) to `0.0..=1.0`.
-pub fn normalize_db(db: &[f32]) -> Vec<f32> {
-    db.iter()
-        .map(|&v| ((v - SPECTRUM_FLOOR_DB) / -SPECTRUM_FLOOR_DB).clamp(0.0, 1.0))
-        .collect()
+/// The two FFTs of a frame. Their lengths grow with the sample rate, so bins keep their width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolution {
+    /// 8192 points at 44.1 / 48 kHz: bins about 6 Hz wide, 170 ms of audio.
+    Long,
+    /// 2048 points at 44.1 / 48 kHz: bins about 23 Hz wide, 43 ms of audio. Any shorter and a hit
+    /// could fall between the windows of two frames.
+    Short,
 }
 
-/// Half-open bin range `[start, end)` of every display band for `bins` linear bins
-/// covering `0..sample_rate / 2`. Band edges are spaced logarithmically from
-/// [`DISPLAY_MIN_HZ`] to [`DISPLAY_MAX_HZ`] (clamped to Nyquist); every band gets at least one bin.
-pub fn log_band_bin_ranges(bins: usize, sample_rate: u32) -> [(usize, usize); DISPLAY_BANDS] {
-    let mut ranges = [(0usize, 1usize); DISPLAY_BANDS];
-    if bins == 0 {
-        return ranges;
+impl Resolution {
+    pub fn fft_size(self, sample_rate: u32) -> usize {
+        let size_at_48k: u64 = match self {
+            Self::Long => 8192,
+            Self::Short => 2048,
+        };
+        (u64::from(sample_rate) * size_at_48k)
+            .div_ceil(48_000)
+            .next_power_of_two()
+            .clamp(size_at_48k / 4, size_at_48k * 4) as usize
     }
+}
+
+/// Normalises a dBFS level (`SPECTRUM_FLOOR_DB..=0`) to `0.0..=1.0`.
+pub fn normalize_db(db: f32) -> f32 {
+    ((db - SPECTRUM_FLOOR_DB) / -SPECTRUM_FLOOR_DB).clamp(0.0, 1.0)
+}
+
+/// Edges of the display bands (Hz). Neighbours share an edge, so no power is counted twice.
+pub fn band_edges(sample_rate: u32) -> [f32; DISPLAY_BANDS + 1] {
     let nyquist = sample_rate.max(2) as f32 / 2.0;
-    let bin_hz = nyquist / bins as f32;
     let max_hz = DISPLAY_MAX_HZ.min(nyquist);
     let min_hz = DISPLAY_MIN_HZ.min(max_hz * 0.5);
-    let ratio = (max_hz / min_hz).powf(1.0 / DISPLAY_BANDS as f32);
-    let mut lo = min_hz;
-    for range in &mut ranges {
-        let hi = lo * ratio;
-        let start = ((lo / bin_hz).floor() as usize).min(bins - 1);
-        let end = ((hi / bin_hz).ceil() as usize).clamp(start + 1, bins);
-        *range = (start, end);
-        lo = hi;
-    }
-    ranges
+    let octaves = max_hz / min_hz;
+    std::array::from_fn(|edge| min_hz * octaves.powf(edge as f32 / DISPLAY_BANDS as f32))
 }
 
-/// Groups linear FFT bins into [`DISPLAY_BANDS`] logarithmic perceptual bands
-/// (30 Hz sub-bass up to 20 kHz air) using the analyser's real bin width.
-/// Input shorter than [`DISPLAY_BANDS`] is returned unchanged.
-pub fn log_pool_bands(raw: &[f32], sample_rate: u32) -> Vec<f32> {
-    if raw.len() < DISPLAY_BANDS {
-        return raw.to_vec();
-    }
-    log_band_bin_ranges(raw.len(), sample_rate)
-        .iter()
-        .map(|&(start, end)| {
-            let slice = &raw[start..end];
-            let max_val = slice.iter().copied().fold(0.0f32, f32::max);
-            let avg_val = slice.iter().sum::<f32>() / slice.len() as f32;
-            (max_val * 0.7 + avg_val * 0.3).clamp(0.0, 1.0)
-        })
-        .collect()
-}
-
-/// One channel's bands ready for display: dB normalisation, and for a full linear FFT
-/// (more bins than display bands), logarithmic grouping into [`DISPLAY_BANDS`].
-pub fn channel_display_bands(db: &[f32], sample_rate: u32) -> Vec<f32> {
-    let normalized = normalize_db(db);
-    if normalized.len() > DISPLAY_BANDS {
-        log_pool_bands(&normalized, sample_rate)
+/// Which FFT measures the band that starts at `from_hz`.
+pub fn resolution_at(from_hz: f32) -> Resolution {
+    if from_hz < CROSSOVER_HZ {
+        Resolution::Long
     } else {
-        normalized
+        Resolution::Short
     }
 }
 
-/// Builds a stereo spectrum (left channel bands, then right) from the analyser magnitudes.
+/// The level (`0.0..=1.0`) of the band `from_hz..to_hz`. `power_at` gives the power of a bin of an
+/// FFT of `size` points, scaled so that the centre bin of a full-scale sine is 1.
 ///
-/// - two or more channels → true stereo (L + R),
-/// - one channel or a flat list → mono duplicated to both channels,
-/// - no data → `None`.
-pub fn stereo_display_spectrum(
-    channel_mags: &[Vec<f32>],
-    flat_db: &[f32],
+/// A band is the power of its bins added up (a bin on an edge is split between its neighbours), so
+/// its level does not depend on the FFT size and pink noise draws a flat line.
+pub fn band_level(
+    [from_hz, to_hz]: [f32; 2],
     sample_rate: u32,
-) -> Option<Vec<f32>> {
-    if let [left, right, ..] = channel_mags {
-        let mut spectrum = channel_display_bands(left, sample_rate);
-        spectrum.extend(channel_display_bands(right, sample_rate));
-        return Some(spectrum);
-    }
-    let mono = channel_mags.first().map(Vec::as_slice).unwrap_or(flat_db);
-    if mono.is_empty() {
-        return None;
-    }
-    let bands = channel_display_bands(mono, sample_rate);
-    let mut spectrum = bands.clone();
-    spectrum.extend(bands);
-    Some(spectrum)
+    size: usize,
+    power_at: impl Fn(usize) -> f32,
+) -> f32 {
+    // In fractional bins, where bin `i` covers `i - 0.5 .. i + 0.5`.
+    let bins_per_hz = size as f32 / sample_rate.max(1) as f32;
+    let (from, to) = (from_hz * bins_per_hz, to_hz * bins_per_hz);
+    // Bin 0 is the DC offset, never part of a band.
+    let first = (from.round() as usize).max(1);
+    let last = (to.round() as usize).min(size / 2);
+    let power: f32 = (first..=last)
+        .map(|bin| {
+            let centre = bin as f32;
+            let share = (to.min(centre + 0.5) - from.max(centre - 0.5)).max(0.0);
+            share * power_at(bin)
+        })
+        .sum();
+    normalize_db(10.0 * (power / WINDOW_ENBW_BINS).log10())
 }

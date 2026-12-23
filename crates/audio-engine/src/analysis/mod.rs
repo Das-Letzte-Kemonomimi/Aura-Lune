@@ -7,22 +7,28 @@
 //! 3. Optional ID3/Vorbis tag metadata (BPM, TKEY/INITIALKEY) when available.
 
 mod beat_grid;
+mod chord_export;
 mod chords;
 mod chroma;
 mod decode;
+mod file_report;
 mod key_bpm;
 mod replaygain;
 mod silence;
 mod transcription;
+mod vocals;
 mod waveform;
 mod waveform_silence;
 
+pub use chord_export::*;
 pub use chords::*;
 pub use decode::*;
+pub use file_report::*;
 pub use key_bpm::*;
 pub use replaygain::*;
 pub use silence::*;
 pub use transcription::*;
+pub use vocals::*;
 pub use waveform::*;
 pub use waveform_silence::*;
 
@@ -98,23 +104,23 @@ pub fn parse_musical_key(raw: &str) -> Option<(usize, bool)> {
     let upper = s.to_uppercase();
 
     // Check the Camelot wheel (e.g. "8A", "8B", "11A", "4B")
-    if let Some(c) = upper.strip_suffix('A') {
-        if let Ok(num) = c.parse::<usize>() {
-            let target = format!("{num}A");
-            for (idx, cam) in CAMELOT_MINOR.iter().enumerate() {
-                if *cam == target {
-                    return Some((idx, true));
-                }
+    if let Some(c) = upper.strip_suffix('A')
+        && let Ok(num) = c.parse::<usize>()
+    {
+        let target = format!("{num}A");
+        for (idx, cam) in CAMELOT_MINOR.iter().enumerate() {
+            if *cam == target {
+                return Some((idx, true));
             }
         }
     }
-    if let Some(c) = upper.strip_suffix('B') {
-        if let Ok(num) = c.parse::<usize>() {
-            let target = format!("{num}B");
-            for (idx, cam) in CAMELOT_MAJOR.iter().enumerate() {
-                if *cam == target {
-                    return Some((idx, false));
-                }
+    if let Some(c) = upper.strip_suffix('B')
+        && let Ok(num) = c.parse::<usize>()
+    {
+        let target = format!("{num}B");
+        for (idx, cam) in CAMELOT_MAJOR.iter().enumerate() {
+            if *cam == target {
+                return Some((idx, false));
             }
         }
     }

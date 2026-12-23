@@ -50,14 +50,14 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
   ] as const;
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(72),1fr))] gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-4">
       {/* Bass boost (sub-bass exciter). Switching it back on restores the last boost. */}
       <ToggleCard
         icon={<Flame size={18} />}
-        tone="pink"
+        tone="cyan"
         title={loc.dsp.bassBoostTitle}
         description={loc.dsp.bassBoostDesc}
-        badges={bassBoost > 0 && <Badge tone="pink" mono>+{bassBoost.toFixed(1)} dB</Badge>}
+        badges={bassBoost > 0 && <Badge tone="cyan" mono>+{bassBoost.toFixed(1)} dB</Badge>}
         checked={bassBoost > 0}
         onChange={(on) => handleBassBoostChange(on ? lastBassBoostRef?.current || 6 : 0)}
       >
@@ -88,7 +88,6 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
       >
         <SliderRow
           label={loc.dsp.stereoStageWidth}
-          tone="cyan"
           min={0}
           max={1}
           step={0.02}
@@ -102,7 +101,7 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
       {/* True-peak limiter */}
       <ToggleCard
         icon={<ShieldCheck size={18} />}
-        tone="green"
+        tone="cyan"
         title={loc.dsp.limiterTitle}
         description={loc.dsp.limiterDesc}
         checked={limiterEnabled}
@@ -118,7 +117,7 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
       {/* Bauer headphone crossfeed (bs2b). Picking a preset also switches it on. */}
       <ToggleCard
         icon={<Headphones size={18} />}
-        tone="purple"
+        tone="cyan"
         title={loc.settings.crossfeedTitle}
         description={loc.settings.crossfeedDesc}
         checked={crossfeedEnabled}
@@ -129,7 +128,6 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
             <Chip
               key={p.id}
               size="xs"
-              tone="purple"
               pressed={crossfeedEnabled && crossfeedPreset === p.id}
               onClick={() => handleSetCrossfeed(true, p.id)}
             >
@@ -141,7 +139,6 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
           <div className="mt-3 flex flex-col gap-3">
             <SliderRow
               label={loc.settings.crossfeedFcut}
-              tone="purple"
               min={300}
               max={2000}
               step={25}
@@ -151,7 +148,6 @@ export const DspMasteringRack: React.FC<DspMasteringRackProps> = ({
             />
             <SliderRow
               label={loc.settings.crossfeedFeed}
-              tone="purple"
               min={10}
               max={150}
               step={5}

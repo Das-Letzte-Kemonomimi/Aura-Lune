@@ -4,7 +4,7 @@
 use audio_engine::AudioEngine;
 use auralune_desktop::commands::playback::RadioRuntimeState;
 use auralune_desktop::commands::queue::QueueSaver;
-use auralune_desktop::setup::session::{SessionSaver, SESSION_SETTING_KEY};
+use auralune_desktop::setup::session::{SESSION_SETTING_KEY, SessionSaver};
 use domain::queue::QueueItem;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

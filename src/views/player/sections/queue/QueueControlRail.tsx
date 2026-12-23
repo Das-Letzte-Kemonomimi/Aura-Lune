@@ -93,7 +93,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
         </Chip>
         <Chip
           className="rounded-xl"
-          tone="cyan"
           pressed={shuffle}
           onClick={onToggleShuffle}
           title={`${loc.shortcuts.shuffle}: ${shuffle ? loc.queue.shuffleOn : loc.queue.shuffleOff}`}
@@ -121,7 +120,6 @@ export const QueueControlRail: React.FC<QueueControlRailProps> = React.memo(({
               onChange={onViewModeChange}
               label={loc.queue.title}
               size="sm"
-              tone="purple"
             />
 
             <div className="relative flex items-center gap-1.5">

@@ -96,9 +96,9 @@ describe('VinylTurntable', () => {
     expect(armAngle(container)).toBe(0);
   });
 
-  it('renders the cover on the record label and supports cinema mode chrome fading', () => {
+  it('renders the cover on the record label and can fade its controls', () => {
     const { getByTestId, getByText } = render(
-      <VinylTurntable variant="cinema" chromeVisible={false} isPlaying={false} coverUrl="cover.jpg" />,
+      <VinylTurntable variant="stage" chromeVisible={false} isPlaying={false} coverUrl="cover.jpg" />,
     );
     expect(getByTestId('vinyl-label-cover').getAttribute('src')).toBe('cover.jpg');
     expect(getByText('33⅓').closest('div.transition-opacity')?.className).toContain('opacity-0');

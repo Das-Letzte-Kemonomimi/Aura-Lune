@@ -1,6 +1,6 @@
 //! Non-Linux no-op shell IPC and status file implementation.
 
-use super::{ensure_private_dir, WaybarStatus};
+use super::{WaybarStatus, ensure_private_dir};
 use crate::bridge::PlaybackHostBridge;
 use audio_engine::AudioEngine;
 use std::fs;

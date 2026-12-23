@@ -2,8 +2,8 @@
 
 use crate::ffi::*;
 use dsp_api::{
-    semitones_to_pitch_ratio, AudioFormat, AudioProcessor, DspEngine, DspError, DspParams,
-    ProcessStatus,
+    AudioFormat, AudioProcessor, DspEngine, DspError, DspParams, ProcessStatus,
+    semitones_to_pitch_ratio,
 };
 use tracing::debug;
 

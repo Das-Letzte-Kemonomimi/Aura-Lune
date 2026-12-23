@@ -1,7 +1,8 @@
 use auralune_desktop::media_protocol::{
-    album_cover_url, audio_chunk_range, bump_album_cover_version, current_cover_url, media_origin,
-    parse_media_route, parse_range, radio_cover_url, response_options, serve_media_file,
-    track_cover_url, ByteRange, MediaRoute, AUDIO_CHUNK_BYTES, MAX_FULL_IMAGE_BYTES,
+    AUDIO_CHUNK_BYTES, ByteRange, CoverVersions, MAX_FULL_IMAGE_BYTES, MediaRoute,
+    audio_chunk_range, current_cover_url, etag_matches, media_origin, parse_media_route,
+    parse_range, radio_cover_url, response_options, serve_audio_file, serve_media_file,
+    track_cover_url,
 };
 
 #[test]
@@ -103,17 +104,20 @@ fn parses_http_byte_ranges() {
 #[test]
 fn url_builders_carry_ids_and_cache_bust_versions() {
     let origin = media_origin();
-    let url = album_cover_url(12, "/home/music/Album/cover.jpg");
+    let covers = CoverVersions::default();
+    let url = covers.url(12, "/home/music/Album/cover.jpg");
     assert!(url.starts_with(&format!("{origin}/cover/album/12?s=256&v=")));
     assert!(!url.contains("/home/music"));
 
-    let gen = bump_album_cover_version(12);
-    let busted = album_cover_url(12, "/home/music/Album/cover.jpg");
-    assert!(busted.ends_with(&format!("-{gen}")));
+    covers.bump(12);
+    let busted = covers.url(12, "/home/music/Album/cover.jpg");
+    covers.bump(12);
     assert_ne!(url, busted);
+    assert_ne!(busted, covers.url(12, "/home/music/Album/cover.jpg"));
+    assert_eq!(covers.url_opt(12, Some(" ")), None);
 
     assert_eq!(
-        album_cover_url(12, "https://coverartarchive.org/release/1/front"),
+        covers.url(12, "https://coverartarchive.org/release/1/front"),
         "https://coverartarchive.org/release/1/front"
     );
     assert_eq!(
@@ -360,4 +364,35 @@ fn a_head_request_for_a_huge_image_reads_nothing() {
 
     assert!(resp.body().is_empty());
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn if_none_match_accepts_lists_and_weak_tags() {
+    assert!(etag_matches(Some("\"a-1\""), "\"a-1\""));
+    assert!(etag_matches(Some("\"x\", W/\"a-1\""), "\"a-1\""));
+    assert!(etag_matches(Some("*"), "\"a-1\""));
+    assert!(!etag_matches(Some("\"a-2\""), "\"a-1\""));
+    assert!(!etag_matches(None, "\"a-1\""));
+}
+
+#[test]
+fn unchanged_audio_is_not_sent_again() {
+    let dir = std::env::temp_dir().join(format!("auralune_audio_etag_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("song.flac");
+    std::fs::write(&path, b"first version").unwrap();
+
+    let first = serve_audio_file(&path, None, None, false);
+    assert_eq!(first.status(), 206);
+    let etag = first.headers()["etag"].to_str().unwrap().to_string();
+
+    let again = serve_audio_file(&path, None, Some(&etag), false);
+    assert_eq!(again.status(), 304);
+    assert!(again.body().is_empty());
+
+    std::fs::write(&path, b"a longer second version").unwrap();
+    let edited = serve_audio_file(&path, None, Some(&etag), false);
+    assert_eq!(edited.status(), 206);
+    assert_eq!(edited.body(), b"a longer second version");
+    let _ = std::fs::remove_dir_all(&dir);
 }

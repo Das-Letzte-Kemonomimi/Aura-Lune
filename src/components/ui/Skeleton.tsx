@@ -56,7 +56,7 @@ export function SkeletonLoadingPill({ label, className }: SkeletonLoadingPillPro
   return (
     <div
       className={cn(
-        'inline-flex items-center gap-2 rounded-full border border-line-accent/45 bg-black/35 px-3 py-1 text-xs font-semibold text-fg-secondary shadow-halo-sm shadow-accent-purple/20',
+        'inline-flex items-center gap-2 rounded-full border border-line-accent/45 bg-black/35 px-3 py-1 text-xs font-semibold text-fg-secondary',
         className,
       )}
     >

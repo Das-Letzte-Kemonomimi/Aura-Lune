@@ -7,11 +7,11 @@ use auralune_desktop::commands::integrations::search::secrets::{
     store_provider_secret_sync,
 };
 use auralune_desktop::commands::integrations::{
+    NAVIDROME_PASS_KEY, NAVIDROME_URL_KEY, NAVIDROME_USER_KEY, SEARCH_ENABLED_PROVIDERS_KEY,
     build_provider_registry, pick_effective_active_provider, resolve_enabled_providers,
-    youtube_cookies_file, NAVIDROME_PASS_KEY, NAVIDROME_URL_KEY, NAVIDROME_USER_KEY,
-    SEARCH_ENABLED_PROVIDERS_KEY,
+    youtube_cookies_file,
 };
-use auralune_desktop::media_protocol::{parse_media_route, MediaRoute};
+use auralune_desktop::media_protocol::{MediaRoute, parse_media_route};
 use std::collections::HashMap;
 
 #[test]
@@ -385,8 +385,8 @@ fn provider_track_gain_comes_from_the_stream_or_the_cached_file_sidecar() {
     use auralune_desktop::commands::integrations::search::loudness::{
         known_track_gain, sidecar_location,
     };
-    use providers::youtube::{write_sidecar_meta, CachedYouTubeSidecar};
     use providers::ResolvedStream;
+    use providers::youtube::{CachedYouTubeSidecar, write_sidecar_meta};
 
     let dir = std::env::temp_dir().join(format!(
         "auralune_loudness_sidecar_test_{}",

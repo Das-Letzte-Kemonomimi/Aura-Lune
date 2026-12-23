@@ -1,7 +1,7 @@
 //! Pure JSON parsers for Jellyfin Items / Genres / Playlists responses.
 
 use crate::model::{
-    build_provider_cover_url, BrowseCategory, CatalogItem, CatalogItemKind, CollectionDetail,
+    BrowseCategory, CatalogItem, CatalogItemKind, CollectionDetail, build_provider_cover_url,
 };
 use serde_json::Value;
 

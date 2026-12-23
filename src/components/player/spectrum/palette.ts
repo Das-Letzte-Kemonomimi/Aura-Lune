@@ -18,6 +18,11 @@ export const FIRE_STOPS = ['#3b0764', '#a855f7', '#ff4d94', '#fbbf24', '#fff7d6'
 /** Spectrogram heat, silence → loudest. */
 export const HEAT_STOPS = ['#05030a', '#2e0a4f', '#7a1fa2', '#ff4d94', '#fbbf24', '#fff7d6'] as const;
 
+/** Inferno: brightness rises in even steps, so equal level differences look equal. Quiet → loud. */
+export const INFERNO_STOPS = [
+  '#000004', '#1b0c41', '#4a0c6b', '#781c6d', '#a52c60', '#cf4446', '#ed6925', '#fb9b06', '#f7d13d', '#fcffa4',
+] as const;
+
 function parseHex(hex: string): [number, number, number] {
   const v = Number.parseInt(hex.slice(1), 16);
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];

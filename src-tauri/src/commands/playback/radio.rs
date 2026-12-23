@@ -2,6 +2,7 @@
 
 use super::super::error::CommandError;
 use crate::AppState;
+use audio_engine::sync::LockExt;
 use domain::queue::QueueItem;
 use std::fs;
 use tauri::{Manager, State};
@@ -41,13 +42,11 @@ pub async fn load_radio_stream(
             default_discord_cover_url: clean_discord_url,
         };
 
-        if let Ok(mut radio) = state.radio.lock() {
-            *radio = super::RadioRuntimeState {
-                active: Some(ctx.clone()),
-                latest_tag: None,
-                latest_cover: None,
-            };
-        }
+        *state.radio.lock_safe() = super::RadioRuntimeState {
+            active: Some(ctx.clone()),
+            latest_tag: None,
+            latest_cover: None,
+        };
 
         let queue_item = QueueItem {
             id: crate::commands::queue::new_queue_item_id("radio"),

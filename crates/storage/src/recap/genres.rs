@@ -31,7 +31,7 @@ impl Bucket {
     fn display_name(&self) -> String {
         self.spellings
             .iter()
-            .max_by_key(|(name, &(plays, ms))| {
+            .max_by_key(|&(name, &(plays, ms))| {
                 let has_upper = name.chars().any(char::is_uppercase);
                 let has_lower = name.chars().any(char::is_lowercase);
                 let has_separator = name.chars().any(|c| !c.is_alphanumeric());

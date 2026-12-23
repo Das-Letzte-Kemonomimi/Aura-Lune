@@ -2,6 +2,8 @@ import React from 'react';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import { isVideoBackgroundRef } from '../../utils/mediaUrl';
+import { effectiveDim } from '../../utils/wallpaperBrightness';
+import { useIsBrightWallpaper } from '../../hooks/useIsBrightWallpaper';
 
 export interface BackgroundLayerProps {
   themeBgImage: string | null;
@@ -15,6 +17,7 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({
   themeOverlay,
 }) => {
   const isVideo = isVideoBackgroundRef(themeBgImage);
+  const isBright = useIsBrightWallpaper(themeBgImage);
 
   // The live slider values feed `.anime-bg-layer` / `.anime-overlay-layer` through these variables.
   // At 0 the filter is dropped entirely: even `blur(0)` keeps a costly filter layer in WebKitGTK.
@@ -44,7 +47,7 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({
       )}
       <div
         className={cn('anime-overlay-layer', !themeBgImage && 'hidden')}
-        style={cssVars({ '--bg-overlay': themeOverlay })}
+        style={cssVars({ '--bg-overlay': effectiveDim(themeOverlay, isBright) })}
       />
     </>
   );

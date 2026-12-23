@@ -35,7 +35,7 @@ pub const RUBBERBAND_OPTION_WINDOW_STANDARD: c_int = 0x00000000;
 pub const RUBBERBAND_OPTION_WINDOW_SHORT: c_int = 0x00100000;
 pub const RUBBERBAND_OPTION_WINDOW_LONG: c_int = 0x00200000;
 
-extern "C" {
+unsafe extern "C" {
     pub fn rubberband_new(
         sample_rate: c_uint,
         channels: c_uint,

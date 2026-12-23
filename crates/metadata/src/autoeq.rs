@@ -14,8 +14,8 @@ use crate::error::MetadataError;
 use crate::http;
 use crate::lastfm::md5_hex;
 use domain::autoeq::{
-    index_sources, parse_fixed_band_eq, parse_index_md, search_index, AutoEqForm, AutoEqIndexEntry,
-    AutoEqPage, AutoEqQuery, FixedBandProfile,
+    AutoEqForm, AutoEqIndexEntry, AutoEqPage, AutoEqQuery, FixedBandProfile, index_sources,
+    parse_fixed_band_eq, parse_index_md, search_index,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -91,7 +91,7 @@ pub struct CatalogStatus {
 }
 
 pub struct AutoEqCatalogClient {
-    http: reqwest::Client,
+    http: http::LazyClient,
     dir: PathBuf,
     base_url: String,
     /// Production clients only talk to [`AUTOEQ_HOST`] over https; tests point at a local server.
@@ -127,7 +127,7 @@ impl AutoEqCatalogClient {
 
     fn build(cache_dir: impl AsRef<Path>, base_url: &str, ttl: Duration, pinned: bool) -> Self {
         Self {
-            http: http::build_client(REQUEST_TIMEOUT),
+            http: http::LazyClient::new(REQUEST_TIMEOUT),
             dir: cache_dir.as_ref().join("autoeq"),
             base_url: base_url.trim_end_matches('/').to_string(),
             pinned,
@@ -176,28 +176,21 @@ impl AutoEqCatalogClient {
     /// Downloads a text file, refusing anything larger than `max_bytes` (checked while streaming,
     /// so a server without `Content-Length` cannot exceed it either).
     async fn get_text(&self, url: reqwest::Url, max_bytes: u64) -> Result<String, MetadataError> {
-        let resp = http::send_with_retry(self.http.get(url.clone())).await?;
+        let resp = http::send_with_retry(self.http.client()?.get(url.clone())).await?;
         let status = resp.status();
         if !status.is_success() {
             return Err(query_error(format!(
                 "AutoEq returned HTTP {status} for {url}"
             )));
         }
-        if resp.content_length().is_some_and(|len| len > max_bytes) {
-            return Err(query_error(format!(
-                "AutoEq response is larger than {max_bytes} bytes"
-            )));
-        }
-        let mut resp = resp;
-        let mut bytes: Vec<u8> = Vec::new();
-        while let Some(chunk) = resp.chunk().await? {
-            if bytes.len() as u64 + chunk.len() as u64 > max_bytes {
-                return Err(query_error(format!(
-                    "AutoEq response is larger than {max_bytes} bytes"
-                )));
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes = http::read_bounded_body(resp, max_bytes)
+            .await
+            .map_err(|e| match e {
+                http::BodyError::TooLarge => {
+                    query_error(format!("AutoEq response is larger than {max_bytes} bytes"))
+                }
+                http::BodyError::Network(e) => e.into(),
+            })?;
         String::from_utf8(bytes).map_err(|_| query_error("AutoEq response is not valid UTF-8"))
     }
 
@@ -318,10 +311,10 @@ impl AutoEqCatalogClient {
         let cached: Option<ProfileCacheFile> = Self::read_cache(&cache_path)
             .await
             .filter(|file: &ProfileCacheFile| file.schema == CACHE_SCHEMA);
-        if let Some(file) = &cached {
-            if self.is_fresh(file.fetched_at_secs) {
-                return Ok(file.profile.clone());
-            }
+        if let Some(file) = &cached
+            && self.is_fresh(file.fetched_at_secs)
+        {
+            return Ok(file.profile.clone());
         }
 
         match self.download_profile(entry).await {

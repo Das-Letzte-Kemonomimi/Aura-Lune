@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef } from 'react';
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { PlaybackStatus } from '../../../types/playback';
 import { soundtrackStartSec } from './recapStoryModel';
@@ -12,32 +12,21 @@ export function soundtrackUrl(trackId: number): string {
   return buildMediaUrl(`/audio/track/${trackId}`);
 }
 
-/** One track of the soundtrack: its element and, when Web Audio is available, its gain and source. */
+/** One track of the soundtrack: its element and the running fade. */
 interface Channel {
   audio: HTMLAudioElement;
-  gain: GainNode | null;
-  source: MediaElementAudioSourceNode | null;
   fade: number | null;
-}
-
-function setChannelVolume(channel: Channel, volume: number) {
-  if (channel.gain) channel.gain.gain.value = volume;
-  else channel.audio.volume = volume;
-}
-
-function channelVolume(channel: Channel): number {
-  return channel.gain ? channel.gain.gain.value : channel.audio.volume;
 }
 
 /** Ramps a channel to `target` over `ms`; a new fade on the same channel replaces the running one. */
 function fadeChannel(channel: Channel, target: number, ms: number): Promise<void> {
   if (channel.fade !== null) cancelAnimationFrame(channel.fade);
-  const from = channelVolume(channel);
+  const from = channel.audio.volume;
   const startedAt = performance.now();
   return new Promise((resolve) => {
     const step = (now: number) => {
       const t = ms <= 0 ? 1 : Math.min(1, (now - startedAt) / ms);
-      setChannelVolume(channel, from + (target - from) * t);
+      channel.audio.volume = from + (target - from) * t;
       if (t < 1) {
         channel.fade = requestAnimationFrame(step);
         return;
@@ -49,32 +38,16 @@ function fadeChannel(channel: Channel, target: number, ms: number): Promise<void
   });
 }
 
-/**
- * A new element for `trackId`, muted, seeking to the chorus once it knows its length. With a live
- * Web Audio graph it is loaded with CORS (a cross-origin element without it would feed the
- * analyser silence) and routed through a gain into the analyser.
- */
-function openChannel(trackId: number, graph: { ctx: AudioContext; analyser: AnalyserNode } | null): Channel {
+/** A new element for `trackId`, muted, seeking to the chorus once it knows its length. */
+function openChannel(trackId: number): Channel {
   const audio = new Audio();
   audio.preload = 'auto';
-  const channel: Channel = { audio, gain: null, source: null, fade: null };
-  if (graph && graph.ctx.state !== 'closed') {
-    try {
-      audio.crossOrigin = 'anonymous';
-      channel.source = graph.ctx.createMediaElementSource(audio);
-      channel.gain = graph.ctx.createGain();
-      channel.source.connect(channel.gain).connect(graph.analyser);
-    } catch (e: unknown) {
-      console.warn('Recap soundtrack runs without the level meter:', errorMessage(e));
-      return openChannel(trackId, null);
-    }
-  }
-  setChannelVolume(channel, 0);
+  audio.volume = 0;
   audio.addEventListener('loadedmetadata', () => (audio.currentTime = soundtrackStartSec(audio.duration)), {
     once: true,
   });
   audio.src = soundtrackUrl(trackId);
-  return channel;
+  return { audio, fade: null };
 }
 
 function closeChannel(channel: Channel) {
@@ -83,8 +56,6 @@ function closeChannel(channel: Channel) {
   channel.audio.pause();
   channel.audio.removeAttribute('src');
   channel.audio.load();
-  channel.source?.disconnect();
-  channel.gain?.disconnect();
 }
 
 function startChannel(channel: Channel) {
@@ -101,8 +72,6 @@ export interface RecapSoundtrackOptions {
   trackId: number | null;
   /** The story is held or paused: the music waits too. */
   paused: boolean;
-  /** Receives `--level` (0..1, the soundtrack's loudness) for the audio-reactive backdrop. */
-  levelTarget: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -110,25 +79,8 @@ export interface RecapSoundtrackOptions {
  * media protocol, so the engine's queue, MPRIS and play counts are never touched. While it is on,
  * the main player is paused, and it resumes on close only if it was playing before.
  */
-export function useRecapSoundtrack({ enabled, trackId, paused, levelTarget }: RecapSoundtrackOptions) {
-  const contextRef = useRef<{ ctx: AudioContext; analyser: AnalyserNode } | null>(null);
+export function useRecapSoundtrack({ enabled, trackId, paused }: RecapSoundtrackOptions) {
   const channelRef = useRef<Channel | null>(null);
-  const pausedRef = useRef(paused);
-  const pendingClosersRef = useRef<Array<{ timer: number; ctx: AudioContext }>>([]);
-
-  useEffect(() => {
-    pausedRef.current = paused;
-  }, [paused]);
-
-  useEffect(() => {
-    return () => {
-      for (const entry of pendingClosersRef.current) {
-        window.clearTimeout(entry.timer);
-        void entry.ctx.close().catch(() => {});
-      }
-      pendingClosersRef.current = [];
-    };
-  }, []);
 
   // Pause the main player while the soundtrack is on; resume it afterwards only if we paused it.
   useEffect(() => {
@@ -156,74 +108,13 @@ export function useRecapSoundtrack({ enabled, trackId, paused, levelTarget }: Re
     };
   }, [enabled]);
 
-  // Web Audio for the level meter; without it (tests, old engines) the music still plays.
-  useEffect(() => {
-    if (!enabled || typeof AudioContext === 'undefined') return;
-    const ctx = new AudioContext();
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 1024;
-    analyser.connect(ctx.destination);
-    contextRef.current = { ctx, analyser };
-    void ctx.resume().catch(() => {});
-
-    const samples = new Uint8Array(analyser.fftSize);
-    let level = 0;
-    let frame = 0;
-    const tick = () => {
-      frame = requestAnimationFrame(tick);
-      if (document.hidden) return;
-      analyser.getByteTimeDomainData(samples);
-      let sum = 0;
-      for (const sample of samples) {
-        const v = (sample - 128) / 128;
-        sum += v * v;
-      }
-      const rms = Math.sqrt(sum / samples.length);
-      // Fast attack, slow release, so the backdrop thumps with the beat instead of flickering.
-      const target = Math.min(1, rms * 3);
-      level = target > level ? target : level * 0.9 + target * 0.1;
-      levelTarget.current?.style.setProperty('--level', level.toFixed(3));
-    };
-    frame = requestAnimationFrame(tick);
-    const target = levelTarget.current;
-    return () => {
-      cancelAnimationFrame(frame);
-      target?.style.setProperty('--level', '0');
-      contextRef.current = null;
-      // Let the last fade-out finish before the graph goes away.
-      const entry = {
-        ctx,
-        timer: window.setTimeout(() => {
-          pendingClosersRef.current = pendingClosersRef.current.filter((item) => item !== entry);
-          void ctx.close().catch(() => {});
-        }, SOUNDTRACK_FADE_MS + 100),
-      };
-      pendingClosersRef.current.push(entry);
-    };
-  }, [enabled, levelTarget]);
-
   // One element per track: the new one fades in while the old one fades out.
   useEffect(() => {
     if (!enabled || trackId === null) return;
-    let current = openChannel(trackId, contextRef.current);
-    channelRef.current = current;
-
-    // A CORS load the WebView refuses (an older WebKitGTK, an unregistered scheme) fails outright;
-    // a plain element still plays the music, only without the level meter.
-    const retryPlain = () => {
-      if (!current.audio.crossOrigin || channelRef.current !== current) return;
-      console.warn('Recap soundtrack plays without the level meter: the track could not load with CORS');
-      closeChannel(current);
-      current = openChannel(trackId, null);
-      channelRef.current = current;
-      if (!pausedRef.current) startChannel(current);
-    };
-    current.audio.addEventListener('error', retryPlain, { once: true });
-
+    const channel = openChannel(trackId);
+    channelRef.current = channel;
     return () => {
-      current.audio.removeEventListener('error', retryPlain);
-      if (channelRef.current === current) channelRef.current = null;
-      const channel = current;
+      if (channelRef.current === channel) channelRef.current = null;
       void fadeChannel(channel, 0, SOUNDTRACK_FADE_MS).then(() => closeChannel(channel));
     };
   }, [enabled, trackId]);

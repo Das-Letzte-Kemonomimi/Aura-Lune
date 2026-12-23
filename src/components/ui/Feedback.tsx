@@ -15,7 +15,7 @@ export interface SpinnerProps {
 }
 
 /** Loading indicator. Spins only when the user allows motion. */
-export function Spinner({ size = 'md', tone = 'pink', label, className }: SpinnerProps) {
+export function Spinner({ size = 'md', tone = 'purple', label, className }: SpinnerProps) {
   return (
     <Loader2
       size={spinnerSizes[size]}
@@ -99,7 +99,7 @@ export function ProgressBar({ value, tone, size = 'md', label, className }: Prog
       className={cn('w-full overflow-hidden rounded-full bg-white/10', size === 'sm' ? 'h-1' : 'h-1.5', className)}
     >
       <div
-        className={cn('h-full rounded-full', tone ? solidTones[tone] : 'bg-accent-gradient')}
+        className={cn('h-full rounded-full', tone ? solidTones[tone] : 'bg-accent-purple')}
         style={{ width: `${pct}%` }}
       />
     </div>
