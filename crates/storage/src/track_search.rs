@@ -70,6 +70,24 @@ pub(crate) fn escape_like(raw: &str) -> String {
     out
 }
 
+/// The spellings `LIKE` has to look for. It ignores the case of ASCII letters only, so a term with
+/// other letters is looked for in small letters, in capitals and capitalised.
+fn case_variants(term: &str) -> Vec<String> {
+    if term.is_ascii() {
+        return vec![term.to_string()];
+    }
+    let lower = term.to_lowercase();
+    let mut rest = lower.chars();
+    let capitalised = rest
+        .next()
+        .map(|first| first.to_uppercase().chain(rest).collect())
+        .unwrap_or_default();
+    let mut variants = vec![lower, term.to_uppercase(), capitalised, term.to_string()];
+    variants.sort_unstable();
+    variants.dedup();
+    variants
+}
+
 /// Adds the conditions of the search box: `artist:`, `album:`, `title:`, `composer:`, `format:` and
 /// `path:` look in one field, anything else in all of them.
 pub(crate) fn append_search(clauses: &mut Vec<String>, args: &mut SqliteArguments, search: &str) {
@@ -110,16 +128,13 @@ fn append_term(clauses: &mut Vec<String>, args: &mut SqliteArguments, field: Fie
         let _ = args.add(query);
         return;
     }
-    // LIKE ignores the case of ASCII letters by itself.
-    let pattern = escape_like(&term.to_lowercase());
-    let columns = field.row_columns();
-    let any = columns
-        .iter()
-        .map(|column| format!("{column} LIKE ? ESCAPE '\\'"))
-        .collect::<Vec<_>>()
-        .join(" OR ");
-    clauses.push(format!("({any})"));
-    for _ in columns {
-        let _ = args.add(pattern.clone());
+    let patterns: Vec<String> = case_variants(term).iter().map(|v| escape_like(v)).collect();
+    let mut any = Vec::new();
+    for column in field.row_columns() {
+        for pattern in &patterns {
+            any.push(format!("{column} LIKE ? ESCAPE '\\'"));
+            let _ = args.add(pattern.clone());
+        }
     }
+    clauses.push(format!("({})", any.join(" OR ")));
 }
