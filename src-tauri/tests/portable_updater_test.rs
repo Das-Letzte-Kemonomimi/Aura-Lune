@@ -164,6 +164,15 @@ fn rejects_unsafe_or_invalid_portable_archives_and_cleans_up() {
             ],
         ),
         (
+            // Windows' `PathBuf::push("C:")` replaces the whole destination path.
+            "drive-prefix-below-the-top",
+            &[
+                ("gstreamer/C:/evil.dll", b"bad", None),
+                (PORTABLE_EXE_NAME, b"MZok", None),
+                ("gstreamer/lib/gstreamer-1.0/gst.dll", b"MZ", None),
+            ],
+        ),
+        (
             "reserved-name",
             &[
                 ("CON.txt", b"bad", None),

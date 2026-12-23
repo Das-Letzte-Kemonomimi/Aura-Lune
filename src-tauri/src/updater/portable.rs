@@ -101,7 +101,7 @@ fn validate_entry_path(raw: &str) -> Result<(Vec<String>, bool), CommandError> {
     }
 
     let mut segments = Vec::new();
-    for (idx, seg) in trimmed.split('/').enumerate() {
+    for seg in trimmed.split('/') {
         if seg.is_empty() {
             continue;
         }
@@ -110,9 +110,10 @@ fn validate_entry_path(raw: &str) -> Result<(Vec<String>, bool), CommandError> {
                 "Portable archive contains an unsafe path segment in '{raw}'"
             )));
         }
-        if idx == 0 && seg.contains(':') {
+        // Anywhere, not only first: Windows' `PathBuf::push("C:")` replaces the whole path.
+        if seg.contains(':') {
             return Err(CommandError::validation(format!(
-                "Portable archive contains a drive-prefixed path: {raw}"
+                "Portable archive contains a ':' in a path: {raw}"
             )));
         }
         if seg.ends_with('.') || seg.ends_with(' ') {
