@@ -56,7 +56,7 @@ src/
   types/                   Backend contracts, each defined once in its domain module
   utils/                   DSP math, AutoEQ data, formatters (timeFormat, fmt, fileSizeFormat)
   locales/  i18n.ts        en, pl, de, fi, la, es, pt-BR, fr, ru, ja, zh-CN dictionaries + loader
-  data/changelog.json      In-app changelog
+  data/changelog/          In-app changelog: unreleased.json, releases/X.Y.Z.json
   test/                    setup.ts, ipcMock.ts, canvasMock.ts
   components/ui/           Shared primitives (Button, Chip, Card, fields, ModalShell…), tones.ts, icons.ts (icon barrel)
   index.css  styles/       Tailwind entry; theme tokens, base layer, project utilities
@@ -110,4 +110,4 @@ The backend playback ticker is the clock. The frontend never polls; a watchdog f
 
 ## Changelog data
 
-[`data/changelog.json`](data/changelog.json) is the Single Source of Truth for the in-app changelog (`Settings → Updates & Changelog`). Read [`../CHANGELOG.md`](../CHANGELOG.md) for humanization rules and [`../docs/developer/agent-pipelines.md`](../docs/developer/agent-pipelines.md) for the CLI pipeline (`npm run changelog:add`, `changelog:validate`, `changelog:promote`). **Never hardcode entries in `ChangelogView.tsx`.** On `dev`, append listener-friendly `en` + `pl` entries directly into the active `"isDev": true` block (`dev` builds display it automatically, `stable` builds hide it).
+[`data/changelog/`](data/changelog/) is the Single Source of Truth for the in-app changelog (`Settings → Updates & Changelog`). Read [`../CHANGELOG.md`](../CHANGELOG.md) for humanization rules and [`../docs/developer/agent-pipelines.md`](../docs/developer/agent-pipelines.md) for the CLI pipeline (`npm run changelog:add`, `changelog:validate`, `changelog:promote`). **Never hardcode entries in `ChangelogView.tsx`.** On `dev`, append listener-friendly `en` + `pl` entries to `unreleased.json` (`dev` builds show it, `stable` builds hide it); shipped `releases/X.Y.Z.json` files stay as they are.

@@ -1,0 +1,20 @@
+{
+  "version": "0.8.2",
+  "codename": "Pure Flow & Transcode Stability",
+  "date": "2026-11-01",
+  "author": "Das Letzte Kemonomimi",
+  "fixed": [
+    {
+      "pl": "Eliminacja zawieszenia (100% CPU deadlock) przy wyłączaniu ReplayGain: naprawiono pętlę zwrotną w powiadomieniach właściwości GStreamera; element wewnętrzny rgvolume-volume jest teraz przełączany w natywny tryb zero-overhead passthrough.",
+      "en": "Elimination of hang (100% CPU deadlock) when disabling ReplayGain (Off): removed circular property notify loop in GStreamer pipeline; rgvolume-volume now seamlessly switches to native zero-overhead passthrough."
+    },
+    {
+      "pl": "Eliminacja zawieszenia przy eksporcie pliku (pusty plik 0 bajtów): dodano uniwersalny blok audioconvert przed enkoderami (FLAC/Opus/WAV), zabezpieczono pętlę magistrali limitem czasu oraz przeniesiono transkodowanie do asynchronicznego wątku z animowanym wskaźnikiem ładowania.",
+      "en": "Elimination of hang during audio export (empty 0 byte file): added universal audioconvert format negotiation block before encoders (FLAC/Opus/WAV), bounded bus message loop with safety timeout, and moved transcode to async worker with UI spinner."
+    },
+    {
+      "pl": "Stabilizacja i auto-aktywacja Korektora Parametrycznego (PEQ Studio): zabezpieczono pasma przed przekroczeniem zakresu GStreamera (-24..+12 dB) eliminując panikę glib FFI, oraz wprowadzono automatyczne włączanie korektora przy modyfikacji parametrów filtrów.",
+      "en": "Stabilization & auto-activation of Parametric EQ (PEQ Studio): clamped filter gains to GStreamer hardware range (-24..+12 dB) preventing glib FFI panics, and auto-enabled EQ upon user editing."
+    }
+  ]
+}

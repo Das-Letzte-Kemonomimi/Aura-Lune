@@ -146,7 +146,7 @@ export function planPostToolChecks(relPath, root) {
     checks.push({ label: `oxlint ${relPath}`, cmd: localBin(root, 'oxlint'), args: [relPath] });
   } else if (relPath.endsWith('.sh')) {
     checks.push({ label: `bash -n ${relPath}`, cmd: 'bash', args: ['-n', relPath] });
-  } else if (relPath === 'src/data/changelog.json') {
+  } else if (relPath.startsWith('src/data/changelog/')) {
     checks.push({
       label: 'changelog:validate',
       cmd: process.execPath,
@@ -173,7 +173,7 @@ export function planStopChecks(changedFiles, root, { audioAvailable = false } = 
   const hasBuildConfig = changedFiles.some(
     (f) => f === 'package.json' || f === 'vite.config.ts' || /^tsconfig.*\.json$/.test(f),
   );
-  const hasChangelog = changedFiles.includes('src/data/changelog.json');
+  const hasChangelog = changedFiles.some((f) => f.startsWith('src/data/changelog/'));
   const hasSkills = changedFiles.some(
     (f) => f.startsWith('skills/') || f === 'skills-lock.json' || f === 'scripts/skills.mjs',
   );

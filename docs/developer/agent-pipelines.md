@@ -38,31 +38,38 @@ npm run gen:commands      # Regenerates src/api/commands.generated.ts from gener
 
 ## 3. Changelog & Dev Channel Pipeline
 
-Aura-Lune uses **`src/data/changelog.json`** as the **Single Source of Truth** for in-app changelogs and stable GitHub Releases. The rules live in [`CHANGELOG.md`](../../CHANGELOG.md).
+Aura-Lune uses **`src/data/changelog/`** as the **Single Source of Truth** for in-app changelogs and stable GitHub Releases. The rules live in [`CHANGELOG.md`](../../CHANGELOG.md).
+
+| File | Holds |
+|---|---|
+| `unreleased.json` | Notes for the next release: `added`, `changed`, `fixed`. May be empty. |
+| `releases/X.Y.Z.json` | One shipped release: `version`, optional `codename`, `date`, `author` and its notes. Not edited afterwards. |
+
+The order and the latest release follow from the version numbers. [`scripts/changelog-store.mjs`](../../scripts/changelog-store.mjs) is the only code that reads or writes these files; scripts and `vite.config.ts` go through it. The app gets versions, dates and note counts from `virtual:changelog-summaries` ([`scripts/vite-plugin-changelog.mjs`](../../scripts/vite-plugin-changelog.mjs)) and loads the text of a release when it is opened.
 
 ### During active work on `dev`
 
-1. If your change affects listeners (features, fixes, UX, speed, security), humanize the description (plain language, no internal file/function/IPC jargon) and add it to the active `"isDev": true` entry:
+1. If your change affects listeners (features, fixes, UX, speed, security), humanize the description (plain language, no internal file/function/IPC jargon) and add it to `unreleased.json`:
    ```bash
    npm run changelog:add -- --type added --en "..." --pl "..."
    # or: npm run changelog:add -- --stdin < payload.json
    ```
-2. Validate the file:
+2. Validate the files:
    ```bash
    npm run changelog:validate
    ```
-   `scripts/changelog.test.mjs` also runs automatically as part of `npm test` to enforce schema, `"isDev"`/`"isLatest"` invariants, `en`/`pl` completeness, and jargon warnings on `isDev`.
+   `scripts/changelog.test.mjs` also runs automatically as part of `npm test` to enforce the schema, file names, `en`/`pl` completeness, and plain wording in unreleased notes.
 
-### How `dev` vs `stable` builds read `changelog.json`
+### How `dev` vs `stable` builds read the changelog
 
 | Build / Channel | Condition | In-App View (`Updates & Changelog`) | GitHub Releases |
 |---|---|---|---|
-| **Dev branch build** (`tauri dev`) | `buildInfo.channel === "dev"` or `-dev` version | Shows the `"isDev": true` card with `DEV BUILD` badge at top, plus stable history | None: dev builds are not published |
-| **Stable release build** (`main`, AUR `auralune-bin`) | `buildInfo.channel === "stable"` | Filters out `"isDev": true` entries completely | `packaging/release-notes.sh` reads `notes`/`codename`/`date` directly from `changelog.json` |
+| **Dev branch build** (`tauri dev`) | `buildInfo.channel === "dev"` or `-dev` version | Shows unreleased notes at the top with a `DEV BUILD` badge, plus every release | None: dev builds are not published |
+| **Stable release build** (`main`, AUR `auralune-bin`) | `buildInfo.channel === "stable"` | Shows releases only | `packaging/release-notes.sh` reads `notes`/`codename`/`date` from `releases/X.Y.Z.json` |
 
 ### On release (`/release`)
 
-1. Promote the `isDev` entry to the target SemVer version (the codename is optional):
+1. Move the unreleased notes to the release file of the target version (the codename is optional):
    ```bash
    npm run changelog:promote -- X.Y.Z ["Release Codename"]
    ```
@@ -98,5 +105,5 @@ Targeted checks during iteration:
    - Pushes to `main` automatically run `verify-stable-release` → `build-stable-release` (AppImage, `.deb`, portable `.tar.gz`) and `build-stable-windows` (NSIS installer, portable `.zip`) → `publish-stable-release` when the version tag `vX.Y.Z` does not yet exist.
 2. **Release Preparation (`dev` → `main`)**:
    - Full guide: [`release-pipeline.md`](release-pipeline.md).
-   - Run `npm run release:prepare -- [patch|minor|major|X.Y.Z] [--codename "..."]` on `dev` to promote `changelog.json`, rewrite README badges, bump versions, run tests, merge `dev` → `main`, and start `X.Y.(Z+1)-dev` — then push (`git push origin main dev`) once approved.
+   - Run `npm run release:prepare -- [patch|minor|major|X.Y.Z] [--codename "..."]` on `dev` to promote the unreleased notes, rewrite README badges, bump versions, run tests, merge `dev` → `main`, and start `X.Y.(Z+1)-dev` — then push (`git push origin main dev`) once approved.
    - Optional post-publish AUR sync: `npm run release:aur -- X.Y.Z`.

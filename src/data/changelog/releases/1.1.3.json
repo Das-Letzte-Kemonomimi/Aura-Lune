@@ -1,0 +1,22 @@
+{
+  "version": "1.1.3",
+  "codename": "Graphic Equalizer Precision & Glassmorphism Dropdown",
+  "date": "2026-11-15",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Nowe, w pełni dedykowane rozwijane menu presetów 10-pasmowego korektora graficznego w stylu anime glassmorphism ze wskaźnikami wyboru, eliminujące błędy natywnego elementu HTML <select> w WebKitGTK.",
+      "en": "New dedicated anime glassmorphism dropdown menu for 10-band graphic equalizer presets with active checkmarks, eliminating native WebKitGTK <select> event bugs on Linux."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Naprawiono aplikowanie presetów korektora graficznego (Flat, Bass Boost, Dance, Rock, Pop itp.) oraz synchronizację suwaków w czasie rzeczywistym.",
+      "en": "Fixed applying graphic equalizer presets (Flat, Bass Boost, Dance, Rock, Pop, etc.) and real-time slider synchronization."
+    },
+    {
+      "pl": "Poprawiono odpytywanie statusu odtwarzacza, aby nie blokowało aktualizacji suwaków korektora w spoczynku i podczas pauzy.",
+      "en": "Updated player status polling to avoid blocking equalizer slider updates during pause and idle states."
+    }
+  ]
+}

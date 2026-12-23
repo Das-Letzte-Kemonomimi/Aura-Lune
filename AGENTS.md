@@ -49,7 +49,7 @@ Run the checks for every language you touched, after your last edit. A task is d
 |---|---|
 | Rust (`.rs`, including tests) | `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then the affected tests |
 | `src/`, `scripts/` or frontend config | `npm run lint`, `npm run typecheck`, `npm test` |
-| `src/data/changelog.json` | `npm run changelog:validate` |
+| `src/data/changelog/` | `npm run changelog:validate` |
 | `skills/` | `npm run skills:check` |
 | Shell scripts | `bash -n <file>` |
 | Several areas | `./tests/run_all_tests.sh --fix` (formats Rust, then runs the full CI-parity suite; `--fast` skips the long audio tests). On Windows: `.\tests\run_all_tests.ps1 -Fix` |

@@ -1,0 +1,16 @@
+{
+  "version": "1.0.2",
+  "codename": "Seamless Playback & Session Resume",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "fixed": [
+    {
+      "pl": "Rozwiązano błąd GStreamera („Operacja GStreamera nie powiodła się”) przy naciśnięciu Play po restarcie aplikacji na przywróconej sesji — pełne przygotowanie potoku (load_uri) w stanie gotowości oraz bezpieczne pozycjonowanie seek bez błędów.",
+      "en": "Resolved GStreamer error (\"Operacja GStreamera nie powiodła się: Failed to seek\") when clicking Play on a restored session track after restarting the app — full pipeline standby preparation (load_uri) and safe seek positioning."
+    },
+    {
+      "pl": "Eliminacja zawieszonego paska postępu (0:00 / --:--) i braku dźwięku — komendy odtwarzania weryfikują gotowość aktywnego pliku i natychmiast synchronizują stan audio.",
+      "en": "Eliminated frozen progress bar (0:00 / --:--) and audio silence — playback commands verify active media presence and immediately synchronize the audio engine state."
+    }
+  ]
+}

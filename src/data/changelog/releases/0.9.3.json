@@ -1,0 +1,16 @@
+{
+  "version": "0.9.3",
+  "codename": "Kitsune Pure Bypass & Groove Sync",
+  "date": "2026-11-08",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Synchronizacja obrotu płyty winylowej ze stanem silnika DSP (Direct Bypass vs Aktywne DSP): gramofon uwzględnia teraz rzeczywisty tryb pracy procesora audio. W trybie Direct Bypass płyta wiruje z nominalną, naturalną prędkością 1.0x (33⅓ lub 45 RPM), a mnożniki tempa/szybkości wpływają na prędkość obrotową wyłącznie wtedy, gdy wybrany jest aktywny silnik DSP (RubberBand lub SoundTouch).",
+      "en": "Vinyl Turntable rotation synced with DSP Engine State (Direct Bypass vs Active DSP): turntable now respects the actual audio processor mode. In Direct Bypass, the record spins at pure nominal 1.0x speed (33⅓ or 45 RPM); DSP tempo/rate scaling only alters rotation when an active DSP engine (RubberBand or SoundTouch) is engaged."
+    },
+    {
+      "pl": "Ulepszona plakietka stanu gramofonu: czytelny wskaźnik informujący o trybie pracy „BYPASS (1.0x)” lub precyzyjnym mnożniku aktywnego silnika (np. „1.25x RubberBand”) oraz odczyt ramienia z informacją o silniku Direct Bypass.",
+      "en": "Enhanced turntable status readout: clear badge indicating „BYPASS (1.0x)” or exact active engine multiplier (e.g. „1.25x RubberBand”) and contextual tonearm indicator."
+    }
+  ]
+}

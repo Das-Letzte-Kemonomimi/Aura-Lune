@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readReleases } from './changelog-store.mjs';
 
 const CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index';
 const NPM_CACHE = 'flatpak-node/npm-cache/_cacache';
@@ -132,10 +133,9 @@ export function nodeSources(lock) {
   return sources;
 }
 
-/** `<release>` elements for the latest stable versions in `src/data/changelog.json`. */
-export function metainfoReleases(changelog) {
-  return changelog
-    .filter((release) => !release.isDev)
+/** `<release>` elements for the latest of `releases` (newest first). */
+export function metainfoReleases(releases) {
+  return releases
     .slice(0, METAINFO_RELEASES)
     .map((release) => `    <release version="${release.version}" date="${release.date}"/>`)
     .join('\n');
@@ -165,7 +165,7 @@ function main() {
     'com.auralune.player.metainfo.xml',
     read('packaging/flatpak/com.auralune.player.metainfo.xml.in').replace(
       '@RELEASES@',
-      metainfoReleases(JSON.parse(read('src/data/changelog.json'))),
+      metainfoReleases(readReleases(root)),
     ),
   );
   write('build-commit', `${buildCommit(root)}\n`);

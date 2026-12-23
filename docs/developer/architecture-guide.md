@@ -47,7 +47,7 @@ Aura-Lune/
 │   ├── views/               # Feature screens (player, library, dsp, playlists, stats, settings…)
 │   ├── types/  utils/       # Backend contracts, DSP math, formatters
 │   ├── locales/  i18n.ts    # en, pl, de, fi, la dictionaries
-│   ├── data/changelog.json  # In-app changelog
+│   ├── data/changelog/      # In-app changelog: unreleased.json, releases/X.Y.Z.json
 │   └── test/                # Vitest setup and shared IPC mock
 ├── src-tauri/               # Tauri host crate `auralune-desktop` (see src-tauri/AGENTS.md)
 │   ├── src/{lib.rs, main.rs, setup/, commands/, updater/}

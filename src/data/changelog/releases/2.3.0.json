@@ -1,0 +1,48 @@
+{
+  "version": "2.3.0",
+  "codename": "Prism & Library",
+  "date": "2026-12-02",
+  "author": "Das Letzte Kemonomimi & Kamuri",
+  "added": [
+    {
+      "en": "The Library track list now lets you pick which columns to show (genre, BPM, key, bitrate, last played and more), drag column edges to resize them, sort by many more fields and jump between more pages at once. It also matches the look of the Now Playing queue.",
+      "pl": "Lista utworów w Bibliotece pozwala teraz wybrać widoczne kolumny (gatunek, BPM, tonacja, bitrate, ostatnio odtwarzane i więcej), zmieniać ich szerokość przeciągając krawędzie, sortować według wielu nowych pól i przeskakiwać między większą liczbą stron. Wygląda też tak jak kolejka w widoku Teraz odtwarzane."
+    },
+    {
+      "en": "Ten new visualizers for the spectrum strip (Classic and Fire analyzers, an LED dot matrix, stereo split, a peak meter, a glowing line, a ridgeline, a scrolling spectrogram, a synthwave horizon and sparks), with a menu to pick one: right-click the visualizer or use the arrow in its corner. The spectrum is now twice as detailed and twice as smooth.",
+      "pl": "Dziesięć nowych wizualizacji paska widma (klasyczny i ognisty analizator, matryca LED, podział stereo, miernik szczytowy, świecąca linia, grzbiety, przewijany spektrogram, horyzont synthwave i iskry) oraz menu do wyboru: kliknij wizualizację prawym przyciskiem albo użyj strzałki w jej rogu. Widmo jest teraz dwa razy dokładniejsze i dwa razy płynniejsze."
+    },
+    {
+      "en": "A new Refresh library button in the Library checks every song again: it drops songs whose files are gone, finds songs you moved, and merges duplicate copies into one so your play counts stay together. It also puts albums split by featured singers back together and shows each artist once, even when they are spelled differently or credited as a voice actor. A progress bar shows how far it is, and a backup of your library is saved first.",
+      "pl": "Nowy przycisk Odśwież bibliotekę w Bibliotece ponownie sprawdza każdy utwór: usuwa utwory, których pliki zniknęły, odnajduje przeniesione i scala zduplikowane kopie w jedną, żeby liczba odtworzeń była w jednym miejscu. Skleja też albumy rozbite przez gościnnych wokalistów i pokazuje każdego wykonawcę raz, nawet gdy jego nazwa jest zapisana różnie albo występuje jako aktor głosowy. Pasek postępu pokazuje, ile już zrobiono, a przed startem zapisywana jest kopia zapasowa biblioteki."
+    }
+  ],
+  "changed": [
+    {
+      "en": "Removed the permanent disk deletion button from the Audio Duplicate Finder so duplicate cleanup only removes entries from your library.",
+      "pl": "Usunięto przycisk trwałego usuwania plików z dysku z wyszukiwarki duplikatów audio, dzięki czemu czyszczenie duplikatów usuwa teraz wyłącznie wpisy z biblioteki."
+    },
+    {
+      "en": "Removed the language switcher button from the top bar to keep the header focused; you can still change your language in Settings → General.",
+      "pl": "Usunięto przycisk zmiany języka z górnego paska, aby zachować przejrzysty nagłówek; język nadal można zmienić w Ustawieniach → Ogólne."
+    }
+  ],
+  "fixed": [
+    {
+      "en": "Fixed several display glitches: the drop-files overlay now appears above open windows, the wallpaper dimming matches the value you set, track menus near the bottom of the library are no longer cut off, dialogs opened over the Stem Studio show on top, and you can now select and copy text in fields and messages.",
+      "pl": "Naprawiono kilka usterek wyświetlania: nakładka upuszczania plików pojawia się teraz nad otwartymi oknami, przyciemnienie tapety odpowiada ustawionej wartości, menu utworów na dole biblioteki nie są już ucinane, okna otwierane nad Studiem Stemów wyświetlają się na wierzchu, a tekst w polach i komunikatach można teraz zaznaczać i kopiować."
+    },
+    {
+      "en": "A handful of labels that always showed in English, such as reverb presets, the album badges and the pitch and tempo controls under the player, now follow your chosen language.",
+      "pl": "Kilka etykiet, które zawsze wyświetlały się po angielsku, m.in. presety pogłosu, plakietki albumu oraz kontrolki tonu i tempa pod odtwarzaczem, jest teraz w wybranym języku."
+    },
+    {
+      "en": "Clicking an album cover in the Library now opens its album details view while keeping the play, queue, and cover buttons working independently.",
+      "pl": "Kliknięcie okładki albumu w Bibliotece otwiera teraz widok szczegółów albumu, zachowując niezależne działanie przycisków odtwarzania, kolejki i okładki."
+    },
+    {
+      "en": "Scrolling inside floating menus (such as the visualizer picker) no longer closes the menu or scrolls the player view behind it.",
+      "pl": "Przewijanie wewnątrz pływających menu (np. wyboru wizualizacji) nie zamyka już menu ani nie przewija widoku odtwarzacza pod spodem."
+    }
+  ]
+}

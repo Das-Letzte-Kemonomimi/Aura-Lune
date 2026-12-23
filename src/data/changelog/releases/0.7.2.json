@@ -1,0 +1,22 @@
+{
+  "version": "0.7.2",
+  "codename": "Stream Harvester & Precision Playback",
+  "date": "2026-10-31",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Wbudowany legalny importer audio z URL (yt-dlp): wklejanie linków z YouTube, SoundCloud, Bandcamp itp., automatyczne wyodrębnianie dźwięku (FLAC/MP3/OPUS) z osadzoną okładką i tagami oraz natychmiastowe zindeksowanie w bibliotece.",
+      "en": "Built-in URL Audio Importer (yt-dlp): paste links from YouTube, SoundCloud, Bandcamp, extract audio (FLAC/MP3/OPUS) with embedded thumbnail and metadata, and immediately index into library."
+    },
+    {
+      "pl": "Przełącznik „Stop After Current Track” (Zatrzymaj po bieżącym utworze): klasyk z foobar2000 zatrzymujący potok audio po dojściu do końca obecnego utworu — dostępny na dolnym docku, w nagłówku kolejki i w palecie komend (Ctrl+K).",
+      "en": "“Stop After Current Track” toggle: classic foobar2000 feature stopping audio playback cleanly when the current track finishes — available in bottom bar, queue header, and Command Palette (Ctrl+K)."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Automatyczne resetowanie flagi zatrzymania po dojściu do końca strumienia (EOS) i pełna synchronizacja stanu we wszystkich kontrolkach UI.",
+      "en": "Automatic reset of stop-after-current flag upon reaching EOS and robust state synchronization across all UI player controls."
+    }
+  ]
+}

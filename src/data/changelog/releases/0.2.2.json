@@ -1,0 +1,16 @@
+{
+  "version": "0.2.2",
+  "codename": "Resonance & Flow",
+  "date": "2026-10-24",
+  "author": "Das Letzte Kemonomimi",
+  "fixed": [
+    {
+      "pl": "Eliminacja zawieszenia aplikacji przy uruchamianiu utworu z biblioteki: usunięcie zakleszczenia prerollu GStreamera, natychmiastowe drenowanie próbek DSP oraz powiększony bufor zlewu.",
+      "en": "Eliminated app freeze when starting tracks from library: fixed GStreamer preroll deadlock, instant DSP buffer draining, and enlarged sink queue."
+    },
+    {
+      "pl": "Eliminacja zacinania przy odtwarzaniu FLAC: powiększenie bufora queue_sink do 800ms oraz przetwarzanie bloków w oknach 1024 ramek (max_process_size=8192).",
+      "en": "Eliminated stuttering during FLAC playback: increased queue_sink capacity to 800ms and 1024-frame chunking in Rubber Band (max_process_size=8192)."
+    }
+  ]
+}

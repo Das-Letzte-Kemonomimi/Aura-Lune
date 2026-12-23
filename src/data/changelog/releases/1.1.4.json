@@ -1,0 +1,26 @@
+{
+  "version": "1.1.4",
+  "codename": "Waveform Polish & Studio Analysis Harmony",
+  "date": "2026-11-15",
+  "author": "Das Letzte Kemonomimi",
+  "added": [
+    {
+      "pl": "Akustyczna ekstrakcja szczytów fali audio (Real File Waveform Peaks) w GStreamer i zapis do bazy SQLite track_waveforms.",
+      "en": "Acoustic waveform peak extraction from real audio files via GStreamer stored in SQLite track_waveforms cache."
+    }
+  ],
+  "fixed": [
+    {
+      "pl": "Przeniesiono pasek narzędzi stylów fali dźwiękowej nad pasek postępu do dedykowanego paska narzędziowego, uwalniając całe płótno fali.",
+      "en": "Moved the waveform style toolbar above the progress bar, freeing the full waveform canvas."
+    },
+    {
+      "pl": "Rozwiązano artefakt graficzny (glitch rogów ramki) na fali poprzez izolację kompozytora WebKitGTK i translateZ(0).",
+      "en": "Fixed WebKitGTK compositor corner ghost glitch on waveform canvas via isolation and translateZ(0)."
+    },
+    {
+      "pl": "Wyeliminowano nakładanie się okien w Studio Analizy Muzycznej poprzez wdrożenie czystego trybu embedded w mikserze i menedżerze modeli.",
+      "en": "Eliminated modal stacking in Music Analysis Studio by implementing clean embedded mode in stem mixer and model manager."
+    }
+  ]
+}

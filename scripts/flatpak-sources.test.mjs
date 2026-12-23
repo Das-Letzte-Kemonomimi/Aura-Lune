@@ -95,9 +95,8 @@ describe('nodeSources', () => {
 });
 
 describe('metainfoReleases', () => {
-  it('lists stable releases only', () => {
+  it('lists releases with their dates', () => {
     const xml = metainfoReleases([
-      { version: '2.0.1-dev', date: '2026-02-02', isDev: true },
       { version: '2.0.0', date: '2026-01-01' },
     ]);
     expect(xml).toBe('    <release version="2.0.0" date="2026-01-01"/>');

@@ -1,0 +1,72 @@
+{
+  "version": "2.4.0",
+  "codename": "Hyperdrive & Recap",
+  "date": "2026-12-03",
+  "author": "Das Letzte Kemonomimi & Kamuri",
+  "added": [
+    {
+      "en": "Four new visualizers with a 2000s player feel: Aqua Glass (glossy glass bars with a reflection), Warp Tunnel (trails that zoom and swirl into rainbow tunnels), Acid Plasma (flowing psychedelic colour that speeds up with the music) and Hyperdrive (a star field that jumps to warp speed on every beat).",
+      "pl": "Cztery nowe wizualizery w klimacie odtwarzaczy z lat 2000: Szkło Aqua (błyszczące szklane słupki z odbiciem), Tunel Warp (smugi, które przybliżają się i wirują w tęczowe tunele), Kwasowa Plazma (płynące psychodeliczne kolory, które przyspieszają z muzyką) i Nadświetlna (gwiezdne pole, które na każdym bicie wskakuje w prędkość nadświetlną)."
+    },
+    {
+      "en": "A new portable download: a .tar.gz you unpack and run on any Linux distribution, with nothing extra to install. It also adds itself to your app menu if you want.",
+      "pl": "Nowa przenośna wersja do pobrania: archiwum .tar.gz, które rozpakowujesz i uruchamiasz na dowolnej dystrybucji Linuksa bez instalowania czegokolwiek. Jeśli chcesz, samo doda się też do menu aplikacji."
+    },
+    {
+      "en": "Added Spanish, Brazilian Portuguese, French, Russian, Japanese, and Simplified Chinese interface translations, and updated the Settings → General language button to display the selected language name.",
+      "pl": "Dodano tłumaczenia interfejsu na język hiszpański, portugalski (Brazylia), francuski, rosyjski, japoński i chiński uproszczony oraz zaktualizowano przycisk języka w Ustawieniach → Ogólne, aby wyświetlał nazwę wybranego języka."
+    }
+  ],
+  "changed": [
+    {
+      "en": "Donut charts with labels on their slices are now larger, with a compact colour key underneath.",
+      "pl": "Wykresy pierścieniowe z opisami przy wycinkach są teraz większe, a pod nimi znajduje się zwarta legenda kolorów."
+    },
+    {
+      "en": "Every drop-down list now uses the app's own menu style, and menus and windows appear faster.",
+      "pl": "Wszystkie listy rozwijane mają teraz wygląd menu aplikacji, a menu i okna pojawiają się szybciej."
+    },
+    {
+      "en": "Recap is now a full-screen story like the year-end music wraps: every slide has its own bold colours and moving shapes that follow your mouse, your top artists and songs count down to a big number-one reveal, and the bars at the top fill as the story plays. Tap to skip, hold to pause, turn on your own top songs as the soundtrack, and save the final card as an image to share.",
+      "pl": "Podsumowanie to teraz pełnoekranowa opowieść w stylu rocznych podsumowań muzycznych: każdy slajd ma własne, wyraziste kolory i ruchome kształty podążające za myszą, ulubieni wykonawcy i utwory odliczają do wielkiego ujawnienia numeru jeden, a paski u góry wypełniają się w trakcie. Dotknij, aby przejść dalej, przytrzymaj, aby wstrzymać, włącz swoje ulubione utwory jako ścieżkę dźwiękową i zapisz kartę końcową jako obraz do udostępnienia."
+    },
+    {
+      "en": "The charts in Stats now come to life: bars, rings and grids animate in as you scroll to them, and whatever you point at lights up while the rest steps back.",
+      "pl": "Wykresy w Statystykach ożywają: słupki, pierścienie i siatki pojawiają się z animacją, gdy do nich przewiniesz, a element pod kursorem rozświetla się, podczas gdy reszta przygasa."
+    },
+    {
+      "en": "In the Sparks visualizer, sparks now leap out of the box and drift above it before fading away, and Sparks sits near the top of the visualizer list.",
+      "pl": "W wizualizerze Iskry iskry wyskakują teraz poza ramkę i unoszą się nad nią, zanim zgasną, a sam tryb Iskry jest teraz wysoko na liście wizualizerów."
+    },
+    {
+      "en": "Release notes are now written in English and Polish, which makes the app smaller; other interface languages show them in English.",
+      "pl": "Opisy zmian są teraz pisane po angielsku i polsku, dzięki czemu aplikacja jest mniejsza; w pozostałych językach interfejsu wyświetlają się po angielsku."
+    }
+  ],
+  "fixed": [
+    {
+      "en": "The Recap & Stats page no longer scrolls into a large empty space below the last panel.",
+      "pl": "Strona Podsumowanie i statystyki nie przewija się już w dużą pustą przestrzeń pod ostatnim panelem."
+    },
+    {
+      "en": "The bottom player bar, header, side drawers, menus, dropdowns and dialogs now take on the colours of your chosen theme instead of staying violet.",
+      "pl": "Dolny pasek odtwarzacza, nagłówek, boczne panele, menu, listy rozwijane i okna dialogowe przyjmują teraz kolory wybranego motywu zamiast pozostawać fioletowe."
+    },
+    {
+      "en": "Genre statistics now count every genre of a track, merge names like アニメ and Anime, and rank genres by listening time; editing a song's tags no longer drops its extra genres.",
+      "pl": "Statystyki gatunków liczą teraz każdy gatunek utworu, łączą nazwy takie jak アニメ i Anime i porządkują gatunki według czasu słuchania; edycja tagów nie usuwa już dodatkowych gatunków."
+    },
+    {
+      "en": "Clicking the three-dot button of a queue track again now closes its menu.",
+      "pl": "Ponowne kliknięcie przycisku z trzema kropkami przy utworze w kolejce zamyka teraz jego menu."
+    },
+    {
+      "en": "Grey hint text and some accent colours in the built-in themes were too dim to read comfortably. They are now slightly brighter, and buttons and selected tabs in Sakura Blossom, Tokyo Midnight and Lofi Chillroom use dark text on their light colours, so text stays readable in every theme.",
+      "pl": "Szary tekst podpowiedzi i niektóre kolory akcentu we wbudowanych motywach były zbyt ciemne, by dało się je wygodnie czytać. Są teraz nieco jaśniejsze, a przyciski i wybrane karty w motywach Sakura Blossom, Tokyo Midnight i Lofi Chillroom mają ciemny tekst na jasnym tle, więc tekst jest czytelny w każdym motywie."
+    },
+    {
+      "en": "The interface language you choose is now remembered after restarting, and picking one on the welcome screen switches the text right away.",
+      "pl": "Wybrany język interfejsu jest teraz pamiętany po ponownym uruchomieniu, a wybór na ekranie powitalnym od razu zmienia napisy."
+    }
+  ]
+}
