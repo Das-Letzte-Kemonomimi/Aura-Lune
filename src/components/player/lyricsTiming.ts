@@ -3,6 +3,8 @@
  * often whole phrases. What the source does not say is estimated from how long the text takes to sing:
  * one beat per mora or syllable. Times the source does give are never moved.
  */
+import { toRomaji } from '../../utils/romaji';
+import { activeLineIndex } from './karaokeModel';
 import type { LyricReadings, LyricWord } from './lyricReadings';
 import type { LyricLineDto, LyricsDto } from './lyricsStore';
 
@@ -178,49 +180,116 @@ export function timeLyrics(
   });
 }
 
-/** Units that share one reading; units without one stand alone. */
-export interface RubyGroup {
-  units: TimedUnit[];
+/** A piece of a line as it is drawn, and highlighted on its own. */
+export interface LyricPiece extends TimedUnit {
+  /** Furigana; the piece is then one group of kanji. */
   reading: string | null;
+  /** A new phrase starts here, so the line may be broken before it. */
+  breakBefore: boolean;
 }
 
-/** Puts the readings of a line over its timed units, which are cut where a reading begins or ends. */
-export function rubyGroups(units: readonly TimedUnit[], words: LyricWord[] | undefined): RubyGroup[] {
-  if (!words) return units.map((unit) => ({ units: [unit], reading: null }));
-  const left = [...units];
-  const take = (length: number): TimedUnit[] => {
-    const taken: TimedUnit[] = [];
-    while (length > 0 && left.length > 0) {
-      const unit = left[0];
-      if (unit.text.length <= length) {
-        taken.push(unit);
-        left.shift();
-        length -= unit.text.length;
-        continue;
-      }
-      // Only punctuation shares a unit with a kanji; it takes no time of its own.
-      const [head, tail] = [unit.text.slice(0, length), unit.text.slice(length)];
-      const headIsSung = WORD_CHARACTER.test(head);
-      const cutMs = headIsSung ? unit.endMs : unit.startMs;
-      taken.push({ text: head, startMs: unit.startMs, endMs: cutMs });
-      left[0] = { text: tail, startMs: cutMs, endMs: unit.endMs };
-      length = 0;
+/**
+ * Takes text off the front of `units`, cutting a unit where `length` ends inside it. Only punctuation
+ * shares a unit with a kanji, and it takes no time of its own.
+ */
+function takeUnits(units: TimedUnit[], length: number): TimedUnit[] {
+  const taken: TimedUnit[] = [];
+  while (length > 0 && units.length > 0) {
+    const unit = units[0];
+    if (unit.text.length <= length) {
+      taken.push(unit);
+      units.shift();
+      length -= unit.text.length;
+      continue;
     }
-    return taken;
-  };
-  return words
-    .flatMap((word) => word.parts)
-    .flatMap((part): RubyGroup[] => {
-      const taken = take(part.text.length);
-      return part.reading
-        ? [{ units: taken, reading: part.reading }]
-        : taken.map((unit) => ({ units: [unit], reading: null }));
-    });
+    const head = unit.text.slice(0, length);
+    const cutMs = WORD_CHARACTER.test(head) ? unit.endMs : unit.startMs;
+    taken.push({ text: head, startMs: unit.startMs, endMs: cutMs });
+    units[0] = { text: unit.text.slice(length), startMs: cutMs, endMs: unit.endMs };
+    length = 0;
+  }
+  return taken;
 }
 
-/** How much (0..1) of a unit has been sung at `lyricMs`. */
-export function unitProgress(unit: TimedUnit, lyricMs: number): number {
-  if (lyricMs < unit.startMs) return 0;
-  if (lyricMs >= unit.endMs) return 1;
-  return (lyricMs - unit.startMs) / (unit.endMs - unit.startMs);
+const wordLength = (word: LyricWord) => word.parts.reduce((sum, part) => sum + part.text.length, 0);
+
+/** The pieces of a line; their texts join up to it. With `furigana`, kanji are grouped under their readings. */
+export function linePieces(
+  units: readonly TimedUnit[],
+  words: LyricWord[] | undefined,
+  furigana: boolean,
+): LyricPiece[] {
+  if (!words) return units.map((unit) => ({ ...unit, reading: null, breakBefore: false }));
+  const left = [...units];
+  return words.flatMap((word, w) => {
+    const pieces = word.parts.flatMap((part): LyricPiece[] => {
+      const taken = takeUnits(left, part.text.length);
+      if (!furigana || !part.reading || taken.length === 0) {
+        return taken.map((unit) => ({ ...unit, reading: null, breakBefore: false }));
+      }
+      const { startMs } = taken[0];
+      const { endMs } = taken[taken.length - 1];
+      return [{ text: part.text, startMs, endMs, reading: part.reading, breakBefore: false }];
+    });
+    if (w > 0 && word.phrase_start && pieces.length > 0) pieces[0].breakBefore = true;
+    return pieces;
+  });
+}
+
+/** The romaji of a line, word by word with the times of the words. `romaji` is the whole line. */
+export function romajiPieces({ units, endMs }: TimedLine, words: LyricWord[] | undefined, romaji: string): LyricPiece[] {
+  const whole = { text: romaji, startMs: units[0]?.startMs ?? endMs, endMs, reading: null, breakBefore: false };
+  if (!words) return [whole];
+  const left = [...units];
+  const pieces = words.flatMap((word): LyricPiece[] => {
+    const taken = takeUnits(left, wordLength(word));
+    const text = toRomaji(word.spoken ?? '');
+    if (!text || taken.length === 0) return [];
+    const { startMs } = taken[0];
+    return [{ text: `${text} `, startMs, endMs: taken[taken.length - 1].endMs, reading: null, breakBefore: false }];
+  });
+  return pieces.length > 0 ? pieces : [whole];
+}
+
+/** How much (0..1) of a piece has been sung at `lyricMs`. */
+export function sungShare({ startMs, endMs }: { startMs: number; endMs: number }, lyricMs: number): number {
+  if (lyricMs < startMs) return 0;
+  if (lyricMs >= endMs) return 1;
+  return (lyricMs - startMs) / (endMs - startMs);
+}
+
+/** A pause without singing. */
+export interface Interlude {
+  startMs: number;
+  endMs: number;
+}
+
+/** Shorter pauses are part of the singing. */
+const MIN_INTERLUDE_MS = 5_000;
+
+/** The long pauses by the index of the line after them; 0 is the intro. */
+export function findInterludes(
+  lines: readonly LyricLineDto[],
+  timed: readonly TimedLine[],
+): ReadonlyMap<number, Interlude> {
+  const interludes = new Map<number, Interlude>();
+  lines.forEach((line, i) => {
+    const startMs = i === 0 ? 0 : timed[i - 1].endMs;
+    if (line.time_ms - startMs >= MIN_INTERLUDE_MS) interludes.set(i, { startMs, endMs: line.time_ms });
+  });
+  return interludes;
+}
+
+/**
+ * Where the song is: the index of the line being sung, or half a step more in the interlude after
+ * it (2.5 lies between lines 2 and 3, -0.5 is the intro). -1 before a song that starts without one.
+ */
+export function lyricSpot(
+  lines: readonly LyricLineDto[],
+  interludes: ReadonlyMap<number, Interlude>,
+  lyricMs: number,
+): number {
+  const line = activeLineIndex(lines, lyricMs);
+  const interlude = interludes.get(line + 1);
+  return interlude && lyricMs >= interlude.startMs ? line + 0.5 : line;
 }

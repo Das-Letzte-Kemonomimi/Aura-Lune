@@ -1,22 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
-import {
-  Mic2,
-  RefreshCw,
-  X,
-  Radio,
-  FileText,
-  Lock,
-  Unlock,
-  AlertCircle,
-  Music,
-  Clock,
-  Save,
-  Check,
-  Wand2,
-  Languages,
-  RotateCcw,
-} from '../ui/icons';
+import { AlertCircle, Check, Clock, Music, Wand2 } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
@@ -25,20 +9,21 @@ import {
   DEFAULT_ROMAJI_MODE,
   nextRomajiMode,
   parseRomajiMode,
-  romajiModeLabels,
   ROMAJI_MODE_STORAGE_KEY,
   type RomajiMode,
 } from './lyricsModel';
 import { cn } from '../../utils/cn';
 import { isRemoteUri } from '../../utils/providerUri';
 import { useStableCallback } from '../../hooks/useStableCallback';
-import { plainLines, useJapaneseLyrics } from './lyricReadings';
-import { LyricLineRow } from './LyricLineRow';
+import { plainLines } from './lyricReadings';
+import { LyricText } from './LyricLine';
 import { LyricsDictionaryOffer } from './LyricsDictionaryOffer';
-import { LyricText } from './LyricText';
+import { LyricsHeader } from './LyricsHeader';
+import { LyricsLines } from './LyricsLines';
+import { LyricsSyncToolbar } from './LyricsSyncToolbar';
 import { formatLrcTime, shiftLine, toLrcLine } from './karaokeModel';
 import { currentPositionMs, useLivePositionMs } from '../../state/livePlayback';
-import { Badge, Button, Callout, Chip, IconButton, Spinner } from '../ui';
+import { Button, Callout, Spinner } from '../ui';
 import {
   autoDistributeTrackLyrics,
   buildLyricsTrackKey,
@@ -53,7 +38,8 @@ import {
   type LyricLineDto,
   type LyricsDto,
 } from './lyricsStore';
-import { useActiveLineIndex } from './useActiveLineIndex';
+import { useFollowScroll } from './useFollowScroll';
+import { useSongLyrics } from './useSongLyrics';
 
 export type { LyricLineDto, LyricsDto };
 
@@ -75,8 +61,6 @@ interface LyricsViewProps {
   /** Adds a close button; leave out where the lyrics are a tab. */
   onClose?: () => void;
 }
-
-const NO_LINES: LyricLineDto[] = [];
 
 // Format as standard LRC
 const formatTimeLrc = (ms: number): string => `[${formatLrcTime(ms)}]`;
@@ -119,7 +103,6 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const [romajiMode, setRomajiMode] = usePersistedState<RomajiMode>(ROMAJI_MODE_STORAGE_KEY, DEFAULT_ROMAJI_MODE, {
     parse: parseRomajiMode,
   });
-  const { japanese, lang, readings, romaji, needsDictionary } = useJapaneseLyrics(lyrics, romajiMode);
   const [dictionaryOffered, setDictionaryOffered] = usePersistedState('auralune_lyrics_dictionary_offer', true, {
     parse: parseBoolean,
   });
@@ -130,13 +113,11 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   };
   const [autoScroll, setAutoScroll] = usePersistedState('auralune_lyrics_autoscroll', true, { parse: parseBoolean });
 
-  const handleToggleAutoScroll = () => setAutoScroll(!autoScroll);
   const [isSyncMode, setIsSyncMode] = useState<boolean>(false);
   const [isPlacing, setIsPlacing] = useState(false);
   const [syncTargetIndex, setSyncTargetIndex] = useState<number>(0);
   const [saveSuccessMsg, showSaveSuccessMsg] = useTimedMessage();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const activeLineRef = useRef<HTMLDivElement>(null);
 
   // Fetch the song lyrics (skips network/disk if already cached in the shared store for this track)
   const loadLyrics = useCallback(
@@ -173,22 +154,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     showSaveSuccessMsg(null);
   }, [trackKey, showSaveSuccessMsg]);
 
-  const syncedLines = lyrics?.is_synced && lyrics.lines ? lyrics.lines : NO_LINES;
-  const activeIndex = useActiveLineIndex(syncedLines, offsetMs, fallbackPositionMs);
-
-  // Autoscroll to the active line
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    const line = activeLineRef.current;
-    if (autoScroll && container && line) {
-      // Scroll only the lyrics container (scrollIntoView would also shift
-      // overflow:hidden ancestors, e.g. the fullscreen player root).
-      const cRect = container.getBoundingClientRect();
-      const lRect = line.getBoundingClientRect();
-      const delta = lRect.top - cRect.top - (cRect.height - lRect.height) / 2;
-      container.scrollTo({ top: container.scrollTop + delta, behavior: 'smooth' });
-    }
-  }, [activeIndex, autoScroll]);
+  const song = useSongLyrics(lyrics, romajiMode, offsetMs, fallbackPositionMs);
+  const { browsing, resume } = useFollowScroll(scrollContainerRef, song.spot, autoScroll);
 
   // Manual sync: set the time for a specific line
   const handleSetLineTime = (index: number, timeMs: number) => {
@@ -214,12 +181,12 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       return;
     }
     const line = lyrics?.lines[idx];
-    if (line) onSeek(Math.max(0, line.time_ms + offsetMs));
+    if (!line) return;
+    onSeek(Math.max(0, line.time_ms + offsetMs));
+    resume();
   });
   const handleSetLineTimeNow = useStableCallback((idx: number) => handleSetLineTime(idx, currentPositionMs(fallbackPositionMs)));
 
-  const furigana = japanese && romajiMode === 'furigana' ? readings : null;
-  const modeLabels = romajiModeLabels(romajiMode, loc);
 
   // Estimated line times (Auto-Sync), from the separated vocals where the track has them
   const handleAutoDistribute = async () => {
@@ -227,7 +194,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     setIsPlacing(true);
     const singing = await fetchSingingTimes(trackId);
     setIsPlacing(false);
-    const placed = autoDistributeTrackLyrics(trackKey, durationSec, singing, readings);
+    const placed = autoDistributeTrackLyrics(trackKey, durationSec, singing, song.readings);
     // The song may have changed in the meantime; the message belongs to the old one.
     if (placed && shownTrackKeyRef.current === trackKey) {
       showSaveSuccessMsg(loc.lyricsView.autoDistributedSuccess, 4000);
@@ -287,143 +254,38 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           : 'transform-gpu rounded-2xl border border-line bg-surface shadow-panel will-change-transform',
       )}
     >
-      {/* Lyrics window header */}
-      <div
-        className={cn(
-          'flex flex-wrap items-center gap-y-2',
-          isCinema ? 'justify-end pb-2' : 'justify-between border-b border-line bg-black/35 px-5 py-3.5',
-          chromeFade,
-        )}
-      >
-        {!isCinema && (
-          <div className="flex min-w-0 grow basis-45 items-center gap-2.5">
-            <div
-              className="flex size-8 items-center justify-center rounded-lg bg-linear-135 from-accent-purple to-accent-pink text-on-accent"
-            >
-              <Mic2 size={18} />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-md font-bold text-fg">
-                {trackTitle || loc.lyricsView.title}
-              </div>
-              <div className="truncate text-ui text-fg-secondary">
-                {trackArtist}
-              </div>
-            </div>
-          </div>
-        )}
+      <LyricsHeader
+        loc={loc}
+        trackTitle={trackTitle}
+        trackArtist={trackArtist}
+        lyrics={lyrics}
+        loading={loading}
+        isCinema={isCinema}
+        className={chromeFade}
+        isSyncMode={isSyncMode}
+        onToggleSyncMode={() => setIsSyncMode(!isSyncMode)}
+        autoScroll={autoScroll}
+        onToggleAutoScroll={() => setAutoScroll(!autoScroll)}
+        romajiMode={song.japanese ? romajiMode : null}
+        onCycleRomaji={handleCycleRomaji}
+        onRefresh={() => void loadLyrics(true)}
+        onClose={onClose}
+      />
 
-        <div className={cn('flex min-w-0 flex-wrap items-center gap-1.5', isCinema && 'justify-end')}>
-          {lyrics && (
-            <Badge tone={lyrics.is_synced ? 'cyan' : 'neutral'}>
-              {lyrics.is_synced ? <Radio size={12} /> : <FileText size={12} />}
-              {lyrics.source === 'local_lrc'
-                ? loc.lyricsView.localLrcBadge
-                : lyrics.source === 'embedded'
-                ? loc.lyricsView.embeddedBadge
-                : lyrics.source === 'auto_distributed'
-                ? loc.lyricsView.autoSyncBadge
-                : lyrics.is_synced
-                ? loc.lyricsView.lrcLibBadge
-                : loc.lyricsView.lrcLibPlainBadge}
-            </Badge>
-          )}
-
-          {/* Edit/sync mode button */}
-          <Chip pressed={isSyncMode} onClick={() => setIsSyncMode(!isSyncMode)} title={loc.lyricsView.syncModeTitle}>
-            <Clock />
-            {isSyncMode ? loc.lyricsView.syncToggleClose : loc.lyricsView.syncToggleOpen}
-          </Chip>
-
-          {lyrics?.is_synced && (
-            <Chip
-              pressed={autoScroll}
-              onClick={handleToggleAutoScroll}
-              title={autoScroll ? loc.lyricsView.autoScrollOn : loc.lyricsView.autoScrollOff}
-            >
-              {autoScroll ? <Lock /> : <Unlock />}
-              {loc.lyricsView.autoScroll}
-            </Chip>
-          )}
-
-          {/* How Japanese is shown: as written, with furigana, with romaji, or as romaji */}
-          {japanese && (
-            <Chip
-              pressed={romajiMode !== 'original'}
-              onClick={handleCycleRomaji}
-              title={`${loc.lyricsView.romajiModeTooltip}: ${modeLabels.name}`}
-            >
-              <Languages />
-              {modeLabels.short}
-            </Chip>
-          )}
-
-          <IconButton variant="secondary" size="sm" label={loc.lyricsView.refreshTooltip} onClick={() => void loadLyrics(true)}>
-            <RefreshCw className={cn(loading && 'motion-safe:animate-spin')} />
-          </IconButton>
-          {onClose && (
-            <IconButton label={loc.lyricsView.closeTooltip} onClick={onClose}>
-              <X />
-            </IconButton>
-          )}
-        </div>
-      </div>
-
-      {/* SYNC TOOLBAR (offset & Auto-Sync & save) */}
       {showSyncToolbar && (
-        <div
-          className={cn(
-            'flex flex-wrap items-center justify-between gap-2 px-4.5 py-2 text-xs',
-            isCinema
-              ? 'rounded-xl bg-ink/40'
-              : 'border-b border-line bg-black/20',
-            chromeFade,
-          )}
-        >
-        {/* Offset correction */}
-        <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-fg-muted">{loc.lyricsView.compensation}</span>
-          <Button size="sm" onClick={() => setTrackOffsetMs(trackKey, (prev) => prev - 500)} className="font-mono">
-            -500ms
-          </Button>
-          <Button size="sm" onClick={() => setTrackOffsetMs(trackKey, (prev) => prev - 100)} className="font-mono">
-            -100ms
-          </Button>
-          <Badge mono tone={offsetMs !== 0 ? 'cyan' : 'neutral'}>
-            {offsetMs > 0 ? `+${offsetMs}ms` : `${offsetMs}ms`}
-          </Badge>
-          <Button size="sm" onClick={() => setTrackOffsetMs(trackKey, (prev) => prev + 100)} className="font-mono">
-            +100ms
-          </Button>
-          <Button size="sm" onClick={() => setTrackOffsetMs(trackKey, (prev) => prev + 500)} className="font-mono">
-            +500ms
-          </Button>
-          {offsetMs !== 0 && (
-            <Button variant="secondary" size="sm" onClick={() => setTrackOffsetMs(trackKey, 0)}>
-              {loc.lyricsView.resetOffset}
-            </Button>
-          )}
-        </div>
-
-        {/* Auto-Sync and save file actions */}
-        <div className="flex items-center gap-2">
-          {previousLyrics && (
-            <Button variant="secondary" size="sm" onClick={handleRevertAutoDistribute}>
-              <RotateCcw /> {loc.lyricsView.undoAutoDistribute}
-            </Button>
-          )}
-          <Button variant="secondary" size="sm" disabled={isPlacing} onClick={() => void handleAutoDistribute()}>
-            <Wand2 /> {loc.lyricsView.autoDistribute}
-          </Button>
-
-          {/* The .lrc file goes next to the audio file, so a stream has nowhere to put it. */}
-          {trackPath && !isRemoteUri(trackPath) && (
-            <Button variant="secondary" size="sm" onClick={handleSaveLrc}>
-              <Save /> {loc.lyricsView.saveLrc}
-            </Button>
-          )}
-        </div>
-      </div>
+        <LyricsSyncToolbar
+          loc={loc}
+          isCinema={isCinema}
+          className={chromeFade}
+          offsetMs={offsetMs}
+          onOffsetChange={(next) => setTrackOffsetMs(trackKey, next)}
+          canUndo={previousLyrics !== null}
+          onUndo={handleRevertAutoDistribute}
+          isPlacing={isPlacing}
+          onAutoDistribute={() => void handleAutoDistribute()}
+          // The .lrc file goes next to the audio file, so a stream has nowhere to put it.
+          onSaveLrc={trackPath && !isRemoteUri(trackPath) ? () => void handleSaveLrc() : undefined}
+        />
       )}
 
       {/* Save success message */}
@@ -457,7 +319,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         </div>
       )}
 
-      {needsDictionary && dictionaryOffered && romajiMode !== 'original' && (
+      {song.needsDictionary && dictionaryOffered && romajiMode !== 'original' && (
         <LyricsDictionaryOffer loc={loc} onDismiss={() => setDictionaryOffered(false)} />
       )}
 
@@ -466,6 +328,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         ref={scrollContainerRef}
         className={cn(
           'flex min-h-0 min-w-0 flex-1 flex-col items-center gap-4 overflow-y-auto overflow-x-hidden px-6 py-7.5 text-center wrap-anywhere',
+          isCinema ? 'text-2xl' : 'text-xl',
           isCinema && 'mask-[linear-gradient(to_bottom,transparent_0%,black_8%,black_92%,transparent_100%)]',
         )}
       >
@@ -497,33 +360,16 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         )}
 
         {/* Synced lyrics */}
-        {!loading && lyrics?.is_synced && lyrics.lines && lyrics.lines.length > 0 && (
-          <div lang={lang} className="flex w-full max-w-205 min-w-0 flex-col gap-3.5 pt-[15vh] pb-[25vh]">
-            {lyrics.lines.map((line, idx) => {
-              const isActive = idx === activeIndex;
-              return (
-                <LyricLineRow
-                  key={`${line.time_ms}-${idx}`}
-                  index={idx}
-                  text={line.text}
-                  romaji={romaji.get(line.text) ?? null}
-                  romajiMode={romajiMode}
-                  words={furigana?.get(line.text)}
-                  translation={line.translation}
-                  isActive={isActive}
-                  isPast={idx < activeIndex}
-                  isTarget={isSyncMode && idx === syncTargetIndex}
-                  isSyncMode={isSyncMode}
-                  timeLabel={isSyncMode ? formatTimeLrc(Math.max(0, line.time_ms + offsetMs)) : ''}
-                  syncActionLabel={loc.lyricsView.syncLineAction}
-                  syncTooltip={loc.lyricsView.syncLineTooltip}
-                  lineRef={isActive ? activeLineRef : undefined}
-                  onLineClick={handleLineClick}
-                  onSetLineTime={handleSetLineTimeNow}
-                />
-              );
-            })}
-          </div>
+        {!loading && song.lines.length > 0 && (
+          <LyricsLines
+            loc={loc}
+            song={song}
+            mode={romajiMode}
+            browsing={browsing}
+            syncTarget={isSyncMode ? syncTargetIndex : null}
+            onLineClick={handleLineClick}
+            onSetLineTime={handleSetLineTimeNow}
+          />
         )}
 
         {/* Static (plain) lyrics with an option to convert them to synced lyrics */}
@@ -541,13 +387,13 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
               </Button>
             </Callout>
 
-            <div lang={lang} className="text-base leading-loose whitespace-pre-line wrap-anywhere text-fg opacity-90">
+            <div lang={song.lang} className="text-base leading-loose whitespace-pre-line wrap-anywhere text-fg opacity-90">
               {plainLines(lyrics.plain_lyrics).map((line, i) => {
-                const reading = romaji.get(line);
+                const reading = song.romaji.get(line);
                 return (
                   <React.Fragment key={i}>
                     {i > 0 && '\n'}
-                    {romajiMode === 'romaji' && reading ? reading : <LyricText text={line} words={furigana?.get(line)} />}
+                    {romajiMode === 'romaji' && reading ? reading : <LyricText text={line} words={song.readings.get(line)} furigana={romajiMode === 'furigana'} />}
                     {romajiMode === 'dual' && reading && `\n[${reading}]`}
                   </React.Fragment>
                 );

@@ -6,10 +6,9 @@ import {
   loadTrackLyrics,
   useTrackLyrics,
 } from '../../../components/player/lyricsStore';
-import { activeLineIndex } from '../../../components/player/karaokeModel';
-import { plainLines, useJapaneseLyrics } from '../../../components/player/lyricReadings';
-import { furiganaClass, LyricText } from '../../../components/player/LyricText';
-import { rubyGroups, timeLyrics, unitProgress, type RubyGroup } from '../../../components/player/lyricsTiming';
+import { InterludeDots } from '../../../components/player/InterludeDots';
+import { LyricLine, LyricText } from '../../../components/player/LyricLine';
+import { plainLines } from '../../../components/player/lyricReadings';
 import {
   DEFAULT_ROMAJI_MODE,
   parseRomajiMode,
@@ -18,9 +17,8 @@ import {
 } from '../../../components/player/lyricsModel';
 import type { VocalsState } from '../../../hooks/useKaraokeVocals';
 import { usePersistedState } from '../../../hooks/usePersistedState';
-import { useLivePositionMs } from '../../../state/livePlayback';
+import { useSongLyrics } from '../../../components/player/useSongLyrics';
 import { cn } from '../../../utils/cn';
-import { cssVars } from '../../../utils/cssVars';
 import { Badge, Button, Callout, Spinner } from '../../../components/ui';
 import { Layers, Mic2 } from '../../../components/ui/icons';
 
@@ -37,37 +35,6 @@ export interface BigScreenKaraokeProps {
   t: Translations;
 }
 
-/** The sung part of a word is accent-coloured; the fill moves across it left to right. */
-const wordClass =
-  'bg-[linear-gradient(90deg,var(--accent-pink)_var(--sung),var(--text-primary)_var(--sung))] bg-clip-text text-transparent';
-
-const SungText: React.FC<{ groups: readonly RubyGroup[]; lyricMs: number }> = ({ groups, lyricMs }) => (
-  <>
-    {groups.map((group, g) => {
-      const units = group.units.map((unit, i) => {
-        const progress = unitProgress(unit, lyricMs);
-        return (
-          <span
-            key={i}
-            data-sung={Math.round(progress * 100)}
-            className={wordClass}
-            style={cssVars({ '--sung': `${progress * 100}%` })}
-          >
-            {unit.text}
-          </span>
-        );
-      });
-      if (!group.reading) return <React.Fragment key={g}>{units}</React.Fragment>;
-      return (
-        <ruby key={g}>
-          {units}
-          <rt className={cn(furiganaClass, 'text-fg-secondary')}>{group.reading}</rt>
-        </ruby>
-      );
-    })}
-  </>
-);
-
 /** Big Screen karaoke: the line being sung in large type, filled as it is sung. */
 export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
   trackTitle,
@@ -80,7 +47,6 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
   onCreateStemProject,
   t,
 }) => {
-  const positionMs = useLivePositionMs(fallbackPositionMs);
   const [romajiMode] = usePersistedState<RomajiMode>(ROMAJI_MODE_STORAGE_KEY, DEFAULT_ROMAJI_MODE, {
     parse: parseRomajiMode,
   });
@@ -97,16 +63,12 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
     );
   }, [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec]);
 
-  const lines = useMemo(() => (lyrics?.is_synced ? lyrics.lines : []), [lyrics]);
-  const { japanese, lang, readings, romaji: romajiLines } = useJapaneseLyrics(lyrics, romajiMode);
-  const furigana = japanese && romajiMode === 'furigana' ? readings : null;
-  const timedLines = useMemo(() => timeLyrics(lines, japanese, readings), [lines, japanese, readings]);
-
-  const lyricMs = positionMs - offsetMs;
-  const active = activeLineIndex(lines, lyricMs);
+  const song = useSongLyrics(lyrics, romajiMode, offsetMs, fallbackPositionMs);
+  const { lines, spot, interludes, timing } = song;
   // One line already sung, the current one, and the two coming up.
-  const first = Math.max(0, active - 1);
-  const visible = lines.slice(first, Math.max(active, 0) + 3);
+  const current = Math.ceil(spot);
+  const first = Math.max(0, current - 1);
+  const visible = lines.slice(first, Math.max(current, 0) + 3);
 
   return (
     <div className="flex size-full min-h-0 flex-col items-center gap-4 text-center">
@@ -133,49 +95,35 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
       {vocals === 'failed' && <Callout tone="danger">{t.karaoke.muteFailed}</Callout>}
 
       {lines.length > 0 ? (
-        <div lang={lang} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[clamp(0.75rem,3vh,2rem)] wrap-anywhere">
+        <div
+          lang={song.lang}
+          className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[clamp(0.75rem,3vh,2rem)] text-[clamp(1.5rem,min(4vw,7vh),3.5rem)] leading-tight font-extrabold"
+        >
           {visible.map((line, i) => {
             const index = first + i;
-            const isActive = index === active;
-            const romaji = romajiLines.get(line.text) ?? null;
-            const showRomajiOnly = romajiMode === 'romaji' && Boolean(romaji);
-
+            const isActive = index === spot;
+            const interlude = interludes.get(index);
+            const inInterlude = spot === index - 0.5;
             return (
-              <div key={`${line.time_ms}-${index}`} className="flex max-w-full flex-col items-center gap-1">
-                <p
+              <React.Fragment key={`${line.time_ms}-${index}`}>
+                {interlude && index >= spot && <InterludeDots interlude={interlude} active={inInterlude} timing={timing} />}
+                <div
                   aria-current={isActive || undefined}
                   className={cn(
-                    'max-w-full whitespace-pre-wrap leading-tight',
-                    isActive
-                      ? 'text-[clamp(2rem,5vw,4.5rem)] font-extrabold'
-                      : 'text-[clamp(1.125rem,2.2vw,2rem)] font-semibold text-fg-muted',
-                    isActive && showRomajiOnly && 'text-accent-pink',
-                    index < active && 'opacity-50',
+                    'flex max-w-full justify-center motion-safe:transition-opacity motion-safe:duration-300',
+                    isActive ? 'opacity-100' : index < spot ? 'opacity-35' : index - spot <= 1 ? 'opacity-60' : 'opacity-45',
                   )}
                 >
-                  {showRomajiOnly ? (
-                    romaji
-                  ) : isActive ? (
-                    <SungText groups={rubyGroups(timedLines[index].units, furigana?.get(line.text))} lyricMs={lyricMs} />
-                  ) : (
-                    <LyricText text={line.text} words={furigana?.get(line.text)} />
-                  )}
-                </p>
-                {romajiMode === 'dual' && romaji && (
-                  <p
-                    className={cn(
-                      'max-w-full text-accent-cyan/85',
-                      isActive ? 'text-lg font-medium' : 'text-sm text-fg-muted',
-                      index < active && 'opacity-50',
-                    )}
-                  >
-                    {romaji}
-                  </p>
-                )}
-                {isActive && line.translation && (
-                  <p className="max-w-full text-lg font-medium whitespace-pre-line text-fg-secondary">{line.translation}</p>
-                )}
-              </div>
+                  <LyricLine
+                    line={line}
+                    mode={romajiMode}
+                    words={song.readings.get(line.text)}
+                    romaji={song.romaji.get(line.text) ?? null}
+                    timed={isActive ? song.timed[index] : undefined}
+                    timing={timing}
+                  />
+                </div>
+              </React.Fragment>
             );
           })}
         </div>
@@ -187,13 +135,13 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           <p className="text-ui text-fg-muted">{t.karaoke.noTiming}</p>
           <div
-            lang={lang}
+            lang={song.lang}
             className="min-h-0 flex-1 overflow-y-auto text-xl leading-loose whitespace-pre-line wrap-anywhere"
           >
             {plainLines(lyrics.plain_lyrics).map((line, i) => (
               <React.Fragment key={i}>
                 {i > 0 && '\n'}
-                <LyricText text={line} words={furigana?.get(line)} />
+                <LyricText text={line} words={song.readings.get(line)} furigana={romajiMode === 'furigana'} />
               </React.Fragment>
             ))}
           </div>

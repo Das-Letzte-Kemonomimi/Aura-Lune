@@ -355,8 +355,8 @@ describe('BigScreenView karaoke', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Karaoke' }));
 
     expect(await screen.findByText(/no separated vocals/)).toBeTruthy();
-    const sung = [...container.querySelectorAll('[data-sung]')].map((el) => el.getAttribute('data-sung'));
-    expect(sung).toEqual(['100', '50', '0']);
+    const sung = [...container.querySelectorAll<HTMLElement>('[data-piece]')].map((el) => el.style.getPropertyValue('--sung'));
+    expect(sung).toEqual(['100.0%', '50.0%', '0.0%']);
   });
 
   it('estimates how far a line without word times has been sung', async () => {
@@ -366,8 +366,8 @@ describe('BigScreenView karaoke', () => {
 
     await screen.findByText(/no separated vocals/);
     expect(container.querySelector('[aria-current]')?.textContent).toBe('When the night');
-    const sung = [...container.querySelectorAll('[data-sung]')].map((el) => el.getAttribute('data-sung'));
-    expect(sung).toEqual(['100', '100', '14']);
+    const sung = [...container.querySelectorAll<HTMLElement>('[data-piece]')].map((el) => el.style.getPropertyValue('--sung'));
+    expect(sung).toEqual(['100.0%', '100.0%', expect.stringMatching(/^14\./)]);
   });
 
   it('jumps to bookmarks and loop points from the waveform', () => {
