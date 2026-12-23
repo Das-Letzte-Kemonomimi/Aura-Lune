@@ -23,6 +23,9 @@
 - [x] **Audiophile Audio Path & Bit-Perfect Stream Inspector (`AudioPathInspectorModal`)**:
   - Interactive Poweramp-style audio path inspector, opened by clicking the PipeWire quality badge: visualises the full signal chain (`Source -> GStreamer Decoder -> DSP Modulator -> Audio Effects -> PipeWire Sink & DAC`), a `BIT-PERFECT DIRECT` vs `PROCESSED` indicator, format parameters, sample rate, bit depth, latency, and a 1-click reset to clean bit-perfect passthrough.
   - Honest indicator: the `domain::bit_perfect` rule covers every stage that changes samples (DSP engine, tempo/pitch/rate, reverb, both EQs, preamp, bass boost, compressor, saturator, stereo widener, crossfeed, ReplayGain, limiter, volume below 100%, stem mix, and a crossfade while two tracks overlap); the inspector and the player badge list the active stages, and the reset turns them all off except volume.
+- [x] **Audio file report (`AudioReportView`)** (Now Playing → Analysis → Audio):
+  - One pass over the whole file at its own sample rate: spectrogram (all channels, left, right), peak and true peak with their times, RMS, DR, DC offset, clipping, EBU R128 loudness and range, stereo correlation and balance, tone bands, silence and the frequency where the spectrum ends.
+  - Suggested ReplayGain next to the gain in the file's tag, with the headroom left. Every value has a short explanation. Live radio has no report.
 - [x] **Linux Audio & System Health Check (`AudioHealthCheckModal`)**:
   - Comprehensive diagnostics of the whole Linux audio stack in version 1.0 (PipeWire server and core version, GStreamer version, availability of the FLAC/MP3/Vorbis/Opus/AAC/WAV codecs, status of the RubberBand & SoundTouch processors, SQLite database state, MPRIS/Waybar/FIFO integration), with 1-click copying of the report to the clipboard.
 

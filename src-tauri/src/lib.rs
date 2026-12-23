@@ -21,6 +21,7 @@ pub mod state;
 pub mod updater;
 
 pub use commands::analysis::*;
+pub use commands::audio_report::*;
 pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
 pub use commands::credits::*;
@@ -375,6 +376,7 @@ pub fn run() {
             set_dsp_block_size,
             get_dsp_block_size,
             get_analysis_capabilities,
+            analyze_audio_file,
             list_ai_models,
             delete_ai_model,
             download_ai_model,

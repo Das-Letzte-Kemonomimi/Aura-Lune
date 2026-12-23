@@ -19,7 +19,10 @@ use tauri::State;
 
 /// The local audio file behind a track the UI wants analysed: a file on disk, or the cached
 /// download of a streaming provider track. Live radio never ends, so there is nothing to analyse.
-async fn resolve_analysis_source(state: &AppState, path: &str) -> Result<PathBuf, CommandError> {
+pub(super) async fn resolve_analysis_source(
+    state: &AppState,
+    path: &str,
+) -> Result<PathBuf, CommandError> {
     if path.starts_with("http://") || path.starts_with("https://") {
         return Err(CommandError::validation("Live radio cannot be analysed."));
     }

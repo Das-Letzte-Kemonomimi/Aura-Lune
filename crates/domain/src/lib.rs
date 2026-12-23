@@ -1,6 +1,7 @@
 pub mod album_grouping;
 pub mod analysis;
 pub mod artist_credit;
+pub mod audio_report;
 pub mod autoeq;
 pub mod autoplay;
 pub mod bit_perfect;

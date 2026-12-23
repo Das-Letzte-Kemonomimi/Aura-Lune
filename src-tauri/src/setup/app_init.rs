@@ -167,6 +167,7 @@ fn build_app_state(
         window_revealed: AtomicBool::new(false),
         window_hidden: AtomicBool::new(false),
         waveform_cache: Arc::default(),
+        audio_reports: Default::default(),
         engine,
         cover_versions: CoverVersions::default(),
         db,

@@ -14,7 +14,7 @@ const MusicAnalysisModal = React.lazy(() => import('../MusicAnalysisModal').then
 const StemProjectStudioModal = React.lazy(() => import('../StemProjectStudioModal').then((m) => ({ default: m.StemProjectStudioModal })));
 const CreateStemProjectModal = React.lazy(() => import('../CreateStemProjectModal').then((m) => ({ default: m.CreateStemProjectModal })));
 
-/** Chords, piano roll, stems and the AI models. */
+/** What the file measures, chords, piano roll, stems and the AI models. */
 export function MusicAnalysisModalHost() {
   const { language } = usePreferencesState();
   const { showMessage } = usePreferencesActions();

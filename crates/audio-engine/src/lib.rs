@@ -24,15 +24,15 @@ pub mod uri;
 mod wav;
 
 pub use analysis::{
-    analyze_track_chords_and_grid, analyze_track_key_bpm, analyze_track_replaygain,
-    analyze_track_transcription, analyze_waveform_and_silence, chord_emissions,
-    decode_complete_for_analysis, decode_snippet_for_analysis, decode_sound_clip,
+    analyze_audio_file, analyze_track_chords_and_grid, analyze_track_key_bpm,
+    analyze_track_replaygain, analyze_track_transcription, analyze_waveform_and_silence,
+    chord_emissions, decode_complete_for_analysis, decode_snippet_for_analysis, decode_sound_clip,
     decode_stereo_for_stems, detect_chords_from_samples, detect_chords_with_grid,
     detect_notes_from_samples, detect_silence_bounds, export_chords_to_chordpro,
     export_chords_to_json, export_chords_to_text, export_transcription_to_json,
     export_transcription_to_midi, extract_beat_grid, extract_chroma_frame,
     extract_track_waveform_spectrum, generate_chord_templates, midi_pitch_to_name,
-    parse_chord_symbol, viterbi_smooth_chords, write_replaygain_tags_to_file, ChordDef,
+    parse_chord_symbol, viterbi_smooth_chords, write_replaygain_tags_to_file, ChordDef, FileReport,
     ReplayGainAnalysisResult, SpectralWaveformAccumulator, TrackKeyBpm, WaveformAccumulator,
     WaveformAndSilence, CHORD_ANALYZER_VERSION, SOUND_CLIP_SAMPLE_RATE,
     TRANSCRIPTION_ANALYZER_VERSION, WAVEFORM_ANALYZER_VERSION,

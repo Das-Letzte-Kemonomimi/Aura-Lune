@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
+  Activity,
   Music,
   Piano,
   Layers,
@@ -7,15 +8,15 @@ import {
   BarChart2,
   Sliders,
 } from '../ui/icons';
+import { AudioReportView } from '../player/audio-report/AudioReportView';
 import { ChordTimelineView } from '../player/ChordTimelineView';
 import { PianoRollView } from '../player/piano-roll/PianoRollView';
 import { StemMixerModal } from './StemMixerModal';
 import { ModelManagerModal } from './ModelManagerModal';
 import { StemProjectsLibraryView } from '../../views/stems/StemProjectsLibraryView';
+import type { AnalysisTab } from '../../hooks/useModalManager';
 import { type Language, getTranslations } from '../../i18n';
 import { ModalBody, ModalHeader, ModalShell, SegmentedControl, type SegmentedItem } from '../ui';
-
-type AnalysisTab = 'chords' | 'pianoroll' | 'stems' | 'projects' | 'models';
 
 export interface MusicAnalysisModalProps {
   isOpen: boolean;
@@ -55,7 +56,7 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
   pitchSemitones = 0,
   onSeek,
   onSetLoop,
-  initialTab = 'chords',
+  initialTab = 'audio',
   onOpenStemProject,
   onOpenCreateProject,
   currentLang = 'en',
@@ -74,6 +75,7 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
 
   const tabItems = useMemo<SegmentedItem<AnalysisTab>[]>(
     () => [
+      { value: 'audio', label: t.audioReport.tab, icon: <Activity size={14} /> },
       { value: 'chords', label: t.analysis.tabChords, icon: <Music size={14} /> },
       { value: 'pianoroll', label: t.analysis.tabPianoRoll, icon: <Piano size={14} /> },
       { value: 'stems', label: t.analysis.tabStems, icon: <Layers size={14} /> },
@@ -105,6 +107,10 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
       />
 
       <ModalBody className="p-5">
+        {activeTab === 'audio' && (
+          <AudioReportView trackPath={trackPath} trackTitle={displayTitle} currentLang={currentLang} />
+        )}
+
         {activeTab === 'chords' && (
           <ChordTimelineView
             trackId={trackId}

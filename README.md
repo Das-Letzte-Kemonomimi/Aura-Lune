@@ -178,7 +178,7 @@ Downloads: **[latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune
   </tr>
   <tr>
     <td valign="top"><b>📚 Library &amp; Tagging</b><br/>Fast SQLite library with foobar2000-style facets, tag editor, MusicBrainz / AcoustID, synced LRC lyrics with Romaji, web radio and transcoder.</td>
-    <td valign="top"><b>🎼 Music Analysis</b><br/>Chord detection, piano-roll transcription with MIDI export, 4-stem separation (HTDemucs v4) and Moises-style stem projects.</td>
+    <td valign="top"><b>🎼 Music Analysis</b><br/>Audio file report (spectrogram, loudness, true peak, dynamic range, clipping), chord detection, piano-roll transcription with MIDI export, 4-stem separation (HTDemucs v4) and Moises-style stem projects.</td>
     <td valign="top"><b>⏱️ Player Tools</b><br/>A-B looper, bookmarks, sleep timer, mini-player, Big Screen mode, command palette (<code>Ctrl+K</code>) and Auralune Recap.</td>
   </tr>
 </table>
