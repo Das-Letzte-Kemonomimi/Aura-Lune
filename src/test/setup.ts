@@ -20,3 +20,10 @@ beforeEach(() => {
   resetToolsStatusRequest();
   clearRecapCache();
 });
+
+// Tests fire pointer events without a real pointer, which jsdom refuses to capture.
+// Model tests run without a DOM, so there is no Element there.
+if (typeof Element !== 'undefined') {
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.releasePointerCapture = () => {};
+}
