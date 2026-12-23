@@ -66,7 +66,7 @@ If a check cannot run in your environment, say which one and why.
 - **Package manager**: npm only, never pnpm, yarn or bun.
 - **No Python**: tooling and tests are Rust or TypeScript/Node.
 - **Language**: code, comments, docs, error contexts and commit messages are in English. Translate Polish comments when you edit the lines they describe.
-- **Formatting**: `rustfmt` defaults for Rust. TypeScript has no auto-formatter, so match the surrounding code.
+- **Formatting**: `rustfmt` defaults for Rust. List commits that only reformat in `.git-blame-ignore-revs`. TypeScript has no auto-formatter, so match the surrounding code.
 - **Control flow**: prefer early returns over nested conditionals.
 - **Rust strings**: `format!("{variable}")`, not `format!("{}", variable)`.
 - **Errors**: crates return their own `thiserror` enums and Tauri commands return `Result<T, CommandError>`, never `Result<_, String>`. In TypeScript use `catch (e: unknown)` with `errorMessage(e)`.
