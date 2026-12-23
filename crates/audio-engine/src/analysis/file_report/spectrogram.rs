@@ -1,8 +1,8 @@
 //! Spectrogram of a whole track, plus what its average spectrum tells: tone balance and cutoff.
 
 use super::cutoff::find_cutoff;
-use crate::fft::{forward_f32, Transform};
-use domain::audio_report::{power_ratio_db, SpectralCutoff, ToneBalance, TrackSpectrogram};
+use crate::fft::{Transform, forward_f32};
+use domain::audio_report::{SpectralCutoff, ToneBalance, TrackSpectrogram, power_ratio_db};
 use std::f64::consts::TAU;
 
 /// FFT length at 48 kHz; it grows with the sample rate, so a bin stays about 6 Hz wide.

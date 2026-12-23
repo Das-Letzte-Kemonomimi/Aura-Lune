@@ -21,7 +21,7 @@ pub use cache_meta::{
     search_get_cache_stats, search_get_queue_provider_meta, search_update_cache_settings,
 };
 pub use resolution::{
-    invalidate_provider_stream, prewarm_provider_uri, resolve_provider_uri_blocking, PlayingUri,
+    PlayingUri, invalidate_provider_stream, prewarm_provider_uri, resolve_provider_uri_blocking,
 };
 pub(crate) use runtime::current_registry;
 use runtime::{current_active_provider_id, current_enabled_providers};
@@ -35,13 +35,13 @@ use crate::AppState;
 use async_trait::async_trait;
 use domain::queue::{QueueItem, QueueMutationAck};
 use providers::youtube::{
-    detect_ytdlp_tool_limitation, run_ytdlp_command, StreamQuality, YtDlpRequest, YtDlpRunner,
+    StreamQuality, YtDlpRequest, YtDlpRunner, detect_ytdlp_tool_limitation, run_ytdlp_command,
 };
 use providers::{
-    build_logical_uri, BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind,
-    CollectionDetail, JellyfinConfig, NavidromeConfig, ProviderError, ProviderLimitation,
+    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    DEFAULT_PROVIDER_ID, JellyfinConfig, NavidromeConfig, ProviderError, ProviderLimitation,
     ProviderRegistry, ProviderStatus, ResolvedStream, SearchResults, YouTubeConfig,
-    DEFAULT_PROVIDER_ID,
+    build_logical_uri,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -146,9 +146,10 @@ pub fn build_provider_registry_with_innertube(
         .filter(|s| !s.is_empty());
     let cookies_path = youtube_cookies_file(data_dir);
     if let Some(ref raw_cookie) = cookie
-        && !cookies_path.exists() {
-            let _ = auth::write_private_cookie_file(&cookies_path, raw_cookie);
-        }
+        && !cookies_path.exists()
+    {
+        let _ = auth::write_private_cookie_file(&cookies_path, raw_cookie);
+    }
 
     let (cache_enabled, cache_max_mb) = cache_meta::parse_cache_policy(settings);
     let browse_cache_dir = cache_meta::remote_audio_cache_dir(data_dir);
@@ -223,16 +224,17 @@ pub fn resolve_enabled_providers(
     registry: &ProviderRegistry,
 ) -> Vec<String> {
     if let Some(raw_json) = settings.get(SEARCH_ENABLED_PROVIDERS_KEY)
-        && let Ok(parsed) = serde_json::from_str::<Vec<String>>(raw_json) {
-            let mut out = Vec::new();
-            for id in parsed {
-                let clean = id.trim();
-                if registry.get(clean).is_ok() && !out.iter().any(|existing| existing == clean) {
-                    out.push(clean.to_string());
-                }
+        && let Ok(parsed) = serde_json::from_str::<Vec<String>>(raw_json)
+    {
+        let mut out = Vec::new();
+        for id in parsed {
+            let clean = id.trim();
+            if registry.get(clean).is_ok() && !out.iter().any(|existing| existing == clean) {
+                out.push(clean.to_string());
             }
-            return out;
         }
+        return out;
+    }
 
     let mut defaults = vec![DEFAULT_PROVIDER_ID.to_string()];
     for status in registry.list_statuses(DEFAULT_PROVIDER_ID) {
@@ -321,9 +323,10 @@ async fn record_provider_covers(state: &AppState, items: Vec<CatalogItem>) {
                         sc.duration_ms = item.duration_ms;
                     }
                     if let Some(c) = effective_cover.as_deref().or(raw_cover)
-                        && sc.cover_url.is_none() {
-                            sc.cover_url = Some(c.to_string());
-                        }
+                        && sc.cover_url.is_none()
+                    {
+                        sc.cover_url = Some(c.to_string());
+                    }
                 });
             }
             let meta = cache_meta::build_cached_track_meta(&st, &logical_uri, None)

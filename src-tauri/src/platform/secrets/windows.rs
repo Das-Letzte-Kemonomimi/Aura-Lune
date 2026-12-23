@@ -1,12 +1,12 @@
 //! Windows Credential Manager backend (`CredReadW` / `CredWriteW` / `CredDeleteW`).
 
-use super::{SecretStore, KEYRING_APP_ID};
+use super::{KEYRING_APP_ID, SecretStore};
 use std::path::Path;
-use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Security::Credentials::{
-    CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE,
-    CRED_TYPE_GENERIC,
+    CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW,
+    CredWriteW,
 };
+use windows::core::{PCWSTR, PWSTR};
 
 /// Windows Credential Manager implementation of [`SecretStore`].
 #[derive(Debug, Default)]

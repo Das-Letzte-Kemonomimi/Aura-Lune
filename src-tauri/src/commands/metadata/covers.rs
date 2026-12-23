@@ -4,8 +4,8 @@ use super::super::error::CommandError;
 use crate::AppState;
 use audio_engine::sync::RwLockExt;
 use base64::Engine;
-use metadata::cover_query::{match_score_with_context, AlbumLookupContext, CandidateContext};
 use metadata::CoverCandidateDto;
+use metadata::cover_query::{AlbumLookupContext, CandidateContext, match_score_with_context};
 use std::path::Path;
 use tauri::State;
 use tracing::info;
@@ -547,12 +547,13 @@ pub async fn get_track_cover(
 ) -> Result<Option<String>, CommandError> {
     if let Some(track) = state.db.find_track_by_path_or_uri(&track_path).await? {
         if let Some(album_id) = track.album_id
-            && let Some(album) = state.db.get_album_by_id(album_id).await? {
-                let cover = album.cover_path.as_deref();
-                if let Some(url) = state.cover_versions.url_opt(album.id, cover) {
-                    return Ok(Some(url));
-                }
+            && let Some(album) = state.db.get_album_by_id(album_id).await?
+        {
+            let cover = album.cover_path.as_deref();
+            if let Some(url) = state.cover_versions.url_opt(album.id, cover) {
+                return Ok(Some(url));
             }
+        }
 
         let track_id = track.id;
         let path_buf = audio_engine::uri::local_path(&track.path);

@@ -1,4 +1,4 @@
-use auralune_desktop::fs_util::{write_atomic, StagedFile};
+use auralune_desktop::fs_util::{StagedFile, write_atomic};
 use auralune_desktop::single_flight::SingleFlightLocks;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -2,10 +2,10 @@
 //! optional single-entry zip extraction, `--version` self-check, atomic rename into place,
 //! and a small manifest recording which release asset each managed binary came from.
 
+use super::ToolId;
 use super::versions::{
     deno_archive_entry_for, deno_asset_name_for, version_token, ytdlp_asset_name_for,
 };
-use super::ToolId;
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::TargetOs;
 use crate::updater::check::parse_sha256sums;
@@ -357,7 +357,7 @@ pub async fn remove_tool(data_dir: &Path, tool: ToolId) -> Result<(), CommandErr
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => {
             return Err(CommandError::from(e)
-                .context(format!("Failed to remove the managed {}", tool.label())))
+                .context(format!("Failed to remove the managed {}", tool.label())));
         }
     }
     let data = data_dir.to_path_buf();

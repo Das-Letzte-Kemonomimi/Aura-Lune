@@ -15,19 +15,19 @@
 //! 6. applies silence trimming at the start and end of a track (when enabled),
 //! 7. fills the queue with similar tracks before it runs out (Autoplay).
 
+use crate::AppState;
 use crate::commands::playback::{
-    sync_mpris_from_queue_item, tick_status, PlaybackProgressDto, PlaybackStatusDto, TickState,
+    PlaybackProgressDto, PlaybackStatusDto, TickState, sync_mpris_from_queue_item, tick_status,
 };
 use crate::setup::autoplay::AutoplayFiller;
 use crate::setup::server_plays::{ServerPlay, ServerPlayWatch};
 use crate::setup::silence_trim::SilenceTrimmer;
-use crate::AppState;
 use audio_engine::sync::{LockExt, RwLockExt};
-use domain::listening::{outro_ms, EndReason, ListeningTracker, PlaybackSample};
-use domain::queue::LoopMode;
 use domain::PlaybackState;
-use std::sync::atomic::Ordering;
+use domain::listening::{EndReason, ListeningTracker, PlaybackSample, outro_ms};
+use domain::queue::LoopMode;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use storage::PlayEventUpsert;
 use tauri::{AppHandle, Emitter, Manager};

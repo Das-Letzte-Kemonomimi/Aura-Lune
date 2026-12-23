@@ -272,8 +272,8 @@ fn test_combined_preamp_combination_table() {
 #[test]
 fn test_combined_preamp_clamps() {
     use domain::equalizer::{
-        combined_preamp_db, TOTAL_PREAMP_MAX_DB, TOTAL_PREAMP_MIN_DB, USER_PREAMP_MAX_DB,
-        USER_PREAMP_MIN_DB,
+        TOTAL_PREAMP_MAX_DB, TOTAL_PREAMP_MIN_DB, USER_PREAMP_MAX_DB, USER_PREAMP_MIN_DB,
+        combined_preamp_db,
     };
     // The user preamp alone is clamped to ±15 dB.
     assert_eq!(
@@ -332,7 +332,7 @@ fn test_replaygain_two_preamps_map_to_rgvolume() {
 
 #[test]
 fn export_range_duration_scales_with_dsp_speed() {
-    use domain::transcode::{scale_by_speed, DspExportSettings, TimeRange};
+    use domain::transcode::{DspExportSettings, TimeRange, scale_by_speed};
 
     let range = TimeRange::new(1_000, Some(5_000)).unwrap();
     // Faster playback shortens the file, slower playback lengthens it.
@@ -388,7 +388,7 @@ fn test_parametric_eq_corrupt_saved_state_is_rejected() {
 #[test]
 fn test_dsp_models_sanitize_non_finite_inputs() {
     use domain::dynamics::{CompressorConfig, SaturatorConfig, SaturatorMode};
-    use domain::equalizer::{combined_preamp_db, EqualizerState};
+    use domain::equalizer::{EqualizerState, combined_preamp_db};
     use domain::parametric_eq::{ParametricBand, ParametricFilterType};
 
     assert_eq!(EqualizerState::clamp_gain(f64::NAN), 0.0);

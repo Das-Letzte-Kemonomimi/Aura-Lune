@@ -6,11 +6,11 @@
 
 use super::analysis::resolve_analysis_source;
 use super::error::CommandError;
-use crate::single_flight::SingleFlightLocks;
 use crate::AppState;
+use crate::single_flight::SingleFlightLocks;
 use audio_engine::sync::LockExt;
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use domain::audio_report::{AudioMeasurements, GainSummary, TrackSpectrogram};
 use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
@@ -166,10 +166,9 @@ impl AudioReportState {
             return Ok(None);
         }
         let stamp = FileStamp::read(path).await?;
-        if !force_recompute
-            && let Some(report) = self.cached(&stamp) {
-                return Ok(Some(report));
-            }
+        if !force_recompute && let Some(report) = self.cached(&stamp) {
+            return Ok(Some(report));
+        }
         let (path, size) = (stamp.path.clone(), stamp.size);
         let report =
             tokio::task::spawn_blocking(move || build_report(&path, size, &cancel)).await??;

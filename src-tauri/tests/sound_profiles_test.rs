@@ -159,12 +159,13 @@ async fn forgetting_a_device_keeps_what_is_playing() {
 
     assert!(app.crossfeed());
     assert!(app.profiles.follow(SPEAKERS).await.unwrap().is_none());
-    assert!(app
-        .db
-        .list_device_sound_profiles()
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        app.db
+            .list_device_sound_profiles()
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]

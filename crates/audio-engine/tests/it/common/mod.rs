@@ -4,9 +4,9 @@
 // Each test binary uses its own part of the harness.
 #![allow(dead_code)]
 
-use audio_engine::{write_replaygain_tags_to_file, write_wav_file, AudioEngine, PlayerEvent};
-use domain::queue::QueueItem;
+use audio_engine::{AudioEngine, PlayerEvent, write_replaygain_tags_to_file, write_wav_file};
 use domain::PlaybackState;
+use domain::queue::QueueItem;
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use std::path::{Path, PathBuf};

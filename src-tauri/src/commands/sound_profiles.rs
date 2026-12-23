@@ -1,8 +1,8 @@
 //! Commands for per-device sound profiles (logic in `setup::sound_profiles`).
 
 use super::error::CommandError;
-use crate::setup::sound_profiles::AppliedSoundProfile;
 use crate::AppState;
+use crate::setup::sound_profiles::AppliedSoundProfile;
 use audio_engine::{AudioEngine, DeviceManager};
 use serde::Serialize;
 use tauri::State;

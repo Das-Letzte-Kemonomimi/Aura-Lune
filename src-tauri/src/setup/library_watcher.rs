@@ -1,9 +1,9 @@
 //! Live folder watching: while the app runs, new, changed, moved and deleted files in the music
 //! folders reach the library on their own.
 
-use crate::commands::library_refresh::{check_watched_folders, load_scan_roots, run_watched_paths};
 use crate::AppState;
-use library::{changes_settled, LibraryWatch, WatchBatch};
+use crate::commands::library_refresh::{check_watched_folders, load_scan_roots, run_watched_paths};
+use library::{LibraryWatch, WatchBatch, changes_settled};
 use std::time::Duration;
 use storage::Database;
 use tauri::{AppHandle, Manager};

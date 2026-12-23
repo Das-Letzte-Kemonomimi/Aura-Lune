@@ -8,8 +8,8 @@ use audio_engine::sync::LockExt;
 use library::{RefreshMode, RefreshProgress, RefreshSummary};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use storage::{ArtistIndexEntry, Database};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -336,9 +336,10 @@ pub async fn reconcile_library_incremental_unlocked(state: &AppState, track_ids:
         warn!("Album regrouping failed: {err}");
     }
     if !track_ids.is_empty()
-        && let Err(err) = state.db.reconcile_artists_for_tracks(track_ids).await {
-            warn!("Incremental artist regrouping failed: {err}");
-        }
+        && let Err(err) = state.db.reconcile_artists_for_tracks(track_ids).await
+    {
+        warn!("Incremental artist regrouping failed: {err}");
+    }
     debug!(
         "Incremental library regrouping ({} tracks) took {:?}",
         track_ids.len(),

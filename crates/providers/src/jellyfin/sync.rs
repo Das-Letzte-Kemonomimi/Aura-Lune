@@ -1,15 +1,15 @@
 //! Jellyfin write-back: played state, favorites and playlists.
 
-use super::parser::is_track;
 use super::JellyfinProvider;
+use super::parser::is_track;
+use crate::ProviderError;
 use crate::model::encode_uri_segment;
 use crate::sync::{
-    require_id, require_name, stale_playlist, ServerPlaylist, ServerSync, ServerTrackState,
+    ServerPlaylist, ServerSync, ServerTrackState, require_id, require_name, stale_playlist,
 };
-use crate::ProviderError;
 use async_trait::async_trait;
 use reqwest::Method;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 impl JellyfinProvider {
     fn user_id(&self) -> &str {

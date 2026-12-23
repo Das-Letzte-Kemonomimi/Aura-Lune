@@ -6,10 +6,10 @@ use domain::device::{AudioCard, AudioSink, AudioSinkKind};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
-use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eMultimedia, eRender};
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
-    COINIT_MULTITHREADED,
+    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+    CoUninitialize,
 };
 
 struct ComGuard(bool);
@@ -71,9 +71,10 @@ fn device_id_from_props(device: &gst::Device) -> String {
     if let Some(props) = device.properties() {
         for key in ["wasapi2.device.id", "device.strid", "device.id"] {
             if let Ok(val) = props.get::<String>(key)
-                && !val.trim().is_empty() {
-                    return val;
-                }
+                && !val.trim().is_empty()
+            {
+                return val;
+            }
         }
     }
     device.display_name().to_string()

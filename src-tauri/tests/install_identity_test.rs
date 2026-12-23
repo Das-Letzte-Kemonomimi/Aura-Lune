@@ -1,6 +1,6 @@
 mod install_kind {
     use auralune_desktop::updater::{
-        can_self_install, classify_install, install_target, InstallKind,
+        InstallKind, can_self_install, classify_install, install_target,
     };
     use std::path::Path;
 
@@ -76,8 +76,8 @@ mod install_kind {
     #[test]
     fn windows_install_classification_and_target() {
         use auralune_desktop::updater::{
-            classify_windows_install, install_target_for, WINDOWS_NSIS_INSTALLER_NAME,
-            WINDOWS_PORTABLE_ARCHIVE_NAME,
+            WINDOWS_NSIS_INSTALLER_NAME, WINDOWS_PORTABLE_ARCHIVE_NAME, classify_windows_install,
+            install_target_for,
         };
 
         assert_eq!(

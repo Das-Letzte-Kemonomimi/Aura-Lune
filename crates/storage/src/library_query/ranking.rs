@@ -2,7 +2,7 @@
 
 use super::builder::*;
 use super::*;
-use crate::sql_helpers::{in_placeholders, SQLITE_IN_CHUNK};
+use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders};
 
 pub(super) const FORGOTTEN_MIN_PLAYS: i64 = 3;
 

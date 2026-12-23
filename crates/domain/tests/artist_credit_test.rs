@@ -1,6 +1,6 @@
 use domain::artist_credit::{
-    artist_match_key, parse_artist_credits, pick_display_name, primary_artist_name, Credit,
-    CreditRole,
+    Credit, CreditRole, artist_match_key, parse_artist_credits, pick_display_name,
+    primary_artist_name,
 };
 
 fn credits(raw: &str) -> Vec<(String, CreditRole)> {

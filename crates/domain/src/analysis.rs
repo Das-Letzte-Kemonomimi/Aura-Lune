@@ -186,9 +186,10 @@ impl StemMixerState {
         }
 
         if let Some(ref solo) = self.solo_stem
-            && solo != stem {
-                return 0.0;
-            }
+            && solo != stem
+        {
+            return 0.0;
+        }
 
         match stem {
             "vocals" => {

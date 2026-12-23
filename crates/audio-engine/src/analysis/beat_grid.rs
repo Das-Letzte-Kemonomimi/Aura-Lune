@@ -94,11 +94,7 @@ fn initial_phase(flux: &[f64], hop_sec: f64, period: f64) -> f64 {
         .iter()
         .enumerate()
         .fold((0usize, f64::NEG_INFINITY), |acc, (i, &v)| {
-            if v > acc.1 {
-                (i, v)
-            } else {
-                acc
-            }
+            if v > acc.1 { (i, v) } else { acc }
         })
         .0;
     (best as f64 + 0.5) / bins as f64 * period
@@ -123,11 +119,7 @@ fn first_downbeat(flux: &[f64], hop_sec: f64, period: f64, offset: f64, total_se
         .iter()
         .enumerate()
         .fold((0usize, f64::NEG_INFINITY), |acc, (i, &v)| {
-            if v > acc.1 + 1e-9 {
-                (i, v)
-            } else {
-                acc
-            }
+            if v > acc.1 + 1e-9 { (i, v) } else { acc }
         })
         .0
 }
@@ -142,11 +134,7 @@ fn snap_to_onset(flux: &[f64], hop_sec: f64, period: f64, predicted: f64) -> Opt
         return None;
     }
     let (best_h, best) = (lo..=hi).fold((lo, 0.0f64), |acc, h| {
-        if flux[h] > acc.1 {
-            (h, flux[h])
-        } else {
-            acc
-        }
+        if flux[h] > acc.1 { (h, flux[h]) } else { acc }
     });
     let ctx_half = (0.5 * period / hop_sec) as usize;
     let ctx_lo = (center.max(0) as usize).saturating_sub(ctx_half);

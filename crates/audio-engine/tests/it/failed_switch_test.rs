@@ -2,8 +2,8 @@
 //! queue cursor on it, never silent at volume 0 with the UI showing another track.
 
 use audio_engine::AudioEngine;
-use domain::queue::QueueItem;
 use domain::PlaybackState;
+use domain::queue::QueueItem;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -106,9 +106,11 @@ fn play_next_into_a_missing_file_keeps_the_old_song_audible() {
 fn append_and_play_a_missing_file_keeps_the_old_song_audible() {
     let engine = playing_engine(vec![item("a", fixture("test_sine_440hz.wav"))]);
 
-    assert!(engine
-        .append_and_play(vec![item("gone", missing())], 0, None)
-        .is_err());
+    assert!(
+        engine
+            .append_and_play(vec![item("gone", missing())], 0, None)
+            .is_err()
+    );
 
     assert_old_song_still_audible(&engine, "a");
 }
@@ -126,9 +128,11 @@ fn play_single_of_a_missing_file_keeps_the_old_song_audible() {
 fn replacing_the_queue_with_a_missing_file_stops_playback_cleanly() {
     let engine = playing_engine(vec![item("a", fixture("test_sine_440hz.wav"))]);
 
-    assert!(engine
-        .set_queue(vec![item("gone", missing())], Some(0))
-        .is_err());
+    assert!(
+        engine
+            .set_queue(vec![item("gone", missing())], Some(0))
+            .is_err()
+    );
 
     // The old queue is gone, so there is no song to keep: nothing plays, and volume is back.
     assert_ne!(engine.state(), PlaybackState::Playing);

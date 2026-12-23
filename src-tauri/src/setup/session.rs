@@ -1,8 +1,8 @@
 //! Backend-owned playback session persistence (`playback_session_state`) and versioned snapshots.
 
 use crate::commands::playback::{ActiveRadioContext, RadioRuntimeState};
-use audio_engine::sync::LockExt;
 use audio_engine::AudioEngine;
+use audio_engine::sync::LockExt;
 use domain::queue::QueueItem;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -248,9 +248,10 @@ pub fn save_session_sync(
     let active_radio = radio.lock_safe().active.clone();
     let snapshot = build_session_snapshot(engine, active_radio.as_ref());
     if let Ok(json) = serde_json::to_string(&snapshot)
-        && let Err(e) = rt.block_on(db.set_app_setting(SESSION_SETTING_KEY, &json)) {
-            warn!("Failed to persist playback session state on exit: {}", e);
-        }
+        && let Err(e) = rt.block_on(db.set_app_setting(SESSION_SETTING_KEY, &json))
+    {
+        warn!("Failed to persist playback session state on exit: {}", e);
+    }
 }
 
 /// Debounced single-writer persisting `playback_session_state` to SQLite.
@@ -303,9 +304,10 @@ impl SessionSaver {
                 let active_radio = radio.lock_safe().active.clone();
                 let snapshot = build_session_snapshot(&engine, active_radio.as_ref());
                 if let Ok(json) = serde_json::to_string(&snapshot)
-                    && let Err(e) = db.set_app_setting(SESSION_SETTING_KEY, &json).await {
-                        warn!("Failed to save playback session state: {}", e);
-                    }
+                    && let Err(e) = db.set_app_setting(SESSION_SETTING_KEY, &json).await
+                {
+                    warn!("Failed to save playback session state: {}", e);
+                }
             }
         });
 

@@ -6,7 +6,7 @@
 //! Keeps percussive transients (kick, snare, cymbals) across the full
 //! frequency range, and the stems always sum to exactly 100% of the input.
 
-use crate::fft::{forward_f32, inverse_f32, Transform};
+use crate::fft::{Transform, forward_f32, inverse_f32};
 use rustfft::num_complex::Complex;
 use std::f32::consts::PI;
 use std::ops::Range;

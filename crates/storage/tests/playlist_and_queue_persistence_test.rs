@@ -541,10 +541,11 @@ async fn edit_pin_move_bulk_remove_replace_duplicate_and_cover_work() {
 
     // Update details & duplicate name validation
     let other = db.create_playlist("Taken").await.unwrap();
-    assert!(db
-        .update_playlist_details(pl, "Taken", "Desc", true)
-        .await
-        .is_err());
+    assert!(
+        db.update_playlist_details(pl, "Taken", "Desc", true)
+            .await
+            .is_err()
+    );
     db.update_playlist_details(pl, "Renamed", "New description", true)
         .await
         .unwrap();

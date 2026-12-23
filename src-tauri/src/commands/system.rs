@@ -4,7 +4,7 @@ use super::error::CommandError;
 use crate::AppState;
 use audio_engine::Transcoder;
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
-use domain::window::{MiniPlayerMemory, WindowLayout, DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE};
+use domain::window::{DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE, MiniPlayerMemory, WindowLayout};
 use gstreamer as gst;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

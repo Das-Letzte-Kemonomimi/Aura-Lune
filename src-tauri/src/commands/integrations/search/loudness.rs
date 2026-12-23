@@ -8,8 +8,8 @@
 //! gain is not changed mid-track.
 
 use audio_engine::sync::LockExt;
-use providers::youtube::{read_sidecar_meta, write_sidecar_meta};
 use providers::ResolvedStream;
+use providers::youtube::{read_sidecar_meta, write_sidecar_meta};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

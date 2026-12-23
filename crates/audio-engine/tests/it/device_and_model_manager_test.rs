@@ -1,5 +1,5 @@
-use audio_engine::device::{WindowsDeviceCandidate, WASAPI2_DEFAULT_DEVICE_ID};
-use audio_engine::{cached_file_sha256, calculate_file_sha256, DeviceManager};
+use audio_engine::device::{WASAPI2_DEFAULT_DEVICE_ID, WindowsDeviceCandidate};
+use audio_engine::{DeviceManager, cached_file_sha256, calculate_file_sha256};
 use domain::device::{AudioSinkKind, BluetoothCodec};
 use std::fs;
 

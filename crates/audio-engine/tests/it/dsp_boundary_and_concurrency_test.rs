@@ -52,8 +52,8 @@ fn test_dsp_boundary_clamping_and_rapid_seeks() {
 #[test]
 fn test_concurrent_play_and_play_index_do_not_deadlock() {
     use domain::queue::QueueItem;
-    use std::sync::mpsc;
     use std::sync::Arc;
+    use std::sync::mpsc;
 
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let root = manifest_dir.parent().unwrap().parent().unwrap();

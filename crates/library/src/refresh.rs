@@ -5,7 +5,7 @@
 //! Every destructive step runs after an optional `VACUUM INTO` backup, and rows whose drive or
 //! library folder is missing (unmounted) or cannot be read are never touched.
 
-use crate::file_check::{check_again, FileChecker};
+use crate::file_check::{FileChecker, check_again};
 use crate::mounts::AbsentDrives;
 use crate::scan_options::ScanOptions;
 use crate::scanner::ScanState;
@@ -13,13 +13,13 @@ use crate::{LibraryError, LibraryScanner};
 use domain::album_grouping::{album_dir_key, album_title_key};
 use domain::artist_credit::{artist_match_key, primary_artist_name};
 use domain::library_dedupe::{
-    is_identical, is_relink_match, pick_keeper, DedupeFacts, KeeperFacts, MissingKind,
+    DedupeFacts, KeeperFacts, MissingKind, is_identical, is_relink_match, pick_keeper,
 };
 use serde::Serialize;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use storage::{Database, RefreshTrackRow};
 use tracing::info;
 

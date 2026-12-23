@@ -4,7 +4,7 @@
 //! Input is mono samples; output is a 12-pitch-class vector per STFT frame. Frame vectors
 //! are later aggregated by median within a beat (see [`StftChroma::beat_chroma`]).
 
-use crate::fft::{forward_f32, Transform};
+use crate::fft::{Transform, forward_f32};
 use std::f64::consts::PI;
 
 /// STFT window size (≈186 ms at 22.05 kHz).

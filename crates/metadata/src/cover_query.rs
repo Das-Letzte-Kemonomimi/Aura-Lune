@@ -416,10 +416,10 @@ pub fn match_score_with_context(
     if let (Some(wanted_mbid), Some(cand_mbid)) = (
         ctx.release_mbid.as_deref().filter(|m| !m.trim().is_empty()),
         cand.release_mbid.filter(|m| !m.trim().is_empty()),
-    )
-        && wanted_mbid.eq_ignore_ascii_case(cand_mbid) {
-            return 100;
-        }
+    ) && wanted_mbid.eq_ignore_ascii_case(cand_mbid)
+    {
+        return 100;
+    }
 
     let mut score = i32::from(match_score(album, artist, cand.title, cand.artist));
 

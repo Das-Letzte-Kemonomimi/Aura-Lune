@@ -2,16 +2,16 @@
 
 use super::activity::build_activity_payload;
 use super::transport::{
-    connect_and_handshake, read_ipc_frame, send_ipc_frame, BoxedIpcRead, BoxedIpcWrite,
+    BoxedIpcRead, BoxedIpcWrite, connect_and_handshake, read_ipc_frame, send_ipc_frame,
 };
 use super::{
-    next_reconnect_backoff, DiscordRpcCommand, DiscordRpcStatus, DiscordTrackInfo,
-    DEFAULT_DISCORD_CLIENT_ID,
+    DEFAULT_DISCORD_CLIENT_ID, DiscordRpcCommand, DiscordRpcStatus, DiscordTrackInfo,
+    next_reconnect_backoff,
 };
 use domain::PlaybackState;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 use tracing::{debug, info};
 
@@ -390,9 +390,10 @@ impl DiscordRpcWorker {
         }
 
         if let Some(deadline) = self.next_connect_at
-            && tokio::time::Instant::now() < deadline {
-                return false;
-            }
+            && tokio::time::Instant::now() < deadline
+        {
+            return false;
+        }
 
         if let Some((read_half, write_half, endpoint)) =
             connect_and_handshake(&self.client_id).await

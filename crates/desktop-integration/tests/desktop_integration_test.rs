@@ -1,4 +1,4 @@
-use desktop_integration::{build_activity_payload, DiscordTrackInfo};
+use desktop_integration::{DiscordTrackInfo, build_activity_payload};
 use domain::PlaybackState;
 
 #[test]

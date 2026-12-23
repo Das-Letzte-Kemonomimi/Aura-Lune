@@ -399,16 +399,18 @@ async fn test_background_cover_context_and_cooldowns() {
             .unwrap(),
         vec![album_id]
     );
-    assert!(db
-        .list_album_ids_needing_background_cover(false, 1100, 1100)
-        .await
-        .unwrap()
-        .is_empty());
-    assert!(db
-        .list_albums_needing_background_cover(1100, 1100, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        db.list_album_ids_needing_background_cover(false, 1100, 1100)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        db.list_albums_needing_background_cover(1100, 1100, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         db.list_albums_needing_background_cover(1200, 1100, 10)
             .await
@@ -418,14 +420,16 @@ async fn test_background_cover_context_and_cooldowns() {
     );
 
     // Setting cover_path via `update_album_cover_if_missing` succeeds once, then refuses overwrite.
-    assert!(db
-        .update_album_cover_if_missing(album_id, "/cache/covers/a1.jpg", Some("mbid-1"))
-        .await
-        .unwrap());
-    assert!(!db
-        .update_album_cover_if_missing(album_id, "/cache/covers/a2.jpg", None)
-        .await
-        .unwrap());
+    assert!(
+        db.update_album_cover_if_missing(album_id, "/cache/covers/a1.jpg", Some("mbid-1"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !db.update_album_cover_if_missing(album_id, "/cache/covers/a2.jpg", None)
+            .await
+            .unwrap()
+    );
     let updated = db.get_album_by_id(album_id).await.unwrap().unwrap();
     assert_eq!(updated.cover_path.as_deref(), Some("/cache/covers/a1.jpg"));
     assert_eq!(updated.release_mbid.as_deref(), Some("mbid-1"));

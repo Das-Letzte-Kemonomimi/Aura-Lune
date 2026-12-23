@@ -1,9 +1,9 @@
 //! Multi-track stem studio projects, mix presets, playback and ZIP export.
 
 use super::super::error::CommandError;
-use crate::fs_util::StagedFile;
 use crate::AppState;
-use audio_engine::{get_stem_projects_cache_dir, StemSeparator};
+use crate::fs_util::StagedFile;
+use audio_engine::{StemSeparator, get_stem_projects_cache_dir};
 use domain::{
     PlaybackState, QueueItem, StemChannel, StemProject, StemProjectMix, StemProjectStatus,
 };
@@ -358,17 +358,18 @@ pub async fn restore_original_track(state: State<'_, AppState>) -> Result<(), Co
 
     if let Some(mut item) = state.engine.current_item() {
         if let Some(tid) = item.track_id
-            && let Ok(Some(track)) = state.db.get_track_by_id(tid).await {
-                let restored = state.db.queue_item_for_track(&track).await;
-                state.engine.update_item_metadata_by_uri(
-                    &item.uri,
-                    Some(&restored.title),
-                    Some(&restored.artist),
-                    restored.album.as_deref(),
-                    (restored.duration_ms > 0).then_some(restored.duration_ms),
-                );
-                item = state.engine.current_item().unwrap_or(restored);
-            }
+            && let Ok(Some(track)) = state.db.get_track_by_id(tid).await
+        {
+            let restored = state.db.queue_item_for_track(&track).await;
+            state.engine.update_item_metadata_by_uri(
+                &item.uri,
+                Some(&restored.title),
+                Some(&restored.artist),
+                restored.album.as_deref(),
+                (restored.duration_ms > 0).then_some(restored.duration_ms),
+            );
+            item = state.engine.current_item().unwrap_or(restored);
+        }
         crate::commands::playback::sync_mpris_from_queue_item(&item, &state);
     }
     state.session_saver.request_save();

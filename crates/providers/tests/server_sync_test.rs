@@ -358,9 +358,11 @@ async fn jellyfin_opens_a_playlist_in_playlist_order() {
 
     // Removal works by position, so the page must list entries as the playlist orders them.
     assert_eq!(detail.tracks.len(), 2);
-    assert!(sent(&log)
-        .iter()
-        .any(|r| r == "GET /Playlists/pl-1/Items?userId=user-42"));
+    assert!(
+        sent(&log)
+            .iter()
+            .any(|r| r == "GET /Playlists/pl-1/Items?userId=user-42")
+    );
 }
 
 /// A change that may already have happened must not be repeated behind the user's back.

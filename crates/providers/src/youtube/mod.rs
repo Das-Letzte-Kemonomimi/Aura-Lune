@@ -8,31 +8,31 @@ pub mod quality;
 pub mod ytdlp;
 
 pub use cache::{
-    cached_dir_stats, clear_cached_audio_dir, prune_audio_cache_to_budget, read_sidecar_meta,
-    sanitize_cache_id, sidecar_meta_path, touch_cache_file, write_sidecar_meta,
-    CachedProviderSidecar, CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES,
+    CachedProviderSidecar, CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES, cached_dir_stats,
+    clear_cached_audio_dir, prune_audio_cache_to_budget, read_sidecar_meta, sanitize_cache_id,
+    sidecar_meta_path, touch_cache_file, write_sidecar_meta,
 };
 pub use quality::{StreamQuality, YTDLP_AUDIO_FORMAT};
 pub use ytdlp::{
+    DefaultYtDlpRunner, PRIMARY_PLAYER_CLIENT, TOOLS_SETTINGS_HINT, YtDlpRequest, YtDlpRunner,
     classify_ytdlp_error, detect_ytdlp_tool_limitation, player_client_extractor_args,
     resolve_cached_local_stream, run_ytdlp_command, should_retry_with_default_client,
-    DefaultYtDlpRunner, YtDlpRequest, YtDlpRunner, PRIMARY_PLAYER_CLIENT, TOOLS_SETTINGS_HINT,
 };
 
-use crate::browse_cache::{compute_scope_hash, ProviderBrowseCache};
+use crate::ProviderError;
+use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
-    encode_uri_segment, BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind,
-    CollectionDetail, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
-    ProviderLimitation, ResolvedStream,
+    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream,
+    encode_uri_segment,
 };
 use crate::provider::MusicProvider;
 use crate::shared::{
-    now_epoch_ms, proxy_browse_section_covers, proxy_catalog_item_covers,
-    proxy_cover_url_if_remote, read_bounded_image_response, ProviderHttp, StreamUrlCache,
+    ProviderHttp, StreamUrlCache, now_epoch_ms, proxy_browse_section_covers,
+    proxy_catalog_item_covers, proxy_cover_url_if_remote, read_bounded_image_response,
 };
-use crate::ProviderError;
 use async_trait::async_trait;
-use innertube::{extract_sapisid, to_cookie_header, InnerTubeClient};
+use innertube::{InnerTubeClient, extract_sapisid, to_cookie_header};
 use metadata::net_guard::ensure_public_https_url;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -199,9 +199,10 @@ impl YouTubeMusicProvider {
         }
         for item in items {
             if let Some(ref url) = item.cover_url
-                && url.starts_with("https://") {
-                    map.insert(item.id.clone(), url.clone());
-                }
+                && url.starts_with("https://")
+            {
+                map.insert(item.id.clone(), url.clone());
+            }
         }
     }
 
@@ -682,24 +683,26 @@ impl MusicProvider for YouTubeMusicProvider {
         let cache_dir = self.effective_cache_dir().await?;
         if self.config.cache_enabled
             && let Some(sidecar) = read_sidecar(&cache_dir, external_id).await
-                && let Some(title) = sidecar.title.clone() {
-                    if let Some(ref c) = sidecar.cover_url
-                        && let Ok(mut map) = self.known_cover_urls.write() {
-                            map.insert(external_id.to_string(), c.clone());
-                        }
-                    return Ok(CatalogItem {
-                        id: external_id.to_string(),
-                        provider_id: "youtube".to_string(),
-                        kind: CatalogItemKind::Track,
-                        title,
-                        subtitle: sidecar.artist,
-                        album: sidecar.album,
-                        duration_ms: sidecar.duration_ms,
-                        cover_url: sidecar.cover_url,
-                        explicit: false,
-                        browse_params: None,
-                    });
-                }
+            && let Some(title) = sidecar.title.clone()
+        {
+            if let Some(ref c) = sidecar.cover_url
+                && let Ok(mut map) = self.known_cover_urls.write()
+            {
+                map.insert(external_id.to_string(), c.clone());
+            }
+            return Ok(CatalogItem {
+                id: external_id.to_string(),
+                provider_id: "youtube".to_string(),
+                kind: CatalogItemKind::Track,
+                title,
+                subtitle: sidecar.artist,
+                album: sidecar.album,
+                duration_ms: sidecar.duration_ms,
+                cover_url: sidecar.cover_url,
+                explicit: false,
+                browse_params: None,
+            });
+        }
         let body = self
             .innertube
             .post_ytm(

@@ -1,17 +1,17 @@
 //! Covers of the streaming and self-hosted sources, kept in a cache folder.
 
 use super::{app_data_dir, provider_covers_dir};
+use crate::AppState;
 use crate::commands::integrations::search::cache_meta::{
     cover_cache_budget_bytes, max_bytes_for_mb,
 };
 use crate::commands::integrations::search::current_registry;
 use crate::fs_util::write_atomic;
-use crate::media_cache::{fnv64, PruneGate};
+use crate::media_cache::{PruneGate, fnv64};
 use crate::single_flight::SingleFlightLocks;
-use crate::AppState;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 /// One download at a time per cover.

@@ -1,8 +1,8 @@
 use auralune_desktop::commands::system::without_provider_secrets;
 use auralune_desktop::state::{ProviderRuntime, SettingsCache};
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 #[tokio::test]

@@ -3,8 +3,8 @@
 #![cfg(target_os = "linux")]
 
 use auralune_desktop::setup::linux_env::{
-    appimage_gst_registry_path, bundled_gst_plugins_dir, bundled_gst_scanner, quick_ytdlp_launch,
-    sanitize_host_env_from_iter, ytdlp_launch_args, JsRuntimeKind, YtDlpLaunch,
+    JsRuntimeKind, YtDlpLaunch, appimage_gst_registry_path, bundled_gst_plugins_dir,
+    bundled_gst_scanner, quick_ytdlp_launch, sanitize_host_env_from_iter, ytdlp_launch_args,
 };
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -57,11 +57,20 @@ fn sanitize_host_env_strips_appdir_entries_and_preserves_host_paths() {
             "/tmp/.mount_auraluXYZ/usr/share:/usr/local/share:/usr/share",
         ),
         ("GTK_EXE_PREFIX", "/tmp/.mount_auraluXYZ//usr"),
-        ("GDK_PIXBUF_MODULE_FILE", "/tmp/.mount_auraluXYZ//usr/lib/gdk-pixbuf-2.0/loaders.cache"),
+        (
+            "GDK_PIXBUF_MODULE_FILE",
+            "/tmp/.mount_auraluXYZ//usr/lib/gdk-pixbuf-2.0/loaders.cache",
+        ),
         ("GTK_THEME", "Adwaita:dark"),
-        ("GST_PLUGIN_SYSTEM_PATH_1_0", "/tmp/.mount_auraluXYZ/usr/lib/gstreamer-1.0"),
+        (
+            "GST_PLUGIN_SYSTEM_PATH_1_0",
+            "/tmp/.mount_auraluXYZ/usr/lib/gstreamer-1.0",
+        ),
         ("APPDIR", "/tmp/.mount_auraluXYZ"),
-        ("APPIMAGE", "/home/u/.local/share/auralune/auralune.AppImage"),
+        (
+            "APPIMAGE",
+            "/home/u/.local/share/auralune/auralune.AppImage",
+        ),
         ("HOME", "/home/u"),
     ];
 

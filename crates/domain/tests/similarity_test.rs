@@ -1,6 +1,6 @@
-use domain::autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed};
+use domain::autoplay::{AutoplayCandidate, AutoplaySeed, rank_candidates};
 use domain::similarity::{average, sound_clip_starts_ms};
-use domain::sound_matrix::{most_similar, SoundMatrix};
+use domain::sound_matrix::{SoundMatrix, most_similar};
 
 #[test]
 fn a_long_song_is_heard_in_two_places() {

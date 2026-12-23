@@ -1,9 +1,9 @@
 //! Windows desktop notification backend via WinRT Toast notifications.
 
 use crate::commands::error::CommandError;
-use windows::core::HSTRING;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+use windows::core::HSTRING;
 
 const APP_USER_MODEL_ID: &str = "com.auralune.player";
 

@@ -1,10 +1,10 @@
 //! Core `MusicProvider` trait (interface) implemented by every streaming or self-hosted integration.
 
+use crate::ProviderError;
 use crate::model::{
     BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream,
 };
-use crate::ProviderError;
 use async_trait::async_trait;
 use std::collections::HashMap;
 

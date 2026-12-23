@@ -1,6 +1,6 @@
 use super::error::CommandError;
-use crate::fs_util::{write_atomic, StagedFile};
 use crate::AppState;
+use crate::fs_util::{StagedFile, write_atomic};
 use domain::Theme;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -9,8 +9,8 @@ use tauri::{Manager, State};
 use tracing::warn;
 
 use super::paths::{
-    ext_for_media_mime as ext_for_bg_mime, media_mime_for_ext as mime_for_bg_ext,
-    normalize_media_ext as normalize_bg_ext, BACKGROUND_EXTENSIONS,
+    BACKGROUND_EXTENSIONS, ext_for_media_mime as ext_for_bg_mime,
+    media_mime_for_ext as mime_for_bg_ext, normalize_media_ext as normalize_bg_ext,
 };
 const MAX_IMAGE_BG_BYTES: usize = 25 * 1024 * 1024;
 const MAX_VIDEO_BG_BYTES: usize = 100 * 1024 * 1024;

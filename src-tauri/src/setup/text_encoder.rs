@@ -1,7 +1,7 @@
 //! The model that turns a description into an embedding, kept loaded between requests.
 
 use crate::commands::error::CommandError;
-use audio_engine::sound_models::{installed_model, TEXT_MODEL_ID};
+use audio_engine::sound_models::{TEXT_MODEL_ID, installed_model};
 use audio_engine::sync::LockExt;
 use sound_embed::TextEncoder;
 use std::path::Path;

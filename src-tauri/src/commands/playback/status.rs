@@ -1,13 +1,13 @@
 use super::PlaybackStatusDto;
+use crate::AppState;
 use crate::commands::queue::after_track_switch;
 use crate::setup::playback_ticker::PLAYBACK_ERROR_EVENT;
-use crate::AppState;
 use audio_engine::sync::{LockExt, RwLockExt};
 use audio_engine::{EngineStatusSnapshot, PlayerEvent};
+use domain::PlaybackState;
 use domain::queue::QueueItem;
 use domain::silence::SilenceTrimmingConfig;
-use domain::PlaybackState;
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 use tracing::{error, info, warn};
@@ -189,11 +189,10 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
                 error!("Playback error: {message}");
                 if (message.contains("403") || message.contains("Forbidden"))
                     && let Some(item) = state.engine.current_item()
-                        && item.uri.starts_with("auralune-provider://") {
-                            crate::commands::integrations::invalidate_provider_stream(
-                                state, &item.uri,
-                            );
-                        }
+                    && item.uri.starts_with("auralune-provider://")
+                {
+                    crate::commands::integrations::invalidate_provider_stream(state, &item.uri);
+                }
                 errors.push(message);
             }
             _ => {}

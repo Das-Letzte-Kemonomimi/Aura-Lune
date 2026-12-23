@@ -2,14 +2,14 @@
 
 use super::secrets;
 use super::{
-    current_active_provider_id, current_enabled_providers, current_registry,
-    ensure_provider_enabled_locked, reload_registry_from_db, youtube_cookies_file,
     JELLYFIN_TOKEN_KEY, JELLYFIN_URL_KEY, JELLYFIN_USER_ID_KEY, JELLYFIN_USER_KEY,
     NAVIDROME_PASS_KEY, NAVIDROME_URL_KEY, NAVIDROME_USER_KEY, SEARCH_ACTIVE_PROVIDER_KEY,
-    YOUTUBE_ACCOUNT_LABEL_KEY, YOUTUBE_COOKIE_KEY,
+    YOUTUBE_ACCOUNT_LABEL_KEY, YOUTUBE_COOKIE_KEY, current_active_provider_id,
+    current_enabled_providers, current_registry, ensure_provider_enabled_locked,
+    reload_registry_from_db, youtube_cookies_file,
 };
-use crate::commands::error::CommandError;
 use crate::AppState;
+use crate::commands::error::CommandError;
 use audio_engine::sync::RwLockExt;
 use providers::youtube::innertube::to_netscape_cookies_txt;
 use providers::{

@@ -102,12 +102,14 @@ async fn jellyfin_provider_authenticates_searches_browses_and_resolves_stream() 
     assert_eq!(results[0].cover_url.as_deref(), Some(expected.as_str()));
 
     let cats = provider.browse_categories().await.unwrap();
-    assert!(cats
-        .iter()
-        .any(|c| c.section.as_deref() == Some("Discover")));
-    assert!(cats
-        .iter()
-        .any(|c| c.title == "Rock" && c.section.as_deref() == Some("Genres")));
+    assert!(
+        cats.iter()
+            .any(|c| c.section.as_deref() == Some("Discover"))
+    );
+    assert!(
+        cats.iter()
+            .any(|c| c.title == "Rock" && c.section.as_deref() == Some("Genres"))
+    );
 
     let stream = provider
         .resolve_stream(CatalogItemKind::Track, "tr-1")

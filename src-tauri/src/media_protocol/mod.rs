@@ -15,27 +15,27 @@ mod range;
 mod response;
 mod routes;
 
-pub use covers::{engine_local_track_path, resolve_cover_thumbnail_path, CoverVersions};
+pub use covers::{CoverVersions, engine_local_track_path, resolve_cover_thumbnail_path};
 pub use range::{
-    audio_chunk_range, parse_range, serve_audio_file, serve_background, serve_media_file,
-    ByteRange, AUDIO_CHUNK_BYTES, MAX_FULL_IMAGE_BYTES,
+    AUDIO_CHUNK_BYTES, ByteRange, MAX_FULL_IMAGE_BYTES, audio_chunk_range, parse_range,
+    serve_audio_file, serve_background, serve_media_file,
 };
 pub use response::{etag_matches, response_options};
 pub use routes::{
-    background_url, current_cover_url, is_valid_playlist_cover_filename, parse_media_route,
-    playlist_cover_url, radio_cover_url, track_cover_url, MediaRoute,
+    MediaRoute, background_url, current_cover_url, is_valid_playlist_cover_filename,
+    parse_media_route, playlist_cover_url, radio_cover_url, track_cover_url,
 };
 
+use crate::AppState;
 use crate::commands::paths::IMAGE_EXTENSIONS;
 use crate::media_cache::{run_wallpaper_job, screen_size, with_thumbnail};
-use crate::AppState;
 use covers::{cover_sources, serve_cover_file};
 use provider_covers::fetch_uncached_provider_cover;
 use response::{response_404, response_405, response_bytes_with_cache};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::OnceLock;
-use tauri::http::{header, Method, Request, Response, StatusCode};
+use std::sync::atomic::Ordering;
+use tauri::http::{Method, Request, Response, StatusCode, header};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 use tracing::debug;
 

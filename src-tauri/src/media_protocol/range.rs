@@ -1,17 +1,17 @@
 //! Serving files, whole or by byte range.
 
 use super::response::{
-    etag_matches, file_etag, response_304, response_404, response_416, ALLOW_ANY_ORIGIN,
-    CACHE_CONTROL_AUDIO, CACHE_CONTROL_IMMUTABLE,
+    ALLOW_ANY_ORIGIN, CACHE_CONTROL_AUDIO, CACHE_CONTROL_IMMUTABLE, etag_matches, file_etag,
+    response_304, response_404, response_416,
 };
 use crate::commands::paths::{
-    ensure_readable, media_mime_for_ext, AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS,
+    AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS, ensure_readable, media_mime_for_ext,
 };
 use crate::media_cache::wallpaper_variant;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use tauri::http::{header, Response, StatusCode};
+use tauri::http::{Response, StatusCode, header};
 use tracing::debug;
 
 /// Largest slice of an audio file served per request; the WebView asks for the rest with `Range`.

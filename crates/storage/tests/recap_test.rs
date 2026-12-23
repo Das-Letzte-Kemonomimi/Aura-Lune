@@ -1,4 +1,4 @@
-use domain::recap_range::{resolve, RecapRange, ResolvedRange};
+use domain::recap_range::{RecapRange, ResolvedRange, resolve};
 use storage::{Database, PlayEventUpsert, TrackRecord};
 
 /// 2024-03-01T00:00:00Z, a Friday.
@@ -479,12 +479,13 @@ async fn library_milestones_and_years() {
         0,
     )
     .unwrap();
-    assert!(db
-        .get_recap(&february, 0, MARCH)
-        .await
-        .unwrap()
-        .milestones
-        .is_empty());
+    assert!(
+        db.get_recap(&february, 0, MARCH)
+            .await
+            .unwrap()
+            .milestones
+            .is_empty()
+    );
 }
 
 #[tokio::test]

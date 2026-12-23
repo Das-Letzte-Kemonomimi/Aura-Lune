@@ -4,14 +4,14 @@
 //! It must never be felt: one thread at the lowest CPU priority, one track at a time with a
 //! pause in between. The model is loaded when there is something to do and freed afterwards.
 
-use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID};
-use audio_engine::sync::LockExt;
 use audio_engine::AnalysisError;
-use domain::similarity::{average, sound_clip_starts_ms, SOUND_CLIP_MS};
+use audio_engine::sound_models::{SOUND_MODEL_ID, installed_model};
+use audio_engine::sync::LockExt;
+use domain::similarity::{SOUND_CLIP_MS, average, sound_clip_starts_ms};
 use sound_embed::{AudioEncoder, EmbedError};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use storage::{Database, PendingEmbedding, StorageError};

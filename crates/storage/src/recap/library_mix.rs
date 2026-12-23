@@ -1,8 +1,8 @@
 //! Library-wide figures, play-count milestones and the years that have data.
 
 use super::dto::{MilestoneDto, MonthCountDto, RecapLibraryDto};
-use crate::stats::forgotten_tracks;
 use crate::StorageError;
+use crate::stats::forgotten_tracks;
 use domain::recap_range::ResolvedRange;
 use sqlx::SqliteConnection;
 

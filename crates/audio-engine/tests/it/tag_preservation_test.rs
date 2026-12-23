@@ -3,6 +3,7 @@
 //! because the editor itself does not show most of them.
 
 use audio_engine::{read_track_metadata, write_track_metadata};
+use lofty::TextEncoding;
 use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::flac::FlacFile;
@@ -13,7 +14,6 @@ use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile};
 use lofty::picture::{Picture, PictureType};
 use lofty::tag::TagExt;
-use lofty::TextEncoding;
 use std::borrow::Cow;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};

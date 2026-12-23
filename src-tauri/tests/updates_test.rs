@@ -3,17 +3,17 @@
 
 use auralune_desktop::platform::TargetOs;
 use auralune_desktop::updater::check::{
-    check_release, digest_sha256, evaluate_stable, is_bazzite_like, parse_sha256sums,
-    resolve_sha256, select_asset, select_asset_for, select_asset_for_kind,
-    target_os_for_install_kind, CheckContext, GhAsset, GhRelease,
+    CheckContext, GhAsset, GhRelease, check_release, digest_sha256, evaluate_stable,
+    is_bazzite_like, parse_sha256sums, resolve_sha256, select_asset, select_asset_for,
+    select_asset_for_kind, target_os_for_install_kind,
 };
 #[cfg(target_os = "linux")]
 use auralune_desktop::updater::install::restart_target;
 use auralune_desktop::updater::install::{looks_like_appimage, staging_path, validate_asset_url};
 use auralune_desktop::updater::{
+    CHECK_INTERVAL_SECS, InstallKind, RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS, UpdateAsset,
     background_check_due, can_self_install, checks_for_updates, retry_paused, should_check,
-    startup_check_due, InstallKind, UpdateAsset, CHECK_INTERVAL_SECS, RETRY_AFTER_FAILURE_SECS,
-    STARTUP_MIN_GAP_SECS,
+    startup_check_due,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -104,12 +104,14 @@ fn asset_selection_falls_back_and_ignores_non_appimages() {
             .name,
         "Auralune_1.2.0_amd64.AppImage"
     );
-    assert!(select_asset_for(
-        &[asset("linuxdeploy-plugin-appimage.AppImage")],
-        TargetOs::Linux,
-        false
-    )
-    .is_none());
+    assert!(
+        select_asset_for(
+            &[asset("linuxdeploy-plugin-appimage.AppImage")],
+            TargetOs::Linux,
+            false
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -170,12 +172,14 @@ fn windows_asset_selection_matches_install_kind() {
         target_os_for_install_kind(InstallKind::WindowsPortableReadOnly),
         TargetOs::Windows
     );
-    assert!(select_asset_for(
-        &[asset("Auralune_2.7.1_x64-portable.zip")],
-        TargetOs::Windows,
-        false
-    )
-    .is_none());
+    assert!(
+        select_asset_for(
+            &[asset("Auralune_2.7.1_x64-portable.zip")],
+            TargetOs::Windows,
+            false
+        )
+        .is_none()
+    );
 
     // evaluate_stable sets can_install correctly for Windows portable variants.
     let portable_ctx = ctx("stable", "2.7.0", "x", InstallKind::WindowsPortable);

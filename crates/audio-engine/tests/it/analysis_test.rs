@@ -1,6 +1,6 @@
 use audio_engine::analysis::{
-    analyze_track_key_bpm, detect_bpm_from_samples, detect_key_from_samples, parse_musical_key,
-    CHROMATIC_NOTES,
+    CHROMATIC_NOTES, analyze_track_key_bpm, detect_bpm_from_samples, detect_key_from_samples,
+    parse_musical_key,
 };
 use std::f64::consts::PI;
 use std::path::PathBuf;
@@ -376,8 +376,8 @@ fn test_stem_separation_lifecycle_and_reconstruction() {
 #[test]
 fn test_stem_mixer_pipeline_playback() {
     use audio_engine::{AudioEngine, StemSeparator};
-    use domain::analysis::StemMixerState;
     use domain::PlaybackState;
+    use domain::analysis::StemMixerState;
     use std::path::Path;
     use std::thread;
     use std::time::Duration;
@@ -647,10 +647,12 @@ fn test_extract_track_waveform_spectrum() {
 
     assert_eq!(spectral.bands.len(), count);
     assert_eq!(spectral.track_id, Some(99));
-    assert!(spectral
-        .bands
-        .iter()
-        .all(|b| b.iter().all(|&v| (0.0..=1.0).contains(&v))));
+    assert!(
+        spectral
+            .bands
+            .iter()
+            .all(|b| b.iter().all(|&v| (0.0..=1.0).contains(&v)))
+    );
     let max_low = spectral.bands.iter().map(|b| b[0]).fold(0.0f32, f32::max);
     let max_mid = spectral.bands.iter().map(|b| b[1]).fold(0.0f32, f32::max);
     let max_high = spectral.bands.iter().map(|b| b[2]).fold(0.0f32, f32::max);

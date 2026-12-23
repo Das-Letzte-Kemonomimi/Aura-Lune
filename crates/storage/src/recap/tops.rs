@@ -1,7 +1,7 @@
 //! Recap top lists (tracks, artists, albums, genres) with rank movement against the previous period.
 
 use super::dto::{RecapTopsDto, TopItemDto};
-use super::genres::{ranked_genres, GENRE_SQL};
+use super::genres::{GENRE_SQL, ranked_genres};
 use crate::StorageError;
 use domain::recap_range::ResolvedRange;
 use sqlx::sqlite::SqliteRow;

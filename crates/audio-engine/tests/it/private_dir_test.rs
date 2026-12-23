@@ -61,7 +61,7 @@ fn creates_a_private_per_user_dir_without_a_runtime_dir() {
 #[cfg(unix)]
 #[test]
 fn never_reuses_a_planted_per_user_path() {
-    use std::os::unix::fs::{symlink, MetadataExt};
+    use std::os::unix::fs::{MetadataExt, symlink};
     let temp_root = scratch("planted");
     let uid = current_uid().expect("uid");
     let planted_target = temp_root.join("attacker");

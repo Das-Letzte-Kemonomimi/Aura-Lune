@@ -1,11 +1,11 @@
 //! Default-browser sign-in and cookie import flow for YouTube Music.
 
 use super::persist_verified_youtube_session;
+use crate::AppState;
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::dialogs::open_external_url;
-use crate::AppState;
-use providers::youtube::innertube::{extract_sapisid, to_cookie_header};
 use providers::ProviderStatus;
+use providers::youtube::innertube::{extract_sapisid, to_cookie_header};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager, State};

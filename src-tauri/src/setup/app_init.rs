@@ -5,15 +5,15 @@
 
 use super::restore::{apply_startup_audio_settings, restore_startup_state};
 use super::startup_tasks::spawn_startup_tasks;
+use crate::AppState;
 use crate::commands::playback::{ActiveRadioContext, HostPlaybackBridge, RadioRuntimeState};
 use crate::commands::queue::QueueSaver;
 use crate::media_protocol::CoverVersions;
 use crate::setup::session::SessionSaver;
-use crate::setup::sound_analysis::{SoundAnalysis, SOUND_ANALYSIS_SETTING};
+use crate::setup::sound_analysis::{SOUND_ANALYSIS_SETTING, SoundAnalysis};
 use crate::setup::sound_profiles::SoundProfiles;
 use crate::setup::tray::setup_tray_and_window_events;
 use crate::state::{AppStateInner, LibraryJobs, MediaIntegrations, ProviderRuntime, SettingsCache};
-use crate::AppState;
 use audio_engine::AudioEngine;
 use downloads::DownloadManager;
 use library::LibraryScanner;

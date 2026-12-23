@@ -3,9 +3,9 @@
 
 use crate::commands::error::CommandError;
 use crate::updater::{
-    self, portable, windows_script, InstallKind, PORTABLE_BACKUP_DIR_NAME, PORTABLE_EXE_NAME,
-    PORTABLE_MARKER_NAME, PORTABLE_STAGE_DIR_NAME, PORTABLE_STAGE_TMP_NAME,
-    WINDOWS_NSIS_INSTALLER_NAME, WINDOWS_PORTABLE_ARCHIVE_NAME,
+    self, InstallKind, PORTABLE_BACKUP_DIR_NAME, PORTABLE_EXE_NAME, PORTABLE_MARKER_NAME,
+    PORTABLE_STAGE_DIR_NAME, PORTABLE_STAGE_TMP_NAME, WINDOWS_NSIS_INSTALLER_NAME,
+    WINDOWS_PORTABLE_ARCHIVE_NAME, portable, windows_script,
 };
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -285,16 +285,17 @@ pub(super) fn cleanup_stale_update_artifacts() {
     }
 
     if detect_install_kind() == InstallKind::WindowsPortable
-        && let Some(exe_dir) = current_exe_dir() {
-            for name in [
-                PORTABLE_STAGE_DIR_NAME,
-                PORTABLE_STAGE_TMP_NAME,
-                PORTABLE_BACKUP_DIR_NAME,
-            ] {
-                let dir = exe_dir.join(name);
-                if dir.is_dir() {
-                    let _ = std::fs::remove_dir_all(dir);
-                }
+        && let Some(exe_dir) = current_exe_dir()
+    {
+        for name in [
+            PORTABLE_STAGE_DIR_NAME,
+            PORTABLE_STAGE_TMP_NAME,
+            PORTABLE_BACKUP_DIR_NAME,
+        ] {
+            let dir = exe_dir.join(name);
+            if dir.is_dir() {
+                let _ = std::fs::remove_dir_all(dir);
             }
         }
+    }
 }

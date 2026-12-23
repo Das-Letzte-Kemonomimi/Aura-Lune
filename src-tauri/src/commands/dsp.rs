@@ -1,8 +1,8 @@
 use super::error::CommandError;
-use crate::commands::playback::{snapshot_status, PlaybackStatusDto};
 use crate::AppState;
+use crate::commands::playback::{PlaybackStatusDto, snapshot_status};
 use audio_engine::{
-    analyze_track_replaygain, write_replaygain_tags_to_file, ReplayGainAnalysisResult,
+    ReplayGainAnalysisResult, analyze_track_replaygain, write_replaygain_tags_to_file,
 };
 use domain::crossfeed::CrossfeedConfig;
 use domain::equalizer::EqualizerPreset;
@@ -425,11 +425,12 @@ pub async fn set_equalizer_params(
         .run_in_order(move |state| -> Result<(), CommandError> {
             state.engine.set_equalizer_enabled(enabled);
             if let Some(b) = bands
-                && b.len() == 10 {
-                    let mut arr = [0.0; 10];
-                    arr.copy_from_slice(&b);
-                    set_equalizer_bands_inner(state, &arr)?;
-                }
+                && b.len() == 10
+            {
+                let mut arr = [0.0; 10];
+                arr.copy_from_slice(&b);
+                set_equalizer_bands_inner(state, &arr)?;
+            }
             Ok(())
         })
         .await?
@@ -690,9 +691,9 @@ pub async fn scan_library_replaygain(
             if write_tags
                 && let Err(err) =
                     write_replaygain_tags_to_file(&path, res.track_gain_db, res.track_peak)
-                {
-                    warn!("Failed to write ReplayGain tags for {}: {}", path, err);
-                }
+            {
+                warn!("Failed to write ReplayGain tags for {}: {}", path, err);
+            }
             Ok::<_, audio_engine::AnalysisError>(res)
         })
         .await?;

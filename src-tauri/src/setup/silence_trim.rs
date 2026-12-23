@@ -12,15 +12,15 @@
 //! Why not the GStreamer `cutter` element: it only handles S8/S16 (it would break the
 //! F32 / bit-perfect path), and dropping buffers on a synchronised output does not shorten playback.
 
-use crate::commands::playback::{seek_internal, skip_to_track_end_internal, Tick};
-use crate::commands::waveform::{
-    cached_waveform, file_mtime_secs, store_waveform, WaveformCacheState, WaveformJob,
-    DEFAULT_WAVEFORM_BUCKETS,
-};
 use crate::AppState;
+use crate::commands::playback::{Tick, seek_internal, skip_to_track_end_internal};
+use crate::commands::waveform::{
+    DEFAULT_WAVEFORM_BUCKETS, WaveformCacheState, WaveformJob, cached_waveform, file_mtime_secs,
+    store_waveform,
+};
 use audio_engine::sync::LockExt;
-use domain::silence::{trim_action, Overlap, SilenceBounds, TrimAction};
 use domain::PlaybackState;
+use domain::silence::{Overlap, SilenceBounds, TrimAction, trim_action};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -206,11 +206,12 @@ impl SilenceTrimmer {
             };
 
             if let (Some(id), Some(mtime)) = (track_id, modified)
-                && let Ok(Some(cached)) = db.get_silence_bounds(id, threshold_db, mtime).await {
-                    debug!("Silence bounds from the cache for track {}", id);
-                    *slot.lock_safe() = Some(Some(cached));
-                    return;
-                }
+                && let Ok(Some(cached)) = db.get_silence_bounds(id, threshold_db, mtime).await
+            {
+                debug!("Silence bounds from the cache for track {}", id);
+                *slot.lock_safe() = Some(Some(cached));
+                return;
+            }
 
             let detected = detect_bounds(
                 &db,
@@ -242,9 +243,10 @@ impl SilenceTrimmer {
             };
 
             if let (Some(id), Some(mtime), Some(b)) = (track_id, modified, bounds.as_ref())
-                && let Err(e) = db.save_silence_bounds(id, threshold_db, mtime, b).await {
-                    warn!("Failed to save the silence bounds: {}", e);
-                }
+                && let Err(e) = db.save_silence_bounds(id, threshold_db, mtime, b).await
+            {
+                warn!("Failed to save the silence bounds: {}", e);
+            }
             *slot.lock_safe() = Some(bounds);
         });
     }

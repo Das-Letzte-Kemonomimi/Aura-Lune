@@ -1,10 +1,10 @@
 //! Saved smart playlists and the tracks their rules pick.
 
 use crate::{Database, StorageError};
+use domain::DomainError;
 use domain::smart_playlist::{
     DateTest, MatchMode, NumberTest, SmartPlaylist, SmartRule, SmartRules, SmartTrack,
 };
-use domain::DomainError;
 use sqlx::{FromRow, Row};
 use tracing::warn;
 

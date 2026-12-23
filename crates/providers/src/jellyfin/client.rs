@@ -1,11 +1,11 @@
 //! Lightweight Jellyfin HTTP client with self-hosted LAN support.
 
-use crate::shared::{read_bounded_image_response, validate_self_hosted_url, ProviderHttp};
 use crate::ProviderError;
+use crate::shared::{ProviderHttp, read_bounded_image_response, validate_self_hosted_url};
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 const JELLYFIN_TIMEOUT: Duration = Duration::from_secs(15);

@@ -1,5 +1,5 @@
-use audio_engine::spectrum::DISPLAY_BANDS;
 use audio_engine::AudioEngine;
+use audio_engine::spectrum::DISPLAY_BANDS;
 
 #[test]
 fn test_audio_engine_spectrum_emission() {

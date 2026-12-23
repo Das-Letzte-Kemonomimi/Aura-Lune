@@ -1,8 +1,8 @@
 //! Finds tracks by text: through the `tracks_fts` index, or by reading every row when the text is
 //! too short for it.
 
-use sqlx::sqlite::SqliteArguments;
 use sqlx::Arguments;
+use sqlx::sqlite::SqliteArguments;
 
 /// `tracks_fts` indexes pieces of three letters, so it cannot look up anything shorter.
 const MIN_INDEXED_CHARS: usize = 3;

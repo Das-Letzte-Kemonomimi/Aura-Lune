@@ -129,9 +129,10 @@ impl AudioEngine {
             next.following.clone()
         };
         if let Following::Queued { id, .. } = &following
-            && !self.advance_queue_to(id) {
-                return;
-            }
+            && !self.advance_queue_to(id)
+        {
+            return;
+        }
         let (finished, promoted_bin) = {
             let mut inner = self.inner.lock_safe();
             let sink_pos = Self::query_raw_sink_position(&inner);

@@ -1,9 +1,9 @@
 use audio_engine::AudioEngine;
 use auralune_desktop::setup::restore::{
-    restore_startup_state, resume_position_ms, RESTORE_SESSION_SETTING,
+    RESTORE_SESSION_SETTING, restore_startup_state, resume_position_ms,
 };
 use auralune_desktop::setup::session::{
-    build_session_snapshot, is_demo_session_state, SavedSessionState, SESSION_SETTING_KEY,
+    SESSION_SETTING_KEY, SavedSessionState, build_session_snapshot, is_demo_session_state,
 };
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 use gst::prelude::*;

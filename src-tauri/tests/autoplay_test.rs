@@ -1,8 +1,8 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
-use auralune_desktop::setup::autoplay::{pick_autoplay_tracks, AutoplayFiller, AUTOPLAY_BATCH};
+use auralune_desktop::setup::autoplay::{AUTOPLAY_BATCH, AutoplayFiller, pick_autoplay_tracks};
+use domain::PlaybackState;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
-use domain::PlaybackState;
 use dsp_api::DspEngine;
 use storage::{Database, TrackRecord};
 

@@ -1,6 +1,6 @@
 use super::run_blocking_worker_pool;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::mpsc;
 
 #[tokio::test]

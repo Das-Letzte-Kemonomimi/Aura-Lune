@@ -2,8 +2,8 @@
 
 use super::cache::{self, CachedYouTubeSidecar};
 use super::quality::{StreamQuality, YTDLP_AUDIO_FORMAT};
-use crate::model::{LimitationSeverity, ProviderLimitation, ResolvedStream};
 use crate::ProviderError;
+use crate::model::{LimitationSeverity, ProviderLimitation, ResolvedStream};
 use async_trait::async_trait;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -19,8 +19,7 @@ const SLOW_RESOLVE_WARN: Duration = Duration::from_secs(5);
 /// Never combine it with `default` in one run: `visionos,default` was refused with HTTP 403.
 pub const PRIMARY_PLAYER_CLIENT: &str = "visionos";
 const CACHE_TOUCH_MIN_AGE: Duration = Duration::from_secs(5 * 60);
-const YTDLP_PRINT_FORMAT: &str =
-    "%(acodec)s\t%(abr)s\t%(asr)s\t%(ext)s\t%(title)s\t%(artist,uploader,channel)s\t%(album)s\t%(duration)s\t%(thumbnail)s\t%(format_id)s";
+const YTDLP_PRINT_FORMAT: &str = "%(acodec)s\t%(abr)s\t%(asr)s\t%(ext)s\t%(title)s\t%(artist,uploader,channel)s\t%(album)s\t%(duration)s\t%(thumbnail)s\t%(format_id)s";
 
 /// One yt-dlp download of a YouTube track's audio into the stream cache.
 #[derive(Debug, Clone, Copy)]
@@ -297,9 +296,10 @@ pub async fn run_ytdlp_command(
     }
 
     if let Some(cookies) = cookies_path
-        && tokio::fs::metadata(cookies).await.is_ok() {
-            cmd.arg("--cookies").arg(cookies);
-        }
+        && tokio::fs::metadata(cookies).await.is_ok()
+    {
+        cmd.arg("--cookies").arg(cookies);
+    }
 
     cmd.arg("--").arg(watch_url).kill_on_drop(true);
 

@@ -4,13 +4,13 @@
 //! where the audio goes and, while a profile is loaded, saves changes back into it, so the DSP
 //! commands need no knowledge of profiles.
 
+use crate::AppState;
 use crate::commands::error::CommandError;
 use crate::commands::sound_profiles::current_output_device;
-use crate::AppState;
-use audio_engine::sync::LockExt;
 use audio_engine::AudioEngine;
+use audio_engine::sync::LockExt;
 use domain::replaygain::ReplayGainMode;
-use domain::{plan_switch, PlaybackState, ProfileSwitch, SoundProfile};
+use domain::{PlaybackState, ProfileSwitch, SoundProfile, plan_switch};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -112,9 +112,11 @@ impl SoundProfiles {
         let in_step = following.in_step;
         if in_step
             && let Some((last_device, last_sound)) = &following.last_seen
-                && last_device == device && *last_sound == self.capture().await? {
-                    return Ok(None);
-                }
+            && last_device == device
+            && *last_sound == self.capture().await?
+        {
+            return Ok(None);
+        }
         let loaded = self.loaded_profile().await?;
         let target = self.db.get_device_sound_profile(device).await?;
         let switch = plan_switch(

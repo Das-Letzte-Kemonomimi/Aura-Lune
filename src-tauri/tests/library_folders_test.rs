@@ -1,4 +1,4 @@
-use auralune_desktop::commands::dialogs::{dialog_outcome, DialogOutcome};
+use auralune_desktop::commands::dialogs::{DialogOutcome, dialog_outcome};
 use auralune_desktop::commands::library_refresh::validate_library_folder;
 use std::path::Path;
 

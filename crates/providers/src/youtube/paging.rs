@@ -1,8 +1,8 @@
 //! Loads the rest of a YouTube Music playlist, which arrives 100 tracks at a time.
 
 use super::parser;
-use crate::model::CollectionDetail;
 use crate::ProviderError;
+use crate::model::CollectionDetail;
 use serde_json::Value;
 use std::future::Future;
 

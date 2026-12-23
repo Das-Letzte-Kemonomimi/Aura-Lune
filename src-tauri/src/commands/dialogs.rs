@@ -1,7 +1,7 @@
 //! Native file dialogs, file manager reveal, and external URL opening.
 
 use super::error::CommandError;
-pub use crate::platform::dialogs::{dialog_outcome, DialogOutcome};
+pub use crate::platform::dialogs::{DialogOutcome, dialog_outcome};
 use tracing::info;
 
 #[tauri::command]

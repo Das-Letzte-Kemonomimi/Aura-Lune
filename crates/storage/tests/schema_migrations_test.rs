@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::{Database, CURRENT_TAG_VERSION};
+use storage::{CURRENT_TAG_VERSION, Database};
 
 fn temp_db_path(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
@@ -420,11 +420,12 @@ async fn test_upgrade_from_v6_migrates_track_waveforms_to_v7() {
     assert_eq!(version, 23);
 
     // Legacy row has empty analyzer_version so versioned FFT lookup treats it as a miss.
-    assert!(db
-        .get_track_waveform_profile(track_id, 3, "fft-v1", 1_700_000_000)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        db.get_track_waveform_profile(track_id, 3, "fft-v1", 1_700_000_000)
+            .await
+            .unwrap()
+            .is_none()
+    );
     // The old row's peaks survive the migration.
     let peaks: String =
         sqlx::query_scalar("SELECT peaks_json FROM track_waveforms WHERE track_id = ?1;")
@@ -1227,13 +1228,17 @@ async fn test_upgrade_from_v20_strips_windows_verbatim_paths() {
     assert_eq!(version, 23);
 
     let tracks = db.list_tracks().await.unwrap();
-    assert!(tracks
-        .iter()
-        .any(|t| t.path == r"C:\Users\Alice\Music\one.flac"));
+    assert!(
+        tracks
+            .iter()
+            .any(|t| t.path == r"C:\Users\Alice\Music\one.flac")
+    );
     assert!(tracks.iter().any(|t| t.path == r"\\nas\music\three.flac"));
-    assert!(tracks
-        .iter()
-        .any(|t| t.path == r"C:\Users\Alice\Music\two.flac" && t.title == "Two Clean"));
+    assert!(
+        tracks
+            .iter()
+            .any(|t| t.path == r"C:\Users\Alice\Music\two.flac" && t.title == "Two Clean")
+    );
 
     let cover: Option<String> =
         sqlx::query_scalar("SELECT cover_path FROM albums WHERE title = 'Win Album';")
@@ -1243,9 +1248,11 @@ async fn test_upgrade_from_v20_strips_windows_verbatim_paths() {
     assert_eq!(cover.as_deref(), Some(r"C:\Users\Alice\cache\cover.jpg"));
 
     let aliases = db.list_track_aliases().await.unwrap();
-    assert!(aliases
-        .iter()
-        .any(|(p, _)| p == r"C:\Users\Alice\Music\alias.flac"));
+    assert!(
+        aliases
+            .iter()
+            .any(|(p, _)| p == r"C:\Users\Alice\Music\alias.flac")
+    );
 
     let roots_raw = db
         .get_app_setting("library.scanRoots")

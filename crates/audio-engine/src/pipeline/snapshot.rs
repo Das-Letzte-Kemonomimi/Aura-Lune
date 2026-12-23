@@ -1,7 +1,7 @@
 //! Single-lock playback status snapshot for the UI ticker and commands.
 
 use super::*;
-use domain::bit_perfect::{active_stages, ProcessingStage, SignalPath};
+use domain::bit_perfect::{ProcessingStage, SignalPath, active_stages};
 
 /// Complete engine state captured under a single `inner` + `queue` pass.
 #[derive(Debug, Clone)]

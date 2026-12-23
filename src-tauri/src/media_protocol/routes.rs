@@ -1,6 +1,6 @@
 //! The URLs of the media protocol: how they are built and what they may name.
 
-use super::{media_origin, DEFAULT_COVER_SIZE, MEDIA_SCHEME};
+use super::{DEFAULT_COVER_SIZE, MEDIA_SCHEME, media_origin};
 use crate::commands::paths::{BACKGROUND_EXTENSIONS, IMAGE_EXTENSIONS};
 
 /// Builds a media URL for a library track's embedded or folder artwork.

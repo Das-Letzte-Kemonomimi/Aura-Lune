@@ -206,9 +206,10 @@ pub fn rank_candidates(
             }
             if let (Some(seed_key), Some(key)) =
                 (seed.key, track.key.as_deref().and_then(CamelotKey::parse))
-                && seed_key.is_compatible(key) {
-                    score += COMPATIBLE_KEY;
-                }
+                && seed_key.is_compatible(key)
+            {
+                score += COMPATIBLE_KEY;
+            }
             if let Some(similarity) = track.similarity.filter(|_| most > least) {
                 score += SOUNDS_ALIKE * f64::from((similarity - least) / (most - least));
             }

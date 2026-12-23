@@ -27,8 +27,8 @@ pub use acoustid::*;
 pub use cover_archive::*;
 pub use cover_io::MAX_COVER_BYTES;
 pub use cover_query::{
-    AlbumLookupContext, CandidateContext, AUTO_ACCEPT_SCORE, BACKGROUND_AUTO_ACCEPT_SCORE,
-    CLOSEST_ACCEPT_SCORE,
+    AUTO_ACCEPT_SCORE, AlbumLookupContext, BACKGROUND_AUTO_ACCEPT_SCORE, CLOSEST_ACCEPT_SCORE,
+    CandidateContext,
 };
 pub use error::{MetadataError, ScrobbleError};
 pub use lastfm::*;

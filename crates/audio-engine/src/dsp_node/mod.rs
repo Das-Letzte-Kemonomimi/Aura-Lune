@@ -23,7 +23,7 @@ use dsp_api::{AudioFormat, DspCapabilities, DspEngine, DspError, DspParams};
 use gst::prelude::*;
 use gst::subclass::prelude::*;
 use gstreamer as gst;
-use state::{engine_to_u8, is_bypass_u8, DspNodeState, PreparedEngine};
+use state::{DspNodeState, PreparedEngine, engine_to_u8, is_bypass_u8};
 use std::sync::atomic::Ordering;
 use tracing::info;
 
@@ -109,13 +109,13 @@ impl AuraluneDsp {
         };
         if let Some(format) = format
             && let Some(prepared) = PreparedEngine::prepare(params.engine, format, clamped, params)
-            {
-                let old = imp
-                    .state
-                    .lock_safe()
-                    .install_prepared(format, clamped, prepared);
-                drop(old);
-            }
+        {
+            let old = imp
+                .state
+                .lock_safe()
+                .install_prepared(format, clamped, prepared);
+            drop(old);
+        }
         info!("AuraluneDsp: block_size updated to {} frames", clamped);
     }
 

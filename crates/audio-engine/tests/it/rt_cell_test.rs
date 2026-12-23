@@ -1,6 +1,6 @@
-use audio_engine::rt_cell::{pack_f32s, unpack_f32s, RtCell, RtWords};
-use std::sync::atomic::{AtomicBool, Ordering};
+use audio_engine::rt_cell::{RtCell, RtWords, pack_f32s, unpack_f32s};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Three words that always belong together.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

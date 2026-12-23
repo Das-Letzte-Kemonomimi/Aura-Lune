@@ -7,9 +7,9 @@ pub mod auto_update;
 pub mod install;
 pub mod versions;
 
+use crate::AppState;
 use crate::commands::error::CommandError;
 use crate::setup::YtDlpLaunch;
-use crate::AppState;
 use audio_engine::sync::RwLockExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -17,10 +17,10 @@ use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, State};
-use versions::{choose_js_runtime, meets_min_version, version_token, DenoCandidate};
+use versions::{DenoCandidate, choose_js_runtime, meets_min_version, version_token};
 
 pub use auto_update::{
-    spawn_tools_auto_update, TOOLS_AUTO_UPDATE_KEY, TOOLS_LAST_CHECK_KEY, TOOLS_UPDATED_EVENT,
+    TOOLS_AUTO_UPDATE_KEY, TOOLS_LAST_CHECK_KEY, TOOLS_UPDATED_EVENT, spawn_tools_auto_update,
 };
 pub use install::TOOL_INSTALL_PROGRESS_EVENT;
 

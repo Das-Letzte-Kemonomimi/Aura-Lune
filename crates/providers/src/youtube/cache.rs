@@ -210,9 +210,10 @@ pub fn remove_cached_audio_files(cache_dir: &Path, safe_id: &str) {
     let prefix = format!("{safe_id}.");
     for entry in entries.flatten() {
         if let Some(name) = entry.file_name().to_str()
-            && name.starts_with(&prefix) {
-                let _ = std::fs::remove_file(entry.path());
-            }
+            && name.starts_with(&prefix)
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 

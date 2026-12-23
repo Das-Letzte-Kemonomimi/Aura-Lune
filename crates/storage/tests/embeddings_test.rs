@@ -27,11 +27,12 @@ async fn an_analysed_track_is_no_longer_pending() {
         .unwrap();
     db.save_embedding(&pending[1], MODEL, None).await.unwrap();
 
-    assert!(db
-        .pending_embeddings(MODEL, 0, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        db.pending_embeddings(MODEL, 0, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         db.embeddings_of(MODEL, &[first, second]).await.unwrap(),
         [(first, vec![0.25, -1.0])]
@@ -91,13 +92,14 @@ async fn removing_a_track_removes_its_embedding() {
 
     db.delete_track(id).await.unwrap();
 
-    assert!(db
-        .sound_matrix(MODEL)
-        .await
-        .unwrap()
-        .read()
-        .unwrap()
-        .is_empty());
+    assert!(
+        db.sound_matrix(MODEL)
+            .await
+            .unwrap()
+            .read()
+            .unwrap()
+            .is_empty()
+    );
     // A result arriving for a removed track is dropped, not an error.
     db.save_embedding(&pending[0], MODEL, Some(&[1.0]))
         .await

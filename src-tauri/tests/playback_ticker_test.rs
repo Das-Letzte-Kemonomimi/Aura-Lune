@@ -1,10 +1,10 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
 use auralune_desktop::setup::playback_ticker::{
-    choose_emit, playback_sample, progress_between, Emit, EMIT_KEEPALIVE, TICK_PLAYING,
+    EMIT_KEEPALIVE, Emit, TICK_PLAYING, choose_emit, playback_sample, progress_between,
 };
+use domain::PlaybackState;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
-use domain::PlaybackState;
 use dsp_api::DspEngine;
 use std::time::Duration;
 

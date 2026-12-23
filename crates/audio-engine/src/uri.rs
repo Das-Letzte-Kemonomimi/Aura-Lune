@@ -66,8 +66,9 @@ pub fn media_uri_checked(uri_or_path: &str) -> Result<String, AudioEngineError> 
 /// For network streams the input is returned unchanged (such a path doesn't exist on disk).
 pub fn local_path(uri_or_path: &str) -> PathBuf {
     if uri_or_path.starts_with("file://")
-        && let Ok((path, _)) = glib::filename_from_uri(uri_or_path) {
-            return domain::paths::strip_verbatim_prefix(path);
-        }
+        && let Ok((path, _)) = glib::filename_from_uri(uri_or_path)
+    {
+        return domain::paths::strip_verbatim_prefix(path);
+    }
     domain::paths::strip_verbatim_prefix(PathBuf::from(uri_or_path))
 }

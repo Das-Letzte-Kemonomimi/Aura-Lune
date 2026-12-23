@@ -1,11 +1,11 @@
 //! Shared composed building blocks reused across music providers
 //! (HTTP client + retry + rate limiter, TTL stream cache, and server URL validation).
 
-use crate::model::{
-    build_provider_cover_url, BrowseSection, CatalogItem, ResolvedStream, PROVIDER_COVER_URL_PREFIX,
-};
 use crate::ProviderError;
-use metadata::http::{read_bounded_body, send_with_retry, BodyError, LazyClient, RateLimiter};
+use crate::model::{
+    BrowseSection, CatalogItem, PROVIDER_COVER_URL_PREFIX, ResolvedStream, build_provider_cover_url,
+};
+use metadata::http::{BodyError, LazyClient, RateLimiter, read_bounded_body, send_with_retry};
 use std::collections::HashMap;
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -208,9 +208,9 @@ impl StreamUrlCache {
                     .iter()
                     .min_by_key(|(_, v)| v.inserted_at_ms)
                     .map(|(k, _)| k.clone())
-                {
-                    guard.remove(&oldest_key);
-                }
+            {
+                guard.remove(&oldest_key);
+            }
         }
         guard.insert(
             key,

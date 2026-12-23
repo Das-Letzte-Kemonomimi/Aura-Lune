@@ -5,8 +5,8 @@
 //! management, Discord RPC sync, session saving, and clean shutdown on `Quit`).
 
 use audio_engine::{AudioEngine, AudioEngineError};
-use domain::queue::{LoopMode, QueueItem};
 use domain::PlaybackState;
+use domain::queue::{LoopMode, QueueItem};
 use std::sync::Arc;
 use std::time::Duration;
 

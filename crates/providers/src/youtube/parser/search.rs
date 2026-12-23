@@ -1,6 +1,6 @@
 use super::helpers::{
-    detect_kind_from_browse_id, largest_thumbnail, normalize_playlist_id, parse_responsive_item,
-    runs_text, text_or_simple, upscale_art_url, PROVIDER_ID,
+    PROVIDER_ID, detect_kind_from_browse_id, largest_thumbnail, normalize_playlist_id,
+    parse_responsive_item, runs_text, text_or_simple, upscale_art_url,
 };
 use crate::model::{CatalogItem, CatalogItemKind};
 use crate::shared::parse_duration_text_ms;
@@ -79,10 +79,11 @@ fn collect_search_items(node: &Value, out: &mut Vec<CatalogItem>, limit: usize) 
     match node {
         Value::Object(map) => {
             if let Some(r) = map.get("musicResponsiveListItemRenderer")
-                && let Some(item) = parse_responsive_item(r) {
-                    out.push(item);
-                    return;
-                }
+                && let Some(item) = parse_responsive_item(r)
+            {
+                out.push(item);
+                return;
+            }
             if let Some(r) = map.get("musicCardShelfRenderer") {
                 if let Some(item) = parse_card_shelf(r) {
                     out.push(item);
@@ -93,20 +94,23 @@ fn collect_search_items(node: &Value, out: &mut Vec<CatalogItem>, limit: usize) 
                 return;
             }
             if let Some(v) = map.get("videoRenderer")
-                && let Some(item) = parse_web_video_renderer(v) {
-                    out.push(item);
-                    return;
-                }
+                && let Some(item) = parse_web_video_renderer(v)
+            {
+                out.push(item);
+                return;
+            }
             if let Some(c) = map.get("channelRenderer")
-                && let Some(item) = parse_web_channel_renderer(c) {
-                    out.push(item);
-                    return;
-                }
+                && let Some(item) = parse_web_channel_renderer(c)
+            {
+                out.push(item);
+                return;
+            }
             if let Some(p) = map.get("playlistRenderer")
-                && let Some(item) = parse_web_playlist_renderer(p) {
-                    out.push(item);
-                    return;
-                }
+                && let Some(item) = parse_web_playlist_renderer(p)
+            {
+                out.push(item);
+                return;
+            }
             for child in map.values() {
                 if out.len() >= limit {
                     break;

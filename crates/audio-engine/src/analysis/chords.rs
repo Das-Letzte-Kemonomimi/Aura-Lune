@@ -5,7 +5,7 @@
 //! cosine similarity to templates → softmax with temperature → Viterbi → segments
 //! (each one inside a single bar).
 
-use super::chroma::{normalize_chroma, StftChroma};
+use super::chroma::{StftChroma, normalize_chroma};
 use super::*;
 use crate::AnalysisError;
 use std::sync::LazyLock;
@@ -142,11 +142,7 @@ pub fn parse_chord_symbol(symbol: &str) -> (String, &'static str) {
         "aug" | "+" => "aug",
         s if s.starts_with("maj") => "maj7",
         s if s.starts_with("min") || (s.starts_with('m') && !s.starts_with("ma")) => {
-            if s.contains('7') {
-                "min7"
-            } else {
-                "min"
-            }
+            if s.contains('7') { "min7" } else { "min" }
         }
         s if s.contains('7') => "7",
         _ => "maj",

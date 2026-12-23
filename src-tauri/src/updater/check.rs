@@ -2,12 +2,12 @@
 //! retries, protection against redirects to local addresses); the conclusions drawn from the response
 //! are in the pure functions below.
 
-use super::{InstallKind, UpdateAsset, UpdateInfo, CHECKSUMS_ASSET};
+use super::{CHECKSUMS_ASSET, InstallKind, UpdateAsset, UpdateInfo};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::TargetOs;
 use metadata::http::send_with_retry;
-use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 /// Maximum length of the release notes passed to the UI.
 const MAX_NOTES_CHARS: usize = 4000;

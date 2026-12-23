@@ -5,7 +5,7 @@
 //! or deletes the source file.
 
 use crate::error::AudioEngineError;
-use domain::transcode::{scale_by_speed, DspExportSettings, ExportFormat, TimeRange};
+use domain::transcode::{DspExportSettings, ExportFormat, TimeRange, scale_by_speed};
 use gst::prelude::*;
 use gstreamer as gst;
 use std::path::Path;
@@ -160,9 +160,10 @@ impl Transcoder {
         let output = output_buf.as_deref().unwrap_or(output_raw);
 
         if let Some(parent) = output.parent()
-            && !parent.as_os_str().is_empty() {
-                let _ = std::fs::create_dir_all(parent);
-            }
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = std::fs::create_dir_all(parent);
+        }
 
         if !input.exists() {
             return Err(AudioEngineError::FileNotFound(input.display().to_string()));
@@ -170,20 +171,21 @@ impl Transcoder {
 
         if let Some(range) = time_range
             && let Some(end) = range.end_ms
-                && end <= range.start_ms {
-                    return Err(AudioEngineError::Validation(
-                        "The end time (marker B) must be greater than the start time (marker A)"
-                            .into(),
-                    ));
-                }
+            && end <= range.start_ms
+        {
+            return Err(AudioEngineError::Validation(
+                "The end time (marker B) must be greater than the start time (marker A)".into(),
+            ));
+        }
 
         let input_canonical = input.canonicalize()?;
         if let Ok(output_canonical) = output.canonicalize()
-            && input_canonical == output_canonical {
-                return Err(AudioEngineError::Validation(
-                    "The output file path must not be the same as the input file".into(),
-                ));
-            }
+            && input_canonical == output_canonical
+        {
+            return Err(AudioEngineError::Validation(
+                "The output file path must not be the same as the input file".into(),
+            ));
+        }
 
         gst::init()?;
 
@@ -326,24 +328,25 @@ impl Transcoder {
                     .property("damping", 0.2f32)
                     .property("width", 1.0f32)
                     .build()
-                {
-                    pipeline.add(&freeverb)?;
-                    last_elem.link(&freeverb)?;
-                    last_elem = freeverb;
-                }
+            {
+                pipeline.add(&freeverb)?;
+                last_elem.link(&freeverb)?;
+                last_elem = freeverb;
+            }
 
             // Equalizer 10-bands
             if let Some(ref bands) = dsp.eq_bands
-                && let Ok(eq) = gst::ElementFactory::make("equalizer-10bands").build() {
-                    for (i, &gain) in bands.iter().take(10).enumerate() {
-                        let prop = format!("band{i}");
-                        let clamped = gain.clamp(-24.0, 12.0);
-                        eq.set_property(&prop, clamped);
-                    }
-                    pipeline.add(&eq)?;
-                    last_elem.link(&eq)?;
-                    last_elem = eq;
+                && let Ok(eq) = gst::ElementFactory::make("equalizer-10bands").build()
+            {
+                for (i, &gain) in bands.iter().take(10).enumerate() {
+                    let prop = format!("band{i}");
+                    let clamped = gain.clamp(-24.0, 12.0);
+                    eq.set_property(&prop, clamped);
                 }
+                pipeline.add(&eq)?;
+                last_elem.link(&eq)?;
+                last_elem = eq;
+            }
 
             last_elem.link(&audioconvert_post)?;
             audioconvert_post
@@ -516,49 +519,50 @@ impl Transcoder {
             }
 
             if let Some(ref cb) = progress_cb
-                && last_progress_report.elapsed() >= std::time::Duration::from_millis(150) {
-                    last_progress_report = std::time::Instant::now();
-                    let mut q_pos = gst::query::Position::new(gst::Format::Time);
-                    let mut q_dur = gst::query::Duration::new(gst::Format::Time);
+                && last_progress_report.elapsed() >= std::time::Duration::from_millis(150)
+            {
+                last_progress_report = std::time::Instant::now();
+                let mut q_pos = gst::query::Position::new(gst::Format::Time);
+                let mut q_dur = gst::query::Duration::new(gst::Format::Time);
 
-                    let pos_ms = if pipeline.query(&mut q_pos) {
-                        match q_pos.result() {
-                            gst::GenericFormattedValue::Time(Some(t)) => Some(t.mseconds()),
-                            _ => None,
-                        }
-                    } else {
-                        None
-                    };
-
-                    let dur_ms = if pipeline.query(&mut q_dur) {
-                        match q_dur.result() {
-                            gst::GenericFormattedValue::Time(Some(t)) => Some(t.mseconds()),
-                            _ => None,
-                        }
-                    } else {
-                        None
-                    };
-
-                    if let Some(p) = pos_ms {
-                        // The range is in source time, but the position reported by the pipeline
-                        // is output time (stretched by the DSP speed), so the expected total is too.
-                        let (effective_p, effective_d) = match time_range {
-                            Some(r) => (
-                                p.saturating_sub(r.start_ms),
-                                r.output_duration_ms(dur_ms.unwrap_or(0), speed_ratio),
-                            ),
-                            None => (p, scale_by_speed(dur_ms.unwrap_or(0), speed_ratio)),
-                        };
-
-                        let percent = if effective_d > 0 {
-                            (effective_p as f64 / effective_d as f64 * 100.0).clamp(0.0, 99.0)
-                        } else {
-                            0.0
-                        };
-
-                        cb(percent, effective_p, effective_d);
+                let pos_ms = if pipeline.query(&mut q_pos) {
+                    match q_pos.result() {
+                        gst::GenericFormattedValue::Time(Some(t)) => Some(t.mseconds()),
+                        _ => None,
                     }
+                } else {
+                    None
+                };
+
+                let dur_ms = if pipeline.query(&mut q_dur) {
+                    match q_dur.result() {
+                        gst::GenericFormattedValue::Time(Some(t)) => Some(t.mseconds()),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+
+                if let Some(p) = pos_ms {
+                    // The range is in source time, but the position reported by the pipeline
+                    // is output time (stretched by the DSP speed), so the expected total is too.
+                    let (effective_p, effective_d) = match time_range {
+                        Some(r) => (
+                            p.saturating_sub(r.start_ms),
+                            r.output_duration_ms(dur_ms.unwrap_or(0), speed_ratio),
+                        ),
+                        None => (p, scale_by_speed(dur_ms.unwrap_or(0), speed_ratio)),
+                    };
+
+                    let percent = if effective_d > 0 {
+                        (effective_p as f64 / effective_d as f64 * 100.0).clamp(0.0, 99.0)
+                    } else {
+                        0.0
+                    };
+
+                    cb(percent, effective_p, effective_d);
                 }
+            }
         }
 
         if !got_eos {

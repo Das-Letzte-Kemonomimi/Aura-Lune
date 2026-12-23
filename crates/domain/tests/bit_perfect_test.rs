@@ -1,4 +1,4 @@
-use domain::bit_perfect::{active_stages, ProcessingStage, SignalPath};
+use domain::bit_perfect::{ProcessingStage, SignalPath, active_stages};
 use domain::dynamics::{SaturatorConfig, SaturatorMode, StereoWidenerConfig};
 use domain::replaygain::ReplayGainMode;
 

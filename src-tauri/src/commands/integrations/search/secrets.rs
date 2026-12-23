@@ -6,7 +6,7 @@
 
 use crate::commands::error::CommandError;
 use crate::fs_util::StagedFile;
-use crate::platform::secrets::{default_secret_store, open_private_file_create_new, SecretStore};
+use crate::platform::secrets::{SecretStore, default_secret_store, open_private_file_create_new};
 use audio_engine::sync::LockExt;
 use std::collections::HashMap;
 use std::io::Write;
@@ -56,9 +56,10 @@ fn read_fallback_map(path: &Path) -> HashMap<String, String> {
 fn write_fallback_map(path: &Path, map: &HashMap<String, String>) -> Result<(), CommandError> {
     if map.is_empty() {
         if let Err(e) = std::fs::remove_file(path)
-            && e.kind() != std::io::ErrorKind::NotFound {
-                return Err(CommandError::from(e).context("Failed to remove empty secrets file"));
-            }
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(CommandError::from(e).context("Failed to remove empty secrets file"));
+        }
         return Ok(());
     }
     let json = serde_json::to_string_pretty(map)

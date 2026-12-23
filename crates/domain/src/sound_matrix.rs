@@ -137,9 +137,10 @@ pub fn most_similar(items: impl IntoIterator<Item = (i64, f32)>, count: usize) -
         if best.len() < count {
             best.push(Worst(item));
         } else if let Some(mut worst) = best.peek_mut()
-            && by_likeness(&item, &worst.0) == Ordering::Less {
-                *worst = Worst(item);
-            }
+            && by_likeness(&item, &worst.0) == Ordering::Less
+        {
+            *worst = Worst(item);
+        }
     }
     best.into_sorted_vec()
         .into_iter()

@@ -1,8 +1,8 @@
 //! Background sound analysis (with a stand-in for the model) and song radio.
 
 use audio_engine::sound_models::SOUND_MODEL_ID;
-use auralune_desktop::setup::autoplay::{song_radio, RADIO_LENGTH};
-use auralune_desktop::setup::sound_analysis::{analyse_pending, ClipError, PassError};
+use auralune_desktop::setup::autoplay::{RADIO_LENGTH, song_radio};
+use auralune_desktop::setup::sound_analysis::{ClipError, PassError, analyse_pending};
 use std::path::PathBuf;
 use std::time::Duration;
 use storage::{Database, TrackRecord};

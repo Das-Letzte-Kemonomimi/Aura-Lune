@@ -3,7 +3,7 @@
 use super::dto::{DailyDto, RecapRhythmDto};
 use super::totals::LOCAL_DAY;
 use crate::StorageError;
-use domain::recap_range::{local_date, ResolvedRange};
+use domain::recap_range::{ResolvedRange, local_date};
 use sqlx::SqliteConnection;
 
 /// `YYYY-MM-DD` for a local day number (days since 1970-01-01).
