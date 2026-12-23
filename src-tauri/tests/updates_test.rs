@@ -4,8 +4,8 @@
 use auralune_desktop::platform::TargetOs;
 use auralune_desktop::updater::check::{
     check_release, digest_sha256, evaluate_stable, is_bazzite_like, parse_sha256sums,
-    resolve_sha256, select_asset, select_asset_for, target_os_for_install_kind, CheckContext,
-    GhAsset, GhRelease,
+    resolve_sha256, select_asset, select_asset_for, select_asset_for_kind,
+    target_os_for_install_kind, CheckContext, GhAsset, GhRelease,
 };
 #[cfg(target_os = "linux")]
 use auralune_desktop::updater::install::restart_target;
@@ -113,7 +113,7 @@ fn asset_selection_falls_back_and_ignores_non_appimages() {
 }
 
 #[test]
-fn windows_asset_selection_picks_setup_installer_only() {
+fn windows_asset_selection_matches_install_kind() {
     let assets = vec![
         asset("Auralune_2.7.1_amd64.AppImage"),
         asset("Auralune_2.7.1_x64-portable.zip"),
@@ -126,6 +126,24 @@ fn windows_asset_selection_picks_setup_installer_only() {
             .unwrap()
             .name,
         "Auralune_2.7.1_x64-setup.exe"
+    );
+    assert_eq!(
+        select_asset_for_kind(&assets, InstallKind::WindowsNsis, false)
+            .unwrap()
+            .name,
+        "Auralune_2.7.1_x64-setup.exe"
+    );
+    assert_eq!(
+        select_asset_for_kind(&assets, InstallKind::WindowsPortable, false)
+            .unwrap()
+            .name,
+        "Auralune_2.7.1_x64-portable.zip"
+    );
+    assert_eq!(
+        select_asset_for_kind(&assets, InstallKind::WindowsPortableReadOnly, false)
+            .unwrap()
+            .name,
+        "Auralune_2.7.1_x64-portable.zip"
     );
     assert_eq!(
         select_asset_for(&assets, TargetOs::Linux, false)
@@ -148,12 +166,45 @@ fn windows_asset_selection_picks_setup_installer_only() {
         target_os_for_install_kind(InstallKind::WindowsPortable),
         TargetOs::Windows
     );
+    assert_eq!(
+        target_os_for_install_kind(InstallKind::WindowsPortableReadOnly),
+        TargetOs::Windows
+    );
     assert!(select_asset_for(
         &[asset("Auralune_2.7.1_x64-portable.zip")],
         TargetOs::Windows,
         false
     )
     .is_none());
+
+    // evaluate_stable sets can_install correctly for Windows portable variants.
+    let portable_ctx = ctx("stable", "2.7.0", "x", InstallKind::WindowsPortable);
+    let with_zip =
+        evaluate_stable(&release("v2.7.1", "main", assets.clone()), &portable_ctx).unwrap();
+    assert!(with_zip.available && with_zip.can_install);
+    assert_eq!(
+        with_zip.asset.unwrap().name,
+        "Auralune_2.7.1_x64-portable.zip"
+    );
+
+    let without_zip = evaluate_stable(
+        &release(
+            "v2.7.1",
+            "main",
+            vec![asset("Auralune_2.7.1_x64-setup.exe")],
+        ),
+        &portable_ctx,
+    )
+    .unwrap();
+    assert!(without_zip.available && !without_zip.can_install);
+
+    let ro_ctx = ctx("stable", "2.7.0", "x", InstallKind::WindowsPortableReadOnly);
+    let ro_info = evaluate_stable(&release("v2.7.1", "main", assets), &ro_ctx).unwrap();
+    assert!(ro_info.available && !ro_info.can_install);
+    assert_eq!(
+        ro_info.asset.unwrap().name,
+        "Auralune_2.7.1_x64-portable.zip"
+    );
 }
 
 #[test]
@@ -581,21 +632,21 @@ fn restart_prefers_the_launcher_and_falls_back_to_the_appimage() {
     std::fs::create_dir_all(&bin).unwrap();
     let appimage = "/home/u/.local/share/auralune/auralune.AppImage";
     assert_eq!(
-        restart_target(Some(&home), Some(appimage)),
+        restart_target(InstallKind::AppImageManaged, Some(&home), Some(appimage)),
         Some(Path::new(appimage).to_path_buf())
     );
     assert_eq!(
-        restart_target(Some(&home), None),
+        restart_target(InstallKind::AppImageManaged, Some(&home), None),
         None,
         "without a launcher and without APPIMAGE there is nothing to start"
     );
     std::fs::write(bin.join("auralune"), "#!/bin/sh\n").unwrap();
     assert_eq!(
-        restart_target(Some(&home), Some(appimage)),
+        restart_target(InstallKind::AppImageManaged, Some(&home), Some(appimage)),
         Some(bin.join("auralune"))
     );
     assert_eq!(
-        restart_target(Some(&home), None),
+        restart_target(InstallKind::AppImageManaged, Some(&home), None),
         Some(bin.join("auralune"))
     );
     let _ = std::fs::remove_dir_all(&home);

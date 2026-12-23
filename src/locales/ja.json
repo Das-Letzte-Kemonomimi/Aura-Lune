@@ -2764,8 +2764,9 @@
     "badgeInstalledTitle": "更新導入済み — 再起動して適用",
     "errorPrefix": "アップデートエラー",
     "kindWindowsNsis": "Windows インストーラー (NSIS) — 自動更新",
-    "kindWindowsPortable": "Windows ポータブル版 (.zip)",
-    "noticeWindowsPortable": "ポータブル版は自動更新されません。リリースページから新しいアーカイブをダウンロードしてフォルダーを置き換えてください。"
+    "kindWindowsPortable": "Windows ポータブル版 (.zip) — 自動更新",
+    "kindWindowsPortableReadOnly": "Windows ポータブル版 (.zip) — 読み取り専用",
+    "noticeWindowsPortable": "このポータブル版フォルダーは読み取り専用です（またはこのリリースにポータブルアーカイブがありません）。リリースページから新しいアーカイブをダウンロードしてフォルダーを置き換えてください。"
   },
   "tools": {
     "title": "外部ツール",

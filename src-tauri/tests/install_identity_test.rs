@@ -75,45 +75,64 @@ mod install_kind {
 
     #[test]
     fn windows_install_classification_and_target() {
-        use auralune_desktop::updater::{classify_windows_install, install_target_for};
+        use auralune_desktop::updater::{
+            classify_windows_install, install_target_for, WINDOWS_NSIS_INSTALLER_NAME,
+            WINDOWS_PORTABLE_ARCHIVE_NAME,
+        };
 
         assert_eq!(
-            classify_windows_install(true, true, false),
+            classify_windows_install(true, true, true, false),
             InstallKind::WindowsPortable
         );
         assert_eq!(
-            classify_windows_install(false, true, false),
+            classify_windows_install(true, true, false, false),
+            InstallKind::WindowsPortableReadOnly
+        );
+        assert_eq!(
+            classify_windows_install(false, true, true, false),
             InstallKind::WindowsNsis
         );
         assert_eq!(
-            classify_windows_install(false, false, true),
+            classify_windows_install(false, true, false, false),
+            InstallKind::WindowsNsis
+        );
+        assert_eq!(
+            classify_windows_install(false, false, true, true),
             InstallKind::DevServer
         );
         assert_eq!(
-            classify_windows_install(false, false, false),
-            InstallKind::WindowsPortable
+            classify_windows_install(false, false, true, false),
+            InstallKind::WindowsPortableReadOnly
         );
-        assert!(can_self_install(InstallKind::WindowsNsis));
-        assert!(!can_self_install(InstallKind::WindowsPortable));
-
-        let target = install_target_for(
-            InstallKind::WindowsNsis,
-            None,
-            Some(Path::new("C:/Users/me/AppData/Local")),
-        )
-        .unwrap();
         assert_eq!(
-            target,
-            Path::new("C:/Users/me/AppData/Local")
+            classify_windows_install(false, false, false, false),
+            InstallKind::WindowsPortableReadOnly
+        );
+
+        assert!(can_self_install(InstallKind::WindowsNsis));
+        assert!(can_self_install(InstallKind::WindowsPortable));
+        assert!(!can_self_install(InstallKind::WindowsPortableReadOnly));
+
+        let local_app_data = Path::new("C:/Users/me/AppData/Local");
+        assert_eq!(
+            install_target_for(InstallKind::WindowsNsis, None, Some(local_app_data)).unwrap(),
+            local_app_data
                 .join("auralune")
                 .join("updates")
-                .join("Auralune-update-setup.exe")
+                .join(WINDOWS_NSIS_INSTALLER_NAME)
+        );
+        assert_eq!(
+            install_target_for(InstallKind::WindowsPortable, None, Some(local_app_data)).unwrap(),
+            local_app_data
+                .join("auralune")
+                .join("updates")
+                .join(WINDOWS_PORTABLE_ARCHIVE_NAME)
         );
         assert_eq!(
             install_target_for(
-                InstallKind::WindowsPortable,
+                InstallKind::WindowsPortableReadOnly,
                 None,
-                Some(Path::new("C:/Users/me/AppData/Local"))
+                Some(local_app_data)
             ),
             None
         );

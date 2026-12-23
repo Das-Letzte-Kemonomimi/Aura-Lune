@@ -785,6 +785,12 @@ fn spawn_startup_tasks(
         data_dir.clone(),
     );
 
+    rt.spawn_blocking(|| {
+        if !crate::commands::updates::is_installing() {
+            crate::platform::updater::cleanup_stale_update_artifacts();
+        }
+    });
+
     let cli_args = std::env::args().collect::<Vec<String>>();
     let initial_files = extract_audio_paths_from_args(&cli_args, None);
     if !initial_files.is_empty() {

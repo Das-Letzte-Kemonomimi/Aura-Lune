@@ -2764,8 +2764,9 @@
     "badgeInstalledTitle": "更新已安装 — 重启以应用",
     "errorPrefix": "更新出错",
     "kindWindowsNsis": "Windows 安装包 (NSIS) — 自动更新",
-    "kindWindowsPortable": "Windows 便携版 (.zip)",
-    "noticeWindowsPortable": "便携版不会自动更新。请从发布页面下载新压缩包并替换文件夹。"
+    "kindWindowsPortable": "Windows 便携版 (.zip) — 自动更新",
+    "kindWindowsPortableReadOnly": "Windows 便携版 (.zip) — 只读",
+    "noticeWindowsPortable": "此便携版文件夹为只读（或此版本没有提供便携版压缩包），无法自动更新。请从发布页面下载新压缩包并替换文件夹。"
   },
   "tools": {
     "title": "外部工具",

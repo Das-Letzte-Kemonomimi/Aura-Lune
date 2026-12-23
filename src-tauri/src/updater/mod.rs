@@ -8,6 +8,8 @@
 
 pub mod check;
 pub mod install;
+pub mod portable;
+pub mod windows_script;
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -46,6 +48,23 @@ pub const BUILD_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const BUILD_COMMIT: &str = env!("AURALUNE_BUILD_COMMIT");
 pub const BUILD_CHANNEL: &str = env!("AURALUNE_BUILD_CHANNEL");
 
+/// Windows NSIS staging filename inside `%LOCALAPPDATA%\auralune\updates\`.
+pub const WINDOWS_NSIS_INSTALLER_NAME: &str = "Auralune-update-setup.exe";
+/// Windows portable archive staging filename inside `%LOCALAPPDATA%\auralune\updates\`.
+pub const WINDOWS_PORTABLE_ARCHIVE_NAME: &str = "Auralune-update-portable.zip";
+/// Committed portable extraction directory inside the app folder.
+pub const PORTABLE_STAGE_DIR_NAME: &str = ".auralune-update-stage";
+/// Temporary portable extraction directory renamed into [`PORTABLE_STAGE_DIR_NAME`] on commit.
+pub const PORTABLE_STAGE_TMP_NAME: &str = ".auralune-update-stage.tmp";
+/// Backup directory used by the portable update helper for rollback.
+pub const PORTABLE_BACKUP_DIR_NAME: &str = ".auralune-update-backup";
+/// Manifest listing top-level entries managed by a portable release archive.
+pub const PORTABLE_MANIFEST_NAME: &str = ".auralune-manifest.json";
+/// Main Windows executable name.
+pub const PORTABLE_EXE_NAME: &str = "auralune-desktop.exe";
+/// Marker file placed next to the executable for portable builds.
+pub const PORTABLE_MARKER_NAME: &str = ".portable";
+
 /// Where the app was started from: decides whether it may update itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,8 +75,10 @@ pub enum InstallKind {
     AppImageOther,
     /// Windows NSIS installer (`currentUser` mode), supports in-app updates.
     WindowsNsis,
-    /// Windows portable `.zip` archive (marked by `.portable`), updated manually.
+    /// Windows portable `.zip` archive (marked by `.portable`) in a writable folder, supports in-app updates.
     WindowsPortable,
+    /// Windows portable archive in a read-only folder or an unmanaged release binary without markers.
+    WindowsPortableReadOnly,
     /// System package (AUR, deb): updated by the package manager.
     System,
     /// Dev server / debug build.
@@ -109,20 +130,25 @@ pub fn classify_install(
     }
 }
 
-/// Classifies a Windows installation based on markers next to the running executable.
+/// Classifies a Windows installation based on markers and writability next to the running executable.
 pub fn classify_windows_install(
     has_portable_marker: bool,
     has_uninstaller: bool,
+    dir_writable: bool,
     debug: bool,
 ) -> InstallKind {
     if has_portable_marker {
-        InstallKind::WindowsPortable
+        if dir_writable {
+            InstallKind::WindowsPortable
+        } else {
+            InstallKind::WindowsPortableReadOnly
+        }
     } else if has_uninstaller {
         InstallKind::WindowsNsis
     } else if debug {
         InstallKind::DevServer
     } else {
-        InstallKind::WindowsPortable
+        InstallKind::WindowsPortableReadOnly
     }
 }
 
@@ -131,11 +157,11 @@ pub fn checks_for_updates(kind: InstallKind) -> bool {
     kind != InstallKind::Flatpak
 }
 
-/// Whether the app can install an update itself (managed AppImage or Windows NSIS installer).
+/// Whether the app can install an update itself (managed AppImage, Windows NSIS, or writable portable).
 pub fn can_self_install(kind: InstallKind) -> bool {
     matches!(
         kind,
-        InstallKind::AppImageManaged | InstallKind::WindowsNsis
+        InstallKind::AppImageManaged | InstallKind::WindowsNsis | InstallKind::WindowsPortable
     )
 }
 
@@ -150,7 +176,12 @@ pub fn install_target_for(
         InstallKind::WindowsNsis => local_app_data.map(|dir| {
             dir.join("auralune")
                 .join("updates")
-                .join("Auralune-update-setup.exe")
+                .join(WINDOWS_NSIS_INSTALLER_NAME)
+        }),
+        InstallKind::WindowsPortable => local_app_data.map(|dir| {
+            dir.join("auralune")
+                .join("updates")
+                .join(WINDOWS_PORTABLE_ARCHIVE_NAME)
         }),
         _ => None,
     }

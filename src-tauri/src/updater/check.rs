@@ -68,12 +68,47 @@ pub fn is_bazzite_like(os_release: &str) -> bool {
 /// Maps an `InstallKind` to the OS whose release asset should be downloaded.
 pub fn target_os_for_install_kind(kind: InstallKind) -> TargetOs {
     match kind {
-        InstallKind::WindowsNsis | InstallKind::WindowsPortable => TargetOs::Windows,
+        InstallKind::WindowsNsis
+        | InstallKind::WindowsPortable
+        | InstallKind::WindowsPortableReadOnly => TargetOs::Windows,
         InstallKind::AppImageManaged
         | InstallKind::AppImageOther
         | InstallKind::Flatpak
         | InstallKind::System => TargetOs::Linux,
         InstallKind::DevServer => TargetOs::CURRENT,
+    }
+}
+
+fn find_windows_asset<'a>(assets: &'a [GhAsset], suffix: &str) -> Option<&'a GhAsset> {
+    let is_auralune = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("auralune");
+    let matches = || {
+        assets
+            .iter()
+            .filter(|a| a.name.to_ascii_lowercase().ends_with(suffix))
+    };
+    matches().find(is_auralune).or_else(|| matches().next())
+}
+
+/// Picks the release asset matching a specific [`InstallKind`]:
+/// - `WindowsPortable` / `WindowsPortableReadOnly`: `*-portable.zip` (preferring `auralune`).
+/// - `WindowsNsis`: `*-setup.exe` (preferring `auralune`).
+/// - `DevServer` on Windows: `*-setup.exe`, falling back to `*-portable.zip`.
+/// - Linux kinds: `.AppImage`, ignoring bundler helpers and honoring `prefer_bazzite`.
+pub fn select_asset_for_kind(
+    assets: &[GhAsset],
+    kind: InstallKind,
+    prefer_bazzite: bool,
+) -> Option<&GhAsset> {
+    match kind {
+        InstallKind::WindowsPortable | InstallKind::WindowsPortableReadOnly => {
+            find_windows_asset(assets, "-portable.zip")
+        }
+        InstallKind::WindowsNsis => find_windows_asset(assets, "-setup.exe"),
+        InstallKind::DevServer if TargetOs::CURRENT == TargetOs::Windows => {
+            find_windows_asset(assets, "-setup.exe")
+                .or_else(|| find_windows_asset(assets, "-portable.zip"))
+        }
+        _ => select_asset_for(assets, target_os_for_install_kind(kind), prefer_bazzite),
     }
 }
 
@@ -87,16 +122,7 @@ pub fn select_asset_for(
 ) -> Option<&GhAsset> {
     let is_auralune = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("auralune");
     match os {
-        TargetOs::Windows => {
-            let installers = || {
-                assets
-                    .iter()
-                    .filter(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
-            };
-            installers()
-                .find(is_auralune)
-                .or_else(|| installers().next())
-        }
+        TargetOs::Windows => find_windows_asset(assets, "-setup.exe"),
         TargetOs::Linux => {
             let is_bundler_tool =
                 |name: &str| name.starts_with("linuxdeploy") || name.contains("appimagetool");
@@ -219,8 +245,7 @@ fn update_asset(
     kind: InstallKind,
     prefer_bazzite: bool,
 ) -> Option<UpdateAsset> {
-    let os = target_os_for_install_kind(kind);
-    let asset = select_asset_for(&release.assets, os, prefer_bazzite)?;
+    let asset = select_asset_for_kind(&release.assets, kind, prefer_bazzite)?;
     let checksums_url = release
         .assets
         .iter()
