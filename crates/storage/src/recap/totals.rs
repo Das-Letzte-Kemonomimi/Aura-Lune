@@ -8,6 +8,11 @@ use sqlx::SqliteConnection;
 /// Local calendar day number of an event, from its stored UTC offset.
 pub(super) const LOCAL_DAY: &str = "((e.started_at + e.utc_offset_min * 60) / 86400)";
 
+/// A history that starts this long before the range is a fair baseline for discoveries.
+const BASELINE_SECS: i64 = 14 * 86_400;
+/// How late into the previous period the history may start and still cover it.
+const PREVIOUS_SLACK_SECS: i64 = 86_400;
+
 /// Joins a track (`t`) to its canonical primary artist credits (`ar`).
 pub(super) const PRIMARY_ARTIST_JOIN: &str = "LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary' \
      LEFT JOIN artists ar ON ar.id = ta.artist_id";
@@ -125,7 +130,8 @@ pub(super) async fn recap_totals(
         0
     };
 
-    let prev = if range.has_previous() {
+    let starts_by = |limit: i64| listening_since.is_some_and(|since| since <= limit);
+    let prev = if range.has_previous() && starts_by(range.prev_from + PREVIOUS_SLACK_SECS) {
         let totals = period_totals(conn, range.prev_from, range.prev_to).await?;
         (totals.listened_ms > 0).then_some(totals)
     } else {
@@ -136,6 +142,7 @@ pub(super) async fn recap_totals(
         current,
         days_in_range,
         avg_ms_per_active_day,
+        has_baseline: starts_by(range.from - BASELINE_SECS),
         prev,
         listening_since,
     })

@@ -1,7 +1,6 @@
 import React from 'react';
 import { RadialClock } from '../../../charts';
-import { fmt } from '../../../../utils/fmt';
-import { derivePersonas } from '../../../../views/stats/recapModel';
+import { busiestHour, derivePersonas } from '../../../../views/stats/recapModel';
 import { personaTitle, personaValue } from '../../../../views/stats/sections/personaLabels';
 import { Reveal } from '../stage/Kinetic';
 import { Headline, Pill, SlideLayout } from './SlideLayout';
@@ -11,10 +10,8 @@ import type { SlideProps } from './slideProps';
 export const RhythmSlide = React.memo(function RhythmSlide({ recap, loc, format }: SlideProps) {
   const { rhythm } = recap;
   const persona = derivePersonas(recap)[0];
-  const peak =
-    rhythm.peak_hour !== null && rhythm.peak_weekday !== null
-      ? fmt(loc.stats.peakSentence, format.hour(rhythm.peak_hour), format.weekdays.long[rhythm.peak_weekday])
-      : null;
+  const peak = format.peakSentence(rhythm);
+  const topHour = busiestHour(rhythm.by_hour);
   const Icon = persona?.icon;
 
   return (
@@ -24,9 +21,9 @@ export const RhythmSlide = React.memo(function RhythmSlide({ recap, loc, format 
           label={loc.stats.clockLabel}
           tableHeaders={[loc.stats.tableHour, loc.stats.tableListening]}
           byHour={rhythm.by_hour}
-          peakHour={rhythm.peak_hour}
-          centerLabel={rhythm.peak_hour === null ? undefined : format.hour(rhythm.peak_hour)}
-          centerCaption={rhythm.peak_hour === null ? undefined : loc.stats.peakHour}
+          peakHour={topHour}
+          centerLabel={topHour === null ? undefined : format.hour(topHour)}
+          centerCaption={topHour === null ? undefined : loc.stats.peakHour}
           formatValue={format.time}
           onColour
           className="w-72"

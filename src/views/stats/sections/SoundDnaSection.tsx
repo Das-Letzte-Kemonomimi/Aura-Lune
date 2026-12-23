@@ -90,10 +90,10 @@ export const SoundDnaSection = React.memo(function SoundDnaSection({ recap, loc,
               formatBarLabel={format.compact}
               className="mt-auto"
               caption={
-                sound.avg_bpm !== null ? (
+                sound.median_bpm !== null ? (
                   <>
                     <span>{loc.stats.barsPlaysHint}</span>
-                    <span>{fmt(loc.stats.avgBpm, Math.round(sound.avg_bpm))}</span>
+                    <span>{fmt(loc.stats.typicalBpm, Math.round(sound.median_bpm))}</span>
                   </>
                 ) : (
                   loc.stats.barsPlaysHint

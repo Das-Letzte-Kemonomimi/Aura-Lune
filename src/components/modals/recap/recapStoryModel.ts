@@ -43,10 +43,10 @@ export function buildSlides(recap: Recap): SlideId[] {
     ['top_tracks', tops.tracks.length > 1],
     ['top_track', tops.tracks.length > 0],
     ['genre', tops.genres.length > 0],
-    ['sound', sound.avg_bpm !== null || sound.decades.length > 0 || sound.keys.length > 0],
-    ['rhythm', rhythm.peak_hour !== null],
+    ['sound', sound.median_bpm !== null || sound.decades.length > 0 || sound.keys.length > 0],
+    ['rhythm', rhythm.peak_window !== null],
     ['audio', audiophile.hires_share > 0 || dspMs > 0],
-    ['habits', habits.sessions > 0 || habits.longest_streak_days > 0 || recap.totals.new_tracks > 0],
+    ['habits', habits.sessions > 0 || habits.longest_streak_days > 0 || (recap.totals.has_baseline && recap.totals.new_tracks > 0)],
     ['summary', true],
   ];
   return slides.filter(([, present]) => present).map(([id]) => id);

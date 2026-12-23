@@ -48,12 +48,14 @@ export const KpiRow = React.memo(function KpiRow({ recap, loc, format }: Section
         value={<CountUp value={totals.distinct_artists} render={format.number} />}
         delta={delta(totals.distinct_artists, prev?.distinct_artists)}
       />
-      <StatTile
-        icon={<Sparkles size={22} />}
-        label={loc.stats.kpiDiscoveries}
-        value={<CountUp value={totals.new_tracks} render={format.number} />}
-        delta={delta(totals.new_tracks, prev?.new_tracks)}
-      />
+      {totals.has_baseline && (
+        <StatTile
+          icon={<Sparkles size={22} />}
+          label={loc.stats.kpiDiscoveries}
+          value={<CountUp value={totals.new_tracks} render={format.number} />}
+          delta={delta(totals.new_tracks, prev?.new_tracks)}
+        />
+      )}
       <StatTile
         icon={<Music size={22} />}
         label={loc.stats.kpiActiveDays}

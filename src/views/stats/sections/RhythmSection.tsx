@@ -2,6 +2,7 @@ import React from 'react';
 import { CalendarHeatmap, RadialClock, WeekHeatmap } from '../../../components/charts';
 import { Clock } from '../../../components/ui/icons';
 import { fmt } from '../../../utils/fmt';
+import { busiestHour } from '../recapModel';
 import { calendarSpan } from '../statsFormat';
 import { Figure, SectionFrame } from './SectionFrame';
 import type { SectionProps } from './sectionProps';
@@ -20,10 +21,8 @@ const ChartTitle = ({ children }: { children: React.ReactNode }) => (
 export const RhythmSection = React.memo(function RhythmSection({ recap, loc, format, utcOffsetMin, nowSecs }: RhythmSectionProps) {
   const { rhythm, totals } = recap;
   const span = calendarSpan(recap, utcOffsetMin, nowSecs);
-  const peak =
-    rhythm.peak_hour !== null && rhythm.peak_weekday !== null
-      ? fmt(loc.stats.peakSentence, format.hour(rhythm.peak_hour), format.weekdays.long[rhythm.peak_weekday])
-      : null;
+  const peak = format.peakSentence(rhythm);
+  const topHour = busiestHour(rhythm.by_hour);
   const busiest = rhythm.daily.reduce<(typeof rhythm.daily)[number] | null>(
     (best, day) => (best === null || day.ms > best.ms ? day : best),
     null,
@@ -37,9 +36,9 @@ export const RhythmSection = React.memo(function RhythmSection({ recap, loc, for
           label={loc.stats.clockLabel}
           tableHeaders={[loc.stats.tableHour, loc.stats.tableListening]}
           byHour={rhythm.by_hour}
-          peakHour={rhythm.peak_hour}
-          centerLabel={rhythm.peak_hour === null ? undefined : format.hour(rhythm.peak_hour)}
-          centerCaption={rhythm.peak_hour === null ? undefined : loc.stats.peakHour}
+          peakHour={topHour}
+          centerLabel={topHour === null ? undefined : format.hour(topHour)}
+          centerCaption={topHour === null ? undefined : loc.stats.peakHour}
           formatValue={format.time}
           className="mx-auto w-full max-w-md self-center"
         />

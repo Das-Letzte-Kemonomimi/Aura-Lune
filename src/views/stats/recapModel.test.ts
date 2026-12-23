@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { derivePersonas, deltaPercent, rankMovement } from './recapModel';
+import { busiestHour, derivePersonas, deltaPercent, rankMovement } from './recapModel';
 import { emptyRecap, listenedRecap, topItem } from '../../test/recapFixture';
 
 const HOUR = 3_600_000;
@@ -30,6 +30,13 @@ describe('rankMovement', () => {
   it('shows nothing when there is no previous period to compare with', () => {
     expect(rankMovement(1, null, false)).toEqual({ kind: 'none' });
     expect(rankMovement(1, 5, false)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('busiestHour', () => {
+  it('finds the hour with the most listening', () => {
+    expect(busiestHour([0, 5, 9, 9])).toBe(2);
+    expect(busiestHour([0, 0])).toBeNull();
   });
 });
 
@@ -73,6 +80,8 @@ describe('derivePersonas', () => {
       r.totals.new_tracks = 12;
     });
     expect(derivePersonas(many).map((p) => p.key)).toEqual(['explorer']);
+    many.totals.has_baseline = false;
+    expect(derivePersonas(many), 'everything is new in a new history').toEqual([]);
   });
 
   it('detects loyalty, repeats, hi-res, tempo play and marathons with their thresholds', () => {
@@ -108,24 +117,23 @@ describe('derivePersonas', () => {
 
   it('separates album purists from shuffle fans', () => {
     const purist = listenedRecap((r) => {
-      r.habits.shuffle_share = 0.05;
-      r.habits.completion_rate = 0.8;
+      r.habits.album_share = 0.8;
     });
     expect(derivePersonas(purist)[0].key).toBe('album_purist');
     const shuffled = listenedRecap((r) => {
       r.habits.shuffle_share = 0.7;
-      r.habits.completion_rate = 0.8;
+      r.habits.completion_rate = 0.95;
     });
     expect(derivePersonas(shuffled)[0].key).toBe('shuffle_spirit');
   });
 
   it('keeps only the two strongest personas, strongest first', () => {
     const recap = listenedRecap((r) => {
-      r.audiophile.hires_share = 0.55; // score 1.1
-      r.tops.artists = [topItem('A', { share: 0.5 })]; // score 2
-      r.habits.on_repeat = { track_id: 1, title: 'T', artist: 'A', plays: 6, date: 'd' }; // 1.2
-      r.habits.shuffle_share = 0.0;
-      r.habits.completion_rate = 0.7; // 1.0
+      r.audiophile.hires_share = 0.55; // score 0.1
+      r.tops.artists = [topItem('A', { share: 0.5 })]; // 0.71
+      r.habits.on_repeat = { track_id: 1, title: 'T', artist: 'A', plays: 8, date: 'd' }; // 0.3
+      // Twice its threshold, but still far from a constant tinkerer: 0.25.
+      r.audiophile.dsp.tempo_ms = r.totals.listened_ms * 0.2;
     });
     expect(derivePersonas(recap).map((p) => p.key)).toEqual(['loyalist', 'on_repeat']);
   });

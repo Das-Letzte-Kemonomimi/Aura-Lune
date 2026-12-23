@@ -36,18 +36,24 @@ impl Kind {
             }
             Kind::Artist => {
                 r#"
-                SELECT COALESCE(ar.name, t.artist) AS key, COALESCE(ar.name, t.artist) AS name,
-                       NULL AS subtitle, NULL AS id,
-                       MIN(t.album_id) AS album_id, MIN(a.cover_path) AS cover_path,
-                       COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
-                FROM play_events e
-                JOIN tracks t ON t.id = e.track_id
-                LEFT JOIN albums a ON a.id = t.album_id
-                LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary'
-                LEFT JOIN artists ar ON ar.id = ta.artist_id
-                WHERE e.started_at >= ?1 AND e.started_at < ?2
-                  AND TRIM(COALESCE(ar.name, t.artist)) != ''
-                GROUP BY COALESCE(ar.name, t.artist)
+                SELECT name AS key, name, NULL AS subtitle, NULL AS id, album_id, cover_path,
+                       SUM(plays) AS plays, SUM(ms) AS ms,
+                       -- With one MAX() SQLite takes album_id and cover_path from that same row:
+                       -- the artist's most played album that has a cover.
+                       MAX(CASE WHEN cover_path IS NULL THEN -1 ELSE ms END) AS cover_ms
+                FROM (
+                    SELECT COALESCE(ar.name, t.artist) AS name, a.id AS album_id, a.cover_path,
+                           COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
+                    FROM play_events e
+                    JOIN tracks t ON t.id = e.track_id
+                    LEFT JOIN albums a ON a.id = t.album_id
+                    LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary'
+                    LEFT JOIN artists ar ON ar.id = ta.artist_id
+                    WHERE e.started_at >= ?1 AND e.started_at < ?2
+                      AND TRIM(COALESCE(ar.name, t.artist)) != ''
+                    GROUP BY 1, a.id
+                )
+                GROUP BY name
                 "#
             }
             Kind::Album => {

@@ -8,7 +8,7 @@ export const SoundSlide = React.memo(function SoundSlide({ recap, loc }: SlidePr
   const topDecade = [...sound.decades].sort((a, b) => b.plays - a.plays || a.decade - b.decade)[0];
   const facts: Array<[string, string]> = [];
   if (topDecade) facts.push([loc.recapModal.soundDecade, fmt(loc.stats.decadeName, topDecade.decade)]);
-  if (sound.avg_bpm !== null) facts.push([loc.recapModal.soundBpm, `${Math.round(sound.avg_bpm)} BPM`]);
+  if (sound.median_bpm !== null) facts.push([loc.recapModal.soundBpm, `${Math.round(sound.median_bpm)} BPM`]);
   if (sound.keys[0]) facts.push([loc.recapModal.soundKey, sound.keys[0].key]);
 
   return (

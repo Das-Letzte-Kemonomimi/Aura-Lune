@@ -20,7 +20,7 @@ export const HabitsSlide = React.memo(function HabitsSlide({ recap, loc, format 
       )}
       <div className="grid w-full max-w-md grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
         {habits.longest_session && <Fact label={loc.stats.longestSession} value={format.time(habits.longest_session.ms)} step={6} />}
-        {totals.new_tracks > 0 && <Fact label={loc.stats.kpiDiscoveries} value={format.number(totals.new_tracks)} step={7} />}
+        {totals.has_baseline && totals.new_tracks > 0 && <Fact label={loc.stats.kpiDiscoveries} value={format.number(totals.new_tracks)} step={7} />}
         {habits.sessions > 0 && <Fact label={loc.stats.sessions} value={format.number(habits.sessions)} step={8} />}
       </div>
     </SlideLayout>

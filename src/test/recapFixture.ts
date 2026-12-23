@@ -5,6 +5,8 @@ export function emptyRecap(): Recap {
   return {
     from: 0,
     to: 1,
+    prev_from: 0,
+    prev_to: 0,
     totals: {
       listened_ms: 0,
       plays: 0,
@@ -16,6 +18,7 @@ export function emptyRecap(): Recap {
       active_days: 0,
       days_in_range: 30,
       avg_ms_per_active_day: 0,
+      has_baseline: false,
       prev: null,
       listening_since: null,
     },
@@ -25,12 +28,12 @@ export function emptyRecap(): Recap {
       by_weekday: Array.from({ length: 7 }, () => 0),
       heatmap: Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0)),
       daily: [],
-      peak_hour: null,
+      peak_window: null,
       peak_weekday: null,
     },
     habits: {
       sessions: 0,
-      avg_session_ms: 0,
+      typical_session_ms: 0,
       longest_session: null,
       longest_streak_days: 0,
       current_streak_days: 0,
@@ -39,15 +42,25 @@ export function emptyRecap(): Recap {
       most_skipped_track: null,
       on_repeat: null,
       shuffle_share: 0,
+      album_share: 0,
       first_play: null,
       last_play: null,
     },
-    sound: { bpm_histogram: [], avg_bpm: null, keys: [], decades: [], release_years: [], avg_track_ms: 0 },
+    sound: {
+      bpm_histogram: [],
+      median_bpm: null,
+      bpm_coverage: 0,
+      keys: [],
+      key_coverage: 0,
+      decades: [],
+      release_years: [],
+      avg_track_ms: 0,
+    },
     audiophile: {
       by_format: [],
       hires_share: 0,
       sample_rates: [],
-      dsp: { tempo_ms: 0, pitch_ms: 0, eq_ms: 0, stems_ms: 0 },
+      dsp: { tempo_ms: 0, pitch_ms: 0, eq_ms: 0, stems_ms: 0, tracked_ms: 0 },
     },
     library: { total_tracks: 0, never_played: 0, favorites: 0, rated: 0, growth: [], forgotten_gems: [] },
     milestones: [],
@@ -76,6 +89,8 @@ export function listenedRecap(mutate: (recap: Recap) => void = () => {}): Recap 
   recap.totals.listened_ms = 10 * 3_600_000;
   recap.totals.plays = 100;
   recap.totals.distinct_tracks = 40;
+  recap.totals.has_baseline = true;
+  recap.audiophile.dsp.tracked_ms = recap.totals.listened_ms;
   mutate(recap);
   return recap;
 }
@@ -105,6 +120,8 @@ export function richRecap(): Recap {
   };
   recap.from = Date.UTC(2024, 2, 1) / 1000;
   recap.to = Date.UTC(2024, 3, 1) / 1000;
+  recap.prev_from = Date.UTC(2024, 1, 1) / 1000;
+  recap.prev_to = recap.from;
   recap.available_years = [2024, 2023];
   recap.tops.tracks = [
     topItem('Neon Rain', { id: 1, subtitle: 'Kitsune', plays: 20, listened_ms: 3_600_000, prev_rank: 3 }),
@@ -119,12 +136,12 @@ export function richRecap(): Recap {
     { date: '2024-03-05', ms: 3_600_000 },
     { date: '2024-03-06', ms: 600_000 },
   ];
-  recap.rhythm.peak_hour = 23;
+  recap.rhythm.peak_window = { start: 22, end: 1 };
   recap.rhythm.peak_weekday = 2;
   recap.habits = {
     ...recap.habits,
     sessions: 14,
-    avg_session_ms: 2_400_000,
+    typical_session_ms: 2_400_000,
     longest_session: { ms: 4 * 3_600_000, started_at: 1_709_300_000 },
     longest_streak_days: 6,
     current_streak_days: 2,
@@ -133,14 +150,17 @@ export function richRecap(): Recap {
     most_skipped_track: { track_id: 2, title: 'Quiet Hours', artist: 'Moon', skips: 4 },
     on_repeat: { track_id: 1, title: 'Neon Rain', artist: 'Kitsune', plays: 8, date: '2024-03-05' },
     shuffle_share: 0.4,
+    album_share: 0.3,
   };
   recap.sound = {
     bpm_histogram: [
       { start: 90, plays: 10 },
       { start: 120, plays: 30 },
     ],
-    avg_bpm: 117.4,
+    median_bpm: 117.4,
+    bpm_coverage: 0.4,
     keys: [{ key: '8B', plays: 12 }],
+    key_coverage: 0.12,
     decades: [{ decade: 1990, plays: 5 }],
     release_years: [
       { year: 1995, plays: 2 },
@@ -155,7 +175,7 @@ export function richRecap(): Recap {
     ],
     hires_share: 0.55,
     sample_rates: [{ label: '44100', ms: 7_200_000 }],
-    dsp: { tempo_ms: 600_000, pitch_ms: 0, eq_ms: 1_200_000, stems_ms: 0 },
+    dsp: { tempo_ms: 600_000, pitch_ms: 0, eq_ms: 1_200_000, stems_ms: 0, tracked_ms: 10 * 3_600_000 },
   };
   recap.library = {
     total_tracks: 200,
