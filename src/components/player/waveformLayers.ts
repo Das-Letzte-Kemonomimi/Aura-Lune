@@ -101,8 +101,14 @@ export function playedClipX(spec: WaveLayerSpec, currentX: number): number {
   return played * step - (step - barWidth) / 2;
 }
 
+/** Horizontal distance of the smooth curve's points (px), at least: closer ones only add jitter. */
+const SMOOTH_POINT_STEP = 2;
+/** Colour stops of the smooth wave's spectral gradient. */
+const SMOOTH_COLOR_STOPS = 24;
+
 function drawSmooth(ctx: CanvasRenderingContext2D, spec: WaveLayerSpec, played: boolean): void {
-  const { peaks, width, height, colors } = spec;
+  const { width, height, colors } = spec;
+  const peaks = resamplePeaks(spec.peaks, Math.max(2, width / SMOOTH_POINT_STEP));
   // The curve needs at least 2 points (otherwise division by zero → NaN).
   const smoothPeaks = peaks.length >= 2 ? peaks : [peaks[0] ?? 0, peaks[0] ?? 0];
   const count = smoothPeaks.length;
@@ -164,12 +170,9 @@ function drawSmooth(ctx: CanvasRenderingContext2D, spec: WaveLayerSpec, played: 
   tracePath();
   if (hasSpectral(spec)) {
     const spectralGrad = ctx.createLinearGradient(0, 0, width, 0);
-    const stopCount = Math.min(24, spec.bands.length);
-    for (let s = 0; s < stopCount; s++) {
-      const t = stopCount > 1 ? s / (stopCount - 1) : 0;
-      const idx = Math.min(spec.bands.length - 1, Math.round(t * (spec.bands.length - 1)));
-      spectralGrad.addColorStop(t, spectralColor(spec.bands[idx], 0.92));
-    }
+    const stops = resampleBands(spec.bands, SMOOTH_COLOR_STOPS);
+    // Each stop sits in the middle of the stretch of the track it sums up.
+    stops.forEach((band, s) => spectralGrad.addColorStop((s + 0.5) / stops.length, spectralColor(band, 0.92)));
     ctx.fillStyle = spectralGrad;
   } else {
     ctx.fillStyle = verticalPlayedGradient(ctx, height, colors);

@@ -145,7 +145,7 @@ fn test_accumulator_with_more_buckets_than_blocks_pads_with_floor() {
 
 /// 2 s of a steady tone, as a decode that stopped there would leave it.
 fn two_decoded_seconds() -> SpectralWaveformAccumulator {
-    let tone: Vec<f32> = (0..44_100).map(|i| (i as f32 * 0.05).sin()).collect();
+    let tone: Vec<[f32; 2]> = (0..44_100).map(|i| [(i as f32 * 0.05).sin(); 2]).collect();
     let mut acc = SpectralWaveformAccumulator::new(22_050);
     acc.push(&tone);
     acc
@@ -169,6 +169,31 @@ fn test_partial_waveform_needs_the_track_length() {
     // Failing only at the very end still covers every bucket.
     let whole = finish(Some(Duration::from_millis(2_010))).expect("known length");
     assert!(!whole.partial);
+}
+
+#[test]
+fn test_out_of_phase_sound_is_drawn_like_the_same_sound_in_phase() {
+    let waveform = |right_sign: f32| {
+        let mut acc = SpectralWaveformAccumulator::new(22_050);
+        for loudness in [0.8, 0.2] {
+            let tone: Vec<[f32; 2]> = (0..22_050)
+                .map(|i| loudness * (i as f32 * 0.05).sin())
+                .map(|s| [s, right_sign * s])
+                .collect();
+            acc.push(&tone);
+        }
+        acc.finish(8, None)
+    };
+    let (in_phase, out_of_phase) = (waveform(1.0), waveform(-1.0));
+    assert_eq!(in_phase.peaks, out_of_phase.peaks);
+    assert_eq!(in_phase.bands, out_of_phase.bands);
+    assert!(out_of_phase.peaks[6] < 0.5 * out_of_phase.peaks[1]);
+}
+
+#[test]
+fn test_a_short_track_fills_every_bucket() {
+    let data = two_decoded_seconds().finish(960, None);
+    assert!(data.peaks.iter().all(|&p| p > 0.9), "{:?}", data.peaks);
 }
 
 #[test]

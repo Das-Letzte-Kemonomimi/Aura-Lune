@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { type Language, getTranslations } from '../../i18n';
-import { loadingPulseAlpha, sanitizeBands, sanitizePeaks } from './waveformGeometry';
+import { loadingPulseAlpha, resampleBands, resamplePeaks, sanitizeBands, sanitizePeaks } from './waveformGeometry';
 import {
   blitWaveLayers,
   drawPlayhead,
@@ -60,10 +60,9 @@ export interface WaveformCanvasProps {
   currentLang?: string;
 }
 
-/**
- * Width of one peak on the scrolling DJ wave (px), shared by drawing and dragging. The track has 3× the
- * former 160 buckets, so each is a third as wide and the wave scrolls at the same speed as before.
- */
+/** Most bars of the scrolling DJ wave: finer peaks are pooled, so the wave keeps its length and speed. */
+const SCROLL_BARS = 480;
+/** Horizontal slot of one bar on the scrolling DJ wave (px), shared by drawing and dragging. */
 const SCROLL_UNIT_WIDTH = 6.5 / 3;
 /** Drawn width of one scrolling bar (px), a little narrower than its slot. */
 const SCROLL_BAR_WIDTH = 1.5;
@@ -131,6 +130,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   // Interpolate / smooth the peak data and spectral bands
   const normalizedPeaks = useMemo(() => sanitizePeaks(peaks), [peaks]);
   const normalizedBands = useMemo(() => sanitizeBands(spectralBands), [spectralBands]);
+  const scrollPeaks = useMemo(() => resamplePeaks(normalizedPeaks, SCROLL_BARS), [normalizedPeaks]);
+  const scrollBands = useMemo(() => resampleBands(normalizedBands, SCROLL_BARS), [normalizedBands]);
   const hasRealPeaks = peaks.length > 0;
 
   const isScrolling = activeStyle === 'scrolling';
@@ -263,7 +264,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       // ==========================================
       else if (activeStyle === 'scrolling') {
         const playheadX = Math.floor(width * SCROLL_PLAYHEAD_RATIO); // Fixed DJ needle in the centre
-        const count = normalizedPeaks.length;
+        const count = scrollPeaks.length;
         const totalWaveWidth = count * SCROLL_UNIT_WIDTH;
 
         // Wave offset based on playback progress
@@ -274,17 +275,17 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
         // The bars are drawn once into played/unplayed strips; each tick blits only the visible window.
         const scaleX = ctx.canvas.width / width;
         const scaleY = ctx.canvas.height / canvasHeight;
-        const stripBands = hasSpectralData ? normalizedBands : NO_BANDS;
+        const stripBands = hasSpectralData ? scrollBands : NO_BANDS;
         const stripKey = `${canvasHeight}|${scaleX}x${scaleY}|${colors.start}|${colors.end}`;
         const stripCache = scrollLayersRef.current;
-        if (stripCache.key !== stripKey || stripCache.peaks !== normalizedPeaks || stripCache.bands !== stripBands) {
+        if (stripCache.key !== stripKey || stripCache.peaks !== scrollPeaks || stripCache.bands !== stripBands) {
           scrollLayersRef.current = {
             key: stripKey,
-            peaks: normalizedPeaks,
+            peaks: scrollPeaks,
             bands: stripBands,
             layers: renderScrollLayers(
               {
-                peaks: normalizedPeaks,
+                peaks: scrollPeaks,
                 bands: stripBands,
                 height: canvasHeight,
                 unitWidth: SCROLL_UNIT_WIDTH,
@@ -404,7 +405,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     isScrolling,
     progress,
     /** Total width of the scrolling wave (px): 1 px of dragging = track / this width. */
-    scrollTotalWidth: normalizedPeaks.length * SCROLL_UNIT_WIDTH,
+    scrollTotalWidth: scrollPeaks.length * SCROLL_UNIT_WIDTH,
     syncTooltip,
     invalidate,
     onSeek,
