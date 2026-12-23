@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::{Database, PlayEventUpsert, TrackRecord};
+use storage::{Database, PlayEventUpsert, TrackMetadataUpdate, TrackRecord};
 
 fn event(key: &str, track_id: i64, started_at: i64) -> PlayEventUpsert {
     PlayEventUpsert {
@@ -340,15 +340,13 @@ async fn test_tag_edit_album_artist_survives_regrouping() {
     for (n, id) in ids.iter().enumerate() {
         db.update_track_metadata(
             *id,
-            &format!("T{n}"),
-            "A",
-            Some("DJ Curator"),
-            None,
-            None,
-            Some("Mix"),
-            None,
-            None,
-            None,
+            &TrackMetadataUpdate {
+                title: &format!("T{n}"),
+                artist: "A",
+                album_artist: Some("DJ Curator"),
+                album_title: Some("Mix"),
+                ..Default::default()
+            },
         )
         .await
         .unwrap();

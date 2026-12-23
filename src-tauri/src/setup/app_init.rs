@@ -117,17 +117,29 @@ fn start_integrations(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_app_state(
+/// What startup has prepared before the shared state can be put together.
+struct AppStateParts<'a> {
     rt: Arc<tokio::runtime::Runtime>,
     engine: Arc<AudioEngine>,
     db: Arc<Database>,
-    cache_dir: &Path,
+    cache_dir: &'a Path,
     integrations: MediaIntegrations,
     providers: ProviderRuntime,
-    settings: &HashMap<String, String>,
+    settings: &'a HashMap<String, String>,
     restored_radio: Option<ActiveRadioContext>,
-) -> AppState {
+}
+
+fn build_app_state(parts: AppStateParts<'_>) -> AppState {
+    let AppStateParts {
+        rt,
+        engine,
+        db,
+        cache_dir,
+        integrations,
+        providers,
+        settings,
+        restored_radio,
+    } = parts;
     let radio = Arc::new(Mutex::new(RadioRuntimeState {
         active: restored_radio,
         latest_tag: None,
@@ -210,16 +222,16 @@ pub fn init_app(
 
     let host_bridge = Arc::new(HostPlaybackBridge::new(engine.clone()));
     let integrations = start_integrations(app, &rt, &engine, &host_bridge, &settings);
-    let app_state = build_app_state(
+    let app_state = build_app_state(AppStateParts {
         rt,
-        engine.clone(),
-        Arc::new(db),
-        &cache_dir,
+        engine: engine.clone(),
+        db: Arc::new(db),
+        cache_dir: &cache_dir,
         integrations,
-        ProviderRuntime::new(&settings, data_dir.clone()),
-        &settings,
-        restored.radio,
-    );
+        providers: ProviderRuntime::new(&settings, data_dir.clone()),
+        settings: &settings,
+        restored_radio: restored.radio,
+    });
     host_bridge.attach(app_state.clone(), app.handle().clone());
 
     {

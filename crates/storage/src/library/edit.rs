@@ -1,7 +1,7 @@
 //! Changes to tracks that are already in the library, and their removal.
 
 use crate::sql_helpers::{in_placeholders, prune_empty_album_conn, SQLITE_IN_CHUNK};
-use crate::{Database, StorageError};
+use crate::{Database, StorageError, TrackMetadataUpdate};
 use std::collections::HashSet;
 
 impl Database {
@@ -119,20 +119,22 @@ impl Database {
     }
 
     /// Updates a track's metadata in the SQLite database.
-    #[allow(clippy::too_many_arguments)]
     pub async fn update_track_metadata(
         &self,
         track_id: i64,
-        title: &str,
-        artist: &str,
-        album_artist: Option<&str>,
-        track_no: Option<i64>,
-        disc_no: Option<i64>,
-        album_title: Option<&str>,
-        year: Option<i64>,
-        genre: Option<&str>,
-        composer: Option<&str>,
+        update: &TrackMetadataUpdate<'_>,
     ) -> Result<(), StorageError> {
+        let TrackMetadataUpdate {
+            title,
+            artist,
+            album_artist,
+            track_no,
+            disc_no,
+            album_title,
+            year,
+            genre,
+            composer,
+        } = *update;
         let mut tx = self.pool.begin().await?;
         let old_album_id: Option<i64> =
             sqlx::query_scalar("SELECT album_id FROM tracks WHERE id = ?1 LIMIT 1;")

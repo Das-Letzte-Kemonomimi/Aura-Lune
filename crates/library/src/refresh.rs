@@ -219,17 +219,16 @@ pub async fn refresh_library_with_cancel(
         .count();
 
     let mut scan_state = LibraryScanner::load_scan_state(db).await;
-    read_tags(
+    let reader = TagReader {
         scanner,
         db,
-        &mut scan_state,
-        &check.walk_dirs,
         mode,
-        cancel.clone(),
-        &reporter,
-        &mut summary,
-    )
-    .await?;
+        cancel: cancel.clone(),
+        reporter: &reporter,
+    };
+    reader
+        .read(&mut scan_state, &check.walk_dirs, &mut summary)
+        .await?;
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
@@ -291,17 +290,16 @@ async fn refresh_quick(
         let dir_set: BTreeSet<PathBuf> = roots.iter().filter(|r| r.is_dir()).cloned().collect();
         collapse_dirs(dir_set)
     };
-    read_tags(
+    let reader = TagReader {
         scanner,
         db,
-        &mut scan_state,
-        &walk_dirs,
-        RefreshMode::Quick,
-        cancel.clone(),
+        mode: RefreshMode::Quick,
+        cancel: cancel.clone(),
         reporter,
-        &mut summary,
-    )
-    .await?;
+    };
+    reader
+        .read(&mut scan_state, &walk_dirs, &mut summary)
+        .await?;
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
@@ -521,62 +519,69 @@ fn collapse_dirs(dirs: BTreeSet<PathBuf>) -> Vec<PathBuf> {
     out
 }
 
-/// Scans every folder without deleting anything (full mode re-reads unchanged files too);
-/// reuses one `ScanState` across folders and adds progress up across them.
-#[allow(clippy::too_many_arguments)]
-async fn read_tags(
-    scanner: &LibraryScanner,
-    db: &Database,
-    state: &mut ScanState,
-    dirs: &[PathBuf],
+/// Reads the tags of whole folders for one refresh.
+struct TagReader<'a> {
+    scanner: &'a LibraryScanner,
+    db: &'a Database,
     mode: RefreshMode,
     cancel: Option<Arc<AtomicBool>>,
-    reporter: &Reporter,
-    summary: &mut RefreshSummary,
-) -> Result<(), LibraryError> {
-    report(reporter, RefreshPhase::ReadingTags, 0, 0);
-    let mut done_before = 0usize;
-    for dir in dirs {
-        if is_cancelled(cancel.as_ref()) {
-            summary.cancelled = true;
-            break;
+    reporter: &'a Reporter,
+}
+
+impl TagReader<'_> {
+    /// Scans every folder without deleting anything (full mode re-reads unchanged files too);
+    /// reuses one `ScanState` across folders and adds progress up across them.
+    async fn read(
+        &self,
+        state: &mut ScanState,
+        dirs: &[PathBuf],
+        summary: &mut RefreshSummary,
+    ) -> Result<(), LibraryError> {
+        report(self.reporter, RefreshPhase::ReadingTags, 0, 0);
+        let mut done_before = 0usize;
+        for dir in dirs {
+            if is_cancelled(self.cancel.as_ref()) {
+                summary.cancelled = true;
+                break;
+            }
+            let reporter_for_walk = self.reporter.clone();
+            let reporter_for_read = self.reporter.clone();
+            let offset = done_before;
+            let options = ScanOptions {
+                force: self.mode == RefreshMode::Full,
+                remove_stale: false,
+                progress: Some(Arc::new(move |p| {
+                    report(
+                        &reporter_for_read,
+                        RefreshPhase::ReadingTags,
+                        offset + p.processed,
+                        offset + p.total,
+                    )
+                })),
+                cancel: self.cancel.clone(),
+                on_walk_progress: Some(Arc::new(move |found| {
+                    report(
+                        &reporter_for_walk,
+                        RefreshPhase::ReadingTags,
+                        offset + found,
+                        0,
+                    )
+                })),
+            };
+            let scanned = self
+                .scanner
+                .scan_directory_with_state(dir, self.db, state, &options)
+                .await?;
+            done_before += scanned.total_files_found;
+            summary.tags_reread += scanned.new_or_updated_tracks;
+            summary.errors += scanned.errors;
+            if scanned.cancelled {
+                summary.cancelled = true;
+                break;
+            }
         }
-        let reporter_for_walk = reporter.clone();
-        let reporter_for_read = reporter.clone();
-        let offset = done_before;
-        let options = ScanOptions {
-            force: mode == RefreshMode::Full,
-            remove_stale: false,
-            progress: Some(Arc::new(move |p| {
-                report(
-                    &reporter_for_read,
-                    RefreshPhase::ReadingTags,
-                    offset + p.processed,
-                    offset + p.total,
-                )
-            })),
-            cancel: cancel.clone(),
-            on_walk_progress: Some(Arc::new(move |found| {
-                report(
-                    &reporter_for_walk,
-                    RefreshPhase::ReadingTags,
-                    offset + found,
-                    0,
-                )
-            })),
-        };
-        let scanned = scanner
-            .scan_directory_with_state(dir, db, state, &options)
-            .await?;
-        done_before += scanned.total_files_found;
-        summary.tags_reread += scanned.new_or_updated_tracks;
-        summary.errors += scanned.errors;
-        if scanned.cancelled {
-            summary.cancelled = true;
-            break;
-        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn dedupe_facts(row: &RefreshTrackRow) -> DedupeFacts {

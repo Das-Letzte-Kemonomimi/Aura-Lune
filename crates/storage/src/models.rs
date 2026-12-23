@@ -330,3 +330,18 @@ pub struct PlayEventOutcome {
     pub play_count: i64,
     pub last_played_at: Option<i64>,
 }
+
+/// New values of a track's tags. A missing `album_title` leaves the track in its album; every
+/// other missing value clears the field.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TrackMetadataUpdate<'a> {
+    pub title: &'a str,
+    pub artist: &'a str,
+    pub album_artist: Option<&'a str>,
+    pub track_no: Option<i64>,
+    pub disc_no: Option<i64>,
+    pub album_title: Option<&'a str>,
+    pub year: Option<i64>,
+    pub genre: Option<&'a str>,
+    pub composer: Option<&'a str>,
+}
