@@ -65,6 +65,8 @@ interface TapeDeckWidgetProps {
   style?: React.CSSProperties;
   className?: string;
   size?: number;
+  /** Fills its container instead of a fixed square. */
+  fill?: boolean;
 }
 
 export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
@@ -88,6 +90,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
   style,
   className,
   size,
+  fill = false,
 }) => {
   const t = getTranslations(currentLang);
   const [localTapeType, setLocalTapeType] = useState<TapeType>('TYPE_II');
@@ -207,14 +210,15 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
   const shellGradId = `${uid}-shellGrad`;
   const clipId = `${uid}-cassetteWindow`;
   const isCinema = variant === 'cinema';
-  const resolvedSize = size ?? (isCinema ? undefined : 265);
+  const resolvedSize = fill ? undefined : (size ?? (isCinema ? undefined : 265));
   const cinemaLabel = [artistName, trackTitle].filter(Boolean).join(' — ') || undefined;
 
   return (
     <div
       ref={rootRef}
       className={cn(
-        'relative flex aspect-square flex-col justify-between overflow-hidden rounded-2xl border bg-linear-to-br from-surface via-deep to-ink',
+        'relative flex flex-col justify-between overflow-hidden border bg-linear-to-br from-surface via-deep to-ink',
+        fill ? 'size-full rounded-xl' : 'aspect-square rounded-2xl',
         isCinema ? 'p-3.5' : 'p-2.5',
         themeClasses.border,
         themeClasses.glow,

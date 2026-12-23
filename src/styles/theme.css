@@ -48,6 +48,18 @@
   /* Secondary text, lifted so it still reads when a bright wallpaper shows through a panel. */
   --fg-secondary: color-mix(in srgb, var(--text-secondary) 80%, var(--text-primary));
 
+  /*
+   * The Now Playing hardware, mixed from the theme's own dark tone and accent (never a neutral grey):
+   * the display glass, the lit segments and lamps on it, and an unlit lamp.
+   */
+  --glass: color-mix(in srgb, color-mix(in srgb, var(--bg-deep), black 45%) 93%, transparent);
+  --lit-pink: color-mix(in srgb, var(--accent-pink) 52%, white);
+  --lit-purple: color-mix(in srgb, var(--accent-purple) 70%, white);
+  --lit-cyan: color-mix(in srgb, var(--accent-cyan) 66%, white);
+  --lit-green: color-mix(in srgb, var(--accent-green) 78%, white);
+  --lit-amber: color-mix(in srgb, var(--accent-amber) 80%, white);
+  --unlit: color-mix(in srgb, var(--text-secondary) 58%, black);
+
   /* Set on <html> by the font size setting (`utils/typography.ts`). */
   --font-delta: 0px;
 
@@ -68,6 +80,12 @@
   --color-tint: var(--tint);
   --color-tint-strong: var(--tint-strong);
   --color-place: var(--place);
+  --color-lit-pink: var(--lit-pink);
+  --color-lit-purple: var(--lit-purple);
+  --color-lit-cyan: var(--lit-cyan);
+  --color-lit-green: var(--lit-green);
+  --color-lit-amber: var(--lit-amber);
+  --color-unlit: var(--unlit);
   --color-line: var(--border-subtle);
   --color-line-accent: var(--border-accent);
 
@@ -85,6 +103,8 @@
   /* Named apart from the runtime var: `--shadow-card: var(--shadow-card)` would be a cycle. */
   --shadow-panel: var(--shadow-card);
 
+  /* Halo of a lit lamp on the player display. */
+  --text-shadow-lamp: 0 0 0.6rem currentColor;
   /* Glow behind the active synced lyric line. */
   --text-shadow-glow: 0 0 1.25rem var(--accent-purple), 0 0 2.5rem var(--accent-cyan);
   --shadow-modal:
@@ -119,6 +139,8 @@
   --shadow-dock: 0 -0.5rem 2rem rgb(0 0 0 / 0.65);
   /* Recessed well behind visualizers. */
   --inset-shadow-well: inset 0 0.125rem 0.625rem rgb(0 0 0 / 0.5);
+  /* Lit top edge of the brushed faceplate. */
+  --inset-shadow-plate: inset 0 0.0625rem 0 rgb(255 255 255 / 0.12);
   /* Raised call-to-action shadow, also tintable: `shadow-lift shadow-accent-pink/35`. */
   --shadow-lift: 0 0.25rem 0.875rem rgb(0 0 0 / 0.4);
 

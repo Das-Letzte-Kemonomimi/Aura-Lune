@@ -7,6 +7,7 @@ import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import { Badge, Button, IconButton, MenuItem, Popover, ToolGroup, type Tone } from '../../ui';
 import { textTones, tintedTones } from '../../ui/tones';
+import { isBitPerfect } from '../../../utils/bitPerfect';
 import { QUEUE_TOGGLE_ATTR } from '../QueueDrawer';
 import { DockVolumeCluster } from './DockVolumeCluster';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
@@ -40,6 +41,7 @@ export type DockToolsProps = Pick<
   | 'formatVolumeValue'
   | 'onToggleMiniPlayer'
   | 'onOpenBigScreen'
+  | 'onOpenPlayer'
 > & { compact?: boolean };
 
 /**
@@ -63,6 +65,7 @@ export const DockTools: React.FC<DockToolsProps> = ({
   formatVolumeValue,
   onToggleMiniPlayer,
   onOpenBigScreen,
+  onOpenPlayer,
 }) => {
   const titled = useShortcutTitle(loc);
   const [isDspQuickMenuOpen, setIsDspQuickMenuOpen] = useState(false);
@@ -164,6 +167,19 @@ export const DockTools: React.FC<DockToolsProps> = ({
           </Badge>
         )}
       </div>
+
+      {/* The lamp of the player display, for when that is out of view. */}
+      {!isBitPerfect(status) && (
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={onOpenPlayer}
+          title={loc.bottomDock.dspLampTooltip}
+          className="shrink-0 px-1.5 font-semibold text-lit-cyan text-shadow-lamp hover:text-lit-cyan"
+        >
+          DSP
+        </Button>
+      )}
 
       <ToolGroup className="flex items-center gap-1">
         <IconButton

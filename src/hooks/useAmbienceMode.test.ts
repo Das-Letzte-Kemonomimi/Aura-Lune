@@ -1,73 +1,41 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { soundscapeEngine } from '../utils/soundscapeAudio';
 import { useAmbienceMode } from './useAmbienceMode';
-import { getTranslations } from '../i18n';
 
 describe('useAmbienceMode', () => {
-  const loc = getTranslations('en');
-  let showMessage: any;
-
-  beforeEach(() => {
-    localStorage.clear();
-    showMessage = vi.fn();
-  });
-
-  it('cycles through ambience modes in sequence', () => {
-    const { result } = renderHook(() => useAmbienceMode({ loc, showMessage }));
-
-    act(() => {
-      result.current.cycleAmbienceMode();
-    });
-    expect(result.current.ambienceMode).toBe('sakura');
-    expect(showMessage).toHaveBeenCalledWith(loc.notifications.ambienceSakura);
-
-    act(() => {
-      result.current.cycleAmbienceMode();
-    });
-    expect(result.current.ambienceMode).toBe('neon_rain');
-    expect(showMessage).toHaveBeenCalledWith(loc.notifications.ambienceNeon);
-  });
-});
-
-describe('useAmbienceMode persistence', () => {
-  const loc = getTranslations('en');
-
   beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
 
-  it('saves the mode when it is set directly (no second write needed by callers)', () => {
-    const { result } = renderHook(() => useAmbienceMode({ loc, showMessage: vi.fn() }));
-    act(() => result.current.setAmbienceMode('snow'));
-    expect(localStorage.getItem('auralune_ambience_mode')).toBe('snow');
-  });
-
-  it('saves the mode when cycling and restores it on the next mount', () => {
-    const first = renderHook(() => useAmbienceMode({ loc, showMessage: vi.fn() }));
-    act(() => first.result.current.cycleAmbienceMode());
-    expect(localStorage.getItem('auralune_ambience_mode')).toBe('sakura');
+  it('saves the chosen effect and restores it on the next mount', () => {
+    const first = renderHook(() => useAmbienceMode());
+    act(() => first.result.current.selectAmbienceMode('snow'));
     first.unmount();
 
-    const second = renderHook(() => useAmbienceMode({ loc, showMessage: vi.fn() }));
-    expect(second.result.current.ambienceMode).toBe('sakura');
+    const second = renderHook(() => useAmbienceMode());
+    expect(second.result.current.ambienceMode).toBe('snow');
+  });
+
+  it('lets the background sounds follow the chosen effect', () => {
+    const sync = vi.spyOn(soundscapeEngine, 'syncWithVisualAmbience').mockImplementation(() => {});
+    const { result } = renderHook(() => useAmbienceMode());
+    act(() => result.current.selectAmbienceMode('embers'));
+    expect(sync).toHaveBeenCalledWith('embers');
+  });
+
+  it('still switches the effect when Web Audio is not available', () => {
+    vi.spyOn(soundscapeEngine, 'syncWithVisualAmbience').mockImplementation(() => {
+      throw new Error('no AudioContext');
+    });
+    const { result } = renderHook(() => useAmbienceMode());
+    act(() => result.current.selectAmbienceMode('momiji'));
+    expect(result.current.ambienceMode).toBe('momiji');
   });
 
   it('ignores an unknown saved mode', () => {
     localStorage.setItem('auralune_ambience_mode', 'confetti');
-    const { result } = renderHook(() => useAmbienceMode({ loc, showMessage: vi.fn() }));
+    const { result } = renderHook(() => useAmbienceMode());
     expect(result.current.ambienceMode).toBe('off');
-  });
-
-  it('cycles through all nine modes and wraps back to off', () => {
-    const { result } = renderHook(() => useAmbienceMode({ loc, showMessage: vi.fn() }));
-    for (let i = 0; i < 9; i++) act(() => result.current.cycleAmbienceMode());
-    expect(result.current.ambienceMode).toBe('off');
-  });
-
-  it('shows the toast once per cycle even under StrictMode', () => {
-    const showMessage = vi.fn();
-    const { result } = renderHook(() => useAmbienceMode({ loc, showMessage }), { wrapper: StrictMode });
-    act(() => result.current.cycleAmbienceMode());
-    expect(showMessage).toHaveBeenCalledTimes(1);
   });
 });

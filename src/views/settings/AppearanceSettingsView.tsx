@@ -16,6 +16,7 @@ import { highlightTones, iconTileTones } from '../../components/ui/tones';
 import { type Translations } from '../../i18n';
 import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
+import { BRIGHT_WALLPAPER_MIN_DIM } from '../../utils/wallpaperBrightness';
 import { isVideoBackgroundRef } from '../../utils/mediaUrl';
 import { type VolumeOsdPosition } from '../../components';
 import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
@@ -26,6 +27,7 @@ import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
+import { useIsBrightWallpaper } from '../../hooks/useIsBrightWallpaper';
 import { SURFACE_OPACITY_MIN, usePageWidth, useSurfaceOpacity } from '../../hooks/useThemeManager';
 
 export interface AppearanceSettingsViewProps {
@@ -83,6 +85,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   volumeOsdPosition,
   onSetVolumeOsdPosition,
 }) => {
+  const isBrightWallpaper = useIsBrightWallpaper(themeBgImage);
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
   const [pageWidth, setPageWidth] = usePageWidth();
@@ -417,6 +420,9 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
             format={(v) => `${Math.round(v * 100)}%`}
             onChange={onThemeOverlayChange}
           />
+          {isBrightWallpaper && themeOverlay < BRIGHT_WALLPAPER_MIN_DIM && (
+            <p className="-mt-3 text-xs text-fg-secondary">{loc.player.brightWallpaperNote}</p>
+          )}
           <SliderRow
             label={loc.settings.cardOpacity}
             min={SURFACE_OPACITY_MIN}

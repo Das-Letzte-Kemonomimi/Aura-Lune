@@ -1,8 +1,6 @@
 import type { AppTab } from '../../types/navigation';
-import React from "react";
-import { LyricsView } from '../../components';
+import React from 'react';
 import type { TapeType } from '../../components';
-import { SpectrumVisualizer } from '../../components';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
 import type { SpectralBandTriple } from '../../types/analysis';
 import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
@@ -12,19 +10,17 @@ import type { PracticeSession } from '../../hooks/usePracticeMode';
 import type { DspCombinationInfo } from '../dsp/DspStudioView';
 import { type Language, getTranslations } from '../../i18n';
 import type { AmbienceMode } from '../../components/player';
-import { PlayerQueuePanel } from './sections/PlayerQueuePanel';
+import type { PlayerTab } from '../../hooks/usePlayerTab';
+import { useStageSize } from '../../hooks/useStageSize';
+import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
+import { cn } from '../../utils/cn';
 import { buildQueueTrackLookup } from './queueTrackMeta';
-import { PlayerDspMiniBar } from './sections/PlayerDspMiniBar';
-import { PlayerTransportControls } from './sections/PlayerTransportControls';
-import { PlayerProgressSection } from './sections/PlayerProgressSection';
-import { PlayerQuickDspVibes } from './sections/PlayerQuickDspVibes';
-import { PlayerVisualColumn } from './sections/PlayerVisualColumn';
-import { currentPositionMs } from '../../state/livePlayback';
-import { PlayerToolbar } from './sections/PlayerToolbar';
-import { PlayerTrackHeader } from './sections/PlayerTrackHeader';
-import { PlayerTrackTools } from './sections/PlayerTrackTools';
-import { PlayerAtmosphereBar } from './sections/PlayerAtmosphereBar';
-import { Card } from '../../components/ui';
+import { PlayerDeck } from './sections/PlayerDeck';
+import { PlayerDisplay } from './sections/PlayerDisplay';
+import { PlayerFaceplate } from './sections/PlayerFaceplate';
+import { PlayerPanel } from './sections/PlayerPanel';
+import { PlayerSoundRow } from './sections/PlayerSoundRow';
+import { PlayerToolsRow } from './sections/PlayerToolsRow';
 
 export interface PlayerViewProps {
   layoutMaxWidth: string;
@@ -67,11 +63,14 @@ export interface PlayerViewProps {
   setIsSaveQueueModalOpen: (v: boolean) => void;
   setStatsModalTrack: (t: TrackRecord | null) => void;
   setActiveTab: (tab: AppTab) => void;
-  showLyrics: boolean;
-  /** One-shot request to scroll the lyrics into view. */
-  revealLyrics?: boolean;
-  onLyricsRevealed?: () => void;
-  setShowLyrics: (v: boolean | ((p: boolean) => boolean)) => void;
+  /** The panel under the stage. */
+  playerTab: PlayerTab;
+  setPlayerTab: (tab: PlayerTab) => void;
+  /** One-shot request to scroll that panel into view. */
+  revealPlayerPanel?: boolean;
+  onPlayerPanelRevealed?: () => void;
+  /** Tells the app when the stage's own transport leaves or enters the view. */
+  onTransportVisibilityChange?: (visible: boolean) => void;
   showDesktopLyrics: boolean;
   onToggleDesktopLyrics: () => void;
   setIsKeyBpmModalOpen: (v: boolean) => void;
@@ -79,13 +78,25 @@ export interface PlayerViewProps {
   setIsHarmonicSuggesterOpen: (v: boolean) => void;
   setIsExportOpen: (v: boolean) => void;
   ambienceMode: AmbienceMode;
-  onCycleAmbience: () => void;
+  onSelectAmbience: (mode: AmbienceMode) => void;
+  themeBgImage: string | null;
+  themeOverlay: number;
+  themeBlur: number;
+  handleThemeOverlayChange: (opacity: number) => void;
+  handleThemeBlurChange: (blur: number) => void;
+  handlePickWallpaperFromDisk: () => void | Promise<void>;
+  handleRemoveBgImage: () => void | Promise<void>;
+  setIsBigScreen: (v: boolean) => void;
+  toggleMiniPlayer: () => void;
   isSoundscapeOpen: boolean;
   setIsSoundscapeOpen: (v: boolean) => void;
   setIsSleepTimerOpen: (v: boolean) => void;
-  /** Ticks once a second while a timer runs. Only `PlayerAtmosphereBar` may receive it. */
+  /** Ticks once a second while a timer runs. Only the lamps and the Atmosphere menu may receive it. */
   sleepTimerRemainingSec: number | null;
   sleepTimerTargetMode: 'time' | 'end_of_track' | null;
+  sleepTimerFadeOut: boolean;
+  handleSetSleepTimer: (minutes: number | 'end_of_track', fadeOut: boolean) => void;
+  handleCancelSleepTimer: () => void;
   nowPlayingVisualMode: "cover" | "turntable" | "tape" | "vumeter";
   handleSelectNowPlayingVisualMode: (m: "cover" | "turntable" | "tape" | "vumeter") => void;
   vinylRpm: 33 | 45;
@@ -99,6 +110,15 @@ export interface PlayerViewProps {
   dspBadgeText: string;
   dspBadgeTitle: string;
   dspCombination: DspCombinationInfo;
+  /** Key and tempo of the song itself, before pitch and speed changes. */
+  activeTrackKeyBpm?: { key?: string | null; bpm?: number | null } | null;
+  handleEqToggle: () => void | Promise<void>;
+  handleEqBandChange: (bandIndex: number, gainDb: number) => void | Promise<void>;
+  preampDb: number;
+  preampAuto: boolean;
+  autoPreampValue: number;
+  handlePreampChange: (db: number) => void | Promise<unknown>;
+  handleTogglePreampAuto: () => void | Promise<void>;
   lastActiveDspEngineRef: React.RefObject<'RubberBand' | 'SoundTouch'>;
   trackWaveformPeaks: number[] | null;
   trackWaveformBands?: SpectralBandTriple[] | null;
@@ -147,6 +167,7 @@ export interface PlayerViewProps {
   handleUploadCustomCoverDirect: (album?: AlbumRecord | null) => void;
   handleOpenAlbumInLibrary: (album: AlbumRecord) => void;
   handleRestoreOriginalTrack: () => void;
+  handleOpenCreateStemProject: () => void;
   handleLoadFile: (path: string) => void | Promise<void>;
   handlePickFiles: () => void;
   formatTime: (ms: number) => string;
@@ -154,112 +175,94 @@ export interface PlayerViewProps {
   showMessage: (msg: string, isError?: boolean) => void;
 }
 
+/** Reports whether `node` is on screen; counts as visible where that cannot be observed. */
+function useVisibilityReport(node: HTMLElement | null, report?: (visible: boolean) => void) {
+  React.useEffect(() => {
+    if (!node || !report || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      const last = entries.at(-1);
+      if (last) report(last.isIntersecting);
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      report(true);
+    };
+  }, [node, report]);
+}
+
 export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
   // The countdown changes every second. The other sections get `props` without it, so
-  // their memoization (and the heavy visual column) is not defeated by the ticking value.
+  // their memoization (and the heavy deck) is not defeated by the ticking value.
   const { sleepTimerRemainingSec, sleepTimerTargetMode, ...props } = allProps;
   const {
     layoutMaxWidth,
-    language,
     loc,
     status,
-    currentPlayingTrack,
     tracks,
     albums,
-    currentAlbum,
-    effectiveDisplayTitle,
-    effectiveDisplayArtist,
-    filePath,
-    showLyrics,
-    setShowLyrics,
-    revealLyrics,
-    onLyricsRevealed,
-    handleSeek,
+    currentCover,
+    revealPlayerPanel,
+    onPlayerPanelRevealed,
+    onTransportVisibilityChange,
   } = props;
-  const t = loc;
 
-  const lyricsRef = React.useRef<HTMLDivElement>(null);
+  const stageRef = React.useRef<HTMLElement>(null);
+  const stageSize = useStageSize(stageRef);
+  const [transport, setTransport] = React.useState<HTMLDivElement | null>(null);
+  useVisibilityReport(transport, onTransportVisibilityChange);
+
+  const [isLargeVisualizer, setIsLargeVisualizer] = usePersistedState('auralune_visualizer_large', false, { parse: parseBoolean });
+  const toggleLargeVisualizer = React.useCallback(() => setIsLargeVisualizer((large) => !large), [setIsLargeVisualizer]);
+
+  const panelRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
-    if (!revealLyrics || !showLyrics) return;
-    lyricsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    onLyricsRevealed?.();
-  }, [revealLyrics, showLyrics, onLyricsRevealed]);
+    if (!revealPlayerPanel) return;
+    panelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    onPlayerPanelRevealed?.();
+  }, [revealPlayerPanel, onPlayerPanelRevealed]);
 
-  const queueLookup = React.useMemo(
-    () => buildQueueTrackLookup(tracks, albums),
-    [tracks, albums],
-  );
+  const queueLookup = React.useMemo(() => buildQueueTrackLookup(tracks, albums), [tracks, albums]);
 
   return (
-            <div className="mx-auto flex flex-col gap-5 pb-6" style={{ maxWidth: layoutMaxWidth }}>
-              <Card variant="panel" padding="lg" className="@container flex flex-col gap-3.5">
-                {/* Top toolbar: audio engine + state paired with unified file & track actions */}
-                <PlayerToolbar {...props} status={status} />
+    <div className="mx-auto flex flex-col gap-4 pb-6" style={{ maxWidth: layoutMaxWidth }}>
+      <section
+        ref={stageRef}
+        aria-label={loc.nav.nowPlaying}
+        data-size={stageSize}
+        data-visualizer={isLargeVisualizer ? 'large' : 'normal'}
+        data-playing={status.state === 'Playing'}
+        className="player-stage group/stage isolate rounded-2xl border border-line bg-surface/80 px-3 pb-3 shadow-panel"
+      >
+        <div aria-hidden="true" className="absolute inset-0 -z-1 overflow-hidden rounded-[inherit]">
+          <div className="player-aura" style={currentCover ? { backgroundImage: `url("${currentCover}")` } : undefined} />
+        </div>
 
-                {/* Main player deck: container-aware 2-column layout */}
-                <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-5">
-                  {/* Left column: cover / vinyl / tape / VU meter, with the atmosphere tiles under it */}
-                  <div className="flex w-full min-w-0 flex-col items-center gap-2.5">
-                    <PlayerVisualColumn {...props} status={status} />
-                    <PlayerAtmosphereBar
-                      {...props}
-                      sleepTimerRemainingSec={sleepTimerRemainingSec}
-                      sleepTimerTargetMode={sleepTimerTargetMode}
-                    />
-                  </div>
+        <PlayerDeck {...props} />
 
-                  {/* Right column: title, artist, spectrogram, seeker and buttons */}
-                  <div className="flex min-w-0 flex-col gap-2.5">
-                    <PlayerTrackHeader {...props} status={status} />
+        <div className={cn('flex min-w-0 flex-col justify-center gap-2 py-3', stageSize === 'stack' && 'pt-0')}>
+          <PlayerDisplay
+            {...props}
+            isLarge={isLargeVisualizer}
+            onToggleLarge={toggleLargeVisualizer}
+            sleepTimerRemainingSec={sleepTimerRemainingSec}
+            sleepTimerTargetMode={sleepTimerTargetMode}
+          />
+          <PlayerFaceplate
+            {...props}
+            transportRef={setTransport}
+            sleepTimerRemainingSec={sleepTimerRemainingSec}
+            sleepTimerTargetMode={sleepTimerTargetMode}
+          />
+        </div>
 
-                    {/* Track analysis tools and the desktop lyrics overlay */}
-                    <PlayerTrackTools {...props} />
+        <div className="col-span-full min-w-0 rounded-xl border border-black/50 bg-ink/50">
+          <PlayerSoundRow {...props} />
+          <PlayerToolsRow {...props} />
+        </div>
+      </section>
 
-                    {/* Live animated canvas spectrum visualizer */}
-                    <SpectrumVisualizer
-                      spectrum={status.spectrum}
-                      isPlaying={status.state === 'Playing'}
-                      currentLang={language}
-                    />
-
-                    {/* Quick DSP vibe profiles (Quick DSP Vibes) */}
-                    <PlayerQuickDspVibes {...props} t={t} />
-
-                    {/* Progress bar with the A-B loop and the track waveform */}
-                    <PlayerProgressSection {...props} status={status} />
-
-                    {/* Playback control buttons */}
-                    <PlayerTransportControls {...props} status={status} />
-                  </div>
-                </div>
-
-                {/* Integrated DSP mini bar */}
-                <PlayerDspMiniBar {...props} status={status} />
-              </Card>
-
-              {/* Synced lyrics section (LRC & LRCLIB) */}
-              {showLyrics && (
-                <div ref={lyricsRef} className="mb-1 h-105 w-full scroll-mb-(--dock-height)">
-                  <LyricsView
-                    trackTitle={effectiveDisplayTitle}
-                    trackArtist={effectiveDisplayArtist}
-                    trackAlbum={currentAlbum?.title || status.current_track?.album || null}
-                    trackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || null}
-                    durationSec={status.duration_ms ? status.duration_ms / 1000 : null}
-                    currentPositionMs={currentPositionMs(status.position_ms)}
-                    currentLang={language}
-                    onSeek={handleSeek}
-                    onClose={() => setShowLyrics(false)}
-                  />
-                </div>
-              )}
-
-              {/* Playback queue section with column configuration */}
-              <PlayerQueuePanel
-                {...props}
-                isPlaybackPlaying={status.state === 'Playing'}
-                queueLookup={queueLookup}
-              />
-            </div>
+      <PlayerPanel {...props} panelRef={panelRef} queueLookup={queueLookup} />
+    </div>
   );
 });

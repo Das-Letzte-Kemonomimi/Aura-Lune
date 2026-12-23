@@ -60,7 +60,8 @@ interface LyricsViewProps {
   currentLang?: Language;
   variant?: 'panel' | 'cinema';
   onSeek: (positionMs: number) => void;
-  onClose: () => void;
+  /** Adds a close button; leave out where the lyrics are a tab. */
+  onClose?: () => void;
 }
 
 export const LyricsView: React.FC<LyricsViewProps> = ({
@@ -353,9 +354,11 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           <IconButton variant="secondary" size="sm" label={loc.lyricsView.refreshTooltip} onClick={() => void loadLyrics(true)}>
             <RefreshCw className={cn(loading && 'motion-safe:animate-spin')} />
           </IconButton>
-          <IconButton label={loc.lyricsView.closeTooltip} onClick={onClose}>
-            <X />
-          </IconButton>
+          {onClose && (
+            <IconButton label={loc.lyricsView.closeTooltip} onClick={onClose}>
+              <X />
+            </IconButton>
+          )}
         </div>
       </div>
 

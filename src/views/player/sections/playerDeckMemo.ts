@@ -1,5 +1,5 @@
 import type { PlaybackStatus } from '../../../types/player';
-import type { PlayerVisualColumnProps } from './PlayerVisualColumn';
+import type { PlayerDeckProps } from './PlayerDeck';
 
 /**
  * `PlayerView` renders ~10×/s (live status), and this column holds heavy widgets (vinyl, tape, VU).
@@ -19,7 +19,7 @@ function statusUnchanged(a: PlaybackStatus, b: PlaybackStatus): boolean {
   );
 }
 
-export function arePlayerVisualColumnPropsEqual(prev: PlayerVisualColumnProps, next: PlayerVisualColumnProps): boolean {
+export function arePlayerDeckPropsEqual(prev: PlayerDeckProps, next: PlayerDeckProps): boolean {
   const { status: prevStatus, ...prevRest } = prev;
   const { status: nextStatus, ...nextRest } = next;
   const keys = Object.keys(nextRest) as (keyof typeof nextRest)[];

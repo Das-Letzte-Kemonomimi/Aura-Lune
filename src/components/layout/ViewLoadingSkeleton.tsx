@@ -2,6 +2,7 @@ import React from 'react';
 import { isMainTab, type AppTab, type MainTabType, type NowPlayingVisualMode } from '../../types/navigation';
 import { getTranslations, type Translations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
+import { useStageSize } from '../../hooks/useStageSize';
 import { cn } from '../../utils/cn';
 import { Card, Skeleton, SkeletonLoadingPill } from '../ui';
 
@@ -99,59 +100,18 @@ function ViewHeaderSkeleton({
   );
 }
 
+/** Now Playing deck: a record, or a plain screen for the square cover, tape deck and VU meters. */
 function PlayerVisualSkeleton({ visualMode }: { visualMode: NowPlayingVisualMode }) {
-  if (visualMode === 'turntable') {
-    return (
-      <div className="relative flex size-60 items-center justify-center rounded-2xl border border-line-accent/35 bg-black/30 p-3 shadow-halo-lg shadow-accent-purple/15 @5xl:size-64">
-        <Skeleton tone="purple" shape="circle" className="size-full border-2 border-accent-purple/30" />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute size-18 rounded-full border border-accent-pink/35 bg-deep/80"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-4 right-5 h-24 w-2 origin-top rotate-18 rounded-full bg-white/15"
-        />
-      </div>
-    );
-  }
-
-  if (visualMode === 'tape') {
-    return (
-      <div className="flex h-48 w-full max-w-68 flex-col justify-between rounded-2xl border border-line-accent/35 bg-black/35 p-4 shadow-halo-lg shadow-accent-cyan/15">
-        <div className="flex items-center justify-between">
-          <Skeleton tone="cyan" shape="pill" className="h-4 w-16" />
-          <Skeleton shape="pill" className="h-4 w-12" />
-        </div>
-        <div className="flex items-center justify-around gap-3">
-          <Skeleton tone="purple" shape="circle" className="size-18 border border-accent-purple/35" />
-          <Skeleton className="h-7 w-14 rounded-md" />
-          <Skeleton tone="pink" shape="circle" className="size-18 border border-accent-pink/35" />
-        </div>
-        <Skeleton className="h-6 w-full rounded-lg" />
-      </div>
-    );
-  }
-
-  if (visualMode === 'vumeter') {
-    return (
-      <div className="grid h-48 w-full max-w-68 grid-cols-2 gap-3 rounded-2xl border border-line-accent/35 bg-black/35 p-3.5 shadow-halo-lg shadow-accent-amber/15">
-        {(['amber', 'pink'] as const).map((tone) => (
-          <div key={tone} className="flex flex-col items-center justify-between rounded-xl border border-line bg-black/30 p-2.5">
-            <Skeleton tone={tone} className="h-24 w-full rounded-t-full rounded-b-md" />
-            <Skeleton className="h-3.5 w-10 rounded-sm" />
-          </div>
-        ))}
-      </div>
-    );
-  }
-
   return (
-    <div className="relative flex size-60 items-center justify-center rounded-2xl border border-line-accent/35 bg-black/25 p-2 shadow-halo-lg shadow-accent-purple/15 @5xl:size-64">
-      <Skeleton tone="purple" className="size-full rounded-xl" />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute size-16 rounded-full border border-white/10 bg-deep/65"
+    <div className="flex size-full items-center justify-center rounded-xl bg-black/30">
+      <Skeleton
+        tone="purple"
+        shape={visualMode === 'turntable' ? 'circle' : undefined}
+        className={cn(
+          visualMode === 'turntable' && 'size-[min(85cqw,85cqh)]',
+          visualMode === 'cover' && 'size-[min(100cqw,100cqh)] rounded-xl',
+          (visualMode === 'tape' || visualMode === 'vumeter') && 'size-full rounded-xl',
+        )}
       />
     </div>
   );
@@ -168,142 +128,90 @@ function PlayerViewSkeleton({
   visualMode?: NowPlayingVisualMode;
   showLyrics?: boolean;
 }) {
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const stageSize = useStageSize(stageRef);
   return (
     <div
       role="status"
       aria-busy="true"
       aria-live="polite"
       aria-label={loadingLabel}
-      className="mx-auto flex flex-col gap-5 pb-6 motion-safe:animate-fade-in"
+      className="mx-auto flex flex-col gap-4 pb-6 motion-safe:animate-fade-in"
       style={{ maxWidth: layoutMaxWidth }}
     >
-      <Card variant="panel" padding="lg" className="@container relative flex flex-col gap-3.5 overflow-hidden">
-        <AmbientGlow />
-
-        {/* Top toolbar */}
-        <div className="relative flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <Skeleton shape="pill" className="h-8 w-36" />
-            <Skeleton shape="pill" className="h-6 w-20" />
-          </div>
-          <SkeletonLoadingPill label={loadingLabel} />
-        </div>
-
-        {/* 2-column player deck */}
-        <div className="relative grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[--spacing(64)_minmax(0,1fr)] @5xl:grid-cols-[--spacing(69)_minmax(0,1fr)] @5xl:gap-5">
-          {/* Visual column (cover / turntable / tape / VU meter) */}
-          <div className="flex w-full min-w-0 flex-col items-center gap-3">
-            <Skeleton shape="pill" className="h-8 w-full max-w-69" />
+      {/* Stage: deck beside the display and faceplate, two tool rows below */}
+      <div
+        ref={stageRef}
+        data-size={stageSize}
+        className="player-stage rounded-2xl border border-line bg-surface/80 px-3 pb-3 shadow-panel"
+      >
+        <div className="flex min-w-0 flex-col gap-2 py-3">
+          <Skeleton shape="pill" className="h-8 w-full" />
+          <div className="player-deck-body">
             <PlayerVisualSkeleton visualMode={visualMode} />
-            <div className="flex items-center gap-2">
-              <Skeleton shape="pill" className="h-7 w-24" />
-              <Skeleton shape="pill" className="h-7 w-24" />
-            </div>
           </div>
-
-          {/* Right column: track header, spectrum, vibes, waveform, transport */}
-          <div className="flex min-w-0 flex-col gap-2.5">
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-7 w-3/4 max-w-md rounded-lg" />
-              <Skeleton className="h-4 w-1/2 max-w-xs rounded-md" />
+        </div>
+        <div className="flex min-w-0 flex-col justify-center gap-2 py-3">
+          <div className="flex flex-col gap-2 rounded-xl border border-black bg-glass px-3.5 pt-3 pb-2.5">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <Skeleton className="h-7 w-3/5 rounded-lg" />
+                <Skeleton className="h-4 w-2/5 rounded-md" />
+              </div>
+              <Skeleton tone="cyan" className="h-8 w-24 rounded-md" />
             </div>
-
-            {/* Spectrum visualizer */}
-            <div className="flex h-18 w-full items-end gap-1.5 rounded-xl border border-line bg-black/30 px-3 py-2.5">
+            <div className="flex h-26 items-end gap-1.5 rounded-xl bg-black/30 px-3 py-2.5 short:h-16">
               {SPECTRUM_HEIGHTS.map((height, idx) => (
-                <Skeleton
-                  key={idx}
-                  tone={idx % 2 === 0 ? 'pink' : 'purple'}
-                  className={cn('flex-1 rounded-t-sm', height)}
-                />
+                <Skeleton key={idx} tone={idx % 2 === 0 ? 'pink' : 'purple'} className={cn('flex-1 rounded-t-sm', height)} />
               ))}
             </div>
-
-            {/* Quick DSP vibe chips */}
-            <div className="flex flex-wrap gap-2">
-              <Skeleton shape="pill" className="h-7 w-22" />
-              <Skeleton shape="pill" className="h-7 w-24" />
-              <Skeleton shape="pill" className="h-7 w-20" />
-              <Skeleton shape="pill" className="h-7 w-22" />
-              <Skeleton shape="pill" className="h-7 w-16" />
+            <Skeleton className="h-15 w-full rounded-lg" />
+            <Skeleton shape="pill" className="h-1.5 w-full" />
+            <div className="flex items-center justify-between gap-3">
+              <SkeletonLoadingPill label={loadingLabel} />
+              <Skeleton shape="pill" className="h-7 w-44" />
             </div>
-
-            {/* Waveform & time bar */}
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-12 w-full rounded-xl" />
-              <div className="flex justify-between">
-                <Skeleton className="h-3.5 w-12 rounded-md" />
-                <Skeleton className="h-3.5 w-12 rounded-md" />
-              </div>
+          </div>
+          <div className="flex items-center justify-between rounded-xl border border-black bg-metal px-2.5 py-1.5">
+            <Skeleton shape="pill" className="h-8 w-28" />
+            <div className="flex items-center gap-2">
+              <Skeleton shape="circle" className="size-9" />
+              <Skeleton tone="pink" shape="circle" className="size-14" />
+              <Skeleton shape="circle" className="size-9" />
             </div>
-
-            {/* Transport controls */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-2">
-                <Skeleton shape="circle" className="size-9" />
-                <Skeleton shape="circle" className="size-9" />
-                <Skeleton tone="pink" shape="circle" className="size-12" />
-                <Skeleton shape="circle" className="size-9" />
-                <Skeleton shape="circle" className="size-9" />
-              </div>
-              <Skeleton shape="pill" className="h-8 w-36" />
-            </div>
+            <Skeleton shape="pill" className="h-7 w-32" />
           </div>
         </div>
+        <Skeleton className="col-span-full h-18 w-full rounded-xl" />
+      </div>
 
-        {/* DSP mini bar */}
-        <Skeleton className="relative h-11 w-full rounded-xl" />
-      </Card>
-
-      {/* Optional synced lyrics card skeleton */}
-      {showLyrics && (
-        <Card variant="panel" padding="md" className="flex h-72 flex-col justify-between gap-3">
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-5 w-32 rounded-lg" />
-            <div className="flex gap-2">
-              <Skeleton shape="pill" className="h-7 w-20" />
-              <Skeleton shape="circle" className="size-7" />
-            </div>
-          </div>
-          <div className="flex flex-col items-center gap-3 py-4">
+      {/* Queue or lyrics */}
+      <Card variant="panel" className="flex flex-col gap-4">
+        <div className="flex gap-4">
+          <Skeleton className="h-5 w-16 rounded-md" />
+          <Skeleton className="h-5 w-16 rounded-md" />
+        </div>
+        {showLyrics ? (
+          <div className="flex h-72 flex-col items-center justify-center gap-3">
             <Skeleton className="h-4 w-64 rounded-md" />
             <Skeleton className="h-6 w-80 max-w-full rounded-lg" />
             <Skeleton className="h-4 w-56 rounded-md" />
-            <Skeleton className="h-4 w-72 rounded-md" />
           </div>
-          <div />
-        </Card>
-      )}
-
-      {/* Queue panel skeleton */}
-      <Card variant="panel" padding="md" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Skeleton className="size-11 rounded-2xl" />
-            <div className="flex flex-col gap-1.5">
-              <Skeleton className="h-5 w-36 rounded-lg" />
-              <Skeleton className="h-3 w-52 rounded-md" />
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-8 w-28 rounded-xl" />
-            <Skeleton className="h-8 w-24 rounded-xl" />
-          </div>
-        </div>
-        <div className="flex flex-col gap-2">
-          {TRACK_ROW_WIDTHS.slice(0, 4).map((row, idx) => (
-            <div key={idx} className="flex items-center gap-3 rounded-xl border border-line bg-card/50 px-3 py-2.5">
-              <Skeleton className="h-4 w-6 rounded-md" />
-              <Skeleton className="size-9 shrink-0 rounded-lg" />
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
-                <Skeleton className={cn('h-3 rounded-md', row.artist)} />
+        ) : (
+          <div className="flex flex-col gap-2">
+            {TRACK_ROW_WIDTHS.slice(0, 4).map((row, idx) => (
+              <div key={idx} className="flex items-center gap-3 rounded-xl border border-line bg-card/50 px-3 py-2.5">
+                <Skeleton className="h-4 w-6 rounded-md" />
+                <Skeleton className="size-9 shrink-0 rounded-lg" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Skeleton className={cn('h-3.5 rounded-md', row.title)} />
+                  <Skeleton className={cn('h-3 rounded-md', row.artist)} />
+                </div>
+                <Skeleton className="h-4 w-10 rounded-md" />
               </div>
-              <Skeleton className="h-5 w-12 rounded-md" />
-              <Skeleton className="h-4 w-10 rounded-md" />
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </Card>
     </div>
   );

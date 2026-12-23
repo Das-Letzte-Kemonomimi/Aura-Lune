@@ -32,7 +32,9 @@ function makeProps(overrides: Partial<UseHotkeysManagerProps> = {}) {
     setIsScanFolderOpen: vi.fn(),
     setIsShortcutsModalOpen: vi.fn(),
     setIsCommandPaletteOpen: vi.fn(),
-    setShowLyrics: vi.fn(),
+    handleToggleLyrics: vi.fn(),
+    handleShowQueue: vi.fn(),
+    handleNextVisualizer: vi.fn(),
     setLoopPointA: vi.fn(),
     setLoopPointB: vi.fn(),
     setActiveTab: vi.fn(),
@@ -145,7 +147,7 @@ describe('useHotkeysManager', () => {
     press('KeyT', 't', { ctrlKey: true });
     press('KeyS', 's', { ctrlKey: true });
     press('Digit1', '1', { ctrlKey: true });
-    expect(props.setShowLyrics).not.toHaveBeenCalled();
+    expect(props.handleToggleLyrics).not.toHaveBeenCalled();
     expect(props.handleToggleShuffle).not.toHaveBeenCalled();
     expect(props.setActiveTab).not.toHaveBeenCalled();
 
@@ -155,6 +157,16 @@ describe('useHotkeysManager', () => {
     press('Space', ' ');
     expect(props.handlePlayPause).not.toHaveBeenCalled();
     select.remove();
+  });
+
+  it.each([
+    ['KeyT', 't', 'handleToggleLyrics'],
+    ['KeyQ', 'q', 'handleShowQueue'],
+    ['KeyV', 'v', 'handleNextVisualizer'],
+  ] as const)('%s reaches its Now Playing action', (code, key, handler) => {
+    const { props } = renderHotkeys();
+    press(code, key);
+    expect(props[handler]).toHaveBeenCalledTimes(1);
   });
 
   describe('seeking', () => {

@@ -4,6 +4,8 @@ export * from './TapeDeckWidget';
 export * from './VuMeterWidget';
 export * from './SpectrumVisualizer';
 export * from './WaveformCanvas';
+export { WaveformStyleSwitch } from './WaveformStyleSwitch';
+export * from './SevenSegment';
 export * from './piano-roll/PianoRollView';
 export * from './ChordTimelineView';
 export * from './DesktopLyricsOverlay';

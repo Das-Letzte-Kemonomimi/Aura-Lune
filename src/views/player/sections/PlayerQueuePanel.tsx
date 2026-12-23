@@ -12,7 +12,7 @@ import { useNodeWidth } from '../../../hooks/useElementWidth';
 import { useQueueTableConfig } from '../../../hooks/useQueueTableConfig';
 import { useQueueVirtualScroll } from '../../../hooks/useQueueVirtualScroll';
 import { useQueuePointerDrag } from '../../../hooks/useQueuePointerDrag';
-import { Button, Card, EmptyState } from '../../../components/ui';
+import { Button, EmptyState } from '../../../components/ui';
 import { ColumnResizeHandle } from '../../library/sections/ColumnResizeHandle';
 import { ALIGN_CLASS, createLibraryCellEnv } from '../../library/sections/libraryColumnCells';
 import { fitColumns, libraryColumn } from '../../library/sections/libraryColumnsModel';
@@ -625,8 +625,7 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
   const remainingDurationText = formatTotalDuration(remainingDurationMs);
 
   return (
-    <Card
-      variant="panel"
+    <div
       onKeyDown={handlePanelKeyDown}
       className="@container relative flex flex-col gap-3.5"
     >
@@ -871,6 +870,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo(({
         onOpenFolder={(uri) => handleOpenContainingFolder(uri)}
         onRemove={(id) => void handleRemoveFromQueue(id)}
       />
-    </Card>
+    </div>
   );
 });

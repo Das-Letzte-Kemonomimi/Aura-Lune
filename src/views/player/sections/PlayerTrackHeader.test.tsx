@@ -16,6 +16,7 @@ const sampleAlbum: AlbumRecord = {
 
 function makeProps(overrides: Partial<PlayerTrackHeaderProps> = {}): PlayerTrackHeaderProps {
   return {
+    loc: getTranslations('en'),
     status: {
       ...DEFAULT_PLAYBACK_STATUS,
       state: 'Playing',
@@ -68,18 +69,16 @@ describe('PlayerTrackHeader', () => {
   });
 
   it('tells which playlist the playing song comes from', () => {
-    const loc = getTranslations('en');
     render(
       <PlayerTrackHeader
-        {...makeProps({ loc, nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 1, playlistIndex: 0 } })}
+        {...makeProps({ nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 1, playlistIndex: 0 } })}
       />,
     );
     expect(screen.getByText('Playing from playlist: Road trip')).toBeTruthy();
   });
 
   it('shows no playlist badge when the song did not come from a playlist', () => {
-    const loc = getTranslations('en');
-    render(<PlayerTrackHeader {...makeProps({ loc })} />);
+    render(<PlayerTrackHeader {...makeProps()} />);
     expect(screen.queryByText(/Playing from playlist/)).toBeNull();
   });
 });

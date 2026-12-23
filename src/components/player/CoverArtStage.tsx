@@ -97,7 +97,7 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
           <div
             className={cn(
               'flex items-center justify-center rounded-full border-2 border-line',
-              isCinema ? 'size-4/5' : 'size-56',
+              'size-4/5',
               isPlaying && 'motion-safe:animate-spin',
             )}
             style={{

@@ -32,7 +32,8 @@ interface VinylTurntableProps {
   rpm?: VinylRpm;
   onRpmChange?: (rpm: VinylRpm) => void;
   onOpenLoFi?: () => void;
-  variant?: 'deck' | 'cinema';
+  /** `stage` fills the height of its container; the record stays as large as fits. */
+  variant?: 'deck' | 'stage' | 'cinema';
   chromeVisible?: boolean;
   className?: string;
 }
@@ -106,17 +107,19 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
     : 'LO-FI';
 
   const isCinema = variant === 'cinema';
+  const isStage = variant === 'stage';
 
   return (
     <div
       className={cn(
         'flex w-full flex-col items-center overflow-hidden rounded-3xl border border-line bg-linear-to-br from-surface via-deep to-ink inset-shadow-well transition-shadow duration-700',
-        isCinema ? 'gap-3 p-4' : 'max-w-69 gap-2.5 p-3.5',
+        isCinema ? 'gap-3 p-4' : isStage ? 'h-full justify-between gap-1.5 rounded-xl px-3 py-2.5' : 'max-w-69 gap-2.5 p-3.5',
         isPlaying ? 'shadow-halo-xl shadow-accent-pink/20' : 'shadow-panel',
         className,
       )}
     >
       <VinylStage
+        className={isStage ? 'm-auto w-[min(100%,calc(100cqh-3.6rem))]' : undefined}
         coverUrl={coverUrl}
         isCoverLoading={isCoverLoading}
         isPlaying={isPlaying}

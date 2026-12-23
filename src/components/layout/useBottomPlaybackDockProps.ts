@@ -26,7 +26,8 @@ export interface UseBottomPlaybackDockPropsOptions {
   queue: PlaybackQueue;
   formatTime: (ms: number) => string;
   formatVolumeValue: (gain: number) => string;
-  setActiveTab: (tab: AppTab) => void;
+  /** Opens Now Playing at its top. */
+  onOpenPlayer: () => void;
   setIsBigScreen: (big: boolean) => void;
   playbackController: ReturnType<typeof usePlaybackController>;
   dspManager: ReturnType<typeof useDspManager>;
@@ -60,7 +61,7 @@ export function useBottomPlaybackDockProps(
     queue,
     formatTime,
     formatVolumeValue,
-    setActiveTab,
+    onOpenPlayer,
     setIsBigScreen,
     playbackController,
     dspManager,
@@ -107,7 +108,7 @@ export function useBottomPlaybackDockProps(
       queue,
       formatTime,
       formatVolumeValue,
-      onOpenPlayer: () => setActiveTab('player'),
+      onOpenPlayer,
       onToggleShuffle: playbackController.handleToggleShuffle,
       onPrevious: playbackController.handlePrevious,
       onPlayPause: playbackController.handlePlayPause,
@@ -146,7 +147,7 @@ export function useBottomPlaybackDockProps(
       queue,
       formatTime,
       formatVolumeValue,
-        setActiveTab,
+      onOpenPlayer,
       setIsBigScreen,
       playbackController.handleToggleShuffle,
       playbackController.handlePrevious,

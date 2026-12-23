@@ -79,7 +79,7 @@ export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
       layoutMaxWidth={layoutMaxWidth}
       loc={loc}
       visualMode={playerProps?.nowPlayingVisualMode}
-      showLyrics={playerProps?.showLyrics}
+      showLyrics={playerProps?.playerTab === 'lyrics'}
       librarySubView={libraryProps?.librarySubView}
       albumViewMode={libraryProps?.albumViewMode}
       albumGridSize={libraryProps?.albumGridSize}

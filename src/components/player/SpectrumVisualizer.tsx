@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { type Language, getTranslations } from '../../i18n';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
-import { usePersistedState } from '../../hooks/usePersistedState';
+import { useVisualizerMode } from '../../hooks/useVisualizerMode';
 import { livePlayback, useSpectrumConsumer } from '../../state/livePlayback';
 import { GradientCache, roundRectPath } from '../../utils/canvasDraw';
 import { foldBands, splitStereo, updateBands, type BandState } from '../../utils/spectrumBands';
@@ -9,13 +9,11 @@ import { cn } from '../../utils/cn';
 import { MenuItem, Popover } from '../ui/Popover';
 import { ChevronDown } from '../ui/icons';
 import {
-  DEFAULT_VISUALIZER_MODE,
   MODE_DRAWERS,
   SPILL_DRAWERS,
   VISUALIZER_MODES,
   VisualizerRuntime,
   nextVisualizerMode,
-  parseVisualizerMode,
   type VisualizerMode,
 } from './spectrum';
 
@@ -64,9 +62,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   useSpectrumConsumer();
   const loc = getTranslations(currentLang);
   // Shared by every visualizer on screen (player, BigScreen, DSP studio): a change in one shows in all.
-  const [mode, setMode] = usePersistedState<VisualizerMode>('auralune_visualizer_mode', DEFAULT_VISUALIZER_MODE, {
-    parse: parseVisualizerMode,
-  });
+  const { mode, setMode } = useVisualizerMode();
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 

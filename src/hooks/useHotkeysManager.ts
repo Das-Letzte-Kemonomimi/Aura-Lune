@@ -34,7 +34,11 @@ export interface UseHotkeysManagerProps {
   setIsScanFolderOpen: (v: boolean) => void;
   setIsShortcutsModalOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
   setIsCommandPaletteOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
-  setShowLyrics: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Switches Now Playing between queue and lyrics; from another view, opens the lyrics there. */
+  handleToggleLyrics: () => void;
+  /** The queue tab on Now Playing, the queue drawer everywhere else. */
+  handleShowQueue: () => void;
+  handleNextVisualizer: () => void;
   setLoopPointA: (v: number | null) => void;
   setLoopPointB: (v: number | null) => void;
   setActiveTab: (tab: AppTab) => void;
@@ -88,7 +92,9 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
         setIsScanFolderOpen,
         setIsShortcutsModalOpen,
         setIsCommandPaletteOpen,
-        setShowLyrics,
+        handleToggleLyrics,
+        handleShowQueue,
+        handleNextVisualizer,
         setLoopPointA,
         setLoopPointB,
         setActiveTab,
@@ -223,12 +229,17 @@ export function useHotkeysManager(props: UseHotkeysManagerProps) {
 
         case 'queue':
           e.preventDefault();
-          setIsQueueOpen((prev) => !prev);
+          handleShowQueue();
           return;
 
         case 'lyrics':
           e.preventDefault();
-          setShowLyrics((prev) => !prev);
+          handleToggleLyrics();
+          return;
+
+        case 'nextVisualizer':
+          e.preventDefault();
+          handleNextVisualizer();
           return;
 
         // Pitch shift -1 / +1 semitone

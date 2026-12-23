@@ -30,7 +30,12 @@
     position: fixed;
     inset: 0;
     z-index: 0;
-    background: rgb(0 0 0 / var(--bg-overlay, 0.4));
+    /* The dim follows the theme's own dark tone, so a wallpaper never turns grey under it. */
+    background: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--ink), var(--accent-purple) 8%) calc(var(--bg-overlay, 0.4) * 100%),
+      transparent
+    );
     transition: background 0.25s ease;
     pointer-events: none;
     transform: translate3d(0, 0, 0);
@@ -125,6 +130,22 @@
     color-mix(in srgb, color-mix(in srgb, var(--ink), var(--accent-purple) 8%) 98%, transparent),
     color-mix(in srgb, var(--ink) 98%, transparent)
   );
+}
+
+/* Display glass of the player: the theme's dark tone under one diagonal reflection. */
+@utility bg-glass {
+  background-color: var(--glass);
+  background-image: linear-gradient(115deg, rgb(255 255 255 / 0.055) 0 26%, transparent 26.3%);
+}
+
+/* Brushed faceplate of the player's controls, tinted by the theme accent. */
+@utility bg-metal {
+  background-image:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.022) 0 1px, transparent 1px 3px),
+    linear-gradient(
+      color-mix(in srgb, var(--ink), var(--accent-purple) 26%),
+      color-mix(in srgb, var(--ink), var(--accent-purple) 9%)
+    );
 }
 
 /* An icon inside running text: sits on the text baseline like a glyph. */
