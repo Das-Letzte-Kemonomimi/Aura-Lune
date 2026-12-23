@@ -41,7 +41,7 @@ export function useQueueRemoval({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [notify, refreshQueue, queueRef.current.items_revision, tRef.current.queue.undoUnavailable, tRef.current.notifications.queueRemoveError, pendingMutationsRef],
+    [notify, refreshQueue, queueRef, tRef, pendingMutationsRef],
   );
 
   /** A message about a removal, with an Undo button while the rows are still known. */
@@ -57,7 +57,7 @@ export function useQueueRemoval({
         durationMs: UNDO_WINDOW_MS,
       });
     },
-    [notify, undoRemoval, tRef.current.queue.undo],
+    [notify, undoRemoval, tRef],
   );
 
   const removeFromQueue = useCallback(
@@ -79,7 +79,7 @@ export function useQueueRemoval({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef.current.notifications.trackRemovedFromQueue, tRef.current.notifications.queueRemoveError, pendingMutationsRef],
+    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, pendingMutationsRef],
   );
 
   const removeQueueItems = useCallback(
@@ -110,7 +110,7 @@ export function useQueueRemoval({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef.current.notifications.queueRemoveError, tRef.current.queue.removedMultiple, pendingMutationsRef, tRef.current.notifications.trackRemovedFromQueue],
+    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, pendingMutationsRef],
   );
 
   const clearQueue = useCallback(async () => {
@@ -133,7 +133,7 @@ export function useQueueRemoval({
     } finally {
       pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
     }
-  }, [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef.current.notifications.queueClearError, tRef.current.notifications.queueCleared, pendingMutationsRef]);
+  }, [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, pendingMutationsRef]);
 
   return {
     removeFromQueue,

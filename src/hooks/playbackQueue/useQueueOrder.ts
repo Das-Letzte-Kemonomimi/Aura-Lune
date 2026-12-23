@@ -43,7 +43,7 @@ export function useQueueOrder({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef.current.notifications.queueReorderError],
+    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef],
   );
 
   const moveQueueItems = useCallback(
@@ -65,7 +65,7 @@ export function useQueueOrder({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef.current.notifications.queueReorderError],
+    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef],
   );
 
   const moveShuffleItems = useCallback(
@@ -87,7 +87,7 @@ export function useQueueOrder({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef.current.notifications.queueReorderError],
+    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef],
   );
 
   const cleanupQueue = useCallback(
@@ -105,7 +105,7 @@ export function useQueueOrder({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [refreshQueue, commitQueue, notify, pendingMutationsRef, tRef.current.notifications.queueReorderError],
+    [refreshQueue, commitQueue, notify, pendingMutationsRef, tRef],
   );
 
   return {

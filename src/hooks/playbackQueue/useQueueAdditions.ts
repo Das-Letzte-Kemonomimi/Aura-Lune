@@ -45,7 +45,7 @@ export function useQueueAdditions({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify, tRef.current.notifications.queueAddError, pendingMutationsRef, tRef.current.notifications.addedToQueueEndMsg, queueRef],
+    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify, tRef, pendingMutationsRef, queueRef],
   );
 
   const enqueueNextItem = useCallback(
@@ -80,14 +80,14 @@ export function useQueueAdditions({
         pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
       }
     },
-    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify, tRef.current.notifications.queueAddNextError, pendingMutationsRef, queueRef],
+    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify, tRef, pendingMutationsRef, queueRef],
   );
 
   const addNextToQueue = useCallback(
     async (item: QueueItem) => {
       await enqueueNextItem(item, fmt(tRef.current.notifications.setAsNextTrack, item.title));
     },
-    [enqueueNextItem, tRef.current.notifications.setAsNextTrack],
+    [enqueueNextItem, tRef],
   );
 
   const setEntireQueue = useCallback(
@@ -99,7 +99,7 @@ export function useQueueAdditions({
         notify(fmt(tRef.current.notifications.queueSetError, errorMessage(err)), true);
       }
     },
-    [refreshQueue, notify, tRef.current.notifications.queueSetError],
+    [refreshQueue, notify, tRef],
   );
 
   const addUrisToQueue = useCallback(
@@ -113,7 +113,7 @@ export function useQueueAdditions({
         notify(fmt(tRef.current.notifications.queueAddTracksError, errorMessage(err)), true);
       }
     },
-    [refreshQueue, notify, tRef.current.notifications.queueAddTracksError, tRef.current.notifications.loadedTracksToQueueMsg],
+    [refreshQueue, notify, tRef],
   );
 
   const addTrackToQueue = useCallback(
@@ -148,7 +148,7 @@ export function useQueueAdditions({
         notify(fmt(tRef.current.notifications.queueAddError, errorMessage(err)), true);
       }
     },
-    [refreshQueue, notify, tRef.current.notifications.queueAddError],
+    [refreshQueue, notify, tRef],
   );
 
   const addTrackNextToQueue = useCallback(
@@ -167,7 +167,7 @@ export function useQueueAdditions({
       };
       await enqueueNextItem(item, fmt(tRef.current.notifications.setAsNextMsg, track.title));
     },
-    [enqueueNextItem, albumsRef, tRef.current.notifications.setAsNextMsg],
+    [enqueueNextItem, albumsRef, tRef],
   );
 
   const enqueueMixNextTrack = useCallback(
