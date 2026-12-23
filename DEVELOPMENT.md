@@ -445,7 +445,7 @@ The script executes seven sequential stages:
 2. **Frontend lint and tests**: `oxlint` and the Vitest suites (unit tests plus the i18n parity checks).
 3. **Frontend type check and build**: `tsc -b && vite build`.
 4. **Clippy**: `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (engine and timing tests serialised by `.config/nextest.toml`), or single-threaded `cargo test` when nextest is not installed.
+5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (engine and timing tests serialised by `.config/nextest.toml`; the Windows script runs up to four engine tests at once, because they play into a fake output there), or single-threaded `cargo test` when nextest is not installed.
 6. **Desktop smoke test** (run separately only with `--fast`; otherwise part of stage 5): `tests/desktop_smoke_test.rs` verifies that the audio engine boots, storage migrations run, and desktop commands respond.
 7. **Shell syntax**: `bash -n` on every script.
 
