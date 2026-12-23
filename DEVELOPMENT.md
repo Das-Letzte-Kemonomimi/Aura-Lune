@@ -182,7 +182,7 @@ sudo emerge --ask --noreplace \
 ### Windows 10 / 11 (`x86_64-pc-windows-msvc`)
 Native Windows builds use WebView2, GStreamer MSVC (`wasapi2sink`), and dynamically linked Rubber Band / SoundTouch via `vcpkg`:
 1. Install **Visual Studio Build Tools** with the **Desktop development with C++** workload (MSVC x64 + Windows 10/11 SDK).
-2. Install **Rust** (`rustup`, pinned version in `rust-toolchain.toml`) with the `x86_64-pc-windows-msvc` target, plus **Node.js 22 LTS**.
+2. Install **Rust** (`rustup`, pinned version in `rust-toolchain.toml`) with the `x86_64-pc-windows-msvc` target, plus **Node.js 24 LTS**.
 3. Install **GStreamer 1.0 MSVC 64-bit** (**runtime** and **development** MSIs) to `C:\gstreamer\1.0\msvc_x86_64` and ensure `GSTREAMER_1_0_ROOT_MSVC_X86_64` is set, with `%GSTREAMER_1_0_ROOT_MSVC_X86_64%\bin` on `PATH` and `PKG_CONFIG_PATH=%GSTREAMER_1_0_ROOT_MSVC_X86_64%\lib\pkgconfig`.
 4. Install **vcpkg**, set `VCPKG_ROOT`, and install the DSP libraries defined in `vcpkg.json`:
    ```powershell
@@ -198,7 +198,7 @@ Native Windows builds use WebView2, GStreamer MSVC (`wasapi2sink`), and dynamica
 ## 2. Toolchain Setup
 
 ### Node.js & npm
-Aura-Lune targets **Node.js 22 (Active LTS)** and **npm >= 10**. A `.nvmrc` file is provided in the repository root. npm only: never pnpm, yarn or bun.
+Aura-Lune targets **Node.js 24 LTS** and **npm >= 10**. A `.nvmrc` file is provided in the repository root. npm only: never pnpm, yarn or bun.
 
 Check your installation:
 ```bash
@@ -593,7 +593,7 @@ The GitHub Actions workflow is defined in [`.github/workflows/ci.yml`](.github/w
 The pipeline runs these quality jobs concurrently (on `ubuntu-24.04`, except `windows-check`). Pull requests run only the jobs for the areas they change:
 
 1. **`frontend` (Frontend Quality & Tests)**:
-   - Sets up Node.js 22 LTS with `npm` caching.
+   - Sets up Node.js 24 LTS with `npm` caching.
    - Runs `npm ci`.
    - Runs `npm run lint` (`oxlint` code quality and React linting).
    - Runs `npm test` (Vitest unit and localization parity tests).

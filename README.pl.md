@@ -339,7 +339,7 @@ Ma własną bibliotekę i ustawienia, aktualizacjami zajmuje się Flatpak, a dos
 <a id="build"></a>
 ## 🔧 Budowanie ze źródeł (Development)
 
-Wymaga **Node.js 22 LTS** (≥ 22.0, `.nvmrc`, **wyłącznie npm**) oraz **Rust 1.100.1** (`rust-toolchain.toml` z `rustfmt` i `clippy`).
+Wymaga **Node.js 24 LTS** (≥ 24.15, `.nvmrc`, **wyłącznie npm**) oraz **Rust 1.100.1** (`rust-toolchain.toml` z `rustfmt` i `clippy`).
 
 ### Wymagania systemowe
 

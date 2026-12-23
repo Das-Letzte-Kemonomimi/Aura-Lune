@@ -339,7 +339,7 @@ It keeps its own library and settings, Flatpak handles its updates, and it can r
 <a id="build"></a>
 ## 🔧 Building from Source (Development)
 
-Requires **Node.js 22 LTS** (≥ 22.0, `.nvmrc`, **npm only**) and **Rust 1.100.1** (`rust-toolchain.toml` with `rustfmt` and `clippy`).
+Requires **Node.js 24 LTS** (≥ 24.15, `.nvmrc`, **npm only**) and **Rust 1.100.1** (`rust-toolchain.toml` with `rustfmt` and `clippy`).
 
 ### System Prerequisites
 
