@@ -76,6 +76,20 @@ pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError>
     })
 }
 
+/// Writes a text field only when it was edited. The editor shows the first value of a field, so
+/// writing an unchanged one back would delete the others (a track with two `ARTIST` fields).
+fn write_text(tag: &mut Tag, key: ItemKey, edited: Option<&str>) {
+    if edited.unwrap_or_default() == tag.get_string(key).unwrap_or_default() {
+        return;
+    }
+    match edited {
+        Some(text) => {
+            tag.insert(TagItem::new(key, ItemValue::Text(text.to_string())));
+        }
+        None => tag.remove_key(key),
+    }
+}
+
 /// Writes one field per `;`-separated name (genres, composers). An unchanged value leaves the
 /// file's fields exactly as they are, so editing another tag never rewrites them.
 fn write_values(tag: &mut Tag, key: ItemKey, edited: Option<&str>) {
@@ -111,61 +125,45 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
         }
     };
 
-    tag.set_title(meta.title.clone());
-    tag.set_artist(meta.artist.clone());
-
-    if let Some(ref al) = meta.album {
-        tag.set_album(al.clone());
-    } else {
-        tag.remove_album();
-    }
-
-    if let Some(ref aa) = meta.album_artist {
-        tag.insert(TagItem::new(
-            ItemKey::AlbumArtist,
-            ItemValue::Text(aa.clone()),
-        ));
-    } else {
-        tag.remove_key(ItemKey::AlbumArtist);
-    }
-
-    if let Some(y) = meta.year {
-        tag.insert(TagItem::new(ItemKey::Year, ItemValue::Text(y.to_string())));
-    } else {
-        tag.remove_key(ItemKey::Year);
-    }
-
+    write_text(tag, ItemKey::TrackTitle, Some(&meta.title));
+    write_text(tag, ItemKey::TrackArtist, Some(&meta.artist));
+    write_text(tag, ItemKey::AlbumTitle, meta.album.as_deref());
+    write_text(tag, ItemKey::AlbumArtist, meta.album_artist.as_deref());
+    write_text(tag, ItemKey::Comment, meta.comment.as_deref());
     write_values(tag, ItemKey::Genre, meta.genre.as_deref());
     write_values(tag, ItemKey::Composer, meta.composer.as_deref());
 
-    if let Some(tn) = meta.track_no {
-        tag.set_track(tn);
-    } else {
-        tag.remove_track();
+    let year = meta.year.map(|year| year.to_string());
+    let current_year = tag
+        .get_string(ItemKey::Year)
+        .and_then(|text| text.parse::<u32>().ok());
+    if meta.year != current_year {
+        write_text(tag, ItemKey::Year, year.as_deref());
     }
 
-    if let Some(tt) = meta.track_total {
-        tag.set_track_total(tt);
-    } else {
-        tag.remove_track_total();
+    if meta.track_no != tag.track() {
+        match meta.track_no {
+            Some(number) => tag.set_track(number),
+            None => tag.remove_track(),
+        }
     }
-
-    if let Some(dn) = meta.disc_no {
-        tag.set_disk(dn);
-    } else {
-        tag.remove_disk();
+    if meta.track_total != tag.track_total() {
+        match meta.track_total {
+            Some(total) => tag.set_track_total(total),
+            None => tag.remove_track_total(),
+        }
     }
-
-    if let Some(dt) = meta.disc_total {
-        tag.set_disk_total(dt);
-    } else {
-        tag.remove_disk_total();
+    if meta.disc_no != tag.disk() {
+        match meta.disc_no {
+            Some(number) => tag.set_disk(number),
+            None => tag.remove_disk(),
+        }
     }
-
-    if let Some(ref c) = meta.comment {
-        tag.set_comment(c.clone());
-    } else {
-        tag.remove_comment();
+    if meta.disc_total != tag.disk_total() {
+        match meta.disc_total {
+            Some(total) => tag.set_disk_total(total),
+            None => tag.remove_disk_total(),
+        }
     }
 
     tagged_file

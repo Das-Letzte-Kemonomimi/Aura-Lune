@@ -48,6 +48,10 @@ fn test_cached_file_sha256_rehashes_when_the_file_changes() {
     fs::write(&test_file, b"first contents").unwrap();
     let first = cached_file_sha256(&test_file).unwrap();
     assert_eq!(first, calculate_file_sha256(&test_file).unwrap());
+    assert_eq!(
+        first, "f86b5a2596473aa9a1f0ae8f9fccf1bd39ae842a80001441b26c98296b718dd3",
+        "stem caches and model checks compare this text"
+    );
     assert_eq!(cached_file_sha256(&test_file).unwrap(), first);
 
     // A different size invalidates the entry even when the mtime does not move.
