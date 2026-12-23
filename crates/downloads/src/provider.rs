@@ -98,7 +98,11 @@ impl DownloadProvider for HttpDownloadProvider {
             .map(|p| p.join(&temp_filename))
             .unwrap_or_else(|| PathBuf::from(&temp_filename));
 
-        info!("Starting download {} -> temp file: {:?}", url, temp_path);
+        info!(
+            "Starting download {} -> temp file: {:?}",
+            domain::redact::redact_urls(url),
+            temp_path
+        );
 
         // 3. Start the streaming download
         let res = self.client.client()?.get(url).send().await?;
