@@ -64,15 +64,17 @@ pub async fn update_track_metadata(
         .db
         .update_track_metadata(
             track_id,
-            &meta.title,
-            &meta.artist,
-            meta.album_artist.as_deref(),
-            meta.track_no.map(|n| n as i64),
-            meta.disc_no.map(|n| n as i64),
-            meta.album.as_deref(),
-            meta.year.map(|y| y as i64),
-            meta.genre.as_deref(),
-            meta.composer.as_deref(),
+            &storage::TrackMetadataUpdate {
+                title: &meta.title,
+                artist: &meta.artist,
+                album_artist: meta.album_artist.as_deref(),
+                track_no: meta.track_no.map(i64::from),
+                disc_no: meta.disc_no.map(i64::from),
+                album_title: meta.album.as_deref(),
+                year: meta.year.map(i64::from),
+                genre: meta.genre.as_deref(),
+                composer: meta.composer.as_deref(),
+            },
         )
         .await?;
     crate::commands::library_refresh::reconcile_library(&state).await;

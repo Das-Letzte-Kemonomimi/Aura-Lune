@@ -281,9 +281,7 @@ async fn process_one_album(
             persist_and_emit(
                 app,
                 state,
-                album.id,
-                &album.title,
-                &album.album_artist,
+                album,
                 path,
                 Some(mbid.to_string()),
                 Some(public_url),
@@ -321,9 +319,7 @@ async fn process_one_album(
             persist_and_emit(
                 app,
                 state,
-                album.id,
-                &album.title,
-                &album.album_artist,
+                album,
                 path,
                 cand.release_mbid,
                 Some(cand.full_url),
@@ -343,17 +339,15 @@ async fn process_one_album(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn persist_and_emit(
     app: &AppHandle,
     state: &AppState,
-    album_id: i64,
-    album_title: &str,
-    album_artist: &str,
+    album: &storage::AlbumRecord,
     disk_path: std::path::PathBuf,
     release_mbid: Option<String>,
     remote_url: Option<String>,
 ) {
+    let album_id = album.id;
     let path_str = disk_path.to_string_lossy().to_string();
     let updated = match state
         .db
@@ -378,14 +372,17 @@ async fn persist_and_emit(
         sync_cover_to_discord_cache(
             state,
             Some(album_id),
-            Some(album_artist),
-            Some(album_title),
+            Some(&album.album_artist),
+            Some(&album.title),
             &url,
         );
     }
 
     if let Some(cover_path) = state.cover_versions.url_opt(album_id, Some(&path_str)) {
-        info!("Background cover fetched for album #{album_id} ('{album_title}')");
+        info!(
+            "Background cover fetched for album #{album_id} ('{}')",
+            album.title
+        );
         let _ = app.emit(
             ALBUM_COVER_UPDATED_EVENT,
             AlbumCoverUpdatedPayload {

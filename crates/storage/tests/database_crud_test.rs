@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::TrackRecord;
+use storage::{TrackMetadataUpdate, TrackRecord};
 
 #[tokio::test]
 async fn test_artist_album_and_track_crud() {
@@ -48,15 +48,17 @@ async fn test_track_metadata_update() {
 
     db.update_track_metadata(
         track_id,
-        "Sparkle (Movie Ver.)",
-        "RADWIMPS",
-        Some("RADWIMPS"),
-        Some(8),
-        Some(1),
-        Some("Your Name."),
-        Some(2016),
-        Some("J-Rock"),
-        Some(" Yojiro Noda ; Radwimps "),
+        &TrackMetadataUpdate {
+            title: "Sparkle (Movie Ver.)",
+            artist: "RADWIMPS",
+            album_artist: Some("RADWIMPS"),
+            track_no: Some(8),
+            disc_no: Some(1),
+            album_title: Some("Your Name."),
+            year: Some(2016),
+            genre: Some("J-Rock"),
+            composer: Some(" Yojiro Noda ; Radwimps "),
+        },
     )
     .await
     .unwrap();

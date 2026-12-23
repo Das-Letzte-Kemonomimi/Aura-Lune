@@ -6,6 +6,7 @@ use audio_engine::sync::RwLockExt;
 use base64::Engine;
 use metadata::cover_query::{match_score_with_context, AlbumLookupContext, CandidateContext};
 use metadata::CoverCandidateDto;
+use std::path::Path;
 use tauri::State;
 use tracing::info;
 
@@ -148,38 +149,53 @@ async fn resolve_or_create_album_id(
         .map_err(CommandError::from)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// A cover file chosen for an album, and what is known about where it came from.
+struct AppliedCover<'a> {
+    album_id: i64,
+    path: &'a Path,
+    mbid: Option<&'a str>,
+    remote_url: Option<&'a str>,
+    artist: Option<&'a str>,
+    album_title: Option<&'a str>,
+    /// Track to move to this album, when the album was created for it.
+    track_id: Option<i64>,
+}
+
 async fn finalize_applied_album_cover(
     state: &AppState,
-    actual_album_id: i64,
-    path_str: String,
-    mbid: Option<&str>,
-    remote_url: Option<&str>,
-    artist: Option<&str>,
-    album_title: Option<&str>,
-    track_id: Option<i64>,
+    cover: AppliedCover<'_>,
 ) -> Result<String, CommandError> {
+    let AppliedCover {
+        album_id,
+        path,
+        mbid,
+        remote_url,
+        artist,
+        album_title,
+        track_id,
+    } = cover;
+    let path_str = path.to_string_lossy();
     state
         .db
-        .update_album_cover(actual_album_id, &path_str, mbid)
+        .update_album_cover(album_id, &path_str, mbid)
         .await?;
     let _ = state
         .db
-        .set_album_remote_cover_url(actual_album_id, remote_url)
+        .set_album_remote_cover_url(album_id, remote_url)
         .await;
 
     if let Some(tid) = track_id {
-        let _ = state.db.link_track_to_album(tid, actual_album_id).await;
+        let _ = state.db.link_track_to_album(tid, album_id).await;
     }
 
     if let Some(url) = remote_url {
-        sync_cover_to_discord_cache(state, Some(actual_album_id), artist, album_title, url);
+        sync_cover_to_discord_cache(state, Some(album_id), artist, album_title, url);
     } else {
-        clear_discord_cover_cache(state, Some(actual_album_id), artist, album_title);
+        clear_discord_cover_cache(state, Some(album_id), artist, album_title);
     }
 
-    state.cover_versions.bump(actual_album_id);
-    Ok(state.cover_versions.url(actual_album_id, &path_str))
+    state.cover_versions.bump(album_id);
+    Ok(state.cover_versions.url(album_id, &path_str))
 }
 
 async fn apply_cover_url_inner(
@@ -209,13 +225,15 @@ async fn apply_cover_url_inner(
         .await?;
     finalize_applied_album_cover(
         state,
-        actual_album_id,
-        path.to_string_lossy().into_owned(),
-        None,
-        Some(cover_url),
-        artist.as_deref(),
-        album_title.as_deref(),
-        track_id,
+        AppliedCover {
+            album_id: actual_album_id,
+            path: &path,
+            mbid: None,
+            remote_url: Some(cover_url),
+            artist: artist.as_deref(),
+            album_title: album_title.as_deref(),
+            track_id,
+        },
     )
     .await
 }
@@ -307,13 +325,15 @@ pub async fn auto_fetch_album_cover(
                         );
                         let url = finalize_applied_album_cover(
                             &state,
-                            album_id,
-                            path.to_string_lossy().into_owned(),
-                            Some(&best.mbid),
-                            Some(&caa_url),
-                            Some(&artist),
-                            Some(&album_title),
-                            None,
+                            AppliedCover {
+                                album_id,
+                                path: &path,
+                                mbid: Some(&best.mbid),
+                                remote_url: Some(&caa_url),
+                                artist: Some(&artist),
+                                album_title: Some(&album_title),
+                                track_id: None,
+                            },
                         )
                         .await?;
                         return Ok(Some(url));
@@ -432,13 +452,15 @@ pub async fn apply_custom_cover_file(
         .await?;
     finalize_applied_album_cover(
         &state,
-        actual_album_id,
-        saved_path.to_string_lossy().into_owned(),
-        None,
-        None,
-        artist.as_deref(),
-        album_title.as_deref(),
-        track_id,
+        AppliedCover {
+            album_id: actual_album_id,
+            path: &saved_path,
+            mbid: None,
+            remote_url: None,
+            artist: artist.as_deref(),
+            album_title: album_title.as_deref(),
+            track_id,
+        },
     )
     .await
 }
@@ -492,13 +514,15 @@ pub async fn apply_custom_cover_data(
         .await?;
     finalize_applied_album_cover(
         &state,
-        actual_album_id,
-        saved_path.to_string_lossy().into_owned(),
-        None,
-        None,
-        artist.as_deref(),
-        album_title.as_deref(),
-        track_id,
+        AppliedCover {
+            album_id: actual_album_id,
+            path: &saved_path,
+            mbid: None,
+            remote_url: None,
+            artist: artist.as_deref(),
+            album_title: album_title.as_deref(),
+            track_id,
+        },
     )
     .await
 }
