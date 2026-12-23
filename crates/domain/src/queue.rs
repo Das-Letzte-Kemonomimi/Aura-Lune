@@ -338,6 +338,18 @@ impl PlaybackQueue {
         self.rebuild_shuffle_order();
     }
 
+    /// Appends `items` at the end; while shuffling they are spread over what is still to play.
+    fn append_all(&mut self, items: Vec<QueueItem>) {
+        let prev_len = self.items.len();
+        self.cleared_by_user = false;
+        self.items.extend(items);
+        if self.current_index.is_none() && self.vacated_slot.is_none() {
+            self.current_index = Some(0);
+        }
+        self.bump_items_revision();
+        self.append_to_shuffle_order(prev_len);
+    }
+
     /// Appends `items` without disturbing existing entries or prior shuffle history,
     /// then selects `offset` inside the newly appended slice.
     pub fn append_and_select(
@@ -350,9 +362,7 @@ impl PlaybackQueue {
         }
         let prev_len = self.items.len();
         let added = items.len();
-        for item in items {
-            self.add_item(item);
-        }
+        self.append_all(items);
         let target = prev_len + offset.min(added - 1);
         self.select_index(target)
     }
@@ -661,19 +671,16 @@ impl PlaybackQueue {
                 if self.items.len() <= 1 {
                     return 0;
                 }
-                let mut seen: HashSet<String> = HashSet::with_capacity(self.items.len());
+                let mut seen = HashSet::with_capacity(self.items.len());
                 let mut remove_ids: HashSet<String> = HashSet::new();
 
                 // Reserve the currently playing track's key so duplicates earlier in the queue
                 // are dropped instead of removing the active item.
-                let cur_key = self
+                let playing = self
                     .current_index
                     .and_then(|idx| self.items.get(idx))
-                    .or(self.vacated_slot.and(self.active_stream.as_ref()))
-                    .map(dedupe_key);
-                if let Some(ref key) = cur_key {
-                    seen.insert(key.clone());
-                }
+                    .or(self.vacated_slot.and(self.active_stream.as_ref()));
+                seen.extend(playing.map(dedupe_key));
 
                 for (idx, item) in self.items.iter().enumerate() {
                     if Some(idx) == self.current_index {
@@ -856,10 +863,8 @@ impl PlaybackQueue {
                 self.add_item(playing);
             }
         }
-        // One by one: `extend` would reshuffle the already played tracks back into the queue.
-        for item in items {
-            self.add_item(item);
-        }
+        // Not `extend`, which would reshuffle the already played tracks back into the queue.
+        self.append_all(items);
         true
     }
 
@@ -1205,6 +1210,43 @@ impl PlaybackQueue {
         self.align_shuffle_cursor();
     }
 
+    /// Adds the items from `first_new` on to the play order in one pass. They land at random places
+    /// after what plays now; the entries already there keep their order.
+    fn append_to_shuffle_order(&mut self, first_new: usize) {
+        if !self.shuffle {
+            self.shuffle_order.clear();
+            self.shuffle_cursor = 0;
+            return;
+        }
+        if first_new == 0 || self.shuffle_order.len() != first_new {
+            self.rebuild_shuffle_order();
+            return;
+        }
+        let mut rng = SplitMix64::new(fresh_shuffle_seed());
+        let mut added: Vec<usize> = (first_new..self.items.len()).collect();
+        rng.shuffle(&mut added);
+        let first_after = self
+            .vacated_slot
+            .unwrap_or(self.shuffle_cursor + 1)
+            .min(self.shuffle_order.len());
+        let upcoming = self.shuffle_order.split_off(first_after);
+        self.shuffle_order.reserve(upcoming.len() + added.len());
+        // Drawing from each side in proportion to what it has left makes every mix equally likely.
+        let (mut upcoming, mut added) = (upcoming.into_iter(), added.into_iter());
+        while added.len() > 0 {
+            let left = (upcoming.len() + added.len()) as u64;
+            let take_added = rng.next_u64() % left < added.len() as u64;
+            let source = if take_added {
+                &mut added
+            } else {
+                &mut upcoming
+            };
+            self.shuffle_order.extend(source.next());
+        }
+        self.shuffle_order.extend(upcoming);
+        self.align_shuffle_cursor();
+    }
+
     fn remove_from_shuffle_order(&mut self, removed_idx: usize) {
         if !self.shuffle {
             self.shuffle_order.clear();
@@ -1269,14 +1311,10 @@ impl PlaybackQueue {
             return;
         }
 
-        // Fisher-Yates shuffle. The seed changes on every rebuild, so two queues
+        // The seed changes on every rebuild, so two queues
         // of the same length do not get the same order.
         let mut order: Vec<usize> = (0..count).collect();
-        let mut rng = SplitMix64::new(fresh_shuffle_seed());
-        for i in (1..count).rev() {
-            let j = (rng.next_u64() % (i as u64 + 1)) as usize;
-            order.swap(i, j);
-        }
+        SplitMix64::new(fresh_shuffle_seed()).shuffle(&mut order);
 
         if let Some(cur) = self.current_index {
             if let Some(pos) = order.iter().position(|&x| x == cur) {
@@ -1352,12 +1390,16 @@ fn slot_after_move(old_to_new: &[usize], slot: usize) -> usize {
         .map_or(0, |&last| last + 1)
 }
 
-fn dedupe_key(item: &QueueItem) -> String {
-    if let Some(track_id) = item.track_id {
-        format!("id:{track_id}")
-    } else {
-        format!("uri:{}", item.uri)
-    }
+/// What makes two queue rows the same song.
+#[derive(PartialEq, Eq, Hash)]
+enum DedupeKey<'a> {
+    TrackId(i64),
+    Uri(&'a str),
+}
+
+fn dedupe_key(item: &QueueItem) -> DedupeKey<'_> {
+    item.track_id
+        .map_or(DedupeKey::Uri(&item.uri), DedupeKey::TrackId)
 }
 
 /// Returns a new shuffle seed: the system clock mixed with a call counter
@@ -1389,5 +1431,13 @@ impl SplitMix64 {
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
+    }
+
+    /// Fisher-Yates shuffle.
+    pub(crate) fn shuffle<T>(&mut self, values: &mut [T]) {
+        for i in (1..values.len()).rev() {
+            let j = (self.next_u64() % (i as u64 + 1)) as usize;
+            values.swap(i, j);
+        }
     }
 }
