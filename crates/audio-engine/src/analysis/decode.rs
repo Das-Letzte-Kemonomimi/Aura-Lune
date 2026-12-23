@@ -148,6 +148,13 @@ impl DecodeSession {
         })
     }
 
+    /// Length of the whole file, when the decoder knows it.
+    pub(super) fn duration(&self) -> Option<Duration> {
+        self.pipeline
+            .query_duration::<gst::ClockTime>()
+            .map(Duration::from)
+    }
+
     /// Moves decoding to `position_ms`. `false` when the file cannot be sought, in which case
     /// decoding carries on from the start.
     pub(super) fn seek(&self, position_ms: u64) -> bool {

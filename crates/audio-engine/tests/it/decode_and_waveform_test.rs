@@ -1,8 +1,9 @@
 //! Decoding for analysis (`DecodeSession`) and the streaming waveform.
 
 use audio_engine::{
-    WAVEFORM_ANALYZER_VERSION, WaveformAccumulator, decode_snippet_for_analysis,
-    decode_stereo_for_stems, extract_track_waveform_spectrum, write_wav_file,
+    SpectralWaveformAccumulator, WAVEFORM_ANALYZER_VERSION, WaveformAccumulator,
+    decode_snippet_for_analysis, decode_stereo_for_stems, extract_track_waveform_spectrum,
+    write_wav_file,
 };
 use std::time::{Duration, Instant};
 
@@ -140,6 +141,34 @@ fn test_accumulator_with_more_buckets_than_blocks_pads_with_floor() {
     assert_eq!(peaks.len(), 10);
     assert!(peaks.iter().all(|&p| (0.05..=1.0).contains(&p)));
     assert!(peaks.contains(&1.0));
+}
+
+/// 2 s of a steady tone, as a decode that stopped there would leave it.
+fn two_decoded_seconds() -> SpectralWaveformAccumulator {
+    let tone: Vec<f32> = (0..44_100).map(|i| (i as f32 * 0.05).sin()).collect();
+    let mut acc = SpectralWaveformAccumulator::new(22_050);
+    acc.push(&tone);
+    acc
+}
+
+#[test]
+fn test_partial_waveform_fills_only_the_decoded_share() {
+    let data = two_decoded_seconds()
+        .finish_partial(20, Some(7), Some(Duration::from_secs(8)))
+        .expect("known length");
+    assert!(data.partial);
+    assert_eq!((data.sample_count, data.bands.len()), (20, 20));
+    assert!(data.peaks[..5].iter().all(|&p| p > 0.9), "{data:?}");
+    assert_eq!(data.peaks[5..], [0.05; 15]);
+}
+
+#[test]
+fn test_partial_waveform_needs_the_track_length() {
+    let finish = |length| two_decoded_seconds().finish_partial(20, None, length);
+    assert_eq!(finish(None), None);
+    // Failing only at the very end still covers every bucket.
+    let whole = finish(Some(Duration::from_millis(2_010))).expect("known length");
+    assert!(!whole.partial);
 }
 
 #[test]

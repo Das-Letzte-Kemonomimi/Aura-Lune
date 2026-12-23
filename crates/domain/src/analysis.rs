@@ -69,6 +69,10 @@ pub struct TrackWaveformData {
     /// Normalised `[low, mid, high]` FFT band energies per bucket (`0.0..=1.0`).
     pub bands: Vec<[f32; 3]>,
     pub analyzer_version: String,
+    /// The decode ended early, so the buckets at the end are empty. Such a waveform is shown but
+    /// never saved.
+    #[serde(skip)]
+    pub partial: bool,
 }
 
 /// Metadata of a track's separated audio stems.
