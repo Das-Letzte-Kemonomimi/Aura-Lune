@@ -41,14 +41,14 @@ describe('computeVuLevels', () => {
     const spectrum = [...Array(32).fill(0.8), ...Array(32).fill(0.2)];
     const { left, right } = computeVuLevels(spectrum, 1, true);
     expect(left).toBeGreaterThan(right);
-    expect(left).toBeCloseTo(0.8 * 1.45, 6);
-    expect(right).toBeCloseTo(0.2 * 1.45, 6);
+    expect(left).toBeCloseTo(0.8, 6);
+    expect(right).toBeCloseTo(0.2, 6);
   });
 
   it('falls back to mono (same level on both channels) for fewer than 64 values and scales with volume', () => {
     const { left, right } = computeVuLevels(Array(16).fill(0.5), 0.5, true);
     expect(left).toBe(right);
-    expect(left).toBeCloseTo(0.5 * 0.5 * 1.45, 6);
+    expect(left).toBeCloseTo(0.5 * 0.5, 6);
   });
 
   it('gives the same level for a flat spectrum at any band count', () => {

@@ -126,8 +126,14 @@ impl AudioEngine {
 
         let spectrum = gst::ElementFactory::make("spectrum")
             .name("spectrum_analyzer")
-            .property("bands", crate::spectrum::ANALYSER_BANDS)
-            .property("threshold", -75i32)
+            .property(
+                "bands",
+                crate::spectrum::analyser_bands(crate::spectrum::DEFAULT_SAMPLE_RATE),
+            )
+            .property("threshold", crate::spectrum::ANALYSER_THRESHOLD_DB)
+            // Off by default: the element would mix the channels down first, and out-of-phase
+            // content would vanish.
+            .property("multi-channel", true)
             .property(
                 "interval",
                 crate::spectrum::SPECTRUM_INTERVAL.as_nanos() as u64,

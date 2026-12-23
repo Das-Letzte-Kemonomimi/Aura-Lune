@@ -13,10 +13,17 @@ impl AudioEngine {
             return None; // visualiser off: skip the position query
         }
         let heard = Self::query_raw_sink_position(&self.inner.lock_safe());
+        let sample_rate = match self.analyser_rate.load(Ordering::Relaxed) {
+            0 => crate::spectrum::DEFAULT_SAMPLE_RATE,
+            rate => rate,
+        };
         let mut sync = self.spectrum_sync.lock_safe();
         let mut untimed = None;
         for msg in msgs {
-            match msg.structure().and_then(spectrum_frame_time) {
+            let time = msg
+                .structure()
+                .and_then(|s| spectrum_frame_time(s, sample_rate));
+            match time {
                 Some(at) => sync.push(at, msg),
                 // No timestamps: fall back to showing it on arrival.
                 None => untimed = Some(msg),
@@ -24,10 +31,6 @@ impl AudioEngine {
         }
         let msg = heard.and_then(|pos| sync.release(pos)).or(untimed)?;
         drop(sync);
-        let sample_rate = match self.analyser_rate.load(Ordering::Relaxed) {
-            0 => crate::spectrum::DEFAULT_SAMPLE_RATE,
-            rate => rate,
-        };
         let mut bands = self.display_bands.lock_safe();
         msg.structure()
             .and_then(|s| spectrum_from_structure(s, sample_rate, &mut bands))
@@ -49,27 +52,29 @@ impl AudioEngine {
     }
 }
 
-/// Mid-point of a spectrum message's analysis interval in stream time
-/// (`stream-time + duration / 2`), the same timeline the sink position query reports.
-fn spectrum_frame_time(structure: &gst::StructureRef) -> Option<Duration> {
+/// Mid-point of the window a spectrum message was computed from, in stream time: the same timeline
+/// the sink position query reports.
+fn spectrum_frame_time(structure: &gst::StructureRef, sample_rate: u32) -> Option<Duration> {
     let stream_time = structure.get::<u64>("stream-time").ok()?;
     if stream_time == u64::MAX {
         return None; // GST_CLOCK_TIME_NONE
     }
-    let duration = structure
+    let interval = structure
         .get::<u64>("duration")
         .ok()
         .filter(|&d| d != u64::MAX)
-        .unwrap_or(0);
-    Some(Duration::from_nanos(
-        stream_time.saturating_add(duration / 2),
-    ))
+        .map_or(Duration::ZERO, Duration::from_nanos);
+    let bins = crate::spectrum::analyser_bands(sample_rate) as usize;
+    let centre = crate::spectrum::window_centre_secs(bins, sample_rate, interval);
+    let start = Duration::from_nanos(stream_time).as_secs_f64();
+    Some(Duration::from_secs_f64((start + centre).max(0.0)))
 }
 
 /// Follows the sample rate of the analyser's input (needed to map FFT bins to Hz); 0 = unknown.
 pub(crate) fn watch_analyser_rate(spectrum: &gst::Element) -> Arc<AtomicU32> {
     let rate = Arc::new(AtomicU32::new(0));
     let from_caps = Arc::clone(&rate);
+    let element = spectrum.downgrade();
     if let Some(pad) = spectrum.static_pad("sink") {
         pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
             if let Some(gst::EventView::Caps(caps)) = info.event().map(|event| event.view()) {
@@ -79,6 +84,12 @@ pub(crate) fn watch_analyser_rate(spectrum: &gst::Element) -> Arc<AtomicU32> {
                     .and_then(|s| s.get::<i32>("rate").ok())
                     .map_or(0, |rate| rate.max(0) as u32);
                 from_caps.store(rate, Ordering::Relaxed);
+                // Same bin width at every rate. Runs on Caps events only, never per buffer.
+                if rate > 0
+                    && let Some(element) = element.upgrade()
+                {
+                    element.set_property("bands", crate::spectrum::analyser_bands(rate));
+                }
             }
             gst::PadProbeReturn::Ok
         });

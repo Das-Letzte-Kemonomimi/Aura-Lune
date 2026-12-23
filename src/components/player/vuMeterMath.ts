@@ -128,7 +128,7 @@ export function weightedBandLevel(values: ArrayLike<number>, offset: number, cou
 }
 
 /** Gain from the weighted band level to the needle deflection. */
-const VU_LEVEL_GAIN = 1.45;
+const VU_LEVEL_GAIN = 1.0;
 
 /**
  * Raw channel levels (before ballistics). `2 * BAND_COUNT`+ values = L (first half) + R (second

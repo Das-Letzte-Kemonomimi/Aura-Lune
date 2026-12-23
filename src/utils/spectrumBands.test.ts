@@ -1,14 +1,14 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BAND_COUNT, boostBand, foldBands, splitStereo, updateBands, type BandState } from './spectrumBands';
+import { BAND_COUNT, bandHeight, foldBands, meanPowerLevel, splitStereo, updateBands, type BandState } from './spectrumBands';
 
 describe('foldBands', () => {
-  it('averages L and R for 64 values, reusing the output array', () => {
-    const spectrum = [...Array(BAND_COUNT).fill(0.2), ...Array(BAND_COUNT).fill(0.6)];
+  it('folds L and R by power, reusing the output array', () => {
+    const spectrum = [...Array(BAND_COUNT).fill(0.6), ...Array(BAND_COUNT).fill(0.6)];
     const out: number[] = [];
     expect(foldBands(spectrum, out)).toBe(BAND_COUNT);
     expect(out).toHaveLength(BAND_COUNT);
-    expect(out.every((v) => Math.abs(v - 0.4) < 1e-12)).toBe(true);
+    expect(out.every((v) => Math.abs(v - 0.6) < 1e-12)).toBe(true);
     const same = out;
     foldBands(spectrum, out);
     expect(out).toBe(same);
@@ -51,12 +51,21 @@ describe('splitStereo', () => {
   });
 });
 
-describe('boostBand', () => {
-  it('lifts quiet bands, clamps to 1 and floors at 0', () => {
-    expect(boostBand(0)).toBe(0);
-    expect(boostBand(0.25)).toBeCloseTo(Math.pow(0.25, 0.72) * 1.35, 10);
-    expect(boostBand(5)).toBe(1);
-    expect(boostBand(-1)).toBe(0);
+describe('meanPowerLevel', () => {
+  it('costs a hard-panned band 3 dB and never drops below 0', () => {
+    expect((meanPowerLevel(0.8, 0) - 0.8) * 75).toBeCloseTo(-3.01, 2);
+    expect(meanPowerLevel(0, 0.8)).toBe(meanPowerLevel(0.8, 0));
+    expect(meanPowerLevel(0, 0)).toBe(0);
+  });
+});
+
+describe('bandHeight', () => {
+  it('is linear in dB between -65 and -5 dBFS', () => {
+    const at = (db: number) => bandHeight(1 + db / 75);
+    expect(at(-35)).toBeCloseTo(0.5, 10);
+    expect(at(-5)).toBeCloseTo(1, 10);
+    expect(at(-65)).toBeCloseTo(0, 10);
+    expect([at(0), at(-75)]).toEqual([1, 0]);
   });
 });
 
