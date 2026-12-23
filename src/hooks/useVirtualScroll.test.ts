@@ -49,4 +49,26 @@ describe('useVirtualScroll hook', () => {
     expect(result.current.topSpacerHeight).toBeGreaterThanOrEqual(0);
     expect(result.current.bottomSpacerHeight).toBeGreaterThanOrEqual(0);
   });
+
+  it('windows rows of different heights by their offsets', () => {
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'clientHeight', { value: 100 });
+    container.scrollTop = 1000;
+    // Every tenth item is a heading of 100 px, the rest are rows of 50 px.
+    const offsets = [0];
+    for (let i = 0; i < 100; i++) offsets.push(offsets[i] + (i % 10 === 0 ? 100 : 50));
+    const containerRef = { current: container };
+
+    const { result } = renderHook(() => useVirtualScroll({ itemCount: 100, itemHeight: 50, offsets, containerRef, overscan: 2 }));
+
+    const first = offsets.indexOf(1000);
+    expect(result.current.startIndex).toBe(first - 2);
+    expect(offsets[result.current.endIndex]).toBeGreaterThanOrEqual(1100);
+    expect(result.current.endIndex).toBeLessThan(first + 7);
+    expect(result.current.topSpacerHeight).toBe(offsets[first - 2]);
+    expect(result.current.bottomSpacerHeight).toBe(offsets[100] - offsets[result.current.endIndex]);
+
+    result.current.scrollToIndex(50);
+    expect(container.scrollTop).toBe(offsets[50]);
+  });
 });

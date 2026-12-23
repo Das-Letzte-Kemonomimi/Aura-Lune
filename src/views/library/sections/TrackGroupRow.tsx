@@ -15,12 +15,14 @@ export interface TrackGroupRowProps {
   album: AlbumRecord | undefined;
   /** Total columns in the parent table (gutter + visible columns) for `aria-colspan`. */
   colSpan?: number;
+  /** Exact height (px): the table renders only its visible rows. */
+  height: number;
   onPlay: () => void;
   onSelect: () => void;
 }
 
 /** Heading of an album, artist or year in a grouped track table, with the group's own totals. */
-export function TrackGroupRow({ loc, groupBy, group, first, album, colSpan, onPlay, onSelect }: TrackGroupRowProps) {
+export function TrackGroupRow({ loc, groupBy, group, first, album, colSpan, height, onPlay, onSelect }: TrackGroupRowProps) {
   const name =
     groupBy === 'album' ? (album?.title ?? loc.library.unknownAlbum)
     : groupBy === 'artist' ? group.key || loc.player.unknownArtist
@@ -32,8 +34,8 @@ export function TrackGroupRow({ loc, groupBy, group, first, album, colSpan, onPl
     formatAlbumDuration(group.duration_ms),
   ].filter(Boolean);
   return (
-    <div role="row" className="px-1.5 pt-4 pb-1.5 first:pt-2">
-      <div role="cell" aria-colspan={colSpan} className="flex items-center gap-3">
+    <div role="row" style={{ height }} className="px-1.5 pt-4 pb-1.5">
+      <div role="cell" aria-colspan={colSpan} className="flex h-full items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           {groupBy === 'album' && <TrackCover src={album?.cover_path} size="lg" />}
           <div className="min-w-0">
