@@ -264,3 +264,13 @@ fn changed_samples_are_dithered_down_to_a_shallow_integer_output() {
         }
     }
 }
+
+#[test]
+fn only_shallow_integer_outputs_take_dither() {
+    for bits in [8, 16, 20] {
+        assert!(int(bits).takes_dither(), "{bits}-bit");
+    }
+    for output in [int(24), int(32), float(32)] {
+        assert!(!output.takes_dither(), "{output:?}");
+    }
+}

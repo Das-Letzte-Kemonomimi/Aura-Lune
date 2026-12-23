@@ -78,9 +78,12 @@ impl PipelineInner {
 
     /// Switches the output dither to match what happens to the samples now.
     fn update_dither(&self, volume: f64) {
+        // The signal path is not worked out for float and deep outputs, which take no dither.
         let bits = self
             .output_info()
-            .and_then(|output| dither_bits(&self.signal_path(volume), pcm_format(&output)));
+            .map(|output| pcm_format(&output))
+            .filter(|output| output.takes_dither())
+            .and_then(|output| dither_bits(&self.signal_path(volume), output));
         self.dither_bits.store(bits.unwrap_or(0), Ordering::Relaxed);
     }
 
