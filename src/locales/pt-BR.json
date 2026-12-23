@@ -2764,8 +2764,9 @@
     "badgeInstalledTitle": "Atualização instalada: reinicie para aplicar",
     "errorPrefix": "Erro de atualização",
     "kindWindowsNsis": "Instalador do Windows (NSIS) — autoatualização",
-    "kindWindowsPortable": "Windows Portátil (.zip)",
-    "noticeWindowsPortable": "Versões portáteis não se atualizam sozinhas. Baixe o novo arquivo na página de lançamentos e substitua a pasta."
+    "kindWindowsPortable": "Windows Portátil (.zip) — autoatualização",
+    "kindWindowsPortableReadOnly": "Windows Portátil (.zip) — somente leitura",
+    "noticeWindowsPortable": "Esta pasta portátil é somente leitura (ou não há arquivo portátil neste lançamento), então não pode se atualizar sozinha. Baixe o novo arquivo na página de lançamentos e substitua a pasta."
   },
   "tools": {
     "title": "Ferramentas externas",

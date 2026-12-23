@@ -53,13 +53,31 @@ Auralune $Version (Windows x64 Portable)
 ========================================
 Run auralune-desktop.exe to launch Auralune with its bundled GStreamer runtime.
 Keep the DLLs and gstreamer\ folder next to auralune-desktop.exe.
-The .portable marker disables in-app NSIS updates; replace this folder to upgrade.
+The .portable marker enables in-app portable updates (replacing this folder in place).
 "@ | Set-Content -Path (Join-Path $StageRoot "README.txt") -Encoding utf8
 
     if (Test-Path $ZipPath) {
         Remove-Item -Force $ZipPath
     }
     Compress-Archive -Path (Join-Path $StageRoot "*") -DestinationPath $ZipPath -CompressionLevel Optimal
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+    try {
+        $entryNames = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
+        if ($entryNames -notcontains "auralune-desktop.exe") {
+            throw "Portable archive verification failed: missing auralune-desktop.exe in $ZipPath"
+        }
+        if ($entryNames -notcontains ".portable") {
+            throw "Portable archive verification failed: missing .portable marker in $ZipPath"
+        }
+        $hasPlugin = $entryNames | Where-Object { $_ -match '^gstreamer/lib/gstreamer-1\.0/[^/]+\.dll$' } | Select-Object -First 1
+        if (-not $hasPlugin) {
+            throw "Portable archive verification failed: missing gstreamer/lib/gstreamer-1.0/*.dll in $ZipPath"
+        }
+    } finally {
+        $zip.Dispose()
+    }
 } finally {
     if (Test-Path $StageRoot) {
         Remove-Item -Recurse -Force $StageRoot

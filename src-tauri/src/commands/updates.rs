@@ -22,6 +22,10 @@ const CHECKSUMS_TIMEOUT: Duration = Duration::from_secs(30);
 
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
+pub(crate) fn is_installing() -> bool {
+    INSTALLING.load(Ordering::SeqCst)
+}
+
 /// Releases the install-in-progress flag on errors and panics too.
 struct InstallGuard;
 
@@ -122,7 +126,7 @@ pub async fn check_for_update(
     perform_check(&state.db, force).await
 }
 
-/// Downloads, verifies (SHA-256) and replaces the AppImage. Allowed only for `install.sh` installations.
+/// Downloads, verifies (SHA-256) and replaces/stages the update for self-updating installations.
 #[tauri::command]
 pub async fn install_update(
     app: AppHandle,
@@ -131,7 +135,7 @@ pub async fn install_update(
     let build = updater::current_build_info();
     if !updater::can_self_install(build.install_kind) {
         return Err(CommandError::validation(
-            "Automatic updates are only supported for managed AppImage or Windows installer builds",
+            "Automatic updates are only supported for managed AppImage, Windows installer, or writable Windows portable builds",
         ));
     }
     let target = current_install_target(&build).ok_or_else(|| {
@@ -148,21 +152,30 @@ pub async fn install_update(
         .ok_or_else(|| CommandError::validation("No update available to install"))?;
     let client = metadata::http::build_client(CHECKSUMS_TIMEOUT);
     let sha256 = check::resolve_sha256(&client, asset).await?;
-    install::download_and_replace(&app, asset, &sha256, &target).await
+    install::download_and_replace(&app, build.install_kind, asset, &sha256, &target).await
 }
 
 /// Quits the app the normal way (queue and volume saved in `RunEvent::Exit`) and starts
-/// the new version through the launcher.
+/// the new version or update helper.
 #[tauri::command]
 pub async fn restart_after_update(app: AppHandle) -> Result<(), CommandError> {
-    let build = updater::current_build_info();
-    let home = crate::platform::paths::home_dir();
-    let appimage = current_install_target(&build).map(|p| p.to_string_lossy().into_owned());
-    let target =
-        install::restart_target(home.as_deref(), appimage.as_deref()).ok_or_else(|| {
-            CommandError::validation("Neither a launcher nor an AppImage file was found")
-        })?;
-    install::spawn_detached_restart(&target)?;
+    if is_installing() {
+        return Err(CommandError::validation(
+            "An update is still being installed",
+        ));
+    }
+    tokio::task::spawn_blocking(|| {
+        let build = updater::current_build_info();
+        let home = crate::platform::paths::home_dir();
+        let appimage = current_install_target(&build).map(|p| p.to_string_lossy().into_owned());
+        let target =
+            install::restart_target(build.install_kind, home.as_deref(), appimage.as_deref())
+                .ok_or_else(|| {
+                    CommandError::validation("No staged update or launcher was found to restart")
+                })?;
+        install::spawn_detached_restart(build.install_kind, &target)
+    })
+    .await??;
     app.exit(0);
     Ok(())
 }

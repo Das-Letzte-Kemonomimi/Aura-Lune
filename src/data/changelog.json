@@ -18,6 +18,10 @@
       {
         "en": "Filter your library by genre, decade, rating, tempo and key, and group songs by album, artist or year. Active filters show as chips you can remove with one click.",
         "pl": "Filtruj bibliotekę według gatunku, dekady, oceny, tempa i tonacji oraz grupuj utwory według albumu, wykonawcy lub roku. Aktywne filtry widać jako etykiety, które usuniesz jednym kliknięciem."
+      },
+      {
+        "en": "Added in-app self-updates for writable Windows portable folders, keeping your own files untouched and rolling back automatically if an update fails.",
+        "pl": "Dodano automatyczne aktualizacje w aplikacji dla zapisywalnych folderów wersji przenośnej Windows — z zachowaniem Twoich plików i automatycznym cofaniem zmian w razie błędu."
       }
     ],
     "changed": [
@@ -78,6 +82,10 @@
       {
         "en": "Fixed the queue table footer on Now Playing being cut off at the bottom and removed the corner gaps that showed table rows peeking under the rounded footer in Library, Playlists, and Now Playing.",
         "pl": "Naprawiono ucinaną stopkę tabeli kolejki w widoku odtwarzania oraz usunięto szczeliny przy zaokrąglonych rogach, przez które prześwitywały wiersze utworów w Bibliotece, Playlistach i widoku odtwarzania."
+      },
+      {
+        "en": "Made Windows installer updates run smoothly in passive mode with automatic relaunch, cleanup of temporary setup files, and safer waiting until Auralune finishes closing.",
+        "pl": "Ulepszono aktualizacje instalatora Windows: działają teraz w trybie pasywnym z automatycznym ponownym uruchomieniem, usuwaniem pliku tymczasowego oraz bezpiecznym oczekiwaniem na zamknięcie Auralune."
       }
     ]
   },

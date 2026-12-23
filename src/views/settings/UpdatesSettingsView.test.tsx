@@ -106,6 +106,51 @@ describe('UpdatesSettingsView', () => {
     expect(screen.queryByText(loc.updates.install)).toBeNull();
   });
 
+  it('offers install for Windows NSIS and writable Windows portable builds', () => {
+    const pNsis = props({
+      buildInfo: { ...build, install_kind: 'windows_nsis' },
+      info: { ...info, install_kind: 'windows_nsis', can_install: true },
+    });
+    const { rerender } = render(<UpdatesSettingsView {...pNsis} />);
+    expect(screen.getByText(loc.updates.kindWindowsNsis)).toBeTruthy();
+    expect(screen.getByText(loc.updates.install)).toBeTruthy();
+    expect(screen.queryByText(loc.updates.noticeWindowsPortable)).toBeNull();
+
+    const pPortable = props({
+      buildInfo: { ...build, install_kind: 'windows_portable' },
+      info: { ...info, install_kind: 'windows_portable', can_install: true },
+    });
+    rerender(<UpdatesSettingsView {...pPortable} />);
+    expect(screen.getByText(loc.updates.kindWindowsPortable)).toBeTruthy();
+    expect(screen.getByText(loc.updates.install)).toBeTruthy();
+    expect(screen.queryByText(loc.updates.noticeWindowsPortable)).toBeNull();
+  });
+
+  it('shows a manual update notice for read-only portable or missing portable archive', () => {
+    const { rerender } = render(
+      <UpdatesSettingsView
+        {...props({
+          buildInfo: { ...build, install_kind: 'windows_portable_read_only' },
+          info: { ...info, install_kind: 'windows_portable_read_only', can_install: false },
+        })}
+      />,
+    );
+    expect(screen.getByText(loc.updates.kindWindowsPortableReadOnly)).toBeTruthy();
+    expect(screen.getByText(loc.updates.noticeWindowsPortable)).toBeTruthy();
+    expect(screen.queryByText(loc.updates.install)).toBeNull();
+
+    rerender(
+      <UpdatesSettingsView
+        {...props({
+          buildInfo: { ...build, install_kind: 'windows_portable' },
+          info: { ...info, install_kind: 'windows_portable', can_install: false },
+        })}
+      />,
+    );
+    expect(screen.getByText(loc.updates.noticeWindowsPortable)).toBeTruthy();
+    expect(screen.queryByText(loc.updates.install)).toBeNull();
+  });
+
   it('shows restart after installation and the up-to-date message otherwise', () => {
     const p = props({ installed: true });
     const { rerender } = render(<UpdatesSettingsView {...p} />);

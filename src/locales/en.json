@@ -2764,8 +2764,9 @@
     "badgeInstalledTitle": "Update installed — restart to apply",
     "errorPrefix": "Update error",
     "kindWindowsNsis": "Windows Installer (NSIS) — self-updating",
-    "kindWindowsPortable": "Windows Portable (.zip)",
-    "noticeWindowsPortable": "Portable builds do not update themselves. Download the new archive from the release page and replace the folder."
+    "kindWindowsPortable": "Windows Portable (.zip) — self-updating",
+    "kindWindowsPortableReadOnly": "Windows Portable (.zip) — read-only",
+    "noticeWindowsPortable": "This portable folder is read-only (or no portable archive is available in this release), so it cannot update itself. Download the new archive from the release page and replace the folder."
   },
   "tools": {
     "title": "External tools",

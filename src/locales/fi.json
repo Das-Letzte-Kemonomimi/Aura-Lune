@@ -2764,8 +2764,9 @@
     "badgeInstalledTitle": "Päivitys asennettu — käynnistä uudelleen ottaaksesi käyttöön",
     "errorPrefix": "Päivitysvirhe",
     "kindWindowsNsis": "Windows-asennin (NSIS) — automaattipäivitys",
-    "kindWindowsPortable": "Windows Portable (.zip)",
-    "noticeWindowsPortable": "Siirrettävät versiot eivät päivity automaattisesti. Lataa uusi paketti julkaisusivulta ja korvaa kansio."
+    "kindWindowsPortable": "Windows Portable (.zip) — automaattipäivitys",
+    "kindWindowsPortableReadOnly": "Windows Portable (.zip) — vain luku",
+    "noticeWindowsPortable": "Tämä siirrettävä kansio on vain luku -tilassa (tai tässä julkaisussa ei ole siirrettävää pakettia), joten se ei voi päivittyä itse. Lataa uusi paketti julkaisusivulta ja korvaa kansio."
   },
   "tools": {
     "title": "Ulkoiset työkalut",

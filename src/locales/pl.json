@@ -2764,8 +2764,9 @@
     "badgeInstalledTitle": "Aktualizacja zainstalowana — uruchom ponownie, aby ją zastosować",
     "errorPrefix": "Błąd aktualizacji",
     "kindWindowsNsis": "Instalator Windows (NSIS) — autoaktualizacja",
-    "kindWindowsPortable": "Wersja przenośna Windows (.zip)",
-    "noticeWindowsPortable": "Wersja przenośna nie aktualizuje się automatycznie. Pobierz nowe archiwum ze strony wydania i zastąp folder."
+    "kindWindowsPortable": "Wersja przenośna Windows (.zip) — autoaktualizacja",
+    "kindWindowsPortableReadOnly": "Wersja przenośna Windows (.zip) — tylko do odczytu",
+    "noticeWindowsPortable": "Ten folder wersji przenośnej jest tylko do odczytu (lub w tym wydaniu brakuje archiwum przenośnego), więc nie może się sam zaktualizować. Pobierz nowe archiwum ze strony wydania i zastąp folder."
   },
   "tools": {
     "title": "Narzędzia zewnętrzne",

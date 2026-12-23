@@ -79,6 +79,11 @@
           "fonts-noto-cjk"
         ]
       }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
     }
   }
 }
