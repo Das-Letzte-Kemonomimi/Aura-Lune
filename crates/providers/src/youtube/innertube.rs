@@ -345,14 +345,13 @@ pub fn to_netscape_cookies_txt(raw: &str) -> String {
 pub fn extract_sapisid(cookie_header: &str) -> Option<String> {
     for target in ["SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID"] {
         for part in cookie_header.split(';') {
-            if let Some((k, v)) = part.trim().split_once('=') {
-                if k.trim() == target {
+            if let Some((k, v)) = part.trim().split_once('=')
+                && k.trim() == target {
                     let val = v.trim();
                     if !val.is_empty() {
                         return Some(val.to_string());
                     }
                 }
-            }
         }
     }
     None

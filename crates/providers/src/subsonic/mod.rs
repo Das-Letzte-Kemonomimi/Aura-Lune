@@ -149,8 +149,8 @@ impl MusicProvider for NavidromeProvider {
                 .await?;
             results.extend(parser::parse_search3(&body, kind)?);
         }
-        if kind.is_none() || kind == Some(CatalogItemKind::Playlist) {
-            if let Ok(pl_body) = self
+        if (kind.is_none() || kind == Some(CatalogItemKind::Playlist))
+            && let Ok(pl_body) = self
                 .client
                 .get_json(&self.config, "getPlaylists.view", &[])
                 .await
@@ -160,7 +160,6 @@ impl MusicProvider for NavidromeProvider {
                     results.extend(playlists);
                 }
             }
-        }
         results.truncate(limit);
         Ok(results)
     }
@@ -333,11 +332,10 @@ impl MusicProvider for NavidromeProvider {
     ) -> Result<Vec<BrowseSection>, ProviderError> {
         let cache_key = params.unwrap_or(category_id);
         let is_random = category_id == "__shelf:random";
-        if !is_random {
-            if let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key) {
+        if !is_random
+            && let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key) {
                 return Ok(cached);
             }
-        }
         let sections = if let Some(shelf) = category_id.strip_prefix("__shelf:") {
             match shelf {
                 "starred" => {
@@ -379,24 +377,18 @@ impl MusicProvider for NavidromeProvider {
                     .get_json(&self.config, "getAlbumList2.view", &albums_params)
             );
             let mut out = Vec::new();
-            if let Ok(songs_body) = songs_res {
-                if let Ok(sec) =
+            if let Ok(songs_body) = songs_res
+                && let Ok(sec) =
                     parser::parse_songs_by_genre_section(&songs_body, "genre-songs", "Songs")
-                {
-                    if !sec.items.is_empty() {
+                    && !sec.items.is_empty() {
                         out.push(sec);
                     }
-                }
-            }
-            if let Ok(albums_body) = albums_res {
-                if let Ok(sec) =
+            if let Ok(albums_body) = albums_res
+                && let Ok(sec) =
                     parser::parse_album_list2_section(&albums_body, "genre-albums", "Albums")
-                {
-                    if !sec.items.is_empty() {
+                    && !sec.items.is_empty() {
                         out.push(sec);
                     }
-                }
-            }
             out
         };
         if !is_random {
@@ -484,19 +476,17 @@ impl MusicProvider for NavidromeProvider {
             (Err(err), Err(_)) => return Err(err),
             (pl, starred) => (pl, starred),
         };
-        if let Ok(pl_body) = pl {
-            if let Ok(playlists) = parser::parse_playlists_filtered(&pl_body, "", 30) {
-                if !playlists.is_empty() {
+        if let Ok(pl_body) = pl
+            && let Ok(playlists) = parser::parse_playlists_filtered(&pl_body, "", 30)
+                && !playlists.is_empty() {
                     sections.push(BrowseSection {
                         id: "navidrome-user-playlists".to_string(),
                         title: "Your Playlists".to_string(),
                         items: playlists,
                     });
                 }
-            }
-        }
-        if let Ok(starred_body) = starred {
-            if let Ok(starred_sections) = parser::parse_starred2_sections(&starred_body) {
+        if let Ok(starred_body) = starred
+            && let Ok(starred_sections) = parser::parse_starred2_sections(&starred_body) {
                 for mut sec in starred_sections {
                     sec.title = match sec.id.as_str() {
                         "starred-songs" => "Favorite Songs".to_string(),
@@ -506,7 +496,6 @@ impl MusicProvider for NavidromeProvider {
                     sections.push(sec);
                 }
             }
-        }
         self.browse_cache.save_user_library(&sections);
         Ok(sections)
     }

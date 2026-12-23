@@ -223,11 +223,9 @@ impl DecodeSession {
             if let Some(err) = bus
                 .as_ref()
                 .and_then(|b| b.pop_filtered(&[gst::MessageType::Error]))
-            {
-                if let gst::MessageView::Error(e) = err.view() {
+                && let gst::MessageView::Error(e) = err.view() {
                     return DecodeEnd::Failed(e.error().to_string());
                 }
-            }
             if start.elapsed() >= max_wait {
                 return DecodeEnd::TimedOut;
             }

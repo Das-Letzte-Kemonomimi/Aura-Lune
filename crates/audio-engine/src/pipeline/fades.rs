@@ -143,10 +143,10 @@ impl AudioEngine {
     /// applies it, the level to reach there, and the generation.
     fn begin_volume_change(&self, clamped: f64) -> (&gst::Element, f64, u64) {
         let Some(stream) = &self.stream_volume else {
-            let gen = self.bump_fade_generation();
+            let generation = self.bump_fade_generation();
             self.atomic_volume
                 .store(clamped.to_bits(), Ordering::Relaxed);
-            return (&self.volume_element, clamped, gen);
+            return (&self.volume_element, clamped, generation);
         };
         let old_level = self.fade_level();
         self.atomic_volume
@@ -161,11 +161,11 @@ impl AudioEngine {
 
     /// Stops a running ramp on the sink and returns the generation for the next one.
     fn cancel_stream_ramp(&self) -> u64 {
-        let gen = self.ramp_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let generation = self.ramp_generation.fetch_add(1, Ordering::SeqCst) + 1;
         if let Some(fader) = &self.volume_fader {
             fader.set_target(None);
         }
-        gen
+        generation
     }
 
     /// Gives a sink that applies the user's volume its level back.

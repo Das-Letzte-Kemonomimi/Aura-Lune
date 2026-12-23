@@ -99,11 +99,10 @@ impl CueSheet {
                 let index_num = parts[1];
                 let time_str = parts[2];
                 // We want INDEX 01 as the track's start point
-                if index_num == "01" || (index_num == "00" && current_start_ms.is_none()) {
-                    if let Some(ms) = parse_cue_timestamp(time_str) {
+                if (index_num == "01" || (index_num == "00" && current_start_ms.is_none()))
+                    && let Some(ms) = parse_cue_timestamp(time_str) {
                         current_start_ms = Some(ms);
                     }
-                }
             }
         }
 
@@ -174,11 +173,10 @@ fn extract_quoted_or_rest(line: &str) -> String {
 
 fn extract_file_target(line: &str) -> String {
     let after = rest_after_first_token(line);
-    if let Some(start_idx) = after.find('"') {
-        if let Some(end_idx) = after[start_idx + 1..].find('"') {
+    if let Some(start_idx) = after.find('"')
+        && let Some(end_idx) = after[start_idx + 1..].find('"') {
             return after[start_idx + 1..start_idx + 1 + end_idx].to_string();
         }
-    }
     // Fallback: the first word
     after.split_whitespace().next().unwrap_or("").to_string()
 }

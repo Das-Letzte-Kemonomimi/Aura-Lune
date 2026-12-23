@@ -227,8 +227,38 @@ pub fn ytdlp_tokio_command() -> tokio::process::Command {
 }
 
 /// Initialises the process environment (allocator, GStreamer paths, glib names).
-pub fn init_environment() {
-    imp::init_environment();
+///
+/// # Safety
+///
+/// Must run before the process starts a second thread: it edits the environment, which other
+/// threads may be reading.
+pub unsafe fn init_environment() {
+    // SAFETY: the caller guarantees that this is the only thread.
+    let env = unsafe { StartupEnv::new() };
+    imp::init_environment(&env);
+}
+
+/// Permission to change the process environment. It exists only inside [`init_environment`], so
+/// a later edit, when other threads run, does not compile without a new `unsafe` block.
+struct StartupEnv(());
+
+impl StartupEnv {
+    /// # Safety
+    ///
+    /// No other thread may exist while the value is in use.
+    unsafe fn new() -> Self {
+        Self(())
+    }
+
+    fn set(&self, name: &str, value: impl AsRef<OsStr>) {
+        // SAFETY: `new` requires that no other thread reads the environment meanwhile.
+        unsafe { std::env::set_var(name, value) };
+    }
+
+    fn remove(&self, name: &str) {
+        // SAFETY: as in `set`.
+        unsafe { std::env::remove_var(name) };
+    }
 }
 
 /// Applies platform-specific WebView tweaks after window creation.

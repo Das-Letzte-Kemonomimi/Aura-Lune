@@ -89,14 +89,13 @@ impl PlaybackQueue {
                 } else {
                     None
                 };
-                if let Some(item) = idx_opt.and_then(|idx| self.items.get(idx)) {
-                    if !out
+                if let Some(item) = idx_opt.and_then(|idx| self.items.get(idx))
+                    && !out
                         .iter()
                         .any(|existing: &&QueueItem| existing.id == item.id)
                     {
                         out.push(item);
                     }
-                }
             }
             return out;
         }
@@ -111,14 +110,13 @@ impl PlaybackQueue {
                 } else {
                     None
                 };
-                if let Some(item) = idx_opt.and_then(|idx| self.items.get(idx)) {
-                    if !out
+                if let Some(item) = idx_opt.and_then(|idx| self.items.get(idx))
+                    && !out
                         .iter()
                         .any(|existing: &&QueueItem| existing.id == item.id)
                     {
                         out.push(item);
                     }
-                }
             }
             return out;
         }
@@ -138,14 +136,13 @@ impl PlaybackQueue {
                 }
                 None => (offset - 1 < len).then_some(offset - 1),
             };
-            if let Some(item) = target_idx.and_then(|idx| self.items.get(idx)) {
-                if !out
+            if let Some(item) = target_idx.and_then(|idx| self.items.get(idx))
+                && !out
                     .iter()
                     .any(|existing: &&QueueItem| existing.id == item.id)
                 {
                     out.push(item);
                 }
-            }
         }
         out
     }

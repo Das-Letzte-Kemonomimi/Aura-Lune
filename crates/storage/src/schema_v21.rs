@@ -102,8 +102,8 @@ impl Database {
                 .bind("library.scanRoots")
                 .fetch_optional(&mut *tx)
                 .await?;
-        if let Some(json) = raw_roots {
-            if let Ok(roots) = serde_json::from_str::<Vec<String>>(&json) {
+        if let Some(json) = raw_roots
+            && let Ok(roots) = serde_json::from_str::<Vec<String>>(&json) {
                 let mut normalized = Vec::with_capacity(roots.len());
                 let mut changed = false;
                 for root in roots {
@@ -128,17 +128,15 @@ impl Database {
                         normalized.push(clean);
                     }
                 }
-                if changed {
-                    if let Ok(encoded) = serde_json::to_string(&normalized) {
+                if changed
+                    && let Ok(encoded) = serde_json::to_string(&normalized) {
                         sqlx::query("UPDATE app_settings SET value = ?1 WHERE key = ?2;")
                             .bind(&encoded)
                             .bind("library.scanRoots")
                             .execute(&mut *tx)
                             .await?;
                     }
-                }
             }
-        }
 
         sqlx::query("PRAGMA user_version = 21;")
             .execute(&mut *tx)

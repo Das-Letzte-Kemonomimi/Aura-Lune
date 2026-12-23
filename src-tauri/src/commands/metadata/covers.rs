@@ -546,14 +546,13 @@ pub async fn get_track_cover(
     state: State<'_, AppState>,
 ) -> Result<Option<String>, CommandError> {
     if let Some(track) = state.db.find_track_by_path_or_uri(&track_path).await? {
-        if let Some(album_id) = track.album_id {
-            if let Some(album) = state.db.get_album_by_id(album_id).await? {
+        if let Some(album_id) = track.album_id
+            && let Some(album) = state.db.get_album_by_id(album_id).await? {
                 let cover = album.cover_path.as_deref();
                 if let Some(url) = state.cover_versions.url_opt(album.id, cover) {
                     return Ok(Some(url));
                 }
             }
-        }
 
         let track_id = track.id;
         let path_buf = audio_engine::uri::local_path(&track.path);

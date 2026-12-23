@@ -10,13 +10,12 @@ use std::collections::{HashMap, HashSet};
 impl Database {
     fn strip_file_scheme(s: &str) -> std::borrow::Cow<'_, str> {
         let stripped = domain::paths::strip_file_uri_str(s);
-        if stripped.contains('%') {
-            if let Some(decoded) = Self::percent_decode_utf8(&stripped) {
+        if stripped.contains('%')
+            && let Some(decoded) = Self::percent_decode_utf8(&stripped) {
                 return std::borrow::Cow::Owned(
                     domain::paths::strip_verbatim_prefix_str(&decoded).into_owned(),
                 );
             }
-        }
         stripped
     }
 

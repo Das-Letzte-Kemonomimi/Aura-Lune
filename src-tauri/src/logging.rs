@@ -355,12 +355,11 @@ impl WriterState {
         {
             self.rotate();
         }
-        if let Some(writer) = self.writer.as_mut() {
-            if writer.write_all(bytes).is_ok() {
+        if let Some(writer) = self.writer.as_mut()
+            && writer.write_all(bytes).is_ok() {
                 self.current_size = self.current_size.saturating_add(bytes.len() as u64);
                 self.dirty = true;
             }
-        }
     }
 
     fn write_entry(
@@ -696,11 +695,10 @@ fn install_panic_hook(log_dir: PathBuf, config: LogConfig) {
 }
 
 fn flush_with_timeout(timeout: Duration) {
-    if let Some(runtime) = RUNTIME.get() {
-        if let Some(writer) = runtime.writer.as_ref() {
+    if let Some(runtime) = RUNTIME.get()
+        && let Some(writer) = runtime.writer.as_ref() {
             writer.flush(timeout);
         }
-    }
 }
 
 pub fn flush() {
@@ -708,11 +706,10 @@ pub fn flush() {
 }
 
 pub fn flush_and_shutdown() {
-    if let Some(runtime) = RUNTIME.get() {
-        if let Some(writer) = runtime.writer.as_ref() {
+    if let Some(runtime) = RUNTIME.get()
+        && let Some(writer) = runtime.writer.as_ref() {
             writer.shutdown(FLUSH_TIMEOUT);
         }
-    }
 }
 
 pub fn set_verbose_logging(enabled: bool) -> Result<bool, LoggingError> {
@@ -801,8 +798,8 @@ pub fn log_status_in_dir(
             if !is_session && !is_crash {
                 continue;
             }
-            if let Ok(meta) = entry.metadata() {
-                if meta.is_file() {
+            if let Ok(meta) = entry.metadata()
+                && meta.is_file() {
                     total_bytes = total_bytes.saturating_add(meta.len());
                     if is_session {
                         session_file_count += 1;
@@ -814,7 +811,6 @@ pub fn log_status_in_dir(
                         }
                     }
                 }
-            }
         }
     }
 
@@ -925,8 +921,8 @@ pub fn build_diagnostic_report_in_dir(
         read_file_tail(&dir.join(ACTIVE_LOG_FILENAME), active_max).unwrap_or_default();
     if !compact_for_clipboard && active_text.len() < (config.max_file_bytes as usize) / 2 {
         let prev_budget = (config.max_file_bytes as usize).saturating_sub(active_text.len());
-        if let Some(prev) = read_file_tail(&rotated_log_path(dir, 1), prev_budget) {
-            if !prev.trim().is_empty() {
+        if let Some(prev) = read_file_tail(&rotated_log_path(dir, 1), prev_budget)
+            && !prev.trim().is_empty() {
                 session_log.push_str("--- Previous session log (tail) ---\n");
                 session_log.push_str(&prev);
                 if !prev.ends_with('\n') {
@@ -934,7 +930,6 @@ pub fn build_diagnostic_report_in_dir(
                 }
                 session_log.push_str("--- Current session log ---\n");
             }
-        }
     }
     session_log.push_str(&active_text);
     let session_log = sanitize_log_text(&session_log);
@@ -1335,12 +1330,11 @@ fn redact_secret_kv_pairs(input: &str) -> String {
             out.push_str("[REDACTED]");
         }
         cursor = val_end;
-        if let Some(q) = quote {
-            if cursor < bytes.len() && bytes[cursor] as char == q {
+        if let Some(q) = quote
+            && cursor < bytes.len() && bytes[cursor] as char == q {
                 out.push(q);
                 cursor += 1;
             }
-        }
     }
 
     out
@@ -1375,11 +1369,10 @@ fn prune_session_logs(dir: &Path, max_files: usize) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
-        if let Some(idx) = session_log_index(&name_str) {
-            if idx == 0 || idx >= max_files {
+        if let Some(idx) = session_log_index(&name_str)
+            && (idx == 0 || idx >= max_files) {
                 let _ = fs::remove_file(entry.path());
             }
-        }
     }
 }
 
@@ -1434,11 +1427,10 @@ fn read_file_tail(path: &Path, max_bytes: usize) -> Option<String> {
     let mut buf = Vec::with_capacity(to_read);
     file.read_to_end(&mut buf).ok()?;
     let text = String::from_utf8_lossy(&buf).into_owned();
-    if len as usize > to_read {
-        if let Some(pos) = text.find('\n') {
+    if len as usize > to_read
+        && let Some(pos) = text.find('\n') {
             return Some(text[pos + 1..].to_string());
         }
-    }
     Some(text)
 }
 
@@ -1468,11 +1460,10 @@ fn tail_utf8_lines(s: &str, max_bytes: usize) -> &str {
         start += 1;
     }
     let tail = &s[start..];
-    if let Some(nl) = tail.find('\n') {
-        if nl + 1 < tail.len() {
+    if let Some(nl) = tail.find('\n')
+        && nl + 1 < tail.len() {
             return &tail[nl + 1..];
         }
-    }
     tail
 }
 

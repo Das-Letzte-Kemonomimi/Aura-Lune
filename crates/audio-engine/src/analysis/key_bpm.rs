@@ -334,29 +334,24 @@ pub fn analyze_track_key_bpm(uri_or_path: &str) -> Result<TrackKeyBpm, AnalysisE
     let mut detected_bpm: Option<f64> = None;
     let mut detected_key: Option<(usize, bool)> = None;
 
-    if let Ok(probe) = lofty::probe::Probe::open(file_path) {
-        if let Ok(tagged_file) = probe.read() {
-            if let Some(tag) = tagged_file
+    if let Ok(probe) = lofty::probe::Probe::open(file_path)
+        && let Ok(tagged_file) = probe.read()
+            && let Some(tag) = tagged_file
                 .primary_tag()
                 .or_else(|| tagged_file.first_tag())
             {
                 // BPM from tags
-                if let Some(bpm_str) = tag.get_string(lofty::tag::ItemKey::Bpm) {
-                    if let Ok(b) = bpm_str.parse::<f64>() {
-                        if (40.0..=280.0).contains(&b) {
+                if let Some(bpm_str) = tag.get_string(lofty::tag::ItemKey::Bpm)
+                    && let Ok(b) = bpm_str.parse::<f64>()
+                        && (40.0..=280.0).contains(&b) {
                             detected_bpm = Some((b * 10.0).round() / 10.0);
                         }
-                    }
-                }
                 // Key from tags
-                if let Some(key_str) = tag.get_string(lofty::tag::ItemKey::InitialKey) {
-                    if let Some(parsed) = parse_musical_key(key_str) {
+                if let Some(key_str) = tag.get_string(lofty::tag::ItemKey::InitialKey)
+                    && let Some(parsed) = parse_musical_key(key_str) {
                         detected_key = Some(parsed);
                     }
-                }
             }
-        }
-    }
 
     // If both values are in the metadata, return immediately
     if let (Some(bpm), Some((base_key_index, is_minor))) = (detected_bpm, detected_key) {

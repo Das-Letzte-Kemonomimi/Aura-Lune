@@ -286,13 +286,12 @@ pub fn stage_portable_archive(zip_path: &Path, exe_dir: &Path) -> Result<PathBuf
         } else {
             entry.segments.first()
         };
-        if let Some(first) = rel_first {
-            if is_internal_updater_entry(first) {
+        if let Some(first) = rel_first
+            && is_internal_updater_entry(first) {
                 return Err(CommandError::validation(format!(
                     "Portable archive contains a reserved updater entry: {first}"
                 )));
             }
-        }
     }
 
     let stage_tmp = exe_dir.join(PORTABLE_STAGE_TMP_NAME);

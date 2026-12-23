@@ -93,13 +93,12 @@ pub(super) fn install_fade(pad: &gst::Pad, fade: FadeControl) {
     {
         let (channels, rate) = (Arc::clone(&channels), Arc::clone(&rate));
         pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
-            if let Some(gst::EventView::Caps(caps)) = info.event().map(|event| event.view()) {
-                if let Some(s) = caps.caps().structure(0) {
+            if let Some(gst::EventView::Caps(caps)) = info.event().map(|event| event.view())
+                && let Some(s) = caps.caps().structure(0) {
                     let read = |name| s.get::<i32>(name).map_or(0, |v| v.max(0) as u32);
                     channels.store(read("channels"), Ordering::Relaxed);
                     rate.store(read("rate"), Ordering::Relaxed);
                 }
-            }
             gst::PadProbeReturn::Ok
         });
     }
@@ -162,14 +161,13 @@ pub(super) fn watch_mixer_position(pad: &gst::Pad) -> Arc<AtomicU64> {
     }
     let reached = Arc::clone(&position);
     pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
-        if let Some(gst::PadProbeData::Buffer(ref buffer)) = info.data {
-            if let Some(pts) = buffer.pts() {
+        if let Some(gst::PadProbeData::Buffer(ref buffer)) = info.data
+            && let Some(pts) = buffer.pts() {
                 let end = pts.nseconds() + buffer.duration().map_or(0, |d| d.nseconds());
                 let running = end.saturating_sub(start.load(Ordering::Relaxed))
                     + base.load(Ordering::Relaxed);
                 reached.store(running, Ordering::Release);
             }
-        }
         gst::PadProbeReturn::Ok
     });
     position

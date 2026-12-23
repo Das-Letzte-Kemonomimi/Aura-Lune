@@ -223,11 +223,10 @@ impl AudioEngine {
                     child.set_property_from_str("type", type_str);
                 }
             }
-            if state.bands.is_empty() {
-                if let Some(child) = child_proxy.child_by_index(0) {
+            if state.bands.is_empty()
+                && let Some(child) = child_proxy.child_by_index(0) {
                     child.set_property("gain", 0.0f64);
                 }
-            }
         }
 
         if let Ok(transform) = inner

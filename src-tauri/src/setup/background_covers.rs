@@ -275,8 +275,7 @@ async fn process_one_album(
         .as_deref()
         .map(str::trim)
         .filter(|m| !m.is_empty())
-    {
-        if let Ok(path) = state.cover_archive.fetch_and_cache_cover(mbid).await {
+        && let Ok(path) = state.cover_archive.fetch_and_cache_cover(mbid).await {
             let public_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
             persist_and_emit(
                 app,
@@ -289,7 +288,6 @@ async fn process_one_album(
             .await;
             return;
         }
-    }
 
     // 2. Otherwise require high-confidence metadata match (`>= BACKGROUND_AUTO_ACCEPT_SCORE`).
     let Some(cand) = state

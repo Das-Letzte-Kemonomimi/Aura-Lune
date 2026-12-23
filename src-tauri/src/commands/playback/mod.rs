@@ -303,13 +303,11 @@ pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
     }
 
     if trimmed.starts_with("file://") {
-        if let Ok(parsed) = url::Url::parse(trimmed) {
-            if let Ok(path) = parsed.to_file_path() {
-                if path.exists() {
+        if let Ok(parsed) = url::Url::parse(trimmed)
+            && let Ok(path) = parsed.to_file_path()
+                && path.exists() {
                     return Some(path.to_string_lossy().to_string());
                 }
-            }
-        }
         let stripped = domain::paths::strip_file_uri_str(trimmed);
         let p = Path::new(stripped.as_ref());
         if p.exists() {
@@ -360,14 +358,13 @@ pub fn extract_audio_paths_from_args(args: &[String], cwd: Option<&str>) -> Vec<
         if arg.starts_with('-') {
             continue;
         }
-        if let Some(valid_path) = normalize_path_or_url(arg, cwd) {
-            if is_supported_audio(&valid_path)
+        if let Some(valid_path) = normalize_path_or_url(arg, cwd)
+            && (is_supported_audio(&valid_path)
                 || valid_path.starts_with("http://")
-                || valid_path.starts_with("https://")
+                || valid_path.starts_with("https://"))
             {
                 results.push(valid_path);
             }
-        }
     }
     results
 }
@@ -379,8 +376,8 @@ pub async fn resolve_queue_item(path: &str, state: &AppState) -> QueueItem {
         .await
         .ok()
         .flatten();
-    if track_opt.is_none() {
-        if let Ok(canonical) = Path::new(path).canonicalize() {
+    if track_opt.is_none()
+        && let Ok(canonical) = Path::new(path).canonicalize() {
             let canon_str = domain::paths::strip_verbatim_prefix(canonical)
                 .to_string_lossy()
                 .to_string();
@@ -391,7 +388,6 @@ pub async fn resolve_queue_item(path: &str, state: &AppState) -> QueueItem {
                 .ok()
                 .flatten();
         }
-    }
 
     if let Some(tr) = track_opt {
         // A fresh id per call: the same file can be queued again.
@@ -467,11 +463,10 @@ pub async fn enqueue_and_play_files(
         .filter(|f| !f.starts_with("http://") && !f.starts_with("https://"))
         .map(PathBuf::from)
         .collect();
-    if !local_paths.is_empty() {
-        if let Err(err) = state.scanner.scan_paths(&local_paths, &state.db).await {
+    if !local_paths.is_empty()
+        && let Err(err) = state.scanner.scan_paths(&local_paths, &state.db).await {
             tracing::warn!("Failed to index external files into library: {err}");
         }
-    }
 
     let playback_mode = state
         .db

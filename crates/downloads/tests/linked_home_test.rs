@@ -16,9 +16,12 @@ fn test_destination_policy_follows_a_symlinked_home() {
     let real_home = base.join("var_home");
     let home = base.join("home");
     symlink(&real_home, &home).unwrap();
-    std::env::set_var("HOME", &home);
-    std::env::remove_var("XDG_DATA_HOME");
-    std::env::remove_var("XDG_CACHE_HOME");
+    // SAFETY: this is the only test in the binary and it starts no threads.
+    unsafe {
+        std::env::set_var("HOME", &home);
+        std::env::remove_var("XDG_DATA_HOME");
+        std::env::remove_var("XDG_CACHE_HOME");
+    }
 
     for spelling in [&home, &real_home] {
         let allowed = |p: &str| validate_safe_destination_path(&spelling.join(p)).is_ok();

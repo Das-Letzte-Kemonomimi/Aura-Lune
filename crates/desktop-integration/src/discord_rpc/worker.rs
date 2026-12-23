@@ -175,8 +175,8 @@ impl DiscordRpcWorker {
                     let Some(command) = cmd else { break };
                     match command {
                         DiscordRpcCommand::UpdateTrack(mut track) => {
-                            if track.art_url.is_none() {
-                                if let Some(prev) = &self.current_track {
+                            if track.art_url.is_none()
+                                && let Some(prev) = &self.current_track {
                                     let same_track = prev.title.trim().eq_ignore_ascii_case(track.title.trim())
                                         && prev.artist.trim().eq_ignore_ascii_case(track.artist.trim())
                                         && prev.album.trim().eq_ignore_ascii_case(track.album.trim());
@@ -184,7 +184,6 @@ impl DiscordRpcWorker {
                                         track.art_url = prev.art_url.clone();
                                     }
                                 }
-                            }
                             let track_changed = self.current_track.as_ref() != Some(&track);
                             if track.duration_ms > 0 {
                                 self.current_duration_ms = track.duration_ms;
@@ -295,8 +294,7 @@ impl DiscordRpcWorker {
                     if self.enabled
                         && self.playback_state == PlaybackState::Playing
                         && self.current_duration_ms > 0
-                    {
-                        if let Some(start_t) = self.last_start_unix {
+                        && let Some(start_t) = self.last_start_unix {
                             let dur_secs = self.current_duration_ms / 1000;
                             if dur_secs > 0 && now_unix > start_t + dur_secs + 1 {
                                 self.current_position_ms = 0;
@@ -305,7 +303,6 @@ impl DiscordRpcWorker {
                                 self.schedule_flush(&mut flush_deadline);
                             }
                         }
-                    }
 
                     // If Discord RPC is on but not connected yet (e.g. Vesktop/Discord started later),
                     // probe the socket in the background with exponential backoff up to 60 s.
@@ -392,11 +389,10 @@ impl DiscordRpcWorker {
             return true;
         }
 
-        if let Some(deadline) = self.next_connect_at {
-            if tokio::time::Instant::now() < deadline {
+        if let Some(deadline) = self.next_connect_at
+            && tokio::time::Instant::now() < deadline {
                 return false;
             }
-        }
 
         if let Some((read_half, write_half, endpoint)) =
             connect_and_handshake(&self.client_id).await

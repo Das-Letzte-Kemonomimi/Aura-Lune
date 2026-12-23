@@ -10,14 +10,13 @@ use windows::Win32::System::LibraryLoader::LoadLibraryW;
 pub(super) fn detect_acceleration_provider() -> (bool, String) {
     // 1. Check for NVIDIA CUDA driver DLL.
     // SAFETY: loading and immediately freeing `nvcuda.dll` only probes driver presence.
-    if let Ok(module) = unsafe { LoadLibraryW(w!("nvcuda.dll")) } {
-        if !module.is_invalid() {
+    if let Ok(module) = unsafe { LoadLibraryW(w!("nvcuda.dll")) }
+        && !module.is_invalid() {
             unsafe {
                 let _ = FreeLibrary(module);
             }
             return (true, "CUDA (NVIDIA TensorRT / CUDA)".to_string());
         }
-    }
 
     // 2. Enumerate DXGI adapters for a non-software GPU (DirectML / Direct3D 12).
     // SAFETY: standard DXGI factory creation and adapter enumeration with no aliasing.

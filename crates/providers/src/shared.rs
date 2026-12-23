@@ -203,15 +203,14 @@ impl StreamUrlCache {
                     .expires_at_epoch_ms
                     .is_none_or(|exp| exp > now.saturating_add(60_000))
             });
-            if guard.len() >= MAX_CACHE_ENTRIES {
-                if let Some(oldest_key) = guard
+            if guard.len() >= MAX_CACHE_ENTRIES
+                && let Some(oldest_key) = guard
                     .iter()
                     .min_by_key(|(_, v)| v.inserted_at_ms)
                     .map(|(k, _)| k.clone())
                 {
                     guard.remove(&oldest_key);
                 }
-            }
         }
         guard.insert(
             key,

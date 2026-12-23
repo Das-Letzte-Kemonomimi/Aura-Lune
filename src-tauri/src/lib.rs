@@ -56,7 +56,8 @@ pub use state::AppState;
 
 pub fn run() {
     let launch_started = std::time::Instant::now();
-    platform::env::init_environment();
+    // SAFETY: this is the first thing `main` does, so no other thread exists yet.
+    unsafe { platform::env::init_environment() };
 
     logging::init_logging();
 
@@ -94,8 +95,8 @@ pub fn run() {
             setup::tray::show_main_window(app);
 
             let files = extract_audio_paths_from_args(&argv, Some(&cwd));
-            if !files.is_empty() {
-                if let Some(state) = app.try_state::<AppState>() {
+            if !files.is_empty()
+                && let Some(state) = app.try_state::<AppState>() {
                     let state_clone = state.inner().clone();
                     let app_handle = app.clone();
                     let rt = state_clone.rt.clone();
@@ -103,7 +104,6 @@ pub fn run() {
                         enqueue_and_play_files(files, &state_clone, &app_handle).await;
                     });
                 }
-            }
         }))
         .setup({
             let rt = rt.clone();

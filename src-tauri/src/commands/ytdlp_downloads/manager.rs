@@ -209,11 +209,10 @@ impl JobRecord {
         if item.state != DownloadJobState::Completed {
             item.state = DownloadJobState::Downloading;
         }
-        if let Some(title) = p.title.as_deref() {
-            if item.title.is_empty() || item.title == self.url || item.title == self.title {
+        if let Some(title) = p.title.as_deref()
+            && (item.title.is_empty() || item.title == self.url || item.title == self.title) {
                 item.title = title.to_string();
             }
-        }
         if let Some(pct) = p.percent {
             item.percent = pct;
         }
@@ -243,14 +242,12 @@ impl JobRecord {
             {
                 return pos;
             }
-            if !self.is_playlist {
-                if let Some(first) = self.items.first_mut() {
-                    if first.video_id.is_none() {
+            if !self.is_playlist
+                && let Some(first) = self.items.first_mut()
+                    && first.video_id.is_none() {
                         first.video_id = Some(vid.to_string());
                         return 0;
                     }
-                }
-            }
         } else if !self.is_playlist && !self.items.is_empty() {
             return 0;
         } else if let Some(pos) = self
@@ -395,12 +392,11 @@ impl YtDlpDownloadManager {
             .await
             .map_err(|e| CommandError::from(e).context("Failed to create the target directory"))?;
 
-        if let Ok(Some(raw)) = self.db.get_app_setting(CONCURRENCY_SETTING_KEY).await {
-            if let Ok(parsed) = raw.trim().parse::<usize>() {
+        if let Ok(Some(raw)) = self.db.get_app_setting(CONCURRENCY_SETTING_KEY).await
+            && let Ok(parsed) = raw.trim().parse::<usize>() {
                 self.max_concurrency
                     .store(parsed.clamp(1, 3), Ordering::Relaxed);
             }
-        }
 
         let bitrate = normalize_bitrate(req.bitrate.as_deref()).to_string();
         let folder_structure =
@@ -701,12 +697,11 @@ impl YtDlpDownloadManager {
                                             None
                                         }
                                     };
-                                    if let Some(dto) = dto {
-                                        if last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
+                                    if let Some(dto) = dto
+                                        && last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
                                             self.emit_progress(&dto);
                                             last_emit = Instant::now();
                                         }
-                                    }
                                 }
                                 Some(YtDlpStdoutLine::ItemDone { video_id, source_url, filepath }) => {
                                     if !providers::shared::is_file_inside_dir(&dest_dir, &filepath) {
@@ -1027,15 +1022,11 @@ async fn discover_recent_audio(dest_dir: &Path, since: SystemTime) -> Vec<PathBu
                 dirs.push(path);
             } else if ft.is_file()
                 && domain::paths::has_allowed_extension(&path, domain::paths::AUDIO_EXTENSIONS)
-            {
-                if let Ok(meta) = entry.metadata().await {
-                    if let Ok(modified) = meta.modified() {
-                        if modified >= cutoff {
+                && let Ok(meta) = entry.metadata().await
+                    && let Ok(modified) = meta.modified()
+                        && modified >= cutoff {
                             discovered.push((path, modified));
                         }
-                    }
-                }
-            }
         }
     }
     discovered.sort_by_key(|(_, m)| *m);

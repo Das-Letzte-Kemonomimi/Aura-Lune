@@ -284,8 +284,8 @@ pub(super) fn cleanup_stale_update_artifacts() {
         }
     }
 
-    if detect_install_kind() == InstallKind::WindowsPortable {
-        if let Some(exe_dir) = current_exe_dir() {
+    if detect_install_kind() == InstallKind::WindowsPortable
+        && let Some(exe_dir) = current_exe_dir() {
             for name in [
                 PORTABLE_STAGE_DIR_NAME,
                 PORTABLE_STAGE_TMP_NAME,
@@ -297,5 +297,4 @@ pub(super) fn cleanup_stale_update_artifacts() {
                 }
             }
         }
-    }
 }

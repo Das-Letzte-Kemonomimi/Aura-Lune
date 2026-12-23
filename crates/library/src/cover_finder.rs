@@ -66,11 +66,10 @@ impl ScanContext {
     }
 
     pub(crate) fn mark_dir_mixed(&self, parent: Option<&Path>) {
-        if let Some(dir) = parent {
-            if let Ok(mut map) = self.dir_album_hint.write() {
+        if let Some(dir) = parent
+            && let Ok(mut map) = self.dir_album_hint.write() {
                 map.insert(dir.to_path_buf(), None);
             }
-        }
     }
 
     pub(crate) fn record_dir_album(&self, parent: Option<&Path>, title: &str, album_artist: &str) {
@@ -154,11 +153,10 @@ fn find_cover_in_dir(dir: &Path) -> Option<PathBuf> {
 }
 
 fn direct_cover_cached(ctx: &ScanContext, dir: &Path) -> Option<PathBuf> {
-    if let Ok(guard) = ctx.dir_direct_covers.read() {
-        if let Some(hit) = guard.get(dir) {
+    if let Ok(guard) = ctx.dir_direct_covers.read()
+        && let Some(hit) = guard.get(dir) {
             return hit.clone();
         }
-    }
     let found = find_cover_in_dir(dir);
     if let Ok(mut guard) = ctx.dir_direct_covers.write() {
         guard.insert(dir.to_path_buf(), found.clone());
@@ -242,8 +240,8 @@ pub(crate) fn resolve_cover_art_cached(
     scan_root: Option<&Path>,
     ctx: &ScanContext,
 ) -> Option<String> {
-    if let Some(tag) = tag {
-        if let Some(pic) = tag.pictures().first() {
+    if let Some(tag) = tag
+        && let Some(pic) = tag.pictures().first() {
             let data = pic.data();
             let mut hasher = Sha256::new();
             hasher.update(data);
@@ -269,7 +267,6 @@ pub(crate) fn resolve_cover_art_cached(
             }
             return Some(target_path.display().to_string());
         }
-    }
 
     file_path
         .parent()

@@ -128,11 +128,10 @@ impl AudioEngine {
             };
             next.following.clone()
         };
-        if let Following::Queued { id, .. } = &following {
-            if !self.advance_queue_to(id) {
+        if let Following::Queued { id, .. } = &following
+            && !self.advance_queue_to(id) {
                 return;
             }
-        }
         let (finished, promoted_bin) = {
             let mut inner = self.inner.lock_safe();
             let sink_pos = Self::query_raw_sink_position(&inner);
@@ -247,13 +246,13 @@ impl AudioEngine {
         // A provider load still resolving in the background must not replace this one.
         self.load_generation.fetch_add(1, Ordering::SeqCst);
         // Short ramp down, so cutting the buffered audio does not click.
-        let gen = self.bump_fade_generation();
+        let generation = self.bump_fade_generation();
         Self::fade_out_equal_power(
             &volume,
             self.fade_level(),
             Duration::from_millis(20),
             &self.fade_generation,
-            gen,
+            generation,
         );
         let Ok((pipeline, queue_in_pad)) = self.teardown_source_unlocked() else {
             return Crossfade::Abandoned;

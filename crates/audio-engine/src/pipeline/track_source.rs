@@ -343,11 +343,10 @@ fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
         if src.find_property("location-trusted").is_some() {
             src.set_property("location-trusted", true);
         }
-        if let Some(ref ua) = user_agent {
-            if src.find_property("user-agent").is_some() {
+        if let Some(ref ua) = user_agent
+            && src.find_property("user-agent").is_some() {
                 src.set_property("user-agent", ua.as_str());
             }
-        }
         if !headers.is_empty() && src.find_property("extra-headers").is_some() {
             let mut extra = gst::Structure::new_empty("extra-headers");
             for (key, value) in &headers {

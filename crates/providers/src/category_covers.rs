@@ -25,11 +25,10 @@ impl ProviderBrowseCache {
     pub fn fill_category_covers(&self, categories: &mut [BrowseCategory]) {
         let known = self.known_covers();
         for category in categories {
-            if category.cover_url.as_ref().is_none_or(String::is_empty) {
-                if let Some(url) = known.get(&category.id) {
+            if category.cover_url.as_ref().is_none_or(String::is_empty)
+                && let Some(url) = known.get(&category.id) {
                     category.cover_url = Some(url.clone());
                 }
-            }
         }
     }
 

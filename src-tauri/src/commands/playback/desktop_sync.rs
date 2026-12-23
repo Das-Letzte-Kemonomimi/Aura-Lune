@@ -95,12 +95,10 @@ fn parse_discord_metadata_keys(title: &str, artist: &str, album: &str) -> Parsed
     if (matches!(effective_artist.as_str(), "Local File" | "Plik lokalny")
         || effective_artist.is_empty())
         && effective_title.contains(" - ")
-    {
-        if let Some((a, t)) = effective_title.split_once(" - ") {
+        && let Some((a, t)) = effective_title.split_once(" - ") {
             effective_artist = a.trim().to_string();
             effective_title = t.trim().to_string();
         }
-    }
 
     let title_key = format!(
         "{}---{}",
@@ -255,8 +253,8 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
             .media_controls
             .update_playback_status(state.engine.state());
 
-        if cached_art.is_none() {
-            if let Some(tid) = item.track_id {
+        if cached_art.is_none()
+            && let Some(tid) = item.track_id {
                 let controls = Arc::clone(&state.integrations.media_controls);
                 let st = state.clone();
                 let t = title.clone();
@@ -266,8 +264,7 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
                     let origin = crate::media_protocol::media_origin();
                     let media_url = format!("{origin}/cover/track/{tid}?s=768");
                     if let Some(local_art) = resolve_art_url_for_mpris(&st, Some(&media_url)).await
-                    {
-                        if st.integrations.is_latest_metadata(meta_seq) {
+                        && st.integrations.is_latest_metadata(meta_seq) {
                             controls.update_track(desktop_integration::MediaTrackInfo {
                                 title: t,
                                 artist: a,
@@ -276,10 +273,8 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
                                 art_url: Some(local_art),
                             });
                         }
-                    }
                 });
             }
-        }
     }
 
     if let Some(discord) = &state.integrations.discord_rpc {
@@ -369,21 +364,18 @@ pub async fn update_mpris_metadata(
         let mut resolved_album_id = album_id;
 
         if current_track_id.is_none() {
-            if let Some(uri) = state.engine.current_uri() {
-                if let Ok(Some(rec)) = state.db.find_track_by_path_or_uri(&uri).await {
+            if let Some(uri) = state.engine.current_uri()
+                && let Ok(Some(rec)) = state.db.find_track_by_path_or_uri(&uri).await {
                     current_track_id = Some(rec.id);
                     if resolved_album_id.is_none() {
                         resolved_album_id = rec.album_id;
                     }
                 }
-            }
-        } else if resolved_album_id.is_none() {
-            if let Some(tid) = current_track_id {
-                if let Ok(Some(rec)) = state.db.get_track_by_id(tid).await {
+        } else if resolved_album_id.is_none()
+            && let Some(tid) = current_track_id
+                && let Ok(Some(rec)) = state.db.get_track_by_id(tid).await {
                     resolved_album_id = rec.album_id;
                 }
-            }
-        }
 
         let mut effective_discord_art = match &normalized_art {
             Some(art) if art.starts_with("http://") || art.starts_with("https://") => {
@@ -397,10 +389,10 @@ pub async fn update_mpris_metadata(
             _ => lookup_discord_cached_art(&state, &keys, resolved_album_id, &keys.cache_key),
         };
 
-        if effective_discord_art.is_none() {
-            if let Some(aid) = resolved_album_id {
-                if let Ok(Some(alb)) = state.db.get_album_by_id(aid).await {
-                    if let Some(remote_url) = alb
+        if effective_discord_art.is_none()
+            && let Some(aid) = resolved_album_id
+                && let Ok(Some(alb)) = state.db.get_album_by_id(aid).await
+                    && let Some(remote_url) = alb
                         .remote_cover_url
                         .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
                     {
@@ -411,9 +403,6 @@ pub async fn update_mpris_metadata(
                             .insert_album_and_key(Some(aid), &keys.cache_key, &remote_url);
                         effective_discord_art = Some(remote_url);
                     }
-                }
-            }
-        }
 
         discord.update_track(desktop_integration::DiscordTrackInfo {
             title,
@@ -606,8 +595,8 @@ pub(super) fn spawn_discord_cover_search(
         // No exact cover: fall back to the closest release (e.g. the parent soundtrack of an
         // edition album). It is cached in memory only, so a later exact match can replace it.
         let mut approximate = false;
-        if found.is_none() {
-            if let Some(closest) = cover_archive
+        if found.is_none()
+            && let Some(closest) = cover_archive
                 .find_closest_cover_for_album(
                     &lookup.album,
                     &lookup.artist,
@@ -623,7 +612,6 @@ pub(super) fn spawn_discord_cover_search(
                 approximate = true;
                 found = Some(cover_url(closest));
             }
-        }
 
         let best_url = found.filter(|u| u.starts_with("http://") || u.starts_with("https://"));
         let Some(best_url) = best_url else {

@@ -175,15 +175,13 @@ pub fn parse_gensokyo_playing(json: &Value) -> Option<StationNowPlaying> {
 }
 
 async fn resolve_default_mpris_art(state: &AppState, ctx: &ActiveRadioContext) -> Option<String> {
-    if let Some(ref local_or_media) = ctx.default_cover_url {
-        if crate::media_protocol::is_media_url(local_or_media) {
-            if let Some(resolved) =
+    if let Some(ref local_or_media) = ctx.default_cover_url
+        && crate::media_protocol::is_media_url(local_or_media)
+            && let Some(resolved) =
                 super::resolve_art_url_for_mpris(state, Some(local_or_media)).await
             {
                 return Some(resolved);
             }
-        }
-    }
     ctx.default_discord_cover_url.clone()
 }
 

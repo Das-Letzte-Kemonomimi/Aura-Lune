@@ -107,8 +107,8 @@ impl AuraluneDsp {
             state.soundtouch_prepared = None;
             (state.format, state.params)
         };
-        if let Some(format) = format {
-            if let Some(prepared) = PreparedEngine::prepare(params.engine, format, clamped, params)
+        if let Some(format) = format
+            && let Some(prepared) = PreparedEngine::prepare(params.engine, format, clamped, params)
             {
                 let old = imp
                     .state
@@ -116,7 +116,6 @@ impl AuraluneDsp {
                     .install_prepared(format, clamped, prepared);
                 drop(old);
             }
-        }
         info!("AuraluneDsp: block_size updated to {} frames", clamped);
     }
 

@@ -227,15 +227,13 @@ impl LibraryScanner {
             summary.skipped_unchanged += 1;
             if let (Some(&album_id), Some(parent)) =
                 (state.missing_covers.get(&file.path_str), file.path.parent())
-            {
-                if !state.recovered_albums.contains(&album_id)
+                && !state.recovered_albums.contains(&album_id)
                     && state
                         .checked_cover_dirs
                         .insert((album_id, parent.to_path_buf()))
                 {
                     cover_recovery_candidates.push((album_id, parent.to_path_buf()));
                 }
-            }
         }
         let skipped = summary.skipped_unchanged;
         let WalkResult {

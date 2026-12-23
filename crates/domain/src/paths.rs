@@ -350,9 +350,9 @@ fn check_write_target_windows(
             return Ok(());
         }
     }
-    if parsed.root.ends_with(':') {
-        if let Some(first) = parsed.segments.first() {
-            if WINDOWS_SYSTEM_DIRS
+    if parsed.root.ends_with(':')
+        && let Some(first) = parsed.segments.first()
+            && WINDOWS_SYSTEM_DIRS
                 .iter()
                 .any(|d| d.eq_ignore_ascii_case(first))
             {
@@ -361,8 +361,6 @@ fn check_write_target_windows(
                     "writing to system directories is not allowed",
                 ));
             }
-        }
-    }
     for home in homes {
         let Some(home_parsed) = home.to_str().and_then(parse_windows_absolute_path) else {
             continue;

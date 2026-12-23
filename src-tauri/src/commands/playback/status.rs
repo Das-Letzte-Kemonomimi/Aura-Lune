@@ -187,15 +187,13 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
             }
             PlayerEvent::Error(message) => {
                 error!("Playback error: {message}");
-                if message.contains("403") || message.contains("Forbidden") {
-                    if let Some(item) = state.engine.current_item() {
-                        if item.uri.starts_with("auralune-provider://") {
+                if (message.contains("403") || message.contains("Forbidden"))
+                    && let Some(item) = state.engine.current_item()
+                        && item.uri.starts_with("auralune-provider://") {
                             crate::commands::integrations::invalidate_provider_stream(
                                 state, &item.uri,
                             );
                         }
-                    }
-                }
                 errors.push(message);
             }
             _ => {}

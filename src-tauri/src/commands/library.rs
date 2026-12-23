@@ -426,8 +426,8 @@ pub async fn delete_track_record(
     delete_file: bool,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    if delete_file {
-        if let Some(track) = state.db.get_track_by_id(track_id).await? {
+    if delete_file
+        && let Some(track) = state.db.get_track_by_id(track_id).await? {
             // Delete the record only after the file was deleted, otherwise the UI would report
             // success while the file stays on disk (and comes back on the next scan).
             let p = audio_engine::uri::local_path(&track.path);
@@ -440,7 +440,6 @@ pub async fn delete_track_record(
                 }
             }
         }
-    }
     state
         .db
         .delete_track(track_id)

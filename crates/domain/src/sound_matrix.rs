@@ -84,11 +84,14 @@ impl SoundMatrix {
     }
 
     /// How alike `target` and every track for which `wanted` holds are, from -1 to 1, in no order.
-    pub fn similarities<'a>(
+    pub fn similarities<'a, F>(
         &'a self,
         target: &[f32],
-        wanted: impl Fn(i64) -> bool + 'a,
-    ) -> impl Iterator<Item = (i64, f32)> + 'a {
+        wanted: F,
+    ) -> impl Iterator<Item = (i64, f32)> + use<'a, F>
+    where
+        F: Fn(i64) -> bool + 'a,
+    {
         let target: Vec<f32> = if target.len() == self.width {
             unit(target).map(Iterator::collect).unwrap_or_default()
         } else {
@@ -133,11 +136,10 @@ pub fn most_similar(items: impl IntoIterator<Item = (i64, f32)>, count: usize) -
     for item in items {
         if best.len() < count {
             best.push(Worst(item));
-        } else if let Some(mut worst) = best.peek_mut() {
-            if by_likeness(&item, &worst.0) == Ordering::Less {
+        } else if let Some(mut worst) = best.peek_mut()
+            && by_likeness(&item, &worst.0) == Ordering::Less {
                 *worst = Worst(item);
             }
-        }
     }
     best.into_sorted_vec()
         .into_iter()

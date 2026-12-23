@@ -159,35 +159,31 @@ impl Transcoder {
             .map(crate::uri::local_path);
         let output = output_buf.as_deref().unwrap_or(output_raw);
 
-        if let Some(parent) = output.parent() {
-            if !parent.as_os_str().is_empty() {
+        if let Some(parent) = output.parent()
+            && !parent.as_os_str().is_empty() {
                 let _ = std::fs::create_dir_all(parent);
             }
-        }
 
         if !input.exists() {
             return Err(AudioEngineError::FileNotFound(input.display().to_string()));
         }
 
-        if let Some(range) = time_range {
-            if let Some(end) = range.end_ms {
-                if end <= range.start_ms {
+        if let Some(range) = time_range
+            && let Some(end) = range.end_ms
+                && end <= range.start_ms {
                     return Err(AudioEngineError::Validation(
                         "The end time (marker B) must be greater than the start time (marker A)"
                             .into(),
                     ));
                 }
-            }
-        }
 
         let input_canonical = input.canonicalize()?;
-        if let Ok(output_canonical) = output.canonicalize() {
-            if input_canonical == output_canonical {
+        if let Ok(output_canonical) = output.canonicalize()
+            && input_canonical == output_canonical {
                 return Err(AudioEngineError::Validation(
                     "The output file path must not be the same as the input file".into(),
                 ));
             }
-        }
 
         gst::init()?;
 
@@ -323,8 +319,8 @@ impl Transcoder {
             let mut last_elem = dsp_elem.upcast::<gst::Element>();
 
             // Freeverb
-            if dsp.reverb_level > 0.001 {
-                if let Ok(freeverb) = gst::ElementFactory::make("freeverb")
+            if dsp.reverb_level > 0.001
+                && let Ok(freeverb) = gst::ElementFactory::make("freeverb")
                     .property("level", dsp.reverb_level)
                     .property("room-size", 0.5f32)
                     .property("damping", 0.2f32)
@@ -335,11 +331,10 @@ impl Transcoder {
                     last_elem.link(&freeverb)?;
                     last_elem = freeverb;
                 }
-            }
 
             // Equalizer 10-bands
-            if let Some(ref bands) = dsp.eq_bands {
-                if let Ok(eq) = gst::ElementFactory::make("equalizer-10bands").build() {
+            if let Some(ref bands) = dsp.eq_bands
+                && let Ok(eq) = gst::ElementFactory::make("equalizer-10bands").build() {
                     for (i, &gain) in bands.iter().take(10).enumerate() {
                         let prop = format!("band{i}");
                         let clamped = gain.clamp(-24.0, 12.0);
@@ -349,7 +344,6 @@ impl Transcoder {
                     last_elem.link(&eq)?;
                     last_elem = eq;
                 }
-            }
 
             last_elem.link(&audioconvert_post)?;
             audioconvert_post
@@ -521,8 +515,8 @@ impl Transcoder {
                 }
             }
 
-            if let Some(ref cb) = progress_cb {
-                if last_progress_report.elapsed() >= std::time::Duration::from_millis(150) {
+            if let Some(ref cb) = progress_cb
+                && last_progress_report.elapsed() >= std::time::Duration::from_millis(150) {
                     last_progress_report = std::time::Instant::now();
                     let mut q_pos = gst::query::Position::new(gst::Format::Time);
                     let mut q_dur = gst::query::Duration::new(gst::Format::Time);
@@ -565,7 +559,6 @@ impl Transcoder {
                         cb(percent, effective_p, effective_d);
                     }
                 }
-            }
         }
 
         if !got_eos {
