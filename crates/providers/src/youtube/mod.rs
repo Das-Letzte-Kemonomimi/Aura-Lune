@@ -10,7 +10,7 @@ pub mod ytdlp;
 pub use cache::{
     cached_dir_stats, clear_cached_audio_dir, prune_audio_cache_to_budget, read_sidecar_meta,
     sanitize_cache_id, sidecar_meta_path, touch_cache_file, write_sidecar_meta,
-    CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES,
+    CachedProviderSidecar, CachedYouTubeSidecar, DEFAULT_MAX_CACHED_AUDIO_BYTES,
 };
 pub use quality::{StreamQuality, YTDLP_AUDIO_FORMAT};
 pub use ytdlp::{
@@ -37,7 +37,7 @@ use innertube::{extract_sapisid, to_cookie_header, InnerTubeClient};
 use metadata::net_guard::ensure_public_https_url;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, RwLock, Weak};
 use std::time::Duration;
@@ -90,6 +90,22 @@ impl Default for YouTubeConfig {
             stream_quality: StreamQuality::default(),
         }
     }
+}
+
+/// Runs file work in the stream cache directory on a blocking thread. `None` if it panicked.
+async fn on_disk<T: Send + 'static>(
+    dir: &Path,
+    work: impl FnOnce(&Path) -> T + Send + 'static,
+) -> Option<T> {
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || work(&dir)).await.ok()
+}
+
+async fn read_sidecar(dir: &Path, external_id: &str) -> Option<CachedProviderSidecar> {
+    let id = external_id.to_string();
+    on_disk(dir, move |dir| cache::read_sidecar_meta(dir, &id))
+        .await
+        .flatten()
 }
 
 pub struct YouTubeMusicProvider {
@@ -195,11 +211,11 @@ impl YouTubeMusicProvider {
 
     /// The configured stream cache directory. There is no fallback under `/tmp`: a shared,
     /// predictable directory is not somewhere to put downloaded files.
-    fn effective_cache_dir(&self) -> Result<PathBuf, ProviderError> {
+    async fn effective_cache_dir(&self) -> Result<PathBuf, ProviderError> {
         let dir = self.config.stream_cache_dir.clone().ok_or_else(|| {
             ProviderError::Internal("The YouTube stream cache directory is not configured.".into())
         })?;
-        cache::sweep_stale_part_files_once(&dir);
+        on_disk(&dir, cache::sweep_stale_part_files_once).await;
         Ok(dir)
     }
 
@@ -388,10 +404,13 @@ impl MusicProvider for YouTubeMusicProvider {
         if let Some(cached) = self.stream_cache.get(&video_id) {
             // The memory cache only holds streams resolved at the current quality setting: a
             // setting change rebuilds the provider, and with it this cache.
-            let valid = reqwest::Url::parse(&cached.url)
+            let file = reqwest::Url::parse(&cached.url)
                 .ok()
-                .and_then(|u| u.to_file_path().ok())
-                .is_none_or(|p| p.is_file());
+                .and_then(|u| u.to_file_path().ok());
+            let valid = match file {
+                Some(path) => tokio::fs::metadata(path).await.is_ok_and(|m| m.is_file()),
+                None => true,
+            };
             if valid {
                 return Ok(cached);
             }
@@ -405,19 +424,22 @@ impl MusicProvider for YouTubeMusicProvider {
                 .map(|guard| guard.contains(&video_id))
                 .unwrap_or(false);
 
-        let cache_dir = self.effective_cache_dir()?;
-        if self.config.cache_enabled && !use_fallback_client {
-            let disk_dir = cache_dir.clone();
+        let cache_dir = self.effective_cache_dir().await?;
+        // Also with the cache turned off: the file may be the one playing now.
+        if !use_fallback_client {
             let disk_id = video_id.clone();
             let quality = self.config.stream_quality;
-            if let Ok(Some(mut disk_stream)) = tokio::task::spawn_blocking(move || {
-                resolve_cached_local_stream(&disk_dir, &disk_id, quality)
+            let found = on_disk(&cache_dir, move |dir| {
+                resolve_cached_local_stream(dir, &disk_id, quality)
             })
             .await
-            {
+            .flatten();
+            if let Some(mut disk_stream) = found {
                 disk_stream.expires_at_epoch_ms =
                     Some(now_epoch_ms().saturating_add(STREAM_TTL_MS));
-                self.stream_cache.insert(video_id, disk_stream.clone());
+                if self.config.cache_enabled {
+                    self.stream_cache.insert(video_id, disk_stream.clone());
+                }
                 return Ok(disk_stream);
             }
         }
@@ -524,8 +546,11 @@ impl MusicProvider for YouTubeMusicProvider {
         }
         self.stream_cache.invalidate(external_id);
         let safe_id = sanitize_cache_id(external_id);
-        if let Ok(dir) = self.effective_cache_dir() {
-            cache::remove_cached_audio_files(&dir, &safe_id);
+        if let Ok(dir) = self.effective_cache_dir().await {
+            on_disk(&dir, move |dir| {
+                cache::remove_cached_audio_files(dir, &safe_id);
+            })
+            .await;
         }
         if let Ok(mut guard) = self.fallback_clients.write() {
             guard.insert(external_id.to_string());
@@ -534,7 +559,12 @@ impl MusicProvider for YouTubeMusicProvider {
 
     async fn cached_audio_path(&self, external_id: &str) -> Option<PathBuf> {
         let safe_id = sanitize_cache_id(external_id);
-        cache::find_cached_audio_file(&self.effective_cache_dir().ok()?, &safe_id)
+        let dir = self.effective_cache_dir().await.ok()?;
+        on_disk(&dir, move |dir| {
+            cache::find_cached_audio_file(dir, &safe_id)
+        })
+        .await
+        .flatten()
     }
 
     async fn browse_categories(&self) -> Result<Vec<BrowseCategory>, ProviderError> {
@@ -662,9 +692,9 @@ impl MusicProvider for YouTubeMusicProvider {
                 "Only track metadata lookup is supported.".to_string(),
             ));
         }
-        let cache_dir = self.effective_cache_dir()?;
+        let cache_dir = self.effective_cache_dir().await?;
         if self.config.cache_enabled {
-            if let Some(sidecar) = cache::read_sidecar_meta(&cache_dir, external_id) {
+            if let Some(sidecar) = read_sidecar(&cache_dir, external_id).await {
                 if let Some(title) = sidecar.title.clone() {
                     if let Some(ref c) = sidecar.cover_url {
                         if let Ok(mut map) = self.known_cover_urls.write() {
@@ -699,21 +729,17 @@ impl MusicProvider for YouTubeMusicProvider {
         })?;
         self.record_items_covers(std::slice::from_ref(&item));
         if self.config.cache_enabled {
-            let mut sidecar = cache::read_sidecar_meta(&cache_dir, external_id).unwrap_or_default();
-            sidecar.title = Some(item.title.clone());
-            if item.subtitle.is_some() {
-                sidecar.artist = item.subtitle.clone();
-            }
-            if item.album.is_some() {
-                sidecar.album = item.album.clone();
-            }
-            if item.duration_ms.is_some() {
-                sidecar.duration_ms = item.duration_ms;
-            }
-            if item.cover_url.is_some() {
-                sidecar.cover_url = item.cover_url.clone();
-            }
-            cache::write_sidecar_meta(&cache_dir, external_id, &sidecar);
+            let (id, item) = (external_id.to_string(), item.clone());
+            on_disk(&cache_dir, move |dir| {
+                let mut sidecar = cache::read_sidecar_meta(dir, &id).unwrap_or_default();
+                sidecar.title = Some(item.title);
+                sidecar.artist = item.subtitle.or(sidecar.artist);
+                sidecar.album = item.album.or(sidecar.album);
+                sidecar.duration_ms = item.duration_ms.or(sidecar.duration_ms);
+                sidecar.cover_url = item.cover_url.or(sidecar.cover_url);
+                cache::write_sidecar_meta(dir, &id, &sidecar);
+            })
+            .await;
         }
         Ok(item)
     }
@@ -728,13 +754,14 @@ impl MusicProvider for YouTubeMusicProvider {
                 .read()
                 .ok()
                 .and_then(|m| m.get(trimmed).cloned());
-            let sidecar_hit = mem_hit.or_else(|| {
-                self.effective_cache_dir()
-                    .ok()
-                    .and_then(|dir| cache::read_sidecar_meta(&dir, trimmed))
-                    .and_then(|s| s.cover_url)
-            });
-            let info_hit = if let Some(url) = sidecar_hit {
+            let known = match mem_hit {
+                Some(url) => Some(url),
+                None => match self.effective_cache_dir().await {
+                    Ok(dir) => read_sidecar(&dir, trimmed).await.and_then(|s| s.cover_url),
+                    Err(_) => None,
+                },
+            };
+            let info_hit = if let Some(url) = known {
                 Some(url)
             } else {
                 self.get_track_info(CatalogItemKind::Track, trimmed)
@@ -816,7 +843,7 @@ impl MusicProvider for YouTubeMusicProvider {
             guard.clear();
         }
         self.primary_client_failures.store(0, Ordering::Relaxed);
-        let cache_dir = self.effective_cache_dir()?;
+        let cache_dir = self.effective_cache_dir().await?;
         Ok(
             tokio::task::spawn_blocking(move || clear_cached_audio_dir(&cache_dir))
                 .await
