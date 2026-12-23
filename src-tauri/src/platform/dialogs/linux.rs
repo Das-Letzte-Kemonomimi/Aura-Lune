@@ -238,12 +238,10 @@ pub(super) fn open_containing_folder(file_path: &str) -> Result<String, CommandE
                 "string:\"\"",
             ])
             .spawn()
+            && let Ok(status) = child.wait()
+            && status.success()
         {
-            if let Ok(status) = child.wait() {
-                if status.success() {
-                    return Ok(target_dir.to_string_lossy().to_string());
-                }
-            }
+            return Ok(target_dir.to_string_lossy().to_string());
         }
     }
 

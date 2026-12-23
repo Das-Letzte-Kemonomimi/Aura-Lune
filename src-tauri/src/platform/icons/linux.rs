@@ -3,14 +3,12 @@
 use std::path::Path;
 
 pub(crate) fn write_file_if_changed(path: &Path, expected: &[u8]) -> std::io::Result<bool> {
-    if let Ok(meta) = std::fs::metadata(path) {
-        if meta.len() == expected.len() as u64 {
-            if let Ok(existing) = std::fs::read(path) {
-                if existing == expected {
-                    return Ok(false);
-                }
-            }
-        }
+    if let Ok(meta) = std::fs::metadata(path)
+        && meta.len() == expected.len() as u64
+        && let Ok(existing) = std::fs::read(path)
+        && existing == expected
+    {
+        return Ok(false);
     }
     std::fs::write(path, expected)?;
     Ok(true)

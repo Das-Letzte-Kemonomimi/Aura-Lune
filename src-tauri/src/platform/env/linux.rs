@@ -180,10 +180,10 @@ where
     }
 
     for name in ["GST_REGISTRY_1_0", "GST_REGISTRY"] {
-        if let Some(raw) = find_var(name) {
-            if Path::new(raw).file_name() == Some(OsStr::new("gst-registry-appimage.bin")) {
-                to_remove.push(name);
-            }
+        if let Some(raw) = find_var(name)
+            && Path::new(raw).file_name() == Some(OsStr::new("gst-registry-appimage.bin"))
+        {
+            to_remove.push(name);
         }
     }
 
