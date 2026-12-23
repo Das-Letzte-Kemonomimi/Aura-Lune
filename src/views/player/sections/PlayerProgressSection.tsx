@@ -5,7 +5,7 @@ import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';
 import { cssVars } from '../../../utils/cssVars';
-import { useLiveStatus } from '../../../state/livePlayback';
+import { useLivePositionMs } from '../../../state/livePlayback';
 
 export type PlayerProgressSectionProps = Pick<PlayerViewProps, 'formatTime' | 'loopPointA' | 'loopPointB' | 'setIsLoopEditorOpen' | 'loc' | 'formatTimeMs' | 'showMessage' | 'trackWaveformPeaks' | 'trackWaveformBands' | 'isWaveformLoading' | 'language' | 'handleSeek' | 'handleSeekPreview' | 'handleSeekCommit' | 'currentBookmark' | 'currentTrackBookmarks'> & {
   status: PlaybackStatus;
@@ -26,12 +26,12 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
   loopPointB,
   setIsLoopEditorOpen,
   showMessage,
-  status: statusProp,
+  status,
   trackWaveformBands,
   trackWaveformPeaks,
 }) => {
-  // Live position/spectrum (livePlayback): only this progress section renders ~10×/s, not PlayerView.
-  const status = useLiveStatus(statusProp);
+  // Live position (livePlayback): only this progress section renders with it, not PlayerView.
+  const positionMs = useLivePositionMs(status.position_ms);
   const durationRef = useRef(status.duration_ms || 0);
   useLayoutEffect(() => {
     durationRef.current = status.duration_ms || 0;
@@ -62,7 +62,7 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
 
   const seekProgressPercent =
     status.duration_ms && status.duration_ms > 0
-      ? Math.min(100, Math.max(0, (status.position_ms / status.duration_ms) * 100))
+      ? Math.min(100, Math.max(0, (positionMs / status.duration_ms) * 100))
       : 0;
 
   return (
@@ -72,9 +72,9 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
         peaks={trackWaveformPeaks || []}
         spectralBands={trackWaveformBands || undefined}
         isLoading={isWaveformLoading}
-        progress={status.duration_ms && status.duration_ms > 0 ? (status.position_ms / status.duration_ms) * 100 : 0}
+        progress={status.duration_ms && status.duration_ms > 0 ? (positionMs / status.duration_ms) * 100 : 0}
         durationMs={status.duration_ms || 0}
-        positionMs={status.position_ms || 0}
+        positionMs={positionMs}
         loopPointA={loopPointA}
         loopPointB={loopPointB}
         isPlaying={status.state === 'Playing'}
@@ -176,10 +176,10 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
         <input
           type="range"
           aria-label={loc.bottomDock.seekLabel}
-          aria-valuetext={formatTime(status.position_ms)}
+          aria-valuetext={formatTime(positionMs)}
           min={0}
           max={status.duration_ms || 100}
-          value={status.position_ms}
+          value={positionMs}
           onChange={(e) => {
             const val = Number(e.target.value);
             if (handleSeekPreview) handleSeekPreview(val);

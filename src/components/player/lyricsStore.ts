@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { errorMessage } from '../../api/ipc';
+import { errorMessage, invoke } from '../../api/ipc';
 
 export interface LyricWordDto {
   time_ms: number;
@@ -81,6 +81,24 @@ export function buildLyricsTrackKey(params: {
     return `meta:${params.trackArtist}\0${params.trackTitle}\0${params.trackAlbum ?? ''}`;
   }
   return '';
+}
+
+export interface LyricsTrack {
+  trackPath?: string | null;
+  trackTitle: string;
+  trackArtist: string;
+  trackAlbum?: string | null;
+  durationSec?: number | null;
+}
+
+export function fetchLyrics(track: LyricsTrack): Promise<LyricsDto | null> {
+  return invoke<LyricsDto | null>('get_lyrics', {
+    trackPath: track.trackPath || null,
+    title: track.trackTitle || 'Unknown',
+    artist: track.trackArtist || 'Unknown',
+    album: track.trackAlbum || null,
+    durationSec: track.durationSec || null,
+  });
 }
 
 export function useTrackLyrics(trackKey: string): TrackLyricsEntry {

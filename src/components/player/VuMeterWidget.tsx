@@ -4,7 +4,7 @@ import { cn } from '../../utils/cn';
 import { Chip, type Tone } from '../ui';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
 import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
-import { livePlayback, useSpectrumConsumer } from '../../state/livePlayback';
+import { currentVolume, livePlayback, useSpectrumConsumer } from '../../state/livePlayback';
 import { drawVuDynamic, renderVuFaceLayer } from './vuFace';
 import {
   VU_THEMES,
@@ -59,10 +59,10 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
     ({ ctx, width, height, dt }) => {
       const { spectrum: spectrumProp, volume: vol, isPlaying: playing } = propsRef.current;
 
-      // Spectrum straight from the store (the prop is only a fallback before the first status)
+      // Spectrum and volume straight from the store (the props are only a fallback before the first status)
       const live = livePlayback.getSnapshot();
       const spec = live.ready && live.spectrum.length > 0 ? live.spectrum : spectrumProp;
-      const raw = computeVuLevels(spec, vol, playing);
+      const raw = computeVuLevels(spec, currentVolume(vol), playing);
       leftRef.current = stepVuChannel(leftRef.current, raw.left, dt);
       rightRef.current = stepVuChannel(rightRef.current, raw.right, dt);
 

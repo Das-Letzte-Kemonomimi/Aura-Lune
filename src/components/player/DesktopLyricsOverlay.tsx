@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
 import {
   X,
   Play,
@@ -19,7 +18,8 @@ import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { parseBoolean, parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
 import { toRomaji, hasJapaneseCharacters } from '../../utils/romaji';
-import type { LyricsDto } from './LyricsView';
+import { buildLyricsTrackKey, fetchLyrics, loadTrackLyrics, useTrackLyrics, type LyricLineDto } from './lyricsStore';
+import { useActiveLineIndex } from './useActiveLineIndex';
 import {
   DEFAULT_ROMAJI_MODE,
   defaultOverlayPosition,
@@ -61,6 +61,36 @@ interface DesktopLyricsOverlayProps {
 type FontSize = 'sm' | 'md' | 'lg';
 type OpacityLevel = 'low' | 'med' | 'high';
 
+const NO_LINES: LyricLineDto[] = [];
+
+/** The thin seek bar along the top of the widget: the only part that follows the position. */
+const OverlayProgressBar: React.FC<{
+  fallbackPositionMs: number;
+  durationMs?: number | null;
+  title: string;
+  onSeek: (positionMs: number) => void;
+}> = ({ fallbackPositionMs, durationMs, title, onSeek }) => {
+  const positionMs = useLivePositionMs(fallbackPositionMs);
+  const progress = durationMs && durationMs > 0 ? (positionMs / durationMs) * 100 : 0;
+  return (
+    <div
+      onClick={(e) => {
+        if (!durationMs || durationMs <= 0) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        onSeek(Math.floor(pct * durationMs));
+      }}
+      className="relative h-1 w-full cursor-pointer bg-white/10"
+      title={title}
+    >
+      <div
+        className="h-full bg-linear-to-r from-accent-pink to-accent-cyan shadow-halo-sm shadow-accent-cyan transition-[width] duration-150"
+        style={{ width: `${progress}%` }}
+      />
+    </div>
+  );
+};
+
 export const DesktopLyricsOverlay: React.FC<DesktopLyricsOverlayProps> = (props) => {
   if (!props.isOpen) return null;
   return <DesktopLyricsOverlayInner {...props} />;
@@ -75,7 +105,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   coverUrl,
   isCoverLoading = false,
   durationMs,
-  positionMs: positionMsProp,
+  positionMs: fallbackPositionMs,
   isPlaying,
   currentLang = 'en',
   onPlayPause,
@@ -83,8 +113,6 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   onNext,
   onSeek,
 }) => {
-  // Live position/spectrum (livePlayback): this component renders, not the whole app.
-  const positionMs = useLivePositionMs(positionMsProp);
   const loc = getTranslations(currentLang);
 
   // Widget position on the screen. While dragging, the live position stays in local state and is saved on release.
@@ -115,9 +143,18 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
     parse: parseRomajiMode,
   });
 
-  // Lyrics state
-  const [lyrics, setLyrics] = useState<LyricsDto | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
+  // Shared with the other lyrics views, including the offset set there.
+  const trackKey = useMemo(
+    () => buildLyricsTrackKey({ trackPath, trackTitle, trackArtist, trackAlbum }),
+    [trackPath, trackTitle, trackArtist, trackAlbum],
+  );
+  const { lyrics, offsetMs, loading } = useTrackLyrics(trackKey);
+  const durationSec = durationMs ? Math.floor(durationMs / 1000) : null;
+  useEffect(() => {
+    void loadTrackLyrics(trackKey, () =>
+      fetchLyrics({ trackPath, trackTitle, trackArtist, trackAlbum, durationSec }),
+    );
+  }, [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec]);
 
   // Mouse dragging (drag & drop)
   const isDraggingRef = useRef<boolean>(false);
@@ -129,68 +166,17 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
     initialY: 0,
   });
 
-  // Fetch the lyrics after a track change
-  useEffect(() => {
-    let active = true;
-
-    if (!trackTitle && !trackPath) {
-      queueMicrotask(() => {
-        if (active) setLyrics(null);
-      });
-      return;
-    }
-
-    queueMicrotask(() => {
-      if (active) setLoading(true);
-    });
-
-    invoke<LyricsDto | null>('get_lyrics', {
-      trackPath: trackPath || null,
-      title: trackTitle || 'Unknown',
-      artist: trackArtist || 'Unknown',
-      album: trackAlbum || null,
-      durationSec: durationMs ? Math.floor(durationMs / 1000) : null,
-    })
-      .then((res) => {
-        if (active) {
-          setLyrics(res);
-          setLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        console.error('DesktopLyricsOverlay failed to fetch the lyrics:', errorMessage(err));
-        if (active) {
-          setLyrics(null);
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [trackTitle, trackArtist, trackAlbum, trackPath, durationMs]);
-
-  // Effective synced lyric lines
-  const lines = useMemo(() => {
-    return lyrics?.lines || [];
-  }, [lyrics]);
-
-  // Find the active line index
-  const activeIndex = useMemo(() => {
-    if (!lyrics || !lyrics.is_synced || lines.length === 0) return -1;
-    let found = -1;
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i].time_ms <= positionMs) {
-        found = i;
-      } else {
-        break;
-      }
-    }
-    return found;
-  }, [lyrics, lines, positionMs]);
-
+  const lines = lyrics?.is_synced && lyrics.lines ? lyrics.lines : NO_LINES;
+  const activeIndex = useActiveLineIndex(lines, offsetMs, fallbackPositionMs);
   const currentLine = activeIndex >= 0 && activeIndex < lines.length ? lines[activeIndex] : null;
   const nextLine = activeIndex + 1 < lines.length ? lines[activeIndex + 1] : null;
+  const currentText = currentLine?.text ?? '';
+  const nextText = nextLine?.text ?? '';
+  const currentRomaji = useMemo(() => {
+    const wanted = romajiMode === 'romaji' || (romajiMode === 'dual' && hasJapaneseCharacters(currentText));
+    return wanted ? toRomaji(currentText) : null;
+  }, [currentText, romajiMode]);
+  const nextShown = useMemo(() => (romajiMode === 'romaji' ? toRomaji(nextText) : nextText), [nextText, romajiMode]);
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
@@ -269,8 +255,6 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   const fontSizeMain = fontSize === 'sm' ? '1.1rem' : fontSize === 'md' ? '1.4rem' : '1.85rem';
   const fontSizeRomaji = fontSize === 'sm' ? '0.78rem' : fontSize === 'md' ? '0.92rem' : '1.15rem';
 
-  const progress = durationMs && durationMs > 0 ? (positionMs / durationMs) * 100 : 0;
-
   return (
     <div
       onMouseDown={handleMouseDown}
@@ -287,22 +271,12 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
         WebkitBackdropFilter: `blur(${blurPx}) saturate(180%)`,
       }}
     >
-      {/* Audio progress bar along the very top of the border */}
-      <div
-        onClick={(e) => {
-          if (!durationMs || durationMs <= 0) return;
-          const rect = e.currentTarget.getBoundingClientRect();
-          const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-          onSeek(Math.floor(pct * durationMs));
-        }}
-        className="relative h-1 w-full cursor-pointer bg-white/10"
+      <OverlayProgressBar
+        fallbackPositionMs={fallbackPositionMs}
+        durationMs={durationMs}
         title={loc.waveform.hint}
-      >
-        <div
-          className="h-full bg-linear-to-r from-accent-pink to-accent-cyan shadow-halo-sm shadow-accent-cyan transition-[width] duration-150"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
+        onSeek={onSeek}
+      />
 
       {/* Header bar (drag handle + mini controls) */}
       <div className="flex items-center justify-between border-b border-line bg-black/25 px-3.5 py-2 text-xs">
@@ -428,18 +402,16 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
               className="bg-karaoke-text leading-snug font-extrabold tracking-tight"
               style={{ fontSize: fontSizeMain }}
             >
-              {romajiMode === 'romaji'
-                ? toRomaji(currentLine.text)
-                : currentLine.text}
+              {romajiMode === 'romaji' ? currentRomaji : currentText}
             </div>
 
             {/* Romaji transliteration in two-line mode */}
-            {romajiMode === 'dual' && hasJapaneseCharacters(currentLine.text) && (
+            {romajiMode === 'dual' && currentRomaji !== null && (
               <div
                 className="font-semibold tracking-wide text-accent-cyan italic text-shadow-[0_0_0.75rem] text-shadow-accent-cyan/50"
                 style={{ fontSize: fontSizeRomaji }}
               >
-                {toRomaji(currentLine.text)}
+                {currentRomaji}
               </div>
             )}
 
@@ -449,7 +421,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
                 <span className="mr-1.5 text-xs text-accent-pink uppercase">
                   {loc.desktopOverlay.upcoming}
                 </span>
-                {romajiMode === 'romaji' ? toRomaji(nextLine.text) : nextLine.text}
+                {nextShown}
               </div>
             )}
           </div>

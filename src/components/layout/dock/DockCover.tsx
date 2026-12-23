@@ -2,7 +2,6 @@ import React from 'react';
 import { Disc, Maximize2 } from '../../ui/icons';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { cn } from '../../../utils/cn';
-import { useLiveStatus } from '../../../state/livePlayback';
 import { CoverLoadingOverlay } from '../../player/CoverLoadingOverlay';
 
 export type DockCoverProps = Pick<
@@ -14,13 +13,12 @@ export type DockCoverProps = Pick<
 export const DockCover: React.FC<DockCoverProps> = ({
   activeTab,
   loc,
-  status: statusProp,
+  status,
   currentCover,
   isCoverLoading,
   onOpenPlayer,
   compact,
 }) => {
-  const status = useLiveStatus(statusProp);
   const isTrackLoading = Boolean(status.is_loading);
   const showOverlay = Boolean(isCoverLoading || isTrackLoading);
   const isInteractive = activeTab !== 'player';

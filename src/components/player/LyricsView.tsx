@@ -33,12 +33,13 @@ import { isRemoteUri } from '../../utils/providerUri';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { LyricLineRow } from './LyricLineRow';
 import { formatLrcTime, shiftLine, toLrcLine } from './karaokeModel';
-import { useLivePositionMs } from '../../state/livePlayback';
+import { currentPositionMs, useLivePositionMs } from '../../state/livePlayback';
 import { Badge, Button, Callout, Chip, IconButton, Spinner } from '../ui';
 import {
   autoDistributeTrackLyrics,
   buildLyricsTrackKey,
   clearTrackPreviousLyrics,
+  fetchLyrics,
   loadTrackLyrics,
   revertAutoDistributeTrackLyrics,
   setTrackLyrics,
@@ -47,6 +48,7 @@ import {
   type LyricLineDto,
   type LyricsDto,
 } from './lyricsStore';
+import { useActiveLineIndex } from './useActiveLineIndex';
 
 export type { LyricLineDto, LyricsDto };
 
@@ -64,20 +66,37 @@ interface LyricsViewProps {
   onClose?: () => void;
 }
 
+const NO_LINES: LyricLineDto[] = [];
+
+// Format as standard LRC
+const formatTimeLrc = (ms: number): string => `[${formatLrcTime(ms)}]`;
+
+/** Stamps the target line with the current time; ticks with the position, so it is a leaf. */
+const SyncNowButton: React.FC<{
+  label: string;
+  fallbackPositionMs: number;
+  onStamp: (positionMs: number) => void;
+}> = ({ label, fallbackPositionMs, onStamp }) => {
+  const positionMs = useLivePositionMs(fallbackPositionMs);
+  return (
+    <Button variant="primary" onClick={() => onStamp(positionMs)}>
+      <Clock /> {label}: {formatTimeLrc(positionMs)}
+    </Button>
+  );
+};
+
 export const LyricsView: React.FC<LyricsViewProps> = ({
   trackTitle,
   trackArtist,
   trackAlbum,
   trackPath,
   durationSec,
-  currentPositionMs: currentPositionMsProp,
+  currentPositionMs: fallbackPositionMs,
   currentLang = 'en',
   variant = 'panel',
   onSeek,
   onClose,
 }) => {
-  // Live position/spectrum (livePlayback): this lyrics view renders, not PlayerView.
-  const currentPositionMs = useLivePositionMs(currentPositionMsProp);
   const loc = getTranslations(currentLang);
   const trackKey = useMemo(
     () => buildLyricsTrackKey({ trackPath, trackTitle, trackArtist, trackAlbum }),
@@ -97,18 +116,6 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const activeLineRef = useRef<HTMLDivElement>(null);
 
-  const fetchLyrics = useCallback(
-    () =>
-      invoke<LyricsDto | null>('get_lyrics', {
-        trackPath: trackPath || null,
-        title: trackTitle || 'Unknown',
-        artist: trackArtist || 'Unknown',
-        album: trackAlbum || null,
-        durationSec: durationSec || null,
-      }),
-    [trackTitle, trackArtist, trackAlbum, trackPath, durationSec],
-  );
-
   // Fetch the song lyrics (skips network/disk if already cached in the shared store for this track)
   const loadLyrics = useCallback(
     async (force = false) => {
@@ -116,9 +123,13 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       if (force) {
         setSaveSuccessMsg(null);
       }
-      await loadTrackLyrics(trackKey, fetchLyrics, force);
+      await loadTrackLyrics(
+        trackKey,
+        () => fetchLyrics({ trackPath, trackTitle, trackArtist, trackAlbum, durationSec }),
+        force,
+      );
     },
-    [trackKey, fetchLyrics],
+    [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec],
   );
 
   useEffect(() => {
@@ -138,31 +149,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     setSaveSuccessMsg(null);
   }, [trackKey]);
 
-  // Effective lines with the offset applied (offsetMs)
-  const effectiveLines = useMemo(() => {
-    if (!lyrics || !lyrics.lines) return [];
-    return lyrics.lines.map((line) => ({
-      ...line,
-      effective_time_ms: Math.max(0, line.time_ms + offsetMs),
-    }));
-  }, [lyrics, offsetMs]);
-
-  // Find the current line index
-  const activeIndex = useMemo(() => {
-    if (!lyrics || !lyrics.is_synced || effectiveLines.length === 0) {
-      return -1;
-    }
-
-    let found = -1;
-    for (let i = 0; i < effectiveLines.length; i++) {
-      if (effectiveLines[i].effective_time_ms <= currentPositionMs) {
-        found = i;
-      } else {
-        break;
-      }
-    }
-    return found;
-  }, [lyrics, effectiveLines, currentPositionMs]);
+  const syncedLines = lyrics?.is_synced && lyrics.lines ? lyrics.lines : NO_LINES;
+  const activeIndex = useActiveLineIndex(syncedLines, offsetMs, fallbackPositionMs);
 
   // Autoscroll to the active line
   useEffect(() => {
@@ -204,7 +192,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     const line = lyrics?.lines[idx];
     if (line) onSeek(Math.max(0, line.time_ms + offsetMs));
   });
-  const handleSetLineTimeNow = useStableCallback((idx: number) => handleSetLineTime(idx, currentPositionMs));
+  const handleSetLineTimeNow = useStableCallback((idx: number) => handleSetLineTime(idx, currentPositionMs(fallbackPositionMs)));
 
   // Transliteration per line, computed once per lyrics/mode change instead of on every position tick.
   const romajiLines = useMemo(() => {
@@ -212,6 +200,16 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     return lyrics.lines.map((line) =>
       romajiMode === 'romaji' || hasJapaneseCharacters(line.text) ? toRomaji(line.text) : null,
     );
+  }, [lyrics, romajiMode]);
+
+  const plainText = useMemo(() => {
+    const plain = lyrics?.plain_lyrics;
+    if (!plain || romajiMode === 'original') return plain;
+    if (romajiMode === 'romaji') return toRomaji(plain);
+    return plain
+      .split('\n')
+      .map((line) => (hasJapaneseCharacters(line) ? `${line}\n[${toRomaji(line)}]` : line))
+      .join('\n');
   }, [lyrics, romajiMode]);
 
   // Automatic line layout (Auto-Sync) along the track duration
@@ -226,9 +224,6 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     if (!revertAutoDistributeTrackLyrics(trackKey)) return;
     setSaveSuccessMsg(null);
   };
-
-  // Format as standard LRC
-  const formatTimeLrc = (ms: number): string => `[${formatLrcTime(ms)}]`;
 
   // Save to a local .lrc file
   const handleSaveLrc = async () => {
@@ -441,9 +436,11 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             </div>
           </div>
 
-          <Button variant="primary" onClick={() => handleSetLineTime(syncTargetIndex, currentPositionMs)}>
-            <Clock /> {loc.lyricsView.clickAtTime}: {formatTimeLrc(currentPositionMs)}
-          </Button>
+          <SyncNowButton
+            label={loc.lyricsView.clickAtTime}
+            fallbackPositionMs={fallbackPositionMs}
+            onStamp={(positionMs) => handleSetLineTime(syncTargetIndex, positionMs)}
+          />
         </div>
       )}
 
@@ -526,17 +523,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             </Callout>
 
             <div className="text-base leading-loose whitespace-pre-line wrap-anywhere text-fg opacity-90">
-              {romajiMode === 'original'
-                ? lyrics.plain_lyrics
-                : romajiMode === 'romaji'
-                ? toRomaji(lyrics.plain_lyrics)
-                : lyrics.plain_lyrics
-                    .split('\n')
-                    .map((pl) => {
-                      if (!hasJapaneseCharacters(pl)) return pl;
-                      return `${pl}\n[${toRomaji(pl)}]`;
-                    })
-                    .join('\n')}
+              {plainText}
             </div>
           </div>
         )}
