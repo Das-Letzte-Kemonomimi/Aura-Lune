@@ -129,15 +129,34 @@ interface DragState {
   panningTime: boolean;
 }
 
+const EDGE_MARKER_HEIGHT = 18;
+
+/** Fades of the two edge markers, kept while the note area stays in place. */
+interface EdgeGradients {
+  key: string;
+  top: CanvasGradient;
+  bottom: CanvasGradient;
+}
+
+function edgeGradients(ctx: CanvasRenderingContext2D, roll: { y: number; h: number }, cached: EdgeGradients | null): EdgeGradients {
+  const key = `${roll.y}:${roll.h}`;
+  if (cached?.key === key) return cached;
+  const fade = (from: number, to: number) => {
+    const gradient = ctx.createLinearGradient(0, from, 0, to);
+    gradient.addColorStop(0, COLORS.edgeMarker);
+    gradient.addColorStop(1, COLORS.edgeMarkerFade);
+    return gradient;
+  };
+  const bottom = roll.y + roll.h;
+  return { key, top: fade(roll.y, roll.y + EDGE_MARKER_HEIGHT), bottom: fade(bottom, bottom - EDGE_MARKER_HEIGHT) };
+}
+
 /** Translucent strip with a triangle on the top / bottom edge: "there are more notes here, scroll". */
-function drawEdgeMarker(ctx: CanvasRenderingContext2D, roll: { x: number; y: number; w: number; h: number }, edge: 'top' | 'bottom') {
-  const h = 18;
+function drawEdgeMarker(ctx: CanvasRenderingContext2D, roll: { x: number; y: number; w: number; h: number }, edge: 'top' | 'bottom', gradients: EdgeGradients) {
+  const h = EDGE_MARKER_HEIGHT;
   const y0 = edge === 'top' ? roll.y : roll.y + roll.h;
   const y1 = edge === 'top' ? roll.y + h : roll.y + roll.h - h;
-  const grad = ctx.createLinearGradient(0, y0, 0, y1);
-  grad.addColorStop(0, COLORS.edgeMarker);
-  grad.addColorStop(1, COLORS.edgeMarkerFade);
-  ctx.fillStyle = grad;
+  ctx.fillStyle = gradients[edge];
   ctx.fillRect(roll.x, Math.min(y0, y1), roll.w, h);
   const cx = roll.x + 14;
   const tip = edge === 'top' ? y0 + 3 : y0 - 3;
@@ -181,6 +200,7 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
   const activePitchesRef = useRef<number[]>([]);
   const rowsKeyRef = useRef<RowsLayerKey | null>(null);
   const rowsLayerRef = useRef<{ rows: HTMLCanvasElement; keys: HTMLCanvasElement } | null>(null);
+  const edgeGradientsRef = useRef<EdgeGradients | null>(null);
   const minimapKeyRef = useRef<MinimapKey | null>(null);
   const minimapLayerRef = useRef<HTMLCanvasElement | null>(null);
   const densityRef = useRef<{ notes: NoteIndex; duration: number; buckets: number; value: number[] } | null>(null);
@@ -361,8 +381,12 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
         viewRows,
         scrollRows: scrollRowsRef.current,
       });
-      if (hidden.above) drawEdgeMarker(ctx, roll, 'top');
-      if (hidden.below) drawEdgeMarker(ctx, roll, 'bottom');
+      if (hidden.above || hidden.below) {
+        const gradients = edgeGradients(ctx, roll, edgeGradientsRef.current);
+        edgeGradientsRef.current = gradients;
+        if (hidden.above) drawEdgeMarker(ctx, roll, 'top', gradients);
+        if (hidden.below) drawEdgeMarker(ctx, roll, 'bottom', gradients);
+      }
     }
 
     // --- playhead ---

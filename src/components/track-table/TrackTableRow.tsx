@@ -25,6 +25,8 @@ export interface TrackTableRowProps {
   grip?: { label: string; onPointerDown: (e: React.PointerEvent) => void };
   dropSide?: 'before' | 'after';
   dragged?: boolean;
+  /** Exact height (px) for a table that renders only its visible rows. */
+  height?: number;
 }
 
 /** One row of the Library and Playlists tables. A click plays it; Ctrl or Shift and a click select it. */
@@ -43,6 +45,7 @@ export function TrackTableRow({
   grip,
   dropSide,
   dragged,
+  height,
 }: TrackTableRowProps) {
   return (
     <div
@@ -52,6 +55,7 @@ export function TrackTableRow({
       data-row={position}
       data-drop={dropSide}
       tabIndex={focusable ? 0 : -1}
+      style={height === undefined ? undefined : { height }}
       onClick={(e) => (e.ctrlKey || e.metaKey || e.shiftKey ? onToggle(e.shiftKey) : onPlay())}
       // Shift+click would also select the text between the two rows.
       onMouseDown={(e) => {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Activity, ChevronDown, Gauge, Power, RotateCcw, Save, Sliders, Sparkles } from '../../components/ui/icons';
-import { SpectrumVisualizer } from '../../components';
+import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
 import { type EqualizerPreset } from '../../types/equalizer';
 import type { DspPresetRecord, PlaybackStatus } from '../../types/player';
 import { type Language, getTranslations } from '../../i18n';

@@ -2,7 +2,7 @@ import React from 'react';
 import { Activity, Headphones, Power, Sliders } from '../../../components/ui/icons';
 import type { PlaybackStatus } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
-import { ToggleSwitch } from '../../../components';
+import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
 import {
   Button,
   Card,

@@ -14,7 +14,7 @@ import {
   Card,
   Skeleton,
 } from '../../../components/ui';
-import { ToggleSwitch } from '../../../components';
+import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
 import type {
   ProviderCacheStats,
   ProviderStatus,

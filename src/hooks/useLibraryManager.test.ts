@@ -319,7 +319,7 @@ describe('useLibraryManager hook', () => {
     expect(result.current.sortedTracks[1].title).toBe('Beta');
   });
 
-  it('handleScanPaths returns updated tracks and respects skipAutoActivate', async () => {
+  it('handleScanPaths reports the scan and respects skipAutoActivate', async () => {
     const mockTracks: TrackRecord[] = [
       {
         id: 1,
@@ -368,12 +368,12 @@ describe('useLibraryManager hook', () => {
       }),
     );
 
-    let scanned: Awaited<ReturnType<typeof result.current.handleScanPaths>> = null;
+    let scanned = false;
     await act(async () => {
       scanned = await result.current.handleScanPaths(['/music/first.flac'], { skipAutoActivate: true });
     });
 
-    expect(scanned).toEqual({ tracks: mockTracks, albums: [] });
+    expect(scanned).toBe(true);
     expect(mockInvoke).not.toHaveBeenCalledWith('set_active_track', expect.anything());
   });
 
@@ -567,5 +567,24 @@ describe('useLibraryManager hook', () => {
       result.current.setSmartPlaylistFilter('all');
     });
     expect(result.current.sortedTracks).toHaveLength(3);
+  });
+
+  it('handleScanPaths keeps album totals and does not load every song', async () => {
+    const album = { id: 1, title: 'A', album_artist: 'B', year: null, cover_path: null, track_count: 3, duration_ms: 9, min_year: 2001 };
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'scan_paths') return { total_files_found: 1, new_or_updated_tracks: 1, skipped_unchanged: 0, errors: 0 };
+      if (cmd === 'get_library_summary') return { total_tracks: 3, total_albums: 1, total_duration_ms: 9 };
+      if (cmd === 'get_library_albums_with_stats') return [album];
+      return null;
+    });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+
+    await act(async () => {
+      await result.current.handleScanPaths(['/music/a.flac']);
+    });
+
+    expect(result.current.albums).toEqual([album]);
+    expect(result.current.librarySummary?.total_tracks).toBe(3);
+    expect(mockInvoke).not.toHaveBeenCalledWith('get_library_tracks');
   });
 });

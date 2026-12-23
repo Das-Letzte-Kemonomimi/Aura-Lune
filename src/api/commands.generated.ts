@@ -63,6 +63,7 @@ export const COMMAND_NAMES = [
   'extend_and_play_queue',
   'fetch_and_apply_cover',
   'find_duplicate_tracks',
+  'find_library_tracks',
   'forget_sound_profile',
   'get_active_theme',
   'get_album_tracks',

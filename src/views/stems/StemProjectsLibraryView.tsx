@@ -14,7 +14,7 @@ import { getTranslations, type Language } from '../../i18n';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { fmt } from '../../utils/fmt';
 import { Badge, Button, Callout, Card, EmptyState, IconButton, PageHeader, TextField, ViewPage, ConfirmDialog } from '../../components/ui';
-import { StemProjectsCardSkeleton } from '../../components';
+import { StemProjectsCardSkeleton } from '../../components/layout/skeletons/MediaViewsSkeleton';
 
 interface StemProjectsLibraryViewProps {
   onOpenProject: (projectId: number) => void;

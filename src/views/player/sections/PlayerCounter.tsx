@@ -1,5 +1,5 @@
 import React from 'react';
-import { SevenSegment } from '../../../components';
+import { SevenSegment } from '../../../components/player/SevenSegment';
 import { useLiveSelector } from '../../../state/livePlayback';
 import type { PlayerViewProps } from '../PlayerView';
 import { parseBoolean, usePersistedState } from '../../../hooks/usePersistedState';

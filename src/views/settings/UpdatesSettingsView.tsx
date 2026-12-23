@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import {
   AlertTriangle,
   CheckCircle,
@@ -14,11 +14,13 @@ import { errorMessage, openExternalUrl } from '../../api/ipc';
 import { type Language, type Translations } from '../../i18n';
 import type { BuildInfo, InstallKind, UpdateInfo, UpdateProgress } from '../../types/updates';
 import { fmt } from '../../utils/fmt';
-import { ToggleSwitch } from '../../components';
-import { MarkdownText } from '../../components';
-import { ChangelogView } from '../changelog/ChangelogView';
+import { ToggleSwitch } from '../../components/common/ToggleSwitch';
+import { MarkdownText } from '../../components/common/MarkdownText';
 import { cn } from '../../utils/cn';
 import { SettingsPage } from './SettingsPage';
+
+/** Loaded with this page only: the release notes of every version come with it. */
+const ChangelogView = lazy(() => import('../changelog/ChangelogView').then((m) => ({ default: m.ChangelogView })));
 
 export interface UpdatesSettingsViewProps {
   language: Language;
@@ -236,7 +238,9 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
         </Callout>
       )}
 
-      <ChangelogView currentLang={language} channel={buildInfo?.channel} />
+      <Suspense fallback={null}>
+        <ChangelogView currentLang={language} channel={buildInfo?.channel} />
+      </Suspense>
     </SettingsPage>
   );
 };

@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { Bookmark } from '../../../components/ui/icons';
-import { WaveformCanvas } from '../../../components';
+import { WaveformCanvas } from '../../../components/player/WaveformCanvas';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';

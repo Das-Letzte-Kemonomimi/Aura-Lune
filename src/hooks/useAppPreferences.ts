@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { setSetting } from '../api/settings';
+import { clearRecapCache } from '../state/recapCache';
 import type { Translations } from '../i18n';
 import type { AlbumPlaybackBehavior } from '../types/playback';
-import { DEFAULT_VOLUME_OSD_POSITION, type VolumeOsdPosition } from '../components';
+import { DEFAULT_VOLUME_OSD_POSITION, type VolumeOsdPosition } from '../components/player/VolumeOsd';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 
 export interface UseAppPreferencesOptions {
@@ -91,6 +92,7 @@ export function useAppPreferences({ showMessage, loc }: UseAppPreferencesOptions
   const handleClearListeningHistory = useCallback(async () => {
     try {
       await invoke('clear_listening_history');
+      clearRecapCache();
       showMessage(loc.notifications.listeningHistoryCleared);
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`);

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { WaveformStyleSwitch } from '../../../components';
+import { WaveformStyleSwitch } from '../../../components/player/WaveformStyleSwitch';
 import { useTrimToFit } from '../../../hooks/useTrimToFit';
 import { PlayerCounter } from './PlayerCounter';
 import { PlayerLamps, type PlayerLampsProps } from './PlayerLamps';

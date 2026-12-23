@@ -17,7 +17,7 @@ import {
   SettingRow,
   StatusDot,
 } from '../ui';
-import { ToggleSwitch } from '../common';
+import { ToggleSwitch } from '../common/ToggleSwitch';
 import type { Translations } from '../../i18n';
 
 /** The two simulated media. */

@@ -5,7 +5,7 @@ import type { PlayerViewProps } from '../PlayerView';
 import { useLiveVolume } from '../../../state/livePlayback';
 import { cn } from '../../../utils/cn';
 import { Button, Chip, IconButton } from '../../../components/ui';
-import { VolumeIcon, VolumeSlider } from '../../../components';
+import { VolumeIcon, VolumeSlider } from '../../../components/player/VolumeSlider';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
 import { PlayerAtmosphereMenu, type PlayerAtmosphereMenuProps } from './PlayerAtmosphereMenu';
 import { PlayerMoreMenu, type PlayerMoreMenuProps } from './PlayerMoreMenu';

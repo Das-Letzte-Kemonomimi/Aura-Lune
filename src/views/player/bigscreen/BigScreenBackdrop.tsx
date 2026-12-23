@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { AnimeAmbienceFX, SpectrumVisualizer } from '../../../components';
+import { AnimeAmbienceFX } from '../../../components/player/AnimeAmbienceFX';
+import { SpectrumVisualizer } from '../../../components/player/SpectrumVisualizer';
 import type { AmbienceMode } from '../../../components/player/ambienceModes';
 import type { Language } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { coverUrlWithSize } from '../../../utils/mediaUrl';
 import type { BigScreenAmbientSpectrum, BigScreenBackdropMode } from './bigScreenModel';
+import { prefersReducedMotion } from '../../../utils/prefersReducedMotion';
 
 export interface BigScreenBackdropProps {
   mode: BigScreenBackdropMode;
@@ -16,11 +18,6 @@ export interface BigScreenBackdropProps {
   ambientSpectrum: BigScreenAmbientSpectrum;
   currentLang: Language;
 }
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
 
 const COVER_AURA_FALLBACK_STYLE: React.CSSProperties = {
   background:

@@ -5,12 +5,11 @@
  * app would render 20×/s. Instead:
  * - `App` gets the status only on meaningful changes (state, track, volume, DSP…) and
  *   with the position refreshed at most once a second (enough for bookmarks, session saving etc.),
- * - components drawing progress / visualisations subscribe to this store through `useLiveStatus`,
- *   `useLivePositionMs` or `useLiveSpectrum`, and only they render.
+ * - components drawing progress / visualisations subscribe to this store through `useLivePositionMs`
+ *   or `useLiveSpectrum`, and only they render.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import type { PlaybackStatus } from '../types/playback';
 
 export interface LivePlaybackSnapshot {
   /** `false` until the first status/seek arrives; until then the hooks return the prop values. */
@@ -138,10 +137,6 @@ export const livePlayback = {
   },
 };
 
-function useSnapshot(): LivePlaybackSnapshot {
-  return useSyncExternalStore(livePlayback.subscribe, livePlayback.getSnapshot, livePlayback.getSnapshot);
-}
-
 /** Current playback position (ms); `fallback` before the first backend status. */
 export function useLivePositionMs(fallback: number): number {
   return useLiveSelector((s) => (s.ready ? s.positionMs : fallback));
@@ -167,18 +162,6 @@ export function useLiveSpectrum(fallback: number[]): number[] {
 
 function liveSpectrum(): number[] | null {
   return snapshot.ready && snapshot.spectrum.length > 0 ? snapshot.spectrum : null;
-}
-
-/**
- * Returns `status` with the current `position_ms` and `spectrum`. The component calling this hook
- * renders on every status frame: use it only in components that draw progress.
- */
-export function useLiveStatus<T extends Pick<PlaybackStatus, 'position_ms' | 'spectrum'>>(status: T): T {
-  const s = useSnapshot();
-  if (!s.ready) return status;
-  const spectrum = s.spectrum.length > 0 ? s.spectrum : status.spectrum;
-  if (status.position_ms === s.positionMs && status.spectrum === spectrum) return status;
-  return { ...status, position_ms: s.positionMs, spectrum };
 }
 
 /**

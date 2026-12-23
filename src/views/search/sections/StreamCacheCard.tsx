@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { Database, Trash2 } from '../../../components/ui/icons';
 import { Button, Card, FieldLabel, SettingRow, TextField } from '../../../components/ui';
-import { ToggleSwitch } from '../../../components';
+import { ToggleSwitch } from '../../../components/common/ToggleSwitch';
 import type { ProviderCacheStats } from '../../../types/integrations';
 import { formatBytes } from '../../../utils/fileSizeFormat';
 import { fmt } from '../../../utils/fmt';

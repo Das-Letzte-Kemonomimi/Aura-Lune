@@ -8,12 +8,10 @@ import {
   Image,
   ListMusic,
 } from '../../../components/ui/icons';
-import {
-  CoverArtStage,
-  TapeDeckWidget,
-  VinylTurntable,
-  VuMeterWidget,
-} from '../../../components';
+import { CoverArtStage } from '../../../components/player/CoverArtStage';
+import { TapeDeckWidget } from '../../../components/player/TapeDeckWidget';
+import { VinylTurntable } from '../../../components/player/VinylTurntable';
+import { VuMeterWidget } from '../../../components/player/VuMeterWidget';
 import { Badge, IconButton, SegmentedControl, StatusDot } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import { useLiveSelector } from '../../../state/livePlayback';

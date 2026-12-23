@@ -4,7 +4,7 @@ import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { fmt } from '../../utils/fmt';
-import { ToggleSwitch } from '../common';
+import { ToggleSwitch } from '../common/ToggleSwitch';
 import {
   Button,
   Callout,

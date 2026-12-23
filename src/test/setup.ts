@@ -3,6 +3,7 @@ import { invokeMock } from './ipcMock';
 import { resetSettingsSnapshot } from '../api/settings';
 import { resetToolsStatusRequest } from '../api/tools';
 import { livePlayback } from '../state/livePlayback';
+import { clearRecapCache } from '../state/recapCache';
 import { resetSettingsData } from '../state/settingsData';
 
 vi.mock('@tauri-apps/api/core', async () => {
@@ -17,4 +18,5 @@ beforeEach(() => {
   resetSettingsData();
   resetSettingsSnapshot();
   resetToolsStatusRequest();
+  clearRecapCache();
 });

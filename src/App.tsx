@@ -26,35 +26,29 @@ import { useAudioMasteringEffects } from './hooks/useAudioMasteringEffects';
 import { useVolumeUnit } from './hooks/useVolumeUnit';
 import { useAppBootstrap } from './hooks/useAppBootstrap';
 import { useMainRouterProps } from './hooks/useMainRouterProps';
-import { useAppSettingsModalProps } from './views/settings/useAppSettingsModalProps';
-import { AppModalsContainer } from './components';
-import { useAppModalsProps } from './components';
+import { AppModalsContainer } from './components/modals/AppModalsContainer';
+import { useAppModalsProps } from './components/modals/useAppModalsProps';
 import { buildExportFormProps } from './components/modals/exportModalProps';
-import { MainContentRouter } from './components';
-import { AppHeader } from './components';
-import { useAppHeaderProps } from './components';
-import { BottomPlaybackDock } from './components';
-import { useBottomPlaybackDockProps } from './components';
+import { MainContentRouter } from './components/layout/MainContentRouter';
+import { AppHeader } from './components/layout/AppHeader';
+import { useAppHeaderProps } from './components/layout/useAppHeaderProps';
+import { BottomPlaybackDock } from './components/layout/BottomPlaybackDock';
+import { useBottomPlaybackDockProps } from './components/layout/useBottomPlaybackDockProps';
 import { usePlayerBarLayoutAttribute } from './hooks/usePlayerBarLayout';
 import { useNowPlayingNavigation } from './hooks/useNowPlayingNavigation';
-import { BackgroundLayer } from './components';
-import { DragDropOverlay } from './components';
-import { QueueDrawer } from './components';
-import { StartupSplash } from './components';
+import { BackgroundLayer } from './components/layout/BackgroundLayer';
+import { DragDropOverlay } from './components/layout/DragDropOverlay';
+import { QueueDrawer } from './components/layout/QueueDrawer';
+import { StartupSplash } from './components/layout/StartupSplash';
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 
 import { loadAppSettingsModal } from './views/settings/loadAppSettingsModal';
 
-const AppSettingsModal = lazy(loadAppSettingsModal);
 import { currentPositionMs } from './state/livePlayback';
-import {
-  TAPE_TYPES,
-  type TapeType,
-  MiniPlayerWidget,
-  AnimeAmbienceFX,
-  VolumeOsd,
-} from './components';
-import { BigScreenView } from './views/player/BigScreenView';
+import { TAPE_TYPES, type TapeType } from './components/player/tapeThemes';
+import { MiniPlayerWidget } from './components/player/MiniPlayerWidget';
+import { AnimeAmbienceFX } from './components/player/AnimeAmbienceFX';
+import { VolumeOsd } from './components/player/VolumeOsd';
 
 import { useAmbienceMode, useAmbienceOpacity } from './hooks/useAmbienceMode';
 import { useAppPreferences } from './hooks/useAppPreferences';
@@ -62,16 +56,14 @@ import { usePlayerTab, type PlayerTab } from './hooks/usePlayerTab';
 import { useVisualizerMode } from './hooks/useVisualizerMode';
 import { getTranslations } from './i18n';
 import { useLanguage } from './hooks/useLanguage';
-import type {
-  PlaybackStatus,
-  AlbumPlaybackBehavior,
-} from './types/playback';
+import type { PlaybackStatus } from './types/playback';
 import { DEFAULT_PLAYBACK_STATUS } from './types/player';
 import type {
   AlbumRecord,
 } from './types/library';
 import { formatTime, formatTimeMs } from './utils/timeFormat';
-import { BackgroundExportBadge, BackgroundScanBadge } from './components';
+import { BackgroundExportBadge } from './components/layout/BackgroundExportBadge';
+import { BackgroundScanBadge } from './components/layout/BackgroundScanBadge';
 import { useSleepTimer } from './hooks/useSleepTimer';
 import { useProfileBackup } from './hooks/useProfileBackup';
 import { useMiniPlayer } from './hooks/useMiniPlayer';
@@ -81,18 +73,16 @@ import { parseOneOf, usePersistedState } from './hooks/usePersistedState';
 import { resolveActiveTabAfterNavVisibilityChange, useNavTabs } from './hooks/useNavTabs';
 import { useToasts } from './hooks/useToasts';
 import { useUpdateManager } from './hooks/useUpdateManager';
-import { useBigScreenProps } from './hooks/useBigScreenProps';
 import { usePlaybackErrorToasts } from './hooks/usePlaybackErrorToasts';
 import { useToolMissingToasts } from './hooks/useToolMissingToasts';
 import { Toaster } from './components/ui';
 
-export type { AlbumPlaybackBehavior };
+const AppSettingsModal = lazy(loadAppSettingsModal);
+const BigScreenHost = lazy(() => import('./views/player/BigScreenHost').then((m) => ({ default: m.BigScreenHost })));
 
 export default function App() {
   const [filePath, setFilePath] = useState('');
   const [status, setStatus] = useState<PlaybackStatus>(DEFAULT_PLAYBACK_STATUS);
-
-  // Volume percentage for the slider fill (progress is computed by components through `useLiveStatus`)
 
   // UI language (`useLanguage`): English by default, saved when the listener picks another
   const { language, setLanguage, changeLanguage } = useLanguage();
@@ -170,6 +160,7 @@ export default function App() {
     setStatsModalTrack,
     setCreateStemProjectTrack,
     setIsCreateStemProjectOpen,
+    setIsSaveQueueModalOpen,
   } = modalManager;
 
 
@@ -354,7 +345,7 @@ export default function App() {
 
   // Scrobbler Manager (Discord RPC, Last.fm, ListenBrainz)
   const scrobblerManager = useScrobblerManager({
-    isSettingsOpen,
+    isDiscordStatusShown: isSettingsOpen && settingsTab === 'integrations',
     showMessage,
     loc,
   });
@@ -703,16 +694,18 @@ export default function App() {
     showMessage,
   });
 
+  const { handleLoadAndPlay } = libraryActions;
+  const playDownloadedPath = useCallback((path: string) => void handleLoadAndPlay(path), [handleLoadAndPlay]);
+  const { addUrisToQueue, addTrackNextToQueue } = playbackQueue;
+  const queueDownloadedPath = useCallback((path: string) => addUrisToQueue([path]), [addUrisToQueue]);
   const downloadsManager = useDownloadsManager({
     visible: activeTab === 'downloads',
     onLibraryUpdated: loadLibrary,
     onPlayTrack: handlePlayLibraryTrack,
-    onPlayPath: (path) => {
-      void libraryActions.handleLoadAndPlay(path);
-    },
+    onPlayPath: playDownloadedPath,
     onAddToQueue: handleAddTrackToQueue,
-    onAddTrackNext: playbackQueue.addTrackNextToQueue,
-    onAddUriToQueue: (path) => playbackQueue.addUrisToQueue([path]),
+    onAddTrackNext: addTrackNextToQueue,
+    onAddUriToQueue: queueDownloadedPath,
   });
 
   const handleTrackKeyBpmUpdated = useCallback((trackId: number, bpm: number, keyName: string) => {
@@ -796,60 +789,6 @@ export default function App() {
   });
 
 
-
-  const settingsModalProps = useAppSettingsModalProps({
-    language,
-    loc,
-    appVersion,
-    updateManager,
-    showMessage,
-    audioSettings,
-    themeManager,
-    modalManager,
-    sessionManager,
-    scrobblerManager,
-    libraryManager,
-    dspManager,
-    playbackController,
-    masteringEffects,
-    preferences,
-    soundProfiles,
-    audioDevices: {
-      volumeUnit,
-      handleSetVolumeUnit,
-      volumeCurve,
-      handleSetVolumeCurve,
-    },
-    themes: {
-      setLanguage: changeLanguage,
-      customBgPath,
-      setCustomBgPath,
-      themeBgImage,
-      isExternalWallpaperDrag: isDraggingWallpaper,
-      handlePickWallpaperFromDisk,
-      handleWallpaperDrop,
-      handleUploadBgImage,
-      handleRemoveBgImage,
-      handleThemeOverlayChange,
-      handleThemeBlurChange,
-      handleSelectIconStyle,
-      handleExportTheme,
-      handleImportTheme,
-    },
-    backup: {
-      handleExportProfileBackup,
-      handleImportProfileBackup,
-      handleTriggerBackgroundCoverFetch,
-      coverSyncProgress,
-      discordRpcEnabled,
-      discordRpcConnected,
-      discordClientId,
-      handleToggleDiscordRpc,
-      handleSaveDiscordClientId,
-      crossfadeDuration,
-      handleCrossfadeDurationChange,
-    },
-  });
 
   const mainRouterProps = useMainRouterProps({
     activeTab,
@@ -1034,6 +973,10 @@ export default function App() {
     setIsQueueOpen(false);
   }, [setIsQueueOpen]);
 
+  const openSaveQueue = useCallback(() => {
+    setIsSaveQueueModalOpen(true);
+  }, [setIsSaveQueueModalOpen]);
+
   const closeBigScreen = useCallback(() => {
     setIsBigScreen(false);
   }, []);
@@ -1050,51 +993,6 @@ export default function App() {
     setCreateStemProjectTrack(currentPlayingTrack || null);
     setIsCreateStemProjectOpen(true);
   }, [setCreateStemProjectTrack, setIsCreateStemProjectOpen, currentPlayingTrack]);
-
-  const bigScreenProps = useBigScreenProps({
-    status,
-    filePath,
-    currentPlayingTrack,
-    currentAlbum,
-    tracks,
-    albums,
-    currentCover,
-    isCoverLoading,
-    effectiveDisplayTitle,
-    effectiveDisplayArtist,
-    cleanLiveTitle,
-    trackWaveformPeaks,
-    trackWaveformBands,
-    isWaveformLoading,
-    trackBpm: activeTrackKeyBpm.bpm,
-    dspCombination,
-    dspBadgeTitle,
-    dspManager,
-    playbackController,
-    playbackQueue,
-    libraryActions,
-    modalManager,
-    queueOrigins: playlistManager.queueOrigins,
-    infinityQueue,
-    language,
-    volumeUnit,
-    formatVolumeValue,
-    onToggleVolumeUnit: handleToggleVolumeUnit,
-    visualMode: nowPlayingVisualMode,
-    onVisualModeChange: handleSelectNowPlayingVisualMode,
-    vinylRpm,
-    onVinylRpmChange: handleSelectVinylRpm,
-    tapeType,
-    onTapeTypeChange: handleSelectTapeType,
-    tapeSpeed,
-    onTapeSpeedChange: handleSelectTapeSpeed,
-    ambienceMode,
-    ambienceOpacity,
-    onOpenCoverPicker: handleOpenCoverPicker,
-    onUploadCustomCoverDirect: handleUploadCustomCoverDirect,
-    onCreateStemProject: handleOpenCreateStemFromCurrent,
-    onClose: closeBigScreen,
-  });
 
   const appHeaderProps = useAppHeaderProps({
     updateAvailable: updateManager.hasUpdate,
@@ -1233,7 +1131,7 @@ export default function App() {
           onPlayQueueIndex={handlePlayQueueIndex}
           onMoveQueueItem={handleMoveQueueItem}
           onRemoveFromQueue={handleRemoveFromQueue}
-          onSaveQueue={() => modalManager.setIsSaveQueueModalOpen(true)}
+          onSaveQueue={openSaveQueue}
           formatTime={formatTime}
           loc={loc}
         />
@@ -1241,29 +1139,118 @@ export default function App() {
       </div>
 
       {/* Immersive Kiosk / full-screen Now Playing mode (F11) */}
-      {isBigScreen && <BigScreenView {...bigScreenProps} />}
+      {isBigScreen && (
+        <Suspense fallback={null}>
+          <BigScreenHost
+            options={{
+              status,
+              filePath,
+              currentPlayingTrack,
+              currentAlbum,
+              tracks,
+              albums,
+              currentCover,
+              isCoverLoading,
+              effectiveDisplayTitle,
+              effectiveDisplayArtist,
+              cleanLiveTitle,
+              trackWaveformPeaks,
+              trackWaveformBands,
+              isWaveformLoading,
+              trackBpm: activeTrackKeyBpm.bpm,
+              dspCombination,
+              dspBadgeTitle,
+              dspManager,
+              playbackController,
+              playbackQueue,
+              libraryActions,
+              modalManager,
+              queueOrigins: playlistManager.queueOrigins,
+              infinityQueue,
+              language,
+              volumeUnit,
+              formatVolumeValue,
+              onToggleVolumeUnit: handleToggleVolumeUnit,
+              visualMode: nowPlayingVisualMode,
+              onVisualModeChange: handleSelectNowPlayingVisualMode,
+              vinylRpm,
+              onVinylRpmChange: handleSelectVinylRpm,
+              tapeType,
+              onTapeTypeChange: handleSelectTapeType,
+              tapeSpeed,
+              onTapeSpeedChange: handleSelectTapeSpeed,
+              ambienceMode,
+              ambienceOpacity,
+              onOpenCoverPicker: handleOpenCoverPicker,
+              onUploadCustomCoverDirect: handleUploadCustomCoverDirect,
+              onCreateStemProject: handleOpenCreateStemFromCurrent,
+              onClose: closeBigScreen,
+            }}
+          />
+        </Suspense>
+      )}
 
       {isSettingsOpen && (
         <Suspense fallback={null}>
           <AppSettingsModal
-            isOpen={isSettingsOpen}
             onClose={closeSettings}
             activeTab={settingsTab}
             onSelectTab={setSettingsTab}
             loc={loc}
-            generalProps={settingsModalProps.generalProps}
-            appearanceProps={settingsModalProps.appearanceProps}
-            playbackProps={settingsModalProps.playbackProps}
-            audioProps={settingsModalProps.audioProps}
-            engineProps={settingsModalProps.engineProps}
-            libraryProps={settingsModalProps.libraryProps}
-            integrationsProps={settingsModalProps.integrationsProps}
-            providersProps={settingsModalProps.providersProps}
-            dataProps={settingsModalProps.dataProps}
-            toolsProps={settingsModalProps.toolsProps}
-            updatesProps={settingsModalProps.updatesProps}
-            aboutProps={settingsModalProps.aboutProps}
             updateAvailable={updateManager.hasUpdate}
+            params={{
+              language,
+              loc,
+              appVersion,
+              updateManager,
+              showMessage,
+              audioSettings,
+              themeManager,
+              modalManager,
+              sessionManager,
+              scrobblerManager,
+              libraryManager,
+              dspManager,
+              playbackController,
+              masteringEffects,
+              preferences,
+              soundProfiles,
+              audioDevices: {
+                volumeUnit,
+                handleSetVolumeUnit,
+                volumeCurve,
+                handleSetVolumeCurve,
+              },
+              themes: {
+                setLanguage: changeLanguage,
+                customBgPath,
+                setCustomBgPath,
+                themeBgImage,
+                isExternalWallpaperDrag: isDraggingWallpaper,
+                handlePickWallpaperFromDisk,
+                handleWallpaperDrop,
+                handleUploadBgImage,
+                handleRemoveBgImage,
+                handleThemeOverlayChange,
+                handleThemeBlurChange,
+                handleSelectIconStyle,
+                handleExportTheme,
+                handleImportTheme,
+              },
+              backup: {
+                handleExportProfileBackup,
+                handleImportProfileBackup,
+                handleTriggerBackgroundCoverFetch,
+                coverSyncProgress,
+                discordRpcEnabled,
+                discordRpcConnected,
+                discordClientId,
+                handleToggleDiscordRpc,
+                handleSaveDiscordClientId,
+                crossfadeDuration,
+                handleCrossfadeDurationChange,
+              },
+            }}
           />
         </Suspense>
       )}

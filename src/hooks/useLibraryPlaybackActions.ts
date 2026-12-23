@@ -3,10 +3,10 @@ import { errorMessage, invoke } from '../api/ipc';
 import { currentPositionMs } from '../state/livePlayback';
 import { useStableCallback } from './useStableCallback';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
-import type { LibraryTrackQuery } from '../types/library';
+import type { FoundTrack, LibraryTrackQuery } from '../types/library';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import type { AlbumPlaybackBehavior } from '../types/playback';
-import type { TrackStatsData } from '../components';
+import type { TrackStatsData } from '../components/modals/TrackStatsModal';
 import type { Translations } from '../i18n';
 import { basenameOf } from '../utils/exportPaths';
 import { formatTime, formatTimeMs } from '../utils/timeFormat';
@@ -18,6 +18,11 @@ import {
   type PlaylistOrigins,
   type PlaylistRef,
 } from '../utils/playlistOrigins';
+
+/** The library tracks of files that were just added, one entry per path (`null`: not in the library). */
+async function findLibraryTracks(paths: string[]): Promise<Array<FoundTrack | null>> {
+  return (await invoke<Array<FoundTrack | null> | null>('find_library_tracks', { paths })) ?? [];
+}
 
 export interface UseLibraryPlaybackActionsOptions {
   tracks: TrackRecord[];
@@ -49,7 +54,7 @@ export interface UseLibraryPlaybackActionsOptions {
   handleScanPaths: (
     paths: string[],
     options?: { skipAutoActivate?: boolean },
-  ) => Promise<{ tracks: TrackRecord[]; albums: AlbumRecord[] } | null | void>;
+  ) => Promise<boolean>;
   filteredTracks: TrackRecord[];
   /** Optional SQLite query builder for server-side Shuffle All on 50k+ libraries. */
   buildCurrentTrackQuery?: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
@@ -155,9 +160,9 @@ export function useLibraryPlaybackActions({
         showMessage(fmt(loc.notifications.filesSelectedDolphin, String(selected.length)));
         await handleScanPaths(selected);
 
+        const found = await findLibraryTracks(selected);
         const items: QueueItem[] = selected.map((filePath, idx) => {
-          const matchingTrack = tracks.find((tr) => tr.path === filePath || filePath.endsWith(tr.path));
-          const alb = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
+          const matchingTrack = found[idx]?.track;
           const fname = basenameOf(filePath);
           return {
             id: `picked-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
@@ -165,7 +170,7 @@ export function useLibraryPlaybackActions({
             uri: filePath,
             title: matchingTrack?.title || fname,
             artist: matchingTrack?.artist || 'Local File',
-            album: alb?.title || null,
+            album: found[idx]?.album || null,
             duration_ms: matchingTrack?.duration_ms || 0,
           };
         });
@@ -195,16 +200,11 @@ export function useLibraryPlaybackActions({
       singlePath && /\.(flac|mp3|ogg|wav|m4a|aac|opus|alac|aiff|ape|wma)$/i.test(singlePath),
     );
     try {
-      const scanned = await handleScanPaths(paths, { skipAutoActivate: isSingleAudio });
+      await handleScanPaths(paths, { skipAutoActivate: isSingleAudio });
       if (singlePath && isSingleAudio) {
-        const latestTracks = scanned?.tracks ?? tracks;
-        const matchedTrack = latestTracks.find(
-          (t) => t.path === singlePath || singlePath.endsWith(t.path) || t.path.endsWith(singlePath),
-        );
+        const [found] = await findLibraryTracks([singlePath]);
+        const matchedTrack = found?.track;
         const targetPath = matchedTrack?.path ?? singlePath;
-        const matchingAlb = matchedTrack
-          ? albums.find((a) => a.id === matchedTrack.album_id)
-          : null;
         const fname = basenameOf(targetPath);
         setActiveTrackId(matchedTrack?.id ?? null);
         setFilePath(targetPath);
@@ -219,7 +219,7 @@ export function useLibraryPlaybackActions({
             uri: targetPath,
             title: matchedTrack?.title || fname,
             artist: matchedTrack?.artist || 'Local File',
-            album: matchingAlb?.title || null,
+            album: found?.album || null,
             duration_ms: matchedTrack?.duration_ms || 0,
           };
           if (albumPlaybackMode === 'append') {

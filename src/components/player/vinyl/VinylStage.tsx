@@ -6,6 +6,7 @@ import { cn } from '../../../utils/cn';
 import { VinylRecord } from './VinylRecord';
 import { VinylTonearm } from './VinylTonearm';
 import { DISH_RIM, RECORD, STAGE_H, STAGE_W, platterDegPerSec, stageBox, tonearmAngle, type VinylRpm } from './vinylModel';
+import { prefersReducedMotion } from '../../../utils/prefersReducedMotion';
 
 // Direct-drive inertia: ~0.2 s to spin up, ~0.41 s to brake (the former per-frame lerp of 0.08 / 0.04).
 const PLATTER_TAU_UP = tauFromFrameLerp(0.08);
@@ -18,11 +19,6 @@ const GLOW_BOX = stageBox(RECORD.center.x - GLOW_SIZE / 2, RECORD.center.y - GLO
 /** The platter dish the record rests on. */
 const DISH_SIZE = RECORD.diameter + DISH_RIM * 2;
 const DISH_BOX = stageBox(RECORD.center.x - DISH_SIZE / 2, RECORD.center.y - DISH_SIZE / 2, DISH_SIZE, DISH_SIZE);
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
 
 export interface VinylStageProps {
   coverUrl?: string | null;

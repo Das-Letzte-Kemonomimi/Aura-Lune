@@ -483,6 +483,7 @@ describe('useLibraryPlaybackActions', () => {
     };
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'get_status') return nextStatus;
+      if (cmd === 'find_library_tracks') return [{ track: scannedTrack, album: 'New album' }];
       return null;
     });
 
@@ -490,7 +491,7 @@ describe('useLibraryPlaybackActions', () => {
     const setFilePath = vi.fn();
     const setStatus = vi.fn();
     const refreshQueue = vi.fn().mockResolvedValue(undefined);
-    const handleScanPaths = vi.fn().mockResolvedValue({ tracks: [scannedTrack], albums: [] });
+    const handleScanPaths = vi.fn().mockResolvedValue(true);
 
     const { result } = renderHook(() =>
       useLibraryPlaybackActions({
@@ -534,7 +535,10 @@ describe('useLibraryPlaybackActions', () => {
     expect(handleScanPaths).toHaveBeenCalledWith([droppedPath], { skipAutoActivate: true });
     expect(setActiveTrackId).toHaveBeenCalledWith(42);
     expect(setFilePath).toHaveBeenCalledWith(droppedPath);
-    expect(invokeMock).toHaveBeenCalledWith('set_queue', expect.objectContaining({ startIndex: 0 }));
+    expect(invokeMock).toHaveBeenCalledWith('set_queue', {
+      items: [expect.objectContaining({ track_id: 42, album: 'New album' })],
+      startIndex: 0,
+    });
     expect(refreshQueue).toHaveBeenCalled();
     expect(setStatus).toHaveBeenCalledWith(nextStatus);
   });
