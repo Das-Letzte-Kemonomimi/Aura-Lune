@@ -440,12 +440,12 @@ powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1 -Fast    # skip
 powershell -ExecutionPolicy Bypass -File tests\run_all_tests.ps1 -Bundle  # also build and verify the NSIS installer
 ```
 
-The script executes seven sequential stages:
+The script executes seven stages and prints how long each one took. On Linux, stage 3 runs in the background while stage 4 compiles, and ends before the audio tests start; the Windows script runs everything in sequence, with stages 2 and 3 swapped:
 1. **Rust formatting**: `cargo fmt --all --check`.
-2. **Frontend lint and tests**: `oxlint` and the Vitest suites (unit tests plus the i18n parity checks).
-3. **Frontend type check and build**: `tsc -b && vite build`.
+2. **Frontend type check and build**: `tsc -b && vite build`.
+3. **Frontend lint and tests**: `oxlint` and the Vitest suites (unit tests plus the i18n parity checks).
 4. **Clippy**: `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (engine and timing tests serialised by `.config/nextest.toml`; the Windows script runs up to four engine tests at once, because they play into a fake output there), or single-threaded `cargo test` when nextest is not installed.
+5. **Rust workspace tests**: all unit and integration tests via `cargo nextest run --workspace --all-features` (`.config/nextest.toml` runs the tests that share the sound device or wait on real timers one at a time, and up to four of the engine tests that play into their own fake output at once; on Windows all engine tests use a fake output), or single-threaded `cargo test` when nextest is not installed.
 6. **Desktop smoke test** (run separately only with `--fast`; otherwise part of stage 5): `tests/desktop_smoke_test.rs` verifies that the audio engine boots, storage migrations run, and desktop commands respond.
 7. **Shell syntax**: `bash -n` on every script.
 

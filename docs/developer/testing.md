@@ -24,8 +24,8 @@ All tests across the workspace are decoupled from production source files into d
 
 ### The 7 Stages Verified by `run_all_tests.sh`:
 1. **Rust Formatting**: `cargo fmt --all --check`
-2. **Frontend Linting & Vitest Suite**: `oxlint` + all Vitest test suites
-3. **Frontend TypeScript & Vite Production Build**: `tsc -b && vite build`
+2. **Frontend TypeScript & Vite Production Build**: `tsc -b && vite build`
+3. **Frontend Linting & Vitest Suite**: `oxlint` + all Vitest test suites, in the background while stage 4 and the Rust tests compile
 4. **Rust Clippy**: `cargo clippy --workspace --all-targets --all-features -- -D warnings`
 5. **Rust Workspace Tests**: `cargo nextest run --workspace --all-features` (falls back to `cargo test --workspace --all-features -- --test-threads=1`)
 6. **Desktop Smoke Integration Test**: `desktop_smoke_test` (separately only with `--fast`; otherwise included in stage 5)
@@ -37,5 +37,5 @@ All tests across the workspace are decoupled from production source files into d
 - `./tests/run_all_tests.sh --bundle`: Tests local AppImage bundling if dependencies are present.
 
 ### On Windows
-`tests/run_all_tests.ps1` runs the same stages with `-Fix`, `-Fast` and `-Bundle` (NSIS installer instead of the AppImage). Stage 7 also parses the PowerShell scripts. It needs Git for Windows for `bash -n`, sets `AURALUNE_HEADLESS_AUDIO=1` unless you set it yourself, and restores the environment when it ends.
+`tests/run_all_tests.ps1` runs the same stages, one after another, with `-Fix`, `-Fast` and `-Bundle` (NSIS installer instead of the AppImage). Stage 7 also parses the PowerShell scripts. It needs Git for Windows for `bash -n`, sets `AURALUNE_HEADLESS_AUDIO=1` unless you set it yourself, and restores the environment when it ends.
 
