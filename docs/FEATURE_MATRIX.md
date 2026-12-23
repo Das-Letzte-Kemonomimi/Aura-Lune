@@ -221,8 +221,8 @@
   - An analogue noise generator (`vinylSimulator.ts`) integrated with the turntable and tape deck: micro-groove noise, a rotational 33⅓ / 45 RPM sweep, dust crackle, stylus rumble and warm chrome tape noise (Tape Hiss), with intensity control (0-100%) and auto-sync with playback.
 - [x] **Retro Reel-to-Reel / Cassette Deck (`TapeDeckWidget`)**:
   - The 4th visual mode in the Now Playing section: animated NAB reels whose tape radius changes as the track progresses ($\omega = v/r$), dynamic physics and speeds of 7½ vs 3¾ IPS, unique visual themes for tape types (FE-I ferro brown/aluminium, CR-II chrome/titanium, METAL gunmetal/champagne gold), a mechanical revolution counter and a built-in Lo-Fi FX panel.
-- [x] **15 spectrum visualisation modes (`SpectrumVisualizer`)**:
-  - Modes designed for a wide, low strip: bars, classic and fire analysers, retro, LED matrix, mirror, L/R stereo split, peak meter, wave, glowing line, oscilloscope, ridgeline, scrolling spectrogram, synthwave and sparks. 64 bands per channel at 60 Hz; a mode menu (right-click or the corner button).
+- [x] **24 visualisation modes (`SpectrumVisualizer`)**:
+  - Modes designed for a wide, low strip: bars, classic and fire analysers, retro, LED matrix, mirror, L/R stereo split, peak meter, loudness meter (momentary and short-term LUFS), wave, glowing line, two-channel oscilloscope with a trigger, ridgeline, scrolling spectrogram, synthwave, sparks and more. 64 bands per channel at 60 Hz; a mode menu (right-click or the corner button).
 - [x] **Compact Mini-Player (`MiniPlayerWidget`)**:
   - A floating Picture-in-Picture window for the corner of the screen, with basic controls.
 - [x] **Auralune Recap / Listening Summary (`AuraluneRecapModal`)**:
