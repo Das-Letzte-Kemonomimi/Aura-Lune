@@ -38,7 +38,9 @@ interface TapeDeckWidgetProps {
   tapeSpeed?: '7.5' | '3.75';
   onTapeSpeedChange?: (speed: '7.5' | '3.75') => void;
   onOpenLoFi?: () => void;
-  variant?: 'deck' | 'cinema';
+  /** Writes the song on the cassette label, or in the header of an open-reel deck. */
+  showsTrack?: boolean;
+  /** Set to false to fade the controls. */
   chromeVisible?: boolean;
   style?: React.CSSProperties;
   className?: string;
@@ -63,7 +65,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
   tapeSpeed: controlledTapeSpeed,
   onTapeSpeedChange,
   onOpenLoFi,
-  variant = 'deck',
+  showsTrack = false,
   chromeVisible = true,
   style,
   className,
@@ -125,17 +127,15 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
   const tapeCounterVal = Math.floor((positionMs / 1000) * (tapeSpeed === '7.5' ? 3.2 : 1.6));
   const counterFormatted = String(tapeCounterVal % 10000).padStart(4, '0');
 
-  const isCinema = variant === 'cinema';
-  const resolvedSize = fill ? undefined : (size ?? (isCinema ? undefined : 265));
-  const cinemaLabel = [artistName, trackTitle].filter(Boolean).join(' — ') || undefined;
+  const resolvedSize = fill ? undefined : (size ?? 265);
+  const trackLabel = [artistName, trackTitle].filter(Boolean).join(' — ') || undefined;
 
   return (
     <div
       ref={rootRef}
       className={cn(
-        'relative flex flex-col justify-between overflow-hidden border bg-linear-to-br from-surface via-deep to-ink',
+        'relative flex flex-col justify-between overflow-hidden border bg-linear-to-br from-surface via-deep to-ink p-2.5',
         fill ? 'size-full rounded-xl' : 'aspect-square rounded-2xl',
-        isCinema ? 'p-3.5' : 'p-2.5',
         themeClasses.border,
         themeClasses.glow,
         className,
@@ -150,7 +150,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <CassetteTape size={13} className={cn('shrink-0', themeClasses.text)} />
           <span className="truncate tracking-wider text-fg">
-            {isCinema && !isCassette && trackTitle ? trackTitle : t.player.tapeDeckTitle}
+            {showsTrack && !isCassette && trackTitle ? trackTitle : t.player.tapeDeckTitle}
           </span>
           <span className={cn('shrink-0 font-mono text-2xs font-extrabold', themeClasses.text)}>
             {currentTheme.biasShort}
@@ -177,7 +177,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
           isPlaying={isPlaying}
           leftTapeRadius={leftTapeRadius}
           rightTapeRadius={rightTapeRadius}
-          labelText={isCinema ? cinemaLabel : undefined}
+          labelText={showsTrack ? trackLabel : undefined}
           reels={reels}
         />
       </div>
@@ -186,7 +186,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
       <div
         className={cn(
           'flex flex-col gap-1 border-t border-line pt-1.5 text-2xs font-bold transition-opacity duration-300',
-          isCinema && !chromeVisible ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100',
+          !chromeVisible ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100',
         )}
       >
         {/* Row 1: Tape speed, Lo-Fi FX, and transport LED */}

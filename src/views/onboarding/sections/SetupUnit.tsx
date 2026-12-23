@@ -77,7 +77,7 @@ export function SetupUnit({
             <VuMeterWidget isPlaying={isPlaying} className="size-full" />
           ) : (
             <div className="flex size-full items-center justify-center">
-              <CoverArtStage variant="deck" coverUrl={coverUrl} isPlaying={isPlaying} className="size-[min(100cqw,100cqh)]" />
+              <CoverArtStage coverUrl={coverUrl} isPlaying={isPlaying} className="size-[min(100cqw,100cqh)]" />
             </div>
           )}
         </div>

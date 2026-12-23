@@ -61,7 +61,10 @@ interface LyricsViewProps {
   durationSec?: number | null;
   currentPositionMs: number;
   currentLang?: Language;
+  /** `cinema` floats on the full player, whose display already names the song. */
   variant?: 'panel' | 'cinema';
+  /** Set to false to fade the header and sync tools. */
+  chromeVisible?: boolean;
   onSeek: (positionMs: number) => void;
   /** Adds a close button; leave out where the lyrics are a tab. */
   onClose?: () => void;
@@ -95,6 +98,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   currentPositionMs: fallbackPositionMs,
   currentLang = 'en',
   variant = 'panel',
+  chromeVisible = true,
   onSeek,
   onClose,
 }) => {
@@ -260,6 +264,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   };
 
   const isCinema = variant === 'cinema';
+  const chromeFade = cn('transition-opacity duration-300', !chromeVisible && 'pointer-events-none opacity-0');
   const showSyncToolbar = !isCinema || isSyncMode || offsetMs !== 0 || previousLyrics !== null;
 
   return (
@@ -274,29 +279,30 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       {/* Lyrics window header */}
       <div
         className={cn(
-          'flex flex-wrap items-center justify-between gap-y-2',
-          isCinema
-            ? 'rounded-xl border border-line/60 bg-ink/45 px-4 py-2.5 backdrop-blur-sm'
-            : 'border-b border-line bg-black/35 px-5 py-3.5',
+          'flex flex-wrap items-center gap-y-2',
+          isCinema ? 'justify-end pb-2' : 'justify-between border-b border-line bg-black/35 px-5 py-3.5',
+          chromeFade,
         )}
       >
-        <div className="flex min-w-0 grow basis-45 items-center gap-2.5">
-          <div
-            className="flex size-8 items-center justify-center rounded-lg bg-linear-135 from-accent-purple to-accent-pink text-on-accent"
-          >
-            <Mic2 size={18} />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-md font-bold text-fg">
-              {trackTitle || loc.lyricsView.title}
+        {!isCinema && (
+          <div className="flex min-w-0 grow basis-45 items-center gap-2.5">
+            <div
+              className="flex size-8 items-center justify-center rounded-lg bg-linear-135 from-accent-purple to-accent-pink text-on-accent"
+            >
+              <Mic2 size={18} />
             </div>
-            <div className="truncate text-ui text-fg-secondary">
-              {trackArtist}
+            <div className="min-w-0">
+              <div className="truncate text-md font-bold text-fg">
+                {trackTitle || loc.lyricsView.title}
+              </div>
+              <div className="truncate text-ui text-fg-secondary">
+                {trackArtist}
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-1.5', isCinema && 'justify-end')}>
           {lyrics && (
             <Badge tone={lyrics.is_synced ? 'cyan' : 'neutral'}>
               {lyrics.is_synced ? <Radio size={12} /> : <FileText size={12} />}
@@ -362,8 +368,9 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           className={cn(
             'flex flex-wrap items-center justify-between gap-2 px-4.5 py-2 text-xs',
             isCinema
-              ? 'mt-1.5 rounded-xl border border-line/50 bg-ink/40 backdrop-blur-sm'
+              ? 'rounded-xl bg-ink/40'
               : 'border-b border-line bg-black/20',
+            chromeFade,
           )}
         >
         {/* Offset correction */}

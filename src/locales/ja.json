@@ -112,8 +112,6 @@
     "displayModeLabel": "再生中の表示",
     "displayVinyl": "レコード",
     "displayTape": "テープ",
-    "meterActive": "メーター動作中",
-    "meterStandby": "スタンバイ",
     "editLoopTooltip": "A-B ループを編集（クリックでミリ秒入力）",
     "clearedLoopMsg": "A-B ループを解除しました（キー: C）",
     "jumpToPointAMsg": "ポイント A へ移動: {0}",
@@ -1525,7 +1523,6 @@
     "romajiShortDual": "併記"
   },
   "quickVibes": {
-    "label": "DSP バイブ:",
     "nightcore": "Nightcore 🚀",
     "nightcoreDesc": "再生速度 +25% (varispeed)",
     "slowed": "Slowed & Lo-Fi ☕",
@@ -1742,12 +1739,6 @@
     "soundProfileShared": "通常のサウンド設定に戻りました",
     "scanBackground": "ライブラリをスキャン中"
   },
-  "bigScreenModes": {
-    "cover": "アルバムアート",
-    "vinyl": "レコード LP",
-    "cassette": "レトロカセット",
-    "vumeter": "VU メーター"
-  },
   "desktopOverlay": {
     "title": "デスクトップ歌詞オーバーレイ",
     "dragHint": "ドラッグして移動",
@@ -1957,7 +1948,6 @@
     "resumeStory": "ストーリーを再開"
   },
   "bigScreen": {
-    "stemProject": "ステムプロジェクト",
     "createStemProject": "ステムプロジェクトを作成 (Moises Studio)",
     "backdrop": "背景スタイル",
     "backdropCoverAura": "ジャケットオーラ",
@@ -1971,7 +1961,6 @@
     "upNext": "次の曲",
     "upNextQueue": "再生待ちキュー",
     "upNextEmpty": "次の曲はありません",
-    "nowPlayingLabel": "再生中",
     "shortcutsHint": "V 表示 • L 歌詞 • K カラオケ • Q キュー • B 背景 • H 固定"
   },
   "changelog": {

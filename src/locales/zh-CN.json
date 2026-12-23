@@ -112,8 +112,6 @@
     "displayModeLabel": "播放界面显示",
     "displayVinyl": "黑胶",
     "displayTape": "磁带",
-    "meterActive": "电平表活跃",
-    "meterStandby": "待机",
     "editLoopTooltip": "编辑 A-B 循环（点击编辑毫秒）",
     "clearedLoopMsg": "已清除 A-B 循环（快捷键: C）",
     "jumpToPointAMsg": "跳至 A 点: {0}",
@@ -1525,7 +1523,6 @@
     "romajiShortDual": "双语"
   },
   "quickVibes": {
-    "label": "DSP 氛围预设:",
     "nightcore": "Nightcore 🚀",
     "nightcoreDesc": "+25% 播放速度 (varispeed)",
     "slowed": "Slowed & Lo-Fi ☕",
@@ -1742,12 +1739,6 @@
     "soundProfileShared": "已恢复常用音效设置",
     "scanBackground": "正在扫描音乐库"
   },
-  "bigScreenModes": {
-    "cover": "专辑封面",
-    "vinyl": "黑胶 LP",
-    "cassette": "复古磁带",
-    "vumeter": "VU 电平表"
-  },
   "desktopOverlay": {
     "title": "桌面悬浮歌词",
     "dragHint": "拖拽移动组件",
@@ -1957,7 +1948,6 @@
     "resumeStory": "继续故事"
   },
   "bigScreen": {
-    "stemProject": "分轨工程",
     "createStemProject": "创建分轨工程 (Moises Studio)",
     "backdrop": "影院背景",
     "backdropCoverAura": "封面光晕",
@@ -1971,7 +1961,6 @@
     "upNext": "即将播放",
     "upNextQueue": "待播队列",
     "upNextEmpty": "队列中暂无后续曲目",
-    "nowPlayingLabel": "正在播放",
     "shortcutsHint": "V 视图 • L 歌词 • K 卡拉OK • Q 队列 • B 背景 • H 固定"
   },
   "changelog": {

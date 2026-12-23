@@ -1,6 +1,5 @@
 import React from 'react';
-import { Disc, Pause, Play, Sparkles, Upload } from '../ui/icons';
-import { Button } from '../ui';
+import { Disc, Pause, Play } from '../ui/icons';
 import { cn } from '../../utils/cn';
 import { CoverLoadingOverlay } from './CoverLoadingOverlay';
 
@@ -10,17 +9,8 @@ export interface CoverArtStageProps {
   isLoading?: boolean;
   loadingLabel?: string;
   badgeLabel?: string;
-  variant?: 'deck' | 'cinema';
-  split?: boolean;
-  chromeVisible?: boolean;
   playPauseLabel?: string;
   onTogglePlayPause?: () => void;
-  onMatchCover?: () => void;
-  onUploadCover?: () => void;
-  matchCoverLabel?: string;
-  matchCoverTitle?: string;
-  uploadCoverLabel?: string;
-  disableCoverActions?: boolean;
   className?: string;
 }
 
@@ -30,57 +20,24 @@ const FALLBACK_STAGE_BG =
 const VINYL_PLACEHOLDER_BG =
   'radial-gradient(circle, #0b0f19 35%, #182032 50%, #0f172a 75%, #050811 100%)';
 
-/** Shared album art showcase for Now Playing (`deck`) and Full Screen (`cinema`). */
+/** Album art of Now Playing and the full player; a click plays or pauses. */
 export const CoverArtStage: React.FC<CoverArtStageProps> = ({
   coverUrl,
   isPlaying,
   isLoading = false,
   loadingLabel,
   badgeLabel,
-  variant = 'deck',
-  split = false,
-  chromeVisible = true,
   playPauseLabel,
   onTogglePlayPause,
-  onMatchCover,
-  onUploadCover,
-  matchCoverLabel = 'Match Cover',
-  matchCoverTitle,
-  uploadCoverLabel = 'Upload Cover',
-  disableCoverActions = false,
   className,
 }) => {
-  const isCinema = variant === 'cinema';
-  const showCoverActions = isCinema && !disableCoverActions && (Boolean(onMatchCover) || Boolean(onUploadCover));
-
   return (
     <div
       className={cn(
-        'group/cover relative flex shrink-0 items-center justify-center',
-        isCinema
-          ? split
-            ? 'size-[clamp(14.5rem,38vh,24rem)]'
-            : 'size-[clamp(17rem,46vh,29rem)]'
-          : 'size-66',
+        'group/cover relative flex size-66 shrink-0 items-center justify-center',
         className,
       )}
     >
-      {/* Static blurred aura behind the sleeve in cinema mode (GPU layer, opacity transitions only). */}
-      {isCinema && (
-        <div
-          aria-hidden="true"
-          className={cn(
-            'pointer-events-none absolute -inset-4 -z-1 transform-gpu overflow-hidden rounded-3xl blur-2xl transition-opacity duration-700 will-change-transform',
-            isPlaying ? 'opacity-45' : 'opacity-20',
-            !coverUrl && 'bg-accent-gradient',
-          )}
-        >
-          {coverUrl && (
-            <img src={coverUrl} alt="" draggable={false} decoding="async" className="size-full object-cover" />
-          )}
-        </div>
-      )}
-
       {/* Borderless rounded-3xl cover sleeve */}
       <div
         className={cn(
@@ -107,12 +64,9 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
           >
             {/* Vinyl centre with the Kitsune gradient hub */}
             <div
-              className={cn(
-                'flex items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50',
-                isCinema ? 'size-20' : 'size-16',
-              )}
+              className="flex size-16 items-center justify-center rounded-full border-3 border-black/60 bg-accent-gradient shadow-halo-sm shadow-accent-pink/50"
             >
-              <Disc size={isCinema ? 34 : 28} className="text-fg" />
+              <Disc size={28} className="text-fg" />
             </div>
           </div>
         )}
@@ -131,7 +85,7 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
           label={loadingLabel}
         />
 
-        {/* Click-to-play/pause surface (kept as a sibling to the action pill so buttons never nest) */}
+        {/* Click-to-play/pause surface */}
         {onTogglePlayPause && (
           <button
             type="button"
@@ -144,43 +98,6 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
               {isPlaying ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" className="translate-x-0.5" />}
             </span>
           </button>
-        )}
-
-        {/* Cinema-only floating cover actions (hidden on radio and when Zen HUD fades away unless hovered) */}
-        {showCoverActions && (
-          <div
-            className={cn(
-              'absolute bottom-3 left-3 z-2 flex items-center gap-1.5 rounded-xl border border-line bg-ink/80 p-1 shadow-panel backdrop-blur-md transition-opacity duration-300',
-              chromeVisible
-                ? 'pointer-events-auto opacity-100'
-                : 'pointer-events-none opacity-0 group-hover/cover:pointer-events-auto group-hover/cover:opacity-100 group-focus-within/cover:pointer-events-auto group-focus-within/cover:opacity-100',
-            )}
-          >
-            {onMatchCover && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={onMatchCover}
-                title={matchCoverTitle || matchCoverLabel}
-                className="h-7 px-2.5 text-xs"
-              >
-                <Sparkles />
-                {matchCoverLabel}
-              </Button>
-            )}
-            {onUploadCover && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={onUploadCover}
-                title={uploadCoverLabel}
-                className="h-7 px-2.5 text-xs"
-              >
-                <Upload />
-                {uploadCoverLabel}
-              </Button>
-            )}
-          </div>
         )}
       </div>
     </div>

@@ -50,7 +50,7 @@ export const BigScreenUpNextToast: React.FC<BigScreenUpNextToastProps> = React.m
     <button
       type="button"
       onClick={onNext}
-      className="fixed right-6 bottom-5 z-20 flex max-w-88 cursor-pointer items-center gap-3 rounded-2xl border border-line-accent bg-ink/85 px-3 py-2 text-left shadow-modal backdrop-blur-md transition-colors hover:border-accent-cyan/50 motion-safe:animate-fade-in"
+      className="absolute right-0 bottom-3 z-20 flex max-w-88 cursor-pointer items-center gap-3 rounded-2xl border border-line-accent bg-ink/95 px-3 py-2 text-left shadow-modal transition-colors hover:border-accent-cyan/50 motion-safe:animate-fade-in"
     >
       <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-cover-placeholder">
         {thumb ? (

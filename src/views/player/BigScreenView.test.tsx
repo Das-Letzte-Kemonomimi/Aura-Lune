@@ -1,23 +1,84 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, act, fireEvent, cleanup, screen } from '@testing-library/react';
+import { render, act, fireEvent, cleanup, screen, within } from '@testing-library/react';
 import { BigScreenView, type BigScreenViewProps } from './BigScreenView';
 import { installCanvasMock } from '../../test/canvasMock';
 import { invokeMock } from '../../test/ipcMock';
 import { resetLyricsStoreForTests } from '../../components/player/lyricsStore';
+import { DEFAULT_PLAYBACK_STATUS, type PlaybackStatus } from '../../types/player';
 import type { PlaybackQueue } from '../../types/queue';
+
+const makeStatus = (overrides: Partial<PlaybackStatus> = {}): PlaybackStatus => ({
+  ...DEFAULT_PLAYBACK_STATUS,
+  state: 'Playing',
+  position_ms: 12_750,
+  duration_ms: 180_000,
+  volume: 0.8,
+  current_track: {
+    id: 'q-1',
+    track_id: 7,
+    uri: '/music/song.flac',
+    title: 'Test Track',
+    artist: 'Test Artist',
+    album: 'Test Album',
+    duration_ms: 180_000,
+  },
+  ...overrides,
+});
+
+const EMPTY_QUEUE: PlaybackQueue = {
+  items: [],
+  current_index: null,
+  loop_mode: 'None',
+  shuffle: false,
+  shuffle_order: [],
+  shuffle_cursor: 0,
+};
 
 const makeProps = (overrides: Partial<BigScreenViewProps> = {}): BigScreenViewProps => ({
   title: 'Test Track',
   artist: 'Test Artist',
   album: 'Test Album',
   trackPath: '/music/song.flac',
-  trackId: 7,
-  isPlaying: true,
-  positionMs: 12_750,
-  durationMs: 180_000,
-  volume: 0.8,
-  pitchSemitones: 0,
-  tempoRatio: 1.0,
+  status: makeStatus(),
+  currentPlayingTrack: null,
+  currentAlbum: null,
+  activeTrackKeyBpm: null,
+  dspCombination: {
+    pitchSt: 0,
+    tempoRatio: 1,
+    rateRatio: 1,
+    rateSemitones: 0,
+    totalPitchSemitones: 0,
+    totalSpeedRatio: 1,
+    totalKey: null,
+    totalBpm: null,
+    hasPitch: false,
+    hasTempo: false,
+    hasRate: false,
+    isCombined: false,
+    engine: 'Bypass',
+  },
+  queue: EMPTY_QUEUE,
+  visualMode: 'cover',
+  onVisualModeChange: () => {},
+  vinylRpm: 33,
+  onVinylRpmChange: () => {},
+  tapeType: 'TYPE_II',
+  onTapeTypeChange: () => {},
+  tapeSpeed: '7.5',
+  onTapeSpeedChange: () => {},
+  sleepTimerRemainingSec: null,
+  sleepTimerTargetMode: null,
+  setIsAudioPathModalOpen: () => {},
+  setIsLoopEditorOpen: () => {},
+  handleToggleStopAfterCurrent: () => {},
+  handleCancelSleepTimer: () => {},
+  handleOpenAlbumInLibrary: () => {},
+  showMessage: () => {},
+  onToggleVolumeUnit: () => {},
+  onToggleShuffle: () => {},
+  onCycleLoopMode: () => {},
+  onOpenLoFiModal: () => {},
   onPlayPause: () => {},
   onPrev: () => {},
   onNext: () => {},
@@ -48,7 +109,7 @@ describe('BigScreenView HUD visibility timer & guards', () => {
 
     const makeTickProps = (posMs: number) =>
       makeProps({
-        positionMs: posMs,
+        status: makeStatus({ position_ms: posMs }),
         onPlayPause: () => onPlayPause(),
         onClose: () => onClose(),
       });
@@ -100,8 +161,7 @@ describe('BigScreenView HUD visibility timer & guards', () => {
     act(() => {
       fireEvent.keyDown(window, { key: 'h' });
     });
-    const closeBtn = screen.getByRole('button', { name: /Close \(Esc\)/i });
-    const hudBar = closeBtn.closest('div.backdrop-blur-md') as HTMLElement;
+    const hudBar = screen.getByRole('toolbar', { name: 'Full screen' });
     act(() => {
       fireEvent.pointerEnter(hudBar);
       vi.advanceTimersByTime(4000);
@@ -147,17 +207,74 @@ describe('BigScreenView showcase, queue & shortcuts', () => {
     const onVisualModeChange = vi.fn();
     render(<BigScreenView {...makeProps({ visualMode: 'cover', onVisualModeChange })} />);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Vinyl LP' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Vinyl' }));
     expect(onVisualModeChange).toHaveBeenCalledWith('turntable');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Retro Cassette' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Tape' }));
     expect(onVisualModeChange).toHaveBeenCalledWith('tape');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'VU Meter' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'VU' }));
     expect(onVisualModeChange).toHaveBeenCalledWith('vumeter');
 
     fireEvent.keyDown(window, { key: 'v' });
     expect(onVisualModeChange).toHaveBeenCalledWith('turntable');
+  });
+
+  it('keeps the song, its time and the seek bar on the display while the controls are hidden', () => {
+    vi.useFakeTimers();
+    const { container } = render(<BigScreenView {...makeProps()} />);
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    vi.useRealTimers();
+
+    expect((container.firstElementChild as HTMLElement).className).toContain('cursor-none');
+    const display = within(screen.getByRole('region', { name: 'Now Playing' }));
+    expect(display.getByRole('heading', { name: 'Test Track' }).closest('.opacity-0')).toBeNull();
+    expect(display.getByRole('img', { name: '00:12' }).closest('.opacity-0')).toBeNull();
+    expect(display.getByRole('slider').closest('.opacity-0')).toBeNull();
+  });
+
+  it('opens the audio path from the lamp that names what changes the sound', () => {
+    const setIsAudioPathModalOpen = vi.fn();
+    render(<BigScreenView {...makeProps({ setIsAudioPathModalOpen, status: makeStatus({ processing_stages: ['limiter'] }) })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DSP' }));
+    expect(setIsAudioPathModalOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('offers cover actions in the More menu, but not for radio', () => {
+    const onMatchCover = vi.fn();
+    const props = makeProps({ onMatchCover, onUploadCover: vi.fn(), onCreateStemProject: vi.fn() });
+    const { rerender } = render(<BigScreenView {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Match Cover' }));
+    expect(onMatchCover).toHaveBeenCalledTimes(1);
+
+    rerender(<BigScreenView {...props} isRadioStream />);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Create Stem Project (Moises Studio)']);
+  });
+
+  it('shows an open panel instead of the deck when there is no room for both', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    localStorage.setItem('auralune_bigscreen_side_panel', 'none');
+
+    render(<BigScreenView {...makeProps({ visualMode: 'turntable' })} />);
+    expect(screen.getByRole('button', { name: '33⅓' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'q' });
+    expect(screen.getByText('Up Next Queue')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '33⅓' })).toBeNull();
+
+    width.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('opens the Up Next queue panel (button or Q key) and plays a clicked upcoming track', () => {

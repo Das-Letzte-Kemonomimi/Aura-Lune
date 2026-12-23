@@ -58,12 +58,12 @@ describe('TapeDeckWidget', () => {
     });
   });
 
-  it('supports fluid cinema sizing without a fixed pixel lock and renders cinema track nameplate', async () => {
+  it('fills its container and writes the song on the cassette label', async () => {
     raf = installFakeRaf();
     const { container } = render(
       <TapeDeckWidget
-        variant="cinema"
-        chromeVisible={false}
+        fill
+        showsTrack
         isPlaying={false}
         tapeType="SAKURA_PINK"
         trackTitle="Midnight City"

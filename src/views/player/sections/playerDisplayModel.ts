@@ -2,6 +2,10 @@ import type { TrackRecord } from '../../../types/player';
 import type { DspCombinationInfo } from '../../dsp/DspStudioView';
 import { formatSampleRate, trackBitrateKbps } from '../../library/sections/trackModel';
 
+/** What the display footer gives up to stay on one line: key and BPM, then the names of the
+ * unselected waveform styles, then the lamps that are off, then the single line itself. */
+export const DISPLAY_FOOTER_STEPS = ['', 'key', 'key styles', 'key styles unlit', 'key styles unlit wrap'] as const;
+
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** Counter digits: time played, or time left in the song. Hours appear only when needed. */

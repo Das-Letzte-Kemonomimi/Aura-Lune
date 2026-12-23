@@ -31,6 +31,10 @@
     {
       "en": "The Scrolling DJ Wave shows real beat and bar lines for songs whose chords have been analysed.",
       "pl": "Przewijana Fala DJ pokazuje prawdziwe linie uderzeń i taktów w utworach, których akordy zostały przeanalizowane."
+    },
+    {
+      "en": "You can now select and copy the title, artist and album in Now Playing, the full player and the mini player.",
+      "pl": "Tytuł, wykonawcę i album możesz teraz zaznaczyć i skopiować w widoku odtwarzania, pełnym odtwarzaczu i miniodtwarzaczu."
     }
   ],
   "changed": [
@@ -165,6 +169,14 @@
     {
       "en": "The Audio Environment Health Check now really tests the speed and pitch engines and your library, checks more file formats, and starts with what is wrong and how to fix it.",
       "pl": "Test środowiska audio naprawdę sprawdza teraz silniki tempa i wysokości dźwięku oraz bibliotekę, obejmuje więcej formatów plików i zaczyna od tego, co nie działa i jak to naprawić."
+    },
+    {
+      "en": "The full player now looks like Now Playing: a large record, tape, cover or VU deck with lyrics or the queue beside it, above the same glowing display. When you leave the mouse still, the buttons fade and the display stays lit.",
+      "pl": "Pełny odtwarzacz wygląda teraz jak widok odtwarzania: duża płyta, kaseta, okładka lub wskaźniki VU, obok tekst albo kolejka, a pod nimi ten sam świecący wyświetlacz. Gdy nie ruszasz myszą, przyciski znikają, a wyświetlacz świeci dalej."
+    },
+    {
+      "en": "The mini player has the same hi-fi look, now with the album name, a digital counter and a waveform you can drag to seek.",
+      "pl": "Miniodtwarzacz ma ten sam wygląd hi-fi, a do tego nazwę albumu, cyfrowy licznik i falę utworu, którą można przeciągać, aby przewijać."
     }
   ],
   "fixed": [

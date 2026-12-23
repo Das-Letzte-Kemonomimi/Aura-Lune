@@ -5,11 +5,8 @@ import { PlayerCounter, type PlayerCounterProps } from './PlayerCounter';
 import { PlayerLamps, type PlayerLampsProps } from './PlayerLamps';
 import { PlayerProgressSection, type PlayerProgressSectionProps } from './PlayerProgressSection';
 import { PlayerTrackHeader, type PlayerTrackHeaderProps } from './PlayerTrackHeader';
+import { DISPLAY_FOOTER_STEPS } from './playerDisplayModel';
 import { PlayerVisualizer, type PlayerVisualizerProps } from './PlayerVisualizer';
-
-/** What the footer gives up to stay on one line: key and BPM, then the names of the
- * unselected waveform styles, then the lamps that are off, then the single line itself. */
-const FOOTER_STEPS = ['', 'key', 'key styles', 'key styles unlit', 'key styles unlit wrap'] as const;
 
 export type PlayerDisplayProps = PlayerTrackHeaderProps &
   PlayerProgressSectionProps &
@@ -56,7 +53,7 @@ export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
   trackWaveformZoom,
 }) => {
   const footRef = useRef<HTMLDivElement>(null);
-  useTrimToFit(footRef, footRef, FOOTER_STEPS);
+  useTrimToFit(footRef, footRef, DISPLAY_FOOTER_STEPS);
 
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-black bg-glass px-3.5 pt-3 pb-2.5 inset-shadow-well">

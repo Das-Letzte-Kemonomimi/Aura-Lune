@@ -62,6 +62,8 @@ export interface WaveformCanvasProps {
   title?: string;
   initialStyle?: WaveformStyle;
   showStyleSelector?: boolean;
+  /** Always shows the whole track, for a wave too low for the DJ zoom. The saved zoom stays as it is. */
+  compact?: boolean;
   toolbarLeading?: React.ReactNode;
   toolbarBeforeStyle?: React.ReactNode;
   toolbarAfterStyle?: React.ReactNode;
@@ -104,6 +106,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   title,
   initialStyle,
   showStyleSelector = true,
+  compact = false,
   toolbarLeading,
   toolbarBeforeStyle,
   toolbarAfterStyle,
@@ -130,7 +133,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   const normalizedBands = useMemo(() => sanitizeBands(spectralBands), [spectralBands]);
   const hasRealPeaks = peaks.length > 0;
 
-  const [zoom, setZoom] = useWaveformZoom();
+  const [savedZoom, setZoom] = useWaveformZoom();
+  const zoom = compact ? 'full' : savedZoom;
   const isDjWave = activeStyle === 'scrolling' && hasRealPeaks;
   /** The DJ wave moves under a fixed needle; zoomed out to the whole track it stands still like the other styles. */
   const isScrolling = isDjWave && zoom !== 'full';
@@ -373,7 +377,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   // Ctrl+wheel zooms; the plain wheel keeps scrolling the page.
   useEffect(() => {
     const area = waveAreaRef.current;
-    if (!area || !isDjWave) return;
+    if (!area || !isDjWave || compact) return;
     let lastStep = -Infinity;
     // Native listener: React's onWheel is passive, so it could not stop the page from zooming.
     const onWheel = (e: WheelEvent) => {
@@ -385,7 +389,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     };
     area.addEventListener('wheel', onWheel, { passive: false });
     return () => area.removeEventListener('wheel', onWheel);
-  }, [isDjWave, setZoom]);
+  }, [isDjWave, compact, setZoom]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!seekable || isDragging || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;

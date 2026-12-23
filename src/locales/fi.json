@@ -112,8 +112,6 @@
     "displayModeLabel": "Toistonäkymä",
     "displayVinyl": "Vinyyli",
     "displayTape": "Kasetti",
-    "meterActive": "Mittari aktiivinen",
-    "meterStandby": "Valmiustila",
     "editLoopTooltip": "Muokkaa A-B-silmukkaa (Napsauta muokataksesi millisekunteja)",
     "clearedLoopMsg": "A-B-silmukka tyhjennetty (Pikanäppäin: C)",
     "jumpToPointAMsg": "Hyppää pisteeseen A: {0}",
@@ -1525,7 +1523,6 @@
     "romajiShortDual": "Molemmat"
   },
   "quickVibes": {
-    "label": "DSP-TUNNELMAPROFIILI:",
     "nightcore": "Nightcore 🚀",
     "nightcoreDesc": "+25% toistonopeus (Speed)",
     "slowed": "Slowed & Lo-Fi ☕",
@@ -1742,12 +1739,6 @@
     "soundProfileShared": "Tavalliset ääniasetukset palautettu",
     "scanBackground": "Kirjastoa skannataan"
   },
-  "bigScreenModes": {
-    "cover": "Kansikuva",
-    "vinyl": "Vinyylilevy",
-    "cassette": "Retro-kasetti",
-    "vumeter": "VU-mittari"
-  },
   "desktopOverlay": {
     "title": "Työpöydän sanoitusleiju",
     "dragHint": "Raahaa siirtääksesi",
@@ -1957,7 +1948,6 @@
     "resumeStory": "Jatka tarinaa"
   },
   "bigScreen": {
-    "stemProject": "Stem-projekti",
     "createStemProject": "Luo Stem-projekti (Moises Studio)",
     "backdrop": "Tausta",
     "backdropCoverAura": "Kannen hehku",
@@ -1971,7 +1961,6 @@
     "upNext": "Seuraavaksi",
     "upNextQueue": "Seuraavat jonossa",
     "upNextEmpty": "Jonossa ei ole tulevia kappaleita",
-    "nowPlayingLabel": "Nyt soi",
     "shortcutsHint": "V Näkymä • L Sanat • K Karaoke • Q Seuraavaksi • B Tausta • H HUD"
   },
   "changelog": {
