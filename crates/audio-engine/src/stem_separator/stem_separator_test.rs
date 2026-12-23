@@ -2,7 +2,7 @@ use super::*;
 
 /// The old two-pass helpers (allocate per stage, scale with a separate `map`), kept as the
 /// reference for the in-place filter chain.
-fn reference_biquad(samples: &[f32], (b0, b1, b2, a1, a2): Coeffs) -> Vec<f32> {
+fn reference_biquad(samples: &[f32], (b0, b1, b2, a1, a2): super::filters::Coeffs) -> Vec<f32> {
     let mut out = Vec::with_capacity(samples.len());
     let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
     for &s in samples {
