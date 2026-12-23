@@ -12,8 +12,8 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader as TokioBufReader};
 use tokio::net::UnixListener;
 use tokio::sync::{Notify, Semaphore};
@@ -25,7 +25,17 @@ const MAX_COMMAND_LEN: u64 = 256;
 const MAX_SOCKET_CONNECTIONS: usize = 8;
 
 static RUNTIME_DIR_CACHE: OnceLock<PathBuf> = OnceLock::new();
-static LAST_WRITTEN_WAYBAR: Mutex<Option<WaybarStatus>> = Mutex::new(None);
+/// Held during a write, so writes happen one after the other.
+static WAYBAR_FILE: Mutex<WaybarFile> = Mutex::new(WaybarFile {
+    last_written: None,
+    closed: false,
+});
+
+struct WaybarFile {
+    last_written: Option<WaybarStatus>,
+    /// The app is quitting and has removed the file: a late write must not bring it back.
+    closed: bool,
+}
 
 pub(super) fn runtime_dir_path() -> PathBuf {
     if let Some(cached) = RUNTIME_DIR_CACHE.get() {
@@ -56,18 +66,13 @@ pub(super) fn ensure_runtime_dir() -> io::Result<PathBuf> {
 }
 
 pub(super) fn write_waybar_status(status: &WaybarStatus) -> io::Result<()> {
-    let changed = LAST_WRITTEN_WAYBAR
-        .lock()
-        .map(|prev| waybar_status_changed(prev.as_ref(), status))
-        .unwrap_or(true);
-    if !changed {
+    let mut file = WAYBAR_FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    if file.closed || !waybar_status_changed(file.last_written.as_ref(), status) {
         return Ok(());
     }
     let dir = ensure_runtime_dir()?;
     write_waybar_status_to_path(status, &dir.join(WAYBAR_STATUS_FILE))?;
-    if let Ok(mut prev) = LAST_WRITTEN_WAYBAR.lock() {
-        *prev = Some(status.clone());
-    }
+    file.last_written = Some(status.clone());
     Ok(())
 }
 
@@ -78,8 +83,11 @@ pub(super) fn write_waybar_status_to_path(
     let json_data = serde_json::to_string_pretty(status)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
+    // A name of its own for every write, so two of them never share a temporary file.
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let write_id = WRITES.fetch_add(1, Ordering::Relaxed);
     let mut tmp_name = target_path.as_os_str().to_owned();
-    tmp_name.push(format!(".tmp.{}", std::process::id()));
+    tmp_name.push(format!(".tmp.{}.{write_id}", std::process::id()));
     let tmp_path = PathBuf::from(tmp_name);
     let write_tmp = || -> io::Result<()> {
         // O_EXCL (create_new) also refuses an existing symbolic link.
@@ -101,9 +109,9 @@ pub(super) fn write_waybar_status_to_path(
 }
 
 pub(super) fn cleanup_waybar_status() {
-    if let Ok(mut prev) = LAST_WRITTEN_WAYBAR.lock() {
-        *prev = None;
-    }
+    let mut file = WAYBAR_FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    file.last_written = None;
+    file.closed = true;
     let p = waybar_status_path();
     match fs::remove_file(&p) {
         Ok(()) => {}

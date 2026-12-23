@@ -70,16 +70,11 @@ pub struct AppState {
     pub listenbrainz: Arc<ListenBrainzClient>,
     pub lastfm: Arc<LastFmClient>,
     pub downloads: Arc<DownloadManager>,
-    pub latest_spectrum: Arc<Mutex<Vec<f32>>>,
     /// Consolidated radio stream context, ICY tag, and resolved online cover.
     pub radio: Arc<Mutex<RadioRuntimeState>>,
     /// Bounded cover-URL + temporary-miss cache for Discord Rich Presence.
     pub discord_cover_cache: Arc<std::sync::RwLock<DiscordCoverCache>>,
-    pub last_reported_pos_ms: Arc<std::sync::atomic::AtomicU64>,
-    /// Last track ID observed by `tick_status` so track switches don't emit false Seeked(0) signals.
-    pub last_reported_track_id: Arc<Mutex<Option<String>>>,
     pub control_ipc: Option<Arc<desktop_integration::ControlIpcServer>>,
-    pub last_waybar_write: Arc<Mutex<std::time::Instant>>,
     /// The last playback status computed by the ticker (`setup::playback_ticker`).
     pub last_status: Arc<std::sync::RwLock<Option<Arc<PlaybackStatusDto>>>>,
     /// Cache of the `close_to_tray` setting (read when handling window close, without blocking).

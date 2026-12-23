@@ -4,7 +4,7 @@ import { setSetting } from '../api/settings';
 import { livePlayback, currentVolume, syncSpectrumEnabled } from '../state/livePlayback';
 import { shouldCommitStatus } from '../state/statusCommit';
 import { useTauriEvent } from './useTauriEvent';
-import type { PlaybackStatus } from '../types/playback';
+import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
 import type { QueueStatusSyncPayload } from './usePlaybackQueue';
 import type { TrackRecord, AlbumRecord } from '../types/library';
@@ -201,10 +201,11 @@ export function usePlaybackController({
     };
   }, []);
 
-  // 1. Playback status: the backend (setup/playback_ticker.rs) emits the
-  //    `auralune://playback-status` event ~20×/s (every 50 ms) while playing and ~4×/s while paused.
-  //    The position and spectrum go to `livePlayback` on every frame; the React state is
-  //    updated only on meaningful changes (`shouldCommitStatus`).
+  // 1. Playback status: the backend (setup/playback_ticker.rs) emits
+  //    - `auralune://playback-progress` ~20×/s while playing: position and spectrum, which go to
+  //      `livePlayback` without touching the React state,
+  //    - `auralune://playback-status` when anything else changes, and at least once a second; the
+  //      React state is updated only on meaningful changes (`shouldCommitStatus`).
   const loopPointsRef = useRef<{ a: number | null; b: number | null }>({ a: null, b: null });
   useEffect(() => {
     loopPointsRef.current = { a: loopPointA, b: loopPointB };
@@ -224,6 +225,29 @@ export function usePlaybackController({
   const loopRestartRef = useRef<((loopStartMs: number) => boolean) | null>(null);
   const lastStatusEventAtRef = useRef(0);
   const firstStatusLoggedRef = useRef(false);
+
+  /** Jumps back to point A at point B. Called with every position (~50 ms accuracy). */
+  const enforceSectionLoop = useCallback((positionMs: number, state: PlaybackStatus['state']) => {
+    const { a: loopA, b: loopB } = loopPointsRef.current;
+    if (loopA === null || loopB === null || loopB <= loopA || state !== 'Playing') return;
+    if (positionMs < loopB) {
+      loopSeekPendingRef.current = false;
+    } else if (!loopSeekPendingRef.current) {
+      loopSeekPendingRef.current = true;
+      if (!loopRestartRef.current?.(loopA)) handleSeekRef.current?.(loopA);
+    }
+  }, []);
+
+  const applyProgress = useCallback((progress: PlaybackProgress) => {
+    const { position_ms: positionMs, spectrum } = progress;
+    if (isSeekingRef.current) {
+      livePlayback.publish({ spectrum });
+    } else {
+      livePlayback.publish({ positionMs, spectrum });
+      statusRef.current = { ...statusRef.current, position_ms: positionMs };
+    }
+    enforceSectionLoop(positionMs, statusRef.current.state);
+  }, [enforceSectionLoop]);
 
   const applyStatus = useCallback((res: PlaybackStatus) => {
     const {
@@ -274,16 +298,7 @@ export function usePlaybackController({
       }
     }
 
-    // The A-B loop is checked on every frame (~50 ms accuracy).
-    const { a: loopA, b: loopB } = loopPointsRef.current;
-    if (loopA !== null && loopB !== null && loopB > loopA && res.state === 'Playing') {
-      if (res.position_ms >= loopB && !loopSeekPendingRef.current) {
-        loopSeekPendingRef.current = true;
-        if (!loopRestartRef.current?.(loopA)) handleSeekRef.current?.(loopA);
-      } else if (res.position_ms < loopB) {
-        loopSeekPendingRef.current = false;
-      }
-    }
+    enforceSectionLoop(res.position_ms, res.state);
 
     curSetStatus((prev) => {
       // If the user is actively dragging the seek slider, preserve local position
@@ -419,7 +434,7 @@ export function usePlaybackController({
         }
       }
     }
-  }, []);
+  }, [enforceSectionLoop]);
 
   // The backend ticker records plays (even with the window hidden) and reports each new one.
   useTauriEvent<PlayRecordedPayload>('auralune://play-recorded', (payload) => {
@@ -430,6 +445,11 @@ export function usePlaybackController({
           : t
       )
     );
+  });
+
+  useTauriEvent<PlaybackProgress>('auralune://playback-progress', (progress) => {
+    lastStatusEventAtRef.current = Date.now();
+    applyProgress(progress);
   });
 
   useTauriEvent<PlaybackStatus>('auralune://playback-status', (res) => {
@@ -732,7 +752,7 @@ export function usePlaybackController({
   );
 
   const handleToggleMute = useCallback(() => {
-    const currentVol = statusRef.current.volume;
+    const currentVol = currentVolume(statusRef.current.volume);
     if (currentVol > 0) {
       lastNonZeroVolRef.current = currentVol;
       handleVolumeChange(0, true);

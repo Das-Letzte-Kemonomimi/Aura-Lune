@@ -42,6 +42,14 @@ export type ProcessingStage =
   | 'limiter'
   | 'volume';
 
+/** Payload of `auralune://playback-progress`, sent between two full statuses. */
+export interface PlaybackProgress {
+  position_ms: number;
+  duration_ms: number | null;
+  /** Only when it changed since the previous event. */
+  spectrum?: number[];
+}
+
 export interface PlaybackStatus {
   state: 'Playing' | 'Paused' | 'Stopped';
   position_ms: number;

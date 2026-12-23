@@ -634,13 +634,9 @@ fn build_app_state(
         listenbrainz: Arc::new(ListenBrainzClient::new()),
         lastfm: Arc::new(LastFmClient::new()),
         downloads: Arc::new(DownloadManager::new()),
-        latest_spectrum: Arc::new(Mutex::new(vec![0.0f32; 16])),
         radio,
         discord_cover_cache: Arc::new(std::sync::RwLock::new(DiscordCoverCache::default())),
-        last_reported_pos_ms: Arc::new(std::sync::atomic::AtomicU64::new(0)),
-        last_reported_track_id: Arc::new(Mutex::new(None)),
         control_ipc,
-        last_waybar_write: Arc::new(Mutex::new(std::time::Instant::now())),
         last_status: Arc::new(std::sync::RwLock::new(None)),
         close_to_tray: Arc::new(std::sync::atomic::AtomicBool::new(
             settings

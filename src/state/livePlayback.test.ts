@@ -116,6 +116,30 @@ describe('livePlayback store', () => {
     expect(renders).toBe(afterFirst + 1);
   });
 
+  it('position and spectrum consumers ignore each other and the volume', () => {
+    let positionRenders = 0;
+    let spectrumRenders = 0;
+    const position = renderHook(() => {
+      positionRenders += 1;
+      return useLivePositionMs(0);
+    });
+    const spectrum = renderHook(() => {
+      spectrumRenders += 1;
+      return useLiveSpectrum([]);
+    });
+    act(() => livePlayback.publish({ positionMs: 100, spectrum: [0.5] }));
+    expect([positionRenders, spectrumRenders]).toEqual([2, 2]);
+
+    act(() => livePlayback.publish({ volume: 0.3 }));
+    expect([positionRenders, spectrumRenders]).toEqual([2, 2]);
+    act(() => livePlayback.publish({ positionMs: 150 }));
+    expect([positionRenders, spectrumRenders]).toEqual([3, 2]);
+    act(() => livePlayback.publish({ spectrum: [0.6] }));
+    expect([positionRenders, spectrumRenders]).toEqual([3, 3]);
+    expect(position.result.current).toBe(150);
+    expect(spectrum.result.current).toEqual([0.6]);
+  });
+
   it('toggles set_spectrum_enabled only on 0 <-> 1 consumer transitions', () => {
     expect(hasSpectrumConsumers()).toBe(false);
     const releaseA = acquireSpectrumConsumer();

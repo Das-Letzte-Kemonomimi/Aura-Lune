@@ -55,21 +55,21 @@ fn status(position_ms: u64, id: &str) -> PlaybackStatusDto {
 #[test]
 fn fills_once_near_the_end_and_again_after_seeking_back() {
     let mut filler = AutoplayFiller::default();
-    assert!(!filler.should_fill(&status(100_000, "a"), None, true, true));
-    assert!(filler.should_fill(&status(165_000, "a"), None, true, true));
-    assert!(!filler.should_fill(&status(170_000, "a"), None, true, true));
+    assert!(!filler.should_fill(&status(100_000, "a"), None, true, || true));
+    assert!(filler.should_fill(&status(165_000, "a"), None, true, || true));
+    assert!(!filler.should_fill(&status(170_000, "a"), None, true, || true));
 
-    assert!(!filler.should_fill(&status(10_000, "a"), None, true, true));
-    assert!(filler.should_fill(&status(165_000, "a"), None, true, true));
+    assert!(!filler.should_fill(&status(10_000, "a"), None, true, || true));
+    assert!(filler.should_fill(&status(165_000, "a"), None, true, || true));
     // Another last track fills too.
-    assert!(filler.should_fill(&status(165_000, "b"), None, true, true));
+    assert!(filler.should_fill(&status(165_000, "b"), None, true, || true));
 }
 
 #[test]
 fn skipped_trailing_silence_moves_the_fill_earlier() {
     let mut filler = AutoplayFiller::default();
-    assert!(!filler.should_fill(&status(110_000, "a"), None, true, true));
-    assert!(filler.should_fill(&status(110_000, "a"), Some(120_000), true, true));
+    assert!(!filler.should_fill(&status(110_000, "a"), None, true, || true));
+    assert!(filler.should_fill(&status(110_000, "a"), Some(120_000), true, || true));
 }
 
 #[test]
@@ -89,10 +89,10 @@ fn stays_off_when_autoplay_must_not_act() {
     }
 
     let mut filler = AutoplayFiller::default();
-    assert!(!filler.should_fill(&near_end, None, false, true));
-    assert!(!filler.should_fill(&near_end, None, true, false));
+    assert!(!filler.should_fill(&near_end, None, false, || true));
+    assert!(!filler.should_fill(&near_end, None, true, || false));
     for blocked in [paused, stopping, stream] {
-        assert!(!filler.should_fill(&blocked, None, true, true));
+        assert!(!filler.should_fill(&blocked, None, true, || true));
     }
 }
 
@@ -176,11 +176,11 @@ async fn picks_nothing_when_the_whole_library_is_queued() {
 #[test]
 fn fills_again_when_the_added_tracks_are_cleared_near_the_end() {
     let mut filler = AutoplayFiller::default();
-    assert!(filler.should_fill(&status(165_000, "a"), None, true, true));
+    assert!(filler.should_fill(&status(165_000, "a"), None, true, || true));
     // The batch landed, so the track is no longer the last one.
-    assert!(!filler.should_fill(&status(170_000, "a"), None, true, false));
+    assert!(!filler.should_fill(&status(170_000, "a"), None, true, || false));
     // The user cleared the upcoming tracks again.
-    assert!(filler.should_fill(&status(175_000, "a"), None, true, true));
+    assert!(filler.should_fill(&status(175_000, "a"), None, true, || true));
 }
 
 #[test]
@@ -202,11 +202,11 @@ fn a_cleared_queue_does_not_trigger_a_fill_until_songs_are_added_again() {
 
     let mut filler = AutoplayFiller::default();
     assert!(
-        !filler.should_fill(&status(165_000, "b"), None, true, queue.wants_autoplay()),
+        !filler.should_fill(&status(165_000, "b"), None, true, || queue.wants_autoplay()),
         "the user emptied the queue on purpose"
     );
 
     queue.add_item(item("c", 3));
     queue.select_index(0);
-    assert!(filler.should_fill(&status(165_000, "c"), None, true, queue.wants_autoplay()));
+    assert!(filler.should_fill(&status(165_000, "c"), None, true, || queue.wants_autoplay()));
 }
