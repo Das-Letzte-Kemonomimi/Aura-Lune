@@ -41,5 +41,6 @@ mod sound_profile_test;
 mod spectrum_sync_test;
 mod spectrum_test;
 mod stem_repeat_test;
+mod tag_preservation_test;
 mod uri_test;
 mod volume_test;
