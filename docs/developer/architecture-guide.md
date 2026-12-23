@@ -56,7 +56,7 @@ Aura-Lune/
 ├── crates/                  # Core Rust crates (see crates/AGENTS.md)
 │   ├── domain/  dsp-api/  dsp-rubberband/  dsp-soundtouch/
 │   ├── audio-engine/  storage/  library/  metadata/
-│   ├── downloads/  desktop-integration/  cli-spike/
+│   ├── downloads/  desktop-integration/
 ├── public/                  # Static web assets (favicons, app icons)
 ├── scripts/                 # Node tooling (changelog.mjs, release.mjs, generate-command-names.mjs, skills.mjs)
 ├── tests/                   # run_all_tests.sh / .ps1 (CI parity) + fixtures

@@ -4,7 +4,6 @@ members = [
     "crates/domain",
     "crates/dsp-api",
     "crates/audio-engine",
-    "crates/cli-spike",
     "crates/storage",
     "crates/library",
     "crates/dsp-rubberband",
