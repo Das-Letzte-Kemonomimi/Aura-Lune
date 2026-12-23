@@ -231,6 +231,8 @@ Push-Location $RootDir
 try {
     Write-Host "=== Aura-Lune - CI-parity verification for Windows ===" -ForegroundColor Magenta
     Initialize-BuildEnvironment
+    # Drop build output that newer builds have replaced
+    & node scripts/clean-old-builds.mjs
 
     if ($Fix) {
         Write-Host "Formatting the Rust code (cargo fmt --all)..." -ForegroundColor Yellow

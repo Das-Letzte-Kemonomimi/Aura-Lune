@@ -66,8 +66,11 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
+# No debug info for dependencies: it was a large part of `target/`, and backtraces keep their
+# function names. Our own crates keep full debug info.
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 # CI-only profile (`cargo clippy/nextest --profile ci`): unoptimised dependencies and
 # minimal debuginfo keep cold builds, link times and the Actions cache small.
