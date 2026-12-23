@@ -5,6 +5,32 @@ use common::setup_test_db;
 const DAY: i64 = 86_400;
 
 #[tokio::test]
+async fn a_found_cover_only_fills_an_empty_album() {
+    let db = setup_test_db().await;
+    let album = db
+        .upsert_album("Single", "NieR", None, None, None)
+        .await
+        .unwrap();
+
+    assert!(
+        db.fill_album_remote_cover_url(album, "https://example.com/found.jpg")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !db.fill_album_remote_cover_url(album, "https://example.com/late.jpg")
+            .await
+            .unwrap()
+    );
+
+    let saved = db.get_album_by_id(album).await.unwrap().unwrap();
+    assert_eq!(
+        saved.remote_cover_url.as_deref(),
+        Some("https://example.com/found.jpg")
+    );
+}
+
+#[tokio::test]
 async fn a_saved_lookup_is_returned_until_it_expires() {
     let db = setup_test_db().await;
 

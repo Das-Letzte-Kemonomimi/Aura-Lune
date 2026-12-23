@@ -121,6 +121,21 @@ impl DiscordCoverCache {
     }
 
     pub fn remember_miss(&mut self, cache_key: String, album_id: Option<i64>) {
+        if self.misses.len() >= DISCORD_COVER_CACHE_CAP && !self.misses.contains_key(&cache_key) {
+            // Room for one more: the expired misses go first, then the oldest one.
+            self.misses
+                .retain(|_, (at, _)| at.elapsed() < COVER_MISS_TTL);
+            if self.misses.len() >= DISCORD_COVER_CACHE_CAP {
+                let oldest = self
+                    .misses
+                    .iter()
+                    .min_by_key(|(_, (at, _))| *at)
+                    .map(|(key, _)| key.clone());
+                if let Some(oldest) = oldest {
+                    self.misses.remove(&oldest);
+                }
+            }
+        }
         self.misses.insert(cache_key, (Instant::now(), album_id));
     }
 }
@@ -310,6 +325,28 @@ async fn save_lookup(
     }
 }
 
+/// The cover saved with the album by now, also put in the memory cache. A search takes seconds,
+/// and a cover may have been picked for the album meanwhile: it wins over what the search found.
+async fn cache_saved_album_cover(
+    sources: &CoverSources<'_>,
+    album_id: Option<i64>,
+    cache_key: &str,
+) -> Option<String> {
+    let album = match sources.db.get_album_by_id(album_id?).await {
+        Ok(album) => album?,
+        Err(e) => {
+            warn!("Failed to read the album's cover after the Discord search: {e}");
+            return None;
+        }
+    };
+    let url = album.remote_cover_url.filter(|u| is_web_url(u))?;
+    sources
+        .cache
+        .write_safe()
+        .insert_album_and_key(album_id, cache_key, &url);
+    Some(url)
+}
+
 /// Order: memory cache, the album's saved `remote_cover_url`, a saved lookup that has not
 /// expired, then the stores. A cover of the whole album is kept under the album's key; "nothing
 /// found" and the cover of one song only under the song's key.
@@ -362,15 +399,24 @@ async fn find_discord_cover(sources: CoverSources<'_>, search: &CoverSearch) -> 
         }
     }
 
-    let answered = sources.stores.answered_requests();
-    let Some(found) = search_stores(&sources, &lookup, search).await else {
+    // Counts only this search: another one's answers must not hide that this one was offline.
+    let stores = sources.stores.counting_own_answers();
+    let own = CoverSources {
+        stores: &stores,
+        ..sources
+    };
+    let found = search_stores(&own, &lookup, search).await;
+    if let Some(url) = cache_saved_album_cover(&sources, album_id, key).await {
+        return Some(url);
+    }
+    let Some(found) = found else {
         info!("Discord cover for '{}': none found", lookup.album);
         sources
             .cache
             .write_safe()
             .remember_miss(song_key.clone(), album_id);
         // Offline is not "no cover": only a store that answered can say so.
-        if sources.stores.answered_requests() > answered {
+        if stores.answered_requests() > 0 {
             save_lookup(sources.db, &song_key, album_id, None, SAVED_MISS_TTL_SECS).await;
         }
         return None;
@@ -404,11 +450,16 @@ async fn find_discord_cover(sources: CoverSources<'_>, search: &CoverSearch) -> 
         Found::Album(url) | Found::Song(url) => {
             info!("Discord cover for '{}': exact match", lookup.album);
             match album_id {
-                Some(id) => {
-                    if let Err(e) = sources.db.set_album_remote_cover_url(id, Some(&url)).await {
-                        warn!("Failed to save the Discord cover of album #{id}: {e}");
+                Some(id) => match sources.db.fill_album_remote_cover_url(id, &url).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        if let Some(saved) = cache_saved_album_cover(&sources, album_id, key).await
+                        {
+                            return Some(saved);
+                        }
                     }
-                }
+                    Err(e) => warn!("Failed to save the Discord cover of album #{id}: {e}"),
+                },
                 None => {
                     save_lookup(sources.db, key, None, Some(&url), SAVED_COVER_TTL_SECS).await;
                 }

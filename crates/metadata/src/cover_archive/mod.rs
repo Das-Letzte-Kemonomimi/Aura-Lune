@@ -90,6 +90,8 @@ pub struct CoverArtArchiveClient {
     search_cache: Arc<Mutex<HashMap<String, SearchCacheEntry>>>,
     in_flight_searches: Arc<std::sync::Mutex<HashMap<String, watch::Sender<bool>>>>,
     answered: Arc<AtomicU64>,
+    /// Set on a handle from [`CoverArtArchiveClient::counting_own_answers`].
+    own_answers: Option<Arc<AtomicU64>>,
 }
 
 struct InFlightSearchGuard {
@@ -132,6 +134,7 @@ impl CoverArtArchiveClient {
             search_cache: Arc::new(Mutex::new(HashMap::new())),
             in_flight_searches: Arc::new(std::sync::Mutex::new(HashMap::new())),
             answered: Arc::default(),
+            own_answers: None,
         }
     }
 
@@ -156,14 +159,30 @@ impl CoverArtArchiveClient {
             .await
     }
 
-    /// How many store requests were answered so far. A search that found nothing and left this
-    /// unchanged never reached a store, so it says nothing about whether a cover exists.
+    /// A handle to the same client, caches included, that counts its own answered requests, so
+    /// that searches running at the same time do not count for each other.
+    pub fn counting_own_answers(&self) -> Self {
+        Self {
+            own_answers: Some(Arc::default()),
+            ..self.clone()
+        }
+    }
+
+    /// How many store requests were answered so far: all of them, or only those of this handle
+    /// after [`Self::counting_own_answers`]. A search that found nothing and left this unchanged
+    /// never reached a store, so it says nothing about whether a cover exists.
     pub fn answered_requests(&self) -> u64 {
-        self.answered.load(Ordering::Relaxed)
+        self.own_answers
+            .as_ref()
+            .unwrap_or(&self.answered)
+            .load(Ordering::Relaxed)
     }
 
     fn note_answer(&self) {
         self.answered.fetch_add(1, Ordering::Relaxed);
+        if let Some(own) = &self.own_answers {
+            own.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     async fn read_search_cache(&self, key: &str) -> Option<Vec<CoverCandidateDto>> {
