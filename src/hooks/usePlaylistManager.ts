@@ -346,6 +346,8 @@ export function usePlaylistManager({
   }, [selectedPlaylist, setQueueOrigins, showMessage, t.notifications.playlistDeletedMsg, t.common.errorPrefix, refreshPlaylists]);
 
   const handleOpenPlaylist = useCallback(async (pl: Playlist) => {
+    // Clicking the playlist that is already open must not reload it.
+    if (selectedPlaylistIdRef.current === pl.id) return;
     const requestId = ++playlistTracksRequestRef.current;
     selectedPlaylistIdRef.current = pl.id;
     setSelectedPlaylist(pl);
