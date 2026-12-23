@@ -55,7 +55,7 @@ libc.workspace = true
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-rfd = "0.15"
+rfd = "0.18"
 windows = { workspace = true, features = [
     "Data_Xml_Dom",
     "UI_Notifications",
