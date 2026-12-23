@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, cleanup } from '@testing-library/react';
 import {
   BOOT_EXIT_DURATION_MS,
   BOOT_SAFETY_TIMEOUT_MS,
@@ -74,6 +74,9 @@ describe('useAppBootstrap', () => {
     dragHandlers.window = null;
     dragHandlers.events.clear();
   });
+
+  // Unmounting cancels the boot exit timer, which would otherwise fire after jsdom is gone.
+  afterEach(cleanup);
 
   describe('listening history setting', () => {
     const LEGACY_KEY = 'auralune_recap_opt_in';
