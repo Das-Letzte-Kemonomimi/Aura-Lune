@@ -74,6 +74,7 @@
     ],
     "linux": {
       "deb": {
+        "desktopTemplate": "../packaging/deb/auralune.desktop.hbs",
         "recommends": [
           "fonts-noto-core",
           "fonts-noto-cjk"

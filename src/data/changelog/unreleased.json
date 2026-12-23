@@ -207,6 +207,10 @@
     {
       "en": "The Linux installer now checks every download, starts Auralune on systems without FUSE, and keeps your AI models when you uninstall. Run it once more to get these fixes.",
       "pl": "Instalator dla Linuksa sprawdza teraz każdy pobrany plik, uruchamia Auralune w systemach bez FUSE i zachowuje modele AI przy odinstalowaniu. Uruchom go ponownie, aby otrzymać te poprawki."
+    },
+    {
+      "en": "On Linux, the Auralune entry in your app menu keeps working after the first start and no longer appears twice.",
+      "pl": "W Linuksie wpis Auralune w menu aplikacji działa także po pierwszym uruchomieniu i nie pojawia się już dwa razy."
     }
   ]
 }

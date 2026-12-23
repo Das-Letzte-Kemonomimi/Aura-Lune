@@ -75,7 +75,7 @@ impl RootInterface for AuraluneMprisHandler {
 
     async fn desktop_entry(&self) -> fdo::Result<String> {
         // Inside Flatpak the desktop entry is named after the app ID, which Flatpak puts here.
-        Ok(std::env::var("FLATPAK_ID").unwrap_or_else(|_| "auralune-desktop".to_string()))
+        Ok(std::env::var("FLATPAK_ID").unwrap_or_else(|_| "auralune".to_string()))
     }
 
     async fn supported_uri_schemes(&self) -> fdo::Result<Vec<String>> {
