@@ -199,6 +199,10 @@
     {
       "en": "Failed downloads no longer show or log the access keys contained in their links.",
       "pl": "Nieudane pobrania nie pokazują już ani nie zapisują w dzienniku kluczy dostępu zawartych w ich adresach."
+    },
+    {
+      "en": "When Auralune restores your last session, the seek bar now shows where you stopped instead of sitting at the end, and the song length appears before you press Play.",
+      "pl": "Po przywróceniu ostatniej sesji pasek postępu pokazuje miejsce, w którym przerwano, zamiast stać na końcu, a długość utworu widać jeszcze przed naciśnięciem odtwarzania."
     }
   ]
 }

@@ -1,10 +1,12 @@
 use audio_engine::AudioEngine;
+use auralune_desktop::commands::playback::status_duration_ms;
 use auralune_desktop::setup::restore::{
     RESTORE_SESSION_SETTING, restore_startup_state, resume_position_ms,
 };
 use auralune_desktop::setup::session::{
     SESSION_SETTING_KEY, SavedSessionState, build_session_snapshot, is_demo_session_state,
 };
+use domain::PlaybackState;
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 use gst::prelude::*;
 use gstreamer as gst;
@@ -427,4 +429,49 @@ fn a_restored_position_stays_a_margin_short_of_the_end_of_the_track() {
         None
     );
     assert_eq!(resume_position_ms(&saved(None, Some(60_000)), &item), None);
+}
+
+#[test]
+fn restored_track_reports_its_length_before_the_first_play() {
+    let dir = temp_test_dir("session_length");
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let db = rt
+        .block_on(Database::open(&dir.join("lib.db")))
+        .expect("open db");
+    let wav = fixture_path("test_sine_440hz.wav");
+    let session = SavedSessionState {
+        version: Some(2),
+        uri: Some(wav.to_str().unwrap().to_string()),
+        duration_ms: Some(1000),
+        position_ms: Some(450),
+        is_demo: Some(false),
+        ..Default::default()
+    };
+    let mut settings = HashMap::new();
+    settings.insert(RESTORE_SESSION_SETTING.to_string(), "true".to_string());
+    settings.insert(
+        SESSION_SETTING_KEY.to_string(),
+        serde_json::to_string(&session).unwrap(),
+    );
+
+    let engine = AudioEngine::new().expect("engine init");
+    rt.block_on(restore_startup_state(&db, &engine, &settings, None, None));
+    engine.preload_current().expect("load the restored track");
+
+    // The seek bar needs a length to place the restored position.
+    let snap = engine.status_snapshot();
+    assert_eq!(snap.state, PlaybackState::Stopped);
+    assert_eq!(status_duration_ms(&snap), Some(1000));
+
+    // A source of unknown length, such as a radio station, keeps none.
+    let station = QueueItem {
+        duration_ms: 0,
+        ..engine.current_item().expect("restored item")
+    };
+    let empty = AudioEngine::new().expect("engine init");
+    empty.set_active_item(station);
+    assert_eq!(status_duration_ms(&empty.status_snapshot()), None);
+
+    let _ = engine.stop();
+    let _ = std::fs::remove_dir_all(&dir);
 }
