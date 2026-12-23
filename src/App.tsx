@@ -503,7 +503,6 @@ export default function App() {
     currentAlbum,
     activeTrackKeyBpm,
     dspCombination,
-    dspBadgeText,
     dspBadgeTitle,
     currentCover,
     isCoverLoading,
@@ -910,13 +909,11 @@ export default function App() {
     handleSelectTapeSpeed,
     tapeType,
     handleSelectTapeType,
-    dspBadgeText,
     dspBadgeTitle,
     dspCombination,
     trackWaveformPeaks,
     trackWaveformBands,
     isWaveformLoading,
-    mainContentRef,
     handleOpenCoverPicker,
     handleUploadCustomCoverDirect,
     handlePickFiles,
@@ -1028,11 +1025,6 @@ export default function App() {
     showMessage,
   });
 
-  const openUpdatesSettings = useCallback(() => {
-    setSettingsTab('updates');
-    setIsSettingsOpen(true);
-  }, [setSettingsTab, setIsSettingsOpen]);
-
   const closeSettings = useCallback(() => {
     setIsSettingsOpen(false);
   }, [setIsSettingsOpen]);
@@ -1104,12 +1096,10 @@ export default function App() {
   });
 
   const appHeaderProps = useAppHeaderProps({
-    appVersion,
     updateAvailable: updateManager.hasUpdate,
     updateTitle: updateManager.installed
       ? loc.updates.badgeInstalledTitle
       : fmt(loc.updates.badgeTitle, updateManager.info?.latest_version ?? ''),
-    onOpenUpdates: openUpdatesSettings,
     themeManager,
     modalManager,
     // Tabs that redirect to Settings are replaced with `player` right away (effect above).
@@ -1186,12 +1176,12 @@ export default function App() {
   return (
     <div
       className={cn(
-        'relative flex size-full max-h-full flex-col overflow-hidden',
+        'relative flex size-full max-h-full flex-col overflow-hidden pb-(--app-pb)',
         uiScale >= 1.28
-          ? 'px-3 pt-2.5 pb-1.5 sm:px-4'
+          ? 'px-3 pt-2.5 [--app-pb:0.375rem] sm:px-4'
           : uiScale >= 1.18
-            ? 'px-3.5 pt-3 pb-2 sm:px-5'
-            : 'px-3.5 pt-3 pb-2 sm:px-6 sm:pt-3.5 sm:pb-2.5',
+            ? 'px-3.5 pt-3 [--app-pb:0.5rem] sm:px-5'
+            : 'px-3.5 pt-3 [--app-pb:0.5rem] sm:px-6 sm:pt-3.5 sm:[--app-pb:0.625rem]',
       )}
     >
       <BackgroundLayer
@@ -1223,6 +1213,7 @@ export default function App() {
           mainContentRef={mainContentRef}
           activeTab={activeTab}
           isPlayerScrolledDown={isPlayerScrolledDown}
+          isDockVisible={bottomDockProps.isVisible}
           layoutMaxWidth={layoutMaxWidth}
           {...mainRouterProps}
         />
@@ -1283,7 +1274,7 @@ export default function App() {
         toasts={toasts}
         onDismiss={dismissToast}
         closeLabel={loc.common.close}
-        aboveDock={!isBigScreen && (activeTab !== 'player' || isPlayerScrolledDown)}
+        aboveDock={!isBigScreen && bottomDockProps.isVisible}
       >
         <BackgroundScanBadge
           libraryRefresh={libraryManager.libraryRefresh}

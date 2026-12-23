@@ -407,7 +407,7 @@ export function useLibraryPlaybackActions({
         await refreshQueue();
         showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(sorted.length)));
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     }
   });

@@ -59,6 +59,16 @@ describe('PlayerProgressSection', () => {
     expect(handleSeekCommit).toHaveBeenCalledTimes(1);
   });
 
+  it('does not commit duplicate seeks when pointerUp is followed by mouseUp', () => {
+    const handleSeekCommit = vi.fn();
+    render(<PlayerProgressSection {...makeProps({ handleSeekCommit })} />);
+    const bar = screen.getByRole('slider', { name: loc.bottomDock.seekLabel });
+
+    fireEvent.pointerUp(bar);
+    fireEvent.mouseUp(bar);
+    expect(handleSeekCommit).toHaveBeenCalledTimes(1);
+  });
+
   it('jumps to loop points and bookmarks from their markers', () => {
     const handleSeek = vi.fn();
     const setIsLoopEditorOpen = vi.fn();

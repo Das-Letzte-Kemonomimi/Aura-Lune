@@ -142,7 +142,6 @@ export function useLibraryManager({
     setTracksState(next);
     if (typeof next === 'function') setTrackPage((page) => page && { ...page, tracks: next(page.tracks) });
   }, []);
-  const [trackPageNumber, setTrackPageNumber] = useState<number>(1);
   const [trackPageSize, setTrackPageSize] = usePersistedState('auralune_library_page_size', DEFAULT_PAGE_SIZE, { parse: parsePageSize });
   const [libraryVersion, setLibraryVersion] = useState<number>(0);
   const fullTracksLoadedRef = useRef<boolean>(false);
@@ -589,17 +588,6 @@ export function useLibraryManager({
     return [...filteredTracks].sort(trackComparator(sortField, sortOrder, (id) => albumTextById.get(id)));
   }, [albumTextById, filteredTracks, forgottenNowSeconds, isLibraryActive, smartPlaylistFilter, smartRank, sortField, sortOrder, trackPage]);
 
-  const filteredAlbums = useMemo(() => {
-    const q = normalizeStr(deferredSearch.trim());
-    if (!q) return albums;
-    return albums.filter((a) => {
-      const meta = albumTextById.get(a.id);
-      const title = meta?.titleNorm ?? normalizeStr(a.title);
-      const artist = meta?.albumArtistNorm ?? normalizeStr(a.album_artist);
-      return title.includes(q) || artist.includes(q);
-    });
-  }, [albumTextById, albums, deferredSearch]);
-
   const albumsWithCoverCount = useMemo(() => albums.filter((a) => !!a.cover_path).length, [albums]);
   const albumsWithoutCoverCount = useMemo(() => albums.length - albumsWithCoverCount, [albums, albumsWithCoverCount]);
 
@@ -678,6 +666,28 @@ export function useLibraryManager({
   const librarySearchInputRef = useRef<HTMLInputElement>(null);
 
   // 8. SQLite-backed library loader, query builder, lazy full-tracks loader & scanner handlers
+  /** Changes whenever the set of listed tracks does; the order and the page do not count. */
+  const libraryFilterKey = JSON.stringify([
+    smartPlaylistFilter,
+    libraryFormatFilter,
+    deferredSearch,
+    hideDuplicates,
+    facetSelectedFormat,
+    facetSelectedArtist,
+    facetSelectedComposer,
+    facetSelectedAlbumId,
+    trackFilters,
+  ]);
+  const queryFilterKey = `${sortField}|${sortOrder}|${groupBy}|${trackPageSize}|${libraryFilterKey}`;
+  // Page resets to 1 synchronously in render whenever filters/sort/groupBy/pageSize change,
+  // avoiding a wasted SQLite query for the stale page number.
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: queryFilterKey, page: 1 });
+  const trackPageNumber = pageState.key === queryFilterKey ? pageState.page : 1;
+  const setTrackPageNumber = useCallback(
+    (page: number) => setPageState({ key: queryFilterKey, page }),
+    [queryFilterKey],
+  );
+
   const buildCurrentTrackQuery = useCallback(
     (overrides?: Partial<LibraryTrackQuery>): LibraryTrackQuery => {
       const savedId = smartPlaylistFilter.startsWith('saved:')
@@ -721,28 +731,6 @@ export function useLibraryManager({
     ],
   );
 
-  // Reset to page 1 when filters/search/sort/pageSize change.
-  /** Changes whenever the set of listed tracks does; the order and the page do not count. */
-  const libraryFilterKey = JSON.stringify([
-    smartPlaylistFilter,
-    libraryFormatFilter,
-    deferredSearch,
-    hideDuplicates,
-    facetSelectedFormat,
-    facetSelectedArtist,
-    facetSelectedComposer,
-    facetSelectedAlbumId,
-    trackFilters,
-  ]);
-  const queryFilterKey = `${sortField}|${sortOrder}|${groupBy}|${trackPageSize}|${libraryFilterKey}`;
-  const prevQueryFilterKeyRef = useRef(queryFilterKey);
-  useEffect(() => {
-    if (prevQueryFilterKeyRef.current !== queryFilterKey) {
-      prevQueryFilterKeyRef.current = queryFilterKey;
-      setTrackPageNumber(1);
-    }
-  }, [queryFilterKey]);
-
   // Execute SQLite-backed page query whenever the Library tab is active.
   useEffect(() => {
     if (!isLibraryActive) return;
@@ -769,16 +757,33 @@ export function useLibraryManager({
   /** The tracks of the current list in its order, not only the page on screen; at most `limit` when given. */
   const fetchListedTracks = useCallback(
     async (overrides?: Partial<LibraryTrackQuery>, limit = Infinity): Promise<TrackRecord[]> => {
+      if (trackPage === null && !overrides) {
+        return Number.isFinite(limit) ? sortedTracks.slice(0, limit) : sortedTracks;
+      }
       const listed: TrackRecord[] = [];
-      const pageSize = Math.min(limit, FULL_LIST_PAGE_SIZE);
       for (let page = 1; ; page += 1) {
-        const query = buildCurrentTrackQuery({ ...overrides, page, page_size: pageSize, include_letter_offsets: false });
-        const res = await invoke<LibraryTrackPage>('query_library_tracks', { query });
+        const remaining = limit - listed.length;
+        if (remaining <= 0) return listed;
+        const pageSize = Math.min(remaining, FULL_LIST_PAGE_SIZE);
+        const query = buildCurrentTrackQuery({
+          ...overrides,
+          page,
+          page_size: pageSize,
+          include_letter_offsets: false,
+          skip_groups: true,
+          skip_summary: true,
+        });
+        const res = await invoke<LibraryTrackPage | undefined>('query_library_tracks', { query });
+        if (!res || !Array.isArray(res.tracks)) {
+          return listed.length > 0 ? listed : Number.isFinite(limit) ? sortedTracks.slice(0, limit) : sortedTracks;
+        }
         listed.push(...res.tracks);
-        if (res.tracks.length === 0 || listed.length >= Math.min(res.total, limit)) return listed;
+        if (res.tracks.length === 0 || listed.length >= Math.min(res.total, limit)) {
+          return Number.isFinite(limit) && listed.length > limit ? listed.slice(0, limit) : listed;
+        }
       }
     },
-    [buildCurrentTrackQuery],
+    [buildCurrentTrackQuery, sortedTracks, trackPage],
   );
 
   const ensureFullTracksLoaded = useCallback(async (force = false): Promise<TrackRecord[]> => {
@@ -1116,7 +1121,6 @@ export function useLibraryManager({
     handleBackFromAlbumDetail,
     filteredTracks,
     sortedTracks,
-    filteredAlbums,
     sortedAlbums,
     isScanFolderOpen,
     setIsScanFolderOpen,

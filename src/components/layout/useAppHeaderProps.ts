@@ -9,10 +9,8 @@ import type { MainTabType } from './AppNavbar';
 import type { Playlist } from '../../types/playlist';
 
 export interface UseAppHeaderPropsOptions {
-  appVersion: string;
   updateAvailable: boolean;
   updateTitle: string;
-  onOpenUpdates: () => void;
   themeManager: ReturnType<typeof useThemeManager>;
   modalManager: ReturnType<typeof useModalManager>;
   activeTab: MainTabType;
@@ -26,10 +24,8 @@ export interface UseAppHeaderPropsOptions {
 
 export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderProps {
   const {
-    appVersion,
     updateAvailable,
     updateTitle,
-    onOpenUpdates,
     themeManager,
     modalManager,
     activeTab,
@@ -45,10 +41,8 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
   const trackCount = tracks.length === 0 && librarySummary ? librarySummary.total_tracks : tracks.length;
 
   const props = useMemo<AppHeaderProps>(() => ({
-    appVersion,
     updateAvailable,
     updateTitle,
-    onOpenUpdates,
     appIconStyle: themeManager.appIconStyle,
     activeTab,
     onSelectTab: (tab) => setActiveTab(tab),
@@ -60,10 +54,8 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     isSettingsOpen,
     onOpenSettings: () => setIsSettingsOpen(true),
   }), [
-    appVersion,
     updateAvailable,
     updateTitle,
-    onOpenUpdates,
     themeManager.appIconStyle,
     activeTab,
     setActiveTab,

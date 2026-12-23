@@ -47,12 +47,18 @@ export function TrackTableHeader({ loc, fit, tableRef, selection, sort, onResize
   const { drag, handlers } = useColumnDrag(onMove);
   const cellRole = tableRoles ? 'columnheader' : undefined;
 
-  const onKeyDown = (id: LibraryColumnId, e: React.KeyboardEvent) => {
+  const onKeyDown = (id: LibraryColumnId, e: React.KeyboardEvent<HTMLElement>) => {
     if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     e.preventDefault();
     e.stopPropagation();
     const target = shown[shown.indexOf(id) + (e.key === 'ArrowRight' ? 1 : -1)];
-    if (target) onMove(id, target);
+    if (!target) return;
+    const headerEl = e.currentTarget.closest('[data-track-header]');
+    onMove(id, target);
+    // Moving a column reorders DOM nodes via insertBefore, which can drop focus in WebKit/Chromium.
+    requestAnimationFrame(() => {
+      headerEl?.querySelector<HTMLElement>(`[data-column="${id}"] button`)?.focus();
+    });
   };
 
   return (
@@ -61,7 +67,7 @@ export function TrackTableHeader({ loc, fit, tableRef, selection, sort, onResize
         role={tableRoles ? 'row' : undefined}
         aria-rowindex={tableRoles ? 1 : undefined}
         data-track-header
-        className="group/head grid h-9 items-center text-xs [grid-template-columns:var(--track-cols)]"
+        className="group/head grid h-9 grid-cols-(--track-cols) items-center text-xs"
       >
         <div role={cellRole} className="flex items-center pl-1.5">
           <Checkbox
@@ -92,8 +98,8 @@ export function TrackTableHeader({ loc, fit, tableRef, selection, sort, onResize
                 ALIGN_CLASS[def.align],
                 active && 'after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-accent-purple',
                 drag?.id === id && 'opacity-50',
-                dropSide === 'before' && 'shadow-[inset_3px_0_0_var(--color-accent-purple)]',
-                dropSide === 'after' && 'shadow-[inset_-3px_0_0_var(--color-accent-purple)]',
+                dropSide === 'before' && 'before:absolute before:inset-y-1 before:left-0 before:w-0.75 before:rounded-full before:bg-accent-purple',
+                dropSide === 'after' && 'before:absolute before:inset-y-1 before:right-0 before:w-0.75 before:rounded-full before:bg-accent-purple',
               )}
             >
               {movable ? (
@@ -106,17 +112,18 @@ export function TrackTableHeader({ loc, fit, tableRef, selection, sort, onResize
                   onKeyDown={(e) => onKeyDown(id, e)}
                   {...handlers(id)}
                   className={cn(
-                    'inline-flex size-full min-w-0 touch-none items-center gap-1 rounded-sm font-semibold hover:text-fg',
+                    'inline-flex size-full min-w-0 touch-none items-center gap-1 rounded-sm font-semibold',
                     ALIGN_CLASS[def.align],
+                    field ? 'cursor-pointer hover:text-fg' : 'cursor-grab active:cursor-grabbing',
                     active ? 'text-fg' : 'text-fg-secondary',
                   )}
                 >
                   <span className="truncate">{labels[id]}</span>
                   {active &&
                     (sort?.order === 'asc' ? (
-                      <SortAscending size={13} className="shrink-0 text-lit-purple" />
+                      <SortAscending size={13} className="shrink-0 text-accent-purple" />
                     ) : (
-                      <SortDescending size={13} className="shrink-0 text-lit-purple" />
+                      <SortDescending size={13} className="shrink-0 text-accent-purple" />
                     ))}
                 </button>
               ) : (

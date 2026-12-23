@@ -160,14 +160,65 @@ export const PlayerFaceplate: React.FC<PlayerFaceplateProps> = React.memo(({ tra
         )}
         {/* The countdown ticks once a second, so only this menu gets it. */}
         <PlayerAtmosphereMenu
-          {...props}
+          loc={props.loc}
+          themeBgImage={props.themeBgImage}
+          themeOverlay={props.themeOverlay}
+          themeBlur={props.themeBlur}
+          handleThemeOverlayChange={props.handleThemeOverlayChange}
+          handleThemeBlurChange={props.handleThemeBlurChange}
+          handlePickWallpaperFromDisk={props.handlePickWallpaperFromDisk}
+          handleRemoveBgImage={props.handleRemoveBgImage}
+          ambienceMode={props.ambienceMode}
+          onSelectAmbience={props.onSelectAmbience}
+          isSoundscapeOpen={props.isSoundscapeOpen}
+          setIsSoundscapeOpen={props.setIsSoundscapeOpen}
+          setIsSleepTimerOpen={props.setIsSleepTimerOpen}
+          handleSetSleepTimer={props.handleSetSleepTimer}
+          handleCancelSleepTimer={props.handleCancelSleepTimer}
+          sleepTimerFadeOut={props.sleepTimerFadeOut}
           sleepTimerRemainingSec={sleepTimerRemainingSec}
           sleepTimerTargetMode={sleepTimerTargetMode}
         />
-        <PlayerMoreMenu {...props} />
+        <PlayerMoreMenu
+          loc={props.loc}
+          status={props.status}
+          isQuickLoadOpen={props.isQuickLoadOpen}
+          setIsQuickLoadOpen={props.setIsQuickLoadOpen}
+          filePath={props.filePath}
+          setFilePath={props.setFilePath}
+          handleLoadFile={props.handleLoadFile}
+          currentPlayingTrack={props.currentPlayingTrack}
+          currentAlbum={props.currentAlbum}
+          albums={props.albums}
+          setStatsModalTrack={props.setStatsModalTrack}
+          handleOpenContainingFolder={props.handleOpenContainingFolder}
+          handleOpenCoverPicker={props.handleOpenCoverPicker}
+          handleUploadCustomCoverDirect={props.handleUploadCustomCoverDirect}
+          nowPlayingPlaylist={props.nowPlayingPlaylist}
+          handleRemoveNowPlayingFromPlaylist={props.handleRemoveNowPlayingFromPlaylist}
+          setIsBigScreen={props.setIsBigScreen}
+          toggleMiniPlayer={props.toggleMiniPlayer}
+        />
       </div>
-      <PlayerTransport {...props} />
-      <PlayerVolumeCluster {...props} volumeFallback={status.volume} />
+      <PlayerTransport
+        loc={props.loc}
+        status={props.status}
+        queue={props.queue}
+        handleToggleShuffle={props.handleToggleShuffle}
+        handlePrevious={props.handlePrevious}
+        handlePlayPause={props.handlePlayPause}
+        handleNext={props.handleNext}
+        handleCycleLoopMode={props.handleCycleLoopMode}
+      />
+      <PlayerVolumeCluster
+        loc={props.loc}
+        volumeUnit={props.volumeUnit}
+        handleToggleMute={props.handleToggleMute}
+        handleVolumeChange={props.handleVolumeChange}
+        handleToggleVolumeUnit={props.handleToggleVolumeUnit}
+        formatVolumeValue={props.formatVolumeValue}
+        volumeFallback={status.volume}
+      />
     </div>
   );
 });

@@ -25,7 +25,8 @@ export function useTrimToFit(
       if (!content) return;
       for (const step of steps) {
         bar.dataset.trim = step;
-        if (content.scrollWidth <= content.clientWidth) return;
+        // 1px tolerance prevents fractional CSS `zoom` / DPI rounding from tripping an extra trim step.
+        if (content.scrollWidth <= content.clientWidth + 1) return;
       }
     };
     fit();
@@ -38,16 +39,23 @@ export function useTrimToFit(
         fit();
       });
     };
-    // The buttons are watched too: a new font, language or count changes them, not the bar.
+    // Watch buttons and direct content children too: a new font, language, count, or readout text changes them, not the bar.
     const sizes = new ResizeObserver(schedule);
     const watch = () => {
       sizes.disconnect();
       sizes.observe(bar);
       for (const button of bar.querySelectorAll('button')) sizes.observe(button);
+      const content = contentRef.current;
+      if (content) {
+        for (const child of content.children) sizes.observe(child);
+      }
     };
     watch();
-    const children = new MutationObserver(watch);
-    children.observe(bar, { childList: true, subtree: true });
+    const children = new MutationObserver((records) => {
+      if (records.some((r) => r.type === 'childList')) watch();
+      schedule();
+    });
+    children.observe(bar, { childList: true, characterData: true, subtree: true });
 
     return () => {
       sizes.disconnect();

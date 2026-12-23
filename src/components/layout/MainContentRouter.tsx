@@ -45,6 +45,8 @@ export interface MainContentRouterProps {
   mainContentRef: React.RefObject<HTMLElement | null>;
   activeTab: AppTab;
   isPlayerScrolledDown: boolean;
+  /** Whether the bottom playback dock is currently rendered over `<main>`. */
+  isDockVisible?: boolean;
   layoutMaxWidth: string;
   playerProps: PlayerViewProps;
   libraryProps: LibraryViewProps;
@@ -61,6 +63,7 @@ export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
   mainContentRef,
   activeTab,
   isPlayerScrolledDown,
+  isDockVisible,
   layoutMaxWidth,
   playerProps,
   libraryProps,
@@ -88,11 +91,14 @@ export const MainContentRouter: React.FC<MainContentRouterProps> = React.memo(({
     />
   );
 
+  const dockVisible = isDockVisible ?? (activeTab !== 'player' || isPlayerScrolledDown);
+
   return (
     <main
       ref={mainContentRef}
+      data-dock-visible={dockVisible ? 'true' : undefined}
       // Reserves clearance for the BottomPlaybackDock (`--dock-height`) when visible.
-      className={cn('min-h-0 flex-1 overflow-y-auto will-change-scroll', (activeTab !== 'player' || isPlayerScrolledDown) && 'pb-above-dock-3')}
+      className={cn('min-h-0 flex-1 overflow-y-auto will-change-scroll', dockVisible && 'pb-above-dock-3')}
     >
       {/* Tab 1: Player View */}
       {activeTab === 'player' && (

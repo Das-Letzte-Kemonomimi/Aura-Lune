@@ -318,3 +318,85 @@ async fn totals_and_groups_cover_matches_on_every_page() {
     let years: Vec<&str> = by_year.groups.iter().map(|g| g.key.as_str()).collect();
     assert_eq!(years, ["2010", "2001", ""]);
 }
+
+#[tokio::test]
+async fn facet_whitespace_camelot_key_sort_and_hires_threshold() {
+    let db = setup_test_db().await;
+    add_track(&db, "k10a", "A", None, |t| {
+        t.initial_key = Some("10A".to_string());
+        t.genre = Some(" Rock ;  Pop ".to_string());
+        t.composer = Some(" Yuki Kajiura ;  Sawano ".to_string());
+        t.bit_depth = Some(16);
+        t.sample_rate = 64_000;
+    })
+    .await;
+    add_track(&db, "k2a", "A", None, |t| {
+        t.initial_key = Some("2A".to_string());
+        t.genre = Some(" Ambient ".to_string());
+        t.bit_depth = Some(16);
+        t.sample_rate = 88_200;
+    })
+    .await;
+    add_track(&db, "kam", "A", None, |t| {
+        t.initial_key = Some("Am".to_string());
+        t.bit_depth = Some(24);
+        t.sample_rate = 48_000;
+    })
+    .await;
+
+    // Facets normalize whitespace around `;` and leading/trailing spaces.
+    assert_eq!(
+        titles(
+            &db,
+            LibraryTrackQuery {
+                facet_genre: Some("Pop".to_string()),
+                ..Default::default()
+            }
+        )
+        .await,
+        ["k10a"]
+    );
+    assert_eq!(
+        titles(
+            &db,
+            LibraryTrackQuery {
+                facet_genre: Some("Ambient".to_string()),
+                ..Default::default()
+            }
+        )
+        .await,
+        ["k2a"]
+    );
+    assert_eq!(
+        titles(
+            &db,
+            LibraryTrackQuery {
+                facet_composer: Some("Sawano".to_string()),
+                ..Default::default()
+            }
+        )
+        .await,
+        ["k10a"]
+    );
+
+    // Key sort follows Camelot wheel order (2A < 8A/Am < 10A), not ASCII ("10A" < "2A").
+    let by_key_asc = db
+        .query_library_tracks(&LibraryTrackQuery {
+            sort_field: "key".to_string(),
+            sort_order: "asc".to_string(),
+            page: 1,
+            page_size: 50,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let key_order: Vec<&str> = by_key_asc.tracks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(key_order, ["k2a", "kam", "k10a"]);
+
+    // Hi-Res matches 24-bit or >= 88.2 kHz (excluding 16-bit / 64 kHz).
+    let hires = LibraryTrackQuery {
+        smart_filter: Some("hires".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(titles(&db, hires).await, ["k2a", "kam"]);
+}

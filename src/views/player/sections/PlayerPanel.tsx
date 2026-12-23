@@ -127,7 +127,35 @@ export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, p
 
       <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(playerTab)}>
         {playerTab === 'queue' ? (
-          <PlayerQueuePanel {...props} isPlaybackPlaying={status.state === 'Playing'} />
+          <PlayerQueuePanel
+            loc={props.loc}
+            queue={props.queue}
+            queueLookup={props.queueLookup}
+            isPlaybackPlaying={status.state === 'Playing'}
+            handleCycleLoopMode={props.handleCycleLoopMode}
+            handleToggleShuffle={props.handleToggleShuffle}
+            handleToggleInfinityQueue={props.handleToggleInfinityQueue}
+            infinityQueue={props.infinityQueue}
+            handlePickFiles={props.handlePickFiles}
+            setIsSaveQueueModalOpen={props.setIsSaveQueueModalOpen}
+            handleClearQueue={props.handleClearQueue}
+            setActiveTab={props.setActiveTab}
+            handlePlayQueueIndex={props.handlePlayQueueIndex}
+            handleOpenCoverPicker={props.handleOpenCoverPicker}
+            handleUploadCustomCoverDirect={props.handleUploadCustomCoverDirect}
+            handleOpenContainingFolder={props.handleOpenContainingFolder}
+            handleOpenAlbumInLibrary={props.handleOpenAlbumInLibrary}
+            setStatsModalTrack={props.setStatsModalTrack}
+            setTrackToAddToPlaylist={props.setTrackToAddToPlaylist}
+            setShowPlaylistModal={props.setShowPlaylistModal}
+            formatTime={props.formatTime}
+            handleMoveQueueItem={props.handleMoveQueueItem}
+            handleMoveQueueItems={props.handleMoveQueueItems}
+            handleMoveShuffleItems={props.handleMoveShuffleItems}
+            handleCleanupQueue={props.handleCleanupQueue}
+            handleRemoveFromQueue={props.handleRemoveFromQueue}
+            handleRemoveQueueItems={props.handleRemoveQueueItems}
+          />
         ) : (
           <div className="h-105">
             <LyricsView

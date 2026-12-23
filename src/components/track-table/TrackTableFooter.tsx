@@ -32,7 +32,7 @@ export function TrackTableFooter({
 }: TrackTableFooterProps) {
   const selecting = selectedCount > 0;
   return (
-    <div className={cn('track-band track-foot mt-1.5 rounded-b-2xl border-t border-line text-xs text-fg-secondary', className)}>
+    <div className={cn('track-band track-foot mt-1.5 border-t border-line text-xs text-fg-secondary', className)}>
       {selecting && (
         <div
           role="toolbar"

@@ -1,5 +1,4 @@
-import { errorMessage, invoke } from '../../api/ipc';
-import { fmt } from '../../utils/fmt';
+import { errorMessage } from '../../api/ipc';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import { countArtists, useArtistsIndex } from '../../hooks/useArtistsIndex';
 import type { usePlaylistManager } from '../../hooks/usePlaylistManager';
@@ -68,7 +67,6 @@ export interface LibraryViewProps {
   albums: AlbumRecord[];
   filteredTracks: TrackRecord[];
   sortedTracks: TrackRecord[];
-  filteredAlbums: AlbumRecord[];
   sortedAlbums: AlbumRecord[];
   activeTrackId?: number | null;
   currentPlayingTrack?: TrackRecord | null;
@@ -145,6 +143,7 @@ export interface LibraryViewProps {
   handlePlayLibraryTrack: (t: TrackRecord, contextQueue?: TrackRecord[]) => void | Promise<void>;
   handleAddTrackToQueue: (track: TrackRecord, e?: React.MouseEvent) => void;
   handleAddTrackNextToQueue: (track: TrackRecord, e?: React.MouseEvent) => void;
+  handleAddUrisToQueue?: (uris: string[]) => Promise<void>;
   handlePlayAlbum: (albumTracks: TrackRecord[], startIndex?: number) => void;
   handleAddAlbumToQueue: (albumTracks: TrackRecord[]) => void;
   handleToggleFavorite: (trackId: number, e?: React.MouseEvent) => void;
@@ -270,13 +269,12 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const [tracksForPlaylist, setTracksForPlaylist] = useState<TrackRecord[]>([]);
   const closePlaylistPicker = () => setTracksForPlaylist([]);
   const queueTracks = async (list: TrackRecord[]) => {
-    try {
-      await invoke('add_uris_to_queue', { uris: list.map((track) => track.path) });
-      await props.refreshQueue();
-      props.showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(list.length)));
-    } catch (e: unknown) {
-      props.showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    if (list.length === 0) return;
+    if (props.handleAddUrisToQueue) {
+      await props.handleAddUrisToQueue(list.map((track) => track.path));
+      return;
     }
+    await props.handleAddAlbumToQueue(list);
   };
   /** Runs an action on the whole filtered list, of which only one page is loaded. */
   const onWholeList = (action: (list: TrackRecord[]) => unknown, limit?: number) => async () => {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { Bookmark } from '../../../components/ui/icons';
 import { WaveformCanvas } from '../../../components';
 import type { PlaybackStatus } from '../../../types/player';
@@ -11,7 +11,7 @@ export type PlayerProgressSectionProps = Pick<PlayerViewProps, 'formatTime' | 'l
   status: PlaybackStatus;
 };
 
-export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
+export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React.memo(({
   currentBookmark,
   currentTrackBookmarks,
   formatTime,
@@ -32,6 +32,34 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
 }) => {
   // Live position/spectrum (livePlayback): only this progress section renders ~10×/s, not PlayerView.
   const status = useLiveStatus(statusProp);
+  const durationRef = useRef(status.duration_ms || 0);
+  useLayoutEffect(() => {
+    durationRef.current = status.duration_ms || 0;
+  }, [status.duration_ms]);
+  const committedByPointerRef = useRef(false);
+
+  const onWaveformSeek = useCallback(
+    (pct: number) => {
+      if (durationRef.current > 0) handleSeek(Math.floor(pct * durationRef.current));
+    },
+    [handleSeek],
+  );
+  const onWaveformSeekPreview = useCallback(
+    (pct: number) => {
+      if (durationRef.current > 0) handleSeekPreview?.(Math.floor(pct * durationRef.current));
+    },
+    [handleSeekPreview],
+  );
+  const onWaveformSeekCommit = useCallback(
+    (pct: number) => {
+      if (durationRef.current <= 0) return;
+      const ms = Math.floor(pct * durationRef.current);
+      if (handleSeekCommit) handleSeekCommit(ms);
+      else handleSeek(ms);
+    },
+    [handleSeek, handleSeekCommit],
+  );
+
   const seekProgressPercent =
     status.duration_ms && status.duration_ms > 0
       ? Math.min(100, Math.max(0, (status.position_ms / status.duration_ms) * 100))
@@ -55,25 +83,9 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
         colorPlayedEnd="var(--accent-purple)"
         showStyleSelector={false}
         currentLang={language}
-        onSeek={(pct) => {
-          if (status.duration_ms && status.duration_ms > 0) {
-            handleSeek(Math.floor(pct * status.duration_ms));
-          }
-        }}
-        onSeekPreview={(pct) => {
-          if (status.duration_ms && status.duration_ms > 0) {
-            handleSeekPreview?.(Math.floor(pct * status.duration_ms));
-          }
-        }}
-        onSeekCommit={(pct) => {
-          if (status.duration_ms && status.duration_ms > 0) {
-            if (handleSeekCommit) {
-              handleSeekCommit(Math.floor(pct * status.duration_ms));
-            } else {
-              handleSeek(Math.floor(pct * status.duration_ms));
-            }
-          }
-        }}
+        onSeek={onWaveformSeek}
+        onSeekPreview={onWaveformSeekPreview}
+        onSeekCommit={onWaveformSeekCommit}
         title={`${loc.waveform.title} (${loc.waveform.hint})`}
         className="mb-2.5"
       />
@@ -174,14 +186,21 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
             else handleSeek(val);
           }}
           onPointerUp={(e) => {
+            // Suppress the trailing mouseup/touchend of the same release so GStreamer receives one seek.
+            committedByPointerRef.current = true;
+            queueMicrotask(() => {
+              committedByPointerRef.current = false;
+            });
             handleSeekCommit?.(Number(e.currentTarget.value));
             e.currentTarget.blur();
           }}
           onMouseUp={(e) => {
+            if (committedByPointerRef.current) return;
             handleSeekCommit?.(Number(e.currentTarget.value));
             e.currentTarget.blur();
           }}
           onTouchEnd={(e) => {
+            if (committedByPointerRef.current) return;
             handleSeekCommit?.(Number(e.currentTarget.value));
             e.currentTarget.blur();
           }}
@@ -201,4 +220,6 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = ({
       </div>
     </div>
   );
-};
+});
+
+PlayerProgressSection.displayName = 'PlayerProgressSection';

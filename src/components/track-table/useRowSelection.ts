@@ -10,25 +10,32 @@ const NOTHING: ReadonlyMap<never, never> = new Map<never, never>();
 export function useRowSelection<T, K extends string | number>(rows: readonly T[], keyOf: (row: T) => K, resetKey: string) {
   const [state, setState] = useState<{ resetKey: string; map: ReadonlyMap<K, T> }>({ resetKey, map: NOTHING });
   const selected = state.resetKey === resetKey ? state.map : (NOTHING as ReadonlyMap<K, T>);
-  const anchor = useRef<K | null>(null);
+  const anchor = useRef<{ resetKey: string; key: K | null }>({ resetKey, key: null });
   const latest = useRef({ rows, keyOf, resetKey, selected });
   useLayoutEffect(() => {
     latest.current = { rows, keyOf, resetKey, selected };
+    if (anchor.current.resetKey !== resetKey) {
+      anchor.current = { resetKey, key: null };
+    }
   });
 
   const commit = useCallback((map: ReadonlyMap<K, T>) => setState({ resetKey: latest.current.resetKey, map }), []);
 
-  /** Turns one row on or off; with `range` it adds everything from the last toggled row to this one. */
+  /** Turns one row on or off; with `range` it adds everything from the anchor row to this one. */
   const toggle = useCallback(
     (key: K, range: boolean) => {
-      const { rows: list, keyOf: id, selected: before } = latest.current;
+      const { rows: list, keyOf: id, resetKey: currentResetKey, selected: before } = latest.current;
       const at = list.findIndex((row) => id(row) === key);
       if (at < 0) return;
+      const anchorKey = anchor.current.resetKey === currentResetKey ? anchor.current.key : null;
       const next = new Map(before);
-      const from = range ? list.findIndex((row) => id(row) === anchor.current) : -1;
-      if (from >= 0) for (const row of list.slice(Math.min(from, at), Math.max(from, at) + 1)) next.set(id(row), row);
-      else if (!next.delete(key)) next.set(key, list[at]);
-      anchor.current = key;
+      const from = range && anchorKey !== null ? list.findIndex((row) => id(row) === anchorKey) : -1;
+      if (from >= 0) {
+        for (const row of list.slice(Math.min(from, at), Math.max(from, at) + 1)) next.set(id(row), row);
+      } else {
+        if (!next.delete(key)) next.set(key, list[at]);
+        anchor.current = { resetKey: currentResetKey, key };
+      }
       commit(next);
     },
     [commit],
@@ -44,7 +51,7 @@ export function useRowSelection<T, K extends string | number>(rows: readonly T[]
   );
 
   const clear = useCallback(() => {
-    anchor.current = null;
+    anchor.current = { resetKey: latest.current.resetKey, key: null };
     commit(NOTHING);
   }, [commit]);
 
@@ -60,6 +67,15 @@ export function useRowSelection<T, K extends string | number>(rows: readonly T[]
     commit(next);
   }, [commit]);
 
-  const chosen = useMemo(() => [...selected.values()], [selected]);
+  // Re-hydrate selected entries from the latest visible rows so in-place edits (ratings, favorites,
+  // tags) never leave stale snapshots in bulk action callbacks.
+  const chosen = useMemo(() => {
+    if (selected.size === 0) return [];
+    const liveByKey = new Map<K, T>();
+    for (const row of rows) liveByKey.set(keyOf(row), row);
+    const out: T[] = [];
+    for (const [key, cached] of selected) out.push(liveByKey.get(key) ?? cached);
+    return out;
+  }, [keyOf, rows, selected]);
   return { selected, chosen, all, some: selected.size > 0, toggle, toggleAll, add, clear };
 }

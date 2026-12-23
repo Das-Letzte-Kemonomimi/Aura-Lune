@@ -135,20 +135,22 @@ function drawMeterDynamic(
   roundRectPath(ctx, g.margin, g.margin, g.faceW, g.faceH, 6);
   ctx.clip();
 
-  // Peak LED in the top right corner
+  // Peak LED in the top right corner (no per-frame shadowBlur; soft halo ring when hot)
   const isPeakActive = peak >= VU_PEAK_LED_THRESHOLD;
+  if (isPeakActive) {
+    ctx.beginPath();
+    ctx.arc(g.ledX, g.ledY, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.3)';
+    ctx.fill();
+  }
   ctx.beginPath();
   ctx.arc(g.ledX, g.ledY, 2.5, 0, Math.PI * 2);
   ctx.fillStyle = isPeakActive ? '#ef4444' : 'rgba(239, 68, 68, 0.25)';
   ctx.fill();
   if (isPeakActive) {
-    ctx.shadowColor = '#ef4444';
-    ctx.shadowBlur = 6;
     ctx.strokeStyle = '#fca5a5';
     ctx.lineWidth = 0.8;
     ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.shadowColor = 'transparent';
   }
 
   const clampedLevel = Math.max(0.0, Math.min(1.05, level));
@@ -159,19 +161,23 @@ function drawMeterDynamic(
   ctx.fillStyle = isPeakActive ? '#ef4444' : colors.accent;
   ctx.fillText(calcDb(clampedLevel), g.pivotX, g.pivotY - g.radius * 0.38 + 7.5);
 
-  // Needle
+  // Needle with an offset shadow line instead of per-frame shadowBlur (matches vuStacked.ts)
   const needleAngle = g.startAngle + g.totalSweep * clampedLevel;
   const needleTipR = g.radius + 1.2;
-  ctx.save();
+  const tipX = Math.cos(needleAngle) * needleTipR;
+  const tipY = Math.sin(needleAngle) * needleTipR;
+  ctx.beginPath();
+  ctx.moveTo(g.pivotX + 1.5, g.pivotY + 1);
+  ctx.lineTo(g.pivotX + 1.5 + tipX, g.pivotY + 1 + tipY);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(g.pivotX, g.pivotY);
-  ctx.lineTo(g.pivotX + Math.cos(needleAngle) * needleTipR, g.pivotY + Math.sin(needleAngle) * needleTipR);
+  ctx.lineTo(g.pivotX + tipX, g.pivotY + tipY);
   ctx.strokeStyle = colors.needle;
   ctx.lineWidth = 1.3;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
-  ctx.shadowBlur = 2;
   ctx.stroke();
-  ctx.restore();
 
   // Needle pivot cap
   ctx.beginPath();

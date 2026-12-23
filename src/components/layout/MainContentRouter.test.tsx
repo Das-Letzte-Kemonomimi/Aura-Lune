@@ -80,4 +80,15 @@ describe('MainContentRouter component', () => {
     expect(await screen.findByTestId('library-view')).toBeTruthy();
     expect(screen.queryByTestId('player-view')).toBeNull();
   });
+
+  it('marks <main> with data-dock-visible only when the bottom dock is visible', () => {
+    const { rerender } = render(<MainContentRouter {...dummyProps} activeTab="player" isDockVisible={false} />);
+    expect(screen.getByRole('main').getAttribute('data-dock-visible')).toBeNull();
+
+    rerender(<MainContentRouter {...dummyProps} activeTab="player" isPlayerScrolledDown isDockVisible />);
+    expect(screen.getByRole('main').getAttribute('data-dock-visible')).toBe('true');
+
+    rerender(<MainContentRouter {...dummyProps} activeTab="library" isDockVisible={false} />);
+    expect(screen.getByRole('main').getAttribute('data-dock-visible')).toBeNull();
+  });
 });

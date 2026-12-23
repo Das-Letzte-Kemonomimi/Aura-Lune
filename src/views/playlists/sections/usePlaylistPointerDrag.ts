@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { getDocumentZoom } from '../../../utils/canvasDraw';
 
 export interface UsePlaylistPointerDragOptions {
   enabled: boolean;
   /** Element whose children are the rows, in order. */
   rowsRef: React.RefObject<HTMLElement | null>;
-  totalRows: number;
   selectedIndices: ReadonlySet<number>;
   onMove: (fromIndices: number[], insertSlot: number) => void | Promise<void>;
 }
@@ -18,7 +18,6 @@ const DRAG_THRESHOLD_PX = 5;
 export function usePlaylistPointerDrag({
   enabled,
   rowsRef,
-  totalRows,
   selectedIndices,
   onMove,
 }: UsePlaylistPointerDragOptions) {
@@ -48,10 +47,10 @@ export function usePlaylistPointerDrag({
     insertSlot: number;
   } | null>(null);
 
-  const latestPropsRef = useRef({ enabled, totalRows, onMove });
+  const latestPropsRef = useRef({ enabled, onMove });
   useLayoutEffect(() => {
-    latestPropsRef.current = { enabled, totalRows, onMove };
-  }, [enabled, totalRows, onMove]);
+    latestPropsRef.current = { enabled, onMove };
+  }, [enabled, onMove]);
 
   const computeSlot = useCallback(
     (clientX: number, clientY: number) => {
@@ -73,7 +72,8 @@ export function usePlaylistPointerDrag({
         setDragState((prev) => (prev.active ? { ...prev, insertSlot: slot } : prev));
       }
       if (dragPillRef.current) {
-        dragPillRef.current.style.transform = `translate3d(${Math.round(clientX + 14)}px, ${Math.round(clientY + 12)}px, 0)`;
+        const zoom = getDocumentZoom();
+        dragPillRef.current.style.transform = `translate3d(${Math.round(clientX / zoom + 14)}px, ${Math.round(clientY / zoom + 12)}px, 0)`;
       }
     },
     [rowsRef],
@@ -83,7 +83,7 @@ export function usePlaylistPointerDrag({
     const s = sessionRef.current;
     sessionRef.current = null;
     setDragState({ active: false, count: 0, draggedIndices: new Set(), insertSlot: null });
-    if (!commit || !s || !s.activated) return;
+    if (!commit || !s || !s.activated || !latestPropsRef.current.enabled) return;
     if (s.fromIndices.length === 0) return;
     // Skip no-op drop right beside a single dragged item
     if (
@@ -94,6 +94,11 @@ export function usePlaylistPointerDrag({
     }
     void latestPropsRef.current.onMove(s.fromIndices, s.insertSlot);
   }, []);
+
+  useLayoutEffect(() => {
+    if (!dragState.active || !sessionRef.current) return;
+    computeSlot(sessionRef.current.lastClientX, sessionRef.current.lastClientY);
+  }, [dragState.active, computeSlot]);
 
   useEffect(() => {
     const onMoveEvent = (e: PointerEvent) => {
@@ -129,6 +134,8 @@ export function usePlaylistPointerDrag({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && sessionRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
         finishSession(false);
       }
     };

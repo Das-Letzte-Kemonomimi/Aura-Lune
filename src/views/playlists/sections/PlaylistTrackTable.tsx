@@ -137,18 +137,18 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
   const { isDragging, dragCount, draggedIndices, insertSlot, dragPillRef, handlePointerDown } = usePlaylistPointerDrag({
     enabled: canReorder,
     rowsRef,
-    totalRows: entries.length,
     selectedIndices,
     onMove: onMoveEntries,
   });
 
-  // A row moved with the keyboard keeps the focus at its new place.
+  // A row moved with the keyboard keeps the focus at its new place, even when swapping identical duplicate tracks.
   const refocus = useRef<number | null>(null);
+  const [reorderSeq, setReorderSeq] = useState(0);
   useEffect(() => {
     if (refocus.current === null) return;
     rowsRef.current?.querySelector<HTMLElement>(`[data-row="${refocus.current}"]`)?.focus();
     refocus.current = null;
-  }, [contentKey]);
+  }, [contentKey, reorderSeq]);
 
   const playlistRef: PlaylistRef = { id: playlist.id, name: playlist.name };
   const entryOf = (row: HTMLElement): PlaylistTrackEntry | undefined => entries[Number(row.dataset.row)];
@@ -166,11 +166,14 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
           const from = Number(row.dataset.row);
           if (from + delta < 0 || from + delta >= entries.length) return;
           refocus.current = from + delta;
+          setReorderSeq((n) => n + 1);
           onMoveEntries([from], delta < 0 ? from - 1 : from + 2);
         }
       : undefined,
     onSelectAll: selection.toggleAll,
     onClear: selection.clear,
+    hasSelection: selected.size > 0,
+    resetKey: contentKey,
   });
 
   const [nowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -242,6 +245,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
         style={cssVars({ '--track-cols': fit.template })}
         className="track-table text-sm data-resizing:cursor-col-resize data-resizing:select-none"
       >
+        <div ref={setMeasureEl} aria-hidden="true" />
         <div role="table" aria-rowcount={entries.length + 1} aria-label={playlist.name}>
           <TrackTableHeader
             loc={loc}
@@ -252,7 +256,6 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
             onResize={table.resize}
             onMove={table.move}
           />
-          <div ref={setMeasureEl} aria-hidden="true" />
           <div role="rowgroup" ref={rowsRef} {...rowGroupProps} className="flex flex-col gap-0.5 pt-1.5">
             {entries.map(({ track, entryIndex }, position) => {
               const album = track.album_id != null ? albumsById.get(track.album_id) : undefined;
@@ -336,7 +339,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
       {isDragging && (
         <div
           ref={dragPillRef}
-          className="pointer-events-none fixed top-0 left-0 z-50 rounded-full border border-line-accent bg-modal px-3 py-1 text-xs font-semibold text-fg shadow-lg"
+          className="pointer-events-none fixed top-0 left-0 z-50 rounded-full border border-line-accent bg-modal px-3 py-1 text-xs font-semibold text-fg shadow-modal"
         >
           {fmt(loc.playlists.selectedCount, String(dragCount))}
         </div>

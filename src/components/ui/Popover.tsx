@@ -207,11 +207,32 @@ export function Popover({
     setFixedStyle(fixedPanelPosition(rect, align ?? 'start', matchWidth ? rect.right - rect.left : undefined, maxHeightPx, viewTop));
   }, [open, fixed, anchor, align, matchWidth, maxHeightPx]);
 
-  // An anchored menu is placed by its real height, known once it is in the document.
+  // An anchored menu is placed by its real height and width, known once it is in the document,
+  // and clamped inside the viewport horizontally so right-edge context menus never clip off-screen.
   useLayoutEffect(() => {
-    if (!anchor || !fixedStyle || !panelRef.current) return;
-    const top = anchoredTop(scaleRect(anchor, getDocumentZoom()), panelRef.current.offsetHeight);
-    if (top !== fixedStyle.top) setFixedStyle({ ...fixedStyle, top });
+    if (!fixedStyle || !panelRef.current) return;
+    const viewport = viewportSize();
+    const panelWidth = panelRef.current.offsetWidth;
+    let nextTop = fixedStyle.top;
+    let nextLeft = fixedStyle.left;
+    let nextRight = fixedStyle.right;
+    let changed = false;
+
+    if (anchor) {
+      const top = anchoredTop(scaleRect(anchor, getDocumentZoom()), panelRef.current.offsetHeight);
+      if (top !== nextTop) {
+        nextTop = top;
+        changed = true;
+      }
+    }
+    if (typeof nextLeft === 'number' && panelWidth > 0 && nextLeft + panelWidth > viewport.width - FIXED_GAP_PX) {
+      nextLeft = Math.max(FIXED_GAP_PX, viewport.width - FIXED_GAP_PX - panelWidth);
+      changed = true;
+    } else if (typeof nextRight === 'number' && panelWidth > 0 && viewport.width - nextRight - panelWidth < FIXED_GAP_PX) {
+      nextRight = Math.max(FIXED_GAP_PX, viewport.width - FIXED_GAP_PX - panelWidth);
+      changed = true;
+    }
+    if (changed) setFixedStyle({ ...fixedStyle, top: nextTop, left: nextLeft, right: nextRight });
   }, [anchor, fixedStyle]);
 
   // Without a trigger of its own, an anchored panel remembers where focus came from.

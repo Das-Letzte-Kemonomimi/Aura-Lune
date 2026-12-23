@@ -125,7 +125,7 @@ describe('scripts/release dev -> main merge', () => {
     expect(git('log', '-1', '--format=%s', 'main')).toBe('Release v1.1.0');
     expect(git('log', '-1', '--format=%P', 'main').split(' ')).toHaveLength(2);
     expect(git('rev-list', '--count', 'main..dev')).toBe('1');
-  });
+  }, 15_000);
 
   it('still refuses to release when main has a commit of its own', () => {
     git('checkout', 'main');

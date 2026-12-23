@@ -2,6 +2,7 @@
  * Great Wave: a woodblock-print sea. Four layers of leaning waves carry the bass at the back and the
  * highs in front, with foam on the crests, a red sun, Mount Fuji and a small boat riding it out.
  */
+import { roundRectPath } from '../../../../utils/canvasDraw';
 import { TAU, beat, clamp, mean, resample, stepColumns, type Drawer } from './shared';
 
 const LAYERS = [
@@ -31,8 +32,10 @@ export const drawGreatWave: Drawer = (s) => {
     g.fillStyle = 'rgba(255, 236, 214, 0.28)';
     for (const [x, y, w] of [[0.12, 0.2, 0.9], [0.46, 0.13, 1.3], [0.88, 0.26, 1]] as const) {
       g.beginPath();
-      g.roundRect(width * x - height * w * 0.5, height * y, height * w, height * 0.05, height * 0.03);
-      g.roundRect(width * x - height * w * 0.28, height * (y + 0.06), height * w * 0.8, height * 0.04, height * 0.02);
+      roundRectPath(g, width * x - height * w * 0.5, height * y, height * w, height * 0.05, height * 0.03);
+      g.fill();
+      g.beginPath();
+      roundRectPath(g, width * x - height * w * 0.28, height * (y + 0.06), height * w * 0.8, height * 0.04, height * 0.02);
       g.fill();
     }
     const fx = width * 0.68, fy = height * 0.7, fh = height * 0.46, fw = height * 0.95;

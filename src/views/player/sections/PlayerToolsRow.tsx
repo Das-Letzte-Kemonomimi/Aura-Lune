@@ -247,7 +247,7 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
         tone="cyan"
         value={status.engine}
         onChange={handleEngineChange}
-        className="ml-auto shrink-0 flex-nowrap gap-0.5 rounded-lg p-0.5"
+        className="ml-auto shrink-0 flex-nowrap gap-0.5 rounded-lg p-0.5 group-data-[trim~=wrap]/tools:ml-0"
         items={[
           { value: 'Bypass', label: 'Bypass', title: loc.dsp.bypassDesc, tone: 'green' },
           { value: 'RubberBand', label: 'Rubber Band', title: loc.dsp.rubberbandDesc },

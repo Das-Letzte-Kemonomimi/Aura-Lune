@@ -61,6 +61,10 @@ pub struct LibraryTrackQuery {
     /// Number of rows per page (clamped to `1..=5000`).
     pub page_size: u32,
     pub include_letter_offsets: bool,
+    /// Skips computing `groups` (used by bulk fetches like Shuffle All that only need rows).
+    pub skip_groups: bool,
+    /// Skips the full-library summary scan when the caller does not need `library_total`.
+    pub skip_summary: bool,
 }
 
 /// One group of a grouped page, in list order.
@@ -98,6 +102,8 @@ struct QueryScope {
     smart_ids: Option<Vec<i64>>,
     /// Spellings of the wanted key that occur in the library.
     key_spellings: Option<Vec<String>>,
+    /// Distinct key tags mapped to their Camelot sort value (`1A = 2 … 12B = 25`), when sorting by key.
+    key_ranks: Vec<(String, i64)>,
 }
 
 /// SQL for the group a track belongs to, as text.
@@ -195,7 +201,7 @@ fn append_where(
             "history" => clauses.push("COALESCE(t.last_played_at, 0) > 0".to_string()),
             "top_played" => clauses.push("COALESCE(t.play_count, 0) > 0".to_string()),
             "hires" => clauses
-                .push("(COALESCE(t.bit_depth, 0) >= 24 OR t.sample_rate > 48000)".to_string()),
+                .push("(COALESCE(t.bit_depth, 0) >= 24 OR t.sample_rate >= 88200)".to_string()),
             "forgotten" => {
                 clauses.push(format!(
                     "(COALESCE(t.play_count, 0) >= {FORGOTTEN_MIN_PLAYS} AND (t.last_played_at IS NULL OR t.last_played_at = 0 OR (? - t.last_played_at) >= {FORGOTTEN_MIN_AGE_SECS}))"
@@ -233,10 +239,7 @@ fn append_where(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        clauses.push(
-            "(';' || REPLACE(COALESCE(t.composer, ''), '; ', ';') || ';') LIKE ? ESCAPE '\\'"
-                .to_string(),
-        );
+        clauses.push(semicolon_tag_match_sql("t.composer"));
         let _ = args.add(escape_like(&format!(";{fc};")));
     }
     if let Some(album_id) = q.facet_album_id {
@@ -249,10 +252,7 @@ fn append_where(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        clauses.push(
-            "(';' || REPLACE(COALESCE(t.genre, ''), '; ', ';') || ';') LIKE ? ESCAPE '\\'"
-                .to_string(),
-        );
+        clauses.push(semicolon_tag_match_sql("t.genre"));
         let _ = args.add(escape_like(&format!(";{genre};")));
     }
     if let Some(decade) = q.decade {
@@ -349,10 +349,18 @@ fn append_plain_search_clause(
     }
 }
 
+/// Matches a single semicolon-delimited tag token, normalizing leading/trailing whitespace and
+/// spaces on either side of `;` so tags like `" Rock ;  Pop "` match the same tokens as JS `splitTagValues`.
+fn semicolon_tag_match_sql(col: &str) -> String {
+    format!(
+        "(';' || REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE({col}, '')), ' ;', ';'), ' ;', ';'), '; ', ';'), '; ', ';') || ';') LIKE ? ESCAPE '\\'"
+    )
+}
+
 /// Order of the page and, for an alphabetical list, the column the A–Z rail reads. In a grouped list
 /// the groups come first (albums and artists A to Z, newest year first) and the sort applies inside.
-fn order_by_sql(q: &LibraryTrackQuery) -> (String, Option<&'static str>) {
-    let (order, letter_col) = track_order_sql(q);
+fn order_by_sql(q: &LibraryTrackQuery, scope: &QueryScope) -> (String, Option<&'static str>) {
+    let (order, letter_col) = track_order_sql(q, scope);
     let group_order = match q.group_by.as_deref() {
         Some("album") => {
             "(a.title IS NULL OR TRIM(a.title) = '') ASC, a.title COLLATE NOCASE ASC, t.album_id ASC"
@@ -365,7 +373,20 @@ fn order_by_sql(q: &LibraryTrackQuery) -> (String, Option<&'static str>) {
     (format!("{group_order}, {order}"), None)
 }
 
-fn track_order_sql(q: &LibraryTrackQuery) -> (String, Option<&'static str>) {
+fn camelot_rank_case_sql(ranks: &[(String, i64)]) -> Option<String> {
+    if ranks.is_empty() {
+        return None;
+    }
+    let mut sql = String::from("CASE t.initial_key");
+    for (spelling, rank) in ranks {
+        let escaped = spelling.replace('\'', "''");
+        sql.push_str(&format!(" WHEN '{escaped}' THEN {rank}"));
+    }
+    sql.push_str(" END");
+    Some(sql)
+}
+
+fn track_order_sql(q: &LibraryTrackQuery, scope: &QueryScope) -> (String, Option<&'static str>) {
     let dir = if q.sort_order.eq_ignore_ascii_case("desc") {
         "DESC"
     } else {
@@ -463,10 +484,17 @@ fn track_order_sql(q: &LibraryTrackQuery) -> (String, Option<&'static str>) {
             format!("(t.bpm IS NULL OR t.bpm <= 0) ASC, t.bpm {dir}, {tie}"),
             None,
         ),
-        "key" => (
-            format!("(t.initial_key IS NULL OR TRIM(t.initial_key) = '') ASC, t.initial_key COLLATE NOCASE {dir}, {tie}"),
-            None,
-        ),
+        "key" => {
+            let expr = match camelot_rank_case_sql(&scope.key_ranks) {
+                Some(rank_sql) => format!(
+                    "({rank_sql} IS NULL) ASC, {rank_sql} {dir}, (t.initial_key IS NULL OR TRIM(t.initial_key) = '') ASC, t.initial_key COLLATE NOCASE {dir}, {tie}"
+                ),
+                None => format!(
+                    "(t.initial_key IS NULL OR TRIM(t.initial_key) = '') ASC, t.initial_key COLLATE NOCASE {dir}, {tie}"
+                ),
+            };
+            (expr, None)
+        }
         "plays" => (format!("COALESCE(t.play_count, 0) {dir}, {tie}"), None),
         "play_time" => (format!("COALESCE(t.total_play_time_ms, 0) {dir}, {tie}"), None),
         "last_played" => (
@@ -635,7 +663,11 @@ impl Database {
     ) -> Result<LibraryTrackPage, StorageError> {
         let now_secs = unix_now_secs();
         let page_size = q.page_size.clamp(1, MAX_PAGE_SIZE);
-        let summary = self.library_summary().await?;
+        let summary = if q.skip_summary {
+            LibrarySummary::default()
+        } else {
+            self.library_summary().await?
+        };
         let scope = self.resolve_scope(q, now_secs).await?;
         let group_key = group_key_sql(q.group_by.as_deref());
 
@@ -671,7 +703,7 @@ impl Database {
         let page = q.page.max(1).min(max_page);
         let offset = i64::from(page - 1) * i64::from(page_size);
 
-        let (order_sql, letter_col) = order_by_sql(q);
+        let (order_sql, letter_col) = order_by_sql(q, &scope);
         let mut page_clauses: Vec<String> = Vec::new();
         let mut page_args = SqliteArguments::default();
         append_where(&mut page_clauses, &mut page_args, q, &scope, now_secs);
@@ -697,11 +729,11 @@ impl Database {
             }
         }
         let groups = match &group_key {
-            Some(key_sql) => {
+            Some(key_sql) if !q.skip_groups => {
                 self.page_groups(q, &scope, key_sql, &where_sql, now_secs, &row_keys)
                     .await?
             }
-            None => Vec::new(),
+            _ => Vec::new(),
         };
 
         let letter_offsets = if q.include_letter_offsets {
@@ -742,10 +774,34 @@ impl Database {
             Some(key) => Some(self.key_spellings(key).await?),
             None => None,
         };
+        let key_ranks = if q.sort_field.trim() == "key" {
+            self.camelot_key_ranks().await?
+        } else {
+            Vec::new()
+        };
         Ok(QueryScope {
             smart_ids,
             key_spellings,
+            key_ranks,
         })
+    }
+
+    /// Maps every distinct `initial_key` string in the library that parses as a Camelot key to its
+    /// sortable Camelot position (`1A = 2, 1B = 3 … 12B = 25`), matching frontend `camelotSortValue`.
+    async fn camelot_key_ranks(&self) -> Result<Vec<(String, i64)>, StorageError> {
+        let spellings: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT initial_key FROM tracks WHERE initial_key IS NOT NULL;",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(spellings
+            .into_iter()
+            .filter_map(|spelling| {
+                let parsed = domain::CamelotKey::parse(&spelling)?;
+                let rank = i64::from(parsed.number) * 2 + if parsed.minor { 0 } else { 1 };
+                Some((spelling, rank))
+            })
+            .collect())
     }
 
     /// Every value of the key tag that names the same key as `wanted` (files say `8A`, `Am`, `A minor`…).
@@ -968,7 +1024,7 @@ impl Database {
         let order_sql = if shuffle {
             "RANDOM()".to_string()
         } else {
-            order_by_sql(q).0
+            order_by_sql(q, &scope).0
         };
         let limit_sql = match limit {
             Some(lim) => {

@@ -87,8 +87,13 @@ const rule = (field: SmartRuleDraft['field'], op: SmartOp, value: string | numbe
  */
 export function smartDraftFromFilters(filters: TrackFilters, formats: readonly (string | null)[], collection: string): SmartDraft | null {
   const rules: SmartRuleDraft[] = [];
+  const seenFormats = new Set<string>();
   for (const format of formats) {
-    if (format && format !== 'all' && format !== 'lossless') rules.push(rule('format', 'contains', format.toUpperCase()));
+    if (!format || format === 'all' || format === 'lossless') continue;
+    const upper = format.toUpperCase();
+    if (seenFormats.has(upper)) continue;
+    seenFormats.add(upper);
+    rules.push(rule('format', 'contains', upper));
   }
   if (filters.genre) rules.push(rule('genre', 'contains', filters.genre));
   if (filters.minRating !== null) rules.push(rule('rating', 'at_least', filters.minRating));
