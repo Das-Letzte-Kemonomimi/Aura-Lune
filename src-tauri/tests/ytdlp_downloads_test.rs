@@ -66,15 +66,15 @@ async fn wait_until_terminal(
 ) -> auralune_desktop::commands::ytdlp_downloads::YtDlpJobDto {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     loop {
-        if let Some(job) = manager.list_jobs().into_iter().find(|j| j.id == job_id) {
-            if matches!(
+        if let Some(job) = manager.list_jobs().into_iter().find(|j| j.id == job_id)
+            && matches!(
                 job.state,
                 DownloadJobState::Completed
                     | DownloadJobState::Failed
                     | DownloadJobState::Cancelled
-            ) {
-                return job;
-            }
+            )
+        {
+            return job;
         }
         assert!(
             tokio::time::Instant::now() < deadline,
