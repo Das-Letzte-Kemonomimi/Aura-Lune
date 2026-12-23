@@ -41,7 +41,7 @@ Before editing, identify which context the code runs in:
 ## 4. Mandatory Verification Sequence
 
 1. Add or update tests in `crates/audio-engine/tests/it/` (declare new files in `it/main.rs`) (or companion `src/*_test.rs` via `#[path = "..."]`, never inline `mod tests`).
-2. Format, lint, and run GStreamer tests **single-threaded**:
+2. For work inside the audio and DSP crates, format, lint, and run GStreamer tests **single-threaded**:
    ```bash
    cargo fmt --all --check
    cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -49,4 +49,4 @@ Before editing, identify which context the code runs in:
    cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture
    ```
    *(On headless Linux hosts without PipeWire/PulseAudio, load a PulseAudio null sink `DummyOutput`. On headless Windows CI, set `AURALUNE_HEADLESS_AUDIO=1` to use the clocked `fakesink` fallback in `pipeline/sink/windows.rs`. Always construct test URIs with `media_uri(...)`, never `format!("file://{path}")`.)*
-3. Before finishing cross-crate work, run `./tests/run_all_tests.sh --fix`.
+3. For cross-crate work, run `./tests/run_all_tests.sh --fix` once at the end instead of the step 2 commands.

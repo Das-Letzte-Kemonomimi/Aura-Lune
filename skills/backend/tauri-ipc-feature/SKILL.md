@@ -46,10 +46,9 @@ Follow this end-to-end checklist whenever a change spans the Rust backend and Re
 
 ## 5. Verification Gates
 
-Run tests covering both ends of the contract (and regenerate commands if you tweaked `lib.rs`):
+Run tests covering both ends of the contract. Rerun `npm run gen:commands` first only if `lib.rs` changed after section 3:
 
 ```bash
-npm run gen:commands
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test -p auralune-desktop --test ipc_contract_test --test command_error_test --test commands_dto_test --test security_config_test
