@@ -125,10 +125,10 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v5
 
-      - name: Setup Node.js 22 LTS
+      - name: Setup Node.js 24 LTS
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -404,10 +404,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js 22 LTS
+      - name: Setup Node.js 24 LTS
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Validate stable release state & tag idempotency
         id: gate
@@ -513,10 +513,10 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v5
 
-      - name: Setup Node.js 22 LTS
+      - name: Setup Node.js 24 LTS
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
 
@@ -617,10 +617,10 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v5
 
-      - name: Setup Node.js 22 LTS
+      - name: Setup Node.js 24 LTS
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Download built Linux release artifacts
         uses: actions/download-artifact@v7
