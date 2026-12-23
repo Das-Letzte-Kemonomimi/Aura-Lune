@@ -2,6 +2,7 @@
 //! Add a new test file next to this one and declare it here.
 
 mod analysis_test;
+mod audio_path_test;
 mod auto_eq_apply_test;
 mod bass_boost_test;
 mod bit_perfect_status_test;

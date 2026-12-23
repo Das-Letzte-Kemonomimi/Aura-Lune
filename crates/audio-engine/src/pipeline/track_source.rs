@@ -3,6 +3,7 @@
 use super::envelope::{Fade, FadeControl, install_fade};
 use super::track_gain::{GainSettings, TrackGain};
 use super::*;
+use gstreamer_audio as gst_audio;
 
 /// What a source decodes.
 #[derive(Debug, Clone)]
@@ -47,6 +48,8 @@ struct StreamMarks {
 pub(super) struct TrackSource {
     bin: gst::Bin,
     output: gst::Pad,
+    /// Where the decoder's pad arrives, before the conversion to `F32LE`.
+    decoded: gst::Pad,
     /// The join input it feeds; `None` while it is held back.
     input: Option<gst::Pad>,
     /// The probe holding the first buffer back until the source joins.
@@ -97,6 +100,7 @@ impl TrackSource {
         let convert_sink = convert
             .static_pad("sink")
             .ok_or(AudioEngineError::MissingElement("audioconvert.sink"))?;
+        let decoded = convert_sink.clone();
         decoder.connect_pad_added(move |_, pad| link_audio_pad(pad, &convert_sink));
 
         let relay_src = relay
@@ -120,6 +124,7 @@ impl TrackSource {
         Ok(Self {
             bin,
             output,
+            decoded,
             input: None,
             hold: None,
             spec,
@@ -285,6 +290,12 @@ impl TrackSource {
         let caps = self.output.current_caps()?;
         let s = caps.structure(0)?;
         Some((s.get("rate").ok()?, s.get("channels").ok()?))
+    }
+
+    /// What the decoder delivers, in the file's own sample format.
+    pub(super) fn decoded_info(&self) -> Option<gst_audio::AudioInfo> {
+        let caps = self.decoded.current_caps()?;
+        gst_audio::AudioInfo::from_caps(&caps).ok()
     }
 
     /// When the mixer reaches this track's media time `at`, in nanoseconds of running time.

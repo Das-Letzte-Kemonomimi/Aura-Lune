@@ -188,6 +188,52 @@ fn add_clip_probe(pad: &gst::Pad, latch: Arc<AtomicBool>) {
     });
 }
 
+/// Dither for the output converter that can be switched while playing. `audioconvert` reads its
+/// `dithering` property only when caps are negotiated, so that is turned off and the same
+/// triangular noise is added to its F32LE input here.
+///
+/// The returned value is the bit depth to dither at; 0 leaves the samples untouched.
+pub(super) fn install_dither(converter: &gst::Element) -> Arc<AtomicU32> {
+    converter.set_property_from_str("dithering", "none");
+    let dither_bits = Arc::new(AtomicU32::new(0));
+    let Some(sink_pad) = converter.static_pad("sink") else {
+        warn!("The output converter has no sink pad; the output is not dithered");
+        return dither_bits;
+    };
+    let bits = Arc::clone(&dither_bits);
+    let seed = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
+    sink_pad.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
+        let depth = bits.load(Ordering::Relaxed);
+        if depth == 0 {
+            return gst::PadProbeReturn::Ok;
+        }
+        let Some(gst::PadProbeData::Buffer(ref mut buffer)) = info.data else {
+            return gst::PadProbeReturn::Ok;
+        };
+        // One step of the output format, in float full scale.
+        let step = 2.0f32.powi(1 - depth as i32);
+        let mut state = seed.load(Ordering::Relaxed);
+        if let Ok(mut map) = buffer.make_mut().map_writable() {
+            crate::rt::map_f32_samples_in_place(map.as_mut_slice(), |sample| {
+                sample + step * triangular_noise(&mut state)
+            });
+        }
+        seed.store(state, Ordering::Relaxed);
+        gst::PadProbeReturn::Ok
+    });
+    dither_bits
+}
+
+/// Triangular noise between -1 and 1: the difference of two uniform values from a xorshift
+/// generator.
+fn triangular_noise(state: &mut u64) -> f32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    let uniform = |bits: u64| (bits & 0x00FF_FFFF) as f32 / 16_777_216.0;
+    uniform(*state) - uniform(*state >> 32)
+}
+
 /// Keeps bs2b's bypass in step with the crossfeed switch.
 ///
 /// bs2b clears its own `passthrough` flag whenever caps are negotiated (at every play start and

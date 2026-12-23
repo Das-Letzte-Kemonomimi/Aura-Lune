@@ -23,7 +23,7 @@ use dsp_api::{AudioFormat, DspCapabilities, DspEngine, DspError, DspParams};
 use gst::prelude::*;
 use gst::subclass::prelude::*;
 use gstreamer as gst;
-use state::{DspNodeState, PreparedEngine, engine_to_u8, is_bypass_u8};
+use state::{DspNodeState, LATENCY_UNKNOWN, PreparedEngine, engine_to_u8, is_bypass_u8};
 use std::sync::atomic::Ordering;
 use tracing::info;
 
@@ -105,6 +105,7 @@ impl AuraluneDsp {
             state.block_size = clamped;
             state.rubberband_prepared = None;
             state.soundtouch_prepared = None;
+            state.publish_latency();
             (state.format, state.params)
         };
         if let Some(format) = format
@@ -130,6 +131,16 @@ impl AuraluneDsp {
 
     pub fn block_size(&self) -> usize {
         self.imp().state.lock_safe().block_size
+    }
+
+    /// Delay the DSP engine adds: zero in Bypass, `None` until a processor exists. Lock-free.
+    pub fn latency_ms(&self) -> Option<f64> {
+        let imp = self.imp();
+        if is_bypass_u8(imp.engine.load(Ordering::Acquire)) {
+            return Some(0.0);
+        }
+        let micros = imp.latency_us.load(Ordering::Relaxed);
+        (micros != LATENCY_UNKNOWN).then(|| micros as f64 / 1000.0)
     }
 
     /// Returns the last negotiated stream format `(sample_rate, channels)` if caps arrived.

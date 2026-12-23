@@ -20,6 +20,7 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
   - `cue`: CUE sheet parser and track splitter.
   - `transcode`: Format choices (`Opus`, `Flac`, `Wav`) and `TimeRange` clipping validation.
   - `listening`: the pure play tracker. `ListeningTracker::on_sample` turns playback samples (position, state, seek/pause/loop context, wall clock) into idempotent `PlayUpdate` snapshots keyed by `play_key`: listened time capped per tick, seek and loop-restart detection, the `min(15 s, 50 %)` play threshold and the end reason (`completed`, `skipped`, `stopped`, `interrupted`). `flush_all` closes open plays on shutdown.
+  - `output_path`: `AudioPathInfo`, what the engine measures on the way to the output (decoder rate and channels, DSP latency, sink element, its negotiated format and rate, output queue length); `None` is unknown. Sent as `audio_path` in the playback status and shown by the Audio Path Inspector.
   - `recap_range`: `RecapRange` (7/30/90 days, month, year, all time) and `resolve(range, now, utc_offset_min)` → a half-open `[from, to)` UTC interval plus the previous period, with calendar boundaries at local midnight; `local_date` for day labels.
   - `version`: semver comparison (`Version::parse`, `is_newer`) — prerelease `1.1.6-dev` < `1.1.6`; used by the updater.
 - **Tests**: Located in `crates/domain/tests/`:

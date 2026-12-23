@@ -427,5 +427,6 @@ fn build_status_dto(
         active_stem_project_id: snap.active_stem_project_id,
         is_loading: snap.is_loading,
         processing_stages: snap.processing_stages,
+        audio_path: snap.audio_path,
     }
 }

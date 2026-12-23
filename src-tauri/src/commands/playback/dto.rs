@@ -41,6 +41,9 @@ pub struct PlaybackStatusDto {
     /// Stages that currently change samples, in signal-chain order. Empty means bit-perfect.
     #[serde(default)]
     pub processing_stages: Vec<ProcessingStage>,
+    /// Formats, buffer and latency on the way to the output.
+    #[serde(default)]
+    pub audio_path: AudioPathInfo,
 }
 
 impl PlaybackStatusDto {
@@ -81,6 +84,7 @@ impl PlaybackStatusDto {
             active_stem_project_id,
             is_loading,
             processing_stages,
+            audio_path,
         } = self;
         *state == other.state
             && *duration_ms == other.duration_ms
@@ -113,6 +117,7 @@ impl PlaybackStatusDto {
             && *active_stem_project_id == other.active_stem_project_id
             && *is_loading == other.is_loading
             && *processing_stages == other.processing_stages
+            && *audio_path == other.audio_path
     }
 }
 
