@@ -160,11 +160,11 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
           <span
             className={cn(
               'flex items-center gap-1.5 text-sm font-bold',
-              capabilities?.hardware_acceleration ? 'text-accent-green' : 'text-accent-purple',
+              capabilities?.gpu_available ? 'text-accent-green' : 'text-accent-purple',
             )}
           >
             <Zap size={14} />
-            {capabilities?.accelerator_device || t.stems.detectingHardware}
+            {capabilities?.acceleration_provider || t.stems.detectingHardware}
           </span>
         </Card>
 

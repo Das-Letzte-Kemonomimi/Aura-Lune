@@ -420,13 +420,10 @@ pub fn detect_acceleration_provider() -> (bool, String) {
 
 /// Returns the system's music-analysis capabilities as reported to the UI.
 pub fn get_analysis_capabilities() -> AnalysisCapabilities {
-    let ml_enabled = cfg!(feature = "analysis-ml");
     let (gpu_available, provider) = detect_acceleration_provider();
     let models = list_available_models();
 
     AnalysisCapabilities {
-        ml_enabled,
-        onnx_available: ml_enabled,
         gpu_available,
         acceleration_provider: provider,
         models,

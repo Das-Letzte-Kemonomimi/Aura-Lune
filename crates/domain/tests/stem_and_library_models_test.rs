@@ -323,3 +323,18 @@ fn test_effective_channel_gain_respects_mute_solo_and_master() {
         "mute wygrywa z solo"
     );
 }
+
+#[test]
+fn analysis_capabilities_use_the_names_the_frontend_reads() {
+    // `AnalysisCapabilities` in `src/types/analysis.ts`.
+    let json = serde_json::to_value(domain::AnalysisCapabilities {
+        gpu_available: true,
+        acceleration_provider: "CUDA".to_string(),
+        models: Vec::new(),
+    })
+    .unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({ "gpu_available": true, "acceleration_provider": "CUDA", "models": [] })
+    );
+}

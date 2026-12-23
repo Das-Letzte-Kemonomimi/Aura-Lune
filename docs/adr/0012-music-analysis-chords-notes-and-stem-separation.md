@@ -3,6 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-11-14
 - **Authors**: Kitsune Player / Auralune Team
+- **Update (2026-12-23)**: the `analysis-ml` Cargo flag was removed. No code was ever compiled behind it: stem models run through the external worker, and downloaded models are checked at run time. `get_analysis_capabilities` reports the GPU and the models only.
 - **Context**: Auralune is growing into an advanced music player for audiophiles, producers and music enthusiasts on Linux. The user asked for a comprehensive set of music analysis tools:
   1. Real-time chord detection and a progression timeline aligned with the beat grid and with playback.
   2. Polyphonic note transcription with an interactive Piano-Roll view and export to MIDI.
