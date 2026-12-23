@@ -41,6 +41,11 @@ export function useColumnDrag(onMove: (id: LibraryColumnId, target: LibraryColum
       const current = session.current;
       if (!current || current.pointerId !== e.pointerId) return;
       if (!current.active) {
+        // Released off the header: no event said so, and hovering back must not drag.
+        if (!(e.buttons & 1)) {
+          session.current = null;
+          return;
+        }
         if (Math.abs(e.clientX - current.startX) < DRAG_THRESHOLD_PX) return;
         current.active = true;
         e.currentTarget.setPointerCapture?.(e.pointerId);
