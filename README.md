@@ -216,7 +216,7 @@ The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by are
 
 - **SQLite Library & Organization**: Fast incremental scanning (`sqlx` WAL), **foobar2000-style 3-column Facets** (Genre → Artist → Album), Smart Playlists, Duplicate Finder, M3U/M3U8 playlists, CUE sheets, and file-manager Drag & Drop.
 - **Metadata & File Tools**: **foobar2000-style Tag Editor**, **MusicBrainz** lookup, **Chromaprint / AcoustID** acoustic fingerprinting, **Cover Art Archive** picker, and pattern-based **File Renamer**.
-- **Synchronized LRC Lyrics**: Integrated viewer with live **LRCLIB** fetching, built-in timestamp editor, **Japanese Romaji** engine (*Original* / *Romaji* / *Dual*), and **Always-on-Top Desktop Lyrics Overlay**.
+- **Synchronized LRC Lyrics**: Integrated viewer with live **LRCLIB** fetching, built-in timestamp editor, **Japanese furigana and romaji** (*Original* / *Furigana* / *Dual* / *Romaji*), and **Always-on-Top Desktop Lyrics Overlay**.
 - **Radio, Soundscapes & Transcoder**: Web Radio (Anime/J-Pop/Lo-Fi + custom streams), **Soundscape Ambient Mixer**, background **Transcoder** (Opus, FLAC, WAV with optional baked DSP effects & A-B crop), URL importer (`yt-dlp`, one-click install in Settings → External tools), and **Download Hub**.
 
 </details>

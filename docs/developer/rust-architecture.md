@@ -80,6 +80,12 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
   - `uri.rs`: Single source of truth for path → GStreamer URI conversion (`media_uri`, `media_uri_checked`, `local_path`) with percent-encoding of spaces/non-ASCII and no double encoding. Never build `file://` URIs with `format!`.
 - **Tests**: Comprehensive integration suites under `crates/audio-engine/tests/it/` (`playback_test.rs`, `metadata_editor_test.rs`, `device_and_model_manager_test.rs`, etc.).
 
+## `crates/lyrics-text`
+- **Purpose**: Splits Japanese lyrics into words with readings, using `lindera` and the IPADIC dictionary the user downloads. Knows nothing about where lyrics come from.
+- **`dictionary.rs`**: `install_dictionary` unpacks only the expected files into a staging folder and renames it; `LyricsReader` opens an installed dictionary (memory-mapped, under a millisecond, so nothing is cached).
+- **`words.rs`**: joins IPADIC's pieces into words as written in romaji; **`furigana.rs`** puts readings over the kanji only.
+- **Tests**: unit tests use dictionary rows written out by hand. One ignored test needs the real archive: `AURALUNE_IPADIC_ZIP=… cargo test -p lyrics-text -- --ignored`.
+
 ## `crates/sound-embed`
 - **Purpose**: CLAP embeddings in a shared audio/text space, run with `tract` (pure Rust ONNX). Knows nothing about the library.
 - **Parts**: `MelFrontend` (48 kHz, 10 s log-mel spectrogram, matching Hugging Face's `ClapFeatureExtractor`), `Tokenizer` (RoBERTa byte-level BPE), `AudioEncoder` / `TextEncoder` (unit-length vectors).

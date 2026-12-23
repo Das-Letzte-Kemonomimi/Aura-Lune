@@ -86,7 +86,7 @@ export function AiModelList({ loc, title, focusedId }: AiModelListProps) {
               </p>
               <div className="flex items-center gap-3 text-xs text-fg-muted">
                 <span>{fmt(loc.aiModels.sizeLabel, size)}</span>
-                <span>{loc.aiModels.formatLabel}</span>
+                {model.file_path.endsWith('.onnx') && <span>{loc.aiModels.formatLabel}</span>}
               </div>
             </div>
 

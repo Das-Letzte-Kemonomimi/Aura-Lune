@@ -8,6 +8,7 @@ pub mod error;
 mod fft;
 pub mod gpu;
 pub mod hpss;
+pub mod lyrics_dictionary;
 pub mod metadata_editor;
 pub mod model_manager;
 mod pads;

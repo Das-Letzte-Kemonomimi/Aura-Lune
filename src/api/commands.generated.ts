@@ -12,6 +12,7 @@ export const COMMAND_NAMES = [
   'add_tracks_to_playlist',
   'add_uris_to_queue',
   'analyze_audio_file',
+  'annotate_lyrics',
   'apply_auto_eq_profile',
   'apply_auto_replaygain',
   'apply_cover_url',

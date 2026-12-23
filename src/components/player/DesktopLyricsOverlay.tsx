@@ -17,8 +17,9 @@ import {
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { parseBoolean, parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
-import { toRomaji, hasJapaneseCharacters } from '../../utils/romaji';
 import { buildLyricsTrackKey, fetchLyrics, loadTrackLyrics, useTrackLyrics, type LyricLineDto } from './lyricsStore';
+import { useJapaneseLyrics } from './lyricReadings';
+import { LyricText } from './LyricText';
 import { useActiveLineIndex } from './useActiveLineIndex';
 import {
   DEFAULT_ROMAJI_MODE,
@@ -27,6 +28,7 @@ import {
   OVERLAY_POSITION_STORAGE_KEY,
   parseOverlayPosition,
   parseRomajiMode,
+  romajiModeLabels,
   ROMAJI_MODE_STORAGE_KEY,
   type OverlayPosition,
   type RomajiMode,
@@ -172,11 +174,11 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   const nextLine = activeIndex + 1 < lines.length ? lines[activeIndex + 1] : null;
   const currentText = currentLine?.text ?? '';
   const nextText = nextLine?.text ?? '';
-  const currentRomaji = useMemo(() => {
-    const wanted = romajiMode === 'romaji' || (romajiMode === 'dual' && hasJapaneseCharacters(currentText));
-    return wanted ? toRomaji(currentText) : null;
-  }, [currentText, romajiMode]);
-  const nextShown = useMemo(() => (romajiMode === 'romaji' ? toRomaji(nextText) : nextText), [nextText, romajiMode]);
+  const { japanese, lang, readings, romaji } = useJapaneseLyrics(lyrics, romajiMode);
+  const currentRomaji = romaji.get(currentText) ?? null;
+  const nextShown = romajiMode === 'romaji' ? (romaji.get(nextText) ?? nextText) : nextText;
+  const words = japanese && romajiMode === 'furigana' ? readings.get(currentText) : undefined;
+  const modeLabels = romajiModeLabels(romajiMode, loc);
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
@@ -302,16 +304,18 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {/* Romaji Switcher Button */}
-          <Chip
-            size="xs"
-            pressed={romajiMode !== 'original'}
-            onClick={handleCycleRomaji}
-            title={`${loc.lyricsView.romajiModeTooltip}: ${romajiMode}`}
-          >
-            <Languages />
-            {romajiMode === 'original' ? loc.lyricsView.romajiShortKana : romajiMode === 'romaji' ? loc.lyricsView.romajiShortRomaji : loc.lyricsView.romajiShortDual}
-          </Chip>
+          {/* How Japanese is shown */}
+          {japanese && (
+            <Chip
+              size="xs"
+              pressed={romajiMode !== 'original'}
+              onClick={handleCycleRomaji}
+              title={`${loc.lyricsView.romajiModeTooltip}: ${modeLabels.name}`}
+            >
+              <Languages />
+              {modeLabels.short}
+            </Chip>
+          )}
 
           {/* Appearance options */}
           <Chip
@@ -396,13 +400,17 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
         )}
 
         {!loading && currentLine && (
-          <div className="flex w-full flex-col items-center gap-1">
-            {/* Main line with a neon karaoke gradient */}
+          <div lang={lang} className="flex w-full flex-col items-center gap-1">
+            {/* Main line with a neon karaoke gradient; furigana would disappear in it */}
             <div
-              className="bg-karaoke-text leading-snug font-extrabold tracking-tight"
+              className={cn('leading-snug font-extrabold tracking-tight', words ? 'text-fg' : 'bg-karaoke-text')}
               style={{ fontSize: fontSizeMain }}
             >
-              {romajiMode === 'romaji' ? currentRomaji : currentText}
+              {romajiMode === 'romaji' && currentRomaji !== null ? (
+                currentRomaji
+              ) : (
+                <LyricText text={currentText} words={words} />
+              )}
             </div>
 
             {/* Romaji transliteration in two-line mode */}

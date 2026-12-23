@@ -5,6 +5,7 @@ import { livePlayback } from '../../state/livePlayback';
 import { invokeMock } from '../../test/ipcMock';
 import { DesktopLyricsOverlay } from './DesktopLyricsOverlay';
 import { LyricsView, type LyricsDto } from './LyricsView';
+import { resetLyricReadingsForTests } from './lyricReadings';
 import { resetLyricsStoreForTests } from './lyricsStore';
 import { OVERLAY_POSITION_STORAGE_KEY, ROMAJI_MODE_STORAGE_KEY } from './lyricsModel';
 
@@ -38,51 +39,53 @@ function renderOverlay() {
   );
 }
 
-const romajiChip = (view: ReturnType<typeof render>) => within(view.container).getByTitle(/Lyrics Romanization/);
+/** Shown once the lyrics are there and are Japanese. */
+const romajiChip = (view: ReturnType<typeof render>) => within(view.container).findByTitle(/Lyrics Romanization/);
 
 beforeEach(() => {
   // jsdom has no layout, so no scrollTo: the panels call it to follow the active line
   HTMLElement.prototype.scrollTo = vi.fn() as unknown as typeof HTMLElement.prototype.scrollTo;
   localStorage.clear();
   resetLyricsStoreForTests();
-  invokeMock.mockResolvedValue(LYRICS);
+  resetLyricReadingsForTests();
+  invokeMock.mockImplementation(async (command: string) => (command === 'annotate_lyrics' ? null : LYRICS));
 });
 
 afterEach(() => cleanup());
 
 describe('lyrics preferences shared between views', () => {
-  it('cycling romaji in the player panel moves the desktop overlay along', () => {
+  it('cycling romaji in the player panel moves the desktop overlay along', async () => {
     const panel = renderPanel();
     const overlay = renderOverlay();
     // Default is "dual" in both
-    expect(within(overlay.container).getByText('Dual')).toBeTruthy();
+    expect(await within(overlay.container).findByText('Dual')).toBeTruthy();
 
-    fireEvent.click(romajiChip(panel)); // dual → romaji
+    fireEvent.click(await romajiChip(panel)); // dual → romaji
     expect(within(overlay.container).getByText('Romaji')).toBeTruthy();
     expect(localStorage.getItem(ROMAJI_MODE_STORAGE_KEY)).toBe('romaji');
   });
 
-  it('cycling romaji in the desktop overlay moves the player panel along', () => {
+  it('cycling romaji in the desktop overlay moves the player panel along', async () => {
     const panel = renderPanel();
     const overlay = renderOverlay();
 
-    fireEvent.click(romajiChip(overlay)); // dual → romaji
-    fireEvent.click(romajiChip(overlay)); // romaji → original
-    expect(within(panel.container).getByText('あ Kana')).toBeTruthy();
+    fireEvent.click(await romajiChip(overlay)); // dual → romaji
+    fireEvent.click(await romajiChip(overlay)); // romaji → original
+    expect(within(panel.container).getByText('Kana')).toBeTruthy();
   });
 
-  it('restores a saved romaji mode in both views', () => {
+  it('restores a saved romaji mode in both views', async () => {
     localStorage.setItem(ROMAJI_MODE_STORAGE_KEY, 'original');
     const panel = renderPanel();
     const overlay = renderOverlay();
-    expect(within(panel.container).getByText('あ Kana')).toBeTruthy();
+    expect(await within(panel.container).findByText('Kana')).toBeTruthy();
     expect(within(overlay.container).getByText('Kana')).toBeTruthy();
   });
 
-  it('falls back to dual for an unknown saved romaji mode', () => {
+  it('falls back to dual for an unknown saved romaji mode', async () => {
     localStorage.setItem(ROMAJI_MODE_STORAGE_KEY, 'bogus');
     const overlay = renderOverlay();
-    expect(within(overlay.container).getByText('Dual')).toBeTruthy();
+    expect(await within(overlay.container).findByText('Dual')).toBeTruthy();
   });
 
   it('keeps auto-scroll in sync between two lyrics panels (player and BigScreen)', async () => {

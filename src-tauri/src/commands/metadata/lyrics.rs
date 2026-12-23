@@ -2,7 +2,10 @@
 
 use super::super::error::CommandError;
 use crate::AppState;
+use audio_engine::lyrics_dictionary::LYRICS_DICTIONARY_ID;
+use audio_engine::sound_models::installed_model;
 use domain::vocals::VocalStretch;
+use lyrics_text::{LyricWord, LyricsReader};
 use metadata::{AcoustidClient, LyricsDto, ReleaseCandidateDto, TrackFingerprintMatchDto};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -61,6 +64,23 @@ pub async fn get_lyrics(
     )
     .await;
     Ok(lyrics)
+}
+
+/// Splits Japanese lyrics into words with their readings, one list per line. `None` when the
+/// dictionary is not installed.
+#[tauri::command]
+pub async fn annotate_lyrics(
+    lines: Vec<String>,
+) -> Result<Option<Vec<Vec<LyricWord>>>, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        let Some(dictionary) = installed_model(LYRICS_DICTIONARY_ID) else {
+            return Ok(None);
+        };
+        let reader = LyricsReader::open(Path::new(&dictionary.file_path))?;
+        let words: Result<Vec<_>, _> = lines.iter().map(|line| reader.read(line)).collect();
+        Ok(Some(words?))
+    })
+    .await?
 }
 
 /// Where a song may be sung, for placing lyrics that have no times.

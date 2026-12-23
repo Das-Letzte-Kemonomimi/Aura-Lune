@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { LyricLineDto } from './lyricsStore';
-import { isJapaneseLyrics, splitUnits, textWeight, timeLyrics, unitProgress } from './lyricsTiming';
+import type { LyricWord } from './lyricReadings';
+import { isJapaneseLyrics, rubyGroups, splitUnits, textWeight, timeLyrics, unitProgress } from './lyricsTiming';
 
 const pieces = (text: string, japanese = false) => splitUnits(text, japanese).map((unit) => unit.text);
 
@@ -88,6 +89,38 @@ describe('timeLyrics', () => {
         expect(unit.startMs).toBeGreaterThanOrEqual(units[u - 1]?.endMs ?? lines[i].time_ms);
       });
     });
+  });
+});
+
+describe('readings', () => {
+  const words: LyricWord[] = [
+    { parts: [{ text: '「', reading: null }, { text: '心', reading: 'こころ' }, { text: '」、', reading: null }], spoken: '「こころ」、', phrase_start: true },
+    { parts: [{ text: '見', reading: 'み' }, { text: 'る', reading: null }], spoken: 'みる', phrase_start: true },
+  ];
+  const text = '「心」、見る';
+
+  it('gives a kanji the time its reading takes', () => {
+    expect(textWeight(text, true, words)).toBe(5);
+    const line = { time_ms: 0, end_ms: 5_000, text };
+    const readings = new Map([[text, words]]);
+    expect(timeLyrics([line], true, readings)[0].units.map((unit) => unit.endMs)).toEqual([3_000, 4_000, 5_000]);
+    // Also inside a phrase the source has timed.
+    const timedWords = [{ time_ms: 0, text: '「心」、' }, { time_ms: 1_000, end_ms: 3_000, text: '見る' }];
+    const { units } = timeLyrics([{ ...line, words: timedWords }], true, readings)[0];
+    expect(units.map((unit) => unit.startMs)).toEqual([0, 1_000, 2_000]);
+  });
+
+  it('puts a reading over its kanji without the punctuation around it', () => {
+    const { units } = timeLyrics([{ time_ms: 0, end_ms: 5_000, text }], true, new Map([[text, words]]))[0];
+    const groups = rubyGroups(units, words);
+    expect(groups.map((group) => [group.units.map((unit) => unit.text).join(''), group.reading])).toEqual([
+      ['「', null],
+      ['心', 'こころ'],
+      ['」、', null],
+      ['見', 'み'],
+      ['る', null],
+    ]);
+    expect(groups[1].units[0]).toMatchObject({ startMs: 0, endMs: 3_000 });
   });
 });
 

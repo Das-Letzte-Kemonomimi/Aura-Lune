@@ -220,6 +220,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
         },
     ];
     catalog.extend(crate::sound_models::sound_models(&models_dir));
+    catalog.push(crate::lyrics_dictionary::lyrics_dictionary(&models_dir));
     catalog
 }
 
@@ -234,7 +235,8 @@ pub fn list_available_models() -> Vec<AiModelInfo> {
 
 /// Whether every file of the model is on disk.
 pub fn is_installed(model: &AiModelInfo) -> bool {
-    let present = |path: &str| fs::metadata(path).is_ok_and(|m| m.len() > 0);
+    // A folder appears only once everything in it is there.
+    let present = |path: &str| fs::metadata(path).is_ok_and(|m| m.is_dir() || m.len() > 0);
     present(&model.file_path) && model.companions.iter().all(|c| present(&c.file_path))
 }
 
@@ -440,7 +442,10 @@ pub fn remove_model_file(model_id: &str) -> io::Result<bool> {
         std::iter::once(&target.file_path).chain(target.companions.iter().map(|c| &c.file_path));
     let mut removed = false;
     for path in paths.map(Path::new) {
-        if path.exists() {
+        if path.is_dir() {
+            fs::remove_dir_all(path)?;
+            removed = true;
+        } else if path.exists() {
             fs::remove_file(path)?;
             removed = true;
         }

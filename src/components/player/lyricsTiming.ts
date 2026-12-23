@@ -3,6 +3,7 @@
  * often whole phrases. What the source does not say is estimated from how long the text takes to sing:
  * one beat per mora or syllable. Times the source does give are never moved.
  */
+import type { LyricReadings, LyricWord } from './lyricReadings';
 import type { LyricLineDto, LyricsDto } from './lyricsStore';
 
 /** The smallest piece that is highlighted on its own: a kana, a kanji or a word, with its spaces. */
@@ -32,7 +33,7 @@ const HANGUL = /\p{Script=Hangul}/u;
 const SMALL_KANA = /[ぁぃぅぇぉゃゅょゎァィゥェォャュョヮｧｨｩｪｫｬｭｮﾞﾟ]/;
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}]/u;
 const VOWEL_GROUPS = /[aeiouyæøœаеиоуыэюяіїєαεηιουω]+/g;
-/** Most kanji are read with two morae. */
+/** Most kanji are read with two morae; used where the reading is not known. */
 const KANJI_WEIGHT = 2;
 
 /** Pace assumed for a song whose lines do not show one, in ms per mora or syllable. */
@@ -55,19 +56,47 @@ function wordWeight(word: string): number {
   return Math.max(1, (plain.match(VOWEL_GROUPS)?.length ?? 0) + digits);
 }
 
-/** Splits text into the pieces that are sung one after another. Their texts join up to `text`. */
-export function splitUnits(text: string, japanese: boolean): Unit[] {
+/** The weight of each character that has a reading, by its index in the line. */
+function readingWeights(words: LyricWord[] | undefined): Map<number, number> {
+  const weights = new Map<number, number>();
+  let at = 0;
+  for (const part of words?.flatMap((word) => word.parts) ?? []) {
+    const characters = [...part.text];
+    const each = part.reading ? textWeight(part.reading, true) / characters.length : null;
+    for (const character of characters) {
+      if (each !== null) weights.set(at, each);
+      at += character.length;
+    }
+  }
+  return weights;
+}
+
+/**
+ * Splits text into the pieces that are sung one after another. Their texts join up to `text`.
+ * `known` holds the weights of kanji whose reading is known, by index from `offset`.
+ */
+export function splitUnits(
+  text: string,
+  japanese: boolean,
+  known?: ReadonlyMap<number, number>,
+  offset = 0,
+): Unit[] {
   const units: (Unit & { isWord?: boolean })[] = [];
   /** Punctuation before the first unit. */
   let lead = '';
   let previous = '';
+  let at = offset;
   const start = (char: string, weight: number, isWord = false) => {
     units.push({ text: lead + char, weight, isWord });
     lead = '';
   };
   for (const char of text) {
     const last = units.at(-1);
-    if (KANA.test(char) || SMALL_KANA.test(char)) {
+    const weight = known?.get(at);
+    at += char.length;
+    if (weight !== undefined) {
+      start(char, weight);
+    } else if (KANA.test(char) || SMALL_KANA.test(char)) {
       if (last && SMALL_KANA.test(char) && KANA.test(previous)) last.text += char;
       else start(char, 1);
     } else if (HAN.test(char)) {
@@ -92,8 +121,8 @@ export function splitUnits(text: string, japanese: boolean): Unit[] {
 const totalWeight = (units: readonly Unit[]) => units.reduce((sum, unit) => sum + unit.weight, 0);
 
 /** Length of a text in morae or syllables. */
-export function textWeight(text: string, japanese: boolean): number {
-  return totalWeight(splitUnits(text, japanese));
+export function textWeight(text: string, japanese: boolean, words?: LyricWord[]): number {
+  return totalWeight(splitUnits(text, japanese, words && readingWeights(words)));
 }
 
 function median(values: number[]): number | null {
@@ -116,8 +145,14 @@ function spread(units: readonly Unit[], startMs: number, endMs: number): TimedUn
 }
 
 /** The times of every unit of every line. Compute once per lyrics, not per position tick. */
-export function timeLyrics(lines: readonly LyricLineDto[], japanese: boolean): TimedLine[] {
-  const weights = lines.map((line) => textWeight(line.text, japanese));
+export function timeLyrics(
+  lines: readonly LyricLineDto[],
+  japanese: boolean,
+  readings?: LyricReadings,
+): TimedLine[] {
+  const known = lines.map((line) => readingWeights(readings?.get(line.text)));
+  const lineUnits = lines.map((line, i) => splitUnits(line.text, japanese, known[i]));
+  const weights = lineUnits.map(totalWeight);
   const paces = lines.flatMap((line, i) => {
     const until = line.end_ms ?? lines[i + 1]?.time_ms;
     return until !== undefined && weights[i] > 0 ? [(until - line.time_ms) / weights[i]] : [];
@@ -129,16 +164,58 @@ export function timeLyrics(lines: readonly LyricLineDto[], japanese: boolean): T
     const lineEnd = line.end_ms ?? Math.min(nextMs, line.time_ms + Math.max(1, weights[i]) * pace * SLOW_LINE);
     const words = line.words ?? [];
     if (words.length === 0) {
-      return { endMs: lineEnd, units: spread(splitUnits(line.text, japanese), line.time_ms, lineEnd) };
+      return { endMs: lineEnd, units: spread(lineUnits[i], line.time_ms, lineEnd) };
     }
+    let offset = 0;
     const units = words.flatMap((word, w) => {
-      const pieces = splitUnits(word.text, japanese);
+      const pieces = splitUnits(word.text, japanese, known[i], offset);
+      offset += word.text.length;
       const openEnd = Math.min(nextMs, Math.max(lineEnd, word.time_ms + Math.max(1, totalWeight(pieces)) * pace));
       const end = word.end_ms ?? words[w + 1]?.time_ms ?? openEnd;
       return spread(pieces, word.time_ms, Math.max(word.time_ms, end));
     });
     return { endMs: units.at(-1)?.endMs ?? lineEnd, units };
   });
+}
+
+/** Units that share one reading; units without one stand alone. */
+export interface RubyGroup {
+  units: TimedUnit[];
+  reading: string | null;
+}
+
+/** Puts the readings of a line over its timed units, which are cut where a reading begins or ends. */
+export function rubyGroups(units: readonly TimedUnit[], words: LyricWord[] | undefined): RubyGroup[] {
+  if (!words) return units.map((unit) => ({ units: [unit], reading: null }));
+  const left = [...units];
+  const take = (length: number): TimedUnit[] => {
+    const taken: TimedUnit[] = [];
+    while (length > 0 && left.length > 0) {
+      const unit = left[0];
+      if (unit.text.length <= length) {
+        taken.push(unit);
+        left.shift();
+        length -= unit.text.length;
+        continue;
+      }
+      // Only punctuation shares a unit with a kanji; it takes no time of its own.
+      const [head, tail] = [unit.text.slice(0, length), unit.text.slice(length)];
+      const headIsSung = WORD_CHARACTER.test(head);
+      const cutMs = headIsSung ? unit.endMs : unit.startMs;
+      taken.push({ text: head, startMs: unit.startMs, endMs: cutMs });
+      left[0] = { text: tail, startMs: cutMs, endMs: unit.endMs };
+      length = 0;
+    }
+    return taken;
+  };
+  return words
+    .flatMap((word) => word.parts)
+    .flatMap((part): RubyGroup[] => {
+      const taken = take(part.text.length);
+      return part.reading
+        ? [{ units: taken, reading: part.reading }]
+        : taken.map((unit) => ({ units: [unit], reading: null }));
+    });
 }
 
 /** How much (0..1) of a unit has been sung at `lyricMs`. */

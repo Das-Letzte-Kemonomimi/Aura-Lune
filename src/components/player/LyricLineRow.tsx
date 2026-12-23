@@ -2,6 +2,8 @@ import React from 'react';
 import { Clock } from '../ui/icons';
 import { cn } from '../../utils/cn';
 import { Badge, Button } from '../ui';
+import type { LyricWord } from './lyricReadings';
+import { LyricText } from './LyricText';
 import type { RomajiMode } from './lyricsModel';
 
 export interface LyricLineRowProps {
@@ -10,6 +12,8 @@ export interface LyricLineRowProps {
   /** Pre-computed transliteration (null when the mode or the line needs none). */
   romaji: string | null;
   romajiMode: RomajiMode;
+  /** Readings to show above the kanji. */
+  words?: LyricWord[];
   translation?: string | null;
   isActive: boolean;
   isPast: boolean;
@@ -36,6 +40,7 @@ export const LyricLineRow = React.memo(function LyricLineRow({
   text,
   romaji,
   romajiMode,
+  words,
   translation,
   isActive,
   isPast,
@@ -84,9 +89,10 @@ export const LyricLineRow = React.memo(function LyricLineRow({
 
       {/* Lyric line text with optional Romaji transliteration */}
       <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
-        <span>{romajiMode === 'romaji' ? (romaji ?? text) : text}</span>
+        <span>{romajiMode === 'romaji' && romaji !== null ? romaji : <LyricText text={text} words={words} />}</span>
         {romajiMode === 'dual' && romaji !== null && (
           <span
+            lang="ja-Latn"
             className={cn(
               'text-[0.72em] font-medium tracking-wide italic transition-[color,opacity] duration-200',
               isActive ? 'text-accent-cyan opacity-95' : 'text-fg-secondary opacity-65',

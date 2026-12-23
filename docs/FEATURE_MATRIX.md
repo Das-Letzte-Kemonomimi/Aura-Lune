@@ -113,9 +113,10 @@
   - The line being sung fills in as it is sung. Word times (`<mm:ss.xx>` markers, LRCLIB) are followed exactly; inside a word or a line without them the fill is estimated from the number of syllables or morae. Plain lyrics are shown without following the track.
   - One button turns karaoke on and mutes the vocals, using separated stems or an existing Stem project; turning it off restores the previous sound. Without stems the app says so directly and offers to create a project.
   - Saving an `.lrc` file keeps the word times.
-- [x] **Japanese Romaji Engine (`utils/romaji.ts`)**:
-  - Automatic transcription of Japanese characters (Hiragana, Katakana, Kanji) to the Latin alphabet (Romaji).
-  - 3 display modes: *Original only*, *Romaji only*, *Dual (both at once)*.
+- [x] **Japanese Readings (`crates/lyrics-text`, `lyricReadings.ts`, `utils/romaji.ts`)**:
+  - Kanji are read with the IPADIC dictionary, downloaded on request (about 10 MB) and used offline; without it, romaji works for lines written in kana.
+  - Romaji is spaced by word, with the particles は, へ and を as *wa*, *e* and *o*.
+  - 4 display modes: *Original*, *Furigana* (kana above the kanji), *Dual* (original and romaji), *Romaji*. The button shows only for Japanese lyrics.
 - [x] **Floating Desktop Lyrics (`DesktopLyricsOverlay`)**:
   - Transparent, frameless widget floating directly on the Linux desktop (Always on Top) with dynamic highlighting of the active line.
 - [x] **Full Multilingual Support (i18n)**:

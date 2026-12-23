@@ -1520,11 +1520,14 @@
     "syncModeTitle": "Vaihda manuaaliseen synkronointitilaan",
     "syncLineAction": "⏱ Sync",
     "romajiModeKana": "Kana (Alkuperäinen)",
+    "romajiModeFurigana": "Furigana (kanat kanjien yllä)",
     "romajiModeRomaji": "Romaji",
     "romajiModeDual": "Kaksoisrivi (Kana + Romaji)",
     "romajiModeTooltip": "Hepburn-latinisointi (Kana / Romaji / Karaoke)",
     "desktopLyricsToggle": "Kelluva työpöydän sanoituspalkki",
     "romajiShortKana": "Kana",
+    "romajiShortFurigana": "Furigana",
+    "dictionaryOffer": "Lataa japanin sanakirja, niin näet, miten näiden sanoitusten kanjit luetaan. Sen jälkeen se toimii ilman verkkoa.",
     "romajiShortRomaji": "Romaji",
     "romajiShortDual": "Molemmat"
   },
@@ -2673,7 +2676,8 @@
       "uvr_mdx_karaoke": "Päälaulun erottelu taustalaulusta ja harmonioista.",
       "spotify_basic_pitch": "Soittimien ja melodioiden polyfoninen transkriptio suoraan nuoteiksi ja MIDI-tiedostoiksi.",
       "clap_sound": "Oppii, miltä kappaleesi kuulostavat, kappaleradiota ja automaattitoistoa varten.",
-      "clap_text": "Etsii englanninkielistä kuvausta vastaavia kappaleita."
+      "clap_text": "Etsii englanninkielistä kuvausta vastaavia kappaleita.",
+      "ipadic": "Lukee japaninkielisten sanoitusten kanjit furiganaa ja romajia varten."
     },
     "packs": {
       "pack_core_4stem": "Klassinen studiojako neljään pääraitaan: laulu, rummut, basso ja muu.",

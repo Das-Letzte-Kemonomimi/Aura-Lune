@@ -100,6 +100,8 @@ pub enum AiTaskType {
     SoundSimilarity,
     /// Turns a description into an embedding in the same space ("Describe a playlist").
     SoundDescription,
+    /// Finds how the kanji in Japanese lyrics are read.
+    LyricsReading,
 }
 
 impl AiTaskType {
@@ -110,6 +112,7 @@ impl AiTaskType {
             AiTaskType::NoteTranscription => "note_transcription",
             AiTaskType::SoundSimilarity => "sound_similarity",
             AiTaskType::SoundDescription => "sound_description",
+            AiTaskType::LyricsReading => "lyrics_reading",
         }
     }
 
@@ -120,6 +123,7 @@ impl AiTaskType {
             "note_transcription" => Some(AiTaskType::NoteTranscription),
             "sound_similarity" => Some(AiTaskType::SoundSimilarity),
             "sound_description" => Some(AiTaskType::SoundDescription),
+            "lyrics_reading" => Some(AiTaskType::LyricsReading),
             _ => None,
         }
     }
