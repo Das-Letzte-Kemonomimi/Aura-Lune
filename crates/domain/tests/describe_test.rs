@@ -1,5 +1,6 @@
 use domain::describe::{pick_tracks, read_description, SoundMatch, DEFAULT_SIZE};
 use domain::smart_playlist::{DateTest, NumberTest, SmartRule, SmartTrack, TextTest};
+use domain::sound_matrix::SoundMatrix;
 
 const GENRES: [&str; 4] = ["Jazz; Soul", "Hip-Hop", "Drum and Bass", "Rock"];
 const NOW: i64 = 1_000_000_000;
@@ -90,19 +91,33 @@ fn library() -> Vec<SmartTrack<'static>> {
     ]
 }
 
-fn embeddings() -> Vec<(i64, Vec<f32>)> {
-    vec![
-        (1, vec![0.2, 0.8]),
-        (2, vec![0.9, 0.1]),
-        (3, vec![1.0, 0.0]),
-        (4, vec![0.5, 0.5]),
-    ]
+fn sounds(embeddings: &[(i64, [f32; 2])]) -> SoundMatrix {
+    let mut matrix = SoundMatrix::default();
+    for (id, embedding) in embeddings {
+        matrix.set(*id, embedding);
+    }
+    matrix
+}
+
+fn library_sounds() -> SoundMatrix {
+    sounds(&[
+        (1, [0.2, 0.8]),
+        (2, [0.9, 0.1]),
+        (3, [1.0, 0.0]),
+        (4, [0.5, 0.5]),
+    ])
 }
 
 #[test]
 fn sound_ranks_what_the_filters_let_through() {
     let request = read_description("jazz or soul, warm", GENRES);
-    let found = pick_tracks(&request, &library(), Some(&[1.0, 0.0]), &embeddings(), NOW);
+    let found = pick_tracks(
+        &request,
+        &library(),
+        Some(&[1.0, 0.0]),
+        &library_sounds(),
+        NOW,
+    );
     assert_eq!(found.sound, SoundMatch::Used);
     // The rock song sounds closest but is not one of the genres.
     assert_eq!(found.track_ids, [2, 4, 1]);
@@ -111,7 +126,7 @@ fn sound_ranks_what_the_filters_let_through() {
 #[test]
 fn without_the_model_the_filters_decide_alone() {
     let request = read_description("warm favourites", GENRES);
-    let found = pick_tracks(&request, &library(), None, &[], NOW);
+    let found = pick_tracks(&request, &library(), None, &sounds(&[]), NOW);
     assert_eq!(found.sound, SoundMatch::NoModel);
     let mut ids = found.track_ids;
     ids.sort_unstable();
@@ -121,11 +136,11 @@ fn without_the_model_the_filters_decide_alone() {
 #[test]
 fn a_mood_alone_finds_nothing_without_analysed_songs() {
     let request = read_description("rainy night", GENRES);
-    let no_model = pick_tracks(&request, &library(), None, &[], NOW);
+    let no_model = pick_tracks(&request, &library(), None, &sounds(&[]), NOW);
     assert_eq!(no_model.sound, SoundMatch::NoModel);
     assert!(no_model.track_ids.is_empty());
 
-    let not_analysed = pick_tracks(&request, &library(), Some(&[1.0, 0.0]), &[], NOW);
+    let not_analysed = pick_tracks(&request, &library(), Some(&[1.0, 0.0]), &sounds(&[]), NOW);
     assert_eq!(not_analysed.sound, SoundMatch::NoAnalysis);
     assert!(not_analysed.track_ids.is_empty());
 }
@@ -136,12 +151,17 @@ fn one_artist_does_not_fill_the_whole_playlist() {
         .map(|id| track(id, "Prolific", "Rock", false))
         .chain([track(7, "Other", "Rock", false)])
         .collect();
-    let embeddings: Vec<(i64, Vec<f32>)> = (1..=7)
-        .map(|id| (id, vec![1.0, id as f32 / 10.0]))
-        .collect();
+    let embeddings: Vec<(i64, [f32; 2])> =
+        (1..=7).map(|id| (id, [1.0, id as f32 / 10.0])).collect();
     let request = read_description("4 songs, loud", GENRES);
 
-    let found = pick_tracks(&request, &tracks, Some(&[1.0, 0.0]), &embeddings, NOW);
+    let found = pick_tracks(
+        &request,
+        &tracks,
+        Some(&[1.0, 0.0]),
+        &sounds(&embeddings),
+        NOW,
+    );
 
     assert_eq!(found.track_ids, [1, 2, 3, 7]);
 }
@@ -175,7 +195,7 @@ fn what_is_ruled_out_is_left_out() {
     assert_eq!(request.sound, "");
 
     let request = read_description("without rock", GENRES);
-    let found = pick_tracks(&request, &library(), None, &[], NOW);
+    let found = pick_tracks(&request, &library(), None, &sounds(&[]), NOW);
     let mut ids = found.track_ids;
     ids.sort_unstable();
     assert_eq!(ids, [1, 2, 4]);
@@ -184,7 +204,13 @@ fn what_is_ruled_out_is_left_out() {
 #[test]
 fn filters_that_match_nothing_do_not_blame_the_analysis() {
     let request = read_description("lossless, warm", GENRES);
-    let found = pick_tracks(&request, &library(), Some(&[1.0, 0.0]), &embeddings(), NOW);
+    let found = pick_tracks(
+        &request,
+        &library(),
+        Some(&[1.0, 0.0]),
+        &library_sounds(),
+        NOW,
+    );
     assert!(found.track_ids.is_empty());
     assert_eq!(found.sound, SoundMatch::NotNeeded);
 }

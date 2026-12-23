@@ -200,9 +200,7 @@ pub async fn refresh_library_with_cancel(
         return Ok(summary);
     }
     summary.relinked += check.promotions.len();
-    for (track_id, alias) in &check.promotions {
-        db.promote_alias(*track_id, alias).await?;
-    }
+    db.promote_aliases(&check.promotions).await?;
     let kinds = check_again(db, &roots, check.dead_aliases.clone()).await?;
     let dead_aliases: Vec<String> = check
         .dead_aliases
@@ -236,14 +234,29 @@ pub async fn refresh_library_with_cancel(
         summary.cancelled = true;
         return Ok(summary);
     }
+    let statuses = Arc::new(statuses);
+    // Read after the tags: they may have changed any row.
+    let mut rows = Arc::new(db.list_refresh_rows().await?);
     if statuses.values().any(|k| *k == MissingKind::Missing) {
-        relink_missing(db, &roots, &statuses, &reporter, &mut summary).await?;
+        let moved_before = summary.relinked;
+        relink_missing(db, &roots, &rows, &statuses, &reporter, &mut summary).await?;
+        if summary.relinked > moved_before || summary.missing_removed > 0 {
+            rows = Arc::new(db.list_refresh_rows().await?);
+        }
     }
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
     }
-    merge_duplicates(db, &statuses, cancel.as_deref(), &reporter, &mut summary).await?;
+    merge_duplicates(
+        db,
+        &rows,
+        &statuses,
+        cancel.as_deref(),
+        &reporter,
+        &mut summary,
+    )
+    .await?;
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
@@ -367,9 +380,7 @@ async fn refresh_quick(
     }
 
     summary.relinked += promotions.len();
-    for (track_id, alias) in &promotions {
-        db.promote_alias(*track_id, alias).await?;
-    }
+    db.promote_aliases(&promotions).await?;
     let kinds = check_again(db, roots, dead_aliases.clone()).await?;
     let confirmed_dead: Vec<String> = dead_aliases
         .into_iter()
@@ -388,7 +399,9 @@ async fn refresh_quick(
         .count();
 
     if has_missing {
-        relink_missing(db, roots, &statuses, reporter, &mut summary).await?;
+        let rows = Arc::new(db.list_refresh_rows().await?);
+        let statuses = Arc::new(statuses);
+        relink_missing(db, roots, &rows, &statuses, reporter, &mut summary).await?;
     }
 
     if summary.has_changes() {
@@ -585,40 +598,48 @@ fn dedupe_facts(row: &RefreshTrackRow) -> DedupeFacts {
     }
 }
 
+/// Indexes into the refreshed rows with their facts, by title and artist.
+type Buckets = HashMap<(String, String), Vec<(usize, DedupeFacts)>>;
+
 /// Rows with files on disk (new rows from the rescan included), bucketed by title and artist.
-fn present_buckets<'a>(
-    rows: &'a [RefreshTrackRow],
-    statuses: &HashMap<i64, MissingKind>,
-) -> HashMap<(String, String), Vec<(&'a RefreshTrackRow, DedupeFacts)>> {
-    let mut buckets: HashMap<(String, String), Vec<_>> = HashMap::new();
-    for row in rows {
-        let present = statuses
-            .get(&row.id)
-            .is_none_or(|k| *k == MissingKind::Present);
-        if !present || !Path::new(&row.path).is_absolute() {
-            continue;
-        }
-        let facts = dedupe_facts(row);
-        if facts.title_key.is_empty() {
-            continue;
+async fn present_buckets(
+    rows: &Arc<Vec<RefreshTrackRow>>,
+    statuses: &Arc<HashMap<i64, MissingKind>>,
+) -> Result<Buckets, LibraryError> {
+    let (rows, statuses) = (rows.clone(), statuses.clone());
+    // Normalises the title and artist of every track.
+    Ok(tokio::task::spawn_blocking(move || {
+        let mut buckets = Buckets::new();
+        for (index, row) in rows.iter().enumerate() {
+            let present = statuses
+                .get(&row.id)
+                .is_none_or(|k| *k == MissingKind::Present);
+            if !present || !Path::new(&row.path).is_absolute() {
+                continue;
+            }
+            let facts = dedupe_facts(row);
+            if facts.title_key.is_empty() {
+                continue;
+            }
+            buckets
+                .entry((facts.title_key.clone(), facts.primary_artist_key.clone()))
+                .or_default()
+                .push((index, facts));
         }
         buckets
-            .entry((facts.title_key.clone(), facts.primary_artist_key.clone()))
-            .or_default()
-            .push((row, facts));
-    }
-    buckets
+    })
+    .await?)
 }
 
 /// Moves the plays of vanished files to their moved copies; deletes the rest.
 async fn relink_missing(
     db: &Database,
     roots: &[PathBuf],
-    statuses: &HashMap<i64, MissingKind>,
+    rows: &Arc<Vec<RefreshTrackRow>>,
+    statuses: &Arc<HashMap<i64, MissingKind>>,
     reporter: &Reporter,
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
-    let rows = db.list_refresh_rows().await?;
     let suspects: Vec<&RefreshTrackRow> = rows
         .iter()
         .filter(|r| statuses.get(&r.id) == Some(&MissingKind::Missing))
@@ -635,7 +656,7 @@ async fn relink_missing(
         .zip(kinds)
         .filter_map(|(row, kind)| (kind == MissingKind::Missing).then_some(row))
         .collect();
-    let buckets = present_buckets(&rows, statuses);
+    let buckets = present_buckets(rows, statuses).await?;
     let mut to_delete = Vec::new();
     for (i, row) in missing.iter().enumerate() {
         report(reporter, RefreshPhase::Relinking, i, missing.len());
@@ -647,8 +668,8 @@ async fn relink_missing(
             .into_iter()
             .flatten()
             .filter(|(_, candidate)| is_relink_match(&facts, candidate))
-            .min_by_key(|(c, _)| (statuses.contains_key(&c.id), c.id))
-            .map(|(c, _)| c.id);
+            .map(|(index, _)| rows[*index].id)
+            .min_by_key(|id| (statuses.contains_key(id), *id));
         match target {
             Some(keeper) => {
                 db.merge_tracks(keeper, &[row.id], &[]).await?;
@@ -670,13 +691,13 @@ async fn relink_missing(
 /// Merges provably identical copies into one track; the merged copies become aliases.
 async fn merge_duplicates(
     db: &Database,
-    statuses: &HashMap<i64, MissingKind>,
+    rows: &Arc<Vec<RefreshTrackRow>>,
+    statuses: &Arc<HashMap<i64, MissingKind>>,
     cancel: Option<&AtomicBool>,
     reporter: &Reporter,
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
-    let rows = db.list_refresh_rows().await?;
-    let buckets = present_buckets(&rows, statuses);
+    let buckets = present_buckets(rows, statuses).await?;
     let total = buckets.len();
     for (i, members) in buckets.values().enumerate() {
         if i % CHECK_PROGRESS_EVERY == 0 {
@@ -704,7 +725,7 @@ async fn merge_duplicates(
             let keeper_facts: Vec<KeeperFacts> = cluster
                 .iter()
                 .map(|&idx| {
-                    let row = members[idx].0;
+                    let row = &rows[members[idx].0];
                     KeeperFacts {
                         id: row.id,
                         file_exists: true,
@@ -718,7 +739,7 @@ async fn merge_duplicates(
             let keeper = keeper_facts[pick_keeper(&keeper_facts)].id;
             let copies: Vec<&RefreshTrackRow> = cluster
                 .iter()
-                .map(|&idx| members[idx].0)
+                .map(|&idx| &rows[members[idx].0])
                 .filter(|row| row.id != keeper)
                 .collect();
             let ids: Vec<i64> = copies.iter().map(|r| r.id).collect();

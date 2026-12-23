@@ -1,7 +1,7 @@
 //! Scan options and throttled progress reporting.
 
 use std::fmt;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,14 @@ pub struct ScanOptions {
     pub cancel: Option<Arc<AtomicBool>>,
     /// Optional callback invoked periodically while walking directories with total files found.
     pub on_walk_progress: Option<WalkProgressFn>,
+}
+
+impl ScanOptions {
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|c| c.load(Ordering::Acquire))
+    }
 }
 
 impl Default for ScanOptions {

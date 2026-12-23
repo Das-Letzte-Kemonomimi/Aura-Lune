@@ -633,6 +633,7 @@ fn build_app_state(
         autoeq: Arc::new(AutoEqCatalogClient::new(cache_dir)),
         listenbrainz: Arc::new(ListenBrainzClient::new()),
         lastfm: Arc::new(LastFmClient::new()),
+        acoustid: Arc::default(),
         downloads: Arc::new(DownloadManager::new()),
         radio,
         discord_cover_cache: Arc::new(std::sync::RwLock::new(DiscordCoverCache::default())),
@@ -662,6 +663,7 @@ fn build_app_state(
                 .map(|v| v != "false")
                 .unwrap_or(true),
         )),
+        text_encoder: Arc::default(),
         sound_analysis: Arc::new(SoundAnalysis::new(
             settings
                 .get(SOUND_ANALYSIS_SETTING)

@@ -94,7 +94,9 @@ async fn analysis_stores_results_and_leaves_missing_files_for_later() {
     .unwrap();
 
     assert_eq!(
-        db.list_embeddings(SOUND_MODEL_ID).await.unwrap(),
+        db.embeddings_of(SOUND_MODEL_ID, &[good, broken, unmounted])
+            .await
+            .unwrap(),
         [(good, vec![1.0, 0.0])]
     );
     let counts = db.embedding_counts(SOUND_MODEL_ID).await.unwrap();

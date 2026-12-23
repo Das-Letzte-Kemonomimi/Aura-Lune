@@ -130,6 +130,8 @@ impl Database {
             Self::prune_empty_album_conn(&mut tx, album_id).await?;
         }
         tx.commit().await?;
+        // Embeddings may have moved to the keeper.
+        self.sounds.clear().await;
         Ok(outcome)
     }
 
@@ -329,25 +331,41 @@ impl Database {
             .collect())
     }
 
-    /// The keeper's file is gone but a merged copy is still there: the copy becomes the track's
-    /// path and stops being an alias.
-    pub async fn promote_alias(&self, track_id: i64, alias_path: &str) -> Result<(), StorageError> {
+    /// The keepers' files are gone but a merged copy of each is still there: the copy becomes the
+    /// track's path and stops being an alias. Takes `(track id, alias path)` pairs.
+    pub async fn promote_aliases(&self, promotions: &[(i64, String)]) -> Result<(), StorageError> {
+        if promotions.is_empty() {
+            return Ok(());
+        }
         let mut tx = self.pool.begin().await?;
-        let deleted =
-            sqlx::query("DELETE FROM track_path_aliases WHERE path = ?1 AND track_id = ?2;")
-                .bind(alias_path)
-                .bind(track_id)
-                .execute(&mut *tx)
-                .await?;
-        if deleted.rows_affected() > 0 {
-            sqlx::query("UPDATE tracks SET path = ?1 WHERE id = ?2;")
-                .bind(alias_path)
-                .bind(track_id)
-                .execute(&mut *tx)
-                .await?;
+        for (track_id, alias_path) in promotions {
+            let deleted =
+                sqlx::query("DELETE FROM track_path_aliases WHERE path = ?1 AND track_id = ?2;")
+                    .bind(alias_path)
+                    .bind(track_id)
+                    .execute(&mut *tx)
+                    .await?;
+            if deleted.rows_affected() > 0 {
+                sqlx::query("UPDATE tracks SET path = ?1 WHERE id = ?2;")
+                    .bind(alias_path)
+                    .bind(track_id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
         }
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Which of these paths belong to merged copies.
+    pub async fn aliases_among(&self, paths: &[&str]) -> Result<HashSet<String>, StorageError> {
+        let found: Vec<String> = sqlx::query_scalar(
+            "SELECT path FROM track_path_aliases WHERE path IN (SELECT value FROM json_each(?1));",
+        )
+        .bind(serde_json::to_string(paths)?)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(found.into_iter().collect())
     }
 
     /// Forgets aliases whose files no longer exist (the caller checks the file system).

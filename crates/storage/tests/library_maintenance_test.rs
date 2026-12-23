@@ -132,7 +132,9 @@ async fn test_promote_alias_moves_track_to_surviving_copy() {
     db.merge_tracks(keeper, &[dup], &["/m/b/x.flac".into()])
         .await
         .unwrap();
-    db.promote_alias(keeper, "/m/b/x.flac").await.unwrap();
+    db.promote_aliases(&[(keeper, "/m/b/x.flac".to_string())])
+        .await
+        .unwrap();
     let kept = db.get_track_by_id(keeper).await.unwrap().unwrap();
     assert_eq!(kept.path, "/m/b/x.flac");
     assert!(db.track_alias_paths().await.unwrap().is_empty());
@@ -452,7 +454,73 @@ async fn test_merge_tracks_keeps_cached_credits_and_sound_analysis() {
     let moved = db.track_credits(keeper, "Song", "A").await.unwrap();
     assert_eq!(moved.map(|(c, _)| c.recording_id), Some(Some("rec".into())));
     assert_eq!(
-        db.list_embeddings("model").await.unwrap(),
+        db.embeddings_of("model", &[dup, keeper]).await.unwrap(),
         [(keeper, vec![0.5, 0.5])]
     );
+}
+
+async fn rows_changed(db: &Database) -> i64 {
+    sqlx::query_scalar("SELECT total_changes();")
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+}
+
+async fn credits(db: &Database) -> Vec<(i64, String, String, i64)> {
+    sqlx::query_as(
+        "SELECT ta.track_id, ar.name, ta.role, ta.position FROM track_artists ta
+         JOIN artists ar ON ar.id = ta.artist_id ORDER BY ta.track_id, ta.position;",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn reconciling_artists_writes_only_what_changed() {
+    let db = setup_test_db().await;
+    let mut ids = Vec::new();
+    for (name, artist) in [("a", "Aimer feat. EGOIST"), ("b", "Aimer"), ("c", "Cher")] {
+        let track = make_dummy_track(&format!("/m/{name}.flac"), name, artist);
+        ids.push(db.upsert_track(&track).await.unwrap());
+    }
+    db.reconcile_artists().await.unwrap();
+    let settled = credits(&db).await;
+    assert_eq!(settled.len(), 4);
+
+    let before = rows_changed(&db).await;
+    db.reconcile_artists().await.unwrap();
+    assert_eq!(
+        rows_changed(&db).await,
+        before,
+        "nothing was left to change"
+    );
+
+    // Another artist on one track: its credits change and the artist without tracks goes.
+    sqlx::query("UPDATE tracks SET artist = 'Dio' WHERE id = ?1;")
+        .bind(ids[2])
+        .execute(db.pool())
+        .await
+        .unwrap();
+    db.reconcile_artists().await.unwrap();
+    let after = credits(&db).await;
+    assert_eq!(after[..3], settled[..3]);
+    assert_eq!(
+        after[3],
+        (ids[2], "Dio".to_string(), "primary".to_string(), 0)
+    );
+    let artists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM artists;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(artists, 3);
+
+    // Credits lost by other means are put back.
+    sqlx::query("DELETE FROM track_artists WHERE track_id = ?1;")
+        .bind(ids[1])
+        .execute(db.pool())
+        .await
+        .unwrap();
+    db.reconcile_artists().await.unwrap();
+    assert_eq!(credits(&db).await, after);
 }

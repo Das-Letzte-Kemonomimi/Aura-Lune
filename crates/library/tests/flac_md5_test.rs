@@ -1,4 +1,4 @@
-use library::flac_md5::{read_flac_audio_md5, read_flac_audio_md5_file};
+use library::flac_md5::read_flac_audio_md5;
 use std::io::Cursor;
 use std::path::Path;
 
@@ -49,7 +49,7 @@ fn test_reads_md5_from_fixture_file() {
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/Skrzydła Białe.flac");
     assert_eq!(
-        read_flac_audio_md5_file(&fixture).as_deref(),
+        read_flac_audio_md5(&mut std::fs::File::open(&fixture).unwrap()).as_deref(),
         Some("78d30e78c2c4d478c6d63030e2a25d01")
     );
 }

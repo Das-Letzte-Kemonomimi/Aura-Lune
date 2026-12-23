@@ -2,6 +2,7 @@
 
 use crate::models::{AlbumCoverLookupContext, AlbumRecord, StorageError};
 use crate::Database;
+use std::collections::HashMap;
 
 /// Core eligibility predicate for albums missing artwork.
 const BACKGROUND_COVER_BASE_WHERE: &str = r#"
@@ -24,19 +25,30 @@ const BACKGROUND_COVER_PENDING_WHERE: &str = r#"
           )
 "#;
 
-/// Ids of the albums that are really the same release as `album_id`: same title (ignoring
-/// case and surrounding spaces) with at least one track in the same folder. The scanner creates
-/// them when files lack `ALBUMARTIST` and the track artists differ (guest vocalists on an OST).
-/// Requiring a shared folder keeps unrelated homonyms ("Greatest Hits" by two artists) apart.
-/// `dirname` is `rtrim(path, replace(path, '/', ''))`: the path up to and including its last `/`.
+/// Sample titles given for an album.
+const SAMPLE_TRACKS: usize = 5;
+
+/// Pairs of an album out of `?1` (a JSON array of ids) and another album that is really the same
+/// release: same title (ignoring case and surrounding spaces) with at least one track in the same
+/// folder. The scanner creates them when files lack `ALBUMARTIST` and the track artists differ
+/// (guest vocalists on an OST). Requiring a shared folder keeps unrelated homonyms ("Greatest
+/// Hits" by two artists) apart.
+///
+/// The folder is the path without its trailing characters that are not a `/` or `\`.
 const SPLIT_ALBUM_SIBLINGS: &str = r#"
-    SELECT DISTINCT sib.id
-    FROM albums sib
-    JOIN tracks st ON st.album_id = sib.id
-    JOIN tracks ot ON ot.album_id = ?1
-    WHERE sib.id != ?1
-      AND LOWER(TRIM(sib.title)) = LOWER(TRIM(?2))
-      AND rtrim(st.path, replace(st.path, '/', '')) = rtrim(ot.path, replace(ot.path, '/', ''))
+    SELECT base.id, sib.id
+    FROM json_each(?1) wanted
+    JOIN albums base ON base.id = wanted.value
+    JOIN albums sib ON LOWER(TRIM(sib.title)) = LOWER(TRIM(base.title)) AND sib.id != base.id
+    WHERE EXISTS (
+        SELECT 1
+        FROM tracks st
+        JOIN tracks ot ON ot.album_id = base.id
+        WHERE st.album_id = sib.id
+          AND rtrim(st.path, replace(replace(st.path, '/', ''), '\', ''))
+            = rtrim(ot.path, replace(replace(ot.path, '/', ''), '\', ''))
+    )
+    ORDER BY base.id, sib.id;
 "#;
 
 impl Database {
@@ -67,6 +79,24 @@ impl Database {
             .await?;
         tx.commit().await?;
 
+        Ok(())
+    }
+
+    /// [`Self::update_album_cover`] for many albums in one transaction, without release ids.
+    pub async fn update_album_covers(&self, covers: &[(i64, String)]) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin().await?;
+        for (album_id, cover_path) in covers {
+            sqlx::query("UPDATE albums SET cover_path = ?1 WHERE id = ?2;")
+                .bind(cover_path)
+                .bind(album_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("DELETE FROM cover_lookup_attempts WHERE album_id = ?1;")
+                .bind(album_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -118,84 +148,78 @@ impl Database {
         Ok(updated)
     }
 
-    async fn build_album_cover_context(
+    /// The lookup context of each album, in order. Four queries however many albums there are.
+    async fn album_cover_contexts(
         &self,
-        album: AlbumRecord,
-    ) -> Result<AlbumCoverLookupContext, StorageError> {
-        let album_id = album.id;
-
-        let own_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tracks WHERE album_id = ?1;")
-            .bind(album_id)
-            .fetch_one(&self.pool)
-            .await?;
-        let sibling_count: i64 = sqlx::query_scalar(&format!(
-            "SELECT COUNT(*) FROM tracks WHERE album_id IN ({SPLIT_ALBUM_SIBLINGS});"
-        ))
-        .bind(album_id)
-        .bind(&album.title)
-        .fetch_one(&self.pool)
-        .await?;
-
-        let mut sample_tracks: Vec<String> = sqlx::query_scalar(
-            r#"
-            SELECT title FROM tracks
-            WHERE album_id = ?1
-            ORDER BY COALESCE(disc_no, 1), COALESCE(track_no, 0), id
-            LIMIT 5;
-            "#,
-        )
-        .bind(album_id)
-        .fetch_all(&self.pool)
-        .await?;
-        let missing = 5usize.saturating_sub(sample_tracks.len());
-        if missing > 0 {
-            let more: Vec<String> = sqlx::query_scalar(&format!(
-                r#"
-                SELECT title FROM tracks
-                WHERE album_id IN ({SPLIT_ALBUM_SIBLINGS})
-                ORDER BY album_id, COALESCE(disc_no, 1), COALESCE(track_no, 0), id
-                LIMIT ?3;
-                "#
-            ))
-            .bind(album_id)
-            .bind(&album.title)
-            .bind(missing as i64)
+        albums: Vec<AlbumRecord>,
+    ) -> Result<Vec<AlbumCoverLookupContext>, StorageError> {
+        let mut album_ids: Vec<i64> = albums.iter().map(|album| album.id).collect();
+        let sibling_pairs: Vec<(i64, i64)> = sqlx::query_as(SPLIT_ALBUM_SIBLINGS)
+            .bind(serde_json::to_string(&album_ids)?)
             .fetch_all(&self.pool)
             .await?;
-            sample_tracks.extend(more);
+        let mut siblings: HashMap<i64, Vec<i64>> = HashMap::new();
+        for (album_id, sibling_id) in sibling_pairs {
+            siblings.entry(album_id).or_default().push(sibling_id);
+            album_ids.push(sibling_id);
+        }
+        let album_ids = serde_json::to_string(&album_ids)?;
+
+        let first_tracks: Vec<(i64, String, i64)> = sqlx::query_as(
+            r#"
+            SELECT album_id, title, track_count FROM (
+                SELECT album_id, title,
+                       COUNT(*) OVER (PARTITION BY album_id) AS track_count,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY album_id
+                           ORDER BY COALESCE(disc_no, 1), COALESCE(track_no, 0), id
+                       ) AS number
+                FROM tracks WHERE album_id IN (SELECT value FROM json_each(?1))
+            )
+            WHERE number <= ?2 ORDER BY album_id, number;
+            "#,
+        )
+        .bind(&album_ids)
+        .bind(SAMPLE_TRACKS as i64)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut tracks: HashMap<i64, (i64, Vec<String>)> = HashMap::new();
+        for (album_id, title, track_count) in first_tracks {
+            let (count, titles) = tracks.entry(album_id).or_default();
+            *count = track_count;
+            titles.push(title);
         }
 
-        let own_mbid = album
-            .release_mbid
-            .as_deref()
-            .map(str::trim)
-            .filter(|m| !m.is_empty())
-            .map(str::to_string);
-        let release_mbid = match own_mbid {
-            Some(mbid) => Some(mbid),
-            None => {
-                sqlx::query_scalar(&format!(
-                    r#"
-                    SELECT TRIM(release_mbid) FROM albums
-                    WHERE id IN ({SPLIT_ALBUM_SIBLINGS})
-                      AND release_mbid IS NOT NULL AND TRIM(release_mbid) != ''
-                    ORDER BY id
-                    LIMIT 1;
-                    "#
-                ))
-                .bind(album_id)
-                .bind(&album.title)
-                .fetch_optional(&self.pool)
-                .await?
-            }
-        };
+        let release_mbids: HashMap<i64, String> = sqlx::query_as::<_, (i64, String)>(
+            "SELECT id, TRIM(release_mbid) FROM albums
+             WHERE id IN (SELECT value FROM json_each(?1)) AND TRIM(release_mbid) != '';",
+        )
+        .bind(&album_ids)
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .collect();
 
-        Ok(AlbumCoverLookupContext {
-            album,
-            track_count: (own_count + sibling_count).max(0) as usize,
-            sample_tracks,
-            release_mbid,
-        })
+        Ok(albums
+            .into_iter()
+            .map(|album| {
+                // The album itself first, then its siblings by id.
+                let release: Vec<i64> = std::iter::once(album.id)
+                    .chain(siblings.remove(&album.id).unwrap_or_default())
+                    .collect();
+                let parts = || release.iter().filter_map(|id| tracks.get(id));
+                AlbumCoverLookupContext {
+                    track_count: parts().map(|(count, _)| *count as usize).sum(),
+                    sample_tracks: parts()
+                        .flat_map(|(_, titles)| titles)
+                        .take(SAMPLE_TRACKS)
+                        .cloned()
+                        .collect(),
+                    release_mbid: release.iter().find_map(|id| release_mbids.get(id).cloned()),
+                    album,
+                }
+            })
+            .collect())
     }
 
     /// Returns album details plus track count and up to 5 sample track titles for online
@@ -208,7 +232,7 @@ impl Database {
         let Some(album) = self.get_album_by_id(album_id).await? else {
             return Ok(None);
         };
-        Ok(Some(self.build_album_cover_context(album).await?))
+        Ok(self.album_cover_contexts(vec![album]).await?.pop())
     }
 
     /// Counts albums currently eligible for a background cover lookup.
@@ -280,11 +304,7 @@ impl Database {
             .fetch_all(&self.pool)
             .await?;
 
-        let mut contexts = Vec::with_capacity(albums.len());
-        for album in albums {
-            contexts.push(self.build_album_cover_context(album).await?);
-        }
-        Ok(contexts)
+        self.album_cover_contexts(albums).await
     }
 
     /// Records the outcome of a background cover-fetch attempt so misses respect a cooldown.

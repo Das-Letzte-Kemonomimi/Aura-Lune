@@ -29,6 +29,7 @@ pub mod replaygain;
 pub mod silence;
 pub mod similarity;
 pub mod smart_playlist;
+pub mod sound_matrix;
 pub mod sound_profile;
 pub mod stem_project;
 pub mod theme;

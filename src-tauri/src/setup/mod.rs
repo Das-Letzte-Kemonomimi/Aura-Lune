@@ -14,6 +14,7 @@ pub mod shutdown;
 pub mod silence_trim;
 pub mod sound_analysis;
 pub mod sound_profiles;
+pub mod text_encoder;
 pub mod tray;
 pub mod update_checker;
 
