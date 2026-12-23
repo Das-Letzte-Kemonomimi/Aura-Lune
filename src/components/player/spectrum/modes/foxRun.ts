@@ -97,7 +97,7 @@ export const drawFoxRun: Drawer = (s) => {
   if (isPlaying) {
     r.x += speed * dt;
     if (r.x > width + fw * 0.3) r.x = -fw;
-    r.stride += dt * (1.9 + 2.2 * energy) * (1 - 0.8 * r.leap);
+    r.stride += dt * (2.7 + 3.1 * energy) * (1 - 0.8 * r.leap);
     const ground = groundAt(r.x);
     if (b.hit > 0 && !r.air) { r.vy = -height * (1.5 + 0.8 * b.hit); r.air = true; }
     r.vy += height * 6.5 * dt;
