@@ -3,6 +3,10 @@
 export const VISUALIZER_MODES = [
   'bars',
   'analyzer',
+  'neon_city',
+  'fox_run',
+  'great_wave',
+  'ferrofluid',
   'fire_analyzer',
   'particles',
   'retro_bars',

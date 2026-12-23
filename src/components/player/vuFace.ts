@@ -11,6 +11,7 @@ import {
   stereoLayout,
   type VuColors,
 } from './vuMeterMath';
+import { drawStackedDynamic, isStacked, renderStackedFaceLayer } from './vuStacked';
 
 const BADGE_W = 34;
 const BADGE_H = 10.5;
@@ -185,7 +186,7 @@ function drawMeterDynamic(
 }
 
 /**
- * Renders the whole static layer (both meters) to a separate canvas with the same buffer as `target`,
+ * Renders the whole static layer (both meters, stacked when the space is tall) to a separate canvas with the same buffer as `target`,
  * so the 1:1 copy (`drawImage` with an identity transform) is perfectly sharp.
  */
 export function renderVuFaceLayer(
@@ -195,6 +196,7 @@ export function renderVuFaceLayer(
   cssHeight: number,
   colors: VuColors,
 ): HTMLCanvasElement | null {
+  if (isStacked(cssWidth, cssHeight)) return renderStackedFaceLayer(backingWidth, backingHeight, cssWidth, cssHeight, colors);
   const layer = document.createElement('canvas');
   layer.width = backingWidth;
   layer.height = backingHeight;
@@ -216,6 +218,7 @@ export function drawVuDynamic(
   right: { level: number; peak: number },
   colors: VuColors,
 ): void {
+  if (isStacked(cssWidth, cssHeight)) return drawStackedDynamic(ctx, cssWidth, cssHeight, left, right, colors);
   const { pad, gap, meterWidth, meterHeight } = stereoLayout(cssWidth, cssHeight);
   drawMeterDynamic(ctx, pad, pad, meterWidth, meterHeight, left.level, left.peak, colors);
   drawMeterDynamic(ctx, pad + meterWidth + gap, pad, meterWidth, meterHeight, right.level, right.peak, colors);

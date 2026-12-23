@@ -79,7 +79,7 @@ describe('classic modes', () => {
     MODE_DRAWERS.bars(state({ gradients }));
     expect(count('createLinearGradient')).toBe(0);
     expect(first).toBeGreaterThan(0);
-    expect(first).toBeLessThanOrEqual(1); // all bars of the same height share one gradient
+    expect(first).toBeLessThanOrEqual(2); // the bars share one gradient, their reflection another
   });
 
   it('wave skips drawing with fewer than two bands (regression: division by zero)', () => {
@@ -87,6 +87,28 @@ describe('classic modes', () => {
     MODE_DRAWERS.wave(state({ bands: [0.5], count: 1 }));
     expect(mock.calls).not.toContain('quadraticCurveTo');
     expect(mock.calls).not.toContain('stroke');
+  });
+});
+
+describe('new scene modes', () => {
+  it.each(['neon_city', 'fox_run', 'great_wave', 'ferrofluid'] as const)('%s builds its scenery once per size', (mode) => {
+    const rt = new VisualizerRuntime();
+    const gradients = new GradientCache();
+    const loud = (i: number) => state({ rt, gradients, bands: Array(32).fill(i % 8 < 2 ? 0.95 : 0.15), time: i / 60 });
+    for (let i = 0; i < 60; i++) MODE_DRAWERS[mode](loud(i));
+    const create = vi.spyOn(document, 'createElement');
+    mock.calls.length = 0;
+    for (let i = 60; i < 120; i++) MODE_DRAWERS[mode](loud(i));
+    expect(create.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(0);
+    expect(count('createLinearGradient') + count('createRadialGradient')).toBe(0);
+    create.mockRestore();
+  });
+
+  it('stereo mirror draws each channel on its own side', () => {
+    const rt = new VisualizerRuntime();
+    for (let i = 0; i < 30; i++) MODE_DRAWERS.mirrored(state({ rt, left: Array(32).fill(0.9), right: Array(32).fill(0.1) }));
+    const half = columnsFor(160, 9, 12, 110);
+    expect(rt.columns('mir:l', half).levels[0]).toBeGreaterThan(rt.columns('mir:r', half).levels[0]);
   });
 });
 
@@ -225,7 +247,7 @@ describe('scene modes', () => {
     for (let i = 0; i < 60; i++) MODE_DRAWERS.particles(loud(rt, i));
     mock.calls.length = 0;
     MODE_DRAWERS.particles(loud(rt, 60));
-    expect(count('fill')).toBe(1);
+    expect(count('fill')).toBe(2); // columns and their hot edge
     SPILL_DRAWERS.particles?.({ ...loud(rt, 60), spillTop: 48, spillX: 16 });
     expect(count('fill')).toBeGreaterThan(1);
     expect(count('fill')).toBeLessThanOrEqual(13);

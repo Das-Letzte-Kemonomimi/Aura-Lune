@@ -385,6 +385,10 @@
     "visualizerModes": {
       "bars": "Barres FFT",
       "analyzer": "Analyseur classique",
+      "neon_city": "Neon City",
+      "fox_run": "Fox Run",
+      "great_wave": "Great Wave",
+      "ferrofluid": "Ferrofluid",
       "fire_analyzer": "Analyseur Feu",
       "retro_bars": "VFD Hi-Fi",
       "led_matrix": "Matrice LED",
