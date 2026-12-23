@@ -9,6 +9,7 @@ pub mod gpu;
 pub mod hpss;
 pub mod metadata_editor;
 pub mod model_manager;
+mod pads;
 pub mod pipeline;
 pub mod private_dir;
 pub mod rt;

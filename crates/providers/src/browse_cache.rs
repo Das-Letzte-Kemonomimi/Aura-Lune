@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Duration;
 
 const BROWSE_CACHE_VERSION: u32 = 1;
@@ -119,8 +119,10 @@ fn write_cache_file_atomically(path: &Path, cache: &PersistedBrowseCache) {
 ///
 /// Reads and changes happen in memory. The file follows a moment later on a blocking thread, so
 /// no caller waits for the disk.
-pub struct BrowseDiskCache {
+pub struct ProviderBrowseCache {
     enabled: bool,
+    /// Category covers seen in this session, kept even when the cache is turned off.
+    pub(crate) session_covers: RwLock<HashMap<String, String>>,
     store: Arc<Store>,
 }
 
@@ -177,7 +179,7 @@ impl Store {
     }
 }
 
-impl BrowseDiskCache {
+impl ProviderBrowseCache {
     pub fn new(
         cache_dir: Option<&Path>,
         provider_id: &str,
@@ -191,6 +193,7 @@ impl BrowseDiskCache {
         };
         Self {
             enabled,
+            session_covers: RwLock::default(),
             store: Arc::new(Store {
                 file_path,
                 inner: Mutex::new(initial),
@@ -403,6 +406,10 @@ impl BrowseDiskCache {
 
     /// Empties the cache and removes its file right away.
     pub fn clear(&self) {
+        self.session_covers
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
         {
             let mut guard = self.lock_inner();
             *guard = PersistedBrowseCache::empty(guard.scope_hash.clone());

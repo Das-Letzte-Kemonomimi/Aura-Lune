@@ -240,19 +240,7 @@ impl Transcoder {
             .static_pad("sink")
             .ok_or_else(|| AudioEngineError::MissingElement("audioconvert.sink"))?;
 
-        decodebin.connect_pad_added(move |_bin, src_pad| {
-            if convert_sink_pad.is_linked() {
-                return;
-            }
-            let caps = src_pad
-                .current_caps()
-                .unwrap_or_else(|| src_pad.query_caps(None));
-            if let Some(structure) = caps.structure(0) {
-                if structure.name().starts_with("audio/") {
-                    let _ = src_pad.link(&convert_sink_pad);
-                }
-            }
-        });
+        crate::pads::connect_audio_pad(&decodebin, convert_sink_pad);
 
         audioconvert.link(&audioresample)?;
 

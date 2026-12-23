@@ -46,10 +46,10 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 - **Purpose**: Core real-time playback engine powered by GStreamer 0.25 (`gst-plugins-base`, `gst-plugins-good`).
 - **Key Modules & Features**:
   - `pipeline/`: `AudioEngine` orchestrator, split into thematic `impl AudioEngine` blocks (no file > ~450 lines):
-    - `mod.rs` — shared state (`PipelineInner`, `StemMixerHandles`), `PlayerEvent`, lock-order rule (`inner` may be held while taking `queue`, never the reverse).
+    - `mod.rs` — shared state (`PipelineInner` with its `transport`, `effects` and `source` parts, `StemMixerHandles`), `PlayerEvent`, lock-order rule (`inner` may be held while taking `queue`, never the reverse).
     - `graph.rs` — `AudioEngine::new()`: element creation and linking (`freeverb` starts unlinked/locked in `Null` when disabled; `queue_sink` right after `auralune_dsp`, so the steady effects and the analyser run in the sink-paced thread; `volume` last before the sink).
     - `probes.rs` — saturator and stereo widener pad probes (streaming-thread code; config in `rt_cell::RtCell`, channel count cached from Caps).
-    - `source.rs` — `load_uri`, stems and stem projects (`teardown_source_unlocked`, `add_stem_mixer`, `add_stem_branch`), holding `source_lock` instead of `inner` across GStreamer `Null` transitions.
+    - `source.rs` (`load_uri`, `teardown_source_unlocked`) and `stems.rs` (stems and stem projects: `add_stem_mixer`, `add_stem_branch`) — holding `source_lock` instead of `inner` across GStreamer `Null` transitions.
     - `track_source.rs` — one decoder bin per track, with its own `rgvolume`, stream marks and fade.
     - `deck.rs` — joins the track sources through a `concat` or an `audiomixer`, so the playing track and the next one can be alive at once.
     - `crossfade.rs` — overlapping crossfade on the mixer: schedules the next track, starts a manual switch with both tracks, hands the queue over. See `docs/architecture.md` §3.
@@ -57,9 +57,9 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
     - `track_gain.rs` — per-track ReplayGain.
     - `end_fade.rs` — the plain fade-out at the end of a track that cannot overlap with the next one.
     - `gapless.rs` — decides what follows the current track, prepares it ahead of time, drops it when the queue or modes change, and completes the handover when the sink reaches it. See `docs/architecture.md` §3.
-    - `transport.rs` — play/pause/stop/seek (`seek_with_fade`), position math (`seek` releases `inner` across `seek_simple`).
-    - `fades.rs` — `atomic_volume`, `set_volume_smooth` S-curve, equal-power fades, crossfade, `fade_generation` cancellation.
-    - `queue_ops.rs` — queue mutations and track switches (`switch_context`, `fade_out_before_switch`, `start_switched_track`).
+    - `transport.rs` — play/pause/stop. `seek.rs` — `seek_with_fade` and position math (`seek` releases `inner` across `seek_simple`).
+    - `fades.rs` — `atomic_volume`, `set_volume_smooth` S-curve, equal-power fades, crossfade, `fade_generation` cancellation. Every stepped fade runs on `Ramp`; a `FadeToken` tells it when to stop. `volume_fader.rs` is the thread behind the smooth volume.
+    - `queue_ops.rs` — queue mutations. `track_switch.rs` — moving to another track (`switch_context`, `fade_out_before_switch`, `switch_track`).
     - `output.rs` — output device choice (this app only, never the system default). Sinks read their target only while connecting, so a change restarts the pipeline at the same position under `source_lock`; the choice is re-applied before each new stream and falls back to the default while the device is unplugged.
     - `bus.rs` — `poll_events` (EOS → stop-after-current / `replay_current` / `advance_after_eos`, errors, tags, spectrum released through `SpectrumSync`, pre-EOS fade). Called only by the desktop playback ticker.
     - `dsp.rs` (entering DSP from Bypass rebases the timeline instead of seeking; other engine switches still seek to realign PTS; `set_reverb_params` links/unlinks `freeverb` dynamically via an `IDLE` pad probe outside streaming/inner locks), `equalizer.rs`, `effects.rs` — DSP params, graphic/parametric EQ, dynamics, ReplayGain, crossfeed, silence config, widener, limiter.
@@ -89,9 +89,10 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 - **Purpose**: SQLite persistence layer built with `sqlx`, partitioned into domain submodules:
   - [`src/models.rs`](../../crates/storage/src/models.rs): Database records (`TrackRecord`, `AlbumRecord`, `ArtistRecord`, `DspPresetRecord`, `DuplicateGroup`, `PlayEventUpsert`, `PlayEventOutcome`, `CURRENT_TAG_VERSION`) and `StorageError`.
   - [`src/schema.rs`](../../crates/storage/src/schema.rs): Table DDL, indices, performance PRAGMAs (`cache_size = -16000`, `temp_store = MEMORY`, `mmap_size = 64MB`, `journal_size_limit = 64MB` — set per connection in `Database::with_performance_pragmas`, never on the pool, plus `PRAGMA optimize`), versioned migrations (each step one transaction; `PRAGMA user_version`, currently **v23**: v1–v3 stats/bookmarks/silence; v4–v5 `tracks.added_at` & orphan album pruning; v6 cover-lookup retry table; v7 spectral waveform profiles; v8 index cleanup, `idx_playlist_tracks_pos`, `queue_state.cursor_json`; v9 `albums.remote_cover_url`; v10 `play_events`, `tracks.genre` / `tracks.tag_version`, and a backfill of `listening_history` into `play_events` with `end_reason = 'legacy'`; v11 library refresh support (path aliases, artist credits, audio MD5); v12 `tracks.year`; v13 `device_sound_profiles`; v14 `smart_playlists`; v15 `tracks.composer`; v16 `track_credits`; v17 `track_embeddings`; v18 `tracks.source` / `tracks.source_url`; v19 playlist metadata; v20 track sort and filter indexes; v21 Windows verbatim path cleanup; v22 drops `listening_history` after a last copy into `play_events`; v23 (`schema_v23.rs`) sort and lookup indexes, and the trigram search table `tracks_fts` with its triggers), default anime themes.
-  - [`src/library_query.rs`](../../crates/storage/src/library_query.rs), [`src/track_search.rs`](../../crates/storage/src/track_search.rs): The paged library query. Filters are written so that they match the indexes (no `COALESCE`/`LOWER` around columns), and `library_query_test.rs` checks the plans SQLite picks. Search terms of three characters or more go through `tracks_fts`, which finds text inside words; shorter ones use `LIKE`.
+  - [`src/library_query/`](../../crates/storage/src/library_query/mod.rs), [`src/track_search.rs`](../../crates/storage/src/track_search.rs): The paged library query. Filters are written so that they match the indexes (no `COALESCE`/`LOWER` around columns), and `library_query_test.rs` checks the plans SQLite picks. Search terms of three characters or more go through `tracks_fts`, which finds text inside words; shorter ones use `LIKE`.
   - [`src/embeddings.rs`](../../crates/storage/src/embeddings.rs): Track embeddings. `sound_matrix(model)` keeps them in memory as one `domain::sound_matrix::SoundMatrix`, updated on every save and dropped after five idle minutes.
-  - [`src/library.rs`](../../crates/storage/src/library.rs): Track, album, and artist CRUD, batched scanner writes (`save_scanned_tracks`), chunked path/URI lookups and stale deletion, metadata updates, duplicate detection.
+  - [`src/library/`](../../crates/storage/src/library/mod.rs): Track, album, and artist CRUD, batched scanner writes (`save_scanned_tracks`), chunked path/URI lookups and stale deletion, metadata updates, duplicate detection.
+  - [`src/sql_helpers.rs`](../../crates/storage/src/sql_helpers.rs): What several modules share: `IN (…)` chunks, the clock, row mappers, pruning empty albums.
   - [`src/bookmarks.rs`](../../crates/storage/src/bookmarks.rs): Track bookmarks and multi-cue timestamp markers.
   - [`src/settings.rs`](../../crates/storage/src/settings.rs): Key-value app settings, DSP presets, custom theme storage, single-transaction profile backup import.
   - [`src/playlists.rs`](../../crates/storage/src/playlists.rs): Playlists CRUD, batched track appends, and split playback queue persistence (`save_queue_state` / `save_queue_cursor` / `load_queue_state`).
@@ -141,6 +142,6 @@ Reference for the Cargo workspace crates under `crates/`. Rules agents must foll
 1. Define the table DDL or new column in `crates/storage/src/schema.rs`.
 2. Add a versioned migration step in `schema.rs` bumping `PRAGMA user_version` (never run raw unversioned `ALTER TABLE` in `init_db()`).
 3. Add the struct fields and serialization in `crates/storage/src/models.rs`.
-4. Implement the query methods in the respective domain submodule (`library.rs`, `playlists.rs`, etc.).
+4. Implement the query methods in the respective domain submodule (`library/`, `playlists.rs`, etc.).
 5. Add test coverage in `crates/storage/tests/`.
 

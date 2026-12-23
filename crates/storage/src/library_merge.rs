@@ -4,13 +4,12 @@
 //! to the keeper, sums the counters and deletes the duplicates. Paths of merged copies that still
 //! exist become aliases, so the scanner never re-adds them and playing them counts for the keeper.
 
+use crate::sql_helpers::{in_placeholders, prune_empty_album_conn, SQLITE_IN_CHUNK};
 use crate::{Database, StorageError};
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqliteConnection};
 use std::collections::HashSet;
 use std::path::Path;
-
-const SQLITE_IN_CHUNK: usize = 500;
 
 /// The columns the library refresh needs to decide relinks and duplicate merges.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
@@ -56,10 +55,6 @@ const KEYED_TABLES: &[&str] = &[
     "track_credits",
     "track_embeddings",
 ];
-
-fn placeholders(len: usize) -> String {
-    std::iter::repeat_n("?", len).collect::<Vec<_>>().join(", ")
-}
 
 /// Binds `?1` = keeper, `?2..` = the duplicate ids.
 fn bind_keeper_and_ids<'q>(
@@ -127,25 +122,12 @@ impl Database {
         }
 
         for album_id in touched_albums {
-            Self::prune_empty_album_conn(&mut tx, album_id).await?;
+            prune_empty_album_conn(&mut tx, album_id).await?;
         }
         tx.commit().await?;
         // Embeddings may have moved to the keeper.
         self.sounds.clear().await;
         Ok(outcome)
-    }
-
-    pub(crate) async fn prune_empty_album_conn(
-        conn: &mut SqliteConnection,
-        album_id: i64,
-    ) -> Result<(), StorageError> {
-        sqlx::query(
-            "DELETE FROM albums WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = ?1);",
-        )
-        .bind(album_id)
-        .execute(conn)
-        .await?;
-        Ok(())
     }
 
     /// Moves the data of one chunk of duplicates to the keeper, folds their counters into it and
@@ -155,7 +137,7 @@ impl Database {
         keeper_id: i64,
         dups: &[i64],
     ) -> Result<Vec<i64>, StorageError> {
-        let ph = placeholders(dups.len());
+        let ph = in_placeholders(dups.len());
         // `?1` is the keeper; `?2..` are the duplicates (positional binds continue after ?1).
         let dup_list = (2..dups.len() + 2)
             .map(|n| format!("?{n}"))
@@ -375,7 +357,7 @@ impl Database {
         for chunk in paths.chunks(SQLITE_IN_CHUNK) {
             let sql = format!(
                 "DELETE FROM track_path_aliases WHERE path IN ({});",
-                placeholders(chunk.len())
+                in_placeholders(chunk.len())
             );
             let mut q = sqlx::query(&sql);
             for p in chunk {

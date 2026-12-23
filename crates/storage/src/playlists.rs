@@ -1,5 +1,6 @@
 //! Playlists, playlist tracks and the playback queue state.
 
+use crate::sql_helpers::unix_now_secs;
 use crate::{Database, QueueCursorState, StorageError, TrackRecord};
 use sqlx::Row;
 use std::collections::{BTreeSet, HashMap};
@@ -7,13 +8,6 @@ use std::collections::{BTreeSet, HashMap};
 /// Covers and artists shown on a playlist card.
 const PREVIEW_COVERS: i64 = 4;
 const PREVIEW_ARTISTS: usize = 3;
-
-fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64
-}
 
 async fn touch_playlist_conn(
     conn: &mut sqlx::SqliteConnection,
@@ -60,7 +54,7 @@ async fn write_playlist_entries(
         .execute(&mut *tx)
         .await?;
     append_playlist_entries(tx, playlist_id, track_ids, 0).await?;
-    touch_playlist_conn(tx, playlist_id, unix_now()).await?;
+    touch_playlist_conn(tx, playlist_id, unix_now_secs()).await?;
     Ok(())
 }
 
@@ -84,7 +78,7 @@ impl Database {
             )
             .into());
         }
-        let now = unix_now();
+        let now = unix_now_secs();
         let clean_desc = description.trim();
 
         let rec = sqlx::query(
@@ -120,7 +114,7 @@ impl Database {
             .into());
         }
         let clean_desc = description.trim();
-        let now = unix_now();
+        let now = unix_now_secs();
 
         let duplicate: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM playlists WHERE name = ?1 AND id != ?2;")
@@ -167,7 +161,7 @@ impl Database {
     ) -> Result<(), StorageError> {
         let res = sqlx::query("UPDATE playlists SET pinned = ?1, updated_at = ?2 WHERE id = ?3;")
             .bind(if pinned { 1_i64 } else { 0_i64 })
-            .bind(unix_now())
+            .bind(unix_now_secs())
             .bind(playlist_id)
             .execute(&self.pool)
             .await?;
@@ -224,7 +218,7 @@ impl Database {
         };
         sqlx::query("UPDATE playlists SET cover_path = ?1, updated_at = ?2 WHERE id = ?3;")
             .bind(cover_path)
-            .bind(unix_now())
+            .bind(unix_now_secs())
             .bind(playlist_id)
             .execute(&mut *tx)
             .await?;
@@ -398,7 +392,7 @@ impl Database {
         .bind(track_id)
         .execute(&mut *tx)
         .await?;
-        touch_playlist_conn(&mut tx, playlist_id, unix_now()).await?;
+        touch_playlist_conn(&mut tx, playlist_id, unix_now_secs()).await?;
         tx.commit().await?;
 
         Ok(())
@@ -422,7 +416,7 @@ impl Database {
         .await?;
 
         append_playlist_entries(&mut tx, playlist_id, track_ids, base_pos).await?;
-        touch_playlist_conn(&mut tx, playlist_id, unix_now()).await?;
+        touch_playlist_conn(&mut tx, playlist_id, unix_now_secs()).await?;
         tx.commit().await?;
         Ok(track_ids.len())
     }
@@ -605,7 +599,7 @@ impl Database {
         .fetch_all(&mut *tx)
         .await?;
 
-        let now = unix_now();
+        let now = unix_now_secs();
         let new_id: i64 = sqlx::query_scalar(
             r#"
             INSERT INTO playlists (name, description, created_at, updated_at, cover_path, pinned)
@@ -697,10 +691,7 @@ impl Database {
         queue: &domain::PlaybackQueue,
     ) -> Result<(), StorageError> {
         let queue_json = serde_json::to_string(queue)?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
 
         sqlx::query(
             r#"
@@ -726,10 +717,7 @@ impl Database {
     /// saving the full queue state.
     pub async fn save_queue_cursor(&self, cursor: &QueueCursorState) -> Result<bool, StorageError> {
         let cursor_json = serde_json::to_string(cursor)?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs() as i64;
+        let now = unix_now_secs();
 
         let res =
             sqlx::query("UPDATE queue_state SET cursor_json = ?1, updated_at = ?2 WHERE id = 1;")

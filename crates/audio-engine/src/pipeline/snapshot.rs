@@ -43,15 +43,19 @@ pub struct EngineStatusSnapshot {
 impl PipelineInner {
     /// Whether the previous track is still fading out under the current one.
     pub(super) fn is_overlapping(&self) -> bool {
-        self.deck.as_ref().is_some_and(|d| d.outgoing.is_some())
+        self.source
+            .deck
+            .as_ref()
+            .is_some_and(|d| d.outgoing.is_some())
     }
 
     /// What the pipeline does to the audio right now, for the bit-perfect rule.
     fn signal_path(&self, volume: f64) -> SignalPath {
         SignalPath {
-            stems_active: self.stem_mixer_elements.is_some(),
+            stems_active: self.source.stem_mixer_elements.is_some(),
             crossfade_active: self.is_overlapping(),
             resampled: self
+                .source
                 .deck
                 .as_ref()
                 .and_then(|d| d.current.format())
@@ -60,18 +64,18 @@ impl PipelineInner {
             tempo_ratio: self.dsp_params.tempo_ratio,
             pitch_semitones: self.dsp_params.pitch_semitones,
             rate_ratio: self.dsp_params.rate_ratio,
-            reverb_active: self.reverb_enabled && self.freeverb.is_some(),
-            graphic_eq_enabled: self.equalizer_state.enabled,
+            reverb_active: self.effects.reverb_enabled && self.freeverb.is_some(),
+            graphic_eq_enabled: self.effects.equalizer_state.enabled,
             // Read back from the element, so it is exactly the gain that runs.
             preamp_db: 20.0 * self.peq_preamp.property::<f64>("volume").log10(),
-            parametric_eq_enabled: self.parametric_eq_state.enabled,
-            parametric_eq_bands: self.parametric_eq_state.bands.len(),
-            bass_boost_db: self.bass_boost_db,
-            compressor_enabled: self.dynamics_state.compressor.enabled,
-            saturator: self.dynamics_state.saturator,
+            parametric_eq_enabled: self.effects.parametric_eq_state.enabled,
+            parametric_eq_bands: self.effects.parametric_eq_state.bands.len(),
+            bass_boost_db: self.effects.bass_boost_db,
+            compressor_enabled: self.effects.dynamics_state.compressor.enabled,
+            saturator: self.effects.dynamics_state.saturator,
             stereo_widener: self.stereo_widener_config.load(),
-            crossfeed_active: self.crossfeed_config.enabled && self.bs2b.is_some(),
-            replaygain_mode: self.replaygain_config.mode,
+            crossfeed_active: self.effects.crossfeed_config.enabled && self.bs2b.is_some(),
+            replaygain_mode: self.effects.replaygain_config.mode,
             limiter_active: self.effective_limiter_enabled(),
             volume,
         }
@@ -86,29 +90,29 @@ impl AudioEngine {
         let duration = Self::duration_locked(&mut inner);
         let position = Self::calculate_media_position(&mut inner);
 
-        let state = inner.state;
+        let state = inner.transport.state;
         let dsp_params = inner.dsp_params;
         let capabilities = inner.cached_capabilities.clone();
-        let current_uri = inner.current_uri.clone();
-        let equalizer_enabled = inner.equalizer_state.enabled;
-        let equalizer_bands = inner.equalizer_state.bands;
-        let parametric_eq_enabled = inner.parametric_eq_state.enabled;
-        let compressor_enabled = inner.dynamics_state.compressor.enabled;
-        let saturator_enabled = inner.dynamics_state.saturator.enabled;
-        let limiter_enabled = inner.dynamics_state.limiter.enabled;
-        let replaygain_config = inner.replaygain_config;
+        let current_uri = inner.source.current_uri.clone();
+        let equalizer_enabled = inner.effects.equalizer_state.enabled;
+        let equalizer_bands = inner.effects.equalizer_state.bands;
+        let parametric_eq_enabled = inner.effects.parametric_eq_state.enabled;
+        let compressor_enabled = inner.effects.dynamics_state.compressor.enabled;
+        let saturator_enabled = inner.effects.dynamics_state.saturator.enabled;
+        let limiter_enabled = inner.effects.dynamics_state.limiter.enabled;
+        let replaygain_config = inner.effects.replaygain_config;
         let replaygain_status = if replaygain_config.mode == ReplayGainMode::Off {
             (0.0, 0.0, inner.effective_limiter_enabled())
         } else {
             let (target, result) = inner.replaygain_gains();
             (target, result, inner.effective_limiter_enabled())
         };
-        let is_stems_active = inner.stem_mixer_elements.is_some();
-        let active_stem_project_id = inner.active_stem_project_id;
+        let is_stems_active = inner.source.stem_mixer_elements.is_some();
+        let active_stem_project_id = inner.source.active_stem_project_id;
         let volume = self.volume();
         let processing_stages = active_stages(&inner.signal_path(volume));
-        let crossfade_duration_ms = inner.crossfade_duration_ms;
-        let silence_trimming = inner.silence_trimming_config;
+        let crossfade_duration_ms = inner.transport.crossfade_duration_ms;
+        let silence_trimming = inner.effects.silence_trimming_config;
         let is_overlapping = inner.is_overlapping();
 
         let (loop_mode, shuffle, current_index, shuffle_cursor, queue_items_revision, current_item) = {

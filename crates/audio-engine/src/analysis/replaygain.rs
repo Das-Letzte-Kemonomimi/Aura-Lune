@@ -91,21 +91,7 @@ pub fn analyze_track_replaygain(
         .static_pad("sink")
         .ok_or_else(|| "audioconvert has no sink pad".to_string())?;
 
-    uridecodebin.connect_pad_added(move |_bin, src_pad| {
-        if convert_sink_pad.is_linked() {
-            return;
-        }
-        let pad_caps = src_pad
-            .current_caps()
-            .unwrap_or_else(|| src_pad.query_caps(None));
-        let is_audio = pad_caps
-            .structure(0)
-            .is_some_and(|s| s.name().starts_with("audio/"));
-
-        if is_audio {
-            let _ = src_pad.link(&convert_sink_pad);
-        }
-    });
+    crate::pads::connect_audio_pad(&uridecodebin, convert_sink_pad);
 
     pipeline
         .set_state(gst::State::Playing)

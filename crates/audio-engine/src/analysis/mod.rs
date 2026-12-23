@@ -7,6 +7,7 @@
 //! 3. Optional ID3/Vorbis tag metadata (BPM, TKEY/INITIALKEY) when available.
 
 mod beat_grid;
+mod chord_export;
 mod chords;
 mod chroma;
 mod decode;
@@ -17,6 +18,7 @@ mod transcription;
 mod waveform;
 mod waveform_silence;
 
+pub use chord_export::*;
 pub use chords::*;
 pub use decode::*;
 pub use key_bpm::*;

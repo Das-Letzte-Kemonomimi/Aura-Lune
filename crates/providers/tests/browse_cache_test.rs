@@ -1,6 +1,6 @@
 //! When the browse cache reaches the disk, and what a change to the user's library forgets.
 
-use providers::browse_cache::{browse_cache_file, BrowseDiskCache};
+use providers::browse_cache::{browse_cache_file, ProviderBrowseCache};
 use providers::{BrowseCategory, BrowseSection};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -12,8 +12,8 @@ fn temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
-fn cache(dir: &Path) -> BrowseDiskCache {
-    BrowseDiskCache::new(Some(dir), "jellyfin", "scope".to_string(), true)
+fn cache(dir: &Path) -> ProviderBrowseCache {
+    ProviderBrowseCache::new(Some(dir), "jellyfin", "scope".to_string(), true)
 }
 
 fn section(id: &str) -> Vec<BrowseSection> {
@@ -90,4 +90,43 @@ fn changing_the_library_keeps_genres_and_forgets_shelves() {
     assert!(cache.load_fresh_category_sections("genre:Rock").is_some());
     assert_eq!(cache.load_fresh_categories().unwrap().len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn category_covers_are_fetched_once_per_session_even_without_the_disk_cache() {
+    use providers::model::BrowseCategory;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let cache = ProviderBrowseCache::new(None, "jellyfin", "scope".to_string(), false);
+    let categories: Vec<BrowseCategory> = ["rock", "jazz"]
+        .map(|id| {
+            serde_json::from_value(
+                serde_json::json!({ "id": id, "provider_id": "jellyfin", "title": id }),
+            )
+            .unwrap()
+        })
+        .into();
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let fetch = |category: BrowseCategory| {
+        let fetches = Arc::clone(&fetches);
+        async move {
+            fetches.fetch_add(1, Ordering::SeqCst);
+            Some(format!("cover-{}", category.id))
+        }
+    };
+
+    let first = cache.resolve_category_covers(&categories, 1, fetch).await;
+    let second = cache.resolve_category_covers(&categories, 1, fetch).await;
+    assert_eq!(first["rock"], "cover-rock");
+    assert_eq!(first, second);
+    assert_eq!(fetches.load(Ordering::SeqCst), 2);
+
+    let mut listed = categories.clone();
+    cache.fill_category_covers(&mut listed);
+    assert_eq!(listed[1].cover_url.as_deref(), Some("cover-jazz"));
+
+    cache.clear();
+    cache.resolve_category_covers(&categories, 1, fetch).await;
+    assert_eq!(fetches.load(Ordering::SeqCst), 4);
 }

@@ -1,136 +1,91 @@
 //! Volume, smooth (equal-power) transitions and crossfade.
 
+use super::volume_fader::FadeTarget;
 use super::*;
-use std::sync::Condvar;
 
+/// A fade cut into short steps.
 #[derive(Debug, Clone, Copy)]
-struct FadeTarget {
-    start_vol: f64,
-    target_vol: f64,
-    duration: Duration,
-    gen_id: u64,
+pub(super) struct Ramp {
+    steps: u64,
+    pub(super) step: Duration,
 }
 
-#[derive(Default)]
-struct FaderState {
-    target: Option<FadeTarget>,
-    stop: bool,
-}
+/// Hides the click of a pause, a resume or a seek (32 ms).
+pub(super) const MICRO_FADE: Ramp = Ramp {
+    steps: 4,
+    step: Duration::from_millis(8),
+};
+/// Brings the sound back after a seek (48 ms).
+pub(super) const SEEK_RETURN: Ramp = Ramp {
+    steps: 6,
+    step: Duration::from_millis(8),
+};
 
-/// What the fader and its worker share. The worker must not own [`FaderHandle`], or that would
-/// never be dropped and the thread never end.
-#[derive(Default)]
-struct FaderShared {
-    state: Mutex<FaderState>,
-    cvar: Condvar,
-}
-
-struct FaderHandle {
-    shared: Arc<FaderShared>,
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Drop for FaderHandle {
-    fn drop(&mut self) {
-        {
-            let mut guard = self.shared.state.lock_safe();
-            guard.stop = true;
-            guard.target = None;
-            self.shared.cvar.notify_all();
-        }
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+impl Ramp {
+    /// Steps of about `step_ms`, as many as `count` allows.
+    pub(super) fn new(
+        length: Duration,
+        step_ms: u64,
+        count: std::ops::RangeInclusive<u64>,
+    ) -> Self {
+        let total_ms = length.as_millis() as u64;
+        let steps = (total_ms / step_ms).clamp(*count.start(), *count.end());
+        Self {
+            steps,
+            step: Duration::from_millis((total_ms / steps).max(1)),
         }
     }
-}
 
-/// Persistent single-thread volume fader owned by [`AudioEngine`].
-#[derive(Clone)]
-pub(super) struct VolumeFader(Arc<FaderHandle>);
-
-impl VolumeFader {
-    pub(super) fn spawn(volume_el: gst::Element, fade_gen: Arc<AtomicU64>) -> Self {
-        let shared = Arc::new(FaderShared::default());
-        let worker_shared = Arc::clone(&shared);
-        let thread = std::thread::Builder::new()
-            .name("aura-volume-fader".into())
-            .spawn(move || Self::worker_loop(&worker_shared, &volume_el, &fade_gen))
-            .inspect_err(|e| warn!("Failed to start persistent volume fader thread: {e}"))
-            .ok();
-        Self(Arc::new(FaderHandle { shared, thread }))
+    /// The progress after each step; the last one is 1.
+    pub(super) fn progress(self) -> impl Iterator<Item = f64> {
+        (1..=self.steps).map(move |i| i as f64 / self.steps as f64)
     }
 
-    fn set_target(&self, target: Option<FadeTarget>) {
-        self.0.shared.state.lock_safe().target = target;
-        self.0.shared.cvar.notify_one();
-    }
-
-    fn worker_loop(inner: &FaderShared, volume_el: &gst::Element, fade_gen: &Arc<AtomicU64>) {
-        loop {
-            let target = {
-                let mut guard = inner.state.lock_safe();
-                while !guard.stop && guard.target.is_none() {
-                    guard = inner
-                        .cvar
-                        .wait(guard)
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                }
-                if guard.stop {
-                    return;
-                }
-                guard.target.take()
-            };
-
-            let Some(target) = target else {
-                continue;
-            };
-
-            // 10 ms floor: the UI's "instant" mode asks for 15 ms, a click-free ramp that still feels immediate.
-            let total_ms = target.duration.as_millis().clamp(10, 500) as u64;
-            let step_ms = 8u64;
-            let steps = (total_ms / step_ms).clamp(4, 40) as usize;
-            let step_time = Duration::from_millis((total_ms / steps as u64).max(1));
-
-            for i in 1..=steps {
-                if fade_gen.load(Ordering::Relaxed) != target.gen_id {
-                    break;
-                }
-                let t = (i as f64) / (steps as f64);
-                // Smooth (cosine) S-curve: gentle acceleration and deceleration without jumps
-                let factor = (1.0 - (t * std::f64::consts::PI).cos()) * 0.5;
-                let interpolated =
-                    target.start_vol + (target.target_vol - target.start_vol) * factor;
-                volume_el.set_property("volume", interpolated);
-
-                let guard = inner.state.lock_safe();
-                if guard.stop {
-                    return;
-                }
-                if guard.target.is_some() || fade_gen.load(Ordering::Relaxed) != target.gen_id {
-                    break;
-                }
-                let (after, _) = inner
-                    .cvar
-                    .wait_timeout_while(guard, step_time, |s| !s.stop && s.target.is_none())
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if after.stop {
-                    return;
-                }
-                if after.target.is_some() {
-                    break;
-                }
+    /// Calls `apply` with the progress of each step and sleeps in between. Ends early, and
+    /// returns `false`, when `apply` does.
+    pub(super) fn run(self, mut apply: impl FnMut(f64) -> bool) -> bool {
+        for progress in self.progress() {
+            if !apply(progress) {
+                return false;
             }
-
-            if fade_gen.load(Ordering::Relaxed) == target.gen_id {
-                volume_el.set_property("volume", target.target_vol);
-            }
+            std::thread::sleep(self.step);
         }
+        true
     }
 }
 
+/// Tells a running fade whether it still may touch the volume: a newer fade or another source
+/// ends it.
+pub(super) struct FadeToken {
+    fade_generation: Arc<AtomicU64>,
+    source_gen: Arc<AtomicU64>,
+    started: (u64, u64),
+}
+
+impl FadeToken {
+    pub(super) fn is_current(&self) -> bool {
+        let now = (
+            self.fade_generation.load(Ordering::SeqCst),
+            self.source_gen.load(Ordering::SeqCst),
+        );
+        now == self.started
+    }
+}
+
+/// Marks an equal-power fade-in as running, until it is dropped.
 struct FadeInGuard {
     fading_in_gen: Arc<AtomicU64>,
     expected_gen: u64,
+}
+
+impl FadeInGuard {
+    fn claim(fading_in_gen: &Arc<AtomicU64>, fade_gen: u64) -> Self {
+        fading_in_gen.store(fade_gen, Ordering::SeqCst);
+        Self {
+            fading_in_gen: Arc::clone(fading_in_gen),
+            expected_gen: fade_gen,
+        }
+    }
 }
 
 impl Drop for FadeInGuard {
@@ -157,6 +112,15 @@ impl AudioEngine {
             fader.set_target(None);
         }
         next
+    }
+
+    /// A token for the fade of generation `fade_gen` over the source loaded now.
+    pub(super) fn fade_token(&self, fade_gen: u64) -> FadeToken {
+        FadeToken {
+            fade_generation: Arc::clone(&self.fade_generation),
+            source_gen: Arc::clone(&self.source_gen),
+            started: (fade_gen, self.source_gen.load(Ordering::SeqCst)),
+        }
     }
 
     /// Whether an equal-power fade-in is currently active for the latest fade generation.
@@ -299,145 +263,61 @@ impl AudioEngine {
             volume.set_property("volume", 0.0f64);
             return;
         }
-        let total_ms = duration.as_millis() as u64;
-        let step_ms = 8u64;
-        let steps = (total_ms / step_ms).clamp(4, 50) as usize;
-        let step_time = Duration::from_millis((total_ms / steps as u64).max(1));
-
-        for i in 1..=steps {
+        let finished = Ramp::new(duration, 8, 4..=50).run(|t| {
             if fade_gen.load(Ordering::Relaxed) != current_gen {
-                return;
+                return false;
             }
-            let t = (i as f64) / (steps as f64);
             // Equal-power cosine curve: from 1.0 (start) to 0.0 (end)
             let gain = (t * std::f64::consts::FRAC_PI_2).cos();
             volume.set_property("volume", start_vol * gain);
-            std::thread::sleep(step_time);
-        }
-        if fade_gen.load(Ordering::Relaxed) == current_gen {
+            true
+        });
+        if finished && fade_gen.load(Ordering::Relaxed) == current_gen {
             volume.set_property("volume", 0.0f64);
-        }
-    }
-
-    /// Fades the volume in on an equal-power (sine) curve.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn fade_in_equal_power(
-        volume: gst::Element,
-        target_vol: f64,
-        duration: Duration,
-        fade_gen: Arc<AtomicU64>,
-        fading_in_gen: Arc<AtomicU64>,
-        source_gen: Arc<AtomicU64>,
-        current_gen: u64,
-        start_source_gen: u64,
-    ) {
-        let _guard = FadeInGuard {
-            fading_in_gen: Arc::clone(&fading_in_gen),
-            expected_gen: current_gen,
-        };
-        if fade_gen.load(Ordering::SeqCst) != current_gen
-            || source_gen.load(Ordering::SeqCst) != start_source_gen
-        {
-            return;
-        }
-        fading_in_gen.store(current_gen, Ordering::SeqCst);
-        if target_vol <= 0.001 || duration.is_zero() {
-            volume.set_property("volume", target_vol);
-            return;
-        }
-        let total_ms = duration.as_millis() as u64;
-        let step_ms = 10u64;
-        let steps = (total_ms / step_ms).clamp(6, 100) as usize;
-        let step_time = Duration::from_millis((total_ms / steps as u64).max(1));
-
-        for i in 1..=steps {
-            if fade_gen.load(Ordering::SeqCst) != current_gen
-                || source_gen.load(Ordering::SeqCst) != start_source_gen
-            {
-                return;
-            }
-            let t = (i as f64) / (steps as f64);
-            // Equal-power sine curve: from 0.0 (start) to 1.0 (end)
-            let gain = (t * std::f64::consts::FRAC_PI_2).sin();
-            volume.set_property("volume", target_vol * gain);
-            std::thread::sleep(step_time);
-        }
-        if fade_gen.load(Ordering::SeqCst) == current_gen
-            && source_gen.load(Ordering::SeqCst) == start_source_gen
-        {
-            volume.set_property("volume", target_vol);
         }
     }
 
     /// Resumes playback with an equal-power fade-in of the given duration.
     pub fn play_with_fade_duration(&self, duration: Duration) -> Result<(), AudioEngineError> {
         let current_gen = self.bump_fade_generation();
-        self.fading_in_gen.store(current_gen, Ordering::SeqCst);
+        let fading_in = FadeInGuard::claim(&self.fading_in_gen, current_gen);
         let Some(prep) = self.prepare_for_playback(true)? else {
-            let _ = self.fading_in_gen.compare_exchange(
-                current_gen,
-                0,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            );
             debug!("No file loaded and no active track in the queue; skipping play_with_fade");
             return Ok(());
         };
-        let start_source_gen = self.source_gen.load(Ordering::SeqCst);
+        let token = self.fade_token(current_gen);
 
         // Change the pipeline state outside the `inner` mutex
         prep.pipeline.set_state(gst::State::Playing)?;
 
         if prep.deferred_seek {
-            let _ = self.fading_in_gen.compare_exchange(
-                current_gen,
-                0,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            );
             return Ok(());
         }
 
         if prep.target_vol <= 0.001 || duration.is_zero() {
-            let _ = self.fading_in_gen.compare_exchange(
-                current_gen,
-                0,
-                Ordering::SeqCst,
-                Ordering::SeqCst,
-            );
             if self.fade_generation.load(Ordering::SeqCst) == current_gen {
-                prep.volume.set_property("volume", self.volume());
+                prep.volume.set_property("volume", self.fade_level());
             }
             return Ok(());
         }
 
-        let fade_gen = Arc::clone(&self.fade_generation);
-        let fading_in_gen = Arc::clone(&self.fading_in_gen);
-        let source_gen = Arc::clone(&self.source_gen);
-        let pipeline_wait = prep.pipeline.clone();
         std::thread::spawn(move || {
-            let _guard = FadeInGuard {
-                fading_in_gen: Arc::clone(&fading_in_gen),
-                expected_gen: current_gen,
-            };
+            let _fading_in = fading_in;
             // Wait for the pipeline preroll (up to 150 ms) in the background, so audio buffers reach
             // the output before the fade-in curve starts, without blocking the calling (IPC/UI) thread
-            let _ = pipeline_wait.state(gst::ClockTime::from_mseconds(150));
-            if fade_gen.load(Ordering::SeqCst) != current_gen
-                || source_gen.load(Ordering::SeqCst) != start_source_gen
-            {
-                return;
+            let _ = prep.pipeline.state(gst::ClockTime::from_mseconds(150));
+            let finished = Ramp::new(duration, 10, 6..=100).run(|t| {
+                if !token.is_current() {
+                    return false;
+                }
+                // Equal-power sine curve: from 0.0 (start) to 1.0 (end)
+                let gain = (t * std::f64::consts::FRAC_PI_2).sin();
+                prep.volume.set_property("volume", prep.target_vol * gain);
+                true
+            });
+            if finished && token.is_current() {
+                prep.volume.set_property("volume", prep.target_vol);
             }
-            Self::fade_in_equal_power(
-                prep.volume,
-                prep.target_vol,
-                duration,
-                fade_gen,
-                fading_in_gen,
-                source_gen,
-                current_gen,
-                start_source_gen,
-            );
         });
 
         Ok(())
@@ -446,13 +326,13 @@ impl AudioEngine {
     /// Sets the crossfade duration in milliseconds (0 - 8000 ms).
     pub fn set_crossfade_duration_ms(&self, duration_ms: u64) {
         let mut inner = self.inner.lock_safe();
-        inner.crossfade_duration_ms = duration_ms.clamp(0, 8000);
+        inner.transport.crossfade_duration_ms = duration_ms.clamp(0, 8000);
     }
 
     /// Returns the current crossfade duration in milliseconds.
     pub fn crossfade_duration_ms(&self) -> u64 {
         let inner = self.inner.lock_safe();
-        inner.crossfade_duration_ms
+        inner.transport.crossfade_duration_ms
     }
 }
 

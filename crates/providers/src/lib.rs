@@ -1,6 +1,7 @@
 //! Streaming & self-hosted music providers (YouTube Music, Navidrome, and Jellyfin).
 
 pub mod browse_cache;
+mod category_covers;
 pub mod error;
 pub mod jellyfin;
 pub mod model;
