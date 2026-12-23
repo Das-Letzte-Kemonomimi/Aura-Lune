@@ -1546,18 +1546,12 @@
     "mutedTooltip": "Stummgeschaltet (Klicken zum Aufheben)",
     "volumeTooltip": "Lautstärke",
     "maximizeTooltip": "Vollansicht des Players öffnen",
-    "selectDspEngine": "DSP-Engine auswählen:",
-    "selectDspEngineList": "Spezifische DSP-Engine auswählen",
-    "dspEngineCycleTooltip": "DSP-Engine: {0}. Klicken, um sofort umzuschalten.",
-    "cleanAudio": "Klarer Ton",
-    "fastEngine": "Schnelle Engine",
     "lyrics": "Songtext",
     "goToAlbum": "Zum Album",
     "goToArtist": "Zum Interpreten",
     "addFavorite": "Zu Favoriten hinzufügen",
     "removeFavorite": "Aus Favoriten entfernen",
-    "processingTrack": "Titel wird geladen…",
-    "dspLampTooltip": "Klangbearbeitung ist aktiv. Klicken, um die Wiedergabeansicht zu öffnen."
+    "processingTrack": "Titel wird geladen…"
   },
   "dragDrop": {
     "title": "Audiodateien oder Ordner hier ablegen",

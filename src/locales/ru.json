@@ -1546,18 +1546,12 @@
     "mutedTooltip": "Звук выключен (нажмите для включения)",
     "volumeTooltip": "Громкость",
     "maximizeTooltip": "Открыть полный плеер",
-    "selectDspEngine": "Выбрать движок DSP:",
-    "selectDspEngineList": "Выбрать конкретный движок DSP",
-    "dspEngineCycleTooltip": "Движок DSP: {0}. Нажмите для переключения.",
-    "cleanAudio": "Чистый звук",
-    "fastEngine": "Быстрый движок",
     "lyrics": "Текст песни",
     "goToAlbum": "Перейти к альбому",
     "goToArtist": "Перейти к исполнителю",
     "addFavorite": "Добавить в избранное",
     "removeFavorite": "Убрать из избранного",
-    "processingTrack": "Загрузка трека…",
-    "dspLampTooltip": "Обработка звука включена. Нажмите, чтобы открыть текущий трек."
+    "processingTrack": "Загрузка трека…"
   },
   "dragDrop": {
     "title": "Перетащите аудиофайлы или папки сюда",

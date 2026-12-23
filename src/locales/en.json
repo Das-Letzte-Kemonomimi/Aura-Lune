@@ -1547,17 +1547,11 @@
     "mutedTooltip": "Muted (click to unmute)",
     "volumeTooltip": "Volume",
     "maximizeTooltip": "Open full Player view",
-    "selectDspEngine": "Select DSP Engine:",
-    "selectDspEngineList": "Select specific DSP engine",
-    "dspEngineCycleTooltip": "DSP Engine: {0}. Click to cycle immediately.",
-    "cleanAudio": "Clean audio",
-    "fastEngine": "Fast engine",
     "lyrics": "Lyrics",
     "goToAlbum": "Go to album",
     "goToArtist": "Go to artist",
     "addFavorite": "Add to favorites",
-    "removeFavorite": "Remove from favorites",
-    "dspLampTooltip": "Sound processing is on. Click to open Now Playing."
+    "removeFavorite": "Remove from favorites"
   },
   "dragDrop": {
     "title": "Drop audio files or folders here",

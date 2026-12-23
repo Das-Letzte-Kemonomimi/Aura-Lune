@@ -4,7 +4,6 @@ import { useShallowMemo } from '../../hooks/useShallowMemo';
 import { isStreamUri } from '../../utils/radioStation';
 import type { BottomPlaybackDockProps } from './BottomPlaybackDock';
 import type { usePlaybackController } from '../../hooks/usePlaybackController';
-import type { useDspManager } from '../../hooks/useDspManager';
 import type { PlaybackStatus, TrackRecord } from '../../types/player';
 import type { AlbumRecord } from '../../types/library';
 import type { PlayerBarLayout } from '../../hooks/usePlayerBarLayout';
@@ -30,7 +29,6 @@ export interface UseBottomPlaybackDockPropsOptions {
   onOpenPlayer: () => void;
   setIsBigScreen: (big: boolean) => void;
   playbackController: ReturnType<typeof usePlaybackController>;
-  dspManager: ReturnType<typeof useDspManager>;
   toggleMiniPlayer: () => void;
   layout: PlayerBarLayout;
   currentAlbum: AlbumRecord | null;
@@ -64,7 +62,6 @@ export function useBottomPlaybackDockProps(
     onOpenPlayer,
     setIsBigScreen,
     playbackController,
-    dspManager,
     toggleMiniPlayer,
     layout,
     currentAlbum,
@@ -117,8 +114,6 @@ export function useBottomPlaybackDockProps(
       onSeek: playbackController.handleSeek,
       onSeekPreview: playbackController.handleSeekPreview,
       onSeekCommit: playbackController.handleSeekCommit,
-      onCycleDspEngine: dspManager.handleCycleDspEngine,
-      onSelectDspEngine: dspManager.handleEngineChange,
       onToggleMute: playbackController.handleToggleMute,
       onVolumeChange: playbackController.handleVolumeChange,
       onToggleMiniPlayer: toggleMiniPlayer,
@@ -159,8 +154,6 @@ export function useBottomPlaybackDockProps(
       playbackController.handleSeekCommit,
       playbackController.handleToggleMute,
       playbackController.handleVolumeChange,
-      dspManager.handleCycleDspEngine,
-      dspManager.handleEngineChange,
       toggleMiniPlayer,
       layout,
       isLyricsOpen,
