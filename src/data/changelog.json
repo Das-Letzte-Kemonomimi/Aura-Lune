@@ -86,6 +86,10 @@
       {
         "en": "Made Windows installer updates run smoothly in passive mode with automatic relaunch, cleanup of temporary setup files, and safer waiting until Auralune finishes closing.",
         "pl": "Ulepszono aktualizacje instalatora Windows: działają teraz w trybie pasywnym z automatycznym ponownym uruchomieniem, usuwaniem pliku tymczasowego oraz bezpiecznym oczekiwaniem na zamknięcie Auralune."
+      },
+      {
+        "en": "Discord now shows the closest matching album cover for edition and arrangement albums that have no cover of their own, instead of the Auralune logo.",
+        "pl": "Discord pokazuje teraz najbliżej pasującą okładkę dla albumów w wersji specjalnej lub aranżacji, które nie mają własnej okładki, zamiast logo Auralune."
       }
     ]
   },

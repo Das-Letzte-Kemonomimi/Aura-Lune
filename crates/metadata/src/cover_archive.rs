@@ -3,6 +3,7 @@
 use crate::cover_io::ensure_safe_token;
 use crate::cover_query::{
     self, AlbumLookupContext, CandidateContext, AUTO_ACCEPT_SCORE, BACKGROUND_AUTO_ACCEPT_SCORE,
+    CLOSEST_ACCEPT_SCORE,
 };
 use crate::http;
 use crate::musicbrainz::{MusicBrainzClient, ReleaseCandidateDto};
@@ -693,6 +694,36 @@ impl CoverArtArchiveClient {
             return None;
         }
         self.find_cover_by_song(artist, title).await
+    }
+
+    /// Closest release for Discord Rich Presence when no candidate reaches `AUTO_ACCEPT_SCORE`
+    /// (e.g. an edition album whose parent release exists online under another artist credit and
+    /// track count). Re-ranks the cached [`Self::search_cover_candidates_for_album`] results with
+    /// [`cover_query::closest_match_score`]; ties prefer the closest release year.
+    pub async fn find_closest_cover_for_album(
+        &self,
+        album: &str,
+        artist: &str,
+        ctx: &AlbumLookupContext,
+        mb: Option<&MusicBrainzClient>,
+    ) -> Option<CoverCandidateDto> {
+        let candidates = self
+            .search_cover_candidates_for_album(album, artist, ctx, mb)
+            .await;
+        candidates
+            .into_iter()
+            .filter_map(|c| {
+                let score = cover_query::closest_match_score(album, artist, &c.title, &c.artist);
+                (score >= CLOSEST_ACCEPT_SCORE).then_some((score, c))
+            })
+            .min_by_key(|(score, c)| {
+                let year_gap = match (ctx.year, c.release_year) {
+                    (Some(a), Some(b)) => (a - b).abs(),
+                    _ => i64::MAX,
+                };
+                (std::cmp::Reverse(*score), year_gap)
+            })
+            .map(|(_, c)| c)
     }
 
     /// Stricter lookup for unattended background cover fetching (`BACKGROUND_AUTO_ACCEPT_SCORE = 90`).

@@ -1,11 +1,65 @@
 use metadata::cover_query::{
-    album_variants, artists_match, is_ambiguity_prone, is_unknown_album, match_score,
-    match_score_with_context, normalize, query_ladder, split_artists, AlbumLookupContext,
-    CandidateContext, CoverQuery,
+    album_variants, artists_match, closest_match_score, is_ambiguity_prone, is_unknown_album,
+    match_score, match_score_with_context, normalize, query_ladder, split_artists,
+    AlbumLookupContext, CandidateContext, CoverQuery,
 };
 use metadata::{
     clean_artist_name, MusicBrainzClient, AUTO_ACCEPT_SCORE, BACKGROUND_AUTO_ACCEPT_SCORE,
+    CLOSEST_ACCEPT_SCORE,
 };
+
+const NIER_WEISS: &str = "NieR Replicant ver.1.22474487139... Soundtrack Weiss Edition";
+const NIER_OST: &str = "NieR Replicant ver.1.22474487139... Original Soundtrack";
+const NIER_OST_ARTIST: &str = "Square Enix Music, MONACA & Keiichi Okabe";
+
+#[test]
+fn closest_accepts_parent_release_of_an_edition_album() {
+    let ctx = AlbumLookupContext {
+        year: Some(2021),
+        track_count: Some(20),
+        ..Default::default()
+    };
+    let cand = CandidateContext {
+        title: NIER_OST,
+        artist: NIER_OST_ARTIST,
+        year: Some(2021),
+        track_count: Some(45),
+        release_mbid: None,
+    };
+    assert!(match_score_with_context(NIER_WEISS, "NieR", &ctx, &cand) < AUTO_ACCEPT_SCORE);
+    assert!(
+        closest_match_score(NIER_WEISS, "NieR", NIER_OST, NIER_OST_ARTIST) >= CLOSEST_ACCEPT_SCORE
+    );
+}
+
+#[test]
+fn closest_rejects_short_generic_or_other_releases() {
+    assert_eq!(closest_match_score("ef", "TENMON", "ef", "TENMON"), 0);
+    assert_eq!(
+        closest_match_score("Greatest Hits", "Queen", "Greatest Hits", "Queen"),
+        0
+    );
+    assert_eq!(
+        closest_match_score(
+            NIER_WEISS,
+            "NieR",
+            "NieR Replicant ver.1.22474487139... Choir Arrangement Album (Choir)",
+            NIER_OST_ARTIST
+        ),
+        0
+    );
+    assert_eq!(
+        closest_match_score("", "NieR", NIER_OST, NIER_OST_ARTIST),
+        0
+    );
+}
+
+#[test]
+fn closest_prefers_a_matching_artist() {
+    let other = closest_match_score(NIER_WEISS, "NieR", NIER_OST, "Someone Else");
+    let same = closest_match_score(NIER_WEISS, "Keiichi Okabe", NIER_OST, NIER_OST_ARTIST);
+    assert!(same > other);
+}
 
 const EF_ALBUM: &str = "ef - a tale of memories. ORIGINAL SOUNDTRACK -e";
 const EF_ARTIST: &str = "TENMON & Eiichiro Yanagi";
