@@ -261,7 +261,7 @@ try {
     }
     else {
         Invoke-Stage "5/7" "Rust workspace tests" {
-            # Same runner as CI: .config/nextest.toml runs the audio and desktop tests one at a time.
+            # Same runner as CI: .config/nextest.toml runs the engine and timing tests one at a time.
             if (Get-Command cargo-nextest -ErrorAction SilentlyContinue) {
                 Invoke-Checked "cargo" @("nextest", "run", "--workspace", "--all-features")
             }

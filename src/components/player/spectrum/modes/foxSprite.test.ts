@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { FOX_COLS, FOX_GROUND, FOX_INK, FOX_ROWS, rasterizeFox, type FoxPose } from './foxSprite';
 

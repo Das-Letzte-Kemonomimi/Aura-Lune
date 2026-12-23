@@ -236,7 +236,7 @@ jobs:
           pulseaudio -D --exit-idle-time=-1 || pulseaudio --start || true
           pactl load-module module-null-sink sink_name=DummyOutput || true
 
-      # Audio/desktop tests run one at a time (`serial` group in .config/nextest.toml),
+      # Engine and timing tests run one at a time (`serial` group in .config/nextest.toml),
       # the rest in parallel; a test hanging for 2 min is killed and named.
       - name: Run Rust workspace tests (cargo nextest)
         env:

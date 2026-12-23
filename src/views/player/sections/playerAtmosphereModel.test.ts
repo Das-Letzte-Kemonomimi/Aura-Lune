@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { getTranslations } from '../../../i18n';
 import type { AmbienceMode } from '../../../components/player';

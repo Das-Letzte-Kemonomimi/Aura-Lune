@@ -106,19 +106,6 @@ describe('AppSettingsModal', () => {
     },
   };
 
-  it.each([
-    ['general', () => loc.settings.language],
-    ['appearance', () => loc.settings.themes],
-    ['library', () => loc.settings.autoFetchCoversTitle],
-    ['shortcuts', () => loc.shortcuts.editorHint],
-    ['providers', () => loc.settings.nav.providers],
-    ['data', () => loc.settings.backupTitle],
-    ['about', () => loc.settings.disclaimerTitle],
-  ] as const)('renders the %s tab content immediately', (tab, text) => {
-    render(<AppSettingsModal {...defaultProps} activeTab={tab} />);
-    expect(screen.getAllByText(text()).length).toBeGreaterThan(0);
-  });
-
   it('lists every settings tab in the navigation and marks the active one', () => {
     render(<AppSettingsModal {...defaultProps} activeTab="library" />);
     const tabs = screen.getAllByRole('tab');

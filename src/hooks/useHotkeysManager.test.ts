@@ -267,19 +267,13 @@ describe('useHotkeysManager', () => {
   });
 
   describe('switching views', () => {
-    it.each([
-      ['Digit1', '1', 'player'],
-      ['Digit2', '2', 'library'],
-      ['Digit3', '3', 'playlists'],
-      ['Digit4', '4', 'dsp'],
-      ['Digit5', '5', 'search'],
-      ['Digit6', '6', 'stem-projects'],
-      ['Digit7', '7', 'radio'],
-      ['Digit8', '8', 'stats'],
-    ])('%s opens %s', (code, key, tab) => {
+    it('opens its view with each of the number keys', () => {
+      const views = ['player', 'library', 'playlists', 'dsp', 'search', 'stem-projects', 'radio', 'stats'];
       const { props } = renderHotkeys();
-      press(code, key);
-      expect(props.setActiveTab).toHaveBeenCalledWith(tab);
+      views.forEach((view, index) => {
+        press(`Digit${index + 1}`, `${index + 1}`);
+        expect(props.setActiveTab, view).toHaveBeenLastCalledWith(view);
+      });
     });
 
     it('skips a view the user hid from the navigation', () => {

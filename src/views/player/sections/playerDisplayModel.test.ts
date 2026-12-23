@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { TrackRecord } from '../../../types/player';
 import type { DspCombinationInfo } from '../../dsp/DspStudioView';

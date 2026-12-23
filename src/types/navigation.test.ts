@@ -23,19 +23,22 @@ describe('isNowPlayingVisualMode', () => {
 });
 
 describe('normalizeSettingsTab', () => {
-  it.each([
-    ['themes', 'appearance'],
-    ['devices', 'audio'],
-    ['backup', 'data'],
-    ['updates', 'updates'],
-    ['shortcuts', 'shortcuts'],
-    ['about', 'about'],
-    ['playback', 'playback'],
-    ['integrations', 'integrations'],
-    ['nonsense', 'general'],
-    [undefined, 'general'],
-  ])('maps %s to %s', (input, expected) => {
-    expect(normalizeSettingsTab(input)).toBe(expected);
+  it('maps saved and legacy ids to a current tab, falling back to general', () => {
+    const cases = [
+      ['themes', 'appearance'],
+      ['devices', 'audio'],
+      ['backup', 'data'],
+      ['updates', 'updates'],
+      ['shortcuts', 'shortcuts'],
+      ['about', 'about'],
+      ['playback', 'playback'],
+      ['integrations', 'integrations'],
+      ['nonsense', 'general'],
+      [undefined, 'general'],
+    ] as const;
+    for (const [input, expected] of cases) {
+      expect(normalizeSettingsTab(input), String(input)).toBe(expected);
+    }
   });
 });
 

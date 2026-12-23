@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { TrackRecord } from '../../../types/library';
 import { albumDecades, matchesTrackFilters, NO_TRACK_FILTERS, smartDraftFromFilters, trackFilterQuery, type TrackFilters } from './libraryFilterModel';

@@ -33,20 +33,23 @@ const press = (code: string, key: string, mods: Partial<KeyEventLike> = {}): Key
 });
 
 describe('default shortcuts', () => {
-  it.each<[string, KeyEventLike, ShortcutActionId]>([
-    ['Space', press('Space', ' '), 'playPause'],
-    ['ArrowLeft', press('ArrowLeft', 'ArrowLeft'), 'seekBack'],
-    ['Ctrl+ArrowRight', press('ArrowRight', 'ArrowRight', { ctrlKey: true }), 'nextTrack'],
-    ['M', press('KeyM', 'm'), 'mute'],
-    ['Shift+M', press('KeyM', 'M', { shiftKey: true }), 'miniPlayer'],
-    ['_ (Shift+Minus)', press('Minus', '_', { shiftKey: true }), 'tempoDown'],
-    ['Numpad 0', press('Numpad0', '0'), 'resetDsp'],
-    ['Ctrl+Shift+= (the + key)', press('Equal', '+', { ctrlKey: true, shiftKey: true }), 'zoomIn'],
-    ['Ctrl+NumpadAdd', press('NumpadAdd', '+', { ctrlKey: true }), 'zoomIn'],
-    ['Cmd+F', press('KeyF', 'f', { metaKey: true }), 'searchLibrary'],
-    ['? typed on another key', press('Digit7', '?', { shiftKey: true }), 'toggleHelp'],
-  ])('%s triggers the right action', (_name, event, expected) => {
-    expect(matchAction(event, defaults)).toBe(expected);
+  it('each default key triggers its action', () => {
+    const cases: [string, KeyEventLike, ShortcutActionId][] = [
+      ['Space', press('Space', ' '), 'playPause'],
+      ['ArrowLeft', press('ArrowLeft', 'ArrowLeft'), 'seekBack'],
+      ['Ctrl+ArrowRight', press('ArrowRight', 'ArrowRight', { ctrlKey: true }), 'nextTrack'],
+      ['M', press('KeyM', 'm'), 'mute'],
+      ['Shift+M', press('KeyM', 'M', { shiftKey: true }), 'miniPlayer'],
+      ['_ (Shift+Minus)', press('Minus', '_', { shiftKey: true }), 'tempoDown'],
+      ['Numpad 0', press('Numpad0', '0'), 'resetDsp'],
+      ['Ctrl+Shift+= (the + key)', press('Equal', '+', { ctrlKey: true, shiftKey: true }), 'zoomIn'],
+      ['Ctrl+NumpadAdd', press('NumpadAdd', '+', { ctrlKey: true }), 'zoomIn'],
+      ['Cmd+F', press('KeyF', 'f', { metaKey: true }), 'searchLibrary'],
+      ['? typed on another key', press('Digit7', '?', { shiftKey: true }), 'toggleHelp'],
+    ];
+    for (const [name, event, expected] of cases) {
+      expect(matchAction(event, defaults), name).toBe(expected);
+    }
   });
 
   it('no two defaults collide', () => {
@@ -104,12 +107,11 @@ describe('serializeBinding / parseBinding', () => {
     expect(serializeBinding({ code: 'KeyK', mod: true, shift: true, alt: true })).toBe('Mod+Alt+Shift+KeyK');
   });
 
-  it.each([42, null, '', 'Mod+', 'Mod+Mod+KeyK', 'Super+KeyK', 'Escape', 'Mod+Tab', 'Key K', 'KeyK+KeyL'])(
-    'rejects %p',
-    (value) => {
-      expect(parseBinding(value)).toBeNull();
-    },
-  );
+  it('rejects values that are not a binding', () => {
+    for (const value of [42, null, '', 'Mod+', 'Mod+Mod+KeyK', 'Super+KeyK', 'Escape', 'Mod+Tab', 'Key K', 'KeyK+KeyL']) {
+      expect(parseBinding(value), String(value)).toBeNull();
+    }
+  });
 });
 
 describe('bindingFromEvent', () => {
@@ -122,12 +124,11 @@ describe('bindingFromEvent', () => {
     });
   });
 
-  it.each(['ShiftLeft', 'ControlRight', 'AltLeft', 'MetaLeft', 'Escape', 'Tab', 'Enter', 'CapsLock'])(
-    'does not accept %s',
-    (code) => {
-      expect(bindingFromEvent(press(code, code))).toBeNull();
-    },
-  );
+  it('does not accept modifiers or keys the app needs', () => {
+    for (const code of ['ShiftLeft', 'ControlRight', 'AltLeft', 'MetaLeft', 'Escape', 'Tab', 'Enter', 'CapsLock']) {
+      expect(bindingFromEvent(press(code, code)), code).toBeNull();
+    }
+  });
 });
 
 describe('resolveBindings', () => {
@@ -183,8 +184,10 @@ describe('parseShortcutOverrides', () => {
     expect(parseShortcutOverrides('{"shuffle":"Shift+Mod+KeyU"}')).toEqual({ shuffle: 'Mod+Shift+KeyU' });
   });
 
-  it.each(['not json', '[]', 'null', '"text"'])('treats %s as unusable', (raw) => {
-    expect(parseShortcutOverrides(raw)).toBeUndefined();
+  it('treats anything but a JSON object as unusable', () => {
+    for (const raw of ['not json', '[]', 'null', '"text"']) {
+      expect(parseShortcutOverrides(raw), raw).toBeUndefined();
+    }
   });
 
   it('drops unknown ids, fixed actions and bad values', () => {
@@ -312,9 +315,11 @@ describe('isBrowserReserved', () => {
     ...extra,
   });
 
-  it.each(['KeyC', 'KeyV', 'KeyX', 'KeyA', 'KeyZ', 'KeyY', 'KeyW', 'KeyR'])('reserves Ctrl+%s', (code) => {
-    expect(isBrowserReserved(combo(code, { mod: true }))).toBe(true);
-    expect(isBrowserReserved(combo(code, { mod: true, shift: true }))).toBe(true);
+  it('reserves the Ctrl combinations the WebView uses', () => {
+    for (const code of ['KeyC', 'KeyV', 'KeyX', 'KeyA', 'KeyZ', 'KeyY', 'KeyW', 'KeyR']) {
+      expect(isBrowserReserved(combo(code, { mod: true })), code).toBe(true);
+      expect(isBrowserReserved(combo(code, { mod: true, shift: true })), code).toBe(true);
+    }
   });
 
   it('reserves F5 and F12 with any modifiers', () => {

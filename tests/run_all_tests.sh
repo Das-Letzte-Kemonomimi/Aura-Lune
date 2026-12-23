@@ -134,7 +134,7 @@ if [[ "$FAST_MODE" == true ]]; then
 else
     echo -e "${BLUE}[5/7] Running Rust Workspace Tests (12 Crates + Integration)...${RESET}"
     export GST_DEBUG="${GST_DEBUG:-2}"
-    # Same runner as CI: nextest serialises the audio/desktop tests through the
+    # Same runner as CI: nextest serialises the engine and timing tests through the
     # `serial` group in .config/nextest.toml and runs everything else in parallel.
     if cargo nextest --version >/dev/null 2>&1; then
         TEST_CMD=(cargo nextest run --workspace --all-features)
