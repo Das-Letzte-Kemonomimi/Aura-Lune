@@ -1,8 +1,8 @@
 use auralune_desktop::commands::system::without_provider_secrets;
-use auralune_desktop::state::{ProviderRuntime, SettingsCache};
+use auralune_desktop::state::{ProviderRuntime, SettingsCache, run_in_turn};
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 #[tokio::test]
@@ -53,4 +53,39 @@ fn the_settings_sent_to_the_ui_hold_no_provider_sign_ins() {
 
     assert_eq!(sent.len(), 1);
     assert_eq!(sent["app_language"], "pl");
+}
+
+#[tokio::test]
+async fn jobs_run_one_at_a_time_in_the_order_they_asked() {
+    let turn = tokio::sync::Mutex::new(());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let job = |number: u32, took: Duration| {
+        let seen = seen.clone();
+        move || {
+            std::thread::sleep(took);
+            seen.lock().unwrap().push(number);
+        }
+    };
+
+    let (first, second) = tokio::join!(
+        run_in_turn(&turn, job(1, Duration::from_millis(50))),
+        run_in_turn(&turn, job(2, Duration::ZERO)),
+    );
+
+    first.expect("no panic");
+    second.expect("no panic");
+    assert_eq!(*seen.lock().unwrap(), [1, 2]);
+}
+
+#[tokio::test]
+async fn a_job_that_panics_does_not_block_the_next() {
+    let turn = tokio::sync::Mutex::new(());
+
+    let (failed, next) = tokio::join!(
+        run_in_turn(&turn, || panic!("broken job")),
+        run_in_turn(&turn, || 7),
+    );
+
+    assert!(failed.expect_err("the panic is reported").is_panic());
+    assert_eq!(next.expect("the next job runs"), 7);
 }
