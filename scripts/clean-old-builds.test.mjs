@@ -32,10 +32,9 @@ function incremental(name, ageDays) {
 }
 
 describe('findOldBuilds', () => {
-  it('keeps the two newest builds of the same unit', () => {
-    const oldest = unit('storage', 'a', 3);
-    unit('storage', 'b', 1);
-    unit('storage', 'c', 2);
+  it('keeps the six newest builds of the same unit', () => {
+    const oldest = unit('storage', 'a', 7);
+    for (const age of [1, 2, 3, 4, 5, 6]) unit('storage', `b${age}`, age);
     expect(findOldBuilds(target, NOW)).toEqual([oldest]);
   });
 
@@ -54,10 +53,10 @@ describe('findOldBuilds', () => {
     expect(findOldBuilds(target, NOW)).toEqual([forgotten]);
   });
 
-  it('keeps four incremental folders per crate', () => {
-    const oldest = incremental('storage-old', 5);
-    for (const age of [1, 2, 3, 4]) incremental(`storage-n${age}`, age);
-    incremental('storage_test-x', 6);
+  it('keeps twelve incremental folders per crate', () => {
+    const oldest = incremental('storage-old', 13);
+    for (let age = 1; age <= 12; age++) incremental(`storage-n${age}`, age);
+    incremental('storage_test-x', 14);
     expect(findOldBuilds(target, NOW)).toEqual([oldest]);
   });
 
