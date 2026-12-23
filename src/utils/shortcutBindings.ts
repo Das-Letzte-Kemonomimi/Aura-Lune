@@ -54,6 +54,7 @@ export type ShortcutActionId =
   | 'zoomOut'
   | 'resetScale'
   | 'searchLibrary'
+  | 'nextVisualizer'
   | 'openSettings'
   | 'commandPalette'
   | 'goPlayer'
@@ -134,6 +135,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
     label: (l) => l.shortcuts.resetUiScale,
   },
   { id: 'searchLibrary', category: 'view', defaults: [key('KeyF'), key('KeyF', { mod: true })], label: (l) => l.shortcuts.searchLibrary },
+  { id: 'nextVisualizer', category: 'view', defaults: [key('KeyV')], label: (l) => l.shortcuts.nextVisualizer },
   { id: 'openSettings', category: 'view', defaults: [key('Comma', { mod: true, chars: [','] })], label: (l) => l.settings.title },
   { id: 'commandPalette', category: 'view', defaults: [key('KeyK', { mod: true })], fixed: true, label: (l) => l.shortcuts.commandPalette },
 

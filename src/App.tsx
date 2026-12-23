@@ -58,6 +58,8 @@ import { BigScreenView } from './views/player/BigScreenView';
 
 import { useAmbienceMode, useAmbienceOpacity } from './hooks/useAmbienceMode';
 import { useAppPreferences } from './hooks/useAppPreferences';
+import { usePlayerTab, type PlayerTab } from './hooks/usePlayerTab';
+import { useVisualizerMode } from './hooks/useVisualizerMode';
 import { getTranslations } from './i18n';
 import { useLanguage } from './hooks/useLanguage';
 import type {
@@ -438,15 +440,21 @@ export default function App() {
     typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.3'
   );
 
-  // Song lyrics state (synchronized LRC / LRCLIB)
-  const [showLyrics, setShowLyrics] = useState(false);
-  const [revealLyrics, setRevealLyrics] = useState(false);
-  const openLyrics = useCallback(() => {
-    setShowLyrics(true);
-    setRevealLyrics(true);
+  // Panel under the Now Playing stage (queue or lyrics)
+  const [playerTab, setPlayerTab] = usePlayerTab();
+  const [revealPlayerPanel, setRevealPlayerPanel] = useState(false);
+  const openPlayerPanel = useCallback((tab: PlayerTab) => {
+    setPlayerTab(tab);
+    setRevealPlayerPanel(true);
     setActiveTab('player');
+  }, [setPlayerTab]);
+  const openLyrics = useCallback(() => openPlayerPanel('lyrics'), [openPlayerPanel]);
+  const onPlayerPanelRevealed = useCallback(() => setRevealPlayerPanel(false), []);
+  const openPlayer = useCallback(() => {
+    setActiveTab('player');
+    mainContentRef.current?.scrollTo?.({ top: 0 });
   }, []);
-  const onLyricsRevealed = useCallback(() => setRevealLyrics(false), []);
+  const { showNext: showNextVisualizer } = useVisualizerMode();
   const playerBarLayout = usePlayerBarLayoutAttribute();
 
   // Floating desktop lyrics widget (Desktop Lyrics Overlay)
@@ -463,10 +471,7 @@ export default function App() {
 
   // Anime ambient effects (Sakura Petals / Cyberpunk Rain / Meteors / Matrix / Momiji)
   const [ambienceOpacity] = useAmbienceOpacity();
-  const { ambienceMode, setAmbienceMode, cycleAmbienceMode } = useAmbienceMode({
-    loc: t,
-    showMessage,
-  });
+  const { ambienceMode, setAmbienceMode, selectAmbienceMode } = useAmbienceMode();
 
   // Kiosk / Big Screen Now Playing full-screen mode
   const [isBigScreen, setIsBigScreen] = useState(false);
@@ -476,20 +481,21 @@ export default function App() {
     if (isMiniPlayer) setIsBigScreen(false);
   }, [isMiniPlayer]);
 
-  // Detects scrolling below the top player panel
-  const [isPlayerScrolledDown, setIsPlayerScrolledDown] = useState(false);
+  // The bottom player bar takes over once the transport of the stage is out of view.
+  const [isTransportVisible, setIsTransportVisible] = useState(true);
+  const isPlayerScrolledDown = activeTab === 'player' && !isTransportVisible;
 
-  useEffect(() => {
-    const el = mainContentRef.current;
-    if (!el) return;
-    const checkScroll = () => {
-      const scrolled = el.scrollTop > 300;
-      setIsPlayerScrolledDown((prev) => (prev !== scrolled ? scrolled : prev));
-    };
-    el.addEventListener('scroll', checkScroll, { passive: true });
-    checkScroll();
-    return () => el.removeEventListener('scroll', checkScroll);
-  }, [activeTab, setIsSettingsOpen, setSettingsTab]);
+  /** T: queue and lyrics swap on Now Playing; from any other view the lyrics open there. */
+  const handleToggleLyrics = useCallback(() => {
+    if (isBigScreen) return;
+    openPlayerPanel(activeTab === 'player' && playerTab === 'lyrics' ? 'queue' : 'lyrics');
+  }, [activeTab, isBigScreen, openPlayerPanel, playerTab]);
+  /** The queue is a tab of Now Playing and a drawer everywhere else. */
+  const handleShowQueue = useCallback(() => {
+    if (isBigScreen) return;
+    setIsQueueOpen((prev) => activeTab !== 'player' && !prev);
+    if (activeTab === 'player') openPlayerPanel('queue');
+  }, [activeTab, isBigScreen, openPlayerPanel, setIsQueueOpen]);
 
   // Current track, album cover, DSP parameters and waveform (useCurrentTrackInfo)
   const {
@@ -773,7 +779,9 @@ export default function App() {
     setIsScanFolderOpen,
     setIsShortcutsModalOpen,
     setIsCommandPaletteOpen,
-    setShowLyrics,
+    handleToggleLyrics,
+    handleShowQueue,
+    handleNextVisualizer: showNextVisualizer,
     setLoopPointA,
     setLoopPointB,
     setActiveTab,
@@ -870,17 +878,30 @@ export default function App() {
     infinityQueue,
     handleToggleInfinityQueue,
     setActiveTab,
-    showLyrics,
-    setShowLyrics,
-    revealLyrics,
-    onLyricsRevealed,
+    playerTab,
+    setPlayerTab,
+    revealPlayerPanel,
+    onPlayerPanelRevealed,
+    onTransportVisibilityChange: setIsTransportVisible,
+    setIsBigScreen,
+    toggleMiniPlayer,
+    themeBgImage,
+    themeOverlay,
+    themeBlur,
+    handleThemeOverlayChange,
+    handleThemeBlurChange,
+    handlePickWallpaperFromDisk,
+    handleRemoveBgImage,
     showDesktopLyrics,
     onToggleDesktopLyrics: toggleDesktopLyrics,
     ambienceMode,
-    onCycleAmbience: cycleAmbienceMode,
+    onSelectAmbience: selectAmbienceMode,
     setIsSleepTimerOpen,
     sleepTimerRemainingSec,
     sleepTimerTargetMode,
+    sleepTimerFadeOut,
+    handleSetSleepTimer,
+    handleCancelSleepTimer,
     nowPlayingVisualMode,
     handleSelectNowPlayingVisualMode,
     vinylRpm,
@@ -1101,7 +1122,6 @@ export default function App() {
     loc,
   });
 
-  const toggleQueue = useCallback(() => setIsQueueOpen((prev) => !prev), [setIsQueueOpen]);
   const nowPlayingNavigation = useNowPlayingNavigation({ ...libraryManager, activeTab, setActiveTab, mainContentRef });
 
   const bottomDockProps = useBottomPlaybackDockProps({
@@ -1119,17 +1139,17 @@ export default function App() {
     queue,
     formatTime,
     formatVolumeValue,
-    setActiveTab,
+    onOpenPlayer: openPlayer,
     setIsBigScreen,
     playbackController,
     dspManager,
     toggleMiniPlayer,
     layout: playerBarLayout,
     currentAlbum,
-    showLyrics,
+    showLyrics: playerTab === 'lyrics',
     isQueueOpen,
     onOpenLyrics: openLyrics,
-    onToggleQueue: toggleQueue,
+    onToggleQueue: handleShowQueue,
     onToggleFavorite: libraryActions.handleToggleFavorite,
     onOpenAlbum: nowPlayingNavigation.openAlbum,
     onOpenArtist: nowPlayingNavigation.openArtist,

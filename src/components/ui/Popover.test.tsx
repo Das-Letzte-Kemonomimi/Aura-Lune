@@ -104,6 +104,36 @@ describe('Popover', () => {
       expect(panel.style.bottom).toBe(`${window.innerHeight - top + 8}px`);
     });
 
+    it('keeps a panel above its trigger inside the view, clear of the top bar', () => {
+      const original = HTMLElement.prototype.getBoundingClientRect;
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        const top = this.matches('main') ? 80 : window.innerHeight - 40;
+        return { top, bottom: top + 20, left: 0, right: 300 } as DOMRect;
+      };
+      render(
+        <main>
+          <Popover open onClose={vi.fn()} fixed maxHeightPx={5000} trigger={<button type="button">More</button>}>
+            <MenuItem>Rename</MenuItem>
+          </Popover>
+        </main>,
+      );
+      HTMLElement.prototype.getBoundingClientRect = original;
+      const { bottom, maxHeight } = screen.getByRole('menu').style;
+      const panelTop = window.innerHeight - parseFloat(bottom) - parseFloat(maxHeight);
+      expect(panelTop).toBeGreaterThan(80);
+    });
+
+    it('stays at its trigger when the interface is scaled up', () => {
+      document.documentElement.style.zoom = '1.25';
+      try {
+        const { panel } = renderFixed({ top: 100, bottom: 125, right: 250 });
+        expect(panel.style.top).toBe('108px');
+        expect(panel.style.right).toBe(`${(window.innerWidth - 250) / 1.25}px`);
+      } finally {
+        document.documentElement.style.zoom = '';
+      }
+    });
+
     it('closes when the page scrolls', () => {
       const { onClose } = renderFixed({ top: 100, bottom: 120, right: 300 });
       fireEvent.scroll(window);

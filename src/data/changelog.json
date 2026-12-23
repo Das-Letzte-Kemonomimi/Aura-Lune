@@ -2,11 +2,20 @@
   {
     "version": "3.0.2-dev",
     "codename": "Development Channel",
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "author": "Das Letzte Kemonomimi & Kamuri",
     "isDev": true,
     "isLatest": false,
-    "added": [],
+    "added": [
+      {
+        "en": "Four new visualizers: Neon City, Fox Run, Great Wave and Ferrofluid. Six others look better, and a gallery shows all 23 moving to your song. Click the picture or press V for the next one.",
+        "pl": "Cztery nowe wizualizery: Neon City, Fox Run, Great Wave i Ferrofluid. Sześć innych wygląda lepiej, a galeria pokazuje wszystkie 23 w ruchu do Twojej piosenki. Kliknij obraz lub naciśnij V, aby przejść do następnego."
+      },
+      {
+        "en": "A new Atmosphere menu on Now Playing keeps the wallpaper, dimming, ambience effects, soundscape and sleep timer in one place.",
+        "pl": "Nowe menu Atmosfera w widoku odtwarzania zbiera w jednym miejscu tapetę, przyciemnienie, efekty, dźwięki tła i wyłącznik czasowy."
+      }
+    ],
     "changed": [
       {
         "en": "On Windows, Aura-Lune now opens in a slightly larger, centred window that adapts to small or scaled screens.",
@@ -19,9 +28,26 @@
       {
         "en": "The top bar now always stays on one line, leaving more room for your music. Listening pages come first and studio tools second, and in narrow windows the tabs shorten to fit.",
         "pl": "Górny pasek zawsze mieści się teraz w jednej linii i zostawia więcej miejsca na muzykę. Najpierw są strony do słuchania, potem narzędzia studyjne, a w wąskim oknie karty skracają się, żeby się zmieścić."
+      },
+      {
+        "en": "Now Playing is redesigned like a real hi-fi unit: a larger record, tape, cover or VU deck beside a glowing display with a digital counter. Sound and practice tools sit in two slim rows below, and lights show what is switched on.",
+        "pl": "Widok odtwarzania wygląda teraz jak prawdziwy sprzęt hi-fi: większa płyta, kaseta, okładka lub wskaźniki VU obok świecącego wyświetlacza z cyfrowym licznikiem. Narzędzia dźwięku i ćwiczeń są w dwóch wąskich rzędach poniżej, a lampki pokazują, co jest włączone."
+      },
+      {
+        "en": "The queue and lyrics now share one panel with two tabs. T switches to the lyrics and Q to the queue.",
+        "pl": "Kolejka i tekst piosenki są teraz w jednym panelu z dwiema kartami. T przełącza na tekst, a Q na kolejkę."
+      },
+      {
+        "en": "Bright wallpapers are dimmed a little more, so text stays easy to read.",
+        "pl": "Jasne tapety są nieco mocniej przyciemniane, żeby tekst był czytelny."
       }
     ],
-    "fixed": []
+    "fixed": [
+      {
+        "en": "Menus now open next to their button when the interface is scaled up or down.",
+        "pl": "Menu otwierają się teraz przy swoim przycisku także po zmianie skali interfejsu."
+      }
+    ]
   },
   {
     "version": "3.0.1",

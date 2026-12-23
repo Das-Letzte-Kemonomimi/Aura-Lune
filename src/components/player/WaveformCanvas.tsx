@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
-import { BarChart2, Waves, Activity, Sliders } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { loadingPulseAlpha, sanitizeBands, sanitizePeaks } from './waveformGeometry';
 import {
@@ -15,14 +14,14 @@ import {
   type WaveLayerSpec,
 } from './waveformLayers';
 import type { SpectralBandTriple } from '../../types/analysis';
-import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
 import { clientPointToLocal, getDocumentZoom, roundRectPath } from '../../utils/canvasDraw';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
-import { Chip } from '../ui';
+import { useWaveformStyle, type WaveformStyle } from './waveformStyle';
+import { WaveformStyleSwitch } from './WaveformStyleSwitch';
 
-export type WaveformStyle = 'bars' | 'smooth' | 'scrolling' | 'mirror';
+export type { WaveformStyle } from './waveformStyle';
 
 export interface WaveformCanvasProps {
   peaks: number[];
@@ -130,11 +129,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
   // Wave style (remembered in localStorage, shared by the main player and BigScreen).
   // `initialStyle` is only the default when nothing is saved: no caller passes it in the app.
-  const [activeStyle, setActiveStyle] = usePersistedState<WaveformStyle>(
-    'auralune_waveform_style',
-    initialStyle ?? 'mirror',
-    { parse: parseOneOf(['bars', 'smooth', 'scrolling', 'mirror'] as const) },
-  );
+  const [activeStyle] = useWaveformStyle(initialStyle);
 
   // Interpolate / smooth the peak data and spectral bands
   const normalizedPeaks = useMemo(() => sanitizePeaks(peaks), [peaks]);
@@ -720,13 +715,6 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
   const loc = useMemo(() => getTranslations(currentLang as Language), [currentLang]);
 
-  const styleLabels: Record<WaveformStyle, { name: string; icon: React.ReactNode }> = {
-    smooth: { name: loc.waveform.styleSmooth, icon: <Waves size={13} /> },
-    bars: { name: loc.waveform.styleBars, icon: <BarChart2 size={13} /> },
-    scrolling: { name: loc.waveform.styleScrolling, icon: <Activity size={13} /> },
-    mirror: { name: loc.waveform.styleMirror, icon: <Sliders size={13} /> },
-  };
-
   return (
     <div
       className={cn('flex w-full flex-col gap-1.5', className)}
@@ -746,30 +734,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             {toolbarBeforeStyle}
             {showStyleSelector && (
-              <div role="group" aria-label={loc.waveform.styleGroupLabel} className="flex items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5">
-                {(['mirror', 'smooth', 'bars', 'scrolling'] as WaveformStyle[]).map((st) => {
-                  const isSelected = activeStyle === st;
-                  return (
-                    <Chip
-                      key={st}
-                      size="xs"
-                      pressed={isSelected}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveStyle(st);
-                      }}
-                      aria-label={styleLabels[st].name}
-                      title={styleLabels[st].name}
-                      className="gap-1 rounded-full border-transparent bg-transparent px-2.5 py-1"
-                    >
-                      {styleLabels[st].icon}
-                      <span className={cn('text-xxs', isSelected ? 'inline' : 'hidden')}>
-                        {styleLabels[st].name}
-                      </span>
-                    </Chip>
-                  );
-                })}
-              </div>
+              <WaveformStyleSwitch loc={loc} initialStyle={initialStyle} />
             )}
             {toolbarAfterStyle}
           </div>

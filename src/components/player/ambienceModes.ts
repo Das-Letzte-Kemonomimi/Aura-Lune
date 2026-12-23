@@ -1,4 +1,4 @@
-/** Anime ambience effects (falling petals, rain, …), in the order the header button cycles through them. */
+/** Anime ambience effects (falling petals, rain, …), in the order they are listed. */
 export const AMBIENCE_MODES = [
   'off',
   'sakura',

@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { PlayerVisualColumn, type PlayerVisualColumnProps } from './PlayerVisualColumn';
+import { PlayerDeck, type PlayerDeckProps } from './PlayerDeck';
 import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';
 import { getTranslations } from '../../../i18n';
 import { installCanvasMock } from '../../../test/canvasMock';
 
 afterEach(cleanup);
 
-function makeProps(overrides: Partial<PlayerVisualColumnProps> = {}): PlayerVisualColumnProps {
+function makeProps(overrides: Partial<PlayerDeckProps> = {}): PlayerDeckProps {
   return {
     nowPlayingVisualMode: 'cover',
     handleSelectNowPlayingVisualMode: vi.fn(),
@@ -24,12 +24,7 @@ function makeProps(overrides: Partial<PlayerVisualColumnProps> = {}): PlayerVisu
     handleSelectTapeType: vi.fn(),
     tapeSpeed: '7.5',
     handleSelectTapeSpeed: vi.fn(),
-    currentAlbum: null,
-    handleOpenCoverPicker: vi.fn(),
-    albums: [],
-    handleUploadCustomCoverDirect: vi.fn(),
     dspBadgeTitle: 'Direct Bypass',
-    dspBadgeText: 'Bypass',
     status: {
       ...DEFAULT_PLAYBACK_STATUS,
       state: 'Playing',
@@ -47,26 +42,18 @@ function makeProps(overrides: Partial<PlayerVisualColumnProps> = {}): PlayerVisu
   };
 }
 
-describe('PlayerVisualColumn', () => {
+describe('PlayerDeck', () => {
   beforeEach(() => {
     installCanvasMock();
   });
 
-  it('opens the cover picker and the upload from the cover action buttons', () => {
-    const handleOpenCoverPicker = vi.fn();
-    const handleUploadCustomCoverDirect = vi.fn();
-    render(<PlayerVisualColumn {...makeProps({ handleOpenCoverPicker, handleUploadCustomCoverDirect })} />);
-
-    const matchBtn = screen.getByRole('button', { name: 'Match Cover' });
-    const uploadBtn = screen.getByRole('button', { name: 'Upload Custom Cover' });
-
-    fireEvent.click(matchBtn);
-    expect(handleOpenCoverPicker).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Elma', album_artist: 'Yorushika' }),
-    );
-
-    fireEvent.click(uploadBtn);
-    expect(handleUploadCustomCoverDirect).toHaveBeenCalledWith(null);
+  it('switches the display and starts playback from the cover', () => {
+    const props = makeProps();
+    render(<PlayerDeck {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Tape' }));
+    expect(props.handleSelectNowPlayingVisualMode).toHaveBeenCalledWith('tape');
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(props.handlePlayPause).toHaveBeenCalledTimes(1);
   });
 
   it('shows the cover on the record label and moves the tonearm with the track position', () => {
@@ -78,17 +65,17 @@ describe('PlayerVisualColumn', () => {
       });
     const armAngle = () => parseFloat(screen.getByTestId('vinyl-tonearm').style.transform.replace('rotate(', ''));
 
-    const { rerender } = render(<PlayerVisualColumn {...playingAt(0)} />);
+    const { rerender } = render(<PlayerDeck {...playingAt(0)} />);
     expect(screen.getByTestId('vinyl-label-cover').getAttribute('src')).toContain('/covers/elma.jpg');
     const atStart = armAngle();
 
-    rerender(<PlayerVisualColumn {...playingAt(200_000)} />);
+    rerender(<PlayerDeck {...playingAt(200_000)} />);
     expect(armAngle()).toBeGreaterThan(atStart);
   });
 
   it('displays a loading indicator on top of the cover while a remote cover is loading', () => {
     const { rerender } = render(
-      <PlayerVisualColumn
+      <PlayerDeck
         {...makeProps({
           currentCover: '/radio-covers/nightwave-plaza.jpg',
           isCoverLoading: true,
@@ -99,7 +86,7 @@ describe('PlayerVisualColumn', () => {
     expect(screen.getByRole('status', { name: 'Loading cover...' })).toBeTruthy();
 
     rerender(
-      <PlayerVisualColumn
+      <PlayerDeck
         {...makeProps({
           currentCover: 'https://i.plaza.one/live-song.jpg',
           isCoverLoading: false,
