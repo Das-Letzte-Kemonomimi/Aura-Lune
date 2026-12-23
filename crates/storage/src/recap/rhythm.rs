@@ -61,7 +61,7 @@ pub(super) async fn recap_rhythm(
         GROUP BY day ORDER BY day;
         "#
     );
-    let daily_rows: Vec<(i64, i64)> = sqlx::query_as(&daily_sql)
+    let daily_rows: Vec<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(daily_sql))
         .bind(range.from)
         .bind(range.to)
         .fetch_all(&mut *conn)

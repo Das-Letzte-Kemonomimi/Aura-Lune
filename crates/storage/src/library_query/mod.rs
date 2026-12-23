@@ -206,7 +206,7 @@ impl Database {
              {from} {filter_sql};"
         );
         let (total, total_duration_ms, total_size_bytes): (i64, i64, i64) =
-            sqlx::query_as_with(&count_sql, count_args)
+            sqlx::query_as_with(sqlx::AssertSqlSafe(count_sql), count_args)
                 .fetch_one(&self.pool)
                 .await?;
         let total_u64 = total.max(0) as u64;
@@ -227,7 +227,7 @@ impl Database {
             "SELECT t.*{key_column} {} {filter_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?;",
             page_from_sql(q, &filter_sql, &[&key_column, &filter_sql, &order_sql])
         );
-        let rows = sqlx::query_with(&page_sql, page_args)
+        let rows = sqlx::query_with(sqlx::AssertSqlSafe(page_sql), page_args)
             .fetch_all(&self.pool)
             .await?;
         let mut tracks = Vec::with_capacity(rows.len());
@@ -367,7 +367,7 @@ impl Database {
             from_sql(&[key_sql, &filter_sql])
         );
         let totals: HashMap<String, (i64, i64)> =
-            sqlx::query_as_with::<_, (String, i64, i64), _>(&sql, args)
+            sqlx::query_as_with::<_, (String, i64, i64), _>(sqlx::AssertSqlSafe(sql), args)
                 .fetch_all(&self.pool)
                 .await?
                 .into_iter()
@@ -408,7 +408,9 @@ impl Database {
              GROUP BY bucket;",
             from_sql(&[&filter_sql])
         );
-        let rows = sqlx::query_with(&sql, args).fetch_all(&self.pool).await?;
+        let rows = sqlx::query_with(sqlx::AssertSqlSafe(sql), args)
+            .fetch_all(&self.pool)
+            .await?;
         let mut buckets: Vec<(String, u64)> = rows
             .into_iter()
             .map(|r| {
@@ -465,7 +467,7 @@ impl Database {
             "SELECT t.id {} {filter_sql} ORDER BY {order_sql}{limit_sql};",
             from_sql(&[&filter_sql, &order_sql])
         );
-        let ids: Vec<i64> = sqlx::query_scalar_with(&sql, args)
+        let ids: Vec<i64> = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), args)
             .fetch_all(&self.pool)
             .await?;
         Ok(ids)

@@ -102,7 +102,10 @@ async fn put(db: &Database, e: PlayEventUpsert) {
 }
 
 async fn sql(db: &Database, query: &str) {
-    sqlx::query(query).execute(db.pool()).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(query))
+        .execute(db.pool())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

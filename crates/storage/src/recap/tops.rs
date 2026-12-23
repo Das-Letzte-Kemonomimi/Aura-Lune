@@ -81,7 +81,7 @@ async fn ranked(
         return ranked_genres(conn, from, to).await;
     }
     let sql = format!("{} ORDER BY {RANK_ORDER} LIMIT {TOP_LIMIT};", kind.sql());
-    let rows = sqlx::query(&sql)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(from)
         .bind(to)
         .fetch_all(&mut *conn)
@@ -136,7 +136,7 @@ async fn ranks_of(
          ) WHERE CAST(key AS TEXT) IN (SELECT value FROM json_each(?3));",
         kind.sql()
     );
-    let rows = sqlx::query(&sql)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(from)
         .bind(to)
         .bind(serde_json::to_string(keys)?)

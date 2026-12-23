@@ -40,7 +40,9 @@ impl Database {
              {} {filter_sql};",
             from_sql(&[&filter_sql])
         );
-        let rows = sqlx::query_with(&sql, args).fetch_all(&self.pool).await?;
+        let rows = sqlx::query_with(sqlx::AssertSqlSafe(sql), args)
+            .fetch_all(&self.pool)
+            .await?;
 
         let total_duration_ms = rows.iter().map(|r| r.get::<i64, _>("duration_ms")).sum();
         let total_size_bytes = rows.iter().map(|r| r.get::<i64, _>("file_size")).sum();
@@ -82,7 +84,7 @@ impl Database {
             for chunk in slice.chunks(SQLITE_IN_CHUNK) {
                 let placeholders = in_placeholders(chunk.len());
                 let fetch_sql = format!("SELECT * FROM tracks WHERE id IN ({placeholders});");
-                let mut fq = sqlx::query_as::<_, TrackRecord>(&fetch_sql);
+                let mut fq = sqlx::query_as::<_, TrackRecord>(sqlx::AssertSqlSafe(fetch_sql));
                 for id in chunk {
                     fq = fq.bind(*id);
                 }

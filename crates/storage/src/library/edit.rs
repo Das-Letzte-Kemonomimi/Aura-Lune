@@ -105,7 +105,7 @@ impl Database {
         for chunk in stale_ids.chunks(SQLITE_IN_CHUNK) {
             let placeholders = in_placeholders(chunk.len());
             let sql = format!("DELETE FROM tracks WHERE id IN ({placeholders});");
-            let mut query = sqlx::query(&sql);
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
             for id in chunk {
                 query = query.bind(id);
             }
@@ -210,7 +210,9 @@ impl Database {
             let sql = format!(
                 "UPDATE tracks SET source = ?, source_url = COALESCE(?, source_url) WHERE path IN ({placeholders});"
             );
-            let mut query = sqlx::query(&sql).bind(source).bind(source_url);
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(source)
+                .bind(source_url);
             for path in chunk {
                 query = query.bind(path);
             }

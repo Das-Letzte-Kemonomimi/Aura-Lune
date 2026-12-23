@@ -44,7 +44,7 @@ impl Database {
         .await?;
 
         // The table stores only the index, not a second copy of the text.
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             r#"
             DROP TABLE IF EXISTS tracks_fts;
             CREATE VIRTUAL TABLE tracks_fts USING fts5(
@@ -85,7 +85,7 @@ impl Database {
 
             PRAGMA user_version = 23;
             "#
-        ))
+        )))
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;

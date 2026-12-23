@@ -112,7 +112,7 @@ impl Database {
         for chunk in unique.chunks(SQLITE_IN_CHUNK) {
             let placeholders = in_placeholders(chunk.len());
             let sql = format!("{SELECT_TRACK_WITH_ALBUM} WHERE t.id IN ({placeholders});");
-            let mut query = sqlx::query(&sql);
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
             for id in chunk {
                 query = query.bind(*id);
             }
@@ -131,9 +131,9 @@ impl Database {
         &self,
         id: i64,
     ) -> Result<Option<(TrackRecord, Option<String>)>, StorageError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SELECT_TRACK_WITH_ALBUM} WHERE t.id = ?1 LIMIT 1;"
-        ))
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
@@ -176,9 +176,9 @@ impl Database {
     pub async fn first_track_with_album(
         &self,
     ) -> Result<Option<(TrackRecord, Option<String>)>, StorageError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SELECT_TRACK_WITH_ALBUM} ORDER BY t.artist, t.album_id, t.track_no, t.title LIMIT 1;"
-        ))
+        )))
         .fetch_optional(&self.pool)
         .await?;
         row.as_ref().map(track_with_album_from_row).transpose()

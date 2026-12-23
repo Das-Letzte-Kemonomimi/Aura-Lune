@@ -82,7 +82,7 @@ pub(super) async fn recap_habits(
         "SELECT DISTINCT {LOCAL_DAY} AS day FROM play_events e \
          WHERE e.started_at >= ?1 AND e.started_at < ?2 ORDER BY day;"
     );
-    let days: Vec<i64> = sqlx::query_scalar(&days_sql)
+    let days: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(days_sql))
         .bind(range.from)
         .bind(range.to)
         .fetch_all(&mut *conn)
@@ -129,11 +129,12 @@ pub(super) async fn recap_habits(
         GROUP BY t.id, day ORDER BY plays DESC, day DESC, t.id ASC LIMIT 1;
         "#
     );
-    let on_repeat: Option<(i64, String, String, i64, i64)> = sqlx::query_as(&repeat_sql)
-        .bind(range.from)
-        .bind(range.to)
-        .fetch_optional(&mut *conn)
-        .await?;
+    let on_repeat: Option<(i64, String, String, i64, i64)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(repeat_sql))
+            .bind(range.from)
+            .bind(range.to)
+            .fetch_optional(&mut *conn)
+            .await?;
 
     let (listened_ms, shuffle_ms, first_play, last_play): (i64, i64, Option<i64>, Option<i64>) =
         sqlx::query_as(

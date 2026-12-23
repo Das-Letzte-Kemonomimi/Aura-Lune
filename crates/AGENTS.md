@@ -40,6 +40,7 @@ The GStreamer streaming threads (pad probes, the `auralune_dsp` element, `dsp-*`
 - **`audio-engine` analysis**: bump `CHORD_ANALYZER_VERSION` / `TRANSCRIPTION_ANALYZER_VERSION` whenever the algorithm changes; cached rows of other versions are then treated as misses. Tunables are named `const`s. Transcription onsets are computed in `f64` from the fractional hop; never truncate them to whole ms. Hash whole audio files with `model_manager::cached_file_sha256` (LRU by path, size, mtime), not `calculate_file_sha256` directly. Long-signal jobs (stems) drop each full-length buffer as soon as it is written.
 - **`storage`**:
   - Schema changes are **versioned migrations** in `schema.rs` that bump `PRAGMA user_version`, one transaction per step. Never run raw unversioned `ALTER TABLE` in `init_db()`.
+  - Dynamic SQL needs `sqlx::AssertSqlSafe(…)`. Only constants, generated `?` placeholders and allow-listed table or column names may be interpolated; bind everything else.
   - Shared SQL pieces (`IN (…)` chunks, the clock, row mappers) live in `sql_helpers.rs`.
   - Performance PRAGMAs are set per connection in `Database::with_performance_pragmas`, never on the pool.
   - Analysis caches keep exactly one row per track, and a read with a different analyzer version is a miss.

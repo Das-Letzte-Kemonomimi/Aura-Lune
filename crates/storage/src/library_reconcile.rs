@@ -432,7 +432,7 @@ impl Database {
         for chunk in unique_ids.chunks(SQLITE_IN_CHUNK) {
             let placeholders = in_placeholders(chunk.len());
             let sql = format!("SELECT id, artist FROM tracks WHERE id IN ({placeholders});");
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
             for id in chunk {
                 q = q.bind(*id);
             }
@@ -476,7 +476,7 @@ impl Database {
         for chunk in unique_ids.chunks(SQLITE_IN_CHUNK) {
             let placeholders = in_placeholders(chunk.len());
             let sql = format!("DELETE FROM track_artists WHERE track_id IN ({placeholders});");
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
             for id in chunk {
                 q = q.bind(*id);
             }
@@ -549,7 +549,7 @@ impl Database {
             let sql = format!(
                 "INSERT OR IGNORE INTO track_artists (track_id, artist_id, role, position) VALUES {values};"
             );
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
             for (track_id, key, role, position) in chunk {
                 q = q
                     .bind(*track_id)
