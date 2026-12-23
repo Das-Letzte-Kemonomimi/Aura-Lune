@@ -188,6 +188,55 @@ fn sha256sums_are_parsed_in_text_and_binary_mode() {
 }
 
 #[test]
+fn sha256sums_parse_powershell_get_filehash_format() {
+    let deno_hash_upper = "A450F28DE01BCAD49005EB4A1963883E871C19A0A1F642292882E5D079F3482D";
+    let deno_hash_lower = deno_hash_upper.to_ascii_lowercase();
+    let single = format!(
+        "\u{feff}\r\nAlgorithm : SHA256\r\nHash      : {deno_hash_upper}\r\nPath      : C:\\a\\deno\\deno\\target\\release\\deno-x86_64-pc-windows-msvc.zip\r\n\r\n"
+    );
+    assert_eq!(
+        parse_sha256sums(&single, "deno-x86_64-pc-windows-msvc.zip").as_deref(),
+        Some(deno_hash_lower.as_str())
+    );
+    assert_eq!(parse_sha256sums(&single, "other.zip"), None);
+
+    let multi = format!(
+        "Algorithm : SHA256\r\nHash      : {}\r\nPath      : C:\\build\\first.zip\r\n\r\nAlgorithm : SHA256\r\nHash      : {}\r\nPath      : /tmp/second.zip\r\n",
+        SHA_A.to_ascii_uppercase(),
+        SHA_B.to_ascii_uppercase()
+    );
+    assert_eq!(
+        parse_sha256sums(&multi, "first.zip").as_deref(),
+        Some(SHA_A)
+    );
+    assert_eq!(
+        parse_sha256sums(&multi, "second.zip").as_deref(),
+        Some(SHA_B)
+    );
+
+    let no_blank_sep = format!(
+        "Algorithm : SHA256\nHash : {SHA_A}\nPath : C:\\first.zip\nAlgorithm : SHA256\nHash : {SHA_B}\nPath : C:\\second.zip\n"
+    );
+    assert_eq!(
+        parse_sha256sums(&no_blank_sep, "first.zip").as_deref(),
+        Some(SHA_A)
+    );
+    assert_eq!(
+        parse_sha256sums(&no_blank_sep, "second.zip").as_deref(),
+        Some(SHA_B)
+    );
+
+    let sha512 = format!("Algorithm : SHA512\nHash : {SHA_A}\nPath : C:\\file.zip\n");
+    assert_eq!(parse_sha256sums(&sha512, "file.zip"), None);
+
+    let md5 = "Algorithm : MD5\nHash : d41d8cd98f00b204e9800998ecf8427e\nPath : C:\\file.zip\n";
+    assert_eq!(parse_sha256sums(md5, "file.zip"), None);
+
+    let short_hash = "Algorithm : SHA256\nHash : abcdef\nPath : C:\\file.zip\n";
+    assert_eq!(parse_sha256sums(short_hash, "file.zip"), None);
+}
+
+#[test]
 fn api_digest_must_be_a_full_sha256() {
     assert_eq!(
         digest_sha256(&format!("sha256:{SHA_A}")).as_deref(),
