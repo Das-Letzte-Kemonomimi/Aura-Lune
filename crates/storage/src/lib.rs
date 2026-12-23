@@ -51,12 +51,14 @@ mod schema_v22;
 mod schema_v23;
 mod schema_v24;
 mod schema_v25;
+mod schema_v26;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;
 mod sql_helpers;
 pub mod stats;
 pub mod stems;
+pub mod tempo_keys;
 mod track_search;
 
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
@@ -69,6 +71,7 @@ pub use models::*;
 pub use recap::*;
 pub use smart_playlists::SmartTrackRow;
 pub use sound_profiles::DeviceSoundProfile;
+pub use tempo_keys::{PendingTempoKey, TempoKeyCounts};
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use std::path::Path;

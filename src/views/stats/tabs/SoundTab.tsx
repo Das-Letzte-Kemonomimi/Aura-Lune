@@ -8,8 +8,14 @@ import { fmt } from '../../../utils/fmt';
 import { ERA_GRANULARITY_STORAGE_KEY, buildEraBuckets, parseEraGranularity, type EraGranularity } from '../eraModel';
 import { ChartTitle, PanelHint, SectionFrame } from '../sections/SectionFrame';
 import type { SectionProps } from '../sections/sectionProps';
+import { TempoAnalysisProgress } from '../sections/TempoAnalysisProgress';
 
 const COLUMNS = 'grid grid-cols-[repeat(auto-fit,minmax(--spacing(80),1fr))] gap-x-10 gap-y-8';
+
+export interface SoundTabProps extends SectionProps {
+  /** The background analysis found new tempos and keys. */
+  onAnalysisFinished: () => void;
+}
 
 /** What the music is: genres and release years. */
 function GenresAndEras({ recap, loc, format }: SectionProps) {
@@ -77,7 +83,7 @@ function GenresAndEras({ recap, loc, format }: SectionProps) {
 }
 
 /** Tempo and keys, which only analysed tracks have: each chart says how much of the listening it covers. */
-function TempoAndKeys({ recap, loc, format }: SectionProps) {
+function TempoAndKeys({ recap, loc, format, onAnalysisFinished }: SoundTabProps) {
   const { sound } = recap;
   const hasTempo = sound.bpm_histogram.length > 0;
   const hasKeys = sound.keys.length > 0;
@@ -85,6 +91,7 @@ function TempoAndKeys({ recap, loc, format }: SectionProps) {
 
   return (
     <SectionFrame icon={<Waves size={16} />} title={loc.stats.tempoKeysTitle}>
+      <TempoAnalysisProgress loc={loc} onFinished={onAnalysisFinished} />
       {!hasTempo && !hasKeys && <PanelHint>{loc.stats.noSoundData}</PanelHint>}
       <div className={COLUMNS}>
         {hasTempo && (
@@ -182,7 +189,7 @@ function AudioQuality({ recap, loc, format }: SectionProps) {
 }
 
 /** What was played: genres and eras first, then tempo and keys, then audio quality. */
-export const SoundTab = React.memo(function SoundTab(props: SectionProps) {
+export const SoundTab = React.memo(function SoundTab(props: SoundTabProps) {
   return (
     <>
       <GenresAndEras {...props} />

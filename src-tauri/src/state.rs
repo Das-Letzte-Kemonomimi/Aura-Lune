@@ -22,6 +22,7 @@ use crate::setup::background_covers::CoverSyncState;
 use crate::setup::session::SessionSaver;
 use crate::setup::sound_analysis::SoundAnalysis;
 use crate::setup::sound_profiles::SoundProfiles;
+use crate::setup::tempo_analysis::TempoAnalysis;
 use crate::setup::text_encoder::TextEncoderCache;
 use audio_engine::AudioEngine;
 use desktop_integration::{ControlIpcServer, DiscordRpcController, MediaControls};
@@ -116,6 +117,8 @@ pub struct AppStateInner {
     pub providers: ProviderRuntime,
     /// Analyses the library's sound in the background (see `setup::sound_analysis`).
     pub sound_analysis: Arc<SoundAnalysis>,
+    /// Finds missing tempos and keys in the background (see `setup::tempo_analysis`).
+    pub tempo_analysis: Arc<TempoAnalysis>,
     /// The text model of described playlists, loaded while in use.
     pub text_encoder: Arc<TextEncoderCache>,
     /// Builds the album cover URLs.

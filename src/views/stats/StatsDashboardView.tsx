@@ -84,7 +84,7 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
       );
     }
     if (tab === 'rhythm') return <RhythmTab {...section} utcOffsetMin={utcOffsetMin} nowSecs={nowSecs} />;
-    if (tab === 'sound') return <SoundTab {...section} />;
+    if (tab === 'sound') return <SoundTab {...section} onAnalysisFinished={reload} />;
     return (
       <OverviewTab
         {...section}

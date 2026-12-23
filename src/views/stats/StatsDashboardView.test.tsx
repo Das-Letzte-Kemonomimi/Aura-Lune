@@ -194,13 +194,20 @@ describe('StatsDashboardView', () => {
     expect(eras().getByText('1998')).toBeTruthy();
   });
 
-  it('asks for an analysis when no played track has a tempo or key', async () => {
+  it('shows how far the tempo and key analysis is and pauses it', async () => {
     const recap = richRecap();
     recap.sound = { ...recap.sound, bpm_histogram: [], keys: [], median_bpm: null };
-    invokeMock.mockResolvedValue(recap);
+    const status = { enabled: true, running: true, analysed: 33, unclear: 2, total: 841 };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_recap') return recap;
+      return cmd === 'get_tempo_analysis_status' ? status : undefined;
+    });
     setup();
     await openTab('Sound');
-    expect(screen.getByText('Analyse your tracks (key and BPM) to see more here.')).toBeTruthy();
+    expect(screen.getByText('Tempo and keys appear here once your songs have been analysed.')).toBeTruthy();
+    expect(await screen.findByText('33 of 841 songs analysed · 2 without a clear tempo or key')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('set_tempo_analysis_enabled', { enabled: false }));
   });
 
   it('shows the library without a range, and plays a forgotten gem', async () => {

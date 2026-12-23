@@ -209,3 +209,13 @@ export interface TrackWaveformData {
 }
 
 
+
+/** Progress of the background tempo and key analysis. */
+export interface TempoAnalysisStatus {
+  enabled: boolean;
+  running: boolean;
+  analysed: number;
+  /** Tracks without a clear tempo or key. */
+  unclear: number;
+  total: number;
+}

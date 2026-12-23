@@ -323,7 +323,9 @@ pub fn decode_complete_for_analysis(
         collected.len() < target
     });
     if end == DecodeEnd::TimedOut && !collected.is_empty() {
-        return Err("Timed out decoding the track for analysis".into());
+        return Err(AnalysisError::Timeout(
+            "Timed out decoding the track for analysis".to_string(),
+        ));
     }
     let any = !collected.is_empty();
     finish(any, end, collected, "mono")

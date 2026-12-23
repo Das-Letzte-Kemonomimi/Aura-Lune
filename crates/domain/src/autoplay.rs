@@ -7,6 +7,7 @@ use crate::album_grouping::{UNKNOWN_ARTIST, VARIOUS_ARTISTS};
 use crate::genre::{split_genres, statistic_genres};
 use crate::queue::SplitMix64;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 
 /// Most tracks one batch takes from a single album, while other albums are available.
 const MAX_PER_ALBUM: usize = 2;
@@ -94,6 +95,12 @@ fn push_name(names: &mut Vec<String>, raw: &str) {
 pub struct CamelotKey {
     pub number: u8,
     pub minor: bool,
+}
+
+impl fmt::Display for CamelotKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{}", self.number, if self.minor { 'A' } else { 'B' })
+    }
 }
 
 impl CamelotKey {

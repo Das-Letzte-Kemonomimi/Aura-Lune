@@ -379,6 +379,8 @@ pub fn run() {
             set_dsp_block_size,
             get_dsp_block_size,
             get_analysis_capabilities,
+            get_tempo_analysis_status,
+            set_tempo_analysis_enabled,
             analyze_audio_file,
             cancel_audio_report,
             list_ai_models,

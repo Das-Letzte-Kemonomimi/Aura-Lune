@@ -810,3 +810,33 @@ async fn genres_rank_by_time_and_report_the_time_below_the_top_list() {
     assert_eq!(tops.genres[9].name, "Genre 03");
     assert_eq!(tops.genres_other_ms, 30_000);
 }
+
+#[tokio::test]
+async fn keys_from_tags_and_the_key_tool_count_like_those_of_the_chord_analysis() {
+    let (db, ids) = db_with_tracks(&["A", "B", "C", "D"]).await;
+    sql(&db, "UPDATE tracks SET initial_key = 'A m' WHERE id = 1").await;
+    sql(&db, "UPDATE tracks SET initial_key = '8A' WHERE id = 2").await;
+    sql(
+        &db,
+        "UPDATE tracks SET initial_key = 'unknown' WHERE id = 3",
+    )
+    .await;
+    sql(
+        &db,
+        "INSERT INTO track_chords (track_id, file_hash, analyzer_version, beat_grid_json, chords_json, created_at, camelot)
+         VALUES (3, 'h', 'v', '[]', '[]', 0, '9B')",
+    )
+    .await;
+    for (day_no, id) in (2..).zip(&ids) {
+        put(&db, event(*id, day(day_no), 100_000)).await;
+    }
+
+    let sound = db.get_recap(&march(), 0, MARCH).await.unwrap().sound;
+    let keys: Vec<_> = sound
+        .keys
+        .iter()
+        .map(|k| (k.key.as_str(), k.plays))
+        .collect();
+    assert_eq!(keys, [("8A", 2), ("9B", 1)]);
+    assert!((sound.key_coverage - 0.75).abs() < 1e-9);
+}
