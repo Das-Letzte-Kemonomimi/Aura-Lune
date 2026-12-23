@@ -5,6 +5,7 @@ import type { DynamicsState } from '../components/modals/DynamicsStudioModal';
 import type { PlaybackStatus, ProcessingStage } from '../types/playback';
 import type { ParametricEqStateDto } from '../utils/parametricEqMath';
 import { savePeqState } from '../utils/peqPersistence';
+import { isOutputConversion } from '../utils/bitPerfect';
 import { useStableCallback } from './useStableCallback';
 import type { useAudioMasteringEffects } from './useAudioMasteringEffects';
 import type { useAudioSettings } from './useAudioSettings';
@@ -40,7 +41,7 @@ export interface UseBitPerfectResetOptions {
 /**
  * "Reset to Bit-Perfect": switches off every stage the engine reports as changing the audio, through
  * the handler that owns it, so its control and saved setting follow. The volume is left alone:
- * jumping to full volume could hurt ears and speakers.
+ * jumping to full volume could hurt ears and speakers. Conversions for the output stay too.
  */
 export function useBitPerfectReset({
   status,
@@ -93,6 +94,11 @@ export function useBitPerfectReset({
       if (effects.crossfadeDuration > 0) results.push(await effects.handleCrossfadeDurationChange(0));
       if (results.includes(false)) {
         showMessage(`${loc.common.errorPrefix} ${loc.notifications.resetBitPerfectIncomplete}`, true);
+        return;
+      }
+      // Not a failure, but the output keeps converting, so the path is still not bit-perfect.
+      if ([...active].some(isOutputConversion)) {
+        showMessage(loc.notifications.resetBitPerfectIncomplete);
         return;
       }
       showMessage(loc.notifications.resetBitPerfect);

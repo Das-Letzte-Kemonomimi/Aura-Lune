@@ -45,6 +45,21 @@ describe('shouldCommitStatus', () => {
     expect(shouldCommitStatus(base, { ...base, capabilities })).toBe(true);
   });
 
+  it('commits when the output format changes, even with the same track', () => {
+    const audio_path = {
+      source_sample_rate: 44_100,
+      source_channels: 2,
+      dsp_latency_ms: 0,
+      sink: 'pulsesink',
+      output_format: 'S32LE',
+      output_sample_rate: 44_100,
+      buffer_ms: 600,
+    };
+    const playing = { ...base, audio_path };
+    expect(shouldCommitStatus(playing, { ...base, audio_path: { ...audio_path } })).toBe(false);
+    expect(shouldCommitStatus(playing, { ...base, audio_path: { ...audio_path, output_sample_rate: 48_000 } })).toBe(true);
+  });
+
   it('treats structurally equal objects as unchanged', () => {
     const copy = JSON.parse(JSON.stringify(base)) as PlaybackStatus;
     expect(shouldCommitStatus(base, copy)).toBe(false);

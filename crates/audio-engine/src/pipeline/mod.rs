@@ -168,6 +168,8 @@ struct PipelineInner {
     last_active_dsp: Option<DspParams>,
     _stereo_widener: gst::Element,
     stereo_widener_config: probes::WidenerControl,
+    /// Depth the output is dithered at right now, 0 for none, see `probes::install_dither`.
+    dither_bits: Arc<AtomicU32>,
 }
 
 struct StemMixerHandles {

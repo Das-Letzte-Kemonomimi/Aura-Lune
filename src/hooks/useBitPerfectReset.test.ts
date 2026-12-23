@@ -92,6 +92,16 @@ describe('useBitPerfectReset', () => {
     expect(options.showMessage).toHaveBeenCalledWith(expect.any(String), true);
   });
 
+  it('does not claim bit-perfect while the output still converts the audio', async () => {
+    const { options, reset } = setup(['resample', 'limiter']);
+
+    await reset();
+
+    expect(options.effects.handleToggleLimiter).toHaveBeenCalledWith(false);
+    expect(options.showMessage).not.toHaveBeenCalledWith(options.loc.notifications.resetBitPerfect);
+    expect(options.showMessage).toHaveBeenCalledWith(options.loc.notifications.resetBitPerfectIncomplete);
+  });
+
   it('leaves the volume where it is', async () => {
     const { reset } = setup(['volume']);
 

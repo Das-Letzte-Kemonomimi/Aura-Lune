@@ -3,6 +3,7 @@ use auralune_desktop::setup::playback_ticker::{
     EMIT_KEEPALIVE, Emit, TICK_PLAYING, choose_emit, playback_sample, progress_between,
 };
 use domain::PlaybackState;
+use domain::output_path::AudioPathInfo;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
 use dsp_api::DspEngine;
@@ -43,6 +44,7 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
         active_stem_project_id: None,
         is_loading: false,
         processing_stages: Vec::new(),
+        audio_path: AudioPathInfo::default(),
     }
 }
 
@@ -79,6 +81,14 @@ fn test_full_status_only_when_something_structural_changed() {
         },
         PlaybackStatusDto {
             duration_ms: None,
+            ..moved.clone()
+        },
+        // The next track can negotiate another output format.
+        PlaybackStatusDto {
+            audio_path: AudioPathInfo {
+                output_sample_rate: Some(96_000),
+                ..AudioPathInfo::default()
+            },
             ..moved.clone()
         },
     ] {

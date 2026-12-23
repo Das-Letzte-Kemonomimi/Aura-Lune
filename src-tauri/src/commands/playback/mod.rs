@@ -14,6 +14,7 @@ use audio_engine::sync::{LockExt, RwLockExt};
 pub use desktop_sync::*;
 use domain::PlaybackState;
 use domain::bit_perfect::ProcessingStage;
+use domain::output_path::AudioPathInfo;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
 use dsp_api::{DspCapabilities, DspEngine};

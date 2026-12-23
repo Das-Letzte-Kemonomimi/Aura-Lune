@@ -188,6 +188,7 @@ impl AudioEngine {
         let clip_latched = probes::install_clip_probes(&stereo_widener, &rglimiter);
 
         let audioconvert_sink = make_element("audioconvert", "audioconvert_sink")?;
+        let dither_bits = probes::install_dither(&audioconvert_sink);
 
         // Crossfeed bypass wanted by the user (off by default), re-applied after every caps negotiation.
         let crossfeed_bypass = Arc::new(AtomicBool::new(true));
@@ -363,6 +364,7 @@ impl AudioEngine {
             last_active_dsp: None,
             _stereo_widener: stereo_widener,
             stereo_widener_config,
+            dither_bits,
         }));
         // Sync rglimiter with the default limiter and ReplayGain settings.
         inner.lock_safe().apply_limiter_state();

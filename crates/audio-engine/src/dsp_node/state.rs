@@ -5,6 +5,8 @@ use dsp_rubberband::RubberBandProcessor;
 use dsp_soundtouch::SoundTouchProcessor;
 use gstreamer as gst;
 use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tracing::{debug, warn};
 
 /// Maximum number of output blocks pushed from one `chain` call.
@@ -16,6 +18,8 @@ const MIN_PREPARE_BLOCK: usize = 2048;
 const TYPICAL_INPUT_FRAMES: usize = 4096;
 /// The slowest tempo of both engines is 0.15×, so output can be ~6.7× longer than input.
 const MAX_STRETCH_FACTOR: usize = 7;
+/// Published latency while no processor can report one.
+pub(super) const LATENCY_UNKNOWN: u64 = u64::MAX;
 
 pub(super) fn engine_to_u8(engine: DspEngine) -> u8 {
     match engine {
@@ -100,11 +104,14 @@ pub(super) struct DspNodeState {
     /// The segment sent downstream and the timestamp where the processed output ends in it.
     segment: Option<gst::FormattedSegment<gst::ClockTime>>,
     output_end_ns: Option<u64>,
+    /// Latency of the active processor in microseconds, read without the state lock.
+    latency_us: Arc<AtomicU64>,
 }
 
 impl DspNodeState {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(latency_us: Arc<AtomicU64>) -> Self {
         Self {
+            latency_us,
             params: DspParams::default(),
             format: None,
             rubberband_prepared: None,
@@ -120,6 +127,25 @@ impl DspNodeState {
             segment: None,
             output_end_ns: None,
         }
+    }
+
+    /// Publishes the active processor's latency. Call after anything that may change it.
+    pub(super) fn publish_latency(&self) {
+        let engine = self.params.engine;
+        let micros = self
+            .format
+            .filter(|&format| self.is_prepared_for(engine, format))
+            .and_then(|format| {
+                let frames = match engine {
+                    DspEngine::Bypass => return Some(0),
+                    DspEngine::RubberBand => self.processors.rubberband.latency_frames(),
+                    DspEngine::SoundTouch => self.processors.soundtouch.latency_frames(),
+                };
+                // Both libraries delay the audio, so zero means the processor failed to prepare.
+                (frames > 0).then(|| frames as u64 * 1_000_000 / u64::from(format.sample_rate))
+            });
+        self.latency_us
+            .store(micros.unwrap_or(LATENCY_UNKNOWN), Ordering::Relaxed);
     }
 
     fn prep_spec(format: AudioFormat, block_size: usize) -> (AudioFormat, usize) {
@@ -176,6 +202,7 @@ impl DspNodeState {
             }
         };
         self.reserve_processing_buffers(format);
+        self.publish_latency();
         old
     }
 
@@ -207,6 +234,7 @@ impl DspNodeState {
             }
         }
 
+        self.publish_latency();
         Ok(())
     }
 
@@ -216,6 +244,7 @@ impl DspNodeState {
         if old_engine != engine {
             self.on_engine_changed(old_engine, engine);
         }
+        self.publish_latency();
     }
 
     /// On an engine change reset both processors, clear the FIFO so samples from the old

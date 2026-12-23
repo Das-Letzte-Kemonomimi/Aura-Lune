@@ -55,6 +55,7 @@ const COMPARERS: FieldComparers = {
   active_stem_project_id: same,
   is_loading: same,
   processing_stages: sameItems,
+  audio_path: sameFields,
 };
 
 const FIELDS = Object.keys(COMPARERS) as (keyof PlaybackStatus)[];

@@ -16,18 +16,21 @@ import {
 import { type Language, getTranslations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { cn } from '../../utils/cn';
-import { usePlatformCapabilities } from '../../utils/platform';
-import { isBitPerfect as isPathBitPerfect, processingStageNames } from '../../utils/bitPerfect';
+import { formatHz } from '../player/audio-report/audioReportModel';
+import {
+  isBitPerfect as isPathBitPerfect,
+  isOutputConversion,
+  processingStageNames,
+} from '../../utils/bitPerfect';
 import { Badge, Button, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
 
 export interface AudioPathTrackInfo {
+  id?: number;
+  path?: string;
   format?: string | null;
   sample_rate?: number | null;
   bit_depth?: number | null;
   channels?: number | null;
-  title?: string;
-  artist?: string;
-  album?: string | null;
 }
 
 interface AudioPathInspectorModalProps {
@@ -39,6 +42,27 @@ interface AudioPathInspectorModalProps {
   onResetBitPerfect?: () => void;
 }
 
+/**
+ * The library record of the file that plays. The app's current track can fall back to the library
+ * selection, which says nothing about a radio stream.
+ */
+function playingFile(status: PlaybackStatus, track: AudioPathTrackInfo | null | undefined) {
+  const item = status.current_track;
+  if (!item || !track) return null;
+  const isSame = item.track_id != null ? track.id === item.track_id : track.path === item.uri;
+  return isSame ? track : null;
+}
+
+/** One measured value under its label. */
+const Stat: React.FC<{ label: string; value: string; className?: string }> = ({ label, value, className }) => (
+  <div>
+    <dt className="text-fg-muted">{label}</dt>
+    <dd>
+      <strong className={cn('text-fg', className)}>{value}</strong>
+    </dd>
+  </div>
+);
+
 export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = ({
   isOpen,
   onClose,
@@ -48,29 +72,44 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
   onResetBitPerfect,
 }) => {
   const titleId = useId();
-  const caps = usePlatformCapabilities();
+  const sourceId = useId();
+  const dspId = useId();
+  const outputId = useId();
   if (!isOpen) return null;
-
-  const sinkSubtitle =
-    caps.platform === 'windows'
-      ? 'WASAPI2 Low-Latency Shared Mode'
-      : 'PipeWire Pro Audio Low-Latency';
 
   const loc = getTranslations(currentLang);
 
   // The engine lists every stage that changes samples; the badge only reports it.
   const isBitPerfect = isPathBitPerfect(status);
   const stageNames = processingStageNames(loc, status.processing_stages);
-  // The reset leaves the volume alone, so offer it only when something else is active.
-  const canReset = status.processing_stages?.some((stage) => stage !== 'volume') ?? false;
+  // The reset leaves the volume alone and cannot change what the output accepts, so offer it only
+  // when something else is active.
+  const canReset =
+    status.processing_stages?.some((stage) => stage !== 'volume' && !isOutputConversion(stage)) ?? false;
   const isBypass = status.engine === 'Bypass';
-  const isDefaultTempo = Math.abs((status.tempo_ratio ?? 1.0) - 1.0) < 0.001;
-  const isDefaultPitch = Math.abs(status.pitch_semitones ?? 0.0) < 0.01;
+  // Bypass keeps the chosen tempo and pitch for later, but does not apply them.
+  const tempo = isBypass ? 1 : status.tempo_ratio;
+  const pitch = isBypass ? 0 : status.pitch_semitones;
+  const isDefaultTempo = Math.abs(tempo - 1) < 0.001;
+  const isDefaultPitch = Math.abs(pitch) < 0.01;
 
-  const sampleRate = currentTrack?.sample_rate || 44100;
-  const bitDepth = currentTrack?.bit_depth || 16;
-  const channels = currentTrack?.channels || 2;
-  const format = currentTrack?.format?.toUpperCase() || 'FLAC';
+  const { unknown } = loc.audioPath;
+  const path = status.audio_path;
+  const file = playingFile(status, currentTrack);
+  const hz = (rate: number | null | undefined) => (rate ? formatHz(rate) : unknown);
+  const format = file?.format?.toUpperCase() || unknown;
+  const bitDepth = file?.bit_depth ? `${file.bit_depth}-bit` : unknown;
+  const channels = file?.channels || path?.source_channels;
+  const channelsText = channels ? (channels === 2 ? loc.audioPath.stereo : `${channels} ch`) : unknown;
+  const latency = path?.dsp_latency_ms;
+  const sink = path?.sink || unknown;
+
+  const bandCount = status.equalizer_bands?.length;
+  const equalizers = [
+    status.equalizer_enabled &&
+      (bandCount ? fmt(loc.audioPath.activeBands, bandCount) : loc.audioPath.stages.graphic_eq),
+    status.parametric_eq_enabled && loc.audioPath.stages.parametric_eq,
+  ].filter(Boolean);
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="lg" labelledBy={titleId}>
@@ -114,115 +153,77 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
             <ArrowRight size={13} className="text-fg-muted" />
             <div className="flex items-center gap-1.5">
               <Speaker size={14} />
-              <strong>{caps.audio_backend_label} Sink</strong>
+              <strong>{sink}</strong>
             </div>
           </div>
 
           {/* 1. Audio input source */}
-          <div className="rounded-xl bg-black/25 px-4 py-3.5">
+          <section aria-labelledby={sourceId} className="rounded-xl bg-black/25 px-4 py-3.5">
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2 text-ui font-bold text-fg">
                 <Layers size={16} />
-                <span>{loc.audioPath.inputSource}</span>
+                <span id={sourceId}>{loc.audioPath.inputSource}</span>
               </div>
               <span className="text-xs text-fg-secondary">
                 {status.current_track?.title || loc.audioPath.noTrack}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 text-ui sm:grid-cols-4">
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.format}</span>
-                <strong className="text-fg">{format}</strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.sampleRate}</span>
-                <strong className="text-fg">{(sampleRate / 1000).toFixed(1)} kHz</strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.bitDepth}</span>
-                <strong className="text-fg">{bitDepth}-bit {bitDepth >= 24 ? 'Hi-Res' : 'CD'}</strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.channels}</span>
-                <strong className="text-fg">{channels === 2 ? loc.audioPath.stereo : `${channels} ch`}</strong>
-              </div>
-            </div>
-          </div>
+            <dl className="grid grid-cols-2 gap-2.5 text-ui sm:grid-cols-4">
+              <Stat label={loc.audioPath.format} value={format} />
+              <Stat label={loc.audioPath.sampleRate} value={hz(file?.sample_rate || path?.source_sample_rate)} />
+              <Stat label={loc.audioPath.bitDepth} value={bitDepth} />
+              <Stat label={loc.audioPath.channels} value={channelsText} />
+            </dl>
+          </section>
 
           {/* 2. DSP processing & effects */}
-          <div className="rounded-xl bg-black/25 px-4 py-3.5">
+          <section aria-labelledby={dspId} className="rounded-xl bg-black/25 px-4 py-3.5">
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2 text-ui font-bold text-fg">
                 <Cpu size={16} />
-                <span>{loc.audioPath.dspProcessing}</span>
+                <span id={dspId}>{loc.audioPath.dspProcessing}</span>
               </div>
               <span
                 className={cn('text-xs font-semibold', isBitPerfect ? 'text-accent-green' : 'text-accent-cyan')}
               >
-                {isBypass ? loc.audioPath.directBypassZeroCpu : `${status.engine} Engine`}
+                {isBypass ? loc.audioPath.directBypass : status.engine}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 text-ui sm:grid-cols-4">
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.tempo}</span>
-                <strong className={cn(isDefaultTempo ? 'text-fg' : 'text-accent-cyan')}>
-                  {(status.tempo_ratio ?? 1.0).toFixed(2)}x
-                </strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.pitch}</span>
-                <strong className={cn(isDefaultPitch ? 'text-fg' : 'text-accent-cyan')}>
-                  {(status.pitch_semitones ?? 0.0) >= 0 ? '+' : ''}
-                  {(status.pitch_semitones ?? 0.0).toFixed(1)} st
-                </strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.equalizer}</span>
-                <strong className={cn(status.equalizer_enabled ? 'text-accent-cyan' : 'text-fg-secondary')}>
-                  {status.equalizer_enabled ? loc.audioPath.activeBands : loc.audioPath.offFlat}
-                </strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.dspLatency}</span>
-                <strong className={cn(isBypass ? 'text-accent-green' : 'text-fg')}>
-                  {isBypass ? '0.0 ms (Direct)' : '~12 ms (Vocoder)'}
-                </strong>
-              </div>
-            </div>
-          </div>
+            <dl className="grid grid-cols-2 gap-2.5 text-ui sm:grid-cols-4">
+              <Stat
+                label={loc.audioPath.tempo}
+                value={`${tempo.toFixed(2)}x`}
+                className={cn(!isDefaultTempo && 'text-accent-cyan')}
+              />
+              <Stat
+                label={loc.audioPath.pitch}
+                value={`${pitch >= 0 ? '+' : ''}${pitch.toFixed(1)} st`}
+                className={cn(!isDefaultPitch && 'text-accent-cyan')}
+              />
+              <Stat
+                label={loc.audioPath.equalizer}
+                value={equalizers.join(' + ') || loc.audioPath.eqOff}
+                className={equalizers.length > 0 ? 'text-accent-cyan' : 'text-fg-secondary'}
+              />
+              <Stat
+                label={loc.audioPath.dspLatency}
+                value={latency == null ? unknown : `${latency.toFixed(1)} ms`}
+              />
+            </dl>
+          </section>
 
-          {/* 3. Hardware output (audio sink) */}
-          <div className="rounded-xl bg-black/25 px-4 py-3.5">
-            <div className="mb-2 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-ui font-bold text-fg">
-                <Speaker size={16} />
-                <span>{fmt(loc.audioPath.outputSink, caps.audio_backend_label)}</span>
-              </div>
-              <span className="text-xs font-semibold text-fg-secondary">
-                {sinkSubtitle}
-              </span>
+          {/* 3. Audio output */}
+          <section aria-labelledby={outputId} className="rounded-xl bg-black/25 px-4 py-3.5">
+            <div className="mb-2 flex items-center gap-2 text-ui font-bold text-fg">
+              <Speaker size={16} />
+              <span id={outputId}>{loc.audioPath.outputSink}</span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 text-ui sm:grid-cols-4">
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.outputFormat}</span>
-                <strong className="text-fg">F32LE (Float32)</strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.sinkClockRate}</span>
-                <strong className="text-fg">
-                  {sampleRate >= 88200 ? `${(sampleRate / 1000).toFixed(1)} kHz (Direct)` : '48.0 kHz Native'}
-                </strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.playerBuffer}</span>
-                <strong className="text-fg">40 ms deadline</strong>
-              </div>
-              <div>
-                <span className="block text-fg-muted">{loc.audioPath.xruns}</span>
-                <strong className="text-accent-green">0 (Jitter-Free)</strong>
-              </div>
-            </div>
-          </div>
+            <dl className="grid grid-cols-2 gap-2.5 text-ui sm:grid-cols-3">
+              <Stat label={loc.audioPath.outputFormat} value={path?.output_format || unknown} />
+              <Stat label={loc.audioPath.sampleRate} value={hz(path?.output_sample_rate)} />
+              <Stat label={loc.audioPath.playerBuffer} value={path ? `${path.buffer_ms} ms` : unknown} />
+            </dl>
+          </section>
 
           {/* Summary */}
           <div

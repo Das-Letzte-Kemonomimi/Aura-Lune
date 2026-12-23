@@ -34,6 +34,7 @@ impl AudioEngine {
 
         self.drive_end_fade();
         self.check_deferred_seek_timeout();
+        self.refresh_dither();
         events
     }
 

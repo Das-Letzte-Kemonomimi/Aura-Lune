@@ -19,6 +19,7 @@ pub mod genre;
 pub mod library_dedupe;
 pub mod listening;
 pub mod m3u;
+pub mod output_path;
 pub mod parametric_eq;
 pub mod paths;
 pub mod playlist;

@@ -378,7 +378,14 @@ fn a_switch_that_fails_after_the_next_track_took_over_still_moves_on_to_it() {
 #[test]
 fn a_file_the_processing_chain_has_to_resample_is_not_called_bit_perfect() {
     let tones = Tones::new("high-rate");
-    let (engine, _capture) = capturing_engine(0);
+    // The capture harness is a 44.1 kHz output, which would be resampling of its own.
+    gstreamer::init().expect("gst init");
+    let sink = gstreamer::ElementFactory::make("fakesink")
+        .property("sync", true)
+        .build()
+        .expect("fakesink");
+    let engine = audio_engine::AudioEngine::with_sink(sink).expect("engine");
+    engine.set_crossfade_duration_ms(0);
     let resampled = |e: &audio_engine::AudioEngine| {
         e.status_snapshot()
             .processing_stages
