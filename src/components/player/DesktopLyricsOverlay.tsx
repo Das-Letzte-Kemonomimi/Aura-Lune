@@ -415,6 +415,10 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
               </div>
             )}
 
+            {currentLine.translation && (
+              <div className="text-sm font-medium whitespace-pre-line text-fg-secondary">{currentLine.translation}</div>
+            )}
+
             {/* Upcoming line preview in the expanded mode */}
             {!isCollapsed && nextLine && (
               <div className="mt-1.5 max-w-9/10 truncate text-ui font-medium text-fg-muted opacity-60">

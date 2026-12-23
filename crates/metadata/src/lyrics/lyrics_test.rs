@@ -1,13 +1,17 @@
+use super::cache::*;
 use super::*;
 use lofty::config::WriteOptions;
+use lofty::tag::ItemKey;
 use lofty::tag::{Tag, TagExt, TagType};
+use std::fs;
+use std::path::Path;
+use std::time::Duration;
 
 fn sample_dto(marker: &str) -> LyricsDto {
     LyricsDto {
-        is_synced: false,
-        lines: Vec::new(),
         plain_lyrics: Some(marker.to_string()),
         source: "lrclib".to_string(),
+        ..Default::default()
     }
 }
 
@@ -110,12 +114,12 @@ fn lrc_text_in_an_id3_unsynchronized_frame_is_synced() {
             LyricLineDto {
                 time_ms: 1000,
                 text: "First".to_string(),
-                words: Vec::new(),
+                ..Default::default()
             },
             LyricLineDto {
                 time_ms: 2500,
                 text: "Second".to_string(),
-                words: Vec::new(),
+                ..Default::default()
             },
         ]
     );
@@ -163,4 +167,38 @@ async fn the_lrc_file_wins_over_the_tags_and_both_win_over_the_network() {
     let lyrics = fetch().await.unwrap();
     assert_eq!(lyrics.source, "local_lrc");
     assert_eq!(lyrics.lines[0].text, "From the file");
+}
+
+#[test]
+fn an_lrc_file_is_read_in_any_common_encoding() {
+    let track = TrackFixture::new("encodings", "test_sine_440hz.wav");
+    let text = "[00:01.00]白い狐が月を見ている\n[00:04.00]静かな夜にうたう\n";
+    let first_line = || {
+        let lyrics = find_local_lrc(track.path()).expect("lyrics");
+        assert_eq!(lyrics.lines.len(), 2);
+        lyrics.lines[0].text.clone()
+    };
+    let utf16: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    let encoded = [
+        text.as_bytes().to_vec(),
+        format!("\u{feff}{text}").into_bytes(),
+        utf16,
+        encoding_rs::SHIFT_JIS.encode(text).0.into_owned(),
+    ];
+
+    for bytes in encoded {
+        fs::write(track.path.with_extension("lrc"), bytes).unwrap();
+        assert_eq!(first_line(), "白い狐が月を見ている");
+    }
+
+    let chinese = "[00:01.00]月亮照着安静的小河\n[00:04.00]我们慢慢走回家去\n";
+    fs::write(
+        track.path.with_extension("lrc"),
+        encoding_rs::GB18030.encode(chinese).0,
+    )
+    .unwrap();
+    assert_eq!(first_line(), "月亮照着安静的小河");
 }

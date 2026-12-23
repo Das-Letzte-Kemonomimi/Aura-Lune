@@ -169,6 +169,9 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
                     {romaji}
                   </p>
                 )}
+                {isActive && line.translation && (
+                  <p className="max-w-full text-lg font-medium whitespace-pre-line text-fg-secondary">{line.translation}</p>
+                )}
               </div>
             );
           })}
