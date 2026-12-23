@@ -17,7 +17,7 @@ pub mod sound_models;
 pub mod spectrum;
 pub mod spectrum_sync;
 pub mod stem_separator;
-pub(crate) mod sync;
+pub mod sync;
 pub mod transcoder;
 pub mod uri;
 mod wav;

@@ -1,8 +1,7 @@
 use auralune_desktop::media_protocol::{
-    album_cover_url, audio_chunk_range, bump_album_cover_version, current_cover_url, etag_matches,
-    media_origin, parse_media_route, parse_range, radio_cover_url, response_options,
-    serve_audio_file, serve_media_file, track_cover_url, ByteRange, MediaRoute, AUDIO_CHUNK_BYTES,
-    MAX_FULL_IMAGE_BYTES,
+    audio_chunk_range, current_cover_url, etag_matches, media_origin, parse_media_route,
+    parse_range, radio_cover_url, response_options, serve_audio_file, serve_media_file,
+    track_cover_url, ByteRange, CoverVersions, MediaRoute, AUDIO_CHUNK_BYTES, MAX_FULL_IMAGE_BYTES,
 };
 
 #[test]
@@ -104,17 +103,20 @@ fn parses_http_byte_ranges() {
 #[test]
 fn url_builders_carry_ids_and_cache_bust_versions() {
     let origin = media_origin();
-    let url = album_cover_url(12, "/home/music/Album/cover.jpg");
+    let covers = CoverVersions::default();
+    let url = covers.url(12, "/home/music/Album/cover.jpg");
     assert!(url.starts_with(&format!("{origin}/cover/album/12?s=256&v=")));
     assert!(!url.contains("/home/music"));
 
-    let gen = bump_album_cover_version(12);
-    let busted = album_cover_url(12, "/home/music/Album/cover.jpg");
-    assert!(busted.ends_with(&format!("-{gen}")));
+    covers.bump(12);
+    let busted = covers.url(12, "/home/music/Album/cover.jpg");
+    covers.bump(12);
     assert_ne!(url, busted);
+    assert_ne!(busted, covers.url(12, "/home/music/Album/cover.jpg"));
+    assert_eq!(covers.url_opt(12, Some(" ")), None);
 
     assert_eq!(
-        album_cover_url(12, "https://coverartarchive.org/release/1/front"),
+        covers.url(12, "https://coverartarchive.org/release/1/front"),
         "https://coverartarchive.org/release/1/front"
     );
     assert_eq!(

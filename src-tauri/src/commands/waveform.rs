@@ -9,6 +9,7 @@
 
 use super::error::CommandError;
 use crate::AppState;
+use audio_engine::sync::{LockExt, RwLockExt};
 use audio_engine::{extract_track_waveform_spectrum, WAVEFORM_ANALYZER_VERSION};
 use domain::analysis::TrackWaveformData;
 use std::collections::{HashMap, VecDeque};
@@ -26,16 +27,10 @@ pub struct WaveformCacheState {
     memory: Mutex<VecDeque<MemoryWaveformEntry>>,
 }
 
-fn lock_safe<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 impl WaveformCacheState {
     /// Registers a waveform decode for `path`, or `None` if one is already running.
     pub(crate) fn begin_job(self: &Arc<Self>, path: &Path) -> Option<WaveformJob> {
-        let mut jobs = lock_safe(&self.jobs);
+        let mut jobs = self.jobs.lock_safe();
         if jobs.contains_key(path) {
             return None;
         }
@@ -50,7 +45,7 @@ impl WaveformCacheState {
 
     /// Waits (up to [`SHARED_JOB_WAIT`]) for a running decode of `path`. Returns whether there was one.
     pub(crate) async fn wait_for_job(&self, path: &Path) -> bool {
-        let rx = lock_safe(&self.jobs).get(path).cloned();
+        let rx = self.jobs.lock_safe().get(path).cloned();
         let Some(mut rx) = rx else {
             return false;
         };
@@ -65,7 +60,7 @@ impl WaveformCacheState {
         mtime: i64,
         sample_count: usize,
     ) -> Option<TrackWaveformData> {
-        let guard = lock_safe(&self.memory);
+        let guard = self.memory.lock_safe();
         guard
             .iter()
             .find(|e| e.path == path && e.mtime == mtime && e.sample_count == sample_count)
@@ -79,7 +74,7 @@ impl WaveformCacheState {
         sample_count: usize,
         data: TrackWaveformData,
     ) {
-        let mut guard = lock_safe(&self.memory);
+        let mut guard = self.memory.lock_safe();
         guard.retain(|e| !(e.path == path && e.sample_count == sample_count));
         if guard.len() >= WAVEFORM_MEMORY_CACHE_CAP {
             guard.pop_front();
@@ -129,7 +124,7 @@ pub fn provider_waveform_wait_ms(
 async fn wait_for_provider_track_start(state: &AppState, uri: &str) {
     let deadline = tokio::time::Instant::now() + PROVIDER_WAVEFORM_MAX_WAIT;
     loop {
-        let status = state.last_status.read().ok().and_then(|s| s.clone());
+        let status = state.last_status.read_safe().clone();
         let wait_ms = status.and_then(|st| {
             let playing_uri = st.current_track.as_ref().map(|t| t.uri.as_str());
             provider_waveform_wait_ms(playing_uri, st.position_ms, uri)
@@ -375,7 +370,8 @@ pub(crate) struct WaveformJob {
 
 impl Drop for WaveformJob {
     fn drop(&mut self) {
-        if let Ok(mut jobs) = self.cache.jobs.lock() {
+        {
+            let mut jobs = self.cache.jobs.lock_safe();
             if jobs
                 .get(&self.path)
                 .is_some_and(|rx| rx.same_channel(&self.done.subscribe()))

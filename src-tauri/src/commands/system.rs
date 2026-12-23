@@ -9,7 +9,7 @@ use gstreamer as gst;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use tauri::{Emitter, Manager, State};
+use tauri::{Emitter, State};
 use tracing::{debug, info};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -300,11 +300,7 @@ pub fn reveal_main_window_internal(app: &tauri::AppHandle, state: &AppState) {
         .is_ok()
     {
         debug!("reveal_main_window: showing main window for the first time");
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
-        state.window_hidden.store(false, Ordering::SeqCst);
+        crate::setup::tray::show_main_window(app);
     }
 }
 

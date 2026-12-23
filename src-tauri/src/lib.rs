@@ -5,17 +5,18 @@
 //! Tauri commands only control the player, query state and index the library.
 
 use audio_engine::AudioEngine;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::Manager;
 use tracing::info;
 
 pub mod commands;
+pub mod fs_util;
 pub mod logging;
 pub mod media_cache;
 pub mod media_protocol;
 pub mod platform;
 pub mod setup;
+pub mod single_flight;
 pub mod state;
 pub mod updater;
 
@@ -89,16 +90,7 @@ pub fn run() {
                 argv, cwd
             );
 
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-
-            if let Some(state) = app.try_state::<AppState>() {
-                state.window_revealed.store(true, Ordering::SeqCst);
-                state.window_hidden.store(false, Ordering::SeqCst);
-            }
+            setup::tray::show_main_window(app);
 
             let files = extract_audio_paths_from_args(&argv, Some(&cwd));
             if !files.is_empty() {

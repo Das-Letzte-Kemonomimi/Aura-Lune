@@ -1,6 +1,7 @@
 //! Multi-track stem studio projects, mix presets, playback and ZIP export.
 
 use super::super::error::CommandError;
+use crate::fs_util::StagedFile;
 use crate::AppState;
 use audio_engine::{get_stem_projects_cache_dir, StemSeparator};
 use domain::{
@@ -440,12 +441,9 @@ pub async fn export_stem_project_zip(
 
         // Pack into a fresh temp file with the workspace `zip` crate (no external `zip` CLI)
         // and replace the target only on success (no old entries or half-written files).
-        static ZIP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let seq = ZIP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let partial = format!("{target}.partial.{}.{seq}.zip", std::process::id());
-        let _ = std::fs::remove_file(&partial);
-        let pack_res = (|| -> Result<(), CommandError> {
-            let file = std::fs::File::create(&partial)
+        let staged = StagedFile::beside(Path::new(&target));
+        {
+            let file = std::fs::File::create(staged.path())
                 .map_err(|e| CommandError::from(e).context("Failed to create ZIP archive"))?;
             let mut zip = zip::ZipWriter::new(file);
             let options = zip::write::SimpleFileOptions::default()
@@ -488,17 +486,10 @@ pub async fn export_stem_project_zip(
             })?;
             file.sync_all()
                 .map_err(|e| CommandError::from(e).context("Failed to flush ZIP archive"))?;
-            drop(file);
-            Ok(())
-        })();
-        if let Err(err) = pack_res {
-            let _ = std::fs::remove_file(&partial);
-            return Err(err);
         }
-        std::fs::rename(&partial, &target).map_err(|e| {
-            let _ = std::fs::remove_file(&partial);
-            CommandError::from(e).context("Failed to write the ZIP archive")
-        })?;
+        staged
+            .persist(Path::new(&target))
+            .map_err(|e| CommandError::from(e).context("Failed to write the ZIP archive"))?;
 
         Ok(target)
     })

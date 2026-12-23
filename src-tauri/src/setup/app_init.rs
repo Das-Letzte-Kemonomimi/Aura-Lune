@@ -7,6 +7,7 @@ use super::restore::{apply_startup_audio_settings, restore_startup_state};
 use super::startup_tasks::spawn_startup_tasks;
 use crate::commands::playback::{ActiveRadioContext, HostPlaybackBridge, RadioRuntimeState};
 use crate::commands::queue::QueueSaver;
+use crate::media_protocol::CoverVersions;
 use crate::setup::session::SessionSaver;
 use crate::setup::sound_analysis::{SoundAnalysis, SOUND_ANALYSIS_SETTING};
 use crate::setup::sound_profiles::SoundProfiles;
@@ -22,6 +23,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, RwLock};
 use storage::Database;
 use tauri::Manager;
@@ -111,6 +113,7 @@ fn start_integrations(
         discord_covers: Arc::default(),
         control_ipc: Some(control_ipc),
         mpris_volume: Arc::default(),
+        metadata_seq: AtomicU64::default(),
     }
 }
 
@@ -165,6 +168,7 @@ fn build_app_state(
         window_hidden: AtomicBool::new(false),
         waveform_cache: Arc::default(),
         engine,
+        cover_versions: CoverVersions::default(),
         db,
         scanner,
         rt,

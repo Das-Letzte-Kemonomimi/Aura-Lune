@@ -7,12 +7,13 @@
 use crate::commands::error::CommandError;
 use crate::commands::sound_profiles::current_output_device;
 use crate::AppState;
+use audio_engine::sync::LockExt;
 use audio_engine::AudioEngine;
 use domain::replaygain::ReplayGainMode;
 use domain::{plan_switch, PlaybackState, ProfileSwitch, SoundProfile};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use storage::{Database, DeviceSoundProfile};
 use tauri::{AppHandle, Emitter, Manager};
@@ -82,7 +83,7 @@ impl SoundProfiles {
     }
 
     fn auto_eq(&self) -> MutexGuard<'_, Option<(String, [f64; 10])>> {
-        self.auto_eq.lock().unwrap_or_else(PoisonError::into_inner)
+        self.auto_eq.lock_safe()
     }
 
     /// Records which AutoEQ profile filled the graphic equalizer, so a profile can name it.

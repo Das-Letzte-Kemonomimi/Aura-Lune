@@ -18,6 +18,7 @@ use crate::commands::waveform::{
     DEFAULT_WAVEFORM_BUCKETS,
 };
 use crate::AppState;
+use audio_engine::sync::LockExt;
 use domain::silence::{trim_action, Overlap, SilenceBounds, TrimAction};
 use domain::PlaybackState;
 use std::path::PathBuf;
@@ -153,10 +154,7 @@ impl SilenceTrimmer {
         let Some(slot) = &self.detection else {
             return;
         };
-        let ready = slot
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        let ready = slot.lock_safe().take();
         if let Some(result) = ready {
             self.bounds = result;
             // A track with no detectable sound (or an analysis error): skip nothing and do not
@@ -210,9 +208,7 @@ impl SilenceTrimmer {
             if let (Some(id), Some(mtime)) = (track_id, modified) {
                 if let Ok(Some(cached)) = db.get_silence_bounds(id, threshold_db, mtime).await {
                     debug!("Silence bounds from the cache for track {}", id);
-                    if let Ok(mut s) = slot.lock() {
-                        *s = Some(Some(cached));
-                    }
+                    *slot.lock_safe() = Some(Some(cached));
                     return;
                 }
             }
@@ -251,9 +247,7 @@ impl SilenceTrimmer {
                     warn!("Failed to save the silence bounds: {}", e);
                 }
             }
-            if let Ok(mut s) = slot.lock() {
-                *s = Some(bounds);
-            }
+            *slot.lock_safe() = Some(bounds);
         });
     }
 }

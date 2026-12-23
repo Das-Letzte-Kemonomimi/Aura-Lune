@@ -5,13 +5,14 @@
 //! pause in between. The model is loaded when there is something to do and freed afterwards.
 
 use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID};
+use audio_engine::sync::LockExt;
 use audio_engine::AnalysisError;
 use domain::similarity::{average, sound_clip_starts_ms, SOUND_CLIP_MS};
 use sound_embed::{AudioEncoder, EmbedError};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use storage::{Database, PendingEmbedding, StorageError};
 use tracing::{debug, info, warn};
@@ -53,10 +54,6 @@ pub enum PassError {
     Model(String),
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// The background analyser: whether it may run, whether it is running, and why it stopped.
 pub struct SoundAnalysis {
     enabled: AtomicBool,
@@ -88,7 +85,7 @@ impl SoundAnalysis {
     }
 
     pub fn error(&self) -> Option<String> {
-        lock(&self.error).clone()
+        self.error.lock_safe().clone()
     }
 
     pub fn set_enabled(&self, enabled: bool) {
@@ -100,14 +97,14 @@ impl SoundAnalysis {
 
     /// Looks for work now, trying again even if the model failed before.
     pub fn wake(&self) {
-        *lock(&self.error) = None;
+        *self.error.lock_safe() = None;
         // A full channel means a wake-up is already waiting.
         let _ = self.waker.try_send(());
     }
 
     /// Starts the worker thread. Later calls do nothing.
     pub fn start(self: &Arc<Self>, db: Arc<Database>, runtime: tokio::runtime::Handle) {
-        let Some(wakes) = lock(&self.wakes).take() else {
+        let Some(wakes) = self.wakes.lock_safe().take() else {
             return;
         };
         let analysis = self.clone();
@@ -160,7 +157,7 @@ impl SoundAnalysis {
         self.running.store(false, Ordering::Relaxed);
         if let Err(e) = result {
             warn!("Sound analysis stopped: {e}");
-            *lock(&self.error) = Some(e.to_string());
+            *self.error.lock_safe() = Some(e.to_string());
         }
     }
 }

@@ -1,5 +1,6 @@
 //! Process environment, WebView configuration, host subprocess spawning, and managed tool lookup.
 
+use audio_engine::sync::RwLockExt;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
@@ -75,17 +76,14 @@ pub fn managed_deno_path_in(data_dir: &Path) -> PathBuf {
 
 /// Stores the launch configuration chosen by the tools manager after probing versions.
 pub fn set_ytdlp_launch(launch: YtDlpLaunch) {
-    if let Ok(mut guard) = YTDLP_LAUNCH.write() {
-        *guard = Some(launch);
-    }
+    *YTDLP_LAUNCH.write_safe() = Some(launch);
 }
 
 /// Returns the current yt-dlp launch configuration (the probed one, or a quick presence-based guess).
 pub fn current_ytdlp_launch() -> YtDlpLaunch {
-    if let Ok(guard) = YTDLP_LAUNCH.read() {
-        if let Some(ref launch) = *guard {
-            return launch.clone();
-        }
+    let known = YTDLP_LAUNCH.read_safe().clone();
+    if let Some(launch) = known {
+        return launch;
     }
     quick_ytdlp_launch(app_data_dir(), host_path_without_appdir().as_deref())
 }

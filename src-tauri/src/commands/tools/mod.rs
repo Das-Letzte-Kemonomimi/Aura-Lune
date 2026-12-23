@@ -10,6 +10,7 @@ pub mod versions;
 use crate::commands::error::CommandError;
 use crate::setup::YtDlpLaunch;
 use crate::AppState;
+use audio_engine::sync::RwLockExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -107,18 +108,17 @@ pub(crate) fn now_ms() -> u64 {
 }
 
 pub(crate) fn set_update_available(tool: ToolId, available: bool) {
-    if let Ok(mut guard) = UPDATES_AVAILABLE.write() {
-        guard
-            .get_or_insert_with(HashMap::new)
-            .insert(tool, available);
-    }
+    UPDATES_AVAILABLE
+        .write_safe()
+        .get_or_insert_with(HashMap::new)
+        .insert(tool, available);
 }
 
 fn update_available(tool: ToolId) -> bool {
     UPDATES_AVAILABLE
-        .read()
-        .ok()
-        .and_then(|g| g.as_ref().and_then(|m| m.get(&tool).copied()))
+        .read_safe()
+        .as_ref()
+        .and_then(|known| known.get(&tool).copied())
         .unwrap_or(false)
 }
 
@@ -218,7 +218,6 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
         js_runtime: js_runtime.clone(),
         version: ytdlp_version.clone(),
     });
-    crate::commands::integrations::search::refresh_youtube_tool_limitation();
 
     let active_deno = managed_deno.as_ref().or(system_deno.as_ref());
     ExternalToolsStatus {

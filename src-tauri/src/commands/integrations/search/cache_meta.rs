@@ -4,7 +4,10 @@
 use super::{current_registry, reload_registry_from_db};
 use crate::commands::error::CommandError;
 use crate::commands::queue::persist_queue_state;
+use crate::fs_util::write_atomic;
+use crate::single_flight::SingleFlightLocks;
 use crate::AppState;
+use audio_engine::sync::{LockExt, RwLockExt};
 use domain::analysis::TrackWaveformData;
 use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
@@ -22,7 +25,7 @@ use providers::{
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{LazyLock, OnceLock};
 use tauri::{Emitter, Manager, State};
 use tokio::io::AsyncWriteExt;
 
@@ -153,37 +156,16 @@ fn sidecar_dir_and_key(data_dir: &Path, provider_id: &str, external_id: &str) ->
     }
 }
 
-static SIDECAR_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
-
-fn acquire_sidecar_lock(path: &Path) -> Arc<std::sync::Mutex<()>> {
-    static LOCKS: OnceLock<std::sync::Mutex<HashMap<PathBuf, Weak<std::sync::Mutex<()>>>>> =
-        OnceLock::new();
-    let map = LOCKS.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
-    let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
-    guard.retain(|_, weak| weak.strong_count() > 0);
-    if let Some(existing) = guard.get(path).and_then(Weak::upgrade) {
-        return existing;
-    }
-    let fresh = Arc::new(std::sync::Mutex::new(()));
-    guard.insert(path.to_path_buf(), Arc::downgrade(&fresh));
-    fresh
-}
+/// One writer at a time per sidecar file.
+static SIDECAR_LOCKS: LazyLock<SingleFlightLocks<PathBuf, std::sync::Mutex<()>>> =
+    LazyLock::new(SingleFlightLocks::default);
+/// One download at a time per remote track.
+static DOWNLOAD_LOCKS: LazyLock<SingleFlightLocks<String>> =
+    LazyLock::new(SingleFlightLocks::default);
 
 fn write_json_atomically<T: serde::Serialize>(path: &Path, value: &T) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let Ok(json) = serde_json::to_string_pretty(value) else {
-        return;
-    };
-    let seq = SIDECAR_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let name = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("sidecar.json");
-    let tmp = path.with_file_name(format!("{name}.tmp.{}.{seq}", std::process::id()));
-    if std::fs::write(&tmp, json).is_err() || std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    if let Ok(json) = serde_json::to_string_pretty(value) {
+        let _ = write_atomic(path, json);
     }
 }
 
@@ -206,8 +188,8 @@ pub fn write_any_sidecar_meta(
 ) {
     let (dir, key) = sidecar_dir_and_key(data_dir, provider_id, external_id);
     let path = sidecar_meta_path(&dir, &key);
-    let lock = acquire_sidecar_lock(&path);
-    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let lock = SIDECAR_LOCKS.get(path.as_path());
+    let _guard = lock.lock_safe();
     write_json_atomically(&path, meta);
 }
 
@@ -218,8 +200,8 @@ where
 {
     let (dir, key) = sidecar_dir_and_key(data_dir, provider_id, external_id);
     let path = sidecar_meta_path(&dir, &key);
-    let lock = acquire_sidecar_lock(&path);
-    let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let lock = SIDECAR_LOCKS.get(path.as_path());
+    let _guard = lock.lock_safe();
     let mut sidecar = std::fs::read_to_string(&path)
         .ok()
         .and_then(|raw| serde_json::from_str::<CachedProviderSidecar>(&raw).ok())
@@ -249,9 +231,9 @@ pub fn build_cached_track_meta(
     let existing = state
         .providers
         .track_meta
-        .read()
-        .ok()
-        .and_then(|m| m.get(logical_uri).cloned());
+        .read_safe()
+        .get(logical_uri)
+        .cloned();
 
     let local_audio = resolved
         .and_then(|s| s.local_path.as_deref())
@@ -296,12 +278,7 @@ pub fn build_cached_track_meta(
         .or_else(|| sidecar.as_ref().and_then(|s| s.duration_ms))
         .or_else(|| existing.as_ref().and_then(|e| e.duration_ms));
 
-    let stored_cover = state
-        .providers
-        .covers
-        .read()
-        .ok()
-        .and_then(|c| c.get(logical_uri).cloned());
+    let stored_cover = state.providers.covers.read_safe().get(logical_uri).cloned();
     let cover_url = effective_provider_cover_url(
         &provider_id,
         kind,
@@ -372,28 +349,28 @@ async fn use_cached_audio(dir: PathBuf, key: String) -> Option<PathBuf> {
     .flatten()
 }
 
+/// Most entries kept per map of provider metadata.
+const MAX_REMEMBERED: usize = 1024;
+
+/// Adds an entry; a full map first forgets half of the others.
+fn remember<T>(map: &mut HashMap<String, T>, uri: String, value: T) {
+    if map.len() >= MAX_REMEMBERED && !map.contains_key(&uri) {
+        let forgotten: Vec<String> = map.keys().take(map.len() / 2).cloned().collect();
+        for key in forgotten {
+            map.remove(&key);
+        }
+    }
+    map.insert(uri, value);
+}
+
 pub fn store_provider_track_meta(state: &AppState, meta: ProviderTrackMeta) {
-    if let Some(ref cov) = meta.cover_url {
-        if let Ok(mut covers) = state.providers.covers.write() {
-            if covers.len() >= 1024 && !covers.contains_key(&meta.uri) {
-                let drop_keys: Vec<String> =
-                    covers.keys().take(covers.len() / 2).cloned().collect();
-                for k in drop_keys {
-                    covers.remove(&k);
-                }
-            }
-            covers.insert(meta.uri.clone(), cov.clone());
-        }
+    let providers = &state.providers;
+    if let Some(cover_url) = &meta.cover_url {
+        let mut covers = providers.covers.write_safe();
+        remember(&mut covers, meta.uri.clone(), cover_url.clone());
     }
-    if let Ok(mut map) = state.providers.track_meta.write() {
-        if map.len() >= 1024 && !map.contains_key(&meta.uri) {
-            let drop_keys: Vec<String> = map.keys().take(map.len() / 2).cloned().collect();
-            for k in drop_keys {
-                map.remove(&k);
-            }
-        }
-        map.insert(meta.uri.clone(), meta);
-    }
+    let mut known = providers.track_meta.write_safe();
+    remember(&mut known, meta.uri.clone(), meta);
 }
 
 fn emit_meta_updated(state: &AppState, meta: &ProviderTrackMeta) {
@@ -592,20 +569,6 @@ fn shared_remote_http_client() -> Option<&'static reqwest::Client> {
         .as_ref()
 }
 
-async fn acquire_remote_download_lock(key: &str) -> Arc<tokio::sync::Mutex<()>> {
-    static LOCKS: OnceLock<tokio::sync::Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>> =
-        OnceLock::new();
-    let map = LOCKS.get_or_init(|| tokio::sync::Mutex::new(HashMap::new()));
-    let mut guard = map.lock().await;
-    guard.retain(|_, weak| weak.strong_count() > 0);
-    if let Some(existing) = guard.get(key).and_then(Weak::upgrade) {
-        return existing;
-    }
-    let fresh = Arc::new(tokio::sync::Mutex::new(()));
-    guard.insert(key.to_string(), Arc::downgrade(&fresh));
-    fresh
-}
-
 struct PartFileCleanup(Option<PathBuf>);
 
 impl Drop for PartFileCleanup {
@@ -636,7 +599,7 @@ async fn download_remote_stream_to_cache(
         .await;
     }
     let key = remote_cache_key(provider_id, external_id);
-    let key_lock = acquire_remote_download_lock(&key).await;
+    let key_lock = DOWNLOAD_LOCKS.get(&key);
     let _singleflight = key_lock.lock().await;
 
     if let Some(existing) = use_cached_audio(dir.clone(), key.clone()).await {
@@ -774,17 +737,9 @@ pub fn read_provider_waveform_sidecar(
 pub fn write_provider_waveform_sidecar(audio_path: &Path, data: &TrackWaveformData) {
     if let Some(path) = waveform_sidecar_path(audio_path) {
         if let Ok(json) = serde_json::to_string(data) {
-            let lock = acquire_sidecar_lock(&path);
-            let _guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-            let seq = SIDECAR_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-            let name = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("wave.json");
-            let tmp = path.with_file_name(format!("{name}.tmp.{}.{seq}", std::process::id()));
-            if std::fs::write(&tmp, json).is_err() || std::fs::rename(&tmp, &path).is_err() {
-                let _ = std::fs::remove_file(&tmp);
-            }
+            let lock = SIDECAR_LOCKS.get(path.as_path());
+            let _guard = lock.lock_safe();
+            let _ = write_atomic(&path, json);
         }
     }
 }
@@ -918,13 +873,13 @@ pub async fn search_get_queue_provider_meta(
     let mut out = HashMap::new();
     let mut missing = Vec::new();
     {
-        let mem = state.providers.track_meta.read().ok();
+        let known = state.providers.track_meta.read_safe();
         for raw in uris {
             let uri = raw.trim();
             if !uri.starts_with("auralune-provider://") {
                 continue;
             }
-            if let Some(cached) = mem.as_ref().and_then(|m| m.get(uri)) {
+            if let Some(cached) = known.get(uri) {
                 out.insert(uri.to_string(), cached.clone());
                 if cached.album.is_none() || cached.duration_ms.unwrap_or(0) == 0 {
                     spawn_async_track_enrichment(state.inner().clone(), uri.to_string(), None);

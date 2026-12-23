@@ -1,6 +1,7 @@
 //! Backend-owned playback session persistence (`playback_session_state`) and versioned snapshots.
 
 use crate::commands::playback::{ActiveRadioContext, RadioRuntimeState};
+use audio_engine::sync::LockExt;
 use audio_engine::AudioEngine;
 use domain::queue::QueueItem;
 use serde::{Deserialize, Serialize};
@@ -244,7 +245,7 @@ pub fn save_session_sync(
     engine: &AudioEngine,
     radio: &Mutex<RadioRuntimeState>,
 ) {
-    let active_radio = radio.lock().ok().and_then(|r| r.active.clone());
+    let active_radio = radio.lock_safe().active.clone();
     let snapshot = build_session_snapshot(engine, active_radio.as_ref());
     if let Ok(json) = serde_json::to_string(&snapshot) {
         if let Err(e) = rt.block_on(db.set_app_setting(SESSION_SETTING_KEY, &json)) {
@@ -300,7 +301,7 @@ impl SessionSaver {
                 if closed_bg.load(Ordering::Acquire) {
                     return;
                 }
-                let active_radio = radio.lock().ok().and_then(|r| r.active.clone());
+                let active_radio = radio.lock_safe().active.clone();
                 let snapshot = build_session_snapshot(&engine, active_radio.as_ref());
                 if let Ok(json) = serde_json::to_string(&snapshot) {
                     if let Err(e) = db.set_app_setting(SESSION_SETTING_KEY, &json).await {

@@ -1,6 +1,8 @@
 use super::PlaybackStatusDto;
+use crate::commands::queue::after_track_switch;
 use crate::setup::playback_ticker::PLAYBACK_ERROR_EVENT;
 use crate::AppState;
+use audio_engine::sync::{LockExt, RwLockExt};
 use audio_engine::{EngineStatusSnapshot, PlayerEvent};
 use domain::queue::QueueItem;
 use domain::silence::SilenceTrimmingConfig;
@@ -166,12 +168,7 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
                     .rt
                     .spawn_blocking(move || match st.engine.finish_eos_advance(item) {
                         Ok(Some(played)) => {
-                            if !played.id.starts_with("radio-") {
-                                super::clear_radio_state(&st);
-                            }
-                            super::sync_mpris_from_queue_item(&played, &st);
-                            crate::commands::queue::persist_queue_cursor(&st);
-                            st.session_saver.request_save();
+                            after_track_switch(&st, Some(&played), false);
                         }
                         Ok(None) => {}
                         Err(e) => {
@@ -259,20 +256,12 @@ fn handle_stream_tag(
         return;
     }
 
-    let unchanged = state
-        .radio
-        .lock()
-        .map(|mut r| {
-            if r.latest_tag.as_deref() == Some(tag.as_str()) {
-                true
-            } else {
-                r.latest_tag = Some(tag.clone());
-                false
-            }
-        })
-        .unwrap_or(false);
-    if unchanged {
-        return;
+    {
+        let mut radio = state.radio.lock_safe();
+        if radio.latest_tag.as_deref() == Some(tag.as_str()) {
+            return;
+        }
+        radio.latest_tag = Some(tag.clone());
     }
 
     info!("Received a tag from the live stream: {tag}");
@@ -360,9 +349,9 @@ pub fn snapshot_status(state: &AppState) -> PlaybackStatusDto {
 fn last_tick_spectrum(state: &AppState) -> Vec<f32> {
     state
         .last_status
-        .read()
-        .ok()
-        .and_then(|last| last.as_ref().map(|status| status.spectrum.clone()))
+        .read_safe()
+        .as_ref()
+        .map(|status| status.spectrum.clone())
         .unwrap_or_default()
 }
 
@@ -376,19 +365,13 @@ fn build_status_dto(
     let dur_ms = snap.duration.map(|d| d.as_millis() as u64);
 
     let (live_stream_title, live_stream_cover_url) = if live_stream {
-        state
-            .radio
-            .lock()
-            .ok()
-            .map(|r| {
-                let active_stream_id = r.active.as_ref().map(|a| a.stream_id);
-                let cover = r
-                    .latest_cover
-                    .as_ref()
-                    .and_then(|(sid, url)| (active_stream_id == Some(*sid)).then(|| url.clone()));
-                (r.latest_tag.clone(), cover)
-            })
-            .unwrap_or((None, None))
+        let radio = state.radio.lock_safe();
+        let active_stream_id = radio.active.as_ref().map(|a| a.stream_id);
+        let cover = radio
+            .latest_cover
+            .as_ref()
+            .and_then(|(sid, url)| (active_stream_id == Some(*sid)).then(|| url.clone()));
+        (radio.latest_tag.clone(), cover)
     } else {
         (None, None)
     };
@@ -398,19 +381,11 @@ fn build_status_dto(
         .as_ref()
         .filter(|item| item.uri.starts_with("auralune-provider://"))
         .and_then(|item| {
-            state
-                .providers
-                .covers
-                .read()
-                .ok()
-                .and_then(|cache| cache.get(&item.uri).cloned())
+            let known = state.providers.covers.read_safe().get(&item.uri).cloned();
+            known
                 .or_else(|| {
-                    state
-                        .providers
-                        .track_meta
-                        .read()
-                        .ok()
-                        .and_then(|meta| meta.get(&item.uri).and_then(|m| m.cover_url.clone()))
+                    let meta = state.providers.track_meta.read_safe();
+                    meta.get(&item.uri).and_then(|m| m.cover_url.clone())
                 })
                 .or_else(|| {
                     providers::parse_logical_uri(&item.uri).and_then(|(pid, kind, ext_id)| {

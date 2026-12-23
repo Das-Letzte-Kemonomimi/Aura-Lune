@@ -2,8 +2,10 @@
 
 use super::{cache_meta, current_registry, loudness};
 use crate::AppState;
+use audio_engine::sync::RwLockExt;
 use audio_engine::{AudioEngineError, ResolvedSourceUri};
 use providers::{parse_logical_uri, ResolvedStream};
+use std::sync::{Arc, RwLock};
 
 /// How many upcoming queue items a pre-warm may still target. A pre-warm whose track has moved
 /// further away (or out of the queue) while it waited for its turn is dropped.
@@ -15,31 +17,27 @@ static PREWARM_GATE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(
 
 /// Logical URI of the track playing now, kept by the playback ticker. The providers read it to keep
 /// that track's cached file out of their cache prune.
-static PLAYING_URI: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+#[derive(Clone, Default)]
+pub struct PlayingUri(Arc<RwLock<Option<String>>>);
 
-/// Records the URI of the track playing now (`None` when nothing plays).
-pub fn note_playing_uri(uri: Option<&str>) {
-    let unchanged = PLAYING_URI
-        .read()
-        .map(|current| current.as_deref() == uri)
-        .unwrap_or(true);
-    if unchanged {
-        return;
+impl PlayingUri {
+    /// Records the URI of the track playing now (`None` when nothing plays).
+    pub fn note(&self, uri: Option<&str>) {
+        if self.0.read_safe().as_deref() != uri {
+            *self.0.write_safe() = uri.map(str::to_string);
+        }
     }
-    if let Ok(mut current) = PLAYING_URI.write() {
-        *current = uri.map(str::to_string);
-    }
-}
 
-/// YouTube video ids of the track playing now: at most one.
-pub fn playing_youtube_ids() -> Vec<String> {
-    let uri = PLAYING_URI.read().ok().and_then(|current| current.clone());
-    uri.as_deref()
-        .and_then(parse_logical_uri)
-        .filter(|(provider_id, _, _)| provider_id == "youtube")
-        .map(|(_, _, external_id)| external_id)
-        .into_iter()
-        .collect()
+    /// YouTube video ids of the track playing now: at most one.
+    pub fn youtube_ids(&self) -> Vec<String> {
+        let uri = self.0.read_safe().clone();
+        uri.as_deref()
+            .and_then(parse_logical_uri)
+            .filter(|(provider_id, _, _)| provider_id == "youtube")
+            .map(|(_, _, external_id)| external_id)
+            .into_iter()
+            .collect()
+    }
 }
 
 tokio::task_local! {

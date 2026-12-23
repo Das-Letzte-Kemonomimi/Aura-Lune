@@ -3,13 +3,14 @@ mod radio;
 mod radio_covers;
 mod status;
 
+use audio_engine::sync::{LockExt, RwLockExt};
 pub use desktop_sync::*;
 pub use radio::*;
 pub use radio_covers::*;
 pub use status::*;
 
 use super::error::CommandError;
-use crate::commands::queue::persist_queue_state;
+use crate::commands::queue::after_track_switch;
 use crate::AppState;
 use domain::bit_perfect::ProcessingStage;
 use domain::queue::{LoopMode, QueueItem};
@@ -49,11 +50,7 @@ pub struct RadioRuntimeState {
 
 /// Clears live stream radio state (stream context, ICY tag, and resolved online cover).
 pub fn clear_radio_state(state: &AppState) {
-    if let Ok(mut radio) = state.radio.lock() {
-        if radio.active.is_some() || radio.latest_tag.is_some() || radio.latest_cover.is_some() {
-            *radio = RadioRuntimeState::default();
-        }
-    }
+    *state.radio.lock_safe() = RadioRuntimeState::default();
 }
 
 /// Coalesces rapid volume changes (slider drags) to at most 10 Hz for MPRIS `PropertiesChanged`.
@@ -87,10 +84,7 @@ impl MprisVolumeCoalescer {
         rt.spawn(async move {
             loop {
                 let wait = {
-                    let guard = this
-                        .last_sent
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let guard = this.last_sent.lock_safe();
                     guard
                         .map(|t| MPRIS_VOLUME_INTERVAL.saturating_sub(t.elapsed()))
                         .unwrap_or(Duration::ZERO)
@@ -100,13 +94,7 @@ impl MprisVolumeCoalescer {
                 }
                 this.scheduled.store(false, Ordering::SeqCst);
                 let vol = f64::from_bits(this.pending_bits.load(Ordering::SeqCst));
-                {
-                    let mut guard = this
-                        .last_sent
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
-                    *guard = Some(Instant::now());
-                }
+                *this.last_sent.lock_safe() = Some(Instant::now());
                 m.update_volume(vol);
                 if !this.scheduled.load(Ordering::SeqCst) {
                     break;
@@ -531,17 +519,13 @@ pub async fn enqueue_and_play_files(
         .flatten()
     };
 
-    if let Some(first) = played {
-        sync_mpris_from_queue_item(&first, state);
-    } else {
+    if played.is_none() {
         state
             .integrations
             .media_controls
             .update_playback_status(PlaybackState::Playing);
     }
-
-    persist_queue_state(state);
-    state.session_saver.request_save();
+    after_track_switch(state, played.as_ref(), true);
     let _ = app_handle.emit("queue_changed", ());
 }
 
@@ -550,12 +534,9 @@ pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
     let was_stopped = state.engine.state() == PlaybackState::Stopped;
     state.engine.play_with_fade(true)?;
     if was_stopped {
-        if let Some(ctx) = state
-            .radio
-            .lock()
-            .ok()
-            .and_then(|guard| guard.active.clone())
-        {
+        // Read apart from the `if let`, which would hold the lock through its body.
+        let radio = state.radio.lock_safe().active.clone();
+        if let Some(ctx) = radio {
             sync_initial_station_and_spawn_api(state, ctx);
             state.session_saver.request_save();
             return Ok(());
@@ -653,9 +634,7 @@ pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<(), C
     };
 
     state.engine.set_active_item(queue_item.clone());
-    sync_mpris_from_queue_item(&queue_item, &state);
-    persist_queue_state(&state);
-    state.session_saver.request_save();
+    after_track_switch(&state, Some(&queue_item), true);
     Ok(())
 }
 
@@ -739,7 +718,7 @@ pub fn set_spectrum_enabled(enabled: bool, state: State<'_, AppState>) -> Result
 /// Before the first ticker tick, a snapshot is returned without draining the bus.
 #[tauri::command]
 pub async fn get_status(state: State<'_, AppState>) -> Result<PlaybackStatusDto, CommandError> {
-    let cached = state.last_status.read().ok().and_then(|s| s.clone());
+    let cached = state.last_status.read_safe().clone();
     if let Some(cached) = cached {
         return Ok((*cached).clone());
     }

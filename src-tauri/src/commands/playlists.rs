@@ -1,4 +1,5 @@
 use super::error::CommandError;
+use crate::media_protocol::CoverVersions;
 use crate::AppState;
 use domain::{CueSheet, ImportM3uResult, M3uEntry, M3uPlaylist, Playlist};
 use serde::{Deserialize, Serialize};
@@ -16,11 +17,11 @@ pub struct PlaylistExportDto {
     pub pinned: bool,
 }
 
-fn map_playlist_media_urls(mut pl: Playlist) -> Playlist {
+fn map_playlist_media_urls(covers: &CoverVersions, mut pl: Playlist) -> Playlist {
     let mut mapped_urls = Vec::with_capacity(pl.cover_urls.len());
     let mut mapped_album_ids = Vec::with_capacity(pl.cover_album_ids.len());
     for (album_id, raw_cover_path) in pl.cover_album_ids.into_iter().zip(pl.cover_urls) {
-        if let Some(url) = crate::media_protocol::album_cover_url_opt(album_id, &raw_cover_path) {
+        if let Some(url) = covers.url_opt(album_id, Some(&raw_cover_path)) {
             mapped_album_ids.push(album_id);
             mapped_urls.push(url);
         }
@@ -210,7 +211,10 @@ pub async fn delete_playlist(
 #[tauri::command]
 pub async fn list_playlists(state: State<'_, AppState>) -> Result<Vec<Playlist>, CommandError> {
     let playlists = state.db.list_playlists().await?;
-    Ok(playlists.into_iter().map(map_playlist_media_urls).collect())
+    Ok(playlists
+        .into_iter()
+        .map(|playlist| map_playlist_media_urls(&state.cover_versions, playlist))
+        .collect())
 }
 
 #[tauri::command]

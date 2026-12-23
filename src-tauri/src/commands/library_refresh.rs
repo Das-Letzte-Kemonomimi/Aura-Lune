@@ -4,6 +4,7 @@
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use crate::AppState;
+use audio_engine::sync::LockExt;
 use library::{RefreshMode, RefreshProgress, RefreshSummary};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -47,14 +48,11 @@ pub struct LibraryJobState {
 
 impl LibraryJobState {
     pub(super) fn current(&self) -> LibraryRefreshProgressDto {
-        self.progress
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.progress.lock_safe().clone()
     }
 
     pub(super) fn store(&self, dto: &LibraryRefreshProgressDto) {
-        *self.progress.lock().unwrap_or_else(|e| e.into_inner()) = dto.clone();
+        *self.progress.lock_safe() = dto.clone();
     }
 
     pub(super) fn reset_cancel(&self) -> Arc<AtomicBool> {
@@ -89,7 +87,7 @@ impl ProgressEmitter {
 
     pub(super) fn publish_phase(&self, phase: &'static str, processed: usize, total: usize) {
         {
-            let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+            let mut last = self.last.lock_safe();
             let due = last.is_none_or(|(at, last_phase)| {
                 last_phase != phase || at.elapsed() >= PROGRESS_MIN_INTERVAL
             });

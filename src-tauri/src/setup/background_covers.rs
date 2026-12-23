@@ -6,8 +6,8 @@
 //! user-selected or locally discovered covers (`update_album_cover_if_missing`).
 
 use crate::commands::metadata::sync_cover_to_discord_cache;
-use crate::media_protocol::album_cover_url_opt;
 use crate::AppState;
+use audio_engine::sync::LockExt;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -67,23 +67,12 @@ impl Drop for ActiveWorkerGuard<'_> {
 }
 
 pub fn current_cover_sync_progress(state: &AppState) -> CoverSyncProgress {
-    state
-        .jobs
-        .cover_sync
-        .progress
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
+    state.jobs.cover_sync.progress.lock_safe().clone()
 }
 
 fn publish_cover_sync_progress(app: &AppHandle, state: &AppState, progress: CoverSyncProgress) {
     {
-        let mut guard = state
-            .jobs
-            .cover_sync
-            .progress
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let mut guard = state.jobs.cover_sync.progress.lock_safe();
         *guard = progress.clone();
     }
     let _ = app.emit(COVER_SYNC_PROGRESS_EVENT, progress);
@@ -395,7 +384,7 @@ async fn persist_and_emit(
         );
     }
 
-    if let Some(cover_path) = album_cover_url_opt(album_id, &path_str) {
+    if let Some(cover_path) = state.cover_versions.url_opt(album_id, Some(&path_str)) {
         info!("Background cover fetched for album #{album_id} ('{album_title}')");
         let _ = app.emit(
             ALBUM_COVER_UPDATED_EVENT,
