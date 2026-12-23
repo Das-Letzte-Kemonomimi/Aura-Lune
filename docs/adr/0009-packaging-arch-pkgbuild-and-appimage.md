@@ -22,7 +22,7 @@
    - `soundtouch`: a lightweight real-time DSP engine (LGPL-2.1-or-later).
    - `bluez-utils`: detection and switching of Bluetooth A2DP codecs (LDAC, aptX HD, AAC, SBC-XQ).
 3. **Build-time dependencies (Build Depends)**:
-   - `cargo` + `rust` (2021 edition).
+   - `cargo` + `rust` (2024 edition).
    - `nodejs` + `npm` (React 19 + TypeScript + Vite).
    - `pkgconf` / `pkg-config`.
 

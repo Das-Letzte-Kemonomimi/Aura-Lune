@@ -109,7 +109,7 @@ The sink plays each buffer at its running time, but upstream elements process au
 
 - Pitch, tempo and rate (`auralune_dsp`) stay before the queue: Rubber Band produces bursty output and the queue slack is what keeps it from stuttering (raised from 80 ms in v1.0.4). Their changes are heard queue + sink buffer later.
 - The steady effects (EQ, PEQ, dynamics, widener, crossfeed, ReplayGain, limiter, reverb) and the analyser run after the queue, in the sink-paced thread.
-- The analyser still leads the listener by the sink buffer, so `pipeline/bus.rs` does not emit its messages on arrival: `spectrum_sync::SpectrumSync` holds them by stream time and releases the newest one the sink position (`query_raw_sink_position`, same timeline) has reached, half a ticker period early. Seeks and track changes show up as a backward timestamp and drop the old frames.
+- The analyser still leads the listener by the sink buffer, so `pipeline/bus/` does not emit its messages on arrival: `spectrum_sync::SpectrumSync` holds them by stream time and releases the newest one the sink position (`query_raw_sink_position`, same timeline) has reached, half a ticker period early. Seeks and track changes show up as a backward timestamp and drop the old frames.
 
 ### Isolation and safety
 1. **No allocation in critical callbacks**: DSP parameters are passed asynchronously through thread-safe structures with atomics, or through GStreamer element properties.

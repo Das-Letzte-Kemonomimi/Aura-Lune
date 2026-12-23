@@ -13,7 +13,7 @@ Before editing, identify which context the code runs in:
 
 - **Hot Audio Thread** (`dsp_node.rs`, `pipeline/probes.rs`, `dsp-rubberband`, `dsp-soundtouch`): Real-time streaming thread.
 - **Control Plane** (`pipeline/{graph,dsp,effects,equalizer,fades,source,stems,transport,seek,queue_ops,track_switch,snapshot}.rs`): Runs from commands/ticker off the streaming callback.
-- **Offline Analysis / Tagging** (`analysis/`, `hpss.rs`, `stem_separator.rs`, `transcoder.rs`, `metadata_editor.rs`): Runs inside `spawn_blocking` or worker threads.
+- **Offline Analysis / Tagging** (`analysis/`, `hpss.rs`, `stem_separator/`, `transcoder/`, `metadata_editor.rs`): Runs inside `spawn_blocking` or worker threads.
 
 ## 2. Apply Real-Time & Pipeline Invariants
 
@@ -27,7 +27,7 @@ Before editing, identify which context the code runs in:
 3. **Locking, URIs & Bus ownership**:
    - Lock order in `pipeline/`: `inner` may be held while acquiring `queue`, **never the reverse**. Always use `sync::LockExt::lock_safe()`, never `lock().unwrap()`.
    - Construct GStreamer URIs only via `audio_engine::uri` (`media_uri`, `media_uri_checked`, `local_path`).
-   - Drain bus messages only in `pipeline/bus.rs::poll_events` (driven by `playback_ticker.rs`).
+   - Drain bus messages only in `pipeline/bus/mod.rs::poll_events` (driven by `playback_ticker.rs`).
 4. **Windows native DSP & sink rules**:
    - Build `rubberband` and `soundtouch` via `vcpkg` using the **dynamic `x64-windows` triplet** (upstream `rubberband` rejects static Windows triplets like `x64-windows-static-md`). Runtime DSP and GStreamer DLLs must be staged directly beside `auralune-desktop.exe` (`./`), not only under `gstreamer\bin\`.
    - Keep platform-specific sink code inside `crates/audio-engine/src/pipeline/sink/{linux,windows}.rs`; guard `sink.find_property("device")` before querying device properties.
