@@ -79,7 +79,7 @@ pub async fn get_log_status() -> Result<LogStatusDto, CommandError> {
 /// Enables or disables session-only verbose (DEBUG) logging without changing disk caps.
 #[tauri::command]
 pub fn set_verbose_logging(enabled: bool) -> Result<bool, CommandError> {
-    logging::set_verbose_logging(enabled).map_err(CommandError::internal)
+    logging::set_verbose_logging(enabled).map_err(CommandError::from)
 }
 
 /// Returns a sanitized diagnostic report (compact ~16 KiB by default for Discord/GitHub clipboard).
@@ -146,7 +146,7 @@ pub async fn open_logs_folder() -> Result<String, CommandError> {
 #[tauri::command]
 pub async fn clear_diagnostic_logs() -> Result<LogStatusDto, CommandError> {
     tokio::task::spawn_blocking(|| {
-        logging::clear_logs().map_err(CommandError::internal)?;
+        logging::clear_logs()?;
         Ok(logging::log_status())
     })
     .await?

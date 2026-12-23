@@ -129,8 +129,34 @@ enum LogCommand {
         message: String,
     },
     Flush(mpsc::SyncSender<()>),
-    Clear(mpsc::SyncSender<Result<(), String>>),
+    Clear(mpsc::SyncSender<Result<(), LoggingError>>),
     Shutdown(mpsc::SyncSender<()>),
+}
+
+/// Why the log files or the log filter could not be changed.
+#[derive(Debug, thiserror::Error)]
+pub enum LoggingError {
+    #[error("Logging runtime is not initialized")]
+    NotInitialized,
+    #[error("Log writer thread is not running")]
+    WriterStopped,
+    #[error("Timed out while clearing active log file")]
+    ClearTimedOut,
+    #[error("Log filter reload handle is unavailable")]
+    FilterUnavailable,
+    #[error("Failed to update log filter: {0}")]
+    Filter(String),
+    #[error("Failed to {action}: {source}")]
+    Io {
+        action: &'static str,
+        source: io::Error,
+    },
+}
+
+impl LoggingError {
+    fn io(action: &'static str) -> impl FnOnce(io::Error) -> Self {
+        move |source| Self::Io { action, source }
+    }
 }
 
 pub struct LogWriterHandle {
@@ -189,14 +215,14 @@ impl LogWriterHandle {
         }
     }
 
-    pub fn clear(&self, timeout: Duration) -> Result<(), String> {
+    pub fn clear(&self, timeout: Duration) -> Result<(), LoggingError> {
         let (ack_tx, ack_rx) = mpsc::sync_channel(1);
         self.tx
             .send(LogCommand::Clear(ack_tx))
-            .map_err(|_| "Log writer thread is not running".to_string())?;
+            .map_err(|_| LoggingError::WriterStopped)?;
         ack_rx
             .recv_timeout(timeout)
-            .map_err(|_| "Timed out while clearing active log file".to_string())?
+            .map_err(|_| LoggingError::ClearTimedOut)?
     }
 
     pub fn shutdown(&self, timeout: Duration) {
@@ -396,7 +422,7 @@ impl WriterState {
         self.flush_buffer();
     }
 
-    fn clear(&mut self) -> Result<(), String> {
+    fn clear(&mut self) -> Result<(), LoggingError> {
         self.repeat_count = 0;
         self.last_key = None;
         self.dirty = false;
@@ -404,8 +430,8 @@ impl WriterState {
         self.writer = None;
 
         if self.dir.exists() {
-            let entries = fs::read_dir(&self.dir)
-                .map_err(|e| format!("Failed to read logs directory: {e}"))?;
+            let entries =
+                fs::read_dir(&self.dir).map_err(LoggingError::io("read logs directory"))?;
             for entry in entries.flatten() {
                 let name = entry.file_name();
                 let name_str = name.to_string_lossy();
@@ -414,8 +440,7 @@ impl WriterState {
                 }
             }
         } else {
-            fs::create_dir_all(&self.dir)
-                .map_err(|e| format!("Failed to create logs directory: {e}"))?;
+            fs::create_dir_all(&self.dir).map_err(LoggingError::io("create logs directory"))?;
         }
         self.open_active_file(true);
         Ok(())
@@ -690,24 +715,22 @@ pub fn flush_and_shutdown() {
     }
 }
 
-pub fn set_verbose_logging(enabled: bool) -> Result<bool, String> {
-    let runtime = RUNTIME
-        .get()
-        .ok_or_else(|| "Logging runtime is not initialized".to_string())?;
+pub fn set_verbose_logging(enabled: bool) -> Result<bool, LoggingError> {
+    let runtime = RUNTIME.get().ok_or(LoggingError::NotInitialized)?;
     let reload = runtime
         .reload_handle
         .as_ref()
-        .ok_or_else(|| "Log filter reload handle is unavailable".to_string())?;
+        .ok_or(LoggingError::FilterUnavailable)?;
     let filter_str = if enabled {
         VERBOSE_LOG_FILTER
     } else {
         DEFAULT_LOG_FILTER
     };
     let next_filter =
-        EnvFilter::try_new(filter_str).map_err(|e| format!("Invalid log filter: {e}"))?;
+        EnvFilter::try_new(filter_str).map_err(|e| LoggingError::Filter(e.to_string()))?;
     reload
         .reload(next_filter)
-        .map_err(|e| format!("Failed to update log filter: {e}"))?;
+        .map_err(|e| LoggingError::Filter(e.to_string()))?;
     runtime.verbose_enabled.store(enabled, Ordering::Relaxed);
     tracing::info!(
         "Verbose session logging {}",
@@ -807,10 +830,8 @@ pub fn log_status_in_dir(
     }
 }
 
-pub fn clear_logs() -> Result<(), String> {
-    let runtime = RUNTIME
-        .get()
-        .ok_or_else(|| "Logging runtime is not initialized".to_string())?;
+pub fn clear_logs() -> Result<(), LoggingError> {
+    let runtime = RUNTIME.get().ok_or(LoggingError::NotInitialized)?;
     let Some(dir) = runtime.log_dir.as_deref() else {
         return Ok(());
     };
@@ -822,12 +843,11 @@ pub fn clear_logs_in_dir(
     dir: &Path,
     _config: &LogConfig,
     writer: Option<&LogWriterHandle>,
-) -> Result<(), String> {
+) -> Result<(), LoggingError> {
     if let Some(handle) = writer {
         handle.clear(FLUSH_TIMEOUT)?;
     } else if dir.exists() {
-        let entries =
-            fs::read_dir(dir).map_err(|e| format!("Failed to read logs directory: {e}"))?;
+        let entries = fs::read_dir(dir).map_err(LoggingError::io("read logs directory"))?;
         for entry in entries.flatten() {
             let name = entry.file_name();
             let name_str = name.to_string_lossy();
@@ -845,15 +865,15 @@ pub fn write_crash_report(
     dir: &Path,
     config: &LogConfig,
     raw_report: &str,
-) -> Result<PathBuf, String> {
-    fs::create_dir_all(dir).map_err(|e| format!("Failed to create logs directory: {e}"))?;
+) -> Result<PathBuf, LoggingError> {
+    fs::create_dir_all(dir).map_err(LoggingError::io("create logs directory"))?;
     let sanitized = sanitize_log_text(raw_report);
     let max_bytes = config.max_crash_file_bytes.max(128);
     let capped = truncate_utf8(&sanitized, max_bytes);
 
     let latest_path = dir.join(CRASH_LATEST_FILENAME);
     fs::write(&latest_path, capped.as_bytes())
-        .map_err(|e| format!("Failed to write latest crash report: {e}"))?;
+        .map_err(LoggingError::io("write latest crash report"))?;
 
     let stamp = Utc::now().format("%Y%m%d-%H%M%S-%3f");
     let mut archive_path = dir.join(format!("crash-{stamp}.log"));
@@ -863,7 +883,7 @@ pub fn write_crash_report(
         counter += 1;
     }
     fs::write(&archive_path, capped.as_bytes())
-        .map_err(|e| format!("Failed to write archived crash report: {e}"))?;
+        .map_err(LoggingError::io("write archived crash report"))?;
 
     prune_crash_logs(dir, config.max_crash_files);
     Ok(latest_path)
