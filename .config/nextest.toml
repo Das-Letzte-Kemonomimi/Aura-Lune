@@ -15,7 +15,7 @@ engine-headless = { max-threads = 4 }
 # `AudioEngine::new` opens the real output and must stay serial. The first matching override
 # wins, so this one comes before the serial one. Keep the `profile.ci` copy below in step.
 [[profile.default.overrides]]
-filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|stem_repeat_test)::/)'
+filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|spectrum_stereo_test|stem_repeat_test)::/)'
 test-group = "engine-headless"
 
 # The longest tests start first, so none of them is left running alone at the end.
@@ -57,7 +57,7 @@ failure-output = "immediate-final"
 
 # The small CI runners keep every engine test serial: a flaky one there blocks a release.
 [[profile.ci.overrides]]
-filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|stem_repeat_test)::/)'
+filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|spectrum_stereo_test|stem_repeat_test)::/)'
 test-group = "serial"
 
 [profile.ci.junit]

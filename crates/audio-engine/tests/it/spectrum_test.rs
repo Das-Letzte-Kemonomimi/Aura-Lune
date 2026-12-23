@@ -1,17 +1,24 @@
 use audio_engine::spectrum::{
-    ANALYSER_BANDS, DEFAULT_SAMPLE_RATE, DISPLAY_BANDS, DisplayBands, SPECTRUM_FLOOR_DB,
-    log_band_bin_ranges, normalize_db,
+    ANALYSER_THRESHOLD_DB, DISPLAY_BANDS, DisplayBands, SPECTRUM_FLOOR_DB, SPECTRUM_INTERVAL,
+    analyser_bands, band_edges, normalize_db, window_centre_secs,
 };
 
-const BINS: usize = ANALYSER_BANDS as usize;
-const RATE: u32 = DEFAULT_SAMPLE_RATE;
+const RATES: [u32; 6] = [22_050, 44_100, 48_000, 88_200, 96_000, 192_000];
+/// What the `spectrum` element reports for the bins of a full-scale sine: the Hamming main lobe.
+const SINE_PEAK_DB: f32 = -11.4;
+const SINE_SIDE_DB: f32 = -11.4 - 7.36;
 
-/// The bands of one channel whose bins have these levels (0 = floor, 1 = full scale).
-fn bands_of(levels: &[f32]) -> Vec<f32> {
+/// The bands of one channel, in dBFS.
+fn bands_db(rate: u32, db: impl Fn(usize) -> f32) -> Vec<f32> {
     let mut out = Vec::new();
-    let db = |bin: usize| SPECTRUM_FLOOR_DB * (1.0 - levels[bin]);
-    DisplayBands::default().append(levels.len(), RATE, db, &mut out);
-    out
+    DisplayBands::default().append(analyser_bands(rate) as usize, rate, db, &mut out);
+    out.iter()
+        .map(|level| (1.0 - level) * SPECTRUM_FLOOR_DB)
+        .collect()
+}
+
+fn bin_hz(rate: u32) -> f32 {
+    rate as f32 / 2.0 / (analyser_bands(rate) - 1) as f32
 }
 
 #[test]
@@ -20,126 +27,86 @@ fn test_normalize_db_maps_floor_to_zero_and_full_scale_to_one() {
         [SPECTRUM_FLOOR_DB, 0.0, -37.5].map(normalize_db),
         [0.0, 1.0, 0.5]
     );
-    assert_eq!(
-        [-200.0, 12.0].map(normalize_db),
-        [0.0, 1.0],
-        "out-of-range values are clamped"
-    );
+    assert_eq!([-200.0, 12.0].map(normalize_db), [0.0, 1.0]);
 }
 
 #[test]
-fn test_full_fft_is_pooled_to_display_bands_in_range() {
-    let raw: Vec<f32> = (0..BINS).map(|i| i as f32 / (BINS - 1) as f32).collect();
-    let bands = bands_of(&raw);
-    assert_eq!(bands.len(), DISPLAY_BANDS);
-    assert!(bands.iter().all(|b| (0.0..=1.0).contains(b)));
-    assert!(
-        bands.windows(2).all(|w| w[1] >= w[0]),
-        "rising input → rising bands"
-    );
-}
-
-#[test]
-fn test_band_ranges_are_ordered_non_empty_and_in_bounds() {
-    for (bins, rate) in [
-        (BINS, 44_100),
-        (BINS, 48_000),
-        (BINS, 96_000),
-        (64, 44_100),
-        (17, 8_000),
-    ] {
-        let ranges = log_band_bin_ranges(bins, rate);
-        for &(s, e) in &ranges {
-            assert!(
-                s < e && e <= bins,
-                "bins={bins} rate={rate} range=({s},{e})"
-            );
-        }
+fn test_bins_are_equally_wide_at_every_rate() {
+    for rate in RATES {
         assert!(
-            ranges
-                .windows(2)
-                .all(|w| w[1].0 >= w[0].0 && w[1].1 >= w[0].1),
-            "bins={bins} rate={rate}: ranges must move upwards"
+            (10.0..12.0).contains(&bin_hz(rate)),
+            "{rate}: {}",
+            bin_hz(rate)
         );
     }
 }
 
 #[test]
-fn test_bass_is_resolved_into_several_bars() {
-    // The old 64-band analyser put 0-344 Hz into a single bin. With 1024 bands a
-    // 100 Hz kick and a 250 Hz bass line must light different bars.
-    let bin_hz = (RATE as f32 / 2.0) / BINS as f32;
-    let tone = |hz: f32| {
-        let mut raw = vec![0.0f32; BINS];
-        raw[(hz / bin_hz) as usize] = 1.0;
-        let bands = bands_of(&raw);
-        bands
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(i, _)| i)
-            .unwrap()
-    };
-    let (kick, bass, mid, air) = (tone(100.0), tone(250.0), tone(1_000.0), tone(15_000.0));
-    assert!(
-        kick < bass && bass < mid && mid < air,
-        "{kick} {bass} {mid} {air}"
-    );
-    assert!(
-        bass < DISPLAY_BANDS / 2,
-        "250 Hz must sit in the lower half of the bars, got {bass}"
-    );
-}
-
-#[test]
-fn test_pooling_partial_spectra_never_panics() {
-    for len in DISPLAY_BANDS..DISPLAY_BANDS * 5 {
-        let raw = vec![0.5f32; len];
-        assert_eq!(bands_of(&raw).len(), DISPLAY_BANDS, "len={len}");
+fn test_windows_overlap_at_every_rate() {
+    for rate in RATES {
+        let window = 2.0 * f64::from(analyser_bands(rate) - 1) / f64::from(rate);
+        assert!(window > SPECTRUM_INTERVAL.as_secs_f64(), "{rate}: {window}");
     }
-    assert_eq!(bands_of(&[1.0, 0.0, 1.0]), [1.0, 0.0, 1.0], "few bins stay");
 }
 
 #[test]
-fn test_channels_are_appended_and_a_new_format_replaces_the_layout() {
+fn test_edges_rise_and_stay_in_range() {
+    for rate in RATES {
+        let bins = analyser_bands(rate) as usize;
+        let edges = band_edges(bins, rate);
+        assert!(
+            edges.is_sorted() && edges[DISPLAY_BANDS] <= bins as f32,
+            "{rate}"
+        );
+    }
+}
+
+#[test]
+fn test_a_full_scale_sine_reads_zero_db_at_every_rate() {
+    for rate in RATES {
+        let tone = (1_000.0 / bin_hz(rate)).round() as usize;
+        let bands = bands_db(rate, |bin| match bin.abs_diff(tone) {
+            0 => SINE_PEAK_DB,
+            1 => SINE_SIDE_DB,
+            _ => ANALYSER_THRESHOLD_DB as f32,
+        });
+        let total: f32 = bands.iter().map(|db| 10.0f32.powf(db / 10.0)).sum();
+        assert!((10.0 * total.log10()).abs() < 0.2, "{rate}: {bands:?}");
+    }
+}
+
+#[test]
+fn test_pink_noise_is_flat() {
+    for rate in RATES {
+        let pink = |bin: usize| -40.0 - 10.0 * (bin.max(1) as f32 * bin_hz(rate) / 1_000.0).log10();
+        let bands = bands_db(rate, pink);
+        // The lowest bands are as narrow as a bin.
+        let (low, high) = bands[6..]
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(l, h), &b| (l.min(b), h.max(b)));
+        assert!(high - low < 1.0, "{rate}: {bands:?}");
+    }
+}
+
+#[test]
+fn test_dc_offset_is_ignored() {
+    let bands = bands_db(96_000, |bin| if bin == 0 { 0.0 } else { -120.0 });
+    assert!(bands.iter().all(|&db| db == SPECTRUM_FLOOR_DB), "{bands:?}");
+}
+
+#[test]
+fn test_few_bins_stay_and_channels_are_appended() {
     let mut bands = DisplayBands::default();
     let mut out = Vec::new();
-    bands.append(BINS, RATE, |_| 0.0, &mut out);
-    bands.append(BINS, RATE, |_| SPECTRUM_FLOOR_DB, &mut out);
-    assert_eq!(out.len(), 2 * DISPLAY_BANDS);
-    assert!(out[..DISPLAY_BANDS].iter().all(|&b| b == 1.0));
-    assert!(out[DISPLAY_BANDS..].iter().all(|&b| b == 0.0));
-
-    // A tone at bin 100 moves to a higher band when every bin covers twice the range.
-    let loudest = |out: &[f32]| {
-        (0..out.len())
-            .max_by(|&a, &b| out[a].total_cmp(&out[b]))
-            .unwrap()
-    };
-    let tone = |bin: usize| if bin == 100 { 0.0 } else { SPECTRUM_FLOOR_DB };
-    let (mut at_44, mut at_88) = (Vec::new(), Vec::new());
-    bands.append(BINS, 44_100, tone, &mut at_44);
-    bands.append(BINS, 88_200, tone, &mut at_88);
-    assert!(loudest(&at_88) > loudest(&at_44));
+    bands.append(3, 44_100, |bin| [0.0, -75.0, 0.0][bin], &mut out);
+    assert_eq!(out, [1.0, 0.0, 1.0]);
+    bands.append(2049, 44_100, |_| -120.0, &mut out);
+    assert_eq!(out.len(), 3 + DISPLAY_BANDS);
 }
 
 #[test]
-fn test_display_bands_cover_the_audible_range_at_44k() {
-    let ranges = log_band_bin_ranges(BINS, RATE);
-    let bin_hz = (RATE as f32 / 2.0) / BINS as f32;
-    assert!(
-        ranges.windows(2).all(|w| w[1].0 >= w[0].0),
-        "starts never decrease"
-    );
-    let (_, last_end) = ranges[DISPLAY_BANDS - 1];
-    assert!(
-        last_end as f32 * bin_hz >= 19_900.0,
-        "the top band reaches 20 kHz, ends at {} Hz",
-        last_end as f32 * bin_hz
-    );
-    let distinct_starts = ranges.windows(2).filter(|w| w[1].0 != w[0].0).count();
-    assert!(
-        distinct_starts >= DISPLAY_BANDS - 4,
-        "only the lowest bands may share a bin, distinct={distinct_starts}"
-    );
+fn test_window_centre_is_measured_back_from_the_interval_end() {
+    let centre = window_centre_secs(2049, 48_000, SPECTRUM_INTERVAL);
+    assert!((centre - (0.05 - 2048.0 / 48_000.0)).abs() < 1e-9);
+    assert!(window_centre_secs(4097, 44_100, SPECTRUM_INTERVAL) < 0.0);
 }

@@ -76,7 +76,7 @@ uridecodebin            (auto demux & decode: FLAC, MP3, OGG/Opus, WAV, AAC…; 
   -> stereo_widener     (identity element + F32 pad probe, Mid/Side)
   -> bs2b               (crossfeed)
   -> rglimiter          (soft clip protector, enabled with "prevent clipping")
-  -> spectrum           (analyser for the visualisers, 512 bands)
+  -> spectrum           (per-channel analyser for the visualisers, 4096-point FFT at 44.1/48 kHz, longer at higher rates)
   -> audioconvert -> audioresample
   -> volume             (user volume: linear gain 0..1, smooth ramps in pipeline/fades.rs)
   -> sink               (pulsesink via pipewire-pulse, then pipewiresink, then autoaudiosink)

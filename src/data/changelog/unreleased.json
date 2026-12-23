@@ -117,6 +117,10 @@
     {
       "en": "On Windows, a downloaded update is now installed when you quit Auralune, even if you did not press “Restart now”.",
       "pl": "W systemie Windows pobrana aktualizacja instaluje się teraz po zamknięciu Auralune, także bez klikania „Uruchom ponownie”."
+    },
+    {
+      "en": "Visualizers follow the music more faithfully: bass no longer drowns out the high notes, short hits are not missed, hi-res files show the same detail as others, and motion is smoother on fast screens.",
+      "pl": "Wizualizery wierniej oddają muzykę: bas nie zagłusza już wysokich dźwięków, krótkie uderzenia nie są pomijane, pliki hi-res mają tyle samo szczegółów co inne, a ruch jest płynniejszy na szybkich ekranach."
     }
   ],
   "fixed": [
@@ -211,6 +215,14 @@
     {
       "en": "On Linux, the Auralune entry in your app menu keeps working after the first start and no longer appears twice.",
       "pl": "W Linuksie wpis Auralune w menu aplikacji działa także po pierwszym uruchomieniu i nie pojawia się już dwa razy."
+    },
+    {
+      "en": "Visualizers and VU meters now show the left and right channels separately. Before, sounds that differ between the channels could disappear from the picture.",
+      "pl": "Wizualizery i wskaźniki VU pokazują teraz osobno lewy i prawy kanał. Wcześniej dźwięki, które różnią się między kanałami, mogły znikać z obrazu."
+    },
+    {
+      "en": "If a song can only be read part-way, its waveform now stays in step with playback instead of being stretched over the whole song.",
+      "pl": "Jeśli utwór da się odczytać tylko częściowo, jego fala zgadza się teraz z odtwarzaniem, zamiast rozciągać się na cały utwór."
     }
   ]
 }
