@@ -22,7 +22,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "clean:builds": "node scripts/clean-old-builds.mjs",
+    "tauri": "node scripts/clean-old-builds.mjs && tauri"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

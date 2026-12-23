@@ -36,6 +36,9 @@ cargo test -p storage --test schema_migrations_test
 # After adding, renaming or removing a Tauri command
 npm run gen:commands           # Refreshes src/api/commands.generated.ts
 
+# Free disk space: removes builds that newer ones replaced (also runs before `npm run tauri` and the full test suite)
+npm run clean:builds            # -- --dry-run only shows the size
+
 # Skill links missing or broken (e.g. fresh checkout)
 npm run skills:check
 npm run skills:install

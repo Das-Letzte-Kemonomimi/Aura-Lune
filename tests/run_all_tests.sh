@@ -74,6 +74,9 @@ echo -e "${CYAN}   Strict CI Mirror: cargo fmt • oxlint • vitest • clippy 
 echo -e "${PURPLE}🌸 ========================================================== 🌸${RESET}"
 echo ""
 
+# Drop build output that newer builds have replaced
+node scripts/clean-old-builds.mjs
+
 # Pre-flight check: Auto-format if requested
 if [[ "$AUTO_FIX" == true ]]; then
     echo -e "${YELLOW}🔧 Auto-fix enabled: Formatting Rust code with 'cargo fmt --all'...${RESET}"
