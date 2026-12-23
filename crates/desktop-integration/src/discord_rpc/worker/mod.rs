@@ -1,5 +1,8 @@
 //! Background Discord RPC worker loop and connection state management.
 
+mod activity;
+mod connection;
+
 use super::activity::build_activity_payload;
 use super::transport::{
     BoxedIpcRead, BoxedIpcWrite, connect_and_handshake, read_ipc_frame, send_ipc_frame,
@@ -15,13 +18,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinHandle;
 use tracing::{debug, info};
 
-/// How long until Discord's progress bar has passed the end of a track that started at
-/// `start_unix`; the bar has to be reset if the track is still playing by then.
-fn time_until_overrun(start_unix: u64, duration_ms: u64, now_unix: u64) -> Option<Duration> {
-    let duration_secs = duration_ms / 1000;
-    (duration_secs > 0)
-        .then(|| Duration::from_secs((start_unix + duration_secs + 2).saturating_sub(now_unix)))
-}
+use activity::time_until_overrun;
 
 fn unix_now() -> u64 {
     SystemTime::now()
@@ -323,178 +320,6 @@ impl DiscordRpcWorker {
     fn next_nonce(&mut self) -> String {
         self.nonce_counter += 1;
         self.nonce_counter.to_string()
-    }
-
-    /// Publishes the worker-owned fields (`connected`, `current_activity`). `enabled` and `client_id`
-    /// belong to the controller, which writes them before sending the command: the worker's copies
-    /// lag behind (e.g. during an 800 ms handshake) and must never overwrite a newer setting.
-    fn update_shared_status(&self) {
-        if let Ok(mut st) = self.status.write() {
-            if !st.enabled {
-                st.connected = false;
-                st.current_activity = None;
-                return;
-            }
-            st.connected = self.writer.is_some();
-            st.current_activity = self.current_track.as_ref().map(|t| {
-                if !t.artist.is_empty() {
-                    format!("{} - {}", t.artist, t.title)
-                } else {
-                    t.title.clone()
-                }
-            });
-        }
-    }
-
-    fn disconnect(&mut self) {
-        self.writer = None;
-        if let Some(reader) = self.reader.take() {
-            // It holds the other half of the connection, which stays open until it is gone.
-            reader.abort();
-        }
-        self.update_shared_status();
-    }
-
-    /// Discord went away: shows that at once and tries again soon.
-    fn connection_lost(&mut self) {
-        self.disconnect();
-        self.reconnect_attempts = 0;
-        self.schedule_reconnect();
-    }
-
-    fn schedule_reconnect(&mut self) {
-        let backoff = next_reconnect_backoff(self.reconnect_attempts);
-        self.reconnect_attempts = self.reconnect_attempts.saturating_add(1);
-        self.next_connect_at = Some(tokio::time::Instant::now() + backoff);
-    }
-
-    /// Takes over a connection whose handshake is done.
-    fn attach(&mut self, mut read_half: BoxedIpcRead, write_half: BoxedIpcWrite) {
-        self.connection_id += 1;
-        let id = self.connection_id;
-        let closed = self.closed_tx.clone();
-        self.reader = Some(tokio::spawn(async move {
-            while let Ok((opcode, _)) = read_ipc_frame(&mut read_half).await {
-                tracing::trace!("Discord IPC response opcode {opcode}");
-            }
-            let _ = closed.send(id);
-        }));
-        self.writer = Some(write_half);
-        self.reset_reconnect_backoff();
-        self.update_shared_status();
-    }
-
-    async fn try_connect(&mut self) -> bool {
-        if self.writer.is_some() {
-            return true;
-        }
-
-        if let Some(deadline) = self.next_connect_at
-            && tokio::time::Instant::now() < deadline
-        {
-            return false;
-        }
-
-        if let Some((read_half, write_half, endpoint)) =
-            connect_and_handshake(&self.client_id).await
-        {
-            info!("Connected to Discord RPC via {endpoint}");
-            self.attach(read_half, write_half);
-            return true;
-        }
-
-        self.schedule_reconnect();
-        self.update_shared_status();
-        false
-    }
-
-    async fn refresh_activity(&mut self) {
-        if !self.enabled {
-            return;
-        }
-
-        let track = match &self.current_track {
-            Some(t) => t.clone(),
-            None => {
-                self.clear_discord_activity().await;
-                return;
-            }
-        };
-
-        if self.playback_state == PlaybackState::Stopped {
-            self.clear_discord_activity().await;
-            return;
-        }
-
-        if !self.try_connect().await {
-            return;
-        }
-
-        let nonce = self.next_nonce();
-        let pid = std::process::id();
-
-        let now_unix = unix_now();
-
-        let elapsed_secs = self.current_position_ms / 1000;
-        let start_time = now_unix.saturating_sub(elapsed_secs);
-        self.last_start_unix = Some(start_time);
-
-        let activity = build_activity_payload(
-            &track,
-            self.playback_state,
-            self.current_position_ms,
-            self.current_duration_ms,
-            now_unix,
-        );
-
-        let payload = serde_json::json!({
-            "cmd": "SET_ACTIVITY",
-            "args": {
-                "pid": pid,
-                "activity": activity
-            },
-            "nonce": nonce
-        })
-        .to_string();
-
-        if let Some(writer) = self.writer.as_mut() {
-            if let Err(e) = send_ipc_frame(writer, 1, &payload).await {
-                debug!("Failed to send SET_ACTIVITY to Discord: {}", e);
-                self.connection_lost();
-            } else {
-                info!("Sent the activity to Discord RPC: {}", track.title);
-                self.update_shared_status();
-            }
-        }
-    }
-
-    async fn clear_discord_activity(&mut self) {
-        if self.writer.is_none() {
-            self.update_shared_status();
-            return;
-        }
-
-        let nonce = self.next_nonce();
-        let pid = std::process::id();
-        let payload = serde_json::json!({
-            "cmd": "SET_ACTIVITY",
-            "args": {
-                "pid": pid,
-                "activity": serde_json::Value::Null
-            },
-            "nonce": nonce
-        })
-        .to_string();
-
-        if let Some(writer) = self.writer.as_mut() {
-            if let Err(e) = send_ipc_frame(writer, 1, &payload).await {
-                debug!("Failed to clear the Discord activity: {}", e);
-                self.connection_lost();
-            } else {
-                debug!("Cleared the Discord RPC activity");
-                self.update_shared_status();
-            }
-        }
     }
 }
 
