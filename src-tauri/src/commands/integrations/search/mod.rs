@@ -5,6 +5,7 @@ pub mod auth_browser;
 pub mod cache_meta;
 pub mod loudness;
 pub mod resolution;
+mod runtime;
 pub mod secrets;
 pub mod server_sync;
 
@@ -21,6 +22,8 @@ pub use resolution::{
     invalidate_provider_stream, note_playing_uri, prewarm_provider_uri,
     resolve_provider_uri_blocking,
 };
+use runtime::{current_active_provider_id, current_enabled_providers, current_registry};
+pub(crate) use runtime::{provider_by_id, reload_registry_from_db, start_providers};
 pub use server_sync::*;
 
 use super::super::error::CommandError;
@@ -231,67 +234,6 @@ pub async fn search_set_youtube_quality(
     reload_registry_from_db(&state, &data_dir).await
 }
 
-pub async fn reload_registry_from_db(
-    state: &AppState,
-    data_dir: &Path,
-) -> Result<(), CommandError> {
-    let mut settings = state.db.list_app_settings().await?;
-    secrets::hydrate_and_migrate_provider_secrets(
-        &state.db,
-        data_dir,
-        &mut settings,
-        &PROVIDER_SECRET_KEYS,
-    )
-    .await;
-    let (cache_enabled, cache_max_mb) = cache_meta::parse_cache_policy(&settings);
-    state
-        .provider_cache_enabled
-        .store(cache_enabled, std::sync::atomic::Ordering::Relaxed);
-    state
-        .provider_cache_max_mb
-        .store(cache_max_mb, std::sync::atomic::Ordering::Relaxed);
-    let next = build_provider_registry_with_innertube(
-        &settings,
-        data_dir,
-        Some(Arc::clone(&state.youtube_innertube)),
-    );
-    if let Ok(mut guard) = state.providers.write() {
-        *guard = next;
-    }
-    Ok(())
-}
-
-pub(crate) fn provider_by_id(
-    state: &AppState,
-    provider_id: &str,
-) -> Option<Arc<dyn providers::MusicProvider>> {
-    current_registry(state).get(provider_id).ok()
-}
-
-pub(super) fn current_registry(state: &AppState) -> Arc<ProviderRegistry> {
-    state
-        .providers
-        .read()
-        .map(|g| Arc::clone(&g))
-        .unwrap_or_else(|e| Arc::clone(&e.into_inner()))
-}
-
-pub(super) fn current_active_provider_id(state: &AppState) -> String {
-    state
-        .active_search_provider
-        .read()
-        .map(|g| g.clone())
-        .unwrap_or_else(|_| DEFAULT_PROVIDER_ID.to_string())
-}
-
-pub(super) fn current_enabled_providers(state: &AppState) -> Vec<String> {
-    state
-        .enabled_search_providers
-        .read()
-        .map(|g| g.clone())
-        .unwrap_or_else(|_| vec![DEFAULT_PROVIDER_ID.to_string()])
-}
-
 /// Resolves enabled provider IDs from `app_settings` (defaults to YouTube + any already signed-in server).
 pub fn resolve_enabled_providers(
     settings: &HashMap<String, String>,
@@ -364,7 +306,7 @@ async fn ensure_provider_enabled_locked(
     }
     updated.push(provider_id.to_string());
     persist_enabled_providers(state, &updated).await?;
-    if let Ok(mut guard) = state.enabled_search_providers.write() {
+    if let Ok(mut guard) = state.providers.enabled.write() {
         *guard = updated;
     }
     Ok(())
@@ -372,9 +314,10 @@ async fn ensure_provider_enabled_locked(
 
 async fn record_provider_covers(state: &AppState, items: Vec<CatalogItem>) {
     let cache_enabled = state
-        .provider_cache_enabled
+        .providers
+        .cache_enabled
         .load(std::sync::atomic::Ordering::Relaxed);
-    let data_dir = state.provider_data_dir.clone();
+    let data_dir = state.providers.data_dir.clone();
     let st = state.clone();
     let _ = tokio::task::spawn_blocking(move || {
         for item in &items {
@@ -489,10 +432,10 @@ fn catalog_items_to_queue_items(
 }
 
 #[tauri::command]
-pub fn search_providers_list(
+pub async fn search_providers_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<ProviderStatus>, CommandError> {
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let active = current_active_provider_id(&state);
     let enabled = current_enabled_providers(&state);
     Ok(registry.list_statuses_with_enabled(&active, &enabled))
@@ -504,7 +447,7 @@ pub async fn search_set_active_provider(
     state: State<'_, AppState>,
 ) -> Result<ProviderStatus, CommandError> {
     let _settings_guard = provider_settings_lock().lock().await;
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let target = registry.get(&provider_id)?;
     let id = target.id().to_string();
     let enabled = current_enabled_providers(&state);
@@ -518,7 +461,7 @@ pub async fn search_set_active_provider(
         .db
         .set_app_setting(SEARCH_ACTIVE_PROVIDER_KEY, &id)
         .await?;
-    if let Ok(mut guard) = state.active_search_provider.write() {
+    if let Ok(mut guard) = state.providers.active.write() {
         *guard = id.clone();
     }
 
@@ -536,7 +479,7 @@ pub async fn search_set_provider_enabled(
     state: State<'_, AppState>,
 ) -> Result<Vec<ProviderStatus>, CommandError> {
     let _settings_guard = provider_settings_lock().lock().await;
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let target = registry.get(&provider_id)?;
     let id = target.id().to_string();
 
@@ -550,7 +493,7 @@ pub async fn search_set_provider_enabled(
     }
 
     persist_enabled_providers(&state, &next_enabled).await?;
-    if let Ok(mut guard) = state.enabled_search_providers.write() {
+    if let Ok(mut guard) = state.providers.enabled.write() {
         *guard = next_enabled.clone();
     }
 
@@ -561,7 +504,7 @@ pub async fn search_set_provider_enabled(
             .db
             .set_app_setting(SEARCH_ACTIVE_PROVIDER_KEY, &next_active)
             .await?;
-        if let Ok(mut guard) = state.active_search_provider.write() {
+        if let Ok(mut guard) = state.providers.active.write() {
             *guard = next_active.clone();
         }
     }
@@ -574,7 +517,7 @@ pub async fn search_browse_categories(
     provider_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<BrowseCategory>, CommandError> {
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
     Ok(provider.browse_categories().await?)
 }
@@ -585,7 +528,7 @@ pub async fn search_fetch_category_covers(
     categories: Vec<BrowseCategory>,
     state: State<'_, AppState>,
 ) -> Result<HashMap<String, String>, CommandError> {
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
     Ok(provider.resolve_category_covers(&categories).await)
 }
@@ -597,7 +540,7 @@ pub async fn search_browse_category_detail(
     params: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<BrowseSection>, CommandError> {
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
     Ok(provider
         .browse_category_items(&category_id, params.as_deref())
@@ -609,29 +552,29 @@ pub async fn search_get_user_library(
     provider_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<BrowseSection>, CommandError> {
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
     Ok(provider.get_user_library().await?)
 }
 
 #[tauri::command]
 pub async fn search_clear_stream_cache(state: State<'_, AppState>) -> Result<u64, CommandError> {
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let mut freed = 0_u64;
     for provider in registry.all_providers() {
         freed = freed.saturating_add(provider.clear_stream_cache().await?);
     }
-    let dir = state.provider_data_dir.clone();
+    let dir = state.providers.data_dir.clone();
     let extra =
         tokio::task::spawn_blocking(move || cache_meta::clear_all_provider_caches_sync(&dir))
             .await
             .unwrap_or(0);
-    if let Ok(mut meta) = state.provider_track_meta.write() {
+    if let Ok(mut meta) = state.providers.track_meta.write() {
         for entry in meta.values_mut() {
             entry.is_cached = false;
         }
     }
-    if let Ok(mut covers) = state.provider_covers.write() {
+    if let Ok(mut covers) = state.providers.covers.write() {
         covers.clear();
     }
     Ok(freed.saturating_add(extra))
@@ -649,7 +592,7 @@ pub async fn search_query(
     if trimmed.is_empty() {
         return Err(CommandError::validation("Search query must not be empty."));
     }
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
     let items = provider.search(&trimmed, kind, limit.unwrap_or(25)).await?;
     Ok(SearchResults {
@@ -667,7 +610,7 @@ pub async fn search_get_collection(
     params: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CollectionDetail, CommandError> {
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
     Ok(provider
         .get_collection_tracks(kind, &item_id, params.as_deref())
@@ -720,7 +663,7 @@ pub async fn search_play_items(
     if items.is_empty() {
         return Err(CommandError::validation("No items provided to play."));
     }
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let expanded = expand_catalog_items_for_queue(&registry, items).await?;
     let queue_items = catalog_items_to_queue_items(&expanded, &registry)?;
     record_provider_covers(&state, expanded).await;
@@ -762,7 +705,7 @@ pub async fn search_queue_items(
     if items.is_empty() {
         return Err(CommandError::validation("No items provided to queue."));
     }
-    let registry = current_registry(&state);
+    let registry = current_registry(&state).await;
     let expanded = expand_catalog_items_for_queue(&registry, items).await?;
     let queue_items = catalog_items_to_queue_items(&expanded, &registry)?;
     record_provider_covers(&state, expanded).await;

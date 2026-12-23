@@ -26,24 +26,33 @@ fn connect_secret_service() -> Option<dbus_secret_service::SecretService> {
         .ok()
 }
 
+fn read_secret(ss: &dbus_secret_service::SecretService, key: &str) -> Option<String> {
+    let attrs = HashMap::from([
+        (KEYRING_ATTR_APP_KEY, KEYRING_APP_ID),
+        (KEYRING_ATTR_SECRET_KEY, key),
+    ]);
+    let found = ss.search_items(attrs).ok()?;
+    let item = found.unlocked.into_iter().chain(found.locked).next()?;
+    let _ = item.ensure_unlocked();
+    let bytes = item.get_secret().ok()?;
+    let text = String::from_utf8(bytes).ok()?;
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
 impl SecretStore for LinuxSecretService {
     fn get(&self, key: &str) -> Option<String> {
-        let ss = connect_secret_service()?;
-        let attrs = HashMap::from([
-            (KEYRING_ATTR_APP_KEY, KEYRING_APP_ID),
-            (KEYRING_ATTR_SECRET_KEY, key),
-        ]);
-        let found = ss.search_items(attrs).ok()?;
-        let item = found.unlocked.into_iter().chain(found.locked).next()?;
-        let _ = item.ensure_unlocked();
-        let bytes = item.get_secret().ok()?;
-        let text = String::from_utf8(bytes).ok()?;
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
-            None
-        } else {
-            Some(trimmed.to_string())
-        }
+        read_secret(&connect_secret_service()?, key)
+    }
+
+    /// One connection for all keys: each one negotiates its own encryption.
+    fn get_many(&self, keys: &[&str]) -> HashMap<String, String> {
+        let Some(ss) = connect_secret_service() else {
+            return HashMap::new();
+        };
+        keys.iter()
+            .filter_map(|key| Some(((*key).to_string(), read_secret(&ss, key)?)))
+            .collect()
     }
 
     fn set(&self, key: &str, value: &str) -> bool {

@@ -18,7 +18,7 @@ use tracing::info;
 pub fn get_discord_rpc_status(
     state: State<'_, AppState>,
 ) -> Result<desktop_integration::DiscordRpcStatus, CommandError> {
-    if let Some(discord) = &state.discord_rpc {
+    if let Some(discord) = &state.integrations.discord_rpc {
         Ok(discord.get_status())
     } else {
         Ok(desktop_integration::DiscordRpcStatus {
@@ -36,7 +36,7 @@ pub async fn set_discord_rpc_enabled(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     info!("Tauri command: set_discord_rpc_enabled({})", enabled);
-    if let Some(discord) = &state.discord_rpc {
+    if let Some(discord) = &state.integrations.discord_rpc {
         discord.set_enabled(enabled);
     }
     state
@@ -56,7 +56,7 @@ pub async fn set_discord_rpc_client_id(
 ) -> Result<(), CommandError> {
     info!("Tauri command: set_discord_rpc_client_id('{}')", client_id);
     let trimmed = client_id.trim();
-    if let Some(discord) = &state.discord_rpc {
+    if let Some(discord) = &state.integrations.discord_rpc {
         discord.set_client_id(trimmed.to_string());
     }
     state

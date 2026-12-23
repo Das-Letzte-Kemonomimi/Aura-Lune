@@ -1,6 +1,6 @@
 //! Clean-up when the app quits (`RunEvent::Exit`).
 
-use crate::setup::app_init::VOLUME_SETTING_KEY;
+use crate::setup::restore::VOLUME_SETTING_KEY;
 use crate::AppState;
 use tauri::{AppHandle, Manager};
 use tracing::{info, warn};
@@ -37,7 +37,7 @@ pub fn on_exit(app: &AppHandle) {
         warn!("Failed to save the volume on quit: {}", e);
     }
     let _ = state.engine.stop();
-    if let Some(ipc) = &state.control_ipc {
+    if let Some(ipc) = &state.integrations.control_ipc {
         ipc.stop();
     }
     if let Err(e) = state.rt.block_on(state.db.optimize()) {

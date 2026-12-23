@@ -69,25 +69,29 @@ pub async fn set_app_setting(
     if key == "close_to_tray" {
         let enabled = value != "false";
         state
+            .settings
             .close_to_tray
             .store(enabled, std::sync::atomic::Ordering::Relaxed);
         crate::setup::tray::sync_tray_visibility(&app_handle, enabled);
     } else if key == crate::setup::app_init::LISTENING_HISTORY_SETTING {
         state
-            .listening_history_enabled
+            .settings
+            .listening_history
             .store(value != "false", std::sync::atomic::Ordering::Relaxed);
     } else if key == crate::setup::app_init::DESKTOP_NOTIFICATIONS_SETTING {
         state
-            .desktop_notifications_enabled
+            .settings
+            .desktop_notifications
             .store(value != "false", std::sync::atomic::Ordering::Relaxed);
     } else if key == crate::setup::app_init::AUTOPLAY_SETTING {
         state
-            .autoplay_enabled
+            .settings
+            .autoplay
             .store(value != "false", std::sync::atomic::Ordering::Relaxed);
     } else if key == crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG
         && value != "false"
     {
-        state.cover_sync.notify.notify_one();
+        state.jobs.cover_sync.notify.notify_one();
     }
     Ok(())
 }
@@ -155,7 +159,8 @@ pub async fn show_desktop_notification(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     if !state
-        .desktop_notifications_enabled
+        .settings
+        .desktop_notifications
         .load(std::sync::atomic::Ordering::Relaxed)
     {
         return Ok(());
@@ -227,8 +232,8 @@ pub async fn get_audio_system_health(
     let fifo_path = desktop_integration::control_fifo_path();
     let waybar_ipc_active = capabilities.supports_waybar_ipc && waybar_path.exists();
     let fifo_ipc_active = capabilities.supports_fifo_ipc && fifo_path.exists();
-    let media_controls_active = state.media_controls.is_active();
-    let media_controls_backend = state.media_controls.backend_name().to_string();
+    let media_controls_active = state.integrations.media_controls.is_active();
+    let media_controls_backend = state.integrations.media_controls.backend_name().to_string();
 
     let audio_buffer_ms = state.engine.audio_buffer_duration_ms();
     let dsp_block_size = state.engine.dsp_block_size();

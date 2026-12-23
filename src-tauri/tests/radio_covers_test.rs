@@ -173,7 +173,7 @@ fn stores_custom_playlist_cover_as_content_addressed_file() {
 
 #[test]
 fn recognizes_and_restores_radio_sessions_instead_of_demo_track() {
-    use auralune_desktop::setup::app_init::{
+    use auralune_desktop::setup::session::{
         is_radio_session_state, restore_radio_session_item, SavedSessionState,
     };
 

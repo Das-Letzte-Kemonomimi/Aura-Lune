@@ -47,7 +47,7 @@ pub async fn set_app_icon_style(
 ) -> Result<String, CommandError> {
     let clean = normalize_icon_style(&style);
     state.db.set_app_setting("app_icon_style", clean).await?;
-    if let Ok(mut guard) = state.app_icon_style.write() {
+    if let Ok(mut guard) = state.settings.icon_style.write() {
         *guard = clean.to_string();
     }
 

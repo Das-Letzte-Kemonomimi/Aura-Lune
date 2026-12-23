@@ -70,27 +70,74 @@ impl AudioEngine {
             resolved: resolved_source,
             provider: is_provider_uri,
         };
+        self.install_deck_unlocked(&pipeline, &queue_sink_pad, stored_uri, spec)?;
+        Ok(true)
+    }
+
+    /// Loads the current queue item ahead of the first Play, so that Play only has to start it.
+    /// The position stored for it is kept. Returns `false` when there is nothing to load, when
+    /// something is loaded already, or when another load has started: that one goes first.
+    ///
+    /// A provider track is left alone: resolving it goes to the network.
+    pub fn preload_current(&self) -> Result<bool, AudioEngineError> {
+        let load_generation = self.load_generation.load(Ordering::SeqCst);
+        let Some(item) = self.current_queue_item() else {
+            return Ok(false);
+        };
+        if item.uri.starts_with("auralune-provider://") {
+            return Ok(false);
+        }
+        let uri = crate::uri::media_uri_checked(&item.uri)?;
+
+        let _source_guard = self.source_lock.lock_safe();
+        let (pipeline, queue_in) = {
+            let inner = self.inner.lock_safe();
+            let idle = inner.current_uri.is_none()
+                && inner.deck.is_none()
+                && inner.stem_mixer_elements.is_none();
+            if !idle || self.load_generation.load(Ordering::SeqCst) != load_generation {
+                return Ok(false);
+            }
+            (inner.pipeline.clone(), inner.queue_in.clone())
+        };
+        let queue_sink_pad = queue_in
+            .static_pad("sink")
+            .ok_or(AudioEngineError::MissingElement("queue_in.sink"))?;
+        let spec = deck::SourceSpec {
+            resolved: ResolvedSourceUri::from_uri(uri.clone()),
+            provider: false,
+        };
+        self.install_deck_unlocked(&pipeline, &queue_sink_pad, uri, spec)?;
+        Ok(true)
+    }
+
+    /// Builds the decoder for `spec` and makes it the current source. Callers must hold
+    /// `self.source_lock` and have removed the source before it.
+    fn install_deck_unlocked(
+        &self,
+        pipeline: &gst::Pipeline,
+        queue_sink_pad: &gst::Pad,
+        uri: String,
+        spec: deck::SourceSpec,
+    ) -> Result<(), AudioEngineError> {
         let (crossfade_ms, settings) = {
             let inner = self.inner.lock_safe();
             (inner.crossfade_duration_ms, inner.gain_settings())
         };
         // A mixer only where a crossfade can happen; otherwise tracks are joined sample-exactly.
         let mixed = crossfade_ms > 0 && spec.is_local_file();
-        let deck = deck::Deck::new(&pipeline, &queue_sink_pad, spec, mixed, settings)?;
+        let deck = deck::Deck::new(pipeline, queue_sink_pad, spec, mixed, settings)?;
 
-        {
-            let mut inner = self.inner.lock_safe();
-            inner.deck = Some(deck);
-            inner.current_uri = Some(stored_uri.clone());
-            if !stored_uri.starts_with("stem") {
-                inner.original_track_uri = Some(stored_uri.clone());
-                inner.active_stem_project_id = None;
-            }
-            inner.state = PlaybackState::Stopped;
+        info!("Loaded URI: {}", domain::redact::redact_urls(&uri));
+        let mut inner = self.inner.lock_safe();
+        inner.deck = Some(deck);
+        if !uri.starts_with("stem") {
+            inner.original_track_uri = Some(uri.clone());
+            inner.active_stem_project_id = None;
         }
-
-        info!("Loaded URI: {}", domain::redact::redact_urls(&stored_uri));
-        Ok(true)
+        inner.current_uri = Some(uri);
+        inner.state = PlaybackState::Stopped;
+        Ok(())
     }
 
     /// Loads a track's separated stems into the pipeline with a synchronous multitrack mixer (audiomixer).

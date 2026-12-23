@@ -13,9 +13,12 @@ static MPRIS_METADATA_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Synchronizes playback state changes to desktop integrations (MPRIS D-Bus and Discord RPC).
 pub fn sync_desktop_playback_state(state: &AppState, new_state: PlaybackState) {
-    state.media_controls.update_playback_status(new_state);
+    state
+        .integrations
+        .media_controls
+        .update_playback_status(new_state);
 
-    let Some(discord) = &state.discord_rpc else {
+    let Some(discord) = &state.integrations.discord_rpc else {
         return;
     };
 
@@ -199,27 +202,32 @@ fn lookup_discord_cached_art(
     album_id: Option<i64>,
     cache_key: &str,
 ) -> Option<String> {
-    state.discord_cover_cache.read().ok().and_then(|cache| {
-        if let Some(akey) = album_cache_key(album_id) {
-            if let Some(hit) = cache.get(&akey) {
-                return Some(hit.to_string());
+    state
+        .integrations
+        .discord_covers
+        .read()
+        .ok()
+        .and_then(|cache| {
+            if let Some(akey) = album_cache_key(album_id) {
+                if let Some(hit) = cache.get(&akey) {
+                    return Some(hit.to_string());
+                }
+                // When album_id is known, never fall back to a generic title-only cache entry across
+                // unrelated homonymous albums if the album itself had not been cached under album_id.
+                return cache.get(cache_key).map(str::to_string);
             }
-            // When album_id is known, never fall back to a generic title-only cache entry across
-            // unrelated homonymous albums if the album itself had not been cached under album_id.
-            return cache.get(cache_key).map(str::to_string);
-        }
-        cache
-            .get(cache_key)
-            .or_else(|| {
-                let title_key = format!(
-                    "{}---{}",
-                    keys.effective_artist.trim().to_lowercase(),
-                    keys.effective_title.trim().to_lowercase()
-                );
-                cache.get(&title_key)
-            })
-            .map(str::to_string)
-    })
+            cache
+                .get(cache_key)
+                .or_else(|| {
+                    let title_key = format!(
+                        "{}---{}",
+                        keys.effective_artist.trim().to_lowercase(),
+                        keys.effective_title.trim().to_lowercase()
+                    );
+                    cache.get(&title_key)
+                })
+                .map(str::to_string)
+        })
 }
 
 /// Synchronizes currently playing track metadata to MPRIS and Discord Rich Presence.
@@ -241,7 +249,7 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
     let keys = parse_discord_metadata_keys(&title, &artist, &album);
     let cached_art = lookup_discord_cached_art(state, &keys, None, &keys.cache_key);
 
-    if state.media_controls.is_active() {
+    if state.integrations.media_controls.is_active() {
         let track_info = desktop_integration::MediaTrackInfo {
             title: title.clone(),
             artist: artist.clone(),
@@ -249,14 +257,15 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
             duration_ms,
             art_url: cached_art.clone(),
         };
-        state.media_controls.update_track(track_info);
+        state.integrations.media_controls.update_track(track_info);
         state
+            .integrations
             .media_controls
             .update_playback_status(state.engine.state());
 
         if cached_art.is_none() {
             if let Some(tid) = item.track_id {
-                let controls = Arc::clone(&state.media_controls);
+                let controls = Arc::clone(&state.integrations.media_controls);
                 let st = state.clone();
                 let t = title.clone();
                 let a = artist.clone();
@@ -281,7 +290,7 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
         }
     }
 
-    if let Some(discord) = &state.discord_rpc {
+    if let Some(discord) = &state.integrations.discord_rpc {
         let discord_art = cached_art
             .as_ref()
             .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
@@ -339,8 +348,9 @@ pub async fn update_mpris_metadata(
         return Ok(());
     }
 
-    if state.media_controls.is_active() {
+    if state.integrations.media_controls.is_active() {
         state
+            .integrations
             .media_controls
             .update_track(desktop_integration::MediaTrackInfo {
                 title: title.clone(),
@@ -351,7 +361,7 @@ pub async fn update_mpris_metadata(
             });
     }
 
-    if let Some(discord) = &state.discord_rpc {
+    if let Some(discord) = &state.integrations.discord_rpc {
         let keys = parse_discord_metadata_keys(&title, &artist, &album);
 
         let mut current_track_id = track_id.or_else(|| {
@@ -385,7 +395,7 @@ pub async fn update_mpris_metadata(
 
         let mut effective_discord_art = match &normalized_art {
             Some(art) if art.starts_with("http://") || art.starts_with("https://") => {
-                if let Ok(mut cache) = state.discord_cover_cache.write() {
+                if let Ok(mut cache) = state.integrations.discord_covers.write() {
                     cache.insert_album_and_key(resolved_album_id, &keys.cache_key, art);
                 }
                 Some(art.clone())
@@ -400,7 +410,7 @@ pub async fn update_mpris_metadata(
                         .remote_cover_url
                         .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
                     {
-                        if let Ok(mut cache) = state.discord_cover_cache.write() {
+                        if let Ok(mut cache) = state.integrations.discord_covers.write() {
                             cache.insert_album_and_key(Some(aid), &keys.cache_key, &remote_url);
                         }
                         effective_discord_art = Some(remote_url);
@@ -535,7 +545,8 @@ pub(super) fn spawn_discord_cover_search(
     track_id: Option<i64>,
 ) {
     let missed = state
-        .discord_cover_cache
+        .integrations
+        .discord_covers
         .write()
         .map(|mut c| c.recently_missed(&cache_key))
         .unwrap_or(false);
@@ -546,7 +557,7 @@ pub(super) fn spawn_discord_cover_search(
     let cover_archive = state.cover_archive.clone();
     let mb = state.mb.clone();
     let db = state.db.clone();
-    let cache = state.discord_cover_cache.clone();
+    let cache = state.integrations.discord_covers.clone();
     state.rt.spawn(async move {
         let lookup = resolve_cover_lookup(&db, &track, search_album, track_id).await;
         if let Some(akey) = album_cache_key(lookup.album_id) {
@@ -763,9 +774,11 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
             .engine
             .set_volume(volume)
             .map_err(HostBridgeError::from)?;
-        state
-            .mpris_volume
-            .schedule_update(&state.media_controls, &state.rt, volume);
+        state.integrations.mpris_volume.schedule_update(
+            &state.integrations.media_controls,
+            &state.rt,
+            volume,
+        );
         state.session_saver.request_periodic_save();
         Ok(())
     }

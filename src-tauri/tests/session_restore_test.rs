@@ -1,5 +1,5 @@
 use audio_engine::AudioEngine;
-use auralune_desktop::setup::app_init::{
+use auralune_desktop::setup::restore::{
     restore_startup_state, resume_position_ms, RESTORE_SESSION_SETTING,
 };
 use auralune_desktop::setup::session::{
@@ -13,10 +13,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use storage::{Database, TrackRecord};
-
-fn noop_media_controls() -> Arc<dyn desktop_integration::MediaControls> {
-    Arc::new(desktop_integration::NoopMediaControls)
-}
 
 fn temp_test_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("auralune_{tag}_{}", std::process::id()));
@@ -123,17 +119,15 @@ fn restore_startup_disabled_clears_queue_cursor_and_does_not_load_session() {
     settings.insert(RESTORE_SESSION_SETTING.to_string(), "false".to_string());
     settings.insert(SESSION_SETTING_KEY.to_string(), session_json);
 
-    let radio = restore_startup_state(
-        &rt,
+    let restored = rt.block_on(restore_startup_state(
         &db,
         &engine,
-        &dir,
         &settings,
         Some(saved_queue),
         Some(0.75),
-        &noop_media_controls(),
-    );
-    assert!(radio.is_none());
+    ));
+    assert!(restored.radio.is_none());
+    assert!(restored.item.is_none());
     assert_eq!(engine.queue().items.len(), 1);
     assert_eq!(engine.queue().current_index, None);
     assert!(engine.current_item().is_none());
@@ -192,20 +186,16 @@ fn unindexed_user_file_is_not_mistaken_for_demo_or_replaced_by_library() {
         serde_json::to_string(&session).unwrap(),
     );
 
-    restore_startup_state(
-        &rt,
-        &db,
-        &engine,
-        &dir,
-        &settings,
-        None,
-        None,
-        &noop_media_controls(),
-    );
+    rt.block_on(restore_startup_state(&db, &engine, &settings, None, None));
     let current = engine
         .current_item()
         .expect("unindexed session item restored");
     assert_eq!(current.title, "Dropped Unindexed WAV");
+    assert_eq!(engine.position().map(|d| d.as_millis() as u64), Some(450));
+
+    // The audio is loaded afterwards, in the background, and keeps the position.
+    assert_eq!(engine.current_uri(), None);
+    assert!(engine.preload_current().expect("load the restored track"));
     assert_eq!(
         engine.current_uri().as_deref(),
         Some(audio_engine::uri::media_uri(unindexed_wav.to_str().unwrap()).as_str())
@@ -270,16 +260,13 @@ fn duplicate_queue_entries_preserve_exact_queue_item_id_and_snapshot() {
     );
 
     let engine = Arc::new(AudioEngine::new().expect("engine init"));
-    restore_startup_state(
-        &rt,
+    rt.block_on(restore_startup_state(
         &db,
         &engine,
-        &dir,
         &settings,
         Some(saved_queue),
         None,
-        &noop_media_controls(),
-    );
+    ));
 
     assert_eq!(engine.queue().current_index, Some(2));
     assert_eq!(
@@ -348,16 +335,13 @@ fn restored_session_position_advances_on_the_first_play() {
         serde_json::to_string(&session).unwrap(),
     );
 
-    restore_startup_state(
-        &rt,
+    rt.block_on(restore_startup_state(
         &db,
         &engine,
-        &dir,
         &settings,
         Some(saved_queue),
         None,
-        &noop_media_controls(),
-    );
+    ));
     assert_eq!(engine.position(), Some(Duration::from_millis(300)));
     engine.play_with_fade(true).expect("play restored session");
 
@@ -396,16 +380,13 @@ fn restore_startup_keeps_autoplay_off_for_a_queue_the_user_cleared() {
         ..Default::default()
     };
 
-    restore_startup_state(
-        &rt,
+    rt.block_on(restore_startup_state(
         &db,
         &engine,
-        &dir,
         &HashMap::new(),
         Some(saved_queue),
         None,
-        &noop_media_controls(),
-    );
+    ));
 
     assert!(engine.queue().cleared_by_user);
     let _ = std::fs::remove_dir_all(&dir);

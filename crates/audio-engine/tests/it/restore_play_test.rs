@@ -152,3 +152,51 @@ fn test_stop_after_current_eos_resets_position_to_zero() {
         "stop_after_current EOS must reset timeline position to zero"
     );
 }
+
+fn sine_item(id: &str) -> QueueItem {
+    let fixture_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/test_sine_440hz.wav");
+    QueueItem {
+        id: id.to_string(),
+        track_id: None,
+        uri: fixture_path.to_str().unwrap().to_string(),
+        title: "Test Sine 440Hz".to_string(),
+        artist: "Test Artist".to_string(),
+        album: None,
+        duration_ms: 1000,
+    }
+}
+
+#[test]
+fn preloading_keeps_the_restored_position_and_the_first_play_uses_it() {
+    let (engine, _capture) = capturing_engine(0);
+    engine.set_active_item(sine_item("restored"));
+    let resume_at = Duration::from_millis(400);
+    engine.seek(resume_at).expect("seek while idle");
+
+    assert!(engine.preload_current().expect("preload"));
+    assert_eq!(engine.position(), Some(resume_at));
+    assert_eq!(engine.state(), domain::PlaybackState::Stopped);
+    assert!(
+        !engine.preload_current().expect("second preload"),
+        "a loaded track is left alone"
+    );
+
+    engine.play().expect("play");
+    let _ = run_until(&engine, |e| e.position().is_some_and(|p| p > resume_at));
+    assert!(engine.position().is_some_and(|p| p > resume_at));
+    let _ = engine.stop();
+}
+
+#[test]
+fn preloading_does_nothing_without_a_local_track() {
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    assert!(!engine.preload_current().expect("empty queue"));
+
+    engine.set_active_item(QueueItem {
+        uri: "auralune-provider://youtube/track/abc".to_string(),
+        ..sine_item("provider-1")
+    });
+    assert!(!engine.preload_current().expect("provider track"));
+    assert_eq!(engine.current_uri(), None);
+}

@@ -30,10 +30,10 @@ pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Opt
 
 /// Tells Discord and OS media controls that the current track started over (Repeat).
 fn notify_track_looped(state: &AppState) {
-    if let Some(discord) = &state.discord_rpc {
+    if let Some(discord) = &state.integrations.discord_rpc {
         discord.track_looped();
     }
-    state.media_controls.emit_seeked(0);
+    state.integrations.media_controls.emit_seeked(0);
 }
 
 /// How often the desktop bar status is refreshed.
@@ -148,7 +148,7 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
                             let message = format!("Failed to repeat the remote track: {e}");
                             error!("{message}");
                             let code = crate::commands::error::CommandError::from(e).code;
-                            if let Some(app) = st.provider_events.get() {
+                            if let Some(app) = st.providers.events.get() {
                                 let _ = app.emit(
                                     PLAYBACK_ERROR_EVENT,
                                     serde_json::json!({ "message": message, "code": code }),
@@ -179,7 +179,7 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
                             error!("{message}");
                             // The code lets the UI offer a fix (e.g. open Settings → External tools).
                             let code = crate::commands::error::CommandError::from(e).code;
-                            if let Some(app) = st.provider_events.get() {
+                            if let Some(app) = st.providers.events.get() {
                                 let _ = app.emit(
                                     PLAYBACK_ERROR_EVENT,
                                     serde_json::json!({ "message": message, "code": code }),
@@ -226,10 +226,10 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
     let jumped_back = tick.jumped_back(track_id, pos_ms);
     if jumped_back && snap.state == PlaybackState::Playing {
         info!("Detected a position jump back/loop to {pos_ms} ms, syncing Discord RPC and MPRIS");
-        if let Some(discord) = &state.discord_rpc {
+        if let Some(discord) = &state.integrations.discord_rpc {
             discord.update_playback_status(PlaybackState::Playing, pos_ms, dur_ms.unwrap_or(0));
         }
-        state.media_controls.emit_seeked(pos_ms);
+        state.integrations.media_controls.emit_seeked(pos_ms);
     }
 
     if let Some(waybar) = &mut tick.waybar {
@@ -399,13 +399,15 @@ fn build_status_dto(
         .filter(|item| item.uri.starts_with("auralune-provider://"))
         .and_then(|item| {
             state
-                .provider_covers
+                .providers
+                .covers
                 .read()
                 .ok()
                 .and_then(|cache| cache.get(&item.uri).cloned())
                 .or_else(|| {
                     state
-                        .provider_track_meta
+                        .providers
+                        .track_meta
                         .read()
                         .ok()
                         .and_then(|meta| meta.get(&item.uri).and_then(|m| m.cover_url.clone()))

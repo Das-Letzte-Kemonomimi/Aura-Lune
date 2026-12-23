@@ -681,7 +681,7 @@ async fn resolve_provider_cover_path(
     let data_dir = APP_DATA_DIR
         .get()
         .cloned()
-        .unwrap_or_else(|| state.provider_data_dir.clone());
+        .unwrap_or_else(|| state.providers.data_dir.clone());
     let dir = provider_covers_dir(&data_dir);
     let key = format!("{provider_id}:{cover_id}");
     let hash = format!("{:016x}", fnv64(&key));
@@ -706,6 +706,7 @@ async fn resolve_provider_cover_path(
 
     let registry = state
         .providers
+        .registry
         .read()
         .ok()
         .map(|g| std::sync::Arc::clone(&g))?;
@@ -726,7 +727,7 @@ async fn resolve_provider_cover_path(
     let seq = COVER_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_target = dir.join(format!("{hash}.{ext}.tmp.{}.{seq}", std::process::id()));
     let max_bytes = crate::commands::integrations::search::cache_meta::max_bytes_for_mb(
-        state.provider_cache_max_mb.load(Ordering::Relaxed),
+        state.providers.cache_max_mb.load(Ordering::Relaxed),
     );
     let cover_budget =
         crate::commands::integrations::search::cache_meta::cover_cache_budget_bytes(max_bytes);
@@ -758,6 +759,7 @@ async fn fetch_uncached_provider_cover(
     let _singleflight = lock.lock().await;
     let registry = state
         .providers
+        .registry
         .read()
         .ok()
         .map(|g| std::sync::Arc::clone(&g))?;
@@ -1018,7 +1020,7 @@ pub fn handle_request<R: Runtime>(
             MediaRoute::ProviderCover {
                 ref provider_id,
                 ref cover_id,
-            } if !state.provider_cache_enabled.load(Ordering::Relaxed) => {
+            } if !state.providers.cache_enabled.load(Ordering::Relaxed) => {
                 match fetch_uncached_provider_cover(state.inner(), provider_id, cover_id).await {
                     Some((bytes, mime)) => response_bytes_with_cache(
                         StatusCode::OK,

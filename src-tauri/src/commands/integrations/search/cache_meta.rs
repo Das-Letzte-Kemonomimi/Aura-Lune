@@ -244,10 +244,11 @@ pub fn build_cached_track_meta(
     resolved: Option<&ResolvedStream>,
 ) -> Option<ProviderTrackMeta> {
     let (provider_id, kind, external_id) = parse_logical_uri(logical_uri)?;
-    let sidecar = read_any_sidecar_meta(&state.provider_data_dir, &provider_id, &external_id);
+    let sidecar = read_any_sidecar_meta(&state.providers.data_dir, &provider_id, &external_id);
 
     let existing = state
-        .provider_track_meta
+        .providers
+        .track_meta
         .read()
         .ok()
         .and_then(|m| m.get(logical_uri).cloned());
@@ -256,7 +257,7 @@ pub fn build_cached_track_meta(
         .and_then(|s| s.local_path.as_deref())
         .map(PathBuf::from)
         .filter(|p| p.is_file())
-        .or_else(|| find_any_cached_audio(&state.provider_data_dir, &provider_id, &external_id));
+        .or_else(|| find_any_cached_audio(&state.providers.data_dir, &provider_id, &external_id));
 
     let has_audio_format = (resolved.and_then(|s| s.codec.as_ref()).is_some()
         || sidecar.as_ref().and_then(|s| s.codec.as_ref()).is_some()
@@ -296,7 +297,8 @@ pub fn build_cached_track_meta(
         .or_else(|| existing.as_ref().and_then(|e| e.duration_ms));
 
     let stored_cover = state
-        .provider_covers
+        .providers
+        .covers
         .read()
         .ok()
         .and_then(|c| c.get(logical_uri).cloned());
@@ -344,7 +346,7 @@ pub fn build_cached_track_meta(
 
 pub fn store_provider_track_meta(state: &AppState, meta: ProviderTrackMeta) {
     if let Some(ref cov) = meta.cover_url {
-        if let Ok(mut covers) = state.provider_covers.write() {
+        if let Ok(mut covers) = state.providers.covers.write() {
             if covers.len() >= 1024 && !covers.contains_key(&meta.uri) {
                 let drop_keys: Vec<String> =
                     covers.keys().take(covers.len() / 2).cloned().collect();
@@ -355,7 +357,7 @@ pub fn store_provider_track_meta(state: &AppState, meta: ProviderTrackMeta) {
             covers.insert(meta.uri.clone(), cov.clone());
         }
     }
-    if let Ok(mut map) = state.provider_track_meta.write() {
+    if let Ok(mut map) = state.providers.track_meta.write() {
         if map.len() >= 1024 && !map.contains_key(&meta.uri) {
             let drop_keys: Vec<String> = map.keys().take(map.len() / 2).cloned().collect();
             for k in drop_keys {
@@ -367,7 +369,7 @@ pub fn store_provider_track_meta(state: &AppState, meta: ProviderTrackMeta) {
 }
 
 fn emit_meta_updated(state: &AppState, meta: &ProviderTrackMeta) {
-    if let Some(app) = state.provider_events.get() {
+    if let Some(app) = state.providers.events.get() {
         let _ = app.emit(PROVIDER_TRACK_META_UPDATED_EVENT, meta);
     }
 }
@@ -384,7 +386,7 @@ pub fn spawn_async_track_enrichment(
         let Some((provider_id, kind, external_id)) = parse_logical_uri(&logical_uri) else {
             return;
         };
-        let registry = current_registry(&state);
+        let registry = current_registry(&state).await;
         let Ok(provider) = registry.get(&provider_id) else {
             return;
         };
@@ -435,7 +437,7 @@ pub fn spawn_async_track_enrichment(
                     && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
                 {
                     if let Some(cached_path) = download_remote_stream_to_cache(
-                        &state.provider_data_dir,
+                        &state.providers.data_dir,
                         &provider_id,
                         &external_id,
                         stream,
@@ -475,7 +477,7 @@ pub fn spawn_async_track_enrichment(
 
         // Persist sidecar metadata for all providers when caching is enabled
         if cache_enabled {
-            let data_dir = state.provider_data_dir.clone();
+            let data_dir = state.providers.data_dir.clone();
             let pid = provider_id.clone();
             let eid = external_id.clone();
             let meta_snap = meta.clone();
@@ -527,8 +529,8 @@ pub fn spawn_async_track_enrichment(
 
 pub fn live_cache_policy(state: &AppState) -> (bool, u64) {
     (
-        state.provider_cache_enabled.load(Ordering::Relaxed),
-        state.provider_cache_max_mb.load(Ordering::Relaxed),
+        state.providers.cache_enabled.load(Ordering::Relaxed),
+        state.providers.cache_max_mb.load(Ordering::Relaxed),
     )
 }
 
@@ -685,12 +687,12 @@ pub async fn resolve_provider_audio_path(
     let (provider_id, kind, external_id) = parse_logical_uri(logical_uri)
         .ok_or_else(|| CommandError::validation(format!("Invalid provider URI: {logical_uri}")))?;
     if let Some(existing) =
-        find_any_cached_audio(&state.provider_data_dir, &provider_id, &external_id)
+        find_any_cached_audio(&state.providers.data_dir, &provider_id, &external_id)
     {
         touch_cache_file(&existing);
         return Ok(existing);
     }
-    let registry = current_registry(state);
+    let registry = current_registry(state).await;
     let provider = registry.get(&provider_id)?;
     let stream = provider.resolve_stream(kind, &external_id).await?;
     if let Some(local) = stream.local_path.as_deref() {
@@ -711,7 +713,7 @@ pub async fn resolve_provider_audio_path(
     let (enabled, max_mb) = live_cache_policy(state);
     if enabled && (stream.url.starts_with("http://") || stream.url.starts_with("https://")) {
         if let Some(path) = download_remote_stream_to_cache(
-            &state.provider_data_dir,
+            &state.providers.data_dir,
             &provider_id,
             &external_id,
             &stream,
@@ -846,10 +848,12 @@ pub async fn search_update_cache_settings(
 ) -> Result<ProviderCacheStats, CommandError> {
     let clamped_mb = max_cache_mb.clamp(64, 65_536);
     state
-        .provider_cache_enabled
+        .providers
+        .cache_enabled
         .store(cache_enabled, Ordering::Relaxed);
     state
-        .provider_cache_max_mb
+        .providers
+        .cache_max_mb
         .store(clamped_mb, Ordering::Relaxed);
     state
         .db
@@ -889,7 +893,7 @@ pub async fn search_get_queue_provider_meta(
     let mut out = HashMap::new();
     let mut missing = Vec::new();
     {
-        let mem = state.provider_track_meta.read().ok();
+        let mem = state.providers.track_meta.read().ok();
         for raw in uris {
             let uri = raw.trim();
             if !uri.starts_with("auralune-provider://") {

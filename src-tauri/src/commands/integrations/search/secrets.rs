@@ -201,9 +201,14 @@ pub async fn hydrate_and_migrate_provider_secrets_with_store(
                 .unwrap_or_else(|p| p.into_inner());
             read_fallback_map(&private_secrets_file(&dir))
         };
+        let keys: Vec<&str> = keys_owned.iter().map(String::as_str).collect();
+        let mut stored = store.get_many(&keys);
         let mut scrub_keys = Vec::new();
         for key in keys_owned {
-            if let Some(secret) = store.get(&key).or_else(|| fallback_map.get(&key).cloned()) {
+            if let Some(secret) = stored
+                .remove(&key)
+                .or_else(|| fallback_map.get(&key).cloned())
+            {
                 out.insert(key.clone(), secret);
                 if legacy_values.contains_key(&key) {
                     scrub_keys.push(key);

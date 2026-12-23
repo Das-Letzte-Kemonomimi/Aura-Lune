@@ -56,6 +56,12 @@ impl AudioEngine {
         self.restart_output_unlocked(&pipeline, None)
     }
 
+    /// Remembers the output device without looking for it: at startup nothing plays yet, and it is
+    /// applied when playback starts.
+    pub fn prefer_output_device(&self, device: Option<String>) {
+        *self.preferred_output.lock_safe() = device;
+    }
+
     /// Takes the pipeline to `Null`. Always close the output through here: `wasapi2sink` forgets
     /// its volume with the stream, and the next one would start at full level.
     pub(super) fn close_output(

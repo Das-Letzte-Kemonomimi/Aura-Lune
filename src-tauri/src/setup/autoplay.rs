@@ -93,7 +93,7 @@ impl AutoplayFiller {
         status: &PlaybackStatusDto,
         audible_end_ms: Option<u64>,
     ) {
-        let enabled = state.autoplay_enabled.load(Ordering::Relaxed);
+        let enabled = state.settings.autoplay.load(Ordering::Relaxed);
         let at_end = || state.engine.with_queue(PlaybackQueue::wants_autoplay);
         if !self.should_fill(status, audible_end_ms, enabled, at_end) {
             return;
@@ -115,7 +115,7 @@ impl AutoplayFiller {
 pub fn install_next_hook(state: &AppState) {
     let db = state.db.clone();
     let saver = state.queue_saver.clone();
-    let enabled = state.autoplay_enabled.clone();
+    let enabled = state.settings.autoplay.clone();
     let rt = state.rt.handle().clone();
     state.engine.set_before_next_hook(Box::new(move |engine| {
         if !enabled.load(Ordering::Relaxed) || engine.stop_after_current() {
