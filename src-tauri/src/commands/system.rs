@@ -4,7 +4,7 @@ use super::error::CommandError;
 use crate::AppState;
 use audio_engine::Transcoder;
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
-use domain::window::{MiniPlayerMemory, WindowLayout, DEFAULT_WINDOW_SIZE};
+use domain::window::{MiniPlayerMemory, WindowLayout, DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE};
 use gstreamer as gst;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -338,7 +338,8 @@ fn enter_mini_player(
     if maximized {
         window.unmaximize()?;
     }
-    let size = window.outer_size()?;
+    // The content size, because that is what `set_size` takes when it is put back.
+    let size = window.inner_size()?;
     // Some platforms (Wayland) do not report a position: then it is simply not restored.
     let position = window.outer_position().ok().map(|p| (p.x, p.y));
     memory.remember(WindowLayout {
@@ -359,7 +360,11 @@ fn leave_mini_player(
     memory: &MiniPlayerMemory,
 ) -> Result<(), CommandError> {
     window.set_always_on_top(false)?;
-    window.set_min_size(Some(tauri::LogicalSize::new(880.0, 560.0)))?;
+    let (min_width, min_height) = MIN_WINDOW_SIZE;
+    window.set_min_size(Some(tauri::LogicalSize::new(
+        f64::from(min_width),
+        f64::from(min_height),
+    )))?;
     let Some(layout) = memory.take() else {
         let (width, height) = DEFAULT_WINDOW_SIZE;
         window.set_size(tauri::LogicalSize::new(f64::from(width), f64::from(height)))?;

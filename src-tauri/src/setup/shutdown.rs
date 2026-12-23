@@ -36,6 +36,7 @@ pub fn on_exit(app: &AppHandle) {
     ) {
         warn!("Failed to save the volume on quit: {}", e);
     }
+    crate::setup::window_layout::save_sync(app, &state);
     let _ = state.engine.stop();
     if let Some(ipc) = &state.integrations.control_ipc {
         ipc.stop();
