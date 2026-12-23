@@ -18,10 +18,10 @@ thiserror = { workspace = true }
 mpris-server = { version = "0.11.0", features = ["tokio"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = [
+windows = { workspace = true, features = [
     "Foundation",
     "Media",
     "Storage",
