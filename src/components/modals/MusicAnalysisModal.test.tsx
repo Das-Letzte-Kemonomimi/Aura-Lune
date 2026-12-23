@@ -34,6 +34,18 @@ describe('MusicAnalysisModal: the audio report', () => {
     canvas.restore();
   });
 
+  it('ends the measuring when the window closes, not when another tab is opened', async () => {
+    const path = 'C:\\Music\\Album\\02 - Song.flac';
+    open();
+    await screen.findByText('-13.48 LUFS');
+
+    fireEvent.click(screen.getByRole('tab', { name: getTranslations('en').analysis.tabProjects }));
+    expect(invokeMock).not.toHaveBeenCalledWith('cancel_audio_report', expect.anything());
+
+    cleanup();
+    expect(invokeMock).toHaveBeenCalledWith('cancel_audio_report', { path });
+  });
+
   it('opens on the report of the file', async () => {
     open();
     expect(screen.getByRole('tab', { name: t.tab }).getAttribute('aria-selected')).toBe('true');

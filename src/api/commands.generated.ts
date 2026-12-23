@@ -24,6 +24,7 @@ export const COMMAND_NAMES = [
   'autoeq_fetch_profile',
   'autoeq_refresh_catalog',
   'autoeq_search_catalog',
+  'cancel_audio_report',
   'cancel_download_job',
   'cancel_library_job',
   'check_for_update',

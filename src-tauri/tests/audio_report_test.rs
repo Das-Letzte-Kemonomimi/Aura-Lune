@@ -104,3 +104,17 @@ fn reads_gain_tags_with_and_without_a_unit() {
     assert_eq!(parse_gain("loud"), None);
     assert_eq!(parse_gain("NaN dB"), None);
 }
+
+#[test]
+fn closing_the_report_ends_its_work_only() {
+    let state = AudioReportState::default();
+    let flag = state.begin("song.flac");
+
+    state.cancel("another.flac");
+    assert!(!flag.load(Ordering::Relaxed));
+
+    state.cancel("song.flac");
+    assert!(flag.load(Ordering::Relaxed));
+    // Opened again: a fresh request, not the cancelled one.
+    assert!(!state.begin("song.flac").load(Ordering::Relaxed));
+}
