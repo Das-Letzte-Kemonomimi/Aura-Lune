@@ -160,6 +160,16 @@ impl From<metadata::ScrobbleError> for CommandError {
     }
 }
 
+impl From<crate::logging::LoggingError> for CommandError {
+    fn from(e: crate::logging::LoggingError) -> Self {
+        let code = match &e {
+            crate::logging::LoggingError::Io { .. } => ErrorCode::Io,
+            _ => ErrorCode::Internal,
+        };
+        Self::new(code, e.to_string())
+    }
+}
+
 impl From<metadata::MetadataError> for CommandError {
     fn from(e: metadata::MetadataError) -> Self {
         let code = match &e {
