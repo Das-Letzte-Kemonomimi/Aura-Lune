@@ -48,12 +48,11 @@ pub async fn get_recap(
         .chain(&mut tops.albums)
         .chain(&mut tops.genres)
     {
-        item.cover_path = match (item.album_id, item.cover_path.as_deref()) {
-            (Some(album_id), Some(path)) => {
-                crate::media_protocol::album_cover_url_opt(album_id, path)
-            }
-            _ => None,
-        };
+        item.cover_path = item.album_id.and_then(|album_id| {
+            state
+                .cover_versions
+                .url_opt(album_id, item.cover_path.as_deref())
+        });
     }
     Ok(recap)
 }

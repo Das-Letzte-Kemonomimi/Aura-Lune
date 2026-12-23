@@ -22,6 +22,7 @@ use crate::setup::autoplay::AutoplayFiller;
 use crate::setup::server_plays::{ServerPlay, ServerPlayWatch};
 use crate::setup::silence_trim::SilenceTrimmer;
 use crate::AppState;
+use audio_engine::sync::{LockExt, RwLockExt};
 use domain::listening::{outro_ms, EndReason, ListeningTracker, PlaybackSample};
 use domain::queue::LoopMode;
 use domain::PlaybackState;
@@ -143,9 +144,7 @@ fn run(app: AppHandle) {
 
     let mut errors = Vec::new();
     loop {
-        let tick_guard = TICK_IN_PROGRESS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tick_guard = TICK_IN_PROGRESS.lock_safe();
         if STOP_REQUESTED.load(Ordering::SeqCst) {
             info!("Playback ticker stopped");
             return;
@@ -160,9 +159,7 @@ fn run(app: AppHandle) {
         }
         let now_ms = started.elapsed().as_millis() as u64;
 
-        if let Ok(mut cached) = state.last_status.write() {
-            *cached = Some(Arc::clone(status));
-        }
+        *state.last_status.write_safe() = Some(Arc::clone(status));
 
         let hidden = state.window_hidden.load(Ordering::Relaxed);
         let emit = choose_emit(
@@ -206,9 +203,8 @@ fn run(app: AppHandle) {
         );
         record_listening(&app, &state, status, now_ms, outro_ms);
 
-        crate::commands::integrations::note_playing_uri(
-            status.current_track.as_ref().map(|t| t.uri.as_str()),
-        );
+        let playing_uri = status.current_track.as_ref().map(|t| t.uri.as_str());
+        state.providers.playing_uri.note(playing_uri);
         trimmer.on_tick(&state, &tick);
         autoplay.on_tick(&state, status, trimmer.audible_end_ms());
         prewarmer.on_tick(&state, status);
@@ -384,18 +380,13 @@ fn record_listening(
     sample.outro_ms = outro_ms;
     if state.settings.listening_history.load(Ordering::Relaxed) {
         let uri = status.current_track.as_ref().map(|t| t.uri.as_str());
-        let play = SERVER_PLAYS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .on_sample(&sample, uri);
+        let play = SERVER_PLAYS.lock_safe().on_sample(&sample, uri);
         if let Some(play) = play {
             send_server_play(state, play);
         }
     }
     let updates = {
-        let mut tracker = LISTENING
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut tracker = LISTENING.lock_safe();
         if !state.settings.listening_history.load(Ordering::Relaxed) {
             let _ = tracker.flush_all(EndReason::Interrupted, wall_secs);
             return;
@@ -452,8 +443,7 @@ fn send_server_play(state: &AppState, play: ServerPlay) {
 pub fn flush_listening_on_exit(state: &AppState) {
     let (wall_secs, _) = wall_clock();
     let updates = LISTENING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .lock_safe()
         .flush_all(EndReason::Interrupted, wall_secs);
     for update in updates {
         if let Err(e) = state

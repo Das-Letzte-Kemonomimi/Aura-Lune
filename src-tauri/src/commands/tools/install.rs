@@ -117,13 +117,10 @@ pub fn read_manifest(data_dir: &Path) -> ToolsManifest {
 }
 
 fn write_manifest(data_dir: &Path, manifest: &ToolsManifest) -> Result<(), CommandError> {
-    let dir = crate::setup::managed_tools_dir_in(data_dir);
-    let path = dir.join(MANIFEST_FILE);
-    let tmp = dir.join(format!("{MANIFEST_FILE}.tmp"));
+    let path = crate::setup::managed_tools_dir_in(data_dir).join(MANIFEST_FILE);
     let body = serde_json::to_vec_pretty(manifest)
         .map_err(|e| CommandError::internal(format!("Failed to encode tools manifest: {e}")))?;
-    std::fs::write(&tmp, body)
-        .and_then(|()| std::fs::rename(&tmp, &path))
+    crate::fs_util::write_atomic(&path, body)
         .map_err(|e| CommandError::from(e).context("Failed to save tools manifest"))
 }
 

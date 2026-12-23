@@ -2,16 +2,17 @@
 //! from a description.
 
 use super::error::CommandError;
-use super::queue::{after_track_switch, persist_queue_state};
+use super::queue::after_track_switch;
 use crate::setup::autoplay::{queue_items, song_radio};
 use crate::setup::sound_analysis::SOUND_ANALYSIS_SETTING;
 use crate::AppState;
 use audio_engine::sound_models::{installed_model, SOUND_MODEL_ID};
+use audio_engine::sync::RwLockExt;
 use domain::describe::{pick_tracks, read_description, SoundMatch};
 use domain::queue::QueueItem;
 use domain::smart_playlist::SmartTrack;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage::SmartTrackRow;
 use tauri::State;
@@ -107,8 +108,7 @@ pub async fn start_song_radio(
         let active = state
             .engine
             .set_queue_with_position(radio.items, Some(0), None)?;
-        after_track_switch(&state, active.as_ref());
-        persist_queue_state(&state);
+        after_track_switch(&state, active.as_ref(), true);
         Ok(started)
     })
     .await?
@@ -157,7 +157,7 @@ pub async fn describe_playlist(
     let now = i64::try_from(since_epoch().as_secs()).unwrap_or(i64::MAX);
     let (request, found) = tokio::task::spawn_blocking(move || {
         let tracks: Vec<SmartTrack<'_>> = records.iter().map(SmartTrack::from).collect();
-        let sounds = sounds.read().unwrap_or_else(PoisonError::into_inner);
+        let sounds = sounds.read_safe();
         let found = pick_tracks(&request, &tracks, target.as_deref(), &sounds, now);
         (request, found)
     })

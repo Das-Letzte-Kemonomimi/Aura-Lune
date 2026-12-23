@@ -4,6 +4,7 @@ use super::restore::{announce_paused, offer_demo_track};
 use crate::commands::playback::{enqueue_and_play_files, extract_audio_paths_from_args};
 use crate::commands::system_icons::update_system_icons;
 use crate::AppState;
+use audio_engine::sync::{LockExt, RwLockExt};
 use domain::queue::QueueItem;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -83,12 +84,7 @@ pub(super) fn spawn_startup_tasks(
 
     // Writing icons and .desktop files and gtk-update-icon-cache does not block window start-up.
     let icon_handle = app_handle.clone();
-    let icon_style = app_state
-        .settings
-        .icon_style
-        .read()
-        .map(|style| style.clone())
-        .unwrap_or_default();
+    let icon_style = app_state.settings.icon_style.read_safe().clone();
     rt.spawn_blocking(move || {
         let _ = update_system_icons(&icon_handle, &icon_style);
     });
@@ -124,7 +120,7 @@ async fn prepare_first_track(state: AppState, restored: Option<QueueItem>, data_
     if state.engine.current_item().map(|now| now.id).as_ref() != Some(&item.id) {
         return;
     }
-    let radio = state.radio.lock().ok().and_then(|r| r.active.clone());
+    let radio = state.radio.lock_safe().active.clone();
     announce_paused(
         &state.db,
         state.integrations.media_controls.as_ref(),

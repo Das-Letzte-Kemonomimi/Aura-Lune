@@ -2,9 +2,10 @@
 
 use crate::commands::error::CommandError;
 use audio_engine::sound_models::{installed_model, TEXT_MODEL_ID};
+use audio_engine::sync::LockExt;
 use sound_embed::TextEncoder;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Loading takes seconds and the model hundreds of megabytes, so it stays for the next few
@@ -36,7 +37,7 @@ impl TextEncoderCache {
 
     fn encoder(self: &Arc<Self>) -> Result<Option<Arc<TextEncoder>>, CommandError> {
         // Held while loading, so two requests at once load the model only once.
-        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut loaded = self.loaded.lock_safe();
         let Some(model) = installed_model(TEXT_MODEL_ID) else {
             *loaded = None;
             return Ok(None);
@@ -70,7 +71,7 @@ impl TextEncoderCache {
     }
 
     fn unload_when_idle(&self) {
-        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut loaded = self.loaded.lock_safe();
         if loaded
             .as_ref()
             .is_some_and(|kept| kept.last_used.elapsed() >= KEEP_LOADED)

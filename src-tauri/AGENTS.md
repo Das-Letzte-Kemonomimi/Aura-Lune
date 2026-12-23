@@ -89,7 +89,10 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 | Logging | `tracing::{info, warn, error, debug}`, never `println!` |
 | String formatting | `format!("{variable}")`, not `format!("{}", variable)` |
 | App handle | Pass `AppHandle` / `State<'_, AppState>`, not `Window`, when possible |
-| Locks | `lock_safe()` from `audio_engine::sync`, not `lock().unwrap()` |
+| Locks | `lock_safe()`, `read_safe()`, `write_safe()` from `audio_engine::sync`, not `lock().unwrap()` and not `if let Ok(…)`, which skips the work. Bind the value before an `if let`: its body would run with the lock held |
+| Files | Replace a file with `fs_util::write_atomic` (or `StagedFile` when it is written in pieces) |
+| One at a time | `single_flight::SingleFlightLocks` for work that must not run twice at once per key |
+| Track switches | `commands::queue::after_track_switch` after every one: MPRIS, radio state, queue and session |
 | Events | `auralune://<kebab-name>`; the frontend subscribes with `useTauriEvent` |
 | Tests | `tests/*.rs` (integration) or `#[cfg(test)] #[path = "…_test.rs"]`, never inline modules |
 

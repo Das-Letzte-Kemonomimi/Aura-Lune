@@ -2,6 +2,7 @@
 
 use super::error::CommandError;
 use crate::AppState;
+use audio_engine::sync::RwLockExt;
 use tauri::{Manager, State};
 
 pub(crate) fn normalize_icon_style(style: &str) -> &'static str {
@@ -47,9 +48,7 @@ pub async fn set_app_icon_style(
 ) -> Result<String, CommandError> {
     let clean = normalize_icon_style(&style);
     state.db.set_app_setting("app_icon_style", clean).await?;
-    if let Ok(mut guard) = state.settings.icon_style.write() {
-        *guard = clean.to_string();
-    }
+    *state.settings.icon_style.write_safe() = clean.to_string();
 
     // ~20 file writes and `gtk-update-icon-cache`, so off the Tokio threads.
     tokio::task::spawn_blocking(move || update_system_icons(&app, clean)).await??;

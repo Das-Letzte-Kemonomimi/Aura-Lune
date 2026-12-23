@@ -7,6 +7,7 @@
 //!   `2s` debounced flush for `WARN`/`ERROR`, no per-line `fsync`, and consecutive duplicate collapsing.
 //! - Privacy: secrets, bearer/auth tokens, cookies, and OS home directory usernames are redacted.
 
+use audio_engine::sync::LockExt;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as FmtWrite;
@@ -203,7 +204,8 @@ impl LogWriterHandle {
         if self.tx.send(LogCommand::Shutdown(ack_tx)).is_ok() {
             let _ = ack_rx.recv_timeout(timeout);
         }
-        if let Ok(mut slot) = self.thread.lock() {
+        {
+            let mut slot = self.thread.lock_safe();
             if let Some(handle) = slot.take() {
                 let _ = handle.join();
             }
@@ -1497,9 +1499,7 @@ impl RateLimiter {
     }
 
     pub fn allow(&self) -> bool {
-        let Ok(mut guard) = self.state.lock() else {
-            return false;
-        };
+        let mut guard = self.state.lock_safe();
         let now = Instant::now();
         if now.saturating_duration_since(guard.0) >= self.window {
             *guard = (now, 1);

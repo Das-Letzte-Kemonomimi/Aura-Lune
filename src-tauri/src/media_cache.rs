@@ -1,9 +1,10 @@
 //! Persistent disk cache for thumbnails and screen-sized wallpapers, and small image utilities.
 
+use audio_engine::sync::LockExt;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
@@ -65,10 +66,7 @@ impl PruneGate {
 
     /// Counts a written file and says whether to trim the folder now.
     pub fn note_write(&self, now: Instant) -> bool {
-        let mut since_last = self
-            .since_last
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut since_last = self.since_last.lock_safe();
         let (writes, last) = &mut *since_last;
         *writes += 1;
         let due = *writes >= self.max_writes
@@ -278,20 +276,8 @@ fn thumbnail_jpeg_bytes(bytes: &[u8], edge: u32) -> Option<Vec<u8>> {
     Some(jpeg)
 }
 
-static THUMB_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-
 fn write_thumbnail_atomically(disk_path: &Path, jpeg: &[u8]) {
-    if let Some(parent) = disk_path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let seq = THUMB_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let stem = disk_path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("thumb");
-    let tmp = disk_path.with_file_name(format!("{stem}.tmp.{}.{seq}", std::process::id()));
-    if fs::write(&tmp, jpeg).is_err() || fs::rename(&tmp, disk_path).is_err() {
-        let _ = fs::remove_file(&tmp);
+    if crate::fs_util::write_atomic(disk_path, jpeg).is_err() {
         return;
     }
     let dir = THUMBNAIL_DISK_DIR

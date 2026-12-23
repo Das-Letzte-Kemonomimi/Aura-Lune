@@ -194,11 +194,10 @@ pub async fn get_library_albums_with_stats(
 ) -> Result<Vec<AlbumWithStatsRecord>, CommandError> {
     let mut albums = state.db.list_albums_with_stats().await?;
     for entry in &mut albums {
-        entry.album.cover_path = entry
-            .album
-            .cover_path
-            .as_deref()
-            .and_then(|cp| crate::media_protocol::album_cover_url_opt(entry.album.id, cp));
+        let album = &mut entry.album;
+        album.cover_path = state
+            .cover_versions
+            .url_opt(album.id, album.cover_path.as_deref());
     }
     Ok(albums)
 }
@@ -255,8 +254,7 @@ pub async fn shuffle_library_query(
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
         let active = state.engine.set_queue_with_position(items, Some(0), None)?;
-        super::queue::after_track_switch(&state, active.as_ref());
-        super::queue::persist_queue_state(&state);
+        super::queue::after_track_switch(&state, active.as_ref(), true);
         if active.is_some() {
             super::playback::play_internal(&state)?;
         }
@@ -352,10 +350,9 @@ pub async fn get_library_albums(
     let started = std::time::Instant::now();
     let mut albums = state.db.list_albums().await?;
     for album in &mut albums {
-        album.cover_path = album
-            .cover_path
-            .as_deref()
-            .and_then(|cp| crate::media_protocol::album_cover_url_opt(album.id, cp));
+        album.cover_path = state
+            .cover_versions
+            .url_opt(album.id, album.cover_path.as_deref());
     }
     info!(
         "get_library_albums mapped {} albums in {:?}",

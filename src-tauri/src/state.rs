@@ -3,6 +3,7 @@
 //! [`AppState`] is one `Arc`: cloning it for a task costs a single reference count. A field is
 //! wrapped in its own `Arc` only where something outlives or is handed out without the whole state.
 
+use crate::commands::integrations::search::PlayingUri;
 use crate::commands::library::TagRefreshState;
 use crate::commands::library_refresh::LibraryJobState;
 use crate::commands::playback::{
@@ -12,6 +13,7 @@ use crate::commands::queue::QueueSaver;
 use crate::commands::system_icons::normalize_icon_style;
 use crate::commands::waveform::WaveformCacheState;
 use crate::commands::ytdlp_downloads::YtDlpDownloadManager;
+use crate::media_protocol::CoverVersions;
 use crate::setup::app_init::{
     AUTOPLAY_SETTING, DESKTOP_NOTIFICATIONS_SETTING, LISTENING_HISTORY_SETTING,
 };
@@ -33,7 +35,7 @@ use providers::{ProviderRegistry, ProviderTrackMeta};
 use std::collections::HashMap;
 use std::ops::Deref;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 use storage::Database;
@@ -107,6 +109,8 @@ pub struct AppStateInner {
     pub sound_analysis: Arc<SoundAnalysis>,
     /// The text model of described playlists, loaded while in use.
     pub text_encoder: Arc<TextEncoderCache>,
+    /// Builds the album cover URLs.
+    pub cover_versions: CoverVersions,
     /// Whether the main window has already been revealed to the Wayland compositor.
     /// Set to `true` on first `reveal_main_window` call or by the safety timer.
     pub window_revealed: AtomicBool,
@@ -162,6 +166,20 @@ pub struct MediaIntegrations {
     pub control_ipc: Option<Arc<ControlIpcServer>>,
     /// Coalesces rapid MPRIS volume updates to <= 10 Hz.
     pub mpris_volume: Arc<MprisVolumeCoalescer>,
+    /// Counts the metadata updates, so slow work of an older one can tell that it is out of date.
+    pub metadata_seq: AtomicU64,
+}
+
+impl MediaIntegrations {
+    /// Starts a metadata update and returns its number.
+    pub fn next_metadata_seq(&self) -> u64 {
+        self.metadata_seq.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// Whether no newer metadata update has started.
+    pub fn is_latest_metadata(&self, seq: u64) -> bool {
+        self.metadata_seq.load(Ordering::Relaxed) == seq
+    }
 }
 
 #[derive(Default)]
@@ -188,6 +206,10 @@ pub struct ProviderRuntime {
     pub covers: RwLock<HashMap<String, String>>,
     /// Cached & asynchronously enriched metadata / quality pills for remote provider items.
     pub track_meta: RwLock<HashMap<String, ProviderTrackMeta>>,
+    /// The track playing now, for the providers' cache prune.
+    pub playing_uri: PlayingUri,
+    /// Held while the enabled or active provider or a sign-in changes.
+    pub settings_lock: tokio::sync::Mutex<()>,
     /// Persistent app data root for provider audio/metadata/artwork caching.
     pub data_dir: PathBuf,
     /// Shared InnerTube client preserving Guest `VisitorData` + API key bootstrap across reloads.
@@ -212,6 +234,8 @@ impl ProviderRuntime {
             enabled: RwLock::new(vec![providers::DEFAULT_PROVIDER_ID.to_string()]),
             covers: RwLock::default(),
             track_meta: RwLock::default(),
+            playing_uri: PlayingUri::default(),
+            settings_lock: tokio::sync::Mutex::default(),
             data_dir,
             youtube_innertube: Arc::new(InnerTubeClient::new()),
             cache_enabled: AtomicBool::new(cache_enabled),

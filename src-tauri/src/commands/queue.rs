@@ -189,8 +189,7 @@ pub async fn set_queue(
         let active = state
             .engine
             .set_queue_with_position(items, start_index, start_pos)?;
-        after_track_switch(&state, active.as_ref());
-        persist_queue_state(&state);
+        after_track_switch(&state, active.as_ref(), true);
         Ok(active)
     })
     .await?
@@ -216,8 +215,7 @@ pub async fn extend_and_play_queue(
             .filter(|&ms| ms > 0)
             .map(std::time::Duration::from_millis);
         let active = state.engine.append_and_play(items, offset, start_pos)?;
-        after_track_switch(&state, active.as_ref());
-        persist_queue_state(&state);
+        after_track_switch(&state, active.as_ref(), true);
         Ok(active)
     })
     .await?
@@ -521,7 +519,7 @@ pub async fn play_queue_index(
             .filter(|&ms| ms > 0)
             .map(std::time::Duration::from_millis);
         let active = state.engine.play_index_at(target_index, start_pos)?;
-        after_track_switch(&state, active.as_ref());
+        after_track_switch(&state, active.as_ref(), false);
         Ok(active)
     })
     .await?
@@ -540,7 +538,7 @@ pub async fn play_next(state: State<'_, AppState>) -> Result<Option<QueueItem>, 
 /// Next track + MPRIS sync and queue save (command, system tray).
 pub fn play_next_internal(state: &AppState) -> Result<Option<QueueItem>, CommandError> {
     let next_item = state.engine.play_next()?;
-    after_track_switch(state, next_item.as_ref());
+    after_track_switch(state, next_item.as_ref(), false);
     Ok(next_item)
 }
 
@@ -557,20 +555,29 @@ pub async fn play_previous(state: State<'_, AppState>) -> Result<Option<QueueIte
 /// Previous track + MPRIS sync and queue save (command, system tray).
 pub fn play_previous_internal(state: &AppState) -> Result<Option<QueueItem>, CommandError> {
     let prev_item = state.engine.play_previous()?;
-    after_track_switch(state, prev_item.as_ref());
+    after_track_switch(state, prev_item.as_ref(), false);
     Ok(prev_item)
 }
 
 /// Shared handling after a track switch: clears the stream tag (except for radio),
-/// syncs MPRIS and saves the queue + session.
-pub(crate) fn after_track_switch(state: &AppState, item: Option<&QueueItem>) {
+/// syncs MPRIS and saves the session and the queue: all of it when `queue_items_changed`,
+/// otherwise only the place in it.
+pub(crate) fn after_track_switch(
+    state: &AppState,
+    item: Option<&QueueItem>,
+    queue_items_changed: bool,
+) {
     if let Some(item) = item {
         if !item.id.starts_with("radio-") {
             crate::commands::playback::clear_radio_state(state);
         }
         crate::commands::playback::sync_mpris_from_queue_item(item, state);
     }
-    persist_queue_cursor(state);
+    if queue_items_changed {
+        persist_queue_state(state);
+    } else {
+        persist_queue_cursor(state);
+    }
     state.session_saver.request_save();
 }
 

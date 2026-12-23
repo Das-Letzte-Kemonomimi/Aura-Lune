@@ -9,6 +9,8 @@ mod runtime;
 pub mod secrets;
 pub mod server_sync;
 
+use crate::commands::queue::after_track_switch;
+use audio_engine::sync::RwLockExt;
 pub(crate) use auth::persist_verified_youtube_session;
 pub use auth::{
     search_configure_jellyfin, search_configure_navidrome, search_provider_sign_out,
@@ -19,8 +21,7 @@ pub use cache_meta::{
     search_get_cache_stats, search_get_queue_provider_meta, search_update_cache_settings,
 };
 pub use resolution::{
-    invalidate_provider_stream, note_playing_uri, prewarm_provider_uri,
-    resolve_provider_uri_blocking,
+    invalidate_provider_stream, prewarm_provider_uri, resolve_provider_uri_blocking, PlayingUri,
 };
 pub(crate) use runtime::current_registry;
 use runtime::{current_active_provider_id, current_enabled_providers};
@@ -28,7 +29,7 @@ pub(crate) use runtime::{provider_by_id, reload_registry_from_db, start_provider
 pub use server_sync::*;
 
 use super::super::error::CommandError;
-use super::super::playback::{clear_radio_state, sync_mpris_from_queue_item};
+use super::super::playback::clear_radio_state;
 use super::super::queue::{new_queue_item_id, persist_queue_state};
 use crate::AppState;
 use async_trait::async_trait;
@@ -108,10 +109,9 @@ pub fn youtube_cookies_file(data_dir: &Path) -> PathBuf {
         .join("cookies.txt")
 }
 
-static TOOL_LIMITATION_CACHE: std::sync::RwLock<Option<Option<ProviderLimitation>>> =
-    std::sync::RwLock::new(None);
-
-fn compute_youtube_tool_limitation() -> Option<ProviderLimitation> {
+/// What YouTube cannot do with the external tools found now (`yt-dlp`, a JS runtime). Looks at
+/// files, so not for the async threads.
+fn youtube_tool_limitation() -> Option<ProviderLimitation> {
     let launch = crate::setup::current_ytdlp_launch();
     let has_ytdlp = launch
         .executable
@@ -120,30 +120,12 @@ fn compute_youtube_tool_limitation() -> Option<ProviderLimitation> {
     detect_ytdlp_tool_limitation(has_ytdlp, launch.js_runtime.is_some())
 }
 
-/// Recomputes and stores YouTube external-tool warnings (`yt-dlp` / JS runtime) after runtime updates.
-pub fn refresh_youtube_tool_limitation() -> Option<ProviderLimitation> {
-    let computed = compute_youtube_tool_limitation();
-    if let Ok(mut guard) = TOOL_LIMITATION_CACHE.write() {
-        *guard = Some(computed.clone());
-    }
-    computed
-}
-
-fn cached_youtube_tool_limitation() -> Option<ProviderLimitation> {
-    if let Ok(guard) = TOOL_LIMITATION_CACHE.read() {
-        if let Some(ref existing) = *guard {
-            return existing.clone();
-        }
-    }
-    refresh_youtube_tool_limitation()
-}
-
 /// Builds a fresh `ProviderRegistry` from persisted `app_settings` and `app_data_dir`.
 pub fn build_provider_registry(
     settings: &HashMap<String, String>,
     data_dir: &Path,
 ) -> Arc<ProviderRegistry> {
-    build_provider_registry_with_innertube(settings, data_dir, None)
+    build_provider_registry_with_innertube(settings, data_dir, None, PlayingUri::default())
 }
 
 /// Builds a fresh `ProviderRegistry` while optionally sharing an existing `InnerTubeClient`
@@ -152,6 +134,7 @@ pub fn build_provider_registry_with_innertube(
     settings: &HashMap<String, String>,
     data_dir: &Path,
     shared_innertube: Option<Arc<providers::youtube::innertube::InnerTubeClient>>,
+    playing: PlayingUri,
 ) -> Arc<ProviderRegistry> {
     let cookie = settings
         .get(YOUTUBE_COOKIE_KEY)
@@ -178,14 +161,14 @@ pub fn build_provider_registry_with_innertube(
         browse_cache_dir: Some(browse_cache_dir.clone()),
         shared_innertube,
         ytdlp_runner: Some(Arc::new(HostYtDlpRunner)),
-        tool_limitation: cached_youtube_tool_limitation(),
+        tool_limitation: youtube_tool_limitation(),
         cache_enabled,
         cache_max_bytes: cache_meta::max_bytes_for_mb(cache_max_mb),
         stream_quality: settings
             .get(YOUTUBE_STREAM_QUALITY_KEY)
             .map(|raw| StreamQuality::from_setting(raw))
             .unwrap_or_default(),
-        playing_ids: Some(Arc::new(resolution::playing_youtube_ids)),
+        playing_ids: Some(Arc::new(move || playing.youtube_ids())),
     };
     let nav_config = NavidromeConfig {
         server_url: settings.get(NAVIDROME_URL_KEY).cloned().unwrap_or_default(),
@@ -290,13 +273,6 @@ async fn persist_enabled_providers(
     Ok(())
 }
 
-static PROVIDER_SETTINGS_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
-    std::sync::OnceLock::new();
-
-pub(super) fn provider_settings_lock() -> &'static tokio::sync::Mutex<()> {
-    PROVIDER_SETTINGS_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-}
-
 async fn ensure_provider_enabled_locked(
     state: &AppState,
     provider_id: &str,
@@ -307,9 +283,7 @@ async fn ensure_provider_enabled_locked(
     }
     updated.push(provider_id.to_string());
     persist_enabled_providers(state, &updated).await?;
-    if let Ok(mut guard) = state.providers.enabled.write() {
-        *guard = updated;
-    }
+    *state.providers.enabled.write_safe() = updated;
     Ok(())
 }
 
@@ -447,7 +421,7 @@ pub async fn search_set_active_provider(
     provider_id: String,
     state: State<'_, AppState>,
 ) -> Result<ProviderStatus, CommandError> {
-    let _settings_guard = provider_settings_lock().lock().await;
+    let _settings_guard = state.providers.settings_lock.lock().await;
     let registry = current_registry(&state).await;
     let target = registry.get(&provider_id)?;
     let id = target.id().to_string();
@@ -462,9 +436,7 @@ pub async fn search_set_active_provider(
         .db
         .set_app_setting(SEARCH_ACTIVE_PROVIDER_KEY, &id)
         .await?;
-    if let Ok(mut guard) = state.providers.active.write() {
-        *guard = id.clone();
-    }
+    *state.providers.active.write_safe() = id.clone();
 
     registry
         .list_statuses_with_enabled(&id, &enabled)
@@ -479,7 +451,7 @@ pub async fn search_set_provider_enabled(
     enabled: bool,
     state: State<'_, AppState>,
 ) -> Result<Vec<ProviderStatus>, CommandError> {
-    let _settings_guard = provider_settings_lock().lock().await;
+    let _settings_guard = state.providers.settings_lock.lock().await;
     let registry = current_registry(&state).await;
     let target = registry.get(&provider_id)?;
     let id = target.id().to_string();
@@ -494,9 +466,7 @@ pub async fn search_set_provider_enabled(
     }
 
     persist_enabled_providers(&state, &next_enabled).await?;
-    if let Ok(mut guard) = state.providers.enabled.write() {
-        *guard = next_enabled.clone();
-    }
+    *state.providers.enabled.write_safe() = next_enabled.clone();
 
     let current_active = current_active_provider_id(&state);
     let next_active = pick_effective_active_provider(&current_active, &next_enabled);
@@ -505,9 +475,7 @@ pub async fn search_set_provider_enabled(
             .db
             .set_app_setting(SEARCH_ACTIVE_PROVIDER_KEY, &next_active)
             .await?;
-        if let Ok(mut guard) = state.providers.active.write() {
-            *guard = next_active.clone();
-        }
+        *state.providers.active.write_safe() = next_active.clone();
     }
 
     Ok(registry.list_statuses_with_enabled(&next_active, &next_enabled))
@@ -570,14 +538,13 @@ pub async fn search_clear_stream_cache(state: State<'_, AppState>) -> Result<u64
         tokio::task::spawn_blocking(move || cache_meta::clear_all_provider_caches_sync(&dir))
             .await
             .unwrap_or(0);
-    if let Ok(mut meta) = state.providers.track_meta.write() {
+    {
+        let mut meta = state.providers.track_meta.write_safe();
         for entry in meta.values_mut() {
             entry.is_cached = false;
         }
     }
-    if let Ok(mut covers) = state.providers.covers.write() {
-        covers.clear();
-    }
+    state.providers.covers.write_safe().clear();
     Ok(freed.saturating_add(extra))
 }
 
@@ -686,10 +653,7 @@ pub async fn search_play_items(
                 None => None,
             },
         };
-        if let Some(ref item) = active {
-            sync_mpris_from_queue_item(item, &state_clone);
-        }
-        persist_queue_state(&state_clone);
+        after_track_switch(&state_clone, active.as_ref(), true);
         Ok(active)
     })
     .await??;

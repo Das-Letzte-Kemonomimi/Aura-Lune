@@ -2,6 +2,7 @@
 
 use super::super::error::CommandError;
 use crate::AppState;
+use audio_engine::sync::RwLockExt;
 use base64::Engine;
 use metadata::cover_query::{match_score_with_context, AlbumLookupContext, CandidateContext};
 use metadata::CoverCandidateDto;
@@ -94,9 +95,11 @@ pub fn sync_cover_to_discord_cache(
     );
 
     if cover_url_or_data.starts_with("http://") || cover_url_or_data.starts_with("https://") {
-        if let Ok(mut cache) = state.integrations.discord_covers.write() {
-            cache.insert_album_and_key(album_id, &cache_key, cover_url_or_data);
-        }
+        state
+            .integrations
+            .discord_covers
+            .write_safe()
+            .insert_album_and_key(album_id, &cache_key, cover_url_or_data);
         if is_current_discord_album(state, art, alb) {
             push_discord_track_cover(state, art, alb, Some(cover_url_or_data.to_string()));
         }
@@ -117,9 +120,11 @@ fn clear_discord_cover_cache(
         art.trim().to_lowercase(),
         alb.trim().to_lowercase()
     );
-    if let Ok(mut cache) = state.integrations.discord_covers.write() {
-        cache.remove_album_and_key(album_id, &cache_key);
-    }
+    state
+        .integrations
+        .discord_covers
+        .write_safe()
+        .remove_album_and_key(album_id, &cache_key);
     if is_current_discord_album(state, art, alb) {
         push_discord_track_cover(state, art, alb, None);
     }
@@ -173,11 +178,8 @@ async fn finalize_applied_album_cover(
         clear_discord_cover_cache(state, Some(actual_album_id), artist, album_title);
     }
 
-    crate::media_protocol::bump_album_cover_version(actual_album_id);
-    Ok(crate::media_protocol::album_cover_url(
-        actual_album_id,
-        &path_str,
-    ))
+    state.cover_versions.bump(actual_album_id);
+    Ok(state.cover_versions.url(actual_album_id, &path_str))
 }
 
 async fn apply_cover_url_inner(
@@ -251,8 +253,8 @@ pub async fn fetch_and_apply_cover(
         );
     }
 
-    crate::media_protocol::bump_album_cover_version(album_id);
-    Ok(crate::media_protocol::album_cover_url(album_id, &path_str))
+    state.cover_versions.bump(album_id);
+    Ok(state.cover_versions.url(album_id, &path_str))
 }
 
 #[tauri::command]
@@ -522,11 +524,8 @@ pub async fn get_track_cover(
     if let Some(track) = state.db.find_track_by_path_or_uri(&track_path).await? {
         if let Some(album_id) = track.album_id {
             if let Some(album) = state.db.get_album_by_id(album_id).await? {
-                if let Some(url) = album
-                    .cover_path
-                    .as_deref()
-                    .and_then(|cp| crate::media_protocol::album_cover_url_opt(album.id, cp))
-                {
+                let cover = album.cover_path.as_deref();
+                if let Some(url) = state.cover_versions.url_opt(album.id, cover) {
                     return Ok(Some(url));
                 }
             }

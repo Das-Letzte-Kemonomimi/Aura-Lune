@@ -7,6 +7,7 @@ use super::args::{
 };
 use super::{YTDLP_DOWNLOAD_ITEM_DONE_EVENT, YTDLP_DOWNLOAD_PROGRESS_EVENT};
 use crate::commands::error::CommandError;
+use audio_engine::sync::LockExt;
 use downloads::DownloadJobState;
 use library::LibraryScanner;
 use serde::{Deserialize, Serialize};
@@ -27,12 +28,6 @@ const MAX_STDERR_LINES: usize = 40;
 const CONCURRENCY_SETTING_KEY: &str = "ytdlp_max_concurrency";
 
 static JOB_SEQ: AtomicU64 = AtomicU64::new(1);
-
-fn lock_safe<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -484,7 +479,7 @@ impl YtDlpDownloadManager {
         let dto = record.to_dto();
 
         {
-            let mut jobs = lock_safe(&self.jobs);
+            let mut jobs = self.jobs.lock_safe();
             jobs.push(record);
         }
         self.emit_progress(&dto);
@@ -493,7 +488,8 @@ impl YtDlpDownloadManager {
     }
 
     pub fn list_jobs(&self) -> Vec<YtDlpJobDto> {
-        lock_safe(&self.jobs)
+        self.jobs
+            .lock_safe()
             .iter()
             .map(JobRecord::to_dto)
             .collect()
@@ -501,7 +497,7 @@ impl YtDlpDownloadManager {
 
     pub fn cancel(&self, job_id: &str) -> Result<YtDlpJobDto, CommandError> {
         let dto = {
-            let mut jobs = lock_safe(&self.jobs);
+            let mut jobs = self.jobs.lock_safe();
             let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
                 return Err(CommandError::not_found(format!(
                     "Download job not found: {job_id}"
@@ -534,7 +530,8 @@ impl YtDlpDownloadManager {
             return Ok(updated.clone());
         }
 
-        lock_safe(&self.jobs)
+        self.jobs
+            .lock_safe()
             .iter()
             .find(|j| j.id == job_id)
             .map(JobRecord::to_dto)
@@ -542,7 +539,7 @@ impl YtDlpDownloadManager {
     }
 
     pub fn clear_finished(&self) -> usize {
-        let mut jobs = lock_safe(&self.jobs);
+        let mut jobs = self.jobs.lock_safe();
         let before = jobs.len();
         jobs.retain(|j| {
             !matches!(
@@ -558,7 +555,7 @@ impl YtDlpDownloadManager {
     fn schedule_dispatch(&self) {
         let limit = self.max_concurrency.load(Ordering::Relaxed).clamp(1, 3);
         let to_spawn: Vec<(String, watch::Receiver<bool>)> = {
-            let mut jobs = lock_safe(&self.jobs);
+            let mut jobs = self.jobs.lock_safe();
             let active = jobs
                 .iter()
                 .filter(|j| j.state == DownloadJobState::Downloading)
@@ -591,7 +588,7 @@ impl YtDlpDownloadManager {
 
     async fn run_job(&self, job_id: String, mut cancel_rx: watch::Receiver<bool>) {
         let snapshot = {
-            let jobs = lock_safe(&self.jobs);
+            let jobs = self.jobs.lock_safe();
             jobs.iter().find(|j| j.id == job_id).map(|j| {
                 (
                     j.url.clone(),
@@ -655,7 +652,7 @@ impl YtDlpDownloadManager {
                 while let Ok(Some(line)) = reader.next_line().await {
                     let trimmed = line.trim().to_string();
                     if !trimmed.is_empty() {
-                        let mut guard = lock_safe(&buf);
+                        let mut guard = buf.lock_safe();
                         if guard.len() >= MAX_STDERR_LINES {
                             guard.remove(0);
                         }
@@ -696,7 +693,7 @@ impl YtDlpDownloadManager {
                             match parse_stdout_line(&line) {
                                 Some(YtDlpStdoutLine::Progress(p)) => {
                                     let dto = {
-                                        let mut jobs = lock_safe(&self.jobs);
+                                        let mut jobs = self.jobs.lock_safe();
                                         if let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) {
                                             job.apply_progress(&p);
                                             Some(job.to_dto())
@@ -788,7 +785,7 @@ impl YtDlpDownloadManager {
 
         if !is_ok && indexed_paths.is_empty() {
             let detail = {
-                let guard = lock_safe(&stderr_lines);
+                let guard = stderr_lines.lock_safe();
                 guard.join(" | ")
             };
             let msg = format_failure_message(&detail, &audio_fmt);
@@ -798,7 +795,7 @@ impl YtDlpDownloadManager {
         }
 
         let dto = {
-            let mut jobs = lock_safe(&self.jobs);
+            let mut jobs = self.jobs.lock_safe();
             let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
                 return;
             };
@@ -878,7 +875,7 @@ impl YtDlpDownloadManager {
             .unwrap_or_else(|| "Downloaded track".to_string());
 
         let (item_dto, job_dto) = {
-            let mut jobs = lock_safe(&self.jobs);
+            let mut jobs = self.jobs.lock_safe();
             let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
                 return;
             };
@@ -915,7 +912,7 @@ impl YtDlpDownloadManager {
 
     fn finish_cancelled(&self, job_id: &str) {
         let dto = {
-            let mut jobs = lock_safe(&self.jobs);
+            let mut jobs = self.jobs.lock_safe();
             let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
                 return;
             };
@@ -938,7 +935,7 @@ impl YtDlpDownloadManager {
 
     fn finish_failed(&self, job_id: &str, message: String) {
         let dto = {
-            let mut jobs = lock_safe(&self.jobs);
+            let mut jobs = self.jobs.lock_safe();
             let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
                 return;
             };

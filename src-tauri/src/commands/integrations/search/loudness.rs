@@ -7,6 +7,7 @@
 //! if the file were tagged. The first play of a new download stays at the untagged preamp: the
 //! gain is not changed mid-track.
 
+use audio_engine::sync::LockExt;
 use providers::youtube::{read_sidecar_meta, write_sidecar_meta};
 use providers::ResolvedStream;
 use std::collections::HashSet;
@@ -33,12 +34,6 @@ static QUEUED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 
 fn queued() -> &'static Mutex<HashSet<PathBuf>> {
     QUEUED.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Size and modification time of a file: enough to tell that the file at a path was replaced.
@@ -79,12 +74,12 @@ pub fn schedule_analysis(stream: &ResolvedStream) {
         return;
     }
     let path = PathBuf::from(local);
-    if !path.is_file() || !lock(queued()).insert(path.clone()) {
+    if !path.is_file() || !queued().lock_safe().insert(path.clone()) {
         return;
     }
     let sender = QUEUE.get_or_init(|| Mutex::new(spawn_worker()));
-    if lock(sender).send(path.clone()).is_err() {
-        lock(queued()).remove(&path);
+    if sender.lock_safe().send(path.clone()).is_err() {
+        queued().lock_safe().remove(&path);
     }
 }
 
@@ -96,7 +91,7 @@ fn spawn_worker() -> Sender<PathBuf> {
             for path in rx {
                 std::thread::sleep(ANALYSIS_START_DELAY);
                 analyze_and_store(&path);
-                lock(queued()).remove(&path);
+                queued().lock_safe().remove(&path);
             }
         });
     if let Err(e) = spawned {

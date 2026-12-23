@@ -1,6 +1,7 @@
 //! System tray setup and main window event handling.
 
 use crate::AppState;
+use audio_engine::sync::RwLockExt;
 use std::sync::atomic::Ordering;
 use tauri::Manager;
 
@@ -45,9 +46,8 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
         .state::<AppState>()
         .settings
         .icon_style
-        .read()
-        .map(|s| s.clone())
-        .unwrap_or_else(|_| "lineout".to_string());
+        .read_safe()
+        .clone();
 
     if let Some(tray_icon) = load_tray_icon(app, &icon_style) {
         let mut builder = tauri::tray::TrayIconBuilder::with_id(TRAY_ID);
@@ -63,15 +63,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
             .show_menu_on_left_click(false)
             .on_menu_event(|app, event| match event.id.as_ref() {
                 "tray_show" => {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.show();
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    }
-                    // Mark window as revealed so the safety timer does not fight a tray hide.
-                    let state = app.state::<AppState>();
-                    state.window_revealed.store(true, Ordering::SeqCst);
-                    state.window_hidden.store(false, Ordering::SeqCst);
+                    show_main_window(app);
                 }
                 "tray_play_pause" => {
                     // The same paths as the UI commands: MPRIS, Discord and the queue save stay consistent,
@@ -120,17 +112,12 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
                 {
                     let app = tray.app_handle();
                     if let Some(window) = app.get_webview_window("main") {
-                        let state = app.state::<AppState>();
                         if window.is_visible().unwrap_or(false) {
                             let _ = window.hide();
+                            let state = app.state::<AppState>();
                             state.window_hidden.store(true, Ordering::SeqCst);
                         } else {
-                            let _ = window.show();
-                            let _ = window.unminimize();
-                            let _ = window.set_focus();
-                            // Mark revealed so the safety timer does not fight a subsequent hide.
-                            state.window_revealed.store(true, Ordering::SeqCst);
-                            state.window_hidden.store(false, Ordering::SeqCst);
+                            show_main_window(app);
                         }
                     }
                 }
@@ -139,6 +126,20 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
     }
 
     Ok(())
+}
+
+/// Brings the main window to the front, also from the tray or the taskbar.
+pub fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+    if let Some(state) = app.try_state::<AppState>() {
+        // Marked as revealed, so the safety timer does not show it again after a later hide.
+        state.window_revealed.store(true, Ordering::SeqCst);
+        state.window_hidden.store(false, Ordering::SeqCst);
+    }
 }
 
 /// Updates the system tray icon on the main thread when `app_icon_style` changes.

@@ -1,5 +1,6 @@
 use super::{ActiveRadioContext, PLAYBACK_STATION_FALLBACK};
 use crate::AppState;
+use audio_engine::sync::{LockExt, RwLockExt};
 use domain::PlaybackState;
 use metadata::AlbumLookupContext;
 use serde_json::Value;
@@ -277,9 +278,7 @@ pub fn handle_radio_tag_update(state: &AppState, station_name: &str, tag: &str) 
         return;
     };
 
-    if let Ok(mut radio) = state.radio.lock() {
-        radio.latest_cover = None;
-    }
+    state.radio.lock_safe().latest_cover = None;
 
     let station = if !ctx.station_name.trim().is_empty() {
         ctx.station_name.clone()
@@ -307,15 +306,16 @@ pub fn handle_radio_tag_update(state: &AppState, station_name: &str, tag: &str) 
         state
             .integrations
             .discord_covers
-            .read()
-            .ok()
-            .and_then(|c| c.get(&cache_key).map(str::to_string))
+            .read_safe()
+            .get(&cache_key)
+            .map(str::to_string)
     } else {
         None
     };
 
     if let Some(ref hit) = cached_art {
-        if let Ok(mut radio) = state.radio.lock() {
+        {
+            let mut radio = state.radio.lock_safe();
             if radio
                 .active
                 .as_ref()
@@ -378,10 +378,7 @@ pub fn handle_radio_tag_update(state: &AppState, station_name: &str, tag: &str) 
 }
 
 fn bump_radio_tag_seq(state: &AppState) -> Option<ActiveRadioContext> {
-    let mut radio = state
-        .radio
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut radio = state.radio.lock_safe();
     let ctx = radio.active.as_mut()?;
     ctx.tag_seq = ctx.tag_seq.saturating_add(1);
     Some(ctx.clone())
@@ -390,8 +387,7 @@ fn bump_radio_tag_seq(state: &AppState) -> Option<ActiveRadioContext> {
 fn is_radio_tag_current(state: &AppState, stream_id: u64, tag_seq: u64) -> bool {
     state
         .radio
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .lock_safe()
         .active
         .as_ref()
         .is_some_and(|c| c.stream_id == stream_id && c.tag_seq == tag_seq)
@@ -475,11 +471,11 @@ fn spawn_radio_cover_resolution(
 
         // If the station API provided song details before any ICY tag arrived, surface them cleanly.
         if initial_station_fetch && !artist.is_empty() && !title.is_empty() {
-            if let Ok(mut radio) = state_bg.radio.lock() {
-                if radio.latest_tag.is_none() {
+            { let mut radio = state_bg.radio.lock_safe();
+if radio.latest_tag.is_none() {
                     radio.latest_tag = Some(format!("{artist} - {title}"));
                 }
-            }
+}
         }
 
         let mut resolved_art = validate_remote_art_url(api_art).await;
@@ -537,9 +533,7 @@ fn spawn_radio_cover_resolution(
             return;
         };
 
-        if let Ok(mut radio) = state_bg.radio.lock() {
-            radio.latest_cover = Some((ctx.stream_id, art_url.clone()));
-        }
+        state_bg.radio.lock_safe().latest_cover = Some((ctx.stream_id, art_url.clone()));
 
         let effective_cache_key = if !cache_key.is_empty() {
             cache_key
@@ -553,9 +547,7 @@ fn spawn_radio_cover_resolution(
             String::new()
         };
         if !effective_cache_key.is_empty() {
-            if let Ok(mut cache) = state_bg.integrations.discord_covers.write() {
-                cache.insert(effective_cache_key, art_url.clone());
-            }
+            state_bg.integrations.discord_covers.write_safe().insert(effective_cache_key, art_url.clone());
         }
 
         let display_title = if title.is_empty() {

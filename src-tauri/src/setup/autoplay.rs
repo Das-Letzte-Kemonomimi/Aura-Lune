@@ -11,6 +11,7 @@ use crate::commands::playback::PlaybackStatusDto;
 use crate::commands::queue::{new_queue_item_id, QueueSaver};
 use crate::AppState;
 use audio_engine::sound_models::SOUND_MODEL_ID;
+use audio_engine::sync::RwLockExt;
 use audio_engine::AudioEngine;
 use domain::autoplay::{rank_candidates, AutoplayCandidate, AutoplaySeed};
 use domain::queue::{PlaybackQueue, QueueItem};
@@ -19,7 +20,7 @@ use domain::sound_matrix::{most_similar, SoundMatrix};
 use domain::PlaybackState;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage::{Database, StorageError, TrackRecord};
 use tracing::{info, warn};
@@ -279,7 +280,7 @@ impl Likeness {
         let (sounds, target) = (self.sounds.clone(), self.target.clone());
         let taken: HashSet<i64> = exclude.iter().chain(&tag_matches).copied().collect();
         tokio::task::spawn_blocking(move || {
-            let sounds = sounds.read().unwrap_or_else(PoisonError::into_inner);
+            let sounds = sounds.read_safe();
             let of_matches = sounds
                 .similarities(&target, |id| tag_matches.contains(&id))
                 .collect();

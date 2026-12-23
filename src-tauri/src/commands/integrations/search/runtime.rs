@@ -2,17 +2,18 @@
 //! sign-in, a setting or an external tool changes.
 
 use super::{
-    build_provider_registry_with_innertube, cache_meta, cached_youtube_tool_limitation,
-    pick_effective_active_provider, provider_settings_lock, resolve_enabled_providers, secrets,
-    PROVIDER_SECRET_KEYS, SEARCH_ACTIVE_PROVIDER_KEY,
+    build_provider_registry_with_innertube, cache_meta, pick_effective_active_provider,
+    resolve_enabled_providers, secrets, youtube_tool_limitation, PROVIDER_SECRET_KEYS,
+    SEARCH_ACTIVE_PROVIDER_KEY,
 };
 use crate::commands::error::CommandError;
 use crate::AppState;
+use audio_engine::sync::RwLockExt;
 use providers::{MusicProvider, ProviderRegistry, DEFAULT_PROVIDER_ID};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long the providers wait for the keyring before they start signed out. A locked keyring
@@ -24,7 +25,7 @@ const KEYRING_PATIENCE: Duration = Duration::from_secs(4);
 pub(crate) async fn start_providers(state: AppState, settings: HashMap<String, String>) {
     {
         // A sign-in that arrives meanwhile has to be applied after this, not before.
-        let _settings_guard = provider_settings_lock().lock().await;
+        let _settings_guard = state.providers.settings_lock.lock().await;
         let mut signed_in = settings.clone();
         {
             let hydration = secrets::hydrate_and_migrate_provider_secrets(
@@ -44,9 +45,10 @@ pub(crate) async fn start_providers(state: AppState, settings: HashMap<String, S
         publish_startup_registry(&state, signed_in).await;
     }
 
-    let limitation_before = cached_youtube_tool_limitation();
+    let limitation = || tokio::task::spawn_blocking(youtube_tool_limitation);
+    let limitation_before = limitation().await.ok();
     crate::commands::tools::probe_tools(&state.providers.data_dir).await;
-    if cached_youtube_tool_limitation() == limitation_before {
+    if limitation().await.ok() == limitation_before {
         return;
     }
     if let Err(e) = reload_registry_from_db(&state, &state.providers.data_dir).await {
@@ -68,14 +70,10 @@ async fn publish_startup_registry(state: &AppState, settings: HashMap<String, St
     let active = pick_effective_active_provider(saved_active, &enabled);
 
     let providers = &state.providers;
-    store(&providers.registry, registry);
-    store(&providers.enabled, enabled);
-    store(&providers.active, active);
+    *providers.registry.write_safe() = registry;
+    *providers.enabled.write_safe() = enabled;
+    *providers.active.write_safe() = active;
     providers.mark_ready();
-}
-
-fn store<T>(slot: &std::sync::RwLock<T>, value: T) {
-    *slot.write().unwrap_or_else(PoisonError::into_inner) = value;
 }
 
 /// Builds the registry off the async threads: it looks for the tools on `PATH` and may write the
@@ -88,8 +86,9 @@ async fn build_registry(
     let settings = settings.clone();
     let data_dir = data_dir.to_path_buf();
     let innertube = Arc::clone(&state.providers.youtube_innertube);
+    let playing = state.providers.playing_uri.clone();
     Ok(tokio::task::spawn_blocking(move || {
-        build_provider_registry_with_innertube(&settings, &data_dir, Some(innertube))
+        build_provider_registry_with_innertube(&settings, &data_dir, Some(innertube), playing)
     })
     .await?)
 }
@@ -116,10 +115,7 @@ pub(crate) async fn reload_registry_from_db(
     providers
         .cache_max_mb
         .store(cache_max_mb, Ordering::Relaxed);
-    store(
-        &providers.registry,
-        build_registry(state, &settings, data_dir).await?,
-    );
+    *providers.registry.write_safe() = build_registry(state, &settings, data_dir).await?;
     Ok(())
 }
 
@@ -134,16 +130,13 @@ pub(crate) async fn provider_by_id(
 /// [`current_enabled_providers`] and [`current_active_provider_id`], which do not wait.
 pub(crate) async fn current_registry(state: &AppState) -> Arc<ProviderRegistry> {
     state.providers.wait_ready().await;
-    let registry = state.providers.registry.read();
-    Arc::clone(&registry.unwrap_or_else(PoisonError::into_inner))
+    Arc::clone(&state.providers.registry.read_safe())
 }
 
 pub(super) fn current_active_provider_id(state: &AppState) -> String {
-    let active = state.providers.active.read();
-    active.unwrap_or_else(PoisonError::into_inner).clone()
+    state.providers.active.read_safe().clone()
 }
 
 pub(super) fn current_enabled_providers(state: &AppState) -> Vec<String> {
-    let enabled = state.providers.enabled.read();
-    enabled.unwrap_or_else(PoisonError::into_inner).clone()
+    state.providers.enabled.read_safe().clone()
 }
