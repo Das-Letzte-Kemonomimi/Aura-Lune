@@ -1,0 +1,109 @@
+import { glowPainter, type AmbienceScene, type AmbienceStage } from './stage';
+
+interface Meteor {
+  x: number;
+  y: number;
+  length: number;
+  speed: number;
+  angle: number;
+  thickness: number;
+  color: string;
+  tailColor: string;
+  active: boolean;
+  cooldown: number;
+}
+
+interface Star {
+  x: number;
+  y: number;
+  radius: number;
+  phase: number;
+  pulseSpeed: number;
+  color: string;
+}
+
+/** Twinkling stars with a meteor now and then. */
+export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
+  const { ctx } = stage;
+  const drawGlow = glowPainter(ctx);
+  const backgroundStars: Star[] = Array.from({ length: 45 }, () => ({
+    x: Math.random() * stage.width,
+    y: Math.random() * stage.height,
+    radius: 0.8 + Math.random() * 1.8,
+    phase: Math.random() * Math.PI * 2,
+    pulseSpeed: 0.015 + Math.random() * 0.03,
+    color: Math.random() > 0.4 ? 'rgba(255, 255, 255, 0.9)' : 'rgba(167, 139, 250, 0.85)',
+  }));
+
+  const meteors: Meteor[] = Array.from({ length: 5 }, () => ({
+    x: Math.random() * stage.width,
+    y: -50,
+    length: 60 + Math.random() * 80,
+    speed: 14 + Math.random() * 10,
+    angle: Math.PI / 4 + (Math.random() - 0.5) * 0.2, // ~45 deg
+    thickness: 1.5 + Math.random() * 1.5,
+    color: 'rgba(255, 255, 255, 0.95)',
+    tailColor: Math.random() > 0.5 ? 'rgba(139, 92, 246, 0.7)' : 'rgba(56, 189, 248, 0.7)',
+    active: false,
+    cooldown: Math.floor(Math.random() * 120),
+  }));
+
+  return (k) => {
+    // Star background
+    for (const s of backgroundStars) {
+      s.phase += s.pulseSpeed * k;
+      ctx.globalAlpha = 0.3 + (Math.sin(s.phase) + 1) * 0.35;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+      ctx.fillStyle = s.color;
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Falling meteors
+    for (const m of meteors) {
+      if (!m.active) {
+        m.cooldown -= k;
+        if (m.cooldown <= 0) {
+          m.active = true;
+          m.x = Math.random() * stage.width * 1.2 - stage.width * 0.2;
+          m.y = -40;
+          m.cooldown = 80 + Math.floor(Math.random() * 150);
+        }
+        continue;
+      }
+
+      const dx = Math.cos(m.angle) * m.length;
+      const dy = Math.sin(m.angle) * m.length;
+
+      const grad = ctx.createLinearGradient(m.x, m.y, m.x - dx, m.y - dy);
+      grad.addColorStop(0, m.color);
+      grad.addColorStop(0.3, m.tailColor);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(m.x - dx, m.y - dy);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = m.thickness;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+
+      // Bright dot at the meteor head over a tail-coloured glow sprite
+      drawGlow(m.tailColor, m.x, m.y, m.thickness * 1.4 + 8);
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.thickness * 1.4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+
+      m.x += Math.cos(m.angle) * m.speed * k;
+      m.y += Math.sin(m.angle) * m.speed * k;
+
+      if (m.y > stage.height + 100 || m.x > stage.width + 100) {
+        m.active = false;
+      }
+    }
+  };
+}
