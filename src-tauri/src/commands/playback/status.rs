@@ -342,6 +342,22 @@ pub fn snapshot_status(state: &AppState) -> PlaybackStatusDto {
     build_status_dto(state, snap, live_stream, spectrum)
 }
 
+/// The length that the status reports: the engine's, or, while stopped, the one the current
+/// track is listed with. The engine learns a length only once the track runs, so a restored
+/// track would otherwise have a position but no length, and the seek bars show it at the end.
+pub fn status_duration_ms(snap: &EngineStatusSnapshot) -> Option<u64> {
+    if let Some(duration) = snap.duration {
+        return Some(duration.as_millis() as u64);
+    }
+    if snap.state != PlaybackState::Stopped {
+        return None;
+    }
+    snap.current_item
+        .as_ref()
+        .map(|item| item.duration_ms)
+        .filter(|&ms| ms > 0)
+}
+
 /// The spectrum that the ticker reported last (only the ticker receives new ones).
 fn last_tick_spectrum(state: &AppState) -> Vec<f32> {
     state
@@ -359,7 +375,7 @@ fn build_status_dto(
     spectrum: Vec<f32>,
 ) -> PlaybackStatusDto {
     let pos_ms = snap.position.map(|d| d.as_millis() as u64).unwrap_or(0);
-    let dur_ms = snap.duration.map(|d| d.as_millis() as u64);
+    let dur_ms = status_duration_ms(&snap);
 
     let (live_stream_title, live_stream_cover_url) = if live_stream {
         let radio = state.radio.lock_safe();
