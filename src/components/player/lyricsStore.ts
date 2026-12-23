@@ -158,6 +158,9 @@ export async function loadTrackLyrics(
       error: errorMessage(err),
       fetched: true,
     });
+  } finally {
+    // Kept only while pending; a newer request for this track has its own number here.
+    if (inFlight.get(trackKey) === seq) inFlight.delete(trackKey);
   }
 }
 
@@ -253,6 +256,10 @@ export function clearTrackPreviousLyrics(trackKey: string): void {
     ...current,
     previousLyrics: null,
   });
+}
+
+export function pendingLyricsRequestsForTests(): number {
+  return inFlight.size;
 }
 
 export function resetLyricsStoreForTests(): void {
