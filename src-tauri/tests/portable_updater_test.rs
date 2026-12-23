@@ -258,7 +258,8 @@ fn powershell_scripts_encode_utf16le_and_contain_required_safeguards() {
         "AURALUNE_UPDATE_PID",
         "AURALUNE_UPDATE_INSTALLER",
         "AURALUNE_UPDATE_LOG_PATH",
-        "'/P', '/UPDATE', '/R'",
+        "'/P', '/UPDATE'",
+        "'/R'",
         "-Wait",
         "Remove-Item -LiteralPath",
     ] {
@@ -466,5 +467,65 @@ fn windows_portable_helper_rolls_back_when_managed_file_is_locked() {
         b"untouched"
     );
     assert!(log_path.is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_portable_helper_of_a_quit_leaves_a_reopened_app_alone() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let dir = temp_dir("ps-reopened");
+    let exe_dir = dir.join("portable");
+    std::fs::create_dir_all(&exe_dir).unwrap();
+    let exe = exe_dir.join(PORTABLE_EXE_NAME);
+    std::fs::write(&exe, b"MZ\x90\x00old-version").unwrap();
+
+    let zip_path = dir.join("new.zip");
+    write_zip(
+        &zip_path,
+        &[
+            (PORTABLE_EXE_NAME, b"MZ\x90\x00new-version", None),
+            ("gstreamer/lib/gstreamer-1.0/new.dll", b"MZnew-gst", None),
+        ],
+    );
+    let stage = stage_portable_archive(&zip_path, &exe_dir).unwrap();
+
+    // An exclusive handle stands in for the running app.
+    let lock_handle = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(0)
+        .open(&exe)
+        .unwrap();
+
+    let status = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+            &encode_powershell_utf16le_base64(build_portable_update_script()),
+        ])
+        .env("AURALUNE_UPDATE_PID", "0")
+        .env("AURALUNE_UPDATE_EXE_DIR", &exe_dir)
+        .env("AURALUNE_UPDATE_STAGE_DIR", &stage)
+        .env(
+            "AURALUNE_UPDATE_BACKUP_DIR",
+            exe_dir.join(PORTABLE_BACKUP_DIR_NAME),
+        )
+        .env("AURALUNE_UPDATE_EXE_PATH", &exe)
+        .env("AURALUNE_UPDATE_CURRENT_EXE", &exe)
+        .env("AURALUNE_UPDATE_UNLOCK_TIMEOUT_MS", "500")
+        .env("AURALUNE_UPDATE_SKIP_LAUNCH", "1")
+        .status()
+        .unwrap();
+
+    drop(lock_handle);
+    assert!(!status.success());
+    assert_eq!(std::fs::read(&exe).unwrap(), b"MZ\x90\x00old-version");
+    assert!(stage.join(PORTABLE_EXE_NAME).is_file());
+    assert!(!exe_dir.join(PORTABLE_BACKUP_DIR_NAME).exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

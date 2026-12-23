@@ -15,12 +15,14 @@ pub fn encode_powershell_utf16le_base64(script: &str) -> String {
 /// PowerShell helper for Windows NSIS updates.
 ///
 /// Waits for `AURALUNE_UPDATE_PID` to exit, runs the installer in passive update mode with
-/// auto-relaunch (`/P /UPDATE /R`), logs progress to `AURALUNE_UPDATE_LOG_PATH`, and deletes
+/// auto-relaunch (`/P /UPDATE /R`; without `/R` when
+/// `AURALUNE_UPDATE_SKIP_LAUNCH` is `1`, as after a quit), logs progress to `AURALUNE_UPDATE_LOG_PATH`, and deletes
 /// the temporary setup executable afterwards.
 pub fn build_nsis_update_script() -> &'static str {
     r#"$ErrorActionPreference = 'Stop'
 $logPath = $env:AURALUNE_UPDATE_LOG_PATH
 $installer = $env:AURALUNE_UPDATE_INSTALLER
+$skipLaunch = $env:AURALUNE_UPDATE_SKIP_LAUNCH -eq '1'
 $parentPid = 0
 [void][int]::TryParse($env:AURALUNE_UPDATE_PID, [ref]$parentPid)
 
@@ -63,7 +65,9 @@ Wait-ParentExit -TargetPid $parentPid -TimeoutMs 60000
 Start-Sleep -Milliseconds 500
 
 try {
-    $proc = Start-Process -FilePath $installer -ArgumentList @('/P', '/UPDATE', '/R') -Wait -PassThru
+    $installerArgs = @('/P', '/UPDATE')
+    if (-not $skipLaunch) { $installerArgs += '/R' }
+    $proc = Start-Process -FilePath $installer -ArgumentList $installerArgs -Wait -PassThru
     Write-Log "NSIS installer exited with code $($proc.ExitCode)"
     $exitCode = $proc.ExitCode
 } catch {
@@ -96,7 +100,8 @@ exit $exitCode
 /// Waits for `AURALUNE_UPDATE_PID` to exit and the executable to unlock, moves managed old
 /// entries into `AURALUNE_UPDATE_BACKUP_DIR`, moves staged entries into `AURALUNE_UPDATE_EXE_DIR`,
 /// preserves all user-owned files, rolls back completely on any failure, cleans up backup/stage
-/// directories, and relaunches Auralune.
+/// directories, and relaunches Auralune. With `AURALUNE_UPDATE_SKIP_LAUNCH` set to `1` (after a
+/// quit) it starts nothing, and changes nothing if the app has been opened again.
 pub fn build_portable_update_script() -> &'static str {
     r#"$ErrorActionPreference = 'Stop'
 $logPath = $env:AURALUNE_UPDATE_LOG_PATH
@@ -235,6 +240,8 @@ Wait-ParentExit -TargetPid $parentPid -TimeoutMs 60000
 if (-not [string]::IsNullOrWhiteSpace($currentExe)) {
     if (-not (Wait-FileUnlocked -Path $currentExe -TimeoutMs $unlockTimeoutMs)) {
         Write-Log "Executable remained locked after $unlockTimeoutMs ms: '$currentExe'"
+        # After a quit this means Auralune was opened again: do not swap the files under it.
+        if ($skipLaunch) { exit 1 }
     }
 }
 if (-not [string]::IsNullOrWhiteSpace($exePath) -and ($exePath -ne $currentExe)) {

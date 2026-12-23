@@ -6,6 +6,7 @@
 use crate::AppState;
 use crate::commands::error::CommandError;
 use crate::updater::check::{self, CheckContext};
+use crate::updater::on_quit::PendingUpdate;
 use crate::updater::{
     self, BuildInfo, GITHUB_API_BASE, SETTING_LAST_CHECKED, SETTING_LAST_RESULT, UpdateInfo,
     install,
@@ -14,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage::Database;
 use tauri::{AppHandle, State};
+use tracing::warn;
 
 /// Timeout of a single GitHub API request.
 const API_TIMEOUT: Duration = Duration::from_secs(20);
@@ -21,6 +23,7 @@ const API_TIMEOUT: Duration = Duration::from_secs(20);
 const CHECKSUMS_TIMEOUT: Duration = Duration::from_secs(30);
 
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+static PENDING: PendingUpdate = PendingUpdate::new();
 
 pub(crate) fn is_installing() -> bool {
     INSTALLING.load(Ordering::SeqCst)
@@ -158,7 +161,9 @@ pub async fn install_update(
     let client =
         metadata::http::build_client(CHECKSUMS_TIMEOUT).map_err(metadata::MetadataError::from)?;
     let sha256 = check::resolve_sha256(&client, asset).await?;
-    install::download_and_replace(&app, build.install_kind, asset, &sha256, &target).await
+    install::download_and_replace(&app, build.install_kind, asset, &sha256, &target).await?;
+    PENDING.staged(build.install_kind);
+    Ok(())
 }
 
 /// Quits the app the normal way (queue and volume saved in `RunEvent::Exit`) and starts
@@ -182,6 +187,22 @@ pub async fn restart_after_update(app: AppHandle) -> Result<(), CommandError> {
         install::spawn_detached_restart(build.install_kind, &target)
     })
     .await??;
+    PENDING.handed_over();
     app.exit(0);
     Ok(())
+}
+
+/// Called while the app quits: applies a downloaded update that still waits, without reopening.
+pub(crate) fn apply_pending_on_quit() {
+    let session_ending = crate::platform::updater::session_is_ending();
+    let Some(kind) = PENDING.take_on_quit(session_ending, is_installing()) else {
+        return;
+    };
+    let Some(target) = install::restart_target(kind, None, None) else {
+        warn!("The downloaded update is gone; nothing to apply on quit");
+        return;
+    };
+    if let Err(e) = crate::platform::updater::apply_on_quit(kind, &target) {
+        warn!("Failed to apply the update on quit: {}", e);
+    }
 }
