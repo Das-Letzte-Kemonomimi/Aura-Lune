@@ -31,6 +31,7 @@ mod queue_playback_test;
 mod replaygain_off_test;
 mod replaygain_semantics_test;
 mod restore_play_test;
+mod rt_cell_test;
 mod rt_helpers_test;
 mod silence_detection_test;
 mod sound_clip_test;

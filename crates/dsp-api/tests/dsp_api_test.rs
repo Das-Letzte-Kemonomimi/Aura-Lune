@@ -48,3 +48,23 @@ fn test_dsp_engine_name_round_trip_and_fallback() {
     assert_eq!(DspEngine::from_name(""), DspEngine::Bypass);
     assert_eq!(DspEngine::from_name("unknown"), DspEngine::Bypass);
 }
+
+#[test]
+fn capabilities_and_validation_use_the_same_limits() {
+    for engine in [
+        DspEngine::Bypass,
+        DspEngine::RubberBand,
+        DspEngine::SoundTouch,
+    ] {
+        let caps = engine.capabilities();
+        for (pitch, tempo) in [
+            (caps.min_pitch_semitones, caps.min_tempo_ratio),
+            (caps.max_pitch_semitones, caps.max_tempo_ratio),
+        ] {
+            assert!(DspParams::new(engine, pitch, tempo, 1.0).is_ok());
+            assert!(DspParams::new(engine, pitch * 1.01, tempo, 1.0).is_err());
+        }
+        assert!(DspParams::new(engine, 0.0, caps.min_tempo_ratio * 0.99, 1.0).is_err());
+        assert!(DspParams::new(engine, 0.0, caps.max_tempo_ratio * 1.01, 1.0).is_err());
+    }
+}

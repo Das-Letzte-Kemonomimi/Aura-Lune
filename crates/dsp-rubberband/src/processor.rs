@@ -7,6 +7,12 @@ use dsp_api::{
 };
 use tracing::debug;
 
+/// Frames passed to the library at a time.
+const PROCESS_FRAMES: usize = 1024;
+/// Frames pulled from the library at a time. More ready output takes another round, so the
+/// channel buffers never grow on the streaming thread.
+const RETRIEVE_FRAMES: usize = 8192;
+
 /// DSP processor based on Rubber Band.
 pub struct RubberBandProcessor {
     state: Option<RubberBandState>,
@@ -30,8 +36,7 @@ impl Default for RubberBandProcessor {
 
 impl RubberBandProcessor {
     /// Pulls every ready frame from the library and appends it (interleaved) to
-    /// `output`. The channel buffers grow only on the first larger block, so the steady
-    /// state does not allocate. Returns the number of frames pulled.
+    /// `output`, whose capacity the caller reserves. Returns the number of frames pulled.
     fn retrieve_available(
         &mut self,
         state: RubberBandState,
@@ -39,35 +44,31 @@ impl RubberBandProcessor {
         output: &mut Vec<f32>,
     ) -> usize {
         let mut total = 0;
+        for (ptr, ch) in self
+            .out_ptrs
+            .iter_mut()
+            .zip(&mut self.out_channels[..channels])
+        {
+            *ptr = ch.as_mut_ptr();
+        }
         loop {
             let available = unsafe { rubberband_available(state) };
             if available <= 0 {
                 break;
             }
-            let avail_frames = available as usize;
-            for (ptr, ch) in self
-                .out_ptrs
-                .iter_mut()
-                .zip(&mut self.out_channels[..channels])
-            {
-                if ch.len() < avail_frames {
-                    ch.resize(avail_frames, 0.0);
-                }
-                *ptr = ch.as_mut_ptr();
-            }
-
+            let wanted = (available as usize).min(RETRIEVE_FRAMES);
+            // `prepare` gives every channel buffer RETRIEVE_FRAMES samples.
             let retrieved = unsafe {
-                rubberband_retrieve(state, self.out_ptrs.as_ptr(), avail_frames as u32) as usize
+                rubberband_retrieve(state, self.out_ptrs.as_ptr(), wanted as u32) as usize
             };
             if retrieved == 0 {
                 break;
             }
 
             total += retrieved;
-            output.reserve(retrieved * channels);
-            for f in 0..retrieved {
-                output.extend(self.out_channels[..channels].iter().map(|ch| ch[f]));
-            }
+            let start = output.len();
+            output.resize(start + retrieved * channels, 0.0);
+            interleave(&self.out_channels[..channels], &mut output[start..]);
         }
         total
     }
@@ -84,6 +85,39 @@ impl RubberBandProcessor {
             in_ptrs: Vec::new(),
             out_channels: Vec::new(),
             out_ptrs: Vec::new(),
+        }
+    }
+}
+
+/// Writes the first samples of every channel to `frames`, one frame after the other.
+fn interleave(channels: &[Vec<f32>], frames: &mut [f32]) {
+    if let [left, right] = channels {
+        let samples = left.iter().zip(right);
+        for (frame, (&l, &r)) in frames.as_chunks_mut::<2>().0.iter_mut().zip(samples) {
+            *frame = [l, r];
+        }
+        return;
+    }
+    for (c, channel) in channels.iter().enumerate() {
+        for (frame, &sample) in frames.chunks_exact_mut(channels.len()).zip(channel) {
+            frame[c] = sample;
+        }
+    }
+}
+
+/// The inverse of [`interleave`]: fills the start of every channel.
+fn deinterleave(frames: &[f32], channels: &mut [Vec<f32>]) {
+    if let [left, right] = channels {
+        let samples = left.iter_mut().zip(right);
+        for (frame, (l, r)) in frames.as_chunks::<2>().0.iter().zip(samples) {
+            [*l, *r] = *frame;
+        }
+        return;
+    }
+    let count = channels.len();
+    for (c, channel) in channels.iter_mut().enumerate() {
+        for (frame, sample) in frames.chunks_exact(count).zip(channel) {
+            *sample = frame[c];
         }
     }
 }
@@ -155,9 +189,9 @@ impl AudioProcessor for RubberBandProcessor {
             rubberband_set_max_process_size(state, safe_block as u32);
         }
 
-        self.in_channels = vec![Vec::with_capacity(1024); channels];
+        self.in_channels = vec![vec![0.0f32; PROCESS_FRAMES]; channels];
         self.in_ptrs = vec![std::ptr::null(); channels];
-        self.out_channels = vec![vec![0.0f32; 8192]; channels];
+        self.out_channels = vec![vec![0.0f32; RETRIEVE_FRAMES]; channels];
         self.out_ptrs = vec![std::ptr::null_mut(); channels];
 
         debug!(
@@ -198,27 +232,19 @@ impl AudioProcessor for RubberBandProcessor {
             return Ok(ProcessStatus::Buffering);
         }
 
-        let chunk_size_frames = 1024;
-        let chunk_size_samples = chunk_size_frames * channels;
+        let chunk_size_samples = PROCESS_FRAMES * channels;
         let mut total_retrieved = 0;
 
         for chunk in input.chunks(chunk_size_samples) {
             let cur_frames = chunk.len() / channels;
 
             // 1. De-interleave into the channel buffers
-            for ch in &mut self.in_channels[..channels] {
-                ch.clear();
-            }
-            for frame in chunk.chunks_exact(channels) {
-                for (c, &sample) in frame.iter().enumerate() {
-                    self.in_channels[c].push(sample);
-                }
-            }
+            deinterleave(chunk, &mut self.in_channels[..channels]);
             for (ptr, ch) in self.in_ptrs.iter_mut().zip(&self.in_channels[..channels]) {
                 *ptr = ch.as_ptr();
             }
 
-            // 2. Przetwarzanie w bibliotece Rubber Band
+            // 2. Process in the Rubber Band library
             unsafe {
                 rubberband_process(state, self.in_ptrs.as_ptr(), cur_frames as u32, 0);
             }
@@ -248,12 +274,6 @@ impl AudioProcessor for RubberBandProcessor {
                 rubberband_reset(state);
             }
         }
-        for c in &mut self.in_channels {
-            c.clear();
-        }
-        for c in &mut self.out_channels {
-            c.clear();
-        }
         Ok(())
     }
 
@@ -269,14 +289,7 @@ impl AudioProcessor for RubberBandProcessor {
         let channels = format.channels as usize;
 
         // Pass the final signal (final = 1) with valid channel buffer pointers
-        for (ptr, ch) in self
-            .in_ptrs
-            .iter_mut()
-            .zip(&mut self.in_channels[..channels])
-        {
-            if ch.is_empty() {
-                ch.resize(1, 0.0);
-            }
+        for (ptr, ch) in self.in_ptrs.iter_mut().zip(&self.in_channels[..channels]) {
             *ptr = ch.as_ptr();
         }
         unsafe {

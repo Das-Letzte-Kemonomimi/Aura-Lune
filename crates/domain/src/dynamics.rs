@@ -121,6 +121,32 @@ impl SaturatorConfig {
         }
     }
 
+    /// Validates the settings and computes everything that stays the same from sample to sample.
+    pub fn prepare(&self) -> PreparedSaturator {
+        let Self {
+            enabled,
+            mode,
+            drive,
+            warmth,
+            mix,
+        } = self.clamped();
+        PreparedSaturator {
+            mode: if enabled { mode } else { SaturatorMode::Off },
+            drive,
+            tube_positive: 0.4 + 0.3 * warmth,
+            tube_negative: 0.2 + 0.1 * warmth,
+            dry: 1.0 - mix,
+            wet: match mode {
+                SaturatorMode::Off => 0.0,
+                SaturatorMode::TapeSaturation => {
+                    mix * std::f32::consts::FRAC_2_PI / (1.0 + 0.1 * drive)
+                }
+                SaturatorMode::TubeWarmth => mix / (1.0 + 0.15 * drive),
+                SaturatorMode::Overdrive => mix / (drive * 0.4).max(1.0),
+            },
+        }
+    }
+
     /// Processes a single F32 audio sample using the current saturation mode
     #[inline(always)]
     pub fn process_sample(&self, sample: f32) -> f32 {
@@ -163,6 +189,52 @@ impl SaturatorConfig {
         };
 
         (1.0 - mix) * sample + mix * saturated
+    }
+}
+
+/// A [`SaturatorConfig`] ready to run over whole buffers.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PreparedSaturator {
+    mode: SaturatorMode,
+    drive: f32,
+    tube_positive: f32,
+    tube_negative: f32,
+    /// Gain of the clean signal.
+    dry: f32,
+    /// Gain of the shaped signal, including the level correction of the mode.
+    wet: f32,
+}
+
+impl PreparedSaturator {
+    /// Whether the samples would leave unchanged.
+    pub fn is_bypassed(&self) -> bool {
+        self.mode == SaturatorMode::Off
+    }
+
+    /// Same result as [`SaturatorConfig::process_sample`] on every sample (within rounding).
+    pub fn process_samples_in_place(&self, samples: &mut [f32]) {
+        let drive = self.drive;
+        match self.mode {
+            SaturatorMode::Off => {}
+            SaturatorMode::TapeSaturation => self.shape(samples, |s| (s * drive).atan()),
+            SaturatorMode::Overdrive => self.shape(samples, |s| (s * drive).tanh()),
+            SaturatorMode::TubeWarmth => {
+                let (positive, negative) = (self.tube_positive, self.tube_negative);
+                self.shape(samples, |s| {
+                    let x = s * drive;
+                    let bend = if x >= 0.0 { positive } else { negative };
+                    x / (1.0 + x.abs() * bend)
+                });
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn shape(&self, samples: &mut [f32], curve: impl Fn(f32) -> f32) {
+        for sample in samples {
+            let mixed = self.dry * *sample + self.wet * curve(*sample);
+            *sample = if sample.is_finite() { mixed } else { 0.0 };
+        }
     }
 }
 
@@ -229,6 +301,21 @@ impl StereoWidenerConfig {
         let out_r = (mid - new_side) * gain_trim;
 
         (out_l, out_r)
+    }
+
+    /// [`Self::process_frame`] over interleaved stereo samples; a trailing half frame is left alone.
+    pub fn process_stereo_in_place(&self, samples: &mut [f32]) {
+        if !self.enabled || self.width <= 0.0 {
+            return;
+        }
+        // Halved here instead of per frame, see `process_frame` for the gains.
+        let mid_gain = 0.5 / (1.0 + self.width * 0.2);
+        let side_gain = mid_gain * (1.0 + self.width * 1.2);
+        for frame in samples.as_chunks_mut::<2>().0 {
+            let mid = (frame[0] + frame[1]) * mid_gain;
+            let side = (frame[0] - frame[1]) * side_gain;
+            *frame = [mid + side, mid - side];
+        }
     }
 }
 

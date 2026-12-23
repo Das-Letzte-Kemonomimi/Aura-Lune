@@ -22,7 +22,7 @@ Before editing, identify which context the code runs in:
    - `auralune_dsp` holds its state mutex only for one buffer swap/process call; `prepare()` for new caps or block sizes must run **outside** the lock.
    - Bypass is lock-free (`AtomicU8` + `gst_base::BaseTransform::set_passthrough`); when exiting Bypass into active DSP, rebase the timeline in `pipeline/dsp.rs`.
 2. **Thread communication & sample buffers**:
-   - Pass probe/control settings through atomics (`AtomicCell`, `AtomicBool`, `AtomicU64`) or pre-allocated ring buffers; cache Caps-derived channel counts rather than querying per buffer.
+   - Pass probe/control settings through atomics (`rt_cell::RtCell`, `AtomicBool`, `AtomicU64`) or pre-allocated ring buffers; cache Caps-derived channel counts rather than querying per buffer.
    - Convert buffer bytes to `f32` strictly via `audio_engine::rt` (`f32_samples`, `map_f32_samples_in_place`, `map_stereo_frames_in_place`) — never `slice::from_raw_parts`. Throttle logs with `rt::RateLimiter`.
 3. **Locking, URIs & Bus ownership**:
    - Lock order in `pipeline/`: `inner` may be held while acquiring `queue`, **never the reverse**. Always use `sync::LockExt::lock_safe()`, never `lock().unwrap()`.

@@ -201,24 +201,25 @@ impl AudioEngine {
 
     /// Enables or disables stereo widening.
     pub fn set_stereo_widener_active(&self, active: bool) {
-        // Read-modify-write under the `inner` lock so concurrent changes don't overwrite each other.
         let inner = self.inner.lock_safe();
-        let config = &inner.stereo_widener_config;
-        config.store(domain::dynamics::StereoWidenerConfig {
-            enabled: active,
-            ..config.load()
-        });
+        inner
+            .stereo_widener_config
+            .update(|config| domain::dynamics::StereoWidenerConfig {
+                enabled: active,
+                ..config
+            });
     }
 
     /// Sets the stereo widening amount in the 0.0 - 1.0 range.
     pub fn set_stereo_widener_amount(&self, amount: f64) {
         let clamped = amount.clamp(0.0, 1.0) as f32;
         let inner = self.inner.lock_safe();
-        let config = &inner.stereo_widener_config;
-        config.store(domain::dynamics::StereoWidenerConfig {
-            width: clamped,
-            ..config.load()
-        });
+        inner
+            .stereo_widener_config
+            .update(|config| domain::dynamics::StereoWidenerConfig {
+                width: clamped,
+                ..config
+            });
     }
 
     /// Returns the stereo widening parameters: (active, amount).
