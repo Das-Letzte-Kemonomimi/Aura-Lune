@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import type { PlaybackStatus, TrackRecord, AlbumRecord, TrackBookmarkDto } from '../types/player';
 import { formatTimeMs, parseTimeToMs } from '../utils/timeFormat';
 import type { Language, Translations, getTranslations } from '../i18n';
@@ -197,7 +197,7 @@ export function useTranscodeManager({
         updateTranscodeOutputFilename(selected, transcodeFormat, transcodeRangeA, transcodeRangeB, transcodeApplyRange);
       }
     } catch (e: unknown) {
-      showMessage(`${t.common.errorPrefix} ${e}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       setIsPickingSource(false);
     }
@@ -223,7 +223,7 @@ export function useTranscodeManager({
         setLastExportDir(dirnameOf(selected));
       }
     } catch (e: unknown) {
-      showMessage(`${t.common.errorPrefix} ${e}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       setIsPickingDestination(false);
     }
@@ -310,7 +310,7 @@ export function useTranscodeManager({
       refreshTrackBookmarks();
       showMessage(t.notifications.savedMarkersAsBookmarks);
     } catch (e: unknown) {
-      showMessage(`${t.common.errorPrefix} ${e}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [activeTrackId, showMessage, t.notifications.noActiveTrackForMarkers, t.notifications.savedMarkersAsBookmarks, refreshTrackBookmarks, t.common.errorPrefix]);
 
@@ -431,7 +431,7 @@ export function useTranscodeManager({
       showMessage(fmt(t.notifications.transcodeSuccessMsg, cleanOutput));
       await loadLibrary();
     } catch (e: unknown) {
-      showMessage(`${t.common.errorPrefix} ${e}`, true);
+      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
     } finally {
       setIsTranscoding(false);
       setTranscodeProgress(null);

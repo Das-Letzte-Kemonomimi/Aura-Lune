@@ -52,11 +52,17 @@ describe('useToasts', () => {
   it('expires each message on its own timer', () => {
     const { result } = renderHook(() => useToasts({ durationMs: { error: 1000 } }));
     act(() => result.current.showMessage('first', true));
-    act(() => vi.advanceTimersByTime(600));
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
     act(() => result.current.showMessage('second', true));
-    act(() => vi.advanceTimersByTime(500));
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
     expect(result.current.toasts.map((t) => t.text)).toEqual(['second']);
-    act(() => vi.advanceTimersByTime(600));
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
     expect(result.current.toasts).toHaveLength(0);
   });
 
@@ -72,18 +78,26 @@ describe('useToasts', () => {
   it('keeps a toast with an action on screen longer than a plain error', () => {
     const { result } = renderHook(() => useToasts());
     act(() => result.current.showMessage('fixable', true, { label: 'Fix', onClick: vi.fn() }));
-    act(() => vi.advanceTimersByTime(6000));
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
     expect(result.current.toasts.map((t) => t.text)).toEqual(['fixable']);
-    act(() => vi.advanceTimersByTime(2500));
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
     expect(result.current.toasts).toHaveLength(0);
   });
 
   it('lets an action set how long its toast stays', () => {
     const { result } = renderHook(() => useToasts());
     act(() => result.current.showMessage('Cleared', false, { label: 'Undo', onClick: vi.fn(), durationMs: 6000 }));
-    act(() => vi.advanceTimersByTime(5900));
+    act(() => {
+      vi.advanceTimersByTime(5900);
+    });
     expect(result.current.toasts).toHaveLength(1);
-    act(() => vi.advanceTimersByTime(200));
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
     expect(result.current.toasts).toHaveLength(0);
   });
 

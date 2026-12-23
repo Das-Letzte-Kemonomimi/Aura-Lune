@@ -221,13 +221,13 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
       }
     };
 
-    loadMetadata();
+    void loadMetadata();
     return () => {
       isMounted = false;
     };
   }, [filePath, loc.tagEditor.readError]);
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!title.trim() || !artist.trim()) {
       setError(loc.tagEditor.emptyTitleArtistError);

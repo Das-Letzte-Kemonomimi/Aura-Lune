@@ -87,7 +87,7 @@ export function FileRenamerModal({
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      updatePreview(pattern);
+      void updatePreview(pattern);
     }, 250);
     return () => clearTimeout(timer);
   }, [pattern, updatePreview]);

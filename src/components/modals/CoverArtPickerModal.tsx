@@ -93,7 +93,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
         setIsSearching(false);
         setErrorMsg(null);
       } else {
-        performSearch(initialAlbum, initialArtist);
+        void performSearch(initialAlbum, initialArtist);
       }
     }
   }, [albumId, isOpen, initialAlbum, initialArtist, performSearch]);
@@ -248,7 +248,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
         className="flex shrink-0 gap-3 border-b border-line bg-black/25 px-6 py-4"
         onSubmit={(e) => {
           e.preventDefault();
-          performSearch(albumQuery, artistQuery);
+          void performSearch(albumQuery, artistQuery);
         }}
       >
         <TextField

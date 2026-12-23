@@ -95,7 +95,7 @@ export function useDspManager({
   }, []);
 
   useEffect(() => {
-    loadPresets();
+    void loadPresets();
     invoke<EqualizerPreset[]>('get_equalizer_presets')
       // AutoEQ cards may already be there (a restored sound profile): keep them.
       .then((presets) => setEqPresets((prev) => [...(presets ?? []), ...prev.filter((p) => p.category === 'autoeq')]))
@@ -182,7 +182,7 @@ export function useDspManager({
       pitchThrottleRef.current.lastVal = semitones;
       if (pitchThrottleRef.current.timer === null) {
         invoke('set_pitch', { semitones }).catch((e: unknown) => {
-          showMessage(`${loc.common.errorPrefix} ${e}`, true);
+          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
         });
 
         pitchThrottleRef.current.timer = window.setTimeout(() => {
@@ -190,7 +190,7 @@ export function useDspManager({
           const finalVal = pitchThrottleRef.current.lastVal;
           if (finalVal !== null && finalVal !== semitones) {
             invoke('set_pitch', { semitones: finalVal }).catch((e: unknown) => {
-              showMessage(`${loc.common.errorPrefix} ${e}`, true);
+              showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
             });
           }
         }, 35);
@@ -208,7 +208,7 @@ export function useDspManager({
       tempoThrottleRef.current.lastVal = tempoRatio;
       if (tempoThrottleRef.current.timer === null) {
         invoke('set_tempo', { tempoRatio }).catch((e: unknown) => {
-          showMessage(`${loc.common.errorPrefix} ${e}`, true);
+          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
         });
 
         tempoThrottleRef.current.timer = window.setTimeout(() => {
@@ -216,7 +216,7 @@ export function useDspManager({
           const finalVal = tempoThrottleRef.current.lastVal;
           if (finalVal !== null && finalVal !== tempoRatio) {
             invoke('set_tempo', { tempoRatio: finalVal }).catch((e: unknown) => {
-              showMessage(`${loc.common.errorPrefix} ${e}`, true);
+              showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
             });
           }
         }, 35);
@@ -234,7 +234,7 @@ export function useDspManager({
       rateThrottleRef.current.lastVal = rateRatio;
       if (rateThrottleRef.current.timer === null) {
         invoke('set_rate', { rateRatio }).catch((e: unknown) => {
-          showMessage(`${loc.common.errorPrefix} ${e}`, true);
+          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
         });
 
         rateThrottleRef.current.timer = window.setTimeout(() => {
@@ -242,7 +242,7 @@ export function useDspManager({
           const finalVal = rateThrottleRef.current.lastVal;
           if (finalVal !== null && finalVal !== rateRatio) {
             invoke('set_rate', { rateRatio: finalVal }).catch((e: unknown) => {
-              showMessage(`${loc.common.errorPrefix} ${e}`, true);
+              showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
             });
           }
         }, 35);
@@ -260,7 +260,7 @@ export function useDspManager({
       showMessage(loc.notifications.dspResetDefaultsMsg);
       return true;
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       return false;
     }
   }, [persistDspSettings, setStatus, showMessage, loc]);
@@ -277,7 +277,7 @@ export function useDspManager({
         showMessage(fmt(loc.notifications.dspEngineSwitchedMsg, res.capabilities?.name ?? engine));
         return true;
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
         return false;
       }
     },
@@ -312,7 +312,7 @@ export function useDspManager({
         showMessage(loc.notifications.dspAutostartOff);
       }
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [dspAutoStartup, status, ownDsp, showMessage, loc]);
 
@@ -325,7 +325,7 @@ export function useDspManager({
           fmt(loc.notifications.dspStartupEngineSaved, eng === 'Bypass' ? 'Direct Bypass' : eng)
         );
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
     [showMessage, loc]
@@ -341,7 +341,7 @@ export function useDspManager({
           fmt(loc.notifications.audioBufferSet, String(clamped), clamped === 600 ? ' (default)' : '')
         );
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
     [showMessage, loc]
@@ -357,7 +357,7 @@ export function useDspManager({
           fmt(loc.notifications.dspBlockSizeSet, String(clamped), clamped === 2048 ? ' (default)' : '')
         );
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
     [showMessage, loc]
@@ -374,7 +374,7 @@ export function useDspManager({
       dspAutoStartupRef.current = true;
       showMessage(`${loc.notifications.dspSavedAsStartup} (${own.engine})`);
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [status, ownDsp, showMessage, loc]);
 
@@ -390,7 +390,7 @@ export function useDspManager({
       setNewPresetName('');
       await loadPresets();
     } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${e}`, true);
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   }, [newPresetName, loadPresets, showMessage, loc]);
 
@@ -401,7 +401,7 @@ export function useDspManager({
         setStatus(res);
         showMessage(fmt(loc.notifications.dspPresetLoadedMsg, preset.name, preset.engine));
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
     [setStatus, showMessage, loc]
@@ -497,7 +497,7 @@ export function useDspManager({
 
         showMessage(msg);
       } catch (e: unknown) {
-        showMessage(`${loc.common.errorPrefix} ${e}`, true);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
     [activeDspVibe, status.engine, setStatus, showMessage, loc]

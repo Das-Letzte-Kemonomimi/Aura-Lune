@@ -147,7 +147,7 @@ export const SmartPlaylistEditor: React.FC<SmartPlaylistEditorProps> = ({ loc, a
   const update = (patch: Partial<SmartDraft>) => setDraft({ ...draft, ...patch });
   const canSave = Boolean(draft.name.trim() && rules) && !isSaving;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!rules || !canSave) return;
     setIsSaving(true);

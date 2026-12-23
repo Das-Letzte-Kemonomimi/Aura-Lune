@@ -28,21 +28,16 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 600,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('@tabler/icons-react')) {
-              return 'icons-vendor'
-            }
-            if (id.includes('react') || id.includes('react-dom') || id.includes('scheduler')) {
-              return 'react-vendor'
-            }
-            if (id.includes('@tauri-apps')) {
-              return 'tauri-vendor'
-            }
-            return 'vendor'
-          }
+        codeSplitting: {
+          // The first group that matches a module takes it.
+          groups: [
+            { name: 'icons-vendor', test: /node_modules[\\/]@tabler[\\/]icons-react/ },
+            { name: 'react-vendor', test: /node_modules[\\/].*(?:react|scheduler)/ },
+            { name: 'tauri-vendor', test: /node_modules[\\/]@tauri-apps/ },
+            { name: 'vendor', test: /node_modules/ },
+          ],
         },
       },
     },

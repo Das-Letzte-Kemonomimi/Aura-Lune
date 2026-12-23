@@ -162,13 +162,13 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
   // Preset change
   const handleSelectPreset = (preset: DynamicsPreset) => {
     setActivePresetId(preset.id);
-    applyState(preset.state);
+    void applyState(preset.state);
   };
 
   // Reset to a neutral bit-perfect bypass
   const handleReset = () => {
     setActivePresetId('bypass');
-    applyState({
+    void applyState({
       compressor: {
         enabled: false,
         threshold_db: -18.0,

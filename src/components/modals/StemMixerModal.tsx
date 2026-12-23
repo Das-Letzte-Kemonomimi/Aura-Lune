@@ -106,7 +106,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
       }
     };
 
-    fetchStems();
+    void fetchStems();
     return () => {
       isMounted = false;
     };
@@ -167,11 +167,11 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
 
   const toggleSolo = (stem: string) => {
     const newSolo = mixerState.solo_stem === stem ? undefined : stem;
-    updateMixer({ ...mixerState, solo_stem: newSolo });
+    void updateMixer({ ...mixerState, solo_stem: newSolo });
   };
 
   const toggleKaraoke = () => {
-    updateMixer({ ...mixerState, karaoke_mode: !mixerState.karaoke_mode });
+    void updateMixer({ ...mixerState, karaoke_mode: !mixerState.karaoke_mode });
   };
 
   const stemList: Array<{

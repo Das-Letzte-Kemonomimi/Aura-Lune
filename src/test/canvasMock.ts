@@ -68,9 +68,8 @@ export function installCanvasMock(css = { width: 300, height: 100 }): CanvasMock
     get(target, prop: string) {
       if (prop in target) return target[prop];
       if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
-        return (...args: unknown[]) => {
+        return () => {
           calls.push(prop);
-          void args;
           return gradient;
         };
       }
@@ -82,9 +81,8 @@ export function installCanvasMock(css = { width: 300, height: 100 }): CanvasMock
           return { width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) };
         };
       }
-      return (...args: unknown[]) => {
+      return () => {
         calls.push(prop);
-        void args;
       };
     },
     set(target, prop: string, value) {

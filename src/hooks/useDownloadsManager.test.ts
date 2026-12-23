@@ -90,7 +90,7 @@ describe('useDownloadsManager', () => {
       if (cmd === 'get_default_music_dir') return '/home/user/Music/Auralune';
       if (cmd === 'ytdlp_probe_url') {
         const result: YtDlpProbeResultDto = {
-          url: String(args?.url ?? ''),
+          url: typeof args?.url === 'string' ? args.url : '',
           title: 'Mix Tape',
           uploader: 'Artist',
           is_playlist: true,

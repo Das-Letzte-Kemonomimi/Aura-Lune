@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCanvasLoop, type CanvasFrame } from '../../../hooks/useCanvasLoop';
 import { livePlayback } from '../../../state/livePlayback';
 import { clientPointToLocal, roundRectPath } from '../../../utils/canvasDraw';
@@ -186,7 +186,8 @@ export const PianoRollCanvas = React.memo(function PianoRollCanvas(props: PianoR
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
 
-  const anchorRef = useRef<ClockAnchor>({ positionMs: props.fallbackPositionMs, at: performance.now() });
+  const [mountedAt] = useState(() => performance.now());
+  const anchorRef = useRef<ClockAnchor>({ positionMs: props.fallbackPositionMs, at: mountedAt });
   const displayRef = useRef<number | null>(null);
   const freeOriginRef = useRef(0);
   const scrollRowsRef = useRef(0);

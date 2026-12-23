@@ -105,7 +105,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
       }
     };
 
-    fetchChords();
+    void fetchChords();
     return () => {
       isMounted = false;
     };
