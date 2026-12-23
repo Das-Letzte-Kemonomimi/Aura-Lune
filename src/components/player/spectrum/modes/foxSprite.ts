@@ -44,8 +44,8 @@ export function rasterizeFox(pose: FoxPose, grid: Uint8Array): void {
   grid.fill(0);
   const { air, rise } = pose;
   const turn = pose.stride * TAU;
-  // 1 stretched, -1 gathered. A leap is a held stretch.
-  const stretch = mix(Math.cos(turn), 0.85, air);
+  // 1 stretched, -1 gathered. A leap stays mostly stretched while the gallop runs on more softly.
+  const stretch = mix(Math.cos(turn), 0.6 + 0.3 * Math.cos(turn), air);
   // Shoulders and hips rock against each other; in the air the whole body tilts with the jump.
   const rock = mix(Math.sin(turn) * 0.9, rise * 2.6, air);
   const lift = mix(Math.max(0, Math.cos(turn)) * 1.6, 1.5, air);
@@ -70,13 +70,13 @@ export function rasterizeFox(pose: FoxPose, grid: Uint8Array): void {
   const leg = (front: boolean, lag: number, ink: number) => {
     const a = turn - lag * TAU;
     const side = front ? 1 : -1;
-    const reach = mix(Math.cos(a) * side * 7.5, side * (8.5 - lag * 14), air);
+    const reach = mix(Math.cos(a) * side * 7.5, side * (5 + 3.8 * Math.cos(a)), air);
     const carried = Math.max(0, -Math.sin(a) * side) * 4 + Math.max(0, Math.cos(a)) * 2.2;
     const rootX = front ? chestX - 0.5 : hipX;
     const rootY = (front ? chestY : hipY) + 1.5;
     const pawX = rootX + reach;
     // Rising trails the hind legs low; falling reaches down with the front legs.
-    const pawY = Math.min(FOX_GROUND - 0.4, mix(FOX_GROUND - 0.4 - carried, rootY + 5.2 - side * rise * 1.6, air));
+    const pawY = Math.min(FOX_GROUND - 0.4, mix(FOX_GROUND - 0.4 - carried, rootY + 5.4 - side * rise * 1.6 - Math.max(0, -Math.sin(a) * side) * 1.8, air));
     const bend = front ? 1.2 : -2;
     const jointX = mix(rootX, pawX, 0.5) + bend, jointY = mix(rootY, pawY, 0.55);
     limb(rootX, rootY, front ? 2 : 2.8, jointX, jointY, 1.35, ink);
@@ -91,7 +91,7 @@ export function rasterizeFox(pose: FoxPose, grid: Uint8Array): void {
   let tx = hipX - 2, ty = hipY - 1;
   for (let i = 0; i < TAIL_JOINTS; i++) {
     const t = i / (TAIL_JOINTS - 1);
-    const angle = mix(0.12 + 0.42 * Math.sin(turn - t * 2.6), rise * -0.4 * t - 0.05, air);
+    const angle = mix(0.12 + 0.42 * Math.sin(turn - t * 2.6), rise * -0.4 * t - 0.05 + 0.18 * Math.sin(turn - t * 2.6), air);
     tx -= Math.cos(angle) * 1.45;
     ty -= Math.sin(angle) * 1.45;
     const r = 1.1 + 2.4 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.06));

@@ -9,8 +9,6 @@ import { beat, buildColorLut, clamp, columnsFor, mean, mulberry32, stepColumns, 
 const COAT = ['#d3c7bf', '#94889a', '#0b0812'];
 /** Steps per gallop: enough to look fluid, few enough to keep the snap of pixel animation. */
 const STRIDE_STEPS = 24;
-/** Where the stretched fox lands on its front paws. */
-const LANDING_STRIDE = 0.06;
 
 interface Runner {
   x: number;
@@ -97,14 +95,13 @@ export const drawFoxRun: Drawer = (s) => {
   if (isPlaying) {
     r.x += speed * dt;
     if (r.x > width + fw * 0.3) r.x = -fw;
-    r.stride += dt * (2.7 + 3.1 * energy) * (1 - 0.8 * r.leap);
+    r.stride += dt * (2.7 + 3.1 * energy) * (1 - 0.4 * r.leap);
     const ground = groundAt(r.x);
     if (b.hit > 0 && !r.air) { r.vy = -height * (1.5 + 0.8 * b.hit); r.air = true; }
     r.vy += height * 6.5 * dt;
     r.y += r.vy * dt;
     if (r.y < fh * 0.95) { r.y = fh * 0.95; r.vy = Math.max(0, r.vy); }
     if (r.y >= ground) {
-      if (r.air) r.stride = LANDING_STRIDE;
       r.y += (ground - r.y) * Math.min(1, dt * 22);
       r.vy = Math.min(0, r.vy);
       r.air = false;
