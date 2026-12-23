@@ -44,7 +44,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     onSeek,
     currentLang = 'en',
   } = props;
-  // Live position/spectrum (livePlayback): this component renders, not the whole app.
+  // Live position (livePlayback): this component renders, not the whole app.
   const currentTimeMs = useLivePositionMs(currentTimeMsProp);
   const t = getTranslations(currentLang);
   const loc = t;

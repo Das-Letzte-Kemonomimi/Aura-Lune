@@ -33,7 +33,6 @@ $RequiredPlugins = @(
     "gstaudioparsers.dll",
     "gstvolume.dll",
     "gstequalizer.dll",
-    "gstspectrum.dll",
     "gstreplaygain.dll",
     "gstaudiofx.dll",
     "gstwasapi2.dll",

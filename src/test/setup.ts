@@ -5,16 +5,25 @@ import { resetToolsStatusRequest } from '../api/tools';
 import { livePlayback } from '../state/livePlayback';
 import { clearRecapCache } from '../state/recapCache';
 import { resetSettingsData } from '../state/settingsData';
+import { resetVisualizerFeed } from '../state/visualizerFeed';
 
 vi.mock('@tauri-apps/api/core', async () => {
   const { invokeMock: shared } = await import('./ipcMock');
-  return { invoke: shared };
+  /** Keeps the handler where tests can call it: `invokeMock.mock.calls[n][1].frames.onmessage`. */
+  class Channel<T> {
+    onmessage: (message: T) => void;
+    constructor(onmessage: (message: T) => void) {
+      this.onmessage = onmessage;
+    }
+  }
+  return { invoke: shared, Channel };
 });
 
 beforeEach(() => {
   invokeMock.mockReset();
   invokeMock.mockResolvedValue(undefined);
   livePlayback.reset();
+  resetVisualizerFeed();
   resetSettingsData();
   resetSettingsSnapshot();
   resetToolsStatusRequest();

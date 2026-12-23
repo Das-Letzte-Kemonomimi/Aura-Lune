@@ -37,7 +37,7 @@ export const drawSynthwave: Drawer = ({ ctx, width, height, dpr, dt, bands, coun
   const horizon = height * 0.58;
   const scene = rt.cached<SynthState>('synth:state', () => ({ phase: 0, pulse: 0 }));
   const energy = mean(bands, 0, count);
-  const bass = mean(bands, 0, Math.min(4, count));
+  const bass = mean(bands, 0, Math.max(1, count / 8));
 
   if (isPlaying) {
     scene.phase = (scene.phase + dt * (GRID_BASE_SPEED + GRID_ENERGY_SPEED * energy)) % 1;

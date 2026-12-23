@@ -24,16 +24,26 @@ describe('resampleBands', () => {
     expect(spiky.every((v) => v >= 0 && v <= 1)).toBe(true);
   });
 
-  it('handles one source band, one column, fewer columns and no data', () => {
+  it('handles one source band, one column and no data', () => {
     const out = new Float32Array(8);
     resampleBands([0.4], 1, 8, out);
     expect([...out].every((v) => Math.abs(v - 0.4) < 1e-6)).toBe(true);
     expect(resampleBands([0.2, 0.8], 2, 1, out)).toBe(1);
-    expect(out[0]).toBeCloseTo(0.2, 6);
-    resampleBands([0, 0.25, 0.5, 0.75, 1], 5, 3, out);
-    expect([out[0], out[1], out[2]].map((v) => Math.round(v * 100) / 100)).toEqual([0, 0.5, 1]);
+    expect(out[0]).toBeCloseTo(0.8, 6);
     resampleBands([], 0, 4, out);
     expect([out[0], out[1], out[2], out[3]]).toEqual([0, 0, 0, 0]);
     expect(resampleBands([1], 1, 0, out)).toBe(0);
+  });
+
+  it('keeps every narrow tone when there are fewer columns than bands', () => {
+    const out = new Float32Array(16);
+    for (const columns of [16, 9, 2]) {
+      for (let tone = 0; tone < 64; tone++) {
+        const src = Array(64).fill(0.1);
+        src[tone] = 0.9;
+        resampleBands(src, 64, columns, out);
+        expect(Math.max(...out.slice(0, columns))).toBeCloseTo(0.9, 6);
+      }
+    }
   });
 });

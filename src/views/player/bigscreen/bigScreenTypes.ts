@@ -41,7 +41,6 @@ export interface BigScreenViewProps {
   dspCombination?: DspCombinationInfo;
   dspBadgeTitle?: string;
   activeDspVibe?: BigScreenDspVibe | null;
-  spectrum?: number[];
   waveformPeaks?: number[];
   waveformBands?: SpectralBandTriple[];
   isWaveformLoading?: boolean;

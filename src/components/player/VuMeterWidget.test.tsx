@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, act, fireEvent, within } from '@testing-library/react';
 import { VuMeterWidget } from './VuMeterWidget';
-import { livePlayback } from '../../state/livePlayback';
+import { receiveVisualizerFrame } from '../../state/visualizerFeed';
+import { visualizerFrameBytes } from '../../test/visualizerFrame';
 import { installCanvasMock, installFakeRaf, type CanvasMock, type FakeRaf } from '../../test/canvasMock';
 
 let raf: FakeRaf;
@@ -15,24 +16,24 @@ afterEach(() => {
   raf?.restore();
 });
 
-function mount(props: { isPlaying: boolean; spectrum?: number[] }) {
+function mount(props: { isPlaying: boolean }) {
   raf = installFakeRaf();
   canvas = installCanvasMock({ width: 237, height: 101 });
   canvas.setDpr(1.5);
-  return render(<VuMeterWidget isPlaying={props.isPlaying} spectrum={props.spectrum ?? []} />);
+  return render(<VuMeterWidget isPlaying={props.isPlaying} />);
 }
 
 describe('VuMeterWidget', () => {
   it('keeps one loop and never reallocates its buffers across spectrum updates at fractional DPR', () => {
-    const view = mount({ isPlaying: true, spectrum: Array(32).fill(0.5) });
+    const view = mount({ isPlaying: true });
     for (let i = 0; i < 5; i++) raf.step();
     const widthSets = canvas.widthAssignments();
     expect(raf.pending()).toBe(1);
 
-    // 50 ms spectrum ticks: formerly each one tore down and rebuilt the loop and reallocated the buffer
+    // Formerly each spectrum update tore down and rebuilt the loop and reallocated the buffer
     for (let i = 0; i < 20; i++) {
-      act(() => livePlayback.publish({ positionMs: i * 100, spectrum: Array(32).fill(0.2 + (i % 5) * 0.1) }));
-      view.rerender(<VuMeterWidget isPlaying spectrum={Array(32).fill(0.2 + (i % 5) * 0.1)} />);
+      act(() => receiveVisualizerFrame(visualizerFrameBytes({ bands: 0.2 + (i % 5) * 0.1, rms: [0.2, 0.1 * (i % 5)] })));
+      view.rerender(<VuMeterWidget isPlaying />);
       raf.step();
       expect(raf.pending()).toBe(1);
     }
@@ -40,7 +41,7 @@ describe('VuMeterWidget', () => {
   });
 
   it('blits the pre-rendered face instead of redrawing the dial every frame', () => {
-    mount({ isPlaying: true, spectrum: Array(32).fill(0.5) });
+    mount({ isPlaying: true });
     raf.step();
     const gradientsAfterFirst = canvas.calls.filter((c) => c === 'createLinearGradient').length;
     for (let i = 0; i < 10; i++) raf.step(34); // 30 fps cap: one drawn frame per ~33 ms
@@ -55,7 +56,7 @@ describe('VuMeterWidget', () => {
     for (let i = 0; i < 5 && raf.pending() > 0; i++) raf.step();
     expect(raf.pending()).toBe(0);
 
-    view.rerender(<VuMeterWidget isPlaying spectrum={Array(32).fill(0.6)} />);
+    view.rerender(<VuMeterWidget isPlaying />);
     expect(raf.pending()).toBe(1);
   });
 });

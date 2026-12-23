@@ -41,7 +41,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
   loc: propLoc,
   currentLang = 'pl',
 }) => {
-  // Live position/spectrum (livePlayback): this component renders, not the whole app.
+  // Live position (livePlayback): this component renders, not the whole app.
   const currentPositionMs = useLivePositionMs(currentPositionMsProp);
   const loc = propLoc || getTranslations(currentLang);
   const [inputA, setInputA] = useState('');

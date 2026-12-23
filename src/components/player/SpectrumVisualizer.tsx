@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { type Language, getTranslations } from '../../i18n';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
 import { useVisualizerMode } from '../../hooks/useVisualizerMode';
-import { livePlayback, useSpectrumConsumer } from '../../state/livePlayback';
+import { currentVisualizerFrame, useVisualizerFeed } from '../../state/visualizerFeed';
 import { GradientCache, roundRectPath } from '../../utils/canvasDraw';
-import { foldBands, splitStereo, updateBands, type BandState } from '../../utils/spectrumBands';
+import { BAND_COUNT, foldBands, updateBands, type BandState } from '../../utils/spectrumBands';
 import { cn } from '../../utils/cn';
 import { MenuItem, Popover } from '../ui/Popover';
 import { ChevronDown } from '../ui/icons';
@@ -18,7 +18,6 @@ import {
 } from './spectrum';
 
 interface SpectrumVisualizerProps {
-  spectrum?: number[];
   isPlaying: boolean;
   className?: string;
   style?: React.CSSProperties;
@@ -52,14 +51,13 @@ const CANVAS_SPILL_STYLE: React.CSSProperties = {
 };
 
 export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
-  spectrum = [],
   isPlaying,
   className,
   style,
   currentLang = 'en',
   minimal = false,
 }) => {
-  useSpectrumConsumer();
+  useVisualizerFeed();
   const loc = getTranslations(currentLang);
   // Shared by every visualizer on screen (player, BigScreen, DSP studio): a change in one shows in all.
   const { mode, setMode } = useVisualizerMode();
@@ -71,39 +69,34 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
   const leftRef = useRef<BandState>(freshBands());
   const rightRef = useRef<BandState>(freshBands());
   const foldedRef = useRef<number[]>([]);
-  const rawLeftRef = useRef<number[]>([]);
-  const rawRightRef = useRef<number[]>([]);
   const timeRef = useRef(0);
   const [gradients] = useState(() => new GradientCache());
   const [runtime] = useState(() => new VisualizerRuntime());
 
   // The latest values for the drawing loop (without restarting it when props change)
-  const propsRef = useRef({ spectrum, isPlaying, mode });
+  const propsRef = useRef({ isPlaying, mode });
   useEffect(() => {
-    propsRef.current = { spectrum, isPlaying, mode };
+    propsRef.current = { isPlaying, mode };
   });
 
   const { canvasRef, invalidate } = useCanvasLoop(
     ({ ctx, width: canvasWidth, height: canvasHeight, dpr, dt }) => {
-      const { spectrum: spectrumProp, isPlaying: playing, mode: currentMode } = propsRef.current;
+      const { isPlaying: playing, mode: currentMode } = propsRef.current;
       // Drawers work in the frame's inner box; the canvas around it is spill room
       const width = canvasWidth - 2 * (SPILL_X + FRAME_BORDER);
       const height = canvasHeight - SPILL_TOP - 2 * FRAME_BORDER;
       if (width <= 0 || height <= 0) return false;
 
-      // Spectrum straight from the store (the prop is only a fallback before the first status)
-      const live = livePlayback.getSnapshot();
-      const source = live.ready && live.spectrum.length > 0 ? live.spectrum : spectrumProp;
-      const count = foldBands(source, foldedRef.current);
-      const stereoCount = splitStereo(source, rawLeftRef.current, rawRightRef.current);
-      const monoMoving = updateBands(monoRef.current, foldedRef.current, count, playing, dt);
-      const leftMoving = updateBands(leftRef.current, rawLeftRef.current, stereoCount, playing, dt);
-      const rightMoving = updateBands(rightRef.current, rawRightRef.current, stereoCount, playing, dt);
+      const live = currentVisualizerFrame();
+      foldBands(live.left, live.right, foldedRef.current);
+      const monoMoving = updateBands(monoRef.current, foldedRef.current, BAND_COUNT, playing, dt);
+      const leftMoving = updateBands(leftRef.current, live.left, BAND_COUNT, playing, dt);
+      const rightMoving = updateBands(rightRef.current, live.right, BAND_COUNT, playing, dt);
 
       // Time and history advance only during playback (after a pause the visualisation freezes and sleeps)
       if (playing) {
         timeRef.current += dt;
-        runtime.feedHistory(monoRef.current.smoothed, count, dt);
+        runtime.feedHistory(monoRef.current.smoothed, BAND_COUNT, dt);
       }
 
       const frame = {
@@ -114,10 +107,11 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
         dt,
         bands: monoRef.current.smoothed,
         peaks: monoRef.current.peaks,
-        count,
+        count: BAND_COUNT,
         left: leftRef.current.smoothed,
         right: rightRef.current.smoothed,
-        stereoCount,
+        stereoCount: BAND_COUNT,
+        peakLevels: live.peak,
         isPlaying: playing,
         time: timeRef.current,
         gradients,
@@ -142,7 +136,7 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
       return playing || monoMoving || leftMoving || rightMoving || drawerBusy === true;
     },
     {
-      // The spectrum arrives at 20 Hz and the bands are smoothed per frame: 60 fps is plenty even on 144 Hz screens.
+      // The spectrum arrives at 60 Hz: more frames would repeat it.
       maxFps: 60,
       pixelRatio: 'device',
       onResize: () => {

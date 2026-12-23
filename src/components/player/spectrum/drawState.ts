@@ -11,14 +11,16 @@ export interface SpectrumDrawState {
   dpr: number;
   /** Seconds since the previous frame. */
   dt: number;
-  /** Smoothed mono bands 0..1 (L+R averaged; number of valid ones: `count`) and their peak caps. */
+  /** Smoothed mono bands 0..1 (mean power of L and R; `count` of them) and their peak caps. */
   bands: readonly number[];
   peaks: readonly number[];
   count: number;
-  /** Smoothed per-channel bands (mono input gives the same values in both; `stereoCount` valid). */
+  /** Smoothed per-channel bands (`stereoCount` valid). */
   left: readonly number[];
   right: readonly number[];
   stereoCount: number;
+  /** Sample peak of the left and the right channel; 1 = 0 dBFS. */
+  peakLevels: ArrayLike<number>;
   isPlaying: boolean;
   /** Seconds of playing time (frozen while paused). */
   time: number;

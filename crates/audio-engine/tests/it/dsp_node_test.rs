@@ -224,7 +224,7 @@ fn test_only_active_engine_is_prepared() {
 }
 
 /// Regression (BUG-024): the blocks built by the element carry no DISCONT flag of their own, so
-/// the downstream `spectrum` kept its pre-seek timestamps and the FFT bars froze after a seek
+/// the analyser downstream kept its pre-seek timestamps and the FFT bars froze after a seek
 /// while Rubber Band / SoundTouch was active.
 fn first_block_flags_after_flush_seek(engine: DspEngine) -> (bool, bool) {
     gst::init().unwrap();
@@ -290,7 +290,7 @@ fn test_rubberband_marks_first_block_after_flush_seek_as_discont() {
     assert!(first, "the first block of the stream starts a timeline");
     assert!(
         after_seek,
-        "the first block after a flush seek must carry DISCONT so `spectrum` resyncs"
+        "the first block after a flush seek must carry DISCONT so the analyser resyncs"
     );
 }
 

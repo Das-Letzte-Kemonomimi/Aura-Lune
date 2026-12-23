@@ -1,53 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BAND_COUNT, bandHeight, foldBands, meanPowerLevel, splitStereo, updateBands, type BandState } from './spectrumBands';
+import { BAND_COUNT, bandHeight, foldBands, meanPowerLevel, updateBands, type BandState } from './spectrumBands';
 
 describe('foldBands', () => {
   it('folds L and R by power, reusing the output array', () => {
-    const spectrum = [...Array(BAND_COUNT).fill(0.6), ...Array(BAND_COUNT).fill(0.6)];
     const out: number[] = [];
-    expect(foldBands(spectrum, out)).toBe(BAND_COUNT);
+    foldBands(Array(BAND_COUNT).fill(0.6), Array(BAND_COUNT).fill(0.6), out);
     expect(out).toHaveLength(BAND_COUNT);
     expect(out.every((v) => Math.abs(v - 0.6) < 1e-12)).toBe(true);
-    const same = out;
-    foldBands(spectrum, out);
-    expect(out).toBe(same);
-  });
-
-  it('passes through mono input and falls back to BAND_COUNT zeros without data', () => {
-    const out: number[] = [];
-    expect(foldBands([0.1, 0.2, 0.3], out)).toBe(3);
-    expect(out.slice(0, 3)).toEqual([0.1, 0.2, 0.3]);
-    expect(foldBands(Array(BAND_COUNT).fill(0.5), out)).toBe(BAND_COUNT);
-    expect(foldBands([], out)).toBe(BAND_COUNT);
-    expect(foldBands(undefined, out)).toBe(BAND_COUNT);
-    expect(out.slice(0, BAND_COUNT).every((v) => v === 0)).toBe(true);
-  });
-});
-
-describe('splitStereo', () => {
-  it('copies the L and R halves of a stereo spectrum', () => {
-    const spectrum = [...Array(BAND_COUNT).fill(0.2), ...Array(BAND_COUNT).fill(0.6)];
-    const left: number[] = [];
-    const right: number[] = [];
-    expect(splitStereo(spectrum, left, right)).toBe(BAND_COUNT);
-    expect(left.every((v) => v === 0.2)).toBe(true);
-    expect(right.every((v) => v === 0.6)).toBe(true);
-  });
-
-  it('duplicates mono input into both channels', () => {
-    const left: number[] = [];
-    const right: number[] = [];
-    expect(splitStereo([0.1, 0.9], left, right)).toBe(2);
-    expect(left.slice(0, 2)).toEqual([0.1, 0.9]);
-    expect(right.slice(0, 2)).toEqual([0.1, 0.9]);
-  });
-
-  it('fills both channels with zeros without data', () => {
-    const left = Array(BAND_COUNT).fill(1);
-    const right = Array(BAND_COUNT).fill(1);
-    expect(splitStereo(undefined, left, right)).toBe(BAND_COUNT);
-    expect(left.every((v) => v === 0) && right.every((v) => v === 0)).toBe(true);
   });
 });
 

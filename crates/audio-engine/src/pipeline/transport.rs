@@ -265,7 +265,6 @@ impl AudioEngine {
         self.close_output(&pipeline)?;
         Self::park_reverb(unused_reverb);
         self.rebuild_deck_unlocked()?;
-        self.clear_spectrum_sync();
         debug!("Pipeline state changed to Stopped (Null)");
         Ok(())
     }

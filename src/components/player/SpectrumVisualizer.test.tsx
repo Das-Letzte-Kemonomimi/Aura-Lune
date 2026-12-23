@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, act, createEvent, fireEvent, within } from '@testing-library/react';
 import { SpectrumVisualizer } from './SpectrumVisualizer';
-import { livePlayback } from '../../state/livePlayback';
+import { receiveVisualizerFrame } from '../../state/visualizerFeed';
+import { visualizerFrameBytes } from '../../test/visualizerFrame';
 import { getTranslations } from '../../i18n';
 import { VISUALIZER_MODES } from './spectrum';
 import { installCanvasMock, installFakeRaf, type CanvasMock, type FakeRaf } from '../../test/canvasMock';
@@ -23,11 +24,11 @@ afterEach(() => {
   raf?.restore();
 });
 
-function mount(props: { isPlaying: boolean; spectrum?: number[] }, css = { width: 321, height: 89 }, dpr = 1.5) {
+function mount(props: { isPlaying: boolean }, css = { width: 321, height: 89 }, dpr = 1.5) {
   raf = installFakeRaf();
   canvas = installCanvasMock(css);
   canvas.setDpr(dpr);
-  return render(<SpectrumVisualizer isPlaying={props.isPlaying} spectrum={props.spectrum ?? []} />);
+  return render(<SpectrumVisualizer isPlaying={props.isPlaying} />);
 }
 
 describe('SpectrumVisualizer', () => {
@@ -89,19 +90,19 @@ describe('SpectrumVisualizer', () => {
     for (let i = 0; i < 5 && raf.pending() > 0; i++) raf.step();
     expect(raf.pending()).toBe(0);
 
-    view.rerender(<SpectrumVisualizer isPlaying spectrum={Array(64).fill(0.5)} />);
+    view.rerender(<SpectrumVisualizer isPlaying />);
     expect(raf.pending()).toBe(1);
   });
 
   it('keeps one loop and does not reallocate the buffer across live spectrum updates at fractional DPR', () => {
-    const view = mount({ isPlaying: true, spectrum: Array(64).fill(0.4) });
+    const view = mount({ isPlaying: true });
     for (let i = 0; i < 5; i++) raf.step();
     const widthSets = canvas.widthAssignments();
     const heightSets = canvas.heightAssignments();
 
     for (let i = 0; i < 20; i++) {
-      act(() => livePlayback.publish({ positionMs: i * 100, spectrum: Array(64).fill(0.2 + (i % 5) * 0.1) }));
-      view.rerender(<SpectrumVisualizer isPlaying spectrum={Array(64).fill(0.3)} />);
+      act(() => receiveVisualizerFrame(visualizerFrameBytes({ bands: 0.2 + (i % 5) * 0.1, rms: [0.2, 0.1 * (i % 5)] })));
+      view.rerender(<SpectrumVisualizer isPlaying />);
       raf.step();
       expect(raf.pending()).toBe(1);
     }
@@ -110,7 +111,7 @@ describe('SpectrumVisualizer', () => {
   });
 
   it('renders at the device pixel ratio (sharp on HiDPI) while drawing in CSS pixels', () => {
-    mount({ isPlaying: true, spectrum: Array(64).fill(0.4) }, { width: 321, height: 89 }, 2);
+    mount({ isPlaying: true }, { width: 321, height: 89 }, 2);
     raf.step();
     const el = document.querySelector('canvas') as HTMLCanvasElement;
     expect(el.width).toBe(642);
@@ -118,7 +119,7 @@ describe('SpectrumVisualizer', () => {
   });
 
   it('draws nothing while hidden without size (display:none) and does not spin', () => {
-    mount({ isPlaying: true, spectrum: Array(64).fill(0.4) }, { width: 0, height: 0 });
+    mount({ isPlaying: true }, { width: 0, height: 0 });
     raf.step();
     expect(raf.pending()).toBe(0);
   });
@@ -128,8 +129,8 @@ describe('SpectrumVisualizer shared mode', () => {
   it('keeps every mounted visualizer on the same mode (player, BigScreen, DSP studio)', () => {
     raf = installFakeRaf();
     canvas = installCanvasMock({ width: 321, height: 89 });
-    const player = render(<SpectrumVisualizer isPlaying={false} spectrum={[]} />);
-    const bigScreen = render(<SpectrumVisualizer isPlaying={false} spectrum={[]} />);
+    const player = render(<SpectrumVisualizer isPlaying={false} />);
+    const bigScreen = render(<SpectrumVisualizer isPlaying={false} />);
 
     fireEvent.click(player.container.firstElementChild as HTMLElement);
 

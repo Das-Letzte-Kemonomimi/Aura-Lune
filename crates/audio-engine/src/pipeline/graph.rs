@@ -124,26 +124,6 @@ impl AudioEngine {
         let (saturator, saturator_config) = probes::build_saturator()?;
         let (stereo_widener, stereo_widener_config) = probes::build_stereo_widener()?;
 
-        let spectrum = gst::ElementFactory::make("spectrum")
-            .name("spectrum_analyzer")
-            .property(
-                "bands",
-                crate::spectrum::analyser_bands(crate::spectrum::DEFAULT_SAMPLE_RATE),
-            )
-            .property("threshold", crate::spectrum::ANALYSER_THRESHOLD_DB)
-            // Off by default: the element would mix the channels down first, and out-of-phase
-            // content would vanish.
-            .property("multi-channel", true)
-            .property(
-                "interval",
-                crate::spectrum::SPECTRUM_INTERVAL.as_nanos() as u64,
-            )
-            .property("message-magnitude", true)
-            .property("post-messages", true)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("spectrum"))?;
-        let analyser_rate = bus::watch_analyser_rate(&spectrum);
-
         let volume = make_element("volume", "volume")?;
 
         // Audio output queue: 600 ms without an artificial min-threshold (0 = off),
@@ -225,7 +205,6 @@ impl AudioEngine {
             &saturator,
             &stereo_widener,
             &rglimiter,
-            &spectrum,
             &volume,
             &audioconvert_sink,
             &audioresample_sink,
@@ -253,7 +232,7 @@ impl AudioEngine {
         // SoundTouch output and decoder jitter. Everything after it runs in the queue's
         // streaming thread, which the sink paces, so changes to the steady effects below
         // (EQ, PEQ, dynamics, widener, crossfeed, limiter, reverb) and the
-        // spectrum analyser lead the listener only by the sink ring buffer, not by queue +
+        // analyser lead the listener only by the sink ring buffer, not by queue +
         // ring buffer. Pitch / tempo / rate stay before the queue: they are what it protects.
         link_pair(
             dsp.upcast_ref::<gst::Element>(),
@@ -289,12 +268,11 @@ impl AudioEngine {
             link_pair(&stereo_widener, &rglimiter, "stereo_widener to rglimiter")?;
         }
 
-        // rglimiter -> spectrum -> audioconvert_sink -> audioresample_sink -> volume -> sink
+        // rglimiter -> audioconvert_sink -> audioresample_sink -> volume -> sink
         // Placing volume right before the sink means a change skips the queue, but not the sink's
         // own buffer. Where the sink can apply the user's volume itself, the slider skips both.
         gst::Element::link_many([
             &rglimiter,
-            &spectrum,
             &audioconvert_sink,
             &audioresample_sink,
             &volume,
@@ -302,9 +280,14 @@ impl AudioEngine {
         ])
         .map_err(|_| {
             AudioEngineError::ElementLink(
-                "Failed to link the audio output chain to spectrum, volume and sink".into(),
+                "Failed to link the audio output chain to volume and sink".into(),
             )
         })?;
+
+        let limiter_output = rglimiter
+            .static_pad("src")
+            .ok_or(AudioEngineError::MissingElement("rglimiter"))?;
+        let analyser = Analyser::spawn(&limiter_output, &pipeline);
 
         let volume_element = volume.clone();
         let stream_volume = sink::stream_volume(&sink);
@@ -359,7 +342,6 @@ impl AudioEngine {
             bs2b,
             crossfeed_bypass,
             rglimiter,
-            spectrum,
             volume,
             queue_sink: queue_sink.clone(),
             sink,
@@ -417,9 +399,7 @@ impl AudioEngine {
             reverb_switch_lock: Arc::new(Mutex::new(())),
             reverb_target: Arc::new(AtomicBool::new(false)),
             reverb_probe_pending: Arc::new(AtomicBool::new(false)),
-            spectrum_sync: Arc::new(Mutex::new(crate::spectrum_sync::SpectrumSync::new())),
-            analyser_rate,
-            display_bands: Arc::default(),
+            analyser: Arc::new(analyser),
         })
     }
 }

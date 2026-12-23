@@ -8,10 +8,12 @@ export const ONSET_MIN_FLUX = 0.02;
 export const ONSET_MEAN_TAU = 0.5;
 /** No new onset this soon after the previous one (s). */
 export const ONSET_REFRACTORY_SEC = 0.12;
+/** A band rises relative to its level this long ago (s), as one beat is spread over several frames. */
+export const ONSET_FOLLOW_TAU = 0.04;
 const MAX_BANDS = 64;
 
 export class OnsetDetector {
-  private readonly prev = new Float32Array(MAX_BANDS);
+  private readonly followed = new Float32Array(MAX_BANDS);
   private primed = false;
   private mean = 0;
   private refractory = 0;
@@ -23,11 +25,12 @@ export class OnsetDetector {
   update(bands: ArrayLike<number>, count: number, dt: number): number {
     const n = Math.min(count, MAX_BANDS, bands.length);
     const low = Math.max(1, Math.ceil(n / 2));
+    const follow = this.primed ? 1 - Math.exp(-Math.max(0, dt) / ONSET_FOLLOW_TAU) : 1;
     let flux = 0;
     for (let i = 0; i < n; i++) {
       const v = bands[i];
-      if (i < low && this.primed) flux += Math.max(0, v - this.prev[i]);
-      this.prev[i] = v;
+      if (i < low && this.primed) flux += Math.max(0, v - this.followed[i]);
+      this.followed[i] += (v - this.followed[i]) * follow;
     }
     if (!this.primed) {
       this.primed = true;
@@ -48,7 +51,7 @@ export class OnsetDetector {
   }
 
   reset(): void {
-    this.prev.fill(0);
+    this.followed.fill(0);
     this.primed = false;
     this.mean = 0;
     this.refractory = 0;

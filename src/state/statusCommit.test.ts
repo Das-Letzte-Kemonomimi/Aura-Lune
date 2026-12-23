@@ -8,13 +8,12 @@ const base: PlaybackStatus = {
   ...(DEFAULT_PLAYBACK_STATUS as PlaybackStatus),
   state: 'Playing',
   position_ms: 10_000,
-  spectrum: [0.1, 0.2],
 };
 
 describe('shouldCommitStatus', () => {
-  it('skips frames where only live position or spectrum changed (even across whole seconds or loops)', () => {
-    expect(shouldCommitStatus(base, { ...base, position_ms: 10_100, spectrum: [0.5, 0.9] })).toBe(false);
-    expect(shouldCommitStatus(base, { ...base, position_ms: 25_000, spectrum: [0.2, 0.4] })).toBe(false);
+  it('skips frames where only live position changed (even across whole seconds or loops)', () => {
+    expect(shouldCommitStatus(base, { ...base, position_ms: 10_100 })).toBe(false);
+    expect(shouldCommitStatus(base, { ...base, position_ms: 25_000 })).toBe(false);
     expect(shouldCommitStatus(base, { ...base, position_ms: 0 })).toBe(false);
   });
 

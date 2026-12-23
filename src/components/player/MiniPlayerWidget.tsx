@@ -66,7 +66,7 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
   onRestore,
 }) => {
   const [volumeCurve] = useVolumeCurve();
-  // Live position/spectrum (livePlayback): this component renders, not the whole app.
+  // Live position (livePlayback): this component renders, not the whole app.
   const positionMs = useLivePositionMs(positionMsProp);
   const liveVolume = useLiveVolume(volume);
   const t = getTranslations(currentLang);

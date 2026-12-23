@@ -174,6 +174,5 @@ impl AudioEngine {
             inner.pipeline.clone()
         };
         let _ = self.close_output(&pipeline);
-        self.clear_spectrum_sync();
     }
 }

@@ -23,7 +23,6 @@ function sameFields<T extends object>(a: T | null | undefined, b: T | null | und
 /** One comparer per field: a new field of `PlaybackStatus` does not compile until it is listed here. */
 const COMPARERS: FieldComparers = {
   position_ms: live,
-  spectrum: live,
   volume: live,
   state: same,
   duration_ms: same,
@@ -67,7 +66,7 @@ function sameField<K extends keyof PlaybackStatus>(key: K, a: PlaybackStatus, b:
 /**
  * Whether a new status frame should update the React state.
  *
- * `true` only when something other than the "live" fields (`position_ms`, `spectrum`, `volume`)
+ * `true` only when something other than the "live" fields (`position_ms`, `volume`)
  * changed (state, track, DSP, EQ…). While playing uninterrupted, `App` stays idle.
  */
 export function shouldCommitStatus(prev: PlaybackStatus, next: PlaybackStatus): boolean {

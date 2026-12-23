@@ -1,3 +1,4 @@
+pub mod analyser;
 pub mod analysis;
 mod debounce;
 pub mod device;
@@ -16,7 +17,6 @@ pub mod rt;
 pub mod rt_cell;
 pub mod sound_models;
 pub mod spectrum;
-pub mod spectrum_sync;
 pub mod stem_separator;
 pub mod sync;
 pub mod transcoder;
