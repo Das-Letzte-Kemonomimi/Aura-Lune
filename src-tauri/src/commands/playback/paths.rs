@@ -1,0 +1,168 @@
+//! Turns files, addresses and program arguments into something playable.
+
+use super::*;
+
+pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto> {
+    let mut candidates = vec![
+        data_dir.join("sample").join("Skrzydła Białe.flac"),
+        PathBuf::from("tests/fixtures/Skrzydła Białe.flac"),
+    ];
+    for sys_path in crate::platform::paths::system_sample_track_paths() {
+        candidates.push(PathBuf::from(sys_path));
+    }
+
+    for candidate in &candidates {
+        if candidate.exists() && candidate.is_file() {
+            let path_str = domain::paths::strip_verbatim_prefix(
+                candidate
+                    .canonicalize()
+                    .unwrap_or_else(|_| candidate.clone()),
+            )
+            .to_string_lossy()
+            .to_string();
+            return Some(SampleTrackDto {
+                path: path_str,
+                title: "Skrzydła Białe".to_string(),
+                artist: "Das Letzte Kemonomimi".to_string(),
+                album: Some("Skrzydła Białe".to_string()),
+                duration_ms: 56820,
+                genre: Some("Folk-Rock".to_string()),
+            });
+        }
+    }
+
+    static EMBEDDED_SAMPLE: &[u8] = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/fixtures/Skrzydła Białe.flac"
+    ));
+    let target_path = data_dir.join("sample").join("Skrzydła Białe.flac");
+    if let Some(parent) = target_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::write(&target_path, EMBEDDED_SAMPLE).is_ok() {
+        let path_str = domain::paths::strip_verbatim_prefix(
+            target_path
+                .canonicalize()
+                .unwrap_or_else(|_| target_path.clone()),
+        )
+        .to_string_lossy()
+        .to_string();
+        Some(SampleTrackDto {
+            path: path_str,
+            title: "Skrzydła Białe".to_string(),
+            artist: "Das Letzte Kemonomimi".to_string(),
+            album: Some("Skrzydła Białe".to_string()),
+            duration_ms: 56820,
+            genre: Some("Folk-Rock".to_string()),
+        })
+    } else {
+        None
+    }
+}
+
+pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if trimmed.starts_with("file://") {
+        if let Ok(parsed) = url::Url::parse(trimmed)
+            && let Ok(path) = parsed.to_file_path()
+            && path.exists()
+        {
+            return Some(path.to_string_lossy().to_string());
+        }
+        let stripped = domain::paths::strip_file_uri_str(trimmed);
+        let p = Path::new(stripped.as_ref());
+        if p.exists() {
+            return Some(p.to_string_lossy().to_string());
+        }
+    } else if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        return Some(trimmed.to_string());
+    }
+
+    let p = Path::new(trimmed);
+    if p.is_file() {
+        if let Ok(canonical) = p.canonicalize() {
+            return Some(
+                domain::paths::strip_verbatim_prefix(canonical)
+                    .to_string_lossy()
+                    .to_string(),
+            );
+        }
+        return Some(trimmed.to_string());
+    }
+
+    if let Some(c) = cwd {
+        let joined = Path::new(c).join(trimmed);
+        if joined.is_file() {
+            if let Ok(canonical) = joined.canonicalize() {
+                return Some(
+                    domain::paths::strip_verbatim_prefix(canonical)
+                        .to_string_lossy()
+                        .to_string(),
+                );
+            }
+            return Some(joined.to_string_lossy().to_string());
+        }
+    }
+
+    None
+}
+
+pub fn is_supported_audio(path: &str) -> bool {
+    let p = Path::new(path);
+    domain::paths::has_allowed_extension(p, domain::paths::AUDIO_EXTENSIONS)
+        || domain::paths::has_allowed_extension(p, domain::paths::PLAYBACK_DROP_EXTENSIONS)
+}
+
+pub fn extract_audio_paths_from_args(args: &[String], cwd: Option<&str>) -> Vec<String> {
+    let mut results = Vec::new();
+    for arg in args.iter().skip(1) {
+        if arg.starts_with('-') {
+            continue;
+        }
+        if let Some(valid_path) = normalize_path_or_url(arg, cwd)
+            && (is_supported_audio(&valid_path)
+                || valid_path.starts_with("http://")
+                || valid_path.starts_with("https://"))
+        {
+            results.push(valid_path);
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub async fn get_default_music_dir() -> Result<String, CommandError> {
+    tokio::task::spawn_blocking(default_music_dir).await?
+}
+
+fn default_music_dir() -> Result<String, CommandError> {
+    if let Some(music) = crate::platform::paths::default_music_dir().filter(|p| p.exists()) {
+        return Ok(music.to_string_lossy().to_string());
+    }
+    if let Some(downloads) = crate::platform::paths::default_downloads_dir().filter(|p| p.exists())
+    {
+        return Ok(downloads.to_string_lossy().to_string());
+    }
+    if let Some(home) = crate::platform::paths::home_dir() {
+        return Ok(home.to_string_lossy().to_string());
+    }
+    // Never suggest a shared temp directory: the UI falls back to the folder picker instead.
+    Err(CommandError::not_found(
+        "No home directory is set; choose a music folder manually",
+    ))
+}
+
+#[tauri::command]
+pub async fn get_sample_track(
+    app: tauri::AppHandle,
+) -> Result<Option<SampleTrackDto>, CommandError> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("."));
+    Ok(tokio::task::spawn_blocking(move || resolve_or_extract_sample_track(&data_dir)).await?)
+}
