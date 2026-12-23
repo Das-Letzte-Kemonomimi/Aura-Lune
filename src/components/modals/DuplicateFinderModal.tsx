@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { Copy, FolderOpen, Play, RefreshCw, AlertTriangle, CheckCircle2 } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
+import { useTimedMessage } from '../../hooks/useTimedMessage';
 import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { formatTime } from '../../utils/timeFormat';
@@ -48,7 +49,7 @@ export function DuplicateFinderModal({
   const [groups, setGroups] = useState<DuplicateGroupDto[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [successMsg, showSuccessMsg] = useTimedMessage();
   const [pendingDeleteTrack, setPendingDeleteTrack] = useState<{ id: number; title: string } | null>(null);
 
   const loadDuplicates = useCallback(async () => {
@@ -80,8 +81,7 @@ export function DuplicateFinderModal({
 
     try {
       await invoke('delete_track_record', { trackId, deleteFile: false });
-      setSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title));
-      setTimeout(() => setSuccessMsg(null), 3000);
+      showSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title), 3000);
       await loadDuplicates();
       onLibraryChanged?.();
     } catch (err: unknown) {

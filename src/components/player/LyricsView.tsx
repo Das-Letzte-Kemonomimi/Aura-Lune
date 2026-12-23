@@ -20,6 +20,7 @@ import {
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
+import { useTimedMessage } from '../../hooks/useTimedMessage';
 import { toRomaji, hasJapaneseCharacters } from '../../utils/romaji';
 import {
   DEFAULT_ROMAJI_MODE,
@@ -112,7 +113,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const handleToggleAutoScroll = () => setAutoScroll(!autoScroll);
   const [isSyncMode, setIsSyncMode] = useState<boolean>(false);
   const [syncTargetIndex, setSyncTargetIndex] = useState<number>(0);
-  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [saveSuccessMsg, showSaveSuccessMsg] = useTimedMessage();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const activeLineRef = useRef<HTMLDivElement>(null);
 
@@ -121,7 +122,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     async (force = false) => {
       if (!trackKey) return;
       if (force) {
-        setSaveSuccessMsg(null);
+        showSaveSuccessMsg(null);
       }
       await loadTrackLyrics(
         trackKey,
@@ -129,7 +130,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         force,
       );
     },
-    [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec],
+    [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec, showSaveSuccessMsg],
   );
 
   useEffect(() => {
@@ -146,8 +147,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
   useEffect(() => {
     setSyncTargetIndex(0);
-    setSaveSuccessMsg(null);
-  }, [trackKey]);
+    showSaveSuccessMsg(null);
+  }, [trackKey, showSaveSuccessMsg]);
 
   const syncedLines = lyrics?.is_synced && lyrics.lines ? lyrics.lines : NO_LINES;
   const activeIndex = useActiveLineIndex(syncedLines, offsetMs, fallbackPositionMs);
@@ -215,14 +216,13 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   // Automatic line layout (Auto-Sync) along the track duration
   const handleAutoDistribute = () => {
     if (!autoDistributeTrackLyrics(trackKey, durationSec)) return;
-    setSaveSuccessMsg(loc.lyricsView.autoDistributedSuccess);
-    setTimeout(() => setSaveSuccessMsg(null), 4000);
+    showSaveSuccessMsg(loc.lyricsView.autoDistributedSuccess, 4000);
   };
 
   // Revert back to the lyrics state before Auto-Distribute was clicked
   const handleRevertAutoDistribute = () => {
     if (!revertAutoDistributeTrackLyrics(trackKey)) return;
-    setSaveSuccessMsg(null);
+    showSaveSuccessMsg(null);
   };
 
   // Save to a local .lrc file
@@ -253,8 +253,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       );
       clearTrackPreviousLyrics(trackKey);
       setTrackOffsetMs(trackKey, 0);
-      setSaveSuccessMsg(`${loc.lyricsView.lrcSavedSuccess}: ${savedPath}`);
-      setTimeout(() => setSaveSuccessMsg(null), 5000);
+      showSaveSuccessMsg(`${loc.lyricsView.lrcSavedSuccess}: ${savedPath}`, 5000);
     } catch (err: unknown) {
       alert(`${loc.lyricsView.errorPrefix}: ${errorMessage(err)}`);
     }

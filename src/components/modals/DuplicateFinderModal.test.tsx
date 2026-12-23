@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
 import { getTranslations } from '../../i18n';
+import { fmt } from '../../utils/fmt';
 import { DuplicateFinderModal, type DuplicateGroupDto } from './DuplicateFinderModal';
 
 const sampleGroups: DuplicateGroupDto[] = [
@@ -101,5 +102,36 @@ describe('DuplicateFinderModal', () => {
         deleteFile: false,
       });
     });
+  });
+});
+
+describe('DuplicateFinderModal removal message', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'find_duplicate_tracks' ? sampleGroups : undefined));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('stays its full time when a second track is removed before the first message has gone', async () => {
+    const loc = getTranslations('en');
+    render(<DuplicateFinderModal onClose={vi.fn()} onPlayTrack={vi.fn()} currentLang="en" />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    const removeFirst = async () => {
+      fireEvent.click(screen.getAllByTitle(loc.duplicateFinder.removeFromDb)[0]);
+      fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+    };
+    await removeFirst();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await removeFirst();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+
+    expect(screen.getByText(fmt(loc.duplicateFinder.removeSuccess, 'Song'))).toBeDefined();
   });
 });
