@@ -207,10 +207,9 @@
     "styleMirror": "镜像频谱",
     "styleGroupLabel": "波形样式",
     "zoomGroupLabel": "波形缩放",
-    "zoomIn": "放大",
-    "zoomOut": "缩小",
     "zoomShortcut": "Ctrl + 鼠标滚轮",
-    "zoomSpan": "{0} 秒"
+    "zoomSpan": "{0} 秒",
+    "zoomFull": "全曲"
   },
   "queue": {
     "title": "播放队列",

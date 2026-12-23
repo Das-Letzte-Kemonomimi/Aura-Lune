@@ -207,10 +207,9 @@
     "styleMirror": "Зеркальный спектр",
     "styleGroupLabel": "Стиль волны",
     "zoomGroupLabel": "Масштаб волны",
-    "zoomIn": "Приблизить",
-    "zoomOut": "Отдалить",
     "zoomShortcut": "Ctrl + колесо мыши",
-    "zoomSpan": "{0} с"
+    "zoomSpan": "{0} с",
+    "zoomFull": "Целиком"
   },
   "queue": {
     "title": "Очередь воспроизведения",

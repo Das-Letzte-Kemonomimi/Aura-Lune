@@ -207,10 +207,9 @@
     "styleMirror": "Espectro en espejo",
     "styleGroupLabel": "Estilo de forma de onda",
     "zoomGroupLabel": "Zoom de la onda",
-    "zoomIn": "Acercar",
-    "zoomOut": "Alejar",
     "zoomShortcut": "Ctrl + rueda del ratón",
-    "zoomSpan": "{0} s"
+    "zoomSpan": "{0} s",
+    "zoomFull": "Completa"
   },
   "queue": {
     "title": "Cola de reproducción",

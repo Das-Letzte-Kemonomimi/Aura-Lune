@@ -20,8 +20,12 @@ const beat = (time_ms: number) => ({ time_ms, beat_number: 1, is_downbeat: true 
 describe('useWaveformDetail', () => {
   beforeEach(() => localStorage.clear());
 
-  it('asks for nothing while another style is selected', () => {
-    localStorage.setItem(STYLE_KEY, 'mirror');
+  it.each([
+    ['another style is selected', 'mirror', '16'],
+    ['the DJ wave shows the full track', 'scrolling', 'full'],
+  ])('asks for nothing while %s', (_, style, zoom) => {
+    localStorage.setItem(STYLE_KEY, style);
+    localStorage.setItem('auralune_waveform_zoom', zoom);
     const { result } = renderHook(() => useWaveformDetail({ path: '/a.flac', trackId: 1 }));
     expect(invokeMock).not.toHaveBeenCalled();
     expect(result.current.isLoading).toBe(false);

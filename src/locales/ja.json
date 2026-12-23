@@ -207,10 +207,9 @@
     "styleMirror": "ミラースペクトラム",
     "styleGroupLabel": "波形スタイル",
     "zoomGroupLabel": "波形のズーム",
-    "zoomIn": "拡大",
-    "zoomOut": "縮小",
     "zoomShortcut": "Ctrl + マウスホイール",
-    "zoomSpan": "{0} 秒"
+    "zoomSpan": "{0} 秒",
+    "zoomFull": "全体"
   },
   "queue": {
     "title": "再生キュー",

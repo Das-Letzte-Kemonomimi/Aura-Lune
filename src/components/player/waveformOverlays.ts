@@ -68,7 +68,7 @@ function firstBeatFrom(beats: readonly BeatPoint[], timeMs: number): number {
   return low;
 }
 
-const TICK_STEPS_MS = [1_000, 2_000, 5_000, 10_000];
+const TICK_STEPS_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000, 300_000, 600_000];
 const MIN_TICK_GAP = 40;
 const TICK_HEIGHT = 5;
 

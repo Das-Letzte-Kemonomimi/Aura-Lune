@@ -207,10 +207,9 @@
     "styleMirror": "Speculum Undae",
     "styleGroupLabel": "Forma undae",
     "zoomGroupLabel": "Magnitudo undae",
-    "zoomIn": "Auge",
-    "zoomOut": "Minue",
     "zoomShortcut": "Ctrl + rotula muris",
-    "zoomSpan": "{0} s"
+    "zoomSpan": "{0} s",
+    "zoomFull": "Tota"
   },
   "queue": {
     "title": "Ordo Cantuum",

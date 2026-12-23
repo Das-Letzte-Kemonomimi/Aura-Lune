@@ -207,10 +207,9 @@
     "styleMirror": "Spiegel-Spektrum",
     "styleGroupLabel": "Wellenform-Stil",
     "zoomGroupLabel": "Wellen-Zoom",
-    "zoomIn": "Vergrößern",
-    "zoomOut": "Verkleinern",
     "zoomShortcut": "Strg + Mausrad",
-    "zoomSpan": "{0} s"
+    "zoomSpan": "{0} s",
+    "zoomFull": "Ganz"
   },
   "queue": {
     "title": "Wiedergabewarteschlange",

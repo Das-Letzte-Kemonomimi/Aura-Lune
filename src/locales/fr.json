@@ -207,10 +207,9 @@
     "styleMirror": "Spectre miroir",
     "styleGroupLabel": "Style d'onde",
     "zoomGroupLabel": "Zoom de l'onde",
-    "zoomIn": "Zoom avant",
-    "zoomOut": "Zoom arrière",
     "zoomShortcut": "Ctrl + molette",
-    "zoomSpan": "{0} s"
+    "zoomSpan": "{0} s",
+    "zoomFull": "Entier"
   },
   "queue": {
     "title": "File d'attente",

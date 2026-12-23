@@ -1,10 +1,10 @@
 import { usePersistedState } from '../../hooks/usePersistedState';
 
-/** How many seconds of the track the DJ wave shows at once, from the closest zoom to the widest. */
-export const WAVEFORM_ZOOMS = [8, 16, 32] as const;
+/** How many seconds of the track the DJ wave shows at once, from the closest zoom to the whole track. */
+export const WAVEFORM_ZOOMS = [8, 16, 32, 'full'] as const;
 export type WaveformZoom = (typeof WAVEFORM_ZOOMS)[number];
 
-const parseZoom = (raw: string): WaveformZoom | undefined => WAVEFORM_ZOOMS.find((seconds) => String(seconds) === raw);
+const parseZoom = (raw: string): WaveformZoom | undefined => WAVEFORM_ZOOMS.find((zoom) => String(zoom) === raw);
 
 /** The next zoom in this direction, or null at the end of the scale. */
 export function nextZoom(zoom: WaveformZoom, direction: 'in' | 'out'): WaveformZoom | null {

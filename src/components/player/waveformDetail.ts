@@ -1,4 +1,4 @@
-import type { BeatPoint } from '../../types/analysis';
+import type { BeatPoint, SpectralBandTriple } from '../../types/analysis';
 
 /** The waveform at full resolution (about 43 frames a second), as the zoomed DJ wave draws it. */
 export interface WaveformDetail {
@@ -22,6 +22,24 @@ export const NO_ZOOM_DATA: WaveformZoomData = { detail: null, isLoading: false, 
 
 const HEADER_BYTES = 8;
 export const BYTES_PER_FRAME = 4;
+
+/**
+ * The seek bar's overview (peaks `0..100`, bands `0..1`) in the form of a detail: enough for the whole track
+ * on one screen, without decoding the file.
+ */
+export function overviewAsDetail(
+  peaks: readonly number[],
+  bands: readonly SpectralBandTriple[],
+  durationMs: number,
+): WaveformDetail | null {
+  if (peaks.length === 0 || !(durationMs > 0)) return null;
+  const frames = new Uint8Array(peaks.length * BYTES_PER_FRAME);
+  peaks.forEach((peak, i) => {
+    const values = [peak / 100, ...(bands[i] ?? [0, 0, 0])];
+    frames.set(values.map((v) => Math.round(v * 255)), i * BYTES_PER_FRAME);
+  });
+  return { frameRate: (peaks.length * 1000) / durationMs, frameCount: peaks.length, frames };
+}
 
 /** Reads the answer of `get_track_waveform_detail` (layout: `encode_detail` in Rust); null if it makes no sense. */
 export function parseWaveformDetail(buffer: ArrayBuffer): WaveformDetail | null {
