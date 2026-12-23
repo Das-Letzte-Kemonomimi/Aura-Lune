@@ -12,11 +12,11 @@ use std::sync::Arc;
 use tauri::State;
 use tracing::info;
 
-use discord_covers::lookup_discord_cached_art;
-pub(crate) use discord_covers::spawn_discord_cover_search;
 pub use discord_covers::*;
+use discord_covers::{lookup_discord_cached_art, show_with_cover_search};
 pub use host_bridge::*;
 use mpris::ParsedMetadataKeys;
+pub(crate) use mpris::parse_discord_metadata_keys;
 pub use mpris::*;
 
 /// Synchronizes playback state changes to desktop integrations (MPRIS D-Bus and Discord RPC).

@@ -2,6 +2,7 @@
 
 use crate::Database;
 use crate::models::{AlbumCoverLookupContext, AlbumRecord, StorageError};
+use crate::sql_helpers::unix_now_secs;
 use std::collections::HashMap;
 
 /// Core eligibility predicate for albums missing artwork.
@@ -108,6 +109,59 @@ impl Database {
     ) -> Result<(), StorageError> {
         sqlx::query("UPDATE albums SET remote_cover_url = ?1 WHERE id = ?2;")
             .bind(remote_url)
+            .bind(album_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// The saved outcome of a Discord cover lookup that has not expired: `Some(None)` when
+    /// nothing was found.
+    pub async fn discord_cover_lookup(
+        &self,
+        cache_key: &str,
+    ) -> Result<Option<Option<String>>, StorageError> {
+        Ok(sqlx::query_scalar(
+            "SELECT url FROM discord_cover_lookups WHERE cache_key = ?1 AND expires_at > ?2;",
+        )
+        .bind(cache_key)
+        .bind(unix_now_secs())
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    /// Saves what a Discord cover lookup found (`None`: nothing) for `ttl_secs`, and drops
+    /// expired rows. Exact matches live in `albums.remote_cover_url` instead.
+    pub async fn save_discord_cover_lookup(
+        &self,
+        cache_key: &str,
+        album_id: Option<i64>,
+        url: Option<&str>,
+        ttl_secs: i64,
+    ) -> Result<(), StorageError> {
+        let now = unix_now_secs();
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM discord_cover_lookups WHERE expires_at <= ?1;")
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "INSERT OR REPLACE INTO discord_cover_lookups (cache_key, album_id, url, expires_at)
+             VALUES (?1, ?2, ?3, ?4);",
+        )
+        .bind(cache_key)
+        .bind(album_id)
+        .bind(url)
+        .bind(now.saturating_add(ttl_secs))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Forgets every saved lookup of an album, under whichever artist it was made.
+    pub async fn delete_discord_cover_lookups(&self, album_id: i64) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM discord_cover_lookups WHERE album_id = ?1;")
             .bind(album_id)
             .execute(&self.pool)
             .await?;

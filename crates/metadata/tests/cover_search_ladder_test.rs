@@ -328,3 +328,56 @@ async fn single_flight_dedupes_concurrent_searches_and_wakes_waiters_cleanly() {
 
     srv.abort();
 }
+
+/// What the default store answers for a Japanese song: its title is romanised in the song
+/// search, but the single named after it keeps the original title.
+fn japanese_single(request_line: &str) -> String {
+    if request_line.contains("entity=song") {
+        r#"{"results":[{"trackName":"antinomy","artistName":"amazarashi","collectionName":"antinomy - Single","artworkUrl100":"https://cdn.example/romaji/100x100bb.jpg"}]}"#.to_string()
+    } else if request_line.contains("entity=album") {
+        r#"{"results":[{"collectionName":"アンチノミー - Single","artistName":"amazarashi","artworkUrl100":"https://cdn.example/single/100x100bb.jpg"}]}"#.to_string()
+    } else {
+        r#"{"data":[]}"#.to_string()
+    }
+}
+
+#[tokio::test]
+async fn a_song_is_found_by_the_single_named_after_it() {
+    let base_url = spawn_mock(japanese_single).await;
+    let client = client(&base_url, "single");
+
+    let cover = client
+        .find_song_cover("amazarashi", "アンチノミー")
+        .await
+        .expect("the single is the song's cover");
+    assert_eq!(cover.full_url, "https://cdn.example/single/1200x1200bb.jpg");
+}
+
+#[tokio::test]
+async fn a_single_by_another_artist_is_not_taken() {
+    let base_url = spawn_mock(japanese_single).await;
+    let client = client(&base_url, "single_other");
+
+    assert!(
+        client
+            .find_song_cover("NieR", "アンチノミー")
+            .await
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn only_answering_stores_count_as_a_response() {
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let unreachable = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+
+    let offline = client(&unreachable, "offline");
+    offline.search_cover_candidates("Album", "Artist").await;
+    assert_eq!(offline.answered_requests(), 0);
+
+    let base_url = spawn_mock(unrelated_album_for_everything).await;
+    let online = client(&base_url, "online");
+    online.search_cover_candidates("Album", "Artist").await;
+    assert!(online.answered_requests() > 0);
+}

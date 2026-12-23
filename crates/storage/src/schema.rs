@@ -246,6 +246,13 @@ impl Database {
                 error_detail TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS discord_cover_lookups (
+                cache_key TEXT PRIMARY KEY,
+                album_id INTEGER REFERENCES albums(id) ON DELETE CASCADE,
+                url TEXT,
+                expires_at INTEGER NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist);
             CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id);
             CREATE INDEX IF NOT EXISTS idx_albums_artist ON albums(album_artist);
@@ -345,6 +352,9 @@ impl Database {
         }
         if user_version < 23 {
             self.migrate_v23().await?;
+        }
+        if user_version < 24 {
+            self.migrate_v24().await?;
         }
 
         // Seed the default anime themes (make sure every theme exists) and bring stored

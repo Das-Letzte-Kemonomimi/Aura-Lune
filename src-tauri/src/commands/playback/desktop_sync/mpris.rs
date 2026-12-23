@@ -2,14 +2,30 @@
 
 use super::*;
 
-pub(super) struct ParsedMetadataKeys {
-    pub(super) effective_artist: String,
-    pub(super) effective_title: String,
-    is_generic_album: bool,
-    cache_key: String,
+/// How a track is named on Discord and the key its cover is cached under.
+pub(crate) struct ParsedMetadataKeys {
+    pub(crate) effective_artist: String,
+    pub(crate) effective_title: String,
+    pub(super) is_generic_album: bool,
+    pub(crate) cache_key: String,
 }
 
-fn parse_discord_metadata_keys(title: &str, artist: &str, album: &str) -> ParsedMetadataKeys {
+impl ParsedMetadataKeys {
+    /// The key for what holds for this song only, not for its whole album.
+    pub(crate) fn song_key(&self) -> String {
+        song_cache_key(&self.cache_key, &self.effective_title)
+    }
+}
+
+pub(super) fn song_cache_key(cache_key: &str, title: &str) -> String {
+    format!("{cache_key}---{}", title.trim().to_lowercase())
+}
+
+pub(crate) fn parse_discord_metadata_keys(
+    title: &str,
+    artist: &str,
+    album: &str,
+) -> ParsedMetadataKeys {
     let is_generic_album = album.trim().is_empty()
         || album == "Auralune Player"
         || album == "Auralune Library"
@@ -116,33 +132,17 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
             .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
             .cloned();
 
-        discord.update_track(desktop_integration::DiscordTrackInfo {
-            title,
-            artist,
-            album: album.clone(),
+        let shown = desktop_integration::DiscordTrackInfo {
+            title: keys.effective_title.clone(),
+            artist: keys.effective_artist.clone(),
+            album,
             duration_ms,
-            art_url: discord_art.clone(),
-        });
-
-        if discord_art.is_none()
-            && (!keys.effective_artist.trim().is_empty()
-                || !album.trim().is_empty()
-                || !keys.effective_title.trim().is_empty())
-        {
-            spawn_discord_cover_search(
-                state,
-                discord,
-                desktop_integration::DiscordTrackInfo {
-                    title: keys.effective_title,
-                    artist: keys.effective_artist,
-                    album,
-                    duration_ms,
-                    art_url: None,
-                },
-                !keys.is_generic_album,
-                keys.cache_key,
-                item.track_id,
-            );
+            art_url: discord_art,
+        };
+        if shown.art_url.is_some() {
+            discord.update_track(shown);
+        } else {
+            show_with_cover_search(state, discord, shown, keys, item.track_id);
         }
     }
 }
@@ -239,13 +239,18 @@ pub async fn update_mpris_metadata(
             effective_discord_art = Some(remote_url);
         }
 
-        discord.update_track(desktop_integration::DiscordTrackInfo {
-            title,
-            artist,
-            album: album.clone(),
+        let shown = desktop_integration::DiscordTrackInfo {
+            title: keys.effective_title.clone(),
+            artist: keys.effective_artist.clone(),
+            album,
             duration_ms,
-            art_url: effective_discord_art.clone(),
-        });
+            art_url: effective_discord_art,
+        };
+        if shown.art_url.is_some() {
+            discord.update_track(shown);
+        } else {
+            show_with_cover_search(&state, discord, shown, keys, current_track_id);
+        }
 
         let cur_state = state.engine.state();
         let effective_state = if cur_state == PlaybackState::Stopped {
@@ -268,27 +273,6 @@ pub async fn update_mpris_metadata(
                 .unwrap_or(0)
         };
         discord.update_playback_status(effective_state, pos, dur);
-
-        if effective_discord_art.is_none()
-            && (!keys.effective_artist.trim().is_empty()
-                || !album.trim().is_empty()
-                || !keys.effective_title.trim().is_empty())
-        {
-            spawn_discord_cover_search(
-                &state,
-                discord,
-                desktop_integration::DiscordTrackInfo {
-                    title: keys.effective_title,
-                    artist: keys.effective_artist,
-                    album,
-                    duration_ms,
-                    art_url: None,
-                },
-                !keys.is_generic_album,
-                keys.cache_key,
-                current_track_id,
-            );
-        }
     }
 
     Ok(())

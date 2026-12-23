@@ -1,8 +1,9 @@
 //! Keeps the cover shown on Discord in step with the library.
 
 use super::*;
+use crate::commands::playback::parse_discord_metadata_keys;
 
-fn push_discord_track_cover(state: &AppState, artist: &str, album: &str, art_url: Option<String>) {
+fn push_discord_track_cover(state: &AppState, art_url: Option<String>) {
     let Some(discord) = &state.integrations.discord_rpc else {
         return;
     };
@@ -16,32 +17,44 @@ fn push_discord_track_cover(state: &AppState, artist: &str, album: &str, art_url
         .position()
         .map(|p| p.as_millis() as u64)
         .unwrap_or(0);
-    let current_title = state
-        .engine
-        .with_queue(|q| q.current_item().map(|i| i.title.clone()))
-        .unwrap_or_default();
+    let Some(item) = state.engine.with_queue(|q| q.current_item().cloned()) else {
+        return;
+    };
+    // Named as the track is, not as the album: its artist may differ from the album artist.
+    let album = item.album.unwrap_or_default();
+    let keys = parse_discord_metadata_keys(&item.title, &item.artist, &album);
     discord.update_track(desktop_integration::DiscordTrackInfo {
-        title: current_title,
-        artist: artist.to_string(),
-        album: album.to_string(),
+        title: keys.effective_title,
+        artist: keys.effective_artist,
+        album,
         duration_ms: dur,
         art_url,
     });
     discord.update_playback_status(state.engine.state(), pos, dur);
 }
 
-fn is_current_discord_album(state: &AppState, artist: &str, album: &str) -> bool {
-    state.engine.with_queue(|q| {
-        let Some(item) = q.current_item() else {
-            return false;
-        };
-        let item_album = item.album.as_deref().unwrap_or_default().trim();
-        let item_artist = item.artist.trim();
-        let album_matches =
-            !album.trim().is_empty() && item_album.eq_ignore_ascii_case(album.trim());
-        let artist_matches =
-            artist.trim().is_empty() || item_artist.eq_ignore_ascii_case(artist.trim());
-        album_matches && artist_matches
+fn is_current_discord_album(
+    state: &AppState,
+    album_id: Option<i64>,
+    artist: &str,
+    album: &str,
+) -> bool {
+    let Some(item) = state.engine.with_queue(|q| q.current_item().cloned()) else {
+        return false;
+    };
+    let item_album = item.album.as_deref().unwrap_or_default().trim();
+    let album_matches = !album.trim().is_empty() && item_album.eq_ignore_ascii_case(album.trim());
+    let artist_matches =
+        artist.trim().is_empty() || item.artist.trim().eq_ignore_ascii_case(artist.trim());
+    if album_matches && artist_matches {
+        return true;
+    }
+    // The album artist differs from the track artist: ask what the track was cached for.
+    let keys = parse_discord_metadata_keys(&item.title, &item.artist, item_album);
+    let cache = state.integrations.discord_covers.read_safe();
+    album_id.is_some_and(|id| {
+        cache.key_belongs_to_album(&keys.cache_key, id)
+            || cache.key_belongs_to_album(&keys.song_key(), id)
     })
 }
 
@@ -64,13 +77,15 @@ pub fn sync_cover_to_discord_cache(
     );
 
     if cover_url_or_data.starts_with("http://") || cover_url_or_data.starts_with("https://") {
-        state
-            .integrations
-            .discord_covers
-            .write_safe()
-            .insert_album_and_key(album_id, &cache_key, cover_url_or_data);
-        if is_current_discord_album(state, art, alb) {
-            push_discord_track_cover(state, art, alb, Some(cover_url_or_data.to_string()));
+        // Asked before the old entries, which tell whose album is playing, are dropped.
+        let is_current = is_current_discord_album(state, album_id, art, alb);
+        {
+            let mut cache = state.integrations.discord_covers.write_safe();
+            cache.remove_album_and_key(album_id, &cache_key);
+            cache.insert_album_and_key(album_id, &cache_key, cover_url_or_data);
+        }
+        if is_current {
+            push_discord_track_cover(state, Some(cover_url_or_data.to_string()));
         }
     }
 }
@@ -89,12 +104,13 @@ pub(super) fn clear_discord_cover_cache(
         art.trim().to_lowercase(),
         alb.trim().to_lowercase()
     );
+    let is_current = is_current_discord_album(state, album_id, art, alb);
     state
         .integrations
         .discord_covers
         .write_safe()
         .remove_album_and_key(album_id, &cache_key);
-    if is_current_discord_album(state, art, alb) {
-        push_discord_track_cover(state, art, alb, None);
+    if is_current {
+        push_discord_track_cover(state, None);
     }
 }

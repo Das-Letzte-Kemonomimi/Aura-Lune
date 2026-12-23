@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, watch};
 use tokio::task::JoinSet;
@@ -88,6 +89,7 @@ pub struct CoverArtArchiveClient {
     itunes_base_url: String,
     search_cache: Arc<Mutex<HashMap<String, SearchCacheEntry>>>,
     in_flight_searches: Arc<std::sync::Mutex<HashMap<String, watch::Sender<bool>>>>,
+    answered: Arc<AtomicU64>,
 }
 
 struct InFlightSearchGuard {
@@ -129,6 +131,7 @@ impl CoverArtArchiveClient {
             itunes_base_url: itunes_base_url.into().trim_end_matches('/').to_string(),
             search_cache: Arc::new(Mutex::new(HashMap::new())),
             in_flight_searches: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            answered: Arc::default(),
         }
     }
 
@@ -151,6 +154,16 @@ impl CoverArtArchiveClient {
     ) -> Vec<CoverCandidateDto> {
         self.search_cover_candidates_for_album(album, artist, &AlbumLookupContext::default(), mb)
             .await
+    }
+
+    /// How many store requests were answered so far. A search that found nothing and left this
+    /// unchanged never reached a store, so it says nothing about whether a cover exists.
+    pub fn answered_requests(&self) -> u64 {
+        self.answered.load(Ordering::Relaxed)
+    }
+
+    fn note_answer(&self) {
+        self.answered.fetch_add(1, Ordering::Relaxed);
     }
 
     async fn read_search_cache(&self, key: &str) -> Option<Vec<CoverCandidateDto>> {

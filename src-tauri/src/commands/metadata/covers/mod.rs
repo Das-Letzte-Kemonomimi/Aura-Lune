@@ -12,7 +12,7 @@ use metadata::CoverCandidateDto;
 use metadata::cover_query::{AlbumLookupContext, CandidateContext, match_score_with_context};
 use std::path::Path;
 use tauri::State;
-use tracing::info;
+use tracing::{info, warn};
 
 pub use apply::*;
 use apply::{AppliedCover, apply_cover_url_inner, finalize_applied_album_cover};
