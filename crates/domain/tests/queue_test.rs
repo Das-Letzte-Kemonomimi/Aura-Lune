@@ -465,3 +465,82 @@ fn restore_cursor_refuses_a_position_beyond_a_shrunk_queue() {
     assert!(!q.restore_cursor(&cursor));
     assert_eq!(q.current_index, Some(0));
 }
+
+fn new_items(n: usize) -> Vec<QueueItem> {
+    let mut new = items(n);
+    for item in &mut new {
+        item.id = format!("new-{}", item.id);
+    }
+    new
+}
+
+#[test]
+fn test_append_under_shuffle_keeps_history_and_the_order_of_what_was_upcoming() {
+    let mut q = shuffled_queue(200, 3);
+    for _ in 0..50 {
+        q.next();
+    }
+    let before = q.shuffle_order.clone();
+    let revision = q.items_revision;
+    q.append_and_select(new_items(300), 10);
+
+    assert_eq!(
+        q.shuffle_order[..=50],
+        before[..=50],
+        "played tracks stay put"
+    );
+    let old: Vec<usize> = q
+        .shuffle_order
+        .iter()
+        .copied()
+        .filter(|&i| i < 200)
+        .collect();
+    assert_eq!(old, before, "existing entries keep their order");
+    let unique: HashSet<_> = q.shuffle_order.iter().collect();
+    assert_eq!(unique.len(), 500);
+    let new_first: Vec<usize> = q
+        .shuffle_order
+        .iter()
+        .copied()
+        .filter(|&i| i >= 200)
+        .collect();
+    assert!(
+        new_first.windows(2).any(|w| w[1] < w[0]),
+        "the new tracks are shuffled too"
+    );
+    assert_eq!(q.current_index, Some(210));
+    assert_eq!(q.shuffle_order[q.shuffle_cursor], 210);
+    assert_ne!(q.items_revision, revision);
+}
+
+#[test]
+fn test_appended_tracks_can_land_anywhere_after_the_current_one() {
+    // The new track is equally likely in each of the 4 places after the current one.
+    let mut places = [0usize; 5];
+    for _ in 0..4_000 {
+        let mut q = shuffled_queue(4, 0);
+        q.append_and_select(new_items(1), 0);
+        places[q.shuffle_cursor] += 1;
+    }
+    assert_eq!(places[0], 0, "never before what plays now");
+    assert!(places[1..].iter().all(|&n| n > 800), "{places:?}");
+}
+
+#[test]
+fn test_append_to_an_empty_shuffled_queue_starts_at_its_first_track() {
+    let mut q = PlaybackQueue::new();
+    q.set_shuffle(true);
+    q.append_and_select(new_items(20), 0);
+    assert_eq!(q.current_index, Some(0));
+    assert_eq!(q.shuffle_order[q.shuffle_cursor], 0);
+    assert_eq!(q.shuffle_order.len(), 20);
+}
+
+#[test]
+fn test_large_append_under_shuffle_is_fast() {
+    let mut q = shuffled_queue(50_000, 0);
+    let started = std::time::Instant::now();
+    q.append_and_select(new_items(50_000), 0);
+    // One pass takes milliseconds even in a debug build; one insert per track takes minutes.
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
