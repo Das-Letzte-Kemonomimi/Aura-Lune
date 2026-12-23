@@ -1,6 +1,7 @@
-use crate::common::{capturing_engine, run_until, stopped};
+use crate::common::{Tones, capturing_engine, reached, run_until, stopped};
 use audio_engine::AudioEngine;
 use domain::QueueItem;
+use dsp_api::{DspEngine, DspParams};
 use std::time::Duration;
 
 #[test]
@@ -199,4 +200,28 @@ fn preloading_does_nothing_without_a_local_track() {
     });
     assert!(!engine.preload_current().expect("provider track"));
     assert_eq!(engine.current_uri(), None);
+}
+
+/// With a tempo change the output clock is not the position on the track.
+#[test]
+fn restoring_the_original_track_keeps_its_place_under_a_tempo_change() {
+    let tones = Tones::new("restore-tempo");
+    let (engine, _capture) = capturing_engine(0);
+    engine
+        .set_dsp_params(DspParams::new(DspEngine::SoundTouch, 0.0, 2.0, 1.0).expect("params"))
+        .expect("tempo");
+    let item = tones.item_lasting("long", 440.0, 0.3, 10);
+    engine.load_uri(&item.uri).expect("load");
+    engine.play().expect("play");
+    run_until(&engine, reached(1500));
+    engine.pause().expect("pause");
+    let before = engine.position().expect("position");
+
+    engine.restore_original_track().expect("restore");
+
+    let after = engine.position().expect("position after restoring");
+    assert!(
+        after.abs_diff(before) < Duration::from_millis(100),
+        "moved from {before:?} to {after:?}"
+    );
 }

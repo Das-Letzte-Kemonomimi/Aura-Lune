@@ -186,11 +186,9 @@ impl AudioEngine {
     /// keeping the current playback position and state (Playing / Paused).
     pub fn restore_original_track(&self) -> Result<(), AudioEngineError> {
         let (orig_uri, pos, was_playing) = {
-            let inner = self.inner.lock_safe();
-            let pos = inner
-                .pipeline
-                .query_position::<gst::ClockTime>()
-                .map(|t| Duration::from_nanos(t.nseconds()))
+            let mut inner = self.inner.lock_safe();
+            // The position on the track: the output clock runs apart from it at another tempo.
+            let pos = Self::calculate_media_position(&mut inner)
                 .unwrap_or(inner.transport.base_media_pos);
             let was_playing = inner.transport.state == PlaybackState::Playing;
             let uri = inner.source.original_track_uri.clone().or_else(|| {
