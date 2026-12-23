@@ -36,7 +36,7 @@ jobs:
     steps:
       - name: Checkout source code
         if: github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch' && github.event_name != 'workflow_call'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -123,10 +123,10 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 24 LTS
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -164,7 +164,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Rust toolchain (pinned in rust-toolchain.toml)
         run: rustup toolchain install && rustc -V
@@ -202,7 +202,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Rust toolchain (pinned in rust-toolchain.toml)
         run: rustup toolchain install && rustc -V
@@ -245,7 +245,7 @@ jobs:
 
       - name: Upload JUnit test report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: rust-test-junit
           path: target/nextest/ci/junit.xml
@@ -268,7 +268,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Rust toolchain (pinned in rust-toolchain.toml)
         run: rustup toolchain install && rustc -V
@@ -287,7 +287,7 @@ jobs:
 
       - name: Cache GStreamer MSVC
         id: gst-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: C:\gstreamer
           key: gstreamer-msvc-${{ env.GSTREAMER_VERSION }}-x86_64
@@ -307,7 +307,7 @@ jobs:
 
       - name: Cache vcpkg installed DSP libraries
         id: vcpkg-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vcpkg_installed
           key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows
@@ -349,7 +349,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Dependency audit (cargo-deny, report only)
         uses: EmbarkStudios/cargo-deny-action@v2
@@ -400,12 +400,12 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node.js 24 LTS
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -451,7 +451,7 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup build environment (toolchains, system libraries, frontend deps)
         uses: ./.github/actions/setup-build-env
@@ -488,7 +488,7 @@ jobs:
           ls -lh staged-release/
 
       - name: Upload stable release bundles
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: release-bundles-stable
           path: staged-release/*
@@ -511,10 +511,10 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 24 LTS
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -535,7 +535,7 @@ jobs:
 
       - name: Cache GStreamer MSVC
         id: gst-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: C:\gstreamer
           key: gstreamer-msvc-${{ env.GSTREAMER_VERSION }}-x86_64
@@ -555,7 +555,7 @@ jobs:
 
       - name: Cache vcpkg installed DSP libraries
         id: vcpkg-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vcpkg_installed
           key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows
@@ -592,7 +592,7 @@ jobs:
           Get-ChildItem staged-release-windows
 
       - name: Upload Windows stable release bundles
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: release-bundles-stable-windows
           path: staged-release-windows/*
@@ -615,21 +615,21 @@ jobs:
 
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 24 LTS
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
       - name: Download built Linux release artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: release-bundles-stable
           path: dist
 
       - name: Download built Windows release artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: release-bundles-stable-windows
           path: dist
