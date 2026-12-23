@@ -1,7 +1,7 @@
 //! One decode feeding both the spectral seekbar waveform and the silence scanner.
 //!
 //! On the first play of a track with silence trimming on, the waveform and the silence bounds
-//! are both missing, and each would otherwise run its own full 22.05 kHz mono decode.
+//! are both missing, and each would otherwise run its own full 22.05 kHz decode.
 
 use super::silence::LimitedSilenceScanner;
 use super::*;
@@ -31,12 +31,17 @@ pub fn analyze_waveform_and_silence(
     cancel: Option<&AtomicBool>,
 ) -> Result<WaveformAndSilence, AnalysisError> {
     let cancelled = || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
-    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
+    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 2)?;
     let mut waveform = SpectralWaveformAccumulator::new(ANALYSIS_SAMPLE_RATE);
     let mut silence = LimitedSilenceScanner::new(threshold_db);
+    let mut mono = Vec::new();
     let end = session.run(MAX_DECODE, |chunk| {
-        waveform.push(chunk);
-        silence.push(chunk);
+        let stereo = chunk.as_chunks::<2>().0;
+        waveform.push(stereo);
+        // The bounds come from the mono mix, as in [`detect_silence_bounds`].
+        mono.clear();
+        mono.extend(stereo.iter().map(|[left, right]| 0.5 * (left + right)));
+        silence.push(&mono);
         !cancelled()
     });
     if cancelled() {

@@ -146,6 +146,13 @@ describe('WaveformCanvas Component', () => {
       expect(onSeekCommit).toHaveBeenCalledWith(expect.closeTo(0.55, 6));
     });
 
+    it('keeps its length when the track is analysed into more buckets', () => {
+      const { el, onSeekPreview } = setup({ peaks: manyPeaks.flatMap((p) => [p, p]) });
+      fireEvent.pointerDown(el, { clientX: 400, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(el, { clientX: 348, pointerId: 1 });
+      expect(onSeekPreview).toHaveBeenLastCalledWith(expect.closeTo(0.55, 6));
+    });
+
     it('dragging right rewinds the track', () => {
       const { el, onSeekCommit } = setup();
       fireEvent.pointerDown(el, { clientX: 300, button: 0, pointerId: 1 });

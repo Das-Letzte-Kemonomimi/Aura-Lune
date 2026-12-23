@@ -90,9 +90,9 @@ impl WaveformCacheState {
 
 /// Bucket count the player's seekbar requests (`WAVEFORM_BUCKETS` in
 /// `src/hooks/useCurrentTrackInfo.ts`). The silence trimmer's shared decode builds this size.
-pub(crate) const DEFAULT_WAVEFORM_BUCKETS: usize = 480;
+pub(crate) const DEFAULT_WAVEFORM_BUCKETS: usize = 960;
 const MIN_WAVEFORM_BUCKETS: usize = 32;
-const MAX_WAVEFORM_BUCKETS: usize = 512;
+const MAX_WAVEFORM_BUCKETS: usize = 1024;
 const WAVEFORM_MEMORY_CACHE_CAP: usize = 32;
 /// Longest wait for a waveform decode started by someone else (the decode itself stops at 60 s).
 const SHARED_JOB_WAIT: Duration = Duration::from_secs(75);

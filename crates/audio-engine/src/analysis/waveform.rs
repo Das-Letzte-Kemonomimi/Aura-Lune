@@ -4,13 +4,14 @@ use super::decode::{ANALYSIS_SAMPLE_RATE, DecodeEnd, DecodeSession};
 use crate::AnalysisError;
 use crate::fft::{Transform, forward_f32};
 use domain::analysis::TrackWaveformData;
+use rustfft::num_complex::Complex;
 use std::f64::consts::PI;
 use std::ops::Range;
 use std::time::Duration;
 
 /// Cache version for the FFT spectral waveform extractor.
 /// Bump whenever FFT binning, compression, or normalisation changes.
-pub const WAVEFORM_ANALYZER_VERSION: &str = "fft-v2";
+pub const WAVEFORM_ANALYZER_VERSION: &str = "fft-v3";
 
 /// Weight of the bucket's sample peak in the drawn amplitude. Kept small: on loud masters the
 /// sample peak sits near full scale in almost every bucket and would flatten the wave into a block.
@@ -124,8 +125,9 @@ struct SpectralFrame {
 /// Streaming STFT/FFT spectral waveform accumulator.
 ///
 /// Computes Hann-windowed radix-2 FFT frames (`SPECTRAL_FFT_SIZE`, 50% overlap) on incoming
-/// mono PCM chunks and stores only one 20-byte summary per frame, keeping memory bounded
-/// even for multi-hour tracks.
+/// stereo PCM chunks and stores only one 20-byte summary per frame, keeping memory bounded
+/// even for multi-hour tracks. The channels are measured separately and their powers averaged, so
+/// sound that is out of phase between them counts in full instead of cancelling.
 pub struct SpectralWaveformAccumulator {
     /// First FFT bin of the mid and of the high band.
     mid_start_bin: usize,
@@ -133,10 +135,10 @@ pub struct SpectralWaveformAccumulator {
     window: Vec<f32>,
     window_energy_norm: f32,
     fft: Transform<f32>,
-    ring: Vec<f32>,
+    ring: Vec<[f32; 2]>,
     frames: Vec<SpectralFrame>,
     sample_rate: u32,
-    /// Samples received so far.
+    /// Stereo samples received so far.
     samples: u64,
 }
 
@@ -170,7 +172,7 @@ impl SpectralWaveformAccumulator {
         self.samples == 0
     }
 
-    pub fn push(&mut self, samples: &[f32]) {
+    pub fn push(&mut self, samples: &[[f32; 2]]) {
         if samples.is_empty() {
             return;
         }
@@ -193,20 +195,28 @@ impl SpectralWaveformAccumulator {
 
         let mut peak = 0.0f32;
         let mut sum_sq = 0.0f32;
-        for &s in slice {
-            peak = peak.max(s.abs());
-            sum_sq += s * s;
+        for &[left, right] in slice {
+            peak = peak.max(left.abs()).max(right.abs());
+            sum_sq += left * left + right * right;
         }
-        let rms_sq = sum_sq / valid_len.max(1) as f32;
+        let rms_sq = sum_sq / (2 * valid_len.max(1)) as f32;
 
-        self.fft.load_windowed(slice, &self.window);
+        // Both channels share one transform: left is the real part, right the imaginary part.
+        self.fft.buffer.fill(Complex::default());
+        for ((slot, &[left, right]), &w) in self.fft.buffer.iter_mut().zip(slice).zip(&self.window)
+        {
+            *slot = Complex::new(left * w, right * w);
+        }
         self.fft.run();
 
-        // Positive spectrum bins (excluding DC bin 0 and Nyquist) carry half the AC power of a
-        // real signal, so ×2 recovers full power.
+        // A bin and its mirror image together hold twice the power of both channels, and the positive
+        // bins (without DC and Nyquist) half of a real signal: a half gives the mean channel power.
+        let spectrum = &self.fft.buffer;
         let power = |bins: Range<usize>| {
-            let sum: f32 = self.fft.buffer[bins].iter().map(|bin| bin.norm_sqr()).sum();
-            2.0 * sum / self.window_energy_norm
+            let sum: f32 = bins
+                .map(|bin| spectrum[bin].norm_sqr() + spectrum[SPECTRAL_FFT_SIZE - bin].norm_sqr())
+                .sum();
+            0.5 * sum / self.window_energy_norm
         };
         let frame = SpectralFrame {
             peak,
@@ -278,13 +288,8 @@ impl SpectralWaveformAccumulator {
 
         for i in 0..count {
             let start = i * nf / count;
-            let end = ((i + 1) * nf / count).min(nf);
-            if start >= end {
-                raw_peaks.push(0.0);
-                raw_bands.push([0.0, 0.0, 0.0]);
-                continue;
-            }
-
+            // A track shorter than `count` frames repeats them.
+            let end = ((i + 1) * nf / count).max(start + 1);
             let slice = &self.frames[start..end];
             let n = slice.len() as f32;
             let mut max_peak = 0.0f32;
@@ -358,10 +363,10 @@ pub fn extract_track_waveform_spectrum(
             partial: false,
         });
     }
-    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
+    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 2)?;
     let mut acc = SpectralWaveformAccumulator::new(ANALYSIS_SAMPLE_RATE);
     let end = session.run(MAX_DECODE, |chunk| {
-        acc.push(chunk);
+        acc.push(chunk.as_chunks().0);
         true
     });
     if acc.is_empty() {
