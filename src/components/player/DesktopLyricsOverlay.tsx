@@ -17,10 +17,10 @@ import {
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { parseBoolean, parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
-import { buildLyricsTrackKey, fetchLyrics, loadTrackLyrics, useTrackLyrics, type LyricLineDto } from './lyricsStore';
-import { useJapaneseLyrics } from './lyricReadings';
-import { LyricText } from './LyricText';
-import { useActiveLineIndex } from './useActiveLineIndex';
+import { buildLyricsTrackKey, fetchLyrics, loadTrackLyrics, useTrackLyrics } from './lyricsStore';
+import { InterludeDots } from './InterludeDots';
+import { LyricLine } from './LyricLine';
+import { useSongLyrics } from './useSongLyrics';
 import {
   DEFAULT_ROMAJI_MODE,
   defaultOverlayPosition,
@@ -62,8 +62,6 @@ interface DesktopLyricsOverlayProps {
 
 type FontSize = 'sm' | 'md' | 'lg';
 type OpacityLevel = 'low' | 'med' | 'high';
-
-const NO_LINES: LyricLineDto[] = [];
 
 /** The thin seek bar along the top of the widget: the only part that follows the position. */
 const OverlayProgressBar: React.FC<{
@@ -168,16 +166,14 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
     initialY: 0,
   });
 
-  const lines = lyrics?.is_synced && lyrics.lines ? lyrics.lines : NO_LINES;
-  const activeIndex = useActiveLineIndex(lines, offsetMs, fallbackPositionMs);
-  const currentLine = activeIndex >= 0 && activeIndex < lines.length ? lines[activeIndex] : null;
-  const nextLine = activeIndex + 1 < lines.length ? lines[activeIndex + 1] : null;
-  const currentText = currentLine?.text ?? '';
+  const song = useSongLyrics(lyrics, romajiMode, offsetMs, fallbackPositionMs);
+  const { lines, spot, activeIndex } = song;
+  const currentLine = lines[activeIndex] ?? null;
+  const nextIndex = Math.floor(spot) + 1;
+  const nextLine = lines[nextIndex] ?? null;
+  const interlude = Number.isInteger(spot) ? null : (song.interludes.get(nextIndex) ?? null);
   const nextText = nextLine?.text ?? '';
-  const { japanese, lang, readings, romaji } = useJapaneseLyrics(lyrics, romajiMode);
-  const currentRomaji = romaji.get(currentText) ?? null;
-  const nextShown = romajiMode === 'romaji' ? (romaji.get(nextText) ?? nextText) : nextText;
-  const words = japanese && romajiMode === 'furigana' ? readings.get(currentText) : undefined;
+  const nextShown = romajiMode === 'romaji' ? (song.romaji.get(nextText) ?? nextText) : nextText;
   const modeLabels = romajiModeLabels(romajiMode, loc);
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -255,7 +251,6 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   const panelAlpha = opacityLevel === 'low' ? '45%' : opacityLevel === 'med' ? '78%' : '94%';
   const blurPx = opacityLevel === 'low' ? '12px' : '20px';
   const fontSizeMain = fontSize === 'sm' ? '1.1rem' : fontSize === 'md' ? '1.4rem' : '1.85rem';
-  const fontSizeRomaji = fontSize === 'sm' ? '0.78rem' : fontSize === 'md' ? '0.92rem' : '1.15rem';
 
   return (
     <div
@@ -305,7 +300,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
 
         <div className="flex shrink-0 items-center gap-1">
           {/* How Japanese is shown */}
-          {japanese && (
+          {song.japanese && (
             <Chip
               size="xs"
               pressed={romajiMode !== 'original'}
@@ -393,39 +388,28 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
           </div>
         )}
 
-        {!loading && !currentLine && (
+        {!loading && !currentLine && !interlude && (
           <div className="text-sm font-medium text-fg-muted italic">
             {lyrics?.plain_lyrics ? lyrics.plain_lyrics.split('\n')[0] : loc.desktopOverlay.noLyrics}
           </div>
         )}
 
-        {!loading && currentLine && (
-          <div lang={lang} className="flex w-full flex-col items-center gap-1">
-            {/* Main line with a neon karaoke gradient; furigana would disappear in it */}
-            <div
-              className={cn('leading-snug font-extrabold tracking-tight', words ? 'text-fg' : 'bg-karaoke-text')}
-              style={{ fontSize: fontSizeMain }}
-            >
-              {romajiMode === 'romaji' && currentRomaji !== null ? (
-                currentRomaji
+        {!loading && (currentLine || interlude) && (
+          <div lang={song.lang} className="flex w-full flex-col items-center gap-1">
+            <div className="leading-snug font-extrabold tracking-tight" style={{ fontSize: fontSizeMain }}>
+              {currentLine ? (
+                <LyricLine
+                  line={currentLine}
+                  mode={romajiMode}
+                  words={song.readings.get(currentLine.text)}
+                  romaji={song.romaji.get(currentLine.text) ?? null}
+                  timed={song.timed[activeIndex]}
+                  timing={song.timing}
+                />
               ) : (
-                <LyricText text={currentText} words={words} />
+                interlude && <InterludeDots interlude={interlude} active timing={song.timing} />
               )}
             </div>
-
-            {/* Romaji transliteration in two-line mode */}
-            {romajiMode === 'dual' && currentRomaji !== null && (
-              <div
-                className="font-semibold tracking-wide text-accent-cyan italic text-shadow-[0_0_0.75rem] text-shadow-accent-cyan/50"
-                style={{ fontSize: fontSizeRomaji }}
-              >
-                {currentRomaji}
-              </div>
-            )}
-
-            {currentLine.translation && (
-              <div className="text-sm font-medium whitespace-pre-line text-fg-secondary">{currentLine.translation}</div>
-            )}
 
             {/* Upcoming line preview in the expanded mode */}
             {!isCollapsed && nextLine && (

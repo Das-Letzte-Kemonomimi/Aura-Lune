@@ -151,7 +151,7 @@ describe('the line being sung', () => {
     await within(panel.container).findByText('First');
     expect(invokeMock.mock.calls.filter(([command]) => command === 'get_lyrics')).toHaveLength(1);
 
-    const sung = () => overlay.container.querySelector('.bg-karaoke-text')?.textContent;
+    const sung = () => overlay.container.querySelector('[data-piece]')?.textContent;
     expect(sung()).toBeUndefined();
     act(() => livePlayback.publish({ positionMs: 1_200 }));
     expect(sung()).toBe('First');

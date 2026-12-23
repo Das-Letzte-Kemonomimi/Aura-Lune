@@ -2,7 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import type { LyricLineDto } from './lyricsStore';
 import type { LyricWord } from './lyricReadings';
-import { isJapaneseLyrics, rubyGroups, splitUnits, textWeight, timeLyrics, unitProgress } from './lyricsTiming';
+import {
+  findInterludes,
+  isJapaneseLyrics,
+  linePieces,
+  lyricSpot,
+  romajiPieces,
+  splitUnits,
+  sungShare,
+  textWeight,
+  timeLyrics,
+} from './lyricsTiming';
 
 const pieces = (text: string, japanese = false) => splitUnits(text, japanese).map((unit) => unit.text);
 
@@ -110,24 +120,61 @@ describe('readings', () => {
     expect(units.map((unit) => unit.startMs)).toEqual([0, 1_000, 2_000]);
   });
 
+  const [timed] = timeLyrics([{ time_ms: 0, end_ms: 5_000, text }], true, new Map([[text, words]]));
+
   it('puts a reading over its kanji without the punctuation around it', () => {
-    const { units } = timeLyrics([{ time_ms: 0, end_ms: 5_000, text }], true, new Map([[text, words]]))[0];
-    const groups = rubyGroups(units, words);
-    expect(groups.map((group) => [group.units.map((unit) => unit.text).join(''), group.reading])).toEqual([
+    const pieces = linePieces(timed.units, words, true);
+    expect(pieces.map((piece) => [piece.text, piece.reading])).toEqual([
       ['「', null],
       ['心', 'こころ'],
       ['」、', null],
       ['見', 'み'],
       ['る', null],
     ]);
-    expect(groups[1].units[0]).toMatchObject({ startMs: 0, endMs: 3_000 });
+    expect(pieces[1]).toMatchObject({ startMs: 0, endMs: 3_000 });
+  });
+
+  it('allows a line break only where a phrase starts', () => {
+    const breaks = linePieces(timed.units, words, false).filter((piece) => piece.breakBefore);
+    expect(breaks.map((piece) => piece.text)).toEqual(['見']);
+  });
+
+  it('fills romaji word by word, or as a whole without the words', () => {
+    const pieces = romajiPieces(timed, words, '"kokoro", miru');
+    expect(pieces.map((piece) => [piece.text.trim(), piece.startMs, piece.endMs])).toEqual([
+      ['"kokoro",', 0, 3_000],
+      ['miru', 3_000, 5_000],
+    ]);
+    expect(romajiPieces(timed, undefined, 'miru')).toMatchObject([{ text: 'miru', startMs: 0, endMs: 5_000 }]);
   });
 });
 
-describe('unitProgress', () => {
+describe('interludes', () => {
+  const lines = [
+    { time_ms: 8_000, end_ms: 10_000, text: 'one' },
+    { time_ms: 12_000, end_ms: 14_000, text: 'two' },
+    { time_ms: 30_000, text: 'three' },
+  ];
+  const interludes = findInterludes(lines, timeLyrics(lines, false));
+
+  it('are the intro and the long pauses, not the short ones', () => {
+    expect([...interludes]).toEqual([
+      [0, { startMs: 0, endMs: 8_000 }],
+      [2, { startMs: 14_000, endMs: 30_000 }],
+    ]);
+  });
+
+  it('lie half a step between the lines', () => {
+    const at = (ms: number) => lyricSpot(lines, interludes, ms);
+    expect([1_000, 9_000, 11_000, 13_000, 14_000, 29_000, 30_000].map(at)).toEqual([-0.5, 0, 0, 1, 1.5, 1.5, 2]);
+    expect(lyricSpot(lines, new Map(), 1_000)).toBe(-1);
+  });
+});
+
+describe('sungShare', () => {
   it('fills a unit between its start and end, also one without length', () => {
     const unit = { text: 'a', startMs: 100, endMs: 300 };
-    expect([50, 100, 200, 300, 900].map((ms) => unitProgress(unit, ms))).toEqual([0, 0, 0.5, 1, 1]);
-    expect(unitProgress({ text: 'a', startMs: 100, endMs: 100 }, 100)).toBe(1);
+    expect([50, 100, 200, 300, 900].map((ms) => sungShare(unit, ms))).toEqual([0, 0, 0.5, 1, 1]);
+    expect(sungShare({ startMs: 100, endMs: 100 }, 100)).toBe(1);
   });
 });

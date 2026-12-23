@@ -39,6 +39,10 @@
     {
       "en": "Auralune now finds the tempo and key of your songs in the background, starting with the ones you play most. Follow the progress or pause it in Stats, on the Sound tab. Your music files are not changed.",
       "pl": "Auralune sam rozpoznaje w tle tempo i tonację utworów, zaczynając od najczęściej słuchanych. Postęp i pauzę znajdziesz w statystykach, w zakładce Brzmienie. Pliki z muzyką pozostają bez zmian."
+    },
+    {
+      "en": "Japanese lyrics can show the reading above each kanji, and full romaji with spaces between words. The dictionary for this is a small one-time download, offered in the lyrics panel.",
+      "pl": "Japońskie teksty mogą pokazywać czytanie nad każdym znakiem kanji oraz pełny zapis romaji ze spacjami między słowami. Potrzebny słownik to małe, jednorazowe pobranie, które zaproponuje panel tekstu."
     }
   ],
   "changed": [
@@ -189,6 +193,14 @@
     {
       "en": "The Recap story has a new look: each slide is a bold, flat poster in your theme's colors, with large type and sharp covers. It is shorter, and the image you save looks exactly like the preview.",
       "pl": "Podsumowanie ma nowy wygląd: każdy slajd to wyrazisty, płaski plakat w kolorach motywu, z dużym tekstem i ostrymi okładkami. Jest krótsze, a zapisany obraz wygląda dokładnie tak jak podgląd."
+    },
+    {
+      "en": "Lyrics now flow with the singing: each line fills smoothly, nearby lines are dimmed, three dots count down long breaks, and lines no longer jump in size. Scroll freely, and the lyrics return to the song after a few seconds.",
+      "pl": "Tekst płynie teraz razem ze śpiewem: wersy wypełniają się płynnie, sąsiednie są przygaszone, trzy kropki odliczają dłuższe przerwy, a wersy nie zmieniają już rozmiaru. Możesz swobodnie przewijać, a tekst po kilku sekundach wróci do piosenki."
+    },
+    {
+      "en": "Lyrics follow the voice more closely. Auralune finds timed lyrics for more songs, uses word timing when it exists, and spreads untimed lyrics by syllables and, for songs with separated vocals, by where the singing is.",
+      "pl": "Tekst dokładniej podąża za głosem. Auralune znajduje teksty z czasem dla większej liczby utworów, korzysta z czasu poszczególnych słów, jeśli jest dostępny, a teksty bez czasu rozkłada według sylab oraz, gdy wokal jest rozdzielony, według miejsc, w których słychać śpiew."
     }
   ],
   "fixed": [
@@ -323,6 +335,10 @@
     {
       "en": "The key chart in Stats now counts every key the app knows, including keys from file tags and the key and BPM tool.",
       "pl": "Wykres tonacji w statystykach uwzględnia teraz wszystkie znane tonacje, także te z tagów plików i z narzędzia do tonacji i BPM."
+    },
+    {
+      "en": "Lyrics files saved in Japanese, Chinese or other older text encodings now load correctly, and Chinese lyrics no longer show every line twice.",
+      "pl": "Pliki z tekstami zapisane w japońskim, chińskim lub innym starszym kodowaniu wczytują się teraz poprawnie, a chińskie teksty nie pokazują już każdego wersu dwa razy."
     }
   ]
 }

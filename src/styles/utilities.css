@@ -177,15 +177,20 @@
     radial-gradient(ellipse 60% 48% at 85% 20%, color-mix(in srgb, var(--accent-purple) 12%, transparent), transparent);
 }
 
-/* Karaoke line of the desktop lyrics overlay: white-to-accent gradient text with a neon halo. */
-@utility bg-karaoke-text {
-  background-image: linear-gradient(135deg, #fff 10%, var(--accent-pink) 60%, var(--accent-cyan) 100%);
+/*
+ * Lyrics as they are sung: the accent moves over the text with `--sung` (0–100%), which `useSungFill`
+ * sets on the element or on the `<ruby>` around it.
+ */
+@utility text-sung {
+  background-image: linear-gradient(90deg, var(--accent-pink) var(--sung, 0%), var(--text-primary) var(--sung, 0%));
   -webkit-background-clip: text;
   background-clip: text;
-  -webkit-text-fill-color: transparent;
-  text-shadow:
-    0 0 1rem color-mix(in srgb, var(--accent-pink) 40%, transparent),
-    0 0 1.875rem color-mix(in srgb, var(--accent-cyan) 30%, transparent);
+  color: transparent;
+}
+
+/* A dot of a pause in the lyrics, coloured by the same `--sung`. */
+@utility bg-sung {
+  background-color: color-mix(in srgb, var(--accent-pink) var(--sung, 0%), var(--text-muted));
 }
 
 /*

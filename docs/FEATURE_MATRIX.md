@@ -113,6 +113,10 @@
   - The line being sung fills in as it is sung. Word times (`<mm:ss.xx>` markers, LRCLIB) are followed exactly; inside a word or a line without them the fill is estimated from the number of syllables or morae. Plain lyrics are shown without following the track.
   - One button turns karaoke on and mutes the vocals, using separated stems or an existing Stem project; turning it off restores the previous sound. Without stems the app says so directly and offers to create a project.
   - Saving an `.lrc` file keeps the word times.
+- [x] **Flowing Lyrics (`LyricLine.tsx`, `useSungFill.ts`)**:
+  - One line renderer for the player, Big Screen karaoke and the desktop widget; the line fills smoothly as it is sung and keeps its size, so nothing re-wraps.
+  - Pauses of 5 seconds or more, the intro too, show three dots that fill.
+  - Scrolling by hand pauses following for 4 seconds. With reduced motion there is no fill, scaling or smooth scrolling.
 - [x] **Japanese Readings (`crates/lyrics-text`, `lyricReadings.ts`, `utils/romaji.ts`)**:
   - Kanji are read with the IPADIC dictionary, downloaded on request (about 10 MB) and used offline; without it, romaji works for lines written in kana.
   - Romaji is spaced by word, with the particles は, へ and を as *wa*, *e* and *o*.

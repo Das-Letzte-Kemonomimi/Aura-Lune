@@ -98,9 +98,9 @@ describe('Japanese lyrics', () => {
   });
 
   it('treats Han characters without any kana as Chinese', async () => {
-    mockLyrics(['月亮代表']);
+    mockLyrics(['月亮代表', '我的心']);
     show('dual');
-    await screen.findByText('月亮代表');
+    await screen.findByText('我的心');
     await act(async () => {});
     expect(screen.queryByTitle(/Lyrics Romanization/)).toBeNull();
     expect(invokeMock).not.toHaveBeenCalledWith('annotate_lyrics', expect.anything());
