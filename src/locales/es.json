@@ -205,7 +205,12 @@
     "styleSmooth": "Onda suave",
     "styleScrolling": "Onda DJ desplazable",
     "styleMirror": "Espectro en espejo",
-    "styleGroupLabel": "Estilo de forma de onda"
+    "styleGroupLabel": "Estilo de forma de onda",
+    "zoomGroupLabel": "Zoom de la onda",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "zoomShortcut": "Ctrl + rueda del ratón",
+    "zoomSpan": "{0} s"
   },
   "queue": {
     "title": "Cola de reproducción",

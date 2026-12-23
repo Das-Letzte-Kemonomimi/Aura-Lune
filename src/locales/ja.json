@@ -205,7 +205,12 @@
     "styleSmooth": "スムーズウェーブ",
     "styleScrolling": "スクロール DJ 波形",
     "styleMirror": "ミラースペクトラム",
-    "styleGroupLabel": "波形スタイル"
+    "styleGroupLabel": "波形スタイル",
+    "zoomGroupLabel": "波形のズーム",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "zoomShortcut": "Ctrl + マウスホイール",
+    "zoomSpan": "{0} 秒"
   },
   "queue": {
     "title": "再生キュー",

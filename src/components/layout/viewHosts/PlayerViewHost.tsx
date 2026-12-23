@@ -160,6 +160,7 @@ export function PlayerViewHost() {
       dspCombination={playback.dspCombination}
       trackWaveformPeaks={playback.trackWaveformPeaks}
       trackWaveformBands={playback.trackWaveformBands}
+      trackWaveformZoom={playback.trackWaveformZoom}
       isWaveformLoading={playback.isWaveformLoading}
       loopPointA={playback.loopPointA}
       setLoopPointA={playbackActions.setLoopPointA}
@@ -185,6 +186,7 @@ export function PlayerViewHost() {
       handleSeek={playbackActions.handleSeek}
       handleSeekPreview={playbackActions.handleSeekPreview}
       handleSeekCommit={playbackActions.handleSeekCommit}
+      handleSeekCancel={playbackActions.handleSeekCancel}
       handlePlayPause={playbackActions.handlePlayPause}
       handlePrevious={playbackActions.handlePrevious}
       handleNext={playbackActions.handleNext}

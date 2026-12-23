@@ -4,7 +4,8 @@
 //! - on a track change, detects the silence bounds in the background (`audio_engine::detect_silence_bounds`)
 //!   and stores them in the database (`track_silence_bounds`), so later plays do not decode the file;
 //!   when the seekbar waveform is not cached either, one decode builds both
-//!   (`audio_engine::analyze_waveform_and_silence`) and the waveform request waits for it,
+//!   (`audio_engine::analyze_waveform_and_silence`), keeps the waveform's detail in memory, and
+//!   the waveform request waits for it,
 //! - at the start of playback, seeks past the leading silence,
 //! - on reaching the trailing silence, seeks to just before the end of the file; the rest
 //!   (repeat, "stop after current", crossfade, next track) is handled by the engine's normal EOS path.
@@ -323,6 +324,9 @@ async fn detect_bounds(
     .await?;
     let silence = match combined {
         Ok(result) => {
+            if let Some(detail) = result.detail {
+                waveform_cache.write_detail(path.clone(), mtime, Arc::new(detail));
+            }
             if let Some(waveform) = &result.waveform {
                 store_waveform(
                     db,

@@ -205,7 +205,12 @@
     "styleSmooth": "Плавная волна",
     "styleScrolling": "Бегущая DJ-волна",
     "styleMirror": "Зеркальный спектр",
-    "styleGroupLabel": "Стиль волны"
+    "styleGroupLabel": "Стиль волны",
+    "zoomGroupLabel": "Масштаб волны",
+    "zoomIn": "Приблизить",
+    "zoomOut": "Отдалить",
+    "zoomShortcut": "Ctrl + колесо мыши",
+    "zoomSpan": "{0} с"
   },
   "queue": {
     "title": "Очередь воспроизведения",

@@ -190,9 +190,10 @@
 - [x] **Default Starter Track "Skrzydła Białe" (Das Letzte Kemonomimi) for a New/Empty Library**:
   - Automatically loads and shows an original test track (FLAC 24-bit/44.1 kHz, 56.8s) in the main player, turntable and mini-player when the user's library is empty, ready for immediate listening and DSP testing. The track does not pollute the SQLite database, and the app switches to the user's own tracks as soon as they add files.
 - [x] **Multi-style, multi-colour Waveform engine (`WaveformCanvas`)**:
-  - 4 rendering modes (Smooth wave, Cyber bars, Scrolling DJ, Mirror spectrum) and 5 neon colour palettes (Cyber Neon, Synthwave Sunset, Tokyo Midnight, Retro Amber, Vaporwave Violet), remembered in `localStorage`.
+  - 4 rendering modes, remembered in `localStorage`: Mirror Spectrum (loudness above the line, its bass, mids and treble below), Smooth Wave (one filled outline), Cyber Bars (LED columns coloured by frequency) and Scrolling DJ Wave (a zoomed view of 8, 16 or 32 s that glides under a fixed needle, with a strip of the whole song above it and, once the chords are analysed, beat and bar lines). All colours follow the theme.
+  - The waveform is the only seek bar of Now Playing and Full Screen: click, drag (Escape gives it up) or use the arrow, Page Up / Page Down, Home and End keys.
   - Real extraction of waveform peaks from the file with the GStreamer decoder, left and right measured separately, cached in SQLite (`track_waveforms`).
-  - Interactive visualisation of the A-B loop (highlighted loop area, boundary flags [A] and [B]) and diamond bookmark markers (cue points) directly on the waveform.
+  - Interactive visualisation of the A-B loop (highlighted loop area, boundary flags [A] and [B]) and bookmark markers (cue points) directly on the waveform, in Now Playing and Full Screen.
 - [x] **Mini-Waveform Sparkline in the playback queue (`QueueSparkline`)**:
   - Miniature waveform dynamics charts next to every track in the queue, with a visibility toggle in the column configurator.
 - [x] **Precise A-B Loop Editor (`LoopEditorModal`)**:

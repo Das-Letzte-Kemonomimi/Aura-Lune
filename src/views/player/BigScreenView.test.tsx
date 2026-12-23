@@ -251,4 +251,22 @@ describe('BigScreenView karaoke', () => {
     expect(container.querySelector('[aria-current]')?.textContent).toBe('When the night');
     expect(container.querySelector('[data-sung]')).toBeNull();
   });
+
+  it('jumps to bookmarks and loop points from the waveform', () => {
+    const onSeek = vi.fn();
+    render(
+      <BigScreenView
+        {...makeProps({
+          onSeek,
+          loopPointA: 30_000,
+          trackBookmarks: [{ id: 1, track_id: 7, name: 'Solo', position_ms: 90_000, created_at: 0 }],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Solo 1:30.000' }));
+    expect(onSeek).toHaveBeenLastCalledWith(90_000);
+    fireEvent.click(screen.getByRole('button', { name: 'A' }));
+    expect(onSeek).toHaveBeenLastCalledWith(30_000);
+  });
+
 });

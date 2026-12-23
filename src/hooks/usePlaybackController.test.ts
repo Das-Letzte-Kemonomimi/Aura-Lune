@@ -253,6 +253,21 @@ describe('usePlaybackController', () => {
     expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
   });
 
+  it('handleSeekCancel returns to the playing position and follows the engine again', () => {
+    const { result } = setupHook();
+    act(() => emitProgress({ position_ms: 5_000, duration_ms: 200_000 }));
+    act(() => {
+      result.current.handleSeekPreview(12_000);
+      result.current.handleSeekPreview(90_000);
+      result.current.handleSeekCancel();
+    });
+    expect(livePlayback.getSnapshot().positionMs).toBe(5_000);
+    expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
+
+    act(() => emitProgress({ position_ms: 5_050, duration_ms: 200_000 }));
+    expect(livePlayback.getSnapshot().positionMs).toBe(5_050);
+  });
+
   it('handleSeekCommit respects seekFadeEnabled by default on progress bar release', async () => {
     const { result } = setupHook({ seekFadeEnabled: true });
     await act(async () => {

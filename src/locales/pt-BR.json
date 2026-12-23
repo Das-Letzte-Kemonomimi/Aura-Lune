@@ -205,7 +205,12 @@
     "styleSmooth": "Onda suave",
     "styleScrolling": "Onda DJ rolante",
     "styleMirror": "Espectro espelhado",
-    "styleGroupLabel": "Estilo da forma de onda"
+    "styleGroupLabel": "Estilo da forma de onda",
+    "zoomGroupLabel": "Zoom da onda",
+    "zoomIn": "Aproximar",
+    "zoomOut": "Afastar",
+    "zoomShortcut": "Ctrl + roda do mouse",
+    "zoomSpan": "{0} s"
   },
   "queue": {
     "title": "Fila de reprodução",

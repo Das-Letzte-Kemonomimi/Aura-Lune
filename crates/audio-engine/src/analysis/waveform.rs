@@ -122,6 +122,71 @@ struct SpectralFrame {
     high_sq: f32,
 }
 
+/// Raw (not yet shaped) level and `[low, mid, high]` RMS of a run of consecutive frames.
+fn pool_frames(frames: &[SpectralFrame]) -> (f32, [f32; 3]) {
+    let n = frames.len() as f32;
+    let mut max_peak = 0.0f32;
+    let mut sum_rms_sq = 0.0f32;
+    let mut sum_low_sq = 0.0f32;
+    let mut sum_mid_sq = 0.0f32;
+    let mut sum_high_sq = 0.0f32;
+
+    for f in frames {
+        max_peak = max_peak.max(f.peak);
+        sum_rms_sq += f.rms_sq;
+        sum_low_sq += f.low_sq;
+        sum_mid_sq += f.mid_sq;
+        sum_high_sq += f.high_sq;
+    }
+
+    let rms = (sum_rms_sq / n).sqrt();
+    let spectral_rms = ((sum_low_sq + sum_mid_sq + sum_high_sq) / n).sqrt();
+    let level = PEAK_WEIGHT * max_peak + RMS_WEIGHT * rms.max(spectral_rms);
+    let bands = [sum_low_sq, sum_mid_sq, sum_high_sq].map(|sum| (sum / n).sqrt());
+    (level, bands)
+}
+
+/// Scales raw band levels by the loudest one of the track and compresses them logarithmically into
+/// `0.0..=1.0`, rounded to 3 decimals.
+fn compress_bands(raw: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    let max_band = raw.iter().flatten().fold(0.0001f32, |max, &v| max.max(v));
+    let log_denom = (1.0 + BAND_LOG_GAMMA).ln();
+    raw.iter()
+        .map(|bands| {
+            bands.map(|v| {
+                let ratio = (v / max_band).clamp(0.0, 1.0);
+                let compressed = ((1.0 + BAND_LOG_GAMMA * ratio).ln() / log_denom).clamp(0.0, 1.0);
+                (compressed * 1000.0).round() / 1000.0
+            })
+        })
+        .collect()
+}
+
+/// The waveform at full analysis resolution: one entry per FFT hop (about 43 per second), for views
+/// that zoom into a few seconds of the track.
+///
+/// Frame `i` covers the samples `i * 512 .. i * 512 + 1024` at 22,050 Hz (the last frame may cover
+/// fewer), so its centre lies `(i + 1) / frame_rate` seconds into the track. A track of `n` samples
+/// has `max(1, n / 512)` frames. A decode that stopped early only has fewer of them: the ones
+/// present are still in place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaveformDetail {
+    /// Frames per second.
+    pub frame_rate: f32,
+    /// `[level, low, mid, high]` per frame, each `0..=255` for `0.0..=1.0`. Shaped like the seekbar
+    /// overview, but normalised over the frames, so silence has the level 13 (`MIN_AMPLITUDE`).
+    pub frames: Vec<[u8; 4]>,
+}
+
+/// Both resolutions of the waveform from one decode.
+#[derive(Debug)]
+pub struct WaveformDecode {
+    /// The seekbar overview. An error when decoding stopped early in a track of unknown length, as
+    /// the overview cannot be placed then.
+    pub waveform: Result<TrackWaveformData, AnalysisError>,
+    pub detail: WaveformDetail,
+}
+
 /// Streaming STFT/FFT spectral waveform accumulator.
 ///
 /// Computes Hann-windowed radix-2 FFT frames (`SPECTRAL_FFT_SIZE`, 50% overlap) on incoming
@@ -228,6 +293,39 @@ impl SpectralWaveformAccumulator {
         self.frames.push(frame);
     }
 
+    /// Turns the samples left over after the last full window (or a track shorter than one window)
+    /// into a final frame. Does nothing the second time.
+    fn flush_tail(&mut self) {
+        if !self.ring.is_empty()
+            && (self.frames.is_empty() || self.ring.len() >= SPECTRAL_HOP_SIZE / 2)
+        {
+            let rem = self.ring.len().min(SPECTRAL_FFT_SIZE);
+            self.analyze_window(0, rem);
+        }
+        self.ring.clear();
+    }
+
+    /// Every frame on its own, shaped like the overview. Call it once all samples are in.
+    pub fn detail(&mut self) -> WaveformDetail {
+        self.flush_tail();
+        let (raw_levels, raw_bands): (Vec<f32>, Vec<[f32; 3]>) = self
+            .frames
+            .iter()
+            .map(|frame| pool_frames(std::slice::from_ref(frame)))
+            .unzip();
+        let frames = shape_levels(&raw_levels)
+            .into_iter()
+            .zip(compress_bands(&raw_bands))
+            .map(|(level, [low, mid, high])| {
+                [level, low, mid, high].map(|v| (v * 255.0).round() as u8)
+            })
+            .collect();
+        WaveformDetail {
+            frame_rate: self.sample_rate as f32 / SPECTRAL_HOP_SIZE as f32,
+            frames,
+        }
+    }
+
     /// Like [`Self::finish`] for a decode that stopped early: the audio fills only its share of the
     /// `count` buckets, so the wave stays aligned with the playhead, and the rest is empty.
     /// `None` when the track's length is unknown and the wave cannot be placed.
@@ -262,14 +360,7 @@ impl SpectralWaveformAccumulator {
             };
         }
 
-        // Flush any remaining tail samples (or very short tracks < SPECTRAL_FFT_SIZE).
-        if !self.ring.is_empty()
-            && (self.frames.is_empty() || self.ring.len() >= SPECTRAL_HOP_SIZE / 2)
-        {
-            let rem = self.ring.len().min(SPECTRAL_FFT_SIZE);
-            self.analyze_window(0, rem);
-        }
-
+        self.flush_tail();
         let nf = self.frames.len();
         if nf == 0 {
             return TrackWaveformData {
@@ -282,58 +373,16 @@ impl SpectralWaveformAccumulator {
             };
         }
 
-        let mut raw_peaks = Vec::with_capacity(count);
-        let mut raw_bands = Vec::with_capacity(count);
-        let mut max_global_band = 0.0001f32;
-
-        for i in 0..count {
-            let start = i * nf / count;
-            // A track shorter than `count` frames repeats them.
-            let end = ((i + 1) * nf / count).max(start + 1);
-            let slice = &self.frames[start..end];
-            let n = slice.len() as f32;
-            let mut max_peak = 0.0f32;
-            let mut sum_rms_sq = 0.0f32;
-            let mut sum_low_sq = 0.0f32;
-            let mut sum_mid_sq = 0.0f32;
-            let mut sum_high_sq = 0.0f32;
-
-            for f in slice {
-                max_peak = max_peak.max(f.peak);
-                sum_rms_sq += f.rms_sq;
-                sum_low_sq += f.low_sq;
-                sum_mid_sq += f.mid_sq;
-                sum_high_sq += f.high_sq;
-            }
-
-            let rms = (sum_rms_sq / n).sqrt();
-            let low = (sum_low_sq / n).sqrt();
-            let mid = (sum_mid_sq / n).sqrt();
-            let high = (sum_high_sq / n).sqrt();
-            let spectral_rms = ((sum_low_sq + sum_mid_sq + sum_high_sq) / n).sqrt();
-
-            let combined = PEAK_WEIGHT * max_peak + RMS_WEIGHT * rms.max(spectral_rms);
-            max_global_band = max_global_band.max(low).max(mid).max(high);
-
-            raw_peaks.push(combined);
-            raw_bands.push([low, mid, high]);
-        }
-
-        let log_denom = (1.0 + BAND_LOG_GAMMA).ln();
-        let peaks = shape_levels(&raw_peaks);
-
-        let bands: Vec<[f32; 3]> = raw_bands
-            .into_iter()
-            .map(|[l, m, h]| {
-                let compress = |v: f32| -> f32 {
-                    let ratio = (v / max_global_band).clamp(0.0, 1.0);
-                    let compressed =
-                        ((1.0 + BAND_LOG_GAMMA * ratio).ln() / log_denom).clamp(0.0, 1.0);
-                    (compressed * 1000.0).round() / 1000.0
-                };
-                [compress(l), compress(m), compress(h)]
+        let (raw_peaks, raw_bands): (Vec<f32>, Vec<[f32; 3]>) = (0..count)
+            .map(|i| {
+                let start = i * nf / count;
+                // A track shorter than `count` frames repeats them.
+                let end = ((i + 1) * nf / count).max(start + 1);
+                pool_frames(&self.frames[start..end])
             })
-            .collect();
+            .unzip();
+        let peaks = shape_levels(&raw_peaks);
+        let bands = compress_bands(&raw_bands);
 
         TrackWaveformData {
             track_id,
@@ -346,23 +395,13 @@ impl SpectralWaveformAccumulator {
     }
 }
 
-/// Extracts both normalised amplitude peaks and 3-band FFT spectral energy (`[low, mid, high]`)
-/// across the whole track in `count` seekbar buckets.
+/// Extracts the normalised amplitude peaks and 3-band FFT spectral energy (`[low, mid, high]`) across
+/// the whole track, in `count` seekbar buckets and at full resolution.
 pub fn extract_track_waveform_spectrum(
     uri_or_path: &str,
     count: usize,
     track_id: Option<i64>,
-) -> Result<TrackWaveformData, AnalysisError> {
-    if count == 0 {
-        return Ok(TrackWaveformData {
-            track_id,
-            sample_count: 0,
-            peaks: Vec::new(),
-            bands: Vec::new(),
-            analyzer_version: WAVEFORM_ANALYZER_VERSION.to_string(),
-            partial: false,
-        });
-    }
+) -> Result<WaveformDecode, AnalysisError> {
     let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 2)?;
     let mut acc = SpectralWaveformAccumulator::new(ANALYSIS_SAMPLE_RATE);
     let end = session.run(MAX_DECODE, |chunk| {
@@ -375,24 +414,31 @@ pub fn extract_track_waveform_spectrum(
             _ => "No audio samples to build the spectral waveform from".into(),
         });
     }
-    finish_decode(acc, &end, &session, count, track_id).ok_or_else(|| {
-        AnalysisError::from(format!(
-            "Decoding stopped part-way through a track of unknown length: {end:?}"
-        ))
-    })
+    Ok(finish_decode(acc, &end, &session, count, track_id))
 }
 
 /// The waveform of a decode that produced samples, complete or not.
 pub(super) fn finish_decode(
-    acc: SpectralWaveformAccumulator,
+    mut acc: SpectralWaveformAccumulator,
     end: &DecodeEnd,
     session: &DecodeSession,
     count: usize,
     track_id: Option<i64>,
-) -> Option<TrackWaveformData> {
+) -> WaveformDecode {
+    let detail = acc.detail();
     if *end == DecodeEnd::Eos {
-        return Some(acc.finish(count, track_id));
+        return WaveformDecode {
+            waveform: Ok(acc.finish(count, track_id)),
+            detail,
+        };
     }
     tracing::warn!("Waveform decode stopped early ({end:?}), partial waveform");
-    acc.finish_partial(count, track_id, session.duration())
+    let waveform = acc
+        .finish_partial(count, track_id, session.duration())
+        .ok_or_else(|| {
+            AnalysisError::from(format!(
+                "Decoding stopped part-way through a track of unknown length: {end:?}"
+            ))
+        });
+    WaveformDecode { waveform, detail }
 }

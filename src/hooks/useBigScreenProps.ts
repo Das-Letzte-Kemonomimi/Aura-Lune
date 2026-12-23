@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { AmbienceMode } from '../components/player/ambienceModes';
 import type { TapeType } from '../components/player/tapeThemes';
+import type { WaveformZoomData } from '../components/player/waveformDetail';
 import type { Language } from '../i18n';
 import type { SpectralBandTriple } from '../types/analysis';
 import type { AlbumRecord, PlaybackStatus, TrackRecord } from '../types/player';
@@ -31,6 +32,7 @@ export interface UseBigScreenPropsOptions {
   cleanLiveTitle: string | null;
   trackWaveformPeaks: number[] | null;
   trackWaveformBands: SpectralBandTriple[] | null;
+  trackWaveformZoom?: WaveformZoomData;
   isWaveformLoading: boolean;
   trackBpm: number | null;
   dspCombination: DspCombinationInfo;
@@ -41,12 +43,14 @@ export interface UseBigScreenPropsOptions {
     | 'loopPointA'
     | 'loopPointB'
     | 'currentBookmark'
+    | 'currentTrackBookmarks'
     | 'handlePlayPause'
     | 'handlePrevious'
     | 'handleNext'
     | 'handleSeek'
     | 'handleSeekPreview'
     | 'handleSeekCommit'
+    | 'handleSeekCancel'
     | 'handleVolumeChange'
     | 'handleToggleMute'
     | 'handleToggleShuffle'
@@ -92,6 +96,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
     cleanLiveTitle,
     trackWaveformPeaks,
     trackWaveformBands,
+    trackWaveformZoom,
     isWaveformLoading,
     trackBpm,
     dspCombination,
@@ -138,12 +143,14 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
     loopPointA,
     loopPointB,
     currentBookmark,
+    currentTrackBookmarks,
     handlePlayPause,
     handlePrevious,
     handleNext,
     handleSeek,
     handleSeekPreview,
     handleSeekCommit,
+    handleSeekCancel,
     handleVolumeChange,
     handleToggleMute,
     handleToggleShuffle,
@@ -218,6 +225,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
       activeDspVibe,
       waveformPeaks: trackWaveformPeaks ?? undefined,
       waveformBands: trackWaveformBands ?? undefined,
+      waveformZoom: trackWaveformZoom,
       isWaveformLoading,
       currentLang: language,
       visualMode,
@@ -235,6 +243,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
       loopPointA,
       loopPointB,
       currentBookmark,
+      trackBookmarks: currentTrackBookmarks,
       ambienceMode,
       ambienceOpacity,
       onPlayPause: handlePlayPause,
@@ -243,6 +252,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
       onSeek: handleSeek,
       onSeekPreview: handleSeekPreview,
       onSeekCommit: handleSeekCommit,
+      onSeekCancel: handleSeekCancel,
       onVolumeChange: handleVolumeChange,
       onToggleMute: handleToggleMute,
       formatVolumeValue,
@@ -295,6 +305,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
     handleApplyDspVibe,
     trackWaveformPeaks,
     trackWaveformBands,
+    trackWaveformZoom,
     isWaveformLoading,
     language,
     visualMode,
@@ -309,12 +320,14 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenV
     loopPointA,
     loopPointB,
     currentBookmark,
+    currentTrackBookmarks,
     handlePlayPause,
     handlePrevious,
     handleNext,
     handleSeek,
     handleSeekPreview,
     handleSeekCommit,
+    handleSeekCancel,
     handleVolumeChange,
     handleToggleMute,
     handleToggleShuffle,

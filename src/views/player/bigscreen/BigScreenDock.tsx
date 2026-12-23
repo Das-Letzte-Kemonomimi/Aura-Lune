@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   Bookmark,
   Pause,
@@ -12,10 +12,13 @@ import {
 } from '../../../components/ui/icons';
 import { VolumeIcon, VolumeSlider } from '../../../components/player/VolumeSlider';
 import { WaveformCanvas } from '../../../components/player/WaveformCanvas';
+import type { WaveformZoomData } from '../../../components/player/waveformDetail';
+import { waveformMarkers, type WaveformMarker } from '../../../components/player/waveformMarkers';
 import { Badge, Button, Chip, IconButton, ToolGroup } from '../../../components/ui';
 import type { Language, Translations } from '../../../i18n';
 import { useLivePositionMs, useLiveVolume } from '../../../state/livePlayback';
 import type { SpectralBandTriple } from '../../../types/analysis';
+import type { TrackBookmarkDto } from '../../../types/player';
 import { cn } from '../../../utils/cn';
 import { formatTime } from '../../../utils/timeFormat';
 import type { BigScreenAmbientSpectrum } from './bigScreenModel';
@@ -47,37 +50,55 @@ export const BigScreenIdleHairline: React.FC<{
   );
 });
 
+const NO_BOOKMARKS: TrackBookmarkDto[] = [];
+
 const BigScreenProgressLeaf: React.FC<{
   fallbackPositionMs: number;
   durationMs?: number | null;
-  isPlaying: boolean;
   currentLang: Language;
   waveformPeaks: number[];
   waveformBands?: SpectralBandTriple[];
+  waveformZoom?: WaveformZoomData;
+  /** Playing and in view: the DJ wave then glides. */
+  isMoving: boolean;
   isWaveformLoading: boolean;
   loopPointA?: number | null;
   loopPointB?: number | null;
+  currentBookmark: number | null;
+  trackBookmarks: TrackBookmarkDto[];
   onSeek: (positionMs: number) => void;
   onSeekPreview?: (positionMs: number) => void;
   onSeekCommit?: (positionMs: number) => void;
+  onSeekCancel?: () => void;
   t: Translations;
 }> = React.memo(({
   fallbackPositionMs,
   durationMs,
-  isPlaying,
   currentLang,
   waveformPeaks,
   waveformBands,
+  waveformZoom,
+  isMoving,
   isWaveformLoading,
   loopPointA = null,
   loopPointB = null,
+  currentBookmark,
+  trackBookmarks,
   onSeek,
   onSeekPreview,
   onSeekCommit,
+  onSeekCancel,
   t,
 }) => {
   const positionMs = useLivePositionMs(fallbackPositionMs);
   const progress = durationMs && durationMs > 0 ? Math.min(100, Math.max(0, (positionMs / durationMs) * 100)) : 0;
+
+  const markers = useMemo(
+    () => waveformMarkers({ loc: t, loopPointA, loopPointB, currentBookmark, bookmarks: trackBookmarks, canEditLoop: false }),
+    [t, loopPointA, loopPointB, currentBookmark, trackBookmarks],
+  );
+  const onMarkerJump = useCallback((marker: WaveformMarker) => onSeek(marker.positionMs), [onSeek]);
+  const toMs = (pct: number) => Math.round(pct * (durationMs ?? 0));
 
   const leading = (
     <div className="flex items-center gap-2 font-mono text-ui text-fg-secondary">
@@ -102,38 +123,26 @@ const BigScreenProgressLeaf: React.FC<{
     <WaveformCanvas
       peaks={waveformPeaks}
       spectralBands={waveformBands}
+      zoomData={waveformZoom}
+      isPlaying={isMoving}
       isLoading={isWaveformLoading}
       progress={progress}
       durationMs={durationMs || 0}
       positionMs={positionMs}
       loopPointA={loopPointA}
       loopPointB={loopPointB}
-      isPlaying={isPlaying}
       height={54}
       colorPlayedStart="var(--accent-pink)"
       colorPlayedEnd="var(--accent-purple)"
       toolbarLeading={leading}
       toolbarAfterStyle={trailing}
       currentLang={currentLang}
-      onSeek={(pct) => {
-        if (durationMs && durationMs > 0) {
-          onSeek(Math.floor(pct * durationMs));
-        }
-      }}
-      onSeekPreview={(pct) => {
-        if (durationMs && durationMs > 0) {
-          onSeekPreview?.(Math.floor(pct * durationMs));
-        }
-      }}
-      onSeekCommit={(pct) => {
-        if (durationMs && durationMs > 0) {
-          if (onSeekCommit) {
-            onSeekCommit(Math.floor(pct * durationMs));
-          } else {
-            onSeek(Math.floor(pct * durationMs));
-          }
-        }
-      }}
+      onSeek={(pct) => onSeek(toMs(pct))}
+      onSeekPreview={onSeekPreview && ((pct) => onSeekPreview(toMs(pct)))}
+      onSeekCommit={onSeekCommit && ((pct) => onSeekCommit(toMs(pct)))}
+      onSeekCancel={onSeekCancel}
+      markers={markers}
+      onMarkerJump={onMarkerJump}
       title={t.waveform.hint}
     />
   );
@@ -200,14 +209,17 @@ export type BigScreenDockProps = Pick<
   | 'currentLang'
   | 'waveformPeaks'
   | 'waveformBands'
+  | 'waveformZoom'
   | 'isWaveformLoading'
   | 'queue'
   | 'loopPointA'
   | 'loopPointB'
   | 'currentBookmark'
+  | 'trackBookmarks'
   | 'onSeek'
   | 'onSeekPreview'
   | 'onSeekCommit'
+  | 'onSeekCancel'
   | 'onPrev'
   | 'onPlayPause'
   | 'onNext'
@@ -240,14 +252,17 @@ export const BigScreenDock: React.FC<BigScreenDockProps> = React.memo(({
   currentLang = 'en',
   waveformPeaks = [],
   waveformBands,
+  waveformZoom,
   isWaveformLoading = false,
   queue,
   loopPointA = null,
   loopPointB = null,
   currentBookmark = null,
+  trackBookmarks = NO_BOOKMARKS,
   onSeek,
   onSeekPreview,
   onSeekCommit,
+  onSeekCancel,
   onPrev,
   onPlayPause,
   onNext,
@@ -290,16 +305,20 @@ export const BigScreenDock: React.FC<BigScreenDockProps> = React.memo(({
       <BigScreenProgressLeaf
         fallbackPositionMs={positionMs}
         durationMs={durationMs}
-        isPlaying={isPlaying}
         currentLang={currentLang}
         waveformPeaks={waveformPeaks}
         waveformBands={waveformBands}
+        waveformZoom={waveformZoom}
+        isMoving={isPlaying && showHud}
         isWaveformLoading={isWaveformLoading}
         loopPointA={loopPointA}
         loopPointB={loopPointB}
+        currentBookmark={currentBookmark}
+        trackBookmarks={trackBookmarks}
         onSeek={onSeek}
         onSeekPreview={onSeekPreview}
         onSeekCommit={onSeekCommit}
+        onSeekCancel={onSeekCancel}
         t={t}
       />
 

@@ -24,12 +24,6 @@ function makeProps(overrides: Partial<PlayerProgressSectionProps> = {}): PlayerP
     isWaveformLoading: false,
     currentBookmark: null,
     currentTrackBookmarks: [],
-    formatTime: (ms) => {
-      const totalSec = Math.floor(ms / 1000);
-      const min = Math.floor(totalSec / 60);
-      const sec = totalSec % 60;
-      return `${min}:${sec < 10 ? '0' : ''}${sec}`;
-    },
     formatTimeMs: (ms) => `${ms}ms`,
     setIsLoopEditorOpen: vi.fn(),
     handleSeek: vi.fn(),
@@ -45,28 +39,23 @@ describe('PlayerProgressSection', () => {
     vi.restoreAllMocks();
   });
 
-  it('previews while the seek bar is dragged and seeks once on release', () => {
+  it('previews while the wave is dragged and seeks once on release', () => {
     const handleSeekPreview = vi.fn();
     const handleSeekCommit = vi.fn();
     render(<PlayerProgressSection {...makeProps({ handleSeekPreview, handleSeekCommit })} />);
     const bar = screen.getByRole('slider', { name: loc.bottomDock.seekLabel });
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 400, height: 64, right: 400, bottom: 64, x: 0, y: 0, toJSON: () => {},
+    });
 
-    fireEvent.change(bar, { target: { value: '90000' } });
-    expect(handleSeekPreview).toHaveBeenCalledWith(90000);
+    fireEvent.pointerDown(bar, { clientX: 100, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(bar, { clientX: 200, pointerId: 1 });
+    expect(handleSeekPreview).toHaveBeenLastCalledWith(62000);
     expect(handleSeekCommit).not.toHaveBeenCalled();
 
-    fireEvent.mouseUp(bar);
+    fireEvent.pointerUp(bar, { clientX: 200, pointerId: 1 });
     expect(handleSeekCommit).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not commit duplicate seeks when pointerUp is followed by mouseUp', () => {
-    const handleSeekCommit = vi.fn();
-    render(<PlayerProgressSection {...makeProps({ handleSeekCommit })} />);
-    const bar = screen.getByRole('slider', { name: loc.bottomDock.seekLabel });
-
-    fireEvent.pointerUp(bar);
-    fireEvent.mouseUp(bar);
-    expect(handleSeekCommit).toHaveBeenCalledTimes(1);
+    expect(handleSeekCommit).toHaveBeenCalledWith(62000);
   });
 
   it('jumps to loop points and bookmarks from their markers', () => {
@@ -85,7 +74,7 @@ describe('PlayerProgressSection', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'B' }));
     expect(handleSeek).toHaveBeenLastCalledWith(5000);
-    fireEvent.click(screen.getByRole('button', { name: 'Solo 60000ms' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Solo 1:00.000' }));
     expect(handleSeek).toHaveBeenLastCalledWith(60000);
     fireEvent.doubleClick(screen.getByRole('button', { name: 'A' }));
     expect(setIsLoopEditorOpen).toHaveBeenCalledWith(true);

@@ -119,6 +119,7 @@ export const COMMAND_NAMES = [
   'get_track_metadata',
   'get_track_stems',
   'get_track_waveform',
+  'get_track_waveform_detail',
   'identify_track_fingerprint',
   'import_playlist_m3u8',
   'import_profile_backup',

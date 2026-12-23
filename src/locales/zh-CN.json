@@ -205,7 +205,12 @@
     "styleSmooth": "平滑波形",
     "styleScrolling": "滚动 DJ 波形",
     "styleMirror": "镜像频谱",
-    "styleGroupLabel": "波形样式"
+    "styleGroupLabel": "波形样式",
+    "zoomGroupLabel": "波形缩放",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "zoomShortcut": "Ctrl + 鼠标滚轮",
+    "zoomSpan": "{0} 秒"
   },
   "queue": {
     "title": "播放队列",

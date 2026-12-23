@@ -51,7 +51,8 @@ fn test_combined_decode_matches_separate_waveform_and_silence() {
 
     let combined = analyze_waveform_and_silence(uri, 160, Some(7), -50.0, Some(7_000), None)
         .expect("combined analysis");
-    let waveform = extract_track_waveform_spectrum(uri, 160, Some(7)).expect("waveform");
+    let separate = extract_track_waveform_spectrum(uri, 160, Some(7)).expect("decode");
+    let waveform = separate.waveform.expect("waveform");
     let silence = detect_silence_bounds(uri, -50.0, Some(7_000), None).expect("silence");
 
     let combined_waveform = combined
@@ -60,6 +61,7 @@ fn test_combined_decode_matches_separate_waveform_and_silence() {
     assert_eq!(combined_waveform.peaks, waveform.peaks);
     assert_eq!(combined_waveform.bands, waveform.bands);
     assert_eq!(combined_waveform.track_id, Some(7));
+    assert_eq!(combined.detail, Some(separate.detail));
     assert_eq!(combined.silence.expect("silence result"), silence);
     let _ = std::fs::remove_file(path);
 }
@@ -78,6 +80,7 @@ fn test_combined_decode_returns_nothing_when_cancelled() {
     )
     .expect("a cancel is not an error");
     assert!(combined.waveform.is_none());
+    assert!(combined.detail.is_none());
     assert_eq!(combined.silence.expect("silence result"), None);
     let _ = std::fs::remove_file(path);
 }

@@ -205,7 +205,12 @@
     "styleSmooth": "Gładka Fala",
     "styleScrolling": "Przewijana Fala DJ",
     "styleMirror": "Lustrzane Spektrum",
-    "styleGroupLabel": "Styl przebiegu fali"
+    "styleGroupLabel": "Styl przebiegu fali",
+    "zoomGroupLabel": "Powiększenie fali",
+    "zoomIn": "Przybliż",
+    "zoomOut": "Oddal",
+    "zoomShortcut": "Ctrl + kółko myszy",
+    "zoomSpan": "{0} s"
   },
   "queue": {
     "title": "Kolejka odtwarzania",

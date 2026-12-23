@@ -49,6 +49,7 @@ export function BigScreenHost() {
     cleanLiveTitle: playback.cleanLiveTitle,
     trackWaveformPeaks: playback.trackWaveformPeaks,
     trackWaveformBands: playback.trackWaveformBands,
+    trackWaveformZoom: playback.trackWaveformZoom,
     isWaveformLoading: playback.isWaveformLoading,
     trackBpm: playback.activeTrackKeyBpm.bpm,
     dspCombination: playback.dspCombination,
