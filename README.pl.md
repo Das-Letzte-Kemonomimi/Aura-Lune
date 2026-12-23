@@ -1,60 +1,253 @@
 <div align="center">
-  <p>
-    <a href="README.md">🇬🇧 English</a> &nbsp;|&nbsp; <strong>🇵🇱 Polski</strong>
-  </p>
+  <img src="src-tauri/icons/icon_lineout.svg" alt="" width="84" height="84" />
 
-  <img src="docs/media/banner.png" alt="Auralune — Baner Kitsune Music Player" width="880" />
-
-  <h1>Auralune (Kitsune Player) 🌸🎧</h1>
-  <p><strong>Natywny, wysoce konfigurowalny odtwarzacz muzyki dla Linuksa łączący wygodę Powerampa, elastyczność foobar2000, wymienny silnik DSP w czasie rzeczywistym, separację stemów AI i estetykę anime.</strong></p>
+  <h1>Auralune</h1>
 
   <p>
-    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v3.0.1"><img src="https://img.shields.io/badge/wersja-3.0.1-f43f5e.svg?style=for-the-badge" alt="Wersja" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/licencja-GPL--3.0--or--later-a855f7.svg?style=for-the-badge" alt="Licencja" /></a>
-    <a href="#"><img src="https://img.shields.io/badge/platforma-Linux_%7C_Wayland_%7C_X11-06b6d4.svg?style=for-the-badge" alt="Platforma" /></a>
-    <a href="#"><img src="https://img.shields.io/badge/backend-Rust_%7C_Tauri_2-fb923c.svg?style=for-the-badge" alt="Rust Tauri 2" /></a>
-    <a href="#"><img src="https://img.shields.io/badge/audio-PipeWire_%7C_GStreamer-3b82f6.svg?style=for-the-badge" alt="PipeWire GStreamer" /></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases">Lista zmian</a>
+    ·
+    <a href="#installation">Instalacja</a>
+    ·
+    <a href="#features">Funkcje</a>
+    ·
+    <a href="#docs">Dokumentacja</a>
+    ·
+    <a href="README.md">English</a>
   </p>
 
   <p>
-    <a href="#gallery"><b>Galeria</b></a> ·
-    <a href="#quick-install"><b>Szybka instalacja</b></a> ·
-    <a href="#features"><b>Funkcje</b></a> ·
-    <a href="#installation"><b>Instalacja</b></a> ·
-    <a href="#build"><b>Budowanie</b></a> ·
-    <a href="#architecture"><b>Architektura</b></a> ·
-    <a href="#docs"><b>Dokumentacja</b></a> ·
-    <a href="#license"><b>Licencja</b></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v3.0.1"><img src="https://img.shields.io/badge/wersja-3.0.1-f43f5e.svg?style=flat-square" alt="Wersja" /></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Das-Letzte-Kemonomimi/Aura-Lune/ci.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/licencja-GPL--3.0--or--later-a855f7.svg?style=flat-square" alt="Licencja" /></a>
   </p>
 
-  <br />
+  <h3>Natywny odtwarzacz muzyki dla Linuksa i Windows</h3>
 
-  <img src="docs/media/demo_nowplaying.gif" alt="Prezentacja działania Auralune z utworem Skrzydła Białe, wizualizatorem Aqua Glass FFT i efektem Sakura" width="820" />
-  <br />
-  <sub><b>Odtwarzanie na żywo:</b> utwór <i>Skrzydła Białe</i> (Das Letzte Kemonomimi) na wyjściu PipeWire Bit-Perfect z wizualizatorem FFT <b>Aqua Glass</b>, wykresem fali <b>Mirror Spectrum</b> i płatkami <b>Sakury</b>.</sub>
+  <p>DSP w czasie rzeczywistym, separacja stemów i konfigurowalny wygląd anime, dla Twojej własnej muzyki.</p>
 </div>
 
----
+<div align="center">
+  <table>
+    <tr>
+      <td colspan="2">
+        <img src="docs/media/demo_nowplaying.gif" alt="Widok odtwarzania z wizualizatorami, gramofonem i płatkami sakury" width="100%" />
+      </td>
+    </tr>
+    <tr>
+      <td width="50%">
+        <img src="docs/media/screenshot_library.png" alt="Biblioteka muzyczna z filtrami i plakietkami Hi-Res" width="100%" />
+      </td>
+      <td width="50%">
+        <img src="docs/media/screenshot_dsp_studio.png" alt="Studio DSP z regulacją tonacji, tempa i silnika" width="100%" />
+      </td>
+    </tr>
+  </table>
+  <sub>Na nagraniu: <i>Skrzydła Białe</i> (Das Letzte Kemonomimi) i <i>Pawane</i> (In Extremo). <a href="#gallery">Więcej zrzutów ekranu</a></sub>
+  <br /><br />
+</div>
 
-## 🌟 O projekcie
+Auralune odtwarza Twoje własne pliki muzyczne i łączy wygodę Poweramp z elastycznością foobar2000. Zmieniaj tempo i tonację na żywo, dopasuj brzmienie do słuchawek, rozdziel utwór na stemy albo po prostu patrz, jak kręci się płyta. Pliki audio **nigdy nie są zmieniane**, chyba że samodzielnie edytujesz tagi lub zmienisz nazwę pliku.
 
-**Auralune** (roboczo *Kitsune Player*) to nowoczesny desktopowy odtwarzacz muzyczny dla Linuksa. Został stworzony z myślą o audiofilach, entuzjastach precyzyjnego przetwarzania dźwięku oraz osobach ceniących głęboką personalizację wizualną w stylu anime/glassmorphism.
+<a id="installation"></a>
+<a id="quick-install"></a>
+## Instalacja
 
-Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsywnym frontendem **React 19 + TypeScript + Tailwind CSS v4 + Vite**, ściśle izolując wątek audio czasu rzeczywistego (**GStreamer / PipeWire**) od interfejsu, bazy **SQLite** i operacji sieciowych. Interfejs jest dostępny w **11 językach** (polski, angielski, niemiecki, fiński, łacina, hiszpański, portugalski brazylijski, francuski, rosyjski, japoński, chiński uproszczony), a pliki audio użytkownika pozostają **ściśle tylko do odczytu** poza jawną edycją tagów lub zmianą nazwy.
+### Linux
 
----
+Potrzebujesz 64-bitowej dystrybucji (x86_64) z **glibc 2.39 lub nowszym**, np. Ubuntu 24.04, Debian 13 lub Fedora 40, oraz PipeWire lub PulseAudio. Dystrybucje oparte na musl nie są obsługiwane.
 
-## 💖 Autorka & Projekty Pokrewne
+#### Instalator jednym poleceniem
 
-| Projekt | Opis | Odnośnik |
-| :--- | :--- | :--- |
-| **🎵 Das Letzte Kemonomimi** | Autorska muzyka twórczyni Auralune (w tym oficjalny utwór startowy *„Skrzydła Białe”*, folk-rock / anime soundtrack). Posłuchaj wydań i wesprzyj twórczość! | [**Odwiedź Bandcamp**](https://dasletztekemonomimi.bandcamp.com/) |
-| **🧠 Sorta (AuDHD Focus)** | Aplikacja webowa stworzona z myślą o osobach z **AuDHD & ADHD**. Pomaga rozbijać paraliż zadaniowy na bezstresowe mikrokroki, redukuje chaos myśli i wspiera z empatią bez przytłoczenia. | [**Wypróbuj aplikację Sorta**](https://sortaofficial.lovable.app/) |
+```sh
+curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash
+```
 
----
+Instaluje najnowsze wydanie w `~/.local` bez uprawnień roota, sprawdza jego sumę SHA-256 i dodaje Auralune do menu aplikacji. Później Auralune aktualizuje się samo w **Ustawienia → Aktualizacje**. Ponowne uruchomienie polecenia też je zaktualizuje.
+
+Instalacja konkretnego wydania:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash -s -- --version X.Y.Z
+```
+
+Odinstalowanie (biblioteka, ustawienia i modele AI zostają):
+
+```sh
+auralune --uninstall
+```
+
+#### Debian, Ubuntu, Linux Mint
+
+Pobierz plik `.deb` z [najnowszego wydania](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest) i zainstaluj go:
+
+```sh
+sudo apt install ./Auralune_*_amd64.deb
+```
+
+#### AppImage
+
+Pobierz plik z [najnowszego wydania](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest), nadaj mu prawo wykonywania i uruchom:
+
+```sh
+chmod +x Auralune_*_amd64.AppImage
+./Auralune_*_amd64.AppImage
+```
+
+Wymaga FUSE (`fusermount` lub `fusermount3`). Jeśli go nie masz, dodaj `--appimage-extract-and-run` albo użyj instalatora jednym poleceniem, który zrobi to za Ciebie.
+
+#### Przenośne archiwum
+
+Nie wymaga FUSE ani dodatkowych pakietów. Pobierz `.tar.gz` z [najnowszego wydania](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest):
+
+```sh
+tar xzf auralune-*-x86_64.tar.gz
+./auralune-*-x86_64/auralune
+```
+
+Uruchom `install-desktop-entry.sh` z tego samego katalogu, aby dodać wpis do menu aplikacji, lub z opcją `--uninstall`, aby go usunąć. Aktualizacja: rozpakuj nowsze archiwum i usuń stary katalog.
+
+<a id="flatpak"></a>
+#### Flatpak
+
+Auralune nie jest jeszcze na Flathubie, ale możesz [samodzielnie zbudować Flatpaka](packaging/flatpak/README.md) (instrukcja po angielsku) z kopii repozytorium:
+
+```sh
+packaging/flatpak/build.sh --install
+```
+
+<a id="gentoo"></a>
+<details>
+<summary><b>Gentoo i instalacja dla całego systemu</b></summary>
+
+Nie ma ebuilda. Rozpakuj przenośne archiwum do `/opt`:
+
+```sh
+VERSION=X.Y.Z   # pobrana wersja
+sudo tar xzf auralune-$VERSION-x86_64.tar.gz -C /opt
+sudo ln -sfn /opt/auralune-$VERSION-x86_64 /opt/auralune
+sudo ln -sf /opt/auralune/auralune /usr/local/bin/auralune
+/opt/auralune/install-desktop-entry.sh   # wpis w menu dla Twojego użytkownika
+```
+
+Aktualizacja: rozpakuj nowe archiwum, powtórz linię `ln -sfn` z nową wersją i usuń stary katalog. Polecenie i wpis w menu dalej działają.
+
+Aby korzystać z bezpośredniego wyjścia PipeWire na Gentoo, włącz `USE="gstreamer"` dla `media-video/pipewire`. W przeciwnym razie Auralune użyje PulseAudio lub ALSA. Do budowania ze źródeł zobacz [pakiety dla Gentoo](#build-gentoo).
+
+</details>
+
+### Windows
+
+Dla 64-bitowego Windows 10 i 11. Pobierz jeden z plików z [najnowszego wydania](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest):
+
+- **Instalator**: `Auralune_X.Y.Z_x64-setup.exe`. Instaluje aplikację dla Twojego użytkownika i aktualizuje się sam.
+- **Wersja przenośna**: `Auralune_X.Y.Z_x64-portable.zip`. Rozpakuj w dowolnym miejscu i uruchom `auralune-desktop.exe`.
+
+Pliki nie są podpisane cyfrowo, więc Windows może pokazać ostrzeżenie SmartScreen.
+
+### Po instalacji
+
+**YouTube Music i import z URL** wymagają `yt-dlp`, a YouTube także `deno`. Oba zainstalujesz jednym kliknięciem w **Ustawienia → Narzędzia**.
+
+Aby sprawdzić plik pobrany ręcznie, umieść obok niego `SHA256SUMS` z tego samego wydania i uruchom:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+<a id="features"></a>
+## Funkcje
+
+- **DSP w czasie rzeczywistym**: tempo i tonacja, Rubber Band, SoundTouch lub bit-perfect bypass, korektor 10- i 32-pasmowy, ponad 160 profili słuchawek i harmoniczny Auto-DJ.
+- **Wyjście dźwięku**: niskie opóźnienia z PipeWire na Linuksie i WASAPI na Windows, odtwarzanie hi-res bez przerw, Bluetooth LDAC i aptX HD.
+- **Biblioteka**: szybkie skanowanie, kolumny w stylu foobar2000, edytor tagów, MusicBrainz i AcoustID, zsynchronizowane teksty z Romaji, radio internetowe i transkoder.
+- **Analiza muzyki**: spektrogram i raport głośności, akordy, piano roll z eksportem MIDI oraz separacja stemów z mikserem.
+- **Wygląd**: szklane motywy, własne tapety, 23 wizualizatory, gramofon, magnetofon i wskaźniki VU.
+- **Narzędzia odtwarzacza**: pętla A-B, zakładki, wyłącznik czasowy, mini-odtwarzacz, tryb kinowy, paleta komend (`Ctrl+K`) i statystyki słuchania.
+
+Pełna lista jest w [macierzy funkcji](docs/FEATURE_MATRIX.md) (po angielsku). Szczegóły według obszaru:
+
+<details>
+<summary><b>Zaawansowany procesor DSP czasu rzeczywistego i kształtowanie brzmienia</b></summary>
+
+- **Niezależne sterowanie parametrami**:
+  - **Tempo**: zmiana tempa od `0.15x` do `4.00x` bez zmiany wysokości dźwięku.
+  - **Pitch**: transpozycja wysokości dźwięku w półtonach (`-12.0 st` do `+12.0 st`) z precyzją co do centa.
+  - **Playback Rate**: jednoczesna analogowa zmiana tempa i wysokości oraz **Tap Tempo** z detekcją BPM i synchronizacją DSP na żywo.
+- **Wymienne silniki DSP**:
+  - **Direct Bit-Perfect Bypass**: bezstratny strumień passthrough przy wyłączonym DSP i EQ.
+  - **Rubber Band**: jakość studyjna, zachowanie formantów wokalnych, precyzyjne time-stretching.
+  - **SoundTouch**: ultra-niski narzut CPU, błyskawiczna reakcja w czasie rzeczywistym.
+- **Płynne przełączanie w locie**: dynamiczna zmiana silnika i presetów bez zatrzymywania muzyki i bez trzasków (presety globalne, per album lub per utwór).
+- **Korekcja barwy, AutoEQ i Studio Dynamiki**:
+  - **10-pasmowy Korektor Graficzny** (`31 Hz`–`16 kHz`) oraz **32-pasmowy Korektor Parametryczny (PEQ Studio)** z interaktywną krzywą i importem/eksportem **EqualizerAPO / AutoEQ** (`.txt`).
+  - **160+ wbudowanych profili słuchawkowych AutoEQ** (Harman Target, Sennheiser, Sony, Moondrop, Beyerdynamic, HiFiMAN i inne).
+  - **Studio Dynamiki** (kompresor, saturator lampowy/taśmowy, limiter/ochrona przed przesterowaniem), **Stereo Widener (M/S)**, **Crossfeed (BS2B)**, pogłos **Freeverb** oraz **ReplayGain 2.0** (Track/Album + wbudowany skaner).
+- **Miksowanie DJ i Auto-DJ Harmoniczny**: przejścia crossfade dopasowane do bitu, asystent koła **Camelot Wheel** oraz ciągła kolejka **Smart Auto-DJ / Infinity Queue**.
+
+</details>
+
+<details>
+<summary><b>Architektura Pro Audio i integracja z pulpitem Linuksa</b></summary>
+
+- **PipeWire & GStreamer**: bezpośrednie, niskolatencyjne wyjście do PipeWire z buforem adaptacyjnym, fallbackiem ALSA/PulseAudio, interaktywnym **Inspektorem Toru Audio**, **Diagnostyką Systemu Audio** i **przycinaniem ciszy (Silence Trimming)**.
+- **Bezstratny FLAC & Hi-Res**: odtwarzanie gapless formatów 24-bit/96kHz+ FLAC, WAV, Opus, Ogg Vorbis, MP3 oraz AAC/M4A.
+- **Bluetooth Pro Audio Codecs**: dynamiczny wybór kodeków wysokiej rozdzielczości (`LDAC`, `aptX HD`, `AAC`, `SBC-XQ`).
+- **Pulpit, Ricing i Scrobbling**:
+  - **MPRIS v2 (D-Bus)** i ikona w **zasobniku systemowym** (KDE Plasma, GNOME, klawisze multimedialne).
+  - **Waybar / Hyprland / Sway IPC**: atomowy status JSON (`$XDG_RUNTIME_DIR/auralune/auralune.json`) oraz kanały sterowania FIFO i Unix socket.
+  - **Discord Rich Presence**, scrobbling **Last.fm i ListenBrainz**, **dwa tryby regulacji głośności** (Natychmiastowy / Płynny) oraz **kopia zapasowa profilu**.
+- **Aktualizacje w aplikacji**: dla instalatora jednym poleceniem i obu wersji dla Windows, z podglądem zmian i weryfikacją sumy SHA-256.
+
+</details>
+
+<details>
+<summary><b>Estetyka Anime, Wizualizacje i Lokalizacja</b></summary>
+
+- **Akrylowy Glassmorphism i Motywy**: półprzezroczysty interfejs z regulacją rozmycia (`blur`) i przyciemnienia, własne tła anime z ochroną kontrastu, efekty **Anime Ambience FX** (sakura, świetliki, deszcz, śnieg), przełącznik stylu ikon (*Classic* / *Lineout Neon*), **skalowanie interfejsu (`100%`–`130%` / Ultra Wide)** oraz import/eksport motywów JSON.
+- **Interaktywne wizualizacje**:
+  - **4-stylowy Waveform Canvas**: przewijanie przeciąganiem z podglądem czasu na żywo, płynne dwuetapowe przewijanie na wszystkich suwakach oraz znaczniki pętli `[A]`/`[B]` i zakładek.
+  - **23 wizualizacje widma FFT** (32 pasma na kanał przy 20 Hz: Neon City, Fox Run, Great Wave, Ferrofluid, klasyczny i ognisty analizator, matryca LED, podział stereo, miernik szczytowy, spektrogram, grzbiety, synthwave, iskry, Szkło Aqua, Tunel Warp, Kwasowa Plazma, Nadświetlna i więcej), **analogowy wskaźnik stereo VU-Meter**, interaktywny **gramofon Hi-Fi** oraz **magnetofon szpulowy** z symulatorem szumu płyty i taśmy Lo-Fi.
+- **Pełne wsparcie 11 języków**: **Polski (`pl`)**, **English (`en`)**, **Deutsch (`de`)**, **Suomi (`fi`)**, **Latina (`la`)**, **Español (`es`)**, **Português (Brasil) (`pt-BR`)**, **Français (`fr`)**, **Русский (`ru`)**, **日本語 (`ja`)** i **简体中文 (`zh-CN`)**.
+
+</details>
+
+<details>
+<summary><b>Biblioteka, Tagi, Teksty, Radio i Eksport</b></summary>
+
+- **Biblioteka SQLite i organizacja**: szybkie skanowanie przyrostowe (`sqlx` WAL), **3-kolumnowy panel fasetowy** (Gatunek → Wykonawca → Album), inteligentne playlisty, wyszukiwarka duplikatów, playlisty M3U/M3U8, arkusze CUE oraz natywny Drag & Drop.
+- **Metadane i narzędzia plikowe**: **Edytor Tagów** w stylu foobar2000, wyszukiwanie **MusicBrainz**, fingerprinting akustyczny **Chromaprint / AcoustID**, okładki z **Cover Art Archive** i wzorcowy **Renamer Plików**.
+- **Zsynchronizowane teksty LRC**: pobieranie z **LRCLIB**, edytor znaczników czasu, konwersja **japońskiego Romaji** (*Oryginał* / *Romaji* / *Dual*) oraz **pływający tekst na pulpicie**.
+- **Radio, Pejzaże i Transkoder**: stacje Web Radio (Anime/J-Pop/Lo-Fi + własne strumienie), **Generator pejzaży dźwiękowych**, asynchroniczny **Transkoder** (Opus, FLAC, WAV z opcją wypalenia DSP i przycięcia A-B), importer URL (`yt-dlp`, instalacja jednym kliknięciem w Ustawienia → Narzędzia) oraz **Centrum Pobierania**.
+
+</details>
+
+<details>
+<summary><b>Studio Analizy Muzycznej</b></summary>
+
+- **Progresja Akordów & Siatka Rytmiczna**: chronologiczna detekcja akordów na osi czasu zsynchronizowana z beat gridem; dynamiczna transpozycja przy Pitch Shifcie; eksport do ChordPro, tekstu i JSON; ręczna edycja akordów.
+- **Polifoniczna Transkrypcja Nut & Piano-Roll**: odświeżony widok HTML5 Canvas z trybem podążania i swobodnym, przybliżaniem czasu/wysokości nut, siatką taktów, podświetlaniem aktywnych klawiszy, klikalną minimapą i eksportem do Standard MIDI (`.mid`).
+- **Separacja Ścieżek & Mikser Stemów**: podział na 4 stemy (`Vocals`, `Drums`, `Bass`, `Other`) silnikiem STFT/HPSS lub modelem głębokiego uczenia (**HTDemucs v4**); próbkowo zgodny mikser GStreamer `audiomixer` podłączony pod główny tor DSP z funkcjami Solo/Mute i trybami Karaoke / Minus-One.
+- **Moises-Style Stem Projects Studio**: tworzenie zaawansowanych projektów stemów (wokal główny/chórki, składowe perkusji, gitary akustyczne/elektryczne, fortepian/pady, smyczki/dęte) z zachowaniem składnika resztkowego ($\sum \text{stemy} = \text{oryginał} \pm 10^{-6}$); studyjny mikser z suwakami 0–100% (`75%` domyślnie = `0 dB` unity gain, `+6 dB` headroom boost), natychmiastowe presety, zapisywane miksy w SQLite, zgrywanie do FLAC/WAV oraz eksport do archiwum ZIP.
+- **Menedżer Modeli AI (Model Manager)**: lokalny, pozbawiony telemetrii menedżer modeli w Ustawieniach z weryfikacją sum kontrolnych SHA-256 i autodetekcją GPU (NVIDIA CUDA, AMD ROCm/Vulkan).
+
+</details>
+
+<details>
+<summary><b>Narzędzia Odtwarzacza</b></summary>
+
+- **Pętla A-B**: powtarzanie dowolnego fragmentu utworu z dokładnością do milisekund.
+- **Zakładki odtwarzania (Bookmarks)**: zapisywanie nazwanych pozycji w utworze z możliwością skoku 1-kliknięciem.
+- **Elastyczny Sleep Timer**: wyłącznik czasowy z szybkimi presetami, suwakiem, ręcznym wpisywaniem minut (`1–720 min`) oraz łagodnym wygaszaniem głośności.
+- **Mini-Player (PiP) i Tryb kinowy (`F11`)**: pływające okno Picture-in-Picture oraz widok pełnoekranowy z okładką, waveformem, wskaźnikiem VU-Meter/FFT i plakietką akordu.
+- **Paleta Komend (`Ctrl+K`) i Auralune Recap**: błyskawiczna nawigacja z klawiatury oraz pełnoekranowe podsumowanie Story, tygodniowe, miesięczne i roczne statystyki odsłuchów ze ścieżką dźwiękową i kartą podsumowania do zapisu.
+
+</details>
 
 <a id="gallery"></a>
-## 📸 Zrzuty ekranu i działanie na żywo
+<details>
+<summary><b>Zrzuty ekranu i nagrania</b></summary>
+
+<br />
 
 <div align="center">
   <img src="docs/media/demo_visualizers.gif" alt="Pokaz wizualizatorów i magnetofonu szpulowego Auralune na utworze Pawane (In Extremo)" width="760" />
@@ -81,16 +274,6 @@ Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsyw
       <br /><sub><b>Magnetofon szpulowy i Hyperdrive:</b> animowane szpule NAB (FE-I, CR-II, METAL) z działającym silnikiem DSP Rubber Band i gwiezdnym polem Hyperdrive.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/media/screenshot_library.png" alt="Biblioteka muzyczna SQLite z filtrami i plakietkami FLAC Hi-Res" width="100%" />
-      <br /><sub><b>Biblioteka muzyczna SQLite:</b> szybkie skanowanie przyrostowe, 3-kolumnowe fasety w stylu foobar2000, inteligentne playlisty, filtr duplikatów i konfigurowalne kolumny.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_dsp_studio.png" alt="Studio DSP czasu rzeczywistego z silnikiem Rubber Band R3" width="100%" />
-      <br /><sub><b>Studio DSP czasu rzeczywistego:</b> przełączane w locie silniki <b>Bypass</b>, <b>Rubber Band R3</b> i <b>SoundTouch</b> z niezależną zmianą tonacji, tempa, prędkości oraz pogłosem Freeverb.</sub>
-    </td>
-    <td align="center" width="50%">
       <img src="docs/media/screenshot_peq.png" alt="32-pasmowy Korektor Parametryczny PEQ Studio z interaktywną krzywą" width="100%" />
       <br /><sub><b>Korektor Parametryczny (PEQ Studio):</b> interaktywna krzywa biquad SVG (do 32 pasm), ochrona headroomu oraz import i eksport profili EqualizerAPO / AutoEQ.</sub>
     </td>
@@ -107,8 +290,10 @@ Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsyw
   </tr>
 </table>
 
-<details open>
-<summary><b>📊 Szczegółowe wykresy Recap, Sound DNA i analityka biblioteki</b></summary>
+</details>
+
+<details>
+<summary><b>Szczegółowe wykresy Recap, Sound DNA i analityka biblioteki</b></summary>
 
 <br />
 
@@ -149,197 +334,10 @@ Aplikacja łączy modularny workspace **Rust** oraz host **Tauri 2** z responsyw
 
 </details>
 
----
-
-<a id="quick-install"></a>
-## ⚡ Szybka instalacja
-
-| Twój system | Zalecana metoda | Polecenie |
-| :--- | :--- | :--- |
-| **Dowolna dystrybucja Linuksa** | Instalator jednym poleceniem (bez roota, aktualizuje się sam) | `curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh \| bash` |
-| **Arch / CachyOS / EndeavourOS / Manjaro** | AUR | `yay -S auralune-bin` |
-| **Debian / Ubuntu / Mint / Pop!_OS** | Pakiet `.deb` | `sudo apt install ./auralune_*_amd64.deb` |
-| **Fedora / openSUSE / Bazzite / Steam Deck** | AppImage lub instalator | `chmod +x Auralune_*_amd64.AppImage && ./Auralune_*_amd64.AppImage` |
-| **Gentoo** | Przenośne archiwum ([szczegóły](#gentoo)) | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
-| **Bez FUSE / systemy niezmienne / kontenery** | Przenośne archiwum | `tar xzf auralune-*-x86_64.tar.gz && ./auralune-*-x86_64/auralune` |
-
-Pobieranie: **[najnowsze wydanie](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)** · Wymaga dystrybucji **x86_64 z glibc** (musl nie jest obsługiwany) oraz **PipeWire** lub **PulseAudio**. Pełne instrukcje, odinstalowanie i sumy kontrolne: [Instalacja](#installation).
-
----
-
-<a id="features"></a>
-## ✨ Główne funkcjonalności
-
-<table>
-  <tr>
-    <td width="33%" valign="top"><b>🎛️ DSP czasu rzeczywistego</b><br/>Niezależne tempo i wysokość dźwięku, Rubber Band / SoundTouch / bit-perfect bypass, korektor 10- i 32-pasmowy, 160+ profili słuchawek AutoEQ, dynamika i harmoniczny Auto-DJ.</td>
-    <td width="33%" valign="top"><b>🔊 Pro Audio i Linux</b><br/>Niskolatencyjne wyjście PipeWire, gapless hi-res FLAC, Bluetooth LDAC / aptX HD, MPRIS, zasobnik, IPC dla Waybar / Hyprland, Discord i scrobbling.</td>
-    <td width="33%" valign="top"><b>🌸 Estetyka anime</b><br/>Akrylowe motywy glassmorphism, własne tapety, efekty klimatu, 19 wizualizacji FFT, VU-meter, gramofon i magnetofon. 11 języków interfejsu.</td>
-  </tr>
-  <tr>
-    <td valign="top"><b>📚 Biblioteka i tagi</b><br/>Szybka biblioteka SQLite z fasetami w stylu foobar2000, edytor tagów, MusicBrainz / AcoustID, teksty LRC z Romaji, radio internetowe i transkoder.</td>
-    <td valign="top"><b>🎼 Analiza muzyczna</b><br/>Wykrywanie akordów, transkrypcja piano-roll z eksportem MIDI, separacja na 4 stemy (HTDemucs v4) i projekty stemów w stylu Moises.</td>
-    <td valign="top"><b>⏱️ Narzędzia odtwarzacza</b><br/>Pętla A-B, zakładki, wyłącznik czasowy, mini-odtwarzacz, tryb kinowy, paleta komend (<code>Ctrl+K</code>) i Auralune Recap.</td>
-  </tr>
-</table>
-
-<details>
-<summary><b>🎛️ Zaawansowany procesor DSP czasu rzeczywistego i kształtowanie brzmienia</b></summary>
-
-- **Niezależne sterowanie parametrami**:
-  - **Tempo**: zmiana tempa od `0.15x` do `4.00x` bez zmiany wysokości dźwięku.
-  - **Pitch**: transpozycja wysokości dźwięku w półtonach (`-12.0 st` do `+12.0 st`) z precyzją co do centa.
-  - **Playback Rate**: jednoczesna analogowa zmiana tempa i wysokości oraz **Tap Tempo** z detekcją BPM i synchronizacją DSP na żywo.
-- **Wymienne silniki DSP**:
-  - **Direct Bit-Perfect Bypass**: bezstratny strumień passthrough przy wyłączonym DSP i EQ.
-  - **Rubber Band**: jakość studyjna, zachowanie formantów wokalnych, precyzyjne time-stretching.
-  - **SoundTouch**: ultra-niski narzut CPU, błyskawiczna reakcja w czasie rzeczywistym.
-- **Płynne przełączanie w locie**: dynamiczna zmiana silnika i presetów bez zatrzymywania muzyki i bez trzasków (presety globalne, per album lub per utwór).
-- **Korekcja barwy, AutoEQ i Studio Dynamiki**:
-  - **10-pasmowy Korektor Graficzny** (`31 Hz`–`16 kHz`) oraz **32-pasmowy Korektor Parametryczny (PEQ Studio)** z interaktywną krzywą i importem/eksportem **EqualizerAPO / AutoEQ** (`.txt`).
-  - **160+ wbudowanych profili słuchawkowych AutoEQ** (Harman Target, Sennheiser, Sony, Moondrop, Beyerdynamic, HiFiMAN i inne).
-  - **Studio Dynamiki** (kompresor, saturator lampowy/taśmowy, limiter/ochrona przed przesterowaniem), **Stereo Widener (M/S)**, **Crossfeed (BS2B)**, pogłos **Freeverb** oraz **ReplayGain 2.0** (Track/Album + wbudowany skaner).
-- **Miksowanie DJ i Auto-DJ Harmoniczny**: przejścia crossfade dopasowane do bitu, asystent koła **Camelot Wheel** oraz ciągła kolejka **Smart Auto-DJ / Infinity Queue**.
-
-</details>
-
-<details>
-<summary><b>🔊 Architektura Pro Audio i integracja z pulpitem Linuksa</b></summary>
-
-- **PipeWire & GStreamer**: bezpośrednie, niskolatencyjne wyjście do PipeWire z buforem adaptacyjnym, fallbackiem ALSA/PulseAudio, interaktywnym **Inspektorem Toru Audio**, **Diagnostyką Systemu Audio** i **przycinaniem ciszy (Silence Trimming)**.
-- **Bezstratny FLAC & Hi-Res**: odtwarzanie gapless formatów 24-bit/96kHz+ FLAC, WAV, Opus, Ogg Vorbis, MP3 oraz AAC/M4A.
-- **Bluetooth Pro Audio Codecs**: dynamiczny wybór kodeków wysokiej rozdzielczości (`LDAC`, `aptX HD`, `AAC`, `SBC-XQ`).
-- **Pulpit, Ricing i Scrobbling**:
-  - **MPRIS v2 (D-Bus)** i ikona w **zasobniku systemowym** (KDE Plasma, GNOME, klawisze multimedialne).
-  - **Waybar / Hyprland / Sway IPC**: atomowy status JSON (`$XDG_RUNTIME_DIR/auralune/auralune.json`) oraz kanały sterowania FIFO i Unix socket.
-  - **Discord Rich Presence**, scrobbling **Last.fm i ListenBrainz**, **dwa tryby regulacji głośności** (Natychmiastowy / Płynny) oraz **kopia zapasowa profilu**.
-- **Automatyczne aktualizacje w aplikacji**: zarządzane aktualizacje AppImage z osobnymi kanałami `stable` i `dev`, podglądem zmian oraz weryfikacją sumy SHA-256.
-
-</details>
-
-<details>
-<summary><b>🌸 Estetyka Anime, Wizualizacje i Lokalizacja</b></summary>
-
-- **Akrylowy Glassmorphism i Motywy**: półprzezroczysty interfejs z regulacją rozmycia (`blur`) i przyciemnienia, własne tła anime z ochroną kontrastu, efekty **Anime Ambience FX** (sakura, świetliki, deszcz, śnieg), przełącznik stylu ikon (*Classic* / *Lineout Neon*), **skalowanie interfejsu (`100%`–`130%` / Ultra Wide)** oraz import/eksport motywów JSON.
-- **Interaktywne wizualizacje**:
-  - **4-stylowy Waveform Canvas**: przewijanie przeciąganiem z podglądem czasu na żywo, płynne dwuetapowe przewijanie na wszystkich suwakach oraz znaczniki pętli `[A]`/`[B]` i zakładek.
-  - **19 wizualizacji widma FFT** (32 pasma na kanał przy 20 Hz: klasyczny i ognisty analizator, matryca LED, podział stereo, miernik szczytowy, spektrogram, grzbiety, synthwave, iskry, Szkło Aqua, Tunel Warp, Kwasowa Plazma, Nadświetlna i więcej), **analogowy wskaźnik stereo VU-Meter**, interaktywny **gramofon Hi-Fi** oraz **magnetofon szpulowy** z symulatorem szumu płyty i taśmy Lo-Fi.
-- **Pełne wsparcie 11 języków**: **Polski (`pl`)**, **English (`en`)**, **Deutsch (`de`)**, **Suomi (`fi`)**, **Latina (`la`)**, **Español (`es`)**, **Português (Brasil) (`pt-BR`)**, **Français (`fr`)**, **Русский (`ru`)**, **日本語 (`ja`)** i **简体中文 (`zh-CN`)**.
-
-</details>
-
-<details>
-<summary><b>📚 Biblioteka, Tagi, Teksty, Radio i Eksport</b></summary>
-
-- **Biblioteka SQLite i organizacja**: szybkie skanowanie przyrostowe (`sqlx` WAL), **3-kolumnowy panel fasetowy** (Gatunek → Wykonawca → Album), inteligentne playlisty, wyszukiwarka duplikatów, playlisty M3U/M3U8, arkusze CUE oraz natywny Drag & Drop.
-- **Metadane i narzędzia plikowe**: **Edytor Tagów** w stylu foobar2000, wyszukiwanie **MusicBrainz**, fingerprinting akustyczny **Chromaprint / AcoustID**, okładki z **Cover Art Archive** i wzorcowy **Renamer Plików**.
-- **Zsynchronizowane teksty LRC**: pobieranie z **LRCLIB**, edytor znaczników czasu, konwersja **japońskiego Romaji** (*Oryginał* / *Romaji* / *Dual*) oraz **pływający tekst na pulpicie**.
-- **Radio, Pejzaże i Transkoder**: stacje Web Radio (Anime/J-Pop/Lo-Fi + własne strumienie), **Generator pejzaży dźwiękowych**, asynchroniczny **Transkoder** (Opus, FLAC, WAV z opcją wypalenia DSP i przycięcia A-B), importer URL (`yt-dlp`, instalacja jednym kliknięciem w Ustawienia → Narzędzia zewnętrzne) oraz **Centrum Pobierania**.
-
-</details>
-
-<details>
-<summary><b>🎼 Studio Analizy Muzycznej</b></summary>
-
-- **Progresja Akordów & Siatka Rytmiczna**: chronologiczna detekcja akordów na osi czasu zsynchronizowana z beat gridem; dynamiczna transpozycja przy Pitch Shifcie; eksport do ChordPro, tekstu i JSON; ręczna edycja akordów.
-- **Polifoniczna Transkrypcja Nut & Piano-Roll**: odświeżony widok HTML5 Canvas z trybem podążania i swobodnym, przybliżaniem czasu/wysokości nut, siatką taktów, podświetlaniem aktywnych klawiszy, klikalną minimapą i eksportem do Standard MIDI (`.mid`).
-- **Separacja Ścieżek & Mikser Stemów**: podział na 4 stemy (`Vocals`, `Drums`, `Bass`, `Other`) silnikiem STFT/HPSS lub modelem głębokiego uczenia (**HTDemucs v4**); próbkowo zgodny mikser GStreamer `audiomixer` podłączony pod główny tor DSP z funkcjami Solo/Mute i trybami Karaoke / Minus-One.
-- **Moises-Style Stem Projects Studio**: tworzenie zaawansowanych projektów stemów (wokal główny/chórki, składowe perkusji, gitary akustyczne/elektryczne, fortepian/pady, smyczki/dęte) z zachowaniem składnika resztkowego ($\sum \text{stemy} = \text{oryginał} \pm 10^{-6}$); studyjny mikser z suwakami 0–100% (`75%` domyślnie = `0 dB` unity gain, `+6 dB` headroom boost), natychmiastowe presety, zapisywane miksy w SQLite, zgrywanie do FLAC/WAV oraz eksport do archiwum ZIP.
-- **Menedżer Modeli AI (Model Manager)**: lokalny, pozbawiony telemetrii menedżer modeli w Ustawieniach z weryfikacją sum kontrolnych SHA-256 i autodetekcją GPU (NVIDIA CUDA, AMD ROCm/Vulkan).
-
-</details>
-
-<details>
-<summary><b>⏱️ Narzędzia Odtwarzacza</b></summary>
-
-- **Pętla A-B**: powtarzanie dowolnego fragmentu utworu z dokładnością do milisekund.
-- **Zakładki odtwarzania (Bookmarks)**: zapisywanie nazwanych pozycji w utworze z możliwością skoku 1-kliknięciem.
-- **Elastyczny Sleep Timer**: wyłącznik czasowy z szybkimi presetami, suwakiem, ręcznym wpisywaniem minut (`1–720 min`) oraz łagodnym wygaszaniem głośności.
-- **Mini-Player (PiP) i Tryb kinowy (`F11`)**: pływające okno Picture-in-Picture oraz widok pełnoekranowy z okładką, waveformem, wskaźnikiem VU-Meter/FFT i plakietką akordu.
-- **Paleta Komend (`Ctrl+K`) i Auralune Recap**: błyskawiczna nawigacja z klawiatury oraz pełnoekranowe podsumowanie Story, tygodniowe, miesięczne i roczne statystyki odsłuchów ze ścieżką dźwiękową i kartą podsumowania do zapisu.
-
-</details>
-
----
-
-<a id="installation"></a>
-## 📦 Instalacja i Uruchomienie
-
-Wszystkie paczki oraz plik `SHA256SUMS` znajdziesz w **[GitHub Releases](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest)**. Sprawdzenie pobranego pliku:
-```bash
-sha256sum -c SHA256SUMS --ignore-missing
-```
-
-> **YouTube Music i import z URL** wymagają `yt-dlp` (a YouTube także `deno`). Żadna paczka ich nie zawiera: zainstalujesz je jednym kliknięciem w **Ustawienia → Narzędzia zewnętrzne**, które też dbają o ich aktualizacje. Wersje z menedżera pakietów również działają.
-
-### 1. Instalator jednym poleceniem (dowolna dystrybucja)
-Instaluje lub aktualizuje Auralune w katalogu `~/.local`, bez uprawnień roota:
-```bash
-curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash
-```
-Instalator pobiera najnowszy AppImage, konfiguruje ikonę, wpis menu (`auralune.desktop`) oraz launcher z automatycznym fallbackiem FUSE 2 i wykrywaniem wtyczek GStreamera. To jedyna metoda, przy której aplikacja aktualizuje się sama. Odinstalowanie: `auralune --uninstall` (biblioteka i ustawienia zostają).
-
-### 2. AppImage (dowolna dystrybucja)
-```bash
-chmod +x Auralune_*_amd64.AppImage
-./Auralune_*_amd64.AppImage
-```
-Wymaga FUSE 2 (`libfuse.so.2`). Jeśli go brakuje, użyj przenośnego archiwum albo instalatora, który sam przełącza się na tryb bez FUSE.
-
-### 3. Debian / Ubuntu / Linux Mint / Pop!_OS (`.deb`)
-```bash
-sudo apt install ./auralune_*_amd64.deb
-sudo apt remove auralune   # odinstalowanie
-```
-
-### 4. Przenośne archiwum (dowolna dystrybucja, bez FUSE i dodatkowych pakietów)
-```bash
-tar xzf auralune-*-x86_64.tar.gz
-./auralune-*-x86_64/auralune
-./auralune-*-x86_64/install-desktop-entry.sh             # opcjonalnie: dodaje wpis do menu aplikacji
-ln -s "$PWD"/auralune-*-x86_64/auralune ~/.local/bin/    # opcjonalnie: polecenie `auralune` z dowolnego miejsca
-```
-Samowystarczalne (zawiera WebKitGTK i GStreamera). Aktualizacje ręczne: rozpakuj nowsze archiwum, uruchom jego `auralune` i usuń stary katalog (ponownie uruchom `install-desktop-entry.sh`, jeśli z niego korzystasz; `install-desktop-entry.sh --uninstall` usuwa wpis z menu).
-
-### 5. Arch Linux / EndeavourOS / CachyOS (AUR)
-```bash
-# Za pomocą dowolnego AUR helpera:
-yay -S auralune-bin
-# lub
-paru -S auralune-bin
-```
-
-<a id="gentoo"></a>
-### 6. Gentoo
-Nie ma ebuilda. Zalecaną metodą jest **przenośne archiwum**, które nie wymaga niczego dodatkowego z Portage. Instalacja systemowa w `/opt`:
-```bash
-VERSION=X.Y.Z   # pobrana wersja
-sudo tar xzf auralune-$VERSION-x86_64.tar.gz -C /opt
-sudo ln -sfn /opt/auralune-$VERSION-x86_64 /opt/auralune
-sudo ln -sf /opt/auralune/auralune /usr/local/bin/auralune
-/opt/auralune/install-desktop-entry.sh   # wpis w menu dla Twojego użytkownika
-```
-Aktualizacja: rozpakuj nowe archiwum do `/opt`, uruchom ponownie linię `ln -sfn` z nową wersją i usuń stary katalog. Polecenie, wpis w menu i ikona prowadzą przez `/opt/auralune`, więc dalej działają. Uwagi:
-- **Tylko profile z glibc.** Pliki binarne są zbudowane pod glibc, więc profile musl ich nie uruchomią.
-- **AppImage lub instalator** zamiast archiwum: najpierw zainstaluj FUSE 2 poleceniem `sudo emerge --ask sys-fs/fuse:0`.
-- **Wyjście PipeWire**: włącz `USE="gstreamer"` dla `media-video/pipewire`, aby korzystać z bezpośredniego wyjścia PipeWire. W przeciwnym razie Auralune użyje PulseAudio / ALSA.
-- **Budowanie ze źródeł**: zobacz [listę zależności dla Gentoo](#build-gentoo) poniżej.
-
-<a id="flatpak"></a>
-### 7. Flatpak (budowany samodzielnie)
-Auralune nie jest jeszcze na Flathubie, ale Flatpaka można zbudować z kopii repozytorium:
-```bash
-packaging/flatpak/build.sh --install
-flatpak run com.auralune.player
-```
-Ma własną bibliotekę i ustawienia, aktualizacjami zajmuje się Flatpak, a dostęp obejmuje `~/Music`, `~/Downloads` i dyski wymienne. Wymagane środowiska, inne katalogi z muzyką i różnice względem pozostałych paczek (po angielsku): [packaging/flatpak/README.md](packaging/flatpak/README.md).
-
----
-
 <a id="build"></a>
-## 🔧 Budowanie ze źródeł (Development)
+## Budowanie ze źródeł
 
-Wymaga **Node.js 24 LTS** (≥ 24.15, `.nvmrc`, **wyłącznie npm**) oraz **Rust 1.100.1** (`rust-toolchain.toml` z `rustfmt` i `clippy`).
+Potrzebujesz **Node.js 24 LTS** (24.15 lub nowszy, wyłącznie npm) oraz **Rust 1.100.1**, który wybiera za Ciebie `rust-toolchain.toml`.
 
 ### Wymagania systemowe
 
@@ -390,7 +388,7 @@ bash packaging/portable/build-portable.sh target/release/bundle/appimage/Auralun
 Wygenerowane paczki znajdują się w katalogach `target/release/bundle/appimage/` oraz `target/release/bundle/deb/`.
 
 <details>
-<summary><b>🧪 Testy i jakość kodu</b></summary>
+<summary><b>Testy i jakość kodu</b></summary>
 
 Auralune dostarcza pojedynczy **7-etapowy runner zgodny z CI** (`./tests/run_all_tests.sh`) oraz komendy szczegółowe:
 
@@ -418,11 +416,9 @@ npm run skills:check          # Weryfikacja współdzielonych skilli Claude Code
 
 </details>
 
----
-
 <a id="architecture"></a>
 <a id="docs"></a>
-## 📐 Dokumentacja, Pipeline'y i Architektura
+## Dokumentacja i architektura
 
 ```mermaid
 flowchart LR
@@ -442,7 +438,7 @@ flowchart LR
 - **Główna architektura systemu**: [`docs/architecture.md`](docs/architecture.md)
 
 <details>
-<summary><b>Katalog decyzji architektonicznych (ADR 0001–0013)</b></summary>
+<summary><b>Katalog decyzji architektonicznych (ADR 0001–0014)</b></summary>
 
 - [ADR 0001: Integracja potoku GStreamer i silników DSP](docs/adr/0001-dsp-engine-integration.md)
 - [ADR 0002: Kodeki Bluetooth Pro Audio i bezpieczeństwo plików](docs/adr/0002-pro-audio-bluetooth-codecs-and-file-safety.md)
@@ -457,16 +453,22 @@ flowchart LR
 - [ADR 0011: Stabilność DSP, odporność na underrun i Unicode](docs/adr/0011-dsp-stability-reverb-unicode-safety-and-recap.md)
 - [ADR 0012: Analiza Muzyczna (Akordy, Nuty i Separacja Stemów)](docs/adr/0012-music-analysis-chords-notes-and-stem-separation.md)
 - [ADR 0013: Projekty Stemów w stylu Moises i kaskadowa separacja](docs/adr/0013-stem-projects-fine-grained-cascaded-separation.md)
+- [ADR 0014: Katalog AutoEQ i dopasowanie do silnika](docs/adr/0014-autoeq-catalog-and-engine-matching.md)
 
 </details>
 
----
+## Tłumaczenia
+
+Interfejs jest w pełni przetłumaczony na 11 języków: English, Polski, Deutsch, Suomi, Latina, Español, Português (Brasil), Français, Русский, 日本語 i 简体中文.
+
+## Od autorki
+
+- [**Das Letzte Kemonomimi**](https://dasletztekemonomimi.bandcamp.com/): autorska muzyka folk-rockowa i w stylu anime twórczyni Auralune, w tym utwór startowy *Skrzydła Białe*.
+- [**Sorta**](https://sortaofficial.lovable.app/): aplikacja webowa dla osób z ADHD i AuDHD, która dzieli przytłaczające zadania na małe, łagodne kroki.
 
 <a id="license"></a>
-## 📜 Licencja
+## Licencja
 
-Projekt udostępniany na warunkach **GNU General Public License v3.0 or later** ([`LICENSE`](LICENSE)).  
-Zgodny z wymogami licencyjnymi włączanych bibliotek DSP (Rubber Band na licencji GPL-2.0-or-later, SoundTouch na LGPL-2.1-or-later).
+Auralune to wolne oprogramowanie na licencji [GNU General Public License w wersji 3 lub nowszej](LICENSE).
 
-**Autorka**: Das Letzte Kemonomimi 🌸  
-*Stworzone z pasją do muzyki, dźwięku wysokiej rozdzielczości i wolnego oprogramowania.*
+Korzysta z bibliotek Rubber Band (GPL-2.0-or-later) i SoundTouch (LGPL-2.1-or-later). Zobacz [licencje innych projektów](docs/third-party-licenses.md) (po angielsku).

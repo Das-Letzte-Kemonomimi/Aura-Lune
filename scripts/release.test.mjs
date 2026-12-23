@@ -56,7 +56,7 @@ describe('scripts/release README badge updater', () => {
   it('escapes shields characters and rewrites both English and Polish badges', () => {
     expect(encodeShieldsPart('“Dock & Wave-Mix_v2”')).toBe('“Dock_%26_Wave--Mix__v2”');
 
-    const enReadme = `  <p>\n    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/version-1.1.5_“Old_Name”-f43f5e.svg?style=for-the-badge" alt="Version" /></a>\n  </p>`;
+    const enReadme = `  <p>\n    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/version-1.1.5_“Old_Name”-f43f5e.svg?style=flat-square" alt="Version" /></a>\n  </p>`;
     const updatedEn = rewriteReadmeBadge(enReadme, {
       version: '1.2.0',
       codename: 'Clear & Bright',
@@ -64,9 +64,9 @@ describe('scripts/release README badge updater', () => {
       quotes: 'english',
     });
     expect(updatedEn).toContain('releases/tag/v1.2.0');
-    expect(updatedEn).toContain('version-1.2.0_“Clear_%26_Bright”-f43f5e.svg');
+    expect(updatedEn).toContain('version-1.2.0_“Clear_%26_Bright”-f43f5e.svg?style=flat-square');
 
-    const plReadme = `  <p>\n    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/wersja-1.1.5_„Stary_Tytuł”-f43f5e.svg?style=for-the-badge" alt="Wersja" /></a>\n  </p>`;
+    const plReadme = `  <p>\n    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/wersja-1.1.5_„Stary_Tytuł”-f43f5e.svg?style=flat-square" alt="Wersja" /></a>\n  </p>`;
     const updatedPl = rewriteReadmeBadge(plReadme, {
       version: '1.2.0',
       codename: 'Jasno i Czysto',

@@ -89,7 +89,7 @@ export function rewriteReadmeBadge(content, { version, codename, label = 'versio
   const badgeText = cleanName
     ? `${version}_${encodeShieldsPart(`${quotes === 'polish' ? '„' : '“'}${cleanName}”`)}`
     : version;
-  const nextLine = `    <a href="https://github.com/${REPO}/releases/tag/v${version}"><img src="https://img.shields.io/badge/${label}-${badgeText}-f43f5e.svg?style=for-the-badge" alt="${alt}" /></a>`;
+  const nextLine = `    <a href="https://github.com/${REPO}/releases/tag/v${version}"><img src="https://img.shields.io/badge/${label}-${badgeText}-f43f5e.svg?style=flat-square" alt="${alt}" /></a>`;
   const lineRe = /^[ \t]*<a href="https:\/\/github\.com\/[^"]+\/releases\/tag\/v[^"]+"><img src="https:\/\/img\.shields\.io\/badge\/(?:version|wersja)-[^"]+"[^>]*><\/a>/m;
   if (!lineRe.test(content)) {
     throw new Error(`Could not locate existing '${label}' shields badge line in README.`);

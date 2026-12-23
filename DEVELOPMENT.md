@@ -543,13 +543,19 @@ Aura-Lune provides a rootless installer script for the latest stable release:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Das-Letzte-Kemonomimi/Aura-Lune/main/install.sh | bash
 ```
-- Installs binary launcher to `~/.local/bin/auralune`
-- Stores AppImage in `~/.local/share/auralune/auralune.AppImage`
-- Registers desktop shortcut `~/.local/share/applications/auralune.desktop` (`Auralune`)
+- Reads the newest version and its SHA-256 from the release's `SHA256SUMS`, and refuses a download that does not match
+- Stores the AppImage in `~/.local/share/auralune/auralune.AppImage`, the only place the in-app updater manages
+- Writes the launcher `~/.local/bin/auralune` and the menu entry `~/.local/share/applications/auralune.desktop`
 
-The installer detects the host's GStreamer plugin path, which prevents missing audio sinks on minimal systems such as Arch Linux.
+The launcher adds the host's GStreamer plugin path, which prevents missing audio sinks on minimal systems such as Arch Linux. Where FUSE is not available it starts the AppImage with `--appimage-extract-and-run`. `auralune --uninstall` removes the app but keeps the library, settings and AI models.
 
-There is no separate development channel. Run from a checkout that has a locally built AppImage in `target/release/bundle/appimage/`, `./install.sh` installs that build instead of downloading one. It **replaces** the stable installation, so for everyday development use `npm run tauri dev` or run the built AppImage directly.
+Options (`./install.sh --help`): `--version X.Y.Z` installs a specific release, and `--appimage FILE` installs a local build:
+```bash
+./install.sh --appimage target/release/bundle/appimage/Auralune_*_amd64.AppImage
+```
+There is no separate development channel. A local build **replaces** the stable installation, so for everyday development use `npm run tauri dev` or run the built AppImage directly.
+
+Tests: `npx vitest run scripts/install.test.mjs` (a temporary home folder and a fake `curl`, no network).
 
 ---
 
