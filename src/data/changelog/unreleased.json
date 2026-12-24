@@ -4,6 +4,10 @@
     {
       "en": "Added a direct Remove from playlist button on playlist rows and on the Now Playing bar instead of keeping it only inside the overflow menu.",
       "pl": "Dodano bezpośredni przycisk usuwania z playlisty w wierszach playlisty oraz na pasku Teraz odtwarzane, zamiast ukrywać go wyłącznie w menu kontekstowym."
+    },
+    {
+      "en": "Adding songs to a playlist now searches the whole library and keeps your selection when you change the search.",
+      "pl": "Dodawanie utworów do playlisty przeszukuje teraz całą bibliotekę i zachowuje zaznaczenie po zmianie wyszukiwania."
     }
   ],
   "fixed": [
@@ -14,6 +18,18 @@
     {
       "en": "The favourite heart button in Now Playing, the bottom playback bar, and full screen now toggles and updates immediately.",
       "pl": "Przycisk ulubionych w panelu Teraz odtwarzane, dolnym pasku odtwarzania i na pełnym ekranie natychmiast przełącza się i aktualizuje swój stan."
+    },
+    {
+      "en": "Listens are sent to Last.fm and ListenBrainz again; since 3.1.0 they were often not submitted.",
+      "pl": "Odsłuchane utwory znów trafiają do Last.fm i ListenBrainz; od wersji 3.1.0 często nie były wysyłane."
+    },
+    {
+      "en": "Song credits, harmonic mixing suggestions, the format breakdown in Stats and adding songs to a playlist work right after start, without opening Artists first.",
+      "pl": "Autorzy utworu, propozycje miksowania harmonicznego, podział na formaty w Statystykach i dodawanie utworów do playlisty działają od razu po uruchomieniu, bez wcześniejszego otwierania Wykonawców."
+    },
+    {
+      "en": "The queue shows covers and audio quality for every library track again, and playing from Recap, Stats and cue sheets finds the right file.",
+      "pl": "Kolejka znów pokazuje okładki i jakość dźwięku wszystkich utworów z biblioteki, a odtwarzanie z Podsumowania, Statystyk i arkuszy cue odnajduje właściwy plik."
     }
   ]
 }

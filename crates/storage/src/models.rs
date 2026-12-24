@@ -345,3 +345,29 @@ pub struct TrackMetadataUpdate<'a> {
     pub genre: Option<&'a str>,
     pub composer: Option<&'a str>,
 }
+
+/// How many library tracks use one file format.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryFormatCount {
+    /// Upper-case format name; `OTHER` when the file has none.
+    pub format: String,
+    pub count: i64,
+}
+
+/// What the library is made of: tracks per format, largest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryComposition {
+    pub total_tracks: i64,
+    pub formats: Vec<LibraryFormatCount>,
+}
+
+/// The fields harmonic mixing ranks a track by.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromRow)]
+pub struct MixCandidate {
+    pub id: i64,
+    pub title: String,
+    pub artist: String,
+    pub album_id: Option<i64>,
+    pub bpm: Option<f64>,
+    pub initial_key: Option<String>,
+}

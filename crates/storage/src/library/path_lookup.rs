@@ -204,6 +204,31 @@ impl Database {
         Ok(aliased)
     }
 
+    /// Finds the track whose path is `name` or ends with it: a bare file name or a relative path.
+    /// Of several, the one added first.
+    pub async fn find_track_by_file_name(
+        &self,
+        name: &str,
+    ) -> Result<Option<TrackRecord>, StorageError> {
+        let tail = name.trim().replace('\\', "/");
+        let tail = tail.trim_start_matches("./").trim_start_matches('/');
+        if tail.is_empty() {
+            return Ok(None);
+        }
+        if let Some(track) = self.find_track_by_path_or_uri(name.trim()).await? {
+            return Ok(Some(track));
+        }
+        let track = sqlx::query_as::<_, TrackRecord>(
+            "SELECT * FROM tracks \
+             WHERE SUBSTR(REPLACE(path, '\\', '/'), -LENGTH(?1)) = ?1 COLLATE NOCASE \
+             ORDER BY id LIMIT 1;",
+        )
+        .bind(format!("/{tail}"))
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(track)
+    }
+
     fn dir_prefix(root: &str) -> (String, bool) {
         let stripped = domain::paths::strip_verbatim_prefix_str(root);
         let is_win = domain::paths::is_windows_path(&stripped);

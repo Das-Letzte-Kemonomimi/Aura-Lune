@@ -31,7 +31,6 @@ export interface UseBigScreenPropsOptions
   filePath: string;
   currentPlayingTrack: TrackRecord | null;
   currentAlbum: AlbumRecord | null;
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   currentCover: string | null;
   isCoverLoading: boolean;
@@ -97,7 +96,6 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
     filePath,
     currentPlayingTrack,
     currentAlbum,
-    tracks,
     albums,
     currentCover,
     isCoverLoading,
@@ -219,7 +217,6 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
       tapeSpeed,
       onTapeSpeedChange,
       queue,
-      tracks,
       albums,
       infinityQueue,
       loopPointA,
@@ -257,7 +254,6 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
     currentAlbum,
     currentPlayingTrack,
     albums,
-    tracks,
     status,
     effectiveDisplayTitle,
     effectiveDisplayArtist,

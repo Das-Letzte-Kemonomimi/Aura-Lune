@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Check, Music2 } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
+import type { TrackRecord } from '../../types/library';
 import { fmt } from '../../utils/fmt';
 import {
   evaluateHarmonicMatch,
@@ -29,11 +30,11 @@ import { cssVars } from '../../utils/cssVars';
 
 export interface HarmonicTrack {
   id: number;
-  uri: string;
+  /** `null` for a suggestion: its file is looked up when it is needed. */
+  uri: string | null;
   title: string;
   artist: string;
   album: string | null;
-  duration_ms: number;
   bpm?: number | null;
   initial_key?: string | null;
 }
@@ -145,12 +146,16 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     if (!effectiveCurrentTrack) return;
     setIsAnalyzingCurrent(true);
     try {
+      const { id, uri } = effectiveCurrentTrack;
+      const path =
+        uri ?? (await invoke<TrackRecord | null>('get_library_track', { trackId: id, path: null }))?.path;
+      if (!path) return;
       const res = await invoke<{
         bpm: number;
         key_name: string;
         camelot: string;
       }>('detect_track_key_bpm', {
-        path: effectiveCurrentTrack.uri,
+        path,
         // A stream has no library entry (id 0).
         trackId: effectiveCurrentTrack.id || null,
         forceRecompute: true,
@@ -180,7 +185,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     }
     if (!effectiveCurrentTrack || isAnalyzingCurrent) return;
     if (currentCamelot && effectiveBpm) return;
-    const trackKey = `${effectiveCurrentTrack.id ?? ''}:${effectiveCurrentTrack.uri}`;
+    const trackKey = `${effectiveCurrentTrack.id ?? ''}:${effectiveCurrentTrack.uri ?? ''}`;
     if (attemptedAutoAnalysisRef.current.has(trackKey)) return;
     attemptedAutoAnalysisRef.current.add(trackKey);
     void handleAnalyzeCurrent();

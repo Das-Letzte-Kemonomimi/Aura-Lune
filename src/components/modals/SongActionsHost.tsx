@@ -11,21 +11,27 @@ import { fmt } from '../../utils/fmt';
 const SongCreditsModal = React.lazy(() => import('./SongCreditsModal').then((m) => ({ default: m.SongCreditsModal })));
 
 export interface SongActionsHostProps {
-  tracks: TrackRecord[];
   loc: Translations;
   onPlay: (track: TrackRecord) => void;
   showMessage: (message: string, isError?: boolean, action?: ToastAction) => void;
 }
 
 /** Listens for the actions of `state/songActions` and shows what they open. */
-export const SongActionsHost: React.FC<SongActionsHostProps> = ({ tracks, loc, onPlay, showMessage }) => {
-  const [creditsId, setCreditsId] = useState<number | null>(null);
+export const SongActionsHost: React.FC<SongActionsHostProps> = ({ loc, onPlay, showMessage }) => {
+  const [creditsTrack, setCreditsTrack] = useState<TrackRecord | null>(null);
 
   useEffect(() => {
-    const openCredits = (event: Event) => setCreditsId((event as CustomEvent<number>).detail);
+    const openCredits = async (event: Event) => {
+      const trackId = (event as CustomEvent<number>).detail;
+      try {
+        setCreditsTrack(await invoke<TrackRecord | null>('get_library_track', { trackId, path: null }));
+      } catch (e: unknown) {
+        showMessage(errorMessage(e), true);
+      }
+    };
     window.addEventListener(SONG_CREDITS_EVENT, openCredits);
     return () => window.removeEventListener(SONG_CREDITS_EVENT, openCredits);
-  }, []);
+  }, [showMessage]);
 
   useEffect(() => {
     const startRadio = async (event: Event) => {
@@ -49,7 +55,6 @@ export const SongActionsHost: React.FC<SongActionsHostProps> = ({ tracks, loc, o
     return () => window.removeEventListener(SONG_RADIO_EVENT, startRadio);
   }, [loc, showMessage]);
 
-  const creditsTrack = creditsId === null ? undefined : tracks.find((t) => t.id === creditsId);
   if (!creditsTrack) return null;
 
   return (
@@ -57,10 +62,9 @@ export const SongActionsHost: React.FC<SongActionsHostProps> = ({ tracks, loc, o
       <SongCreditsModal
         key={creditsTrack.id}
         track={creditsTrack}
-        tracks={tracks}
         loc={loc}
         onPlay={onPlay}
-        onClose={() => setCreditsId(null)}
+        onClose={() => setCreditsTrack(null)}
       />
     </React.Suspense>
   );

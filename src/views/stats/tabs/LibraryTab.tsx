@@ -2,14 +2,14 @@ import React from 'react';
 import { BarList, Sparkline } from '../../../components/charts';
 import { Card, IconButton, ProgressBar } from '../../../components/ui';
 import { Clock, Music, Play } from '../../../components/ui/icons';
-import type { TrackRecord } from '../../../types/library';
+import type { LibraryComposition, TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 import { ChartTitle, Figure, PanelHint, SectionFrame } from '../sections/SectionFrame';
 import type { SectionProps } from '../sections/sectionProps';
-import type { LibraryComposition } from '../statsModel';
 
 export interface LibraryTabProps extends SectionProps {
-  composition: LibraryComposition;
+  /** `null` until it has loaded. */
+  composition: LibraryComposition | null;
   onPlayTrack: (track: TrackRecord) => void;
 }
 
@@ -61,11 +61,11 @@ export const LibraryTab = React.memo(function LibraryTab({ recap, loc, format, c
           <BarList
             label={loc.stats.formatsInLibrary}
             tone="cyan"
-            items={composition.formatBreakdown.map((f) => ({
+            items={(composition?.formats ?? []).map((f) => ({
               key: f.format,
               label: f.format,
               value: f.count,
-              display: `${format.number(f.count)} (${f.percent}%)`,
+              display: `${format.number(f.count)} (${Math.round((f.count / (composition?.total_tracks || 1)) * 100)}%)`,
             }))}
           />
         </div>

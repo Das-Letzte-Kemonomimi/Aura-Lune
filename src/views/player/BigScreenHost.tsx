@@ -51,7 +51,6 @@ export function BigScreenHost() {
     filePath: playback.filePath,
     currentPlayingTrack,
     currentAlbum: playback.currentAlbum,
-    tracks: library.tracks,
     albums: library.albums,
     currentCover: playback.currentCover,
     isCoverLoading: playback.isCoverLoading,

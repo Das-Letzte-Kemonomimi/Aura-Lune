@@ -16,7 +16,6 @@ export type BigScreenSidePanelProps = Pick<
   | 'trackPath'
   | 'currentLang'
   | 'queue'
-  | 'tracks'
   | 'albums'
   | 'infinityQueue'
   | 'onPlayQueueIndex'
@@ -39,7 +38,6 @@ export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(
   trackPath,
   currentLang = 'en',
   queue,
-  tracks,
   albums,
   infinityQueue,
   onPlayQueueIndex,
@@ -72,7 +70,6 @@ export const BigScreenSidePanel: React.FC<BigScreenSidePanelProps> = React.memo(
     return (
       <BigScreenQueuePanel
         queue={queue}
-        tracks={tracks}
         albums={albums}
         infinityQueue={infinityQueue}
         onPlayQueueIndex={onPlayQueueIndex}

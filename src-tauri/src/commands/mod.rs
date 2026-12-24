@@ -15,6 +15,7 @@ pub mod health;
 pub mod integrations;
 pub mod library;
 pub mod library_folders;
+pub mod library_lookup;
 pub mod library_refresh;
 pub mod metadata;
 pub mod paths;
