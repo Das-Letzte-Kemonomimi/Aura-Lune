@@ -1,6 +1,6 @@
 # 🛠️ Aura-Lune — Development, Testing & Release Guide
 
-This document provides complete instructions for setting up the development environment, running tests, and compiling production release artifacts for **Aura-Lune (Kitsune Music Player)** on Linux.
+This document provides complete instructions for setting up the development environment, running tests, and compiling production release artifacts for **Aura-Lune (Kitsune Music Player)** on Linux. For a quick usage reference of all repository scripts, see [SCRIPTS.md](SCRIPTS.md).
 
 ---
 
