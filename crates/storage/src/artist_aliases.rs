@@ -64,30 +64,39 @@ async fn delete_alias(conn: &mut SqliteConnection, key: &str) -> Result<(), Stor
     Ok(())
 }
 
+pub(crate) async fn merge_artists_conn(
+    conn: &mut SqliteConnection,
+    name: &str,
+    into: &str,
+) -> Result<(), StorageError> {
+    let (name, into) = (name.trim(), into.trim());
+    let (key, into_key) = (artist_key(name)?, artist_key(into)?);
+
+    let aliases = load_aliases(conn).await?;
+    let end = ArtistDirectory::build([], [], &aliases).canonical(into).key;
+    if key == into_key || key == end {
+        return Err(refuse(format!(
+            "\"{name}\" and \"{into}\" are already one artist"
+        )));
+    }
+    delete_alias(conn, &key).await?;
+    sqlx::query(
+        "INSERT INTO artist_aliases (alias_name, target_name, created_at) VALUES (?1, ?2, ?3);",
+    )
+    .bind(name)
+    .bind(into)
+    .bind(unix_now_secs())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 impl Database {
     /// Remembers that `name` is the artist `into`, whose name both are shown under from the next
     /// [`Database::reconcile_library`] on. Replaces an earlier merge of `name`.
     pub async fn merge_artists(&self, name: &str, into: &str) -> Result<(), StorageError> {
-        let (name, into) = (name.trim(), into.trim());
-        let (key, into_key) = (artist_key(name)?, artist_key(into)?);
-
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let aliases = load_aliases(&mut tx).await?;
-        let end = ArtistDirectory::build([], [], &aliases).canonical(into).key;
-        if key == into_key || key == end {
-            return Err(refuse(format!(
-                "\"{name}\" and \"{into}\" are already one artist"
-            )));
-        }
-        delete_alias(&mut tx, &key).await?;
-        sqlx::query(
-            "INSERT INTO artist_aliases (alias_name, target_name, created_at) VALUES (?1, ?2, ?3);",
-        )
-        .bind(name)
-        .bind(into)
-        .bind(unix_now_secs())
-        .execute(&mut *tx)
-        .await?;
+        merge_artists_conn(&mut tx, name, into).await?;
         tx.commit().await?;
         Ok(())
     }

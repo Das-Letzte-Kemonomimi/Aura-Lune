@@ -24,7 +24,7 @@ async fn present_buckets(
             if !present || !Path::new(&row.path).is_absolute() {
                 continue;
             }
-            let facts = dedupe_facts(row);
+            let facts = row.dedupe_facts();
             if facts.title_key.is_empty() {
                 continue;
             }
@@ -70,7 +70,7 @@ pub(super) async fn relink_missing(
     let mut to_delete = Vec::new();
     let mut moved = Vec::new();
     for row in &missing {
-        let facts = dedupe_facts(row);
+        let facts = row.dedupe_facts();
         let key = (facts.title_key.clone(), facts.primary_artist_key.clone());
         // Rows added by this rescan (no status yet) are the likeliest new home of a moved file.
         let target = buckets

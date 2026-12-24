@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 326
-- **Command modules:** 63
+- **Registered commands:** 329
+- **Command modules:** 64
 - **Events:** 23 (1 built-in Tauri)
 
 ## Events
@@ -15,7 +15,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://album-cover-updated` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://cover-sync-progress` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh/mod.rs` | `src/hooks/useLibraryRefresh.ts` |
-| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts` |
+| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts` |
 | `auralune://model-download-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/hooks/useAiModels.ts` |
 | `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/status.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
@@ -78,6 +78,14 @@ Complete generated index of every registered Tauri command and event. For host a
 | `autoeq_fetch_profile` | async | 2 | The 10-band profile of one catalog entry (downloaded once, then cached). |
 | `autoeq_refresh_catalog` | async | 1 | Downloads the index and replaces the cache. |
 | `autoeq_search_catalog` | async | 2 | One page of search results from the cached index. |
+
+### `src-tauri/src/commands/backup/mod.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `create_backup` | async | 0 | — |
+| `inspect_backup` | async | 0 | — |
+| `restore_backup` | async | 0 | — |
 
 ### `src-tauri/src/commands/bookmarks.rs`
 

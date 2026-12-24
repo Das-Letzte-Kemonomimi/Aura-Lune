@@ -16,6 +16,8 @@
 //! - [`stats`]: favourites, ratings, play counters and smart queries (smart playlists).
 //! - [`play_events`]: one row per play, written by the playback ticker.
 //! - [`recap`]: Recap and Stats queries over `play_events` (ranges, tops, rhythm, habits, sound).
+//! - [`backup`]: the parts of a backup file, and matching them to the songs of this library.
+//! - `reset`: emptying one part of the data.
 //! - [`autoplay`]: candidate tracks that continue an ended queue.
 //! - [`analysis`]: music analysis results (chords, transcription, waveform peaks, AI models).
 //! - `track_search`: the search box, on top of the `tracks_fts` index.
@@ -24,6 +26,7 @@
 pub mod analysis;
 mod artist_aliases;
 pub mod autoplay;
+pub mod backup;
 pub mod bookmarks;
 pub mod cover_lookup;
 pub mod credits;
@@ -36,6 +39,7 @@ pub mod models;
 pub mod play_events;
 pub mod playlists;
 pub mod recap;
+mod reset;
 pub mod schema;
 mod schema_v11;
 mod schema_v12;
@@ -56,6 +60,7 @@ mod schema_v25;
 mod schema_v26;
 mod schema_v27;
 mod schema_v28;
+mod schema_v29;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;
@@ -66,6 +71,12 @@ pub mod tempo_keys;
 mod track_search;
 
 pub use artist_aliases::MergedArtist;
+pub use backup::{
+    BackupArtistMerge, BackupContents, BackupCuePoint, BackupDevice, BackupPart, BackupPlayEvent,
+    BackupPlaylist, BackupPreset, BackupResumePoint, BackupSmartPlaylist, BackupTrack,
+    FavouritesPart, OfTrack, PlaylistsPart, PlaysPart, RestoreMode, RestoreSummary, SettingClass,
+    SoundPart, ThemesPart, TrackFavourites, TrackPlays, setting_class,
+};
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
 pub use library::ScanWriteCache;
 pub use library_merge::{MergeOutcome, RefreshTrackRow, TrackMerge};

@@ -25,6 +25,7 @@ pub use commands::analysis::*;
 pub use commands::artist_merge::*;
 pub use commands::audio_report::*;
 pub use commands::autoeq::*;
+pub use commands::backup::{create_backup, inspect_backup, restore_backup};
 pub use commands::bookmarks::*;
 pub use commands::credits::*;
 pub use commands::devices::*;
@@ -323,6 +324,9 @@ pub fn run() {
             show_desktop_notification,
             export_playlist_m3u8,
             import_playlist_m3u8,
+            create_backup,
+            inspect_backup,
+            restore_backup,
             export_profile_backup,
             import_profile_backup,
             validate_listenbrainz_token,

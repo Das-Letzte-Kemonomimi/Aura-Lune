@@ -272,7 +272,7 @@ pub struct QueueCursorState {
 ///
 /// The same `play_key` is sent repeatedly while a track plays (every flush); the listened time
 /// only grows and the end fields are filled in once, so replays and reordering are harmless.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlayEventUpsert {
     pub play_key: String,
     pub track_id: i64,

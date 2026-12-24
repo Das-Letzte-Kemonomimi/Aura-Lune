@@ -6,6 +6,9 @@
 
 use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn};
 use crate::{Database, StorageError};
+use domain::album_grouping::album_title_key;
+use domain::artist_credit::{artist_match_key, primary_artist_name};
+use domain::library_dedupe::DedupeFacts;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqliteConnection};
 use std::collections::HashSet;
@@ -29,6 +32,51 @@ pub struct RefreshTrackRow {
     pub bit_depth: Option<i64>,
     pub file_size: i64,
     pub audio_md5: Option<String>,
+}
+
+impl RefreshTrackRow {
+    /// What this row says about which recording it is.
+    pub fn dedupe_facts(&self) -> DedupeFacts {
+        DedupeFacts {
+            audio_md5: self.audio_md5.clone(),
+            format: self.format.clone(),
+            sample_rate: self.sample_rate,
+            channels: self.channels,
+            ..song_facts(
+                &self.path,
+                &self.title,
+                &self.artist,
+                self.album_title.as_deref(),
+                (self.disc_no, self.track_no),
+                self.duration_ms,
+            )
+        }
+    }
+}
+
+/// The facts tags give about a song. The path may come from another system, so both separators count.
+pub(crate) fn song_facts(
+    path: &str,
+    title: &str,
+    artist: &str,
+    album: Option<&str>,
+    (disc_no, track_no): (Option<i64>, Option<i64>),
+    duration_ms: i64,
+) -> DedupeFacts {
+    let file_name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    DedupeFacts {
+        title_key: album_title_key(title),
+        primary_artist_key: artist_match_key(&primary_artist_name(artist)),
+        album_key: album_title_key(album.unwrap_or_default()),
+        disc_no,
+        track_no,
+        duration_ms,
+        file_stem: Path::new(file_name)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().to_lowercase())
+            .unwrap_or_default(),
+        ..DedupeFacts::default()
+    }
 }
 
 /// One keeper and the duplicates to merge into it, see [`Database::merge_tracks`].
