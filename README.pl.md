@@ -1,7 +1,12 @@
 <div align="center">
-  <img src="src-tauri/icons/icon_lineout.svg" alt="" width="84" height="84" />
+  <img src="docs/media/banner.png" alt="Auralune — Baner Kitsune Music Player" width="880" />
 
-  <h1>Auralune</h1>
+  <h1>Auralune (Kitsune Player) 🌸🎧</h1>
+  <p><strong>Natywny, wysoce konfigurowalny odtwarzacz muzyki dla Linuksa łączący wygodę Powerampa, elastyczność foobar2000, wymienny silnik DSP w czasie rzeczywistym, separację stemów AI i estetykę anime.</strong></p>
+
+  <p>
+    <a href="README.md">🇬🇧 English</a> &nbsp;|&nbsp; <strong>🇵🇱 Polski</strong>
+  </p>
 
   <p>
     <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases">Lista zmian</a>
