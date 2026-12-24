@@ -13,7 +13,7 @@ use super::paths::{
     normalize_media_ext as normalize_bg_ext,
 };
 const MAX_IMAGE_BG_BYTES: usize = 25 * 1024 * 1024;
-const MAX_VIDEO_BG_BYTES: usize = 100 * 1024 * 1024;
+pub(crate) const MAX_VIDEO_BG_BYTES: usize = 100 * 1024 * 1024;
 
 pub(super) fn max_bg_bytes_for_ext(ext: &str) -> usize {
     match ext {

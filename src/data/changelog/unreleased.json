@@ -159,6 +159,10 @@
     {
       "en": "A full library refresh no longer adds everything around a single song you added from outside your music folders.",
       "pl": "Pełne odświeżenie biblioteki nie dodaje już wszystkiego, co leży obok pojedynczego utworu dodanego spoza folderów z muzyką."
+    },
+    {
+      "en": "On Linux, larger video wallpapers now load and play to the end. Before, many stayed blank or froze.",
+      "pl": "W systemie Linux większe tapety wideo wczytują się teraz i odtwarzają do końca. Wcześniej wiele z nich było pustych lub się zacinało."
     }
   ]
 }
