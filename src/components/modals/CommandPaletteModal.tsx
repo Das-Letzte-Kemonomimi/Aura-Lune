@@ -1,5 +1,6 @@
 import type { AppTab } from '../../types/navigation';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
+import type { DspEngineType } from '../../types/playback';
 import type { AmbienceMode } from '../player/ambienceModes';
 import React, { useState, useEffect, useRef } from 'react';
 import { Search } from '../ui/icons';
@@ -26,7 +27,7 @@ export interface CommandPaletteModalProps {
   onToggleShuffle: () => void;
   onToggleStopAfterCurrent?: () => void;
   onSetAmbience: (mode: AmbienceMode) => void;
-  onSetDspEngine: (engine: 'RubberBand' | 'SoundTouch') => void;
+  onSetDspEngine: (engine: DspEngineType) => void;
   onResetDsp: () => void;
   onOpenBigScreen: () => void;
   onOpenReplayGainScanner: () => void;

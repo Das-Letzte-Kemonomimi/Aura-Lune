@@ -192,7 +192,7 @@ fn engine_facts(state: &AppState) -> EngineFacts {
     EngineFacts {
         element: state.engine.status_snapshot().audio_path.sink,
         device_count: DeviceManager::list_sinks().ok().map(|sinks| sinks.len()),
-        engines: [DspEngine::RubberBand, DspEngine::SoundTouch]
+        engines: DspEngine::TIME_STRETCHERS
             .into_iter()
             .map(|engine| EngineHealthDto {
                 engine,

@@ -2,8 +2,11 @@ import type { QueueItem } from './queue';
 
 export type AlbumPlaybackBehavior = 'replace' | 'append' | 'single';
 
+/** `RubberBand` is Rubber Band's faster engine (R2), `RubberBandR3` its finer one. */
+export type DspEngineType = 'Bypass' | 'RubberBand' | 'RubberBandR3' | 'SoundTouch';
+
 export interface DspCapabilities {
-  engine: 'Bypass' | 'RubberBand' | 'SoundTouch';
+  engine: DspEngineType;
   name: string;
   min_pitch_semitones: number;
   max_pitch_semitones: number;
@@ -70,7 +73,7 @@ export interface PlaybackStatus {
   pitch_semitones: number;
   tempo_ratio: number;
   rate_ratio: number;
-  engine: 'Bypass' | 'RubberBand' | 'SoundTouch';
+  engine: DspEngineType;
   capabilities: DspCapabilities;
   loop_mode?: 'None' | 'Track' | 'Queue';
   shuffle?: boolean;

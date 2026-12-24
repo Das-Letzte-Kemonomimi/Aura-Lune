@@ -179,7 +179,8 @@ The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by are
   - **Playback Rate**: Simultaneous analog-style tempo and pitch scaling, plus **Tap Tempo** BPM detection & live DSP sync.
 - **Swappable DSP Engines**:
   - **Direct Bit-Perfect Bypass**: Zero-overhead passthrough when DSP and EQ are off.
-  - **Rubber Band**: Studio-grade phase vocoder, vocal formant preservation, high-fidelity time stretching.
+  - **Rubber Band R2**: Fast phase vocoder with crisp transients and a low CPU load.
+  - **Rubber Band R3**: The finer Rubber Band engine, for the cleanest vocals, bass and full mixes at a higher CPU load.
   - **SoundTouch**: Ultra-low CPU overhead, instant real-time responsiveness.
 - **On-The-Fly Seamless Switching**: Switch DSP engines and presets live during playback without dropouts, underruns, or clicks, with global, per-album, or per-track preset recall.
 - **Equalization, AutoEQ & Dynamics**:

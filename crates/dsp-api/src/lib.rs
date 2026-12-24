@@ -22,29 +22,37 @@ pub enum DspError {
 pub enum DspEngine {
     #[default]
     Bypass,
+    /// Rubber Band's faster engine (R2). Keeps the plain name that saved settings use.
     RubberBand,
+    /// Rubber Band's finer engine (R3): better sound for much more CPU.
+    RubberBandR3,
     SoundTouch,
 }
 
 impl DspEngine {
+    /// Every engine that processes the sound, so all but `Bypass`.
+    pub const TIME_STRETCHERS: [DspEngine; 3] = [
+        DspEngine::RubberBand,
+        DspEngine::RubberBandR3,
+        DspEngine::SoundTouch,
+    ];
+
     /// Name stored in settings and presets and sent to the UI.
     pub fn as_str(self) -> &'static str {
         match self {
             DspEngine::Bypass => "Bypass",
             DspEngine::RubberBand => "RubberBand",
+            DspEngine::RubberBandR3 => "RubberBandR3",
             DspEngine::SoundTouch => "SoundTouch",
         }
     }
 
     /// Case-insensitive name lookup; an unknown name means `Bypass`.
     pub fn from_name(name: &str) -> Self {
-        if name.eq_ignore_ascii_case("RubberBand") {
-            DspEngine::RubberBand
-        } else if name.eq_ignore_ascii_case("SoundTouch") {
-            DspEngine::SoundTouch
-        } else {
-            DspEngine::Bypass
-        }
+        Self::TIME_STRETCHERS
+            .into_iter()
+            .find(|engine| name.eq_ignore_ascii_case(engine.as_str()))
+            .unwrap_or(DspEngine::Bypass)
     }
 }
 
@@ -83,7 +91,7 @@ pub struct DspLimits {
 impl DspEngine {
     pub const fn limits(self) -> DspLimits {
         match self {
-            DspEngine::Bypass | DspEngine::RubberBand => DspLimits {
+            DspEngine::Bypass | DspEngine::RubberBand | DspEngine::RubberBandR3 => DspLimits {
                 min_pitch_semitones: -24.0,
                 max_pitch_semitones: 24.0,
                 min_tempo_ratio: 0.15,
@@ -120,14 +128,26 @@ impl DspEngine {
             },
             DspEngine::RubberBand => DspCapabilities {
                 engine: *self,
-                name: "Rubber Band".to_string(),
+                name: "Rubber Band R2".to_string(),
                 min_pitch_semitones,
                 max_pitch_semitones,
                 min_tempo_ratio,
                 max_tempo_ratio,
                 supports_formants: false,
                 description:
-                    "Precise Rubber Band R2 engine (real time, crisp transients, tempo down to 15%)"
+                    "Fast Rubber Band engine (crisp transients, low CPU overhead, tempo down to 15%)"
+                        .to_string(),
+            },
+            DspEngine::RubberBandR3 => DspCapabilities {
+                engine: *self,
+                name: "Rubber Band R3".to_string(),
+                min_pitch_semitones,
+                max_pitch_semitones,
+                min_tempo_ratio,
+                max_tempo_ratio,
+                supports_formants: false,
+                description:
+                    "Finer Rubber Band engine (cleaner vocals and bass, high CPU use, tempo down to 15%)"
                         .to_string(),
             },
             DspEngine::SoundTouch => DspCapabilities {

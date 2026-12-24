@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import type { PlaybackStatus, DspPresetRecord } from '../../types/playback';
+import { DSP_ENGINE_NAMES, isDspEngine } from '../../utils/dspEngines';
 import { fmt } from '../../utils/fmt';
 import type { UseDspManagerOptions } from '../useDspManager';
 
@@ -44,7 +45,8 @@ export function useDspPresets({ status, setStatus, showMessage, loc }: UseDspMan
       try {
         const res = await invoke<PlaybackStatus>('load_dsp_preset', { preset });
         setStatus(res);
-        showMessage(fmt(loc.notifications.dspPresetLoadedMsg, preset.name, preset.engine));
+        const engine = isDspEngine(preset.engine) ? DSP_ENGINE_NAMES[preset.engine] : preset.engine;
+        showMessage(fmt(loc.notifications.dspPresetLoadedMsg, preset.name, engine));
       } catch (e: unknown) {
         showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }

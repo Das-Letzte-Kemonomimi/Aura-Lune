@@ -34,28 +34,30 @@ fn test_audio_format_validation() {
 
 #[test]
 fn test_dsp_engine_name_round_trip_and_fallback() {
-    use dsp_api::DspEngine;
-    for e in [
-        DspEngine::Bypass,
-        DspEngine::RubberBand,
-        DspEngine::SoundTouch,
-    ] {
+    for e in [DspEngine::Bypass]
+        .into_iter()
+        .chain(DspEngine::TIME_STRETCHERS)
+    {
         assert_eq!(DspEngine::from_name(e.as_str()), e);
         assert_eq!(e.to_string(), e.as_str());
     }
     assert_eq!(DspEngine::from_name("soundtouch"), DspEngine::SoundTouch);
+    // The name that settings and presets saved before R3 could be chosen: it always meant R2.
     assert_eq!(DspEngine::from_name("RUBBERBAND"), DspEngine::RubberBand);
+    assert_eq!(
+        DspEngine::from_name("rubberbandr3"),
+        DspEngine::RubberBandR3
+    );
     assert_eq!(DspEngine::from_name(""), DspEngine::Bypass);
     assert_eq!(DspEngine::from_name("unknown"), DspEngine::Bypass);
 }
 
 #[test]
 fn capabilities_and_validation_use_the_same_limits() {
-    for engine in [
-        DspEngine::Bypass,
-        DspEngine::RubberBand,
-        DspEngine::SoundTouch,
-    ] {
+    for engine in [DspEngine::Bypass]
+        .into_iter()
+        .chain(DspEngine::TIME_STRETCHERS)
+    {
         let caps = engine.capabilities();
         for (pitch, tempo) in [
             (caps.min_pitch_semitones, caps.min_tempo_ratio),

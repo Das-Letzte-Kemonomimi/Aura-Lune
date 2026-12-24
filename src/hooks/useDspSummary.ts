@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { PlaybackStatus } from '../types/player';
+import { DSP_ENGINE_NAMES } from '../utils/dspEngines';
 import { getTransposedKey } from '../utils/harmonicMixing';
 
 /** What pitch, tempo and rate add up to for this track, and the badge that says so. */
@@ -46,7 +47,8 @@ export function useDspSummary(status: PlaybackStatus, activeTrackKeyBpm: { key: 
 
   const dspBadgeText = useMemo(() => {
     if (status.engine === 'Bypass') return 'Bypass';
-    const { engine, hasPitch, hasTempo, hasRate, totalSpeedRatio, totalPitchSemitones, tempoRatio, pitchSt, rateRatio, rateSemitones } = dspCombination;
+    const { hasPitch, hasTempo, hasRate, totalSpeedRatio, totalPitchSemitones, tempoRatio, pitchSt, rateRatio, rateSemitones } = dspCombination;
+    const engine = DSP_ENGINE_NAMES[dspCombination.engine];
 
     if (!hasPitch && !hasTempo && !hasRate) {
       return `${engine} 1.00x`;
@@ -70,7 +72,8 @@ export function useDspSummary(status: PlaybackStatus, activeTrackKeyBpm: { key: 
 
   const dspBadgeTitle = useMemo(() => {
     if (status.engine === 'Bypass') return 'DSP Bypass';
-    const { engine, tempoRatio, pitchSt, rateRatio, rateSemitones, totalSpeedRatio, totalPitchSemitones, totalKey, totalBpm } = dspCombination;
+    const { tempoRatio, pitchSt, rateRatio, rateSemitones, totalSpeedRatio, totalPitchSemitones, totalKey, totalBpm } = dspCombination;
+    const engine = DSP_ENGINE_NAMES[dspCombination.engine];
     let text = `${engine} [T: ${tempoRatio.toFixed(2)}x, P: ${pitchSt >= 0 ? `+${pitchSt.toFixed(2)}` : pitchSt.toFixed(2)}st, R: ${rateRatio.toFixed(2)}x (${rateSemitones >= 0 ? `+${rateSemitones.toFixed(2)}` : rateSemitones.toFixed(2)}st)] → Σ Speed: ${totalSpeedRatio.toFixed(2)}x, Σ Pitch: ${totalPitchSemitones >= 0 ? `+${totalPitchSemitones.toFixed(2)}` : totalPitchSemitones.toFixed(2)}st`;
     if (totalKey) {
       text += ` • Key: ${totalKey.camelot} (${totalKey.keyName})`;
