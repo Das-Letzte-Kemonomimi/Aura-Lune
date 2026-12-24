@@ -1,5 +1,6 @@
 import { createField } from './field';
 import { DEPTH_LAYERS, windAt, type DepthLayer } from './motion';
+import { lit } from './pulse';
 import { bakeLight, bakeSprite, createSprites, type Rgb } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
@@ -30,6 +31,8 @@ const START_BELOW = 20;
 const FIRE_HEIGHT = 120;
 /** An ember loses this part of its rising speed over its life. */
 const SLOWDOWN = 0.45;
+/** A beat lights the embers again that are past this part of their life, and so almost out. */
+const SPENT = 0.88;
 
 /** Sparks that rise from a fire below the window and cool down on the way. */
 export function embersScene(stage: AmbienceStage): AmbienceScene {
@@ -83,13 +86,13 @@ export function embersScene(stage: AmbienceStage): AmbienceScene {
     const baked = sprites();
     ctx.globalCompositeOperation = 'lighter';
     if (baked.fire) {
-      ctx.globalAlpha = 0.85 + Math.sin(tick * 0.045) * 0.08 + Math.sin(tick * 0.117) * 0.07;
+      ctx.globalAlpha = lit(0.85 + Math.sin(tick * 0.045) * 0.08 + Math.sin(tick * 0.117) * 0.07, stage.pulse, 0.15);
       ctx.drawImage(baked.fire, 0, stage.height - FIRE_HEIGHT, stage.width, FIRE_HEIGHT);
     }
 
     eachEmber((e, layer, depth) => {
       e.age += k;
-      if (e.age >= e.life) ignite(e, layer);
+      if (e.age >= e.life || (stage.pulse.isHit && e.age > e.life * SPENT)) ignite(e, layer);
       const part = e.age / e.life;
       e.sway += e.swaySpeed * k;
       e.flicker += e.flickerSpeed * k;
@@ -100,7 +103,7 @@ export function embersScene(stage: AmbienceStage): AmbienceScene {
 
       const sprite = baked.embers[depth][Math.min(HEAT.length - 1, Math.floor(part * HEAT.length))];
       if (!sprite) return;
-      ctx.globalAlpha = layer.alpha * (1 - part ** 3) * (0.78 + Math.sin(e.flicker) * 0.22);
+      ctx.globalAlpha = (1 - part ** 3) * lit(layer.alpha * (0.78 + Math.sin(e.flicker) * 0.22), stage.pulse, 0.25);
       // The sprite's vertical axis follows the flight, and a faster ember is longer.
       const speed = Math.hypot(speedX, speedY);
       const across = (e.scale * stage.resolution) / speed;

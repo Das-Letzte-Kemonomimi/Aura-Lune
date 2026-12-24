@@ -70,7 +70,8 @@ export function usePaletteResults({
     for (const act of systemActions) {
       if (
         act.title.toLowerCase().includes(q) ||
-        (act.subtitle && act.subtitle.toLowerCase().includes(q))
+        act.subtitle?.toLowerCase().includes(q) ||
+        act.keywords?.toLowerCase().includes(q)
       ) {
         results.push(act);
       }

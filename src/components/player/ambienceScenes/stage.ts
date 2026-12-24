@@ -1,8 +1,10 @@
-/** How the music moves a scene, both 0 to 1. Every scene must look finished at 0. */
+/** How the music moves a scene; the numbers are 0 to 1. Every scene must look finished at 0. */
 export interface AmbiencePulse {
   energy: number;
   /** Jumps up on a beat and fades out. */
   beat: number;
+  /** Whether a beat began with this picture. */
+  isHit: boolean;
 }
 
 /** What a scene draws on. Everything but `ctx` and `rng` can change between two frames. */

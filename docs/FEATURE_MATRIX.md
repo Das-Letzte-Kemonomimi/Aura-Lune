@@ -311,7 +311,8 @@
   - Animations stop in a window nobody can see (tray, minimized, another workspace); playback, scrobbling and timers go on.
   - While another window is in use they slow down, freeze or keep full speed (Settings → Appearance). Lyrics and progress always stay live.
 - [x] **Anime Ambience FX (`AnimeAmbienceFX`)**:
-  - Configurable canvas particle effects: falling sakura petals, fireflies, snow, rain.
+  - 16 canvas particle effects in near and far layers: sakura, momiji, feathers, snow, rain, butterflies, bubbles, fireflies, embers, lanterns, bokeh, neon rain, matrix rain, meteors, aurora and fireworks.
+  - Settings → Now Playing: detail (Light, Balanced, Rich) and *Move with the music* (off by default), which speeds an effect up with the loudness and brightens it on the beat.
 - [x] **Interchangeable app icon styles & configurable cursor effects (Hover Glow)**:
   - Icon switch: classic style (*Classic Icon*) vs neon style (*Lineout Neon*).
   - Optional toggle in Settings to turn off button brightening and glow on hover (Hover Glow / Spotlight).

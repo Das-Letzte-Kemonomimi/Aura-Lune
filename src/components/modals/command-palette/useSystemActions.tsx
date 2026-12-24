@@ -333,6 +333,7 @@ export function useSystemActions({
         type: 'action',
         title: fmt(loc.commandPalette.actionAmbience, ambienceName(loc, mode)),
         subtitle: ambienceSubtitle(loc, mode),
+        keywords: loc.settings.player.ambienceGroup,
         icon: <Sparkles size={18} />,
         onExecute: () => {
           onSetAmbience(mode);

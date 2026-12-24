@@ -1,5 +1,6 @@
 import { countFor, growPool } from './detail';
 import { createScatter } from './motion';
+import { lit } from './pulse';
 import { bakeLight, bakeSprite, createSprites, type Rgb } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
@@ -141,7 +142,7 @@ export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
       if (!baked.star) continue;
       const light = 0.5 + Math.sin(star.phase) * 0.5;
       const half = LIVE_STAR_RADIUS * (0.55 + star.radius * 0.5 + light * 0.2);
-      ctx.globalAlpha = 0.2 + light * 0.8;
+      ctx.globalAlpha = lit(0.2 + light * 0.8, stage.pulse, 0.4);
       ctx.drawImage(baked.star, star.x * stage.width - half, star.y * stage.height - half, half * 2, half * 2);
     }
 

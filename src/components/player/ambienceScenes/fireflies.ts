@@ -1,5 +1,6 @@
 import { createField } from './field';
 import { DEPTH_LAYERS, wrap } from './motion';
+import { lit } from './pulse';
 import { bakeLight, createSprites, type Rgb } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
@@ -85,7 +86,8 @@ export function firefliesScene(stage: AmbienceStage): AmbienceScene {
         f.trailAt = (f.trailAt + 1) % TRAIL_POINTS;
       }
 
-      const light = blinkAt(f.blink) * Math.min(1, layer.alpha + 0.15);
+      // On a beat also the dark ones glow a little.
+      const light = lit(blinkAt(f.blink) * Math.min(1, layer.alpha + 0.15), stage.pulse, 0.3 * layer.alpha);
       const sprite = baked[depth][f.color];
       if (light < 0.01 || !sprite) return;
       const radius = GLOW_RADIUS * layer.size;

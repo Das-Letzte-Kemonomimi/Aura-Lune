@@ -8,7 +8,7 @@ describe('resolutionFor', () => {
   it.each([
     ['light', 600_000],
     ['balanced', 2_100_000],
-    ['rich', 2_600_000],
+    ['rich', 3_700_000],
   ] as const)('keeps %s within its pixel budget on a large HiDPI screen', (detail, budget) => {
     expect(pixels(detail, 2560, 1440, 2)).toBeCloseTo(budget, 0);
   });

@@ -1,5 +1,6 @@
 import { createField } from './field';
 import { DEPTH_LAYERS, wrap } from './motion';
+import { lit } from './pulse';
 import { bakeSprite, createSprites, type Rgb } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
@@ -68,7 +69,7 @@ export function bokehScene(stage: AmbienceStage): AmbienceScene {
       if (!sprite) return;
       const breath = Math.sin(d.phase);
       const half = RADIUS * layer.size * d.scale * (1 + breath * 0.05);
-      ctx.globalAlpha = layer.alpha * (0.74 + breath * 0.26);
+      ctx.globalAlpha = lit(layer.alpha * (0.74 + breath * 0.26), stage.pulse, 0.2 * layer.alpha);
       ctx.drawImage(sprite, d.x - half, d.y - half, half * 2, half * 2);
     });
     ctx.globalAlpha = 1;

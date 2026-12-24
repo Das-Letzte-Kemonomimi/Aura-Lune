@@ -79,6 +79,19 @@ describe('PlayerSettingsView', () => {
     expect(screen.getByRole('tab', { name: loc.desktopOverlay.sizeLarge }).getAttribute('aria-selected')).toBe('true');
   });
 
+  it('saves the detail of the particle effect and whether it moves with the music', () => {
+    render(<Page />);
+    const detail = (name: string) => screen.getByRole('tab', { name });
+    const music = screen.getByRole('switch', { name: loc.settings.player.moveWithMusic }) as HTMLInputElement;
+    expect(detail(loc.settings.player.detailBalanced).getAttribute('aria-selected')).toBe('true');
+    expect(music.checked).toBe(false);
+
+    fireEvent.click(detail(loc.settings.player.detailRich));
+    fireEvent.click(music);
+    expect(localStorage.getItem('auralune_ambience_detail')).toBe('rich');
+    expect(localStorage.getItem('auralune_ambience_reactive')).toBe('true');
+  });
+
   it('offers only the options of the chosen display', () => {
     render(<Page />);
     const optionsShown = () =>

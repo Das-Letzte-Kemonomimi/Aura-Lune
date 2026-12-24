@@ -1,4 +1,5 @@
 import { createField } from './field';
+import { lit } from './pulse';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 /** Rain of one kind: how it looks and how it falls. */
@@ -22,6 +23,8 @@ export interface RainKind {
   groundDepth: number;
   colors: number;
   blend: GlobalCompositeOperation;
+  /** How much brighter a beat makes the drops, 0 to 1. */
+  beatGlow: number;
 }
 
 export interface RainSprites {
@@ -91,7 +94,7 @@ export function rainfallScene(stage: AmbienceStage, kind: RainKind, sprites: () 
       const sprite = baked.streaks[depth][d.color];
       if (!sprite) return;
       const length = d.speed * FRAMES_PER_PICTURE * kind.stretch;
-      ctx.globalAlpha = layer.alpha;
+      ctx.globalAlpha = lit(layer.alpha, stage.pulse, kind.beatGlow);
       // A sheared copy leans the streak without turning it; the head is at the drop.
       ctx.setTransform(resolution, 0, -slant * resolution, resolution, d.x * resolution, d.y * resolution);
       ctx.drawImage(sprite, -streakWidth / 2, -length, streakWidth, length);
