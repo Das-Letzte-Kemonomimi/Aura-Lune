@@ -1,4 +1,5 @@
 /** Artwork that is drawn once and then only copied with `drawImage`. */
+import type { AmbienceStage } from './stage';
 
 export type Rgb = readonly [red: number, green: number, blue: number];
 
@@ -78,18 +79,43 @@ export function bakeSprite(
   return canvas;
 }
 
+/**
+ * The sprites of a scene. Baked again when the canvas resolution changed enough to see, so that
+ * dragging a window edge does not bake on every step.
+ */
+export function createSprites<T>(stage: Pick<AmbienceStage, 'resolution'>, bake: (resolution: number) => T): () => T {
+  let bakedAt = stage.resolution;
+  let sprites = bake(bakedAt);
+  return () => {
+    const ratio = stage.resolution / bakedAt;
+    if (ratio > 1.25 || ratio < 0.8) {
+      bakedAt = stage.resolution;
+      sprites = bake(bakedAt);
+    }
+    return sprites;
+  };
+}
+
 const GLOW_STOPS = 10;
 
-/** A round light that is strongest in the middle and fades out without a visible edge. */
-export function bakeGlow([red, green, blue]: Rgb, radius: number, resolution: number): HTMLCanvasElement | null {
+/** Fills a round light that is strongest in the middle and fades out without a visible edge. */
+function fillGlow(ctx: CanvasRenderingContext2D, [red, green, blue]: Rgb, radius: number, strength: number) {
+  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+  for (let i = 0; i <= GLOW_STOPS; i += 1) {
+    const distance = i / GLOW_STOPS;
+    // The colour stays the same down to alpha 0: fading to transparent black leaves a grey ring.
+    const alpha = strength * (1 - distance) ** 2;
+    gradient.addColorStop(distance, `rgba(${red}, ${green}, ${blue}, ${alpha.toFixed(4)})`);
+  }
+  ctx.fillStyle = gradient;
+  ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+}
+
+/** A light with a wide coloured glow and a small bright core, `radius` units to the edge of the glow. */
+export function bakeLight(core: Rgb, glow: Rgb, radius: number, resolution: number): HTMLCanvasElement | null {
   return bakeSprite(radius * 2, radius * 2, resolution, (ctx) => {
-    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-    for (let i = 0; i <= GLOW_STOPS; i += 1) {
-      const distance = i / GLOW_STOPS;
-      // The colour stays the same down to alpha 0: fading to transparent black leaves a grey ring.
-      gradient.addColorStop(distance, `rgba(${red}, ${green}, ${blue}, ${((1 - distance) ** 2.4).toFixed(4)})`);
-    }
-    ctx.fillStyle = gradient;
-    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+    fillGlow(ctx, glow, radius, 0.75);
+    fillGlow(ctx, core, radius * 0.4, 1);
+    fillGlow(ctx, core, radius * 0.24, 1);
   });
 }

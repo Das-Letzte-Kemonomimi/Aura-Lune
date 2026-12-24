@@ -4,7 +4,7 @@ import { prefersReducedMotion } from '../../utils/prefersReducedMotion';
 import { mulberry32 } from '../../utils/seededRandom';
 import type { AmbienceMode } from './ambienceModes';
 import { createAmbienceScene, type AmbienceStage } from './ambienceScenes';
-import { CSS_PX_PER_UNIT } from './ambienceScenes/detail';
+import { CSS_PX_PER_UNIT, densityFor, resolutionFor } from './ambienceScenes/detail';
 import { createDrawBudget } from './ambienceScenes/drawBudget';
 
 interface AnimeAmbienceFXProps {
@@ -43,8 +43,6 @@ export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // The backing store is half the device-pixel size: one logical unit = one device pixel, so a 1× screen
-    // fills a quarter of the pixels of a full-size buffer (the particles are soft anyway) and HiDPI stays at CSS resolution.
     const stage: AmbienceStage = {
       ctx,
       width: 0,
@@ -54,13 +52,19 @@ export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity 
       rng: mulberry32(Math.floor(Math.random() * 2 ** 32)),
       pulse: { energy: 0, beat: 0 },
     };
+    /** Below 1 when drawing took too long (`createDrawBudget`). */
+    let budgetFactor = 1;
+    const applyDensity = () => {
+      stage.density = densityFor('balanced', stage.width, stage.height) * budgetFactor;
+    };
     const applySize = () => {
-      stage.resolution = Math.min(window.devicePixelRatio || 1, 2);
+      stage.resolution = resolutionFor('balanced', window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
       stage.width = Math.max(1, window.innerWidth) / CSS_PX_PER_UNIT;
       stage.height = Math.max(1, window.innerHeight) / CSS_PX_PER_UNIT;
       canvas.width = Math.max(1, Math.round(stage.width * stage.resolution));
       canvas.height = Math.max(1, Math.round(stage.height * stage.resolution));
-      ctx.setTransform(canvas.width / stage.width, 0, 0, canvas.height / stage.height, 0, 0);
+      ctx.setTransform(stage.resolution, 0, 0, stage.resolution, 0, 0);
+      applyDensity();
     };
     applySize();
 
@@ -78,7 +82,8 @@ export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity 
       sceneRef.current = (dt) => {
         const start = performance.now();
         drawFrame(dt * FRAME_RATE_BASE);
-        stage.density = adjustDensity(performance.now() - start, dt);
+        budgetFactor = adjustDensity(performance.now() - start, dt);
+        applyDensity();
       };
       wake();
     }

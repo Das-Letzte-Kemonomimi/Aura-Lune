@@ -33,11 +33,11 @@ describe('AnimeAmbienceFX', () => {
 
   it('draws ember glows from cached sprites instead of a per-particle blur', () => {
     render(<AnimeAmbienceFX mode="embers" />);
+    raf.step(34);
+    const [drawImages, gradients] = [count('drawImage'), count('createRadialGradient')];
     for (let i = 0; i < 4; i++) raf.step(34);
-    const drawImages = count('drawImage');
-    expect(drawImages).toBeGreaterThan(0);
-    // The sprite is rendered once per glow colour (4 ember colours), not once per frame or particle.
-    expect(count('createRadialGradient')).toBeLessThanOrEqual(4);
+    expect(count('drawImage')).toBeGreaterThan(drawImages);
+    expect(count('createRadialGradient')).toBe(gradients);
   });
 
   it('renders nothing and keeps no loop running when off', () => {

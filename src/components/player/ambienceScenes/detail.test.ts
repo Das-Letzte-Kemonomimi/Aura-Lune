@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { countFor, densityFor, growPool, resolutionFor, type AmbienceDetail } from './detail';
+import { countFor, coverageFor, densityFor, growPool, resolutionFor, type AmbienceDetail } from './detail';
 
 const pixels = (detail: AmbienceDetail, width: number, height: number, dpr: number) =>
   (width / 2) * (height / 2) * resolutionFor(detail, width, height, dpr) ** 2;
@@ -7,7 +7,7 @@ const pixels = (detail: AmbienceDetail, width: number, height: number, dpr: numb
 describe('resolutionFor', () => {
   it.each([
     ['light', 600_000],
-    ['balanced', 1_300_000],
+    ['balanced', 2_100_000],
     ['rich', 2_600_000],
   ] as const)('keeps %s within its pixel budget on a large HiDPI screen', (detail, budget) => {
     expect(pixels(detail, 2560, 1440, 2)).toBeCloseTo(budget, 0);
@@ -42,6 +42,16 @@ describe('particle counts', () => {
   it('never goes over 2.5 times the base count', () => {
     expect(count('rich', 5000, 5000)).toBeLessThanOrEqual(150);
     expect(countFor({ density: 9 }, 60)).toBe(150);
+  });
+});
+
+describe('coverageFor', () => {
+  it.each([[440, 280], [960, 540], [1920, 1080]])('fills a %i×%i window unless detail or drawing time is short', (width, height) => {
+    const coverage = (density: number) => coverageFor({ density, width, height });
+    expect(coverage(densityFor('balanced', width, height))).toBe(1);
+    expect(coverage(densityFor('rich', width, height))).toBe(1);
+    expect(coverage(densityFor('light', width, height))).toBeCloseTo(0.6);
+    expect(coverage(densityFor('balanced', width, height) * 0.4)).toBeCloseTo(0.4);
   });
 });
 

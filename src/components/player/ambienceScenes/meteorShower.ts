@@ -1,124 +1,177 @@
 import { countFor, growPool } from './detail';
-import { glowPainter, type AmbienceScene, type AmbienceStage } from './stage';
+import { createScatter } from './motion';
+import { bakeLight, bakeSprite, createSprites, type Rgb } from './sprites';
+import type { AmbienceScene, AmbienceStage } from './stage';
 
 interface Meteor {
   x: number;
   y: number;
   speed: number;
   angle: number;
-  thickness: number;
-  tailColor: string;
-  /** Gradient along the tail, with the head at the origin. */
-  tail: CanvasGradient;
-  tailX: number;
-  tailY: number;
-  active: boolean;
-  cooldown: number;
+  scale: number;
+  kind: number;
+  /** Frames since it lit up; negative while it waits. */
+  age: number;
+  life: number;
 }
 
 interface Star {
+  /** Position as a part of the window, so the sky fits any size. */
   x: number;
   y: number;
   radius: number;
+  tint: Rgb;
   phase: number;
-  pulseSpeed: number;
-  color: string;
+  speed: number;
 }
 
-/** Twinkling stars with a meteor now and then. */
+const TINTS: readonly Rgb[] = [
+  [255, 255, 255],
+  [255, 255, 255],
+  [200, 216, 255],
+  [214, 190, 255],
+  [255, 232, 205],
+];
+const TAILS: readonly Rgb[] = [
+  [150, 110, 255],
+  [80, 190, 255],
+  [130, 230, 215],
+];
+const STILL_STARS = 170;
+const LIVE_STARS = 20;
+const LIVE_STAR_RADIUS = 5;
+const TAIL_LENGTH = 130;
+const METEOR_HEIGHT = 22;
+/** One meteor in this many is a large, slow fireball. */
+const FIREBALL_ODDS = 12;
+
+const rgba = ([red, green, blue]: Rgb, alpha: number) => `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+
+/** A tapered tail to the left and the glowing head on the right. */
+function paintMeteor(ctx: CanvasRenderingContext2D, color: Rgb, resolution: number) {
+  const head = TAIL_LENGTH / 2 - METEOR_HEIGHT / 2;
+  const tail = -TAIL_LENGTH / 2;
+  const gradient = ctx.createLinearGradient(tail, 0, head, 0);
+  gradient.addColorStop(0, rgba(color, 0));
+  gradient.addColorStop(0.5, rgba(color, 0.35));
+  gradient.addColorStop(0.88, rgba(color, 0.95));
+  gradient.addColorStop(1, '#ffffff');
+  ctx.fillStyle = gradient;
+  ctx.shadowColor = rgba(color, 0.8);
+  ctx.shadowBlur = 6 * resolution;
+  ctx.beginPath();
+  ctx.moveTo(tail, 0);
+  ctx.lineTo(head, -1.1);
+  ctx.arc(head, 0, 1.1, -Math.PI / 2, Math.PI / 2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  const flare = ctx.createRadialGradient(head, 0, 0, head, 0, METEOR_HEIGHT / 2);
+  flare.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  flare.addColorStop(0.16, rgba([225, 235, 255], 0.75));
+  flare.addColorStop(0.45, rgba(color, 0.2));
+  flare.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = flare;
+  ctx.fillRect(head - METEOR_HEIGHT / 2, -METEOR_HEIGHT / 2, METEOR_HEIGHT, METEOR_HEIGHT);
+}
+
+/** A star field with a few twinkling stars, and a meteor now and then. */
 export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
   const { ctx, rng } = stage;
-  const drawGlow = glowPainter(ctx);
-  const backgroundStars: Star[] = [];
-  const createStar = (): Star => ({
-    x: rng() * stage.width,
-    y: rng() * stage.height,
-    radius: 0.8 + rng() * 1.8,
-    phase: rng() * Math.PI * 2,
-    pulseSpeed: 0.015 + rng() * 0.03,
-    color: rng() > 0.4 ? 'rgba(255, 255, 255, 0.9)' : 'rgba(167, 139, 250, 0.85)',
-  });
-
-  const meteors: Meteor[] = [];
-  const createMeteor = (): Meteor => {
-    const length = 60 + rng() * 80;
-    const angle = Math.PI / 4 + (rng() - 0.5) * 0.2; // ~45 deg
-    const tailColor = rng() > 0.5 ? 'rgba(139, 92, 246, 0.7)' : 'rgba(56, 189, 248, 0.7)';
-    const tailX = -Math.cos(angle) * length;
-    const tailY = -Math.sin(angle) * length;
-    const tail = ctx.createLinearGradient(0, 0, tailX, tailY);
-    tail.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-    tail.addColorStop(0.3, tailColor);
-    tail.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  const scatter = createScatter(rng);
+  const createStar = (_: unknown, index: number): Star => {
+    const { x, y } = scatter(index, 1, 1);
     return {
-      x: rng() * stage.width,
-      y: -50,
-      speed: 14 + rng() * 10,
-      angle,
-      thickness: 1.5 + rng() * 1.5,
-      tailColor,
-      tail,
-      tailX,
-      tailY,
-      active: false,
-      cooldown: Math.floor(rng() * 120),
+      // The even spread of the scatter would look like a grid in a still sky.
+      x: (x + rng() * 0.12) % 1,
+      y: (y + rng() * 0.12) % 1,
+      radius: 0.3 + rng() ** 4 * 0.9,
+      tint: TINTS[Math.floor(rng() * TINTS.length)],
+      phase: rng() * Math.PI * 2,
+      speed: 0.02 + rng() * 0.04,
     };
+  };
+  const stillStars = Array.from({ length: STILL_STARS }, createStar);
+  const liveStars = Array.from({ length: LIVE_STARS }, createStar);
+
+  const sprites = createSprites(stage, (resolution) => ({
+    meteors: TAILS.map((color) =>
+      bakeSprite(TAIL_LENGTH, METEOR_HEIGHT, resolution, (sprite) => paintMeteor(sprite, color, resolution)),
+    ),
+    star: bakeLight([255, 255, 255], [170, 190, 255], LIVE_STAR_RADIUS, resolution),
+  }));
+
+  const bakeSky = () => {
+    const { width, height, resolution } = stage;
+    const canvas = bakeSprite(width, height, resolution, (sky) => {
+      for (const star of stillStars) {
+        sky.fillStyle = rgba(star.tint, 0.35 + star.radius * 0.5);
+        sky.beginPath();
+        sky.arc((star.x - 0.5) * width, (star.y - 0.5) * height, star.radius, 0, Math.PI * 2);
+        sky.fill();
+      }
+    });
+    return { canvas, width, height };
+  };
+  let sky = bakeSky();
+
+  const rest = () => -(50 + rng() * 260);
+  const meteors: Meteor[] = [];
+  const createMeteor = (): Meteor => ({ x: 0, y: 0, speed: 0, angle: 0, scale: 1, kind: 0, age: rest() * rng(), life: 1 });
+  const launch = (m: Meteor) => {
+    const isFireball = rng() * FIREBALL_ODDS < 1;
+    m.scale = isFireball ? 1.9 : 0.55 + rng() * 0.6;
+    m.speed = isFireball ? 7 : 8 + rng() * 7;
+    m.life = isFireball ? 85 : 34 + rng() * 30;
+    m.angle = 0.62 + rng() * 0.14;
+    m.kind = Math.floor(rng() * TAILS.length);
+    m.x = (rng() * 1.05 - 0.2) * stage.width;
+    m.y = (rng() * 0.55 - 0.08) * stage.height;
   };
 
   return (k) => {
-    const starCount = growPool(backgroundStars, countFor(stage, 45), createStar);
-    const meteorCount = growPool(meteors, countFor(stage, 5), createMeteor);
+    if (sky.width !== stage.width || sky.height !== stage.height) sky = bakeSky();
+    const baked = sprites();
+    if (sky.canvas) ctx.drawImage(sky.canvas, 0, 0, stage.width, stage.height);
 
-    // Star background
-    for (let i = 0; i < starCount; i += 1) {
-      const s = backgroundStars[i];
-      s.phase += s.pulseSpeed * k;
-      ctx.globalAlpha = 0.3 + (Math.sin(s.phase) + 1) * 0.35;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-      ctx.fillStyle = s.color;
-      ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const star of liveStars) {
+      star.phase += star.speed * k;
+      if (!baked.star) continue;
+      const light = 0.5 + Math.sin(star.phase) * 0.5;
+      const half = LIVE_STAR_RADIUS * (0.55 + star.radius * 0.5 + light * 0.2);
+      ctx.globalAlpha = 0.2 + light * 0.8;
+      ctx.drawImage(baked.star, star.x * stage.width - half, star.y * stage.height - half, half * 2, half * 2);
     }
-    ctx.globalAlpha = 1;
 
-    // Falling meteors
-    for (let i = 0; i < meteorCount; i += 1) {
+    const count = growPool(meteors, countFor(stage, 6), createMeteor);
+    for (let i = 0; i < count; i += 1) {
       const m = meteors[i];
-      if (!m.active) {
-        m.cooldown -= k;
-        if (m.cooldown <= 0) {
-          m.active = true;
-          m.x = rng() * stage.width * 1.2 - stage.width * 0.2;
-          m.y = -40;
-          m.cooldown = 80 + Math.floor(rng() * 150);
-        }
+      const waited = m.age < 0;
+      m.age += k;
+      if (m.age < 0) continue;
+      if (waited) launch(m);
+      if (m.age >= m.life) {
+        m.age = rest();
         continue;
       }
-
-      ctx.save();
-      ctx.translate(m.x, m.y);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(m.tailX, m.tailY);
-      ctx.strokeStyle = m.tail;
-      ctx.lineWidth = m.thickness;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-      ctx.restore();
-
-      // Bright dot at the meteor head over a tail-coloured glow sprite
-      drawGlow(m.tailColor, m.x, m.y, m.thickness * 1.4 + 8);
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, m.thickness * 1.4, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-
-      m.x += Math.cos(m.angle) * m.speed * k;
-      m.y += Math.sin(m.angle) * m.speed * k;
-
-      if (m.y > stage.height + 100 || m.x > stage.width + 100) {
-        m.active = false;
-      }
+      const cos = Math.cos(m.angle);
+      const sin = Math.sin(m.angle);
+      m.x += cos * m.speed * k;
+      m.y += sin * m.speed * k;
+      const sprite = baked.meteors[m.kind];
+      if (!sprite) continue;
+      // It flares up quickly, burns, and goes out in mid-air. The tail grows behind it.
+      const part = m.age / m.life;
+      ctx.globalAlpha = Math.min(1, part / 0.15, (1 - part) / 0.4);
+      const scale = m.scale * stage.resolution;
+      const length = scale * Math.min(1, 0.3 + part * 2.5);
+      ctx.setTransform(cos * length, sin * length, -sin * scale, cos * scale, m.x * stage.resolution, m.y * stage.resolution);
+      ctx.drawImage(sprite, -TAIL_LENGTH + METEOR_HEIGHT / 2, -METEOR_HEIGHT / 2, TAIL_LENGTH, METEOR_HEIGHT);
     }
+    ctx.globalAlpha = 1;
+    ctx.setTransform(stage.resolution, 0, 0, stage.resolution, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
   };
 }
