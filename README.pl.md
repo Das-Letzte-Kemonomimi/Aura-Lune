@@ -30,19 +30,19 @@
   <table>
     <tr>
       <td colspan="2">
-        <img src="docs/media/demo_nowplaying.gif" alt="Widok odtwarzania z wizualizatorami, gramofonem i płatkami sakury" width="100%" />
+        <img src="docs/media/demo_nowplaying.webp" alt="Widok odtwarzania z wizualizatorem widma, gramofonem i płatkami sakury" width="100%" />
       </td>
     </tr>
     <tr>
       <td width="50%">
-        <img src="docs/media/screenshot_library.png" alt="Biblioteka muzyczna z filtrami i plakietkami Hi-Res" width="100%" />
+        <img src="docs/media/library.webp" alt="Biblioteka muzyczna z filtrami i plakietkami Hi-Res" width="100%" />
       </td>
       <td width="50%">
-        <img src="docs/media/screenshot_dsp_studio.png" alt="Studio DSP z regulacją tonacji, tempa i silnika" width="100%" />
+        <img src="docs/media/dsp_studio.webp" alt="Studio DSP z regulacją tonacji, tempa i silnika" width="100%" />
       </td>
     </tr>
   </table>
-  <sub>Na nagraniu: <i>Skrzydła Białe</i> (Das Letzte Kemonomimi) i <i>Pawane</i> (In Extremo). <a href="#gallery">Więcej zrzutów ekranu</a></sub>
+  <sub>Na nagraniu: <!-- media-song --><i>Skrzydła Białe (cut ver.)</i> – Das Letzte Kemonomimi<!-- /media-song -->. <a href="#gallery">Więcej zdjęć</a></sub>
   <br /><br />
 </div>
 
@@ -245,89 +245,73 @@ Pełna lista jest w [macierzy funkcji](docs/FEATURE_MATRIX.md) (po angielsku). S
 
 <a id="gallery"></a>
 <details>
-<summary><b>Zrzuty ekranu i nagrania</b></summary>
-
-<br />
-
-<div align="center">
-  <img src="docs/media/demo_visualizers.gif" alt="Pokaz wizualizatorów i magnetofonu szpulowego Auralune na utworze Pawane (In Extremo)" width="760" />
-  <br />
-  <sub><b>Wizualizatory i analogowe decki w ruchu:</b> <i>Pawane</i> (In Extremo, 1999) w trybie <b>Studio Tape Deck</b> przełączający się między wizualizatorami <b>Hyperdrive</b>, <b>Aqua Glass</b>, <b>Warp Tunnel</b>, <b>Acid Plasma</b> oraz <b>Iskry (Sparks)</b>.</sub>
-</div>
-
-<br />
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_skrzydla_biale.png" alt="Teraz odtwarzane Skrzydła Białe — Das Letzte Kemonomimi" width="100%" />
-      <br /><sub><b>Teraz odtwarzane (<i>Skrzydła Białe</i>):</b> bezstratny FLAC na wyjściu PipeWire Bit-Perfect Bypass z wizualizatorem Aqua Glass FFT i wykresem fali Mirror Spectrum.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_pawane.png" alt="Teraz odtwarzane Pawane — In Extremo w trybie gramofonu winylowego Hi-Fi" width="100%" />
-      <br /><sub><b>Gramofon Hi-Fi (<i>Pawane</i>):</b> symulacja napędu Direct-Drive (33⅓ / 45 RPM) z wizualizatorem Synthwave oraz symulatorem szumu płyty Lo-Fi.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_pawane_tape.png" alt="Magnetofon szpulowy i wizualizator Hyperdrive na utworze Pawane" width="100%" />
-      <br /><sub><b>Magnetofon szpulowy i Hyperdrive:</b> animowane szpule NAB (FE-I, CR-II, METAL) z działającym silnikiem DSP Rubber Band i gwiezdnym polem Hyperdrive.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_peq.png" alt="32-pasmowy Korektor Parametryczny PEQ Studio z interaktywną krzywą" width="100%" />
-      <br /><sub><b>Korektor Parametryczny (PEQ Studio):</b> interaktywna krzywa biquad SVG (do 32 pasm), ochrona headroomu oraz import i eksport profili EqualizerAPO / AutoEQ.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_bigscreen_lyrics.png" alt="Tryb kinowy F11 z zsynchronizowanym tekstem LRC i wizualizatorem Iskry" width="100%" />
-      <br /><sub><b>Tryb kinowy (<code>F11</code>) i teksty LRC:</b> widok pełnoekranowy na utworze <i>Omnia Sol Temperat</i> z lokalnym plikiem <code>.lrc</code>, silnikiem Romaji i wizualizatorem Iskry.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_stats.png" alt="Auralune Recap i przegląd statystyk odsłuchów" width="100%" />
-      <br /><sub><b>Auralune Recap i statystyki:</b> pełny przegląd odsłuchów z rankingami utworów, seriami dni, nawykami (skip/completion) i trybem Story.</sub>
-    </td>
-  </tr>
-</table>
-
-</details>
-
-<details>
-<summary><b>Szczegółowe wykresy Recap, Sound DNA i analityka biblioteki</b></summary>
+<summary><b>Więcej zdjęć</b></summary>
 
 <br />
 
 <table>
   <tr>
     <td align="center" colspan="2">
-      <img src="docs/media/stats_listening_rhythm.png" alt="Rytm słuchania: 24-godzinny zegar kołowy i mapa ciepła tygodnia" width="100%" />
-      <br /><sub><b>Rytm słuchania:</b> 24-godzinny zegar aktywności oraz tygodniowa mapa ciepła według godzin.</sub>
+      <img src="docs/media/demo_visualizers.webp" alt="Magnetofon szpulowy obok zmieniających się wizualizatorów" width="100%" />
+      <br /><sub><b>Wizualizatory:</b> <b>Hyperdrive</b>, <b>Aqua Glass</b>, <b>Warp Tunnel</b>, <b>Acid Plasma</b> i <b>Iskry</b> obok magnetofonu, wszystkie w ruchu razem z muzyką.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/media/stats_sound_dna.png" alt="Sound DNA: koło Camelot Wheel i rozkład gatunków" width="100%" />
-      <br /><sub><b>Sound DNA:</b> interaktywne koło harmoniczne <b>Camelot Wheel</b> oraz udział gatunków liczony według czasu odsłuchu.</sub>
+      <img src="docs/media/player_vinyl.webp" alt="Widok odtwarzania z gramofonem i wizualizatorem Synthwave" width="100%" />
+      <br /><sub><b>Gramofon:</b> 33⅓ i 45 obr./min, okładka albumu na etykiecie płyty i opcjonalne brzmienie Lo-Fi, tutaj z wizualizatorem Synthwave.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/media/stats_audio_quality.png" alt="Jakość audio: formaty, częstotliwości próbkowania i użycie DSP" width="100%" />
-      <br /><sub><b>Jakość audio i telemetria DSP:</b> udział formatów (FLAC/WAV/Opus/MP3), udział Hi-Res, próbkowanie oraz czas z DSP.</sub>
+      <img src="docs/media/player_tape.webp" alt="Widok odtwarzania z magnetofonem i wizualizatorem Hyperdrive" width="100%" />
+      <br /><sub><b>Magnetofon szpulowy:</b> obracające się szpule, dwie prędkości i trzy rodzaje taśmy, tutaj z wizualizatorem Hyperdrive.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/media/stats_tempo_era.png" alt="Rozkład tempa BPM i muzyka według dekad" width="100%" />
-      <br /><sub><b>Rozkład tempa i dekady:</b> histogram BPM oraz zestawienie odsłuchów według dekad wydania utworów.</sub>
+      <img src="docs/media/peq.webp" alt="Korektor parametryczny z krzywą i listą pasm" width="100%" />
+      <br /><sub><b>Korektor parametryczny:</b> przeciągaj pasma na krzywej, kontroluj zapas głośności oraz importuj i eksportuj profile EqualizerAPO i AutoEQ.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/media/stats_library.png" alt="Analityka biblioteki: przyrost miesięczny, formaty i zapomniane perełki" width="100%" />
-      <br /><sub><b>Analityka biblioteki i Zapomniane perełki:</b> miesięczny przyrost kolekcji, podsumowanie kodeków i rzadko odtwarzane utwory.</sub>
+      <img src="docs/media/bigscreen_lyrics.webp" alt="Tryb pełnoekranowy z gramofonem i zsynchronizowanym tekstem" width="100%" />
+      <br /><sub><b>Tryb pełnoekranowy (<code>F11</code>):</b> odtwarzacz na cały ekran z tekstem zsynchronizowanym z lokalnego pliku <code>.lrc</code>.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_overview.webp" alt="Statystyki słuchania z łącznym czasem, wykresem tygodniowym i rankingami" width="100%" />
+      <br /><sub><b>Statystyki słuchania:</b> łączny czas, słuchanie tydzień po tygodniu oraz najczęściej słuchane utwory, artyści, albumy i gatunki.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_library.webp" alt="Statystyki biblioteki z utworami dodanymi w miesiącu i formatami plików" width="100%" />
+      <br /><sub><b>Twoja biblioteka:</b> utwory dodane w każdym miesiącu, formaty plików i zapomniane perełki, do których warto wrócić.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" colspan="2">
-      <img src="docs/media/stats_heatmap_year.png" alt="Roczna mapa ciepła aktywności odsłuchowej" width="100%" />
-      <br /><sub><b>Roczna mapa aktywności:</b> kalendarz codziennych odsłuchów ze zliczaniem aktywnych dni i rekordowej sesji.</sub>
+      <img src="docs/media/stats_listening_rhythm.webp" alt="Mapa słuchania według dni tygodnia i godzin" width="100%" />
+      <br /><sub><b>Rytm słuchania:</b> dni i godziny, w których słuchasz najwięcej.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/media/stats_heatmap_year.webp" alt="Kalendarz słuchania z całego roku" width="100%" />
+      <br /><sub><b>Słuchanie dzień po dniu:</b> rok z muzyką, z seriami dni i najbardziej aktywnym dniem.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_tempo_keys.webp" alt="Rozkład tempa i koło Camelot z tonacjami" width="100%" />
+      <br /><sub><b>Tempo i tonacje:</b> jak szybka jest Twoja muzyka i jakie ma tonacje na kole Camelot.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_genres_eras.webp" alt="Słuchanie według gatunków i dekad" width="100%" />
+      <br /><sub><b>Gatunki i epoki:</b> czego słuchasz i kiedy to wydano.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/media/stats_audio_quality.webp" alt="Słuchanie według formatu, próbkowania i użycia DSP" width="100%" />
+      <br /><sub><b>Jakość dźwięku:</b> udział Hi-Res, formaty, częstotliwości próbkowania i używane DSP.</sub>
     </td>
   </tr>
 </table>
