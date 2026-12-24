@@ -1,4 +1,4 @@
-S# Scripts
+# Scripts
 
 How to use the scripts in this repository. Run every command from the repository root, after `npm install`.
 
@@ -21,6 +21,11 @@ With `npm run`, put `--` before the script's own options: `npm run clean:builds 
 | Start the desktop app with live reload | `npm run tauri dev` |
 | Check everything before finishing | `./tests/run_all_tests.sh --fix` |
 | Update the command list after changing Tauri commands | `npm run gen:commands` |
+| Sync commands, events, and check IPC contracts | `npm run ipc:sync && npm run ipc:check` |
+| Generate the full Tauri commands & events index | `npm run ipc:docs` |
+| Audit all 11 translation dictionaries | `npm run i18n:audit` |
+| Run diff-scoped checks on changed files | `npm run check -- --fast` |
+| Install opt-in pre-commit & commit-msg git hooks | `npm run hooks:install` |
 | Add a changelog note | `npm run changelog:add -- --type fixed --en "…" --pl "…"` |
 | Free disk space | `npm run clean:builds` |
 | Repair missing agent skills | `npm run skills:install` |
@@ -51,6 +56,36 @@ npm run clean:builds
 ```
 
 It does nothing while Cargo is running, or in CI. It respects `CARGO_TARGET_DIR`.
+
+### `check`, `check:fix` and git hooks
+
+Runs diff-scoped checks on changed files, plus fast static `AGENTS.md` hygiene checks (no host `#[cfg(target_os|unix|windows)]`, no inline `mod tests`, no `format!("file://")`, and 500-line file-size warnings).
+
+```bash
+npm run check -- --fast              # Fast checks only (pre-commit friendly)
+npm run check -- --staged --fast     # Check staged files only
+npm run check -- --since HEAD~3      # Check files changed since a git ref
+npm run check:fix                    # Auto-format Rust, sync IPC, repair skills, then check
+npm run hooks:install                # Opt-in pre-commit & commit-msg hooks
+npm run hooks:uninstall              # Remove managed hooks only
+node scripts/dev-check.mjs hooks status
+```
+
+The `commit-msg` hook validates Conventional Commits with a lowercase imperative summary (for example `fix(player): keep position on seek`). Both hooks carry a `# auralune-managed-hook` marker; existing custom hooks are left alone unless `--force` is passed.
+
+### `i18n`, `i18n:audit` and `i18n:sync`
+
+Manages all translation files under `src/locales/` (read dynamically from `supportedLanguages` in `src/i18n.ts`).
+
+```bash
+npm run i18n:audit -- --unused --untranslated   # Check parity, order drift, unused/untranslated candidates
+npm run i18n:sync -- --dry-run                  # Preview reordering to match en.json key order
+npm run i18n -- add section.key --en "Save" --pl "Zapisz" --fill-en
+npm run i18n -- rename section.oldKey section.newKey
+npm run i18n -- remove section.oldKey           # Refuses if referenced in src/ unless --force
+```
+
+`audit` exits `1` on parity errors (or warnings with `--strict`). `sync` accepts `--prune-stale` and `--fill-missing`.
 
 ### `skills:check` and `skills:install`
 
@@ -138,9 +173,15 @@ The second argument is `codename`, `date` or `notes`. `packaging/release-notes.s
 
 ## Generated files and pictures
 
-### `gen:commands`
+### `gen:commands`, `ipc:sync`, `ipc:check` and `ipc:docs`
 
-Rewrites `src/api/commands.generated.ts` from the commands registered in `src-tauri/src/lib.rs`. Run it after adding, renaming or removing a command. Never edit that file by hand.
+`gen:commands` rewrites `src/api/commands.generated.ts` from the commands registered in `src-tauri/src/lib.rs` (delegating to `scripts/ipc-sync.mjs`). Never edit generated files by hand.
+
+```bash
+npm run ipc:sync    # Regenerate src/api/commands.generated.ts and src/api/events.generated.ts
+npm run ipc:check   # Verify codegen, dead/unregistered commands, events, ErrorCode parity, and docs
+npm run ipc:docs    # Regenerate docs/developer/tauri-commands-index.md (-- --check to verify only)
+```
 
 ### `autoeq:generate`
 
