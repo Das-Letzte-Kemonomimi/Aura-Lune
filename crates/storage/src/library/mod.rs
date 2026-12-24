@@ -4,4 +4,7 @@ mod edit;
 mod overview;
 mod path_lookup;
 mod read;
+mod scan_write;
 mod write;
+
+pub use scan_write::ScanWriteCache;

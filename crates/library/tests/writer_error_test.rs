@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use storage::Database;
 
-/// More than one database batch (256) plus the channel capacity (512), so the tag readers
+/// More than one database batch (512) plus the channel capacity (1024), so the tag readers
 /// are certain to fill the channel after the first write fails.
-const FILE_COUNT: usize = 1000;
+const FILE_COUNT: usize = 2000;
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 

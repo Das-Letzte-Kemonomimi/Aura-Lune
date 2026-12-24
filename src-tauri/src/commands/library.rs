@@ -1,7 +1,7 @@
 //! Commands for managing the music library, indexing, statistics and track metadata.
 
 use super::error::CommandError;
-use super::library_refresh::{ProgressEmitter, regroup_library_locked};
+use super::library_refresh::{ProgressEmitter, finish_scan_locked};
 use crate::AppState;
 use domain::queue::QueueItem;
 use library::ScanOptions;
@@ -80,7 +80,8 @@ pub async fn scan_library(
         state.jobs.watched_folders_changed.notify_one();
     }
     if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
-        regroup_library_locked(&state).await;
+        let changed = summary.new_or_updated_tracks + summary.removed_stale;
+        finish_scan_locked(&state, changed).await;
         state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
@@ -146,7 +147,8 @@ pub async fn scan_paths(
         state.jobs.watched_folders_changed.notify_one();
     }
     if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
-        regroup_library_locked(&state).await;
+        let changed = summary.new_or_updated_tracks + summary.removed_stale;
+        finish_scan_locked(&state, changed).await;
         state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }

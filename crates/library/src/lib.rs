@@ -1,5 +1,6 @@
 //! Local music library management, the scanner and the full library refresh.
 
+mod after_scan;
 pub mod cover_finder;
 mod file_check;
 pub mod flac_md5;
@@ -15,6 +16,7 @@ mod walk;
 mod watch;
 mod worker_pool;
 
+pub use after_scan::tidy_after_scan;
 pub use cover_finder::find_folder_cover;
 pub use folders::{is_folder_available, remove_folder};
 pub use mounts::SETTING_LIBRARY_MOUNT_POINTS;
