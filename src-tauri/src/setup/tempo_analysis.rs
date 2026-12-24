@@ -41,6 +41,11 @@ impl TempoAnalysis {
         }
     }
 
+    /// Looks for work now.
+    pub fn wake(&self) {
+        self.worker.wake();
+    }
+
     /// Starts the worker thread. Later calls do nothing.
     pub fn start(self: &Arc<Self>, db: Arc<Database>, runtime: tokio::runtime::Handle) {
         let analysis = self.clone();

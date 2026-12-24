@@ -2632,7 +2632,7 @@
     "engineBroken": "{0} ne fonctionne pas",
     "engineHint": "Changer la vitesse ou la hauteur avec ce moteur échouera. Passez à l’autre moteur et envoyez-nous le rapport.",
     "databaseDamaged": "La base de données de la bibliothèque est endommagée",
-    "databaseHint": "Restaurez une sauvegarde dans Paramètres → {0}. Si vous n’en avez pas, envoyez-nous le rapport avant de changer quoi que ce soit.",
+    "databaseHint": "Vérifiez et réparez la base de données dans Paramètres → {0}. Si cela n’aide pas, revenez-y à une copie de sécurité.",
     "formatsMissing": "Lecture impossible : {0}",
     "effectMissing": "{0} : indisponible",
     "streamingMissing": "Impossible de lire les flux en ligne",
@@ -3311,8 +3311,8 @@
     "failed": "Cela n’a pas fonctionné, et rien n’a changé : {0}",
     "openPage": "Ouvrir Sauvegarde et reset",
     "copiesTitle": "Copies de sécurité",
-    "copiesDesc": "Enregistrées automatiquement avant chaque réinitialisation ou restauration. Les plus anciennes sont supprimées d’elles-mêmes.",
-    "copiesEmpty": "Aucune copie pour l’instant. Une copie est enregistrée avant chaque réinitialisation ou restauration.",
+    "copiesDesc": "Enregistrées automatiquement avant chaque réinitialisation, restauration ou réparation. Les plus anciennes sont supprimées d’elles-mêmes.",
+    "copiesEmpty": "Aucune copie pour l’instant. Une copie est enregistrée automatiquement avant chaque réinitialisation, restauration ou réparation.",
     "copyRestore": "Revenir…",
     "copyDelete": "Supprimer la copie",
     "copyRestoreTitle": "Revenir à cette copie ?",
@@ -3339,7 +3339,50 @@
       "library_refresh": "Avant l’actualisation de la bibliothèque",
       "watched_folders": "Avant un changement dans les dossiers de musique",
       "library_regroup": "Avant le regroupement de la bibliothèque",
+      "repair_database": "Avant la réparation de la base de données",
       "unknown": "Copie automatique"
+    }
+  },
+  "repair": {
+    "title": "Réparation",
+    "databaseTitle": "Base de données",
+    "databaseDesc": "Le fichier avec votre bibliothèque, vos écoutes, playlists et réglages.",
+    "checkButton": "Vérifier",
+    "checkLabel": "Vérifier la base de données",
+    "healthy": "Aucun problème trouvé.",
+    "problems": "Problèmes trouvés",
+    "damaged": "Le fichier de la base de données est endommagé.",
+    "looseRows": "Entrées dont le titre ou la playlist n’existe plus : {0}",
+    "searchBroken": "La recherche ne trouve pas tous les titres.",
+    "repairButton": "Réparer",
+    "repairNote": "Une copie de sécurité est d’abord enregistrée. Vos fichiers musicaux restent intacts.",
+    "repaired": "La base de données est réparée.",
+    "stillDamaged": "Certains dégâts n’ont pas pu être réparés. Revenez à une copie de sécurité ci-dessous ou restaurez une sauvegarde.",
+    "clearButton": "Vider",
+    "clearLabel": "Vider : {0}",
+    "cleared": "Espace libéré : {0}",
+    "analysisTitle": "Analyse des titres",
+    "analysisDesc": "Recalcule les résultats faux ou manquants.",
+    "redoButton": "Refaire…",
+    "redoTitle": "Refaire l’analyse des titres",
+    "redoAction": "Refaire",
+    "redoNote": "Les accords que vous avez corrigés ainsi que les tempos et tonalités connus sont conservés.",
+    "redone": "Les résultats choisis sont recalculés. Cela peut prendre un moment.",
+    "caches": {
+      "thumbnails": {
+        "title": "Petites pochettes",
+        "desc": "Recréées lorsqu’elles s’affichent."
+      },
+      "streams": {
+        "title": "Musique et pochettes en streaming",
+        "desc": "Rechargées à la lecture."
+      }
+    },
+    "kinds": {
+      "waveforms": "Formes d’onde et silences",
+      "tempo_key": "Tempo et tonalité manquants",
+      "harmony": "Accords et notes",
+      "sound": "Titres similaires"
     }
   },
   "themeFiles": {

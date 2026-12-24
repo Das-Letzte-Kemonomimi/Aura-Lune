@@ -7,6 +7,18 @@
     {
       "en": "You can now choose the Rubber Band R3 engine for tempo and pitch: cleaner vocals, bass and full mixes, for two to three times the processor load of R2.",
       "pl": "Do zmiany tempa i wysokości dźwięku możesz teraz wybrać silnik Rubber Band R3: czystszy wokal, bas i pełne miksy, ale 2-3 razy większe obciążenie procesora niż przy R2."
+    },
+    {
+      "en": "Settings → Backup & Reset creates backup files with the parts you choose: settings, sound, themes, playlists, favourites and plays. They also work on another computer, and your songs are found there even in other folders. Sign-ins are never included.",
+      "pl": "Ustawienia → Kopia i reset tworzy kopie zapasowe z wybranych części: ustawień, brzmienia, motywów, playlist, ulubionych i odtworzeń. Działają też na innym komputerze, a utwory zostaną tam odnalezione nawet w innych folderach. Dane logowania nigdy nie trafiają do kopii."
+    },
+    {
+      "en": "You can reset single parts of the app or everything, and rebuild the library without losing favourites, ratings, plays or playlists. A safety copy is saved first, so you can go back. Your music files are never touched.",
+      "pl": "Możesz zresetować wybrane części aplikacji albo wszystko, a także odbudować bibliotekę bez utraty ulubionych, ocen, odtworzeń i playlist. Najpierw zapisywana jest kopia bezpieczeństwa, więc możesz do niej wrócić. Pliki muzyczne zawsze pozostają nietknięte."
+    },
+    {
+      "en": "New repair tools check and mend the library database, clear cached covers and streams, and redo song analysis.",
+      "pl": "Nowe narzędzia naprawcze sprawdzają i naprawiają bazę biblioteki, czyszczą zapisane okładki i strumienie oraz powtarzają analizę utworów."
     }
   ],
   "changed": [
@@ -41,6 +53,10 @@
     {
       "en": "Harmonic Mixing and the duplicate finder open and react faster in big libraries, and you can search for the base track to mix from.",
       "pl": "Miksowanie harmoniczne i wyszukiwarka duplikatów działają szybciej w dużych bibliotekach, a utwór bazowy do miksowania można teraz wyszukać."
+    },
+    {
+      "en": "Themes are now shared as files that include the wallpaper. You can export, import and delete them in Settings → Appearance instead of copying text.",
+      "pl": "Motywy udostępnia się teraz jako pliki razem z tapetą. W Ustawienia → Wygląd możesz je eksportować, importować i usuwać zamiast kopiować tekst."
     }
   ],
   "fixed": [
@@ -131,6 +147,14 @@
     {
       "en": "The Rubber Band engine you have used so far is now correctly called R2. The app named it R3 by mistake; its sound has not changed.",
       "pl": "Dotychczasowy silnik Rubber Band nosi teraz właściwą nazwę R2. Aplikacja błędnie nazywała go R3; jego brzmienie się nie zmieniło."
+    },
+    {
+      "en": "Exporting a backup now really saves a file.",
+      "pl": "Eksport kopii zapasowej naprawdę zapisuje teraz plik."
+    },
+    {
+      "en": "Clearing your listening history now also clears the play counts of your songs.",
+      "pl": "Wyczyszczenie historii słuchania zeruje teraz także liczniki odtworzeń utworów."
     }
   ]
 }

@@ -2632,7 +2632,7 @@
     "engineBroken": "{0} no funciona",
     "engineHint": "Cambiar la velocidad o el tono con este motor fallará. Cambia al otro motor y envíanos el informe.",
     "databaseDamaged": "La base de datos de la biblioteca está dañada",
-    "databaseHint": "Restaura una copia de seguridad en Ajustes → {0}. Si no tienes ninguna, envíanos el informe antes de cambiar nada.",
+    "databaseHint": "Comprueba y repara la base de datos en Ajustes → {0}. Si no ayuda, vuelve allí a una copia automática.",
     "formatsMissing": "No se pueden reproducir: {0}",
     "effectMissing": "{0} no está disponible",
     "streamingMissing": "No se pueden reproducir transmisiones en línea",
@@ -3311,8 +3311,8 @@
     "failed": "No ha funcionado y no se ha cambiado nada: {0}",
     "openPage": "Abrir Copia y reinicio",
     "copiesTitle": "Copias automáticas",
-    "copiesDesc": "Se guardan antes de cada restablecimiento o restauración. Las más antiguas se eliminan solas.",
-    "copiesEmpty": "Todavía no hay copias. Se guarda una automáticamente antes de cada restablecimiento o restauración.",
+    "copiesDesc": "Se guardan antes de cada restablecimiento, restauración o reparación. Las más antiguas se eliminan solas.",
+    "copiesEmpty": "Todavía no hay copias. Se guarda una automáticamente antes de cada restablecimiento, restauración o reparación.",
     "copyRestore": "Volver…",
     "copyDelete": "Borrar copia",
     "copyRestoreTitle": "¿Volver a esta copia?",
@@ -3339,7 +3339,50 @@
       "library_refresh": "Antes de actualizar la biblioteca",
       "watched_folders": "Antes de un cambio en las carpetas de música",
       "library_regroup": "Antes de reagrupar la biblioteca",
+      "repair_database": "Antes de reparar la base de datos",
       "unknown": "Copia automática"
+    }
+  },
+  "repair": {
+    "title": "Reparación",
+    "databaseTitle": "Base de datos",
+    "databaseDesc": "El archivo con tu biblioteca, reproducciones, listas y ajustes.",
+    "checkButton": "Comprobar",
+    "checkLabel": "Comprobar la base de datos",
+    "healthy": "No se han encontrado problemas.",
+    "problems": "Se han encontrado problemas",
+    "damaged": "El archivo de la base de datos está dañado.",
+    "looseRows": "Entradas cuya canción o lista ya no existe: {0}",
+    "searchBroken": "La búsqueda no encuentra todas las canciones.",
+    "repairButton": "Reparar",
+    "repairNote": "Antes se guarda una copia automática. Tus archivos de música no se tocan.",
+    "repaired": "La base de datos está reparada.",
+    "stillDamaged": "Parte del daño no se ha podido reparar. Vuelve a una copia automática de abajo o restaura una copia de seguridad.",
+    "clearButton": "Vaciar",
+    "clearLabel": "Vaciar: {0}",
+    "cleared": "Espacio liberado: {0}",
+    "analysisTitle": "Análisis de canciones",
+    "analysisDesc": "Vuelve a calcular los resultados erróneos o que faltan.",
+    "redoButton": "Repetir…",
+    "redoTitle": "Repetir el análisis de canciones",
+    "redoAction": "Repetir",
+    "redoNote": "Se conservan los acordes que corregiste y los tempos y tonalidades conocidos.",
+    "redone": "Los resultados elegidos se están calculando de nuevo. Puede tardar un rato.",
+    "caches": {
+      "thumbnails": {
+        "title": "Portadas pequeñas",
+        "desc": "Se crean de nuevo al mostrarse."
+      },
+      "streams": {
+        "title": "Música y portadas en streaming",
+        "desc": "Se cargan de nuevo al reproducir."
+      }
+    },
+    "kinds": {
+      "waveforms": "Formas de onda y silencios",
+      "tempo_key": "Tempo y tonalidad que faltan",
+      "harmony": "Acordes y notas",
+      "sound": "Canciones similares"
     }
   },
   "themeFiles": {

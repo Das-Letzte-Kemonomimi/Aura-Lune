@@ -132,6 +132,10 @@
 ## 6. 📚 Music Library, Faceting & Database (SQLite)
 - [x] **SQLite database (sqlx) in WAL mode**:
   - Fast reads and transactional writes for the tables `tracks`, `albums`, `artists`, `playlists`, `queue`, `bookmarks`, `presets`.
+- [x] **Backup, reset and repair (Settings → Backup & Reset)**:
+  - Backup files with parts to choose from (settings, sound, themes, playlists, favourites, plays); they work on another computer and never hold sign-ins.
+  - Resets per part, a library rebuild that keeps favourites, ratings, plays and playlists, and a safety copy before every change.
+  - Database check and repair, clearing caches, redoing song analysis.
 - [x] **Fast incremental scanning**:
   - Detects changes by path, size and mtime; hashes are computed only on modification.
 - [x] **Live folder watching (inotify)**:

@@ -2632,7 +2632,7 @@
     "engineBroken": "{0} nie działa",
     "engineHint": "Zmiana tempa i tonacji tym silnikiem się nie powiedzie. Przełącz na drugi silnik i wyślij nam raport.",
     "databaseDamaged": "Baza danych biblioteki jest uszkodzona",
-    "databaseHint": "Przywróć kopię zapasową w Ustawienia → {0}. Jeśli jej nie masz, wyślij nam raport, zanim cokolwiek zmienisz.",
+    "databaseHint": "Sprawdź i napraw bazę danych w Ustawienia → {0}. Jeśli to nie pomoże, wróć tam do kopii bezpieczeństwa.",
     "formatsMissing": "Nie można odtworzyć: {0}",
     "effectMissing": "{0}: niedostępne",
     "streamingMissing": "Nie można odtwarzać strumieni online",
@@ -3311,8 +3311,8 @@
     "failed": "Nie udało się i nic nie zostało zmienione: {0}",
     "openPage": "Otwórz „Kopia i reset”",
     "copiesTitle": "Kopie bezpieczeństwa",
-    "copiesDesc": "Zapisywane automatycznie przed każdym resetem lub przywróceniem. Starsze kopie usuwają się same.",
-    "copiesEmpty": "Nie ma jeszcze kopii. Zapisują się automatycznie przed każdym resetem lub przywróceniem.",
+    "copiesDesc": "Zapisywane automatycznie przed każdym resetem, przywróceniem lub naprawą. Starsze kopie usuwają się same.",
+    "copiesEmpty": "Nie ma jeszcze kopii. Zapisują się automatycznie przed każdym resetem, przywróceniem lub naprawą.",
     "copyRestore": "Wróć…",
     "copyDelete": "Usuń kopię",
     "copyRestoreTitle": "Wrócić do tej kopii?",
@@ -3339,7 +3339,50 @@
       "library_refresh": "Przed odświeżeniem biblioteki",
       "watched_folders": "Przed zmianą w folderach z muzyką",
       "library_regroup": "Przed ponownym grupowaniem biblioteki",
+      "repair_database": "Przed naprawą bazy danych",
       "unknown": "Kopia automatyczna"
+    }
+  },
+  "repair": {
+    "title": "Naprawa",
+    "databaseTitle": "Baza danych",
+    "databaseDesc": "Plik z biblioteką, odtworzeniami, playlistami i ustawieniami.",
+    "checkButton": "Sprawdź",
+    "checkLabel": "Sprawdź bazę danych",
+    "healthy": "Nie znaleziono problemów.",
+    "problems": "Znaleziono problemy",
+    "damaged": "Plik bazy danych jest uszkodzony.",
+    "looseRows": "Wpisy, których utworu lub playlisty już nie ma: {0}",
+    "searchBroken": "Wyszukiwarka nie znajduje wszystkich utworów.",
+    "repairButton": "Napraw",
+    "repairNote": "Najpierw zapisywana jest kopia bezpieczeństwa. Pliki muzyczne pozostają nietknięte.",
+    "repaired": "Baza danych została naprawiona.",
+    "stillDamaged": "Części uszkodzeń nie udało się naprawić. Wróć do kopii bezpieczeństwa poniżej albo przywróć kopię zapasową.",
+    "clearButton": "Wyczyść",
+    "clearLabel": "Wyczyść: {0}",
+    "cleared": "Zwolnione miejsce: {0}",
+    "analysisTitle": "Analiza utworów",
+    "analysisDesc": "Ponownie ustala błędne lub brakujące wyniki.",
+    "redoButton": "Powtórz…",
+    "redoTitle": "Powtórz analizę utworów",
+    "redoAction": "Powtórz",
+    "redoNote": "Poprawione przez ciebie akordy oraz znane tempo i tonacje zostają.",
+    "redone": "Wybrane wyniki są ustalane ponownie. To może chwilę potrwać.",
+    "caches": {
+      "thumbnails": {
+        "title": "Małe okładki",
+        "desc": "Powstają ponownie, gdy są wyświetlane."
+      },
+      "streams": {
+        "title": "Muzyka i okładki z sieci",
+        "desc": "Pobierają się ponownie przy odtwarzaniu."
+      }
+    },
+    "kinds": {
+      "waveforms": "Przebiegi fali i cisza",
+      "tempo_key": "Brakujące tempo i tonacja",
+      "harmony": "Akordy i nuty",
+      "sound": "Podobne utwory"
     }
   },
   "themeFiles": {

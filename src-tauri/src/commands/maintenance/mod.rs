@@ -1,7 +1,9 @@
 //! Settings → Backup & Reset: resetting parts of the data, rebuilding the library and going back
 //! to a safety copy. Each of them keeps a safety copy first and changes nothing without one.
+//! The repair tools are in [`repair`].
 
 pub mod jobs;
+pub mod repair;
 pub mod safety_copies;
 
 use super::backup::InterfacePreferences;
@@ -15,7 +17,7 @@ use crate::setup::playback_ticker::drop_open_play;
 use jobs::{MaintenanceResult, PendingJob, put_job, take_result};
 use library::{RefreshMode, RefreshSummary};
 use safety_copies::{
-    CopyReason, SafetyCopyDto, delete_copy, find_copy, keep_damaged_file, list_copies, make_copy,
+    CopyReason, SafetyCopyDto, delete_copy, find_copy, list_copies, make_copy, make_copy_of_damaged,
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -196,20 +198,15 @@ pub async fn restore_safety_copy(
         tokio::task::spawn_blocking(move || find_copy(&data_dir, &file_name)).await??
     };
     Database::check_file(&copy).await?;
-    let spared = Some(file_name.clone());
-    if let Err(e) = make_copy(
+    // A damaged database is a good reason to go back to a copy.
+    make_copy_of_damaged(
         &state.db,
         &data_dir,
         CopyReason::RestoreCopy,
-        interface.clone(),
-        spared.clone(),
+        interface,
+        Some(file_name.clone()),
     )
-    .await
-    {
-        // A damaged database is a good reason to go back to a copy.
-        warn!("{e}; keeping the database file as it is");
-        keep_damaged_file(&state.db, &data_dir, interface, spared).await?;
-    }
+    .await?;
     restart_for(&app, &data_dir, PendingJob::RestoreCopy { file_name }).await
 }
 

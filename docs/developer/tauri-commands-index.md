@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 336
-- **Command modules:** 64
+- **Registered commands:** 341
+- **Command modules:** 65
 - **Events:** 23 (1 built-in Tauri)
 
 ## Events
@@ -15,7 +15,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://album-cover-updated` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://cover-sync-progress` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh/mod.rs` | `src/hooks/useLibraryRefresh.ts` |
-| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/maintenance/mod.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts` |
+| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/maintenance/mod.rs`, `src-tauri/src/commands/maintenance/repair.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts` |
 | `auralune://model-download-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/hooks/useAiModels.ts` |
 | `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/status.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
@@ -391,6 +391,16 @@ Complete generated index of every registered Tauri command and event. For host a
 | `reset_data` | async | 2 | Empties one part or everything. |
 | `restore_safety_copy` | async | 1 | Restarts the app with the database of a safety copy. |
 | `take_maintenance_result` | async | 2 | What the maintenance at this start did. |
+
+### `src-tauri/src/commands/maintenance/repair.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `check_database` | async | 1 | Looks for damage in the database. |
+| `clear_thumbnail_cache` | async | 1 | Deletes the small covers and returns the bytes freed. |
+| `get_thumbnail_cache_size` | async | 1 | — |
+| `redo_analysis` | async | 2 | Forgets the results of these analyses. |
+| `repair_database` | async | 2 | Mends the database after keeping a safety copy. |
 
 ### `src-tauri/src/commands/metadata/covers/apply.rs`
 

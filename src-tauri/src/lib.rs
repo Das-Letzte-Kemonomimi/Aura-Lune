@@ -44,6 +44,9 @@ pub use commands::library::*;
 pub use commands::library_folders::*;
 pub use commands::library_lookup::*;
 pub use commands::library_refresh::*;
+pub use commands::maintenance::repair::{
+    check_database, clear_thumbnail_cache, get_thumbnail_cache_size, redo_analysis, repair_database,
+};
 pub use commands::maintenance::{
     delete_safety_copy, list_safety_copies, rebuild_library, reset_data, restore_safety_copy,
     take_maintenance_result,
@@ -339,6 +342,11 @@ pub fn run() {
             discard_waiting_songs,
             reset_data,
             rebuild_library,
+            check_database,
+            repair_database,
+            get_thumbnail_cache_size,
+            clear_thumbnail_cache,
+            redo_analysis,
             list_safety_copies,
             restore_safety_copy,
             delete_safety_copy,

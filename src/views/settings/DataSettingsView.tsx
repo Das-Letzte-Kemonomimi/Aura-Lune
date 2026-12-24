@@ -2,10 +2,13 @@ import { useCallback } from 'react';
 import { Callout } from '../../components/ui';
 import { Check, Save } from '../../components/ui/icons';
 import { useMaintenanceManager } from '../../hooks/useMaintenanceManager';
+import { useRepairTools } from '../../hooks/useRepairTools';
 import type { LibraryRefreshProgress } from '../../types/library';
 import { LibraryRefreshPanel } from '../library/sections/LibraryRefreshPanel';
 import { BackupGroup, type BackupGroupProps } from './data/BackupGroup';
+import { RepairGroup } from './data/RepairGroup';
 import { ResetGroup } from './data/ResetGroup';
+import { reveal } from './data/reveal';
 import { SafetyCopiesGroup } from './data/SafetyCopiesGroup';
 import { SettingsPage } from './SettingsPage';
 
@@ -17,13 +20,11 @@ export interface DataSettingsViewProps extends Omit<BackupGroupProps, 'onRestore
 
 const ignore = () => {};
 
-/** The result shows up below the list the listener has just used, often out of view. */
-const reveal = (element: HTMLDivElement | null) => element?.scrollIntoView?.({ block: 'nearest' });
-
 /** Backup & Reset. */
 export function DataSettingsView({ onDataChanged, libraryRefresh, ...shared }: DataSettingsViewProps) {
   const { loc, language, showMessage } = shared;
   const maintenance = useMaintenanceManager({ loc, showMessage, onDataChanged });
+  const repairTools = useRepairTools({ loc, maintenance, onDataChanged });
   const { refreshCopies } = maintenance;
   const handleRestored = useCallback(
     () => Promise.all([onDataChanged(), refreshCopies()]),
@@ -41,6 +42,7 @@ export function DataSettingsView({ onDataChanged, libraryRefresh, ...shared }: D
         libraryRefreshSummary={null}
         dismissLibraryRefreshSummary={ignore}
       />
+      <RepairGroup loc={loc} busy={busy} tools={repairTools} />
       {maintenance.notice && (
         <Callout ref={reveal} tone="green" role="status" icon={<Check size={16} />}>{maintenance.notice}</Callout>
       )}
