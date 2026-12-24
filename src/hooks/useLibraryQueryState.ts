@@ -23,8 +23,7 @@ import type {
 } from './libraryListTypes';
 import { albumOrderNeedsTracks, listAlbums } from './localAlbumListModel';
 import { buildSearchIndex, filterTracks, getAlbumMeta, sortTracks, type AlbumTextMeta } from './localTrackListModel';
-import { primaryArtistsByTrack } from '../utils/trackArtists';
-import { useCanonicalArtistIndex } from './useCanonicalArtistIndex';
+import { useLibraryArtists } from './useLibraryArtists';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 import { savedSmartFilter, useSmartPlaylists } from './useSmartPlaylists';
 
@@ -159,8 +158,11 @@ export function useLibraryQueryState({
     [isListedLocally, tracks, albumTextById],
   );
 
-  const artistIndex = useCanonicalArtistIndex(tracks, isLibraryActive && (librarySubView === 'artists' || isFacetsFilterEnabled));
-  const artistsByTrack = useMemo(() => primaryArtistsByTrack(artistIndex), [artistIndex]);
+  const libraryArtists = useLibraryArtists({
+    enabled: isLibraryActive && librarySubView === 'artists',
+    libraryVersion,
+    onError: (e) => showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true),
+  });
 
   const filteredTracks = useMemo(() => {
     if (trackPage !== null) return trackPage.tracks;
@@ -173,7 +175,6 @@ export function useLibraryQueryState({
       nowSeconds: forgottenNowSeconds,
       facetFormat: facetSelectedFormat,
       facetArtist: facetSelectedArtist,
-      artistsByTrack,
       facetComposer: facetSelectedComposer,
       facetAlbumId: facetSelectedAlbumId,
       trackFilters,
@@ -181,7 +182,6 @@ export function useLibraryQueryState({
     });
   }, [
     albumTextById,
-    artistsByTrack,
     deferredSearch,
     facetSelectedAlbumId,
     facetSelectedArtist,
@@ -343,6 +343,19 @@ export function useLibraryQueryState({
     [buildCurrentTrackQuery, sortedTracks, trackPage],
   );
 
+  /** The ids of the whole current list, in its order. */
+  const fetchListedTrackIds = useCallback(async (): Promise<number[]> => {
+    if (trackPage === null) return sortedTracks.map((track) => track.id);
+    return (await invoke<number[] | undefined>('query_library_track_ids', { query: buildCurrentTrackQuery() })) ?? [];
+  }, [buildCurrentTrackQuery, sortedTracks, trackPage]);
+
+  /** Place of a track in the whole current list, counted from 0; `null` when it is not listed. */
+  const findListedTrack = useCallback(
+    async (trackId: number): Promise<number | null> =>
+      (await invoke<number | null | undefined>('find_library_track_index', { query: buildCurrentTrackQuery(), trackId })) ?? null,
+    [buildCurrentTrackQuery],
+  );
+
   return {
     librarySubView,
     setLibrarySubView,
@@ -370,6 +383,8 @@ export function useLibraryQueryState({
     setGroupBy,
     libraryFilterKey,
     fetchListedTracks,
+    fetchListedTrackIds,
+    findListedTrack,
     smartPlaylistFilter,
     setSmartPlaylistFilter,
     smartPlaylists,
@@ -393,8 +408,7 @@ export function useLibraryQueryState({
     setAlbumCoverFilter,
     albumsWithCoverCount,
     albumsWithoutCoverCount,
-    artistIndex,
-    artistsByTrack,
+    libraryArtists,
     filteredTracks,
     sortedTracks,
     sortedAlbums,

@@ -4,7 +4,7 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 323
+- **Registered commands:** 328
 - **Command modules:** 63
 - **Events:** 23 (1 built-in Tauri)
 
@@ -360,16 +360,21 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `find_library_track_by_file_name` | async | 1 | Finds the track of a file that is known only by its name, or by the end of its path (as in a cue sheet). |
+| `find_library_track_index` | async | 1 | Finds the place of a track in the whole list of a query, counted from 0. |
+| `get_artist_tracks` | async | 1 | Loads the tracks of one artist: their own, and those they are a guest on. |
 | `get_library_composition` | async | 1 | Counts the tracks per file format, largest first. |
 | `get_library_tracks_by_ids` | async | 2 | Returns the tracks with the given ids, in the order asked for. |
+| `list_library_artists` | async | 1 | Lists every artist with track, album and play counts, for the Artists view. |
 | `list_mix_candidates` | async | 1 | Lists the tracks with a known tempo or key, for harmonic mixing. |
+| `query_library_facets` | async | 1 | Counts the tracks per genre, artist, album, composer, format and decade, for the filter pane. |
+| `query_library_track_ids` | async | 1 | Lists the ids of every track that matches a query, in its order. |
 
 ### `src-tauri/src/commands/library_refresh.rs`
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `cancel_library_job` | async | 1 | Cancels the currently running library scan or refresh, if any. |
-| `get_artist_index` | async | 2 | — |
+| `get_artist_index` | async | 1 | — |
 | `get_library_refresh_progress` | async | 1 | — |
 | `get_track_artists` | async | 1 | The artists credited on a track, in the order its tag names them. |
 | `refresh_library` | async | 2 | — |

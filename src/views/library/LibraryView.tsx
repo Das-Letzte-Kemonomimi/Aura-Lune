@@ -1,9 +1,8 @@
 import { errorMessage } from '../../api/ipc';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
-import { countArtists, useArtistsIndex } from '../../hooks/useArtistsIndex';
+import { useArtistsIndex } from '../../hooks/useArtistsIndex';
 import type { usePlaylistManager } from '../../hooks/usePlaylistManager';
 import { useLibraryTableConfig } from '../../hooks/useLibraryTableConfig';
-import type { FacetSelection } from '../../components/library/FacetsFilterPane';
 import { LibraryActiveFilters } from './sections/LibraryActiveFilters';
 import { LibraryCollections } from './sections/LibraryCollections';
 import { useLibraryFilterChips } from './sections/useLibraryFilterChips';
@@ -15,6 +14,7 @@ import type { AlbumRecord, TrackRecord, PlaybackStatus, ReleaseCandidateDto } fr
 import type {
   AlbumWithStatsRecord,
   CoverSyncProgress,
+  FacetSelection,
   LibraryRefreshProgress,
   LibraryRefreshSummary,
   LibrarySummary,
@@ -45,18 +45,6 @@ type PlaylistManager = ReturnType<typeof usePlaylistManager>;
 /** Longest list sent to the queue at once, the same limit as the backend's shuffle. */
 const MAX_QUEUED_FROM_LIST = 2000;
 
-export interface ArtistLibraryItem {
-  name: string;
-  /** Tracks credited to the artist as a primary artist. */
-  tracks: TrackRecord[];
-  /** Tracks where the artist is featured or credited as a voice actor. */
-  otherTracks: TrackRecord[];
-  albumIds: Set<number>;
-  totalDurationMs: number;
-  totalPlays: number;
-  sampleCover: string | null;
-}
-
 export interface LibraryViewProps {
   layoutMaxWidth: string;
   currentLang: Language;
@@ -64,8 +52,7 @@ export interface LibraryViewProps {
   loc: ReturnType<typeof getTranslations>;
   tracks: TrackRecord[];
   albums: AlbumRecord[];
-  artistIndex: LibraryManager['artistIndex'];
-  artistsByTrack: LibraryManager['artistsByTrack'];
+  libraryArtists: LibraryManager['libraryArtists'];
   filteredTracks: TrackRecord[];
   sortedTracks: TrackRecord[];
   sortedAlbums: AlbumRecord[];
@@ -99,6 +86,8 @@ export interface LibraryViewProps {
   /** Changes whenever other tracks are listed, not when they are only reordered. */
   libraryFilterKey: string;
   fetchListedTracks: LibraryManager['fetchListedTracks'];
+  fetchListedTrackIds: LibraryManager['fetchListedTrackIds'];
+  findListedTrack: LibraryManager['findListedTrack'];
   playlists: Playlist[];
   handleCreatePlaylistWithTracks: PlaylistManager['handleCreatePlaylistWithTracks'];
   handleAddTracksToPlaylist: PlaylistManager['handleAddTracksToPlaylist'];
@@ -188,7 +177,6 @@ export interface LibraryViewProps {
   setTrackPageNumber?: (page: number) => void;
   trackPageSize?: number;
   setTrackPageSize?: (size: number) => void;
-  ensureFullTracksLoaded?: () => Promise<TrackRecord[]>;
   buildCurrentTrackQuery?: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
   albumById?: Map<number, AlbumRecord | AlbumWithStatsRecord>;
   showMessage: (msg: string, isError?: boolean) => void;
@@ -201,8 +189,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     loc,
     tracks,
     albums,
-    artistIndex,
-    artistsByTrack,
+    libraryArtists,
     librarySubView,
     selectedArtistName,
     setSelectedArtistName,
@@ -220,7 +207,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     selectedAlbumDetail,
     selectedAlbumForMb,
     isScanFolderOpen,
-    ensureFullTracksLoaded,
     librarySummary,
   } = props;
   const t = loc;
@@ -230,18 +216,12 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const [hiddenByFit, setHiddenByFit] = useState<readonly LibraryColumnId[]>([]);
 
   const filteredArtists = useArtistsIndex({
-    artistIndex,
-    tracks,
+    artists: libraryArtists,
     albums,
     search: props.librarySearch,
     unknownArtist: loc.stats.unknownArtist,
     enabled: librarySubView === 'artists',
   });
-
-  const totalArtistCount = useMemo(
-    () => countArtists(tracks, loc.stats.unknownArtist, artistIndex),
-    [artistIndex, tracks, loc.stats.unknownArtist],
-  );
 
   const totalDurationMs = useMemo(
     () =>
@@ -269,8 +249,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     if (format !== undefined) setFacetSelectedFormat(format);
   };
 
-  const [tracksForPlaylist, setTracksForPlaylist] = useState<TrackRecord[]>([]);
-  const closePlaylistPicker = () => setTracksForPlaylist([]);
+  const [forPlaylist, setForPlaylist] = useState<{ trackIds: number[]; title?: string } | null>(null);
+  const closePlaylistPicker = () => setForPlaylist(null);
   const queueTracks = async (list: TrackRecord[]) => {
     if (list.length === 0) return;
     if (props.handleAddUrisToQueue) {
@@ -280,21 +260,22 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     await props.handleAddAlbumToQueue(list);
   };
   /** Runs an action on the whole filtered list, of which only one page is loaded. */
-  const onWholeList = (action: (list: TrackRecord[]) => unknown, limit?: number) => async () => {
+  const onWholeList = <T,>(read: () => Promise<T[]>, action: (list: T[]) => unknown) => async () => {
     try {
-      const list = await props.fetchListedTracks(undefined, limit);
+      const list = await read();
       if (list.length > 0) await action(list);
     } catch (e: unknown) {
       props.showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   };
+  const fetchForQueue = () => props.fetchListedTracks(undefined, MAX_QUEUED_FROM_LIST);
   const listActions =
     librarySubView !== 'tracks' || props.sortedTracks.length === 0
       ? undefined
       : {
-          play: onWholeList((list) => props.handlePlayLibraryTrack(list[0], list), MAX_QUEUED_FROM_LIST),
-          addToQueue: onWholeList(queueTracks, MAX_QUEUED_FROM_LIST),
-          saveAsPlaylist: onWholeList(setTracksForPlaylist),
+          play: onWholeList(fetchForQueue, (list) => props.handlePlayLibraryTrack(list[0], list)),
+          addToQueue: onWholeList(fetchForQueue, queueTracks),
+          saveAsPlaylist: onWholeList(props.fetchListedTrackIds, (trackIds) => setForPlaylist({ trackIds })),
         };
   const contentSkeleton = (
     <LibraryContentSkeleton
@@ -305,18 +286,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
       label={loc.common.loading}
     />
   );
-
-  // Lazy-load full track list only when a bulk in-memory consumer is actually opened.
-  React.useEffect(() => {
-    if (
-      ensureFullTracksLoaded &&
-      tracks.length === 0 &&
-      (librarySummary?.total_tracks ?? 0) > 0 &&
-      (isFacetsFilterEnabled || librarySubView === 'artists')
-    ) {
-      void ensureFullTracksLoaded();
-    }
-  }, [ensureFullTracksLoaded, isFacetsFilterEnabled, librarySubView, librarySummary?.total_tracks, tracks.length]);
 
   return (
     <ViewPage>
@@ -335,7 +304,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
           table={table}
           hiddenByFit={hiddenByFit}
           filteredArtists={filteredArtists}
-          totalArtistCount={totalArtistCount}
+          totalArtistCount={libraryArtists?.length ?? 0}
           artistSortField={artistSortField}
           setArtistSortField={setArtistSortField}
           artistSortOrder={artistSortOrder}
@@ -349,9 +318,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
             {isFacetsFilterEnabled && (
               <FacetsFilterPane
                 loc={loc}
-                tracks={tracks}
                 albums={albums}
-                artistsByTrack={artistsByTrack}
+                libraryVersion={props.libraryVersion}
                 selected={facetSelection}
                 onSelect={selectFacet}
               />
@@ -363,7 +331,9 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
                 table={table}
                 onHiddenByFitChange={setHiddenByFit}
                 onQueueTracks={(list) => void queueTracks(list)}
-                onAddTracksToPlaylist={setTracksForPlaylist}
+                onAddTracksToPlaylist={(list) =>
+                  setForPlaylist({ trackIds: list.map((track) => track.id), title: list.length === 1 ? list[0].title : undefined })
+                }
               />
             </Suspense>
           </>
@@ -382,11 +352,11 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
           )
         )}
 
-        {librarySubView === 'artists' && (
+        {librarySubView === 'artists' && !libraryArtists && contentSkeleton}
+        {librarySubView === 'artists' && libraryArtists && (
           <LibraryArtistsView
             {...props}
             filteredArtists={filteredArtists}
-            t={t}
             artistSortField={artistSortField}
             artistSortOrder={artistSortOrder}
             selectedArtistName={selectedArtistName}
@@ -401,12 +371,13 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
         </Suspense>
       )}
 
-      {tracksForPlaylist.length > 0 && (
+      {forPlaylist && (
         <Suspense fallback={null}>
           <PlaylistSelectModal
             isOpen
             onClose={closePlaylistPicker}
-            tracks={tracksForPlaylist}
+            trackIds={forPlaylist.trackIds}
+            title={forPlaylist.title}
             playlists={props.playlists}
             albums={albums}
             onSelectPlaylist={(playlistId, trackIds) => {

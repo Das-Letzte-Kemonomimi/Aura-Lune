@@ -407,7 +407,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           <PlaylistSelectModal
             isOpen
             onClose={closePlaylistPicker}
-            tracks={tracksForPlaylist}
+            trackIds={tracksForPlaylist.map((track) => track.id)}
+            title={tracksForPlaylist.length === 1 ? tracksForPlaylist[0].title : undefined}
             playlists={playlists}
             albums={albums}
             onSelectPlaylist={(playlistId, trackIds) => {

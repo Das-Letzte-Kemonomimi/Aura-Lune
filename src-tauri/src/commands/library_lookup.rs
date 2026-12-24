@@ -2,7 +2,10 @@
 
 use super::error::CommandError;
 use crate::AppState;
-use storage::{LibraryComposition, MixCandidate, TrackRecord};
+use storage::{
+    ArtistSummary, ArtistTracks, FacetSelection, LibraryComposition, LibraryFacets,
+    LibraryTrackQuery, MixCandidate, TrackRecord,
+};
 use tauri::State;
 
 /// Returns the tracks with the given ids, in the order asked for. Ids the library does not hold are left out.
@@ -53,4 +56,49 @@ pub async fn list_mix_candidates(
         .list_mix_candidates()
         .await
         .map_err(CommandError::from)
+}
+
+/// Lists every artist with track, album and play counts, for the Artists view.
+#[tauri::command]
+pub async fn list_library_artists(
+    state: State<'_, AppState>,
+) -> Result<Vec<ArtistSummary>, CommandError> {
+    Ok(state.db.list_library_artists().await?)
+}
+
+/// Loads the tracks of one artist: their own, and those they are a guest on.
+#[tauri::command]
+pub async fn get_artist_tracks(
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<ArtistTracks, CommandError> {
+    Ok(state.db.get_artist_tracks(&name).await?)
+}
+
+/// Counts the tracks per genre, artist, album, composer, format and decade, for the filter pane.
+#[tauri::command]
+pub async fn query_library_facets(
+    selection: FacetSelection,
+    state: State<'_, AppState>,
+) -> Result<LibraryFacets, CommandError> {
+    Ok(state.db.query_library_facets(selection).await?)
+}
+
+/// Lists the ids of every track that matches a query, in its order. The page is ignored.
+#[tauri::command]
+pub async fn query_library_track_ids(
+    query: LibraryTrackQuery,
+    state: State<'_, AppState>,
+) -> Result<Vec<i64>, CommandError> {
+    Ok(state.db.query_library_track_ids(&query).await?)
+}
+
+/// Finds the place of a track in the whole list of a query, counted from 0.
+#[tauri::command]
+pub async fn find_library_track_index(
+    query: LibraryTrackQuery,
+    track_id: i64,
+    state: State<'_, AppState>,
+) -> Result<Option<u64>, CommandError> {
+    Ok(state.db.find_library_track_index(&query, track_id).await?)
 }

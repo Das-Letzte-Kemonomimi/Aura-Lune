@@ -569,6 +569,31 @@ describe('useLibraryManager hook', () => {
     expect(result.current.sortedTracks).toHaveLength(3);
   });
 
+  it('reads artists, list ids and the place of a track without loading every song', async () => {
+    const artist = { name: 'Aiko', track_count: 3, guest_count: 0, album_count: 1, play_count: 0, duration_ms: 9, cover_album_id: null };
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'list_library_artists') return [artist];
+      if (cmd === 'query_library_tracks') return { tracks: [], total: 3, page: 1, page_size: 100, library_total: 3, library_duration_ms: 9, letter_offsets: [] };
+      if (cmd === 'query_library_track_ids') return [3, 1, 2];
+      if (cmd === 'find_library_track_index') return 1;
+      return null;
+    });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await act(async () => {
+      result.current.setLibrarySubView('artists');
+      result.current.handleSort('title');
+      result.current.setIsFacetsFilterEnabled(true);
+    });
+
+    expect(result.current.libraryArtists).toEqual([artist]);
+    expect(await result.current.fetchListedTrackIds()).toEqual([3, 1, 2]);
+    expect(await result.current.findListedTrack(1)).toBe(1);
+    const query = expect.objectContaining({ sort_field: 'title' });
+    expect(mockInvoke).toHaveBeenCalledWith('query_library_track_ids', { query });
+    expect(mockInvoke).toHaveBeenCalledWith('find_library_track_index', { query, trackId: 1 });
+    expect(mockInvoke).not.toHaveBeenCalledWith('get_library_tracks');
+  });
+
   it('handleScanPaths keeps album totals and does not load every song', async () => {
     const album = { id: 1, title: 'A', album_artist: 'B', year: null, cover_path: null, track_count: 3, duration_ms: 9, min_year: 2001 };
     mockInvoke.mockImplementation(async (cmd: string) => {

@@ -43,6 +43,7 @@ export type LibraryTracksViewProps = LibraryRowActionProps &
     | 'clearTrackFilters'
     | 'currentPlayingTrack'
     | 'fetchListedTracks'
+    | 'findListedTrack'
     | 'formatTime'
     | 'groupBy'
     | 'handlePickFiles'
@@ -94,6 +95,7 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     clearTrackFilters,
     currentPlayingTrack,
     fetchListedTracks,
+    findListedTrack,
     formatTime,
     groupBy,
     handlePickFiles,
@@ -214,8 +216,8 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
   const playingIndex = isSqlPaged ? (onPageIndex < 0 ? -1 : start + onPageIndex) : sortedTracks.findIndex((track) => track.id === playingId);
   const canFindPlaying = playingIndex >= 0 || (isSqlPaged && total > pageTracks.length);
 
-  /** Runs `action` on tracks that still have to be read, and reports a failed read. */
-  const withTracks = async (read: Promise<TrackRecord[]>, action: (list: TrackRecord[]) => void) => {
+  /** Runs `action` on what still has to be read, and reports a failed read. */
+  const whenRead = async <T,>(read: Promise<T>, action: (result: T) => void) => {
     try {
       action(await read);
     } catch (e: unknown) {
@@ -227,10 +229,10 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
       jumpToTrack(playingIndex);
       return;
     }
-    void withTracks(fetchListedTracks(), (list) => {
-      const index = list.findIndex((track) => track.id === playingId);
-      if (index >= 0) jumpToTrack(index);
-      else showMessage(loc.library.playingNotInList);
+    if (playingId === null) return;
+    void whenRead(findListedTrack(playingId), (index) => {
+      if (index === null) showMessage(loc.library.playingNotInList);
+      else jumpToTrack(index);
     });
   };
 
@@ -314,8 +316,8 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
         album={first.album_id != null ? albumById.get(first.album_id) : undefined}
         colSpan={shown.length + 1}
         height={headingHeight}
-        onPlay={() => void withTracks(members(), (list) => list.length > 0 && void handlePlayLibraryTrack(list[0], list))}
-        onSelect={() => void withTracks(members(), selection.add)}
+        onPlay={() => void whenRead(members(), (list) => list.length > 0 && void handlePlayLibraryTrack(list[0], list))}
+        onSelect={() => void whenRead(members(), selection.add)}
       />
     );
   };

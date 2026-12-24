@@ -4,40 +4,54 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { getTranslations } from '../../../i18n';
 import { invokeMock } from '../../../test/ipcMock';
 import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';
-import type { ArtistIndexEntry, MergedArtist } from '../../../types/library';
+import type { ArtistSummary, ArtistTracks, MergedArtist, TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
-import type { ArtistLibraryItem } from '../LibraryView';
+import type { ArtistLibraryItem } from '../../../hooks/useArtistsIndex';
+import { broadcastTrackUpdate } from '../../../state/trackUpdates';
 import { LibraryArtistsView, type LibraryArtistsViewProps } from './LibraryArtistsView';
 
 const loc = getTranslations('en');
 const text = loc.library.artistMerge;
 
 const artist = (name: string): ArtistLibraryItem => ({
-  name, tracks: [], otherTracks: [], albumIds: new Set(), totalDurationMs: 0, totalPlays: 0, sampleCover: null,
+  key: name, name, trackCount: 1, guestCount: 1, albumCount: 1, totalDurationMs: 0, totalPlays: 0, sampleCover: null,
 });
-const entry = (id: number, name: string): ArtistIndexEntry => ({ id, name, primary_track_ids: [id], other_track_ids: [] });
+const summary = (name: string): ArtistSummary => ({
+  name, track_count: 1, guest_count: 0, album_count: 1, play_count: 0, duration_ms: 0, cover_album_id: null,
+});
+const track = (id: number, title: string) => ({ id, title, path: `/m/${id}.flac`, album_id: id, duration_ms: 1000, format: 'FLAC' }) as TrackRecord;
 
 let merged: MergedArtist[];
+let artistTracks: ArtistTracks;
 beforeEach(() => {
   merged = [];
-  invokeMock.mockImplementation(async (command: string) => (command === 'list_merged_artists' ? merged : undefined));
+  artistTracks = { own: [], guest: [] };
+  invokeMock.mockImplementation(async (command: string) => {
+    if (command === 'list_merged_artists') return merged;
+    return command === 'get_artist_tracks' ? artistTracks : undefined;
+  });
 });
 afterEach(cleanup);
 
-async function openArtist(selectedArtistName: string) {
+async function openArtist(selectedArtistName: string | null, listed = selectedArtistName ?? '') {
   const props = {
     loc,
-    t: loc,
-    albums: [],
-    artistIndex: [entry(1, 'TENMON'), entry(2, '天門'), entry(3, 'Aiko'), entry(4, 'Various Artists')],
+    albums: [
+      { id: 1, title: 'Own album', album_artist: 'TENMON', year: 2020, cover_path: null },
+      { id: 2, title: 'Guest album', album_artist: 'Yui', year: 2021, cover_path: null },
+    ],
+    libraryArtists: ['TENMON', '天門', 'Aiko', 'Various Artists'].map(summary),
     // The search of the page hides the other artists; the picker still offers them.
-    filteredArtists: [artist(selectedArtistName)],
+    filteredArtists: [artist(listed)],
     artistSortField: 'name',
     artistSortOrder: 'asc',
     librarySearch: '',
     selectedArtistName,
     setSelectedArtistName: vi.fn(),
     loadLibrary: vi.fn(async () => {}),
+    refreshQueue: vi.fn(async () => {}),
+    handlePlayLibraryTrack: vi.fn(),
+    handleShuffleAll: vi.fn(),
     showMessage: vi.fn(),
     formatTime: String,
     status: DEFAULT_PLAYBACK_STATUS,
@@ -50,6 +64,56 @@ async function openArtist(selectedArtistName: string) {
 
 const click = (element: HTMLElement) => act(async () => {
   fireEvent.click(element);
+});
+
+describe('the tracks of an artist', () => {
+  const own = [track(1, 'First'), track(3, 'Second')];
+  const guest = [track(2, 'Guest song')];
+
+  it('are read when the artist opens and follow later changes', async () => {
+    artistTracks = { own, guest };
+    const props = await openArtist('TENMON');
+    expect(invokeMock).toHaveBeenCalledWith('get_artist_tracks', { name: 'TENMON' });
+    // Every track names its album; only the albums of own tracks also have a card.
+    expect(screen.getAllByText('Own album')).toHaveLength(2);
+    expect(screen.getAllByText('Guest album')).toHaveLength(1);
+    expect(screen.getByText('Guest song')).toBeTruthy();
+
+    await click(screen.getByText('Second'));
+    expect(props.handlePlayLibraryTrack).toHaveBeenCalledWith(own[1], own);
+
+    const favourites = () => screen.queryAllByRole('button', { name: loc.library.removeFromFavorites }).length;
+    expect(favourites()).toBe(0);
+    act(() => broadcastTrackUpdate((prev) => prev.map((t) => (t.id === 2 ? { ...t, is_favorite: true } : t))));
+    expect(favourites()).toBe(1);
+  });
+
+  it('are rendered only near the visible part of a long list', async () => {
+    artistTracks = { own: Array.from({ length: 900 }, (_, i) => track(i + 1, `Song ${i + 1}`)), guest: [] };
+    await openArtist('TENMON');
+    const table = screen.getByRole('table');
+    expect(table.getAttribute('aria-rowcount')).toBe('901');
+    expect(within(table).getAllByRole('row').length).toBeLessThan(200);
+  });
+
+  it('are read when a card is played, guest tracks only without own ones', async () => {
+    artistTracks = { own, guest };
+    const props = await openArtist(null, 'TENMON');
+    await click(screen.getByRole('button', { name: loc.player.play }));
+    expect(props.handlePlayLibraryTrack).toHaveBeenCalledWith(own[0], own);
+
+    artistTracks = { own: [], guest };
+    await click(screen.getByRole('button', { name: loc.library.addToQueue }));
+    expect(invokeMock).toHaveBeenCalledWith('add_uris_to_queue', { uris: ['/m/2.flac'] });
+    expect(props.showMessage).toHaveBeenCalledWith(fmt(loc.notifications.loadedTracksToQueueMsg, '1'));
+  });
+
+  it('report a failed read', async () => {
+    const props = await openArtist(null, 'TENMON');
+    invokeMock.mockRejectedValue({ code: 'internal', message: 'Locked' });
+    await click(screen.getByRole('button', { name: loc.player.play }));
+    expect(props.showMessage).toHaveBeenCalledWith(expect.stringContaining('Locked'), true);
+  });
 });
 
 describe('merging artists', () => {

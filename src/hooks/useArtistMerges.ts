@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { Translations } from '../i18n';
-import type { ArtistIndexEntry, MergedArtist } from '../types/library';
+import type { ArtistSummary, MergedArtist } from '../types/library';
 import { fmt } from '../utils/fmt';
 
 /** Stand for many artists, so the backend refuses to merge them. */
@@ -11,14 +11,14 @@ export const isMergeableArtist = (name: string) => !PLACEHOLDER_ARTISTS.has(name
 
 export interface UseArtistMergesOptions {
   /** The merges are read again whenever the artists change. */
-  artistIndex: ArtistIndexEntry[] | null;
+  artists: readonly ArtistSummary[] | null;
   loadLibrary: () => Promise<void>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }
 
 /** Artists merged by hand: the list, merging and separating. Both actions tell whether they worked. */
-export function useArtistMerges({ artistIndex, loadLibrary, showMessage, loc }: UseArtistMergesOptions) {
+export function useArtistMerges({ artists, loadLibrary, showMessage, loc }: UseArtistMergesOptions) {
   const [mergedArtists, setMergedArtists] = useState<MergedArtist[]>([]);
   const [isBusy, setIsBusy] = useState(false);
 
@@ -31,7 +31,7 @@ export function useArtistMerges({ artistIndex, loadLibrary, showMessage, loc }: 
   }, []);
   useEffect(() => {
     void reload();
-  }, [artistIndex, reload]);
+  }, [artists, reload]);
 
   const run = async (change: () => Promise<unknown>, done: string): Promise<boolean> => {
     setIsBusy(true);

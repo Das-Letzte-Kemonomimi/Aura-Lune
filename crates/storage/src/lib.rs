@@ -68,7 +68,8 @@ pub use artist_aliases::MergedArtist;
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
 pub use library_merge::{MergeOutcome, RefreshTrackRow};
 pub use library_query::{
-    AlbumWithStatsRecord, LibrarySummary, LibraryTrackGroup, LibraryTrackPage, LibraryTrackQuery,
+    AlbumWithStatsRecord, ArtistSummary, ArtistTracks, FacetColumn, FacetSelection, LibraryFacets,
+    LibrarySummary, LibraryTrackGroup, LibraryTrackPage, LibraryTrackQuery,
 };
 pub use library_reconcile::{
     ArtistIndexEntry, GROUPING_RULES_VERSION, ReconcileSummary, TrackArtist,

@@ -34,8 +34,7 @@ export function LibraryViewHost() {
       loc={prefs.loc}
       tracks={library.tracks}
       albums={library.albums}
-      artistIndex={library.artistIndex}
-      artistsByTrack={library.artistsByTrack}
+      libraryArtists={library.libraryArtists}
       filteredTracks={library.filteredTracks}
       sortedTracks={library.sortedTracks}
       sortedAlbums={library.sortedAlbums}
@@ -68,6 +67,8 @@ export function LibraryViewHost() {
       setGroupBy={libraryActions.setGroupBy}
       libraryFilterKey={library.libraryFilterKey}
       fetchListedTracks={libraryActions.fetchListedTracks}
+      fetchListedTrackIds={libraryActions.fetchListedTrackIds}
+      findListedTrack={libraryActions.findListedTrack}
       playlists={library.playlists}
       handleCreatePlaylistWithTracks={libraryActions.handleCreatePlaylistWithTracks}
       handleAddTracksToPlaylist={libraryActions.handleAddTracksToPlaylist}
@@ -157,7 +158,6 @@ export function LibraryViewHost() {
       setTrackPageNumber={libraryActions.setTrackPageNumber}
       trackPageSize={library.trackPageSize}
       setTrackPageSize={libraryActions.setTrackPageSize}
-      ensureFullTracksLoaded={libraryActions.ensureFullTracksLoaded}
       buildCurrentTrackQuery={libraryActions.buildCurrentTrackQuery}
       albumById={library.albumById}
       showMessage={prefsActions.showMessage}
