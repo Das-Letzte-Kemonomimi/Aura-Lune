@@ -17,6 +17,21 @@ pub fn init_thumbnail_cache_dir(dir: PathBuf) {
     let _ = THUMBNAIL_DISK_DIR.set(dir);
 }
 
+/// Bytes that the thumbnails and resized wallpapers take.
+pub fn thumbnail_cache_size() -> u64 {
+    THUMBNAIL_DISK_DIR
+        .get()
+        .map_or(0, |dir| providers::youtube::cache::dir_file_stats(dir).1)
+}
+
+/// Deletes the thumbnails and resized wallpapers, which are made again when they are shown.
+/// Returns the bytes freed.
+pub fn clear_thumbnail_cache_files() -> u64 {
+    THUMBNAIL_DISK_DIR.get().map_or(0, |dir| {
+        providers::youtube::cache::clear_cached_audio_dir(dir)
+    })
+}
+
 pub(super) fn mark_used(path: &Path) {
     providers::youtube::cache::touch_cache_file_if_stale(path, THUMBNAIL_TOUCH_INTERVAL);
 }

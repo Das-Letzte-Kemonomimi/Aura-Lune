@@ -2632,7 +2632,7 @@
     "engineBroken": "{0}が動作しません",
     "engineHint": "このエンジンでは速度やピッチを変更できません。別のエンジンに切り替えて、レポートをお送りください。",
     "databaseDamaged": "ライブラリのデータベースが破損しています",
-    "databaseHint": "設定 → {0} でバックアップを復元してください。ない場合は、何も変更せずにレポートをお送りください。",
+    "databaseHint": "設定 → {0} でデータベースを確認して修復してください。直らない場合は、そこで安全コピーに戻してください。",
     "formatsMissing": "再生できない形式: {0}",
     "effectMissing": "{0}は利用できません",
     "streamingMissing": "オンラインストリームを再生できません",
@@ -3311,8 +3311,8 @@
     "failed": "失敗しました。何も変更されていません: {0}",
     "openPage": "「バックアップとリセット」を開く",
     "copiesTitle": "安全コピー",
-    "copiesDesc": "リセットや復元の前に自動で保存されます。古いコピーは自動で削除されます。",
-    "copiesEmpty": "コピーはまだありません。リセットや復元の前に自動で保存されます。",
+    "copiesDesc": "リセット、復元、修復の前に自動で保存されます。古いコピーは自動で削除されます。",
+    "copiesEmpty": "コピーはまだありません。リセット、復元、修復の前に自動で保存されます。",
     "copyRestore": "戻す…",
     "copyDelete": "コピーを削除",
     "copyRestoreTitle": "このコピーに戻しますか?",
@@ -3339,7 +3339,50 @@
       "library_refresh": "ライブラリの更新前",
       "watched_folders": "音楽フォルダーの変更前",
       "library_regroup": "ライブラリの再グループ化前",
+      "repair_database": "データベースの修復前",
       "unknown": "自動コピー"
+    }
+  },
+  "repair": {
+    "title": "修復",
+    "databaseTitle": "データベース",
+    "databaseDesc": "ライブラリ、再生履歴、プレイリスト、設定を保存しているファイルです。",
+    "checkButton": "確認",
+    "checkLabel": "データベースを確認",
+    "healthy": "問題は見つかりませんでした。",
+    "problems": "問題が見つかりました",
+    "damaged": "データベースファイルが破損しています。",
+    "looseRows": "曲やプレイリストがなくなった項目: {0}",
+    "searchBroken": "検索で見つからない曲があります。",
+    "repairButton": "修復",
+    "repairNote": "先に安全コピーを保存します。音楽ファイルには触れません。",
+    "repaired": "データベースを修復しました。",
+    "stillDamaged": "一部の破損は修復できませんでした。下の安全コピーに戻すか、バックアップを復元してください。",
+    "clearButton": "消去",
+    "clearLabel": "消去: {0}",
+    "cleared": "空いた容量: {0}",
+    "analysisTitle": "曲の解析",
+    "analysisDesc": "間違った結果や不足している結果を解析し直します。",
+    "redoButton": "やり直す…",
+    "redoTitle": "曲の解析をやり直す",
+    "redoAction": "やり直す",
+    "redoNote": "修正したコードと、わかっているテンポとキーは残ります。",
+    "redone": "選んだ結果を解析し直しています。しばらくかかることがあります。",
+    "caches": {
+      "thumbnails": {
+        "title": "小さいカバー",
+        "desc": "表示するときに作り直されます。"
+      },
+      "streams": {
+        "title": "ストリーミングの音楽とカバー",
+        "desc": "再生するときに読み込み直されます。"
+      }
+    },
+    "kinds": {
+      "waveforms": "波形と無音部分",
+      "tempo_key": "不足しているテンポとキー",
+      "harmony": "コードと音符",
+      "sound": "似ている曲"
     }
   },
   "themeFiles": {

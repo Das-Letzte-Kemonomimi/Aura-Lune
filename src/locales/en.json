@@ -2632,7 +2632,7 @@
     "engineBroken": "{0} does not work",
     "engineHint": "Changing speed or pitch with this engine will fail. Switch to the other engine and send us the report.",
     "databaseDamaged": "The library database is damaged",
-    "databaseHint": "Restore a backup in Settings → {0}. If you have none, send us the report before you change anything.",
+    "databaseHint": "Check and repair the database in Settings → {0}. If that does not help, go back to a safety copy there.",
     "formatsMissing": "Cannot be played: {0}",
     "effectMissing": "{0} is not available",
     "streamingMissing": "Online streams cannot be played",
@@ -3311,8 +3311,8 @@
     "failed": "That did not work, and nothing was changed: {0}",
     "openPage": "Open Backup & Reset",
     "copiesTitle": "Safety copies",
-    "copiesDesc": "Saved automatically before each reset or restore. Older copies are removed by themselves.",
-    "copiesEmpty": "No copies yet. One is saved automatically before each reset or restore.",
+    "copiesDesc": "Saved automatically before each reset, restore or repair. Older copies are removed by themselves.",
+    "copiesEmpty": "No copies yet. One is saved automatically before each reset, restore or repair.",
     "copyRestore": "Go back…",
     "copyDelete": "Delete copy",
     "copyRestoreTitle": "Go back to this copy?",
@@ -3339,7 +3339,50 @@
       "library_refresh": "Before a library refresh",
       "watched_folders": "Before a change in the music folders",
       "library_regroup": "Before regrouping the library",
+      "repair_database": "Before repairing the database",
       "unknown": "Automatic copy"
+    }
+  },
+  "repair": {
+    "title": "Repair",
+    "databaseTitle": "Database",
+    "databaseDesc": "The file with your library, plays, playlists and settings.",
+    "checkButton": "Check",
+    "checkLabel": "Check database",
+    "healthy": "No problems found.",
+    "problems": "Problems found",
+    "damaged": "The database file is damaged.",
+    "looseRows": "Entries whose song or playlist is gone: {0}",
+    "searchBroken": "The search does not find all songs.",
+    "repairButton": "Repair",
+    "repairNote": "A safety copy is saved first. Your music files are not touched.",
+    "repaired": "The database is repaired.",
+    "stillDamaged": "Some damage could not be repaired. Go back to a safety copy below, or restore a backup.",
+    "clearButton": "Clear",
+    "clearLabel": "Clear: {0}",
+    "cleared": "Space freed: {0}",
+    "analysisTitle": "Song analysis",
+    "analysisDesc": "Works out wrong or missing results again.",
+    "redoButton": "Redo…",
+    "redoTitle": "Redo song analysis",
+    "redoAction": "Redo",
+    "redoNote": "Chords you corrected stay, and so do known tempos and keys.",
+    "redone": "The chosen results are being worked out again. This may take a while.",
+    "caches": {
+      "thumbnails": {
+        "title": "Small covers",
+        "desc": "Made again when they are shown."
+      },
+      "streams": {
+        "title": "Streamed music and covers",
+        "desc": "Loaded again when you play it."
+      }
+    },
+    "kinds": {
+      "waveforms": "Waveforms and silence",
+      "tempo_key": "Missing tempo and key",
+      "harmony": "Chords and notes",
+      "sound": "Similar songs"
     }
   },
   "themeFiles": {

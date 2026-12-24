@@ -18,6 +18,7 @@
 //! - [`recap`]: Recap and Stats queries over `play_events` (ranges, tops, rhythm, habits, sound).
 //! - [`backup`]: the parts of a backup file, and matching them to the songs of this library.
 //! - `reset`: emptying one part of the data or all of it, and preparing a rebuild of the library.
+//! - `repair`: looking for damage in the open database and mending it.
 //! - `maintenance`: checking a copy of the database before it replaces the current one.
 //! - [`autoplay`]: candidate tracks that continue an ended queue.
 //! - [`analysis`]: music analysis results (chords, transcription, waveform peaks, AI models).
@@ -41,6 +42,7 @@ pub mod models;
 pub mod play_events;
 pub mod playlists;
 pub mod recap;
+mod repair;
 mod reset;
 pub mod schema;
 mod schema_v11;
@@ -91,6 +93,8 @@ pub use library_reconcile::{
 };
 pub use models::*;
 pub use recap::*;
+pub use repair::DatabaseReport;
+pub use reset::AnalysisKind;
 pub use smart_playlists::SmartTrackRow;
 pub use sound_profiles::DeviceSoundProfile;
 pub use tempo_keys::{PendingTempoKey, TempoKeyCounts};

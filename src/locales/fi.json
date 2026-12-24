@@ -2632,7 +2632,7 @@
     "engineBroken": "{0} ei toimi",
     "engineHint": "Nopeuden ja sävelkorkeuden muuttaminen tällä moottorilla epäonnistuu. Vaihda toiseen moottoriin ja lähetä meille raportti.",
     "databaseDamaged": "Kirjaston tietokanta on vaurioitunut",
-    "databaseHint": "Palauta varmuuskopio kohdassa Asetukset → {0}. Jos sellaista ei ole, lähetä meille raportti ennen kuin muutat mitään.",
+    "databaseHint": "Tarkista ja korjaa tietokanta kohdassa Asetukset → {0}. Jos se ei auta, palaa siellä turvakopioon.",
     "formatsMissing": "Ei voi toistaa: {0}",
     "effectMissing": "{0} ei ole käytettävissä",
     "streamingMissing": "Verkkolähetyksiä ei voi toistaa",
@@ -3311,8 +3311,8 @@
     "failed": "Tämä ei onnistunut, eikä mitään muutettu: {0}",
     "openPage": "Avaa Kopiot ja nollaus",
     "copiesTitle": "Turvakopiot",
-    "copiesDesc": "Tallennetaan automaattisesti ennen jokaista nollausta tai palautusta. Vanhemmat kopiot poistuvat itsestään.",
-    "copiesEmpty": "Ei vielä kopioita. Sellainen tallennetaan automaattisesti ennen jokaista nollausta tai palautusta.",
+    "copiesDesc": "Tallennetaan automaattisesti ennen jokaista nollausta, palautusta tai korjausta. Vanhemmat kopiot poistuvat itsestään.",
+    "copiesEmpty": "Ei vielä kopioita. Sellainen tallennetaan automaattisesti ennen jokaista nollausta, palautusta tai korjausta.",
     "copyRestore": "Palaa…",
     "copyDelete": "Poista kopio",
     "copyRestoreTitle": "Palataanko tähän kopioon?",
@@ -3339,7 +3339,50 @@
       "library_refresh": "Ennen kirjaston päivitystä",
       "watched_folders": "Ennen musiikkikansioiden muutosta",
       "library_regroup": "Ennen kirjaston uudelleenryhmittelyä",
+      "repair_database": "Ennen tietokannan korjausta",
       "unknown": "Automaattinen kopio"
+    }
+  },
+  "repair": {
+    "title": "Korjaus",
+    "databaseTitle": "Tietokanta",
+    "databaseDesc": "Tiedosto, jossa ovat kirjasto, toistot, soittolistat ja asetukset.",
+    "checkButton": "Tarkista",
+    "checkLabel": "Tarkista tietokanta",
+    "healthy": "Ongelmia ei löytynyt.",
+    "problems": "Ongelmia löytyi",
+    "damaged": "Tietokantatiedosto on vioittunut.",
+    "looseRows": "Merkinnät, joiden kappale tai soittolista puuttuu: {0}",
+    "searchBroken": "Haku ei löydä kaikkia kappaleita.",
+    "repairButton": "Korjaa",
+    "repairNote": "Ensin tallennetaan turvakopio. Musiikkitiedostoihisi ei kosketa.",
+    "repaired": "Tietokanta on korjattu.",
+    "stillDamaged": "Kaikkia vikoja ei voitu korjata. Palaa alla olevaan turvakopioon tai palauta varmuuskopio.",
+    "clearButton": "Tyhjennä",
+    "clearLabel": "Tyhjennä: {0}",
+    "cleared": "Vapautettu tila: {0}",
+    "analysisTitle": "Kappaleiden analyysi",
+    "analysisDesc": "Selvittää väärät tai puuttuvat tulokset uudelleen.",
+    "redoButton": "Tee uudelleen…",
+    "redoTitle": "Analysoi kappaleet uudelleen",
+    "redoAction": "Tee uudelleen",
+    "redoNote": "Korjaamasi soinnut sekä tunnetut tempot ja sävellajit säilyvät.",
+    "redone": "Valitut tulokset selvitetään uudelleen. Tämä voi kestää hetken.",
+    "caches": {
+      "thumbnails": {
+        "title": "Pienet kannet",
+        "desc": "Luodaan uudelleen, kun ne näytetään."
+      },
+      "streams": {
+        "title": "Suoratoistettu musiikki ja kannet",
+        "desc": "Ladataan uudelleen toistettaessa."
+      }
+    },
+    "kinds": {
+      "waveforms": "Aaltomuodot ja hiljaisuus",
+      "tempo_key": "Puuttuva tempo ja sävellaji",
+      "harmony": "Soinnut ja nuotit",
+      "sound": "Samankaltaiset kappaleet"
     }
   },
   "themeFiles": {

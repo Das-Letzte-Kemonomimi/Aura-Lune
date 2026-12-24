@@ -25,7 +25,7 @@ const TAB_KEYWORDS: Record<SettingsTab, string> = {
   library: 'folders scan watch covers metadata index',
   integrations: 'discord lastfm listenbrainz mpris smtc scrobble rich presence',
   providers: 'spotify youtube acoustid genius lyrics online',
-  data: 'backup restore export import reset rebuild clear history recap safety copy playlists favourites plays database',
+  data: 'backup restore export import reset rebuild clear history recap safety copy playlists favourites plays database repair check cache analysis',
   tools: 'yt-dlp ffmpeg binary external dependencies',
   updates: 'version changelog release check update',
   about: 'credits license build info diagnostics health check logs crash report export debug verbose',

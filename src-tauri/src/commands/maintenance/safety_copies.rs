@@ -26,6 +26,7 @@ pub enum CopyReason {
     ResetFavourites,
     ResetPlays,
     ResetEverything,
+    RepairDatabase,
     RestoreBackup,
     RestoreCopy,
     /// A full scan, or removing a music folder.
@@ -214,10 +215,28 @@ pub async fn make_copy(
     .await?
 }
 
-/// Keeps the file of a database that is too damaged for [`make_copy`], as it is.
-pub async fn keep_damaged_file(
+/// [`make_copy`] for a database that may be damaged: keeps the file as it is when SQLite cannot
+/// write a copy.
+pub async fn make_copy_of_damaged(
     db: &Database,
     data_dir: &Path,
+    reason: CopyReason,
+    interface: InterfacePreferences,
+    spared: Option<String>,
+) -> Result<(), CommandError> {
+    let copied = make_copy(db, data_dir, reason, interface.clone(), spared.clone()).await;
+    let Err(e) = copied else {
+        return Ok(());
+    };
+    warn!("{e}; keeping the database file as it is");
+    keep_damaged_file(db, data_dir, reason, interface, spared).await
+}
+
+/// Keeps the file of a database that is too damaged for [`make_copy`], as it is.
+async fn keep_damaged_file(
+    db: &Database,
+    data_dir: &Path,
+    reason: CopyReason,
     interface: InterfacePreferences,
     spared: Option<String>,
 ) -> Result<(), CommandError> {
@@ -234,7 +253,7 @@ pub async fn keep_damaged_file(
         .map_err(|e| {
             CommandError::from(e).context("Nothing was changed: could not make a safety copy")
         })?;
-        keep_copy(staged, &target, CopyReason::RestoreCopy, interface)?;
+        keep_copy(staged, &target, reason, interface)?;
         prune(&data_dir, spared.as_deref());
         Ok(())
     })

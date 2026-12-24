@@ -7,6 +7,7 @@ import { DataSettingsView } from './DataSettingsView';
 
 const loc = getTranslations('en');
 const t = loc.maintenance;
+const repair = loc.repair;
 const parts = loc.backup.parts;
 const showMessage = vi.fn();
 const onDataChanged = vi.fn(() => Promise.resolve());
@@ -118,6 +119,67 @@ describe('resets', () => {
     expect((await screen.findByRole('status')).textContent).toBe(fmt(t.rebuilt, 12));
     expect(argsOf('rebuild_library')).toEqual({ interface: preferences });
     expect(onDataChanged).toHaveBeenCalledOnce();
+  });
+});
+
+describe('repair', () => {
+  const healthy = { damage: [], loose_rows: 0, search_ok: true };
+  const broken = { damage: ['row 1 missing from index'], loose_rows: 3, search_ok: false };
+
+  it('says when a check finds nothing', async () => {
+    answer({ check_database: healthy });
+    await renderPage();
+    click(repair.checkLabel);
+    expect((await screen.findByRole('status')).textContent).toBe(repair.healthy);
+    expect(screen.queryByRole('button', { name: repair.repairButton })).toBeNull();
+  });
+
+  it('names the problems and repairs them', async () => {
+    answer({ check_database: broken, repair_database: healthy });
+    await renderPage();
+    click(repair.checkLabel);
+    const problems = await screen.findByRole('alert');
+    expect(problems.textContent).toContain(repair.damaged);
+    expect(problems.textContent).toContain(fmt(repair.looseRows, 3));
+    expect(problems.textContent).toContain(repair.searchBroken);
+
+    click(repair.repairButton);
+    expect((await screen.findByRole('status')).textContent).toBe(repair.repaired);
+    expect(argsOf('repair_database')).toEqual({ interface: preferences });
+    expect(onDataChanged).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('points to the safety copies when damage remains', async () => {
+    answer({ check_database: broken, repair_database: { ...healthy, damage: ['page 9 is bad'] } });
+    await renderPage();
+    click(repair.checkLabel);
+    fireEvent.click(await screen.findByRole('button', { name: repair.repairButton }));
+    expect(await screen.findByText(repair.stillDamaged)).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it.each([
+    ['thumbnails', 'clear_thumbnail_cache'],
+    ['streams', 'search_clear_stream_cache'],
+  ] as const)('clears the %s and says how much that freed', async (kind, command) => {
+    answer({ get_thumbnail_cache_size: 2048, search_get_cache_stats: { used_bytes: 4096 }, [command]: 1024 });
+    await renderPage();
+    click(fmt(repair.clearLabel, repair.caches[kind].title));
+    expect((await screen.findByRole('status')).textContent).toBe(fmt(repair.cleared, '1 KB'));
+  });
+
+  it('redoes only the chosen analysis', async () => {
+    answer({});
+    await renderPage();
+    const dialog = ask(repair.redoTitle);
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: repair.redoAction });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(dialog.getByRole('checkbox', { name: repair.kinds.harmony }));
+    fireEvent.click(dialog.getByRole('checkbox', { name: repair.kinds.waveforms }));
+    fireEvent.click(confirm);
+    expect((await screen.findByRole('status')).textContent).toBe(repair.redone);
+    expect(argsOf('redo_analysis')).toEqual({ kinds: ['waveforms', 'harmony'] });
   });
 });
 

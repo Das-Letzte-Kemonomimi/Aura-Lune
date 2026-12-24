@@ -10,6 +10,7 @@ export type ResetAction = ResetTarget | 'rebuild';
 export type SafetyCopyReason =
   | `reset_${ResetTarget}`
   | 'rebuild_library'
+  | 'repair_database'
   | 'restore_backup'
   | 'restore_copy'
   | 'library_refresh'
@@ -24,6 +25,21 @@ export interface SafetyCopy {
   created_at: number;
   size_bytes: number;
 }
+
+/** What a check of the database found. */
+export interface DatabaseReport {
+  /** SQLite's own words, for the log. */
+  damage: string[];
+  /** Rows whose song, playlist or album is gone. */
+  loose_rows: number;
+  search_ok: boolean;
+}
+
+/** Song analysis that `redo_analysis` can start again. */
+export const ANALYSIS_KINDS = ['waveforms', 'tempo_key', 'harmony', 'sound'] as const;
+export type AnalysisKind = (typeof ANALYSIS_KINDS)[number];
+
+export type CacheKind = 'thumbnails' | 'streams';
 
 export type MaintenanceJob =
   | { job: 'reset'; target: ResetTarget }

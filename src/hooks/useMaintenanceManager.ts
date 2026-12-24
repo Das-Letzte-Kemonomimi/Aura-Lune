@@ -88,5 +88,7 @@ export function useMaintenanceManager({ loc, showMessage, onDataChanged }: UseMa
     return true;
   }), [run]);
 
-  return { copies, refreshCopies, isBusy, notice, reset, restoreCopy, deleteCopy };
+  return { copies, refreshCopies, isBusy, notice, setNotice, run, reset, restoreCopy, deleteCopy };
 }
+
+export type UseMaintenanceManagerReturn = ReturnType<typeof useMaintenanceManager>;

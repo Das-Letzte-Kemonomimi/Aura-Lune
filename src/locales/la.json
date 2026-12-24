@@ -2632,7 +2632,7 @@
     "engineBroken": "{0} non valet",
     "engineHint": "Celeritas et tonus hac machina mutari non possunt. Alteram machinam elige et relationem nobis mitte.",
     "databaseDamaged": "Datorum bibliothecae corruptio inventa",
-    "databaseHint": "Exemplar servatum restitue in Optiones → {0}. Si nullum habes, relationem nobis mitte antequam quidquam mutes.",
+    "databaseHint": "Repositorium inspice et repara in Optiones → {0}. Si hoc non prodest, ibi ad exemplar tutelae redi.",
     "formatsMissing": "Cani non possunt: {0}",
     "effectMissing": "{0} non praesto est",
     "streamingMissing": "Fluxus interretiales cani non possunt",
@@ -3311,8 +3311,8 @@
     "failed": "Hoc non successit, et nihil mutatum est: {0}",
     "openPage": "Aperi Tutelam et refectionem",
     "copiesTitle": "Exemplaria tutelae",
-    "copiesDesc": "Ante omnem refectionem vel restitutionem sponte servantur. Vetustiora per se removentur.",
-    "copiesEmpty": "Nulla adhuc exemplaria. Unum ante omnem refectionem vel restitutionem sponte servatur.",
+    "copiesDesc": "Ante omnem refectionem, restitutionem vel reparationem sponte servantur. Vetustiora per se removentur.",
+    "copiesEmpty": "Nulla adhuc exemplaria. Unum ante omnem refectionem, restitutionem vel reparationem sponte servatur.",
     "copyRestore": "Redi…",
     "copyDelete": "Dele exemplar",
     "copyRestoreTitle": "Ad hoc exemplar redire vis?",
@@ -3339,7 +3339,50 @@
       "library_refresh": "Ante bibliothecam renovatam",
       "watched_folders": "Ante plicas musicas mutatas",
       "library_regroup": "Ante bibliothecam denuo digestam",
+      "repair_database": "Ante repositorium reparatum",
       "unknown": "Exemplar sponte factum"
+    }
+  },
+  "repair": {
+    "title": "Reparatio",
+    "databaseTitle": "Datorum repositorium",
+    "databaseDesc": "Tabella cum bibliotheca, auditionibus, indicibus et optionibus.",
+    "checkButton": "Inspice",
+    "checkLabel": "Datorum repositorium inspice",
+    "healthy": "Nulla vitia inventa sunt.",
+    "problems": "Vitia inventa sunt",
+    "damaged": "Tabella repositorii laesa est.",
+    "looseRows": "Res quarum carmen vel index deest: {0}",
+    "searchBroken": "Quaestio non omnia carmina invenit.",
+    "repairButton": "Repara",
+    "repairNote": "Exemplar tutelae prius servatur. Tabellae musicae non tanguntur.",
+    "repaired": "Repositorium reparatum est.",
+    "stillDamaged": "Quaedam reparari non potuerunt. Redi infra ad exemplar tutelae vel exemplar servatum restitue.",
+    "clearButton": "Vacua",
+    "clearLabel": "Vacua: {0}",
+    "cleared": "Spatium liberatum: {0}",
+    "analysisTitle": "Investigatio carminum",
+    "analysisDesc": "Eventus falsos vel absentes denuo invenit.",
+    "redoButton": "Itera…",
+    "redoTitle": "Investigationem carminum itera",
+    "redoAction": "Itera",
+    "redoNote": "Chordae a te correctae et tempora modique noti manent.",
+    "redone": "Eventus electi denuo inveniuntur. Hoc aliquamdiu durare potest.",
+    "caches": {
+      "thumbnails": {
+        "title": "Imagines parvae",
+        "desc": "Denuo fiunt cum ostenduntur."
+      },
+      "streams": {
+        "title": "Musica et imagines ex rete",
+        "desc": "Denuo depromuntur cum canuntur."
+      }
+    },
+    "kinds": {
+      "waveforms": "Undae et silentium",
+      "tempo_key": "Tempus et modus absentia",
+      "harmony": "Chordae et notae",
+      "sound": "Carmina similia"
     }
   },
   "themeFiles": {

@@ -2,7 +2,9 @@
 
 use crate::backup::BackupPart;
 use crate::{Database, StorageError};
+use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
+use std::collections::BTreeSet;
 
 /// Where the sound goes and how it is buffered. It stays out of backups, because it fits this
 /// computer only, but "back to the original sound" includes it.
@@ -88,18 +90,56 @@ const RESET_EVERYTHING: &[&str] = &[
     "DELETE FROM app_settings;",
 ];
 
-/// What the app worked out or looked up by itself. Chords the listener corrected stay.
-const CLEAR_DERIVED: &[&str] = &[
+/// What the app looked up by itself. The rest of it is [`AnalysisKind`].
+const CLEAR_LOOKUPS: &[&str] = &[
     "DELETE FROM track_credits;",
     "DELETE FROM cover_lookup_attempts;",
     "DELETE FROM discord_cover_lookups;",
-    "DELETE FROM track_waveforms;",
-    "DELETE FROM track_silence_bounds;",
-    "DELETE FROM track_transcriptions;",
-    "DELETE FROM track_embeddings;",
-    "DELETE FROM tempo_key_attempts;",
-    "DELETE FROM track_chords WHERE COALESCE(user_overrides_json, '') = '';",
 ];
+
+/// Something the app works out from the sound of a song and can work out again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnalysisKind {
+    /// Waveforms, and where a song is silent.
+    Waveforms,
+    /// Songs whose tempo or key could not be found. Known values stay: nothing says whether one
+    /// was measured, comes from the tags or was set by the listener.
+    TempoKey,
+    /// Chords and notes. Chords the listener corrected stay.
+    Harmony,
+    /// What similar songs are found by.
+    Sound,
+}
+
+impl AnalysisKind {
+    pub const ALL: [Self; 4] = [Self::Waveforms, Self::TempoKey, Self::Harmony, Self::Sound];
+
+    fn clear(self) -> &'static [&'static str] {
+        match self {
+            Self::Waveforms => &[
+                "DELETE FROM track_waveforms;",
+                "DELETE FROM track_silence_bounds;",
+            ],
+            Self::TempoKey => &["DELETE FROM tempo_key_attempts;"],
+            Self::Harmony => &[
+                "DELETE FROM track_transcriptions;",
+                "DELETE FROM track_chords WHERE COALESCE(user_overrides_json, '') = '';",
+            ],
+            Self::Sound => &["DELETE FROM track_embeddings;"],
+        }
+    }
+}
+
+async fn clear_analysis_conn(
+    conn: &mut SqliteConnection,
+    kinds: impl IntoIterator<Item = AnalysisKind>,
+) -> Result<(), StorageError> {
+    for statement in kinds.into_iter().flat_map(AnalysisKind::clear) {
+        sqlx::query(*statement).execute(&mut *conn).await?;
+    }
+    Ok(())
+}
 
 impl Database {
     /// Empties one part. Artists that were merged by hand come apart at the next
@@ -137,15 +177,27 @@ impl Database {
         )
         .fetch_all(&mut *tx)
         .await?;
-        for statement in CLEAR_DERIVED {
+        for statement in CLEAR_LOOKUPS {
             sqlx::query(*statement).execute(&mut *tx).await?;
         }
+        clear_analysis_conn(&mut tx, AnalysisKind::ALL).await?;
         sqlx::query("UPDATE albums SET cover_path = NULL, remote_cover_url = NULL;")
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
         self.sounds.clear().await;
         Ok(covers)
+    }
+
+    /// Forgets the results of these analyses, so that they are worked out again.
+    pub async fn clear_analysis(&self, kinds: &BTreeSet<AnalysisKind>) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        clear_analysis_conn(&mut tx, kinds.iter().copied()).await?;
+        tx.commit().await?;
+        if kinds.contains(&AnalysisKind::Sound) {
+            self.sounds.clear().await;
+        }
+        Ok(())
     }
 
     /// Gives albums that have no cover the one they are paired with.

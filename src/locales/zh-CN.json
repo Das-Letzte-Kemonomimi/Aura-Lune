@@ -2632,7 +2632,7 @@
     "engineBroken": "{0} 无法工作",
     "engineHint": "使用此引擎无法改变速度或音高。请切换到另一个引擎，并把报告发给我们。",
     "databaseDamaged": "音乐库数据库已损坏",
-    "databaseHint": "请在 设置 → {0} 中恢复备份。如果没有备份，请先把报告发给我们，不要做任何更改。",
+    "databaseHint": "请在 设置 → {0} 中检查并修复数据库。如果没有帮助，请在那里恢复到安全副本。",
     "formatsMissing": "无法播放：{0}",
     "effectMissing": "{0}不可用",
     "streamingMissing": "无法播放在线流",
@@ -3311,8 +3311,8 @@
     "failed": "操作失败，没有任何更改：{0}",
     "openPage": "打开“备份与重置”",
     "copiesTitle": "安全副本",
-    "copiesDesc": "每次重置或恢复前自动保存。较旧的副本会自动删除。",
-    "copiesEmpty": "还没有副本。每次重置或恢复前会自动保存一份。",
+    "copiesDesc": "每次重置、恢复或修复前自动保存。较旧的副本会自动删除。",
+    "copiesEmpty": "还没有副本。每次重置、恢复或修复前会自动保存一份。",
     "copyRestore": "恢复到此…",
     "copyDelete": "删除副本",
     "copyRestoreTitle": "恢复到此副本？",
@@ -3339,7 +3339,50 @@
       "library_refresh": "刷新音乐库前",
       "watched_folders": "更改音乐文件夹前",
       "library_regroup": "重新分组音乐库前",
+      "repair_database": "修复数据库前",
       "unknown": "自动副本"
+    }
+  },
+  "repair": {
+    "title": "修复",
+    "databaseTitle": "数据库",
+    "databaseDesc": "保存音乐库、播放记录、播放列表和设置的文件。",
+    "checkButton": "检查",
+    "checkLabel": "检查数据库",
+    "healthy": "没有发现问题。",
+    "problems": "发现问题",
+    "damaged": "数据库文件已损坏。",
+    "looseRows": "所属歌曲或播放列表已不存在的条目：{0}",
+    "searchBroken": "搜索无法找到所有歌曲。",
+    "repairButton": "修复",
+    "repairNote": "会先保存一份安全副本。不会改动你的音乐文件。",
+    "repaired": "数据库已修复。",
+    "stillDamaged": "部分损坏无法修复。请恢复到下方的安全副本，或恢复备份。",
+    "clearButton": "清除",
+    "clearLabel": "清除：{0}",
+    "cleared": "已释放空间：{0}",
+    "analysisTitle": "歌曲分析",
+    "analysisDesc": "重新分析错误或缺失的结果。",
+    "redoButton": "重做…",
+    "redoTitle": "重做歌曲分析",
+    "redoAction": "重做",
+    "redoNote": "你更正过的和弦以及已知的速度和调性会保留。",
+    "redone": "正在重新分析所选结果，可能需要一些时间。",
+    "caches": {
+      "thumbnails": {
+        "title": "小封面",
+        "desc": "显示时会重新生成。"
+      },
+      "streams": {
+        "title": "流媒体音乐和封面",
+        "desc": "播放时会重新加载。"
+      }
+    },
+    "kinds": {
+      "waveforms": "波形和静音",
+      "tempo_key": "缺失的速度和调性",
+      "harmony": "和弦与音符",
+      "sound": "相似歌曲"
     }
   },
   "themeFiles": {

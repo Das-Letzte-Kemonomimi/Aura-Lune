@@ -2632,7 +2632,7 @@
     "engineBroken": "{0} funktioniert nicht",
     "engineHint": "Tempo- und Tonhöhenänderungen schlagen mit dieser Engine fehl. Wechsle zur anderen Engine und sende uns den Bericht.",
     "databaseDamaged": "Die Bibliotheksdatenbank ist beschädigt",
-    "databaseHint": "Stelle unter Einstellungen → {0} eine Sicherung wieder her. Falls du keine hast, sende uns den Bericht, bevor du etwas änderst.",
+    "databaseHint": "Prüfe und repariere die Datenbank unter Einstellungen → {0}. Hilft das nicht, kehre dort zu einer Sicherheitskopie zurück.",
     "formatsMissing": "Nicht abspielbar: {0}",
     "effectMissing": "{0} ist nicht verfügbar",
     "streamingMissing": "Online-Streams können nicht abgespielt werden",
@@ -3311,8 +3311,8 @@
     "failed": "Das hat nicht geklappt, und nichts wurde geändert: {0}",
     "openPage": "Backup & Reset öffnen",
     "copiesTitle": "Sicherheitskopien",
-    "copiesDesc": "Werden vor jedem Zurücksetzen oder Wiederherstellen automatisch gespeichert. Ältere Kopien werden von selbst entfernt.",
-    "copiesEmpty": "Noch keine Kopien. Vor jedem Zurücksetzen oder Wiederherstellen wird automatisch eine gespeichert.",
+    "copiesDesc": "Werden vor jedem Zurücksetzen, Wiederherstellen oder Reparieren automatisch gespeichert. Ältere Kopien werden von selbst entfernt.",
+    "copiesEmpty": "Noch keine Kopien. Vor jedem Zurücksetzen, Wiederherstellen oder Reparieren wird automatisch eine gespeichert.",
     "copyRestore": "Zurückkehren…",
     "copyDelete": "Kopie löschen",
     "copyRestoreTitle": "Zu dieser Kopie zurückkehren?",
@@ -3339,7 +3339,50 @@
       "library_refresh": "Vor dem Aktualisieren der Bibliothek",
       "watched_folders": "Vor einer Änderung in den Musikordnern",
       "library_regroup": "Vor dem Neugruppieren der Bibliothek",
+      "repair_database": "Vor der Reparatur der Datenbank",
       "unknown": "Automatische Kopie"
+    }
+  },
+  "repair": {
+    "title": "Reparatur",
+    "databaseTitle": "Datenbank",
+    "databaseDesc": "Die Datei mit Bibliothek, Wiedergaben, Playlists und Einstellungen.",
+    "checkButton": "Prüfen",
+    "checkLabel": "Datenbank prüfen",
+    "healthy": "Keine Probleme gefunden.",
+    "problems": "Probleme gefunden",
+    "damaged": "Die Datenbankdatei ist beschädigt.",
+    "looseRows": "Einträge, deren Titel oder Playlist fehlt: {0}",
+    "searchBroken": "Die Suche findet nicht alle Titel.",
+    "repairButton": "Reparieren",
+    "repairNote": "Vorher wird eine Sicherheitskopie gespeichert. Deine Musikdateien bleiben unberührt.",
+    "repaired": "Die Datenbank ist repariert.",
+    "stillDamaged": "Ein Teil des Schadens ließ sich nicht reparieren. Kehre unten zu einer Sicherheitskopie zurück oder stelle ein Backup wieder her.",
+    "clearButton": "Leeren",
+    "clearLabel": "Leeren: {0}",
+    "cleared": "Freigegebener Speicher: {0}",
+    "analysisTitle": "Titelanalyse",
+    "analysisDesc": "Ermittelt falsche oder fehlende Ergebnisse neu.",
+    "redoButton": "Wiederholen…",
+    "redoTitle": "Titelanalyse wiederholen",
+    "redoAction": "Wiederholen",
+    "redoNote": "Von dir korrigierte Akkorde sowie bekannte Tempi und Tonarten bleiben.",
+    "redone": "Die gewählten Ergebnisse werden neu ermittelt. Das kann eine Weile dauern.",
+    "caches": {
+      "thumbnails": {
+        "title": "Kleine Cover",
+        "desc": "Entstehen neu, wenn sie angezeigt werden."
+      },
+      "streams": {
+        "title": "Gestreamte Musik und Cover",
+        "desc": "Werden beim Abspielen neu geladen."
+      }
+    },
+    "kinds": {
+      "waveforms": "Wellenformen und Stille",
+      "tempo_key": "Fehlendes Tempo und Tonart",
+      "harmony": "Akkorde und Noten",
+      "sound": "Ähnliche Titel"
     }
   },
   "themeFiles": {
