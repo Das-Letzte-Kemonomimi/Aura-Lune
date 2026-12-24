@@ -26,14 +26,21 @@ fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// Fills `dir` with [`FILE_COUNT`] audio files: hard links to one copy of the Opus fixture.
+/// NTFS allows at most 1024 names for one file.
+const NAMES_PER_COPY: usize = 1000;
+
+/// Fills `dir` with [`FILE_COUNT`] audio files: hard links to a few copies of the Opus fixture.
 fn fill_library(dir: &Path) {
     let fixture =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test_sine_440hz.opus");
-    let first = dir.join("0.opus");
-    std::fs::copy(fixture, &first).unwrap();
-    for i in 1..FILE_COUNT {
-        std::fs::hard_link(&first, dir.join(format!("{i}.opus"))).unwrap();
+    for i in 0..FILE_COUNT {
+        let path = dir.join(format!("{i}.opus"));
+        if i % NAMES_PER_COPY == 0 {
+            std::fs::copy(&fixture, path).unwrap();
+        } else {
+            let copy = dir.join(format!("{}.opus", i - i % NAMES_PER_COPY));
+            std::fs::hard_link(copy, path).unwrap();
+        }
     }
 }
 
