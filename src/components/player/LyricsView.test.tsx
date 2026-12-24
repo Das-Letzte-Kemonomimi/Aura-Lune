@@ -23,6 +23,7 @@ describe('LyricsView messages', () => {
 
   afterEach(() => {
     cleanup();
+    act(() => livePlayback.reset());
     vi.useRealTimers();
   });
 
@@ -46,7 +47,7 @@ describe('LyricsView messages', () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(invokeMock).toHaveBeenCalledWith('get_singing_times', { trackId: 7 });
 
-    fireEvent.click(screen.getByText('second line'));
+    fireEvent.click(screen.getByRole('button', { name: 'second line' }));
     expect(onSeek).toHaveBeenLastCalledWith(90_000);
   });
 
@@ -71,6 +72,57 @@ describe('LyricsView messages', () => {
     await act(() => vi.advanceTimersByTimeAsync(3000));
 
     expect(screen.getByText(/\/music\/song\.lrc/)).toBeDefined();
+  });
+
+  it('drops overlapping line end markers when saving LRC and keeps later line ends', async () => {
+    const loc = getTranslations('en').lyricsView;
+    const overlapping = [
+      { time_ms: 10_000, end_ms: 14_000, text: 'first line' },
+      { time_ms: 13_000, end_ms: 17_000, text: 'second line' },
+    ];
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_lyrics') {
+        return { lines: overlapping, plain_lyrics: null, is_synced: true, source: 'local_lrc' };
+      }
+      return cmd === 'save_lyrics_lrc' ? '/music/song.lrc' : undefined;
+    });
+
+    render(
+      <LyricsView
+        trackTitle="Song"
+        trackArtist="Artist"
+        trackPath="/music/song.flac"
+        durationSec={200}
+        currentPositionMs={0}
+        currentLang="en"
+        onSeek={vi.fn()}
+      />,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    fireEvent.click(screen.getByRole('button', { name: loc.saveLrc }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    const saveCall = invokeMock.mock.calls.find(([cmd]) => cmd === 'save_lyrics_lrc');
+    expect(saveCall).toBeDefined();
+    const content = (saveCall?.[1] as { lrcContent: string }).lrcContent;
+    expect(content).toContain('[00:10.00] first line');
+    expect(content).not.toContain('[00:14.00]');
+    expect(content).toContain('[00:13.00] second line');
+    expect(content).toContain('[00:17.00]');
+
+    // Verify the store itself dropped line 0's end_ms: shifting line 1 later and saving again must not resurrect [00:14.00].
+    act(() => livePlayback.publish({ positionMs: 20_000 }));
+    fireEvent.click(screen.getByRole('button', { name: loc.syncToggleOpen }));
+    fireEvent.click(screen.getByRole('button', { name: 'second line' }));
+    fireEvent.click(screen.getByRole('button', { name: `${loc.clickAtTime}: [00:20.00]` }));
+    invokeMock.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: loc.saveLrc }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    const secondSave = invokeMock.mock.calls.find(([cmd]) => cmd === 'save_lyrics_lrc');
+    expect(secondSave).toBeDefined();
+    expect((secondSave?.[1] as { lrcContent: string }).lrcContent).not.toContain('[00:14.00]');
   });
 });
 

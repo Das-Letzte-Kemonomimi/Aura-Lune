@@ -216,6 +216,10 @@ export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((allProps)
         return;
       }
 
+      if (shortcut === 'close' && isInteractingRef.current) {
+        return;
+      }
+
       e.preventDefault();
       e.stopPropagation();
 

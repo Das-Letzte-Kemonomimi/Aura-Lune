@@ -271,11 +271,12 @@ async fn a_file_that_could_not_be_read_in_time_is_tried_again() {
 }
 
 #[tokio::test]
-async fn tempo_analysis_retries_only_what_it_could_not_read_in_time() {
+async fn tempo_analysis_retries_decode_errors_and_records_unclear_tracks() {
     let db = Database::new_in_memory().await.unwrap();
     let files = Files::new("tempo");
     let good = add(&db, &files.file("good.flac"), "A").await;
-    add(&db, &files.file("broken.flac"), "A").await;
+    let broken = add(&db, &files.file("broken.flac"), "A").await;
+    add(&db, &files.file("unclear.flac"), "A").await;
     let slow = add(&db, &files.file("slow.flac"), "A").await;
     let unmounted = add(&db, "/nonexistent/away.flac", "A").await;
 
@@ -286,6 +287,9 @@ async fn tempo_analysis_retries_only_what_it_could_not_read_in_time() {
         |path| {
             if path.ends_with("broken.flac") {
                 return Err(AnalysisError::Pipeline("cannot decode".to_string()));
+            }
+            if path.ends_with("unclear.flac") {
+                return Ok(MeasuredKeyBpm::default());
             }
             if path.ends_with("slow.flac") {
                 return Err(AnalysisError::Timeout("busy disk".to_string()));
@@ -305,11 +309,11 @@ async fn tempo_analysis_retries_only_what_it_could_not_read_in_time() {
         (Some(120.0), Some("A m"))
     );
     let counts = db.tempo_key_counts().await.unwrap();
-    assert_eq!((counts.analysed, counts.unclear, counts.total), (1, 1, 4));
+    assert_eq!((counts.analysed, counts.unclear, counts.total), (1, 1, 5));
     let pending = db.pending_tempo_keys().await.unwrap();
     assert_eq!(
         pending.iter().map(|p| p.id).collect::<Vec<_>>(),
-        [slow, unmounted]
+        [broken, slow, unmounted]
     );
 }
 
