@@ -80,18 +80,7 @@ pub const MAX_RECAP_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 /// Decodes the share card sent by the UI (`data:image/png;base64,…` or bare base64) and checks
 /// that it really is a PNG of a sane size.
 pub fn decode_recap_png(data_base64: &str) -> Result<Vec<u8>, CommandError> {
-    use base64::Engine;
-    let raw = data_base64
-        .split_once(',')
-        .map_or(data_base64, |(_, b64)| b64)
-        .trim();
-    // Base64 grows the payload by a third: refuse an oversized one before decoding it.
-    if raw.len() > MAX_RECAP_IMAGE_BYTES / 3 * 4 + 4 {
-        return Err(CommandError::validation("Recap image is too large"));
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(raw)
-        .map_err(|e| CommandError::validation(format!("Invalid recap image data: {e}")))?;
+    let bytes = super::uploads::decode_upload(data_base64, MAX_RECAP_IMAGE_BYTES, "recap image")?;
     if !bytes.starts_with(PNG_SIGNATURE) {
         return Err(CommandError::validation("Recap image is not a PNG"));
     }

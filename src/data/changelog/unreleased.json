@@ -21,6 +21,10 @@
     {
       "en": "Artists and library filters open much faster in large libraries and use less memory, because the app no longer loads every song first.",
       "pl": "Widok Wykonawcy i filtry biblioteki otwierają się znacznie szybciej w dużych bibliotekach i zużywają mniej pamięci, bo aplikacja nie wczytuje już najpierw wszystkich utworów."
+    },
+    {
+      "en": "Covers stored as an image in the album folder load faster in lists and grids.",
+      "pl": "Okładki zapisane jako obraz w folderze albumu wczytują się szybciej na listach i w siatkach."
     }
   ],
   "fixed": [
@@ -55,6 +59,38 @@
     {
       "en": "When your songs cannot be loaded, the library now says so and offers to try again instead of looking empty.",
       "pl": "Gdy nie da się wczytać utworów, biblioteka informuje o tym i proponuje ponowną próbę, zamiast wyglądać na pustą."
+    },
+    {
+      "en": "Song Radio no longer behaves like an internet station, so its songs keep their own titles, covers and favourite button.",
+      "pl": "Radio utworu nie zachowuje się już jak stacja internetowa, więc utwory zachowują własne tytuły, okładki i przycisk ulubionych."
+    },
+    {
+      "en": "YouTube songs that needed a second download attempt are now played from the saved file instead of being downloaded every time.",
+      "pl": "Utwory z YouTube, które wymagały ponownej próby pobrania, są teraz odtwarzane z zapisanego pliku zamiast pobierać się za każdym razem."
+    },
+    {
+      "en": "You can change the sleep timer while it is running: the dialog no longer resets your choice every second.",
+      "pl": "Wyłącznik czasowy można zmienić także wtedy, gdy już odlicza: okno nie przywraca już co sekundę poprzedniego ustawienia."
+    },
+    {
+      "en": "Lyrics you save for a song that is a link to another file are found again the next time it plays.",
+      "pl": "Tekst zapisany dla utworu, który jest dowiązaniem do innego pliku, jest odnajdywany przy następnym odtwarzaniu."
+    },
+    {
+      "en": "Note transcription no longer keeps an incomplete result when the disk is too slow; you can simply run it again.",
+      "pl": "Transkrypcja nut nie zapamiętuje już niepełnego wyniku, gdy dysk jest zbyt wolny; wystarczy uruchomić ją ponownie."
+    },
+    {
+      "en": "Tempo tags written with extra spaces are now recognised.",
+      "pl": "Tagi tempa zapisane z dodatkowymi spacjami są teraz rozpoznawane."
+    },
+    {
+      "en": "Opening a dialog no longer makes another open dialog disappear for a moment.",
+      "pl": "Otwarcie okna dialogowego nie powoduje już chwilowego zniknięcia innego otwartego okna."
+    },
+    {
+      "en": "After you fetch a new album cover, Discord no longer goes back to the old one.",
+      "pl": "Po pobraniu nowej okładki albumu Discord nie wraca już do poprzedniej."
     }
   ]
 }

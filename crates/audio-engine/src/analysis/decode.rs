@@ -416,7 +416,9 @@ pub fn decode_stereo_for_stems(
     });
     match end {
         DecodeEnd::TimedOut if !left.is_empty() => {
-            return Err("Timed out decoding the track for stem separation".into());
+            return Err(AnalysisError::Timeout(
+                "Timed out decoding the track for stem separation".to_string(),
+            ));
         }
         DecodeEnd::Failed(e) if !left.is_empty() => {
             return Err(format!("Decoding for stem separation stopped by an error: {e}").into());

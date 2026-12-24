@@ -46,9 +46,7 @@ pub async fn get_lyrics(
     let local_track = match track_path {
         Some(raw) => {
             tokio::task::spawn_blocking(move || {
-                let path = audio_engine::uri::local_path(&raw);
-                super::super::paths::ensure_readable(&path, super::super::paths::AUDIO_EXTENSIONS)
-                    .ok()?;
+                let path = track_for_lyrics(&audio_engine::uri::local_path(&raw))?;
                 Some(path.to_string_lossy().into_owned())
             })
             .await?
@@ -64,6 +62,17 @@ pub async fn get_lyrics(
     )
     .await;
     Ok(lyrics)
+}
+
+/// The audio file to look for lyrics beside: the one a link points to, because that is where
+/// [`save_lyrics_lrc`] writes them. Lyrics that sit only beside the link itself count too.
+pub fn track_for_lyrics(path: &Path) -> Option<PathBuf> {
+    let resolved =
+        super::super::paths::ensure_readable(path, super::super::paths::AUDIO_EXTENSIONS).ok()?;
+    if !resolved.with_extension("lrc").is_file() && path.with_extension("lrc").is_file() {
+        return Some(path.to_path_buf());
+    }
+    Some(resolved)
 }
 
 /// Splits Japanese lyrics into words with their readings, one list per line. `None` when the

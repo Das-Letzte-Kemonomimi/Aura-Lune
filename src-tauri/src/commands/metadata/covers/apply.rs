@@ -1,6 +1,9 @@
 //! Saves a chosen cover for an album.
 
 use super::*;
+use crate::commands::uploads::decode_upload;
+
+const MAX_CUSTOM_COVER_BYTES: usize = 25 * 1024 * 1024;
 
 async fn resolve_or_create_album_id(
     db: &storage::Database,
@@ -150,7 +153,7 @@ pub async fn apply_custom_cover_file(
     let meta = tokio::fs::metadata(&resolved)
         .await
         .map_err(|e| CommandError::from(e).context("Failed to read the file"))?;
-    if meta.len() > 25 * 1024 * 1024 {
+    if meta.len() > MAX_CUSTOM_COVER_BYTES as u64 {
         return Err(CommandError::validation(
             "The image file is too large (max. 25 MB)",
         ));
@@ -198,20 +201,9 @@ pub async fn apply_custom_cover_data(
     );
 
     let bytes = tokio::task::spawn_blocking(move || {
-        // A data URI has its payload after the comma.
-        let payload = data_base64
-            .split_once(',')
-            .map_or(data_base64.as_str(), |(_, payload)| payload);
-        base64::engine::general_purpose::STANDARD.decode(payload)
+        decode_upload(&data_base64, MAX_CUSTOM_COVER_BYTES, "image file")
     })
-    .await?
-    .map_err(|e| CommandError::validation(format!("Base64 decode error: {e}")))?;
-
-    if bytes.len() > 25 * 1024 * 1024 {
-        return Err(CommandError::validation(
-            "The image file is too large (max. 25 MB)",
-        ));
-    }
+    .await??;
 
     let clean_ext = super::super::super::paths::normalize_media_ext(&extension)
         .filter(|e| matches!(*e, "png" | "jpg" | "webp" | "gif"))

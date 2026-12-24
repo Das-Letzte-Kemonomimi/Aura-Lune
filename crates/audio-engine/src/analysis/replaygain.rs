@@ -108,7 +108,9 @@ pub fn analyze_track_replaygain(
     loop {
         if start_time.elapsed() > std::time::Duration::from_secs(60) {
             let _ = pipeline.set_state(gst::State::Null);
-            return Err("ReplayGain analysis timed out (60s)".into());
+            return Err(AnalysisError::Timeout(
+                "ReplayGain analysis timed out (60s)".to_string(),
+            ));
         }
 
         if let Some(msg) = bus.timed_pop(gst::ClockTime::from_mseconds(100)) {

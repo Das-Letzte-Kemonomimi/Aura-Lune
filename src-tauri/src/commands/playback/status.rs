@@ -19,7 +19,7 @@ pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Opt
         if item.id.starts_with("provider-") || item.uri.starts_with("auralune-provider://") {
             return false;
         }
-        item.id.starts_with("radio-")
+        item.is_radio_station()
             || (item.track_id.is_none()
                 && (item.uri.starts_with("http://") || item.uri.starts_with("https://")))
     } else if let Some(uri) = current_uri {

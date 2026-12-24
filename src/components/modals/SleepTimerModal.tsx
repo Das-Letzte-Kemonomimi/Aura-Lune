@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Moon, Clock, VolumeX, Check, BellOff, Sliders } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
@@ -57,22 +57,19 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
   const [selectedMinutes, setSelectedMinutes] = useState<number>(30);
   const [isEndOfTrack, setIsEndOfTrack] = useState<boolean>(false);
   const [enableFadeOut, setEnableFadeOut] = useState<boolean>(fadeOut);
+  const [wasOpen, setWasOpen] = useState(false);
   const id = useId();
 
-  useEffect(() => {
+  // Shows the running timer when the dialog opens, and only then: its seconds keep ticking, and
+  // each tick would undo what the user has picked since.
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
-      if (targetMode === 'end_of_track') {
-        setIsEndOfTrack(true);
-      } else if (remainingSec && remainingSec > 0) {
-        setIsEndOfTrack(false);
-        setSelectedMinutes(Math.max(1, Math.ceil(remainingSec / 60)));
-      } else {
-        setIsEndOfTrack(false);
-        setSelectedMinutes(30);
-      }
+      setIsEndOfTrack(targetMode === 'end_of_track');
+      setSelectedMinutes(remainingSec && remainingSec > 0 ? Math.ceil(remainingSec / 60) : 30);
       setEnableFadeOut(fadeOut);
     }
-  }, [isOpen, targetMode, remainingSec, fadeOut]);
+  }
 
   if (!isOpen) return null;
 

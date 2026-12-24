@@ -39,6 +39,22 @@ pub(super) enum PreparedEngine {
     SoundTouch(SoundTouchProcessor),
 }
 
+/// Prepares `processor`; `None` when that fails, so the engine counts as unprepared and is tried
+/// again on the next parameter or format change.
+fn prepared<P: AudioProcessor>(
+    mut processor: P,
+    format: AudioFormat,
+    max_block_frames: usize,
+    params: DspParams,
+) -> Option<P> {
+    if let Err(e) = processor.prepare(format, max_block_frames) {
+        warn!("{} prepare failed: {e:?}", processor.name());
+        return None;
+    }
+    let _ = processor.set_params(params);
+    Some(processor)
+}
+
 impl PreparedEngine {
     /// Creates and prepares only `engine` for `(format, block_size)`.
     /// Expensive: call without holding the `DspNodeState` lock.
@@ -52,20 +68,12 @@ impl PreparedEngine {
         match engine {
             DspEngine::Bypass => None,
             DspEngine::RubberBand => {
-                let mut rb = RubberBandProcessor::new();
-                if let Err(e) = rb.prepare(format, prep_block) {
-                    warn!("RubberBand prepare failed: {:?}", e);
-                }
-                let _ = rb.set_params(params);
-                Some(Self::RubberBand(rb))
+                prepared(RubberBandProcessor::new(), format, prep_block, params)
+                    .map(Self::RubberBand)
             }
             DspEngine::SoundTouch => {
-                let mut st = SoundTouchProcessor::new();
-                if let Err(e) = st.prepare(format, prep_block) {
-                    warn!("SoundTouch prepare failed: {:?}", e);
-                }
-                let _ = st.set_params(params);
-                Some(Self::SoundTouch(st))
+                prepared(SoundTouchProcessor::new(), format, prep_block, params)
+                    .map(Self::SoundTouch)
             }
         }
     }
@@ -206,14 +214,25 @@ impl DspNodeState {
         old
     }
 
+    /// Hands the parameters to the selected engine only: they are checked against its limits, which
+    /// the other one may not share. That one gets them when it is selected.
+    fn apply_params_to_engine(&mut self) {
+        let _ = match self.params.engine {
+            DspEngine::RubberBand if self.rubberband_prepared.is_some() => {
+                self.processors.rubberband.set_params(self.params)
+            }
+            DspEngine::SoundTouch if self.soundtouch_prepared.is_some() => {
+                self.processors.soundtouch.set_params(self.params)
+            }
+            _ => Ok(()),
+        };
+    }
+
     pub(super) fn set_params(&mut self, params: DspParams) -> Result<(), DspError> {
         params.validate()?;
         let old_params = self.params;
         self.params = params;
-        if self.format.is_some() {
-            let _ = self.processors.rubberband.set_params(params);
-            let _ = self.processors.soundtouch.set_params(params);
-        }
+        self.apply_params_to_engine();
 
         if old_params.engine != params.engine {
             self.on_engine_changed(old_params.engine, params.engine);
@@ -242,6 +261,7 @@ impl DspNodeState {
         let old_engine = self.params.engine;
         self.params.engine = engine;
         if old_engine != engine {
+            self.apply_params_to_engine();
             self.on_engine_changed(old_engine, engine);
         }
         self.publish_latency();
@@ -359,3 +379,7 @@ impl DspNodeState {
         Some(out)
     }
 }
+
+#[cfg(test)]
+#[path = "state_test.rs"]
+mod tests;

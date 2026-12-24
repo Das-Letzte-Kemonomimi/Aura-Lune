@@ -905,3 +905,24 @@ fn test_note_onsets_do_not_drift_with_fractional_hop() {
     let error_ms = (a4.onset_ms as i64 - (onset_s * 1000.0) as i64).abs();
     assert!(error_ms <= 60, "note onset drift: {error_ms} ms");
 }
+
+#[test]
+fn a_tempo_tag_padded_with_spaces_is_read() {
+    use lofty::config::WriteOptions;
+    use lofty::prelude::*;
+    use lofty::tag::{ItemKey, Tag, TagType};
+
+    let source =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test_sine_440hz.opus");
+    let path = std::env::temp_dir().join(format!("auralune_bpm_tag_{}.opus", std::process::id()));
+    std::fs::copy(source, &path).unwrap();
+    let mut tag = Tag::new(TagType::VorbisComments);
+    tag.insert_text(ItemKey::Bpm, " 128 ".to_string());
+    tag.insert_text(ItemKey::InitialKey, "Am".to_string());
+    tag.save_to_path(&path, WriteOptions::default()).unwrap();
+
+    let measured = measure_track_key_bpm(path.to_str().unwrap()).unwrap();
+
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(measured.bpm, Some(128.0));
+}

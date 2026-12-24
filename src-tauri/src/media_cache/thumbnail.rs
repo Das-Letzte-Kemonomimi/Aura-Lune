@@ -116,19 +116,70 @@ pub fn thumbnail_file(src: &Path, edge: u32) -> Option<PathBuf> {
     Some(path)
 }
 
+/// Songs remembered as having no art of their own; all are forgotten when there are more.
+const MAX_KNOWN_FOLDER_COVERS: usize = 8192;
+
+/// A song without art of its own, and the image in its folder that stands in for it.
+struct FolderCover {
+    song_modified: SystemTime,
+    /// Changes when a file is added to the folder, which may be a better cover.
+    folder_modified: SystemTime,
+    cover: PathBuf,
+}
+
+/// Without this, the tags of such a song are read again for every request: its thumbnail is stored
+/// under the image's name, not the song's.
+static FOLDER_COVERS: LazyLock<Mutex<HashMap<PathBuf, FolderCover>>> =
+    LazyLock::new(Mutex::default);
+
+fn folder_modified(song: &Path) -> Option<SystemTime> {
+    fs::metadata(song.parent()?).ok()?.modified().ok()
+}
+
+/// The folder cover found for `song` before, while neither the song nor its folder has changed.
+pub(super) fn known_folder_cover(song: &Path, meta: &fs::Metadata) -> Option<PathBuf> {
+    let modified = meta.modified().ok()?;
+    let (folder_then, cover) = FOLDER_COVERS
+        .lock_safe()
+        .get(song)
+        .filter(|known| known.song_modified == modified)
+        .map(|known| (known.folder_modified, known.cover.clone()))?;
+    (folder_modified(song)? == folder_then && cover.is_file()).then_some(cover)
+}
+
+fn remember_folder_cover(song: PathBuf, meta: &fs::Metadata, cover: &Path) {
+    let (Ok(song_modified), Some(folder_modified)) = (meta.modified(), folder_modified(&song))
+    else {
+        return;
+    };
+    let mut known = FOLDER_COVERS.lock_safe();
+    if known.len() >= MAX_KNOWN_FOLDER_COVERS {
+        known.clear();
+    }
+    known.insert(
+        song,
+        FolderCover {
+            song_modified,
+            folder_modified,
+            cover: cover.to_path_buf(),
+        },
+    );
+}
+
 /// Resolves embedded tag art (using `read_cover_art(true)`) or folder cover for an audio track,
 /// returning a downscaled cached JPEG thumbnail path fit within `edge` pixels.
 pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
     use lofty::file::TaggedFileExt;
 
+    let (resolved, meta) = local_audio_file(audio_path)?;
+    if let Some(cover) = known_folder_cover(&resolved, &meta) {
+        return thumbnail_file(&cover, edge);
+    }
     let located = locate_audio(audio_path, edge)?;
     if let Some(cached) = located.cached_thumbnail() {
         return Some(cached);
     }
-    let Located {
-        source: resolved,
-        thumbnail: disk_path,
-    } = located;
+    let disk_path = located.thumbnail;
 
     let parse_opts = lofty::config::ParseOptions::new()
         .read_cover_art(true)
@@ -155,8 +206,12 @@ pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
         }
     }
 
-    resolved
-        .parent()
-        .and_then(|parent| library::find_folder_cover(parent, None))
-        .and_then(|cand| thumbnail_file(&cand, edge))
+    let cover = library::find_folder_cover(resolved.parent()?, None)?;
+    let thumbnail = thumbnail_file(&cover, edge)?;
+    remember_folder_cover(resolved, &meta, &cover);
+    Some(thumbnail)
 }
+
+#[cfg(test)]
+#[path = "thumbnail_test.rs"]
+mod tests;
