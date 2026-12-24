@@ -86,7 +86,7 @@ pub(crate) fn after_track_switch(
     queue_items_changed: bool,
 ) {
     if let Some(item) = item {
-        if !item.id.starts_with("radio-") {
+        if !item.is_radio_station() {
             crate::commands::playback::clear_radio_state(state);
         }
         crate::commands::playback::sync_mpris_from_queue_item(item, state);

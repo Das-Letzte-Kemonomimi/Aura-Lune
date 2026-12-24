@@ -205,7 +205,7 @@ pub fn build_session_snapshot(
 
     let radio_station = radio
         .filter(|ctx| {
-            ctx.stream_url == uri || item.as_ref().is_some_and(|i| i.id.starts_with("radio-"))
+            ctx.stream_url == uri || item.as_ref().is_some_and(QueueItem::is_radio_station)
         })
         .map(|ctx| SavedRadioStation {
             id: (!ctx.station_id.is_empty()).then(|| ctx.station_id.clone()),

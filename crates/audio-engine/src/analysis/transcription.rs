@@ -330,9 +330,9 @@ pub fn analyze_track_transcription(
     uri_or_path: &str,
     track_id: i64,
 ) -> Result<TrackTranscriptionData, AnalysisError> {
-    let samples = decode_snippet_for_analysis(uri_or_path, 300.0)
-        .map_err(|e| format!("Failed to decode audio for transcription: {e}"))?;
-    let sample_rate = 22050.0;
+    // The result is cached, so running out of time is an error, not a shorter transcription.
+    let samples = decode_complete_for_analysis(uri_or_path, 300.0)?;
+    let sample_rate = f64::from(ANALYSIS_SAMPLE_RATE);
 
     let bpm = detect_bpm_from_samples(&samples, sample_rate);
     let notes = detect_notes_from_samples(&samples, sample_rate, None);

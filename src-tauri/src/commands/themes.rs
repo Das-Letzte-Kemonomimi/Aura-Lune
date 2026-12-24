@@ -192,7 +192,7 @@ pub fn normalize_background_ref_for_storage(
         return Ok(Some(trimmed.to_string()));
     }
 
-    let Some((header, payload)) = trimmed.split_once(',') else {
+    let Some((header, _)) = trimmed.split_once(',') else {
         return Err(CommandError::validation("Invalid data URI background"));
     };
     let meta = header.strip_prefix("data:").unwrap_or("");
@@ -203,11 +203,8 @@ pub fn normalize_background_ref_for_storage(
         )));
     };
 
-    use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(payload)
-        .map_err(|e| CommandError::validation(format!("Invalid background base64 data: {e}")))?;
-
+    let max_bytes = max_bg_bytes_for_ext(ext);
+    let bytes = super::uploads::decode_upload(trimmed, max_bytes, "background file")?;
     store_background_bytes(data_dir, &bytes, ext).map(Some)
 }
 

@@ -221,7 +221,7 @@ pub async fn song_radio(
     now_secs: i64,
     rng_seed: u64,
 ) -> Result<Option<SongRadio>, StorageError> {
-    let mut items = queue_items(db, &[track_id], "radio").await?;
+    let mut items = queue_items(db, &[track_id], "song-radio").await?;
     if items.is_empty() {
         return Ok(None);
     }
@@ -234,7 +234,7 @@ pub async fn song_radio(
         rng_seed,
     )
     .await?;
-    items.extend(queue_items(db, &picked.ids, "radio").await?);
+    items.extend(queue_items(db, &picked.ids, "song-radio").await?);
     Ok(Some(SongRadio {
         items,
         by_sound: picked.by_sound,

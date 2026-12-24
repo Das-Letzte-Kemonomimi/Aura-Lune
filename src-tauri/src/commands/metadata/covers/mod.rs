@@ -7,7 +7,6 @@ mod fetch;
 use super::super::error::CommandError;
 use crate::AppState;
 use audio_engine::sync::RwLockExt;
-use base64::Engine;
 use metadata::CoverCandidateDto;
 use metadata::cover_query::{AlbumLookupContext, CandidateContext, match_score_with_context};
 use std::path::Path;
