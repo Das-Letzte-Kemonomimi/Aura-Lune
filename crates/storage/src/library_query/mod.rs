@@ -5,6 +5,7 @@ mod album_stats;
 mod artists;
 mod builder;
 mod facets;
+mod page_sql;
 mod ranking;
 mod track_ids;
 
@@ -14,6 +15,7 @@ pub use album_stats::AlbumWithStatsRecord;
 pub use artists::{ArtistSummary, ArtistTracks};
 use builder::*;
 pub use facets::{FacetColumn, FacetSelection, LibraryFacets};
+use page_sql::page_sql;
 use ranking::has_own_ranking;
 use serde::{Deserialize, Serialize};
 use sqlx::{Arguments, FromRow, Row};
@@ -187,15 +189,11 @@ impl Database {
     ) -> Result<LibraryTrackPage, StorageError> {
         let now_secs = unix_now_secs();
         let page_size = q.page_size.clamp(1, MAX_PAGE_SIZE);
-        let summary = if q.skip_summary {
-            LibrarySummary::default()
-        } else {
-            self.library_summary().await?
-        };
         let scope = self.resolve_scope(q, now_secs).await?;
         let group_key = group_key_sql(q.group_by.as_deref());
 
         if has_own_ranking(q, &scope) {
+            let summary = self.page_summary(q).await?;
             return self
                 .query_custom_ranked_page(q, &scope, summary, page_size, now_secs)
                 .await;
@@ -212,6 +210,16 @@ impl Database {
                 .fetch_one(&self.pool)
                 .await?;
         let total_u64 = total.max(0) as u64;
+        // Without a filter the list is the library.
+        let summary = if filter_sql.is_empty() {
+            LibrarySummary {
+                total_tracks: total_u64,
+                total_duration_ms: total_duration_ms.max(0),
+                ..LibrarySummary::default()
+            }
+        } else {
+            self.page_summary(q).await?
+        };
         let max_page = total_u64.div_ceil(u64::from(page_size)).max(1) as u32;
         let page = q.page.max(1).min(max_page);
         let offset = i64::from(page - 1) * i64::from(page_size);
@@ -225,10 +233,7 @@ impl Database {
             .as_deref()
             .map(|sql| format!(", {sql} AS group_key"))
             .unwrap_or_default();
-        let page_sql = format!(
-            "SELECT t.*{key_column} {} {filter_sql} ORDER BY {order_sql} LIMIT ? OFFSET ?;",
-            page_from_sql(q, &filter_sql, &[&key_column, &filter_sql, &order_sql])
-        );
+        let page_sql = page_sql(q, &filter_sql, &order_sql, &key_column, offset);
         let rows = sqlx::query_with(sqlx::AssertSqlSafe(page_sql), page_args)
             .fetch_all(&self.pool)
             .await?;
@@ -271,6 +276,14 @@ impl Database {
             letter_offsets,
             groups,
         })
+    }
+
+    /// The library totals a page carries, unless its caller does not need them.
+    async fn page_summary(&self, q: &LibraryTrackQuery) -> Result<LibrarySummary, StorageError> {
+        if q.skip_summary {
+            return Ok(LibrarySummary::default());
+        }
+        self.library_summary().await
     }
 
     async fn resolve_scope(

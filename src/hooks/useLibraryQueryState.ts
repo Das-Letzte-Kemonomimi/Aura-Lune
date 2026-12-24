@@ -48,6 +48,12 @@ export interface UseLibraryQueryStateOptions {
   loc: Translations;
 }
 
+interface ListFacts {
+  listKey: string;
+  total: number;
+  facts: Pick<LibraryTrackPage, 'library_total' | 'library_duration_ms' | 'letter_offsets'>;
+}
+
 /** What the library lists: search, filters, order and page, and the tracks and albums they give. */
 export function useLibraryQueryState({
   albums,
@@ -213,12 +219,32 @@ export function useLibraryQueryState({
   );
 
   const [trackPageError, setTrackPageError] = useState<string | null>(null);
+  /** What stays the same on every page of the list that was read last. */
+  const listFactsRef = useRef<ListFacts | null>(null);
+  const readPage = useCallback(
+    async (listKey: string): Promise<LibraryTrackPage | undefined> => {
+      const known = listFactsRef.current?.listKey === listKey ? listFactsRef.current : null;
+      if (known) {
+        const query = buildCurrentTrackQuery({ include_letter_offsets: false, skip_summary: true });
+        const res = await invoke<LibraryTrackPage | undefined>('query_library_tracks', { query });
+        // Another length means that the list itself has changed.
+        if (res?.total === known.total) return { ...res, ...known.facts };
+      }
+      const res = await invoke<LibraryTrackPage | undefined>('query_library_tracks', { query: buildCurrentTrackQuery() });
+      if (res) {
+        const { library_total, library_duration_ms, letter_offsets } = res;
+        listFactsRef.current = { listKey, total: res.total, facts: { library_total, library_duration_ms, letter_offsets } };
+      }
+      return res;
+    },
+    [buildCurrentTrackQuery],
+  );
+
   // Reads the page whenever the Library tab is active and the list or the library changes.
   useEffect(() => {
     if (!isLibraryActive) return;
     const seq = ++querySeqRef.current;
-    const query = buildCurrentTrackQuery();
-    invoke<LibraryTrackPage | undefined>('query_library_tracks', { query })
+    readPage(`${libraryVersion}|${queryFilterKey}`)
       .then((res) => {
         if (seq !== querySeqRef.current) return;
         if (res && Array.isArray(res.tracks)) {
@@ -235,7 +261,7 @@ export function useLibraryQueryState({
         if (seq !== querySeqRef.current) return;
         setTrackPageError(errorMessage(e));
       });
-  }, [isLibraryActive, buildCurrentTrackQuery, libraryVersion, setLibrarySummary, setTrackPage]);
+  }, [isLibraryActive, readPage, libraryVersion, queryFilterKey, setLibrarySummary, setTrackPage]);
 
   /** The tracks of the current list in its order, not only the page on screen; at most `limit` when given. */
   const fetchListedTracks = useCallback(

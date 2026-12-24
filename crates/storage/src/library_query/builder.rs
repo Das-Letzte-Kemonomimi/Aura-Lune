@@ -15,6 +15,8 @@ pub(super) const TOP_PLAYED_ONLY: &str = "WHERE t.play_count > 0";
 
 pub(super) const TOP_RATED_ONLY: &str = "WHERE t.rating >= 4";
 
+pub(super) const HIGH_BPM_ONLY: &str = "WHERE t.bpm >= 130";
+
 /// Year of a track: its own tag, else its album's.
 pub(super) const YEAR_SQL: &str = "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0))";
 
@@ -68,34 +70,6 @@ pub(super) fn from_sql(parts: &[&str]) -> &'static str {
         "FROM tracks t LEFT JOIN albums a ON a.id = t.album_id"
     } else {
         "FROM tracks t"
-    }
-}
-
-/// `FROM` clause of one page. SQLite does not count on stopping after the page, so for a long list
-/// it would rather sort every track than follow the index of the sort column. When nothing narrows
-/// the list, that index is always the better way, so it is named here.
-pub(super) fn page_from_sql(q: &LibraryTrackQuery, filter_sql: &str, parts: &[&str]) -> String {
-    let from = from_sql(parts);
-    let descending = q.sort_order.eq_ignore_ascii_case("desc");
-    let index = match (q.sort_field.trim(), filter_sql) {
-        _ if q.group_by.is_some() => None,
-        ("title", "") => Some("idx_tracks_title_nocase"),
-        ("artist", "") => Some("idx_tracks_artist_nocase"),
-        ("plays", "") => Some("idx_tracks_play_count"),
-        ("added", "") => Some("idx_tracks_added_at"),
-        ("duration", "") => Some("idx_tracks_totals"),
-        // Ascending, the tracks without a value go last, which is not the order of the index.
-        ("last_played", "") if descending => Some("idx_tracks_last_played"),
-        ("rating", "") if descending => Some("idx_tracks_rating"),
-        // Lists that are sorted by the column they are chosen by.
-        ("" | "default", HISTORY_ONLY) => Some("idx_tracks_last_played"),
-        ("" | "default", TOP_PLAYED_ONLY) => Some("idx_tracks_play_count"),
-        ("" | "default", TOP_RATED_ONLY) => Some("idx_tracks_rating"),
-        _ => None,
-    };
-    match index {
-        Some(index) => from.replacen("tracks t", &format!("tracks t INDEXED BY {index}"), 1),
-        None => from.to_string(),
     }
 }
 

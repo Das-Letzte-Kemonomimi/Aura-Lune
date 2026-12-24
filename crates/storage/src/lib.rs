@@ -55,6 +55,7 @@ mod schema_v24;
 mod schema_v25;
 mod schema_v26;
 mod schema_v27;
+mod schema_v28;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;
@@ -95,11 +96,11 @@ pub struct Database {
 
 impl Database {
     /// Performance pragmas applied to **every** pool connection (they are per connection):
-    /// a 16 MB page cache, temp tables in RAM, 64 MB mmap and a 64 MB WAL journal limit.
+    /// a page cache of up to 64 MB, temp tables in RAM, 256 MB mmap and a 64 MB WAL journal limit.
     fn with_performance_pragmas(opts: SqliteConnectOptions) -> SqliteConnectOptions {
         opts.pragma("temp_store", "MEMORY")
-            .pragma("cache_size", "-16000")
-            .pragma("mmap_size", "67108864")
+            .pragma("cache_size", "-64000")
+            .pragma("mmap_size", "268435456")
             .pragma("journal_size_limit", "67108864")
     }
 
