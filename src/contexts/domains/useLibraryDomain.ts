@@ -25,14 +25,13 @@ export interface UseLibraryDomainOptions {
 
 export function useLibraryDomain({ activeTab, preferences, modals, library, playlists, dsp, playback }: UseLibraryDomainOptions) {
   const { showMessage, loc } = preferences;
-  const { tracks, setTracks, albums, setAlbums, loadLibrary } = library;
+  const { updateTracks, albums, setAlbums, loadLibrary } = library;
   const { status, refreshQueue } = playback;
   // The radio station of the playback domain is the one that counts, see `usePlaybackDomain`.
   const { currentRadioStation: _chosenStation, ...playlistManager } = playlists;
 
   const libraryActions = useLibraryPlaybackActions({
-    tracks,
-    setTracks,
+    updateTracks,
     albums,
     queue: playback.queue,
     refreshQueue,
@@ -57,7 +56,6 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
     setCurrentBookmark: playback.setCurrentBookmark,
     handleSeek: playback.handleSeek,
     handleScanPaths: library.handleScanPaths,
-    filteredTracks: library.filteredTracks,
     buildCurrentTrackQuery: library.buildCurrentTrackQuery,
     statsModalTrack: modals.statsModalTrack,
     setStatsModalTrack: modals.setStatsModalTrack,
@@ -111,8 +109,8 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
   });
 
   const handleTrackKeyBpmUpdated = useCallback((trackId: number, bpm: number, keyName: string) => {
-    setTracks((prev) => prev.map((t) => (t.id === trackId ? { ...t, bpm, initial_key: keyName } : t)));
-  }, [setTracks]);
+    updateTracks((prev) => prev.map((t) => (t.id === trackId ? { ...t, bpm, initial_key: keyName } : t)));
+  }, [updateTracks]);
 
   return joinManagers([
     library,

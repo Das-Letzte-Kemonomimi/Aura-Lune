@@ -11,14 +11,14 @@ import type { PreferencesDomain } from './usePreferencesDomain';
 export interface UseDspDomainOptions {
   player: PlayerState;
   preferences: PreferencesDomain;
-  library: Pick<ReturnType<typeof useLibraryManager>, 'loadLibrary' | 'setTracks'>;
+  library: Pick<ReturnType<typeof useLibraryManager>, 'loadLibrary' | 'updateTracks'>;
 }
 
 export function useDspDomain({ player, preferences, library }: UseDspDomainOptions) {
   const { status, setStatus } = player;
   const { showMessage, loc } = preferences;
 
-  const audio = useAudioSettings({ showMessage, loc, loadLibrary: library.loadLibrary, setTracks: library.setTracks });
+  const audio = useAudioSettings({ showMessage, loc, loadLibrary: library.loadLibrary, updateTracks: library.updateTracks });
   const dsp = useDspManager({ status, setStatus, showMessage, loc });
   // The sound remembered for each output device.
   const soundProfiles = useSoundProfiles({

@@ -1,5 +1,5 @@
 //! "Refresh library": the one-job-at-a-time lock, progress events, the pre-refresh backup,
-//! remembered library folders and the canonical artist index.
+//! remembered library folders and the artists credited on a track.
 
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use storage::{ArtistIndexEntry, Database, GROUPING_RULES_VERSION, TrackArtist};
+use storage::{Database, GROUPING_RULES_VERSION, TrackArtist};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{debug, info, warn};
 
@@ -305,13 +305,6 @@ pub async fn get_library_refresh_progress(
     state: State<'_, AppState>,
 ) -> Result<LibraryRefreshProgressDto, CommandError> {
     Ok(state.jobs.library.current())
-}
-
-#[tauri::command]
-pub async fn get_artist_index(
-    state: State<'_, AppState>,
-) -> Result<Vec<ArtistIndexEntry>, CommandError> {
-    Ok(state.db.artist_index().await?)
 }
 
 /// The artists credited on a track, in the order its tag names them.

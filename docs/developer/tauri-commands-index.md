@@ -4,7 +4,7 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 328
+- **Registered commands:** 326
 - **Command modules:** 63
 - **Events:** 23 (1 built-in Tauri)
 
@@ -333,11 +333,9 @@ Complete generated index of every registered Tauri command and event. For host a
 | `find_duplicate_tracks` | async | 1 | — |
 | `find_library_tracks` | async | 3 | Looks up library tracks by path or `file://` URI. |
 | `get_album_tracks` | async | 4 | — |
-| `get_library_albums` | async | 1 | — |
 | `get_library_albums_with_stats` | async | 1 | — |
 | `get_library_summary` | async | 1 | — |
 | `get_library_track` | async | 8 | — |
-| `get_library_tracks` | async | 1 | — |
 | `query_library_tracks` | async | 4 | — |
 | `reset_track_plays` | async | 1 | — |
 | `scan_library` | async | 1 | — |
@@ -364,6 +362,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `get_artist_tracks` | async | 1 | Loads the tracks of one artist: their own, and those they are a guest on. |
 | `get_library_composition` | async | 1 | Counts the tracks per file format, largest first. |
 | `get_library_tracks_by_ids` | async | 2 | Returns the tracks with the given ids, in the order asked for. |
+| `get_primary_artists` | async | 1 | Names the primary artists of each given track. |
 | `list_library_artists` | async | 1 | Lists every artist with track, album and play counts, for the Artists view. |
 | `list_mix_candidates` | async | 1 | Lists the tracks with a known tempo or key, for harmonic mixing. |
 | `query_library_facets` | async | 1 | Counts the tracks per genre, artist, album, composer, format and decade, for the filter pane. |
@@ -374,7 +373,6 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `cancel_library_job` | async | 1 | Cancels the currently running library scan or refresh, if any. |
-| `get_artist_index` | async | 1 | — |
 | `get_library_refresh_progress` | async | 1 | — |
 | `get_track_artists` | async | 1 | The artists credited on a track, in the order its tag names them. |
 | `refresh_library` | async | 2 | — |
@@ -551,9 +549,9 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
+| `count_smart_playlist_matches` | async | 1 | Counts the library tracks the rules pick right now, for the preview in the editor. |
 | `delete_smart_playlist` | async | 1 | — |
 | `list_smart_playlists` | async | 1 | — |
-| `match_smart_playlist` | async | 1 | Ids of the library tracks the rules pick right now, in playlist order. |
 | `save_smart_playlist` | async | 1 | Creates a smart playlist (no `id`) or replaces one. |
 
 ### `src-tauri/src/commands/sound_profiles.rs`

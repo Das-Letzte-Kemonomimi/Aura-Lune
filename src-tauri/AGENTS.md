@@ -84,7 +84,7 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 
 | Pattern | Example |
 |---|---|
-| Command naming | `snake_case` (`get_library_tracks`, not `getLibraryTracks`) |
+| Command naming | `snake_case` (`get_library_summary`, not `getLibrarySummary`) |
 | Error returns | `Result<T, CommandError>`, never `Result<T, String>` |
 | Logging | `tracing::{info, warn, error, debug}`, never `println!` |
 | String formatting | `format!("{variable}")`, not `format!("{}", variable)` |

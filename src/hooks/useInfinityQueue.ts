@@ -11,7 +11,6 @@ export interface UseInfinityQueueOptions {
   status?: PlaybackStatus;
   queue?: PlaybackQueue;
   currentPlayingTrack?: TrackRecord | null;
-  tracks?: TrackRecord[];
   albums?: AlbumRecord[];
   refreshQueue?: () => Promise<void>;
   showMessage: (msg: string, isError?: boolean) => void;

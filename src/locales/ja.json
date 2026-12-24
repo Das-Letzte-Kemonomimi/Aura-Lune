@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "このリストをプレイリストに追加",
     "playingNotInList": "再生中の曲はこのリストにありません。",
     "emptyFiltered": "このフィルターに一致する曲はありません。",
+    "loadError": "曲を読み込めませんでした",
+    "retryLoad": "再試行",
     "moveColumnHint": "ドラッグ、または Alt と左右の矢印キーで移動"
   },
   "playlists": {

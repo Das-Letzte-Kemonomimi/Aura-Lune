@@ -13,7 +13,6 @@ import { useSystemActions } from './command-palette/useSystemActions';
 export type { CommandItem } from './command-palette/commandItem';
 
 export interface CommandPaletteModalProps {
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   isPlaying: boolean;
   currentLang?: Language;
@@ -43,7 +42,6 @@ export interface CommandPaletteModalProps {
 }
 
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
-  tracks,
   albums,
   isPlaying,
   currentLang = 'en',
@@ -109,7 +107,6 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   const filteredItems = usePaletteResults({
     query,
     systemActions,
-    tracks,
     albums,
     onClose,
     onPlayTrack,

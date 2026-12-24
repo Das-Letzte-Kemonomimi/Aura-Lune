@@ -52,7 +52,6 @@ describe('useInfinityQueue hook', () => {
         status: mockStatus,
         queue: mockQueue,
         currentPlayingTrack: null,
-        tracks: [],
         albums: [],
         refreshQueue,
         showMessage,

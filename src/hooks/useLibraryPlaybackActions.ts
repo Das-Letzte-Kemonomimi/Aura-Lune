@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { useStableCallback } from './useStableCallback';
+import type { TrackListUpdater } from '../state/trackUpdates';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { LibraryTrackQuery } from '../types/library';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
@@ -21,8 +22,7 @@ import { useSignatureProfiles } from './libraryPlayback/useSignatureProfiles';
 import { useTrackActions } from './libraryPlayback/useTrackActions';
 
 export interface UseLibraryPlaybackActionsOptions {
-  tracks: TrackRecord[];
-  setTracks: React.Dispatch<React.SetStateAction<TrackRecord[]>>;
+  updateTracks: (updater: TrackListUpdater) => void;
   albums: AlbumRecord[];
   queue: PlaybackQueue;
   refreshQueue: () => Promise<void>;
@@ -51,9 +51,8 @@ export interface UseLibraryPlaybackActionsOptions {
     paths: string[],
     options?: { skipAutoActivate?: boolean },
   ) => Promise<boolean>;
-  filteredTracks: TrackRecord[];
-  /** Optional SQLite query builder for server-side Shuffle All on 50k+ libraries. */
-  buildCurrentTrackQuery?: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
+  /** The query of the list on screen, which the backend shuffles as a whole. */
+  buildCurrentTrackQuery: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
   statsModalTrack: TrackStatsData | null;
   setStatsModalTrack: React.Dispatch<React.SetStateAction<TrackStatsData | null>>;
   showMessage: (msg: string, isError?: boolean) => void;
@@ -61,8 +60,7 @@ export interface UseLibraryPlaybackActionsOptions {
 }
 
 export function useLibraryPlaybackActions({
-  tracks,
-  setTracks,
+  updateTracks,
   albums,
   queue,
   refreshQueue,
@@ -87,7 +85,6 @@ export function useLibraryPlaybackActions({
   setCurrentBookmark,
   handleSeek,
   handleScanPaths,
-  filteredTracks,
   buildCurrentTrackQuery,
   statsModalTrack,
   setStatsModalTrack,
@@ -277,12 +274,10 @@ export function useLibraryPlaybackActions({
   // Shuffle and immediately play the whole library or the track context
   const handleShuffleAll = useStableCallback(async (sourceTracks?: TrackRecord[], playlist?: PlaylistRef) => {
     const albumTitleById = new Map(albums.map((a) => [a.id, a.title]));
-    const pool = (sourceTracks && sourceTracks.length > 0)
-      ? sourceTracks
-      : (tracks.length > 0 ? (filteredTracks.length > 0 ? filteredTracks : tracks) : []);
+    const pool = sourceTracks ?? [];
 
-    // The backend shuffles the whole filtered list; in memory there may be only the page on screen.
-    if (!sourceTracks?.length && !playlist && buildCurrentTrackQuery) {
+    // The backend shuffles the whole filtered list, of which only one page is loaded.
+    if (pool.length === 0 && !playlist) {
       try {
         const active = await invoke<QueueItem | null>('shuffle_library_query', {
           query: buildCurrentTrackQuery({ page: 1, page_size: 50 }),
@@ -382,7 +377,7 @@ export function useLibraryPlaybackActions({
     loc,
   });
   const { handleResetTrackPlays, handleOpenContainingFolder, handleSetTrackRating, handleToggleFavorite } = useTrackActions({
-    setTracks,
+    updateTracks,
     statsModalTrack,
     setStatsModalTrack,
     showMessage,

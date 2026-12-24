@@ -24,9 +24,9 @@ import { Badge, Button, Card, DetailHero, IconButton, MenuItem, Popover, trackTa
 import { TrackAction, TrackFormatBadge, TrackRowMenu, type TrackMenuEntry } from './trackRowParts';
 import { isHiRes } from './trackModel';
 import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
-import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
+import { albumYears, formatAlbumYears } from './albumModel';
 
-export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'libraryVersion' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleShuffleAll' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
+export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'libraryVersion' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleShuffleAll' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
   selectedAlbumDetail: NonNullable<LibraryViewProps['selectedAlbumDetail']>;
   t: LibraryViewProps['loc'];
 };
@@ -51,13 +51,11 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   setCreateStemProjectTrack,
   setIsCreateStemProjectOpen,
   setTagEditorTrack,
-  tracks,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
   const [fetchedState, setFetchedState] = useState<{ albumId: number; tracks: TrackRecord[] } | null>(null);
 
   useEffect(() => {
-    if (tracks.length > 0) return;
     let cancelled = false;
     invoke<TrackRecord[]>('get_album_tracks', { albumId: selectedAlbumDetail.id })
       .then((list) => {
@@ -74,7 +72,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [tracks.length, selectedAlbumDetail.id, libraryVersion]);
+  }, [selectedAlbumDetail.id, libraryVersion]);
 
   useEffect(
     () =>
@@ -84,28 +82,22 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
     [],
   );
 
-  const isLoading = tracks.length === 0 && fetchedState?.albumId !== selectedAlbumDetail.id;
+  const isLoading = fetchedState?.albumId !== selectedAlbumDetail.id;
   const albumTracks = useMemo(() => {
-    const raw =
-      tracks.length > 0
-        ? tracks.filter((track) => track.album_id === selectedAlbumDetail.id)
-        : fetchedState?.albumId === selectedAlbumDetail.id
-          ? fetchedState.tracks
-          : [];
+    const raw = fetchedState?.albumId === selectedAlbumDetail.id ? fetchedState.tracks : [];
     return [...raw].sort((a, b) => (a.disc_no || 1) - (b.disc_no || 1) || (a.track_no || 0) - (b.track_no || 0));
-  }, [fetchedState, selectedAlbumDetail.id, tracks]);
+  }, [fetchedState, selectedAlbumDetail.id]);
   const { totalDurationMs, uniqueFormats, hasHiRes, hasMultiDisc, years } = useMemo(() => {
     const duration = albumTracks.reduce((acc, track) => acc + (track.duration_ms || 0), 0);
     const formats = Array.from(new Set(albumTracks.map((track) => track.format).filter(Boolean)));
     const hiRes = albumTracks.some(isHiRes);
     const multiDisc = new Set(albumTracks.map((t) => t.disc_no || 1)).size > 1;
-    const stats = buildAlbumStats(albumTracks).get(selectedAlbumDetail.id);
     return {
       totalDurationMs: duration,
       uniqueFormats: formats,
       hasHiRes: hiRes,
       hasMultiDisc: multiDisc,
-      years: resolveAlbumYears(selectedAlbumDetail, stats),
+      years: albumYears(selectedAlbumDetail, albumTracks),
     };
   }, [albumTracks, selectedAlbumDetail]);
   const yearText = formatAlbumYears(years);

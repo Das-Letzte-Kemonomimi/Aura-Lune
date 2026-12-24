@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
+import type { TrackListUpdater } from '../state/trackUpdates';
 import type { AudioCard, AudioOutputs } from '../types/audioDevices';
 import type { TrackRecord } from '../types/library';
 import type { Translations } from '../i18n';
@@ -11,14 +12,14 @@ export interface UseAudioSettingsOptions {
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
   loadLibrary?: () => Promise<void>;
-  setTracks?: React.Dispatch<React.SetStateAction<TrackRecord[]>>;
+  updateTracks?: (updater: TrackListUpdater) => void;
 }
 
 export function useAudioSettings({
   showMessage,
   loc,
   loadLibrary,
-  setTracks,
+  updateTracks,
 }: UseAudioSettingsOptions) {
   // 1. Audio Devices / Cards
   const [cards, setCards] = useState<AudioCard[]>([]);
@@ -200,8 +201,8 @@ export function useAudioSettings({
       showMessage(
         `${track.title}: Gain ${res.track_gain_db >= 0 ? '+' : ''}${res.track_gain_db.toFixed(1)} dB, Peak ${res.track_peak.toFixed(3)}`
       );
-      if (setTracks) {
-        setTracks((prev) =>
+      if (updateTracks) {
+        updateTracks((prev) =>
           prev.map((t) =>
             t.id === track.id
               ? {
@@ -217,7 +218,7 @@ export function useAudioSettings({
       console.error('ReplayGain analysis of the track failed:', errorMessage(e));
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
-  }, [loc.common.errorPrefix, loc.settings.scanReplayGainScanning, replaygainScanWriteTags, setTracks, showMessage]);
+  }, [loc.common.errorPrefix, loc.settings.scanReplayGainScanning, replaygainScanWriteTags, updateTracks, showMessage]);
 
   // 3. Crossfeed (bs2b)
   const [crossfeedEnabled, setCrossfeedEnabled] = usePersistedState<boolean>(

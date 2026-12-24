@@ -2,6 +2,7 @@
 
 use super::error::CommandError;
 use crate::AppState;
+use std::collections::HashMap;
 use storage::{
     ArtistSummary, ArtistTracks, FacetSelection, LibraryComposition, LibraryFacets,
     LibraryTrackQuery, MixCandidate, TrackRecord,
@@ -18,6 +19,24 @@ pub async fn get_library_tracks_by_ids(
     Ok(track_ids
         .iter()
         .filter_map(|id| found.remove(id).map(|(track, _)| track))
+        .collect())
+}
+
+/// Names the primary artists of each given track. Tracks without credits are left out.
+#[tauri::command]
+pub async fn get_primary_artists(
+    track_ids: Vec<i64>,
+    state: State<'_, AppState>,
+) -> Result<HashMap<i64, Vec<String>>, CommandError> {
+    let credits = state.db.list_track_artists(&track_ids).await?;
+    Ok(credits
+        .into_iter()
+        .map(|(track_id, artists)| {
+            let primary = artists
+                .into_iter()
+                .filter(|artist| artist.role == "primary");
+            (track_id, primary.map(|artist| artist.name).collect())
+        })
         .collect())
 }
 

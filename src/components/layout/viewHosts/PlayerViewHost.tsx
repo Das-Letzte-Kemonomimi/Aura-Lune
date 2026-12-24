@@ -77,7 +77,6 @@ export function PlayerViewHost() {
       status={playback.status}
       activeTrackId={playback.activeTrackId}
       currentPlayingTrack={playback.currentPlayingTrack}
-      tracks={library.tracks}
       albums={library.albums}
       currentAlbum={playback.currentAlbum}
       currentCover={playback.currentCover}

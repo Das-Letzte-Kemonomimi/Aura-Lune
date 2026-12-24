@@ -238,14 +238,6 @@ export interface LibraryFolder {
   available: boolean;
 }
 
-/** A canonical artist: tracks credited as primary artist and as featured or voice credit. */
-export interface ArtistIndexEntry {
-  id: number;
-  name: string;
-  primary_track_ids: number[];
-  other_track_ids: number[];
-}
-
 /** One artist credited on a track. */
 export interface TrackArtist {
   id: number;

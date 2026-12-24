@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { getTranslations } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
+import { fmt } from '../../utils/fmt';
 import type { Playlist } from '../../types/playlist';
 import { PlaylistsView, type PlaylistsViewProps } from './PlaylistsView';
 
@@ -59,11 +60,6 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
     makeAlbum(3, 'Album 3', '/c3.jpg'),
     makeAlbum(4, 'Album 4', '/c4.jpg'),
   ];
-  const tracks = [
-    makeTrack(10, 'Alpha Song', 1, { bpm: 100, bit_depth: 24 }),
-    makeTrack(11, 'Beta Song', 2, { bpm: 140 }),
-    makeTrack(12, 'Library Only', 3),
-  ];
   return {
     layoutMaxWidth: 'max-w-7xl',
     loc,
@@ -71,7 +67,6 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
       makePlaylist({ id: 1, name: 'Pinned Night', pinned: true, description: 'Midnight vibes' }),
       makePlaylist({ id: 2, name: 'Morning Run', pinned: false, updated_at: 3000 }),
     ],
-    tracks,
     albums,
     activeTrackId: null,
     currentPlayingTrack: null,
@@ -131,7 +126,6 @@ describe('PlaylistsView', () => {
     return buildProps({
       selectedPlaylist: makePlaylist({ id: 1, name: 'Pinned Night', pinned: true, track_count: 3 }),
       playlistTracks: [zeta, alpha, zeta],
-      tracks: [zeta, alpha, makeTrack(12, 'Library Only', 3)],
       ...overrides,
     });
   };
@@ -169,6 +163,13 @@ describe('PlaylistsView', () => {
     render(<PlaylistsView {...openNight()} />);
     expect(screen.getByRole('button', { name: 'Pinned Night' }).getAttribute('aria-current')).toBe('true');
     expect(screen.getByText(/100–140 BPM/)).toBeTruthy();
+  });
+
+  it('counts the credited artists of the open playlist, not the spellings in its tags', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_primary_artists' ? { 10: ['Aiko'], 11: ['Aiko'] } : undefined));
+    render(<PlaylistsView {...openNight()} />);
+    await waitFor(() => expect(screen.getByText(new RegExp(fmt(loc.playlists.artistsCount, '1')))).toBeTruthy());
+    expect(invokeMock).toHaveBeenCalledWith('get_primary_artists', { trackIds: [10, 11] });
   });
 
   it('sorts by a column header and keeps that order when asked', async () => {
@@ -293,7 +294,6 @@ describe('a long playlist', () => {
     const props = buildProps({
       selectedPlaylist: makePlaylist({ id: 1, name: 'Long', track_count: LENGTH }),
       playlistTracks: songs,
-      tracks: songs,
     });
     const view = render(
       <main>

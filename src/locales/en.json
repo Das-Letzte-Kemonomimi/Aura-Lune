@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "Add this list to a playlist",
     "playingNotInList": "The playing song is not in this list.",
     "emptyFiltered": "No songs match these filters.",
+    "loadError": "Could not load your songs",
+    "retryLoad": "Try again",
     "moveColumnHint": "Drag to move, or press Alt with the left or right arrow"
   },
   "playlists": {

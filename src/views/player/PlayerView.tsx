@@ -32,7 +32,6 @@ export interface PlayerViewProps {
   status: PlaybackStatus;
   activeTrackId?: number | null;
   currentPlayingTrack?: TrackRecord | null;
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   currentAlbum?: AlbumRecord | null;
   currentCover?: string | null;
@@ -248,7 +247,6 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
           currentCover={props.currentCover}
           isCoverLoading={props.isCoverLoading}
           currentPlayingTrack={props.currentPlayingTrack}
-          tracks={props.tracks}
           handlePlayPause={props.handlePlayPause}
           vinylRpm={props.vinylRpm}
           handleSelectVinylRpm={props.handleSelectVinylRpm}

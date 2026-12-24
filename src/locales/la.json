@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "Hunc indicem ad indicem cantuum adde",
     "playingNotInList": "Carmen currens in hoc indice non est.",
     "emptyFiltered": "Nulla carmina his filtris respondent.",
+    "loadError": "Carmina tua legi non potuerunt",
+    "retryLoad": "Iterum conare",
     "moveColumnHint": "Trahe ut moveas, aut Alt cum sagitta sinistra vel dextra preme"
   },
   "playlists": {

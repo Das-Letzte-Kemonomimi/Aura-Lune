@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "Añadir esta lista a una lista de reproducción",
     "playingNotInList": "La canción en reproducción no está en esta lista.",
     "emptyFiltered": "Ninguna canción coincide con estos filtros.",
+    "loadError": "No se pudieron cargar tus canciones",
+    "retryLoad": "Reintentar",
     "moveColumnHint": "Arrastra para mover, o pulsa Alt con la flecha izquierda o derecha"
   },
   "playlists": {

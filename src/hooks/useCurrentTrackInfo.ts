@@ -16,7 +16,7 @@ import { useWaveformDetail } from './useWaveformDetail';
 import { subscribeTrackUpdates } from '../state/trackUpdates';
 
 export interface UseCurrentTrackInfoOptions {
-  tracks: TrackRecord[];
+  isLibraryEmpty: boolean;
   albums: AlbumRecord[];
   status: PlaybackStatus;
   filePath: string;
@@ -29,7 +29,7 @@ export interface UseCurrentTrackInfoOptions {
 }
 
 export function useCurrentTrackInfo({
-  tracks,
+  isLibraryEmpty,
   albums,
   status,
   filePath,
@@ -40,89 +40,41 @@ export function useCurrentTrackInfo({
   libraryVersion = 0,
   loc,
 }: UseCurrentTrackInfoOptions) {
-  // 1. Resolve matching TrackRecord for current playback (O(1) lookup + SQLite fallback)
-  const [fetchedTrack, setFetchedTrack] = useState<TrackRecord | null>(null);
-  const fetchedTrackKeyRef = useRef<string>('');
+  // 1. The library track that is playing, or else the selected one; none for radio and streams
+  const [libraryTrack, setLibraryTrack] = useState<TrackRecord | null>(null);
 
   const albumById = useMemo(() => new Map(albums.map((a) => [a.id, a])), [albums]);
 
-  const localPlayingTrack = useMemo(() => {
-    const activeUri = status.current_track?.uri || filePath;
-    if (
-      activeUri &&
-      (isProviderUri(activeUri) ||
-        activeUri.startsWith('http://') ||
-        activeUri.startsWith('https://'))
-    ) {
-      return null;
-    }
-    if (tracks.length === 0) return null;
-    // A. Match by track_id from active playback status
-    if (status.current_track?.track_id) {
-      const match = tracks.find((t) => t.id === status.current_track!.track_id);
-      if (match) return match;
-    }
-    // B. Match by file path URI
-    if (status.current_track?.uri) {
-      const uri = status.current_track.uri;
-      const match = tracks.find((t) => t.path === uri || uri.endsWith(t.path) || t.path.endsWith(uri));
-      if (match) return match;
-    }
-    // C. Match by active filePath
-    if (filePath) {
-      const match = tracks.find((t) => t.path === filePath || filePath.endsWith(t.path) || t.path.endsWith(filePath));
-      if (match) return match;
-    }
-    // D. Fallback to activeTrackId from library selection
-    if (activeTrackId) {
-      const match = tracks.find((t) => t.id === activeTrackId);
-      if (match) return match;
-    }
-    return null;
-  }, [tracks, status.current_track?.track_id, status.current_track?.uri, filePath, activeTrackId]);
-
-  // Fetch single track from SQLite when the full 50k tracks list is not loaded in memory.
+  const trackId = status.current_track?.track_id ?? activeTrackId ?? null;
+  const trackUri = status.current_track?.uri || filePath || '';
   useEffect(() => {
-    if (localPlayingTrack) return;
-    const tid = status.current_track?.track_id ?? activeTrackId ?? null;
-    const activeUri = status.current_track?.uri || filePath || '';
-    const isRemote =
-      isProviderUri(activeUri) ||
-      activeUri.startsWith('http://') ||
-      activeUri.startsWith('https://');
-    if (isRemote || (!tid && !activeUri)) {
-      setFetchedTrack(null);
-      fetchedTrackKeyRef.current = '';
+    const isRemote = isProviderUri(trackUri) || trackUri.startsWith('http://') || trackUri.startsWith('https://');
+    if (isRemote || (!trackId && !trackUri)) {
+      setLibraryTrack(null);
       return;
     }
-    const key = `${tid ?? ''}|${activeUri}|${libraryVersion}`;
-    if (fetchedTrackKeyRef.current === key) return;
-    fetchedTrackKeyRef.current = key;
     let cancelled = false;
-    invoke<TrackRecord | null>('get_library_track', {
-      trackId: tid,
-      path: activeUri || null,
-    })
+    invoke<TrackRecord | null>('get_library_track', { trackId, path: trackUri || null })
       .then((res) => {
-        if (!cancelled) setFetchedTrack(res ?? null);
+        if (!cancelled) setLibraryTrack(res ?? null);
       })
       .catch(() => {
-        if (!cancelled) setFetchedTrack(null);
+        if (!cancelled) setLibraryTrack(null);
       });
     return () => {
       cancelled = true;
     };
-  }, [localPlayingTrack, status.current_track?.track_id, status.current_track?.uri, filePath, activeTrackId, libraryVersion]);
+  }, [trackId, trackUri, libraryVersion]);
 
   useEffect(
     () =>
       subscribeTrackUpdates((updater) => {
-        setFetchedTrack((prev) => (prev ? (updater([prev])[0] ?? prev) : prev));
+        setLibraryTrack((prev) => (prev ? (updater([prev])[0] ?? prev) : prev));
       }),
     [],
   );
 
-  const currentPlayingTrack = localPlayingTrack ?? fetchedTrack;
+  const currentPlayingTrack = libraryTrack;
 
   const albumByName = useMemo(() => buildAlbumLookup(albums), [albums]);
 
@@ -147,8 +99,8 @@ export function useCurrentTrackInfo({
 
   // 3. Dynamic Key & BPM with localStorage caching
   const activeTrackKeyBpm = useMemo(() => {
-    let key = currentPlayingTrack?.initial_key || tracks.find((t) => t.path === status.current_track?.uri)?.initial_key || null;
-    let bpm = currentPlayingTrack?.bpm || tracks.find((t) => t.path === status.current_track?.uri)?.bpm || null;
+    let key = currentPlayingTrack?.initial_key || null;
+    let bpm = currentPlayingTrack?.bpm || null;
 
     if (!key || !bpm) {
       const cached = readCachedKeyBpm({
@@ -165,7 +117,7 @@ export function useCurrentTrackInfo({
       }
     }
     return { key, bpm };
-  }, [currentPlayingTrack, tracks, status.current_track?.uri]);
+  }, [currentPlayingTrack, status.current_track?.uri]);
 
   // 4. Combined DSP calculations
   const dspCombination = useMemo(() => {
@@ -408,11 +360,11 @@ export function useCurrentTrackInfo({
       const candidate = basenameOf(filePath);
       if (!candidate.startsWith('http')) return candidate;
     }
-    if (tracks.length === 0) {
+    if (isLibraryEmpty) {
       return 'Skrzydła Białe';
     }
     return loc.player.noTrack;
-  }, [cleanLiveTitle, currentRadioStation?.name, currentPlayingTrack?.title, status.current_track?.title, activeProviderMeta?.title, filePath, tracks.length, loc.player.noTrack]);
+  }, [cleanLiveTitle, currentRadioStation?.name, currentPlayingTrack?.title, status.current_track?.title, activeProviderMeta?.title, filePath, isLibraryEmpty, loc.player.noTrack]);
 
   const effectiveDisplayArtist = useMemo(() => {
     if (currentRadioStation?.name) {
@@ -430,11 +382,11 @@ export function useCurrentTrackInfo({
     if (activeProviderMeta?.artist && activeProviderMeta.artist !== 'Unknown Artist') {
       return activeProviderMeta.artist;
     }
-    if (tracks.length === 0 && (!status.current_track?.title || status.current_track.title === 'Skrzydła Białe')) {
+    if (isLibraryEmpty && (!status.current_track?.title || status.current_track.title === 'Skrzydła Białe')) {
       return 'Das Letzte Kemonomimi';
     }
     return isPlayingRadio ? 'Radio' : loc.player.unknownArtist;
-  }, [currentRadioStation, cleanLiveTitle, currentPlayingTrack?.artist, status.current_track?.artist, activeProviderMeta?.artist, status.current_track?.title, tracks.length, isPlayingRadio, loc.player.unknownArtist]);
+  }, [currentRadioStation, cleanLiveTitle, currentPlayingTrack?.artist, status.current_track?.artist, activeProviderMeta?.artist, status.current_track?.title, isLibraryEmpty, isPlayingRadio, loc.player.unknownArtist]);
 
   // 10. Real FFT Spectral Waveform Profile (extracted via Rust/GStreamer + SQLite cache)
   const WAVEFORM_BUCKETS = 960;

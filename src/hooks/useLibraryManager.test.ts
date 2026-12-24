@@ -1,10 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import React from 'react';
 import { useLibraryManager } from './useLibraryManager';
 import { getTranslations } from '../i18n';
 import type { PlaybackStatus } from '../types/playback';
-import type { TrackRecord, AlbumRecord } from '../types/library';
+import type { AlbumRecord, AlbumWithStatsRecord, LibraryTrackPage, LibraryTrackQuery, TrackRecord } from '../types/library';
 import { invokeMock as mockInvoke } from '../test/ipcMock';
 
 const eventListeners = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
@@ -16,6 +16,34 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 
+const track = (id: number): TrackRecord =>
+  ({ id, title: `Song ${id}`, artist: 'A', album_id: null, path: `/m/${id}.flac`, format: 'FLAC', duration_ms: 1000 }) as TrackRecord;
+
+const album = (id: number, values: Partial<AlbumWithStatsRecord> = {}): AlbumWithStatsRecord =>
+  ({ id, title: `Album ${id}`, album_artist: 'A', year: null, cover_path: null, track_count: 1, duration_ms: 1000, min_year: null, ...values }) as AlbumWithStatsRecord;
+
+const pageOf = (tracks: TrackRecord[]): LibraryTrackPage => ({
+  tracks,
+  total: tracks.length,
+  page: 1,
+  page_size: 100,
+  library_total: tracks.length,
+  library_duration_ms: tracks.length * 1000,
+  letter_offsets: [],
+});
+
+function mockLibrary({ albums = [], page }: { albums?: AlbumWithStatsRecord[]; page: LibraryTrackPage }) {
+  mockInvoke.mockImplementation(async (cmd: string) => {
+    if (cmd === 'get_library_summary') return { total_tracks: page.library_total, total_albums: albums.length, total_duration_ms: page.library_duration_ms };
+    if (cmd === 'get_library_albums_with_stats') return albums;
+    if (cmd === 'query_library_tracks') return page;
+    return null;
+  });
+}
+
+/** The last query sent for the page on screen. */
+const lastPageQuery = () =>
+  (mockInvoke.mock.calls.filter(([cmd]) => cmd === 'query_library_tracks').at(-1)?.[1] as { query: LibraryTrackQuery } | undefined)?.query;
 
 describe('useLibraryManager hook', () => {
   const loc = getTranslations('en');
@@ -66,158 +94,67 @@ describe('useLibraryManager hook', () => {
     mockInvoke.mockResolvedValue(null);
   });
 
-  it('loads library tracks and albums successfully', async () => {
-    const mockTracks: TrackRecord[] = [
-      {
-        id: 1,
-        title: 'Song A',
-        artist: 'Artist X',
-        album_artist: 'Artist X',
-        album_id: 10,
-        disc_no: 1,
-        track_no: 1,
-        path: '/music/song_a.flac',
-        duration_ms: 180000,
-        format: 'flac',
-        sample_rate: 44100,
-        bit_depth: 16,
-        channels: 2,
-        file_size: 1000000,
-        bpm: 120,
-        initial_key: '8B',
-        replaygain_track_gain: 0,
-        replaygain_track_peak: 1.0,
-        is_favorite: false,
-        rating: 5,
-        play_count: 3,
-        last_played_at: null,
-        modified_time: 1000,
-      },
-    ];
+  // The sort is shared by every mounted instance, so one left behind would send queries of its own.
+  afterEach(cleanup);
 
-    const mockAlbums: AlbumRecord[] = [
-      {
-        id: 10,
-        title: 'Album 1',
-        album_artist: 'Artist X',
-        year: 2024,
-        cover_path: '/covers/10.jpg',
-        release_mbid: null,
-      },
-    ];
-
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'get_library_tracks') return mockTracks;
-      if (cmd === 'get_library_albums') return mockAlbums;
-      return null;
-    });
-
+  it('loads the totals, the albums and the first page', async () => {
+    mockLibrary({ albums: [album(10, { cover_path: '/covers/10.jpg' })], page: pageOf([track(1)]) });
     const { result } = renderHook(() => useLibraryManager(defaultProps));
-
     await act(async () => {
       await result.current.loadLibrary();
     });
 
-    expect(result.current.tracks).toEqual(mockTracks);
-    expect(result.current.albums).toEqual(mockAlbums);
-    expect(result.current.filteredTracks).toHaveLength(1);
+    expect(result.current.albums.map((a) => a.id)).toEqual([10]);
+    expect(result.current.librarySummary.total_tracks).toBe(1);
+    expect(result.current.trackPage?.tracks).toEqual([track(1)]);
     expect(result.current.albumsWithCoverCount).toBe(1);
     expect(result.current.albumsWithoutCoverCount).toBe(0);
   });
 
-  it('filters tracks by search query and formats', () => {
+  it('asks the database for the search, the format and the facets', async () => {
     const { result } = renderHook(() => useLibraryManager(defaultProps));
-
-    const sampleTracks: TrackRecord[] = [
-      {
-        id: 1,
-        title: 'Neon Light',
-        artist: 'CyberBand',
-        album_artist: 'CyberBand',
-        album_id: null,
-        disc_no: 1,
-        track_no: 1,
-        path: '/music/neon.flac',
-        duration_ms: 200000,
-        format: 'flac',
-        sample_rate: 44100,
-        bit_depth: 16,
-        channels: 2,
-        file_size: 2000000,
-        bpm: 128,
-        initial_key: '5A',
-        replaygain_track_gain: 0,
-        replaygain_track_peak: 1.0,
-        is_favorite: true,
-        rating: 5,
-        play_count: 10,
-        last_played_at: 12345,
-        modified_time: 2000,
-      },
-      {
-        id: 2,
-        title: 'Quiet Echoes',
-        artist: 'Acoustic Solo',
-        album_artist: 'Acoustic Solo',
-        album_id: null,
-        disc_no: 1,
-        track_no: 2,
-        path: '/music/quiet.mp3',
-        duration_ms: 150000,
-        format: 'mp3',
-        sample_rate: 44100,
-        bit_depth: null,
-        channels: 2,
-        file_size: 1500000,
-        bpm: 85,
-        initial_key: '3B',
-        replaygain_track_gain: 0,
-        replaygain_track_peak: 1.0,
-        is_favorite: false,
-        rating: 3,
-        play_count: 0,
-        last_played_at: null,
-        modified_time: 1500,
-      },
-    ];
-
-    act(() => {
-      result.current.setTracks(sampleTracks);
-    });
-
-    expect(result.current.filteredTracks).toHaveLength(2);
-
-    // Search query filter
-    act(() => {
-      result.current.setLibrarySearch('neon');
-    });
-    expect(result.current.filteredTracks).toHaveLength(1);
-    expect(result.current.filteredTracks[0].title).toBe('Neon Light');
-
-    // Format filter
-    act(() => {
-      result.current.setLibrarySearch('');
+    await act(async () => {
+      result.current.setLibrarySearch(' neon ');
       result.current.setLibraryFormatFilter('mp3');
-    });
-    expect(result.current.filteredTracks).toHaveLength(1);
-    expect(result.current.filteredTracks[0].title).toBe('Quiet Echoes');
-  });
-
-  it('finds tracks by composer through search and the composer facet', () => {
-    const { result } = renderHook(() => useLibraryManager(defaultProps));
-    const track = (id: number, composer: string | null) =>
-      ({ id, title: `Track ${id}`, artist: 'Orchestra', album_id: null, path: `/music/${id}.flac`, format: 'flac', duration_ms: 1000, composer }) as TrackRecord;
-    act(() => result.current.setTracks([track(1, 'Joe Hisaishi; Hiroyuki Sawano'), track(2, 'Yoko Kanno'), track(3, null)]));
-
-    act(() => result.current.setLibrarySearch('composer:kanno'));
-    expect(result.current.filteredTracks.map((t) => t.id)).toEqual([2]);
-
-    act(() => {
-      result.current.setLibrarySearch('');
-      result.current.setIsFacetsFilterEnabled(true);
       result.current.setFacetSelectedComposer('Hiroyuki Sawano');
     });
-    expect(result.current.filteredTracks.map((t) => t.id)).toEqual([1]);
+    expect(lastPageQuery()).toMatchObject({ search: 'neon', format_filter: 'mp3', facet_composer: 'Hiroyuki Sawano', page: 1 });
+  });
+
+  it('goes back to the first page when the list changes', async () => {
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await act(async () => result.current.setTrackPageNumber(3));
+    expect(lastPageQuery()).toMatchObject({ page: 3 });
+    await act(async () => result.current.setLibrarySearch('neon'));
+    expect(lastPageQuery()).toMatchObject({ page: 1, search: 'neon' });
+  });
+
+  it('says why the page could not be read, and shows it after a retry', async () => {
+    let fails = true;
+    mockLibrary({ page: pageOf([track(1)]) });
+    const answer = mockInvoke.getMockImplementation()!;
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (fails) throw { code: 'storage', message: 'database is locked' };
+      return answer(cmd, args as never);
+    });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await waitFor(() => expect(result.current.trackPageError).toContain('database is locked'));
+    expect(result.current.trackPage).toBeNull();
+
+    fails = false;
+    await act(async () => {
+      await result.current.loadLibrary();
+    });
+    await waitFor(() => expect(result.current.trackPageError).toBeNull());
+    expect(result.current.trackPage?.tracks).toHaveLength(1);
+  });
+
+  it('applies a change of one song to the page on screen', async () => {
+    mockLibrary({ page: pageOf([track(1), track(2)]) });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await waitFor(() => expect(result.current.trackPage).not.toBeNull());
+    act(() => result.current.updateTracks((prev) => prev.map((t) => (t.id === 2 ? { ...t, rating: 5 } : t))));
+    expect(result.current.trackPage?.tracks.map((t) => t.rating)).toEqual([undefined, 5]);
   });
 
   it('cycles track sort order and field', () => {
@@ -235,116 +172,13 @@ describe('useLibraryManager hook', () => {
     expect(result.current.sortOrder).toBe('desc');
   });
 
-  it('supports ascending and descending sort on default (#) field', () => {
-    const { result } = renderHook(() => useLibraryManager(defaultProps));
-
-    const sampleTracks: TrackRecord[] = [
-      {
-        id: 1,
-        title: 'Alpha',
-        artist: 'Band',
-        album_artist: 'Band',
-        album_id: null,
-        disc_no: 1,
-        track_no: 1,
-        path: '/music/alpha.flac',
-        duration_ms: 100000,
-        format: 'flac',
-        sample_rate: 44100,
-        bit_depth: 16,
-        channels: 2,
-        file_size: 1000000,
-        bpm: 120,
-        initial_key: '5A',
-        replaygain_track_gain: 0,
-        replaygain_track_peak: 1.0,
-        is_favorite: false,
-        rating: 0,
-        play_count: 0,
-        last_played_at: null,
-        modified_time: 1000,
-      },
-      {
-        id: 2,
-        title: 'Beta',
-        artist: 'Band',
-        album_artist: 'Band',
-        album_id: null,
-        disc_no: 1,
-        track_no: 2,
-        path: '/music/beta.flac',
-        duration_ms: 200000,
-        format: 'flac',
-        sample_rate: 44100,
-        bit_depth: 16,
-        channels: 2,
-        file_size: 2000000,
-        bpm: 130,
-        initial_key: '6A',
-        replaygain_track_gain: 0,
-        replaygain_track_peak: 1.0,
-        is_favorite: false,
-        rating: 0,
-        play_count: 0,
-        last_played_at: null,
-        modified_time: 2000,
-      },
-    ];
-
-    act(() => {
-      result.current.setTracks(sampleTracks);
-    });
-
-    expect(result.current.sortField).toBe('default');
-    expect(result.current.sortOrder).toBe('asc');
-    expect(result.current.sortedTracks[0].title).toBe('Alpha');
-    expect(result.current.sortedTracks[1].title).toBe('Beta');
-
-    // Clicking '#' while already in default toggles to descending
-    act(() => {
-      result.current.handleSort('default');
-    });
-    expect(result.current.sortField).toBe('default');
-    expect(result.current.sortOrder).toBe('desc');
-    expect(result.current.sortedTracks[0].title).toBe('Beta');
-    expect(result.current.sortedTracks[1].title).toBe('Alpha');
-
-    // Clicking '#' again toggles back to ascending
-    act(() => {
-      result.current.handleSort('default');
-    });
-    expect(result.current.sortField).toBe('default');
-    expect(result.current.sortOrder).toBe('asc');
-    expect(result.current.sortedTracks[0].title).toBe('Alpha');
-    expect(result.current.sortedTracks[1].title).toBe('Beta');
-  });
-
   it('handleScanPaths reports the scan and respects skipAutoActivate', async () => {
-    const mockTracks: TrackRecord[] = [
-      {
-        id: 1,
-        title: 'Alphabetically First',
-        artist: 'Artist A',
-        album_artist: 'Artist A',
-        album_id: 10,
-        disc_no: 1,
-        track_no: 1,
-        path: '/music/first.flac',
-        duration_ms: 180000,
-        format: 'flac',
-        sample_rate: 44100,
-        bit_depth: 16,
-        channels: 2,
-        file_size: 1000000,
-        modified_time: 1000,
-      },
-    ];
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'scan_paths') {
         return { total_files_found: 1, new_or_updated_tracks: 1, skipped_unchanged: 0, errors: 0 };
       }
-      if (cmd === 'get_library_tracks') return mockTracks;
-      if (cmd === 'get_library_albums') return [];
+      if (cmd === 'get_library_summary') return { total_tracks: 1, total_albums: 0, total_duration_ms: 1000 };
+      if (cmd === 'query_library_tracks') return pageOf([track(1)]);
       return null;
     });
 
@@ -383,8 +217,6 @@ describe('useLibraryManager hook', () => {
       if (cmd === 'scan_paths') {
         return { total_files_found: 10, new_or_updated_tracks: 0, skipped_unchanged: 0, errors: 10 };
       }
-      if (cmd === 'get_library_tracks') return [];
-      if (cmd === 'get_library_albums') return [];
       return null;
     });
 
@@ -422,9 +254,6 @@ describe('useLibraryManager hook', () => {
     });
     expect(eventListeners.has('auralune://album-cover-updated')).toBe(true);
 
-    const prevFilteredTracks = result.current.filteredTracks;
-    const prevSortedTracks = result.current.sortedTracks;
-
     act(() => {
       const cb = eventListeners.get('auralune://album-cover-updated')!;
       cb({
@@ -453,69 +282,25 @@ describe('useLibraryManager hook', () => {
     expect(result.current.albums[0].cover_path).toBe('auralune-media://localhost/cover/album/1?s=256&v=new');
     expect(result.current.albums[0].release_mbid).toBe('d38b402a-ee1b-427a-b10c-b8127596d59c');
     expect(result.current.albums[1].cover_path).toBe('auralune-media://localhost/cover/album/2?s=256&v=second');
-    // Cover-only updates preserve filteredTracks & sortedTracks identities via albumTextById.
-    expect(result.current.filteredTracks).toBe(prevFilteredTracks);
-    expect(result.current.sortedTracks).toBe(prevSortedTracks);
     vi.useRealTimers();
   });
 
-  it('sorts albums by release year with unknown years last in both directions', () => {
+  it('sorts albums by their totals, with unknown years last in both directions', () => {
     const { result } = renderHook(() => useLibraryManager(defaultProps));
+    const ids = () => result.current.sortedAlbums.map((a) => a.id);
     act(() => {
       result.current.setAlbums([
-        { id: 1, title: 'No Year', album_artist: 'A', year: null, cover_path: null },
-        { id: 2, title: 'Track Years', album_artist: 'B', year: null, cover_path: null },
-        { id: 3, title: 'Album Year', album_artist: 'C', year: 2015, cover_path: null },
-      ]);
-      result.current.setTracks([
-        {
-          id: 10,
-          path: '/music/t1.flac',
-          title: 'T1',
-          artist: 'B',
-          album_artist: 'B',
-          album_id: 2,
-          disc_no: 1,
-          track_no: 1,
-          duration_ms: 1000,
-          format: 'FLAC',
-          sample_rate: 44100,
-          channels: 2,
-          bit_depth: 16,
-          file_size: 1000,
-          modified_time: 1000,
-          year: 2010,
-        },
-        {
-          id: 11,
-          path: '/music/t2.flac',
-          title: 'T2',
-          artist: 'B',
-          album_artist: 'B',
-          album_id: 2,
-          disc_no: 1,
-          track_no: 2,
-          duration_ms: 1000,
-          format: 'FLAC',
-          sample_rate: 44100,
-          channels: 2,
-          bit_depth: 16,
-          file_size: 1000,
-          modified_time: 1000,
-          year: 2012,
-        },
+        album(1, { min_year: null, track_count: 5 }),
+        album(2, { min_year: 2010, track_count: 9 }),
+        album(3, { year: 2015, min_year: null, track_count: 1 }),
       ]);
       result.current.setAlbumSortField('year');
-      result.current.setAlbumSortOrder('asc');
     });
-
-    expect(result.current.sortedAlbums.map((a) => a.id)).toEqual([2, 3, 1]);
-
-    act(() => {
-      result.current.setAlbumSortOrder('desc');
-    });
-
-    expect(result.current.sortedAlbums.map((a) => a.id)).toEqual([3, 2, 1]);
+    expect(ids()).toEqual([2, 3, 1]);
+    act(() => result.current.setAlbumSortOrder('desc'));
+    expect(ids()).toEqual([3, 2, 1]);
+    act(() => result.current.setAlbumSortField('tracks'));
+    expect(ids()).toEqual([2, 1, 3]);
   });
 
   it('reloads library when auralune://library-tags-refreshed fires with updates', async () => {
@@ -524,8 +309,7 @@ describe('useLibraryManager hook', () => {
       { id: 1, title: 'Album', album_artist: 'Artist', year: 2018, cover_path: null },
     ];
     mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'get_library_tracks') return [];
-      if (cmd === 'get_library_albums') return refreshedAlbums;
+      if (cmd === 'get_library_albums_with_stats') return refreshedAlbums;
       return null;
     });
 
@@ -543,33 +327,14 @@ describe('useLibraryManager hook', () => {
     expect(result.current.albums).toEqual(refreshedAlbums);
   });
 
-  it('shows a saved smart playlist in the order its rules give, and clears the table sort', async () => {
-    const track = (id: number) => ({ id, title: `Song ${id}`, artist: 'A', path: `/m/${id}.flac`, format: 'FLAC', duration_ms: 1000 }) as TrackRecord;
-    const rules = { match_mode: 'all', rules: [], sort: null, limit: null };
-    mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'list_smart_playlists') return [{ id: 4, name: 'Mix', rules }];
-      if (cmd === 'match_smart_playlist') return [3, 1];
-      return null;
-    });
+  it('opens a saved smart playlist in its own order, whatever the table sort was', async () => {
     const { result } = renderHook(() => useLibraryManager(defaultProps));
-    await act(async () => {
-      result.current.setTracks([track(1), track(2), track(3)]);
-      result.current.handleSort('title');
-    });
-
-    await act(async () => {
-      result.current.selectSmartPlaylist(4);
-    });
-    expect(result.current.sortField).toBe('default');
-    expect(result.current.sortedTracks.map((t) => t.id)).toEqual([3, 1]);
-
-    await act(async () => {
-      result.current.setSmartPlaylistFilter('all');
-    });
-    expect(result.current.sortedTracks).toHaveLength(3);
+    await act(async () => result.current.handleSort('title'));
+    await act(async () => result.current.selectSmartPlaylist(4));
+    expect(lastPageQuery()).toMatchObject({ smart_playlist_id: 4, smart_filter: null, sort_field: 'default', sort_order: 'asc' });
   });
 
-  it('reads artists, list ids and the place of a track without loading every song', async () => {
+  it('reads artists, list ids and the place of a track from the database', async () => {
     const artist = { name: 'Aiko', track_count: 3, guest_count: 0, album_count: 1, play_count: 0, duration_ms: 9, cover_album_id: null };
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'list_library_artists') return [artist];
@@ -591,10 +356,9 @@ describe('useLibraryManager hook', () => {
     const query = expect.objectContaining({ sort_field: 'title' });
     expect(mockInvoke).toHaveBeenCalledWith('query_library_track_ids', { query });
     expect(mockInvoke).toHaveBeenCalledWith('find_library_track_index', { query, trackId: 1 });
-    expect(mockInvoke).not.toHaveBeenCalledWith('get_library_tracks');
   });
 
-  it('handleScanPaths keeps album totals and does not load every song', async () => {
+  it('handleScanPaths keeps album totals', async () => {
     const album = { id: 1, title: 'A', album_artist: 'B', year: null, cover_path: null, track_count: 3, duration_ms: 9, min_year: 2001 };
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'scan_paths') return { total_files_found: 1, new_or_updated_tracks: 1, skipped_unchanged: 0, errors: 0 };
@@ -610,6 +374,5 @@ describe('useLibraryManager hook', () => {
 
     expect(result.current.albums).toEqual([album]);
     expect(result.current.librarySummary?.total_tracks).toBe(3);
-    expect(mockInvoke).not.toHaveBeenCalledWith('get_library_tracks');
   });
 });
