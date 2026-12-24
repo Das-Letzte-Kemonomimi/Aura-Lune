@@ -5,6 +5,8 @@ mod album_stats;
 mod artists;
 mod builder;
 mod facets;
+mod groups;
+mod keys;
 mod page_sql;
 mod ranking;
 mod track_ids;
@@ -309,146 +311,6 @@ impl Database {
             key_spellings,
             key_ranks,
         })
-    }
-
-    /// Maps every distinct `initial_key` string in the library that parses as a Camelot key to its
-    /// sortable Camelot position (`1A = 2, 1B = 3 … 12B = 25`), matching frontend `camelotSortValue`.
-    async fn camelot_key_ranks(&self) -> Result<Vec<(String, i64)>, StorageError> {
-        let spellings: Vec<String> = sqlx::query_scalar(
-            "SELECT DISTINCT initial_key FROM tracks WHERE initial_key IS NOT NULL;",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(spellings
-            .into_iter()
-            .filter_map(|spelling| {
-                let parsed = domain::CamelotKey::parse(&spelling)?;
-                let rank = i64::from(parsed.number) * 2 + if parsed.minor { 0 } else { 1 };
-                Some((spelling, rank))
-            })
-            .collect())
-    }
-
-    /// Every value of the key tag that names the same key as `wanted` (files say `8A`, `Am`, `A minor`…).
-    async fn key_spellings(&self, wanted: &str) -> Result<Vec<String>, StorageError> {
-        let Some(wanted) = domain::CamelotKey::parse(wanted) else {
-            return Ok(Vec::new());
-        };
-        let spellings: Vec<String> = sqlx::query_scalar(
-            "SELECT DISTINCT initial_key FROM tracks WHERE initial_key IS NOT NULL;",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(spellings
-            .into_iter()
-            .filter(|spelling| domain::CamelotKey::parse(spelling) == Some(wanted))
-            .collect())
-    }
-
-    /// The groups on a page (`row_keys`: the group of each row), with totals over all their matches.
-    async fn page_groups(
-        &self,
-        q: &LibraryTrackQuery,
-        scope: &QueryScope,
-        key_sql: &str,
-        now_secs: i64,
-        row_keys: &[String],
-    ) -> Result<Vec<LibraryTrackGroup>, StorageError> {
-        // Only the groups on this page. Both halves can use the album index.
-        let mut distinct: Vec<&String> = row_keys.iter().collect();
-        distinct.dedup();
-        let (filter_sql, mut args) = where_sql(q, scope, now_secs);
-        let joiner = if filter_sql.is_empty() {
-            "WHERE"
-        } else {
-            "AND"
-        };
-        let on_page = if q.group_by.as_deref() == Some("album") {
-            let ids: Vec<i64> = distinct.iter().filter_map(|key| key.parse().ok()).collect();
-            let _ = args.add(json_array(&ids));
-            let known = "t.album_id IN (SELECT value FROM json_each(?))";
-            if ids.len() == distinct.len() {
-                known.to_string()
-            } else {
-                format!("({known} OR t.album_id IS NULL)")
-            }
-        } else {
-            let _ = args.add(json_array(&distinct));
-            format!("{key_sql} IN (SELECT value FROM json_each(?))")
-        };
-        let sql = format!(
-            "SELECT {key_sql} AS group_key, COUNT(*), COALESCE(SUM(t.duration_ms), 0) \
-             {} {filter_sql} {joiner} {on_page} GROUP BY group_key;",
-            from_sql(&[key_sql, &filter_sql])
-        );
-        let totals: HashMap<String, (i64, i64)> =
-            sqlx::query_as_with::<_, (String, i64, i64), _>(sqlx::AssertSqlSafe(sql), args)
-                .fetch_all(&self.pool)
-                .await?
-                .into_iter()
-                .map(|(key, count, duration_ms)| (key, (count, duration_ms)))
-                .collect();
-
-        let mut groups: Vec<LibraryTrackGroup> = Vec::new();
-        for key in row_keys {
-            if let Some(last) = groups.last_mut().filter(|group| group.key == *key) {
-                last.page_rows += 1;
-                continue;
-            }
-            let (count, duration_ms) = totals.get(key).copied().unwrap_or_default();
-            groups.push(LibraryTrackGroup {
-                key: key.clone(),
-                track_count: count.max(0) as u64,
-                duration_ms,
-                page_rows: 1,
-            });
-        }
-        Ok(groups)
-    }
-
-    async fn compute_letter_offsets(
-        &self,
-        q: &LibraryTrackQuery,
-        scope: &QueryScope,
-        col: &str,
-        now_secs: i64,
-    ) -> Result<Vec<(String, u64)>, StorageError> {
-        let (filter_sql, args) = where_sql(q, scope, now_secs);
-        let dir_desc = q.sort_order.eq_ignore_ascii_case("desc");
-        let sql = format!(
-            "SELECT CASE WHEN UPPER(SUBSTR(TRIM(COALESCE({col}, '')), 1, 1)) BETWEEN 'A' AND 'Z' \
-             THEN UPPER(SUBSTR(TRIM(COALESCE({col}, '')), 1, 1)) ELSE '#' END AS bucket, \
-             COUNT(*) AS cnt \
-             {} {filter_sql} \
-             GROUP BY bucket;",
-            from_sql(&[&filter_sql])
-        );
-        let rows = sqlx::query_with(sqlx::AssertSqlSafe(sql), args)
-            .fetch_all(&self.pool)
-            .await?;
-        let mut buckets: Vec<(String, u64)> = rows
-            .into_iter()
-            .map(|r| {
-                let bucket: String = r.get("bucket");
-                let cnt: i64 = r.get("cnt");
-                (bucket, cnt.max(0) as u64)
-            })
-            .collect();
-        buckets.sort_by(|a, b| {
-            let ord = u8::from(a.0 == "#")
-                .cmp(&u8::from(b.0 == "#"))
-                .then_with(|| a.0.cmp(&b.0));
-            if dir_desc { ord.reverse() } else { ord }
-        });
-        let mut offset = 0u64;
-        let mut out = Vec::with_capacity(buckets.len());
-        for (bucket, cnt) in buckets {
-            if cnt > 0 {
-                out.push((bucket, offset));
-                offset += cnt;
-            }
-        }
-        Ok(out)
     }
 }
 

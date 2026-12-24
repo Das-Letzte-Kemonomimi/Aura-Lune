@@ -132,8 +132,8 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Done:** and compare the source generation, otherwise the wait could end by stopping the new track.
   - **Location:** `crates/audio-engine/src/pipeline/bus/eos.rs:159-176`
   - **Fix:** Take `let _source_guard = self.source_lock.lock_safe();` before resetting state and calling `close_output` so concurrent loads/restarts cannot race with bus error teardown.
-- [ ] **Fix deferred `freeverb` unlink parking & split `pipeline/dsp.rs` (485 lines)** (`HIGH` / `LOW–MEDIUM`)
-  - **Partly done:** split only, in Phase 6: after a timeout the element may still be linked, and parking it would stop the sound.
+- [x] **Fix deferred `freeverb` unlink parking & split `pipeline/dsp.rs` (485 lines)** (`HIGH` / `LOW–MEDIUM`)
+  - **Done:** split only (`pipeline/reverb.rs`). The parking change was dropped: after a timeout the element may still be linked, and parking it would stop the sound.
   - **Location:** `crates/audio-engine/src/pipeline/dsp.rs:209-225`
   - **Fix:** Ensure `freeverb` is parked (`set_locked_state(true); set_state(Null)`) even when the 20 ms paused unlink wait times out, and extract reverb relinking into `crates/audio-engine/src/pipeline/reverb.rs` (reduces `dsp.rs` to ~315 lines).
 - [ ] **Deduplicate GStreamer caps queries in `status_snapshot`** (`MEDIUM`)
@@ -243,11 +243,12 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
 
 ### 2.4 Oversized Crate Modules (>450 LOC — Optional Follow-Up Splits)
 
-- [ ] `crates/providers/src/subsonic/parser.rs` (487 lines) → `parser/{items,browse,details}.rs`
-- [ ] `crates/library/src/scanner.rs` (478 lines) → extract `types.rs`, `reconcile.rs`/`stale.rs`
-- [ ] `crates/storage/src/library_query/mod.rs` (475 lines) → extract `groups.rs`, `keys.rs`
-- [ ] `crates/domain/src/dynamics.rs` (475 lines) → split by processor (`compressor`, `saturator`, `limiter`, `presets`)
-- [ ] `crates/providers/src/youtube/ytdlp.rs` (473 lines) → extract `ytdlp_meta.rs`
+- [x] `crates/providers/src/subsonic/parser.rs` (487 lines) → `parser/{items,browse,details}.rs`
+- [x] `crates/library/src/scanner.rs` (478 lines) → extract `types.rs`, `reconcile.rs`/`stale.rs`
+  - **Done:** split into mod/save/types
+- [x] `crates/storage/src/library_query/mod.rs` (475 lines) → extract `groups.rs`, `keys.rs`
+- [x] `crates/domain/src/dynamics.rs` (475 lines) → split by processor (`compressor`, `saturator`, `limiter`, `presets`)
+- [x] `crates/providers/src/youtube/ytdlp.rs` (473 lines) → extract `ytdlp_meta.rs`
 
 ---
 
