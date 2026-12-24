@@ -2,6 +2,7 @@ import React from 'react';
 import type { Translations } from '../../i18n';
 import { useAiModels } from '../../hooks/useAiModels';
 import { LYRICS_DICTIONARY_ID } from '../../state/modelSettings';
+import { toMegabytes } from '../../utils/fileSizeFormat';
 import { fmt } from '../../utils/fmt';
 import { Button, Callout, IconButton, ProgressBar } from '../ui';
 import { Download, X } from '../ui/icons';
@@ -12,7 +13,7 @@ export const LyricsDictionaryOffer: React.FC<{ loc: Translations; onDismiss: () 
   const dictionary = models?.find((model) => model.id === LYRICS_DICTIONARY_ID);
   if (!dictionary) return null;
   const progress = downloads[dictionary.id];
-  const size = (dictionary.file_size / (1024 * 1024)).toFixed(0);
+  const size = toMegabytes(dictionary.file_size);
 
   return (
     <Callout className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2.5">

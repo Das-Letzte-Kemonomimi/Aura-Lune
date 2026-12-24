@@ -3,6 +3,7 @@ import { Moon, Clock, VolumeX, Check, BellOff, Sliders } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
+import { formatTime } from '../../utils/timeFormat';
 import { fmt } from '../../utils/fmt';
 import { ToggleSwitch } from '../common/ToggleSwitch';
 import {
@@ -38,11 +39,7 @@ const MAX_MINUTES = 720;
 const SLIDER_MAX = 180;
 const NUDGE_STEPS = [-15, -5, -1, 1, 5, 15] as const;
 
-const formatCountdown = (secs: number) => {
-  const mins = Math.floor(secs / 60);
-  const s = secs % 60;
-  return `${mins}:${s < 10 ? '0' : ''}${s}`;
-};
+const formatCountdown = (secs: number) => formatTime(secs * 1000);
 
 export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
   isOpen,

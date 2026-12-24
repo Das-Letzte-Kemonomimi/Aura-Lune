@@ -3,12 +3,14 @@ import { glowPainter, type AmbienceScene, type AmbienceStage } from './stage';
 interface Meteor {
   x: number;
   y: number;
-  length: number;
   speed: number;
   angle: number;
   thickness: number;
-  color: string;
   tailColor: string;
+  /** Gradient along the tail, with the head at the origin. */
+  tail: CanvasGradient;
+  tailX: number;
+  tailY: number;
   active: boolean;
   cooldown: number;
 }
@@ -35,18 +37,30 @@ export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
     color: Math.random() > 0.4 ? 'rgba(255, 255, 255, 0.9)' : 'rgba(167, 139, 250, 0.85)',
   }));
 
-  const meteors: Meteor[] = Array.from({ length: 5 }, () => ({
-    x: Math.random() * stage.width,
-    y: -50,
-    length: 60 + Math.random() * 80,
-    speed: 14 + Math.random() * 10,
-    angle: Math.PI / 4 + (Math.random() - 0.5) * 0.2, // ~45 deg
-    thickness: 1.5 + Math.random() * 1.5,
-    color: 'rgba(255, 255, 255, 0.95)',
-    tailColor: Math.random() > 0.5 ? 'rgba(139, 92, 246, 0.7)' : 'rgba(56, 189, 248, 0.7)',
-    active: false,
-    cooldown: Math.floor(Math.random() * 120),
-  }));
+  const meteors: Meteor[] = Array.from({ length: 5 }, () => {
+    const length = 60 + Math.random() * 80;
+    const angle = Math.PI / 4 + (Math.random() - 0.5) * 0.2; // ~45 deg
+    const tailColor = Math.random() > 0.5 ? 'rgba(139, 92, 246, 0.7)' : 'rgba(56, 189, 248, 0.7)';
+    const tailX = -Math.cos(angle) * length;
+    const tailY = -Math.sin(angle) * length;
+    const tail = ctx.createLinearGradient(0, 0, tailX, tailY);
+    tail.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    tail.addColorStop(0.3, tailColor);
+    tail.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    return {
+      x: Math.random() * stage.width,
+      y: -50,
+      speed: 14 + Math.random() * 10,
+      angle,
+      thickness: 1.5 + Math.random() * 1.5,
+      tailColor,
+      tail,
+      tailX,
+      tailY,
+      active: false,
+      cooldown: Math.floor(Math.random() * 120),
+    };
+  });
 
   return (k) => {
     // Star background
@@ -73,19 +87,12 @@ export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
         continue;
       }
 
-      const dx = Math.cos(m.angle) * m.length;
-      const dy = Math.sin(m.angle) * m.length;
-
-      const grad = ctx.createLinearGradient(m.x, m.y, m.x - dx, m.y - dy);
-      grad.addColorStop(0, m.color);
-      grad.addColorStop(0.3, m.tailColor);
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
       ctx.save();
+      ctx.translate(m.x, m.y);
       ctx.beginPath();
-      ctx.moveTo(m.x, m.y);
-      ctx.lineTo(m.x - dx, m.y - dy);
-      ctx.strokeStyle = grad;
+      ctx.moveTo(0, 0);
+      ctx.lineTo(m.tailX, m.tailY);
+      ctx.strokeStyle = m.tail;
       ctx.lineWidth = m.thickness;
       ctx.lineCap = 'round';
       ctx.stroke();

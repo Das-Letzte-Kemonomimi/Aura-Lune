@@ -2,7 +2,7 @@ import type { AlbumRecord, TrackRecord } from '../../types/player';
 import type { ProviderTrackMeta } from '../../types/integrations';
 import type { QueueItem } from '../../types/queue';
 import { encodeProviderSegment, parseProviderUri } from '../../utils/providerUri';
-import { buildAlbumLookup, findAlbum, type AlbumLookup } from '../../utils/albumLookup';
+import { albumsById, albumsByName, findAlbum, type AlbumLookup } from '../../utils/albumLookup';
 import { buildMediaUrl } from '../../utils/mediaUrl';
 
 /** Library data shown next to a queue item (cover, format, quality). */
@@ -26,7 +26,7 @@ const PROVIDER_BADGE_PREFIX: Record<string, string> = {
 export interface QueueTrackLookup {
   trackById: Map<number, TrackRecord>;
   trackByPath: Map<string, TrackRecord>;
-  albumById: Map<number, AlbumRecord>;
+  albumById: ReadonlyMap<number, AlbumRecord>;
   albumByName: AlbumLookup;
 }
 
@@ -38,8 +38,7 @@ export function buildQueueTrackLookup(tracks: TrackRecord[], albums: AlbumRecord
     trackById.set(t.id, t);
     trackByPath.set(t.path, t);
   }
-  const albumById = new Map(albums.map((album) => [album.id, album]));
-  return { trackById, trackByPath, albumById, albumByName: buildAlbumLookup(albums) };
+  return { trackById, trackByPath, albumById: albumsById(albums), albumByName: albumsByName(albums) };
 }
 
 /** Matches a queue item using pre-built O(1) track, album, and provider metadata maps. */

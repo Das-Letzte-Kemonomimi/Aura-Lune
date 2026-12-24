@@ -10,14 +10,18 @@ import {
 } from '../ui/icons';
 import { invoke } from '../../api/ipc';
 import { AudioReportView } from '../player/audio-report/AudioReportView';
-import { ChordTimelineView } from '../player/ChordTimelineView';
-import { PianoRollView } from '../player/piano-roll/PianoRollView';
-import { StemMixerModal } from './StemMixerModal';
-import { ModelManagerModal } from './ModelManagerModal';
-import { StemProjectsLibraryView } from '../../views/stems/StemProjectsLibraryView';
 import type { AnalysisTab } from '../../hooks/useModalManager';
 import { type Language, getTranslations } from '../../i18n';
-import { ModalBody, ModalHeader, ModalShell, SegmentedControl, type SegmentedItem } from '../ui';
+import { ModalBody, ModalHeader, ModalShell, SegmentedControl, Spinner, type SegmentedItem } from '../ui';
+
+// Only the report is on screen when the dialog opens; the other tabs load with the first look at them.
+const ChordTimelineView = React.lazy(() => import('../player/ChordTimelineView').then((m) => ({ default: m.ChordTimelineView })));
+const PianoRollView = React.lazy(() => import('../player/piano-roll/PianoRollView').then((m) => ({ default: m.PianoRollView })));
+const StemMixerModal = React.lazy(() => import('./StemMixerModal').then((m) => ({ default: m.StemMixerModal })));
+const ModelManagerModal = React.lazy(() => import('./ModelManagerModal').then((m) => ({ default: m.ModelManagerModal })));
+const StemProjectsLibraryView = React.lazy(() =>
+  import('../../views/stems/StemProjectsLibraryView').then((m) => ({ default: m.StemProjectsLibraryView })),
+);
 
 export interface MusicAnalysisModalProps {
   isOpen: boolean;
@@ -122,73 +126,75 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
           <AudioReportView trackPath={trackPath} trackTitle={displayTitle} currentLang={currentLang} />
         )}
 
-        {activeTab === 'chords' && (
-          <ChordTimelineView
-            trackId={trackId}
-            trackPath={trackPath}
-            trackTitle={displayTitle}
-            trackArtist={displayArtist}
-            currentTimeMs={currentTimeMs}
-            durationMs={durationMs}
-            pitchSemitones={pitchSemitones}
-            playbackSpeed={playbackSpeed}
-            onSeek={onSeek}
-            onSetLoop={onSetLoop}
-            currentLang={currentLang}
-          />
-        )}
-
-        {activeTab === 'pianoroll' && (
-          <PianoRollView
-            trackId={trackId}
-            trackPath={trackPath}
-            trackTitle={displayTitle}
-            currentTimeMs={currentTimeMs}
-            durationMs={durationMs}
-            isPlaying={isPlaying}
-            speed={playbackSpeed}
-            onSeek={onSeek}
-            onNotify={onNotify}
-            currentLang={currentLang}
-          />
-        )}
-
-        {activeTab === 'stems' && (
-          <StemMixerModal
-            isOpen={true}
-            onClose={onClose}
-            trackId={trackId}
-            trackPath={trackPath}
-            trackTitle={displayTitle}
-            embedded={true}
-            currentLang={currentLang}
-          />
-        )}
-
-        {activeTab === 'projects' && (
-          <div className="h-full overflow-y-auto">
-            <StemProjectsLibraryView
+        <React.Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner /></div>}>
+          {activeTab === 'chords' && (
+            <ChordTimelineView
+              trackId={trackId}
+              trackPath={trackPath}
+              trackTitle={displayTitle}
+              trackArtist={displayArtist}
+              currentTimeMs={currentTimeMs}
+              durationMs={durationMs}
+              pitchSemitones={pitchSemitones}
+              playbackSpeed={playbackSpeed}
+              onSeek={onSeek}
+              onSetLoop={onSetLoop}
               currentLang={currentLang}
-              onOpenProject={(pid) => {
-                onClose();
-                onOpenStemProject?.(pid);
-              }}
-              onOpenCreateProject={() => {
-                onClose();
-                onOpenCreateProject?.();
-              }}
             />
-          </div>
-        )}
+          )}
 
-        {activeTab === 'models' && (
-          <ModelManagerModal
-            isOpen={true}
-            onClose={onClose}
-            embedded={true}
-            currentLang={currentLang}
-          />
-        )}
+          {activeTab === 'pianoroll' && (
+            <PianoRollView
+              trackId={trackId}
+              trackPath={trackPath}
+              trackTitle={displayTitle}
+              currentTimeMs={currentTimeMs}
+              durationMs={durationMs}
+              isPlaying={isPlaying}
+              speed={playbackSpeed}
+              onSeek={onSeek}
+              onNotify={onNotify}
+              currentLang={currentLang}
+            />
+          )}
+
+          {activeTab === 'stems' && (
+            <StemMixerModal
+              isOpen={true}
+              onClose={onClose}
+              trackId={trackId}
+              trackPath={trackPath}
+              trackTitle={displayTitle}
+              embedded={true}
+              currentLang={currentLang}
+            />
+          )}
+
+          {activeTab === 'projects' && (
+            <div className="h-full overflow-y-auto">
+              <StemProjectsLibraryView
+                currentLang={currentLang}
+                onOpenProject={(pid) => {
+                  onClose();
+                  onOpenStemProject?.(pid);
+                }}
+                onOpenCreateProject={() => {
+                  onClose();
+                  onOpenCreateProject?.();
+                }}
+              />
+            </div>
+          )}
+
+          {activeTab === 'models' && (
+            <ModelManagerModal
+              isOpen={true}
+              onClose={onClose}
+              embedded={true}
+              currentLang={currentLang}
+            />
+          )}
+        </React.Suspense>
       </ModalBody>
     </ModalShell>
   );

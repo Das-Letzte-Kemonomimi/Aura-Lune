@@ -15,6 +15,8 @@ import {
 import { useLibraryNavigation } from '../../../contexts/useLibraryNavigation';
 import { SAMPLE_TRACK_ID } from '../../../hooks/useLibraryData';
 import { useStableCallback } from '../../../hooks/useStableCallback';
+import { useSnapshot } from '../../../state/snapshotStore';
+import { sleepCountdownStore } from '../../../state/volatileStores';
 import { playlistOriginOf } from '../../../utils/playlistOrigins';
 import { formatTime, formatTimeMs } from '../../../utils/timeFormat';
 import { PlayerView } from '../../../views/player/PlayerView';
@@ -34,6 +36,7 @@ export function PlayerViewHost() {
   const playbackActions = usePlaybackActions();
   const library = useLibraryState();
   const libraryActions = useLibraryActions();
+  const sleepTimerRemainingSec = useSnapshot(sleepCountdownStore);
   const { openAlbum } = useLibraryNavigation();
 
   const { current_track: playingItem } = playback.status;
@@ -119,7 +122,7 @@ export function PlayerViewHost() {
       isSoundscapeOpen={modals.isSoundscapeOpen}
       setIsSoundscapeOpen={modalActions.setIsSoundscapeOpen}
       setIsSleepTimerOpen={modalActions.setIsSleepTimerOpen}
-      sleepTimerRemainingSec={playback.sleepTimerRemainingSec}
+      sleepTimerRemainingSec={sleepTimerRemainingSec}
       sleepTimerTargetMode={playback.sleepTimerTargetMode}
       sleepTimerFadeOut={playback.sleepTimerFadeOut}
       handleSetSleepTimer={playbackActions.handleSetSleepTimer}

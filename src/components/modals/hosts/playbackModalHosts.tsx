@@ -10,6 +10,8 @@ import {
   usePreferencesState,
 } from '../../../contexts/appContexts';
 import { currentPositionMs } from '../../../state/livePlayback';
+import { useSnapshot } from '../../../state/snapshotStore';
+import { sleepCountdownStore } from '../../../state/volatileStores';
 import { fmt } from '../../../utils/fmt';
 import { formatTimeMs } from '../../../utils/timeFormat';
 import { buildExportFormProps } from '../exportModalProps';
@@ -55,7 +57,8 @@ export function DesktopLyricsHost() {
 /** Stops the music after a while, with a gentle fade-out. */
 export function SleepTimerModalHost() {
   const { language } = usePreferencesState();
-  const { sleepTimerRemainingSec, sleepTimerTargetMode, sleepTimerFadeOut } = usePlaybackState();
+  const { sleepTimerTargetMode, sleepTimerFadeOut } = usePlaybackState();
+  const sleepTimerRemainingSec = useSnapshot(sleepCountdownStore);
   const { handleSetSleepTimer, handleCancelSleepTimer } = usePlaybackActions();
   const { setIsSleepTimerOpen } = useModalActions();
 

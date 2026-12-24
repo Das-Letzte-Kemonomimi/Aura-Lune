@@ -9,6 +9,7 @@ import type { AlbumPlaybackBehavior } from '../types/playback';
 import type { TrackStatsData } from '../components/modals/TrackStatsModal';
 import type { Translations } from '../i18n';
 import { formatTime } from '../utils/timeFormat';
+import { albumsById } from '../utils/albumLookup';
 import { fmt } from '../utils/fmt';
 import {
   buildPlaylistOrigins,
@@ -105,7 +106,7 @@ export function useLibraryPlaybackActions({
       setFilePath(track.path);
 
       // 1. Update Discord RPC / MPRIS right away (0 ms), with the cover
-      const albumById = new Map(albums.map((a) => [a.id, a]));
+      const albumById = albumsById(albums);
       const matchingAlbum = track.album_id != null ? albumById.get(track.album_id) : undefined;
       const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 

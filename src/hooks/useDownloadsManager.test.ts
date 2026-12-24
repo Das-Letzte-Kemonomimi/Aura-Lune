@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
+import { downloadJobsStore } from '../state/volatileStores';
 import type { YtDlpJobDto, YtDlpJobItemDto, YtDlpProbeResultDto } from '../types/downloads';
 import {
   upsertDownloadJob,
@@ -77,6 +78,7 @@ describe('upsertDownloadJob', () => {
 
 describe('useDownloadsManager', () => {
   beforeEach(() => {
+    downloadJobsStore.reset();
     listeners.clear();
     invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === 'ytdlp_list_jobs') return [];
@@ -121,25 +123,25 @@ describe('useDownloadsManager', () => {
     await act(async () => {
       await result.current.enqueue({ url: 'https://music.youtube.com/playlist?list=PL1' });
     });
-    expect(result.current.jobs).toHaveLength(1);
-    expect(result.current.jobs[0].id).toBe('ytdlp-99');
+    expect(downloadJobsStore.get()).toHaveLength(1);
+    expect(downloadJobsStore.get()[0].id).toBe('ytdlp-99');
 
     act(() => {
       listeners.get(YTDLP_PROGRESS_EVENT)?.({
         payload: { job: makeJob({ id: 'ytdlp-99', state: 'Downloading', percent: 62 }) },
       });
     });
-    expect(result.current.jobs[0].percent).toBe(62);
+    expect(downloadJobsStore.get()[0].percent).toBe(62);
 
     await act(async () => {
       await result.current.cancelJob('ytdlp-99');
     });
-    expect(result.current.jobs[0].state).toBe('Cancelled');
+    expect(downloadJobsStore.get()[0].state).toBe('Cancelled');
 
     await act(async () => {
       await result.current.clearFinished();
     });
-    expect(result.current.jobs).toEqual([]);
+    expect(downloadJobsStore.get()).toEqual([]);
   });
 
   it('plays the first item and queues subsequent items when toggles are enabled', async () => {

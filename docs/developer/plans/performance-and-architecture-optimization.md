@@ -353,21 +353,25 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Location:** `src/hooks/useLibraryPlaybackActions.ts:111, 130-143`
   - **Issue:** Clicking a track in a 20k-track × 2k-album library runs 40M synchronous iterations before calling `set_queue`.
   - **Fix:** Pass `albumById` from `useLibraryData` (or build a `Map` once) and use `albumById.get(...)`.
-- [ ] **Deduplicate `QueueItem` factory & use `albumById` in `useQueueAdditions`** (`MEDIUM`)
+- [x] **Deduplicate `QueueItem` factory & use `albumById` in `useQueueAdditions`** (`MEDIUM`)
+  - **Done:** `utils/queueItem.ts`; `albumsById` keeps one index per album list.
   - **Location:** `src/hooks/playbackQueue/useQueueAdditions.ts:122-186`
   - **Fix:** Extract one helper covering all 3 duplicated blocks and read from `albumById`.
-- [ ] **Reuse existing `trackById` / `trackByPath` / `albumById` Maps** (`MEDIUM`)
+- [x] **Reuse existing `trackById` / `trackByPath` / `albumById` Maps** (`MEDIUM`)
+  - **Done:** `utils/albumLookup.ts` builds each album index once per list. The track maps of the queue panels hold different tracks, so they stay.
   - **Locations:** `src/hooks/useCurrentTrackInfo.ts:61-77, 158-159`, `src/views/player/PlayerView.tsx:227`, `src/views/player/bigscreen/BigScreenQueuePanel.tsx:40`, `src/components/modals/HarmonicSuggesterHost.tsx:50-51`, `src/views/player/sections/PlayerDeck.tsx:35-41`.
-- [ ] **Skip no-op array allocation on `play-recorded`** (`LOW–MEDIUM`)
+- [x] **Skip no-op array allocation on `play-recorded`** (`LOW–MEDIUM`)
   - **Location:** `src/hooks/usePlaybackStatusSync.ts:118-124`
   - **Fix:** Check `prev.some((t) => t.id === payload.track_id)` before calling `prev.map(...)`.
 
 ### 4.2 Eliminate 20 Hz React Re-Render Storms
 
-- [ ] **Imperative `livePlayback` subscription for `WaveformCanvas`** (`HIGH`)
+- [x] **Imperative `livePlayback` subscription for `WaveformCanvas`** (`HIGH`)
+  - **Done:** the `rgba` shadow stays: `shadow-lg` looks different.
   - **Location:** `src/views/player/sections/PlayerProgressSection.tsx:40, 81-83`, `src/components/player/WaveformCanvas.tsx:82, 154-168, 332-354, 452-476, 498-500`
   - **Fix:** Add opt-in `followLivePlayback?: boolean` prop to `WaveformCanvas` (default `false` for existing callers/tests). When enabled, subscribe imperatively to `livePlayback` to sync `WaveformClock`, invalidate the canvas, and update hover tooltips with zero React renders at 20 Hz. Update ARIA attributes at 1 Hz via `useLiveSelector`, wrap `WaveformCanvas` in `React.memo`, memoize seek callbacks in `PlayerProgressSection`, and replace raw `rgba(0,0,0,0.4)` `boxShadow` with Tailwind `shadow-lg`.
-- [ ] **Push top-level `useLivePositionMs` into leaf components / coarse selectors** (`HIGH`)
+- [x] **Push top-level `useLivePositionMs` into leaf components / coarse selectors** (`HIGH`)
+  - **Done:** `ChordChart` got live leaf components as well.
   - `src/components/modals/StemProjectStudioModal.tsx:48` → move into `StemStudioTransport`.
   - `src/components/modals/TrackBookmarksModal.tsx:39` → move into `<LivePositionBadge />` and read `currentPositionMs()` in handlers.
   - `src/components/modals/LoopEditorModal.tsx:45` → move into `<CurrentPositionReadout />` and read `currentPositionMs()` in handlers.
@@ -376,13 +380,15 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
 ### 4.3 Context Stability & Volatile State Isolation
 
 - [ ] **Stabilize `ActionsContext` callbacks (stop cascading invalidations)** (`HIGH`)
+  - **Partly done:** all but `useLibraryData` and `useLibraryQueryState`, which the library sessions own.
   - `src/hooks/useLibraryData.ts:84-99, 219`: read `tracks` via `tracksRef` inside `ensureFullTracksLoaded` (stops `LibraryActionsContext` + `DspActionsContext` churn on every track mutation).
   - `src/hooks/useLibraryQueryState.ts:236-337`: wrap `setTrackPageNumber`, `buildCurrentTrackQuery`, `fetchListedTracks` in `useStableCallback`.
   - `src/hooks/useMusicBrainzManager.ts:157, 189`: wrap `handleFetchCurrentTrackCover`, `handleUploadCustomCoverDirect` in `useStableCallback`.
   - `src/hooks/useShellDomain.ts:66-75`: wrap `handleToggleLyrics`, `handleShowQueue` in `useStableCallback`.
   - `src/hooks/useSleepTimer.ts:35-53`: read `latestRef.current.filePath` instead of depending on `filePath`.
   - `src/hooks/dsp/useDspPitchTempo.ts:42-118`: wrap pitch/tempo/rate handlers in `useStableCallback`.
-- [ ] **Isolate volatile state from broad domain `StateContext`s** (`HIGH`)
+- [x] **Isolate volatile state from broad domain `StateContext`s** (`HIGH`)
+  - **Done:** `src/state/volatileStores.ts`. Only the hosts that show the values subscribe, so the props below them did not change.
   - Move `toasts` out of `ShellProvider` (`src/contexts/AppProviders.tsx:142`) into a dedicated store/context consumed solely by `NotificationsHost`.
   - Move 1 Hz `sleepTimerRemainingSec` out of `PlaybackStateContext` (`usePlaybackDomain.ts:121, 154`) into `src/state/sleepTimerStore.ts` (`useSyncExternalStore`) so `PlayerDisplay` and `PlayerFaceplate` stop ticking every second.
   - Move volatile `downloadsManager` progress ticks out of `LibraryStateContext` (`useLibraryDomain.ts:103, 123`).
@@ -392,32 +398,37 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
 - [x] **Isolate Suspense boundaries in `AppModalsContainer`** (`MEDIUM`)
   - **Location:** `src/components/modals/AppModalsContainer.tsx:49-82`
   - **Fix:** Move `<MenuActionHosts />` outside `<React.Suspense>` and wrap each conditional lazy modal in its own `<React.Suspense fallback={null}>` slot so opening one lazy modal never unmounts other visible modals or detaches window listeners.
-- [ ] **Lazy-load non-default tabs in `MusicAnalysisModal`** (`MEDIUM`)
+- [x] **Lazy-load non-default tabs in `MusicAnalysisModal`** (`MEDIUM`)
   - **Location:** `src/components/modals/MusicAnalysisModal.tsx:12-17`
   - **Fix:** `React.lazy()` `ChordTimelineView`, `PianoRollView`, `StemMixerModal`, `StemProjectsLibraryView`, and `ModelManagerModal`.
-- [ ] **Stop spurious `preview_rename_tracks` IPC & virtualize large modal lists** (`HIGH`)
+- [x] **Stop spurious `preview_rename_tracks` IPC & virtualize large modal lists** (`HIGH`)
+  - **Done:** the renamer list has at most 500 rows (one library page), so it is not virtualized. The duplicate finder mounts its groups in steps with `useProgressiveCount`, because their heights differ.
   - `src/components/modals/hosts/libraryModalHosts.tsx:201` + `FileRenamerModal.tsx:64-93, 219-279`: memoize `tracks` prop, memoize rename counts, virtualize preview list with `useVirtualScroll`.
   - `src/components/modals/HarmonicSuggesterModal.tsx:190-222, 269-276`: split expensive harmonic scoring `useMemo` from text search/toggles; replace full-library `<Select>` with searchable/capped picker.
   - `src/components/modals/DuplicateFinderModal.tsx:12-26, 158-232`: reuse `TrackRecord` instead of duplicate `TrackRecordDto`, key by `group.key` instead of `idx`, and virtualize list.
-- [ ] **Parallelize IPC waterfalls & optimize canvas/pop-out window** (`MEDIUM`)
+- [x] **Parallelize IPC waterfalls & optimize canvas/pop-out window** (`MEDIUM`)
   - `src/hooks/useThemeManager.ts:185-191`: `Promise.all([get_active_theme, list_themes, get_app_icon_style])`.
   - `src/components/modals/StemProjectStudioModal.tsx:93-99`: `Promise.all([get_stem_project, get_stem_project_mixes])`.
   - `src/components/player/ambienceScenes/meteorShower.ts:79-92`: cache local-space linear gradient instead of calling `ctx.createLinearGradient` per meteor per frame.
   - `src/views/downloads/DownloadsWindow.tsx:32-56`: memoize callback props passed to `useDownloadsManager`.
 - [ ] **Fix frontend bugs** (`MEDIUM`)
+  - **Partly done:** all but `activateFirstTrack` in `useLibraryData`, which the library sessions own.
   - `src/components/modals/SleepTimerModal.tsx:62-75`: remove `remainingSec` from form-sync `useEffect` so active timer ticks stop wiping user edits (sync only on `isOpen: false → true`). Add a Vitest regression test.
   - `src/views/player/sections/playerDeckMemo.ts:9-20` & `PlayerDeck.tsx:78`: include `duration_ms` in `statusUnchanged` and memoize `onOpenLoFi`.
   - Remove impure side effects inside React state updaters in `src/hooks/useLibraryData.ts:102-129` (`activateFirstTrack`) and `src/hooks/useAudioSettings.ts:353-386` (`handleToggleSeekFade`, `handleToggleEqAutoStartup`).
 
 ### 4.5 Dead Code, Deduplication & Architectural Cleanup
 
-- [ ] Delete dead barrel `src/components/modals/index.ts` (0 importers; update stale note in `src/AGENTS.md:90`).
-- [ ] Delete dead hook `src/hooks/useProgressiveCount.ts` and `src/hooks/useProgressiveCount.test.ts` (0 production callers).
-- [ ] Trim unused options (`status`, `queue`, `currentPlayingTrack`, `tracks`, `albums`, `refreshQueue`) from `src/hooks/useInfinityQueue.ts` and `usePlaybackDomain.ts`.
-- [ ] Extract duplicated bookmark A/B range heuristic (`ExportForm.tsx:121-122`, `useTranscodeManager.ts:245-246`) into a shared tested helper in `src/utils/`.
-- [ ] Replace manual time/byte/template formatting with `formatTime`, `formatBytes`, and `fmt`: `StemStudioTransport.tsx:37-45`, `ExportForm.tsx:248`, `SleepTimerModal.tsx:41-45`, `SearchView.tsx:107-111` & `ProvidersSettingsView.tsx:43-47`, `AiModelList.tsx:27`, `LyricsDictionaryOffer.tsx:15`, `useVolumeUnit.ts:25`.
-- [ ] Centralize `TOOLS_UPDATED_EVENT` subscription (currently duplicated in `useExternalTools.ts`, `useDownloadsManager.ts`, `useProvidersConfig.ts`).
-- [ ] Replace direct `localStorage` access for `auralune_soundscape_autosync` (`src/utils/soundscapeAudio.ts:364, 368`) with `usePersistedState` or `try/catch`-guarded helper.
+- [x] Delete dead barrel `src/components/modals/index.ts` (0 importers; update stale note in `src/AGENTS.md:90`).
+- [-] Delete dead hook `src/hooks/useProgressiveCount.ts` and `src/hooks/useProgressiveCount.test.ts` (0 production callers).
+  - **Not done:** the duplicate finder uses it now.
+- [x] Trim unused options (`status`, `queue`, `currentPlayingTrack`, `tracks`, `albums`, `refreshQueue`) from `src/hooks/useInfinityQueue.ts` and `usePlaybackDomain.ts`.
+- [x] Extract duplicated bookmark A/B range heuristic (`ExportForm.tsx:121-122`, `useTranscodeManager.ts:245-246`) into a shared tested helper in `src/utils/`.
+- [x] Replace manual time/byte/template formatting with `formatTime`, `formatBytes`, and `fmt`: `StemStudioTransport.tsx:37-45`, `ExportForm.tsx:248`, `SleepTimerModal.tsx:41-45`, `SearchView.tsx:107-111` & `ProvidersSettingsView.tsx:43-47`, `AiModelList.tsx:27`, `LyricsDictionaryOffer.tsx:15`, `useVolumeUnit.ts:25`.
+  - **Done:** the texts for sizes bring their own "MB", so `formatBytes` would print the unit twice: `toMegabytes` instead.
+- [x] Centralize `TOOLS_UPDATED_EVENT` subscription (currently duplicated in `useExternalTools.ts`, `useDownloadsManager.ts`, `useProvidersConfig.ts`).
+  - **Done:** `useToolsUpdated`.
+- [x] Replace direct `localStorage` access for `auralune_soundscape_autosync` (`src/utils/soundscapeAudio.ts:364, 368`) with `usePersistedState` or `try/catch`-guarded helper.
 - [ ] **Split oversized frontend files (>500 LOC)** (`LOW–MEDIUM`):
   - `src/hooks/useCurrentTrackInfo.ts` (550 lines) → split into `useTrackResolution`, `useTrackCover`, `useTrackWaveform`.
   - `src/components/modals/DynamicsStudioModal.tsx` (536 lines) → move DTO types to `src/types/dynamics.ts` and extract transfer-curve component.

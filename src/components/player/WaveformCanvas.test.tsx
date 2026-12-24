@@ -2,7 +2,8 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import { WaveformCanvas } from './WaveformCanvas';
 import { installCanvasMock, installFakeRaf } from '../../test/canvasMock';
-import React from "react";
+import { livePlayback } from '../../state/livePlayback';
+import React, { act } from "react";
 
 describe('WaveformCanvas Component', () => {
   // A style picked in one test is saved, so every test starts from empty storage.
@@ -459,6 +460,34 @@ describe('WaveformCanvas Component', () => {
         expect(canvasMock.calls).not.toContain('bezierCurveTo');
         expect(canvasMock.widthAssignments()).toBe(layerAllocations);
       } finally {
+        raf.restore();
+        canvasMock.restore();
+      }
+    });
+
+    it('follows playback without its parent rendering', () => {
+      const canvasMock = installCanvasMock({ width: 400, height: 66 });
+      const raf = installFakeRaf();
+      const parentRendered = vi.fn();
+      const Parent = () => {
+        parentRendered();
+        return (
+          <WaveformCanvas followLivePlayback peaks={dummyPeaks} progress={0} positionMs={0} durationMs={120000} currentLang="en" />
+        );
+      };
+      try {
+        render(<Parent />);
+        raf.step();
+        canvasMock.calls.length = 0;
+
+        act(() => livePlayback.publish({ positionMs: 60000 }));
+        raf.step();
+
+        expect(canvasMock.calls).toContain('drawImage');
+        expect(screen.getByRole('slider').getAttribute('aria-valuenow')).toBe('60');
+        expect(parentRendered).toHaveBeenCalledTimes(1);
+      } finally {
+        act(() => livePlayback.reset());
         raf.restore();
         canvasMock.restore();
       }

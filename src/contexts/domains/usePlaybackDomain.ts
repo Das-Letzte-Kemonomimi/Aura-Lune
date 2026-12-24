@@ -107,15 +107,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
       loc,
     }),
   );
-  const infinityQueue = useInfinityQueue({
-    status,
-    queue,
-    currentPlayingTrack,
-    albums,
-    refreshQueue,
-    showMessage,
-    loc,
-  });
+  const infinityQueue = useInfinityQueue({ showMessage, loc });
   const sleepTimer = useSleepTimer({ statusRef: controller.statusRef, filePath, showMessage, loc });
   const transcode = useShallowMemo(
     useTranscodeManager({

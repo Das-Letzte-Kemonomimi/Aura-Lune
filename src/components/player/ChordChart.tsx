@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Check, Edit3 } from '../ui/icons';
 import { TONE_COLORS, chordTone, type ChordBar, type ChordCell } from '../../utils/chordChart';
+import { useLivePositionMs, useLiveSelector, type LivePlaybackSnapshot } from '../../state/livePlayback';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
@@ -22,6 +23,7 @@ const MANUAL_SCROLL_PAUSE_MS = 4000;
 
 export interface ChordChartProps {
   bars: ChordBar[];
+  /** The position until the live one arrives. */
   currentTimeMs: number;
   displayChord: (chord: string) => string;
   /** Playback speed factor (>0) used to display wall-clock bar timestamps. */
@@ -62,7 +64,20 @@ export const ChordChart: React.FC<ChordChartProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const lastManualScrollRef = useRef(0);
 
-  const activeBarIdx = bars.findIndex((b) => currentTimeMs >= b.start_ms && currentTimeMs < b.end_ms);
+  // The chart renders when the playing chord changes; only its progress bar follows every position.
+  const positionIn = (live: LivePlaybackSnapshot) => (live.ready ? live.positionMs : currentTimeMs);
+  const activeBarIdx = useLiveSelector((live) => {
+    const positionMs = positionIn(live);
+    return bars.findIndex((b) => positionMs >= b.start_ms && positionMs < b.end_ms);
+  });
+  const activeCellStart = useLiveSelector((live) => {
+    const positionMs = positionIn(live);
+    return bars[activeBarIdx]?.cells.find((c) => positionMs >= c.start_ms && positionMs < c.end_ms)?.start_ms ?? null;
+  });
+  const pastBars = useLiveSelector((live) => {
+    const positionMs = positionIn(live);
+    return bars.filter((b) => b.end_ms <= positionMs).length;
+  });
 
   // Keep the playing bar centred, unless the user scrolled the chart themselves a moment ago.
   useEffect(() => {
@@ -88,7 +103,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
     >
       {bars.map((bar, barIdx) => {
         const isActiveBar = barIdx === activeBarIdx;
-        const isPast = bar.end_ms <= currentTimeMs;
+        const isPast = barIdx < pastBars;
         // Bar confidence = the lowest confidence of its chords (the weakest link).
         const barConfidence = Math.min(...bar.cells.map((c) => c.confidence));
         const barConfidencePct = Math.round(barConfidence * 100);
@@ -120,14 +135,11 @@ export const ChordChart: React.FC<ChordChartProps> = ({
               {bar.cells.map((cell) => {
                 const tone = chordTone(cell.quality);
                 const color = TONE_COLORS[tone];
-                const isActive = currentTimeMs >= cell.start_ms && currentTimeMs < cell.end_ms;
+                const isActive = cell.start_ms === activeCellStart;
                 const isEditing = editingCell === cell;
                 const lowConfidence = cell.confidence < LOW_CONFIDENCE;
                 const label = displayChord(cell.chord);
                 const fontRem = chordFontSize(label, bar.cells.length);
-                const progress = isActive
-                  ? Math.min(1, (currentTimeMs - cell.start_ms) / Math.max(1, cell.end_ms - cell.start_ms))
-                  : 0;
                 return (
                   <div
                     key={cell.start_ms}
@@ -156,28 +168,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
                       borderLeft: `4px ${lowConfidence ? 'dotted' : 'solid'} ${color}`,
                     }}
                   >
-                    {isActive && (
-                      <>
-                        {/* Background fill: how much of the chord has already sounded */}
-                        <div
-                          className="pointer-events-none absolute top-0 bottom-0 left-0 bg-(--chord)/35"
-                          style={{ width: `${progress * 100}%` }}
-                        />
-                        {/* Thick progress bar with a glow and a position marker */}
-                        <div
-                          className="pointer-events-none absolute left-0 bottom-0 h-1.5"
-                          style={{
-                            width: `${progress * 100}%`,
-                            background: color,
-                            boxShadow: `0 0 10px ${color}`,
-                          }}
-                        />
-                        <div
-                          className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white opacity-90"
-                          style={{ left: `calc(${progress * 100}% - 1px)` }}
-                        />
-                      </>
-                    )}
+                    {isActive && <ChordProgress cell={cell} color={color} givenTimeMs={currentTimeMs} />}
 
                     {isEditing ? (
                       <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
@@ -232,8 +223,36 @@ export const ChordChart: React.FC<ChordChartProps> = ({
   );
 };
 
+/** How much of the playing chord has already sounded. */
+const ChordProgress: React.FC<{ cell: ChordCell; color: string; givenTimeMs: number }> = ({ cell, color, givenTimeMs }) => {
+  const positionMs = useLivePositionMs(givenTimeMs);
+  const progress = Math.min(1, Math.max(0, (positionMs - cell.start_ms) / Math.max(1, cell.end_ms - cell.start_ms)));
+  return (
+    <>
+      <div
+        className="pointer-events-none absolute top-0 bottom-0 left-0 bg-(--chord)/35"
+        style={{ width: `${progress * 100}%` }}
+      />
+      {/* Thick progress bar with a glow and a position marker */}
+      <div
+        className="pointer-events-none absolute left-0 bottom-0 h-1.5"
+        style={{
+          width: `${progress * 100}%`,
+          background: color,
+          boxShadow: `0 0 10px ${color}`,
+        }}
+      />
+      <div
+        className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white opacity-90"
+        style={{ left: `calc(${progress * 100}% - 1px)` }}
+      />
+    </>
+  );
+};
+
 export interface ChordOverviewProps {
   cells: ChordCell[];
+  /** The position until the live one arrives. */
   currentTimeMs: number;
   onSeek: (positionMs: number) => void;
   /** Track length; when known the strip spans the whole song (gaps before/after the chords stay empty). */
@@ -247,6 +266,10 @@ export const ChordOverview: React.FC<ChordOverviewProps> = ({
   onSeek,
   durationMs,
 }) => {
+  const pastCells = useLiveSelector((live) => {
+    const positionMs = live.ready ? live.positionMs : currentTimeMs;
+    return cells.filter((cell) => cell.end_ms <= positionMs).length;
+  });
   if (cells.length === 0) return null;
   const lastEnd = cells[cells.length - 1].end_ms;
   const spansTrack = !!durationMs && durationMs > 0;
@@ -254,7 +277,6 @@ export const ChordOverview: React.FC<ChordOverviewProps> = ({
   const total = Math.max(1, (spansTrack ? Math.max(durationMs, lastEnd) : lastEnd) - start);
   const leadMs = cells[0].start_ms - start;
   const tailMs = start + total - lastEnd;
-  const playhead = Math.min(100, Math.max(0, ((currentTimeMs - start) / total) * 100));
   return (
     <div
       onClick={(e) => {
@@ -265,12 +287,12 @@ export const ChordOverview: React.FC<ChordOverviewProps> = ({
       className="relative flex h-4.5 cursor-pointer overflow-hidden rounded-md bg-white/5"
     >
       {leadMs > 0 && <div style={{ flex: `${leadMs} 0 0` }} />}
-      {cells.map((cell) => (
+      {cells.map((cell, idx) => (
         <div
           key={cell.start_ms}
           className={cn(
             'border-r border-deep/70',
-            cell.end_ms <= currentTimeMs ? 'opacity-35' : 'opacity-80',
+            idx < pastCells ? 'opacity-35' : 'opacity-80',
           )}
           style={{
             flex: `${Math.max(1, cell.end_ms - cell.start_ms)} 0 0`,
@@ -279,10 +301,18 @@ export const ChordOverview: React.FC<ChordOverviewProps> = ({
         />
       ))}
       {tailMs > 0 && <div style={{ flex: `${tailMs} 0 0` }} />}
-      <div
-        className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white shadow-halo-sm shadow-white/80"
-        style={{ left: `${playhead}%` }}
-      />
+      <OverviewPlayhead start={start} total={total} givenTimeMs={currentTimeMs} />
     </div>
+  );
+};
+
+const OverviewPlayhead: React.FC<{ start: number; total: number; givenTimeMs: number }> = ({ start, total, givenTimeMs }) => {
+  const positionMs = useLivePositionMs(givenTimeMs);
+  const playhead = Math.min(100, Math.max(0, ((positionMs - start) / total) * 100));
+  return (
+    <div
+      className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white shadow-halo-sm shadow-white/80"
+      style={{ left: `${playhead}%` }}
+    />
   );
 };

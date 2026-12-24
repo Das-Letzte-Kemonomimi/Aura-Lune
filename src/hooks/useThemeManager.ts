@@ -182,13 +182,13 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
 
   const loadThemes = useCallback(async () => {
     try {
-      const active = await invoke<Theme>('get_active_theme');
-      applyThemeToDom(active);
-      const all = await invoke<Theme[]>('list_themes');
-      setThemes(all);
-      invoke<string>('get_app_icon_style')
-        .then((st) => setAppIconStyle(st === 'classic' ? 'classic' : 'lineout'))
-        .catch((err: unknown) => console.warn('Error reading app_icon_style:', errorMessage(err)));
+      await Promise.all([
+        invoke<Theme>('get_active_theme').then(applyThemeToDom),
+        invoke<Theme[]>('list_themes').then(setThemes),
+        invoke<string>('get_app_icon_style')
+          .then((st) => setAppIconStyle(st === 'classic' ? 'classic' : 'lineout'))
+          .catch((err: unknown) => console.warn('Error reading app_icon_style:', errorMessage(err))),
+      ]);
     } catch (e: unknown) {
       console.warn('Error loading themes:', errorMessage(e));
     }

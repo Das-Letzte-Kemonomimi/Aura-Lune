@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { DeckStage } from '../../../components/player/DeckStage';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
@@ -28,6 +28,7 @@ const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
   tapeType,
   vinylRpm,
 }) => {
+  const openLoFi = useCallback(() => setIsLoFiModalOpen(true), [setIsLoFiModalOpen]);
   return (
     <div className="flex min-w-0 flex-col gap-2 py-3">
       <SegmentedControl
@@ -63,7 +64,7 @@ const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
           tapeSpeed={tapeSpeed}
           onTapeSpeedChange={handleSelectTapeSpeed}
           onTogglePlayPause={handlePlayPause}
-          onOpenLoFi={() => setIsLoFiModalOpen(true)}
+          onOpenLoFi={openLoFi}
         />
       </div>
     </div>

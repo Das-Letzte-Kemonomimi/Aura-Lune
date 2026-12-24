@@ -5,6 +5,7 @@ import { formatTimeMs, parseTimeToMs } from '../utils/timeFormat';
 import type { Language, Translations, getTranslations } from '../i18n';
 import { useTauriEvent } from './useTauriEvent';
 import { parseBoolean, usePersistedState } from './usePersistedState';
+import { findBookmarkRange } from '../utils/bookmarkRange';
 import { fmt } from '../utils/fmt';
 import { basenameOf, defaultExportPath, dirnameOf, stripFileScheme } from '../utils/exportPaths';
 
@@ -237,13 +238,10 @@ export function useTranscodeManager({
       // Check whether there are active loop points in RAM or saved markers in the library for this track
       let effectiveA = loopPointA;
       let effectiveB = loopPointB;
-      if (effectiveA === null && effectiveB === null && currentTrackBookmarks.length >= 2) {
-        const bmA = currentTrackBookmarks.find((b) => /\b(a|punkt a|start|pocz[aą]tek)\b/i.test(b.name)) || currentTrackBookmarks[0];
-        const bmB = currentTrackBookmarks.find((b) => /\b(b|punkt b|stop|end|koniec)\b/i.test(b.name) && b.id !== bmA?.id) || currentTrackBookmarks[1];
-        if (bmA && bmB && bmB.position_ms > bmA.position_ms) {
-          effectiveA = bmA.position_ms;
-          effectiveB = bmB.position_ms;
-        }
+      const markers = effectiveA === null && effectiveB === null ? findBookmarkRange(currentTrackBookmarks) : null;
+      if (markers && markers[1].position_ms > markers[0].position_ms) {
+        effectiveA = markers[0].position_ms;
+        effectiveB = markers[1].position_ms;
       }
 
       const rangeSuffix =

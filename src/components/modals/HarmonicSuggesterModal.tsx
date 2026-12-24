@@ -25,6 +25,7 @@ import {
   Select,
   Spinner,
   TextField,
+  type SelectOption,
 } from '../ui';
 import { cssVars } from '../../utils/cssVars';
 
@@ -53,6 +54,17 @@ interface HarmonicSuggesterModalProps {
   currentLang?: Language;
 }
 
+/** The menu of base tracks draws every option, so a bigger library is searched instead of listed. */
+const MAX_BASE_TRACK_OPTIONS = 100;
+
+const matchesQuery = (track: HarmonicTrack, lowerCaseQuery: string) =>
+  track.title.toLowerCase().includes(lowerCaseQuery) || track.artist.toLowerCase().includes(lowerCaseQuery);
+
+const baseTrackOption = (track: HarmonicTrack): SelectOption<number> => ({
+  value: track.id,
+  label: `${track.title} — ${track.artist} ${track.bpm ? `(${track.bpm.toFixed(0)} BPM)` : ''}`,
+});
+
 export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
   isOpen,
   onClose,
@@ -70,6 +82,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
 
   const titleId = useId();
   const [searchQuery, setSearchQuery] = useState('');
+  const [baseTrackQuery, setBaseTrackQuery] = useState('');
   const [filterOnlyInKey, setFilterOnlyInKey] = useState(false);
   const [filterOnlyBpm, setFilterOnlyBpm] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
@@ -191,50 +204,39 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     void handleAnalyzeCurrent();
   }, [isOpen, effectiveCurrentTrack, currentCamelot, effectiveBpm, isAnalyzingCurrent, handleAnalyzeCurrent]);
 
-  // Ranking of library tracks
-  const rankedTracks = useMemo(() => {
-    if (!isOpen || !effectiveCurrentTrack) return [];
-
-    const query = searchQuery.trim().toLowerCase();
-
-    const candidates = libraryTracks
-      .filter((t) => t.id !== effectiveCurrentTrack.id)
-      .map((track) => {
-        const match = evaluateHarmonicMatch(
-          effectiveKey,
-          effectiveBpm,
-          track.initial_key,
-          track.bpm
-        );
-        return {
-          track,
-          match,
-        };
-      });
-
-    // Filtering
-    return candidates
-      .filter(({ track, match }) => {
-        if (query) {
-          const matchTitle = track.title.toLowerCase().includes(query);
-          const matchArtist = track.artist.toLowerCase().includes(query);
-          if (!matchTitle && !matchArtist) return false;
-        }
-        if (filterOnlyInKey && match.keyScore < 80) return false;
-        return !(filterOnlyBpm && match.bpmScore < 70);
-
-      })
+  // Scoring and sorting the whole library is the expensive part; typing in the search only filters its result.
+  const baseTrackId = effectiveCurrentTrack?.id;
+  const scoredTracks = useMemo(() => {
+    if (!isOpen || baseTrackId === undefined) return [];
+    return libraryTracks
+      .filter((track) => track.id !== baseTrackId)
+      .map((track) => ({ track, match: evaluateHarmonicMatch(effectiveKey, effectiveBpm, track.initial_key, track.bpm) }))
       .sort((a, b) => b.match.score - a.match.score);
-  }, [
-    isOpen,
-    effectiveCurrentTrack,
-    libraryTracks,
-    effectiveKey,
-    effectiveBpm,
-    searchQuery,
-    filterOnlyInKey,
-    filterOnlyBpm,
-  ]);
+  }, [isOpen, baseTrackId, libraryTracks, effectiveKey, effectiveBpm]);
+
+  const rankedTracks = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return scoredTracks.filter(({ track, match }) => {
+      if (query && !matchesQuery(track, query)) return false;
+      if (filterOnlyInKey && match.keyScore < 80) return false;
+      return !(filterOnlyBpm && match.bpmScore < 70);
+    });
+  }, [scoredTracks, searchQuery, filterOnlyInKey, filterOnlyBpm]);
+
+  const canPickBaseTrack = !currentTrack && libraryTracks.length > 0;
+  const baseTrackOptions = useMemo(() => {
+    if (!canPickBaseTrack) return [];
+    const query = baseTrackQuery.trim().toLowerCase();
+    const options: SelectOption<number>[] = [];
+    for (const track of libraryTracks) {
+      if (options.length >= MAX_BASE_TRACK_OPTIONS) break;
+      if (!query || matchesQuery(track, query)) options.push(baseTrackOption(track));
+    }
+    if (effectiveCurrentTrack && !options.some((option) => option.value === effectiveCurrentTrack.id)) {
+      options.unshift(baseTrackOption(effectiveCurrentTrack));
+    }
+    return options;
+  }, [canPickBaseTrack, baseTrackQuery, libraryTracks, effectiveCurrentTrack]);
 
   if (!isOpen) return null;
 
@@ -268,17 +270,24 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
             {effectiveCurrentTrack?.artist || loc.harmonicSuggester.selectFromLibrary}
           </div>
 
-          {!currentTrack && libraryTracks.length > 0 && (
-            <div className="mb-2.5">
+          {canPickBaseTrack && (
+            <div className="mb-2.5 flex flex-col gap-1.5">
               <FieldLabel htmlFor={`${titleId}-base`}>{loc.harmonicSuggester.selectBaseTrack}</FieldLabel>
+              {libraryTracks.length > MAX_BASE_TRACK_OPTIONS && (
+                <TextField
+                  size="sm"
+                  icon={<Search size={16} />}
+                  aria-label={`${loc.harmonicSuggester.selectBaseTrack} ${loc.harmonicSuggester.filterTracksPlaceholder}`}
+                  placeholder={loc.harmonicSuggester.filterTracksPlaceholder}
+                  value={baseTrackQuery}
+                  onChange={(e) => setBaseTrackQuery(e.target.value)}
+                />
+              )}
               <Select
                 id={`${titleId}-base`}
                 size="sm"
                 value={effectiveCurrentTrack?.id ?? 0}
-                options={libraryTracks.map((t) => ({
-                  value: t.id,
-                  label: `${t.title} — ${t.artist} ${t.bpm ? `(${t.bpm.toFixed(0)} BPM)` : ''}`,
-                }))}
+                options={baseTrackOptions}
                 onChange={(id) => {
                   setSelectedTrackId(id);
                   setAnalyzedCurrentKey(null);

@@ -51,7 +51,6 @@ function makeJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
 
 function createMockManager(overrides: Partial<DownloadsManager> = {}): DownloadsManager {
   return {
-    jobs: [],
     ytdlpMissing: false,
     defaultDir: '/music',
     setDefaultDir: vi.fn(),
@@ -93,7 +92,7 @@ describe('DownloadsView', () => {
     const enqueue = vi.fn(async () => makeJob());
     const manager = createMockManager({ enqueue });
 
-    render(<DownloadsView loc={loc} downloads={manager} />);
+    render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
 
     const urlInput = screen.getByLabelText(loc.urlImport.urlLabel);
     fireEvent.change(urlInput, { target: { value: 'not-a-url' } });
@@ -128,7 +127,7 @@ describe('DownloadsView', () => {
     const enqueue = vi.fn(async () => makeJob());
     const manager = createMockManager({ probeResult, enqueue });
 
-    render(<DownloadsView loc={loc} downloads={manager} />);
+    render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
     const urlInput = screen.getByLabelText(loc.urlImport.urlLabel);
     fireEvent.change(urlInput, { target: { value: probeResult.url } });
 
@@ -170,11 +169,9 @@ describe('DownloadsView', () => {
       state: 'Completed',
     });
 
-    const manager = createMockManager({
-      jobs: [activeJob, failedJob, finishedJob],
-    });
+    const manager = createMockManager();
 
-    render(<DownloadsView loc={loc} downloads={manager} />);
+    render(<DownloadsView loc={loc} jobs={[activeJob, failedJob, finishedJob]} downloads={manager} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel Active Download' }));
     expect(manager.cancelJob).toHaveBeenCalledWith('ytdlp-active');
@@ -197,7 +194,7 @@ describe('DownloadsView', () => {
 
   it('shows the yt-dlp missing callout when yt-dlp is unavailable', () => {
     const manager = createMockManager({ ytdlpMissing: true });
-    render(<DownloadsView loc={loc} downloads={manager} />);
+    render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
 
     expect(screen.getByText(loc.tools.urlImportNeedsYtdlp)).toBeTruthy();
     expect(screen.getByRole('button', { name: loc.tools.setUp })).toBeTruthy();
