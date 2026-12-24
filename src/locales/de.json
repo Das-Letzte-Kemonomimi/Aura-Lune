@@ -501,7 +501,6 @@
       "relinking": "Verschobene Dateien suchen",
       "merging-duplicates": "Duplikate zusammenführen",
       "grouping-albums": "Alben gruppieren",
-      "grouping-artists": "Künstler gruppieren",
       "finishing": "Abschluss"
     },
     "refreshSummaryTitle": "Bibliothek aktualisiert, geprüfte Titel: {0}",
@@ -520,6 +519,16 @@
       "possible_duplicates": "Mögliche Duplikate zum Prüfen: {0}"
     },
     "alsoAppearsOn": "Auch zu hören auf",
+    "artistMerge": {
+      "open": "Gleicher Künstler wie…",
+      "hint": "{0} wird unter dem ausgewählten Künstler geführt. Deine Dateien bleiben unverändert, und du kannst es rückgängig machen.",
+      "search": "Künstler suchen",
+      "empty": "Kein Künstler passt zu „{0}“.",
+      "alsoListed": "Hier auch geführt",
+      "separate": "Getrennt führen",
+      "merged": "{0} wird jetzt unter {1} geführt.",
+      "separated": "{0} wird wieder getrennt geführt."
+    },
     "scanning": "Dateien werden gescannt...",
     "runScan": "Scan starten",
     "tracks": "Titel",

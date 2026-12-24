@@ -5,6 +5,7 @@ import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { ProviderTrackMeta } from '../types/integrations';
 import type { SpectralBandTriple, TrackWaveformData } from '../types/analysis';
 import type { Translations } from '../i18n';
+import { buildAlbumLookup, findAlbum } from '../utils/albumLookup';
 import { basenameOf } from '../utils/exportPaths';
 import { getTransposedKey } from '../utils/harmonicMixing';
 import { readCachedKeyBpm } from '../utils/keyBpmCache';
@@ -123,31 +124,22 @@ export function useCurrentTrackInfo({
 
   const currentPlayingTrack = localPlayingTrack ?? fetchedTrack;
 
+  const albumByName = useMemo(() => buildAlbumLookup(albums), [albums]);
+
   // 2. Resolve matching AlbumRecord (O(1) by ID; never fall back to title-only matching across different artists)
   const currentAlbum = useMemo(() => {
     if (currentPlayingTrack?.album_id) {
       const found = albumById.get(currentPlayingTrack.album_id);
       if (found) return found;
     }
-    const albTitle = (status.current_track?.album || '').trim().toLowerCase();
-    const albArtist = (
-      currentPlayingTrack?.album_artist ||
-      currentPlayingTrack?.artist ||
-      status.current_track?.artist ||
-      ''
-    )
-      .trim()
-      .toLowerCase();
-    if (albTitle && albArtist) {
-      const foundExact = albums.find(
-        (a) => a.title.trim().toLowerCase() === albTitle && a.album_artist.trim().toLowerCase() === albArtist
-      );
-      if (foundExact) return foundExact;
-    }
-    return null;
+    return findAlbum(
+      albumByName,
+      status.current_track?.album,
+      currentPlayingTrack?.album_artist || currentPlayingTrack?.artist || status.current_track?.artist,
+    );
   }, [
     albumById,
-    albums,
+    albumByName,
     currentPlayingTrack,
     status.current_track?.album,
     status.current_track?.artist,

@@ -736,7 +736,7 @@ async fn test_recap_groups_artists_by_canonical_credit() {
         "TENMON & Eiichiro Yanagi",
     ])
     .await;
-    db.reconcile_artists().await.unwrap();
+    db.reconcile_library().await.unwrap();
     for (i, id) in ids.iter().enumerate() {
         put(&db, event(*id, day(i as i64 + 1), 200_000)).await;
     }

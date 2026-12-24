@@ -136,15 +136,7 @@ pub(super) async fn refresh_quick(
     }
 
     if summary.has_changes() {
-        report(reporter, RefreshPhase::GroupingAlbums, 0, 0);
-        summary.albums_regrouped = db.reconcile_albums().await?;
-        report(reporter, RefreshPhase::GroupingArtists, 0, 0);
-        if summary.missing_removed > 0 || summary.relinked > 0 {
-            summary.artists_merged = db.reconcile_artists().await?;
-        } else {
-            let touched: Vec<i64> = scan_state.touched_track_ids;
-            summary.artists_merged = db.reconcile_artists_for_tracks(&touched).await?;
-        }
+        regroup(db, reporter, &mut summary).await?;
     }
     report(reporter, RefreshPhase::Finishing, 0, 0);
     info!("Library refresh (Quick) finished: {summary:?}");

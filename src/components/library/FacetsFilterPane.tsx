@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Search } from '../ui/icons';
 import type { Translations } from '../../i18n';
 import { splitTagValues } from '../../utils/tagValues';
+import { artistsOf, type ArtistsByTrack } from '../../utils/trackArtists';
 import { decadeLabel, decadeOf } from '../../views/library/sections/libraryFilterModel';
 import { Card, TextField } from '../ui';
 
@@ -39,6 +40,8 @@ type FacetValue = string | number;
 export interface FacetsFilterPaneProps {
   tracks: readonly FacetTrack[];
   albums: readonly FacetAlbum[];
+  /** Canonical artists; tracks missing here are listed under their artist tag. */
+  artistsByTrack?: ArtistsByTrack;
   selected: FacetSelection;
   onSelect: (patch: Partial<FacetSelection>) => void;
   loc: Translations;
@@ -124,14 +127,14 @@ function FacetColumn({ def, tracks, selected, allLabel, onSelect }: {
  * Facet columns that narrow the track list. Every column counts the tracks the other columns leave,
  * so the order of picking does not matter.
  */
-export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({ tracks, albums, selected, onSelect, loc }) => {
+export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({ tracks, albums, artistsByTrack, selected, onSelect, loc }) => {
   const defs = useMemo<FacetDef[]>(() => {
     const albumById = new Map(albums.map((album) => [album.id, album]));
     const f = loc.facetsFilter;
     const present = <T extends FacetValue>(value: T | null | undefined): readonly T[] => (value ? [value] : []);
     return [
       { key: 'genre', heading: loc.library.sortGenre, searchPlaceholder: f.search, valuesOf: (t) => splitTagValues(t.genre), labelOf: String, optional: true },
-      { key: 'artist', heading: loc.library.sortArtist, searchPlaceholder: f.searchArtist, valuesOf: (t) => present(t.artist.trim()), labelOf: String },
+      { key: 'artist', heading: loc.library.sortArtist, searchPlaceholder: f.searchArtist, valuesOf: (t) => artistsOf(t, artistsByTrack), labelOf: String },
       {
         key: 'album',
         heading: loc.library.sortAlbum,
@@ -155,7 +158,7 @@ export const FacetsFilterPane: React.FC<FacetsFilterPaneProps> = ({ tracks, albu
         optional: true,
       },
     ];
-  }, [albums, loc]);
+  }, [albums, artistsByTrack, loc]);
 
   const columns = useMemo(
     () =>

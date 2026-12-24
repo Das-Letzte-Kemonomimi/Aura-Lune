@@ -20,7 +20,7 @@ const item = (id: string, over: Partial<QueueItem>): QueueItem => ({
 const track = (id: number, path: string) =>
   ({ id, path, title: `Track ${id}`, album_id: 5, format: 'FLAC', bit_depth: 24, sample_rate: 96_000, is_favorite: false }) as TrackRecord;
 
-const albums = [{ id: 5, title: 'Daydream', cover_path: '/covers/5.jpg' } as AlbumRecord];
+const albums = [{ id: 5, title: 'Daydream', album_artist: 'Aimer', cover_path: '/covers/5.jpg' } as AlbumRecord];
 const byId = item('byId', { track_id: 1 });
 const byUri = item('byUri', { uri: 'file:///music/loose.flac' });
 const stream = item('stream', { uri: 'https://radio.example/live' });

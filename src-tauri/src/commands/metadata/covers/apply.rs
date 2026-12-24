@@ -14,7 +14,7 @@ async fn resolve_or_create_album_id(
     let Some(title) = album_title else {
         return Err(CommandError::validation("Invalid album ID"));
     };
-    let art = artist.unwrap_or("Unknown");
+    let art = artist.unwrap_or(domain::album_grouping::UNKNOWN_ARTIST);
     db.upsert_album(title, art, None, None, None)
         .await
         .map_err(CommandError::from)
@@ -56,7 +56,10 @@ pub(super) async fn finalize_applied_album_cover(
         .await;
 
     if let Some(tid) = track_id {
-        let _ = state.db.link_track_to_album(tid, album_id).await;
+        match state.db.link_track_to_album(tid, album_id).await {
+            Ok(()) => crate::commands::library_refresh::regroup_library(state).await,
+            Err(e) => warn!("Failed to move track #{tid} to album #{album_id}: {e}"),
+        }
     }
 
     // Lookups saved for the old cover would bring it back.

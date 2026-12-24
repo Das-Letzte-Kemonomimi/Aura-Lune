@@ -501,7 +501,6 @@
       "relinking": "Szukanie przeniesionych plików",
       "merging-duplicates": "Scalanie duplikatów",
       "grouping-albums": "Grupowanie albumów",
-      "grouping-artists": "Grupowanie wykonawców",
       "finishing": "Kończenie"
     },
     "refreshSummaryTitle": "Biblioteka odświeżona, sprawdzone utwory: {0}",
@@ -520,6 +519,16 @@
       "possible_duplicates": "Możliwe duplikaty do sprawdzenia: {0}"
     },
     "alsoAppearsOn": "Występuje także w",
+    "artistMerge": {
+      "open": "Ten sam wykonawca co…",
+      "hint": "{0} znajdzie się pod wybranym wykonawcą. Pliki pozostaną bez zmian, a połączenie można cofnąć.",
+      "search": "Szukaj wykonawców",
+      "empty": "Brak wykonawcy pasującego do „{0}”.",
+      "alsoListed": "Tu także",
+      "separate": "Rozdziel",
+      "merged": "{0} jest teraz pod nazwą {1}.",
+      "separated": "{0} znów jest osobno."
+    },
     "scanning": "Skanowanie plików...",
     "runScan": "Uruchom skanowanie",
     "tracks": "Utwory",

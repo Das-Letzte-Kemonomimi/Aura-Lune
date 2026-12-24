@@ -172,15 +172,25 @@ pub async fn refresh_library_with_cancel(
         return Ok(summary);
     }
 
-    report(&reporter, RefreshPhase::GroupingAlbums, 0, 0);
-    summary.albums_regrouped = db.reconcile_albums().await?;
-    report(&reporter, RefreshPhase::GroupingArtists, 0, 0);
-    summary.artists_merged = db.reconcile_artists().await?;
+    regroup(db, &reporter, &mut summary).await?;
     report(&reporter, RefreshPhase::Finishing, 0, 0);
     db.optimize().await?;
 
     info!("Library refresh ({mode:?}) finished: {summary:?}");
     Ok(summary)
+}
+
+/// Brings albums and artists in line with the tags.
+async fn regroup(
+    db: &Database,
+    reporter: &Reporter,
+    summary: &mut RefreshSummary,
+) -> Result<(), LibraryError> {
+    report(reporter, RefreshPhase::GroupingAlbums, 0, 0);
+    let regrouped = db.reconcile_library().await?;
+    summary.albums_regrouped = regrouped.albums_regrouped;
+    summary.artists_merged = regrouped.artists_merged;
+    Ok(())
 }
 
 async fn write_backup(

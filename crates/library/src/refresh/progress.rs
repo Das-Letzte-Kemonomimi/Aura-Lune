@@ -24,7 +24,6 @@ pub enum RefreshPhase {
     Relinking,
     MergingDuplicates,
     GroupingAlbums,
-    GroupingArtists,
     Finishing,
 }
 
@@ -39,7 +38,6 @@ impl RefreshPhase {
             Self::Relinking => "relinking",
             Self::MergingDuplicates => "merging-duplicates",
             Self::GroupingAlbums => "grouping-albums",
-            Self::GroupingArtists => "grouping-artists",
             Self::Finishing => "finishing",
         }
     }

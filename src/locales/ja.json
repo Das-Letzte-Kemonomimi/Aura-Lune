@@ -501,7 +501,6 @@
       "relinking": "移動ファイルを検索中",
       "merging-duplicates": "重複を統合中",
       "grouping-albums": "アルバム整理中",
-      "grouping-artists": "アーティスト整理中",
       "finishing": "仕上げ中"
     },
     "refreshSummaryTitle": "ライブラリを更新しました（確認曲数: {0}）",
@@ -520,6 +519,16 @@
       "possible_duplicates": "確認が必要な重複候補: {0}"
     },
     "alsoAppearsOn": "収録アルバム",
+    "artistMerge": {
+      "open": "同じアーティストにまとめる…",
+      "hint": "{0} は選んだアーティストにまとめて表示されます。ファイルは変更されず、あとで元に戻せます。",
+      "search": "アーティストを検索",
+      "empty": "「{0}」に一致するアーティストはいません。",
+      "alsoListed": "ここにまとめた名前",
+      "separate": "別々に表示",
+      "merged": "{0} を {1} にまとめました。",
+      "separated": "{0} を再び別々に表示します。"
+    },
     "scanning": "ファイルをスキャン中...",
     "runScan": "スキャン開始",
     "tracks": "トラック",

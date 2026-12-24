@@ -2,6 +2,7 @@
 
 use super::ranking::{FORGOTTEN_MIN_AGE_SECS, FORGOTTEN_MIN_PLAYS};
 use super::{LibraryTrackQuery, QueryScope};
+use crate::sql_helpers::{FIRST_ARTIST, HAS_ARTIST};
 use crate::track_search::{append_search, escape_like};
 use serde::Serialize;
 use sqlx::Arguments;
@@ -21,7 +22,7 @@ pub(super) const YEAR_SQL: &str = "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)
 pub(super) fn group_key_sql(group_by: Option<&str>) -> Option<String> {
     match group_by? {
         "album" => Some("COALESCE(CAST(t.album_id AS TEXT), '')".to_string()),
-        "artist" => Some("TRIM(t.artist)".to_string()),
+        "artist" => Some(FIRST_ARTIST.to_string()),
         "year" => Some(format!("COALESCE(CAST({YEAR_SQL} AS TEXT), '')")),
         _ => None,
     }
@@ -166,7 +167,8 @@ pub(super) fn append_filters(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        clauses.push("TRIM(t.artist) = ?".to_string());
+        clauses.push(HAS_ARTIST.to_string());
+        let _ = args.add(fa.to_string());
         let _ = args.add(fa.to_string());
     }
     if let Some(fc) = q
@@ -260,7 +262,7 @@ pub(super) fn order_by_sql(
             "(a.title IS NULL OR TRIM(a.title) = '') ASC, a.title COLLATE NOCASE ASC, t.album_id ASC"
                 .to_string()
         }
-        Some("artist") => "TRIM(t.artist) COLLATE NOCASE ASC, TRIM(t.artist) ASC".to_string(),
+        Some("artist") => format!("{FIRST_ARTIST} COLLATE NOCASE ASC, {FIRST_ARTIST} ASC"),
         Some("year") => format!("({YEAR_SQL} IS NULL) ASC, {YEAR_SQL} DESC"),
         _ => return (order, letter_col),
     };

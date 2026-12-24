@@ -6,8 +6,10 @@ import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import type { TrackRecord } from '../../../types/library';
 import { Badge, Button, Card, DetailHero, EmptyState, IconButton } from '../../../components/ui';
+import { isMergeableArtist, useArtistMerges } from '../../../hooks/useArtistMerges';
 import { usePersistedState } from '../../../hooks/usePersistedState';
 import type { ArtistSortField } from './LibraryToolbar';
+import { ArtistMergeModal } from './ArtistMergeModal';
 import { ArtistTrackTable } from './ArtistTrackTable';
 import { AddMusicState } from '../../../components/library/AddMusicState';
 import { AlbumCard, albumGridClass } from '../../../components/library/AlbumCard';
@@ -23,6 +25,7 @@ export type LibraryArtistsViewProps = Pick<
   LibraryViewProps,
   | 'albums'
   | 'activeTrackId'
+  | 'artistIndex'
   | 'currentPlayingTrack'
   | 'formatTime'
   | 'handleAddTrackToQueue'
@@ -35,6 +38,7 @@ export type LibraryArtistsViewProps = Pick<
   | 'libraryRefresh'
   | 'librarySearch'
   | 'librarySummary'
+  | 'loadLibrary'
   | 'loc'
   | 'refreshQueue'
   | 'setLibrarySearch'
@@ -62,6 +66,7 @@ const playableTracks = (artist: ArtistLibraryItem) =>
 export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
   activeTrackId,
   albums,
+  artistIndex,
   artistSortField,
   artistSortOrder,
   currentPlayingTrack,
@@ -77,6 +82,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
   libraryRefresh,
   librarySearch,
   librarySummary,
+  loadLibrary,
   loc,
   refreshQueue,
   selectedArtistName,
@@ -117,7 +123,16 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
     topRef.current?.scrollIntoView({ block: 'start' });
   }, [listKey]);
 
+  const merges = useArtistMerges({ artistIndex, loadLibrary, showMessage, loc });
+  const [isMergeOpen, setIsMergeOpen] = useState(false);
+
   if (selectedArtist) {
+    const mergedHere = merges.mergedArtists.filter((artist) => artist.shown_as === selectedArtist.name);
+    const mergeInto = async (into: string) => {
+      if (!(await merges.merge(selectedArtist.name, into))) return;
+      setIsMergeOpen(false);
+      setSelectedArtistName(into);
+    };
     const artistTracks = byDiscAndTrack(selectedArtist.tracks);
     const otherTracks = byDiscAndTrack(selectedArtist.otherTracks);
     const playTracks = playableTracks(selectedArtist);
@@ -182,9 +197,50 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
               >
                 <Plus /> {loc.library.addToQueue}
               </Button>
+              {isMergeableArtist(selectedArtist.name) && (
+                <Button variant="secondary" onClick={() => setIsMergeOpen(true)}>
+                  <Users /> {loc.library.artistMerge.open}
+                </Button>
+              )}
             </>
           }
         />
+
+        {isMergeOpen && (
+          <ArtistMergeModal
+            name={selectedArtist.name}
+            artists={artistIndex ?? []}
+            isBusy={merges.isBusy}
+            onPick={(into) => void mergeInto(into)}
+            onClose={() => setIsMergeOpen(false)}
+            loc={loc}
+          />
+        )}
+
+        {mergedHere.length > 0 && (
+          <Card
+            variant="panel"
+            padding="row"
+            role="group"
+            aria-label={loc.library.artistMerge.alsoListed}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 text-ui"
+          >
+            <span className="text-fg-muted">{loc.library.artistMerge.alsoListed}</span>
+            {mergedHere.map(({ name }) => (
+              <span key={name} className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-semibold text-fg">{name}</span>
+                <Button
+                  size="xs"
+                  disabled={merges.isBusy}
+                  aria-label={`${loc.library.artistMerge.separate}: ${name}`}
+                  onClick={() => void merges.separate(name)}
+                >
+                  {loc.library.artistMerge.separate}
+                </Button>
+              </span>
+            ))}
+          </Card>
+        )}
 
         {artistAlbums.length > 0 && (
           <Card variant="panel" padding="md">

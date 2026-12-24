@@ -116,7 +116,7 @@ fn the_closest_sound_comes_first() {
 fn candidate(id: i64, artist: &str, similarity: Option<f32>) -> AutoplayCandidate {
     AutoplayCandidate {
         id,
-        artist: artist.to_string(),
+        artists: vec![artist.to_string()],
         similarity,
         ..AutoplayCandidate::default()
     }

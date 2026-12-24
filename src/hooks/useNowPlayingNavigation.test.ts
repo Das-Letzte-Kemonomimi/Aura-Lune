@@ -35,18 +35,31 @@ describe('openAlbumInLibrary', () => {
 });
 
 describe('useNowPlayingNavigation', () => {
-  it('opens the artists view on the primary artist and clears the search', async () => {
-    invokeMock.mockResolvedValue([{ id: 1, name: 'Host', primary_track_ids: [7], other_track_ids: [] }]);
+  it('opens the artists view on the first primary artist and clears the search', async () => {
+    invokeMock.mockResolvedValue([
+      { id: 3, name: 'Guest', role: 'featured' },
+      { id: 1, name: 'Host', role: 'primary' },
+      { id: 2, name: 'Second Host', role: 'primary' },
+    ]);
     const options = makeOptions();
     const { result } = renderHook(() => useNowPlayingNavigation(options));
     await act(() => result.current.openArtist({ id: 7, artist: 'Host feat. Guest' } as any));
+    expect(invokeMock).toHaveBeenCalledWith('get_track_artists', { trackId: 7 });
     expect(options.setLibrarySearch).toHaveBeenCalledWith('');
     expect(options.setLibrarySubView).toHaveBeenCalledWith('artists');
     expect(options.setSelectedArtistName).toHaveBeenCalledWith('Host');
     expect(options.setActiveTab).toHaveBeenCalledWith('library');
   });
 
-  it('opens an artist by name without asking for the artist index', () => {
+  it('opens the artist tag of a track without credits', async () => {
+    invokeMock.mockResolvedValue([]);
+    const options = makeOptions();
+    const { result } = renderHook(() => useNowPlayingNavigation(options));
+    await act(() => result.current.openArtist({ id: 7, artist: 'Solo' } as any));
+    expect(options.setSelectedArtistName).toHaveBeenCalledWith('Solo');
+  });
+
+  it('opens an artist by name without asking for credits', () => {
     const options = makeOptions();
     const { result } = renderHook(() => useNowPlayingNavigation(options));
     act(() => result.current.openArtistByName('Kitsune'));

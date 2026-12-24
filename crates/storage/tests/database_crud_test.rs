@@ -7,10 +7,7 @@ use storage::{TrackMetadataUpdate, TrackRecord};
 async fn test_artist_album_and_track_crud() {
     let db = setup_test_db().await;
 
-    // 1. Add an artist and an album
-    let artist_id = db.upsert_artist("RADWIMPS").await.unwrap();
-    assert!(artist_id > 0);
-
+    // 1. Add an album
     let album_id = db
         .upsert_album("Your Name.", "RADWIMPS", Some(2016), None, None)
         .await

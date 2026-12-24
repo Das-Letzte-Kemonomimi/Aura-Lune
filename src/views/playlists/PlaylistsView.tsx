@@ -11,6 +11,8 @@ import { requestDescribePlaylist } from '../../state/describePlaylist';
 import { fmt } from '../../utils/fmt';
 import type { PlaylistOrigin, PlaylistRef } from '../../utils/playlistOrigins';
 import { Button, Card, ConfirmDialog, EmptyState, IconButton, TextField, ViewPage } from '../../components/ui';
+import { useCanonicalArtistIndex } from '../../hooks/useCanonicalArtistIndex';
+import { primaryArtistsByTrack } from '../../utils/trackArtists';
 import { PlaylistTracksSkeleton } from '../../components/layout/skeletons/PlaylistsViewSkeleton';
 import { LibraryColumnPicker } from '../library/sections/LibraryColumnPicker';
 import type { LibraryColumnId } from '../library/sections/libraryColumnsModel';
@@ -170,9 +172,11 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
     [playlistTracks, tracksById],
   );
 
+  const artistIndex = useCanonicalArtistIndex(playlistTracks, selectedPlaylist !== null && playlistTracks.length > 0);
+  const artistsByTrack = useMemo(() => primaryArtistsByTrack(artistIndex), [artistIndex]);
   const detailStats = useMemo(
-    () => computePlaylistDetailStats(hydratedPlaylistTracks),
-    [hydratedPlaylistTracks],
+    () => computePlaylistDetailStats(hydratedPlaylistTracks, artistsByTrack),
+    [artistsByTrack, hydratedPlaylistTracks],
   );
 
   const detailCovers = useMemo(
