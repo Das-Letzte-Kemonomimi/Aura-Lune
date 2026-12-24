@@ -1,4 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { errorMessage, invoke } from '../../../api/ipc';
+import type { TrackRecord } from '../../../types/library';
+import { subscribeTrackUpdates } from '../../../state/trackUpdates';
 import {
   Clock,
   Disc,
@@ -23,7 +26,7 @@ import { isHiRes } from './trackModel';
 import { requestSongCredits, requestSongRadio } from '../../../state/songActions';
 import { buildAlbumStats, formatAlbumYears, resolveAlbumYears } from './albumModel';
 
-export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleShuffleAll' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
+export type LibraryAlbumDetailProps = Pick<LibraryViewProps, 'handleBackFromAlbumDetail' | 'loc' | 'tracks' | 'libraryVersion' | 'handleOpenCoverPicker' | 'formatTime' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleShuffleAll' | 'handleOpenContainingFolder' | 'activeTrackId' | 'currentPlayingTrack' | 'handlePlayLibraryTrack' | 'status' | 'handleToggleFavorite' | 'handleAddTrackToQueue' | 'setTagEditorTrack' | 'setCreateStemProjectTrack' | 'setIsCreateStemProjectOpen'> & {
   selectedAlbumDetail: NonNullable<LibraryViewProps['selectedAlbumDetail']>;
   t: LibraryViewProps['loc'];
 };
@@ -42,6 +45,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   handlePlayLibraryTrack,
   handleShuffleAll,
   handleToggleFavorite,
+  libraryVersion = 0,
   loc,
   selectedAlbumDetail,
   setCreateStemProjectTrack,
@@ -50,13 +54,46 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
   tracks,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
-  const albumTracks = useMemo(
+  const [fetchedState, setFetchedState] = useState<{ albumId: number; tracks: TrackRecord[] } | null>(null);
+
+  useEffect(() => {
+    if (tracks.length > 0) return;
+    let cancelled = false;
+    invoke<TrackRecord[]>('get_album_tracks', { albumId: selectedAlbumDetail.id })
+      .then((list) => {
+        if (!cancelled) {
+          setFetchedState({ albumId: selectedAlbumDetail.id, tracks: list ?? [] });
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          console.warn('Failed to load album tracks:', errorMessage(err));
+          setFetchedState({ albumId: selectedAlbumDetail.id, tracks: [] });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tracks.length, selectedAlbumDetail.id, libraryVersion]);
+
+  useEffect(
     () =>
-      tracks
-        .filter((track) => track.album_id === selectedAlbumDetail.id)
-        .sort((a, b) => (a.disc_no || 1) - (b.disc_no || 1) || (a.track_no || 0) - (b.track_no || 0)),
-    [selectedAlbumDetail.id, tracks],
+      subscribeTrackUpdates((updater) => {
+        setFetchedState((prev) => (prev ? { ...prev, tracks: updater(prev.tracks) } : prev));
+      }),
+    [],
   );
+
+  const isLoading = tracks.length === 0 && fetchedState?.albumId !== selectedAlbumDetail.id;
+  const albumTracks = useMemo(() => {
+    const raw =
+      tracks.length > 0
+        ? tracks.filter((track) => track.album_id === selectedAlbumDetail.id)
+        : fetchedState?.albumId === selectedAlbumDetail.id
+          ? fetchedState.tracks
+          : [];
+    return [...raw].sort((a, b) => (a.disc_no || 1) - (b.disc_no || 1) || (a.track_no || 0) - (b.track_no || 0));
+  }, [fetchedState, selectedAlbumDetail.id, tracks]);
   const { totalDurationMs, uniqueFormats, hasHiRes, hasMultiDisc, years } = useMemo(() => {
     const duration = albumTracks.reduce((acc, track) => acc + (track.duration_ms || 0), 0);
     const formats = Array.from(new Set(albumTracks.map((track) => track.format).filter(Boolean)));
@@ -214,7 +251,7 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
             {empty ? (
               <tr>
                 <td colSpan={6} className="p-9 text-center text-fg-muted">
-                  {loc.library.noAlbumTracks}
+                  {isLoading ? loc.common.loading : loc.library.noAlbumTracks}
                 </td>
               </tr>
             ) : (

@@ -122,6 +122,7 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo(({
           </MenuItem>
           {nowPlayingPlaylist && (
             <MenuItem
+              danger
               icon={<ListX size={16} />}
               title={fmt(loc.playlists.removeCurrentTitle, nowPlayingPlaylist.playlistName)}
               onClick={pick(handleRemoveNowPlayingFromPlaylist)}

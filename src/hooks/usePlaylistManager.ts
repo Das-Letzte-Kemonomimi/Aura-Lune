@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { PLAYLISTS_CHANGED_EVENT } from '../state/describePlaylist';
+import { subscribeTrackUpdates } from '../state/trackUpdates';
 import type { Playlist } from '../types/playlist';
 import type { TrackRecord } from '../types/player';
 import type { Language, Translations, getTranslations } from '../i18n';
@@ -93,6 +94,14 @@ export function usePlaylistManager({
     window.addEventListener(PLAYLISTS_CHANGED_EVENT, refreshPlaylists);
     return () => window.removeEventListener(PLAYLISTS_CHANGED_EVENT, refreshPlaylists);
   }, [refreshPlaylists]);
+
+  useEffect(
+    () =>
+      subscribeTrackUpdates((updater) => {
+        setPlaylistTracks((prev) => (prev.length > 0 ? updater(prev) : prev));
+      }),
+    [],
+  );
 
   const reloadPlaylistTracks = useCallback(async (playlistId: number) => {
     const reqId = ++playlistTracksRequestRef.current;

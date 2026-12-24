@@ -207,6 +207,14 @@ describe('PlaylistsView', () => {
     expect(props.onRemoveTracksFromPlaylist).toHaveBeenCalledWith(1, [2]);
   });
 
+  it('removes a song directly from its inline row button without opening the menu', () => {
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
+    fireEvent.click(within(rows()[2]).getByRole('button', { name: loc.playlists.removeTrack }));
+    expect(props.onRemoveTrackFromPlaylist).toHaveBeenCalledWith(1, 2, 10, expect.anything());
+    expect(props.onPlayLibraryTrack).not.toHaveBeenCalled();
+  });
+
   it('plays a song from its place in the playlist', () => {
     const props = openNight();
     render(<PlaylistsView {...props} />);

@@ -56,6 +56,8 @@ import { usePlaylistPointerDrag } from './usePlaylistPointerDrag';
 
 /** Rows kept above and below the visible ones: more than a Page key moves, so only Home and End leave them. */
 const OVERSCAN_ROWS = 12;
+/** Room for Favourite, Queue, Remove from playlist and More inline icon buttons. */
+const PLAYLIST_ACTIONS_WIDTH_PX = 136;
 
 export interface PlaylistTrackTableProps {
   playlist: Playlist;
@@ -146,7 +148,7 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
     overscan: OVERSCAN_ROWS,
   });
   const [measureEl, setMeasureEl] = useState<HTMLDivElement | null>(null);
-  const fit = useTrackTableFit(cfg, useNodeWidth(measureEl), GRIP_GUTTER_PX);
+  const fit = useTrackTableFit(cfg, useNodeWidth(measureEl), GRIP_GUTTER_PX, PLAYLIST_ACTIONS_WIDTH_PX);
   const { hiddenByFit, shown } = fit;
   useEffect(() => onHiddenByFitChange(hiddenByFit), [hiddenByFit, onHiddenByFitChange]);
 
@@ -228,9 +230,17 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
   const play = useStableCallback((track: TrackRecord, entryIndex: number) => onPlayTrackAt(track, entryIndex, playlistRef));
   const toggle = useStableCallback(selection.toggle);
   const startDrag = useStableCallback(handlePointerDown);
+  const remove = useStableCallback((entryIndex: number, trackId: number, e: React.MouseEvent) =>
+    props.onRemoveEntry(playlist.id, entryIndex, trackId, e),
+  );
   const menuEntries = useStableCallback((track: TrackRecord, entryIndex: number, album: AlbumRecord | undefined): TrackMenuEntry[] => {
     const { onAddTrackNext, onOpenAlbum, onCreateStemProject } = props;
-    const entry = (label: string, Icon: typeof Play, onSelect: TrackMenuEntry['onSelect']): TrackMenuEntry => ({ label, icon: <Icon size={15} />, onSelect });
+    const entry = (label: string, Icon: typeof Play, onSelect: TrackMenuEntry['onSelect'], danger?: boolean): TrackMenuEntry => ({
+      label,
+      icon: <Icon size={15} />,
+      danger,
+      onSelect,
+    });
     return [
       entry(loc.playlists.playFromHere, Play, () => onPlayTrackAt(track, entryIndex, playlistRef)),
       ...(onAddTrackNext ? [entry(loc.queue.playNext, ListPlus, (e) => onAddTrackNext(track, e))] : []),
@@ -244,12 +254,12 @@ export function PlaylistTrackTable(props: PlaylistTrackTableProps) {
       entry(loc.credits.menuItem, Users, () => requestSongCredits(track.id)),
       entry(loc.player.trackStats, BarChart3, () => onShowStats(track)),
       entry(loc.library.openContainingFolder, FolderOpen, (e) => onOpenContainingFolder(track.path, e)),
-      entry(loc.playlists.removeTrack, Trash2, (e) => props.onRemoveEntry(playlist.id, entryIndex, track.id, e)),
+      entry(loc.playlists.removeTrack, Trash2, (e) => props.onRemoveEntry(playlist.id, entryIndex, track.id, e), true),
     ];
   });
   const handlers = useMemo<PlaylistRowHandlers>(
-    () => ({ play, toggle, menuEntries, startDrag }),
-    [menuEntries, play, startDrag, toggle],
+    () => ({ play, toggle, menuEntries, startDrag, remove }),
+    [menuEntries, play, remove, startDrag, toggle],
   );
 
   if (totalTracksCount === 0) {

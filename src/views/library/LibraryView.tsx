@@ -181,6 +181,7 @@ export interface LibraryViewProps {
   cancelLibraryJob?: () => Promise<void>;
   dismissLibraryRefreshSummary: () => void;
   librarySummary?: LibrarySummary;
+  libraryVersion?: number;
   trackPage?: LibraryTrackPage | null;
   trackPageNumber?: number;
   setTrackPageNumber?: (page: number) => void;

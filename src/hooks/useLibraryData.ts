@@ -10,6 +10,7 @@ import type {
 } from '../types/library';
 import type { PlaybackStatus } from '../types/playback';
 import { clearRecapCache } from '../state/recapCache';
+import { broadcastTrackUpdate } from '../state/trackUpdates';
 
 /** Queue id of the song shown while the library is empty. */
 export const SAMPLE_TRACK_ID = 'default-sample-track-skrzydla-biale';
@@ -32,10 +33,13 @@ export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: Use
   const [albums, setAlbums] = useState<Array<AlbumRecord | AlbumWithStatsRecord>>([]);
   const [librarySummary, setLibrarySummary] = useState<LibrarySummary>(EMPTY_SUMMARY);
   const [trackPage, setTrackPage] = useState<LibraryTrackPage | null>(null);
-  /** An update of single tracks (rating, favourite, play count) also reaches the page on screen. */
+  /** An update of single tracks (rating, favourite, play count) also reaches the page on screen and fetched views. */
   const setTracks = useCallback((next: React.SetStateAction<TrackRecord[]>) => {
     setTracksState(next);
-    if (typeof next === 'function') setTrackPage((page) => page && { ...page, tracks: next(page.tracks) });
+    if (typeof next === 'function') {
+      setTrackPage((page) => page && { ...page, tracks: next(page.tracks) });
+      broadcastTrackUpdate(next);
+    }
   }, []);
   /** Goes up with every reload, so the page on screen is read again. */
   const [libraryVersion, setLibraryVersion] = useState<number>(0);
