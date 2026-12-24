@@ -254,7 +254,6 @@ impl Database {
             );
 
             CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist);
-            CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id);
             CREATE INDEX IF NOT EXISTS idx_albums_artist ON albums(album_artist);
             CREATE INDEX IF NOT EXISTS idx_playlist_tracks_pos ON playlist_tracks(playlist_id, position);
             CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track ON playlist_tracks(track_id);
@@ -364,6 +363,9 @@ impl Database {
         }
         if user_version < 27 {
             self.migrate_v27().await?;
+        }
+        if user_version < 28 {
+            self.migrate_v28().await?;
         }
 
         // Seed the default anime themes (make sure every theme exists) and bring stored

@@ -194,7 +194,9 @@ async fn preselecting_in_sql_picks_the_same_tracks_as_the_rules_alone() {
         SmartRule::Favorite { value: false },
         SmartRule::Genre(TextTest::Is("Jazz".to_string())),
         SmartRule::Format(TextTest::IsNot("mp3".to_string())),
+        SmartRule::Genre(TextTest::NotContains("rock".to_string())),
         SmartRule::Key(KeyTest::Is("Am".to_string())),
+        SmartRule::Key(KeyTest::IsNot("Am".to_string())),
     ]);
 
     let mut picked_some = 0;
@@ -217,4 +219,16 @@ async fn preselecting_in_sql_picks_the_same_tracks_as_the_rules_alone() {
         }
     }
     assert!(picked_some > 1000, "only {picked_some} rule sets matched");
+
+    let shuffled = SmartRules {
+        rules: vec![SmartRule::Format(TextTest::Is("flac".to_string()))],
+        sort: Some(SmartSort {
+            field: SmartSortField::Random,
+            descending: false,
+        }),
+        limit: Some(50),
+        ..SmartRules::default()
+    };
+    let ids = db.smart_playlist_track_ids(&shuffled, NOW).await.unwrap();
+    assert_eq!(ids, shuffled.select(&tracks, NOW));
 }

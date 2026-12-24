@@ -327,6 +327,30 @@ describe('useLibraryManager hook', () => {
     expect(result.current.albums).toEqual(refreshedAlbums);
   });
 
+  it('keeps the totals and the A–Z positions while turning pages', async () => {
+    const listed = { ...pageOf([track(1)]), total: 300, library_total: 900, letter_offsets: [['A', 0]] as [string, number][] };
+    let total = 300;
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd !== 'query_library_tracks') return null;
+      const { query } = args as { query: LibraryTrackQuery };
+      // The backend leaves out what the query does not ask for.
+      return { ...listed, total, page: query.page, ...(query.skip_summary && { library_total: 0, letter_offsets: [] }) };
+    });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await waitFor(() => expect(result.current.trackPage?.page).toBe(1));
+
+    await act(async () => result.current.setTrackPageNumber(2));
+    expect(lastPageQuery()).toMatchObject({ page: 2, include_letter_offsets: false, skip_summary: true });
+    expect(result.current.trackPage).toMatchObject({ page: 2, library_total: 900, letter_offsets: [['A', 0]] });
+    expect(result.current.librarySummary.total_tracks).toBe(900);
+
+    // A list of another length is not the one those numbers belong to.
+    total = 299;
+    await act(async () => result.current.setTrackPageNumber(3));
+    expect(lastPageQuery()).toMatchObject({ page: 3, include_letter_offsets: true });
+    expect(result.current.trackPage).toMatchObject({ page: 3, total: 299, library_total: 900 });
+  });
+
   it('opens a saved smart playlist in its own order, whatever the table sort was', async () => {
     const { result } = renderHook(() => useLibraryManager(defaultProps));
     await act(async () => result.current.handleSort('title'));
