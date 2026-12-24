@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// A finished download.
+#[derive(Debug, Clone)]
+pub struct DownloadedFile {
+    pub path: PathBuf,
+    /// SHA-256 of what was written, in lowercase hex.
+    pub sha256: String,
+}
+
 /// Contract for audio download providers.
 #[async_trait::async_trait]
 pub trait DownloadProvider: Send + Sync {
@@ -14,7 +22,7 @@ pub trait DownloadProvider: Send + Sync {
         expected_sha256: Option<&str>,
         cancel_flag: Arc<AtomicBool>,
         progress_callback: Option<Box<dyn Fn(u64, Option<u64>) + Send + Sync>>,
-    ) -> Result<PathBuf, DownloadError>;
+    ) -> Result<DownloadedFile, DownloadError>;
 }
 
 /// Direct download provider over HTTP/HTTPS.
@@ -69,7 +77,7 @@ impl DownloadProvider for HttpDownloadProvider {
         expected_sha256: Option<&str>,
         cancel_flag: Arc<AtomicBool>,
         progress_callback: Option<Box<dyn Fn(u64, Option<u64>) + Send + Sync>>,
-    ) -> Result<PathBuf, DownloadError> {
+    ) -> Result<DownloadedFile, DownloadError> {
         // 1. Validate the destination path against path traversal
         let target = destination_path.to_path_buf();
         tokio::task::spawn_blocking(move || validate_safe_destination_path(&target))
@@ -195,7 +203,10 @@ impl DownloadProvider for HttpDownloadProvider {
             destination_path
         );
 
-        Ok(destination_path.to_path_buf())
+        Ok(DownloadedFile {
+            path: destination_path.to_path_buf(),
+            sha256: calculated_sha256,
+        })
     }
 }
 

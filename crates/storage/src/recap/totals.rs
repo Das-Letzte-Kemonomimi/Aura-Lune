@@ -63,11 +63,13 @@ pub(super) async fn period_totals(
     // "New" = the first-ever counted play lands in the window.
     let new_tracks: i64 = sqlx::query_scalar(
         r#"
-        SELECT COUNT(*) FROM (
-            SELECT MIN(started_at) AS first_at FROM play_events
-            WHERE counted = 1 GROUP BY track_id
-            HAVING first_at >= ?1 AND first_at < ?2
-        );
+        SELECT COUNT(DISTINCT e.track_id) FROM play_events e
+        WHERE e.counted = 1 AND e.started_at >= ?1 AND e.started_at < ?2
+          AND NOT EXISTS (
+              SELECT 1 FROM play_events earlier
+              WHERE earlier.track_id = e.track_id AND earlier.started_at < ?1
+                AND earlier.counted = 1
+          );
         "#,
     )
     .bind(from)

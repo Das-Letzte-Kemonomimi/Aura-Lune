@@ -162,22 +162,23 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Location:** `crates/providers/src/youtube/streams.rs:94-120`
   - **Issue:** `if !use_fallback_client` skips 100% of `resolve_cached_local_stream` disk cache lookups once `primary_client_failures >= 3` or for any track in `fallback_clients`, causing unnecessary `yt-dlp` re-downloads. `invalidate_stream` already removes bad files from disk.
   - **Fix:** Remove the `if !use_fallback_client` guard around the disk-cache lookup and add a test confirming cached files are served when `primary_client_disabled()` is true.
-- [ ] **Rate-limit HTTP retries in `ProviderHttp::send`** (`MEDIUM`)
+- [x] **Rate-limit HTTP retries in `ProviderHttp::send`** (`MEDIUM`)
   - **Location:** `crates/providers/src/shared.rs:42-50`
   - **Fix:** Call `metadata::http::send_with_retry_paced(request, limiter)` when `self.rate_limiter` is `Some(limiter)`.
-- [ ] **Optimize YouTube disk cache syscalls & temp-file safety** (`MEDIUM`)
+- [x] **Optimize YouTube disk cache syscalls & temp-file safety** (`MEDIUM`)
+  - **Done:** Removing a broken download still lists the folder on purpose: it must also find partial and sidecar files, whose names are not known.
   - **Location:** `crates/providers/src/youtube/cache.rs:141-150, 161-184, 206-218, 241-263, 322-338, 349-364, 376-398, 429-437`
   - **Fix:** Replace `path.is_file()` + `entry.metadata()` (2 `stat()`s) with a single `entry.metadata()` + `meta.is_file()`; probe known extensions directly in `find_cached_audio_file` and `remove_cached_audio_files` instead of scanning the full directory with `read_dir`; use PID+atomic sequence temp filenames in `write_sidecar_meta`; deduplicate LRU pruning (`prune_audio_cache_to_budget` vs `prune_files_to_budget`).
-- [ ] **Parallelize Subsonic search & deduplicate provider helpers** (`MEDIUM` / `LOW`)
+- [x] **Parallelize Subsonic search & deduplicate provider helpers** (`MEDIUM` / `LOW`)
   - **Location:** `crates/providers/src/subsonic/mod.rs:94-106, 136-162`, `crates/providers/src/jellyfin/mod.rs:91-103`, `crates/providers/src/browse_cache.rs:73-84`
   - **Fix:** `tokio::join!` `search3.view` and `getPlaylists.view` when `kind.is_none()`. Extract shared `auth_status` helper and FNV-1a 64-bit hash helper.
 
 ### 2.2 Domain & Storage Hot Paths (`crates/domain`, `crates/storage`)
 
-- [ ] **Avoid unconditionally indexing 50k tracks in `link_to_library`** (`HIGH`)
+- [x] **Avoid unconditionally indexing 50k tracks in `link_to_library`** (`HIGH`)
   - **Location:** `crates/domain/src/credits.rs:188-261`, `crates/storage/src/credits.rs:51-68`
   - **Fix:** Early-return empty `LinkedCredits` when both `credits.people` and `credits.connections` are empty. Precompute `wanted_people` and `wanted_titles` `HashSet`s; only insert matching keys into `by_name` and only compute `title_key` / `name_keys` for connection checks when needed.
-- [ ] **Eliminate O(N log N) allocations & 12× constant NFKC normalization in smart playlists** (`HIGH`)
+- [x] **Eliminate O(N log N) allocations & 12× constant NFKC normalization in smart playlists** (`HIGH`)
   - **Location:** `crates/domain/src/smart_playlist.rs:248-382`, `crates/domain/src/genre.rs:66-86`
   - **Fix:** Store compile-time pre-normalized `&str` keys for `NOT_GENRES` and `ALIASES` in `genre.rs`. Compile `SmartRules` into pre-parsed/pre-normalized `CompiledRule`s once in `SmartRules::select`, and use `sort_by_cached_key` for `Title`/`Artist` (preserving exact missing-last, descending, and tie-breaking semantics).
 - [-] **Make SQLite `smart_playlists` prefilter index-friendly** (`HIGH`)
@@ -188,20 +189,22 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Not done:** covered by the large-library work (6388ea50).
   - **Location:** `crates/storage/src/library_query/mod.rs:178-331`, `builder.rs:31-58`
   - **Fix:** Fetch `SELECT DISTINCT initial_key FROM tracks WHERE initial_key IS NOT NULL` at most once per `resolve_scope` call (and consider a partial index `WHERE initial_key IS NOT NULL`). Combine `library_summary()` + count/duration/size totals into a single covering query on unfiltered loads. Avoid rebuilding `where_sql` / re-evaluating `hide_duplicates` `GROUP BY` up to 4× per call.
-- [ ] **Replace 6+ full-history `play_events` scans in `get_recap`** (`HIGH`)
+- [x] **Replace 6+ full-history `play_events` scans in `get_recap`** (`HIGH`)
+  - **Done:** New tracks and milestones no longer read the whole history. The new-artists query stays: uncredited songs use the raw tag, so no index can answer it.
   - **Location:** `crates/storage/src/recap/totals.rs:70-98`, `crates/storage/src/recap/library_mix.rs:75-125`
   - **Fix:** Rewrite `new_tracks` and `new_artists` to inspect only distinct tracks/artists played in `[from, to)` using `NOT EXISTS (... AND prev.started_at < ?1)` (leveraging `idx_play_events_track(track_id, started_at)`). Rewrite `recap_milestones` using a prior `COUNT(*)` (`base`) + `LIMIT 1 OFFSET (milestone - base - 1)` only for milestones inside `(base, base + in_range]`.
-- [ ] **Stop unbounded eviction-timer task spawning in `SoundCache`** (`MEDIUM`)
+- [x] **Stop unbounded eviction-timer task spawning in `SoundCache`** (`MEDIUM`)
   - **Location:** `crates/storage/src/embeddings.rs:66-78, 158-186`
   - **Fix:** Track `eviction_scheduled: bool` (or store/abort an `AbortHandle`) so repeated `sound_matrix()` calls do not pile up sleeping 5-minute Tokio tasks.
-- [ ] **Wrap `mark_tracks_source` in a transaction** (`MEDIUM`)
+- [x] **Wrap `mark_tracks_source` in a transaction** (`MEDIUM`)
   - **Location:** `crates/storage/src/library/edit.rs:199-225`
   - **Fix:** Execute all chunked `UPDATE`s inside a single SQLite transaction.
 - [-] **Fix quadratic artist/album reconciliation** (`MEDIUM`)
   - **Not done:** covered by the artist grouping work (cc052af5).
   - **Location:** `crates/domain/src/artist_credit.rs:138-151, 205-209, 228-244, 269-287`, `crates/domain/src/album_grouping.rs:84-90`, `crates/storage/src/library_reconcile/{artists.rs:31-41,313, albums.rs:48-70}`
   - **Fix:** Reuse precomputed `artist_match_key` in `parse_artists_plan`; track `id -> name` in `reconcile_artists` instead of O(A²) `by_name.retain(...)`; replace O(M²) `Vec::find` with `HashMap` in `pick_display_name` and `resolve_album_artist`; split `&str` slices in-place in `split_credits` and iterate bytes for ASCII `collapse_long_vowels`; compute `album_title_key` once per track in `compute_album_diffs`.
-- [ ] **Consolidate duplicated URI/percent-coding & Fisher-Yates helpers** (`LOW–MEDIUM`)
+- [x] **Consolidate duplicated URI/percent-coding & Fisher-Yates helpers** (`LOW–MEDIUM`)
+  - **Done:** In `domain::percent` and `domain::fnv`. Malformed `%` sequences are now rejected everywhere, and the raw text is used instead.
   - **Locations:**
     - 4× percent-decoders: `domain/src/autoeq.rs:101-116`, `storage/src/library/path_lookup.rs:23-39`, `desktop-integration/src/media_controls/windows.rs:345-360`, `providers/src/model.rs:320-339`.
     - 2× percent-encoders: `metadata/src/text.rs:133-147`, `providers/src/model.rs:307-317` (use hex lookup table instead of per-byte `format!`).
@@ -214,13 +217,16 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
 
 ### 2.3 Library Scanner, Refresh, Metadata, Downloads & Lyrics-Text
 
-- [ ] **Batch library relink & duplicate merge into one transaction** (`HIGH`)
+- [x] **Batch library relink & duplicate merge into one transaction** (`HIGH`)
+  - **Done:** Merges are saved 100 at a time, so progress and the cancel button keep working.
   - **Location:** `crates/library/src/refresh/relink.rs:65-156`, `crates/library/src/refresh/mod.rs:150-169`
   - **Fix:** Add `Database::merge_tracks_batch(&[(i64, Vec<i64>, Vec<String>)])` in `crates/storage` running in one transaction with one `sounds.clear()` at the end. Reuse `present_buckets` when `rows` didn't change, and throttle `relink_missing` progress by `CHECK_PROGRESS_EVERY`.
-- [ ] **Reduce scanner contention, double passes & Windows prefix mismatch** (`MEDIUM`)
+- [-] **Reduce scanner contention, double passes & Windows prefix mismatch** (`MEDIUM`)
+  - **Not done:** Belongs to the library scaling work.
   - **Location:** `crates/library/src/cover_finder.rs:76-104, 114-154, 183-185`, `crates/library/src/scanner.rs:207-250`, `crates/library/src/scan_paths.rs:28-35, 114-118`
   - **Fix:** Fast-path `dir_album_hint.read()` before `write()` in `record_dir_album`; cache `home_dir_canonical()` in `OnceLock`; wrap `track_dir.canonicalize()` in `strip_verbatim_prefix` (Windows fix); use `eq_ignore_ascii_case` in `find_cover_in_dir`; merge the two `walk.files` passes in `scanner.rs`; use single `fs::metadata()` in `scan_paths.rs` and skip `db.aliases_among(&[])`.
-- [ ] **Metadata HTTP retry consistency, concurrency & deduplication** (`MEDIUM`)
+- [x] **Metadata HTTP retry consistency, concurrency & deduplication** (`MEDIUM`)
+  - **Done:** Scrobbles are never repeated: a retry after a timeout could count a play twice.
   - **Location:** `crates/metadata/src/{cover_io.rs, cover_archive/mod.rs, cover_archive/stores.rs, listenbrainz.rs, lastfm.rs, acoustid.rs, musicbrainz.rs, musicbrainz_credits.rs}`, `crates/downloads/src/{lib.rs, manager.rs, provider.rs}`
   - **Fix:**
     - `cover_io.rs`: use `tokio::fs::try_exists` instead of sync `Path::exists()`; use PID+atomic sequence `.tmp` names with cleanup on error; route downloads through `http::send_with_retry`.
@@ -231,7 +237,8 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
     - `acoustid.rs:229-265, 335-341`: deduplicate with a `HashSet` (fixes surviving non-adjacent equal-score duplicates) and share the artist-joining helper.
     - `musicbrainz.rs:297-313` vs `musicbrainz_credits.rs:112-119`: share artist-credit joining helper.
     - `downloads/src/`: populate `DownloadJob.actual_sha256` from `calculated_sha256` or remove the dead field.
-- [ ] **Avoid double `reading(morpheme)` call in `lyrics-text`** (`LOW`)
+- [x] **Avoid double `reading(morpheme)` call in `lyrics-text`** (`LOW`)
+  - **Done:** The furigana backtracking stays, lyric lines are short.
   - **Location:** `crates/lyrics-text/src/words.rs:205-217` (and memoize/avoid backtracking `String` allocs in `furigana.rs:67-97`).
 
 ### 2.4 Oversized Crate Modules (>450 LOC — Optional Follow-Up Splits)

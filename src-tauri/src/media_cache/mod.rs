@@ -83,12 +83,7 @@ pub async fn with_thumbnail<T: Send + 'static>(
 
 /// Deterministic 64-bit FNV-1a hash used for I/O-free media cache-busting query versions.
 pub fn fnv64(input: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in input.as_bytes() {
-        hash ^= u64::from(b);
-        hash = hash.wrapping_mul(0x100_0000_01b3);
-    }
-    hash
+    domain::fnv::hash(input)
 }
 
 /// Validated, size-limited local image file behind a path; `None` for bad paths or oversized files.

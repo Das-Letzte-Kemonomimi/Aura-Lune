@@ -11,14 +11,7 @@ pub const DEFAULT_LASTFM_API_SECRET: &str = "425b55779f4227dda7900343f6048563";
 use md5::{Digest, Md5};
 
 pub fn md5_hex(data: &[u8]) -> String {
-    let mut hasher = Md5::new();
-    hasher.update(data);
-    let result = hasher.finalize();
-    let mut s = String::with_capacity(32);
-    for b in result {
-        s.push_str(&format!("{b:02x}"));
-    }
-    s
+    hex::encode(Md5::digest(data))
 }
 
 // =========================================================================
@@ -44,6 +37,16 @@ pub struct LastFmTrackInfo<'a> {
     pub duration_sec: Option<u64>,
 }
 
+impl<'a> LastFmTrackInfo<'a> {
+    fn known_album(&self) -> Option<&'a str> {
+        self.album.filter(|album| !album.trim().is_empty())
+    }
+
+    fn known_duration(&self) -> Option<u64> {
+        self.duration_sec.filter(|&seconds| seconds > 0)
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct LastFmAuthOverride<'a> {
     pub api_key: Option<&'a str>,
@@ -64,11 +67,14 @@ impl Default for LastFmClient {
 
 impl LastFmClient {
     pub fn new() -> Self {
-        let http = crate::http::LazyClient::new(std::time::Duration::from_secs(12));
+        Self::with_base_url("https://ws.audioscrobbler.com/2.0/")
+    }
 
+    /// A client for another address, for tests.
+    pub fn with_base_url(base_url: impl Into<String>) -> Self {
         Self {
-            http,
-            base_url: "https://ws.audioscrobbler.com/2.0/".to_string(),
+            http: crate::http::LazyClient::new(std::time::Duration::from_secs(12)),
+            base_url: base_url.into(),
         }
     }
 
@@ -95,6 +101,46 @@ impl LastFmClient {
         md5_hex(pre_hash.as_bytes())
     }
 
+    /// Signs and posts one method call. Sent once: repeating a scrobble that timed out could
+    /// count a play twice.
+    async fn call(
+        &self,
+        method: &str,
+        auth: LastFmAuthOverride<'_>,
+        mut params: BTreeMap<&str, String>,
+    ) -> Result<serde_json::Value, ScrobbleError> {
+        let key = auth.api_key.unwrap_or(DEFAULT_LASTFM_API_KEY).trim();
+        let secret = auth.api_secret.unwrap_or(DEFAULT_LASTFM_API_SECRET).trim();
+        params.insert("api_key", key.to_string());
+        params.insert("method", method.to_string());
+        let signature = self.calculate_signature(&params, secret);
+        params.insert("api_sig", signature);
+        params.insert("format", "json".to_string());
+
+        let res = self
+            .client()?
+            .post(&self.base_url)
+            .form(&params)
+            .send()
+            .await
+            .map_err(|e| ScrobbleError::Network(format!("Last.fm {method} failed: {e}")))?;
+        read_answer(res).await
+    }
+
+    /// [`Self::call`] for the methods that only take something in. An accepted request counts even
+    /// when the answer is unreadable: reported as failed, the play would be sent again.
+    async fn submit(
+        &self,
+        method: &str,
+        auth: LastFmAuthOverride<'_>,
+        params: BTreeMap<&str, String>,
+    ) -> Result<(), ScrobbleError> {
+        match self.call(method, auth, params).await {
+            Ok(_) | Err(ScrobbleError::Parse(_)) => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Fetches a new `auth.getToken` token for authorisation in the browser.
     pub async fn get_auth_token(&self, api_key: Option<&str>) -> Result<String, ScrobbleError> {
         let key = api_key.unwrap_or(DEFAULT_LASTFM_API_KEY).trim();
@@ -109,27 +155,10 @@ impl LastFmClient {
                 "Network error while fetching the Last.fm token: {e}"
             ))
         })?;
-
-        if !res.status().is_success() {
-            return Err(ScrobbleError::Service(format!(
-                "Last.fm server returned HTTP error: {}",
-                res.status()
-            )));
-        }
-
-        let json: serde_json::Value = res.json().await.map_err(|e| {
-            ScrobbleError::Parse(format!("Failed to parse the Last.fm JSON response: {e}"))
-        })?;
-
-        if let Some(err_msg) = json.get("message").and_then(|m| m.as_str()) {
-            return Err(ScrobbleError::Service(format!("Last.fm error: {err_msg}")));
-        }
-
-        let token = json.get("token").and_then(|t| t.as_str()).ok_or_else(|| {
+        let json = read_answer(res).await?;
+        json["token"].as_str().map(str::to_string).ok_or_else(|| {
             ScrobbleError::Parse("No 'token' field in the Last.fm response".to_string())
-        })?;
-
-        Ok(token.to_string())
+        })
     }
 
     /// Exchanges the token the user authorised for a permanent `session_key`.
@@ -139,55 +168,21 @@ impl LastFmClient {
         api_key: Option<&str>,
         api_secret: Option<&str>,
     ) -> Result<LastFmSession, ScrobbleError> {
-        let key = api_key.unwrap_or(DEFAULT_LASTFM_API_KEY).trim();
-        let secret = api_secret.unwrap_or(DEFAULT_LASTFM_API_SECRET).trim();
-
-        let mut params = BTreeMap::new();
-        params.insert("api_key", key.to_string());
-        params.insert("method", "auth.getSession".to_string());
-        params.insert("token", token.trim().to_string());
-
-        let sig = self.calculate_signature(&params, secret);
-        params.insert("api_sig", sig);
-        params.insert("format", "json".to_string());
-
-        let res = self
-            .client()?
-            .post(&self.base_url)
-            .form(&params)
-            .send()
-            .await
-            .map_err(|e| ScrobbleError::Network(format!("Last.fm session request failed: {e}")))?;
-
-        let json: serde_json::Value = res.json().await.map_err(|e| {
-            ScrobbleError::Parse(format!("Failed to parse the Last.fm session JSON: {e}"))
-        })?;
-
-        if let Some(err_msg) = json.get("message").and_then(|m| m.as_str()) {
-            return Err(ScrobbleError::Service(format!(
-                "Failed to get a Last.fm session: {err_msg}"
-            )));
-        }
-
-        let session_obj = json.get("session").ok_or_else(|| {
-            ScrobbleError::Parse("No 'session' object in the Last.fm response".to_string())
-        })?;
-
-        let username = session_obj
-            .get("name")
-            .and_then(|n| n.as_str())
-            .ok_or_else(|| ScrobbleError::Parse("No user name in the session".to_string()))?
-            .to_string();
-
-        let session_key = session_obj
-            .get("key")
-            .and_then(|k| k.as_str())
-            .ok_or_else(|| ScrobbleError::Parse("No session key in the response".to_string()))?
-            .to_string();
-
+        let auth = LastFmAuthOverride {
+            api_key,
+            api_secret,
+        };
+        let params = BTreeMap::from([("token", token.trim().to_string())]);
+        let json = self.call("auth.getSession", auth, params).await?;
+        let field = |name: &str| {
+            json["session"][name]
+                .as_str()
+                .map(str::to_string)
+                .ok_or_else(|| ScrobbleError::Parse(format!("No '{name}' in the Last.fm session")))
+        };
         Ok(LastFmSession {
-            username,
-            session_key,
+            username: field("name")?,
+            session_key: field("key")?,
         })
     }
 
@@ -205,44 +200,16 @@ impl LastFmClient {
             ));
         }
 
-        let key = api_key.unwrap_or(DEFAULT_LASTFM_API_KEY).trim();
-        let secret = api_secret.unwrap_or(DEFAULT_LASTFM_API_SECRET).trim();
-
-        let mut params = BTreeMap::new();
-        params.insert("api_key", key.to_string());
-        params.insert("method", "user.getInfo".to_string());
-        params.insert("sk", clean_sk.to_string());
-
-        let sig = self.calculate_signature(&params, secret);
-        params.insert("api_sig", sig);
-        params.insert("format", "json".to_string());
-
-        let res = self
-            .client()?
-            .post(&self.base_url)
-            .form(&params)
-            .send()
-            .await
-            .map_err(|e| ScrobbleError::Network(format!("Failed to connect to Last.fm: {e}")))?;
-
-        let json: serde_json::Value = res.json().await.map_err(|e| {
-            ScrobbleError::Parse(format!("Failed to parse the Last.fm profile: {e}"))
-        })?;
-
-        if let Some(err_msg) = json.get("message").and_then(|m| m.as_str()) {
-            return Err(ScrobbleError::Service(format!(
-                "Invalid Last.fm session key: {err_msg}"
-            )));
-        }
-
-        let user_name = json
-            .get("user")
-            .and_then(|u| u.get("name"))
-            .and_then(|n| n.as_str())
+        let auth = LastFmAuthOverride {
+            api_key,
+            api_secret,
+        };
+        let params = BTreeMap::from([("sk", clean_sk.to_string())]);
+        let json = self.call("user.getInfo", auth, params).await?;
+        Ok(json["user"]["name"]
+            .as_str()
             .unwrap_or("Last.fm user")
-            .to_string();
-
-        Ok(user_name)
+            .to_string())
     }
 
     /// Sends the "Now Playing" status (the track playing now) to the Last.fm profile.
@@ -257,54 +224,20 @@ impl LastFmClient {
             return Ok(());
         }
 
-        let key = auth.api_key.unwrap_or(DEFAULT_LASTFM_API_KEY).trim();
-        let secret = auth.api_secret.unwrap_or(DEFAULT_LASTFM_API_SECRET).trim();
-
-        let mut params = BTreeMap::new();
-        params.insert("api_key", key.to_string());
-        params.insert("artist", track_info.artist.to_string());
-        params.insert("method", "track.updateNowPlaying".to_string());
-        params.insert("sk", clean_sk.to_string());
-        params.insert("track", track_info.track.to_string());
-
-        if let Some(alb) = track_info.album
-            && !alb.trim().is_empty()
-        {
-            params.insert("album", alb.to_string());
+        let mut params = BTreeMap::from([
+            ("artist", track_info.artist.to_string()),
+            ("track", track_info.track.to_string()),
+            ("sk", clean_sk.to_string()),
+        ]);
+        if let Some(album) = track_info.known_album() {
+            params.insert("album", album.to_string());
         }
-
-        let dur_str;
-        if let Some(dur) = track_info.duration_sec
-            && dur > 0
-        {
-            dur_str = dur.to_string();
-            params.insert("duration", dur_str);
+        if let Some(seconds) = track_info.known_duration() {
+            params.insert("duration", seconds.to_string());
         }
-
-        let sig = self.calculate_signature(&params, secret);
-        params.insert("api_sig", sig);
-        params.insert("format", "json".to_string());
-
-        let res = self
-            .client()?
-            .post(&self.base_url)
-            .form(&params)
-            .send()
+        self.submit("track.updateNowPlaying", auth, params)
             .await
-            .map_err(|e| {
-                ScrobbleError::Network(format!("Failed to send Now Playing to Last.fm: {e}"))
-            })?;
-
-        if !res.status().is_success() {
-            let status = res.status();
-            let text = res.text().await.unwrap_or_default();
-            warn!("Last.fm Now Playing error ({}): {}", status, text);
-            return Err(ScrobbleError::Service(format!(
-                "Last.fm returned HTTP error {status}: {text}"
-            )));
-        }
-        let body = res.text().await.unwrap_or_default();
-        check_lastfm_json_error(&body)?;
+            .inspect_err(|e| warn!("Last.fm Now Playing error: {e}"))?;
 
         debug!(
             "Sent the Now Playing status to Last.fm: {} - {}",
@@ -326,55 +259,21 @@ impl LastFmClient {
             return Ok(());
         }
 
-        let key = auth.api_key.unwrap_or(DEFAULT_LASTFM_API_KEY).trim();
-        let secret = auth.api_secret.unwrap_or(DEFAULT_LASTFM_API_SECRET).trim();
-
-        let mut params = BTreeMap::new();
-        params.insert("api_key", key.to_string());
-        params.insert("artist[0]", track_info.artist.to_string());
-        params.insert("method", "track.scrobble".to_string());
-        params.insert("sk", clean_sk.to_string());
-        params.insert("timestamp[0]", timestamp.to_string());
-        params.insert("track[0]", track_info.track.to_string());
-
-        if let Some(alb) = track_info.album
-            && !alb.trim().is_empty()
-        {
-            params.insert("album[0]", alb.to_string());
+        let mut params = BTreeMap::from([
+            ("artist[0]", track_info.artist.to_string()),
+            ("track[0]", track_info.track.to_string()),
+            ("timestamp[0]", timestamp.to_string()),
+            ("sk", clean_sk.to_string()),
+        ]);
+        if let Some(album) = track_info.known_album() {
+            params.insert("album[0]", album.to_string());
         }
-
-        let dur_str;
-        if let Some(dur) = track_info.duration_sec
-            && dur > 0
-        {
-            dur_str = dur.to_string();
-            params.insert("duration[0]", dur_str);
+        if let Some(seconds) = track_info.known_duration() {
+            params.insert("duration[0]", seconds.to_string());
         }
-
-        let sig = self.calculate_signature(&params, secret);
-        params.insert("api_sig", sig);
-        params.insert("format", "json".to_string());
-
-        let res = self
-            .client()?
-            .post(&self.base_url)
-            .form(&params)
-            .send()
+        self.submit("track.scrobble", auth, params)
             .await
-            .map_err(|e| {
-                ScrobbleError::Network(format!("Failed to send the scrobble to Last.fm: {e}"))
-            })?;
-
-        if !res.status().is_success() {
-            let status = res.status();
-            let text = res.text().await.unwrap_or_default();
-            error!("Last.fm scrobble error ({}): {}", status, text);
-            return Err(ScrobbleError::Service(format!(
-                "Last.fm returned HTTP error {status}: {text}"
-            )));
-        }
-        let body = res.text().await.unwrap_or_default();
-        check_lastfm_json_error(&body)?;
+            .inspect_err(|e| error!("Last.fm scrobble error: {e}"))?;
 
         info!(
             "Scrobble submitted to Last.fm: {} - {}",
@@ -384,18 +283,27 @@ impl LastFmClient {
     }
 }
 
-fn check_lastfm_json_error(body: &str) -> Result<(), ScrobbleError> {
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(body) else {
-        return Ok(());
-    };
-    if let Some(code) = json.get("error").and_then(|v| v.as_i64()) {
-        let message = json
-            .get("message")
-            .and_then(|v| v.as_str())
-            .unwrap_or("Unknown Last.fm error");
+/// The JSON of an answer. Last.fm explains a refusal in the body, also of a 4xx answer, so that
+/// text comes before the bare status.
+async fn read_answer(res: reqwest::Response) -> Result<serde_json::Value, ScrobbleError> {
+    let status = res.status();
+    let body = res
+        .text()
+        .await
+        .map_err(|e| ScrobbleError::Network(format!("Failed to read the Last.fm answer: {e}")))?;
+    let json = serde_json::from_str::<serde_json::Value>(&body);
+    if let Ok(json) = &json
+        && let Some(code) = json["error"].as_i64()
+    {
+        let message = json["message"].as_str().unwrap_or("Unknown Last.fm error");
         return Err(ScrobbleError::Service(format!(
             "Last.fm API error {code}: {message}"
         )));
     }
-    Ok(())
+    if !status.is_success() {
+        return Err(ScrobbleError::Service(format!(
+            "Last.fm returned HTTP error {status}"
+        )));
+    }
+    json.map_err(|e| ScrobbleError::Parse(format!("Failed to parse the Last.fm answer: {e}")))
 }

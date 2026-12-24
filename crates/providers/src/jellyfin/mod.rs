@@ -89,17 +89,11 @@ impl MusicProvider for JellyfinProvider {
     }
 
     fn auth_status(&self) -> ProviderAuthStatus {
-        if self.config.is_configured() {
-            let host_label = reqwest::Url::parse(self.config.server_url.trim())
-                .ok()
-                .and_then(|u| u.host_str().map(str::to_string))
-                .unwrap_or_else(|| self.config.server_url.clone());
-            ProviderAuthStatus::SignedIn {
-                account_label: format!("{} @ {host_label}", self.config.username.trim()),
-            }
-        } else {
-            ProviderAuthStatus::SignedOut
-        }
+        crate::shared::server_auth_status(
+            self.config.is_configured(),
+            &self.config.server_url,
+            &self.config.username,
+        )
     }
 
     fn server_sync(&self) -> Option<&dyn crate::sync::ServerSync> {

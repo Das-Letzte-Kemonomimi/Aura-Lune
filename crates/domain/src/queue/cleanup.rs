@@ -208,11 +208,7 @@ impl PlaybackQueue {
                 if slice.len() <= 1 {
                     return 0;
                 }
-                let mut rng = SplitMix64::new(fresh_shuffle_seed());
-                for i in (1..slice.len()).rev() {
-                    let j = (rng.next_u64() % (i as u64 + 1)) as usize;
-                    slice.swap(i, j);
-                }
+                SplitMix64::new(fresh_shuffle_seed()).shuffle(slice);
                 let count = slice.len();
                 self.bump_items_revision();
                 self.rebuild_shuffle_order();

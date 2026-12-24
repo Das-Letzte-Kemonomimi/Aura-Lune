@@ -52,11 +52,7 @@ pub fn sanitize_cache_id(raw: &str) -> String {
     if clean == raw && !clean.is_empty() && clean.len() <= 64 {
         return clean;
     }
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in raw.as_bytes() {
-        hash ^= *byte as u64;
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
+    let hash = domain::fnv::hash(raw);
     let prefix: String = clean.chars().take(48).collect();
     if prefix.is_empty() {
         format!("track_{hash:016x}")
@@ -76,10 +72,15 @@ pub fn part_file_name(key: &str, pid: u32, seq: u64) -> String {
     format!("{key}.{pid}.{seq}{PART_MARKER}")
 }
 
+/// A file that is being written: it has `.tmp.` or an old `.tmp` ending in its name.
+fn is_temp_name(name: &str) -> bool {
+    name.ends_with(".tmp") || name.contains(".tmp.")
+}
+
 pub fn is_audio_cache_filename(name: &str) -> bool {
     !name.contains(PART_MARKER)
         && !name.ends_with(".ytdl")
-        && !name.ends_with(".tmp")
+        && !is_temp_name(name)
         && !name.ends_with(".meta.json")
         && !name.ends_with(".wave.json")
         && !(name.starts_with("browse_") && name.ends_with(".json"))
@@ -139,13 +140,9 @@ pub fn read_sidecar_meta(cache_dir: &Path, video_id: &str) -> Option<CachedProvi
 }
 
 pub fn write_sidecar_meta(cache_dir: &Path, video_id: &str, meta: &CachedProviderSidecar) {
-    let _ = std::fs::create_dir_all(cache_dir);
     let path = sidecar_meta_path(cache_dir, &sanitize_cache_id(video_id));
     if let Ok(json) = serde_json::to_string_pretty(meta) {
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, json).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
-        }
+        let _ = metadata::fs_util::write_atomic(&path, json);
     }
 }
 
@@ -228,196 +225,121 @@ fn remove_companion_sidecars(audio_path: &Path) {
     let _ = std::fs::remove_file(dir.join(format!("{stem}.wave.json")));
 }
 
-/// Evicts oldest-used audio cache files (and their `.meta.json` / `.wave.json` companions)
-/// until total audio cache size fits within `max_bytes`, returning bytes freed. The files in `keep`
-/// (the one just resolved, the one playing now) are never evicted, but count towards the size.
-pub fn prune_audio_cache_to_budget(cache_dir: &Path, keep: &[&Path], max_bytes: u64) -> u64 {
-    let Ok(entries) = std::fs::read_dir(cache_dir) else {
-        return 0;
+struct CachedFile {
+    path: PathBuf,
+    modified: SystemTime,
+    len: u64,
+}
+
+/// The files in `dir` whose name is `wanted`. Empty when the folder cannot be read.
+fn files_in(dir: &Path, wanted: impl Fn(&str) -> bool) -> Vec<CachedFile> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
     };
-    let mut files: Vec<(PathBuf, SystemTime, u64)> = Vec::new();
-    let mut keep_bytes = 0_u64;
+    entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_str().is_some_and(&wanted))
+        .filter_map(|entry| {
+            let path = entry.path();
+            let meta = std::fs::metadata(&path).ok().filter(|m| m.is_file())?;
+            Some(CachedFile {
+                modified: meta.modified().unwrap_or(std::time::UNIX_EPOCH),
+                len: meta.len(),
+                path,
+            })
+        })
+        .collect()
+}
 
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        if !is_audio_cache_filename(name) {
-            continue;
-        }
-        let meta = entry.metadata().ok();
-        let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-        if keep.contains(&path.as_path()) {
-            keep_bytes = keep_bytes.saturating_add(len);
-            continue;
-        }
-        let modified = meta
-            .as_ref()
-            .and_then(|m| m.modified().ok())
-            .unwrap_or(std::time::UNIX_EPOCH);
-        files.push((path, modified, len));
-    }
-
-    let mut total_bytes: u64 = files
+/// Removes the oldest files until all of them together fit in `max_bytes` and returns the bytes
+/// freed. The files in `keep` stay, but count towards the size.
+fn evict_oldest(
+    mut files: Vec<CachedFile>,
+    keep: &[&Path],
+    max_bytes: u64,
+    on_removed: impl Fn(&Path),
+) -> u64 {
+    let mut total_bytes = files
         .iter()
-        .map(|(_, _, len)| *len)
-        .sum::<u64>()
-        .saturating_add(keep_bytes);
-
-    let mut freed = 0_u64;
-    if total_bytes > max_bytes {
-        files.sort_by_key(|(_, modified, _)| *modified);
-        for (path, _, len) in files {
-            if total_bytes <= max_bytes {
-                break;
-            }
-            if std::fs::remove_file(&path).is_ok() {
-                remove_companion_sidecars(&path);
-                total_bytes = total_bytes.saturating_sub(len);
-                freed = freed.saturating_add(len);
-            }
-        }
+        .fold(0_u64, |sum, file| sum.saturating_add(file.len));
+    if total_bytes <= max_bytes {
+        return 0;
     }
-    if max_bytes == 0 {
-        // Clean up any orphaned sidecar files whose audio file was already removed.
-        let keep_stems: Vec<String> = keep
-            .iter()
-            .filter_map(|p| p.file_stem())
-            .filter_map(|s| s.to_str())
-            .map(str::to_string)
-            .collect();
-        if let Ok(entries) = std::fs::read_dir(cache_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if !path.is_file() {
-                    continue;
-                }
-                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-                    continue;
-                };
-                if (name.ends_with(".meta.json") || name.ends_with(".wave.json"))
-                    && !keep_stems
-                        .iter()
-                        .any(|stem| name.starts_with(&format!("{stem}.")))
-                {
-                    let _ = std::fs::remove_file(path);
-                }
-            }
+    files.sort_by_key(|file| file.modified);
+    let mut freed = 0_u64;
+    for file in &files {
+        if total_bytes <= max_bytes {
+            break;
         }
+        if keep.contains(&file.path.as_path()) || std::fs::remove_file(&file.path).is_err() {
+            continue;
+        }
+        on_removed(&file.path);
+        total_bytes = total_bytes.saturating_sub(file.len);
+        freed = freed.saturating_add(file.len);
     }
     freed
 }
 
+/// Evicts oldest-used audio cache files (and their `.meta.json` / `.wave.json` companions)
+/// until total audio cache size fits within `max_bytes`, returning bytes freed. The files in `keep`
+/// (the one just resolved, the one playing now) are never evicted, but count towards the size.
+pub fn prune_audio_cache_to_budget(cache_dir: &Path, keep: &[&Path], max_bytes: u64) -> u64 {
+    let audio = files_in(cache_dir, is_audio_cache_filename);
+    let freed = evict_oldest(audio, keep, max_bytes, remove_companion_sidecars);
+    if max_bytes == 0 {
+        remove_orphaned_sidecars(cache_dir, keep);
+    }
+    freed
+}
+
+/// Removes the sidecar files that belong to none of the `keep` files.
+fn remove_orphaned_sidecars(cache_dir: &Path, keep: &[&Path]) {
+    let keep_prefixes: Vec<String> = keep
+        .iter()
+        .filter_map(|path| path.file_stem()?.to_str())
+        .map(|stem| format!("{stem}."))
+        .collect();
+    let orphans = files_in(cache_dir, |name| {
+        (name.ends_with(".meta.json") || name.ends_with(".wave.json"))
+            && !keep_prefixes.iter().any(|prefix| name.starts_with(prefix))
+    });
+    for file in orphans {
+        let _ = std::fs::remove_file(file.path);
+    }
+}
+
 /// Counts cached audio files and total bytes used inside `cache_dir`.
 pub fn cached_dir_stats(cache_dir: &Path) -> (usize, u64) {
-    let Ok(entries) = std::fs::read_dir(cache_dir) else {
-        return (0, 0);
-    };
-    let mut audio_tracks = 0_usize;
-    let mut total_bytes = 0_u64;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let Ok(meta) = entry.metadata() else {
-            continue;
-        };
-        let name = path.file_name().and_then(|n| n.to_str());
-        if name.is_some_and(|n| n.contains(PART_MARKER)) {
-            continue;
-        }
-        total_bytes = total_bytes.saturating_add(meta.len());
-        if name.is_some_and(is_audio_cache_filename) && meta.len() >= MIN_VALID_AUDIO_BYTES {
-            audio_tracks += 1;
-        }
-    }
+    let files = files_in(cache_dir, |name| !name.contains(PART_MARKER));
+    let total_bytes = files.iter().map(|file| file.len).sum();
+    let audio_tracks = files
+        .iter()
+        .filter(|file| file.len >= MIN_VALID_AUDIO_BYTES)
+        .filter_map(|file| file.path.file_name()?.to_str())
+        .filter(|name| is_audio_cache_filename(name))
+        .count();
     (audio_tracks, total_bytes)
 }
 
 /// Counts non-temp files and total bytes inside `dir` (used for `provider-covers/`).
 pub fn dir_file_stats(dir: &Path) -> (usize, u64) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return (0, 0);
-    };
-    let mut count = 0_usize;
-    let mut total_bytes = 0_u64;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        if name.ends_with(".tmp") || name.contains(".tmp.") || name.ends_with(".part") {
-            continue;
-        }
-        if let Ok(meta) = entry.metadata() {
-            count += 1;
-            total_bytes = total_bytes.saturating_add(meta.len());
-        }
-    }
-    (count, total_bytes)
+    let files = files_in(dir, is_finished_file);
+    (files.len(), files.iter().map(|file| file.len).sum())
+}
+
+fn is_finished_file(name: &str) -> bool {
+    !is_temp_name(name) && !name.ends_with(".part")
 }
 
 /// Evicts oldest-used files inside `dir` until total bytes fit within `max_bytes`, returning bytes freed.
 pub fn prune_files_to_budget(dir: &Path, keep_path: Option<&Path>, max_bytes: u64) -> u64 {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
-    };
-    let mut files: Vec<(PathBuf, SystemTime, u64)> = Vec::new();
-    let mut keep_bytes = 0_u64;
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        if name.ends_with(".tmp") || name.contains(".tmp.") || name.ends_with(".part") {
-            continue;
-        }
-        let meta = entry.metadata().ok();
-        let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-        if keep_path.is_some_and(|k| k == path.as_path()) {
-            keep_bytes = keep_bytes.saturating_add(len);
-            continue;
-        }
-        let modified = meta
-            .as_ref()
-            .and_then(|m| m.modified().ok())
-            .unwrap_or(std::time::UNIX_EPOCH);
-        files.push((path, modified, len));
-    }
-
-    let mut total_bytes: u64 = files
-        .iter()
-        .map(|(_, _, len)| *len)
-        .sum::<u64>()
-        .saturating_add(keep_bytes);
-    if total_bytes <= max_bytes {
-        return 0;
-    }
-
-    files.sort_by_key(|(_, modified, _)| *modified);
-    let mut freed = 0_u64;
-    for (path, _, len) in files {
-        if total_bytes <= max_bytes {
-            break;
-        }
-        if std::fs::remove_file(&path).is_ok() {
-            total_bytes = total_bytes.saturating_sub(len);
-            freed = freed.saturating_add(len);
-        }
-    }
-    freed
+    evict_oldest(
+        files_in(dir, is_finished_file),
+        keep_path.as_slice(),
+        max_bytes,
+        |_| {},
+    )
 }
 
 /// Removes all downloaded stream cache files in `cache_dir` and returns total bytes freed.

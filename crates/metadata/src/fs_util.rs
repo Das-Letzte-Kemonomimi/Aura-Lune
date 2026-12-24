@@ -53,3 +53,13 @@ pub fn write_atomic(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
     std::fs::write(staged.path(), bytes)?;
     staged.persist(path)
 }
+
+/// [`write_atomic`] on a blocking thread, for async code.
+pub async fn write_atomic_async(
+    path: PathBuf,
+    bytes: impl AsRef<[u8]> + Send + 'static,
+) -> io::Result<()> {
+    tokio::task::spawn_blocking(move || write_atomic(&path, bytes))
+        .await
+        .map_err(io::Error::other)?
+}

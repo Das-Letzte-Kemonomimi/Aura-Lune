@@ -1,5 +1,7 @@
 //! Genre tag rules: multi-value splitting, and the aliases and labels used by statistics.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
 use unicode_normalization::UnicodeNormalization;
 
 /// Separator between the genres of one track in the database and the tag editor.
@@ -22,6 +24,19 @@ const ALIASES: &[(&str, &str)] = &[
 /// Labels some stores put into the genre field although they are not genres
 /// ("first half of the year", "second half of the year").
 const NOT_GENRES: &[&str] = &["上半期", "下半期"];
+
+/// The names above by the key of their spelling: what a genre counts as, `None` for no genre.
+static KNOWN_KEYS: LazyLock<HashMap<String, Option<StatisticGenre>>> = LazyLock::new(|| {
+    let not_genres = NOT_GENRES.iter().map(|label| (genre_key(label), None));
+    let aliases = ALIASES.iter().map(|(alias, english)| {
+        let genre = StatisticGenre {
+            key: genre_key(english),
+            name: english.to_string(),
+        };
+        (genre_key(alias), Some(genre))
+    });
+    not_genres.chain(aliases).collect()
+});
 
 /// One genre of a track as statistics count it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,20 +81,20 @@ pub fn genre_key(name: &str) -> String {
 pub fn statistic_genres(raw: &str) -> Vec<StatisticGenre> {
     let mut genres: Vec<StatisticGenre> = Vec::new();
     for part in split_genres(raw) {
-        let mut key = genre_key(part);
-        if key.is_empty() || NOT_GENRES.iter().any(|label| genre_key(label) == key) {
+        let key = genre_key(part);
+        if key.is_empty() {
             continue;
         }
-        let mut name = part;
-        if let Some((_, english)) = ALIASES.iter().find(|(alias, _)| genre_key(alias) == key) {
-            key = genre_key(english);
-            name = english;
-        }
-        if genres.iter().all(|genre| genre.key != key) {
-            genres.push(StatisticGenre {
+        let genre = match KNOWN_KEYS.get(&key) {
+            Some(None) => continue,
+            Some(Some(genre)) => genre.clone(),
+            None => StatisticGenre {
                 key,
-                name: name.to_string(),
-            });
+                name: part.to_string(),
+            },
+        };
+        if genres.iter().all(|known| known.key != genre.key) {
+            genres.push(genre);
         }
     }
     genres

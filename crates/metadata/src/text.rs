@@ -130,19 +130,5 @@ pub fn clean_artist_name(artist: &str) -> String {
 
 // Simple URL encoding without extra heavy dependencies
 pub mod urlencoding {
-    pub fn encode(s: &str) -> String {
-        let mut encoded = String::with_capacity(s.len() * 2);
-        for byte in s.bytes() {
-            match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                    encoded.push(byte as char);
-                }
-                b' ' => encoded.push_str("%20"),
-                _ => {
-                    encoded.push_str(&format!("%{byte:02X}"));
-                }
-            }
-        }
-        encoded
-    }
+    pub use domain::percent::encode;
 }

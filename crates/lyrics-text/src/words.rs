@@ -90,10 +90,17 @@ pub fn join_words(line: &str, morphemes: &[Morpheme]) -> Vec<LyricWord> {
             let phrase_start = previous.is_none() || !gap.is_empty() || starts_phrase(morpheme);
             words.push(LyricWord::empty(phrase_start));
         }
+        let has_kanji = text.contains(is_kanji);
+        let kanji_reading = has_kanji.then(|| reading(morpheme)).flatten();
+        let kana = if has_kanji {
+            kanji_reading.clone()
+        } else {
+            Some(text.to_string())
+        };
         append(
             &mut words,
-            parts(morpheme, text),
-            spoken(morpheme, text).as_deref(),
+            parts(kanji_reading.as_deref(), text),
+            spoken(morpheme, kana).as_deref(),
         );
         end = morpheme.range.end;
         previous = Some(morpheme);
@@ -202,19 +209,17 @@ fn reading(morpheme: &Morpheme) -> Option<String> {
     (!reading.is_empty()).then(|| reading.chars().map(to_hiragana).collect())
 }
 
-fn parts(morpheme: &Morpheme, text: &str) -> Vec<TextPart> {
-    match reading(morpheme).filter(|_| text.contains(is_kanji)) {
-        Some(reading) => split_reading(text, &reading),
+/// `reading` is the kana of a `text` that has kanji.
+fn parts(reading: Option<&str>, text: &str) -> Vec<TextPart> {
+    match reading {
+        Some(reading) => split_reading(text, reading),
         None => vec![TextPart::plain(text)],
     }
 }
 
-fn spoken(morpheme: &Morpheme, text: &str) -> Option<String> {
-    let kana = if text.contains(is_kanji) {
-        reading(morpheme)?
-    } else {
-        text.to_string()
-    };
+/// How `kana`, the reading of the piece, is pronounced.
+fn spoken(morpheme: &Morpheme, kana: Option<String>) -> Option<String> {
+    let kana = kana?;
     let pronunciation = morpheme.detail(8);
     if kana.chars().count() != pronunciation.chars().count() {
         return Some(kana);

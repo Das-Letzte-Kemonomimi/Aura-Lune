@@ -4,7 +4,7 @@ use super::*;
 use crate::tidy_after_scan;
 
 /// How often (in rows) the file check reports progress.
-pub(super) const CHECK_PROGRESS_EVERY: usize = 200;
+const CHECK_PROGRESS_EVERY: usize = 200;
 
 /// Fast path for `RefreshMode::Quick`: walks the stored library roots once, marks every seen
 /// track as present without extra `stat()` syscalls, and only classifies unseen rows and aliases.

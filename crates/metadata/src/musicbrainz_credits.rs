@@ -108,10 +108,10 @@ fn strip_brackets(title: &str) -> String {
     }
 }
 
-/// The full artist credit of a recording (`A feat. B`).
-fn credited_artist(recording: &Value) -> String {
+/// The full artist credit of a recording or release (`A feat. B`).
+pub(crate) fn credited_artist(entity: &Value) -> String {
     let mut joined = String::new();
-    for entry in recording["artist-credit"].as_array().into_iter().flatten() {
+    for entry in entity["artist-credit"].as_array().into_iter().flatten() {
         joined.push_str(entry["name"].as_str().unwrap_or_default());
         joined.push_str(entry["joinphrase"].as_str().unwrap_or_default());
     }

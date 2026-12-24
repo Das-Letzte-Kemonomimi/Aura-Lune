@@ -10,7 +10,7 @@ use tauri::Manager;
 use tracing::info;
 
 pub mod commands;
-pub mod fs_util;
+pub use metadata::fs_util;
 pub mod logging;
 pub mod media_cache;
 pub mod media_protocol;

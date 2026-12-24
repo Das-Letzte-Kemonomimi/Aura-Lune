@@ -11,31 +11,13 @@ impl Database {
     fn strip_file_scheme(s: &str) -> std::borrow::Cow<'_, str> {
         let stripped = domain::paths::strip_file_uri_str(s);
         if stripped.contains('%')
-            && let Some(decoded) = Self::percent_decode_utf8(&stripped)
+            && let Some(decoded) = domain::percent::decode(&stripped)
         {
             return std::borrow::Cow::Owned(
                 domain::paths::strip_verbatim_prefix_str(&decoded).into_owned(),
             );
         }
         stripped
-    }
-
-    fn percent_decode_utf8(input: &str) -> Option<String> {
-        let bytes = input.as_bytes();
-        let mut out = Vec::with_capacity(bytes.len());
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i] == b'%' && i + 2 < bytes.len() {
-                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
-                let val = u8::from_str_radix(hex, 16).ok()?;
-                out.push(val);
-                i += 3;
-            } else {
-                out.push(bytes[i]);
-                i += 1;
-            }
-        }
-        String::from_utf8(out).ok()
     }
 
     fn path_candidates(raw: &str) -> Vec<String> {

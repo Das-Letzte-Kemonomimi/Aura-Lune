@@ -396,16 +396,23 @@ pub(crate) async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Adds a scanned folder to [`SETTING_LIBRARY_SCAN_ROOTS`]; folders inside it are dropped.
+/// Adds scanned folders to [`SETTING_LIBRARY_SCAN_ROOTS`]; folders inside them are dropped.
 /// Anything that is not a usable library folder (a file, `/`) is ignored.
-pub async fn remember_scan_root(db: &Database, folder: &str) {
-    let path = PathBuf::from(folder);
-    let Ok(Ok(canonical)) =
-        tokio::task::spawn_blocking(move || validate_library_folder(&path)).await
-    else {
+pub async fn remember_scan_roots(db: &Database, folders: Vec<PathBuf>) {
+    let usable = tokio::task::spawn_blocking(move || {
+        folders
+            .iter()
+            .filter_map(|path| validate_library_folder(path).ok())
+            .collect::<Vec<_>>()
+    })
+    .await
+    .unwrap_or_default();
+    if usable.is_empty() {
         return;
-    };
-    let roots = merge_scan_roots(load_scan_roots(db).await, canonical);
+    }
+    let roots = usable
+        .into_iter()
+        .fold(load_scan_roots(db).await, merge_scan_roots);
     if let Err(err) = save_scan_roots(db, &roots).await {
         warn!("Could not remember the library folder: {err}");
     }

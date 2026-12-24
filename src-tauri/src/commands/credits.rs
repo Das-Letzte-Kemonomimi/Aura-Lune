@@ -58,10 +58,17 @@ pub async fn get_song_credits(
             (credits, now)
         }
     };
-    let library = state.db.library_songs().await?;
+    let library = if credits.people.is_empty() && credits.connections.is_empty() {
+        Vec::new()
+    } else {
+        state.db.library_songs().await?
+    };
+    // Compares the tags of every track.
+    let credits =
+        tokio::task::spawn_blocking(move || link_to_library(&credits, &library, track_id)).await?;
     Ok(SongCreditsDto {
         track_id,
         fetched_at,
-        credits: link_to_library(&credits, &library, track_id),
+        credits,
     })
 }

@@ -2,7 +2,8 @@
 
 use crate::cover_archive::CoverArtArchiveClient;
 use crate::error::MetadataError;
-use crate::http::{BodyError, read_bounded_body};
+use crate::fs_util::{StagedFile, write_atomic_async};
+use crate::http::{BodyError, read_bounded_body, send_with_retry};
 use crate::net_guard;
 use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};
@@ -75,10 +76,8 @@ impl CoverArtArchiveClient {
     pub async fn fetch_and_cache_cover(&self, mbid: &str) -> Result<PathBuf, MetadataError> {
         ensure_safe_token(mbid)?;
         let covers_dir = self.cache_dir.join("covers");
-        tokio::fs::create_dir_all(&covers_dir).await?;
-
         let cached_file = covers_dir.join(format!("{mbid}.jpg"));
-        if cached_file.exists() {
+        if tokio::fs::try_exists(&cached_file).await.unwrap_or(false) {
             debug!("Cover Art Cache Hit: {:?}", cached_file);
             return Ok(cached_file);
         }
@@ -86,7 +85,7 @@ impl CoverArtArchiveClient {
         let url = format!("https://coverartarchive.org/release/{mbid}/front-500");
         info!("Downloading cover from Cover Art Archive: {}", url);
 
-        let resp = self.http.client()?.get(&url).send().await?;
+        let resp = send_with_retry(self.http.client()?.get(&url)).await?;
 
         if !resp.status().is_success() {
             warn!(
@@ -102,9 +101,7 @@ impl CoverArtArchiveClient {
             return Err(MetadataError::CoverNotFound(mbid.to_string()));
         }
 
-        let temp_file = covers_dir.join(format!("{mbid}.tmp"));
-        tokio::fs::write(&temp_file, &bytes).await?;
-        tokio::fs::rename(&temp_file, &cached_file).await?;
+        write_atomic_async(cached_file.clone(), bytes).await?;
 
         info!("Cover stored in the cache: {:?}", cached_file);
         Ok(cached_file)
@@ -120,9 +117,7 @@ impl CoverArtArchiveClient {
         ensure_safe_token(file_stem)?;
         net_guard::ensure_public_https_url(url).await?;
         let covers_dir = self.cache_dir.join("covers");
-        tokio::fs::create_dir_all(&covers_dir).await?;
-
-        let resp = self.http.client()?.get(url).send().await?;
+        let resp = send_with_retry(self.http.client()?.get(url)).await?;
 
         if !resp.status().is_success() {
             return Err(MetadataError::Query(format!(
@@ -147,9 +142,7 @@ impl CoverArtArchiveClient {
             return Err(MetadataError::CoverNotFound(url.to_string()));
         }
 
-        let temp_file = covers_dir.join(format!("{file_stem}.tmp"));
-        tokio::fs::write(&temp_file, &bytes).await?;
-        tokio::fs::rename(&temp_file, &cached_file).await?;
+        write_atomic_async(cached_file.clone(), bytes).await?;
 
         info!("Cover stored successfully: {:?}", cached_file);
         Ok(cached_file)
@@ -162,7 +155,7 @@ impl CoverArtArchiveClient {
         source_path: impl AsRef<Path>,
     ) -> Result<PathBuf, MetadataError> {
         let src = source_path.as_ref();
-        if !src.exists() {
+        if !tokio::fs::try_exists(src).await.unwrap_or(false) {
             return Err(MetadataError::Io(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
                 "The given image file does not exist",
@@ -173,10 +166,9 @@ impl CoverArtArchiveClient {
         tokio::fs::create_dir_all(&covers_dir).await?;
 
         let cached_file = covers_dir.join(format!("custom_album_{album_id}.{ext}"));
-        let temp_file = covers_dir.join(format!("custom_album_{album_id}.tmp"));
-
-        tokio::fs::copy(src, &temp_file).await?;
-        tokio::fs::rename(&temp_file, &cached_file).await?;
+        let staged = StagedFile::beside(&cached_file);
+        tokio::fs::copy(src, staged.path()).await?;
+        staged.persist(&cached_file)?;
         info!(
             "Stored custom cover for album #{}: {:?}",
             album_id, cached_file
@@ -193,13 +185,8 @@ impl CoverArtArchiveClient {
     ) -> Result<PathBuf, MetadataError> {
         let clean_ext = image_extension(if ext.is_empty() { "jpg" } else { ext })?;
         let covers_dir = self.cache_dir.join("covers");
-        tokio::fs::create_dir_all(&covers_dir).await?;
-
         let cached_file = covers_dir.join(format!("custom_album_{album_id}.{clean_ext}"));
-        let temp_file = covers_dir.join(format!("custom_album_{album_id}.tmp"));
-
-        tokio::fs::write(&temp_file, bytes).await?;
-        tokio::fs::rename(&temp_file, &cached_file).await?;
+        write_atomic_async(cached_file.clone(), bytes.to_vec()).await?;
         info!(
             "Stored custom cover from binary data for album #{}: {:?}",
             album_id, cached_file
