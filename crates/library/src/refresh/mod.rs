@@ -175,6 +175,7 @@ pub async fn refresh_library_with_cancel(
     regroup(db, &reporter, &mut summary).await?;
     report(&reporter, RefreshPhase::Finishing, 0, 0);
     db.optimize().await?;
+    db.optimize_search_index().await?;
 
     info!("Library refresh ({mode:?}) finished: {summary:?}");
     Ok(summary)

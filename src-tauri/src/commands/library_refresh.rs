@@ -329,6 +329,15 @@ pub(super) async fn regroup_library_locked(state: &AppState) {
     }
 }
 
+/// Regroups the library after a scan that wrote or removed `changed` tracks, and tidies the
+/// database when they were many. The caller holds `jobs.library.lock`.
+pub(super) async fn finish_scan_locked(state: &AppState, changed: usize) {
+    regroup_library_locked(state).await;
+    if let Err(err) = library::tidy_after_scan(&state.db, changed).await {
+        warn!("Tidying the database after a scan failed: {err}");
+    }
+}
+
 /// Regroups albums and artists after a tag edit. Skipped while a library job runs (it regroups at
 /// its end anyway).
 pub async fn regroup_library(state: &AppState) {

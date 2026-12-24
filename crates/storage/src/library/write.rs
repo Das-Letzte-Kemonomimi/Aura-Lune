@@ -1,8 +1,7 @@
-//! Storing what a scan found: albums and tracks. Artists follow in `reconcile_library`.
+//! Storing albums and tracks one by one, and re-read tags. Artists follow in `reconcile_library`.
 
-use crate::{Database, RefreshedTags, ScannedTrack, StorageError, TrackRecord};
+use crate::{Database, RefreshedTags, StorageError, TrackRecord};
 use sqlx::Row;
-use std::collections::HashMap;
 
 impl Database {
     pub(super) async fn upsert_album_conn(
@@ -35,7 +34,7 @@ impl Database {
         Ok(rec.get::<i64, _>("id"))
     }
 
-    async fn upsert_track_conn(
+    pub(super) async fn upsert_track_conn(
         conn: &mut sqlx::SqliteConnection,
         track: &TrackRecord,
         album_id_override: Option<i64>,
@@ -162,61 +161,6 @@ impl Database {
         let track_id = Self::upsert_track_conn(&mut tx, track, Some(album_id)).await?;
         tx.commit().await?;
         Ok(track_id)
-    }
-
-    /// Atomically saves a batch of scanned tracks along with their albums in one transaction.
-    ///
-    /// Returns the persisted track IDs in slice order.
-    pub async fn save_scanned_tracks(
-        &self,
-        tracks: &[ScannedTrack],
-    ) -> Result<Vec<i64>, StorageError> {
-        if tracks.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let mut tx = self.pool.begin().await?;
-        // Cache `(album_title, album_artist) -> (album_id, has_year, has_cover, has_mbid)` within the tx.
-        let mut seen_albums: HashMap<(&str, &str), (i64, bool, bool, bool)> = HashMap::new();
-        let mut ids = Vec::with_capacity(tracks.len());
-
-        for item in tracks {
-            let album_key = (item.album_title.as_str(), item.album_artist.as_str());
-            let need_upsert = match seen_albums.get(&album_key) {
-                Some(&(_, has_year, has_cover, has_mbid)) => {
-                    (item.year.is_some() && !has_year)
-                        || (item.cover_path.is_some() && !has_cover)
-                        || (item.release_mbid.is_some() && !has_mbid)
-                }
-                None => true,
-            };
-
-            let album_id = if need_upsert {
-                let id = Self::upsert_album_conn(
-                    &mut tx,
-                    &item.album_title,
-                    &item.album_artist,
-                    item.year,
-                    item.cover_path.as_deref(),
-                    item.release_mbid.as_deref(),
-                )
-                .await?;
-                let prev = seen_albums.get(&album_key).copied();
-                let has_year = prev.is_some_and(|p| p.1) || item.year.is_some();
-                let has_cover = prev.is_some_and(|p| p.2) || item.cover_path.is_some();
-                let has_mbid = prev.is_some_and(|p| p.3) || item.release_mbid.is_some();
-                seen_albums.insert(album_key, (id, has_year, has_cover, has_mbid));
-                id
-            } else {
-                seen_albums[&album_key].0
-            };
-
-            let track_id = Self::upsert_track_conn(&mut tx, &item.record, Some(album_id)).await?;
-            ids.push(track_id);
-        }
-
-        tx.commit().await?;
-        Ok(ids)
     }
 
     /// Inserts or updates a track.

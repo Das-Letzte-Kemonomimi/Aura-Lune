@@ -535,7 +535,10 @@ async fn test_save_scanned_tracks_batch_matches_sequential_writes() {
         },
     ];
 
-    let ids = batch_db.save_scanned_tracks(&scanned).await.unwrap();
+    let ids = batch_db
+        .save_scanned_tracks(&scanned, &mut storage::ScanWriteCache::default())
+        .await
+        .unwrap();
     assert_eq!(ids.len(), 3);
     for item in &scanned {
         seq_db

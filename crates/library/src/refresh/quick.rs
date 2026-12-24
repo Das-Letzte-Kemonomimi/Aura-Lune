@@ -1,6 +1,7 @@
 //! The quick refresh: looks only at what changed on disk.
 
 use super::*;
+use crate::tidy_after_scan;
 
 /// How often (in rows) the file check reports progress.
 pub(super) const CHECK_PROGRESS_EVERY: usize = 200;
@@ -139,6 +140,7 @@ pub(super) async fn refresh_quick(
         regroup(db, reporter, &mut summary).await?;
     }
     report(reporter, RefreshPhase::Finishing, 0, 0);
+    tidy_after_scan(db, summary.change_count()).await?;
     info!("Library refresh (Quick) finished: {summary:?}");
     Ok(summary)
 }

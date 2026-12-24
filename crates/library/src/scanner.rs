@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use storage::{CURRENT_TAG_VERSION, Database, ScannedTrack, TrackScanEntry};
+use storage::{CURRENT_TAG_VERSION, Database, ScanWriteCache, ScannedTrack, TrackScanEntry};
 use thiserror::Error;
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
@@ -382,6 +382,7 @@ impl LibraryScanner {
         let writer = async {
             // Owned here so that a failed write drops it, which unblocks the tag readers.
             let mut rx = rx;
+            let mut cache = ScanWriteCache::default();
             let mut batch: Vec<ScannedTrack> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
             let mut indexed = 0usize;
             let mut errors = 0usize;
@@ -392,7 +393,7 @@ impl LibraryScanner {
                     None => errors += 1,
                 }
                 if batch.len() >= SCAN_DB_BATCH_SIZE {
-                    let saved = db.save_scanned_tracks(&batch).await?;
+                    let saved = db.save_scanned_tracks(&batch, &mut cache).await?;
                     indexed += saved.len();
                     batch.clear();
                     progress.advance(1, true);
@@ -402,7 +403,7 @@ impl LibraryScanner {
                 }
             }
             if !batch.is_empty() {
-                let saved = db.save_scanned_tracks(&batch).await?;
+                let saved = db.save_scanned_tracks(&batch, &mut cache).await?;
                 indexed += saved.len();
             }
             Ok::<(usize, usize), LibraryError>((indexed, errors))

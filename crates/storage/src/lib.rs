@@ -67,6 +67,7 @@ mod track_search;
 
 pub use artist_aliases::MergedArtist;
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
+pub use library::ScanWriteCache;
 pub use library_merge::{MergeOutcome, RefreshTrackRow};
 pub use library_query::{
     AlbumWithStatsRecord, ArtistSummary, ArtistTracks, FacetColumn, FacetSelection, LibraryFacets,
@@ -158,6 +159,15 @@ impl Database {
     /// Runs `PRAGMA optimize;` so SQLite refreshes query-planner statistics before shutdown.
     pub async fn optimize(&self) -> Result<(), StorageError> {
         sqlx::query("PRAGMA optimize;").execute(&self.pool).await?;
+        Ok(())
+    }
+
+    /// Merges the pieces the search index was written in, which makes searches faster after many
+    /// tracks were added.
+    pub async fn optimize_search_index(&self) -> Result<(), StorageError> {
+        sqlx::query("INSERT INTO tracks_fts (tracks_fts) VALUES ('optimize');")
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
