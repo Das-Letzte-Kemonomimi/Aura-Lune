@@ -337,16 +337,6 @@ pub async fn set_track_rating(
         .map_err(CommandError::from)
 }
 
-/// Deletes every recorded play. Lifetime per-track counters stay.
-#[tauri::command]
-pub async fn clear_listening_history(state: State<'_, AppState>) -> Result<(), CommandError> {
-    state
-        .db
-        .clear_listening_history()
-        .await
-        .map_err(CommandError::from)
-}
-
 #[tauri::command]
 pub async fn reset_track_plays(
     track_id: i64,

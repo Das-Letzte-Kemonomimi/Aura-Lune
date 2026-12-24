@@ -24,7 +24,7 @@ pub enum RestoreMode {
 }
 
 /// What a restore brought back.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RestoreSummary {
     /// Songs of the backup that are in this library.
     pub songs_matched: usize,

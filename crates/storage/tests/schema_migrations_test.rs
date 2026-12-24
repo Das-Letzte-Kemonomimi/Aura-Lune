@@ -54,6 +54,7 @@ async fn test_fresh_database_reaches_latest_schema_version() {
         .await
         .unwrap();
     assert_eq!(version, 29);
+    assert_eq!(version, storage::schema::SCHEMA_VERSION);
 }
 
 /// A version 1 database (bookmarks without CASCADE, `album_artist` holding the album title)

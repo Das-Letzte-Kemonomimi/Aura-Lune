@@ -43,7 +43,10 @@ pub(super) async fn prune_backups_in_parent(
 }
 
 /// A fresh, not yet existing backup file name in `dir` (created if needed).
-fn next_backup_path(dir: &Path, prefix: &str) -> Result<PathBuf, CommandError> {
+pub(in crate::commands) fn next_backup_path(
+    dir: &Path,
+    prefix: &str,
+) -> Result<PathBuf, CommandError> {
     std::fs::create_dir_all(dir)?;
     let stamp = crate::clock::since_epoch().as_secs();
     let mut candidate = dir.join(format!("{prefix}{stamp}.db"));

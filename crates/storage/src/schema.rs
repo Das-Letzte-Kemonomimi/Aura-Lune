@@ -2,6 +2,9 @@
 
 use crate::{Database, StorageError};
 
+/// The newest `PRAGMA user_version`, the one [`Database::run_migrations`] ends with.
+pub const SCHEMA_VERSION: i32 = 29;
+
 /// Copies `listening_history` into `play_events` (v10, and once more in v22 before the drop).
 /// `INSERT OR IGNORE` on the unique `play_key` skips rows that were already copied.
 pub(crate) const COPY_LISTENING_HISTORY_SQL: &str = r#"

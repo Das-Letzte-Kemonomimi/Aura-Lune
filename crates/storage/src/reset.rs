@@ -1,8 +1,34 @@
-//! Emptying one part of the listener's data. The songs in the library stay.
+//! Emptying one part of the listener's data, or all of it, and preparing a rebuild of the library.
 
 use crate::backup::BackupPart;
 use crate::{Database, StorageError};
 use sqlx::SqliteConnection;
+
+/// Where the sound goes and how it is buffered. It stays out of backups, because it fits this
+/// computer only, but "back to the original sound" includes it.
+const LOCAL_SOUND_SETTINGS: &[&str] = &["audio_buffer_ms", "audio_output_device", "dsp_block_size"];
+
+async fn delete_settings(
+    conn: &mut SqliteConnection,
+    keys: &[&'static str],
+) -> Result<(), StorageError> {
+    sqlx::query("DELETE FROM app_settings WHERE key IN (SELECT value FROM json_each(?1));")
+        .bind(serde_json::to_string(keys)?)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+async fn restore_default_themes(conn: &mut SqliteConnection) -> Result<(), StorageError> {
+    for theme in domain::default_themes() {
+        Database::save_theme_conn(conn, &theme).await?;
+    }
+    sqlx::query("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('active_theme_id', ?1);")
+        .bind(domain::DEFAULT_THEME_ID)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
 
 /// Removes everything a part holds, also what still waits for a scan.
 pub(crate) async fn reset_part_conn(
@@ -33,26 +59,108 @@ pub(crate) async fn reset_part_conn(
     for statement in statements {
         sqlx::query(*statement).execute(&mut *conn).await?;
     }
-    sqlx::query("DELETE FROM app_settings WHERE key IN (SELECT value FROM json_each(?1));")
-        .bind(serde_json::to_string(crate::backup::settings_of_part(
-            part,
-        ))?)
-        .execute(&mut *conn)
-        .await?;
+    delete_settings(conn, crate::backup::settings_of_part(part)).await?;
     sqlx::query("DELETE FROM pending_restores WHERE part = ?1;")
         .bind(part.as_str())
         .execute(&mut *conn)
         .await?;
     if part == BackupPart::Themes {
-        for theme in domain::default_themes() {
-            Database::save_theme_conn(conn, &theme).await?;
-        }
-        sqlx::query(
-            "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('active_theme_id', ?1);",
-        )
-        .bind(domain::DEFAULT_THEME_ID)
-        .execute(conn)
-        .await?;
+        restore_default_themes(conn).await?;
     }
     Ok(())
+}
+
+/// Everything except stem projects (`stem_projects` and what belongs to them) and the list of
+/// downloaded models (`ai_models`). Rows that refer to a track or an album go with it.
+const RESET_EVERYTHING: &[&str] = &[
+    "DELETE FROM playlists;",
+    "DELETE FROM smart_playlists;",
+    "DELETE FROM pending_restores;",
+    "DELETE FROM artist_aliases;",
+    "DELETE FROM tracks;",
+    "DELETE FROM albums;",
+    "DELETE FROM artists;",
+    "DELETE FROM discord_cover_lookups;",
+    "DELETE FROM queue_state;",
+    "DELETE FROM dsp_presets;",
+    "DELETE FROM device_sound_profiles;",
+    "DELETE FROM themes;",
+    "DELETE FROM app_settings;",
+];
+
+/// What the app worked out or looked up by itself. Chords the listener corrected stay.
+const CLEAR_DERIVED: &[&str] = &[
+    "DELETE FROM track_credits;",
+    "DELETE FROM cover_lookup_attempts;",
+    "DELETE FROM discord_cover_lookups;",
+    "DELETE FROM track_waveforms;",
+    "DELETE FROM track_silence_bounds;",
+    "DELETE FROM track_transcriptions;",
+    "DELETE FROM track_embeddings;",
+    "DELETE FROM tempo_key_attempts;",
+    "DELETE FROM track_chords WHERE COALESCE(user_overrides_json, '') = '';",
+];
+
+impl Database {
+    /// Empties one part. Artists that were merged by hand come apart at the next
+    /// [`Database::reconcile_library`].
+    pub async fn reset_part(&self, part: BackupPart) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        reset_part_conn(&mut tx, part).await?;
+        if part == BackupPart::Sound {
+            delete_settings(&mut tx, LOCAL_SOUND_SETTINGS).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Makes the database as good as new. The rows are deleted, not the file, so a new song never
+    /// gets the id of an old one, which a stem project may still name.
+    pub async fn reset_everything(&self) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        for statement in RESET_EVERYTHING {
+            sqlx::query(*statement).execute(&mut *tx).await?;
+        }
+        restore_default_themes(&mut tx).await?;
+        tx.commit().await?;
+        self.sounds.clear().await;
+        Ok(())
+    }
+
+    /// Forgets album covers, credits and analysis results, so that a full refresh finds them anew.
+    /// The songs keep their rows, and with them everything the listener gave them. Returns the
+    /// covers that were in use, for [`Database::fill_album_covers`].
+    pub async fn clear_derived_data(&self) -> Result<Vec<(i64, String)>, StorageError> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let covers = sqlx::query_as(
+            "SELECT id, cover_path FROM albums WHERE COALESCE(cover_path, '') != '';",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        for statement in CLEAR_DERIVED {
+            sqlx::query(*statement).execute(&mut *tx).await?;
+        }
+        sqlx::query("UPDATE albums SET cover_path = NULL, remote_cover_url = NULL;")
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        self.sounds.clear().await;
+        Ok(covers)
+    }
+
+    /// Gives albums that have no cover the one they are paired with.
+    pub async fn fill_album_covers(&self, covers: &[(i64, String)]) -> Result<(), StorageError> {
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        for (album_id, cover_path) in covers {
+            sqlx::query(
+                "UPDATE albums SET cover_path = ?2 WHERE id = ?1 AND COALESCE(cover_path, '') = '';",
+            )
+            .bind(album_id)
+            .bind(cover_path)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
 }

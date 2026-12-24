@@ -3,10 +3,12 @@
 pub mod app_init;
 pub mod autoplay;
 pub mod background_covers;
+mod database_swap;
 pub mod fatal;
 mod idle_worker;
 pub mod library_watcher;
 pub mod linux_env;
+pub mod pending_maintenance;
 pub mod playback_ticker;
 pub mod restore;
 pub mod server_plays;

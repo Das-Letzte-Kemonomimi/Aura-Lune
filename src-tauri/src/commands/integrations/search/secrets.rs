@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 use tracing::warn;
 
 static FALLBACK_SECRETS_LOCK: Mutex<()> = Mutex::new(());
@@ -135,6 +136,48 @@ pub fn delete_provider_secret_with_store(
         write_fallback_map(&fallback_path, &map)?;
     }
     Ok(())
+}
+
+/// Removes every sign-in of the providers from the OS credential store. A locked keyring answers
+/// only once the listener has typed its password, so this fails after `patience`.
+pub async fn forget_sign_ins(
+    store: &'static dyn SecretStore,
+    patience: Duration,
+) -> Result<(), CommandError> {
+    let forget = tokio::task::spawn_blocking(move || {
+        super::PROVIDER_SECRET_KEYS
+            .iter()
+            .all(|key| store.delete(key))
+    });
+    let gone = match tokio::time::timeout(patience, forget).await {
+        Ok(gone) => gone?,
+        Err(_) => false,
+    };
+    if !gone {
+        return Err(CommandError::validation(
+            "Your sign-ins could not be removed from the system keyring. Unlock it, then try again.",
+        ));
+    }
+    Ok(())
+}
+
+/// Removes sign-ins kept in files, and what was cached for the accounts.
+pub fn forget_sign_in_files(data_dir: &Path) {
+    let cache_dir = super::cache_meta::remote_audio_cache_dir(data_dir);
+    let caches = ["youtube", "navidrome", "jellyfin"]
+        .iter()
+        .map(|id| providers::browse_cache::browse_cache_file(&cache_dir, id));
+    let files = [
+        private_secrets_file(data_dir),
+        super::registry::youtube_cookies_file(data_dir),
+    ];
+    for file in files.into_iter().chain(caches) {
+        if let Err(e) = std::fs::remove_file(&file)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            warn!("Could not remove {}: {e}", file.display());
+        }
+    }
 }
 
 /// Loads provider secrets into `settings` from keyring / private fallback and migrates any legacy

@@ -29,6 +29,11 @@ pub(crate) fn is_installing() -> bool {
     INSTALLING.load(Ordering::SeqCst)
 }
 
+/// Whether an update is being installed now or will be when the app quits.
+pub(crate) fn is_update_waiting() -> bool {
+    is_installing() || PENDING.is_staged()
+}
+
 /// Releases the install-in-progress flag on errors and panics too.
 struct InstallGuard;
 

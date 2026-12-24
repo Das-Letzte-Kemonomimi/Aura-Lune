@@ -13,6 +13,26 @@ export interface UseBackupManagerOptions {
   onRestored: () => Promise<unknown>;
 }
 
+/** Asks where to save a backup of `parts` and writes it; `null` when the listener cancels. */
+export async function saveBackup(parts: readonly BackupPart[]): Promise<CreatedBackup | null> {
+  const day = new Date().toISOString().slice(0, 10);
+  const destination = await invoke<string | null>('pick_save_destination', {
+    defaultName: `aura-lune-${day}.auralune-backup`,
+    extension: 'auralune-backup',
+  });
+  if (!destination) return null;
+  return invoke<CreatedBackup>('create_backup', { destination, parts, interface: readPortablePreferences() });
+}
+
+/** What a restored backup brought back, in one line. */
+export function describeRestore(summary: RestoreSummary, t: Translations['backup']): string {
+  return [
+    t.restored,
+    summary.songs_waiting > 0 && fmt(t.restoredWaiting, summary.songs_waiting),
+    summary.skipped > 0 && fmt(t.restoredSkipped, summary.skipped),
+  ].filter(Boolean).join(' ');
+}
+
 /** Backup files: creating one, looking into one, restoring from it, and the songs still waiting. */
 export function useBackupManager({ loc, showMessage, onRestored }: UseBackupManagerOptions) {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -22,6 +42,7 @@ export function useBackupManager({ loc, showMessage, onRestored }: UseBackupMana
   /** The result of the last action, shown on the page: plain toasts are hidden in this app. */
   const [notice, setNotice] = useState<string | null>(null);
   const { backup: t } = loc;
+  const { restarting } = loc.maintenance;
   const errorPrefix = loc.common.errorPrefix;
 
   const refreshWaitingSongs = useCallback(async () => {
@@ -49,17 +70,8 @@ export function useBackupManager({ loc, showMessage, onRestored }: UseBackupMana
   }, [errorPrefix, showMessage]);
 
   const createBackup = useCallback((parts: BackupPart[]) => run(async () => {
-    const day = new Date().toISOString().slice(0, 10);
-    const destination = await invoke<string | null>('pick_save_destination', {
-      defaultName: `aura-lune-${day}.auralune-backup`,
-      extension: 'auralune-backup',
-    });
-    if (!destination) return;
-    const created = await invoke<CreatedBackup>('create_backup', {
-      destination,
-      parts,
-      interface: readPortablePreferences(),
-    });
+    const created = await saveBackup(parts);
+    if (!created) return;
     setIsCreateOpen(false);
     setNotice(fmt(t.saved, formatBytes(created.size_bytes), created.path));
   }), [run, t.saved]);
@@ -75,15 +87,20 @@ export function useBackupManager({ loc, showMessage, onRestored }: UseBackupMana
 
   const restoreBackup = useCallback((parts: BackupPart[], mode: RestoreMode) => run(async () => {
     if (!opened) return;
-    const summary = await invoke<RestoreSummary>('restore_backup', { path: opened.path, parts, mode });
+    const summary = await invoke<RestoreSummary | null>('restore_backup', {
+      path: opened.path,
+      parts,
+      mode,
+      interface: readPortablePreferences(),
+    });
     setOpened(null);
+    if (!summary) {
+      setNotice(restarting);
+      return;
+    }
     await Promise.all([onRestored(), refreshWaitingSongs()]);
-    setNotice([
-      t.restored,
-      summary.songs_waiting > 0 && fmt(t.restoredWaiting, summary.songs_waiting),
-      summary.skipped > 0 && fmt(t.restoredSkipped, summary.skipped),
-    ].filter(Boolean).join(' '));
-  }), [onRestored, opened, refreshWaitingSongs, run, t.restored, t.restoredSkipped, t.restoredWaiting]);
+    setNotice(describeRestore(summary, t));
+  }), [onRestored, opened, refreshWaitingSongs, restarting, run, t]);
 
   const discardWaitingSongs = useCallback(() => run(async () => {
     await invoke('discard_waiting_songs');

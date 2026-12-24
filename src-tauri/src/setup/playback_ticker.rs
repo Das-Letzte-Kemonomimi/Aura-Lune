@@ -27,7 +27,7 @@ use domain::PlaybackState;
 use domain::listening::{EndReason, ListeningTracker, PlaybackSample, outro_ms};
 use domain::queue::LoopMode;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use storage::PlayEventUpsert;
 use tauri::{AppHandle, Emitter, Manager};
@@ -314,6 +314,22 @@ impl TrackChangeWatcher {
 static LISTENING: std::sync::Mutex<ListeningTracker> =
     std::sync::Mutex::new(ListeningTracker::new());
 
+/// Held while a play is written.
+static PLAY_WRITES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// How many times the plays were reset. A write that was asked for before a reset is dropped.
+static PLAY_RESETS: AtomicU64 = AtomicU64::new(0);
+
+/// Forgets the play in progress and those still being written. No play is written until the
+/// result is dropped; the song that plays now counts from here on.
+pub(crate) async fn drop_open_play() -> tokio::sync::MutexGuard<'static, ()> {
+    let writes = PLAY_WRITES.lock().await;
+    let mut tracker = LISTENING.lock_safe();
+    *tracker = ListeningTracker::new();
+    PLAY_RESETS.fetch_add(1, Ordering::Relaxed);
+    drop(tracker);
+    writes
+}
+
 /// Plays of tracks from a self-hosted server, which are reported there instead.
 static SERVER_PLAYS: std::sync::Mutex<ServerPlayWatch> =
     std::sync::Mutex::new(ServerPlayWatch::new());
@@ -383,11 +399,19 @@ fn record_listening(
     if let Some(play) = play {
         send_server_play(state, play);
     }
-    let updates = LISTENING.lock_safe().on_sample(&sample);
+    let (updates, resets) = {
+        let mut tracker = LISTENING.lock_safe();
+        let resets = PLAY_RESETS.load(Ordering::Relaxed);
+        (tracker.on_sample(&sample), resets)
+    };
     for update in updates {
         let db = state.db.clone();
         let app = app.clone();
         state.rt.spawn(async move {
+            let _writes = PLAY_WRITES.lock().await;
+            if PLAY_RESETS.load(Ordering::Relaxed) != resets {
+                return;
+            }
             match db.upsert_play_event(&PlayEventUpsert::from(&update)).await {
                 Ok(outcome) if outcome.newly_counted => {
                     let _ = app.emit(

@@ -12,7 +12,7 @@ pub use backups::prune_backups;
 use backups::{
     REGROUP_BACKUP_PREFIX, WATCH_BACKUP_PREFIX, new_backup_path, prune_backups_in_parent,
 };
-pub(super) use backups::{prepare_backup, prune_old_backups};
+pub(super) use backups::{next_backup_path, prepare_backup, prune_old_backups};
 use library::{RefreshMode, RefreshProgress, RefreshSummary};
 pub(crate) use roots::load_scan_roots;
 pub(super) use roots::save_scan_roots;
@@ -58,6 +58,17 @@ impl LibraryJobState {
 
     pub(super) fn store(&self, dto: &LibraryRefreshProgressDto) {
         *self.progress.lock_safe() = dto.clone();
+    }
+
+    /// Starts a job once a silent one (folder watching, regrouping after an import) has ended.
+    /// Refuses while one runs that shows its progress, because that can take long.
+    pub(super) async fn begin(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, CommandError> {
+        if self.current().running {
+            return Err(CommandError::validation(
+                "A library refresh is already running",
+            ));
+        }
+        Ok(self.lock.lock().await)
     }
 
     pub(super) fn reset_cancel(&self) -> Arc<AtomicBool> {
@@ -131,13 +142,7 @@ pub async fn refresh_library(
     state: State<'_, AppState>,
 ) -> Result<RefreshSummary, CommandError> {
     let job = state.jobs.library.clone();
-    if job.current().running {
-        return Err(CommandError::validation(
-            "A library refresh is already running",
-        ));
-    }
-    // A silent job (folder watching, regrouping after an import) ends soon: wait for it.
-    let _guard = job.lock.lock().await;
+    let _guard = job.begin().await?;
     run_refresh(RefreshMode::Full, &app, &state).await
 }
 
@@ -153,10 +158,23 @@ pub(super) async fn run_refresh(
     app: &AppHandle,
     state: &AppState,
 ) -> Result<RefreshSummary, CommandError> {
+    let backup = prepare_backup(app).await?;
+    let result = run_refresh_backed_up(mode, Some(backup.clone()), app, state).await;
+    prune_old_backups(&backup).await?;
+    result
+}
+
+/// [`run_refresh`] with `backup` as the place for the copy it makes; `None` when the caller has
+/// just made one.
+pub(super) async fn run_refresh_backed_up(
+    mode: RefreshMode,
+    backup: Option<PathBuf>,
+    app: &AppHandle,
+    state: &AppState,
+) -> Result<RefreshSummary, CommandError> {
     let job = state.jobs.library.clone();
     let cancel = job.reset_cancel();
     let roots = load_scan_roots(&state.db).await;
-    let backup = prepare_backup(app).await?;
 
     info!(
         "Library refresh ({mode:?}) started ({} stored roots)",
@@ -169,7 +187,7 @@ pub(super) async fn run_refresh(
         &state.db,
         &roots,
         mode,
-        Some(backup.clone()),
+        backup,
         Some(cancel),
         move |p| emitter.publish(p),
     )
@@ -177,7 +195,6 @@ pub(super) async fn run_refresh(
 
     ProgressEmitter::new(app.clone(), job.clone()).finish();
 
-    prune_old_backups(&backup).await?;
     let summary = result.map_err(|e| CommandError::from(e).context("Library refresh failed"))?;
     let restored = restore_waiting_songs(&state.db).await;
     if restored > 0 || !summary.cancelled && (mode == RefreshMode::Full || summary.has_changes()) {
