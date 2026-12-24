@@ -21,3 +21,4 @@ Reference documentation for Aura-Lune contributors and AI agents. The rules agen
 - [`../architecture.md`](../architecture.md): original architecture vision, including the read-only policy for user files
 - [`../FEATURE_MATRIX.md`](../FEATURE_MATRIX.md): feature matrix
 - [`../../DEVELOPMENT.md`](../../DEVELOPMENT.md): system prerequisites, toolchain setup, the development pipeline, [agent skills for Claude Code and Antigravity](../../DEVELOPMENT.md#6-agent-skills-claude-code-and-antigravity), troubleshooting
+- [`../../SCRIPTS.md`](../../SCRIPTS.md): usage reference for all npm, test, release, and packaging scripts
