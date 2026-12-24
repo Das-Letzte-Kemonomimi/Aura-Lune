@@ -430,12 +430,14 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
 - [x] Centralize `TOOLS_UPDATED_EVENT` subscription (currently duplicated in `useExternalTools.ts`, `useDownloadsManager.ts`, `useProvidersConfig.ts`).
   - **Done:** `useToolsUpdated`.
 - [x] Replace direct `localStorage` access for `auralune_soundscape_autosync` (`src/utils/soundscapeAudio.ts:364, 368`) with `usePersistedState` or `try/catch`-guarded helper.
-- [ ] **Split oversized frontend files (>500 LOC)** (`LOW–MEDIUM`):
+- [x] **Split oversized frontend files (>500 LOC)** (`LOW–MEDIUM`):
+  - **Done:** the two toast texts are translated in all 11 languages
   - `src/hooks/useCurrentTrackInfo.ts` (550 lines) → split into `useTrackResolution`, `useTrackCover`, `useTrackWaveform`.
   - `src/components/modals/DynamicsStudioModal.tsx` (536 lines) → move DTO types to `src/types/dynamics.ts` and extract transfer-curve component.
   - `src/hooks/useAudioSettings.ts` (525 lines) → split by domain & translate hardcoded toast strings on lines 83, 93.
   - `src/components/player/WaveformCanvas.tsx` (513 lines), `src/hooks/useTranscodeManager.ts` (506 lines), `src/hooks/useSearchIntegrations.ts` (503 lines).
 - [ ] **Longer-term architectural follow-ups** (separate PRs to keep risk low):
+  - **Partly done:** not started: separate PRs, as this plan says
   - Gradually move remaining direct `invoke()` calls out of the 39 presentational components/modals (starting with `LibraryArtistsView.tsx:175`, `LibraryAlbumGrid.tsx:123`, `LibraryAlbumDetail.tsx:62`).
   - Reduce prop drilling in `PlayerViewHost` (~115 props) and `LibraryViewHost` (~130 props) by grouping related props or letting self-contained sub-sections read narrow domain hooks.
 

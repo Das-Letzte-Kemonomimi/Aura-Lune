@@ -1657,6 +1657,8 @@
     "eqDisabledMsg": "Ecualizador desactivado (bypass)",
     "proAudioEnabledMsg": "Perfil Pro Audio (bit-perfect) activado en la tarjeta: {0}",
     "proAudioDisabledMsg": "Pro Audio desactivado. Perfil estéreo restaurado: {0}",
+    "cardProfileActivated": "Perfil de la tarjeta '{0}' activado: {1}",
+    "bluetoothCodecChanged": "Códec Bluetooth cambiado a: {0}",
     "noCurrentTrackForCover": "No hay pista en reproducción para buscar carátula.",
     "transcodeSuccessMsg": "¡Convertido a {0}! El original se conserva.",
     "volumeMsg": "Volumen: {0}",

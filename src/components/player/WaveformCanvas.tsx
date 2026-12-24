@@ -1,18 +1,17 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { type Language, getTranslations } from '../../i18n';
 import { loadingPulseAlpha, sanitizeBands, sanitizePeaks } from './waveformGeometry';
 import { blitWaveLayers, horizontalPlayedGradient, playedClipX, WaveLayerCache, type WaveLayerSpec } from './waveformLayers';
-import { WaveformClock } from './waveformClock';
 import { NO_ZOOM_DATA, overviewAsDetail, type WaveformZoomData } from './waveformDetail';
 import { WaveformTileCache } from './waveformTiles';
-import { nextZoom, useWaveformZoom } from './waveformZoom';
+import { useWaveformZoom, useWheelZoom } from './waveformZoom';
 import { DEFAULT_WAVE_PAINT, useWaveColors, type WavePaint } from './useWaveColors';
-import { clampFraction, fractionAtX, needleX, scrollingView, wholeTrackView, xAtFraction, zoomedTrackWidth, type WaveView } from './waveformView';
+import { clampFraction, needleX, xAtFraction } from './waveformView';
 import type { WaveformMarker } from './waveformMarkers';
 import { WaveformMarkerLane } from './WaveformMarkerLane';
 import type { SpectralBandTriple } from '../../types/analysis';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
-import { livePlayback, useLiveSelector } from '../../state/livePlayback';
+import { livePlayback } from '../../state/livePlayback';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { useWaveformStyle, type WaveformStyle } from './waveformStyle';
@@ -26,6 +25,8 @@ import {
   drawTimeTicks,
 } from './waveformOverlays';
 import { useWaveformDrag } from './useWaveformDrag';
+import { useWaveformPosition } from './useWaveformPosition';
+import { useWaveformTooltip } from './useWaveformTooltip';
 import { OVERVIEW_GAP, OVERVIEW_HEIGHT, WaveformOverview } from './WaveformOverview';
 import { WaveformStyleSwitch } from './WaveformStyleSwitch';
 import { prefersReducedMotion } from '../../utils/prefersReducedMotion';
@@ -82,9 +83,6 @@ const NO_MARKERS: readonly WaveformMarker[] = [];
 const KEY_STEP_MS = 5_000;
 const PAGE_STEP_MS = 30_000;
 
-/** Shortest time between two zoom steps of the wheel (ms): a touchpad sends dozens of events per swipe. */
-const WHEEL_ZOOM_PAUSE_MS = 180;
-
 export const WaveformCanvas: React.FC<WaveformCanvasProps> = React.memo(({
   peaks,
   spectralBands,
@@ -121,7 +119,6 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = React.memo(({
 }) => {
   const waveAreaRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const tooltipRef = useRef<HTMLDivElement | null>(null);
   const canvasWidthRef = useRef(0);
   const hoverXRef = useRef<number | null>(null);
 
@@ -155,77 +152,29 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = React.memo(({
 
   // The DJ wave follows a clock of its own: at this zoom the 20 position updates a second would show as jerks.
   const [isScrubbing, setIsScrubbing] = useState(false);
-  const isMoving = isScrolling && isPlaying && !isDragging && !isScrubbing;
-  const isLive = useLiveSelector((live) => followLivePlayback && live.ready);
-  // Null while live, so that the once-a-second props change nothing below.
-  const givenPositionMs = isLive ? null : positionMs;
-  const givenProgress = isLive ? null : progress;
-  const playingMs = useCallback(() => givenPositionMs ?? livePlayback.getSnapshot().positionMs, [givenPositionMs]);
-  const playingFraction = useCallback(() => {
-    if (givenProgress !== null) return clampFraction(givenProgress / 100);
-    return durationMs > 0 ? clampFraction(playingMs() / durationMs) : 0;
-  }, [givenProgress, durationMs, playingMs]);
-  /** The position for the slider's value, which changes once a second while live. */
-  const liveSecond = useLiveSelector((live) => (isLive ? Math.floor(live.positionMs / 1000) : null));
-  const spokenMs = liveSecond === null ? positionMs : liveSecond * 1000;
-
-  const clock = useMemo(() => new WaveformClock(), []);
-  const scrollMsRef = useRef(positionMs);
-  const syncClock = useCallback(() => {
-    if (isMoving) {
-      clock.sync(playingMs(), performance.now());
-    } else {
-      clock.reset(playingMs());
-      scrollMsRef.current = playingMs();
-    }
-  }, [clock, isMoving, playingMs]);
-  useLayoutEffect(syncClock, [syncClock]);
-
-  /** The moment shown: the dragged one, or the playing one. */
-  const shownFraction = useCallback(() => {
-    if (isDraggingRef.current && dragProgressRef.current !== null) return clampFraction(dragProgressRef.current / 100);
-    if (isScrolling) return durationMs > 0 ? clampFraction(scrollMsRef.current / durationMs) : 0;
-    return playingFraction();
-  }, [isScrolling, durationMs, playingFraction]);
-  const viewFor = useCallback(
-    (width: number): WaveView =>
-      isScrolling ? scrollingView(width, zoomedTrackWidth(width, durationMs, windowMs), shownFraction()) : wholeTrackView(width),
-    [isScrolling, durationMs, windowMs, shownFraction],
-  );
-
-  /** Updates the hover timestamp pill imperatively (outside React state and outside the clipped canvas). */
-  const placeTooltip = useCallback((point: { x: number; fraction: number; width: number } | null) => {
-    const tip = tooltipRef.current;
-    if (!tip) return;
-    if (point === null || durationMs <= 0) {
-      tip.style.display = 'none';
-      tip.textContent = '';
-      return;
-    }
-    const { x, fraction, width } = point;
-    tip.textContent = formatTime(fraction * durationMs);
-    tip.style.display = 'block';
-
-    const halfWidth = tip.offsetWidth > 0 ? Math.max(24, tip.offsetWidth / 2 + 2) : 30;
-    const clampedX =
-      width > 0 ? Math.max(Math.min(halfWidth, width / 2), Math.min(width - Math.min(halfWidth, width / 2), x)) : x;
-    tip.style.left = `${clampedX}px`;
-  }, [durationMs]);
-
-  const syncTooltip = useCallback(() => {
-    const x = hoverXRef.current;
-    const dragging = isDraggingRef.current;
-    // The dragged DJ wave shows its time at the needle.
-    if (x === null || (isScrolling && dragging)) {
-      placeTooltip(null);
-      return;
-    }
-    const width =
-      canvasWidthRef.current > 0
-        ? canvasWidthRef.current
-        : (containerRef.current?.clientWidth || containerRef.current?.getBoundingClientRect().width || 0);
-    placeTooltip({ x, fraction: dragging ? shownFraction() : fractionAtX(viewFor(width), x), width });
-  }, [isScrolling, placeTooltip, shownFraction, viewFor]);
+  const { isMoving, isLive, spokenMs, playingMs, playingFraction, syncClock, advanceClock, shownFraction, viewFor } =
+    useWaveformPosition({
+      isScrolling,
+      isPlaying,
+      isHeld: isDragging || isScrubbing,
+      durationMs,
+      windowMs,
+      progress,
+      positionMs,
+      followLivePlayback,
+      isDraggingRef,
+      dragProgressRef,
+    });
+  const { tooltipRef, placeTooltip, syncTooltip } = useWaveformTooltip({
+    durationMs,
+    isScrolling,
+    containerRef,
+    canvasWidthRef,
+    hoverXRef,
+    isDraggingRef,
+    shownFraction,
+    viewFor,
+  });
 
   const paintRef = useRef<WavePaint>(DEFAULT_WAVE_PAINT);
   // The whole-track styles are drawn once per change and only copied on a position update.
@@ -256,9 +205,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = React.memo(({
       }
       const playedGrad = gradientsRef.current.horizontal as CanvasGradient;
 
-      // Reduced motion: the wave steps along with the position updates.
-      const gliding = isMoving && !prefersReducedMotion();
-      if (isMoving) scrollMsRef.current = gliding ? clock.positionAt(now) : playingMs();
+      const gliding = advanceClock(now);
       const fraction = shownFraction();
       const view = viewFor(width);
       const currentX = isScrolling ? needleX(width) : xAtFraction(view, fraction);
@@ -408,22 +355,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = React.memo(({
     onSeekCancel,
   });
 
-  // Ctrl+wheel zooms; the plain wheel keeps scrolling the page.
-  useEffect(() => {
-    const area = waveAreaRef.current;
-    if (!area || !isDjWave || compact) return;
-    let lastStep = -Infinity;
-    // Native listener: React's onWheel is passive, so it could not stop the page from zooming.
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey || e.deltaY === 0) return;
-      e.preventDefault();
-      if (e.timeStamp - lastStep < WHEEL_ZOOM_PAUSE_MS) return;
-      lastStep = e.timeStamp;
-      setZoom((prev) => nextZoom(prev, e.deltaY < 0 ? 'in' : 'out') ?? prev);
-    };
-    area.addEventListener('wheel', onWheel, { passive: false });
-    return () => area.removeEventListener('wheel', onWheel);
-  }, [isDjWave, compact, setZoom]);
+  useWheelZoom(waveAreaRef, isDjWave && !compact, setZoom);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!seekable || isDragging || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;

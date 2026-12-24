@@ -36,7 +36,7 @@ use tauri::ipc::Response;
 use tokio::sync::watch;
 
 /// Bucket count the player's seekbar requests (`WAVEFORM_BUCKETS` in
-/// `src/hooks/useCurrentTrackInfo.ts`). The silence trimmer's shared decode builds this size.
+/// `src/hooks/useTrackWaveform.ts`). The silence trimmer's shared decode builds this size.
 pub(crate) const DEFAULT_WAVEFORM_BUCKETS: usize = 960;
 const MIN_WAVEFORM_BUCKETS: usize = 32;
 const MAX_WAVEFORM_BUCKETS: usize = 1024;

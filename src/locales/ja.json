@@ -1657,6 +1657,8 @@
     "eqDisabledMsg": "イコライザー無効 (EQ Bypass)",
     "proAudioEnabledMsg": "Pro Audio プロファイル (Bit-Perfect) を有効化: {0}",
     "proAudioDisabledMsg": "Pro Audio を無効化。安全なステレオ設定を復元: {0}",
+    "cardProfileActivated": "カード '{0}' のプロファイルを有効化: {1}",
+    "bluetoothCodecChanged": "Bluetooth コーデックを変更: {0}",
     "noCurrentTrackForCover": "カバーを検索する再生中のトラックがありません。",
     "transcodeSuccessMsg": "{0} への変換が完了しました！元ファイルは保持されています。",
     "volumeMsg": "音量: {0}",

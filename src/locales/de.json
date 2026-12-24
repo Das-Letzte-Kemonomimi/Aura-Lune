@@ -1657,6 +1657,8 @@
     "eqDisabledMsg": "Equalizer deaktiviert (EQ Bypass)",
     "proAudioEnabledMsg": "Pro Audio (Bit-Perfect) auf Soundkarte aktiviert: {0}",
     "proAudioDisabledMsg": "Pro Audio deaktiviert. Stereoprofil wiederhergestellt: {0}",
+    "cardProfileActivated": "Kartenprofil '{0}' aktiviert: {1}",
+    "bluetoothCodecChanged": "Bluetooth-Codec geändert zu: {0}",
     "noCurrentTrackForCover": "Kein aktiver Titel für Cover-Suche vorhanden.",
     "transcodeSuccessMsg": "Erfolgreich nach {0} konvertiert! Originaldatei erhalten.",
     "volumeMsg": "Lautstärke: {0}",
