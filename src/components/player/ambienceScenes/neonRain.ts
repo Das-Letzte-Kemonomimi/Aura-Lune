@@ -1,3 +1,4 @@
+import { countFor, growPool } from './detail';
 import { type AmbienceScene, type AmbienceStage } from './stage';
 
 interface NeonDrop {
@@ -11,25 +12,28 @@ interface NeonDrop {
 
 /** Slanted neon raindrops. */
 export function neonRainScene(stage: AmbienceStage): AmbienceScene {
-  const { ctx } = stage;
+  const { ctx, rng } = stage;
   const neonColors = [
     'rgba(6, 182, 212, 0.85)', // Cyan
     'rgba(168, 85, 247, 0.80)', // Purple
     'rgba(244, 63, 94, 0.75)', // Pink
   ];
 
-  const drops: NeonDrop[] = Array.from({ length: 48 }, () => ({
-    x: Math.random() * stage.width,
-    y: Math.random() * stage.height,
-    length: 18 + Math.random() * 26,
-    speed: 12 + Math.random() * 14,
-    color: neonColors[Math.floor(Math.random() * neonColors.length)],
-    width: 1 + Math.random() * 1.5,
-  }));
+  const drops: NeonDrop[] = [];
+  const createDrop = (): NeonDrop => ({
+    x: rng() * stage.width,
+    y: rng() * stage.height,
+    length: 18 + rng() * 26,
+    speed: 12 + rng() * 14,
+    color: neonColors[Math.floor(rng() * neonColors.length)],
+    width: 1 + rng() * 1.5,
+  });
 
   return (k) => {
     ctx.lineCap = 'round';
-    for (const d of drops) {
+    const count = growPool(drops, countFor(stage, 48), createDrop);
+    for (let i = 0; i < count; i += 1) {
+      const d = drops[i];
       ctx.beginPath();
       ctx.moveTo(d.x, d.y);
       ctx.lineTo(d.x - 2, d.y + d.length);
@@ -42,7 +46,7 @@ export function neonRainScene(stage: AmbienceStage): AmbienceScene {
 
       if (d.y > stage.height + 40) {
         d.y = -d.length;
-        d.x = Math.random() * stage.width;
+        d.x = rng() * stage.width;
       }
     }
   };

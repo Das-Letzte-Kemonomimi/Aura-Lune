@@ -1,3 +1,4 @@
+import { countFor, growPool } from './detail';
 import { type AmbienceScene, type AmbienceStage } from './stage';
 
 interface MomijiLeaf {
@@ -18,7 +19,7 @@ interface MomijiLeaf {
 
 /** Tumbling maple leaves. */
 export function momijiScene(stage: AmbienceStage): AmbienceScene {
-  const { ctx } = stage;
+  const { ctx, rng } = stage;
   const momijiColors = [
     { fill: 'rgba(220, 38, 38, 0.85)', stem: '#7f1d1d' }, // Crimson
     { fill: 'rgba(234, 88, 12, 0.85)', stem: '#9a3412' }, // Red-orange
@@ -26,24 +27,25 @@ export function momijiScene(stage: AmbienceStage): AmbienceScene {
     { fill: 'rgba(185, 28, 28, 0.88)', stem: '#450a0a' }, // Deep Scarlet
   ];
 
-  const momijiLeaves: MomijiLeaf[] = Array.from({ length: 30 }, () => {
-    const col = momijiColors[Math.floor(Math.random() * momijiColors.length)];
+  const momijiLeaves: MomijiLeaf[] = [];
+  const createLeaf = (): MomijiLeaf => {
+    const col = momijiColors[Math.floor(rng() * momijiColors.length)];
     return {
-      x: Math.random() * stage.width,
-      y: Math.random() * stage.height - stage.height,
-      size: 11 + Math.random() * 10,
-      speedY: 0.8 + Math.random() * 1.3,
-      speedX: 0.3 + Math.random() * 0.7,
-      angle: Math.random() * Math.PI * 2,
-      angleSpeed: 0.01 + Math.random() * 0.025,
-      flip: Math.random() * Math.PI,
-      flipSpeed: 0.02 + Math.random() * 0.035,
-      sway: Math.random() * Math.PI * 2,
-      swaySpeed: 0.02 + Math.random() * 0.03,
+      x: rng() * stage.width,
+      y: rng() * stage.height - stage.height,
+      size: 11 + rng() * 10,
+      speedY: 0.8 + rng() * 1.3,
+      speedX: 0.3 + rng() * 0.7,
+      angle: rng() * Math.PI * 2,
+      angleSpeed: 0.01 + rng() * 0.025,
+      flip: rng() * Math.PI,
+      flipSpeed: 0.02 + rng() * 0.035,
+      sway: rng() * Math.PI * 2,
+      swaySpeed: 0.02 + rng() * 0.03,
       color: col.fill,
       stemColor: col.stem,
     };
-  });
+  };
 
   // Draw a 5-lobed maple leaf (Momiji)
   const drawMomiji = (m: MomijiLeaf) => {
@@ -89,7 +91,9 @@ export function momijiScene(stage: AmbienceStage): AmbienceScene {
   return (k) => {
     tick += k;
     const wind = Math.sin(tick * 0.01) * 1.1;
-    for (const m of momijiLeaves) {
+    const count = growPool(momijiLeaves, countFor(stage, 30), createLeaf);
+    for (let i = 0; i < count; i += 1) {
+      const m = momijiLeaves[i];
       m.y += m.speedY * k;
       m.sway += m.swaySpeed * k;
       m.x += (Math.sin(m.sway) * 0.8 + m.speedX + wind) * k;
@@ -98,7 +102,7 @@ export function momijiScene(stage: AmbienceStage): AmbienceScene {
 
       if (m.y > stage.height + 25) {
         m.y = -25;
-        m.x = Math.random() * stage.width;
+        m.x = rng() * stage.width;
       }
       if (m.x > stage.width + 30) {
         m.x = -30;

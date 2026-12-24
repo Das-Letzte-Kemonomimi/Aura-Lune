@@ -1,3 +1,4 @@
+import { growPool } from './detail';
 import { glowPainter, type AmbienceScene, type AmbienceStage } from './stage';
 
 interface MatrixDrop {
@@ -20,32 +21,31 @@ const MATRIX_TAIL_STYLES = Array.from(
   (_, i) => `rgba(74, 222, 128, ${Math.max(0.1, 1 - (i + 1) / MATRIX_TRAIL_LENGTH)})`,
 );
 
-const randomGlyph = () => MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
-
 /** Falling green glyphs, one column every `MATRIX_COLUMN_WIDTH` units. */
 export function matrixRainScene(stage: AmbienceStage): AmbienceScene {
-  const { ctx } = stage;
+  const { ctx, rng } = stage;
   const drawGlow = glowPainter(ctx);
+  const randomGlyph = () => MATRIX_GLYPHS[Math.floor(rng() * MATRIX_GLYPHS.length)];
   const drops: MatrixDrop[] = [];
+  const createDrop = (): MatrixDrop => ({
+    x: drops.length * MATRIX_COLUMN_WIDTH + MATRIX_COLUMN_WIDTH / 2,
+    y: (rng() * -stage.height) / 2,
+    speed: 3 + rng() * 4,
+    chars: Array.from({ length: MATRIX_TRAIL_LENGTH }, randomGlyph),
+    tickCounter: 0,
+  });
 
   return (k) => {
     // A window that got wider needs more columns.
-    while (drops.length < Math.floor(stage.width / MATRIX_COLUMN_WIDTH)) {
-      drops.push({
-        x: drops.length * MATRIX_COLUMN_WIDTH + MATRIX_COLUMN_WIDTH / 2,
-        y: (Math.random() * -stage.height) / 2,
-        speed: 3 + Math.random() * 4,
-        chars: Array.from({ length: MATRIX_TRAIL_LENGTH }, randomGlyph),
-        tickCounter: 0,
-      });
-    }
+    const count = growPool(drops, Math.floor(stage.width / MATRIX_COLUMN_WIDTH), createDrop);
     ctx.font = '13px monospace';
-    for (const drop of drops) {
+    for (let column = 0; column < count; column += 1) {
+      const drop = drops[column];
       drop.tickCounter += k;
       if (drop.tickCounter >= MATRIX_GLYPH_SWAP_FRAMES) {
         drop.tickCounter %= MATRIX_GLYPH_SWAP_FRAMES;
         // Randomly change one character
-        const rIdx = Math.floor(Math.random() * drop.chars.length);
+        const rIdx = Math.floor(rng() * drop.chars.length);
         drop.chars[rIdx] = randomGlyph();
       }
 
@@ -66,7 +66,7 @@ export function matrixRainScene(stage: AmbienceStage): AmbienceScene {
       drop.y += drop.speed * k;
       if (drop.y - drop.chars.length * 15 > stage.height) {
         drop.y = -20;
-        drop.speed = 3 + Math.random() * 4;
+        drop.speed = 3 + rng() * 4;
       }
     }
   };
