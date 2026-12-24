@@ -56,6 +56,15 @@ Auralune plays your own music files and pairs the comfort of Poweramp with the f
 <a id="quick-install"></a>
 ## Installation
 
+### Windows
+
+For 64-bit Windows 10 and 11. Download one of these from the [latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest):
+
+- **Installer**: `Auralune_X.Y.Z_x64-setup.exe`. Installs for your user and updates itself.
+- **Portable**: `Auralune_X.Y.Z_x64-portable.zip`. Unpack it anywhere and run `auralune-desktop.exe`.
+
+The files are not code-signed, so Windows may show a SmartScreen warning.
+
 ### Linux
 
 You need a 64-bit (x86_64) distribution with **glibc 2.39 or newer**, such as Ubuntu 24.04, Debian 13 or Fedora 40, and PipeWire or PulseAudio. Distributions based on musl are not supported.
@@ -138,15 +147,6 @@ To update, unpack the new archive, repeat the `ln -sfn` line with the new versio
 For direct PipeWire output on Gentoo, enable `USE="gstreamer"` on `media-video/pipewire`. Otherwise Auralune uses PulseAudio or ALSA. To build from source, see the [Gentoo packages](#build-gentoo).
 
 </details>
-
-### Windows
-
-For 64-bit Windows 10 and 11. Download one of these from the [latest release](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest):
-
-- **Installer**: `Auralune_X.Y.Z_x64-setup.exe`. Installs for your user and updates itself.
-- **Portable**: `Auralune_X.Y.Z_x64-portable.zip`. Unpack it anywhere and run `auralune-desktop.exe`.
-
-The files are not code-signed, so Windows may show a SmartScreen warning.
 
 ### After installing
 

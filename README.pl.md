@@ -57,6 +57,15 @@ Auralune odtwarza Twoje własne pliki muzyczne i łączy wygodę Poweramp z elas
 <a id="quick-install"></a>
 ## Instalacja
 
+### Windows
+
+Dla 64-bitowego Windows 10 i 11. Pobierz jeden z plików z [najnowszego wydania](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest):
+
+- **Instalator**: `Auralune_X.Y.Z_x64-setup.exe`. Instaluje aplikację dla Twojego użytkownika i aktualizuje się sam.
+- **Wersja przenośna**: `Auralune_X.Y.Z_x64-portable.zip`. Rozpakuj w dowolnym miejscu i uruchom `auralune-desktop.exe`.
+
+Pliki nie są podpisane cyfrowo, więc Windows może pokazać ostrzeżenie SmartScreen.
+
 ### Linux
 
 Potrzebujesz 64-bitowej dystrybucji (x86_64) z **glibc 2.39 lub nowszym**, np. Ubuntu 24.04, Debian 13 lub Fedora 40, oraz PipeWire lub PulseAudio. Dystrybucje oparte na musl nie są obsługiwane.
@@ -139,15 +148,6 @@ Aktualizacja: rozpakuj nowe archiwum, powtórz linię `ln -sfn` z nową wersją 
 Aby korzystać z bezpośredniego wyjścia PipeWire na Gentoo, włącz `USE="gstreamer"` dla `media-video/pipewire`. W przeciwnym razie Auralune użyje PulseAudio lub ALSA. Do budowania ze źródeł zobacz [pakiety dla Gentoo](#build-gentoo).
 
 </details>
-
-### Windows
-
-Dla 64-bitowego Windows 10 i 11. Pobierz jeden z plików z [najnowszego wydania](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/latest):
-
-- **Instalator**: `Auralune_X.Y.Z_x64-setup.exe`. Instaluje aplikację dla Twojego użytkownika i aktualizuje się sam.
-- **Wersja przenośna**: `Auralune_X.Y.Z_x64-portable.zip`. Rozpakuj w dowolnym miejscu i uruchom `auralune-desktop.exe`.
-
-Pliki nie są podpisane cyfrowo, więc Windows może pokazać ostrzeżenie SmartScreen.
 
 ### Po instalacji
 
