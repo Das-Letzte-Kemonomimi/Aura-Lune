@@ -403,3 +403,36 @@ async fn file_that_is_back_before_the_cleanup_is_kept() {
     assert_eq!(db.count_tracks().await.unwrap(), 2);
     let _ = std::fs::remove_dir_all(&work);
 }
+
+#[tokio::test]
+async fn song_outside_the_folders_is_reread_without_its_neighbours() {
+    let work = temp_dir("loose");
+    let lib = work.join("lib");
+    let desktop = work.join("desktop");
+    let loose = desktop.join("loose.opus");
+    tagged_copy(&lib.join("song.opus"), "Song", "Artist", "Album");
+    tagged_copy(&loose, "Real Title", "Artist", "Other");
+    tagged_copy(&desktop.join("game/sound.opus"), "Sound", "Game", "Game");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(work.join("cache"));
+    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&loose], &db).await.unwrap();
+    sqlx::query("UPDATE tracks SET title = 'Stale Title';")
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+    let (summary, _) = refresh(&scanner, &db, std::slice::from_ref(&lib), None).await;
+
+    assert_eq!(summary.tags_reread, 2);
+    let mut titles: Vec<String> = db
+        .list_tracks()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|track| track.title)
+        .collect();
+    titles.sort();
+    assert_eq!(titles, ["Real Title", "Song"]);
+    let _ = std::fs::remove_dir_all(&work);
+}

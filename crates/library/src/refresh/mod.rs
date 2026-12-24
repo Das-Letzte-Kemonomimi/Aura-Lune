@@ -15,7 +15,6 @@ use crate::mounts::AbsentDrives;
 use crate::scan_options::ScanOptions;
 use crate::scanner::ScanState;
 use crate::{LibraryError, LibraryScanner};
-use domain::album_grouping::album_dir_key;
 use domain::library_dedupe::{
     DedupeFacts, KeeperFacts, MissingKind, is_identical, is_relink_match, pick_keeper,
 };
@@ -98,7 +97,6 @@ pub async fn refresh_library_with_cancel(
                 &aliases,
                 &roots,
                 absent,
-                mode,
                 cancel.as_deref(),
                 &reporter,
             )
@@ -139,6 +137,7 @@ pub async fn refresh_library_with_cancel(
     reader
         .read(&mut scan_state, &check.walk_dirs, &mut summary)
         .await?;
+    reader.read_files(&check.loose_files, &mut summary).await?;
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
