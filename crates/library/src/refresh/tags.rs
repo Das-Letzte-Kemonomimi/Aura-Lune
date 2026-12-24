@@ -66,22 +66,3 @@ impl TagReader<'_> {
         Ok(())
     }
 }
-
-pub(super) fn dedupe_facts(row: &RefreshTrackRow) -> DedupeFacts {
-    DedupeFacts {
-        audio_md5: row.audio_md5.clone(),
-        title_key: album_title_key(&row.title),
-        primary_artist_key: artist_match_key(&primary_artist_name(&row.artist)),
-        album_key: album_title_key(row.album_title.as_deref().unwrap_or_default()),
-        disc_no: row.disc_no,
-        track_no: row.track_no,
-        duration_ms: row.duration_ms,
-        format: row.format.clone(),
-        sample_rate: row.sample_rate,
-        channels: row.channels,
-        file_stem: Path::new(&row.path)
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_lowercase())
-            .unwrap_or_default(),
-    }
-}

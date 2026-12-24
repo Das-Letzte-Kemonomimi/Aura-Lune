@@ -19,7 +19,7 @@ impl Database {
         Self::save_dsp_preset_conn(&mut conn, name, engine, pitch, tempo, rate).await
     }
 
-    async fn save_dsp_preset_conn(
+    pub(crate) async fn save_dsp_preset_conn(
         conn: &mut sqlx::SqliteConnection,
         name: &str,
         engine: &str,
@@ -65,7 +65,7 @@ impl Database {
         Self::save_theme_conn(&mut conn, theme).await
     }
 
-    async fn save_theme_conn(
+    pub(crate) async fn save_theme_conn(
         conn: &mut sqlx::SqliteConnection,
         theme: &domain::Theme,
     ) -> Result<(), StorageError> {

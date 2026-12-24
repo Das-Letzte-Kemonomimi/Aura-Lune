@@ -2,6 +2,7 @@ pub mod analysis;
 pub mod artist_merge;
 pub mod audio_report;
 pub mod autoeq;
+pub mod backup;
 pub mod bookmarks;
 pub mod credits;
 pub mod devices;

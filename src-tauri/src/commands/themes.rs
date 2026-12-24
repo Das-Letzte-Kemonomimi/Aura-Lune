@@ -15,7 +15,7 @@ use super::paths::{
 const MAX_IMAGE_BG_BYTES: usize = 25 * 1024 * 1024;
 const MAX_VIDEO_BG_BYTES: usize = 100 * 1024 * 1024;
 
-fn max_bg_bytes_for_ext(ext: &str) -> usize {
+pub(super) fn max_bg_bytes_for_ext(ext: &str) -> usize {
     match ext {
         "mp4" | "webm" => MAX_VIDEO_BG_BYTES,
         _ => MAX_IMAGE_BG_BYTES,

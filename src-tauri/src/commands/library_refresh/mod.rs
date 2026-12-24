@@ -179,9 +179,13 @@ pub(super) async fn run_refresh(
 
     prune_old_backups(&backup).await?;
     let summary = result.map_err(|e| CommandError::from(e).context("Library refresh failed"))?;
-    if !summary.cancelled && (mode == RefreshMode::Full || summary.has_changes()) {
+    let restored = restore_waiting_songs(&state.db).await;
+    if restored > 0 || !summary.cancelled && (mode == RefreshMode::Full || summary.has_changes()) {
         state.jobs.cover_sync.notify.notify_one();
-        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
+        let _ = app.emit(
+            LIBRARY_TAGS_REFRESHED_EVENT,
+            summary.change_count().max(restored),
+        );
     }
     Ok(summary)
 }
@@ -242,6 +246,7 @@ pub(crate) async fn run_watched_paths(
 
     if changed > 0 {
         regroup_library_locked(state).await;
+        restore_waiting_songs(&state.db).await;
         state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, changed);
     }
@@ -269,6 +274,7 @@ pub(crate) async fn check_watched_folders(
     prune_backups_in_parent(&backup, WATCH_BACKUP_PREFIX).await?;
     let summary = result?;
     if summary.has_changes() {
+        restore_waiting_songs(&state.db).await;
         state.jobs.cover_sync.notify.notify_one();
         // The UI reloads on any count above zero, removals included.
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
@@ -305,10 +311,23 @@ pub(super) async fn regroup_library_locked(state: &AppState) {
     }
 }
 
+/// Gives new songs what a restored backup holds for them. Returns how many songs got something.
+/// The caller holds `jobs.library.lock`.
+async fn restore_waiting_songs(db: &Database) -> usize {
+    match db.resolve_pending_restores().await {
+        Ok(restored) => restored,
+        Err(err) => {
+            warn!("Restoring waiting songs from a backup failed: {err}");
+            0
+        }
+    }
+}
+
 /// Regroups the library after a scan that wrote or removed `changed` tracks, and tidies the
 /// database when they were many. The caller holds `jobs.library.lock`.
 pub(super) async fn finish_scan_locked(state: &AppState, changed: usize) {
     regroup_library_locked(state).await;
+    restore_waiting_songs(&state.db).await;
     if let Err(err) = library::tidy_after_scan(&state.db, changed).await {
         warn!("Tidying the database after a scan failed: {err}");
     }

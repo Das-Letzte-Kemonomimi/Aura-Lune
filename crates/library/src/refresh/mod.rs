@@ -15,8 +15,7 @@ use crate::mounts::AbsentDrives;
 use crate::scan_options::ScanOptions;
 use crate::scanner::ScanState;
 use crate::{LibraryError, LibraryScanner};
-use domain::album_grouping::{album_dir_key, album_title_key};
-use domain::artist_credit::{artist_match_key, primary_artist_name};
+use domain::album_grouping::album_dir_key;
 use domain::library_dedupe::{
     DedupeFacts, KeeperFacts, MissingKind, is_identical, is_relink_match, pick_keeper,
 };
@@ -32,7 +31,7 @@ pub use progress::*;
 use progress::{Reporter, is_cancelled, report};
 use quick::{check_files, refresh_quick};
 use relink::{merge_duplicates, relink_missing};
-use tags::{TagReader, dedupe_facts};
+use tags::TagReader;
 
 /// Runs a library refresh. `roots` are the stored library folders (anchors for the
 /// unmounted-drive check); `backup_path`, when set, receives a database copy before anything

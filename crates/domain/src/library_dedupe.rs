@@ -186,3 +186,50 @@ pub fn classify_missing(
         MissingKind::Unavailable
     }
 }
+
+/// The song among `candidates` that a backup made on another computer means by `wanted`, by its
+/// tags alone. Paths are compared by the caller, as an equal path needs no further proof.
+///
+/// Equal audio MD5 decides at once. Otherwise title, artist and length must agree; album, track
+/// number and file name only narrow several candidates down. Returns `None` when more than one
+/// recording is left: attaching plays to the wrong song is worse than leaving them waiting.
+pub fn pick_same_song(wanted: &DedupeFacts, candidates: &[(i64, &DedupeFacts)]) -> Option<i64> {
+    let same_audio = candidates
+        .iter()
+        .filter(|(_, c)| md5_verdict(wanted, c) == Some(true))
+        .map(|(id, _)| *id)
+        .min();
+    if same_audio.is_some() {
+        return same_audio;
+    }
+    if wanted.title_key.is_empty() {
+        return None;
+    }
+
+    let mut left: Vec<(i64, &DedupeFacts)> = candidates
+        .iter()
+        .copied()
+        .filter(|(_, c)| {
+            md5_verdict(wanted, c).is_none()
+                && c.title_key == wanted.title_key
+                && c.primary_artist_key == wanted.primary_artist_key
+                && (c.duration_ms - wanted.duration_ms).abs() <= RELINK_MAX_DURATION_DELTA_MS
+        })
+        .collect();
+    let tie_breakers: [fn(&DedupeFacts, &DedupeFacts) -> bool; 3] = [
+        |a, b| a.album_key == b.album_key,
+        |a, b| a.track_no == b.track_no && optional_numbers_agree(a.disc_no, b.disc_no),
+        |a, b| a.file_stem == b.file_stem,
+    ];
+    for agrees in tie_breakers {
+        if left.len() > 1 && left.iter().any(|(_, c)| agrees(wanted, c)) {
+            left.retain(|(_, c)| agrees(wanted, c));
+        }
+    }
+    let (first, rest) = left.split_first()?;
+    // Copies of one recording are interchangeable: take the oldest.
+    rest.iter()
+        .all(|(_, c)| is_identical(first.1, c))
+        .then(|| left.iter().map(|(id, _)| *id).min())
+        .flatten()
+}
