@@ -1,10 +1,10 @@
 #[cfg(not(windows))]
 use auralune_desktop::media_protocol::serve_background;
 use auralune_desktop::media_protocol::{
-    AUDIO_CHUNK_BYTES, ByteRange, CoverVersions, MAX_FULL_IMAGE_BYTES, MAX_FULL_VIDEO_BYTES,
-    MediaRoute, audio_chunk_range, current_cover_url, etag_matches, media_origin,
-    parse_media_route, parse_range, radio_cover_url, response_options, serve_audio_file,
-    serve_media_file, track_cover_url, video_answer_limit,
+    AUDIO_CHUNK_BYTES, ByteRange, CoverVersions, MAX_FULL_AUDIO_BYTES, MAX_FULL_IMAGE_BYTES,
+    MAX_FULL_VIDEO_BYTES, MediaRoute, audio_answer_limit, audio_chunk_range, current_cover_url,
+    etag_matches, media_origin, parse_media_route, parse_range, radio_cover_url, response_options,
+    serve_audio_file, serve_media_file, track_cover_url, video_answer_limit,
 };
 use auralune_desktop::platform::TargetOs;
 
@@ -383,6 +383,53 @@ fn every_answer_for_a_video_reaches_the_end_of_the_file() {
         let part = serve(name, Some("bytes=10-19"));
         assert_eq!(part.body().len(), 10, "{name}");
     }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// The Recap soundtrack seeks to the chorus, so on WebKitGTK it needs answers that reach the end
+/// of the song, up to a size that is still safe to hold in memory.
+#[test]
+fn only_webviews_that_read_the_total_get_a_song_in_chunks() {
+    let song = 40 * 1024 * 1024;
+    assert_eq!(audio_answer_limit(TargetOs::Linux, song), song);
+    assert_eq!(
+        audio_answer_limit(TargetOs::Linux, MAX_FULL_AUDIO_BYTES),
+        MAX_FULL_AUDIO_BYTES
+    );
+    assert_eq!(
+        audio_answer_limit(TargetOs::Linux, MAX_FULL_AUDIO_BYTES + 1),
+        AUDIO_CHUNK_BYTES
+    );
+    assert_eq!(
+        audio_answer_limit(TargetOs::Windows, song),
+        AUDIO_CHUNK_BYTES
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn an_answer_for_a_large_song_reaches_the_end_of_the_file() {
+    let tmp = std::env::temp_dir().join(format!("auralune-media-song-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let total = AUDIO_CHUNK_BYTES * 3;
+    let path = tmp.join("song.flac");
+    sparse_file(&path, total);
+
+    let whole = serve_audio_file(&path, None, None, false);
+    assert_eq!(whole.status(), 206);
+    assert_eq!(whole.body().len() as u64, total);
+
+    let rest = serve_audio_file(&path, Some("bytes=1000-"), None, false);
+    assert_eq!(1000 + rest.body().len() as u64, total);
+    assert_eq!(
+        rest.headers().get("content-range").unwrap(),
+        &format!("bytes 1000-{}/{total}", total - 1)
+    );
+
+    // A closed range is still answered as asked.
+    let part = serve_audio_file(&path, Some("bytes=10-19"), None, false);
+    assert_eq!(part.body().len(), 10);
     let _ = std::fs::remove_dir_all(&tmp);
 }
 

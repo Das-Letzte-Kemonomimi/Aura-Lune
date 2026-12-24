@@ -191,6 +191,10 @@
     {
       "en": "The Auto-DJ button in the queue and the Autoplay setting are now one switch, so turning it off really stops songs from being added.",
       "pl": "Przycisk Auto-DJ w kolejce i ustawienie Autoodtwarzanie to teraz jeden przełącznik, więc po wyłączeniu utwory naprawdę przestają być dodawane."
+    },
+    {
+      "en": "On Linux, the Recap soundtrack now plays larger songs from their chorus. Before, songs over 2 MB stayed silent.",
+      "pl": "W systemie Linux ścieżka dźwiękowa Recap odtwarza teraz większe utwory od refrenu. Wcześniej utwory powyżej 2 MB były nieme."
     }
   ]
 }
