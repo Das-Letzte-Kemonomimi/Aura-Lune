@@ -118,6 +118,20 @@ describe('CommandPaletteModal', () => {
     expect(props.onSetDspEngine).toHaveBeenLastCalledWith('RubberBandR3');
   });
 
+  it('finds a particle effect by its name and by what it looks like', () => {
+    const props = makeProps();
+    render(<CommandPaletteModal {...props} />);
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+
+    fireEvent.change(input, { target: { value: 'effect: aurora' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onSetAmbience).toHaveBeenLastCalledWith('aurora');
+
+    fireEvent.change(input, { target: { value: 'cherry blossom' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onSetAmbience).toHaveBeenLastCalledWith('sakura');
+  });
+
   it('finds the audio path inspector and opens it', () => {
     const props = makeProps();
     render(<CommandPaletteModal {...props} />);

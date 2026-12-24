@@ -23,6 +23,23 @@ describe('soundscapeAudio', () => {
     expect(soundscapeEngine.getVolumes().rain).toBe(0.0);
   });
 
+  describe('following the particle effect', () => {
+    it('plays rain with the rain effect', () => {
+      soundscapeEngine.setAutoSyncEnabled(true);
+      soundscapeEngine.syncWithVisualAmbience('rain');
+      expect(soundscapeEngine.getVolumes().rain).toBe(0.7);
+    });
+
+    it('leaves the sounds alone for an effect without one, or when it is off', () => {
+      const before = { ...soundscapeEngine.getVolumes() };
+      soundscapeEngine.setAutoSyncEnabled(true);
+      soundscapeEngine.syncWithVisualAmbience('bokeh');
+      soundscapeEngine.setAutoSyncEnabled(false);
+      soundscapeEngine.syncWithVisualAmbience('rain');
+      expect(soundscapeEngine.getVolumes()).toEqual(before);
+    });
+  });
+
   describe('master on/off switch', () => {
     const suspend = vi.fn();
     const resume = vi.fn();

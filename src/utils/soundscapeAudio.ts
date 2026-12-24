@@ -357,6 +357,17 @@ class SoundscapeEngine {
         this.setChannelVolume('wind_chimes', 0.5);
         this.setChannelVolume('campfire', 0.3);
         break;
+      case 'rain':
+        this.setChannelVolume('rain', 0.7);
+        break;
+      case 'lanterns':
+        this.setChannelVolume('wind_chimes', 0.5);
+        this.setChannelVolume('campfire', 0.2);
+        break;
+      case 'feathers':
+      case 'aurora':
+        this.setChannelVolume('wind_chimes', 0.3);
+        break;
       default:
         break;
     }
