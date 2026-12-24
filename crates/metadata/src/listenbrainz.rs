@@ -141,56 +141,12 @@ impl ListenBrainzClient {
         album: Option<&str>,
         duration_ms: Option<u64>,
     ) -> Result<(), ScrobbleError> {
-        let clean_token = token.trim();
-        if clean_token.is_empty() {
-            return Ok(());
-        }
-
-        let payload = SubmitListensRequest {
-            listen_type: "playing_now".to_string(),
-            payload: vec![ListenItemPayload {
-                listened_at: None,
-                track_metadata: TrackMetadataPayload {
-                    artist_name: artist.to_string(),
-                    track_name: title.to_string(),
-                    release_name: album.map(|a| a.to_string()),
-                    additional_info: AdditionalInfoPayload {
-                        duration_ms,
-                        ..Default::default()
-                    },
-                },
-            }],
-        };
-
-        let url = format!("{}/submit-listens", self.base_url);
-        let res = self
-            .client()?
-            .post(&url)
-            .header("Authorization", format!("Token {clean_token}"))
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|e| {
-                ScrobbleError::Network(format!("Failed to send playing_now to ListenBrainz: {e}"))
-            })?;
-
-        if res.status().is_success() {
-            debug!(
-                "Sent the 'playing_now' status to ListenBrainz: {} - {}",
-                artist, title
-            );
-            Ok(())
-        } else {
-            let status = res.status();
-            let text = res.text().await.unwrap_or_default();
-            error!(
-                "Failed to send playing_now to ListenBrainz ({}): {}",
-                status, text
-            );
-            Err(ScrobbleError::Service(format!(
-                "ListenBrainz error ({status}): {text}"
-            )))
-        }
+        self.submit(
+            token,
+            None,
+            track_payload(artist, title, album, duration_ms),
+        )
+        .await
     }
 
     /// Sends a played track (scrobble) to ListenBrainz.
@@ -203,52 +159,81 @@ impl ListenBrainzClient {
         listened_at: u64,
         duration_ms: Option<u64>,
     ) -> Result<(), ScrobbleError> {
+        let track = track_payload(artist, title, album, duration_ms);
+        self.submit(token, Some(listened_at), track).await
+    }
+
+    /// A finished play when `listened_at` is known, or else the song playing now. Sent once:
+    /// repeating a request that timed out could count a play twice.
+    async fn submit(
+        &self,
+        token: &str,
+        listened_at: Option<u64>,
+        track_metadata: TrackMetadataPayload,
+    ) -> Result<(), ScrobbleError> {
         let clean_token = token.trim();
         if clean_token.is_empty() {
             return Ok(());
         }
 
-        let payload = SubmitListensRequest {
-            listen_type: "single".to_string(),
+        let listen_type = if listened_at.is_some() {
+            "single"
+        } else {
+            "playing_now"
+        };
+        let label = format!(
+            "{} - {}",
+            track_metadata.artist_name, track_metadata.track_name
+        );
+        let body = SubmitListensRequest {
+            listen_type: listen_type.to_string(),
             payload: vec![ListenItemPayload {
-                listened_at: Some(listened_at),
-                track_metadata: TrackMetadataPayload {
-                    artist_name: artist.to_string(),
-                    track_name: title.to_string(),
-                    release_name: album.map(|a| a.to_string()),
-                    additional_info: AdditionalInfoPayload {
-                        duration_ms,
-                        ..Default::default()
-                    },
-                },
+                listened_at,
+                track_metadata,
             }],
         };
 
-        let url = format!("{}/submit-listens", self.base_url);
         let res = self
             .client()?
-            .post(&url)
+            .post(format!("{}/submit-listens", self.base_url))
             .header("Authorization", format!("Token {clean_token}"))
-            .json(&payload)
+            .json(&body)
             .send()
             .await
             .map_err(|e| {
-                ScrobbleError::Network(format!("Failed to send the listen to ListenBrainz: {e}"))
+                ScrobbleError::Network(format!("Failed to send {listen_type} to ListenBrainz: {e}"))
             })?;
 
-        if res.status().is_success() {
-            info!(
-                "Scrobbled the track to ListenBrainz: {} - {}",
-                artist, title
-            );
-            Ok(())
-        } else {
-            let status = res.status();
+        let status = res.status();
+        if !status.is_success() {
             let text = res.text().await.unwrap_or_default();
-            error!("ListenBrainz scrobble error ({}): {}", status, text);
-            Err(ScrobbleError::Service(format!(
+            error!("ListenBrainz refused {listen_type} ({status}): {text}");
+            return Err(ScrobbleError::Service(format!(
                 "ListenBrainz error ({status}): {text}"
-            )))
+            )));
         }
+        if listened_at.is_some() {
+            info!("Scrobbled the track to ListenBrainz: {label}");
+        } else {
+            debug!("Sent the 'playing_now' status to ListenBrainz: {label}");
+        }
+        Ok(())
+    }
+}
+
+fn track_payload(
+    artist: &str,
+    title: &str,
+    album: Option<&str>,
+    duration_ms: Option<u64>,
+) -> TrackMetadataPayload {
+    TrackMetadataPayload {
+        artist_name: artist.to_string(),
+        track_name: title.to_string(),
+        release_name: album.map(str::to_string),
+        additional_info: AdditionalInfoPayload {
+            duration_ms,
+            ..Default::default()
+        },
     }
 }

@@ -165,7 +165,8 @@ impl DownloadManager {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             list.finish(&target_job_id, |j| match res {
-                Ok(_) => {
+                Ok(file) => {
+                    j.actual_sha256 = Some(file.sha256);
                     j.state = DownloadJobState::Completed;
                     j.completed_at = Some(
                         std::time::SystemTime::now()

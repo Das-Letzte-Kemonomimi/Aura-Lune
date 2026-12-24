@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::{Database, PlayEventUpsert, TrackMetadataUpdate, TrackRecord};
+use storage::{Database, PlayEventUpsert, TrackMerge, TrackMetadataUpdate, TrackRecord};
 
 fn event(key: &str, track_id: i64, started_at: i64) -> PlayEventUpsert {
     PlayEventUpsert {
@@ -521,4 +521,30 @@ async fn reconciling_artists_writes_only_what_changed() {
         .unwrap();
     db.reconcile_library().await.unwrap();
     assert_eq!(credits(&db).await, after);
+}
+
+#[tokio::test]
+async fn a_batch_of_merges_is_saved_as_a_whole_or_not_at_all() {
+    let db = setup_test_db().await;
+    let mut ids = Vec::new();
+    for n in 0..4 {
+        let track = make_dummy_track(&format!("/m/{n}.flac"), "Song", "A");
+        ids.push(save(&db, &track, "Al", "A").await);
+    }
+    let merge = |keeper_id: i64, dup: i64| TrackMerge {
+        keeper_id,
+        dup_ids: vec![dup],
+        alias_paths: vec![format!("/m/alias-{dup}.flac")],
+    };
+    // An alias of a track that does not exist breaks the second merge.
+    let broken = [merge(ids[0], ids[1]), merge(9_999, ids[3])];
+    assert!(db.merge_tracks_batch(&broken).await.is_err());
+    assert_eq!(db.count_tracks().await.unwrap(), 4);
+
+    let outcome = db
+        .merge_tracks_batch(&[merge(ids[0], ids[1]), merge(ids[2], ids[3])])
+        .await
+        .unwrap();
+    assert_eq!((outcome.merged, outcome.aliases_added), (2, 2));
+    assert_eq!(db.count_tracks().await.unwrap(), 2);
 }

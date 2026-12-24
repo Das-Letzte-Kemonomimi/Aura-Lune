@@ -206,6 +206,7 @@ impl Database {
             return Ok(0);
         }
 
+        let mut tx = self.pool.begin().await?;
         let mut updated = 0u64;
         for chunk in paths.chunks(SQLITE_IN_CHUNK) {
             let placeholders = in_placeholders(chunk.len());
@@ -218,9 +219,9 @@ impl Database {
             for path in chunk {
                 query = query.bind(path);
             }
-            let res = query.execute(&self.pool).await?;
-            updated += res.rows_affected();
+            updated += query.execute(&mut *tx).await?.rows_affected();
         }
+        tx.commit().await?;
         Ok(updated)
     }
 }

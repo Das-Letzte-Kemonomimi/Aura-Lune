@@ -45,3 +45,28 @@ fn test_parse_acoustid_response() {
     assert_eq!(m.disc_no, Some(1));
     assert_eq!(m.score, 96);
 }
+
+#[test]
+fn equal_matches_are_listed_once_even_with_another_one_between_them() {
+    let recording = |title: &str| {
+        serde_json::json!({
+            "title": title,
+            "artists": [{ "name": "In Extremo" }],
+            "releases": [{ "title": "Raue Spree" }]
+        })
+    };
+    let json = serde_json::json!({
+        "results": [
+            { "id": "a", "score": 0.8, "recordings": [recording("Omnia"), recording("Other")] },
+            { "id": "b", "score": 0.9, "recordings": [recording("OMNIA"), recording("Omnia")] },
+            { "id": "c", "score": 0.8, "recordings": [recording("omnia")] }
+        ]
+    });
+
+    let matches = AcoustidClient::parse_acoustid_response(&json);
+    let found: Vec<_> = matches
+        .iter()
+        .map(|m| (m.title.as_str(), m.score))
+        .collect();
+    assert_eq!(found, [("OMNIA", 90), ("Other", 80)]);
+}

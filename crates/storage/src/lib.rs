@@ -68,7 +68,7 @@ mod track_search;
 pub use artist_aliases::MergedArtist;
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
 pub use library::ScanWriteCache;
-pub use library_merge::{MergeOutcome, RefreshTrackRow};
+pub use library_merge::{MergeOutcome, RefreshTrackRow, TrackMerge};
 pub use library_query::{
     AlbumWithStatsRecord, ArtistSummary, ArtistTracks, FacetColumn, FacetSelection, LibraryFacets,
     LibrarySummary, LibraryTrackGroup, LibraryTrackPage, LibraryTrackQuery,

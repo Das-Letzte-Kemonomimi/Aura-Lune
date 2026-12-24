@@ -76,40 +76,42 @@ pub(super) async fn recap_milestones(
     conn: &mut SqliteConnection,
     range: &ResolvedRange,
 ) -> Result<Vec<MilestoneDto>, StorageError> {
-    let rows: Vec<(i64, i64, String, String, i64)> = sqlx::query_as(
-        r#"
-        WITH numbered AS (
-            SELECT track_id, started_at,
-                   ROW_NUMBER() OVER (ORDER BY started_at, id) AS n
-            FROM play_events WHERE counted = 1
-        )
-        SELECT n, t.id, t.title, t.artist, numbered.started_at
-        FROM numbered JOIN tracks t ON t.id = numbered.track_id
-        WHERE n IN (?3, ?4, ?5, ?6, ?7) AND numbered.started_at >= ?1 AND numbered.started_at < ?2
-        ORDER BY n;
-        "#,
+    let (before, by_end): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(started_at < ?1), 0), COUNT(*) FROM play_events
+         WHERE counted = 1 AND started_at < ?2;",
     )
     .bind(range.from)
     .bind(range.to)
-    .bind(MILESTONES[0])
-    .bind(MILESTONES[1])
-    .bind(MILESTONES[2])
-    .bind(MILESTONES[3])
-    .bind(MILESTONES[4])
-    .fetch_all(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(milestone, track_id, title, artist, reached_at)| MilestoneDto {
-                milestone,
-                track_id,
-                title,
-                artist,
-                reached_at,
-            },
+
+    let mut reached = Vec::new();
+    for milestone in MILESTONES {
+        if milestone <= before || milestone > by_end {
+            continue;
+        }
+        let (track_id, title, artist, reached_at) = sqlx::query_as(
+            r#"
+            SELECT t.id, t.title, t.artist, e.started_at
+            FROM (SELECT track_id, started_at FROM play_events
+                  WHERE counted = 1 AND started_at >= ?1
+                  ORDER BY started_at, id LIMIT 1 OFFSET ?2) e
+            JOIN tracks t ON t.id = e.track_id;
+            "#,
         )
-        .collect())
+        .bind(range.from)
+        .bind(milestone - before - 1)
+        .fetch_one(&mut *conn)
+        .await?;
+        reached.push(MilestoneDto {
+            milestone,
+            track_id,
+            title,
+            artist,
+            reached_at,
+        });
+    }
+    Ok(reached)
 }
 
 pub(super) async fn available_years(conn: &mut SqliteConnection) -> Result<Vec<i32>, StorageError> {

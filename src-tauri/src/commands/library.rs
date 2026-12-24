@@ -4,8 +4,9 @@ use super::error::CommandError;
 use super::library_refresh::{ProgressEmitter, finish_scan_locked};
 use crate::AppState;
 use domain::queue::QueueItem;
-use library::ScanOptions;
+use library::{LibraryError, ScanOptions, ScanSummary};
 use serde::{Deserialize, Serialize};
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -37,16 +38,17 @@ pub struct ScanSummaryDto {
     pub cancelled: bool,
 }
 
-#[tauri::command]
-pub async fn scan_library(
-    folder_path: String,
+/// Runs one scan as the library job: progress events, the cancel button and, when it is done,
+/// everything that follows from new files. The folders in `roots` join the library.
+async fn run_scan_job<F>(
     app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<ScanSummaryDto, CommandError> {
-    if folder_path.trim().is_empty() {
-        return Err(CommandError::validation("The scan path must not be empty"));
-    }
-
+    state: &AppState,
+    roots: Vec<PathBuf>,
+    scan: impl FnOnce(ScanOptions) -> F,
+) -> Result<ScanSummaryDto, CommandError>
+where
+    F: Future<Output = Result<ScanSummary, LibraryError>>,
+{
     let job = state.jobs.library.clone();
     let _guard = job.lock.lock().await;
     let cancel = job.reset_cancel();
@@ -67,21 +69,17 @@ pub async fn scan_library(
         })),
     };
 
-    info!("Library scan started for: {}", folder_path);
-    let result = state
-        .scanner
-        .scan_directory_with_options(&folder_path, &state.db, &options)
-        .await;
+    let result = scan(options).await;
     emitter.finish();
     let summary = result?;
 
     if !summary.cancelled {
-        super::library_refresh::remember_scan_root(&state.db, &folder_path).await;
+        super::library_refresh::remember_scan_roots(&state.db, roots).await;
         state.jobs.watched_folders_changed.notify_one();
     }
-    if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
-        let changed = summary.new_or_updated_tracks + summary.removed_stale;
-        finish_scan_locked(&state, changed).await;
+    let changed = summary.new_or_updated_tracks + summary.removed_stale;
+    if changed > 0 {
+        finish_scan_locked(state, changed).await;
         state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
@@ -92,6 +90,29 @@ pub async fn scan_library(
         errors: summary.errors,
         cancelled: summary.cancelled,
     })
+}
+
+#[tauri::command]
+pub async fn scan_library(
+    folder_path: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ScanSummaryDto, CommandError> {
+    if folder_path.trim().is_empty() {
+        return Err(CommandError::validation("The scan path must not be empty"));
+    }
+
+    info!("Library scan started for: {folder_path}");
+    let folder = PathBuf::from(folder_path);
+    let roots = vec![folder.clone()];
+    let state = state.inner();
+    run_scan_job(app, state, roots, |options| async move {
+        let scanner = &state.scanner;
+        scanner
+            .scan_directory_with_options(&folder, &state.db, &options)
+            .await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -110,55 +131,18 @@ pub async fn scan_paths(
         });
     }
 
-    let job = state.jobs.library.clone();
-    let _guard = job.lock.lock().await;
-    let cancel = job.reset_cancel();
-    let emitter = Arc::new(ProgressEmitter::new(app.clone(), job.clone()));
-    emitter.publish_phase("walking", 0, 0);
-
-    let walk_emitter = Arc::clone(&emitter);
-    let read_emitter = Arc::clone(&emitter);
-    let options = ScanOptions {
-        force: false,
-        remove_stale: true,
-        progress: Some(Arc::new(move |p| {
-            read_emitter.publish_phase("reading-tags", p.processed, p.total);
-        })),
-        cancel: Some(cancel),
-        on_walk_progress: Some(Arc::new(move |found| {
-            walk_emitter.publish_phase("walking", found, 0);
-        })),
-    };
-
     info!("Scanning {} specific paths", paths.len());
-    let path_bufs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-    let result = state
-        .scanner
-        .scan_paths_with_options(&path_bufs, &state.db, &options)
-        .await;
-    emitter.finish();
-    let summary = result?;
-
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     // A scanned directory becomes a library folder; single files are ignored.
-    if !summary.cancelled {
-        for path in &paths {
-            super::library_refresh::remember_scan_root(&state.db, path).await;
-        }
-        state.jobs.watched_folders_changed.notify_one();
-    }
-    if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
-        let changed = summary.new_or_updated_tracks + summary.removed_stale;
-        finish_scan_locked(&state, changed).await;
-        state.jobs.cover_sync.notify.notify_one();
-        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
-    }
-    Ok(ScanSummaryDto {
-        total_files_found: summary.total_files_found,
-        new_or_updated_tracks: summary.new_or_updated_tracks,
-        skipped_unchanged: summary.skipped_unchanged,
-        errors: summary.errors,
-        cancelled: summary.cancelled,
+    let roots = paths.clone();
+    let state = state.inner();
+    run_scan_job(app, state, roots, |options| async move {
+        let scanner = &state.scanner;
+        scanner
+            .scan_paths_with_options(&paths, &state.db, &options)
+            .await
     })
+    .await
 }
 
 #[tauri::command]

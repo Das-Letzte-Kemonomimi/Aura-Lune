@@ -25,12 +25,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use storage::{Database, RefreshTrackRow};
+use storage::{Database, RefreshTrackRow, TrackMerge};
 use tracing::info;
 
 pub use progress::*;
 use progress::{Reporter, is_cancelled, report};
-use quick::{CHECK_PROGRESS_EVERY, check_files, refresh_quick};
+use quick::{check_files, refresh_quick};
 use relink::{merge_duplicates, relink_missing};
 use tags::{TagReader, dedupe_facts};
 

@@ -25,6 +25,10 @@
     {
       "en": "Covers stored as an image in the album folder load faster in lists and grids.",
       "pl": "Okładki zapisane jako obraz w folderze albumu wczytują się szybciej na listach i w siatkach."
+    },
+    {
+      "en": "Smart playlists, the recap, credits and library refresh are faster in large libraries.",
+      "pl": "Inteligentne playlisty, podsumowania, informacje o twórcach i odświeżanie biblioteki działają szybciej w dużych bibliotekach."
     }
   ],
   "fixed": [
@@ -95,6 +99,14 @@
     {
       "en": "A song that fails to play while you switch to another one no longer stops the new song.",
       "pl": "Utwór, którego nie da się odtworzyć, nie zatrzymuje już nowego, gdy w tej samej chwili zmieniasz piosenkę."
+    },
+    {
+      "en": "Identifying a song by its sound no longer lists the same result several times.",
+      "pl": "Rozpoznawanie utworu po dźwięku nie pokazuje już kilka razy tego samego wyniku."
+    },
+    {
+      "en": "The download list now shows the checksum of finished files.",
+      "pl": "Lista pobierania pokazuje teraz sumę kontrolną gotowych plików."
     }
   ]
 }

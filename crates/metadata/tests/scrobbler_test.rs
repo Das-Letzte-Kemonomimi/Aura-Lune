@@ -1,3 +1,4 @@
+use metadata::ScrobbleError;
 use metadata::lastfm::{LastFmClient, md5_hex};
 use metadata::listenbrainz::{
     AdditionalInfoPayload, ListenItemPayload, SubmitListensRequest, TrackMetadataPayload,
@@ -79,4 +80,64 @@ async fn test_empty_credentials_are_rejected_as_validation_errors_without_networ
         .await
         .unwrap_err();
     assert!(matches!(err, ScrobbleError::Validation(_)), "{err:?}");
+}
+
+/// Answers every request with `status` and `body`, and returns the address.
+fn serve(status: &'static str, body: &'static str) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/2.0/", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let _ = stream.read(&mut [0_u8; 4096]);
+            let length = body.len();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            );
+        }
+    });
+    url
+}
+
+#[tokio::test]
+async fn lastfm_refusals_carry_the_reason_and_not_only_the_status() {
+    let refused = serve(
+        "403 Forbidden",
+        r#"{"error":9,"message":"Invalid session key"}"#,
+    );
+    let err = LastFmClient::with_base_url(refused)
+        .validate_session("key", None, None)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, ScrobbleError::Service(m) if m.contains("Invalid session key")),
+        "{err:?}"
+    );
+
+    let broken = serve("502 Bad Gateway", "<html>");
+    let err = LastFmClient::with_base_url(broken)
+        .validate_session("key", None, None)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&err, ScrobbleError::Service(m) if m.contains("502")),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_accepted_scrobble_counts_even_when_the_answer_is_not_json() {
+    let track = metadata::LastFmTrackInfo {
+        artist: "A",
+        track: "B",
+        album: None,
+        duration_sec: None,
+    };
+    let client = LastFmClient::with_base_url(serve("200 OK", "<html>"));
+    client
+        .scrobble("key", track, 1, Default::default())
+        .await
+        .unwrap();
 }

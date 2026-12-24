@@ -204,9 +204,66 @@ pub struct SmartTrack<'a> {
     pub added_at: Option<i64>,
 }
 
+/// A rule with its value parsed once, ready to look at many tracks.
+enum PreparedRule<'a> {
+    /// The value is compared as it is.
+    Plain(&'a SmartRule),
+    /// `None` when the value is no key.
+    Key(&'a KeyTest, Option<CamelotKey>),
+    Genre(&'a TextTest, WantedGenre),
+    /// The value in lower case.
+    Format(&'a TextTest, String),
+}
+
+struct WantedGenre {
+    /// Keys of the whole genres the value names, for "is".
+    genres: Vec<String>,
+    /// Key of the value itself, for "contains".
+    text: String,
+}
+
+impl<'a> PreparedRule<'a> {
+    fn new(rule: &'a SmartRule) -> Self {
+        match rule {
+            SmartRule::Key(test) => Self::Key(test, CamelotKey::parse(test.value())),
+            SmartRule::Genre(test) => {
+                let wanted = test.value().trim();
+                let genres = statistic_genres(wanted);
+                Self::Genre(
+                    test,
+                    WantedGenre {
+                        genres: genres.into_iter().map(|genre| genre.key).collect(),
+                        text: genre_key(wanted),
+                    },
+                )
+            }
+            SmartRule::Format(test) => Self::Format(test, test.value().trim().to_lowercase()),
+            rule => Self::Plain(rule),
+        }
+    }
+
+    fn matches(&self, track: &SmartTrack<'_>, now: i64) -> bool {
+        match self {
+            Self::Plain(rule) => rule.plain_matches(track, now),
+            Self::Key(test, wanted) => {
+                wanted.is_some_and(|wanted| key_matches(test, wanted, track.key))
+            }
+            Self::Genre(test, wanted) => {
+                genre_matches(test, wanted, track.genre.unwrap_or_default())
+            }
+            Self::Format(test, wanted) => format_matches(test, wanted, track.format),
+        }
+    }
+}
+
 impl SmartRule {
     /// Whether the track satisfies this rule at `now` (Unix seconds).
     pub fn matches(&self, track: &SmartTrack<'_>, now: i64) -> bool {
+        PreparedRule::new(self).matches(track, now)
+    }
+
+    /// The rules whose value needs no preparation; the others are in [`PreparedRule`].
+    fn plain_matches(&self, track: &SmartTrack<'_>, now: i64) -> bool {
         match self {
             Self::PlayCount(test) => test.passes(track.play_count as f64),
             Self::Rating(test) => test.passes(track.rating as f64),
@@ -220,9 +277,7 @@ impl SmartRule {
             Self::LastPlayed(test) => test.passes(track.last_played_at, now),
             Self::DateAdded(test) => test.passes(track.added_at, now),
             Self::Favorite { value } => track.favorite == *value,
-            Self::Key(test) => key_matches(test, track.key),
-            Self::Genre(test) => genre_matches(test, track.genre.unwrap_or_default()),
-            Self::Format(test) => format_matches(test, track.format),
+            Self::Key(_) | Self::Genre(_) | Self::Format(_) => self.matches(track, now),
         }
     }
 
@@ -245,11 +300,8 @@ impl SmartRule {
     }
 }
 
-fn key_matches(test: &KeyTest, actual: Option<&str>) -> bool {
+fn key_matches(test: &KeyTest, wanted: CamelotKey, actual: Option<&str>) -> bool {
     let actual = actual.and_then(CamelotKey::parse);
-    let Some(wanted) = CamelotKey::parse(test.value()) else {
-        return false;
-    };
     match test {
         KeyTest::Is(_) => actual == Some(wanted),
         KeyTest::IsNot(_) => actual != Some(wanted),
@@ -259,23 +311,17 @@ fn key_matches(test: &KeyTest, actual: Option<&str>) -> bool {
 
 /// "Is" compares whole genres, so spellings and aliases of one genre match each other.
 /// "Contains" looks inside the tag text, so `rock` finds `J-Rock`.
-fn genre_matches(test: &TextTest, raw: &str) -> bool {
-    let wanted = test.value().trim();
+fn genre_matches(test: &TextTest, wanted: &WantedGenre, raw: &str) -> bool {
     let has_genre = || {
-        let wanted: Vec<String> = statistic_genres(wanted)
-            .into_iter()
-            .map(|genre| genre.key)
-            .collect();
         statistic_genres(raw)
             .iter()
-            .any(|genre| wanted.contains(&genre.key))
+            .any(|genre| wanted.genres.contains(&genre.key))
     };
     let contains = || {
-        let wanted = genre_key(wanted);
-        !wanted.is_empty()
+        !wanted.text.is_empty()
             && split_genres(raw)
                 .iter()
-                .any(|genre| genre_key(genre).contains(&wanted))
+                .any(|genre| genre_key(genre).contains(&wanted.text))
     };
     match test {
         TextTest::Is(_) => has_genre(),
@@ -285,14 +331,13 @@ fn genre_matches(test: &TextTest, raw: &str) -> bool {
     }
 }
 
-fn format_matches(test: &TextTest, format: &str) -> bool {
+fn format_matches(test: &TextTest, wanted: &str, format: &str) -> bool {
     let actual = format.trim().to_lowercase();
-    let wanted = test.value().trim().to_lowercase();
     match test {
         TextTest::Is(_) => actual == wanted,
         TextTest::IsNot(_) => actual != wanted,
-        TextTest::Contains(_) => actual.contains(&wanted),
-        TextTest::NotContains(_) => !actual.contains(&wanted),
+        TextTest::Contains(_) => actual.contains(wanted),
+        TextTest::NotContains(_) => !actual.contains(wanted),
     }
 }
 
@@ -317,30 +362,38 @@ impl SmartRules {
 
     /// Whether the track belongs in the playlist at `now` (Unix seconds), before the limit.
     pub fn matches(&self, track: &SmartTrack<'_>, now: i64) -> bool {
-        if self.rules.is_empty() {
-            return true;
-        }
-        let mut rules = self.rules.iter();
-        match self.match_mode {
-            MatchMode::All => rules.all(|rule| rule.matches(track, now)),
-            MatchMode::Any => rules.any(|rule| rule.matches(track, now)),
+        self.prepared()(track, now)
+    }
+
+    /// The rules as one test, with their values parsed.
+    fn prepared(&self) -> impl Fn(&SmartTrack<'_>, i64) -> bool + '_ {
+        let rules: Vec<PreparedRule<'_>> = self.rules.iter().map(PreparedRule::new).collect();
+        move |track, now| {
+            rules.is_empty()
+                || match self.match_mode {
+                    MatchMode::All => rules.iter().all(|rule| rule.matches(track, now)),
+                    MatchMode::Any => rules.iter().any(|rule| rule.matches(track, now)),
+                }
         }
     }
 
     /// The ids of the playlist's tracks in playlist order. `tracks` is in library order, which
     /// breaks ties and is kept when there is no sort.
     pub fn select(&self, tracks: &[SmartTrack<'_>], now: i64) -> Vec<i64> {
-        let mut picked: Vec<&SmartTrack<'_>> = tracks
-            .iter()
-            .filter(|track| self.matches(track, now))
-            .collect();
+        let matches = self.prepared();
+        let mut picked: Vec<&SmartTrack<'_>> =
+            tracks.iter().filter(|track| matches(track, now)).collect();
         if let Some(sort) = self.sort {
-            if sort.field == SmartSortField::Random {
-                let day = (now / SECONDS_PER_DAY) as u64;
-                picked
-                    .sort_by_cached_key(|track| SplitMix64::new(day ^ track.id as u64).next_u64());
-            } else {
-                picked.sort_by(|a, b| compare(sort, a, b));
+            match sort.field {
+                SmartSortField::Random => {
+                    let day = (now / SECONDS_PER_DAY) as u64;
+                    picked.sort_by_cached_key(|track| {
+                        SplitMix64::new(day ^ track.id as u64).next_u64()
+                    });
+                }
+                SmartSortField::Title => sort_by_text(&mut picked, sort, |track| track.title),
+                SmartSortField::Artist => sort_by_text(&mut picked, sort, |track| track.artist),
+                _ => picked.sort_by(|a, b| compare(sort, a, b)),
             }
         }
         let limit = self.limit.map_or(usize::MAX, |limit| limit as usize);
@@ -352,20 +405,39 @@ impl SmartRules {
     }
 }
 
-fn compare(sort: SmartSort, a: &SmartTrack<'_>, b: &SmartTrack<'_>) -> Ordering {
-    let text = |value: &str| (!value.trim().is_empty()).then(|| value.trim().to_lowercase());
-    let time = |value: Option<i64>| value.filter(|at| *at > 0);
-    let positive = |value: i64| (value > 0).then_some(value);
-    let by = |ordering: Ordering| {
-        if sort.descending {
+/// Sorts by a text ignoring case, blank ones last. Each text is folded once, not once per comparison.
+fn sort_by_text<'a>(
+    tracks: &mut Vec<&SmartTrack<'a>>,
+    sort: SmartSort,
+    text: impl Fn(&SmartTrack<'a>) -> &'a str,
+) {
+    let mut keyed: Vec<_> = std::mem::take(tracks)
+        .into_iter()
+        .map(|track| {
+            let text = text(track).trim();
+            ((!text.is_empty()).then(|| text.to_lowercase()), track)
+        })
+        .collect();
+    keyed.sort_by(|(a, _), (b, _)| missing_last(a.as_ref(), b.as_ref(), |o| sort.directed(o)));
+    tracks.extend(keyed.into_iter().map(|(_, track)| track));
+}
+
+impl SmartSort {
+    fn directed(self, ordering: Ordering) -> Ordering {
+        if self.descending {
             ordering.reverse()
         } else {
             ordering
         }
-    };
+    }
+}
+
+/// The fields that are numbers; [`SmartRules::select`] sorts by the others itself.
+fn compare(sort: SmartSort, a: &SmartTrack<'_>, b: &SmartTrack<'_>) -> Ordering {
+    let time = |value: Option<i64>| value.filter(|at| *at > 0);
+    let positive = |value: i64| (value > 0).then_some(value);
+    let by = |ordering: Ordering| sort.directed(ordering);
     match sort.field {
-        SmartSortField::Title => missing_last(text(a.title), text(b.title), by),
-        SmartSortField::Artist => missing_last(text(a.artist), text(b.artist), by),
         SmartSortField::PlayCount => by(a.play_count.cmp(&b.play_count)),
         SmartSortField::LastPlayed => {
             missing_last(time(a.last_played_at), time(b.last_played_at), by)
@@ -377,7 +449,7 @@ fn compare(sort: SmartSort, a: &SmartTrack<'_>, b: &SmartTrack<'_>) -> Ordering 
             missing_last(tempo(a.bpm), tempo(b.bpm), by)
         }
         SmartSortField::DateAdded => missing_last(time(a.added_at), time(b.added_at), by),
-        SmartSortField::Random => Ordering::Equal,
+        SmartSortField::Title | SmartSortField::Artist | SmartSortField::Random => Ordering::Equal,
     }
 }
 

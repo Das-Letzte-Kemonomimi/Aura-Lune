@@ -183,6 +183,10 @@ pub fn name_keys(tag: &str) -> HashSet<String> {
         .collect()
 }
 
+fn performer_tags(song: &LibrarySong) -> impl Iterator<Item = &str> {
+    std::iter::once(song.artist.as_str()).chain(song.album_artist.as_deref())
+}
+
 /// Adds the library tracks behind every person and connection. `current_id` is the track the
 /// credits belong to; it is never linked to itself.
 pub fn link_to_library(
@@ -190,24 +194,37 @@ pub fn link_to_library(
     library: &[LibrarySong],
     current_id: i64,
 ) -> LinkedCredits {
-    let mut by_name: HashMap<String, Vec<i64>> = HashMap::new();
-    let mut by_title: HashMap<String, Vec<(i64, HashSet<String>)>> = HashMap::new();
+    // Tags repeat all over a library, so each one is taken apart once, and only what the credits
+    // mention is collected.
+    let mut keys_of: HashMap<&str, HashSet<String>> = HashMap::new();
+    let mut by_name: HashMap<String, Vec<i64>> = credits
+        .people
+        .iter()
+        .map(|person| (artist_match_key(&person.name), Vec::new()))
+        .collect();
+    let mut by_title: HashMap<String, Vec<&LibrarySong>> = credits
+        .connections
+        .iter()
+        .map(|connection| (title_key(&connection.title), Vec::new()))
+        .collect();
     for song in library.iter().filter(|song| song.id != current_id) {
-        let mut performers = name_keys(&song.artist);
-        if let Some(album_artist) = &song.album_artist {
-            performers.extend(name_keys(album_artist));
+        if !by_name.is_empty() {
+            let tags = performer_tags(song).chain(song.composer.as_deref());
+            for tag in tags {
+                for key in keys_of.entry(tag).or_insert_with(|| name_keys(tag)).iter() {
+                    if let Some(ids) = by_name.get_mut(key)
+                        && ids.last() != Some(&song.id)
+                    {
+                        ids.push(song.id);
+                    }
+                }
+            }
         }
-        let mut everyone = performers.clone();
-        if let Some(composer) = &song.composer {
-            everyone.extend(name_keys(composer));
+        if !by_title.is_empty()
+            && let Some(songs) = by_title.get_mut(&title_key(&song.title))
+        {
+            songs.push(song);
         }
-        for key in everyone {
-            by_name.entry(key).or_default().push(song.id);
-        }
-        by_title
-            .entry(title_key(&song.title))
-            .or_default()
-            .push((song.id, performers));
     }
 
     let people = credits
@@ -237,8 +254,10 @@ pub fn link_to_library(
                 .get(&title_key(&connection.title))
                 .into_iter()
                 .flatten()
-                .filter(|(_, performers)| !performers.is_disjoint(&artists))
-                .map(|(id, _)| *id)
+                .filter(|song| {
+                    performer_tags(song).any(|tag| !name_keys(tag).is_disjoint(&artists))
+                })
+                .map(|song| song.id)
                 .take(MAX_LINKED_TRACKS)
                 .collect();
             LinkedConnection {

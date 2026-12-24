@@ -92,17 +92,11 @@ impl MusicProvider for NavidromeProvider {
     }
 
     fn auth_status(&self) -> ProviderAuthStatus {
-        if self.config.is_configured() {
-            let host_label = reqwest::Url::parse(self.config.server_url.trim())
-                .ok()
-                .and_then(|u| u.host_str().map(str::to_string))
-                .unwrap_or_else(|| self.config.server_url.clone());
-            ProviderAuthStatus::SignedIn {
-                account_label: format!("{} @ {host_label}", self.config.username.trim()),
-            }
-        } else {
-            ProviderAuthStatus::SignedOut
-        }
+        crate::shared::server_auth_status(
+            self.config.is_configured(),
+            &self.config.server_url,
+            &self.config.username,
+        )
     }
 
     fn server_sync(&self) -> Option<&dyn crate::sync::ServerSync> {
@@ -132,34 +126,40 @@ impl MusicProvider for NavidromeProvider {
             return Ok(Vec::new());
         }
         let limit_str = limit.clamp(1, 50).to_string();
-        let mut results = Vec::new();
-        if kind != Some(CatalogItemKind::Playlist) {
+        // One after the other a slow server would double the wait.
+        let catalogue = async {
+            if kind == Some(CatalogItemKind::Playlist) {
+                return Ok(Vec::new());
+            }
+            let counts = [
+                ("query", trimmed),
+                ("songCount", &limit_str),
+                ("albumCount", &limit_str),
+                ("artistCount", &limit_str),
+            ];
             let body = self
                 .client
-                .get_json(
-                    &self.config,
-                    "search3.view",
-                    &[
-                        ("query", trimmed),
-                        ("songCount", &limit_str),
-                        ("albumCount", &limit_str),
-                        ("artistCount", &limit_str),
-                    ],
-                )
+                .get_json(&self.config, "search3.view", &counts)
                 .await?;
-            results.extend(parser::parse_search3(&body, kind)?);
-        }
-        if (kind.is_none() || kind == Some(CatalogItemKind::Playlist))
-            && let Ok(pl_body) = self
+            parser::parse_search3(&body, kind)
+        };
+        let playlists = async {
+            if !matches!(kind, None | Some(CatalogItemKind::Playlist)) {
+                return Vec::new();
+            }
+            let Ok(body) = self
                 .client
                 .get_json(&self.config, "getPlaylists.view", &[])
                 .await
-        {
-            let q_lower = trimmed.to_ascii_lowercase();
-            if let Ok(playlists) = parser::parse_playlists_filtered(&pl_body, &q_lower, limit) {
-                results.extend(playlists);
-            }
-        }
+            else {
+                return Vec::new();
+            };
+            let wanted = trimmed.to_ascii_lowercase();
+            parser::parse_playlists_filtered(&body, &wanted, limit).unwrap_or_default()
+        };
+        let (catalogue, playlists) = tokio::join!(catalogue, playlists);
+        let mut results = catalogue?;
+        results.extend(playlists);
         results.truncate(limit);
         Ok(results)
     }

@@ -840,3 +840,72 @@ async fn keys_from_tags_and_the_key_tool_count_like_those_of_the_chord_analysis(
     assert_eq!(keys, [("8A", 2), ("9B", 1)]);
     assert!((sound.key_coverage - 0.75).abs() < 1e-9);
 }
+
+/// New songs and milestones straight from their definitions, over the whole history.
+async fn novelty_by_definition(
+    db: &Database,
+    range: &ResolvedRange,
+) -> (i64, Vec<(i64, i64, i64)>) {
+    let new_tracks = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM (
+             SELECT MIN(started_at) AS first_at FROM play_events WHERE counted = 1
+             GROUP BY track_id HAVING first_at >= ?1 AND first_at < ?2);",
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_one(db.pool())
+    .await
+    .unwrap();
+    let milestones = sqlx::query_as(
+        "WITH numbered AS (
+             SELECT track_id, started_at, ROW_NUMBER() OVER (ORDER BY started_at, id) AS n
+             FROM play_events WHERE counted = 1)
+         SELECT n, track_id, started_at FROM numbered
+         WHERE n IN (100, 500, 1000, 5000, 10000) AND started_at >= ?1 AND started_at < ?2
+         ORDER BY n;",
+    )
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(db.pool())
+    .await
+    .unwrap();
+    (new_tracks, milestones)
+}
+
+#[tokio::test]
+async fn novelty_and_milestones_match_their_definitions_on_a_long_history() {
+    let (db, ids) = db_with_tracks(&["A"; 40]).await;
+    let mut state = 7u64;
+    let mut random = |below: u64| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (state >> 33) % below
+    };
+    // Whole days, so that many plays share a second and their order decides.
+    for _ in 0..1_300 {
+        let mut play = event(
+            ids[random(40) as usize],
+            day(random(160) as i64 - 100),
+            1_000,
+        );
+        play.counted = random(5) > 0;
+        put(&db, play).await;
+    }
+    let now = MARCH + 80 * DAY;
+    let year = |year| resolve(RecapRange::Year { year }, now, 0).unwrap();
+    let all = resolve(RecapRange::AllTime, now, 0).unwrap();
+    for range in [march(), year(2023), year(2024), all] {
+        let recap = db.get_recap(&range, 0, now).await.unwrap();
+        let milestones = recap
+            .milestones
+            .iter()
+            .map(|m| (m.milestone, m.track_id, m.reached_at))
+            .collect();
+        assert_eq!(
+            (recap.totals.current.new_tracks, milestones),
+            novelty_by_definition(&db, &range).await,
+            "{range:?}"
+        );
+    }
+}
