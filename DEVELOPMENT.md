@@ -19,6 +19,7 @@ This document provides complete instructions for setting up the development envi
 4. [Development Workflow](#4-development-workflow)
    - [Running Frontend in Browser Dev Mode](#running-frontend-in-browser-dev-mode)
    - [Running Full Desktop App in Dev Mode (Tauri)](#running-full-desktop-app-in-dev-mode-tauri)
+   - [README pictures](#readme-pictures)
 5. [Development Pipeline](#5-development-pipeline)
 6. [Agent Skills (Claude Code and Antigravity)](#6-agent-skills-claude-code-and-antigravity)
    - [How the shared set works](#how-the-shared-set-works)
@@ -281,6 +282,24 @@ npm exec tauri dev
 During development:
 - Edits in `src/**` automatically hot-reload in the desktop window.
 - Edits in `src-tauri/**` or `crates/**` automatically trigger a Rust recompile and app restart.
+
+### README pictures
+`npm run media:update` builds the app and recreates every picture of the READMEs in `docs/media/`. Run it after visible UI changes, then look at the pictures before you commit them. It needs Linux.
+
+```bash
+npm run media:update                                   # all pictures, with the bundled song
+npm run media:update -- --song "~/Music/song.flac"     # another song: a file, or words from its title
+npm run media:update -- --pick                         # search your library for the song
+npm run media:update -- --only 'library,stats_*'       # some pictures (--list names them all)
+npm run media:update -- --no-build                     # reuse the last `tauri build --debug`
+npm run media:update -- --help                         # all options
+```
+
+- **What is real**: the pictures show the titles, artists and covers of your own library. Listening history, ratings and favorites are generated. The script works on a temporary copy without your accounts, and never writes to your library.
+- **Without a library**, the library and stats pictures are skipped and keep their old version. The lyrics picture needs a song with synced lyrics: `--lyrics-song`, the chosen song if it has a `.lrc` file beside it, or *Omnia Sol Temperat* by In Extremo from your library.
+- **Song credit**: the script writes the song between the `media-song` comments of both READMEs. Keep those comments.
+- **Programs**: `bwrap`, `dbus-run-session`, `ffmpeg` and `ffprobe` with `libwebp`, `kwin_wayland`, `pactl`, `WebKitWebDriver` and `Xwayland`. The script names the missing ones.
+- **Adding a picture**: add a scene to `scripts/readme-media/scenes.mjs`, then show it in both READMEs.
 
 ---
 

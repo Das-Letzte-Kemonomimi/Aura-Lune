@@ -30,19 +30,19 @@
   <table>
     <tr>
       <td colspan="2">
-        <img src="docs/media/demo_nowplaying.gif" alt="Now Playing with visualizers, the turntable and drifting sakura petals" width="100%" />
+        <img src="docs/media/demo_nowplaying.webp" alt="Now Playing with a spectrum visualizer, the turntable and drifting sakura petals" width="100%" />
       </td>
     </tr>
     <tr>
       <td width="50%">
-        <img src="docs/media/screenshot_library.png" alt="The music library with filters and Hi-Res badges" width="100%" />
+        <img src="docs/media/library.webp" alt="The music library with filters and Hi-Res badges" width="100%" />
       </td>
       <td width="50%">
-        <img src="docs/media/screenshot_dsp_studio.png" alt="The DSP studio with pitch, tempo and engine controls" width="100%" />
+        <img src="docs/media/dsp_studio.webp" alt="The DSP studio with pitch, tempo and engine controls" width="100%" />
       </td>
     </tr>
   </table>
-  <sub>Playing <i>Skrzydła Białe</i> by Das Letzte Kemonomimi and <i>Pawane</i> by In Extremo. <a href="#gallery">More screenshots</a></sub>
+  <sub>Playing <!-- media-song --><i>Skrzydła Białe (cut ver.)</i> by Das Letzte Kemonomimi<!-- /media-song -->. <a href="#gallery">More pictures</a></sub>
   <br /><br />
 </div>
 
@@ -245,89 +245,73 @@ The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by are
 
 <a id="gallery"></a>
 <details>
-<summary><b>Screenshots and demos</b></summary>
-
-<br />
-
-<div align="center">
-  <img src="docs/media/demo_visualizers.gif" alt="Auralune visualizers and Studio Tape Deck showcase playing Pawane by In Extremo" width="760" />
-  <br />
-  <sub><b>Visualizers &amp; Analog Decks in Motion:</b> <i>Pawane</i> (In Extremo, 1999) on the <b>Studio Tape Deck</b> cycling through <b>Hyperdrive</b>, <b>Aqua Glass</b>, <b>Warp Tunnel</b>, <b>Acid Plasma</b>, and <b>Sparks</b>.</sub>
-</div>
-
-<br />
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_skrzydla_biale.png" alt="Now Playing Skrzydła Białe by Das Letzte Kemonomimi" width="100%" />
-      <br /><sub><b>Now Playing (<i>Skrzydła Białe</i>):</b> Hi-Res FLAC playback on PipeWire Bit-Perfect Bypass with Aqua Glass FFT bars and Mirror Spectrum waveform.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_pawane.png" alt="Now Playing Pawane by In Extremo on Hi-Fi Vinyl Turntable" width="100%" />
-      <br /><sub><b>Hi-Fi Vinyl Turntable (<i>Pawane</i>):</b> Direct-drive turntable simulation (33⅓ / 45 RPM) paired with the Synthwave visualizer and Lo-Fi FX simulator.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_pawane_tape.png" alt="Studio Tape Deck and Hyperdrive starfield visualizer playing Pawane" width="100%" />
-      <br /><sub><b>Studio Tape Deck &amp; Hyperdrive:</b> Reel-to-reel / cassette transport (FE-I, CR-II, METAL) with live Rubber Band DSP and the beat-reactive Hyperdrive starfield.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_peq.png" alt="32-Band Parametric EQ Studio with interactive frequency response curve" width="100%" />
-      <br /><sub><b>Parametric EQ Studio (PEQ):</b> Interactive SVG biquad curve (up to 32 bands), safe headroom monitoring, and EqualizerAPO / AutoEQ import &amp; export.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_bigscreen_lyrics.png" alt="Big Screen F11 theater mode with synced LRC lyrics and Sparks visualizer" width="100%" />
-      <br /><sub><b>Big Screen (<code>F11</code>) &amp; Synced Lyrics:</b> Fullscreen theater view playing <i>Omnia Sol Temperat</i> with local <code>.lrc</code> lyrics, Romaji support, and escaping Sparks.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/media/screenshot_stats.png" alt="Auralune Recap and Music Statistics overview with 196h listening time and habits" width="100%" />
-      <br /><sub><b>Auralune Recap &amp; Stats:</b> Full listening overview with top charts, streaks, completion/skip habits, and interactive Story mode.</sub>
-    </td>
-  </tr>
-</table>
-
-</details>
-
-<details>
-<summary><b>Recap, Sound DNA &amp; Library Analytics Deep-Dive</b></summary>
+<summary><b>More pictures</b></summary>
 
 <br />
 
 <table>
   <tr>
     <td align="center" colspan="2">
-      <img src="docs/media/stats_listening_rhythm.png" alt="Listening rhythm radial 24h clock and weekly heatmap" width="100%" />
-      <br /><sub><b>Listening Rhythm:</b> 24-hour radial peak clock paired with a weekday-by-hour activity heatmap.</sub>
+      <img src="docs/media/demo_visualizers.webp" alt="The tape deck next to a series of changing visualizers" width="100%" />
+      <br /><sub><b>Visualizers:</b> <b>Hyperdrive</b>, <b>Aqua Glass</b>, <b>Warp Tunnel</b>, <b>Acid Plasma</b> and <b>Sparks</b> next to the tape deck, all moving with the music.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/media/stats_sound_dna.png" alt="Sound DNA Camelot Wheel and Genre Breakdown" width="100%" />
-      <br /><sub><b>Sound DNA:</b> Interactive <b>Camelot Wheel</b> key distribution and time-weighted genre breakdown.</sub>
+      <img src="docs/media/player_vinyl.webp" alt="Now Playing with the turntable and the Synthwave visualizer" width="100%" />
+      <br /><sub><b>Turntable:</b> 33⅓ and 45 RPM, the album cover on the record label and optional Lo-Fi sound, here with the Synthwave visualizer.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/media/stats_audio_quality.png" alt="Audio Quality format breakdown, sample rates, and DSP usage" width="100%" />
-      <br /><sub><b>Audio Quality &amp; DSP Telemetry:</b> Format share (FLAC/WAV/Opus/MP3), Hi-Res ratio, sample rates, and active DSP time.</sub>
+      <img src="docs/media/player_tape.webp" alt="Now Playing with the tape deck and the Hyperdrive visualizer" width="100%" />
+      <br /><sub><b>Tape deck:</b> turning reels, two speeds and three tape types, here with the Hyperdrive visualizer.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/media/stats_tempo_era.png" alt="Tempo Distribution BPM and Music by Era charts" width="100%" />
-      <br /><sub><b>Tempo &amp; Era Distribution:</b> BPM histogram and release-decade breakdown across your listening history.</sub>
+      <img src="docs/media/peq.webp" alt="The parametric equalizer with its curve and list of bands" width="100%" />
+      <br /><sub><b>Parametric EQ:</b> drag the bands on the curve, watch the headroom, and import or export EqualizerAPO and AutoEQ profiles.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/media/stats_library.png" alt="Library growth per month, formats breakdown, and forgotten gems" width="100%" />
-      <br /><sub><b>Library Insights &amp; Forgotten Gems:</b> Monthly collection growth, codec totals, and rarely revisited tracks.</sub>
+      <img src="docs/media/bigscreen_lyrics.webp" alt="Big Screen with the turntable and synced lyrics" width="100%" />
+      <br /><sub><b>Big Screen (<code>F11</code>):</b> a fullscreen player with synced lyrics from a local <code>.lrc</code> file.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_overview.webp" alt="Listening stats with total time, listening per week and top charts" width="100%" />
+      <br /><sub><b>Listening stats:</b> total time, listening per week, and your top tracks, artists, albums and genres.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_library.webp" alt="Library stats with tracks added per month and file formats" width="100%" />
+      <br /><sub><b>Your library:</b> tracks added per month, file formats, and forgotten gems worth another listen.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" colspan="2">
-      <img src="docs/media/stats_heatmap_year.png" alt="Annual Listening Activity Heatmap" width="100%" />
-      <br /><sub><b>Daily Activity Heatmap:</b> Full-year listening streak calendar with active-day and busiest-day counters.</sub>
+      <img src="docs/media/stats_listening_rhythm.webp" alt="Heatmap of listening by weekday and hour" width="100%" />
+      <br /><sub><b>Listening rhythm:</b> the days and hours when you listen most.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/media/stats_heatmap_year.webp" alt="Calendar of a year of listening" width="100%" />
+      <br /><sub><b>Listening by day:</b> a year of music with your streaks and your busiest day.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_tempo_keys.webp" alt="Tempo distribution and a Camelot wheel of musical keys" width="100%" />
+      <br /><sub><b>Tempo and keys:</b> how fast your music is, and its keys on the Camelot wheel.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/stats_genres_eras.webp" alt="Listening by genre and by decade" width="100%" />
+      <br /><sub><b>Genres and eras:</b> what you listen to, and when it was released.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/media/stats_audio_quality.webp" alt="Listening by format, sample rate and DSP use" width="100%" />
+      <br /><sub><b>Audio quality:</b> your Hi-Res share, formats, sample rates and the DSP you use.</sub>
     </td>
   </tr>
 </table>
