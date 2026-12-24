@@ -1,7 +1,14 @@
 <div align="center">
-  <img src="src-tauri/icons/icon_lineout.svg" alt="" width="84" height="84" />
 
-  <h1>Auralune</h1>
+
+  <img src="docs/media/banner.png" alt="Auralune — Kitsune Music Player Banner" width="880" />
+
+  <h1>Auralune (Kitsune Player) 🌸🎧</h1>
+  <p><strong>A native, deeply customizable Linux &amp; Windows music player marrying the ergonomics of Poweramp, the flexibility of foobar2000, swappable real-time DSP engines, AI stem separation, and an anime glassmorphism aesthetic.</strong></p>
+
+  <p>
+    <strong>🇬🇧 English</strong> &nbsp;|&nbsp; <a href="README.pl.md">🇵🇱 Polski</a>
+  </p>
 
   <p>
     <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases">Changelog</a>
@@ -21,9 +28,6 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-a855f7.svg?style=flat-square" alt="License" /></a>
   </p>
 
-  <h3>A native music player for Linux and Windows</h3>
-
-  <p>Real-time DSP, stem separation and a customizable anime look, for the music you own.</p>
 </div>
 
 <div align="center">
