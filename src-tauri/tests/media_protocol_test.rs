@@ -1,9 +1,12 @@
+#[cfg(not(windows))]
+use auralune_desktop::media_protocol::serve_background;
 use auralune_desktop::media_protocol::{
-    AUDIO_CHUNK_BYTES, ByteRange, CoverVersions, MAX_FULL_IMAGE_BYTES, MediaRoute,
-    audio_chunk_range, current_cover_url, etag_matches, media_origin, parse_media_route,
-    parse_range, radio_cover_url, response_options, serve_audio_file, serve_media_file,
-    track_cover_url,
+    AUDIO_CHUNK_BYTES, ByteRange, CoverVersions, MAX_FULL_IMAGE_BYTES, MAX_FULL_VIDEO_BYTES,
+    MediaRoute, audio_chunk_range, current_cover_url, etag_matches, media_origin,
+    parse_media_route, parse_range, radio_cover_url, response_options, serve_audio_file,
+    serve_media_file, track_cover_url, video_answer_limit,
 };
+use auralune_desktop::platform::TargetOs;
 
 #[test]
 fn parses_album_track_and_current_cover_routes() {
@@ -286,17 +289,6 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
         &large_img_len.to_string()
     );
 
-    let large_path = tmp.join("video.mp4");
-    let total = (AUDIO_CHUNK_BYTES + 1024) as usize;
-    std::fs::write(&large_path, vec![0x55u8; total]).unwrap();
-    let ranged = serve_media_file(&tmp, "video.mp4", &["mp4"], Some("bytes=0-"), None, false);
-    assert_eq!(ranged.status(), 206);
-    assert_eq!(ranged.body().len(), AUDIO_CHUNK_BYTES as usize);
-    assert_eq!(
-        ranged.headers().get("content-range").unwrap(),
-        &format!("bytes 0-{}/{total}", AUDIO_CHUNK_BYTES - 1)
-    );
-
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -340,21 +332,57 @@ fn an_image_up_to_the_cap_is_still_answered_whole() {
 }
 
 #[test]
-fn a_video_without_a_range_is_answered_in_chunks() {
+fn only_webviews_that_read_the_total_get_a_video_in_chunks() {
+    let normal = 8 * 1024 * 1024;
+    assert_eq!(video_answer_limit(TargetOs::Linux, normal), normal);
+    assert_eq!(
+        video_answer_limit(TargetOs::Linux, MAX_FULL_VIDEO_BYTES),
+        MAX_FULL_VIDEO_BYTES
+    );
+    // Larger than any wallpaper the app stores: never read into memory at once.
+    assert_eq!(
+        video_answer_limit(TargetOs::Linux, MAX_FULL_VIDEO_BYTES + 1),
+        AUDIO_CHUNK_BYTES
+    );
+    assert_eq!(
+        video_answer_limit(TargetOs::Windows, normal),
+        AUDIO_CHUNK_BYTES
+    );
+}
+
+/// WebKitGTK takes the length of an answer, plus the offset it asked for, as the size of the
+/// whole video. A shorter answer hides an index at the end of an mp4 and stops playback early.
+#[cfg(not(windows))]
+#[test]
+fn every_answer_for_a_video_reaches_the_end_of_the_file() {
     let tmp = std::env::temp_dir().join(format!("auralune-media-video-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let total = AUDIO_CHUNK_BYTES * 4;
-    sparse_file(&tmp.join("loop.mp4"), total);
+    let serve = |name: &str, range: Option<&str>| {
+        serve_background(&tmp, name, range, None, false, (1920, 1080))
+    };
 
-    let resp = serve_media_file(&tmp, "loop.mp4", &["mp4"], None, None, false);
+    for name in ["loop.mp4", "loop.webm"] {
+        sparse_file(&tmp.join(name), total);
 
-    assert_eq!(resp.status(), 206);
-    assert_eq!(resp.body().len(), AUDIO_CHUNK_BYTES as usize);
-    assert_eq!(
-        resp.headers().get("content-range").unwrap(),
-        &format!("bytes 0-{}/{total}", AUDIO_CHUNK_BYTES - 1)
-    );
+        let whole = serve(name, None);
+        assert_eq!(whole.status(), 200, "{name}");
+        assert_eq!(whole.body().len() as u64, total, "{name}");
+        assert_eq!(whole.headers().get("accept-ranges").unwrap(), "bytes");
+
+        let rest = serve(name, Some("bytes=1000-"));
+        assert_eq!(rest.status(), 206, "{name}");
+        assert_eq!(1000 + rest.body().len() as u64, total, "{name}");
+        assert_eq!(
+            rest.headers().get("content-range").unwrap(),
+            &format!("bytes 1000-{}/{total}", total - 1)
+        );
+
+        // A closed range is still answered as asked.
+        let part = serve(name, Some("bytes=10-19"));
+        assert_eq!(part.body().len(), 10, "{name}");
+    }
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
