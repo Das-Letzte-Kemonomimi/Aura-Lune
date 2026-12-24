@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "Diese Liste einer Playlist hinzufügen",
     "playingNotInList": "Der laufende Titel ist nicht in dieser Liste.",
     "emptyFiltered": "Keine Titel passen zu diesen Filtern.",
+    "loadError": "Deine Titel konnten nicht geladen werden",
+    "retryLoad": "Erneut versuchen",
     "moveColumnHint": "Zum Verschieben ziehen oder Alt mit Pfeil links oder rechts drücken"
   },
   "playlists": {

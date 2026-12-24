@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "将此列表添加到歌单",
     "playingNotInList": "正在播放的曲目不在此列表中。",
     "emptyFiltered": "没有符合这些筛选的曲目。",
+    "loadError": "无法加载歌曲",
+    "retryLoad": "重试",
     "moveColumnHint": "拖动以移动，或按 Alt 加左右方向键"
   },
   "playlists": {

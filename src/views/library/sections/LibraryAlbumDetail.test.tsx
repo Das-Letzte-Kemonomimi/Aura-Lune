@@ -42,7 +42,6 @@ function makeTrack(id: number, title: string, overrides: Partial<TrackRecord> = 
 function makeProps(overrides: Partial<LibraryAlbumDetailProps> = {}): LibraryAlbumDetailProps {
   return {
     selectedAlbumDetail: sampleAlbum,
-    tracks: [],
     libraryVersion: 0,
     activeTrackId: null,
     currentPlayingTrack: null,
@@ -74,13 +73,13 @@ describe('LibraryAlbumDetail', () => {
 
   afterEach(cleanup);
 
-  it('fetches and sorts album tracks via get_album_tracks when full tracks are not loaded', async () => {
+  it('fetches and sorts album tracks via get_album_tracks', async () => {
     const disc2 = makeTrack(3, 'Bonus Track', { disc_no: 2, track_no: 1 });
     const track2 = makeTrack(2, 'Second Song', { disc_no: 1, track_no: 2 });
     const track1 = makeTrack(1, 'Opening Song', { disc_no: 1, track_no: 1 });
     invokeMock.mockResolvedValue([disc2, track2, track1]);
 
-    render(<LibraryAlbumDetail {...makeProps({ tracks: [] })} />);
+    render(<LibraryAlbumDetail {...makeProps()} />);
 
     expect(screen.getByText(loc.common.loading)).toBeTruthy();
     await waitFor(() => {
@@ -101,7 +100,7 @@ describe('LibraryAlbumDetail', () => {
   it('updates favourite state on fetched tracks when broadcastTrackUpdate fires', async () => {
     invokeMock.mockResolvedValue([makeTrack(1, 'Opening Song', { is_favorite: false })]);
 
-    render(<LibraryAlbumDetail {...makeProps({ tracks: [] })} />);
+    render(<LibraryAlbumDetail {...makeProps()} />);
     await waitFor(() => {
       expect(screen.getByText('Opening Song')).toBeTruthy();
     });
@@ -121,21 +120,15 @@ describe('LibraryAlbumDetail', () => {
       .mockResolvedValueOnce([makeTrack(1, 'Old Title')])
       .mockResolvedValueOnce([makeTrack(1, 'Updated Title')]);
 
-    const { rerender } = render(<LibraryAlbumDetail {...makeProps({ tracks: [], libraryVersion: 1 })} />);
+    const { rerender } = render(<LibraryAlbumDetail {...makeProps({ libraryVersion: 1 })} />);
     await waitFor(() => {
       expect(screen.getByText('Old Title')).toBeTruthy();
     });
 
-    rerender(<LibraryAlbumDetail {...makeProps({ tracks: [], libraryVersion: 2 })} />);
+    rerender(<LibraryAlbumDetail {...makeProps({ libraryVersion: 2 })} />);
     await waitFor(() => {
       expect(screen.getByText('Updated Title')).toBeTruthy();
     });
     expect(invokeMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('renders in-memory tracks without calling get_album_tracks', () => {
-    render(<LibraryAlbumDetail {...makeProps({ tracks: [makeTrack(1, 'In Memory Track')] })} />);
-    expect(screen.getByText('In Memory Track')).toBeTruthy();
-    expect(invokeMock).not.toHaveBeenCalledWith('get_album_tracks', expect.anything());
   });
 });

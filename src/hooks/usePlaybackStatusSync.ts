@@ -4,8 +4,8 @@ import { currentVolume, livePlayback } from '../state/livePlayback';
 import { clearRecapCache } from '../state/recapCache';
 import { shouldCommitStatus } from '../state/statusCommit';
 import { stopStaleVisualizer } from '../state/visualizerFeed';
+import type { TrackListUpdater } from '../state/trackUpdates';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
-import type { TrackRecord } from '../types/library';
 import { isProviderUri } from '../utils/providerUri';
 import { isStreamUri } from '../utils/radioStation';
 import type { QueueStatusSyncPayload } from './usePlaybackQueue';
@@ -27,7 +27,7 @@ export interface UsePlaybackStatusSyncOptions {
   setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
   setFilePath: (path: string) => void;
   setActiveTrackId: React.Dispatch<React.SetStateAction<number | null>>;
-  setTracks: React.Dispatch<React.SetStateAction<TrackRecord[]>>;
+  updateTracks: (updater: TrackListUpdater) => void;
   setReplaygainStatus: React.Dispatch<React.SetStateAction<[number, number, boolean]>>;
   onQueueStatusSync?: (payload: QueueStatusSyncPayload) => void;
   isSeekingRef: React.RefObject<boolean>;
@@ -46,7 +46,7 @@ export interface UsePlaybackStatusSyncOptions {
  *   React state is updated only on meaningful changes (`shouldCommitStatus`).
  */
 export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
-  const { statusRef, isSeekingRef, isVolumeInteractingRef, enforceSectionLoop, followLoopTrack, setTracks } = options;
+  const { statusRef, isSeekingRef, isVolumeInteractingRef, enforceSectionLoop, followLoopTrack, updateTracks } = options;
   const lastAppliedFilePathRef = useRef<string | null>(null);
   const lastAppliedActiveTrackIdRef = useRef<number | null | undefined>(undefined);
   const lastEventAtRef = useRef(0);
@@ -115,7 +115,7 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
   // The backend ticker records plays (even with the window hidden) and reports each new one.
   useTauriEvent<PlayRecordedPayload>('auralune://play-recorded', (payload) => {
     clearRecapCache();
-    setTracks((prev) =>
+    updateTracks((prev) =>
       prev.map((t) =>
         t.id === payload.track_id
           ? { ...t, play_count: payload.play_count, last_played_at: payload.last_played_at }

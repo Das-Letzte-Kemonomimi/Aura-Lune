@@ -5,7 +5,7 @@ import type { Translations } from '../../../i18n';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, Card, IconButton, MenuItem, Popover, ProgressBar } from '../../../components/ui';
-import { formatAlbumYears, MIXED_FORMAT, resolveAlbumYears, type AlbumStats } from './albumModel';
+import { albumYears, formatAlbumYears, MIXED_FORMAT, type AlbumStats } from './albumModel';
 
 export type AlbumTileSize = 'compact' | 'medium' | 'large';
 
@@ -109,7 +109,7 @@ function AlbumYearBadge({
   stats: Pick<AlbumStats, 'years'>;
   yearLabel: string;
 }) {
-  const years = resolveAlbumYears(album, stats);
+  const years = stats.years.length > 0 ? stats.years : albumYears(album, []);
   const yearText = formatAlbumYears(years);
   if (!yearText) return null;
   const yearTooltip = years.length > 1 ? `${yearLabel}: ${years.join(', ')}` : undefined;

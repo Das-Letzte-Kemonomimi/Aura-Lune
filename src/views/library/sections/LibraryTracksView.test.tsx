@@ -44,8 +44,10 @@ function renderView(props: Partial<LibraryTracksViewProps> = {}) {
     loc,
     t: loc,
     albums: [],
-    tracks,
-    sortedTracks: tracks,
+    trackPage: pageOf(tracks, 3),
+    trackPageNumber: 1,
+    trackPageSize: 100,
+    setTrackPageNumber: vi.fn(),
     sortField: 'default',
     sortOrder: 'asc',
     groupBy: 'none',
@@ -142,16 +144,6 @@ describe('LibraryTracksView', () => {
       expect(screen.queryByRole('button', { name: loc.library.goToPlaying })).toBeNull();
     });
 
-    it('opens the page of the playing track', () => {
-      const { main } = renderView({ tracks: many, sortedTracks: many, activeTrackId: 230 });
-      expect(screen.queryByText('Song 230')).toBeNull();
-
-      fireEvent.click(screen.getByRole('button', { name: loc.library.goToPlaying }));
-
-      fireEvent.scroll(main);
-      expect(screen.getByText('Song 230')).toBeTruthy();
-    });
-
     it('looks through the whole list for a track on another backend page', async () => {
       const setTrackPageNumber = vi.fn();
       const findListedTrack = vi.fn(async () => 229);
@@ -246,7 +238,7 @@ describe('LibraryTracksView', () => {
 
   it('offers to clear the filters when nothing matches them', () => {
     const clearTrackFilters = vi.fn();
-    renderView({ sortedTracks: [], clearTrackFilters });
+    renderView({ trackPage: { ...pageOf([], 0), library_total: 3 }, clearTrackFilters });
     fireEvent.click(screen.getByRole('button', { name: loc.facetsFilter.clearFilters }));
     expect(clearTrackFilters).toHaveBeenCalled();
   });

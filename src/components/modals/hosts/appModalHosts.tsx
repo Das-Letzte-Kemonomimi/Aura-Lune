@@ -43,7 +43,7 @@ export function CommandPaletteModalHost() {
   const { setAmbienceMode } = usePreferencesActions();
   const { status } = usePlaybackState();
   const playbackActions = usePlaybackActions();
-  const { tracks, albums } = useLibraryState();
+  const { albums } = useLibraryState();
   const { handlePlayLibraryTrack, handleShuffleAll } = useLibraryActions();
   const { handleEngineChange, handleResetDsp } = useDspActions();
   const { setIsBigScreen, setActiveTab } = useShellActions();
@@ -51,7 +51,6 @@ export function CommandPaletteModalHost() {
 
   return (
     <CommandPaletteModal
-      tracks={tracks}
       albums={albums}
       isPlaying={status.state === 'Playing'}
       currentLang={language}

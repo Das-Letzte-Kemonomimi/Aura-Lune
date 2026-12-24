@@ -28,7 +28,7 @@ export interface UsePlaybackDomainOptions {
 export function usePlaybackDomain({ player, preferences, modals, library, playlists, dsp }: UsePlaybackDomainOptions) {
   const { status, setStatus, filePath, setFilePath, activeTrackId, setActiveTrackId } = player;
   const { showMessage, loc, language } = preferences;
-  const { tracks, setTracks, albums, loadLibrary } = library;
+  const { updateTracks, albums, loadLibrary } = library;
 
   const queueManager = usePlaybackQueue({
     onNotify: showMessage,
@@ -56,7 +56,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     onRefreshShuffleOrder: queueManager.refreshShuffleOrder,
     seekFadeEnabled: dsp.seekFadeEnabled,
     instantVolume: preferences.instantVolume,
-    setTracks,
+    updateTracks,
     albums,
     setReplaygainStatus: dsp.setReplaygainStatus,
     listenbrainzEnabled: preferences.listenbrainzEnabled,
@@ -78,7 +78,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
   // library or a stem project it must not mask the track.
   const currentRadioStation = resolveActiveRadioStation(playlists.currentRadioStation, status.current_track?.uri);
   const trackInfo = useCurrentTrackInfo({
-    tracks,
+    isLibraryEmpty: library.librarySummary.total_tracks === 0,
     albums,
     status,
     filePath,
@@ -111,7 +111,6 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     status,
     queue,
     currentPlayingTrack,
-    tracks,
     albums,
     refreshQueue,
     showMessage,

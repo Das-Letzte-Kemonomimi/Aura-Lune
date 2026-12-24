@@ -39,9 +39,7 @@ export function useLibraryManager({
     setActiveTrackId,
   });
   const query = useLibraryQueryState({
-    tracks: data.tracks,
     albums: data.albums,
-    trackPage: data.trackPage,
     setTrackPage,
     setLibrarySummary,
     libraryVersion,

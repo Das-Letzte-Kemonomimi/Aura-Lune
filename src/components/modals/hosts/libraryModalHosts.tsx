@@ -199,17 +199,17 @@ export function DuplicateFinderModalHost() {
   );
 }
 
-/** Renames the listed files by a pattern. */
+/** Renames the files of the list page on screen by a pattern. */
 export function FileRenamerModalHost() {
   const { language, loc } = usePreferencesState();
   const { showMessage } = usePreferencesActions();
   const { setIsFileRenamerOpen } = useModalActions();
-  const { filteredTracks } = useLibraryState();
+  const { trackPage } = useLibraryState();
   const { loadLibrary } = useLibraryActions();
 
   return (
     <FileRenamerModal
-      tracks={filteredTracks.map(({ id, title, artist, path }) => ({ id, title, artist, path }))}
+      tracks={(trackPage?.tracks ?? []).map(({ id, title, artist, path }) => ({ id, title, artist, path }))}
       onClose={() => setIsFileRenamerOpen(false)}
       onRenamedSuccess={() => {
         void loadLibrary();

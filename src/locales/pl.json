@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "Dodaj tę listę do playlisty",
     "playingNotInList": "Granego utworu nie ma na tej liście.",
     "emptyFiltered": "Żaden utwór nie pasuje do tych filtrów.",
+    "loadError": "Nie udało się wczytać utworów",
+    "retryLoad": "Spróbuj ponownie",
     "moveColumnHint": "Przeciągnij, aby przesunąć, albo naciśnij Alt i strzałkę w lewo lub w prawo"
   },
   "playlists": {

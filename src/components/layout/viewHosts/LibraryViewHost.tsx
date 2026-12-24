@@ -32,11 +32,8 @@ export function LibraryViewHost() {
       currentLang={prefs.language}
       language={prefs.language}
       loc={prefs.loc}
-      tracks={library.tracks}
       albums={library.albums}
       libraryArtists={library.libraryArtists}
-      filteredTracks={library.filteredTracks}
-      sortedTracks={library.sortedTracks}
       sortedAlbums={library.sortedAlbums}
       activeTrackId={playback.activeTrackId}
       currentPlayingTrack={playback.currentPlayingTrack}
@@ -154,6 +151,7 @@ export function LibraryViewHost() {
       librarySummary={library.librarySummary}
       libraryVersion={library.libraryVersion}
       trackPage={library.trackPage}
+      trackPageError={library.trackPageError}
       trackPageNumber={library.trackPageNumber}
       setTrackPageNumber={libraryActions.setTrackPageNumber}
       trackPageSize={library.trackPageSize}

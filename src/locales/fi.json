@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "Lisää tämä lista soittolistaan",
     "playingNotInList": "Soiva kappale ei ole tässä listassa.",
     "emptyFiltered": "Mikään kappale ei vastaa suodattimia.",
+    "loadError": "Kappaleiden lataaminen epäonnistui",
+    "retryLoad": "Yritä uudelleen",
     "moveColumnHint": "Siirrä vetämällä tai painamalla Alt ja nuoli vasemmalle tai oikealle"
   },
   "playlists": {

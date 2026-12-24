@@ -51,6 +51,10 @@
     {
       "en": "Streamed songs in the queue no longer show the cover of another artist's album with the same title.",
       "pl": "Strumieniowane utwory w kolejce nie pokazują już okładki albumu innego wykonawcy o tym samym tytule."
+    },
+    {
+      "en": "When your songs cannot be loaded, the library now says so and offers to try again instead of looking empty.",
+      "pl": "Gdy nie da się wczytać utworów, biblioteka informuje o tym i proponuje ponowną próbę, zamiast wyglądać na pustą."
     }
   ]
 }

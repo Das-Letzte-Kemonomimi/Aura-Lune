@@ -730,6 +730,8 @@
     "saveListAsPlaylist": "Ajouter cette liste à une playlist",
     "playingNotInList": "Le titre en cours n’est pas dans cette liste.",
     "emptyFiltered": "Aucun titre ne correspond à ces filtres.",
+    "loadError": "Impossible de charger vos titres",
+    "retryLoad": "Réessayer",
     "moveColumnHint": "Glissez pour déplacer, ou appuyez sur Alt avec la flèche gauche ou droite"
   },
   "playlists": {

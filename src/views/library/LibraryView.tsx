@@ -7,7 +7,7 @@ import { LibraryActiveFilters } from './sections/LibraryActiveFilters';
 import { LibraryCollections } from './sections/LibraryCollections';
 import { useLibraryFilterChips } from './sections/useLibraryFilterChips';
 import type { LibraryColumnId } from './sections/libraryColumnsModel';
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useState } from "react";
 import { formatAlbumDuration } from "../../utils/timeFormat";
 import { FacetsFilterPane } from '../../components/library/FacetsFilterPane';
 import type { AlbumRecord, TrackRecord, PlaybackStatus, ReleaseCandidateDto } from '../../types/player';
@@ -26,6 +26,7 @@ import { type Language, getTranslations } from '../../i18n';
 import { LibraryMusicBrainzMatchPanel } from './sections/LibraryMusicBrainzMatchPanel';
 import { LibraryToolbar } from './sections/LibraryToolbar';
 import { LibraryScanPanel } from './sections/LibraryScanPanel';
+import { LibraryLoadError } from './sections/LibraryLoadError';
 import { LibraryHeader } from './sections/LibraryHeader';
 import { LibraryRefreshPanel } from './sections/LibraryRefreshPanel';
 import { Card, ViewPage } from '../../components/ui';
@@ -50,11 +51,8 @@ export interface LibraryViewProps {
   currentLang: Language;
   language: Language;
   loc: ReturnType<typeof getTranslations>;
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   libraryArtists: LibraryManager['libraryArtists'];
-  filteredTracks: TrackRecord[];
-  sortedTracks: TrackRecord[];
   sortedAlbums: AlbumRecord[];
   activeTrackId?: number | null;
   currentPlayingTrack?: TrackRecord | null;
@@ -170,13 +168,15 @@ export interface LibraryViewProps {
   startLibraryRefresh: () => Promise<void>;
   cancelLibraryJob?: () => Promise<void>;
   dismissLibraryRefreshSummary: () => void;
-  librarySummary?: LibrarySummary;
+  librarySummary: LibrarySummary;
   libraryVersion?: number;
-  trackPage?: LibraryTrackPage | null;
-  trackPageNumber?: number;
-  setTrackPageNumber?: (page: number) => void;
-  trackPageSize?: number;
-  setTrackPageSize?: (size: number) => void;
+  /** `null` until the first page has been read. */
+  trackPage: LibraryTrackPage | null;
+  trackPageError: string | null;
+  trackPageNumber: number;
+  setTrackPageNumber: (page: number) => void;
+  trackPageSize: number;
+  setTrackPageSize: (size: number) => void;
   buildCurrentTrackQuery?: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
   albumById?: Map<number, AlbumRecord | AlbumWithStatsRecord>;
   showMessage: (msg: string, isError?: boolean) => void;
@@ -187,7 +187,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const {
     currentLang: _currentLang,
     loc,
-    tracks,
     albums,
     libraryArtists,
     librarySubView,
@@ -208,6 +207,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     selectedAlbumForMb,
     isScanFolderOpen,
     librarySummary,
+    trackPage,
+    trackPageError,
   } = props;
   const t = loc;
   const [artistSortField, setArtistSortField] = useState<'name' | 'tracks' | 'albums' | 'plays'>('name');
@@ -222,14 +223,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     unknownArtist: loc.stats.unknownArtist,
     enabled: librarySubView === 'artists',
   });
-
-  const totalDurationMs = useMemo(
-    () =>
-      tracks.length === 0 && librarySummary
-        ? librarySummary.total_duration_ms
-        : tracks.reduce((acc, track) => acc + track.duration_ms, 0),
-    [librarySummary, tracks],
-  );
 
   const { filters, saveAsSmartPlaylist } = useLibraryFilterChips(props);
   const facetSelection = {
@@ -270,7 +263,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   };
   const fetchForQueue = () => props.fetchListedTracks(undefined, MAX_QUEUED_FROM_LIST);
   const listActions =
-    librarySubView !== 'tracks' || props.sortedTracks.length === 0
+    librarySubView !== 'tracks' || trackPageError !== null || !trackPage?.tracks.length
       ? undefined
       : {
           play: onWholeList(fetchForQueue, (list) => props.handlePlayLibraryTrack(list[0], list)),
@@ -290,7 +283,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   return (
     <ViewPage>
       <Card variant="panel" padding="md" className="relative flex flex-col gap-3">
-        <LibraryHeader {...props} totalDurationText={formatAlbumDuration(totalDurationMs)} listActions={listActions} />
+        <LibraryHeader {...props} totalDurationText={formatAlbumDuration(librarySummary.total_duration_ms)} listActions={listActions} />
 
         {/* Refresh library progress, then its summary */}
         <LibraryRefreshPanel {...props} />
@@ -325,17 +318,22 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
               />
             )}
             <LibraryActiveFilters loc={loc} filters={filters} onClearAll={props.clearTrackFilters} onSaveAsSmartPlaylist={saveAsSmartPlaylist} />
-            <Suspense fallback={contentSkeleton}>
-              <LibraryTracksView
-                {...props}
-                table={table}
-                onHiddenByFitChange={setHiddenByFit}
-                onQueueTracks={(list) => void queueTracks(list)}
-                onAddTracksToPlaylist={(list) =>
-                  setForPlaylist({ trackIds: list.map((track) => track.id), title: list.length === 1 ? list[0].title : undefined })
-                }
-              />
-            </Suspense>
+            {trackPageError !== null && <LibraryLoadError loc={loc} message={trackPageError} onRetry={props.loadLibrary} />}
+            {trackPageError === null && !trackPage && contentSkeleton}
+            {trackPageError === null && trackPage && (
+              <Suspense fallback={contentSkeleton}>
+                <LibraryTracksView
+                  {...props}
+                  trackPage={trackPage}
+                  table={table}
+                  onHiddenByFitChange={setHiddenByFit}
+                  onQueueTracks={(list) => void queueTracks(list)}
+                  onAddTracksToPlaylist={(list) =>
+                    setForPlaylist({ trackIds: list.map((track) => track.id), title: list.length === 1 ? list[0].title : undefined })
+                  }
+                />
+              </Suspense>
+            )}
           </>
         )}
       </Card>

@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use storage::{
-    AlbumRecord, AlbumWithStatsRecord, DuplicateGroup, LibrarySummary, LibraryTrackPage,
-    LibraryTrackQuery, TrackRecord,
+    AlbumWithStatsRecord, DuplicateGroup, LibrarySummary, LibraryTrackPage, LibraryTrackQuery,
+    TrackRecord,
 };
 use tauri::{AppHandle, Emitter, State};
 use tracing::{info, warn};
@@ -253,13 +253,6 @@ pub async fn shuffle_library_query(
     .await?
 }
 
-#[tauri::command]
-pub async fn get_library_tracks(
-    state: State<'_, AppState>,
-) -> Result<Vec<TrackRecord>, CommandError> {
-    state.db.list_tracks().await.map_err(CommandError::from)
-}
-
 /// A library track found by its path, with its album's title.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct FoundTrackDto {
@@ -331,25 +324,6 @@ pub async fn ensure_library_tags_refreshed(state: &AppState) {
         .tag_refresh
         .initial_done
         .store(true, Ordering::Release);
-}
-
-#[tauri::command]
-pub async fn get_library_albums(
-    state: State<'_, AppState>,
-) -> Result<Vec<AlbumRecord>, CommandError> {
-    let started = std::time::Instant::now();
-    let mut albums = state.db.list_albums().await?;
-    for album in &mut albums {
-        album.cover_path = state
-            .cover_versions
-            .url_opt(album.id, album.cover_path.as_deref());
-    }
-    info!(
-        "get_library_albums mapped {} albums in {:?}",
-        albums.len(),
-        started.elapsed()
-    );
-    Ok(albums)
 }
 
 #[tauri::command]

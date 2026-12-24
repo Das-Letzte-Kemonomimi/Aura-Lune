@@ -32,7 +32,7 @@ describe('usePlaybackController', () => {
   let setFilePath: ReturnType<typeof vi.fn>;
   let setActiveTrackId: ReturnType<typeof vi.fn>;
   let refreshQueue: ReturnType<typeof vi.fn>;
-  let setTracks: ReturnType<typeof vi.fn>;
+  let updateTracks: ReturnType<typeof vi.fn>;
   let setReplaygainStatus: ReturnType<typeof vi.fn>;
   let showMessage: ReturnType<typeof vi.fn>;
 
@@ -89,7 +89,7 @@ describe('usePlaybackController', () => {
     setFilePath = vi.fn();
     setActiveTrackId = vi.fn();
     refreshQueue = vi.fn(async () => {});
-    setTracks = vi.fn();
+    updateTracks = vi.fn();
     setReplaygainStatus = vi.fn();
     showMessage = vi.fn();
 
@@ -117,7 +117,7 @@ describe('usePlaybackController', () => {
         queue: mockQueue,
         refreshQueue: refreshQueue as any,
         seekFadeEnabled: true,
-        setTracks: setTracks as any,
+        updateTracks: updateTracks as any,
         albums: [],
         setReplaygainStatus: setReplaygainStatus as any,
         showMessage: showMessage as any,
@@ -134,8 +134,8 @@ describe('usePlaybackController', () => {
         payload: { track_id: 10, play_count: 4, last_played_at: 1_700_000_000 },
       });
     });
-    expect(setTracks).toHaveBeenCalledTimes(1);
-    const updater = setTracks.mock.calls[0][0] as (prev: unknown[]) => unknown[];
+    expect(updateTracks).toHaveBeenCalledTimes(1);
+    const updater = updateTracks.mock.calls[0][0] as (prev: unknown[]) => unknown[];
     const next = updater([
       { id: 10, play_count: 3, last_played_at: 1 },
       { id: 11, play_count: 9, last_played_at: 2 },
@@ -158,7 +158,7 @@ describe('usePlaybackController', () => {
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          setTracks: setTracks as any,
+          updateTracks: updateTracks as any,
           albums: [],
           setReplaygainStatus: setReplaygainStatus as any,
           showMessage: showMessage as any,
@@ -313,7 +313,7 @@ describe('usePlaybackController', () => {
           queue: mockQueue,
           refreshQueue,
           seekFadeEnabled: true,
-          setTracks,
+          updateTracks,
           albums: [],
           setReplaygainStatus,
           showMessage,
@@ -592,7 +592,7 @@ describe('usePlaybackController', () => {
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          setTracks: setTracks as any,
+          updateTracks: updateTracks as any,
           albums: [],
           setReplaygainStatus: setRg,
           showMessage: showMessage as any,
@@ -652,7 +652,7 @@ describe('usePlaybackController', () => {
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          setTracks: setTracks as any,
+          updateTracks: updateTracks as any,
           albums: [],
           setReplaygainStatus: setRg,
           showMessage: showMessage as any,

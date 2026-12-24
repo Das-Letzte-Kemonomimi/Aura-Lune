@@ -7,7 +7,7 @@ import type { UseLibraryPlaybackActionsOptions } from '../useLibraryPlaybackActi
 
 type Options = Pick<
   UseLibraryPlaybackActionsOptions,
-  | 'setTracks'
+  | 'updateTracks'
   | 'statsModalTrack'
   | 'setStatsModalTrack'
   | 'showMessage'
@@ -16,7 +16,7 @@ type Options = Pick<
 
 /** Ratings, favourites, play counts and the folder of a single track. */
 export function useTrackActions({
-  setTracks,
+  updateTracks,
   statsModalTrack,
   setStatsModalTrack,
   showMessage,
@@ -26,7 +26,7 @@ export function useTrackActions({
   const handleResetTrackPlays = useStableCallback(async (trackId: number) => {
     try {
       await invoke('reset_track_plays', { trackId });
-      setTracks((prev) =>
+      updateTracks((prev) =>
         prev.map((t) =>
           t.id === trackId
             ? { ...t, play_count: 0, last_played_at: null }
@@ -59,7 +59,7 @@ export function useTrackActions({
   const handleSetTrackRating = useStableCallback(async (trackId: number, rating: number) => {
     try {
       await invoke('set_track_rating', { trackId, rating });
-      setTracks((prev) =>
+      updateTracks((prev) =>
         prev.map((t) => (t.id === trackId ? { ...t, rating } : t))
       );
     } catch (err: unknown) {
@@ -72,7 +72,7 @@ export function useTrackActions({
     if (e) e.stopPropagation();
     try {
       const isFav = await invoke<boolean>('toggle_favorite', { trackId });
-      setTracks((prev) =>
+      updateTracks((prev) =>
         prev.map((t) => (t.id === trackId ? { ...t, is_favorite: isFav } : t))
       );
       showMessage(isFav ? loc.notifications.addedFavorite : loc.notifications.removedFavorite);
