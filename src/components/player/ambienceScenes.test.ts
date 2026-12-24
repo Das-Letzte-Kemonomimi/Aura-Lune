@@ -1,52 +1,113 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installCanvasMock, type CanvasMock } from '../../test/canvasMock';
 import { mulberry32 } from '../../utils/seededRandom';
+import { AMBIENCE_MODES, type AmbienceMode } from './ambienceModes';
 import { createAmbienceScene, type AmbienceStage } from './ambienceScenes';
 
-function stageOf(width: number): AmbienceStage & { fillText: ReturnType<typeof vi.fn> } {
-  const fillText = vi.fn();
-  const ctx = { fillText, drawImage: vi.fn(), font: '', fillStyle: '' } as unknown as CanvasRenderingContext2D;
-  return {
-    ctx,
+let canvas: CanvasMock;
+
+beforeEach(() => {
+  canvas = installCanvasMock();
+});
+afterEach(() => {
+  canvas.restore();
+});
+
+/** A stage that records its `drawImage` calls. Its own context, so that baking sprites is not counted. */
+function stageOf(width: number, height = 400) {
+  const drawImage = vi.fn();
+  const ctx = {
+    drawImage,
+    setTransform: vi.fn(),
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+  };
+  const stage: AmbienceStage = {
+    ctx: ctx as unknown as CanvasRenderingContext2D,
     width,
-    height: 400,
+    height,
     resolution: 1,
     density: 1,
-    rng: mulberry32(1),
+    rng: mulberry32(7),
     pulse: { energy: 0, beat: 0 },
-    fillText,
   };
+  const drawn = (scene: (k: number) => void, k: number) => {
+    drawImage.mockClear();
+    scene(k);
+    return drawImage.mock.calls.length;
+  };
+  return { ctx, drawImage, stage, drawn };
 }
 
-describe('matrix rain', () => {
-  it('fills a window that got wider', () => {
-    const stage = stageOf(160);
-    const scene = createAmbienceScene('matrix_rain', stage);
-    // Long enough for every column to have fallen into view.
-    for (let i = 0; i < 80; i++) scene(1);
-    const columns = () => new Set(stage.fillText.mock.calls.map(([, x]) => x)).size;
-    expect(columns()).toBe(10);
+const EFFECTS = AMBIENCE_MODES.filter((mode): mode is Exclude<AmbienceMode, 'off'> => mode !== 'off');
 
-    stage.width = 320;
-    for (let i = 0; i < 80; i++) scene(1);
-    expect(columns()).toBe(20);
+describe.each(EFFECTS)('%s', (mode) => {
+  it('shows something from the first frame on, also after a resize and without time passing', () => {
+    const { stage, drawn } = stageOf(960, 540);
+    const scene = createAmbienceScene(mode, stage);
+    expect(drawn(scene, 0)).toBeGreaterThan(0);
+    for (let i = 0; i < 240; i += 1) scene(1);
+    expect(drawn(scene, 1)).toBeGreaterThan(0);
+
+    stage.width = 440;
+    stage.height = 280;
+    expect(drawn(scene, 0)).toBeGreaterThan(0);
+  });
+
+  it('bakes its artwork once and leaves the canvas as it found it', () => {
+    const { ctx, stage } = stageOf(960, 540);
+    const scene = createAmbienceScene(mode, stage);
+    scene(0);
+    canvas.calls.length = 0;
+    for (let i = 0; i < 600; i += 1) scene(2);
+    expect(canvas.calls).toEqual([]);
+    expect(ctx.globalAlpha).toBe(1);
+    expect(ctx.globalCompositeOperation).toBe('source-over');
+    if (ctx.setTransform.mock.calls.length > 0) expect(ctx.setTransform).toHaveBeenLastCalledWith(1, 0, 0, 1, 0, 0);
+  });
+
+  it('bakes sharper artwork for a sharper canvas', () => {
+    const { stage } = stageOf(960, 540);
+    const scene = createAmbienceScene(mode, stage);
+    canvas.calls.length = 0;
+    stage.resolution = 2;
+    scene(0);
+    expect(canvas.calls.length).toBeGreaterThan(0);
   });
 });
 
-describe('snow', () => {
-  it('shows fewer flakes at a lower density and brings back the same ones', () => {
-    const arc = vi.fn();
-    const ctx = { arc, beginPath: vi.fn(), fill: vi.fn(), fillStyle: '' } as unknown as CanvasRenderingContext2D;
-    const stage: AmbienceStage = { ...stageOf(400), ctx };
-    const scene = createAmbienceScene('snow', stage);
-    const draw = () => {
-      arc.mockClear();
-      scene(0);
-      return arc.mock.calls.map(([x, y]) => [x, y]);
-    };
-    const all = draw();
-    stage.density = 0.5;
-    expect(draw()).toEqual(all.slice(0, all.length / 2));
-    stage.density = 1;
-    expect(draw()).toEqual(all);
+it.each(['sakura', 'momiji', 'snow', 'embers'] as const)('%s draws less when the density drops', (mode) => {
+  const { stage, drawn } = stageOf(960, 540);
+  const scene = createAmbienceScene(mode, stage);
+  const full = drawn(scene, 0);
+  expect(full).toBeLessThanOrEqual(91);
+  stage.density = 0.5;
+  expect(drawn(scene, 0)).toBeLessThan(full * 0.6);
+  stage.density = 1;
+  expect(drawn(scene, 0)).toBe(full);
+});
+
+describe('matrix rain', () => {
+  const columns = (drawImage: ReturnType<typeof vi.fn>, scene: (k: number) => void) => {
+    drawImage.mockClear();
+    for (let i = 0; i < 200; i += 1) scene(1);
+    return new Set(drawImage.mock.calls.map((call) => call[5])).size;
+  };
+
+  it('fills a window that got wider', () => {
+    const { stage, drawImage } = stageOf(160);
+    const scene = createAmbienceScene('matrix_rain', stage);
+    const narrow = columns(drawImage, scene);
+    expect(narrow).toBeGreaterThan(8);
+    stage.width = 320;
+    expect(columns(drawImage, scene)).toBeGreaterThan(narrow * 1.7);
+  });
+
+  it('leaves columns out when drawing is slow', () => {
+    const { stage, drawImage } = stageOf(960, 540);
+    const scene = createAmbienceScene('matrix_rain', stage);
+    const all = columns(drawImage, scene);
+    stage.density = 0.4;
+    expect(columns(drawImage, scene)).toBeLessThan(all * 0.5);
   });
 });

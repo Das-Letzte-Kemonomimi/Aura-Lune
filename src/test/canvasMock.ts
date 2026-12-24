@@ -75,9 +75,11 @@ export function installCanvasMock(css = { width: 300, height: 100 }): CanvasMock
       }
       if (prop === 'measureText') return () => ({ width: 0 });
       if (prop === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
-      if (prop === 'createImageData') {
-        return (w: number, h: number) => {
+      if (prop === 'createImageData' || prop === 'getImageData') {
+        return (...args: number[]) => {
           calls.push(prop);
+          // createImageData(w, h) or getImageData(x, y, w, h)
+          const [w, h] = args.slice(-2);
           return { width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) };
         };
       }

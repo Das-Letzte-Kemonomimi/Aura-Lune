@@ -6,7 +6,7 @@ export type AmbienceDetail = 'light' | 'balanced' | 'rich';
 /** Most canvas pixels per detail level. Filling and compositing them is a cost that every scene pays. */
 const PIXEL_BUDGET: Record<AmbienceDetail, number> = {
   light: 600_000,
-  balanced: 1_300_000,
+  balanced: 2_100_000,
   rich: 2_600_000,
 };
 const DETAIL_DENSITY: Record<AmbienceDetail, number> = { light: 0.6, balanced: 1, rich: 1.5 };
@@ -26,10 +26,18 @@ export function resolutionFor(detail: AmbienceDetail, cssWidth: number, cssHeigh
   return Math.min(dpr * CSS_PX_PER_UNIT, Math.sqrt(PIXEL_BUDGET[detail] / units));
 }
 
+function areaFactor(width: number, height: number): number {
+  return Math.min(MAX_AREA_FACTOR, Math.max(MIN_AREA_FACTOR, (width * height) / REFERENCE_AREA));
+}
+
 /** Particles relative to the 1080p count: the detail level times the window area (`width` and `height` in units). */
 export function densityFor(detail: AmbienceDetail, width: number, height: number): number {
-  const area = (width * height) / REFERENCE_AREA;
-  return DETAIL_DENSITY[detail] * Math.min(MAX_AREA_FACTOR, Math.max(MIN_AREA_FACTOR, area));
+  return DETAIL_DENSITY[detail] * areaFactor(width, height);
+}
+
+/** Part (0 to 1) of a scene that fills the window by itself, such as columns, that may be drawn now. */
+export function coverageFor({ density, width, height }: Pick<AmbienceStage, 'density' | 'width' | 'height'>): number {
+  return Math.min(1, density / areaFactor(width, height));
 }
 
 /** How many particles a scene shows now; `base` is its count at 1080p. */
