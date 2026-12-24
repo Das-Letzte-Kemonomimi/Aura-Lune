@@ -155,6 +155,10 @@
     {
       "en": "Clearing your listening history now also clears the play counts of your songs.",
       "pl": "Wyczyszczenie historii słuchania zeruje teraz także liczniki odtworzeń utworów."
+    },
+    {
+      "en": "A full library refresh no longer adds everything around a single song you added from outside your music folders.",
+      "pl": "Pełne odświeżenie biblioteki nie dodaje już wszystkiego, co leży obok pojedynczego utworu dodanego spoza folderów z muzyką."
     }
   ]
 }

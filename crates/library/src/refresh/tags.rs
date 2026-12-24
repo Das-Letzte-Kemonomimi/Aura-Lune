@@ -65,4 +65,27 @@ impl TagReader<'_> {
         }
         Ok(())
     }
+
+    /// Reads single files again.
+    pub(super) async fn read_files(
+        &self,
+        files: &[PathBuf],
+        summary: &mut RefreshSummary,
+    ) -> Result<(), LibraryError> {
+        if files.is_empty() || is_cancelled(self.cancel.as_ref()) {
+            return Ok(());
+        }
+        let options = ScanOptions {
+            cancel: self.cancel.clone(),
+            ..ScanOptions::default()
+        };
+        let scanned = self
+            .scanner
+            .scan_paths_with_options(files, self.db, &options)
+            .await?;
+        summary.tags_reread += scanned.new_or_updated_tracks;
+        summary.errors += scanned.errors;
+        summary.cancelled |= scanned.cancelled;
+        Ok(())
+    }
 }
