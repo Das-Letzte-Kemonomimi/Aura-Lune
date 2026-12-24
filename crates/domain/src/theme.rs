@@ -189,7 +189,7 @@ const RETIRED_BUILTIN_TOKENS: &[(&str, &str, &str)] = &[
 /// changed (for example through a JSON import over a built-in id) is kept. The background,
 /// overlay and blur settings are never touched. Returns `true` when a token changed.
 pub fn upgrade_builtin_theme(theme: &mut Theme) -> bool {
-    let Some(mut current) = default_themes().into_iter().find(|t| t.id == theme.id) else {
+    let Some(mut current) = builtin_theme(&theme.id) else {
         return false;
     };
     let mut changed = false;
@@ -208,6 +208,14 @@ pub fn upgrade_builtin_theme(theme: &mut Theme) -> bool {
         }
     }
     changed
+}
+
+/// The theme of a fresh install, and the one to fall back to.
+pub const DEFAULT_THEME_ID: &str = "cyber-kitsune";
+
+/// The original of a theme that ships with the app.
+pub fn builtin_theme(id: &str) -> Option<Theme> {
+    default_themes().into_iter().find(|theme| theme.id == id)
 }
 
 /// Default Auralune anime theme presets.

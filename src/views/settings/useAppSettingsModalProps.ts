@@ -75,6 +75,10 @@ export function useAppSettingsModalProps() {
     themes: prefs.themes,
     currentTheme: prefs.currentTheme,
     onSelectTheme: prefsActions.handleSelectTheme,
+    onImportTheme: prefsActions.handleImportTheme,
+    onExportTheme: prefsActions.handleExportTheme,
+    onDeleteTheme: prefsActions.handleDeleteTheme,
+    onRestoreTheme: prefsActions.handleRestoreTheme,
     customBgPath: prefs.customBgPath,
     onCustomBgPathChange: prefsActions.setCustomBgPath,
     themeBgImage: prefs.themeBgImage,
@@ -217,13 +221,9 @@ export function useAppSettingsModalProps() {
 
   const dataProps: DataSettingsViewProps = {
     loc,
-    onExportBackup: libraryActions.handleExportProfileBackup,
-    onImportBackup: libraryActions.handleImportProfileBackup,
-    jsonExportContent: prefs.jsonExportContent,
-    onExportTheme: prefsActions.handleExportTheme,
-    jsonImportContent: prefs.jsonImportContent,
-    onJsonImportContentChange: prefsActions.setJsonImportContent,
-    onImportTheme: prefsActions.handleImportTheme,
+    language,
+    showMessage,
+    onRestored: libraryActions.reloadRestoredData,
   };
 
   const providersProps: ProvidersSettingsViewProps = {

@@ -3,6 +3,7 @@ import { errorMessage, invoke } from '../api/ipc';
 import type { Translations } from '../i18n';
 import type { SmartPlaylist, SmartRules } from '../types/smartPlaylist';
 import { fmt } from '../utils/fmt';
+import { useTauriEvent } from './useTauriEvent';
 import { draftFromPlaylist, newSmartDraft, type SmartDraft } from '../views/library/sections/smartPlaylistModel';
 
 /** The library filter value that shows one saved smart playlist. */
@@ -37,6 +38,8 @@ export function useSmartPlaylists({ filter, onSelect, showMessage, loc }: UseSma
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  // Also sent after a backup was restored.
+  useTauriEvent('auralune://library-tags-refreshed', () => void refresh());
 
   const activeId = savedSmartPlaylistId(filter);
   const active = useMemo(() => playlists.find((p) => p.id === activeId) ?? null, [activeId, playlists]);

@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 329
-- **Command modules:** 64
+- **Registered commands:** 331
+- **Command modules:** 63
 - **Events:** 23 (1 built-in Tauri)
 
 ## Events
@@ -15,7 +15,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://album-cover-updated` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://cover-sync-progress` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh/mod.rs` | `src/hooks/useLibraryRefresh.ts` |
-| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts` |
+| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts` |
 | `auralune://model-download-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/hooks/useAiModels.ts` |
 | `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/status.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
@@ -83,9 +83,13 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `create_backup` | async | 0 | — |
-| `inspect_backup` | async | 0 | — |
-| `restore_backup` | async | 0 | — |
+| `count_waiting_songs` | async | 1 | Songs of restored backups that are not in the library yet. |
+| `create_backup` | async | 1 | — |
+| `discard_waiting_songs` | async | 1 | — |
+| `export_theme` | async | 1 | — |
+| `import_theme` | async | 1 | — |
+| `inspect_backup` | async | 1 | — |
+| `restore_backup` | async | 1 | — |
 
 ### `src-tauri/src/commands/bookmarks.rs`
 
@@ -134,13 +138,13 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `open_containing_folder` | async | 3 | — |
+| `open_containing_folder` | async | 4 | — |
 | `open_external_url` | async | 1 | — |
-| `pick_custom_file` | async | 2 | — |
+| `pick_custom_file` | async | 3 | — |
 | `pick_files` | async | 1 | — |
 | `pick_folder` | async | 4 | — |
 | `pick_image_file` | async | 4 | — |
-| `pick_save_destination` | async | 6 | — |
+| `pick_save_destination` | async | 7 | — |
 | `pick_single_audio_file` | async | 1 | — |
 
 ### `src-tauri/src/commands/discovery.rs`
@@ -237,13 +241,6 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `get_audio_system_health` | async | 1 | Tests the sound output, the DSP engines, the decoders and the library database. |
-
-### `src-tauri/src/commands/integrations/backup.rs`
-
-| Command | Mode | Frontend Callers | Description |
-|---|---|---:|---|
-| `export_profile_backup` | async | 1 | — |
-| `import_profile_backup` | async | 1 | — |
 
 ### `src-tauri/src/commands/integrations/mod.rs`
 
@@ -641,10 +638,10 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `export_theme_json` | async | 1 | — |
+| `delete_theme` | async | 1 | Deletes a theme of the listener's own. |
 | `get_active_theme` | async | 1 | — |
-| `import_theme_json` | async | 1 | — |
-| `list_themes` | async | 1 | — |
+| `list_themes` | async | 2 | — |
+| `restore_builtin_theme` | async | 1 | Gives a built-in theme its original colours and background back. |
 | `set_active_theme` | async | 1 | — |
 | `update_theme_background` | async | 1 | — |
 | `upload_background_image` | async | 1 | — |

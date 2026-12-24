@@ -273,3 +273,20 @@ async fn a_backup_that_names_a_missing_song_is_refused_whole() {
     );
     assert_eq!(db.get_app_setting("app_language").await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn play_counts_without_a_history_still_count_as_plays() {
+    let db = full_library().await;
+    db.clear_listening_history().await.unwrap();
+    let backup = backup_of(&db, &[BackupPart::Plays]).await;
+    assert!(
+        backup
+            .plays
+            .as_ref()
+            .unwrap()
+            .tracks
+            .iter()
+            .all(|t| t.data.events.is_empty())
+    );
+    assert!(backup.count(BackupPart::Plays).unwrap() > 0);
+}

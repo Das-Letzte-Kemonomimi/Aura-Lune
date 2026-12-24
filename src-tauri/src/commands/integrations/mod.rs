@@ -1,10 +1,8 @@
-//! External integrations: ListenBrainz, Last.fm, Discord RPC and profile backup.
+//! External integrations: ListenBrainz, Last.fm, and Discord RPC.
 
-mod backup;
 mod scrobbling;
 pub mod search;
 
-pub use backup::*;
 pub use scrobbling::*;
 pub use search::*;
 

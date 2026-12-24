@@ -81,7 +81,9 @@ pub use stem_project::{
     StemQualityTier, default_stem_color, default_stem_label, effective_channel_gain, slider_to_db,
     slider_to_linear_gain,
 };
-pub use theme::{Theme, ThemeTokens, default_themes, upgrade_builtin_theme};
+pub use theme::{
+    DEFAULT_THEME_ID, Theme, ThemeTokens, builtin_theme, default_themes, upgrade_builtin_theme,
+};
 pub use transcode::{DspExportSettings, ExportFormat, TimeRange};
 
 use serde::{Deserialize, Serialize};

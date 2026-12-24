@@ -71,6 +71,14 @@ export function usePlaylistManager({
     (added: PlaylistOrigins, replace: boolean) => setQueueOrigins((prev) => mergePlaylistOrigins(prev, added, replace)),
     [setQueueOrigins],
   );
+  const closePlaylist = useCallback(() => {
+    playlistTracksRequestRef.current += 1;
+    selectedPlaylistIdRef.current = null;
+    setIsPlaylistTracksLoading(false);
+    setSelectedPlaylist(null);
+    setPlaylistTracks([]);
+  }, []);
+
   const refreshPlaylists = useCallback(async () => {
     try {
       const list = await invoke<Playlist[]>('list_playlists');
@@ -111,6 +119,22 @@ export function usePlaylistManager({
     }
   }, []);
 
+  /** After a restored backup: loads the list and the open playlist again, or closes one that is gone. */
+  const reloadPlaylists = useCallback(async () => {
+    const list = await refreshPlaylists();
+    const openId = selectedPlaylistIdRef.current;
+    if (openId === null) return;
+    if (!list.some((pl) => pl.id === openId)) {
+      closePlaylist();
+      return;
+    }
+    try {
+      await reloadPlaylistTracks(openId);
+    } catch (e: unknown) {
+      console.warn('Failed to reload the open playlist:', errorMessage(e));
+    }
+  }, [closePlaylist, refreshPlaylists, reloadPlaylistTracks]);
+
   const handleOpenPlaylist = useCallback(async (pl: Playlist) => {
     // Clicking the playlist that is already open must not reload it.
     if (selectedPlaylistIdRef.current === pl.id) return;
@@ -140,18 +164,14 @@ export function usePlaylistManager({
       await invoke('delete_playlist', { playlistId });
       setQueueOrigins((prev) => withoutPlaylist(prev, playlistId));
       if (selectedPlaylist?.id === playlistId) {
-        playlistTracksRequestRef.current += 1;
-        selectedPlaylistIdRef.current = null;
-        setIsPlaylistTracksLoading(false);
-        setSelectedPlaylist(null);
-        setPlaylistTracks([]);
+        closePlaylist();
       }
       await refreshPlaylists();
       showMessage(fmt(t.notifications.playlistDeletedMsg, name));
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [selectedPlaylist, setQueueOrigins, showMessage, t.notifications.playlistDeletedMsg, t.common.errorPrefix, refreshPlaylists]);
+  }, [closePlaylist, selectedPlaylist, setQueueOrigins, showMessage, t.notifications.playlistDeletedMsg, t.common.errorPrefix, refreshPlaylists]);
 
   const shared = {
     loc,
@@ -184,6 +204,7 @@ export function usePlaylistManager({
     queueOrigins,
     recordQueueOrigins,
     refreshPlaylists,
+    reloadPlaylists,
     handleDeletePlaylist,
     handleOpenPlaylist,
     ...crud,

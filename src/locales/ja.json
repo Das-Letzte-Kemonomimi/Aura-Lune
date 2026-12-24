@@ -943,15 +943,6 @@
     "chooseDestination": "保存先パスを選択...",
     "useCurrentTrack": "再生中の曲を使用",
     "chooseFile": "ファイルを参照...",
-    "themePortability": "テーマのポータビリティ (安全な JSON スキーマ)",
-    "exportTheme": "現在のテーマをエクスポート:",
-    "generateJson": "JSON 生成",
-    "generateJsonPlaceholder": "「JSON 生成」をクリックして現在のテーマ定義を書き出します...",
-    "copiedJson": "コピーしました！",
-    "copyJson": "JSON コピー",
-    "importTheme": "JSON からテーマをインポート:",
-    "importPlaceholder": "JSON テーマ定義をここに貼り付け（schema_version: 1 が必須）...",
-    "verifyImport": "検証してインポート",
     "tokenBg": "背景:",
     "tokenCard": "カード:",
     "tokenPink": "ピンクアクセント:",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio オフ (ステレオ)",
     "proAudioOn": "Pro Audio オン (ビットパーフェクト直接 ALSA)",
     "bluetoothCodecSelect": "Bluetooth コーデック選択 (A2DP):",
-    "backupTitle": "プロファイルバックアップ & 移行",
-    "backupDesc": "すべてのテーマ、DSP プリセット、プレイリスト、設定を標準 JSON 形式で書き出し・復元します。",
-    "exportBackupBtn": "バックアップを書き出し (JSON)",
-    "importBackupBtn": "JSON から復元",
     "closeToTray": "システムトレイに最小化",
     "closeToTrayDesc": "メインウィンドウを閉じてもバックグラウンドで再生を続け、Linux トレイから操作できます。",
     "autoFetchCoversTitle": "バックグラウンド高精度カバー取得",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "PNG/JPG/WebP 画像のパスを指定してください",
     "themeBgUpdated": "ファイルからアニメ背景を更新しました！",
     "themeBgRemoved": "背景を削除し、テーマのグラデーションに戻しました",
-    "themeJsonExported": "テーマ「{0}」の JSON を書き出しました",
-    "themeJsonPaste": "インポートするテーマ JSON を貼り付けてください",
     "themeImported": "テーマ「{0}」をインポートして有効にしました",
     "scanFinished": "スキャン完了: {0} 件登録、{1} 件変更なしスキップ。",
     "filesSelectedDolphin": "{0} 件のファイルを選択しました。キューに追加中...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "ダウンロード",
     "downloadCollection": "ダウンロード",
     "downloadCurrentTrack": "曲をダウンロード"
+  },
+  "backup": {
+    "title": "バックアップ",
+    "createTitle": "バックアップを作成",
+    "createDesc": "選んだ項目を 1 つのファイルに保存します。別のパソコンでも復元できます。",
+    "create": "バックアップを作成…",
+    "restoreTitle": "バックアップを復元",
+    "restoreDesc": "バックアップファイルを開き、変更する前に内容を表示します。",
+    "restore": "バックアップを復元…",
+    "signInsNote": "パスワードやログイン情報がバックアップに含まれることはありません。",
+    "chooseDestination": "保存先を選択…",
+    "saved": "バックアップを保存しました ({0}): {1}",
+    "fileType": "Aura-Lune バックアップ",
+    "madeOn": "{0} に Aura-Lune {1} で作成",
+    "madeEarlier": "古いバージョンの Aura-Lune で作成",
+    "songsFound": "{1} 曲中 {0} 曲がライブラリにあります。",
+    "songsWait": "残りの曲のデータは、ライブラリのスキャンで見つかり次第復元されます。",
+    "needsRestart": "設定とサウンドは、ここではまだ復元できません。",
+    "mode": "復元方法",
+    "modeAdd": "今のデータに追加",
+    "modeAddDesc": "何も削除されません。再生回数は多い方を残し、同名のプレイリストには足りない曲を追加します。",
+    "modeReplace": "置き換え",
+    "modeReplaceWarning": "選んだ項目の今のデータを先に削除します。元に戻すことはできません。",
+    "restoreAction": "復元",
+    "replaceAction": "削除して復元",
+    "restored": "バックアップを復元しました。",
+    "restoredWaiting": "ライブラリのスキャン待ちの曲: {0}。",
+    "restoredSkipped": "除外された項目: {0}。",
+    "waitingTitle": "待機中の曲: {0}",
+    "waitingDesc": "復元したバックアップの曲ですが、まだライブラリにありません。スキャンで見つかり次第、お気に入り、再生履歴、プレイリストが復元されます。",
+    "discard": "破棄",
+    "discardTitle": "待機中の曲を破棄しますか？",
+    "discardMessage": "バックアップにあるこれらの曲のお気に入り、再生履歴、プレイリスト内の位置は失われます。バックアップファイルはそのまま残ります。",
+    "parts": {
+      "settings": {
+        "title": "設定",
+        "desc": "アプリの設定、レイアウト、ショートカット、ラジオ局"
+      },
+      "sound": {
+        "title": "サウンド",
+        "desc": "イコライザー、DSP プリセット、デバイスごとのサウンド"
+      },
+      "themes": {
+        "title": "テーマ",
+        "desc": "テーマと壁紙"
+      },
+      "playlists": {
+        "title": "プレイリスト",
+        "desc": "カバー付きプレイリストとスマートプレイリスト"
+      },
+      "favourites": {
+        "title": "お気に入りと評価",
+        "desc": "ブックマーク、キューポイント、統合したアーティストも含みます"
+      },
+      "plays": {
+        "title": "再生履歴",
+        "desc": "再生履歴、再生回数、Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "テーマをインポート…",
+    "importTitle": "テーマをインポート",
+    "export": "エクスポート…",
+    "actions": "{0} の操作",
+    "delete": "削除…",
+    "deleteTitle": "テーマを削除しますか？",
+    "deleteMessage": "「{0}」を削除します。後で必要になりそうな場合は、先にエクスポートしてください。",
+    "deleteConfirm": "削除",
+    "restore": "元に戻す…",
+    "restoreTitle": "元のテーマに戻しますか？",
+    "restoreMessage": "「{0}」は元の配色に戻り、壁紙はなくなります。",
+    "restoreConfirm": "元に戻す",
+    "exported": "テーマを保存しました: {0}",
+    "deleted": "テーマ「{0}」を削除しました",
+    "restored": "テーマ「{0}」を元に戻しました",
+    "wallpaperMissing": "ファイルに壁紙が含まれていません。",
+    "fileType": "Aura-Lune テーマ"
   }
 }

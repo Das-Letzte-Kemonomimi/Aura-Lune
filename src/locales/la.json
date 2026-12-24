@@ -943,15 +943,6 @@
     "chooseDestination": "Elige viam destinationis...",
     "useCurrentTrack": "Utere cantu praesenti",
     "chooseFile": "Elige fasciculum...",
-    "themePortability": "Portabilitas Thematis (Forma JSON tuta)",
-    "exportTheme": "Exportatio thematis actuosi:",
-    "generateJson": "Crea JSON",
-    "generateJsonPlaceholder": "Premito 'Crea JSON' ad exportandum thema...",
-    "copiedJson": "In penu descriptum est!",
-    "copyJson": "Describe JSON",
-    "importTheme": "Importatio thematis ex JSON:",
-    "importPlaceholder": "Huc adhibe definitionem JSON (debet continere schema_version: 1)...",
-    "verifyImport": "Proba et importa thema",
     "tokenBg": "Fundamentum:",
     "tokenCard": "Tabula:",
     "tokenPink": "Color Roseus:",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio exstinctum (stereo)",
     "proAudioOn": "Pro Audio accensum (ALSA directum)",
     "bluetoothCodecSelect": "Electio codicis Bluetooth (A2DP):",
-    "backupTitle": "Profili exemplum ac portabilitas",
-    "backupDesc": "Exporta vel restitue omnia themata, DSP praescriptiones et configurationes in JSON forma.",
-    "exportBackupBtn": "Exportare exemplum (JSON)",
-    "importBackupBtn": "Restituere profili ex JSON",
     "closeToTray": "In aream systematis claudere",
     "closeToTrayDesc": "Musica in curriculo manet cum fenestra principalis clauditur.",
     "autoFetchCoversTitle": "Tegumenta altae fiduciae in curriculo",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "Indica viam ad fasciculum PNG/JPG/WebP",
     "themeBgUpdated": "Imago fundi anime ex fasciculo renovata!",
     "themeBgRemoved": "Fundus remotus, gradus thematis purus restitutus",
-    "themeJsonExported": "JSON pro themate '{0}' creatum",
-    "themeJsonPaste": "Huc inserere JSON thematis ad importandum",
     "themeImported": "Thema '{0}' prospere importatum et activatum",
     "scanFinished": "Scrutatio peracta: {0} notati, {1} praetermissi.",
     "filesSelectedDolphin": "{0} fasciculi selecti. In seriem adduntur...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "Recipe",
     "downloadCollection": "Recipe",
     "downloadCurrentTrack": "Cantum recipe"
+  },
+  "backup": {
+    "title": "Exemplar servatum",
+    "createTitle": "Exemplar crea",
+    "createDesc": "Partes electas in unum documentum servat. Etiam in alio computatro restitui potest.",
+    "create": "Exemplar crea…",
+    "restoreTitle": "Exemplar restitue",
+    "restoreDesc": "Documentum exemplaris aperit et contenta ostendit antequam quidquam mutetur.",
+    "restore": "Exemplar restitue…",
+    "signInsNote": "Tesserae et aditus numquam in exemplari insunt.",
+    "chooseDestination": "Elige ubi serves…",
+    "saved": "Exemplar servatum ({0}): {1}",
+    "fileType": "Exemplar Aura-Lune",
+    "madeOn": "Factum {0} cum Aura-Lune {1}",
+    "madeEarlier": "Factum a versione vetustiore Aura-Lune",
+    "songsFound": "Carmina in bibliotheca tua: {0} ex {1}.",
+    "songsWait": "Cetera data sua accipient cum perscrutatio bibliothecae ea invenerit.",
+    "needsRestart": "Optiones et sonus hic nondum restitui possunt.",
+    "mode": "Modus restituendi",
+    "modeAdd": "Adde ad ea quae habeo",
+    "modeAddDesc": "Nihil deletur. Ex numeris auditionum maior manet, et indices eiusdem nominis carmina absentia accipiunt.",
+    "modeReplace": "Substitue",
+    "modeReplaceWarning": "Hoc primum delet quae nunc in partibus electis habes. Revocari non potest.",
+    "restoreAction": "Restitue",
+    "replaceAction": "Dele et restitue",
+    "restored": "Exemplar restitutum est.",
+    "restoredWaiting": "Carmina perscrutationem exspectantia: {0}.",
+    "restoredSkipped": "Res omissae: {0}.",
+    "waitingTitle": "Carmina exspectantia: {0}",
+    "waitingDesc": "Ex exemplari restituto veniunt, sed nondum in bibliotheca tua sunt. Dilecta, auditiones et indices accipient cum perscrutatio ea invenerit.",
+    "discard": "Abice",
+    "discardTitle": "Carmina exspectantia abicere?",
+    "discardMessage": "Dilecta, auditiones et loca in indicibus ex exemplari oblivioni tradentur. Documentum exemplaris integrum manet.",
+    "parts": {
+      "settings": {
+        "title": "Optiones",
+        "desc": "Optiones programmatis, dispositio, claves breves et stationes radiophonicae"
+      },
+      "sound": {
+        "title": "Sonus",
+        "desc": "Aequator, praefinitiones DSP et sonus cuiusque instrumenti"
+      },
+      "themes": {
+        "title": "Themata",
+        "desc": "Themata tua et imagines fundi"
+      },
+      "playlists": {
+        "title": "Indices",
+        "desc": "Indices cum involucris et indices callidi"
+      },
+      "favourites": {
+        "title": "Dilecta et aestimationes",
+        "desc": "Etiam signa, puncta cue et artifices coniuncti"
+      },
+      "plays": {
+        "title": "Auditiones",
+        "desc": "Historia auditionis, numeri auditionum et Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "Thema importa…",
+    "importTitle": "Thema importa",
+    "export": "Exporta…",
+    "actions": "Actiones pro {0}",
+    "delete": "Dele…",
+    "deleteTitle": "Thema delere?",
+    "deleteMessage": "«{0}» delebitur. Prius exporta, si fortasse iterum desideras.",
+    "deleteConfirm": "Dele",
+    "restore": "Originale restitue…",
+    "restoreTitle": "Thema originale restituere?",
+    "restoreMessage": "«{0}» colores originales recipit et imaginem fundi amittit.",
+    "restoreConfirm": "Restitue",
+    "exported": "Thema servatum: {0}",
+    "deleted": "Thema «{0}» deletum",
+    "restored": "Thema «{0}» restitutum",
+    "wallpaperMissing": "Imago fundi in documento deest.",
+    "fileType": "Thema Aura-Lune"
   }
 }

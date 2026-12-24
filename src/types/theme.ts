@@ -28,3 +28,9 @@ export interface Theme {
   blur_radius: number;
   attribution: string | null;
 }
+
+/** A theme as `list_themes` returns it. */
+export interface ListedTheme extends Theme {
+  /** Ships with the app: it can be restored, but not deleted. */
+  builtin: boolean;
+}

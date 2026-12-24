@@ -3,6 +3,7 @@
 mod archive;
 mod legacy;
 mod media;
+mod theme_file;
 
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
@@ -18,6 +19,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use storage::{BackupPart, Database, RestoreMode, RestoreSummary};
 use tauri::{AppHandle, Emitter, Manager, State};
+pub use theme_file::{ImportedThemeDto, export_theme_file, import_theme_file};
 use tracing::info;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -39,6 +41,24 @@ pub struct BackupPreviewDto {
     pub songs_matched: usize,
 }
 
+/// The path to write a file with the ending `extension` to. Save dialogs on Linux do not add a missing
+/// ending, and then have not asked whether the file with that ending may be replaced either.
+fn checked_destination(destination: PathBuf, extension: &str) -> Result<PathBuf, CommandError> {
+    if domain::paths::has_allowed_extension(&destination, &[extension]) {
+        return ensure_writable(&destination);
+    }
+    let mut name = destination.into_os_string();
+    name.push(format!(".{extension}"));
+    let target = ensure_writable(Path::new(&name))?;
+    if target.exists() {
+        return Err(CommandError::validation(format!(
+            "{} already exists. Choose another name.",
+            target.display()
+        )));
+    }
+    Ok(target)
+}
+
 /// Writes the chosen parts to `destination`. Sign-ins are never part of a backup.
 pub async fn create_backup_file(
     db: &Database,
@@ -49,11 +69,6 @@ pub async fn create_backup_file(
 ) -> Result<CreatedBackupDto, CommandError> {
     if parts.is_empty() {
         return Err(CommandError::validation("Choose what to back up"));
-    }
-    if !domain::paths::has_allowed_extension(&destination, &[BACKUP_EXTENSION]) {
-        return Err(CommandError::validation(format!(
-            "A backup file must end in .{BACKUP_EXTENSION}"
-        )));
     }
     let mut interface = interface.cleaned();
     if !parts.contains(&BackupPart::Settings) {
@@ -69,7 +84,7 @@ pub async fn create_backup_file(
         interface,
     };
     tokio::task::spawn_blocking(move || {
-        let target = ensure_writable(&destination)?;
+        let target = checked_destination(destination, BACKUP_EXTENSION)?;
         let size_bytes = write_backup_file(&target, &backup, &data_dir)?;
         Ok(CreatedBackupDto {
             path: target.display().to_string(),
@@ -174,4 +189,39 @@ pub async fn restore_backup(
     }
     let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.songs_matched);
     Ok(summary)
+}
+
+/// Songs of restored backups that are not in the library yet.
+#[tauri::command]
+pub async fn count_waiting_songs(state: State<'_, AppState>) -> Result<i64, CommandError> {
+    Ok(state.db.count_pending_restores().await?)
+}
+
+#[tauri::command]
+pub async fn discard_waiting_songs(state: State<'_, AppState>) -> Result<(), CommandError> {
+    info!("Tauri command: discard_waiting_songs");
+    let _guard = state.jobs.library.lock.lock().await;
+    state.db.discard_pending_restores().await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn export_theme(
+    theme_id: String,
+    destination: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, CommandError> {
+    let data_dir = app.path().app_data_dir()?;
+    export_theme_file(&state.db, data_dir, &theme_id, destination.into()).await
+}
+
+#[tauri::command]
+pub async fn import_theme(
+    path: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ImportedThemeDto, CommandError> {
+    let data_dir = app.path().app_data_dir()?;
+    import_theme_file(&state.db, data_dir, path.into()).await
 }

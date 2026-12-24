@@ -12,16 +12,14 @@ import {
   TextField,
 } from '../../components/ui';
 import { highlightTones, iconTileTones } from '../../components/ui/tones';
-import { type Translations } from '../../i18n';
-import { type Theme } from '../../types/theme';
 import { cn } from '../../utils/cn';
 import { BRIGHT_WALLPAPER_MIN_DIM } from '../../utils/wallpaperBrightness';
 import { isVideoBackgroundRef } from '../../utils/mediaUrl';
 import type { VolumeOsdPosition } from '../../components/player/VolumeOsd';
 import { useFontSize, useSystemFonts, useUiFont } from '../../hooks/useTypography';
 import { FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, clampFontSize } from '../../utils/typography';
-import { ThemeCard } from '../../components/common/ThemeCard';
 import { NavTabsPicker } from './appearance/NavTabsPicker';
+import { ThemesGroup, type ThemesGroupProps } from './appearance/ThemesGroup';
 import { VolumeOsdRow } from './appearance/VolumeOsdRow';
 import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
@@ -30,16 +28,12 @@ import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienc
 import { useIsBrightWallpaper } from '../../hooks/useIsBrightWallpaper';
 import { SURFACE_OPACITY_MIN, usePageWidth, useSurfaceOpacity } from '../../hooks/useThemeManager';
 
-export interface AppearanceSettingsViewProps {
-  loc: Translations;
+export interface AppearanceSettingsViewProps extends ThemesGroupProps {
   buttonGlowEnabled: boolean;
   onToggleGlow: () => void;
   uiScale: number;
   onResetScale: () => void;
   onSelectScale: (scale: number) => void;
-  themes: Theme[];
-  currentTheme?: Theme | null;
-  onSelectTheme: (id: string) => void;
   customBgPath: string;
   onCustomBgPathChange: (path: string) => void;
   themeBgImage: string | null;
@@ -68,6 +62,10 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   themes,
   currentTheme,
   onSelectTheme,
+  onImportTheme,
+  onExportTheme,
+  onDeleteTheme,
+  onRestoreTheme,
   customBgPath,
   onCustomBgPathChange,
   themeBgImage,
@@ -144,16 +142,16 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
 
   return (
     <SettingsPage title={loc.settings.nav.appearance} icon={<Palette />}>
-      {/* Anime theme presets */}
-      <SettingsGroup label={loc.settings.themes}>
-        {themes.length > 0 && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(44),1fr))] gap-2 p-3">
-            {themes.map((theme) => (
-              <ThemeCard key={theme.id} theme={theme} active={currentTheme?.id === theme.id} onSelect={onSelectTheme} loc={loc} />
-            ))}
-          </div>
-        )}
-      </SettingsGroup>
+      <ThemesGroup
+        loc={loc}
+        themes={themes}
+        currentTheme={currentTheme}
+        onSelectTheme={onSelectTheme}
+        onImportTheme={onImportTheme}
+        onExportTheme={onExportTheme}
+        onDeleteTheme={onDeleteTheme}
+        onRestoreTheme={onRestoreTheme}
+      />
 
       {/* Width of the main views */}
       <SettingsGroup label={loc.settings.pageWidthTitle}>

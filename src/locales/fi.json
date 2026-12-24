@@ -943,15 +943,6 @@
     "chooseDestination": "Valitse kohdepolku...",
     "useCurrentTrack": "Käytä nykyistä kappaletta",
     "chooseFile": "Selaa tiedostoa...",
-    "themePortability": "Teemojen siirrettävyys (Turvallinen JSON-muoto)",
-    "exportTheme": "Vie aktiivinen teema:",
-    "generateJson": "Luo JSON",
-    "generateJsonPlaceholder": "Napsauta 'Luo JSON' viedäksesi nykyisen teeman...",
-    "copiedJson": "Kopioitu leikepöydälle!",
-    "copyJson": "Kopioi JSON",
-    "importTheme": "Tuo teema JSON-tiedostosta:",
-    "importPlaceholder": "Liitä JSON-teeman määrittely tähän (tulee sisältää schema_version: 1)...",
-    "verifyImport": "Tarkista ja tuo teema",
     "tokenBg": "Tausta:",
     "tokenCard": "Kortti:",
     "tokenPink": "Vaaleanpunainen korostus:",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio pois (stereo)",
     "proAudioOn": "Pro Audio päällä (bittitarkka suora ALSA)",
     "bluetoothCodecSelect": "Bluetooth-koodekin valinta (A2DP):",
-    "backupTitle": "Profiilin varmuuskopiointi ja siirrettävyys",
-    "backupDesc": "Vie tai palauta kaikki teemat, DSP-esiasetukset, soittolistat ja asetukset JSON-muodossa.",
-    "exportBackupBtn": "Vie profiilin varmuuskopio (JSON)",
-    "importBackupBtn": "Palauta profiili JSON-tiedostosta",
     "closeToTray": "Pienennä ilmaisinalueelle suljettaessa",
     "closeToTrayDesc": "Pidä musiikki soimassa taustalla, kun pääikkuna suljetaan.",
     "autoFetchCoversTitle": "Automaattiset kansikuvat taustalla",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "Määritä PNG/JPG/WebP-kuvatiedoston polku",
     "themeBgUpdated": "Anime-tausta päivitetty tiedostosta!",
     "themeBgRemoved": "Tausta poistettu, liukuväri palautettu",
-    "themeJsonExported": "Teeman '{0}' JSON viety",
-    "themeJsonPaste": "Liitä teeman JSON tuontia varten",
     "themeImported": "Teema '{0}' tuotu ja aktivoitu onnistuneesti",
     "scanFinished": "Skannaus valmis: {0} indeksoitu, {1} ohitettu.",
     "filesSelectedDolphin": "Valittu {0} tiedostoa. Lisätään jonoon...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "Lataa",
     "downloadCollection": "Lataa",
     "downloadCurrentTrack": "Lataa kappale"
+  },
+  "backup": {
+    "title": "Varmuuskopio",
+    "createTitle": "Luo varmuuskopio",
+    "createDesc": "Tallentaa valitsemasi osat yhteen tiedostoon. Voit palauttaa sen myös toisella tietokoneella.",
+    "create": "Luo varmuuskopio…",
+    "restoreTitle": "Palauta varmuuskopio",
+    "restoreDesc": "Avaa varmuuskopiotiedoston ja näyttää sen sisällön ennen kuin mitään muuttuu.",
+    "restore": "Palauta…",
+    "signInsNote": "Salasanat ja kirjautumistiedot eivät koskaan sisälly varmuuskopioon.",
+    "chooseDestination": "Valitse tallennuspaikka…",
+    "saved": "Varmuuskopio tallennettu ({0}): {1}",
+    "fileType": "Aura-Lune-varmuuskopio",
+    "madeOn": "Luotu {0}, Aura-Lune {1}",
+    "madeEarlier": "Luotu Aura-Lunen vanhemmalla versiolla",
+    "songsFound": "Kirjastossasi on {0}/{1} kappaletta.",
+    "songsWait": "Muut saavat tietonsa heti, kun kirjaston skannaus löytää ne.",
+    "needsRestart": "Asetuksia ja ääntä ei voi vielä palauttaa tässä.",
+    "mode": "Palautustapa",
+    "modeAdd": "Lisää nykyisiin",
+    "modeAddDesc": "Mitään ei poisteta. Toistokerroista jää suurempi luku, ja samannimiset soittolistat saavat puuttuvat kappaleensa.",
+    "modeReplace": "Korvaa",
+    "modeReplaceWarning": "Tämä poistaa ensin nykyiset tietosi valituista osista. Toimintoa ei voi kumota.",
+    "restoreAction": "Palauta",
+    "replaceAction": "Poista ja palauta",
+    "restored": "Varmuuskopio palautettu.",
+    "restoredWaiting": "Kirjaston skannausta odottavat kappaleet: {0}.",
+    "restoredSkipped": "Pois jätetyt kohteet: {0}.",
+    "waitingTitle": "Odottavat kappaleet: {0}",
+    "waitingDesc": "Ne ovat palautetusta varmuuskopiosta, mutta eivät vielä kirjastossasi. Ne saavat suosikkinsa, toistonsa ja soittolistansa heti, kun skannaus löytää ne.",
+    "discard": "Hylkää",
+    "discardTitle": "Hylätäänkö odottavat kappaleet?",
+    "discardMessage": "Niiden varmuuskopioidut suosikit, toistot ja paikat soittolistoilla unohdetaan. Varmuuskopiotiedosto säilyy ennallaan.",
+    "parts": {
+      "settings": {
+        "title": "Asetukset",
+        "desc": "Sovelluksen asetukset, asettelu, pikanäppäimet ja radioasemat"
+      },
+      "sound": {
+        "title": "Ääni",
+        "desc": "Taajuuskorjain, DSP-esiasetukset ja laitekohtainen ääni"
+      },
+      "themes": {
+        "title": "Teemat",
+        "desc": "Omat teemasi ja taustakuvasi"
+      },
+      "playlists": {
+        "title": "Soittolistat",
+        "desc": "Soittolistat kansineen ja älykkäät soittolistat"
+      },
+      "favourites": {
+        "title": "Suosikit ja arviot",
+        "desc": "Myös kirjanmerkit, cue-pisteet ja yhdistetyt artistit"
+      },
+      "plays": {
+        "title": "Toistot",
+        "desc": "Kuunteluhistoria, toistokerrat ja Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "Tuo teema…",
+    "importTitle": "Tuo teema",
+    "export": "Vie…",
+    "actions": "Teeman {0} toiminnot",
+    "delete": "Poista…",
+    "deleteTitle": "Poistetaanko teema?",
+    "deleteMessage": "”{0}” poistetaan. Vie se ensin, jos saatat vielä tarvita sitä.",
+    "deleteConfirm": "Poista",
+    "restore": "Palauta alkuperäinen…",
+    "restoreTitle": "Palautetaanko alkuperäinen teema?",
+    "restoreMessage": "”{0}” saa alkuperäiset värinsä takaisin ja menettää taustakuvansa.",
+    "restoreConfirm": "Palauta",
+    "exported": "Teema tallennettu: {0}",
+    "deleted": "Teema ”{0}” poistettu",
+    "restored": "Teema ”{0}” palautettu",
+    "wallpaperMissing": "Sen taustakuva puuttuu tiedostosta.",
+    "fileType": "Aura-Lune-teema"
   }
 }

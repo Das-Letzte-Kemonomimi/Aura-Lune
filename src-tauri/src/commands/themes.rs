@@ -1,16 +1,16 @@
 use super::error::CommandError;
 use crate::AppState;
 use crate::fs_util::{StagedFile, write_atomic};
-use domain::Theme;
+use domain::{DEFAULT_THEME_ID, Theme};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
 use tauri::{Manager, State};
-use tracing::warn;
 
 use super::paths::{
     BACKGROUND_EXTENSIONS, ext_for_media_mime as ext_for_bg_mime,
-    media_mime_for_ext as mime_for_bg_ext, normalize_media_ext as normalize_bg_ext,
+    normalize_media_ext as normalize_bg_ext,
 };
 const MAX_IMAGE_BG_BYTES: usize = 25 * 1024 * 1024;
 const MAX_VIDEO_BG_BYTES: usize = 100 * 1024 * 1024;
@@ -208,39 +208,59 @@ pub fn normalize_background_ref_for_storage(
     store_background_bytes(data_dir, &bytes, ext).map(Some)
 }
 
-/// Inlines an `auralune-media://localhost/bg/{sha}.{ext}` wallpaper as a portable `data:` URI for export.
-pub fn inline_background_ref_for_export(data_dir: &Path, bg_ref: Option<&str>) -> Option<String> {
-    let raw = bg_ref?.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    if let Some(crate::media_protocol::MediaRoute::Background { file_name }) =
-        crate::media_protocol::parse_media_route(raw)
-    {
-        let candidate = crate::media_protocol::backgrounds_dir(data_dir).join(&file_name);
-        let Ok(resolved) = super::paths::ensure_readable(&candidate, BACKGROUND_EXTENSIONS) else {
-            warn!("Background file missing during export: {file_name}");
-            return Some(raw.to_string());
-        };
-        let ext = resolved
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("png");
-        let Some(mime) = mime_for_bg_ext(ext) else {
-            return Some(raw.to_string());
-        };
-        if let Ok(bytes) = std::fs::read(&resolved) {
-            use base64::Engine;
-            let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-            return Some(format!("data:{mime};base64,{b64}"));
+#[derive(Debug, Clone, Serialize)]
+pub struct ListedThemeDto {
+    #[serde(flatten)]
+    pub theme: Theme,
+    /// Ships with the app: it can be restored, but not deleted.
+    pub builtin: bool,
+}
+
+impl From<Theme> for ListedThemeDto {
+    fn from(theme: Theme) -> Self {
+        Self {
+            builtin: domain::builtin_theme(&theme.id).is_some(),
+            theme,
         }
     }
-    Some(raw.to_string())
 }
 
 #[tauri::command]
-pub async fn list_themes(state: State<'_, AppState>) -> Result<Vec<Theme>, CommandError> {
-    state.db.list_themes().await.map_err(CommandError::from)
+pub async fn list_themes(state: State<'_, AppState>) -> Result<Vec<ListedThemeDto>, CommandError> {
+    let themes = state.db.list_themes().await?;
+    Ok(themes.into_iter().map(ListedThemeDto::from).collect())
+}
+
+/// Deletes a theme of the listener's own. Its wallpaper stays: other themes may use it.
+#[tauri::command]
+pub async fn delete_theme(
+    theme_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    if domain::builtin_theme(&theme_id).is_some() {
+        return Err(CommandError::validation(
+            "Built-in themes cannot be deleted",
+        ));
+    }
+    if !state.db.delete_theme(&theme_id).await? {
+        return Err(CommandError::not_found(format!(
+            "Theme '{theme_id}' does not exist"
+        )));
+    }
+    Ok(())
+}
+
+/// Gives a built-in theme its original colours and background back.
+#[tauri::command]
+pub async fn restore_builtin_theme(
+    theme_id: String,
+    state: State<'_, AppState>,
+) -> Result<Theme, CommandError> {
+    let theme = domain::builtin_theme(&theme_id).ok_or_else(|| {
+        CommandError::not_found(format!("There is no built-in theme '{theme_id}'"))
+    })?;
+    state.db.save_theme(&theme).await?;
+    Ok(theme)
 }
 
 #[tauri::command]
@@ -249,13 +269,13 @@ pub async fn get_active_theme(state: State<'_, AppState>) -> Result<Theme, Comma
         .db
         .get_app_setting("active_theme_id")
         .await?
-        .unwrap_or_else(|| "cyber-kitsune".to_string());
+        .unwrap_or_else(|| DEFAULT_THEME_ID.to_string());
     if let Some(theme) = state.db.get_theme(&active_id).await? {
         Ok(theme)
     } else {
         state
             .db
-            .get_theme("cyber-kitsune")
+            .get_theme(DEFAULT_THEME_ID)
             .await?
             .ok_or_else(|| CommandError::not_found("Default theme not found"))
     }
@@ -310,63 +330,6 @@ pub async fn update_theme_background(
     theme.blur_radius = blur_radius;
     theme.validate()?;
     state.db.save_theme(&theme).await?;
-    Ok(theme)
-}
-
-#[tauri::command]
-pub async fn export_theme_json(
-    theme_id: String,
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<String, CommandError> {
-    let mut theme = state
-        .db
-        .get_theme(&theme_id)
-        .await?
-        .ok_or_else(|| CommandError::not_found(format!("Theme '{theme_id}' does not exist")))?;
-    if theme
-        .background_ref
-        .as_deref()
-        .is_some_and(crate::media_protocol::is_media_url)
-    {
-        let data_dir = app.path().app_data_dir()?;
-        let bg = theme.background_ref.clone();
-        theme.background_ref = tokio::task::spawn_blocking(move || {
-            inline_background_ref_for_export(&data_dir, bg.as_deref())
-        })
-        .await?;
-    }
-    serde_json::to_string_pretty(&theme).map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub async fn import_theme_json(
-    json_content: String,
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<Theme, CommandError> {
-    let mut theme: Theme = serde_json::from_str(&json_content)
-        .map_err(|e| CommandError::from(e).context("JSON parse error"))?;
-    theme.validate()?;
-
-    if theme
-        .background_ref
-        .as_deref()
-        .is_some_and(|r| r.trim().starts_with("data:"))
-    {
-        let data_dir = app.path().app_data_dir()?;
-        let bg = theme.background_ref.take();
-        theme.background_ref = tokio::task::spawn_blocking(move || {
-            normalize_background_ref_for_storage(&data_dir, bg)
-        })
-        .await??;
-    }
-
-    state.db.save_theme(&theme).await?;
-    state
-        .db
-        .set_app_setting("active_theme_id", &theme.id)
-        .await?;
     Ok(theme)
 }
 
