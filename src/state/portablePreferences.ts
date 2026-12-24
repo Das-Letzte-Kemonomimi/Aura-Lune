@@ -118,6 +118,34 @@ function readAll(keys: readonly string[]): Record<string, string> {
   return values;
 }
 
+function removeKeys(keys: readonly string[]): void {
+  for (const key of keys) localStorage.removeItem(key);
+}
+
+function writeKnown(values: Record<string, string>, known: readonly string[]): void {
+  for (const key of known) {
+    if (typeof values[key] === 'string') localStorage.setItem(key, values[key]);
+  }
+}
+
+/**
+ * Forgets the preferences a reset or restore emptied, then takes over the new ones. Only listed
+ * keys are written, whatever a backup holds. Runs before the first render: hooks read their
+ * preference once.
+ */
+export function applyPreferences(
+  clear: readonly ('settings' | 'sound' | 'everything')[],
+  next: InterfacePreferences,
+): void {
+  if (clear.includes('everything')) {
+    removeKeys(Object.keys(localStorage).filter((key) => key.startsWith('auralune_')));
+  }
+  if (clear.includes('settings')) removeKeys(SETTINGS_PREFERENCES);
+  if (clear.includes('sound')) removeKeys(SOUND_PREFERENCES);
+  writeKnown(next.settings, SETTINGS_PREFERENCES);
+  writeKnown(next.sound, SOUND_PREFERENCES);
+}
+
 /** The preferences to put into a backup. One that was never changed is not there. */
 export function readPortablePreferences(): InterfacePreferences {
   try {

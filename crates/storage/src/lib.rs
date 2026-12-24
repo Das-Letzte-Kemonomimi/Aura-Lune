@@ -17,7 +17,8 @@
 //! - [`play_events`]: one row per play, written by the playback ticker.
 //! - [`recap`]: Recap and Stats queries over `play_events` (ranges, tops, rhythm, habits, sound).
 //! - [`backup`]: the parts of a backup file, and matching them to the songs of this library.
-//! - `reset`: emptying one part of the data.
+//! - `reset`: emptying one part of the data or all of it, and preparing a rebuild of the library.
+//! - `maintenance`: checking a copy of the database before it replaces the current one.
 //! - [`autoplay`]: candidate tracks that continue an ended queue.
 //! - [`analysis`]: music analysis results (chords, transcription, waveform peaks, AI models).
 //! - `track_search`: the search box, on top of the `tracks_fts` index.
@@ -35,6 +36,7 @@ pub mod library;
 pub mod library_merge;
 pub mod library_query;
 pub mod library_reconcile;
+mod maintenance;
 pub mod models;
 pub mod play_events;
 pub mod playlists;

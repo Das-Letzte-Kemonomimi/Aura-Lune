@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 331
-- **Command modules:** 63
+- **Registered commands:** 336
+- **Command modules:** 64
 - **Events:** 23 (1 built-in Tauri)
 
 ## Events
@@ -15,7 +15,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://album-cover-updated` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://cover-sync-progress` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh/mod.rs` | `src/hooks/useLibraryRefresh.ts` |
-| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts` |
+| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/maintenance/mod.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts` |
 | `auralune://model-download-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/hooks/useAiModels.ts` |
 | `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/status.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
@@ -89,7 +89,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `export_theme` | async | 1 | — |
 | `import_theme` | async | 1 | — |
 | `inspect_backup` | async | 1 | — |
-| `restore_backup` | async | 1 | — |
+| `restore_backup` | async | 2 | Restores parts of a backup after keeping a safety copy. |
 
 ### `src-tauri/src/commands/bookmarks.rs`
 
@@ -333,7 +333,6 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `clear_listening_history` | async | 1 | Deletes every recorded play. |
 | `delete_track_record` | async | 1 | — |
 | `find_duplicate_tracks` | async | 1 | — |
 | `find_library_tracks` | async | 3 | Looks up library tracks by path or `file://` URI. |
@@ -381,6 +380,17 @@ Complete generated index of every registered Tauri command and event. For host a
 | `get_library_refresh_progress` | async | 1 | — |
 | `get_track_artists` | async | 1 | The artists credited on a track, in the order its tag names them. |
 | `refresh_library` | async | 2 | — |
+
+### `src-tauri/src/commands/maintenance/mod.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `delete_safety_copy` | async | 1 | — |
+| `list_safety_copies` | async | 1 | — |
+| `rebuild_library` | async | 2 | Reads the whole library anew from the music folders. |
+| `reset_data` | async | 2 | Empties one part or everything. |
+| `restore_safety_copy` | async | 1 | Restarts the app with the database of a safety copy. |
+| `take_maintenance_result` | async | 2 | What the maintenance at this start did. |
 
 ### `src-tauri/src/commands/metadata/covers/apply.rs`
 

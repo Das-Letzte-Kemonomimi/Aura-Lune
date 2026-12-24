@@ -19,6 +19,7 @@ pub mod library;
 pub mod library_folders;
 pub mod library_lookup;
 pub mod library_refresh;
+pub mod maintenance;
 pub mod metadata;
 pub mod paths;
 pub mod playback;

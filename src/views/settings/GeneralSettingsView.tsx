@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Settings } from '../../components/ui/icons';
 import { Button, SegmentedControl, SettingRow, SettingsGroup } from '../../components/ui';
 import { LanguageSelector } from '../../components/common/LanguageSelector';
 import { type Language } from '../../i18n';
+import { requestOpenSettings } from '../../state/settingsNavigation';
 import type { AlbumPlaybackBehavior } from '../../types/player';
 import type { AudioSettingsProps } from './audio/audioSettingsProps';
+import { fmt } from '../../utils/fmt';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 
@@ -24,7 +26,6 @@ export type GeneralSettingsViewProps = Pick<
   onLanguageChange: (lang: Language) => void;
   closeToTray: boolean;
   onToggleCloseToTray: (enabled: boolean) => void;
-  onClearListeningHistory: () => Promise<void>;
   onOpenOnboarding: () => void;
 };
 
@@ -37,7 +38,6 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
   onToggleRestoreSessionOnStartup,
   closeToTray,
   onToggleCloseToTray,
-  onClearListeningHistory,
   desktopNotificationsEnabled,
   onToggleDesktopNotifications,
   albumPlaybackMode,
@@ -46,11 +46,6 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
   onToggleListeningHistory,
   onOpenOnboarding,
 }) => {
-  const [confirmingClear, setConfirmingClear] = useState(false);
-  const handleConfirmClear = () => {
-    setConfirmingClear(false);
-    void onClearListeningHistory();
-  };
   const albumModes: { id: AlbumPlaybackBehavior; label: string; short: string }[] = [
     { id: 'replace', label: loc.settings.albumPlaybackReplace, short: loc.settings.albumModeReplace },
     { id: 'append', label: loc.settings.albumPlaybackAppend, short: loc.settings.albumModeAppend },
@@ -111,20 +106,9 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
         />
         <SettingRow
           compact
-          title={loc.settings.clearHistoryTitle}
-          description={loc.settings.clearHistoryDesc}
-          control={
-            confirmingClear ? (
-              <div className="flex gap-2">
-                <Button variant="danger" onClick={handleConfirmClear}>
-                  {loc.settings.clearHistoryConfirm}
-                </Button>
-                <Button onClick={() => setConfirmingClear(false)}>{loc.common.cancel}</Button>
-              </div>
-            ) : (
-              <Button onClick={() => setConfirmingClear(true)}>{loc.settings.clearHistoryBtn}</Button>
-            )
-          }
+          title={fmt(loc.maintenance.resetTitle, loc.backup.parts.plays.title)}
+          description={loc.backup.parts.plays.desc}
+          control={<Button onClick={() => requestOpenSettings('data')}>{loc.maintenance.openPage}</Button>}
         />
         <SettingRow
           compact

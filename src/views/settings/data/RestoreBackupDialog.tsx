@@ -16,7 +16,7 @@ import { fmt } from '../../../utils/fmt';
 import { intlLocale } from '../../stats/statsFormat';
 import { BackupPartList } from './BackupPartList';
 
-/** The running app holds these in memory and would write its own values back. */
+/** The running app holds these in memory, so it restarts to restore them. */
 const NEEDS_RESTART: ReadonlySet<BackupPart> = new Set(['settings', 'sound']);
 
 export interface RestoreBackupDialogProps {
@@ -35,7 +35,7 @@ export function RestoreBackupDialog({ loc, language, preview, busy, onClose, onR
   const counts = new Map(preview.parts.map(({ part, count }) => [part, count]));
   const available = BACKUP_PARTS.filter((part) => counts.has(part));
   // An empty part has nothing to add, and replacing with it would only delete.
-  const unavailable = new Set(available.filter((part) => NEEDS_RESTART.has(part) || counts.get(part) === 0));
+  const unavailable = new Set(available.filter((part) => counts.get(part) === 0));
   const [selected, setSelected] = useState<ReadonlySet<BackupPart>>(
     () => new Set(available.filter((part) => !unavailable.has(part))),
   );
@@ -65,7 +65,7 @@ export function RestoreBackupDialog({ loc, language, preview, busy, onClose, onR
           counts={counts}
           disabled={busy}
         />
-        {available.some((part) => NEEDS_RESTART.has(part)) && (
+        {[...selected].some((part) => NEEDS_RESTART.has(part)) && (
           <p className="text-xs text-fg-muted">{t.needsRestart}</p>
         )}
         {preview.songs_total > 0 && (

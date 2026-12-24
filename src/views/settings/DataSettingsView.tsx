@@ -1,14 +1,57 @@
-import { Save } from '../../components/ui/icons';
+import { useCallback } from 'react';
+import { Callout } from '../../components/ui';
+import { Check, Save } from '../../components/ui/icons';
+import { useMaintenanceManager } from '../../hooks/useMaintenanceManager';
+import type { LibraryRefreshProgress } from '../../types/library';
+import { LibraryRefreshPanel } from '../library/sections/LibraryRefreshPanel';
 import { BackupGroup, type BackupGroupProps } from './data/BackupGroup';
+import { ResetGroup } from './data/ResetGroup';
+import { SafetyCopiesGroup } from './data/SafetyCopiesGroup';
 import { SettingsPage } from './SettingsPage';
 
-export type DataSettingsViewProps = BackupGroupProps;
+export interface DataSettingsViewProps extends Omit<BackupGroupProps, 'onRestored'> {
+  /** Reloads what a restore or a reset changed. */
+  onDataChanged: () => Promise<unknown>;
+  libraryRefresh: LibraryRefreshProgress;
+}
 
-/** Backup & Data. */
-export function DataSettingsView(props: DataSettingsViewProps) {
+const ignore = () => {};
+
+/** The result shows up below the list the listener has just used, often out of view. */
+const reveal = (element: HTMLDivElement | null) => element?.scrollIntoView?.({ block: 'nearest' });
+
+/** Backup & Reset. */
+export function DataSettingsView({ onDataChanged, libraryRefresh, ...shared }: DataSettingsViewProps) {
+  const { loc, language, showMessage } = shared;
+  const maintenance = useMaintenanceManager({ loc, showMessage, onDataChanged });
+  const { refreshCopies } = maintenance;
+  const handleRestored = useCallback(
+    () => Promise.all([onDataChanged(), refreshCopies()]),
+    [onDataChanged, refreshCopies],
+  );
+  const busy = maintenance.isBusy || libraryRefresh.running;
+
   return (
-    <SettingsPage title={props.loc.settings.nav.data} icon={<Save />}>
-      <BackupGroup {...props} />
+    <SettingsPage title={loc.settings.nav.data} icon={<Save />}>
+      <BackupGroup {...shared} onRestored={handleRestored} />
+      <ResetGroup loc={loc} busy={busy} onReset={maintenance.reset} />
+      <LibraryRefreshPanel
+        loc={loc}
+        libraryRefresh={libraryRefresh}
+        libraryRefreshSummary={null}
+        dismissLibraryRefreshSummary={ignore}
+      />
+      {maintenance.notice && (
+        <Callout ref={reveal} tone="green" role="status" icon={<Check size={16} />}>{maintenance.notice}</Callout>
+      )}
+      <SafetyCopiesGroup
+        loc={loc}
+        language={language}
+        copies={maintenance.copies}
+        busy={busy}
+        onRestore={maintenance.restoreCopy}
+        onDelete={maintenance.deleteCopy}
+      />
     </SettingsPage>
   );
 }

@@ -44,7 +44,6 @@ export function useAppSettingsModalProps() {
     onToggleRestoreSessionOnStartup: prefsActions.handleToggleRestoreSessionOnStartup,
     closeToTray: prefs.closeToTray,
     onToggleCloseToTray: prefsActions.handleToggleCloseToTray,
-    onClearListeningHistory: prefsActions.handleClearListeningHistory,
     desktopNotificationsEnabled: prefs.desktopNotificationsEnabled,
     onToggleDesktopNotifications: () => {
       prefsActions.setDesktopNotificationsEnabled(!prefs.desktopNotificationsEnabled);
@@ -223,7 +222,8 @@ export function useAppSettingsModalProps() {
     loc,
     language,
     showMessage,
-    onRestored: libraryActions.reloadRestoredData,
+    onDataChanged: libraryActions.reloadRestoredData,
+    libraryRefresh: library.libraryRefresh,
   };
 
   const providersProps: ProvidersSettingsViewProps = {

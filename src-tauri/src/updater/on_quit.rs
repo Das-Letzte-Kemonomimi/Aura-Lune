@@ -35,6 +35,11 @@ impl PendingUpdate {
         *self.0.lock_safe() = None;
     }
 
+    /// Whether quitting has something to apply.
+    pub fn is_staged(&self) -> bool {
+        self.0.lock_safe().is_some()
+    }
+
     /// What quitting has to apply. Nothing while Windows ends the session, which would kill the
     /// helper halfway through, or while another download is rewriting the files.
     pub fn take_on_quit(&self, session_ending: bool, installing: bool) -> Option<InstallKind> {

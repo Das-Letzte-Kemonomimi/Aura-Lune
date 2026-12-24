@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useAppBootstrap } from '../hooks/useAppBootstrap';
 import { useHotkeysManager } from '../hooks/useHotkeysManager';
 import { useLibraryManager } from '../hooks/useLibraryManager';
+import { useMaintenanceNotice } from '../hooks/useMaintenanceNotice';
 import { useModalManager } from '../hooks/useModalManager';
 import { usePlaybackErrorToasts } from '../hooks/usePlaybackErrorToasts';
 import { usePlaylistManager } from '../hooks/usePlaylistManager';
@@ -95,6 +96,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
     stereoWidenerAmount: dsp.stereoWidenerAmount,
     albumPlaybackMode: preferences.albumPlaybackMode,
   });
+
+  useMaintenanceNotice(showMessage, loc, startup.bootState.isReady);
 
   const { showNext: showNextVisualizer } = useVisualizerMode();
   useHotkeysManager({

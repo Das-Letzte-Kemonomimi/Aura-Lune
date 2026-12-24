@@ -8,8 +8,13 @@ mod theme_file;
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use super::library_refresh::regroup_library_locked;
-use super::paths::ensure_writable;
+use super::maintenance::jobs::PendingJob;
+use super::maintenance::safety_copies::{CopyReason, make_copy};
+use super::maintenance::{needs_restart, restart_for};
+use super::paths::{ensure_readable, ensure_writable};
 use crate::AppState;
+use crate::fs_util::StagedFile;
+use crate::setup::playback_ticker::drop_open_play;
 pub use archive::{
     BACKUP_EXTENSION, Backup, InterfacePreferences, OpenedBackup, PartInfo, RESTORE_EXTENSIONS,
     THEME_EXTENSION, write_backup_file,
@@ -116,37 +121,81 @@ pub async fn inspect_backup_file(
     })
 }
 
-/// Restores the chosen parts of a backup file. The caller holds the library job lock.
+/// What [`restore_backup_file`] did.
+#[derive(Debug)]
+pub struct RestoredBackup {
+    pub summary: RestoreSummary,
+    /// The preferences of the restored parts, for the UI to take over.
+    pub interface: InterfacePreferences,
+}
+
+/// Opens a backup and drops everything but the chosen parts.
+async fn open_parts(
+    path: PathBuf,
+    parts: &BTreeSet<BackupPart>,
+) -> Result<OpenedBackup, CommandError> {
+    let mut opened = open_backup(path).await?;
+    let backup = &mut opened.backup;
+    backup.contents.keep_only(parts);
+    if !parts.contains(&BackupPart::Settings) {
+        backup.interface.settings.clear();
+    }
+    if !parts.contains(&BackupPart::Sound) {
+        backup.interface.sound.clear();
+    }
+    if backup.contents.parts().is_empty() {
+        return Err(CommandError::validation(
+            "The backup does not have the chosen parts",
+        ));
+    }
+    Ok(opened)
+}
+
+/// Restores the chosen parts of a backup file. The caller holds the library job lock, or nothing
+/// else runs yet. Settings and sound must not be restored while the app runs: it holds them in
+/// memory and would write its own values back.
 pub async fn restore_backup_file(
     db: &Database,
     data_dir: &Path,
     path: PathBuf,
     parts: BTreeSet<BackupPart>,
     mode: RestoreMode,
-) -> Result<RestoreSummary, CommandError> {
-    // The running app holds these in memory and would write its own values back.
-    if parts.contains(&BackupPart::Settings) || parts.contains(&BackupPart::Sound) {
-        return Err(CommandError::validation(
-            "Settings and sound cannot be restored while the app is running",
-        ));
-    }
-    let mut opened = open_backup(path).await?;
-    opened.backup.contents.keep_only(&parts);
-    opened.backup.interface = InterfacePreferences::default();
-    if opened.backup.contents.parts().is_empty() {
-        return Err(CommandError::validation(
-            "The backup does not have the chosen parts",
-        ));
-    }
+) -> Result<RestoredBackup, CommandError> {
+    let mut opened = open_parts(path, &parts).await?;
     let data_dir = data_dir.to_path_buf();
-    let (contents, lost_media) = tokio::task::spawn_blocking(move || {
+    let (backup, lost_media) = tokio::task::spawn_blocking(move || {
         let lost = media::restore_media(&mut opened, &data_dir)?;
-        Ok::<_, CommandError>((opened.backup.contents, lost))
+        Ok::<_, CommandError>((opened.backup, lost))
     })
     .await??;
-    let mut summary = db.restore_backup(&contents, mode).await?;
+    let mut summary = db.restore_backup(&backup.contents, mode).await?;
     summary.skipped += lost_media;
-    Ok(summary)
+    Ok(RestoredBackup {
+        summary,
+        interface: backup.interface.cleaned(),
+    })
+}
+
+/// Copies the backup to where the next start finds it, also when the listener's file is on a drive
+/// that is gone by then. Returns the name of the copy.
+async fn stage_backup(
+    data_dir: &Path,
+    path: PathBuf,
+    parts: &BTreeSet<BackupPart>,
+) -> Result<String, CommandError> {
+    open_parts(path.clone(), parts).await?;
+    let data_dir = data_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let source = ensure_readable(&path, RESTORE_EXTENSIONS)?;
+        let extension = source.extension().unwrap_or_default().to_string_lossy();
+        let file_name = format!("pending-restore.{extension}");
+        let target = data_dir.join(&file_name);
+        let staged = StagedFile::beside(&target);
+        std::fs::copy(&source, staged.path())?;
+        staged.persist(&target)?;
+        Ok(file_name)
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -170,25 +219,57 @@ pub async fn inspect_backup(
     inspect_backup_file(&state.db, path.into()).await
 }
 
+/// Restores parts of a backup after keeping a safety copy. Returns `None` when the app restarts to
+/// do it, which settings and sound need.
 #[tauri::command]
 pub async fn restore_backup(
     path: String,
     parts: BTreeSet<BackupPart>,
     mode: RestoreMode,
+    interface: InterfacePreferences,
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Result<RestoreSummary, CommandError> {
+) -> Result<Option<RestoreSummary>, CommandError> {
     info!("Tauri command: restore_backup({parts:?}, {mode:?})");
     let data_dir = app.path().app_data_dir()?;
-    let _guard = state.jobs.library.lock.lock().await;
+    let _guard = state.jobs.library.begin().await?;
+    let path = PathBuf::from(path);
+    let staged = if parts.iter().any(|part| needs_restart(*part)) {
+        Some(stage_backup(&data_dir, path.clone(), &parts).await?)
+    } else {
+        open_parts(path.clone(), &parts).await?;
+        None
+    };
+    // The file can be read, so the restore will most likely happen.
+    let reason = CopyReason::RestoreBackup;
+    make_copy(&state.db, &data_dir, reason, interface, None).await?;
+    if let Some(file_name) = staged {
+        let job = PendingJob::RestoreBackup {
+            file_name,
+            parts,
+            mode,
+        };
+        restart_for(&app, &data_dir, job).await?;
+        return Ok(None);
+    }
+
     let regroups = parts.contains(&BackupPart::Favourites);
-    let summary = restore_backup_file(&state.db, &data_dir, path.into(), parts, mode).await?;
+    let summary = {
+        // Replacing the plays must not leave the play of the current song behind.
+        let _writes = match (mode, parts.contains(&BackupPart::Plays)) {
+            (RestoreMode::Replace, true) => Some(drop_open_play().await),
+            _ => None,
+        };
+        restore_backup_file(&state.db, &data_dir, path, parts, mode)
+            .await?
+            .summary
+    };
     if regroups {
         // Merged artists take effect when the library is grouped.
         regroup_library_locked(&state).await;
     }
     let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.songs_matched);
-    Ok(summary)
+    Ok(Some(summary))
 }
 
 /// Songs of restored backups that are not in the library yet.

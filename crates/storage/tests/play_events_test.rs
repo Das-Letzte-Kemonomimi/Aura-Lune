@@ -181,13 +181,6 @@ async fn deleting_a_track_removes_its_events_and_clear_empties_history() {
         .await
         .unwrap();
     assert_eq!(remaining, 1);
-
-    db.clear_listening_history().await.unwrap();
-    let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM play_events;")
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
-    assert_eq!(after, 0);
 }
 
 #[tokio::test]

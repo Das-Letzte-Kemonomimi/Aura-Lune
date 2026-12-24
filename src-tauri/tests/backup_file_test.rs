@@ -105,7 +105,7 @@ async fn themes_and_playlists_come_back_with_their_pictures() {
     assert_eq!(created.size_bytes, std::fs::metadata(&file).unwrap().len());
 
     let new = Database::new_in_memory().await.unwrap();
-    let summary = restore_backup_file(
+    let restored = restore_backup_file(
         &new,
         &new_data,
         file,
@@ -115,7 +115,7 @@ async fn themes_and_playlists_come_back_with_their_pictures() {
     .await
     .unwrap();
 
-    assert_eq!(summary.skipped, 0);
+    assert_eq!(restored.summary.skipped, 0);
     let restored = new.get_theme("mine").await.unwrap().unwrap();
     assert_eq!(restored.background_ref, Some(background_url(&wallpaper)));
     assert_eq!(
@@ -219,7 +219,7 @@ async fn a_damaged_picture_is_left_out_and_the_rest_is_restored() {
         ],
     );
 
-    let summary = restore_backup_file(
+    let restored = restore_backup_file(
         &db,
         &data,
         file,
@@ -229,7 +229,7 @@ async fn a_damaged_picture_is_left_out_and_the_rest_is_restored() {
     .await
     .unwrap();
 
-    assert_eq!(summary.skipped, 1);
+    assert_eq!(restored.summary.skipped, 1);
     let restored = db.get_theme("mine").await.unwrap().unwrap();
     assert_eq!(restored.background_ref, None);
     let stored: Vec<_> = std::fs::read_dir(data.join("backgrounds"))
@@ -312,33 +312,6 @@ async fn a_backup_needs_a_part_and_gets_its_own_file_ending() {
 }
 
 #[tokio::test]
-async fn settings_and_sound_are_not_restored_into_a_running_app() {
-    let dir = TestDir::new();
-    let db = Database::new_in_memory().await.unwrap();
-    let file = dir.path("all.auralune-backup");
-    create_backup_file(
-        &db,
-        dir.path("data"),
-        file.clone(),
-        all_parts(),
-        InterfacePreferences::default(),
-    )
-    .await
-    .unwrap();
-    for part in [BackupPart::Settings, BackupPart::Sound] {
-        let result = restore_backup_file(
-            &db,
-            &dir.path("data"),
-            file.clone(),
-            BTreeSet::from([part]),
-            RestoreMode::Add,
-        )
-        .await;
-        assert!(result.is_err(), "{part:?}");
-    }
-}
-
-#[tokio::test]
 async fn a_profile_that_an_older_version_exported_still_restores() {
     let dir = TestDir::new();
     let data = dir.path("data");
@@ -363,7 +336,7 @@ async fn a_profile_that_an_older_version_exported_still_restores() {
     assert_eq!(preview.app_version, "2.5.0");
     assert_eq!((preview.songs_total, preview.songs_matched), (2, 0));
 
-    let summary = restore_backup_file(
+    let restored = restore_backup_file(
         &db,
         &data,
         file,
@@ -372,7 +345,7 @@ async fn a_profile_that_an_older_version_exported_still_restores() {
     )
     .await
     .unwrap();
-    assert_eq!(summary.songs_waiting, 2);
+    assert_eq!(restored.summary.songs_waiting, 2);
     let restored = db.get_theme("mine").await.unwrap().unwrap();
     assert!(restored.background_ref.unwrap().contains("/bg/"));
     assert!(db.list_playlists().await.unwrap()[0].pinned);

@@ -97,7 +97,7 @@ describe('restoring a backup', () => {
     const dialog = await openPreview();
     expect(dialog.getByText(new RegExp(fmt(t.songsFound, 38, 40)))).toBeTruthy();
     expect(dialog.getAllByRole('checkbox')).toHaveLength(3);
-    expect(part(t.parts.settings.title).disabled).toBe(true);
+    fireEvent.click(part(t.parts.settings.title));
 
     fireEvent.click(dialog.getByRole('button', { name: t.restoreAction }));
     expect((await screen.findByRole('status')).textContent).toBe(`${t.restored} ${fmt(t.restoredWaiting, 2)}`);
@@ -105,8 +105,17 @@ describe('restoring a backup', () => {
       path: '/home/me/a.auralune-backup',
       parts: ['playlists', 'plays'],
       mode: 'add',
+      interface: { settings: {}, sound: {} },
     });
     expect(onRestored).toHaveBeenCalledOnce();
+  });
+
+  it('says that the app restarts for settings', async () => {
+    const dialog = await openPreview({ restore_backup: null });
+    expect(dialog.getByText(t.needsRestart)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: t.restoreAction }));
+    expect((await screen.findByRole('status')).textContent).toBe(loc.maintenance.restarting);
+    expect(onRestored).not.toHaveBeenCalled();
   });
 
   it('cannot replace a part with nothing', async () => {

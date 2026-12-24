@@ -44,6 +44,10 @@ pub use commands::library::*;
 pub use commands::library_folders::*;
 pub use commands::library_lookup::*;
 pub use commands::library_refresh::*;
+pub use commands::maintenance::{
+    delete_safety_copy, list_safety_copies, rebuild_library, reset_data, restore_safety_copy,
+    take_maintenance_result,
+};
 pub use commands::metadata::*;
 pub use commands::playback::*;
 pub use commands::playlists::*;
@@ -314,7 +318,6 @@ pub fn run() {
             get_recap,
             get_track_listening_stats,
             save_recap_image,
-            clear_listening_history,
             reset_track_plays,
             set_reverb_params,
             set_app_icon_style,
@@ -334,6 +337,12 @@ pub fn run() {
             restore_backup,
             count_waiting_songs,
             discard_waiting_songs,
+            reset_data,
+            rebuild_library,
+            list_safety_copies,
+            restore_safety_copy,
+            delete_safety_copy,
+            take_maintenance_result,
             validate_listenbrainz_token,
             submit_listenbrainz_playing_now,
             submit_listenbrainz_listen,
