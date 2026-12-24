@@ -1657,6 +1657,8 @@
     "eqDisabledMsg": "Aequator deactivatus (EQ Bypass)",
     "proAudioEnabledMsg": "Pro Audio (Bit-Perfect) in charta excitatus: {0}",
     "proAudioDisabledMsg": "Pro Audio deactivatum. Modus stereophonicus restitutus: {0}",
+    "cardProfileActivated": "Forma chartae '{0}' excitata: {1}",
+    "bluetoothCodecChanged": "Codex Bluetooth mutatus: {0}",
     "noCurrentTrackForCover": "Nullus cantus nunc canitur ad tegumentum quaerendum.",
     "transcodeSuccessMsg": "Prospere transmutatum ad {0}! Fasciculus primus integer mansit.",
     "volumeMsg": "Volumen: {0}",

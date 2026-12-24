@@ -1657,6 +1657,8 @@
     "eqDisabledMsg": "Эквалайзер выключен (EQ Bypass)",
     "proAudioEnabledMsg": "Включён профиль Pro Audio (Bit-Perfect) на карте: {0}",
     "proAudioDisabledMsg": "Pro Audio выключен. Восстановлен безопасный стереопрофиль: {0}",
+    "cardProfileActivated": "Включён профиль карты '{0}': {1}",
+    "bluetoothCodecChanged": "Кодек Bluetooth изменён на: {0}",
     "noCurrentTrackForCover": "Нет активного трека для поиска обложки.",
     "transcodeSuccessMsg": "Конвертировано в {0}! Исходный файл сохранён.",
     "volumeMsg": "Громкость: {0}",

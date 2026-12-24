@@ -1657,6 +1657,8 @@
     "eqDisabledMsg": "Wyłączono korektor graficzny (EQ Bypass)",
     "proAudioEnabledMsg": "Włączono profil Pro Audio (Bit-Perfect) na karcie: {0}",
     "proAudioDisabledMsg": "Wyłączono Pro Audio. Przywrócono bezpieczny profil stereo: {0}",
+    "cardProfileActivated": "Włączono profil karty '{0}': {1}",
+    "bluetoothCodecChanged": "Zmieniono kodek Bluetooth na: {0}",
     "noCurrentTrackForCover": "Brak aktualnie odtwarzanego utworu do wyszukania okładki.",
     "transcodeSuccessMsg": "Pomyślnie przekonwertowano do {0}! Oryginał pozostał nienaruszony.",
     "volumeMsg": "Głośność: {0}",

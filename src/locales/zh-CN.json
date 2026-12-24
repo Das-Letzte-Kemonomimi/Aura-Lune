@@ -1657,6 +1657,8 @@
     "eqDisabledMsg": "均衡器已关闭 (EQ Bypass)",
     "proAudioEnabledMsg": "已在此声卡启用 Pro Audio (Bit-Perfect): {0}",
     "proAudioDisabledMsg": "已禁用 Pro Audio，恢复安全立体声配置: {0}",
+    "cardProfileActivated": "已启用声卡 '{0}' 的配置: {1}",
+    "bluetoothCodecChanged": "蓝牙编解码器已更改为: {0}",
     "noCurrentTrackForCover": "当前没有正在播放的曲目可搜索封面。",
     "transcodeSuccessMsg": "已成功转换为 {0}！原文件已保留。",
     "volumeMsg": "音量: {0}",

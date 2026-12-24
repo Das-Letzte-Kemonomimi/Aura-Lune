@@ -1657,6 +1657,8 @@
     "eqDisabledMsg": "Taajuuskorjain ohitettu (EQ Bypass)",
     "proAudioEnabledMsg": "Pro Audio (Bit-Perfect) käytössä kortilla: {0}",
     "proAudioDisabledMsg": "Pro Audio pois käytöstä. Stereotila palautettu: {0}",
+    "cardProfileActivated": "Kortin '{0}' profiili käytössä: {1}",
+    "bluetoothCodecChanged": "Bluetooth-koodekki vaihdettu: {0}",
     "noCurrentTrackForCover": "Ei toistettavaa kappaletta kannen hakemista varten.",
     "transcodeSuccessMsg": "Muunnettu onnistuneesti muotoon {0}! Alkuperäinen säilytetty.",
     "volumeMsg": "Äänenvoimakkuus: {0}",

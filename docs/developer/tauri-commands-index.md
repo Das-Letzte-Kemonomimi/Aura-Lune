@@ -22,7 +22,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://playback-progress` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-status` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://provider-auth-updated` | Backend | `src-tauri/src/commands/integrations/search/auth_browser.rs` | `src/hooks/useProvidersConfig.ts` |
-| `auralune://provider-track-meta-updated` | Backend | `src-tauri/src/commands/integrations/search/cache_meta/enrichment.rs` | `src/hooks/useCurrentTrackInfo.ts`, `src/hooks/useQueueProviderMeta.ts` |
+| `auralune://provider-track-meta-updated` | Backend | `src-tauri/src/commands/integrations/search/cache_meta/enrichment.rs` | `src/hooks/useQueueProviderMeta.ts`, `src/hooks/useTrackCover.ts` |
 | `auralune://sound-profile-applied` | Backend | `src-tauri/src/setup/sound_profiles.rs` | `src/components/modals/ParametricEqModal.tsx`, `src/hooks/useSoundProfiles.ts` |
 | `auralune://stem-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/components/modals/StemMixerModal.tsx` |
 | `auralune://stem-project-progress` | Backend | `src-tauri/src/commands/stems/projects/create.rs` | `src/components/modals/StemProjectStudioModal.tsx`, `src/hooks/useKaraokeVocals.ts`, `src/views/stems/StemProjectsLibraryView.tsx` |
@@ -189,7 +189,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `set_audio_buffer_duration_ms` | async | 1 | — |
 | `set_bass_boost` | async | 2 | Sets Bass Boost (dB, 0 = off). |
 | `set_crossfade_duration` | async | 2 | — |
-| `set_crossfeed_config` | async | 2 | — |
+| `set_crossfeed_config` | async | 3 | — |
 | `set_dsp_block_size` | async | 1 | — |
 | `set_dsp_engine` | async | 1 | — |
 | `set_dsp_params` | async | 3 | — |
@@ -216,7 +216,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `apply_auto_replaygain` | async | 1 | — |
 | `scan_library_replaygain` | async | 1 | — |
 | `scan_track_replaygain` | async | 1 | — |
-| `set_replaygain_config` | async | 1 | — |
+| `set_replaygain_config` | async | 2 | — |
 
 ### `src-tauri/src/commands/fonts.rs`
 
