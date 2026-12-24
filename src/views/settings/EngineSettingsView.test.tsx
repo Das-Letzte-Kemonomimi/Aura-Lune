@@ -12,6 +12,8 @@ it('lets R3 be the start-up engine', () => {
   const onSetDefaultDspEngine = vi.fn();
   const props = {
     loc,
+    eqAutoStartup: false,
+    onToggleEqAutoStartup: vi.fn(),
     dspAutoStartup: false,
     onToggleDspAutoStartup: vi.fn(),
     dspDefaultEngine: 'RubberBand',

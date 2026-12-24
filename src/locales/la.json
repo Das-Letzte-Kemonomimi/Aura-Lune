@@ -232,7 +232,7 @@
     "loopTrack": "Cantus",
     "loopQueue": "Ordo",
     "autoDjInfinity": "Infinity Queue (Auto-DJ)",
-    "autoDjHint": "Continuo novos cantus harmonicos ad ordinem addit",
+    "autoDjHint": "Autoplay: cum ordo finitur, similia carmina ex bibliotheca canere perge",
     "shuffleOn": "Fortuitum",
     "shuffleOff": "Secundum ordinem",
     "itemSingle": "cantus",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "Generalia",
       "appearance": "Species",
+      "player": "Nunc Canitur",
       "shortcuts": "Compendia",
       "playback": "Ludere",
       "audio": "Exitus",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "Temporarie plura indicia errorum inscribit. Post renovationem automatice restituitur.",
       "verboseEnabled": "Commentarii fusiores pro hac sessione activati sunt.",
       "verboseDisabled": "Commentarii fusiores inactivati sunt."
+    },
+    "player": {
+      "stageGroup": "Scaena",
+      "visualsGroup": "Visualizator et forma undae",
+      "ambienceGroup": "Ambitus",
+      "clockRemaining": "Horologium tempus reliquum ostendit",
+      "vinylSpeed": "Celeritas disci",
+      "tapeSpeed": "Celeritas taeniae",
+      "tapeType": "Genus taeniae",
+      "vuColour": "Color metri VU",
+      "largeVisualizer": "Visualizator magnus",
+      "particles": "Effectus particularum",
+      "opacityInAppearance": "Opacitatem in Specie mutare",
+      "followSong": "Carmen sequi",
+      "japaneseReading": "Lectio Iaponica",
+      "japaneseReadingNote": "Ad carmina Iaponica tantum pertinet.",
+      "desktopLyricsGroup": "Carmina in mensa",
+      "sidePanel": "Tabula lateralis",
+      "keepControls": "Instrumenta semper ostendere"
+    },
+    "libraryDownloads": {
+      "folderLayout": "Ordo scriniorum",
+      "atOnce": "Depromptiones simul",
+      "atOnceDesc": "Valet a proxima depromptione quam addis.",
+      "analysisGroup": "Analysis",
+      "tempoAnalysis": "Analysis temporis et toni"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "Notae fasciculi prospere renovatae sunt!",
     "loopRangeImported": "Ambitus laquei A-B ad exportandum importatus: {0} → {1}",
     "exportStartedBackground": "🚀 Exportatio in curriculo coepta est! Lusore libere uti potes.",
-    "infinityQueueActive": "Infinity Queue (Auto-DJ): ACTIVA — cantus harmonici sine fine adicientur!",
-    "infinityQueueDisabled": "Infinity Queue (Auto-DJ): Desactivata",
-    "infinityQueuePicked": "Infinity Queue (Auto-DJ): Adiectus est \"{0}\" • {1}",
     "volumeUnitChanged": "Forma voluminis ostendendi mutata est in: {0}",
     "volumeUnitDb": "Decibelia (dB)",
     "volumeUnitPercent": "Pars centesima (%)",
@@ -1757,7 +1781,13 @@
     "expand": "Expande",
     "collapse": "Contrahe",
     "noLyrics": "♪ Nulli versus synchronizati ♪",
-    "upcoming": "Versus insequens:"
+    "upcoming": "Versus insequens:",
+    "sizeSmall": "Parvus",
+    "sizeMedium": "Medius",
+    "sizeLarge": "Magnus",
+    "backgroundLow": "Tenuis",
+    "backgroundMedium": "Medius",
+    "backgroundHigh": "Solidus"
   },
   "radio": {
     "title": "Radio",

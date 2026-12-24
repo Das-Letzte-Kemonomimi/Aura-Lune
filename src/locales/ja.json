@@ -232,7 +232,7 @@
     "loopTrack": "1曲",
     "loopQueue": "キュー",
     "autoDjInfinity": "インフィニティキュー (Auto-DJ)",
-    "autoDjHint": "キュー終了時に Camelot 相性の良い曲をライブラリから自動追加",
+    "autoDjHint": "自動再生：キューが終わったら、ライブラリの似た曲を再生し続けます",
     "shuffleOn": "シャッフル",
     "shuffleOff": "順番通り",
     "itemSingle": "曲",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "一般",
       "appearance": "外観",
+      "player": "再生中",
       "shortcuts": "ショートカット",
       "playback": "再生",
       "audio": "出力",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "問題再現のためにデバッグ詳細を一時的に記録します。再起動すると自動で元に戻り、容量上限も変わりません。",
       "verboseEnabled": "このセッションの詳細ログを有効にしました。",
       "verboseDisabled": "詳細ログを無効にしました。"
+    },
+    "player": {
+      "stageGroup": "ステージ",
+      "visualsGroup": "ビジュアライザーと波形",
+      "ambienceGroup": "雰囲気",
+      "clockRemaining": "時計に残り時間を表示",
+      "vinylSpeed": "レコードの回転数",
+      "tapeSpeed": "テープ速度",
+      "tapeType": "テープの種類",
+      "vuColour": "VUメーターの色",
+      "largeVisualizer": "ビジュアライザーを大きく表示",
+      "particles": "パーティクル効果",
+      "opacityInAppearance": "不透明度は「外観」で変更",
+      "followSong": "曲に合わせてスクロール",
+      "japaneseReading": "日本語の読み方",
+      "japaneseReadingNote": "日本語の歌詞にのみ適用されます。",
+      "desktopLyricsGroup": "デスクトップ歌詞",
+      "sidePanel": "サイドパネル",
+      "keepControls": "操作ボタンを常に表示"
+    },
+    "libraryDownloads": {
+      "folderLayout": "フォルダー構成",
+      "atOnce": "同時ダウンロード数",
+      "atOnceDesc": "次に追加するダウンロードから適用されます。",
+      "analysisGroup": "解析",
+      "tempoAnalysis": "テンポとキーの解析"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "タグを更新しました！",
     "loopRangeImported": "書き出し用に A-B ループ範囲を読み込みました: {0} → {1}",
     "exportStartedBackground": "🚀 バックグラウンドで書き出しを開始しました！引き続きプレーヤーを使用できます。",
-    "infinityQueueActive": "インフィニティキュー (Auto-DJ): 有効 — Camelot 相性の良い曲が自動追加されます！",
-    "infinityQueueDisabled": "インフィニティキュー (Auto-DJ): 無効",
-    "infinityQueuePicked": "インフィニティキュー (Auto-DJ): 「{0}」を追加 • {1}",
     "volumeUnitChanged": "音量表示単位を変更しました: {0}",
     "volumeUnitDb": "デシベル (dB)",
     "volumeUnitPercent": "パーセント (%)",
@@ -1757,7 +1781,13 @@
     "expand": "展開",
     "collapse": "折りたたむ",
     "noLyrics": "♪ 同期歌詞がありません ♪",
-    "upcoming": "次:"
+    "upcoming": "次:",
+    "sizeSmall": "小",
+    "sizeMedium": "中",
+    "sizeLarge": "大",
+    "backgroundLow": "薄い",
+    "backgroundMedium": "標準",
+    "backgroundHigh": "濃い"
   },
   "radio": {
     "title": "ラジオ",

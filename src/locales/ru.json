@@ -232,7 +232,7 @@
     "loopTrack": "Трек",
     "loopQueue": "Очередь",
     "autoDjInfinity": "Бесконечная очередь (Auto-DJ)",
-    "autoDjHint": "Автоматически добавляет совместимые по Camelot треки в конец очереди",
+    "autoDjHint": "Автовоспроизведение: когда очередь закончится, играть похожие треки из библиотеки",
     "shuffleOn": "Случайно",
     "shuffleOff": "По порядку",
     "itemSingle": "трек",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "Общие",
       "appearance": "Внешний вид",
+      "player": "Сейчас играет",
       "shortcuts": "Горячие клавиши",
       "playback": "Воспроизведение",
       "audio": "Вывод",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "Временно записывает дополнительные отладочные сведения. Автоматически сбрасывается при перезапуске.",
       "verboseEnabled": "Подробное логирование включено на эту сессию.",
       "verboseDisabled": "Подробное логирование выключено."
+    },
+    "player": {
+      "stageGroup": "Сцена",
+      "visualsGroup": "Визуализатор и волна",
+      "ambienceGroup": "Атмосфера",
+      "clockRemaining": "Часы показывают оставшееся время",
+      "vinylSpeed": "Скорость пластинки",
+      "tapeSpeed": "Скорость ленты",
+      "tapeType": "Тип кассеты",
+      "vuColour": "Цвет VU-метра",
+      "largeVisualizer": "Крупный визуализатор",
+      "particles": "Эффект частиц",
+      "opacityInAppearance": "Изменить непрозрачность в разделе «Внешний вид»",
+      "followSong": "Следовать за песней",
+      "japaneseReading": "Чтение японского",
+      "japaneseReadingNote": "Только для японских текстов.",
+      "desktopLyricsGroup": "Текст на рабочем столе",
+      "sidePanel": "Боковая панель",
+      "keepControls": "Не скрывать управление"
+    },
+    "libraryDownloads": {
+      "folderLayout": "Структура папок",
+      "atOnce": "Одновременных загрузок",
+      "atOnceDesc": "Действует со следующей добавленной загрузки.",
+      "analysisGroup": "Анализ",
+      "tempoAnalysis": "Анализ темпа и тональности"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "Теги успешно обновлены!",
     "loopRangeImported": "Импортирован диапазон петли A-B: {0} → {1}",
     "exportStartedBackground": "🚀 Экспорт запущен в фоне! Вы можете продолжать пользоваться плеером.",
-    "infinityQueueActive": "Бесконечная очередь (Auto-DJ): АКТИВНА — совместимые треки Camelot будут добавляться автоматически!",
-    "infinityQueueDisabled": "Бесконечная очередь (Auto-DJ): Выключена",
-    "infinityQueuePicked": "Бесконечная очередь (Auto-DJ): Добавлен «{0}» • {1}",
     "volumeUnitChanged": "Единица громкости: {0}",
     "volumeUnitDb": "Децибелы (дБ)",
     "volumeUnitPercent": "Проценты (%)",
@@ -1757,7 +1781,13 @@
     "expand": "Развернуть",
     "collapse": "Свернуть",
     "noLyrics": "♪ Нет синхронизированного текста ♪",
-    "upcoming": "Далее:"
+    "upcoming": "Далее:",
+    "sizeSmall": "Мелкий",
+    "sizeMedium": "Средний",
+    "sizeLarge": "Крупный",
+    "backgroundLow": "Лёгкий",
+    "backgroundMedium": "Средний",
+    "backgroundHigh": "Плотный"
   },
   "radio": {
     "title": "Радио",

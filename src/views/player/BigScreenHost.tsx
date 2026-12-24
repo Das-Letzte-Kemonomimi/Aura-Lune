@@ -76,7 +76,7 @@ export function BigScreenHost() {
     libraryActions,
     modalManager: modalActions,
     queueOrigins: library.queueOrigins,
-    infinityQueue: playback.infinityQueue,
+    infinityQueue: dsp.autoplayEnabled,
     language: prefs.language,
     volumeUnit: prefs.volumeUnit,
     formatVolumeValue: prefsActions.formatVolumeValue,

@@ -232,7 +232,7 @@
     "loopTrack": "单曲",
     "loopQueue": "队列",
     "autoDjInfinity": "无限队列 (Auto-DJ)",
-    "autoDjHint": "队列结束时自动从音乐库添加 Camelot 和声匹配曲目",
+    "autoDjHint": "自动播放：队列结束后继续播放曲库中的相似歌曲",
     "shuffleOn": "随机",
     "shuffleOff": "顺序",
     "itemSingle": "首",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "常规",
       "appearance": "外观",
+      "player": "正在播放",
       "shortcuts": "快捷键",
       "playback": "播放",
       "audio": "输出",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "临时记录更多调试细节以帮助复现问题。重启后自动重置，且仍受相同容量上限保护。",
       "verboseEnabled": "已启用本次会话的详细日志。",
       "verboseDisabled": "已禁用详细日志。"
+    },
+    "player": {
+      "stageGroup": "舞台",
+      "visualsGroup": "频谱与波形",
+      "ambienceGroup": "氛围",
+      "clockRemaining": "计时显示剩余时间",
+      "vinylSpeed": "唱片转速",
+      "tapeSpeed": "磁带速度",
+      "tapeType": "磁带类型",
+      "vuColour": "VU 表颜色",
+      "largeVisualizer": "大尺寸频谱",
+      "particles": "粒子效果",
+      "opacityInAppearance": "在“外观”中调整不透明度",
+      "followSong": "跟随歌曲滚动",
+      "japaneseReading": "日语读音",
+      "japaneseReadingNote": "仅适用于日语歌词。",
+      "desktopLyricsGroup": "桌面歌词",
+      "sidePanel": "侧边面板",
+      "keepControls": "始终显示控制按钮"
+    },
+    "libraryDownloads": {
+      "folderLayout": "文件夹结构",
+      "atOnce": "同时下载数",
+      "atOnceDesc": "从下一个添加的下载开始生效。",
+      "analysisGroup": "分析",
+      "tempoAnalysis": "速度与调性分析"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "标签更新成功！",
     "loopRangeImported": "已导入 A-B 循环范围用于导出: {0} → {1}",
     "exportStartedBackground": "🚀 导出已在后台开始！您可以继续自由使用播放器。",
-    "infinityQueueActive": "无限队列 (Auto-DJ): 已激活 — 将持续自动加入 Camelot 和声匹配曲目！",
-    "infinityQueueDisabled": "无限队列 (Auto-DJ): 已禁用",
-    "infinityQueuePicked": "无限队列 (Auto-DJ): 已加入“{0}” • {1}",
     "volumeUnitChanged": "音量显示格式已设为: {0}",
     "volumeUnitDb": "分贝 (dB)",
     "volumeUnitPercent": "百分比 (%)",
@@ -1757,7 +1781,13 @@
     "expand": "展开",
     "collapse": "收起",
     "noLyrics": "♪ 暂无同步歌词 ♪",
-    "upcoming": "即将播放:"
+    "upcoming": "即将播放:",
+    "sizeSmall": "小",
+    "sizeMedium": "中",
+    "sizeLarge": "大",
+    "backgroundLow": "淡",
+    "backgroundMedium": "中",
+    "backgroundHigh": "浓"
   },
   "radio": {
     "title": "电台",

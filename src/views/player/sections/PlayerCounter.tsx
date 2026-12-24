@@ -2,7 +2,7 @@ import React from 'react';
 import { SevenSegment } from '../../../components/player/SevenSegment';
 import { useLiveSelector } from '../../../state/livePlayback';
 import type { PlayerViewProps } from '../PlayerView';
-import { parseBoolean, usePersistedState } from '../../../hooks/usePersistedState';
+import { useCounterRemaining } from '../../../hooks/useCounterRemaining';
 import { fmt } from '../../../utils/fmt';
 import { counterText } from './playerDisplayModel';
 
@@ -19,7 +19,7 @@ export const PlayerCounter: React.FC<PlayerCounterProps> = ({ loc, formatTime, f
   // Whole seconds only, so the counter renders once a second instead of on every status event.
   const live = useLiveSelector((s) => (s.ready ? Math.floor(s.positionMs / 1000) : null));
   const seconds = live ?? Math.floor(fallbackPositionMs / 1000);
-  const [prefersRemaining, setPrefersRemaining] = usePersistedState('auralune_counter_remaining', false, { parse: parseBoolean });
+  const [prefersRemaining, setPrefersRemaining] = useCounterRemaining();
   // A stream has no end, so there is nothing left to count down.
   const remaining = prefersRemaining && durationMs !== null && durationMs > 0;
   const label = remaining ? loc.player.showElapsed : loc.player.showRemaining;

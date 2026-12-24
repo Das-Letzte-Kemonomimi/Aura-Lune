@@ -1,5 +1,7 @@
 import { useCallback } from 'react';
 import {
+  useDspActions,
+  useDspState,
   useLibraryState,
   useModalActions,
   useModalState,
@@ -15,8 +17,10 @@ export function QueueDrawerHost() {
   const { loc } = usePreferencesState();
   const { isQueueOpen } = useModalState();
   const { setIsQueueOpen, setIsSaveQueueModalOpen } = useModalActions();
-  const { queue, status, infinityQueue } = usePlaybackState();
-  const { handleToggleInfinityQueue, clearQueue, playQueueIndex, moveQueueItem, removeFromQueue } = usePlaybackActions();
+  const { queue, status } = usePlaybackState();
+  const { autoplayEnabled } = useDspState();
+  const { handleToggleAutoplay } = useDspActions();
+  const { clearQueue, playQueueIndex, moveQueueItem, removeFromQueue } = usePlaybackActions();
   const { albums } = useLibraryState();
   const close = useCallback(() => setIsQueueOpen(false), [setIsQueueOpen]);
   const openSaveQueue = useCallback(() => setIsSaveQueueModalOpen(true), [setIsSaveQueueModalOpen]);
@@ -28,8 +32,8 @@ export function QueueDrawerHost() {
       queue={queue}
       status={status}
       albums={albums}
-      infinityQueue={infinityQueue}
-      onToggleInfinityQueue={handleToggleInfinityQueue}
+      infinityQueue={autoplayEnabled}
+      onToggleInfinityQueue={handleToggleAutoplay}
       onClearQueue={clearQueue}
       onPlayQueueIndex={playQueueIndex}
       onMoveQueueItem={moveQueueItem}

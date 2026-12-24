@@ -6,6 +6,8 @@ import type { CoverSyncProgress } from '../../types/library';
 import { SettingsPage } from './SettingsPage';
 import { MusicFoldersGroup, type MusicFoldersGroupProps } from './MusicFoldersGroup';
 import { ToggleRow } from './ToggleRow';
+import { DownloadDefaultsGroup, type DownloadDefaults } from './DownloadDefaultsGroup';
+import { TempoAnalysisGroup } from './TempoAnalysisGroup';
 
 export interface LibrarySettingsViewProps extends MusicFoldersGroupProps {
   loc: Translations;
@@ -13,15 +15,18 @@ export interface LibrarySettingsViewProps extends MusicFoldersGroupProps {
   onToggleAutoFetchCoversBg: (enabled: boolean) => void;
   onTriggerBackgroundCoverFetch: () => void;
   coverSyncProgress?: CoverSyncProgress;
+  /** The download choices of the app's one downloads manager. */
+  downloads: DownloadDefaults;
 }
 
-/** Library: music folders and background cover art fetching. */
+/** Library: music folders, cover art fetching, download defaults and tempo analysis. */
 export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
   loc,
   autoFetchCoversBg,
   onToggleAutoFetchCoversBg,
   onTriggerBackgroundCoverFetch,
   coverSyncProgress,
+  downloads,
   ...folderProps
 }) => (
   <SettingsPage title={loc.settings.nav.library} icon={<Music />}>
@@ -65,5 +70,8 @@ export const LibrarySettingsView: React.FC<LibrarySettingsViewProps> = ({
         )}
       </ToggleRow>
     </SettingsGroup>
+
+    <DownloadDefaultsGroup loc={loc} downloads={downloads} />
+    <TempoAnalysisGroup loc={loc} />
   </SettingsPage>
 );

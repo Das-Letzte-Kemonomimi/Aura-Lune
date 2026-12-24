@@ -23,6 +23,18 @@
     {
       "en": "Aura-Lune now uses far less power when you are not looking at it. Animations stop while the window is minimized, in the tray or on another workspace, and slow down while you use another window. Settings → Appearance lets you slow them down, freeze them or keep full speed.",
       "pl": "Aura-Lune zużywa teraz znacznie mniej energii, gdy na nią nie patrzysz. Animacje zatrzymują się, gdy okno jest zminimalizowane, w zasobniku lub na innym pulpicie, i zwalniają, gdy używasz innego okna. W Ustawienia → Wygląd możesz je zwolnić, zatrzymać albo zostawić pełną prędkość."
+    },
+    {
+      "en": "Settings has a new Now Playing page for the display (cover, vinyl, tape or VU meter), the visualizer, the waveform and the particle effects.",
+      "pl": "W ustawieniach jest nowa strona Odtwarzacz z widokiem (okładka, winyl, kaseta lub miernik VU), wizualizerem, przebiegiem fali i efektami cząsteczek."
+    },
+    {
+      "en": "The Now Playing settings page also covers lyrics, desktop lyrics and Full Screen.",
+      "pl": "Na stronie ustawień Odtwarzacz są też opcje tekstów, tekstów na pulpicie i trybu pełnoekranowego."
+    },
+    {
+      "en": "Library settings now hold the download defaults, how many downloads run at once and the tempo and key analysis switch; the Engine page can turn the equalizer on at start-up.",
+      "pl": "W ustawieniach Biblioteki są teraz domyślne opcje pobierania, liczba pobrań jednocześnie i przełącznik analizy tempa i tonacji, a na stronie Silnik można włączać korektor przy starcie."
     }
   ],
   "changed": [
@@ -167,6 +179,10 @@
     {
       "en": "On Linux, larger video wallpapers now load and play to the end, and WebM wallpapers keep looping. Before, many stayed blank, froze, or stopped after one play.",
       "pl": "W systemie Linux większe tapety wideo wczytują się teraz i odtwarzają do końca, a tapety WebM odtwarzają się w pętli. Wcześniej wiele z nich było pustych, zacinało się lub zatrzymywało po jednym odtworzeniu."
+    },
+    {
+      "en": "The Auto-DJ button in the queue and the Autoplay setting are now one switch, so turning it off really stops songs from being added.",
+      "pl": "Przycisk Auto-DJ w kolejce i ustawienie Autoodtwarzanie to teraz jeden przełącznik, więc po wyłączeniu utwory naprawdę przestają być dodawane."
     }
   ]
 }

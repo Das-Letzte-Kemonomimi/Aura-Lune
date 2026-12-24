@@ -18,6 +18,10 @@ import { useShallowMemo } from './useShallowMemo';
 import { useTauriEvent } from './useTauriEvent';
 import { useToolsUpdated } from './useToolsUpdated';
 
+/** How many downloads may run together; the backend allows no more. */
+export const MAX_CONCURRENCY_CHOICES = [1, 2, 3] as const;
+export type MaxConcurrency = (typeof MAX_CONCURRENCY_CHOICES)[number];
+
 export const YTDLP_PROGRESS_EVENT = 'auralune://ytdlp-download-progress';
 export const YTDLP_ITEM_DONE_EVENT = 'auralune://ytdlp-download-item-done';
 
@@ -68,6 +72,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const [defaultFolderStructure, setDefaultFolderStructureState] = useState('playlist');
   const [autoQueue, setAutoQueueState] = useState(false);
   const [autoPlayFirst, setAutoPlayFirstState] = useState(false);
+
+  const [maxConcurrency, setMaxConcurrencyState] = useState<MaxConcurrency>(1);
 
   const [probeResult, setProbeResult] = useState<YtDlpProbeResultDto | null>(null);
   const [isProbing, setIsProbing] = useState(false);
@@ -128,8 +134,9 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
       getSetting('ytdlp_default_folder_structure').catch(() => null),
       getSetting('ytdlp_auto_queue').catch(() => null),
       getSetting('ytdlp_auto_play_first').catch(() => null),
+      getSetting('ytdlp_max_concurrency').catch(() => null),
       invoke<string>('get_default_music_dir').catch(() => ''),
-    ]).then(([savedDir, savedFmt, savedBr, savedLayout, savedAutoQ, savedAutoPlay, fallbackDir]) => {
+    ]).then(([savedDir, savedFmt, savedBr, savedLayout, savedAutoQ, savedAutoPlay, savedConcurrency, fallbackDir]) => {
       if (!active) return;
       const resolvedDir = savedDir?.trim() || fallbackDir || '';
       if (resolvedDir) setDefaultDirState(resolvedDir);
@@ -138,6 +145,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
       if (savedLayout) setDefaultFolderStructureState(savedLayout);
       if (savedAutoQ !== null) setAutoQueueState(savedAutoQ === 'true');
       if (savedAutoPlay !== null) setAutoPlayFirstState(savedAutoPlay === 'true');
+      const concurrency = MAX_CONCURRENCY_CHOICES.find((n) => String(n) === savedConcurrency);
+      if (concurrency) setMaxConcurrencyState(concurrency);
     });
 
     return () => {
@@ -232,6 +241,11 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const setAutoPlayFirst = useCallback((enabled: boolean) => {
     setAutoPlayFirstState(enabled);
     saveSetting('ytdlp_auto_play_first', enabled ? 'true' : 'false');
+  }, []);
+
+  const setMaxConcurrency = useCallback((count: MaxConcurrency) => {
+    setMaxConcurrencyState(count);
+    saveSetting('ytdlp_max_concurrency', String(count));
   }, []);
 
   const probeUrl = useCallback(async (url: string): Promise<YtDlpProbeResultDto | null> => {
@@ -341,6 +355,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     setAutoQueue,
     autoPlayFirst,
     setAutoPlayFirst,
+    maxConcurrency,
+    setMaxConcurrency,
     probeResult,
     isProbing,
     probeError,

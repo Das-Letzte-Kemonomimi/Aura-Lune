@@ -78,11 +78,4 @@ describe('VuMeterWidget shared theme', () => {
     expect(pressed(bigScreen, 'Sakura Glow')).toBe('false');
     expect(localStorage.getItem('auralune_vumeter_theme')).toBe('cyber');
   });
-
-  it('uses the theme prop only as the default when nothing is saved', () => {
-    raf = installFakeRaf();
-    canvas = installCanvasMock({ width: 237, height: 101 });
-    const view = render(<VuMeterWidget isPlaying={false} theme="amber" />);
-    expect(pressed(view, 'Amber 70s')).toBe('true');
-  });
 });

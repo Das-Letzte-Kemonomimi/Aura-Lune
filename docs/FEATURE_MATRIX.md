@@ -315,6 +315,8 @@
 - [x] **Interchangeable app icon styles & configurable cursor effects (Hover Glow)**:
   - Icon switch: classic style (*Classic Icon*) vs neon style (*Lineout Neon*).
   - Optional toggle in Settings to turn off button brightening and glow on hover (Hover Glow / Spotlight).
+- [x] **Settings → Now Playing**:
+  - Display, visualizer, waveform, particle effect, lyrics, desktop lyrics and Full Screen choices in one place; each is the same setting as the button on its own screen.
 - [x] **Interface scaling (UI Scale) & wide monitor support (Ultra Wide Layout)**:
   - 4-step interface scale (100% Standard, 110% Comfortable, 120% Large, 130% Ultra Wide) with smooth enlargement of elements, fonts and widgets.
   - Dynamic working width of containers (from 1500px to 2350px / 98.5vw) that removes empty side space on Full HD, 2K, 4K and ultrawide screens.

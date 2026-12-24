@@ -1,5 +1,4 @@
 import { useCurrentTrackInfo } from '../../hooks/useCurrentTrackInfo';
-import { useInfinityQueue } from '../../hooks/useInfinityQueue';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import type { useModalManager } from '../../hooks/useModalManager';
 import { usePlaybackController } from '../../hooks/usePlaybackController';
@@ -107,7 +106,6 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
       loc,
     }),
   );
-  const infinityQueue = useInfinityQueue({ showMessage, loc });
   const sleepTimer = useSleepTimer({ statusRef: controller.statusRef, filePath, showMessage, loc });
   const transcode = useShallowMemo(
     useTranscodeManager({
@@ -138,7 +136,6 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     queueManager,
     controller,
     trackInfo,
-    infinityQueue,
     sleepTimer,
     { currentRadioStation, practice, transcode },
   ]);

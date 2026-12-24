@@ -60,6 +60,7 @@ describe('AppSettingsModal', () => {
       volumeOsdPosition: 'bottom-center' as const,
       onSetVolumeOsdPosition: vi.fn(),
     },
+    playerProps: {} as any,
     playbackProps: {} as any,
     audioProps: {} as any,
     engineProps: {} as any,
@@ -68,6 +69,7 @@ describe('AppSettingsModal', () => {
       autoFetchCoversBg: true,
       onToggleAutoFetchCoversBg: vi.fn(),
       onTriggerBackgroundCoverFetch: vi.fn(),
+      downloads: { defaultFormat: 'original', maxConcurrency: 1 } as any,
       libraryFolders: [],
       libraryFoldersBusy: false,
       libraryFoldersError: null,
@@ -108,8 +110,8 @@ describe('AppSettingsModal', () => {
 
   it('lists every settings tab in the navigation and marks the active one', () => {
     render(<AppSettingsModal {...defaultProps} activeTab="library" />);
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(13);
+    const tabs = within(screen.getByRole('tablist', { name: loc.settings.title })).getAllByRole('tab');
+    expect(tabs).toHaveLength(14);
     expect(screen.getByRole('tab', { name: loc.settings.nav.library }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe('settings-tab-library');
   });
@@ -197,6 +199,6 @@ describe('AppSettingsModal', () => {
     expect(screen.getByText(loc.commandPalette.noResults)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: loc.library.clearSearch }));
-    expect(within(screen.getByRole('tablist', { name: loc.settings.title })).getAllByRole('tab')).toHaveLength(13);
+    expect(within(screen.getByRole('tablist', { name: loc.settings.title })).getAllByRole('tab')).toHaveLength(14);
   });
 });

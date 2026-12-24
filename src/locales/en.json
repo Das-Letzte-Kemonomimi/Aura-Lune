@@ -232,7 +232,7 @@
     "loopTrack": "Track",
     "loopQueue": "Queue",
     "autoDjInfinity": "Infinity Queue (Auto-DJ)",
-    "autoDjHint": "Continuously enqueue harmonic Camelot matches from library when queue ends",
+    "autoDjHint": "Autoplay: keep playing similar songs from your library when the queue ends",
     "shuffleOn": "Shuffle",
     "shuffleOff": "In order",
     "itemSingle": "track",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "General",
       "appearance": "Appearance",
+      "player": "Now Playing",
       "shortcuts": "Shortcuts",
       "playback": "Playback",
       "audio": "Output",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "Temporarily records extra debug details to help reproduce an issue. Resets automatically on restart and stays within the same disk cap.",
       "verboseEnabled": "Verbose session logging enabled.",
       "verboseDisabled": "Verbose session logging disabled."
+    },
+    "player": {
+      "stageGroup": "Stage",
+      "visualsGroup": "Visualizer & waveform",
+      "ambienceGroup": "Ambience",
+      "clockRemaining": "Clock shows time left",
+      "vinylSpeed": "Vinyl speed",
+      "tapeSpeed": "Tape speed",
+      "tapeType": "Tape type",
+      "vuColour": "VU meter colour",
+      "largeVisualizer": "Large visualizer",
+      "particles": "Particle effect",
+      "opacityInAppearance": "Change opacity in Appearance",
+      "followSong": "Follow the song",
+      "japaneseReading": "Japanese reading",
+      "japaneseReadingNote": "Applies to Japanese lyrics only.",
+      "desktopLyricsGroup": "Desktop lyrics",
+      "sidePanel": "Side panel",
+      "keepControls": "Keep controls visible"
+    },
+    "libraryDownloads": {
+      "folderLayout": "Folder layout",
+      "atOnce": "Downloads at once",
+      "atOnceDesc": "Applies from the next download you add.",
+      "analysisGroup": "Analysis",
+      "tempoAnalysis": "Tempo and key analysis"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "Tags updated successfully!",
     "loopRangeImported": "Imported A-B loop range for export: {0} → {1}",
     "exportStartedBackground": "🚀 Export started in the background! You can freely continue using the player.",
-    "infinityQueueActive": "Infinity Queue (Auto-DJ): ACTIVE — harmonic Camelot matches will be queued continuously!",
-    "infinityQueueDisabled": "Infinity Queue (Auto-DJ): Disabled",
-    "infinityQueuePicked": "Infinity Queue (Auto-DJ): Queued \"{0}\" • {1}",
     "volumeUnitChanged": "Volume display format set to: {0}",
     "volumeUnitDb": "Decibels (dB)",
     "volumeUnitPercent": "Percentage (%)",
@@ -1757,7 +1781,13 @@
     "expand": "Expand",
     "collapse": "Collapse",
     "noLyrics": "♪ No synchronized lyrics ♪",
-    "upcoming": "Upcoming:"
+    "upcoming": "Upcoming:",
+    "sizeSmall": "Small",
+    "sizeMedium": "Medium",
+    "sizeLarge": "Large",
+    "backgroundLow": "Light",
+    "backgroundMedium": "Medium",
+    "backgroundHigh": "Solid"
   },
   "radio": {
     "title": "Radio",

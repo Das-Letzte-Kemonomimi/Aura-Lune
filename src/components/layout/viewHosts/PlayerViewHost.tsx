@@ -98,8 +98,8 @@ export function PlayerViewHost() {
       handleToggleVolumeUnit={prefsActions.handleToggleVolumeUnit}
       seekFadeEnabled={dsp.seekFadeEnabled}
       handleToggleSeekFade={dspActions.handleToggleSeekFade}
-      infinityQueue={playback.infinityQueue}
-      handleToggleInfinityQueue={playbackActions.handleToggleInfinityQueue}
+      infinityQueue={dsp.autoplayEnabled}
+      handleToggleInfinityQueue={dspActions.handleToggleAutoplay}
       setIsAudioPathModalOpen={modalActions.setIsAudioPathModalOpen}
       setIsLoFiModalOpen={modalActions.setIsLoFiModalOpen}
       setIsLoopEditorOpen={modalActions.setIsLoopEditorOpen}

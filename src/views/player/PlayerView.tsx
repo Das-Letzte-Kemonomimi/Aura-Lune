@@ -13,7 +13,7 @@ import { type Language, getTranslations } from '../../i18n';
 import type { AmbienceMode } from '../../components/player/ambienceModes';
 import type { PlayerTab } from '../../hooks/usePlayerTab';
 import { useStageSize } from '../../hooks/useStageSize';
-import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
+import { useLargeVisualizer } from '../../hooks/useLargeVisualizer';
 import { cn } from '../../utils/cn';
 import { useQueueTrackLookup } from '../../hooks/useQueueTrackLookup';
 import { PlayerDeck } from './sections/PlayerDeck';
@@ -212,7 +212,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
   const [transport, setTransport] = React.useState<HTMLDivElement | null>(null);
   useVisibilityReport(transport, onTransportVisibilityChange);
 
-  const [isLargeVisualizer, setIsLargeVisualizer] = usePersistedState('auralune_visualizer_large', false, { parse: parseBoolean });
+  const [isLargeVisualizer, setIsLargeVisualizer] = useLargeVisualizer();
   const toggleLargeVisualizer = React.useCallback(() => setIsLargeVisualizer((large) => !large), [setIsLargeVisualizer]);
 
   const panelRef = React.useRef<HTMLDivElement>(null);
