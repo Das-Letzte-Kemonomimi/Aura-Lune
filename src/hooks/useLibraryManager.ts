@@ -58,5 +58,5 @@ export function useLibraryManager({
   });
   const scanner = useLibraryScanner({ loadLibrary: data.loadLibrary, lastSelfReloadAtRef, showMessage, loc });
 
-  return { ...data, ...query, ...albumDetail, ...coverSync, ...scanner };
+  return { ...data, libraryVersion, ...query, ...albumDetail, ...coverSync, ...scanner };
 }

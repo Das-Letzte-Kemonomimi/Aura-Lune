@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useCurrentTrackInfo } from './useCurrentTrackInfo';
 import { clearPreloadedCoverCache } from './usePreloadedCover';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import { getTranslations } from '../i18n';
+import { broadcastTrackUpdate } from '../state/trackUpdates';
 import { invokeMock } from '../test/ipcMock';
 
 beforeEach(() => {
@@ -475,5 +476,76 @@ describe('useCurrentTrackInfo', () => {
     expect(result.current.currentAlbum).toBeNull();
     expect(result.current.effectiveDisplayTitle).toBe('Remote Song');
     expect(result.current.effectiveDisplayArtist).toBe('Remote Artist');
+  });
+
+  it('updates fetched track favourite state immediately when broadcastTrackUpdate fires', async () => {
+    invokeMock.mockImplementation(async (cmd) => {
+      if (cmd === 'get_library_track') {
+        return { ...mockTrack1, is_favorite: false };
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() =>
+      useCurrentTrackInfo({
+        tracks: [],
+        albums: [mockAlbum1],
+        status: baseStatus,
+        filePath: '',
+        activeTrackId: 1,
+        trackDirectCover: null,
+        setTrackDirectCover: vi.fn(),
+        loc,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.currentPlayingTrack?.id).toBe(1);
+    });
+    expect(result.current.currentPlayingTrack?.is_favorite).toBe(false);
+
+    act(() => {
+      broadcastTrackUpdate((prev) => prev.map((t) => (t.id === 1 ? { ...t, is_favorite: true } : t)));
+    });
+
+    expect(result.current.currentPlayingTrack?.is_favorite).toBe(true);
+  });
+
+  it('re-fetches the active track when libraryVersion increments', async () => {
+    let calls = 0;
+    invokeMock.mockImplementation(async (cmd) => {
+      if (cmd === 'get_library_track') {
+        calls += 1;
+        return { ...mockTrack1, title: calls === 1 ? 'Before Edit' : 'After Edit' };
+      }
+      return null;
+    });
+
+    const { result, rerender } = renderHook(
+      ({ version }) =>
+        useCurrentTrackInfo({
+          tracks: [],
+          albums: [mockAlbum1],
+          status: baseStatus,
+          filePath: '',
+          activeTrackId: 1,
+          trackDirectCover: null,
+          setTrackDirectCover: vi.fn(),
+          libraryVersion: version,
+          loc,
+        }),
+      { initialProps: { version: 1 } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.currentPlayingTrack?.title).toBe('Before Edit');
+    });
+
+    rerender({ version: 2 });
+
+    await waitFor(() => {
+      expect(result.current.currentPlayingTrack?.title).toBe('After Edit');
+    });
+    expect(calls).toBe(2);
   });
 });

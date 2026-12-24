@@ -65,6 +65,18 @@ describe('PlayerFaceplate', () => {
     expect(props.handleAddNowPlayingToPlaylist).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a direct remove-from-playlist button when playing from a playlist', () => {
+    const props = makeProps({
+      nowPlayingPlaylist: { playlistId: 3, playlistName: 'Road trip', trackId: 7, playlistIndex: 0 },
+      handleRemoveNowPlayingFromPlaylist: vi.fn(),
+    });
+    render(<PlayerFaceplate {...props} />);
+    const removeBtn = button(loc.playlists.removeCurrent);
+    expect(removeBtn.getAttribute('title')).toBe('Remove this track from the playlist "Road trip"');
+    fireEvent.click(removeBtn);
+    expect(props.handleRemoveNowPlayingFromPlaylist).toHaveBeenCalledTimes(1);
+  });
+
   it('mutes and switches the volume unit', () => {
     const props = makeProps();
     render(<PlayerFaceplate {...props} />);

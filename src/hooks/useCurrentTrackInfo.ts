@@ -12,6 +12,7 @@ import { isProviderUri } from '../utils/providerUri';
 import { usePreloadedCover } from './usePreloadedCover';
 import { useTauriEvent } from './useTauriEvent';
 import { useWaveformDetail } from './useWaveformDetail';
+import { subscribeTrackUpdates } from '../state/trackUpdates';
 
 export interface UseCurrentTrackInfoOptions {
   tracks: TrackRecord[];
@@ -22,6 +23,7 @@ export interface UseCurrentTrackInfoOptions {
   trackDirectCover: string | null;
   setTrackDirectCover: React.Dispatch<React.SetStateAction<string | null>>;
   currentRadioStation?: { name: string; url: string; genre: string; coverUrl?: string } | null;
+  libraryVersion?: number;
   loc: Translations;
 }
 
@@ -34,6 +36,7 @@ export function useCurrentTrackInfo({
   trackDirectCover,
   setTrackDirectCover,
   currentRadioStation,
+  libraryVersion = 0,
   loc,
 }: UseCurrentTrackInfoOptions) {
   // 1. Resolve matching TrackRecord for current playback (O(1) lookup + SQLite fallback)
@@ -91,7 +94,7 @@ export function useCurrentTrackInfo({
       fetchedTrackKeyRef.current = '';
       return;
     }
-    const key = `${tid ?? ''}|${activeUri}`;
+    const key = `${tid ?? ''}|${activeUri}|${libraryVersion}`;
     if (fetchedTrackKeyRef.current === key) return;
     fetchedTrackKeyRef.current = key;
     let cancelled = false;
@@ -108,7 +111,15 @@ export function useCurrentTrackInfo({
     return () => {
       cancelled = true;
     };
-  }, [localPlayingTrack, status.current_track?.track_id, status.current_track?.uri, filePath, activeTrackId]);
+  }, [localPlayingTrack, status.current_track?.track_id, status.current_track?.uri, filePath, activeTrackId, libraryVersion]);
+
+  useEffect(
+    () =>
+      subscribeTrackUpdates((updater) => {
+        setFetchedTrack((prev) => (prev ? (updater([prev])[0] ?? prev) : prev));
+      }),
+    [],
+  );
 
   const currentPlayingTrack = localPlayingTrack ?? fetchedTrack;
 

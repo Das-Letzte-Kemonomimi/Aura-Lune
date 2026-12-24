@@ -1,5 +1,19 @@
 {
   "added": [],
-  "changed": [],
-  "fixed": []
+  "changed": [
+    {
+      "en": "Added a direct Remove from playlist button on playlist rows and on the Now Playing bar instead of keeping it only inside the overflow menu.",
+      "pl": "Dodano bezpośredni przycisk usuwania z playlisty w wierszach playlisty oraz na pasku Teraz odtwarzane, zamiast ukrywać go wyłącznie w menu kontekstowym."
+    }
+  ],
+  "fixed": [
+    {
+      "en": "Album pages in the library now always load and show their tracks, even before opening the Artists view or enabling filters.",
+      "pl": "Strony albumów w bibliotece zawsze wczytują i wyświetlają swoje utwory, nawet przed otwarciem widoku Wykonawców lub włączeniem filtrów."
+    },
+    {
+      "en": "The favourite heart button in Now Playing, the bottom playback bar, and full screen now toggles and updates immediately.",
+      "pl": "Przycisk ulubionych w panelu Teraz odtwarzane, dolnym pasku odtwarzania i na pełnym ekranie natychmiast przełącza się i aktualizuje swój stan."
+    }
+  ]
 }

@@ -149,6 +149,7 @@ export function LibraryViewHost() {
       cancelLibraryJob={libraryActions.cancelLibraryJob}
       dismissLibraryRefreshSummary={libraryActions.dismissLibraryRefreshSummary}
       librarySummary={library.librarySummary}
+      libraryVersion={library.libraryVersion}
       trackPage={library.trackPage}
       trackPageNumber={library.trackPageNumber}
       setTrackPageNumber={libraryActions.setTrackPageNumber}

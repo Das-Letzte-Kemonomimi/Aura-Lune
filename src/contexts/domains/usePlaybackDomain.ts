@@ -87,6 +87,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     trackDirectCover: player.trackDirectCover,
     setTrackDirectCover: player.setTrackDirectCover,
     currentRadioStation,
+    libraryVersion: library.libraryVersion,
     loc,
   });
   const { currentPlayingTrack } = trackInfo;
