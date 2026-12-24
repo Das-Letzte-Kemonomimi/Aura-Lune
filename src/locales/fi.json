@@ -232,7 +232,7 @@
     "loopTrack": "Kappale",
     "loopQueue": "Jono",
     "autoDjInfinity": "Infinity Queue (Auto-DJ)",
-    "autoDjHint": "Lisää automaattisesti harmonisesti yhteensopivia kappaleita jonon loppuun",
+    "autoDjHint": "Automaattitoisto: kun jono loppuu, jatka samankaltaisilla kappaleilla kirjastostasi",
     "shuffleOn": "Sekoitus",
     "shuffleOff": "Järjestyksessä",
     "itemSingle": "kappale",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "Yleiset",
       "appearance": "Ulkoasu",
+      "player": "Nyt toistetaan",
       "shortcuts": "Pikanäppäimet",
       "playback": "Toisto",
       "audio": "Äänilähtö",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "Tallentaa väliaikaisesti lisätietoja virheenjäljitystä varten. Nollautuu automaattisesti uudelleenkäynnistyksessä.",
       "verboseEnabled": "Yksityiskohtainen istuntolokitus otettiin käyttöön.",
       "verboseDisabled": "Yksityiskohtainen istuntolokitus poistettiin käytöstä."
+    },
+    "player": {
+      "stageGroup": "Näyttämö",
+      "visualsGroup": "Visualisointi ja aaltomuoto",
+      "ambienceGroup": "Tunnelma",
+      "clockRemaining": "Kello näyttää jäljellä olevan ajan",
+      "vinylSpeed": "Levysoittimen nopeus",
+      "tapeSpeed": "Nauhan nopeus",
+      "tapeType": "Kasettityyppi",
+      "vuColour": "VU-mittarin väri",
+      "largeVisualizer": "Suuri visualisointi",
+      "particles": "Hiukkastehoste",
+      "opacityInAppearance": "Säädä peittävyyttä Ulkoasu-sivulla",
+      "followSong": "Seuraa kappaletta",
+      "japaneseReading": "Japanin lukutapa",
+      "japaneseReadingNote": "Koskee vain japaninkielisiä sanoituksia.",
+      "desktopLyricsGroup": "Työpöytäsanoitukset",
+      "sidePanel": "Sivupaneeli",
+      "keepControls": "Pidä säätimet näkyvissä"
+    },
+    "libraryDownloads": {
+      "folderLayout": "Kansiorakenne",
+      "atOnce": "Yhtäaikaiset lataukset",
+      "atOnceDesc": "Voimassa seuraavasta lisäämästäsi latauksesta alkaen.",
+      "analysisGroup": "Analyysi",
+      "tempoAnalysis": "Tempon ja sävellajin analyysi"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "Tiedoston tunnisteet päivitetty onnistuneesti!",
     "loopRangeImported": "A-B-silmukan alue tuotu vientiä varten: {0} → {1}",
     "exportStartedBackground": "🚀 Vienti aloitettu taustalla! Voit jatkaa soittimen käyttöä.",
-    "infinityQueueActive": "Infinity Queue (Auto-DJ): PÄÄLLÄ — harmonisia Camelot-kappaleita lisätään jatkuvasti!",
-    "infinityQueueDisabled": "Infinity Queue (Auto-DJ): Poistettu käytöstä",
-    "infinityQueuePicked": "Infinity Queue (Auto-DJ): Lisätty jonoon \"{0}\" • {1}",
     "volumeUnitChanged": "Äänenvoimakkuuden näyttömuoto asetettu: {0}",
     "volumeUnitDb": "Desibelit (dB)",
     "volumeUnitPercent": "Prosentti (%)",
@@ -1757,7 +1781,13 @@
     "expand": "Laajenna",
     "collapse": "Pienennä",
     "noLyrics": "♪ Ei tahdistettuja sanoituksia ♪",
-    "upcoming": "Seuraava säe:"
+    "upcoming": "Seuraava säe:",
+    "sizeSmall": "Pieni",
+    "sizeMedium": "Keskikoko",
+    "sizeLarge": "Suuri",
+    "backgroundLow": "Kevyt",
+    "backgroundMedium": "Keskitaso",
+    "backgroundHigh": "Vahva"
   },
   "radio": {
     "title": "Radio",

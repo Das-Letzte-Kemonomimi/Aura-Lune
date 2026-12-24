@@ -232,7 +232,7 @@
     "loopTrack": "Faixa",
     "loopQueue": "Fila",
     "autoDjInfinity": "Fila infinita (Auto-DJ)",
-    "autoDjHint": "Enfileira sem parar combinações harmônicas Camelot da biblioteca quando a fila acaba",
+    "autoDjHint": "Reprodução automática: quando a fila acabar, continuar com músicas parecidas da sua biblioteca",
     "shuffleOn": "Aleatório",
     "shuffleOff": "Em ordem",
     "itemSingle": "faixa",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "Geral",
       "appearance": "Aparência",
+      "player": "Tocando agora",
       "shortcuts": "Atalhos",
       "playback": "Reprodução",
       "audio": "Saída",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "Registra temporariamente detalhes extras de depuração. Volta ao normal automaticamente ao reiniciar e mantém o mesmo limite de disco.",
       "verboseEnabled": "Log detalhado ativado para esta sessão.",
       "verboseDisabled": "Log detalhado desativado."
+    },
+    "player": {
+      "stageGroup": "Palco",
+      "visualsGroup": "Visualizador e forma de onda",
+      "ambienceGroup": "Ambiente",
+      "clockRemaining": "O relógio mostra o tempo restante",
+      "vinylSpeed": "Velocidade do vinil",
+      "tapeSpeed": "Velocidade da fita",
+      "tapeType": "Tipo de fita",
+      "vuColour": "Cor do medidor VU",
+      "largeVisualizer": "Visualizador grande",
+      "particles": "Efeito de partículas",
+      "opacityInAppearance": "Alterar a opacidade em Aparência",
+      "followSong": "Seguir a música",
+      "japaneseReading": "Leitura do japonês",
+      "japaneseReadingNote": "Vale apenas para letras em japonês.",
+      "desktopLyricsGroup": "Letras na área de trabalho",
+      "sidePanel": "Painel lateral",
+      "keepControls": "Manter os controles visíveis"
+    },
+    "libraryDownloads": {
+      "folderLayout": "Estrutura de pastas",
+      "atOnce": "Downloads simultâneos",
+      "atOnceDesc": "Vale a partir do próximo download que você adicionar.",
+      "analysisGroup": "Análise",
+      "tempoAnalysis": "Análise de andamento e tom"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "Tags atualizadas!",
     "loopRangeImported": "Trecho A-B importado para exportação: {0} → {1}",
     "exportStartedBackground": "🚀 Exportação iniciada em segundo plano! Continue usando o player à vontade.",
-    "infinityQueueActive": "Fila infinita (Auto-DJ): ATIVA. Combinações harmônicas Camelot serão enfileiradas sem parar.",
-    "infinityQueueDisabled": "Fila infinita (Auto-DJ): desligada",
-    "infinityQueuePicked": "Fila infinita (Auto-DJ): \"{0}\" enfileirada • {1}",
     "volumeUnitChanged": "Formato do volume: {0}",
     "volumeUnitDb": "Decibéis (dB)",
     "volumeUnitPercent": "Porcentagem (%)",
@@ -1757,7 +1781,13 @@
     "expand": "Expandir",
     "collapse": "Recolher",
     "noLyrics": "♪ Sem letra sincronizada ♪",
-    "upcoming": "A seguir:"
+    "upcoming": "A seguir:",
+    "sizeSmall": "Pequeno",
+    "sizeMedium": "Médio",
+    "sizeLarge": "Grande",
+    "backgroundLow": "Leve",
+    "backgroundMedium": "Médio",
+    "backgroundHigh": "Sólido"
   },
   "radio": {
     "title": "Rádio",

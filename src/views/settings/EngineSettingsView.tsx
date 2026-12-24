@@ -13,6 +13,8 @@ import { ToggleRow } from './ToggleRow';
 export type EngineSettingsViewProps = Pick<
   AudioSettingsProps,
   | 'loc'
+  | 'eqAutoStartup'
+  | 'onToggleEqAutoStartup'
   | 'dspAutoStartup'
   | 'onToggleDspAutoStartup'
   | 'dspDefaultEngine'
@@ -47,6 +49,8 @@ export const EngineSettingsView: React.FC<EngineSettingsViewProps> = (props) => 
           checked={dspAutoStartup}
           onChange={onToggleDspAutoStartup}
         />
+
+        <ToggleRow title={loc.dsp.eqAutostart} checked={props.eqAutoStartup} onChange={props.onToggleEqAutoStartup} />
 
         {/* Default DSP engine at start-up */}
         <SettingRow

@@ -232,7 +232,7 @@
     "loopTrack": "Utwór",
     "loopQueue": "Kolejka",
     "autoDjInfinity": "Infinity Queue (Auto-DJ)",
-    "autoDjHint": "Płynnie dokłada harmonicznie pasujące utwory z biblioteki pod koniec kolejki",
+    "autoDjHint": "Autoodtwarzanie: gdy kolejka się skończy, graj dalej podobne utwory z biblioteki",
     "shuffleOn": "Losowo",
     "shuffleOff": "Po kolei",
     "itemSingle": "utwór",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "Ogólne",
       "appearance": "Wygląd",
+      "player": "Odtwarzacz",
       "shortcuts": "Skróty",
       "playback": "Odtwarzanie",
       "audio": "Wyjście",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "Tymczasowo zapisuje dodatkowe szczegóły debugowania. Wyłącza się automatycznie po restarcie i mieści w tym samym limicie dysku.",
       "verboseEnabled": "Włączono szczegółowe logowanie dla tej sesji.",
       "verboseDisabled": "Wyłączono szczegółowe logowanie."
+    },
+    "player": {
+      "stageGroup": "Scena",
+      "visualsGroup": "Wizualizer i przebieg fali",
+      "ambienceGroup": "Atmosfera",
+      "clockRemaining": "Licznik pokazuje pozostały czas",
+      "vinylSpeed": "Prędkość winylu",
+      "tapeSpeed": "Prędkość taśmy",
+      "tapeType": "Rodzaj taśmy",
+      "vuColour": "Kolor miernika VU",
+      "largeVisualizer": "Duży wizualizer",
+      "particles": "Efekt cząsteczek",
+      "opacityInAppearance": "Zmień krycie w sekcji Wygląd",
+      "followSong": "Podążaj za utworem",
+      "japaneseReading": "Odczyt japońskiego",
+      "japaneseReadingNote": "Dotyczy tylko japońskich tekstów.",
+      "desktopLyricsGroup": "Teksty na pulpicie",
+      "sidePanel": "Panel boczny",
+      "keepControls": "Nie ukrywaj przycisków"
+    },
+    "libraryDownloads": {
+      "folderLayout": "Układ folderów",
+      "atOnce": "Pobrań jednocześnie",
+      "atOnceDesc": "Działa od następnego dodanego pobrania.",
+      "analysisGroup": "Analiza",
+      "tempoAnalysis": "Analiza tempa i tonacji"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "Tagi pliku zostały zaktualizowane pomyślnie!",
     "loopRangeImported": "Zaimportowano zakres pętli A-B do eksportu: {0} → {1}",
     "exportStartedBackground": "🚀 Rozpoczęto renderowanie w tle! Możesz swobodnie korzystać z odtwarzacza.",
-    "infinityQueueActive": "Infinity Queue (Auto-DJ): WŁĄCZONE — harmoniczne utwory będą dokładać się bez końca!",
-    "infinityQueueDisabled": "Infinity Queue (Auto-DJ): Wyłączone",
-    "infinityQueuePicked": "Infinity Queue (Auto-DJ): Dobrano „{0}” • {1}",
     "volumeUnitChanged": "Zmieniono format wyświetlania głośności: {0}",
     "volumeUnitDb": "Decybele (dB)",
     "volumeUnitPercent": "Procenty (%)",
@@ -1757,7 +1781,13 @@
     "expand": "Rozwiń",
     "collapse": "Zwiń",
     "noLyrics": "♪ Brak zsynchronizowanego tekstu ♪",
-    "upcoming": "Następny wers:"
+    "upcoming": "Następny wers:",
+    "sizeSmall": "Mały",
+    "sizeMedium": "Średni",
+    "sizeLarge": "Duży",
+    "backgroundLow": "Lekkie",
+    "backgroundMedium": "Średnie",
+    "backgroundHigh": "Mocne"
   },
   "radio": {
     "title": "Radio",

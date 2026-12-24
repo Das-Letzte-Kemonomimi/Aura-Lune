@@ -9,14 +9,8 @@ import {
 import { InterludeDots } from '../../../components/player/InterludeDots';
 import { LyricLine, LyricText } from '../../../components/player/LyricLine';
 import { plainLines } from '../../../components/player/lyricReadings';
-import {
-  DEFAULT_ROMAJI_MODE,
-  parseRomajiMode,
-  ROMAJI_MODE_STORAGE_KEY,
-  type RomajiMode,
-} from '../../../components/player/lyricsModel';
+import { useRomajiMode } from '../../../components/player/useRomajiMode';
 import type { VocalsState } from '../../../hooks/useKaraokeVocals';
-import { usePersistedState } from '../../../hooks/usePersistedState';
 import { useSongLyrics } from '../../../components/player/useSongLyrics';
 import { cn } from '../../../utils/cn';
 import { Badge, Button, Callout, Spinner } from '../../../components/ui';
@@ -47,9 +41,7 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
   onCreateStemProject,
   t,
 }) => {
-  const [romajiMode] = usePersistedState<RomajiMode>(ROMAJI_MODE_STORAGE_KEY, DEFAULT_ROMAJI_MODE, {
-    parse: parseRomajiMode,
-  });
+  const [romajiMode] = useRomajiMode();
 
   const trackKey = useMemo(
     () => buildLyricsTrackKey({ trackPath, trackTitle, trackArtist, trackAlbum }),

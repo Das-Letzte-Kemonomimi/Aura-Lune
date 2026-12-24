@@ -4,7 +4,7 @@ import {
   nextVisualizerMode,
   parseVisualizerMode,
   type VisualizerMode,
-} from '../components/player/spectrum';
+} from '../components/player/spectrum/modeRegistry';
 import { usePersistedState } from './usePersistedState';
 
 /** The visualizer, shared by every one on screen: a change in one shows in all. Persisted. */

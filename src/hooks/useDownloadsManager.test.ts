@@ -181,3 +181,29 @@ describe('useDownloadsManager', () => {
     expect(onAddUriToQueue).toHaveBeenCalledWith('/music/2.opus');
   });
 });
+
+describe('downloads at once', () => {
+  const storedAs = (value: string | null) =>
+    invokeMock.mockImplementation((command: string, args?: { key?: string }) =>
+      Promise.resolve(command === 'get_app_setting' && args?.key === 'ytdlp_max_concurrency' ? value : null),
+    );
+
+  it('loads the saved number and saves a new one', async () => {
+    storedAs('2');
+    const { result } = renderHook(() => useDownloadsManager({ visible: false }));
+    await waitFor(() => expect(result.current.maxConcurrency).toBe(2));
+
+    act(() => result.current.setMaxConcurrency(3));
+
+    expect(result.current.maxConcurrency).toBe(3);
+    expect(invokeMock).toHaveBeenCalledWith('set_app_setting', { key: 'ytdlp_max_concurrency', value: '3' });
+  });
+
+  it('keeps one at a time when the stored value is broken', async () => {
+    storedAs('9');
+    const { result } = renderHook(() => useDownloadsManager({ visible: false }));
+    await act(async () => {});
+
+    expect(result.current.maxConcurrency).toBe(1);
+  });
+});

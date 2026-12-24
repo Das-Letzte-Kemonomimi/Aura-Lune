@@ -10,6 +10,7 @@ import {
   useShellState,
 } from '../../contexts/appContexts';
 import type { GeneralSettingsViewProps } from './GeneralSettingsView';
+import type { PlayerSettingsViewProps } from './PlayerSettingsView';
 import type { PlaybackSettingsViewProps } from './PlaybackSettingsView';
 import type { OutputSettingsViewProps } from './OutputSettingsView';
 import type { EngineSettingsViewProps } from './EngineSettingsView';
@@ -96,6 +97,21 @@ export function useAppSettingsModalProps() {
     onSetVolumeOsdPosition: prefsActions.setVolumeOsdPosition,
   };
 
+  const playerProps: PlayerSettingsViewProps = {
+    loc,
+    visualMode: prefs.nowPlayingVisualMode,
+    onSelectVisualMode: prefsActions.handleSelectNowPlayingVisualMode,
+    vinylRpm: prefs.vinylRpm,
+    onSelectVinylRpm: prefsActions.handleSelectVinylRpm,
+    tapeSpeed: prefs.tapeSpeed,
+    onSelectTapeSpeed: prefsActions.handleSelectTapeSpeed,
+    tapeType: prefs.tapeType,
+    onSelectTapeType: prefsActions.handleSelectTapeType,
+    ambienceMode: prefs.ambienceMode,
+    onSelectAmbienceMode: prefsActions.selectAmbienceMode,
+    onOpenAppearance: () => modalActions.setSettingsTab('appearance'),
+  };
+
   const playbackProps: PlaybackSettingsViewProps = {
     loc,
     crossfadeDuration: dsp.crossfadeDuration,
@@ -147,6 +163,8 @@ export function useAppSettingsModalProps() {
 
   const engineProps: EngineSettingsViewProps = {
     loc,
+    eqAutoStartup: dsp.eqAutoStartup,
+    onToggleEqAutoStartup: () => void dspActions.handleToggleEqAutoStartup(),
     dspAutoStartup: dsp.dspAutoStartup,
     onToggleDspAutoStartup: dspActions.handleToggleDspAutoStartup,
     dspDefaultEngine: dsp.dspDefaultEngine,
@@ -164,6 +182,7 @@ export function useAppSettingsModalProps() {
 
   const libraryProps: LibrarySettingsViewProps = {
     loc,
+    downloads: library.downloadsManager,
     libraryFolders: library.libraryFolders,
     libraryFoldersBusy: library.libraryFoldersBusy,
     libraryFoldersError: library.libraryFoldersError,
@@ -265,6 +284,7 @@ export function useAppSettingsModalProps() {
   return {
     generalProps,
     appearanceProps,
+    playerProps,
     playbackProps,
     audioProps,
     engineProps,

@@ -232,7 +232,7 @@
     "loopTrack": "Titel",
     "loopQueue": "Warteschlange",
     "autoDjInfinity": "Infinity Queue (Auto-DJ)",
-    "autoDjHint": "Hängt automatisch harmonisch passende Titel aus der Bibliothek an",
+    "autoDjHint": "Autoplay: Wenn die Warteschlange endet, ähnliche Titel aus deiner Bibliothek weiterspielen",
     "shuffleOn": "Zufall",
     "shuffleOff": "Reihe nach",
     "itemSingle": "Titel",
@@ -1134,6 +1134,7 @@
     "nav": {
       "general": "Allgemein",
       "appearance": "Darstellung",
+      "player": "Aktuelle Wiedergabe",
       "shortcuts": "Tastenkürzel",
       "playback": "Wiedergabe",
       "audio": "Ausgabe",
@@ -1234,6 +1235,32 @@
       "verboseDesc": "Erfasst vorübergehend zusätzliche Debug-Details. Wird beim Neustart automatisch zurückgesetzt und bleibt im selben Speicherlimit.",
       "verboseEnabled": "Ausführliche Sitzungsprotokollierung aktiviert.",
       "verboseDisabled": "Ausführliche Sitzungsprotokollierung deaktiviert."
+    },
+    "player": {
+      "stageGroup": "Bühne",
+      "visualsGroup": "Visualisierer & Wellenform",
+      "ambienceGroup": "Ambiente",
+      "clockRemaining": "Uhr zeigt die Restzeit",
+      "vinylSpeed": "Plattengeschwindigkeit",
+      "tapeSpeed": "Bandgeschwindigkeit",
+      "tapeType": "Kassettentyp",
+      "vuColour": "Farbe des VU-Meters",
+      "largeVisualizer": "Großer Visualisierer",
+      "particles": "Partikeleffekt",
+      "opacityInAppearance": "Deckkraft unter Darstellung ändern",
+      "followSong": "Dem Lied folgen",
+      "japaneseReading": "Japanische Lesung",
+      "japaneseReadingNote": "Gilt nur für japanische Liedtexte.",
+      "desktopLyricsGroup": "Desktop-Liedtexte",
+      "sidePanel": "Seitenbereich",
+      "keepControls": "Bedienelemente immer anzeigen"
+    },
+    "libraryDownloads": {
+      "folderLayout": "Ordnerstruktur",
+      "atOnce": "Gleichzeitige Downloads",
+      "atOnceDesc": "Gilt ab dem nächsten Download, den du hinzufügst.",
+      "analysisGroup": "Analyse",
+      "tempoAnalysis": "Tempo- und Tonartanalyse"
     }
   },
   "shortcuts": {
@@ -1698,9 +1725,6 @@
     "tagsUpdatedSuccess": "Tags erfolgreich aktualisiert!",
     "loopRangeImported": "A-B-Schleifenbereich für Export importiert: {0} → {1}",
     "exportStartedBackground": "🚀 Export im Hintergrund gestartet! Sie können den Player weiternutzen.",
-    "infinityQueueActive": "Infinity Queue (Auto-DJ): AKTIV — harmonische Camelot-Titel werden fortlaufend eingereiht!",
-    "infinityQueueDisabled": "Infinity Queue (Auto-DJ): Deaktiviert",
-    "infinityQueuePicked": "Infinity Queue (Auto-DJ): Eingereiht: \"{0}\" • {1}",
     "volumeUnitChanged": "Lautstärkeanzeigeformat eingestellt auf: {0}",
     "volumeUnitDb": "Dezibel (dB)",
     "volumeUnitPercent": "Prozent (%)",
@@ -1757,7 +1781,13 @@
     "expand": "Ausklappen",
     "collapse": "Einklappen",
     "noLyrics": "♪ Keine synchronisierten Songtexte ♪",
-    "upcoming": "Nächste Zeile:"
+    "upcoming": "Nächste Zeile:",
+    "sizeSmall": "Klein",
+    "sizeMedium": "Mittel",
+    "sizeLarge": "Groß",
+    "backgroundLow": "Leicht",
+    "backgroundMedium": "Mittel",
+    "backgroundHigh": "Kräftig"
   },
   "radio": {
     "title": "Radio",

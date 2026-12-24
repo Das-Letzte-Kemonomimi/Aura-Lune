@@ -26,7 +26,6 @@ export const SETTINGS_PREFERENCES: readonly string[] = [
   'auralune_font_size',
   'auralune_hidden_nav_tabs',
   'auralune_hide_duplicates',
-  'auralune_infinity_queue',
   'auralune_instant_volume',
   'auralune_library_album_page_size',
   'auralune_library_artist_page_size',

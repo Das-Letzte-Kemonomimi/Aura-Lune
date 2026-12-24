@@ -64,6 +64,8 @@ function createMockManager(overrides: Partial<DownloadsManager> = {}): Downloads
     setAutoQueue: vi.fn(),
     autoPlayFirst: false,
     setAutoPlayFirst: vi.fn(),
+    maxConcurrency: 1,
+    setMaxConcurrency: vi.fn(),
     probeResult: null,
     isProbing: false,
     probeError: null,
