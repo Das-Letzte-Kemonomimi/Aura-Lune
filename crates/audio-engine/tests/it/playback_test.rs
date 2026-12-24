@@ -567,10 +567,7 @@ fn test_eos_emits_error_and_advances_past_missing_item() {
                 saw_error = true;
             }
         }
-        if engine
-            .current_queue_item()
-            .is_some_and(|it| it.id == "q-good")
-        {
+        if engine.current_item().is_some_and(|it| it.id == "q-good") {
             recovered = true;
             break;
         }

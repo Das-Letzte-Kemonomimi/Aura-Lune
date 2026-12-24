@@ -64,14 +64,14 @@ fn a_failed_deferred_load_does_not_override_a_song_picked_while_it_resolved() {
 
     // `advance_after_eos` already moved the cursor onto the remote item.
     engine.restore_queue(queue_items(), Some(1));
-    let remote = engine.current_queue_item().expect("remote item");
+    let remote = engine.current_item().expect("remote item");
 
     let result = engine.finish_eos_advance(remote);
 
     assert!(matches!(result, Ok(None)), "superseded: {result:?}");
     assert_eq!(calls.load(Ordering::SeqCst), 1, "no other item was tried");
     assert_eq!(
-        engine.current_queue_item().map(|i| i.id),
+        engine.current_item().map(|i| i.id),
         Some("picked".to_string()),
         "the song the user picked keeps the cursor"
     );
@@ -90,7 +90,7 @@ fn a_deferred_transition_for_an_item_that_is_no_longer_current_is_dropped() {
         panic!("a stale transition must not resolve anything")
     }));
     engine.restore_queue(queue_items(), Some(1));
-    let remote = engine.current_queue_item().expect("remote item");
+    let remote = engine.current_item().expect("remote item");
     engine.restore_queue(queue_items(), Some(3));
 
     assert!(matches!(engine.finish_eos_advance(remote), Ok(None)));
@@ -103,7 +103,7 @@ fn a_failed_deferred_load_still_skips_to_the_next_item_when_nothing_else_happene
         Err(AudioEngineError::Pipeline(format!("cannot resolve {uri}")))
     }));
     engine.restore_queue(queue_items(), Some(1));
-    let remote = engine.current_queue_item().expect("remote item");
+    let remote = engine.current_item().expect("remote item");
 
     let played = engine
         .finish_eos_advance(remote)

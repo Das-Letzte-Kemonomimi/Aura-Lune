@@ -1,6 +1,6 @@
 use audio_engine::rt::{
     RateLimiter, bytes_exceed_full_scale, exceeds_full_scale, extend_f32_samples, f32_samples,
-    map_f32_samples_in_place, map_stereo_frames_in_place, process_f32_in_place,
+    map_f32_samples_in_place, process_f32_in_place,
 };
 
 fn bytes_of(samples: &[f32]) -> Vec<u8> {
@@ -59,10 +59,10 @@ fn test_in_place_maps_work_on_aligned_and_misaligned_buffers() {
     assert_eq!(aligned, [1.0, -1.0, 0.5, -0.5]);
 
     let (mut buf, off) = misaligned(&samples);
-    map_stereo_frames_in_place(&mut buf[off..off + 16], |l, r| (r, l));
+    map_f32_samples_in_place(&mut buf[off..off + 16], |s| s * 2.0);
     let mut out = Vec::new();
     extend_f32_samples(&buf[off..off + 16], &mut out);
-    assert_eq!(out, [-0.5, 0.5, -0.25, 0.25]);
+    assert_eq!(out, [1.0, -1.0, 0.5, -0.5]);
 }
 
 #[test]

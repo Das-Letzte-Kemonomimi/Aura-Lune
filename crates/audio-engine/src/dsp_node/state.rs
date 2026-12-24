@@ -170,8 +170,10 @@ impl DspNodeState {
     }
 
     fn reserve_processing_buffers(&mut self, format: AudioFormat) {
-        let channels = format.channels as usize;
-        let max_out = TYPICAL_INPUT_FRAMES.max(self.block_size) * channels * MAX_STRETCH_FACTOR;
+        let max_in = TYPICAL_INPUT_FRAMES.max(self.block_size) * format.channels as usize;
+        self.unaligned_input.clear();
+        self.unaligned_input.reserve(max_in);
+        let max_out = max_in * MAX_STRETCH_FACTOR;
         if self.out_buffer.capacity() < max_out {
             self.out_buffer
                 .reserve(max_out.saturating_sub(self.out_buffer.len()));

@@ -14,10 +14,7 @@ fn frame_to_ms(frame: u64, hop_ms: f64) -> u64 {
 
 /// Converts a MIDI note number (0 .. 127) to a readable pitch name (e.g. 60 -> "C4", 69 -> "A4").
 pub fn midi_pitch_to_name(pitch: u8) -> String {
-    let note_names = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    let note = note_names[(pitch % 12) as usize];
+    let note = super::CHROMATIC_NOTES[(pitch % 12) as usize];
     let octave = (pitch / 12) as i32 - 1;
     format!("{note}{octave}")
 }

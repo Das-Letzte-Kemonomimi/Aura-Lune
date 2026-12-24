@@ -298,7 +298,7 @@ pub(super) async fn offer_demo_track(
     engine: &Arc<AudioEngine>,
     data_dir: &Path,
 ) -> Option<QueueItem> {
-    if engine.current_queue_item().is_some() || db.count_tracks().await.unwrap_or(0) > 0 {
+    if engine.current_item().is_some() || db.count_tracks().await.unwrap_or(0) > 0 {
         return None;
     }
     let data_dir = data_dir.to_path_buf();
@@ -307,7 +307,7 @@ pub(super) async fn offer_demo_track(
         .ok()
         .flatten()?;
     // Something may have been opened while the file was written.
-    if engine.current_queue_item().is_some() {
+    if engine.current_item().is_some() {
         return None;
     }
     info!("No tracks in the library, opened the demo track");

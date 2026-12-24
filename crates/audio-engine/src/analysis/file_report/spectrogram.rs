@@ -1,9 +1,9 @@
 //! Spectrogram of a whole track, plus what its average spectrum tells: tone balance and cutoff.
 
 use super::cutoff::find_cutoff;
-use crate::fft::{Transform, forward_f32};
+use crate::fft::{Transform, forward_f32, hann_window};
 use domain::audio_report::{SpectralCutoff, ToneBalance, TrackSpectrogram, power_ratio_db};
-use std::f64::consts::TAU;
+use rustfft::num_complex::Complex;
 
 /// FFT length at 48 kHz; it grows with the sample rate, so a bin stays about 6 Hz wide.
 const FFT_SIZE_AT_48K: u64 = 8192;
@@ -95,8 +95,8 @@ pub(super) struct SpectrogramBuilder {
     fft: Transform<f32>,
     /// Samples waiting for a full window, per channel.
     waiting: Vec<Vec<f32>>,
-    centred: Vec<f32>,
-    power: Vec<f32>,
+    /// Power of every bin in the two channels that share a transform.
+    powers: [Vec<f32>; 2],
     mean_power: Vec<f32>,
     rows: Vec<Row>,
     /// All channels first, then the front pair.
@@ -143,9 +143,7 @@ fn row_layout(rate: u32, bins: usize, hz_per_bin: f64) -> Vec<Row> {
 impl SpectrogramBuilder {
     pub(super) fn new(rate: u32, channels: usize) -> Self {
         let size = fft_size(rate);
-        let window: Vec<f32> = (0..size)
-            .map(|i| (0.5 - 0.5 * (TAU * i as f64 / size as f64).cos()) as f32)
-            .collect();
+        let window = hann_window(size);
         let sum: f32 = window.iter().sum();
         let bins = size / 2 + 1;
         let planes = if channels >= 2 { 3 } else { 1 };
@@ -156,8 +154,7 @@ impl SpectrogramBuilder {
             power_scale: (2.0 / sum).powi(2),
             fft: forward_f32(size),
             waiting: vec![Vec::with_capacity(size * 2); channels],
-            centred: Vec::with_capacity(size),
-            power: vec![0.0; bins],
+            powers: [vec![0.0; bins], vec![0.0; bins]],
             mean_power: vec![0.0; bins],
             rows: row_layout(rate, bins, f64::from(rate) / size as f64),
             planes: vec![Plane::new(); planes],
@@ -189,25 +186,33 @@ impl SpectrogramBuilder {
     fn analyse_frame(&mut self, start: usize, len: usize) {
         self.mean_power.fill(0.0);
         let share = 1.0 / self.waiting.len() as f32;
-        for (index, waiting) in self.waiting.iter().enumerate() {
-            let samples = &waiting[start..start + len];
-            // A constant offset would leak into the lowest bins.
-            let mean = samples.iter().sum::<f32>() / len.max(1) as f32;
-            self.centred.clear();
-            self.centred.extend(samples.iter().map(|s| s - mean));
-            self.fft.load_windowed(&self.centred, &self.window);
-            self.fft.run();
-            for ((power, mean), bin) in self
-                .power
-                .iter_mut()
-                .zip(&mut self.mean_power)
-                .zip(&self.fft.buffer)
-            {
-                *power = bin.norm_sqr() * self.power_scale;
-                *mean += *power * share;
+        let [first, second] = &mut self.powers;
+        // Two channels at a time: one as the real part of the transform, one as the imaginary part.
+        for (index, pair) in self.waiting.chunks(2).enumerate() {
+            self.fft.buffer.fill(Complex::default());
+            for (channel, waiting) in pair.iter().enumerate() {
+                let samples = &waiting[start..start + len];
+                // A constant offset would leak into the lowest bins.
+                let mean = samples.iter().sum::<f32>() / len.max(1) as f32;
+                let slots = self.fft.buffer.iter_mut();
+                for ((slot, &sample), &w) in slots.zip(samples).zip(&self.window) {
+                    let value = (sample - mean) * w;
+                    match channel {
+                        0 => slot.re = value,
+                        _ => slot.im = value,
+                    }
+                }
             }
-            if let Some(plane) = self.planes.get_mut(index + 1) {
-                plane.add(&self.rows, &self.power);
+            self.fft.run();
+            let sums = first.iter_mut().zip(second.iter_mut());
+            for (bin, ((first, second), mean)) in sums.zip(&mut self.mean_power).enumerate() {
+                [*first, *second] = self.fft.pair_powers(bin).map(|p| p * self.power_scale);
+                *mean += (*first + *second) * share;
+            }
+            for (offset, powers) in [&*first, &*second].into_iter().enumerate() {
+                if let Some(plane) = self.planes.get_mut(index * 2 + offset + 1) {
+                    plane.add(&self.rows, powers);
+                }
             }
         }
         // Mean power rather than a mono mix, where opposite channels would cancel out.

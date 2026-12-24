@@ -43,7 +43,6 @@ pub(super) fn link_effects(
     if let Err(e) = dsp_elem.set_params(dsp_params) {
         warn!("set_params failed in the transcoder: {:?}", e);
     }
-    dsp_elem.set_engine(selected_engine);
 
     let audioconvert_post = gst::ElementFactory::make("audioconvert")
         .build()

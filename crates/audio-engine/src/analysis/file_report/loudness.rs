@@ -56,7 +56,9 @@ impl LoudnessMeter {
         for block in &mut blocks {
             self.read_block(block)?;
         }
-        self.pending = blocks.remainder().to_vec();
+        let read = pending.len() - blocks.remainder().len();
+        self.pending = pending;
+        self.pending.drain(..read);
         Ok(())
     }
 

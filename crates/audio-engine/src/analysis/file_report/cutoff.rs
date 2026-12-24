@@ -17,10 +17,13 @@ const MIN_DROP_SHARE: f64 = 0.5;
 /// Quieter bands count as empty; how empty says nothing about the edge.
 const EMPTY_DB: f64 = -150.0;
 
-fn median(levels: &[f64]) -> f64 {
-    let mut sorted = levels.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    sorted[sorted.len() / 2]
+/// The middle level; of an even number, the louder one of the middle two.
+fn median(levels: &[f64], scratch: &mut Vec<f64>) -> f64 {
+    scratch.clear();
+    scratch.extend_from_slice(levels);
+    *scratch
+        .select_nth_unstable_by(levels.len() / 2, f64::total_cmp)
+        .1
 }
 
 /// `average` is the power of every FFT bin over the track. `None` when it is silent.
@@ -30,6 +33,8 @@ pub(super) fn find_cutoff(average: &[f64], hz_per_bin: f64) -> Option<SpectralCu
     }
     let bands = band_levels(average, hz_per_bin);
     let edges = SIDE_BANDS + EDGE_BANDS..=bands.len().saturating_sub(MIN_BANDS_ABOVE);
+    let mut scratch = Vec::with_capacity(bands.len());
+    let mut median = |levels: &[f64]| median(levels, &mut scratch);
     for edge in edges.rev() {
         let start = edge - EDGE_BANDS - SIDE_BANDS;
         // Medians, so that a single tone (a 15.7 kHz TV whine) does not look like an edge.

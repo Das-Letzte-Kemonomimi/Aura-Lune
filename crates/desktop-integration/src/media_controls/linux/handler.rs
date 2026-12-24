@@ -255,7 +255,7 @@ impl PlayerInterface for AuraluneMprisHandler {
         let (queue_item, engine_duration_ms) = self
             .on_engine(|e| {
                 let duration_ms = e.duration().map_or(0, |d| d.as_millis() as i64);
-                (e.current_queue_item(), duration_ms)
+                (e.current_item(), duration_ms)
             })
             .await?;
         if let Some(queue_item) = queue_item {

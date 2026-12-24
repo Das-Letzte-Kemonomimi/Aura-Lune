@@ -115,8 +115,8 @@ impl DspEngine {
                 min_tempo_ratio,
                 max_tempo_ratio,
                 supports_formants: false,
-                description:
-                    "Bit-perfect direct stream without DSP (zero CPU overhead)".to_string(),
+                description: "Bit-perfect direct stream without DSP (zero CPU overhead)"
+                    .to_string(),
             },
             DspEngine::RubberBand => DspCapabilities {
                 engine: *self,
@@ -125,9 +125,10 @@ impl DspEngine {
                 max_pitch_semitones,
                 min_tempo_ratio,
                 max_tempo_ratio,
-                supports_formants: true,
+                supports_formants: false,
                 description:
-                    "Precise Rubber Band R3 engine (as in Music Speed Changer, clean tempo down to 15%, transients)".to_string(),
+                    "Precise Rubber Band R2 engine (real time, crisp transients, tempo down to 15%)"
+                        .to_string(),
             },
             DspEngine::SoundTouch => DspCapabilities {
                 engine: *self,
@@ -137,8 +138,7 @@ impl DspEngine {
                 min_tempo_ratio,
                 max_tempo_ratio,
                 supports_formants: false,
-                description:
-                    "Lightweight SoundTouch engine (low CPU overhead)".to_string(),
+                description: "Lightweight SoundTouch engine (low CPU overhead)".to_string(),
             },
         }
     }
@@ -171,7 +171,7 @@ impl AudioFormat {
 /// DSP processing parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct DspParams {
-    /// Silnik DSP.
+    /// DSP engine.
     pub engine: DspEngine,
     /// Pitch in semitones (0.0 = no change, e.g. -12.0 to +12.0).
     pub pitch_semitones: f64,
@@ -267,7 +267,7 @@ pub fn semitones_to_pitch_ratio(semitones: f64) -> f64 {
     2.0f64.powf(semitones / 12.0)
 }
 
-/// Status operacji przetwarzania bloku audio.
+/// Outcome of processing one block of audio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProcessStatus {
     /// Output samples were produced.
@@ -278,7 +278,7 @@ pub enum ProcessStatus {
     Eos,
 }
 
-/// Ujednolicony interfejs procesora DSP.
+/// Common interface of the DSP processors.
 pub trait AudioProcessor: Send {
     /// Returns the engine name.
     fn name(&self) -> &'static str;

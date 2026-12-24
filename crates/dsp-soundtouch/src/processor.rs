@@ -35,6 +35,27 @@ impl SoundTouchProcessor {
             out_buffer: Vec::new(),
         }
     }
+
+    /// Appends everything the library has ready to `output`. `false` when there was nothing.
+    fn retrieve_available(
+        &mut self,
+        handle: SoundTouchHandle,
+        channels: usize,
+        output: &mut Vec<f32>,
+    ) -> bool {
+        let max_frames = (self.out_buffer.len() / channels) as u32;
+        let mut any = false;
+        loop {
+            let received = unsafe {
+                soundtouch_receive_samples(handle, self.out_buffer.as_mut_ptr(), max_frames)
+            } as usize;
+            if received == 0 {
+                return any;
+            }
+            any = true;
+            output.extend_from_slice(&self.out_buffer[..received * channels]);
+        }
+    }
 }
 
 impl Drop for SoundTouchProcessor {
@@ -142,27 +163,7 @@ impl AudioProcessor for SoundTouchProcessor {
             soundtouch_put_samples(handle, input.as_ptr(), num_frames as u32);
         }
 
-        let max_recv_frames = self.out_buffer.len() / channels;
-        let mut total_retrieved = 0;
-
-        loop {
-            let received = unsafe {
-                soundtouch_receive_samples(
-                    handle,
-                    self.out_buffer.as_mut_ptr(),
-                    max_recv_frames as u32,
-                )
-            } as usize;
-
-            if received == 0 {
-                break;
-            }
-
-            total_retrieved += received;
-            output.extend_from_slice(&self.out_buffer[..received * channels]);
-        }
-
-        if total_retrieved > 0 {
+        if self.retrieve_available(handle, channels, output) {
             Ok(ProcessStatus::Ok)
         } else {
             Ok(ProcessStatus::Buffering)
@@ -202,27 +203,7 @@ impl AudioProcessor for SoundTouchProcessor {
             soundtouch_flush(handle);
         }
 
-        let max_recv_frames = self.out_buffer.len() / channels;
-        let mut total_retrieved = 0;
-
-        loop {
-            let received = unsafe {
-                soundtouch_receive_samples(
-                    handle,
-                    self.out_buffer.as_mut_ptr(),
-                    max_recv_frames as u32,
-                )
-            } as usize;
-
-            if received == 0 {
-                break;
-            }
-
-            total_retrieved += received;
-            output.extend_from_slice(&self.out_buffer[..received * channels]);
-        }
-
-        if total_retrieved > 0 {
+        if self.retrieve_available(handle, channels, output) {
             Ok(ProcessStatus::Ok)
         } else {
             Ok(ProcessStatus::Eos)

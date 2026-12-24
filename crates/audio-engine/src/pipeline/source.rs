@@ -81,7 +81,7 @@ impl AudioEngine {
     /// A provider track is left alone: resolving it goes to the network.
     pub fn preload_current(&self) -> Result<bool, AudioEngineError> {
         let load_generation = self.load_generation.load(Ordering::SeqCst);
-        let Some(item) = self.current_queue_item() else {
+        let Some(item) = self.current_item() else {
             return Ok(false);
         };
         if item.uri.starts_with("auralune-provider://") {
@@ -196,14 +196,7 @@ impl AudioEngine {
             old_deck.remove(&pipeline);
         }
         if let Some(old_stems) = old_stems {
-            let _ = old_stems.audiomixer.set_state(gst::State::Null);
-            for el in &old_stems.stem_elements {
-                let _ = el.set_state(gst::State::Null);
-                let _ = pipeline.remove(el);
-            }
-            let _ = pipeline.remove(&old_stems.audiomixer);
-            let _ = old_stems.gain.element().set_state(gst::State::Null);
-            let _ = pipeline.remove(old_stems.gain.element());
+            old_stems.remove(&pipeline);
         }
         Ok((pipeline, queue_sink_pad))
     }

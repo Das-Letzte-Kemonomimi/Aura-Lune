@@ -28,10 +28,10 @@ The GStreamer streaming threads (pad probes, the `auralune_dsp` element, `dsp-*`
 - **Never** allocate (`Vec::new()`, `Box::new()`, `String`, `format!`), do file or network I/O, log unthrottled, or take a mutex there.
 - The one documented exception: `auralune_dsp` holds its state mutex for one buffer, because Rubber Band / SoundTouch need `&mut`. Control-plane code keeps that critical section to a field update or a swap. `prepare()` for a new format or block size runs **outside** the lock, and the prepared processor is swapped in. Bypass is lock-free (atomic engine flag, bit-perfect passthrough).
 - Talk to the audio thread through atomics (`rt_cell::RtCell`; `crossbeam`'s `AtomicCell` spins for anything wider than a word), pre-allocated buffers or lock-free channels. Cache Caps-derived values (channel count) instead of querying them per buffer.
-- View buffer bytes as `f32` only through `audio_engine::rt` (`f32_samples`, `map_f32_samples_in_place`, `map_stereo_frames_in_place`, …), which check alignment and fall back to a copy. **Never `slice::from_raw_parts` on buffer bytes.** Rate-limit hot-path logging with `rt::RateLimiter`.
+- View buffer bytes as `f32` only through `audio_engine::rt` (`f32_samples`, `map_f32_samples_in_place`, `process_f32_in_place`, …), which check alignment and fall back to a copy. **Never `slice::from_raw_parts` on buffer bytes.** Rate-limit hot-path logging with `rt::RateLimiter`.
 - Lock order in `pipeline/`: `inner` may be held while taking `queue`, **never the reverse**. Use `sync::LockExt::lock_safe()`, not `lock().unwrap()`.
 - Build GStreamer URIs only with `audio_engine::uri` (`media_uri`, `media_uri_checked`, `local_path`) — **including in tests**. Never `format!("file://{path}")`, which breaks on Windows drive paths.
-- Decoders for analysis go through `analysis::decode::DecodeSession` (timed pulls, bus error check, `Null` on drop). Waveforms stream through `WaveformAccumulator`; never buffer a whole track.
+- Decoders for analysis go through `analysis::decode::DecodeSession` (timed pulls, bus error check, `Null` on drop). Waveforms stream through `SpectralWaveformAccumulator`; never buffer a whole track.
 
 ## Per-Crate Rules
 

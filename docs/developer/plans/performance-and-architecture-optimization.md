@@ -42,19 +42,21 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Location:** `crates/audio-engine/src/dsp_node/state.rs:209-216`
   - **Issue:** `set_params` calls FFI `.set_params(params)` on *both* RubberBand and SoundTouch under the streaming lock. Because `params.validate()` checks only `params.engine.limits()`, RubberBand-only values (e.g. `tempo_ratio = 0.2`, `pitch = ±24`) are forwarded to SoundTouch FFI if SoundTouch was previously prepared.
   - **Fix:** Match `params.engine` and update only the active prepared engine (`rubberband_prepared.is_some()` / `soundtouch_prepared.is_some()`). Ensure switching to an already-prepared other engine reapplies `self.params` (`install_prepared` already handles newly prepared engines).
-- [ ] **Pre-reserve `unaligned_input` fallback buffer** (`HIGH`)
+- [x] **Pre-reserve `unaligned_input` fallback buffer** (`HIGH`)
   - **Location:** `crates/audio-engine/src/dsp_node/state.rs:164-176`, `element.rs:193-200`
   - **Issue:** `reserve_processing_buffers` pre-reserves `out_buffer` and `fifo`, but omits `unaligned_input`. If an unaligned GStreamer buffer arrives, `rt::extend_f32_samples` heap-allocates on the streaming thread.
   - **Fix:** Reserve `self.unaligned_input` for `TYPICAL_INPUT_FRAMES.max(self.block_size) * channels` inside `reserve_processing_buffers`.
-- [ ] **Reduce triple sample copy on the RT path** (`MEDIUM`)
+- [-] **Reduce triple sample copy on the RT path** (`MEDIUM`)
+  - **Not done:** copying one buffer costs next to nothing compared with the time stretching, and skipping the FIFO would complicate timestamps on the real-time path.
   - **Location:** `crates/audio-engine/src/dsp_node/element.rs:230-232`, `state.rs:334-335`
   - **Issue:** Processed audio is copied `out_buffer` → `fifo` → `gst::Buffer`.
   - **Fix:** When `fifo.is_empty()` and `out_buffer.len() >= block_samples`, emit directly from `out_buffer` into `gst::Buffer` before enqueueing only any remainder into `fifo`.
-- [ ] **Regression tests:** Add tests in `crates/audio-engine/tests/it/` covering failed `prepare()` not poisoning `is_prepared_for` and `set_params` engine isolation.
+- [x] **Regression tests:** Add tests in `crates/audio-engine/tests/it/` covering failed `prepare()` not poisoning `is_prepared_for` and `set_params` engine isolation.
+  - **Done:** in `dsp_node/state_test.rs`.
 
 ### 1.2 60 Hz Analyser Allocation Elimination
 
-- [ ] **Eliminate 4 `Vec` allocations/frame in `scope::trace` (~5–21 MB/s churn)** (`HIGH`)
+- [x] **Eliminate 4 `Vec` allocations/frame in `scope::trace` (~5–21 MB/s churn)** (`HIGH`)
   - **Location:** `crates/audio-engine/src/analyser/scope.rs:74-133`, `crates/audio-engine/src/analyser/frame.rs`
   - **Issue:** Every 60 Hz frame allocates `frames: Vec<[f32; 2]>`, `signal: Vec<f32>`, and two `Sums(Vec<f64>)` (~344 KB × 60 ≈ 20.6 MB/s at 192 kHz; ~5.2 MB/s at 48 kHz). Line 120 `edge(i + 1) - edge(i)` also calls `sums.until()` twice per interior point (800 calls instead of 401 per channel).
   - **Fix:** Add a `ScopeScratch` struct (`frames`, `signal`, `sums`) owned by `Plan` (reused across frames). Clear/refill buffers in place and compute edges in one pass (`let mut prev = edge(0); for i in 0..SCOPE_POINTS { let next = edge(i + 1); ...; prev = next; }`).
@@ -63,26 +65,27 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Location:** `crates/audio-engine/src/analyser/frame.rs:46-61`
   - **Issue:** `.flat_map(level).collect::<Vec<u8>>()` reports `size_hint().0 == 0`, so `Vec` starts at capacity 0 and reallocates ~9 times per frame to reach its fixed 946 bytes.
   - **Fix:** Define `const FRAME_BYTES: usize = 2 * 5 + 4 * 2 + 2 * DISPLAY_BANDS + 2 * SCOPE_POINTS;` (946), allocate `Vec::with_capacity(FRAME_BYTES)`, and push slices directly.
-- [ ] **Cache per-band FFT bin ranges & weights in `Plan`** (`HIGH`)
+- [x] **Cache per-band FFT bin ranges & weights in `Plan`** (`HIGH`)
   - **Location:** `crates/audio-engine/src/analyser/frame.rs:108-156`, `crates/audio-engine/src/spectrum.rs:70-90`
   - **Issue:** `Plan::bands()` invokes `band_level()` 128×/frame, recomputing fractional bin ranges/weights and performing separate L/R conjugate lookups per bin even though weights depend solely on `sample_rate`.
   - **Fix:** Precompute `(resolution, first_bin, last_bin, edge shares)` once in `Plan::new(sample_rate)` and add `BandFft::power_stereo(bin) -> [f32; 2]` to compute both channels from a single mirrored conjugate lookup. Verify numeric equivalence with existing `analyser` / `spectrum` tests.
 
 ### 1.3 Offline Analysis, HPSS, Stems & Sound-Embed Performance
 
-- [ ] **Preserve `pending` buffer capacity in `LoudnessMeter::push`** (`HIGH`)
+- [x] **Preserve `pending` buffer capacity in `LoudnessMeter::push`** (`HIGH`)
   - **Location:** `crates/audio-engine/src/analysis/file_report/loudness.rs:52-61`
   - **Issue:** `std::mem::take(&mut self.pending)` + `blocks.remainder().to_vec()` frees and reallocates `pending` on every decoded GStreamer chunk.
   - **Fix:** Iterate full blocks by slice index, then `self.pending.copy_within(consumed.., 0); self.pending.truncate(rem);`.
-- [ ] **Pack stereo `(L, R)` into a single complex FFT in `SpectrogramBuilder`** (`HIGH`)
+- [x] **Pack stereo `(L, R)` into a single complex FFT in `SpectrogramBuilder`** (`HIGH`)
+  - **Done:** for any channel count, two channels per transform.
   - **Location:** `crates/audio-engine/src/analysis/file_report/spectrogram.rs:189-212`
   - **Issue:** Runs separate complex FFTs (up to 65,536 points at 384 kHz) per channel and copies into `self.centred` before `load_windowed`, whereas `hpss.rs`, `waveform.rs`, and `analyser/frame.rs` already pack stereo into one complex FFT.
   - **Fix:** For `channels == 2`, load `Complex::new((l - mean_l) * w, (r - mean_r) * w)` directly into `self.fft.buffer` and extract L/R spectra via conjugate symmetry (keeping the existing loop for `channels != 2`).
-- [ ] **Replace O(B² log B) median loop in `find_cutoff`** (`HIGH`)
+- [x] **Replace O(B² log B) median loop in `find_cutoff`** (`HIGH`)
   - **Location:** `crates/audio-engine/src/analysis/file_report/cutoff.rs:20-38`
   - **Issue:** Calls `levels.to_vec()` + full `sort_by` 3 times per edge (up to ~2,850 allocations for 192 kHz files).
   - **Fix:** Reuse a single scratch `Vec<f64>` and use `select_nth_unstable_by(..., f64::total_cmp)`.
-- [ ] **Waveform accumulator micro-optimizations** (`MEDIUM`)
+- [x] **Waveform accumulator micro-optimizations** (`MEDIUM`)
   - **Location:** `crates/audio-engine/src/analysis/waveform.rs:34-35, 270-274`
   - **Fix:** Use `select_nth_unstable_by` (O(N)) in `shape_levels` instead of full `sort_by` (O(N log N)); only zero `self.fft.buffer[valid_len..]` when `valid_len < SPECTRAL_FFT_SIZE`.
 - [x] **Fix BPM tag `.trim()` bug & deduplicate `read_bpm_tag`** (`MEDIUM`)
@@ -94,42 +97,50 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Not done:** FFT bins do not match the note frequencies, so detected keys could change; the gain is small.
   - **Location:** `crates/audio-engine/src/analysis/key_bpm.rs:150-222`
   - **Issue:** `find_key` runs ~44 direct O(N) dot products (~180k FMAs/frame) and permanently holds ~1.4 MB in `static ANALYSIS_KEY_PROBES`. A single 2048-point FFT is ~8× faster with zero permanent 1.4 MB table.
-- [ ] **Avoid redundant chromagram pass and `exp`/`ln` round-trips in `chords.rs`** (`HIGH`)
+- [-] **Avoid redundant chromagram pass and `exp`/`ln` round-trips in `chords.rs`** (`HIGH`)
+  - **Not done:** the logarithms take a few milliseconds of an analysis of several seconds, and one shared chromagram could show another key than the library.
   - **Location:** `crates/audio-engine/src/analysis/chords.rs:178-186, 273, 357-359, 454-467`
   - **Fix:** Pass log-softmax emissions directly into `viterbi` (eliminates `109 × num_beats` `exp`/`ln` pairs); replace `rms_sorted` full sort with `chroma::median`; reuse `StftChroma` in `analyze_track_chords_and_grid` instead of running `detect_key_from_samples` + `StftChroma::compute` separately.
-- [ ] **Prevent truncated timeout cache poisoning in transcription** (`MEDIUM`)
+- [x] **Prevent truncated timeout cache poisoning in transcription** (`MEDIUM`)
+  - **Done:** without `swap_remove`, which could reorder notes with the same onset.
   - **Partly done:** decoding is complete or an error now; note-name clean-up in Phase 2.
   - **Location:** `crates/audio-engine/src/analysis/transcription.rs:17-20, 73-93, 134-155, 333-335`
   - **Fix:** Switch `analyze_track_transcription` from `decode_snippet_for_analysis` to `decode_complete_for_analysis`; reuse `super::CHROMATIC_NOTES` and `ANALYSIS_SAMPLE_RATE as f64`; use `swap_remove` on `active_notes`/`still_active` (sorted later at line 160).
-- [ ] **Explicit `AnalysisError::Timeout` mapping & decode helper deduplication** (`MEDIUM`)
+- [x] **Explicit `AnalysisError::Timeout` mapping & decode helper deduplication** (`MEDIUM`)
   - **Partly done:** timeouts are reported; the decode helpers are merged in Phase 2.
   - **Location:** `crates/audio-engine/src/analysis/decode.rs:312-391, 418-420`, `crates/audio-engine/src/analysis/replaygain.rs:111`
   - **Fix:** Return `AnalysisError::Timeout(...)` explicitly in `decode_stereo_for_stems` and `analyze_track_replaygain` (instead of `.into()` → `AnalysisError::Pipeline`). Merge `decode_complete_for_analysis` and `decode_mono_22k` with a `strict_timeout: bool` parameter.
-- [ ] **Reduce peak RAM by ~127 MB in `separate_stem_project`** (`MEDIUM`)
+- [x] **Reduce peak RAM by ~127 MB in `separate_stem_project`** (`MEDIUM`)
+  - **Done:** one drum piece in memory at a time.
   - **Location:** `crates/audio-engine/src/stem_separator/project.rs:116-129`
   - **Fix:** Compute `cymbals`, accumulate into `pieces_sum`, write to disk, and drop `cymbals` before computing `toms` (preserves addition order `kick + snare + hihat + cymbals + toms`).
 - [ ] **HPSS & `Fade::apply` fast paths** (`MEDIUM`)
+  - **Partly done:** median done. The fade computes its gain only during a crossfade (by estimate far below 1% of a core), so real-time code stays as it is; parallel HPSS is a separate design decision.
   - **Location:** `crates/audio-engine/src/hpss.rs:36-49`, `crates/audio-engine/src/pipeline/envelope.rs:34-63`
   - **Fix:** Use `f32::total_cmp` in `quick_median` (and evaluate `std::thread::scope` parallelism across frame chunks with `R_TIME` halos). In `Fade::apply`, use `rt::process_f32_in_place` with a stereo fast path and step gain via complex rotation or 32-frame linear sub-blocks to eliminate per-frame `sin`/`cos` calls.
-- [ ] **`sound-embed` allocation reductions** (`LOW–MEDIUM`)
+- [-] **`sound-embed` allocation reductions** (`LOW–MEDIUM`)
+  - **Not done:** one small allocation next to a model run, and a tokenizer that only sees one short search text.
   - **Location:** `crates/sound-embed/src/tokenizer.rs:111-117`, `frontend.rs:123-135`
   - **Fix:** Key `merges` lookup without cloning `(pair[0].clone(), pair[1].clone())` per pair per pass; avoid allocating a 1.92 MB `padded` `Vec<f32>` in `MelFrontend::log_mel`.
 
 ### 1.4 Pipeline Correctness, Deduplication & Cleanup
 
-- [ ] **Prevent orphaned GStreamer elements on partial stem load failure** (`HIGH`)
+- [x] **Prevent orphaned GStreamer elements on partial stem load failure** (`HIGH`)
   - **Location:** `crates/audio-engine/src/pipeline/stems.rs:10-67, 92-147`
   - **Fix:** Guard `audiomixer`, `gain_el`, and each branch's elements with a rollback guard that removes/discards created elements if any step returns `Err` before committing to `inner.source.stem_mixer_elements`.
-- [ ] **Acquire `source_lock` in `mark_errored`** (`HIGH`)
+- [x] **Acquire `source_lock` in `mark_errored`** (`HIGH`)
+  - **Done:** and compare the source generation, otherwise the wait could end by stopping the new track.
   - **Location:** `crates/audio-engine/src/pipeline/bus/eos.rs:159-176`
   - **Fix:** Take `let _source_guard = self.source_lock.lock_safe();` before resetting state and calling `close_output` so concurrent loads/restarts cannot race with bus error teardown.
 - [ ] **Fix deferred `freeverb` unlink parking & split `pipeline/dsp.rs` (485 lines)** (`HIGH` / `LOW–MEDIUM`)
+  - **Partly done:** split only, in Phase 6: after a timeout the element may still be linked, and parking it would stop the sound.
   - **Location:** `crates/audio-engine/src/pipeline/dsp.rs:209-225`
   - **Fix:** Ensure `freeverb` is parked (`set_locked_state(true); set_state(Null)`) even when the 20 ms paused unlink wait times out, and extract reverb relinking into `crates/audio-engine/src/pipeline/reverb.rs` (reduces `dsp.rs` to ~315 lines).
 - [ ] **Deduplicate GStreamer caps queries in `status_snapshot`** (`MEDIUM`)
+  - **Partly done:** one query per snapshot; no dirty flag, because a missed update would leave the wrong dither running.
   - **Location:** `crates/audio-engine/src/pipeline/snapshot.rs:65-88, 118-161, 190-195`
   - **Fix:** Fetch `(decoded_info, output_caps)` once inside `status_snapshot` and pass both into `signal_path` and `audio_path`; guard `refresh_dither` with a dirty flag/generation counter.
-- [ ] **Deduplication & dead code cleanup** (`MEDIUM` / `LOW`)
+- [x] **Deduplication & dead code cleanup** (`MEDIUM` / `LOW`)
   - Extract `crate::fft::hann_window(len: usize) -> Vec<f32>` (replaces 4 copies in `hpss.rs`, `analysis/chroma.rs`, `analysis/waveform.rs`, `analysis/file_report/spectrogram.rs`).
   - Extract `SoundTouchProcessor::retrieve_available` (`crates/dsp-soundtouch/src/processor.rs:145-163, 205-223`).
   - Reuse `inner.apply_equalizer_bands()` in `pipeline/equalizer.rs:41-48`; delete stray comment at lines 264–266.

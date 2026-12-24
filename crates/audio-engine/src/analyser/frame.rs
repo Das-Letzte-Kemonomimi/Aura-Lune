@@ -2,9 +2,9 @@
 
 use super::history::{Located, SampleHistory};
 use super::loudness::{Loudness, LoudnessMeter};
-use super::scope::{ScopeTrace, trace};
+use super::scope::{ScopeScratch, ScopeTrace, trace};
 use crate::fft::{Transform, forward_f32};
-use crate::spectrum::{DISPLAY_BANDS, Resolution, band_edges, band_level, resolution_at};
+use crate::spectrum::{BandBins, DISPLAY_BANDS, Resolution, band_edges, resolution_at};
 use rustfft::num_complex::Complex;
 use std::f32::consts::PI;
 
@@ -103,18 +103,6 @@ impl BandFft {
         }
         self.fft.run();
     }
-
-    /// Power of a bin in the left or right channel.
-    fn power(&self, channel: usize, bin: usize) -> f32 {
-        let spectrum = &self.fft.buffer;
-        let mirrored = spectrum[(spectrum.len() - bin) % spectrum.len()].conj();
-        let sum = if channel == 0 {
-            spectrum[bin] + mirrored
-        } else {
-            spectrum[bin] - mirrored
-        };
-        sum.norm_sqr() / 4.0
-    }
 }
 
 /// Everything prepared for one sample rate.
@@ -122,37 +110,44 @@ struct Plan {
     sample_rate: u32,
     long: BandFft,
     short: BandFft,
-    edges: [f32; DISPLAY_BANDS + 1],
+    /// Where each band is measured.
+    bands: [(Resolution, BandBins); DISPLAY_BANDS],
     loudness: LoudnessMeter,
+    scope: ScopeScratch,
 }
 
 impl Plan {
     fn new(sample_rate: u32) -> Self {
+        let edges = band_edges(sample_rate);
         Self {
             sample_rate,
             long: BandFft::new(Resolution::Long, sample_rate),
             short: BandFft::new(Resolution::Short, sample_rate),
-            edges: band_edges(sample_rate),
+            bands: std::array::from_fn(|band| {
+                let range = [edges[band], edges[band + 1]];
+                let resolution = resolution_at(range[0]);
+                let size = resolution.fft_size(sample_rate);
+                (resolution, BandBins::new(range, sample_rate, size))
+            }),
             loudness: LoudnessMeter::new(sample_rate),
+            scope: ScopeScratch::default(),
         }
     }
 
     fn bands(&mut self, history: &SampleHistory, at: &Located) -> [[u8; DISPLAY_BANDS]; 2] {
         self.long.run(history, at);
         self.short.run(history, at);
-        std::array::from_fn(|channel| {
-            std::array::from_fn(|band| {
-                let range = [self.edges[band], self.edges[band + 1]];
-                let source = match resolution_at(range[0]) {
-                    Resolution::Long => &self.long,
-                    Resolution::Short => &self.short,
-                };
-                let level = band_level(range, self.sample_rate, source.window.len(), |bin| {
-                    source.power(channel, bin)
-                });
-                (level * 255.0).round() as u8
-            })
-        })
+        let mut levels = [[0; DISPLAY_BANDS]; 2];
+        for (band, (resolution, bins)) in self.bands.iter().enumerate() {
+            let source = match resolution {
+                Resolution::Long => &self.long,
+                Resolution::Short => &self.short,
+            };
+            let [left, right] = bins.levels(|bin| source.fft.pair_powers(bin));
+            levels[0][band] = (left * 255.0).round() as u8;
+            levels[1][band] = (right * 255.0).round() as u8;
+        }
+        levels
     }
 }
 
@@ -181,7 +176,7 @@ impl FrameAnalyser {
         }
         let bands = plan.bands(history, &at);
         let loudness = plan.loudness.measure(history, &at);
-        let scope = trace(history, &at);
+        let scope = trace(history, &at, &mut plan.scope);
 
         let rate = u64::from(rate);
         let since_last = frame.saturating_sub(self.last_frame);
