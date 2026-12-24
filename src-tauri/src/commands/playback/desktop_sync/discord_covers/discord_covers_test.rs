@@ -1,3 +1,4 @@
+use super::cache::DISCORD_COVER_CACHE_CAP;
 use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

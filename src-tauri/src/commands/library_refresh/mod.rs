@@ -1,11 +1,24 @@
 //! "Refresh library": the one-job-at-a-time lock, progress events, the pre-refresh backup,
 //! remembered library folders and the artists credited on a track.
 
+mod backups;
+mod roots;
+
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use crate::AppState;
 use audio_engine::sync::LockExt;
+pub use backups::prune_backups;
+use backups::{
+    REGROUP_BACKUP_PREFIX, WATCH_BACKUP_PREFIX, new_backup_path, prune_backups_in_parent,
+};
+pub(super) use backups::{prepare_backup, prune_old_backups};
 use library::{RefreshMode, RefreshProgress, RefreshSummary};
+pub(crate) use roots::load_scan_roots;
+pub(super) use roots::save_scan_roots;
+pub use roots::{
+    SETTING_LIBRARY_SCAN_ROOTS, merge_scan_roots, remember_scan_roots, validate_library_folder,
+};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,18 +30,6 @@ use tracing::{debug, info, warn};
 
 /// Progress of a running refresh (`running: false` once it ends).
 pub const LIBRARY_REFRESH_PROGRESS_EVENT: &str = "auralune://library-refresh-progress";
-
-/// JSON array of the library folders the user scanned (canonical, no nested duplicates).
-pub const SETTING_LIBRARY_SCAN_ROOTS: &str = "library.scanRoots";
-
-/// Pre-refresh database copies kept in `<app data>/backups/`.
-const BACKUPS_KEPT: usize = 3;
-const BACKUP_PREFIX: &str = "library-pre-refresh-";
-/// Copies taken by folder watching rotate on their own, so deleting a few files cannot push
-/// out the copy from before a full scan.
-const WATCH_BACKUP_PREFIX: &str = "library-pre-watch-";
-/// The copy from before new grouping rules were applied.
-const REGROUP_BACKUP_PREFIX: &str = "library-pre-regroup-";
 /// The [`GROUPING_RULES_VERSION`] the library was last grouped with.
 const SETTING_GROUPING_RULES: &str = "library.groupingRulesVersion";
 /// Progress events are capped at 10 Hz; a phase change is always sent.
@@ -275,31 +276,6 @@ pub(crate) async fn check_watched_folders(
     Ok(())
 }
 
-/// A new file name in `<app data>/backups/` for a copy taken before a destructive step.
-pub(super) async fn prepare_backup(app: &AppHandle) -> Result<PathBuf, CommandError> {
-    new_backup_path(app, BACKUP_PREFIX).await
-}
-
-async fn new_backup_path(app: &AppHandle, prefix: &'static str) -> Result<PathBuf, CommandError> {
-    let backups_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| CommandError::internal(format!("App data directory unavailable: {e}")))?
-        .join("backups");
-    tokio::task::spawn_blocking(move || next_backup_path(&backups_dir, prefix)).await?
-}
-
-pub(super) async fn prune_old_backups(backup: &Path) -> Result<(), CommandError> {
-    prune_backups_in_parent(backup, BACKUP_PREFIX).await
-}
-
-async fn prune_backups_in_parent(backup: &Path, prefix: &'static str) -> Result<(), CommandError> {
-    if let Some(dir) = backup.parent().map(Path::to_path_buf) {
-        tokio::task::spawn_blocking(move || prune_backups(&dir, prefix, BACKUPS_KEPT)).await?;
-    }
-    Ok(())
-}
-
 #[tauri::command]
 pub async fn get_library_refresh_progress(
     state: State<'_, AppState>,
@@ -382,111 +358,4 @@ async fn regroup_after_update(app: &AppHandle, state: &AppState) -> Result<bool,
         .set_app_setting(SETTING_GROUPING_RULES, &GROUPING_RULES_VERSION.to_string())
         .await?;
     Ok(changed)
-}
-
-pub(crate) async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
-    db.get_app_setting(SETTING_LIBRARY_SCAN_ROOTS)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|s| domain::paths::strip_verbatim_prefix(PathBuf::from(s)))
-        .collect()
-}
-
-/// Adds scanned folders to [`SETTING_LIBRARY_SCAN_ROOTS`]; folders inside them are dropped.
-/// Anything that is not a usable library folder (a file, `/`) is ignored.
-pub async fn remember_scan_roots(db: &Database, folders: Vec<PathBuf>) {
-    let usable = tokio::task::spawn_blocking(move || {
-        folders
-            .iter()
-            .filter_map(|path| validate_library_folder(path).ok())
-            .collect::<Vec<_>>()
-    })
-    .await
-    .unwrap_or_default();
-    if usable.is_empty() {
-        return;
-    }
-    let roots = usable
-        .into_iter()
-        .fold(load_scan_roots(db).await, merge_scan_roots);
-    if let Err(err) = save_scan_roots(db, &roots).await {
-        warn!("Could not remember the library folder: {err}");
-    }
-}
-
-pub(super) async fn save_scan_roots(db: &Database, roots: &[PathBuf]) -> Result<(), CommandError> {
-    let encoded: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
-    let json =
-        serde_json::to_string(&encoded).map_err(|e| CommandError::internal(e.to_string()))?;
-    db.set_app_setting(SETTING_LIBRARY_SCAN_ROOTS, &json)
-        .await?;
-    Ok(())
-}
-
-/// The canonical form of a folder that may join the library: an existing directory given by an
-/// absolute, UTF-8 path, other than `/`. Blocking.
-pub fn validate_library_folder(path: &Path) -> Result<PathBuf, CommandError> {
-    if !path.is_absolute() {
-        return Err(CommandError::validation(
-            "A library folder needs an absolute path",
-        ));
-    }
-    let canonical = domain::paths::strip_verbatim_prefix(path.canonicalize()?);
-    if !canonical.is_dir() {
-        return Err(CommandError::validation(
-            "A library folder must be a directory",
-        ));
-    }
-    if canonical.parent().is_none() || canonical.to_str().is_none() {
-        return Err(CommandError::validation(
-            "This folder cannot be added to the library",
-        ));
-    }
-    Ok(canonical)
-}
-
-/// Adds `root` unless a stored folder already contains it, and drops stored folders inside it.
-pub fn merge_scan_roots(mut roots: Vec<PathBuf>, root: PathBuf) -> Vec<PathBuf> {
-    if roots.iter().any(|r| root.starts_with(r)) {
-        return roots;
-    }
-    roots.retain(|r| !r.starts_with(&root));
-    roots.push(root);
-    roots.sort();
-    roots
-}
-
-/// A fresh, not yet existing backup file name in `dir` (created if needed).
-fn next_backup_path(dir: &Path, prefix: &str) -> Result<PathBuf, CommandError> {
-    std::fs::create_dir_all(dir)?;
-    let stamp = crate::clock::since_epoch().as_secs();
-    let mut candidate = dir.join(format!("{prefix}{stamp}.db"));
-    let mut n = 1;
-    while candidate.exists() {
-        candidate = dir.join(format!("{prefix}{stamp}-{n}.db"));
-        n += 1;
-    }
-    Ok(candidate)
-}
-
-/// Keeps the `keep` newest backups named `prefix…` in `dir` and deletes the older ones.
-pub fn prune_backups(dir: &Path, prefix: &str, keep: usize) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut backups: Vec<(SystemTime, PathBuf)> = entries
-        .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
-        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
-        .collect();
-    backups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    for (_, path) in backups.into_iter().skip(keep) {
-        if let Err(err) = std::fs::remove_file(&path) {
-            warn!("Could not delete old backup {}: {err}", path.display());
-        }
-    }
 }

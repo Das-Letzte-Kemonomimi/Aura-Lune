@@ -1,27 +1,9 @@
-//! Public cover addresses for Discord, looked up once per album.
+//! Finding the cover of a song: saved ones first, then the stores.
 
 use super::*;
-use crate::single_flight::SingleFlightLocks;
-use desktop_integration::{DiscordRpcController, DiscordTrackInfo};
-use std::collections::{HashMap, VecDeque};
-use std::sync::{LazyLock, RwLock};
-use std::time::{Duration, Instant};
-use tracing::warn;
-
-fn album_cache_key(album_id: Option<i64>) -> Option<String> {
-    album_id
-        .filter(|&id| id > 0)
-        .map(|id| format!("album:{id}"))
-}
-
-const DISCORD_COVER_CACHE_CAP: usize = 512;
-
-/// How long a failed cover lookup is not repeated (the same album on every track change).
-const COVER_MISS_TTL: Duration = Duration::from_secs(600);
 
 /// How long a cover that is not saved with its album is remembered across restarts.
 const SAVED_COVER_TTL_SECS: i64 = 7 * 24 * 60 * 60;
-
 /// How long "nothing found" is remembered across restarts.
 const SAVED_MISS_TTL_SECS: i64 = 24 * 60 * 60;
 
@@ -29,165 +11,26 @@ const SAVED_MISS_TTL_SECS: i64 = 24 * 60 * 60;
 static LOOKUP_LOCKS: LazyLock<SingleFlightLocks<String>> =
     LazyLock::new(SingleFlightLocks::default);
 
-struct CachedCover {
-    url: String,
-    album_id: Option<i64>,
-}
-
-/// Bounded cover-URL + temporary miss cache shared across `AppState`.
-#[derive(Default)]
-pub struct DiscordCoverCache {
-    entries: HashMap<String, CachedCover>,
-    order: VecDeque<String>,
-    misses: HashMap<String, (Instant, Option<i64>)>,
-}
-
-impl DiscordCoverCache {
-    pub fn get(&self, key: &str) -> Option<&str> {
-        self.entries.get(key).map(|cover| cover.url.as_str())
-    }
-
-    pub fn insert(&mut self, key: String, url: String) {
-        self.store(
-            key,
-            CachedCover {
-                url,
-                album_id: None,
-            },
-        );
-    }
-
-    fn store(&mut self, key: String, cover: CachedCover) {
-        if !self.entries.contains_key(&key) {
-            while self.entries.len() >= DISCORD_COVER_CACHE_CAP {
-                let Some(evicted) = self.order.pop_front() else {
-                    break;
-                };
-                self.entries.remove(&evicted);
-            }
-            self.order.push_back(key.clone());
-        }
-        self.misses.remove(&key);
-        self.entries.insert(key, cover);
-    }
-
-    /// Caches under `cache_key` only, remembering which album the cover was found for.
-    pub fn insert_for_album(&mut self, cache_key: &str, album_id: Option<i64>, url: &str) {
-        if cache_key.is_empty() {
-            return;
-        }
-        let cover = CachedCover {
-            url: url.to_string(),
-            album_id: album_id.filter(|&id| id > 0),
-        };
-        self.store(cache_key.to_string(), cover);
-    }
-
-    pub fn insert_album_and_key(&mut self, album_id: Option<i64>, cache_key: &str, url: &str) {
-        if let Some(album_key) = album_cache_key(album_id) {
-            self.insert_for_album(&album_key, album_id, url);
-        }
-        self.insert_for_album(cache_key, album_id, url);
-    }
-
-    /// Forgets `cache_key` and everything cached for the album, under whichever artist.
-    pub fn remove_album_and_key(&mut self, album_id: Option<i64>, cache_key: &str) {
-        let album_id = album_id.filter(|&id| id > 0);
-        let album_key = album_cache_key(album_id);
-        let of_album = |id: Option<i64>| album_id.is_some() && id == album_id;
-        self.entries.retain(|key, cover| {
-            key != cache_key && album_key.as_ref() != Some(key) && !of_album(cover.album_id)
-        });
-        self.order.retain(|key| self.entries.contains_key(key));
-        self.misses
-            .retain(|key, (_, id)| key != cache_key && !of_album(*id));
-    }
-
-    pub fn key_belongs_to_album(&self, cache_key: &str, album_id: i64) -> bool {
-        let found = self.entries.get(cache_key).and_then(|cover| cover.album_id);
-        let missed = self.misses.get(cache_key).and_then(|(_, id)| *id);
-        found == Some(album_id) || missed == Some(album_id)
-    }
-
-    pub fn recently_missed(&mut self, cache_key: &str) -> bool {
-        match self.misses.get(cache_key) {
-            Some((at, _)) if at.elapsed() < COVER_MISS_TTL => true,
-            Some(_) => {
-                self.misses.remove(cache_key);
-                false
-            }
-            None => false,
-        }
-    }
-
-    pub fn remember_miss(&mut self, cache_key: String, album_id: Option<i64>) {
-        if self.misses.len() >= DISCORD_COVER_CACHE_CAP && !self.misses.contains_key(&cache_key) {
-            // Room for one more: the expired misses go first, then the oldest one.
-            self.misses
-                .retain(|_, (at, _)| at.elapsed() < COVER_MISS_TTL);
-            if self.misses.len() >= DISCORD_COVER_CACHE_CAP {
-                let oldest = self
-                    .misses
-                    .iter()
-                    .min_by_key(|(_, (at, _))| *at)
-                    .map(|(key, _)| key.clone());
-                if let Some(oldest) = oldest {
-                    self.misses.remove(&oldest);
-                }
-            }
-        }
-        self.misses.insert(cache_key, (Instant::now(), album_id));
-    }
-}
-
-pub(super) fn lookup_discord_cached_art(
-    state: &AppState,
-    keys: &ParsedMetadataKeys,
-    album_id: Option<i64>,
-    cache_key: &str,
-) -> Option<String> {
-    let cache = state.integrations.discord_covers.read_safe();
-    if let Some(akey) = album_cache_key(album_id) {
-        if let Some(hit) = cache.get(&akey) {
-            return Some(hit.to_string());
-        }
-        // When album_id is known, never fall back to a generic title-only cache entry across
-        // unrelated homonymous albums if the album itself had not been cached under album_id.
-        return cache.get(cache_key).map(str::to_string);
-    }
-    cache
-        .get(cache_key)
-        .or_else(|| {
-            let title_key = format!(
-                "{}---{}",
-                keys.effective_artist.trim().to_lowercase(),
-                keys.effective_title.trim().to_lowercase()
-            );
-            cache.get(&title_key)
-        })
-        .map(str::to_string)
-}
-
 /// Where a lookup reads from and what it fills.
-struct CoverSources<'a> {
-    db: &'a storage::Database,
-    stores: &'a metadata::CoverArtArchiveClient,
-    mb: Option<&'a metadata::MusicBrainzClient>,
-    cache: &'a RwLock<DiscordCoverCache>,
+pub(super) struct CoverSources<'a> {
+    pub(super) db: &'a storage::Database,
+    pub(super) stores: &'a metadata::CoverArtArchiveClient,
+    pub(super) mb: Option<&'a metadata::MusicBrainzClient>,
+    pub(super) cache: &'a RwLock<DiscordCoverCache>,
 }
 
 /// The song a cover is wanted for.
-struct CoverSearch {
-    title: String,
-    artist: String,
+pub(super) struct CoverSearch {
+    pub(super) title: String,
+    pub(super) artist: String,
     /// Empty when the queue item names no real album.
-    album: String,
-    cache_key: String,
-    track_id: Option<i64>,
+    pub(super) album: String,
+    pub(super) cache_key: String,
+    pub(super) track_id: Option<i64>,
 }
 
 impl CoverSearch {
-    fn song_key(&self) -> String {
+    pub(super) fn song_key(&self) -> String {
         song_cache_key(&self.cache_key, &self.title)
     }
 }
@@ -226,7 +69,7 @@ async fn resolve_cover_lookup(db: &storage::Database, search: &CoverSearch) -> C
     let Ok(Some(ctx)) = db.get_album_cover_context(album_id).await else {
         return lookup;
     };
-    lookup.context = super::super::super::metadata::album_lookup_context_from_storage(&ctx);
+    lookup.context = crate::commands::metadata::album_lookup_context_from_storage(&ctx);
     lookup.release_mbid = ctx.release_mbid;
     let album = ctx.album;
     lookup.album_id = Some(album.id);
@@ -350,7 +193,10 @@ async fn cache_saved_album_cover(
 /// Order: memory cache, the album's saved `remote_cover_url`, a saved lookup that has not
 /// expired, then the stores. A cover of the whole album is kept under the album's key; "nothing
 /// found" and the cover of one song only under the song's key.
-async fn find_discord_cover(sources: CoverSources<'_>, search: &CoverSearch) -> Option<String> {
+pub(super) async fn find_discord_cover(
+    sources: CoverSources<'_>,
+    search: &CoverSearch,
+) -> Option<String> {
     let flight = LOOKUP_LOCKS.get(search.cache_key.as_str());
     let _turn = flight.lock().await;
 
@@ -472,54 +318,3 @@ async fn find_discord_cover(sources: CoverSources<'_>, search: &CoverSearch) -> 
         }
     }
 }
-
-/// Sends a track that has no cover yet and looks one up in the background.
-pub(super) fn show_with_cover_search(
-    state: &AppState,
-    discord: &Arc<DiscordRpcController>,
-    shown: DiscordTrackInfo,
-    keys: ParsedMetadataKeys,
-    track_id: Option<i64>,
-) {
-    let nothing_to_search = keys.effective_artist.trim().is_empty()
-        && keys.effective_title.trim().is_empty()
-        && shown.album.trim().is_empty();
-    let missed = state
-        .integrations
-        .discord_covers
-        .write_safe()
-        .recently_missed(&keys.song_key());
-    if nothing_to_search || missed || !discord.get_status().enabled {
-        discord.update_track(shown);
-        return;
-    }
-    discord.update_track_awaiting_cover(shown.clone());
-
-    let search = CoverSearch {
-        title: keys.effective_title,
-        artist: keys.effective_artist,
-        album: if keys.is_generic_album {
-            String::new()
-        } else {
-            shown.album.clone()
-        },
-        cache_key: keys.cache_key,
-        track_id,
-    };
-    let discord = discord.clone();
-    let state_bg = state.clone();
-    state.rt.spawn(async move {
-        let sources = CoverSources {
-            db: &state_bg.db,
-            stores: &state_bg.cover_archive,
-            mb: Some(&state_bg.mb),
-            cache: &state_bg.integrations.discord_covers,
-        };
-        let art_url = find_discord_cover(sources, &search).await;
-        discord.resolve_cover(shown, art_url);
-    });
-}
-
-#[cfg(test)]
-#[path = "discord_covers_test.rs"]
-mod tests;
