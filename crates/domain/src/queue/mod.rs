@@ -45,6 +45,14 @@ pub struct QueueItem {
     pub duration_ms: u64,
 }
 
+impl QueueItem {
+    /// Whether this is an internet radio station. The id alone does not tell: song radio queues
+    /// saved by older versions hold library tracks under `radio-` ids too.
+    pub fn is_radio_station(&self) -> bool {
+        self.track_id.is_none() && self.id.starts_with("radio-")
+    }
+}
+
 /// Bulk cleanup operations on the playback queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum QueueCleanupAction {

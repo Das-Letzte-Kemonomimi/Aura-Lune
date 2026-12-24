@@ -9,6 +9,8 @@ import {
   useShellActions,
   useShellState,
 } from '../../../contexts/appContexts';
+import { useSnapshot } from '../../../state/snapshotStore';
+import { toastsStore } from '../../../state/volatileStores';
 import { Toaster } from '../../ui';
 import { BackgroundExportBadge } from '../BackgroundExportBadge';
 import { BackgroundScanBadge } from '../BackgroundScanBadge';
@@ -17,8 +19,9 @@ import { isDockVisible } from '../dockVisibility';
 /** Messages and the progress of work in the background, above dialogs and the big screen. */
 export function NotificationsHost() {
   const { loc } = usePreferencesState();
-  const { toasts, activeTab, isPlayerScrolledDown, isBigScreen } = useShellState();
+  const { activeTab, isPlayerScrolledDown, isBigScreen } = useShellState();
   const { dismissToast } = useShellActions();
+  const toasts = useSnapshot(toastsStore);
   const { status, currentPlayingTrack, filePath, transcode } = usePlaybackState();
   const { libraryRefresh } = useLibraryState();
   const { cancelLibraryJob } = useLibraryActions();

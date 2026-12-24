@@ -10,6 +10,7 @@ import type {
 } from '../types/library';
 import type { PlaybackStatus } from '../types/playback';
 import { clearRecapCache } from '../state/recapCache';
+import { broadcastTrackUpdate, type TrackListUpdater } from '../state/trackUpdates';
 
 /** Queue id of the song shown while the library is empty. */
 export const SAMPLE_TRACK_ID = 'default-sample-track-skrzydla-biale';
@@ -26,21 +27,18 @@ export interface UseLibraryDataOptions {
   setActiveTrackId: (id: number | null) => void;
 }
 
-/** What the library holds: albums, totals, the page of tracks on screen and, once needed, all tracks. */
+/** What the library holds: albums, totals and the page of tracks on screen. The whole track list stays in the database. */
 export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: UseLibraryDataOptions) {
-  const [tracks, setTracksState] = useState<TrackRecord[]>([]);
   const [albums, setAlbums] = useState<Array<AlbumRecord | AlbumWithStatsRecord>>([]);
   const [librarySummary, setLibrarySummary] = useState<LibrarySummary>(EMPTY_SUMMARY);
   const [trackPage, setTrackPage] = useState<LibraryTrackPage | null>(null);
-  /** An update of single tracks (rating, favourite, play count) also reaches the page on screen. */
-  const setTracks = useCallback((next: React.SetStateAction<TrackRecord[]>) => {
-    setTracksState(next);
-    if (typeof next === 'function') setTrackPage((page) => page && { ...page, tracks: next(page.tracks) });
+  /** Applies a change of single tracks (rating, favourite, play count) to the page on screen and to every view that fetched its own. */
+  const updateTracks = useCallback((updater: TrackListUpdater) => {
+    setTrackPage((page) => page && { ...page, tracks: updater(page.tracks) });
+    broadcastTrackUpdate(updater);
   }, []);
   /** Goes up with every reload, so the page on screen is read again. */
   const [libraryVersion, setLibraryVersion] = useState<number>(0);
-  const fullTracksLoadedRef = useRef<boolean>(false);
-  const loadingFullTracksRef = useRef<Promise<TrackRecord[]> | null>(null);
   const lastSelfReloadAtRef = useRef<number>(0);
 
   const albumById = useMemo(() => {
@@ -50,49 +48,6 @@ export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: Use
     }
     return map;
   }, [albums]);
-
-  const trackById = useMemo(() => {
-    const map = new Map<number, TrackRecord>();
-    for (const t of tracks) {
-      map.set(t.id, t);
-    }
-    if (trackPage) {
-      for (const t of trackPage.tracks) {
-        if (!map.has(t.id)) map.set(t.id, t);
-      }
-    }
-    return map;
-  }, [tracks, trackPage]);
-
-  const trackByPath = useMemo(() => {
-    const map = new Map<string, TrackRecord>();
-    for (const t of tracks) {
-      map.set(t.path, t);
-    }
-    if (trackPage) {
-      for (const t of trackPage.tracks) {
-        if (!map.has(t.path)) map.set(t.path, t);
-      }
-    }
-    return map;
-  }, [tracks, trackPage]);
-
-  const ensureFullTracksLoaded = useCallback(async (force = false): Promise<TrackRecord[]> => {
-    if (!force && fullTracksLoadedRef.current) return tracks;
-    if (loadingFullTracksRef.current) return loadingFullTracksRef.current;
-    const promise = invoke<TrackRecord[]>('get_library_tracks')
-      .then((all) => {
-        const list = all ?? [];
-        fullTracksLoadedRef.current = true;
-        setTracks(list);
-        return list;
-      })
-      .finally(() => {
-        loadingFullTracksRef.current = null;
-      });
-    loadingFullTracksRef.current = promise;
-    return promise;
-  }, [setTracks, tracks]);
 
   const activateFirstTrack = useCallback((first: TrackRecord) => {
     setStatus((prev) => {
@@ -164,59 +119,30 @@ export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: Use
         invoke<AlbumWithStatsRecord[] | undefined>('get_library_albums_with_stats'),
       ]);
 
-      if (summary && typeof summary.total_tracks === 'number') {
-        setLibrarySummary(summary);
-        setAlbums(statsAlbums ?? []);
-        setLibraryVersion((v) => v + 1);
-        if (fullTracksLoadedRef.current) {
-          void ensureFullTracksLoaded(true).catch((e: unknown) =>
-            console.warn('Failed to refresh full tracks cache:', errorMessage(e))
-          );
-        }
-        if (summary.total_tracks === 0) {
-          await loadSampleIfEmpty();
-        } else if (!skipAutoActivate) {
-          invoke<LibraryTrackPage | undefined>('query_library_tracks', {
-            query: { sort_field: 'default', sort_order: 'asc', page: 1, page_size: 1 },
-          })
-            .then((firstPage) => {
-              if (firstPage?.tracks?.[0]) activateFirstTrack(firstPage.tracks[0]);
-            })
-            .catch((e: unknown) => console.warn('Failed to preselect the first track:', errorMessage(e)));
-        }
-        return;
-      }
-
-      // Fallback for unit tests that only mock `get_library_tracks` / `get_library_albums`.
-      const [t, a] = await Promise.all([
-        invoke<TrackRecord[]>('get_library_tracks'),
-        invoke<AlbumRecord[]>('get_library_albums'),
-      ]);
-      const safeTracks = t ?? [];
-      const safeAlbums = a ?? [];
-      fullTracksLoadedRef.current = true;
-      setTracks(safeTracks);
-      setAlbums(safeAlbums);
-      setLibrarySummary({
-        total_tracks: safeTracks.length,
-        total_albums: safeAlbums.length,
-        total_duration_ms: safeTracks.reduce((acc, tr) => acc + (tr.duration_ms || 0), 0),
-      });
+      const loaded = summary ?? EMPTY_SUMMARY;
+      setLibrarySummary(loaded);
+      setAlbums(statsAlbums ?? []);
       setLibraryVersion((v) => v + 1);
-
-      if (safeTracks.length === 0) {
+      if (loaded.total_tracks === 0) {
         await loadSampleIfEmpty();
       } else if (!skipAutoActivate) {
-        activateFirstTrack(safeTracks[0]);
+        invoke<LibraryTrackPage | undefined>('query_library_tracks', {
+          query: { sort_field: 'default', sort_order: 'asc', page: 1, page_size: 1 },
+        })
+          .then((firstPage) => {
+            if (firstPage?.tracks?.[0]) activateFirstTrack(firstPage.tracks[0]);
+          })
+          .catch((e: unknown) => console.warn('Failed to preselect the first track:', errorMessage(e)));
       }
     } catch (e: unknown) {
       console.warn('Failed to load the library:', errorMessage(e));
+      // The track page is read on its own, and shows its own error if it fails too.
+      setLibraryVersion((v) => v + 1);
     }
-  }, [activateFirstTrack, ensureFullTracksLoaded, loadSampleIfEmpty, setTracks]);
+  }, [activateFirstTrack, loadSampleIfEmpty]);
 
   return {
-    tracks,
-    setTracks,
+    updateTracks,
     albums,
     setAlbums,
     librarySummary,
@@ -226,9 +152,6 @@ export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: Use
     libraryVersion,
     lastSelfReloadAtRef,
     albumById,
-    trackById,
-    trackByPath,
-    ensureFullTracksLoaded,
     loadLibrary,
   };
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { SettingsModal, type SettingsTab } from './SettingsModal';
 import { GeneralSettingsView, type GeneralSettingsViewProps } from './GeneralSettingsView';
 import { AppearanceSettingsView, type AppearanceSettingsViewProps } from './AppearanceSettingsView';
+import { PlayerSettingsView, type PlayerSettingsViewProps } from './PlayerSettingsView';
 import { PlaybackSettingsView, type PlaybackSettingsViewProps } from './PlaybackSettingsView';
 import { OutputSettingsView, type OutputSettingsViewProps } from './OutputSettingsView';
 import { EngineSettingsView, type EngineSettingsViewProps } from './EngineSettingsView';
@@ -23,6 +24,7 @@ export interface AppSettingsModalProps {
   loc: Translations;
   generalProps: GeneralSettingsViewProps;
   appearanceProps: AppearanceSettingsViewProps;
+  playerProps: PlayerSettingsViewProps;
   playbackProps: PlaybackSettingsViewProps;
   audioProps: OutputSettingsViewProps;
   engineProps: EngineSettingsViewProps;
@@ -44,6 +46,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
   loc,
   generalProps,
   appearanceProps,
+  playerProps,
   playbackProps,
   audioProps,
   engineProps,
@@ -68,6 +71,7 @@ export const AppSettingsModal: React.FC<AppSettingsModalProps> = ({
     >
       {activeTab === 'general' && <GeneralSettingsView {...generalProps} />}
       {activeTab === 'appearance' && <AppearanceSettingsView {...appearanceProps} />}
+      {activeTab === 'player' && <PlayerSettingsView {...playerProps} />}
       {activeTab === 'shortcuts' && <ShortcutsSettingsView loc={loc} />}
       {activeTab === 'playback' && <PlaybackSettingsView {...playbackProps} />}
       {activeTab === 'audio' && <OutputSettingsView {...audioProps} />}

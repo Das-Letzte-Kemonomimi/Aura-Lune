@@ -33,9 +33,16 @@ pub async fn enqueue_and_play_files(
         .unwrap_or(None)
         .unwrap_or_else(|| "replace".to_string());
 
-    let mut new_items = Vec::new();
-    for f in &files {
-        new_items.push(resolve_queue_item(f, state).await);
+    let known = state.db.get_tracks_with_album_by_paths(&files).await;
+    let known = known.unwrap_or_default();
+    let mut new_items = Vec::with_capacity(files.len());
+    for file in &files {
+        new_items.push(match known.get(file) {
+            Some((track, album)) => {
+                crate::commands::queue::library_queue_item(track, album.clone())
+            }
+            None => resolve_queue_item(file, state).await,
+        });
     }
 
     clear_radio_state(state);

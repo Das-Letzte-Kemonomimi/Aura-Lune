@@ -20,23 +20,42 @@ fn generate_sine_wave(
     buffer
 }
 
+/// Frequency of the middle of a stereo 48 kHz tone, from its rising zero crossings.
+fn measured_frequency(stereo: &[f32]) -> f64 {
+    let left: Vec<f32> = stereo.iter().step_by(2).copied().collect();
+    let middle = &left[left.len() / 3..left.len() * 2 / 3];
+    let crossings = middle
+        .windows(2)
+        .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
+        .count();
+    crossings as f64 * 48_000.0 / middle.len() as f64
+}
+
 #[test]
-fn test_rubberband_pitch_shift_and_tempo_stretch() {
-    let mut processor = RubberBandProcessor::new();
+fn faster_engine_shifts_pitch_and_tempo() {
+    check_pitch_shift_and_tempo_stretch(DspEngine::RubberBand, RubberBandProcessor::new());
+}
+
+/// `prepare` fails unless the library really runs the engine that was asked for.
+#[test]
+fn finer_engine_shifts_pitch_and_tempo() {
+    check_pitch_shift_and_tempo_stretch(DspEngine::RubberBandR3, RubberBandProcessor::finer());
+}
+
+fn check_pitch_shift_and_tempo_stretch(engine: DspEngine, mut processor: RubberBandProcessor) {
     let format = AudioFormat::new(48000, 2).unwrap();
     let block_size = 1024;
     processor
         .prepare(format, block_size)
         .expect("prepare failed");
 
-    assert_eq!(processor.name(), "RubberBand");
+    assert_eq!(processor.name(), engine.as_str());
 
     // 1. Check the latency
-    let latency = processor.latency_frames();
-    println!("Rubber Band latency: {latency} frames");
+    assert!(processor.latency_frames() > 0);
 
     // 2. Pitch change test (+12 semitones, one octave up)
-    let params = DspParams::new(DspEngine::RubberBand, 12.0, 1.0, 1.0).unwrap();
+    let params = DspParams::new(engine, 12.0, 1.0, 1.0).unwrap();
     processor.set_params(params).unwrap();
 
     let input = generate_sine_wave(48000, 440.0, 0.5, 2);
@@ -49,13 +68,15 @@ fn test_rubberband_pitch_shift_and_tempo_stretch() {
     let eos_status = processor.drain(&mut output).unwrap();
     assert_eq!(eos_status, ProcessStatus::Ok);
 
-    assert!(!output.is_empty(), "RubberBand must produce output samples");
+    assert!(!output.is_empty(), "{engine} must produce output samples");
+    let pitch = measured_frequency(&output);
+    assert!((pitch - 880.0).abs() < 20.0, "{engine} played {pitch} Hz");
 
     // 3. Check reset()
     processor.reset().expect("reset failed");
 
     // 4. Tempo change test (1.5x faster, tempo_ratio = 1.5)
-    let params_tempo = DspParams::new(DspEngine::RubberBand, 0.0, 1.5, 1.0).unwrap();
+    let params_tempo = DspParams::new(engine, 0.0, 1.5, 1.0).unwrap();
     processor.set_params(params_tempo).unwrap();
 
     let mut output_tempo = Vec::new();
@@ -64,5 +85,6 @@ fn test_rubberband_pitch_shift_and_tempo_stretch() {
     }
     let _ = processor.drain(&mut output_tempo).unwrap();
 
-    assert!(!output_tempo.is_empty());
+    let ratio = output_tempo.len() as f64 / input.len() as f64;
+    assert!((0.55..0.85).contains(&ratio), "{engine} length {ratio}");
 }

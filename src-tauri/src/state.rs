@@ -24,6 +24,7 @@ use crate::setup::sound_analysis::SoundAnalysis;
 use crate::setup::sound_profiles::SoundProfiles;
 use crate::setup::tempo_analysis::TempoAnalysis;
 use crate::setup::text_encoder::TextEncoderCache;
+use crate::setup::window_activity::WindowActivityState;
 use audio_engine::AudioEngine;
 use desktop_integration::{ControlIpcServer, DiscordRpcController, MediaControls};
 use downloads::DownloadManager;
@@ -126,8 +127,8 @@ pub struct AppStateInner {
     /// Whether the main window has already been revealed to the Wayland compositor.
     /// Set to `true` on first `reveal_main_window` call or by the safety timer.
     pub window_revealed: AtomicBool,
-    /// Whether the main window is currently hidden (minimised to tray), throttles ticker emits.
-    pub window_hidden: AtomicBool,
+    /// How much of the main window can be seen: paces the ticker's events and the visuals.
+    pub window_activity: WindowActivityState,
     /// The only writer of the queue state (see `persist_queue_state`).
     pub queue_saver: QueueSaver,
     /// The only writer of `playback_session_state`.

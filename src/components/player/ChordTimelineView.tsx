@@ -10,7 +10,7 @@ import { errorMessage, invoke } from '../../api/ipc';
 import type { TrackChordsData } from '../../types/analysis';
 import { getTranslations, type Language } from '../../i18n';
 import { fmt } from '../../utils/fmt';
-import { useLivePositionMs } from '../../state/livePlayback';
+import { useLiveSelector } from '../../state/livePlayback';
 import {
   chordTone,
   findActiveCell,
@@ -33,6 +33,7 @@ export interface ChordTimelineViewProps {
   trackPath?: string;
   trackTitle?: string;
   trackArtist?: string;
+  /** The position until the live one arrives. */
   currentTimeMs: number;
   durationMs?: number;
   pitchSemitones?: number;
@@ -48,7 +49,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   trackPath,
   trackTitle,
   trackArtist,
-  currentTimeMs: currentTimeMsProp,
+  currentTimeMs,
   durationMs,
   pitchSemitones = 0,
   playbackSpeed = 1,
@@ -57,8 +58,6 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   onClose,
   currentLang = 'en',
 }) => {
-  // The live position is read here, not in the modal, so the modal does not render on every tick.
-  const currentTimeMs = useLivePositionMs(currentTimeMsProp);
   const t = getTranslations(currentLang);
   const [data, setData] = useState<TrackChordsData | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -132,7 +131,8 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
 
   const cells = useMemo(() => mergeChordSegments(data?.chords ?? []), [data]);
   const bars = useMemo(() => groupByBar(cells, data?.bpm), [cells, data?.bpm]);
-  const activeIdx = findActiveCell(cells, currentTimeMs);
+  // Renders when the chord changes, not with every position.
+  const activeIdx = useLiveSelector((live) => findActiveCell(cells, live.ready ? live.positionMs : currentTimeMs));
   const activeChord = activeIdx >= 0 ? cells[activeIdx] : null;
   const nextChord = findNextDistinctCell(cells, activeIdx);
 

@@ -38,14 +38,7 @@ impl AudioEngine {
         {
             transform.set_passthrough(!enabled);
         }
-        for i in 0..10 {
-            let val = if enabled {
-                inner.effects.equalizer_state.bands[i]
-            } else {
-                0.0
-            };
-            inner.equalizer.set_property(&format!("band{i}"), val);
-        }
+        inner.apply_equalizer_bands();
         inner.update_preamp_volume();
     }
 
@@ -260,8 +253,4 @@ impl AudioEngine {
         state.preamp_db = preamp_db;
         self.set_parametric_eq_state(&state)
     }
-
-    // ==========================================
-    // DYNAMICS STUDIO (COMPRESSOR, SATURATOR, LIMITER)
-    // ==========================================
 }

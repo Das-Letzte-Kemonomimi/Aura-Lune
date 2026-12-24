@@ -17,7 +17,7 @@ describe('healthResult', () => {
 
     expect(result.problems).toEqual([]);
     expect(passedValue(result, 'output')).toBe('PipeWire 1.4.2');
-    expect(passedValue(result, 'engines')).toBe('Rubber Band, SoundTouch');
+    expect(passedValue(result, 'engines')).toBe('Rubber Band R2, Rubber Band R3, SoundTouch');
     expect(passedValue(result, 'database')).toContain('4210');
   });
 
@@ -59,7 +59,7 @@ describe('healthResult', () => {
     });
 
     expect(result.problems).toMatchObject([
-      { severity: 'error', title: fmt(t.engineBroken, 'Rubber Band'), reason: 'The output is silent' },
+      { severity: 'error', title: fmt(t.engineBroken, 'Rubber Band R2'), reason: 'The output is silent' },
     ]);
     expect(passedValue(result, 'engines')).toBe('SoundTouch');
   });

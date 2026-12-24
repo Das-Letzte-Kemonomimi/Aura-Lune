@@ -242,8 +242,6 @@ pub fn is_installed(model: &AiModelInfo) -> bool {
 
 /// Returns the official catalogue of model packs for Moises-style stem projects.
 pub fn get_model_packs_catalog() -> Vec<domain::ModelPackInfo> {
-    let _models_dir = get_models_dir();
-
     vec![
         domain::ModelPackInfo {
             id: "pack_core_4stem".to_string(),

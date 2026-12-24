@@ -145,8 +145,9 @@ impl AudioEngine {
                     err.debug()
                 ));
                 error!("{}", error_msg);
-                self.mark_errored();
-                events.push(PlayerEvent::Error(error_msg));
+                if self.mark_errored() {
+                    events.push(PlayerEvent::Error(error_msg));
+                }
             }
             MessageView::Warning(warn) => {
                 let warn_msg = redact_urls(&format!(

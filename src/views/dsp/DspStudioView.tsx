@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Activity, ChevronDown, Gauge, Power, RotateCcw, Save, Sliders, Sparkles } from '../../components/ui/icons';
 import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
 import { type EqualizerPreset } from '../../types/equalizer';
-import type { DspPresetRecord, PlaybackStatus } from '../../types/player';
+import type { DspEngineType, DspPresetRecord, PlaybackStatus } from '../../types/player';
 import { type Language, getTranslations } from '../../i18n';
 import { DspGraphicEqRack } from './sections/DspGraphicEqRack';
 import { DspPreampRack } from './sections/DspPreampRack';
@@ -15,6 +15,7 @@ import { DspPitchSlider } from './sections/DspPitchSlider';
 import { DspEngineSelector } from './sections/DspEngineSelector';
 import { Badge, Button, Card, Chip, PageHeader, Popover, SectionHeader, ViewPage } from '../../components/ui';
 import { cn } from '../../utils/cn';
+import { DSP_ENGINE_NAMES } from '../../utils/dspEngines';
 
 export interface DspCombinationInfo {
   pitchSt: number;
@@ -40,7 +41,7 @@ export interface DspStudioViewProps {
   status: PlaybackStatus;
   activeTrackKeyBpm?: { key?: string | null; bpm?: number | null; camelot?: string | null } | null;
   dspAutoStartup: boolean;
-  dspDefaultEngine: "Bypass" | "RubberBand" | "SoundTouch";
+  dspDefaultEngine: DspEngineType;
   dspBlockSize: number;
   dspCombination: DspCombinationInfo;
   bassBoost: number;
@@ -67,7 +68,7 @@ export interface DspStudioViewProps {
   handleToggleDspAutoStartup: () => void | Promise<unknown>;
   handleSaveDspStartupDefault: () => void | Promise<unknown>;
   handleResetDsp: () => void | Promise<unknown>;
-  handleEngineChange: (engine: "Bypass" | "RubberBand" | "SoundTouch") => void | Promise<unknown>;
+  handleEngineChange: (engine: DspEngineType) => void | Promise<unknown>;
   handleSetDspBlockSize: (size: number) => void | Promise<unknown>;
   handlePitchChange: (semitones: number) => void;
   handleTempoChange: (tempoRatio: number) => void;
@@ -164,7 +165,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                     <span>
                       {loc.dsp.startupShort}:{' '}
                       <strong className={dspDefaultEngine === 'Bypass' ? 'text-accent-green' : 'text-accent-cyan'}>
-                        {dspDefaultEngine}
+                        {DSP_ENGINE_NAMES[dspDefaultEngine]}
                       </strong>
                     </span>
                     <ChevronDown className={cn('size-3.5 text-fg-muted transition-transform', startupOpen && 'rotate-180')} />
@@ -173,7 +174,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
               >
                 <div className="flex items-center justify-between gap-2 px-1 py-0.5 text-xs text-fg-secondary">
                   <span className="truncate">{loc.dsp.defaultEngineStartup}</span>
-                  <Badge tone={dspDefaultEngine === 'Bypass' ? 'green' : 'cyan'}>{dspDefaultEngine}</Badge>
+                  <Badge tone={dspDefaultEngine === 'Bypass' ? 'green' : 'cyan'}>{DSP_ENGINE_NAMES[dspDefaultEngine]}</Badge>
                 </div>
                 <Chip
                   size="md"

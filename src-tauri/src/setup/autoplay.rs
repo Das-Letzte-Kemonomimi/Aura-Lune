@@ -21,8 +21,8 @@ use domain::sound_matrix::{SoundMatrix, most_similar};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use storage::{Database, StorageError, TrackRecord};
+use std::time::Duration;
+use storage::{Database, StorageError, TrackArtist, TrackRecord};
 use tracing::{info, warn};
 
 /// How long before the end of the final track the queue is filled.
@@ -167,9 +167,7 @@ fn queue_end(engine: &AudioEngine) -> Option<QueueEnd> {
 }
 
 async fn pick_now(db: &Database, end: &QueueEnd) -> Vec<QueueItem> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
+    let now = crate::clock::since_epoch();
     let picked = pick_autoplay_tracks(
         db,
         &end.seed_ids,
@@ -221,7 +219,7 @@ pub async fn song_radio(
     now_secs: i64,
     rng_seed: u64,
 ) -> Result<Option<SongRadio>, StorageError> {
-    let mut items = queue_items(db, &[track_id], "radio").await?;
+    let mut items = queue_items(db, &[track_id], "song-radio").await?;
     if items.is_empty() {
         return Ok(None);
     }
@@ -234,7 +232,7 @@ pub async fn song_radio(
         rng_seed,
     )
     .await?;
-    items.extend(queue_items(db, &picked.ids, "radio").await?);
+    items.extend(queue_items(db, &picked.ids, "song-radio").await?);
     Ok(Some(SongRadio {
         items,
         by_sound: picked.by_sound,
@@ -313,10 +311,11 @@ async fn pick_similar_tracks(
     rng_seed: u64,
 ) -> Result<Picked, StorageError> {
     let seed_records = db.get_tracks_with_album_by_ids(seed_ids).await?;
+    let seed_credits = db.list_track_artists(seed_ids).await?;
     let seed_tracks: Vec<AutoplayCandidate> = seed_ids
         .iter()
         .filter_map(|id| seed_records.get(id))
-        .map(|(record, _)| candidate(record, false))
+        .map(|(record, _)| candidate(record, &seed_credits, false))
         .collect();
     let seed = AutoplaySeed::from_tracks(&seed_tracks);
     let skipped: HashSet<i64> = db
@@ -356,11 +355,13 @@ async fn pick_similar_tracks(
                         .is_none_or(|before| record.last_played_at.is_none_or(|at| at < before))
                 }),
         );
+        let record_ids: Vec<i64> = records.iter().map(|record| record.id).collect();
+        let credits = db.list_track_artists(&record_ids).await?;
         let candidates: Vec<AutoplayCandidate> = records
             .iter()
             .map(|record| AutoplayCandidate {
                 similarity: similarity.get(&record.id).copied(),
-                ..candidate(record, skipped.contains(&record.id))
+                ..candidate(record, &credits, skipped.contains(&record.id))
             })
             .collect();
         let missing = batch - picked.len();
@@ -379,10 +380,24 @@ async fn pick_similar_tracks(
     })
 }
 
-fn candidate(record: &TrackRecord, recently_skipped: bool) -> AutoplayCandidate {
+fn candidate(
+    record: &TrackRecord,
+    credits: &HashMap<i64, Vec<TrackArtist>>,
+    recently_skipped: bool,
+) -> AutoplayCandidate {
+    let mut artists: Vec<String> = credits
+        .get(&record.id)
+        .into_iter()
+        .flatten()
+        .filter(|artist| artist.role == "primary")
+        .map(|artist| artist.name.clone())
+        .collect();
+    if artists.is_empty() {
+        artists.push(record.artist.clone());
+    }
     AutoplayCandidate {
         id: record.id,
-        artist: record.artist.clone(),
+        artists,
         album_artist: record.album_artist.clone(),
         album_id: record.album_id,
         genre: record.genre.clone(),

@@ -39,9 +39,7 @@ export function useLibraryManager({
     setActiveTrackId,
   });
   const query = useLibraryQueryState({
-    tracks: data.tracks,
     albums: data.albums,
-    trackPage: data.trackPage,
     setTrackPage,
     setLibrarySummary,
     libraryVersion,
@@ -58,5 +56,5 @@ export function useLibraryManager({
   });
   const scanner = useLibraryScanner({ loadLibrary: data.loadLibrary, lastSelfReloadAtRef, showMessage, loc });
 
-  return { ...data, ...query, ...albumDetail, ...coverSync, ...scanner };
+  return { ...data, libraryVersion, ...query, ...albumDetail, ...coverSync, ...scanner };
 }

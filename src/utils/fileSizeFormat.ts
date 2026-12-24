@@ -12,3 +12,8 @@ export function formatBytes(bytes: number | null | undefined): string {
   const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
+
+/** The size in whole megabytes (or with `digits` decimals), for texts that bring the unit themselves. */
+export function toMegabytes(bytes: number, digits = 0): string {
+  return (bytes / (1024 * 1024)).toFixed(digits);
+}

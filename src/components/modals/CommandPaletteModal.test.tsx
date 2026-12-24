@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { getTranslations } from '../../i18n';
+import { invokeMock } from '../../test/ipcMock';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 
 afterEach(cleanup);
@@ -39,7 +40,6 @@ const sampleAlbum: AlbumRecord = {
 
 function makeProps(overrides: Partial<React.ComponentProps<typeof CommandPaletteModal>> = {}) {
   return {
-    tracks: [sampleTrack],
     albums: [sampleAlbum],
     isPlaying: false,
     onClose: vi.fn(),
@@ -61,6 +61,10 @@ function makeProps(overrides: Partial<React.ComponentProps<typeof CommandPalette
 }
 
 describe('CommandPaletteModal', () => {
+  beforeEach(() => {
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'query_library_tracks' ? { tracks: [sampleTrack] } : undefined));
+  });
+
   it('defaults currentLang to English and renders Actions header on empty query', () => {
     render(<CommandPaletteModal {...makeProps()} />);
 
@@ -69,19 +73,19 @@ describe('CommandPaletteModal', () => {
     expect(screen.getByText(loc.library.addToQueue)).toBeTruthy();
   });
 
-  it('groups filtered results under Tracks and Albums headers', () => {
+  it('groups filtered results under Tracks and Albums headers', async () => {
     render(<CommandPaletteModal {...makeProps()} />);
 
     const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
     fireEvent.change(input, { target: { value: 'Astral' } });
 
-    expect(screen.getByText(loc.library.tracks)).toBeTruthy();
+    expect(await screen.findByText(loc.library.tracks)).toBeTruthy();
     expect(screen.getByText(loc.library.albums)).toBeTruthy();
     expect(screen.getByText('Astral Resonance')).toBeTruthy();
     expect(screen.getByText('Astral Resonance EP')).toBeTruthy();
   });
 
-  it('runs onPlayTrack on Enter and onAddToQueue on Shift+Enter', () => {
+  it('runs onPlayTrack on Enter and onAddToQueue on Shift+Enter', async () => {
     const onPlayTrack = vi.fn();
     const onAddToQueue = vi.fn();
     const onClose = vi.fn();
@@ -89,6 +93,7 @@ describe('CommandPaletteModal', () => {
 
     const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
     fireEvent.change(input, { target: { value: 'Astral' } });
+    await screen.findByText('Astral Resonance');
 
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
     expect(onAddToQueue).toHaveBeenCalledWith(sampleTrack);
@@ -97,6 +102,37 @@ describe('CommandPaletteModal', () => {
 
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onPlayTrack).toHaveBeenCalledWith(sampleTrack);
+  });
+
+  it('offers both Rubber Band engines', () => {
+    const props = makeProps();
+    render(<CommandPaletteModal {...props} />);
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+
+    fireEvent.change(input, { target: { value: 'Rubber Band R2' } });
+    fireEvent.click(screen.getByText(loc.commandPalette.actionDspRubberBand));
+    expect(props.onSetDspEngine).toHaveBeenLastCalledWith('RubberBand');
+
+    fireEvent.change(input, { target: { value: 'Rubber Band R3' } });
+    fireEvent.click(screen.getByText(loc.commandPalette.actionDspRubberBandR3));
+    expect(props.onSetDspEngine).toHaveBeenLastCalledWith('RubberBandR3');
+  });
+
+  it('finds a particle effect by its name and by what it looks like', () => {
+    const props = makeProps();
+    render(<CommandPaletteModal {...props} />);
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+
+    fireEvent.change(input, { target: { value: 'effect: aurora' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onSetAmbience).toHaveBeenLastCalledWith('aurora');
+
+    fireEvent.change(input, { target: { value: 'cherry blossom' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onSetAmbience).toHaveBeenLastCalledWith('sakura');
+
+    fireEvent.change(input, { target: { value: 'ambience' } });
+    expect(screen.getAllByText(/^Particle effect: /)).toHaveLength(16);
   });
 
   it('finds the audio path inspector and opens it', () => {

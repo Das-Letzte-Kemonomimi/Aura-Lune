@@ -2,10 +2,9 @@
 
 use super::decode::{ANALYSIS_SAMPLE_RATE, DecodeEnd, DecodeSession};
 use crate::AnalysisError;
-use crate::fft::{Transform, forward_f32};
+use crate::fft::{Transform, forward_f32, hann_window};
 use domain::analysis::TrackWaveformData;
 use rustfft::num_complex::Complex;
-use std::f64::consts::PI;
 use std::ops::Range;
 use std::time::Duration;
 
@@ -31,10 +30,11 @@ fn shape_levels(raw: &[f32]) -> Vec<f32> {
     if raw.is_empty() {
         return Vec::new();
     }
-    let mut sorted: Vec<f32> = raw.to_vec();
-    sorted.sort_by(f32::total_cmp);
-    let idx = ((sorted.len() - 1) as f32 * NORMALISE_PERCENTILE).round() as usize;
-    let reference = sorted[idx.min(sorted.len() - 1)].max(0.0001);
+    let last = raw.len() - 1;
+    let idx = (last as f32 * NORMALISE_PERCENTILE).round() as usize;
+    let mut levels = raw.to_vec();
+    let (_, reference, _) = levels.select_nth_unstable_by(idx.min(last), f32::total_cmp);
+    let reference = reference.max(0.0001);
     raw.iter()
         .map(|&level| {
             let norm = (level / reference).clamp(0.0, 1.0).powf(CONTRAST_EXPONENT);
@@ -43,8 +43,6 @@ fn shape_levels(raw: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-/// Number of samples in one amplitude statistics block (peak + sum of squares).
-const BLOCK_SAMPLES: usize = 256;
 /// Longest decode time; a longer decode yields a waveform of the beginning of the track.
 pub(super) const MAX_DECODE: Duration = Duration::from_secs(60);
 
@@ -54,63 +52,6 @@ const SPECTRAL_FFT_SIZE: usize = 1024;
 const SPECTRAL_HOP_SIZE: usize = 512;
 /// Logarithmic perceptual compression strength for FFT band energies.
 const BAND_LOG_GAMMA: f32 = 12.0;
-
-/// Streaming waveform accumulator. Instead of keeping every sample it stores
-/// statistics per block of [`BLOCK_SAMPLES`] samples, so memory does not grow with the track
-/// length the way the signal does (2 h at 11 kHz is about 4 MB instead of about 320 MB).
-#[derive(Debug, Default)]
-pub struct WaveformAccumulator {
-    blocks: Vec<(f32, f64, u32)>,
-    current: (f32, f64, u32),
-}
-
-impl WaveformAccumulator {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn push(&mut self, samples: &[f32]) {
-        for &s in samples {
-            let (max, sum_sq, n) = &mut self.current;
-            *max = max.max(s.abs());
-            *sum_sq += (s as f64) * (s as f64);
-            *n += 1;
-            if *n as usize == BLOCK_SAMPLES {
-                self.blocks.push(std::mem::take(&mut self.current));
-            }
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.blocks.is_empty() && self.current.2 == 0
-    }
-
-    /// `count` normalised values in `0.05..=1.0` (loudness-weighted: see [`PEAK_WEIGHT`], [`RMS_WEIGHT`]).
-    pub fn finish(mut self, count: usize) -> Vec<f32> {
-        if self.current.2 > 0 {
-            self.blocks.push(self.current);
-        }
-        let nb = self.blocks.len();
-        let mut peaks = Vec::with_capacity(count);
-        for i in 0..count {
-            let start = i * nb / count;
-            let end = ((i + 1) * nb / count).min(nb);
-            if start >= end {
-                peaks.push(0.0);
-                continue;
-            }
-            let (mut max_val, mut sum_sq, mut n) = (0.0f32, 0.0f64, 0u64);
-            for &(m, s, c) in &self.blocks[start..end] {
-                max_val = max_val.max(m);
-                sum_sq += s;
-                n += c as u64;
-            }
-            let rms = (sum_sq / n.max(1) as f64).sqrt() as f32;
-            peaks.push(PEAK_WEIGHT * max_val + RMS_WEIGHT * rms);
-        }
-        shape_levels(&peaks)
-    }
-}
 
 /// Compact per-frame summary produced during streaming FFT decoding.
 #[derive(Debug, Clone, Copy, Default)]
@@ -209,9 +150,7 @@ pub struct SpectralWaveformAccumulator {
 
 impl SpectralWaveformAccumulator {
     pub fn new(sample_rate: u32) -> Self {
-        let window: Vec<f32> = (0..SPECTRAL_FFT_SIZE)
-            .map(|i| (0.5 - 0.5 * (2.0 * PI * i as f64 / SPECTRAL_FFT_SIZE as f64).cos()) as f32)
-            .collect();
+        let window = hann_window(SPECTRAL_FFT_SIZE);
         let window_sq_sum: f32 = window.iter().map(|&w| w * w).sum();
         // Parseval normalisation factor from raw DFT bins to frame RMS energy.
         let window_energy_norm = (SPECTRAL_FFT_SIZE as f32 * window_sq_sum).max(1.0);
@@ -267,7 +206,7 @@ impl SpectralWaveformAccumulator {
         let rms_sq = sum_sq / (2 * valid_len.max(1)) as f32;
 
         // Both channels share one transform: left is the real part, right the imaginary part.
-        self.fft.buffer.fill(Complex::default());
+        self.fft.buffer[valid_len..].fill(Complex::default());
         for ((slot, &[left, right]), &w) in self.fft.buffer.iter_mut().zip(slice).zip(&self.window)
         {
             *slot = Complex::new(left * w, right * w);

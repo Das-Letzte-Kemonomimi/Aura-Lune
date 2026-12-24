@@ -1,0 +1,146 @@
+//! Does the maintenance that was left for this start (see `commands::maintenance::jobs`), before
+//! anything reads the database.
+
+use super::app_init::DATABASE_FILE;
+use super::database_swap::{finish_interrupted_swap, replace_database};
+use crate::commands::backup::{InterfacePreferences, restore_backup_file};
+use crate::commands::error::CommandError;
+use crate::commands::integrations::search::secrets::forget_sign_in_files;
+use crate::commands::maintenance::ResetTarget;
+use crate::commands::maintenance::jobs::{
+    InterfaceScope, MaintenanceResult, PendingJob, put_result, take_job,
+};
+use crate::commands::maintenance::safety_copies::{find_copy, interface_of};
+use std::collections::BTreeSet;
+use std::path::Path;
+use storage::{BackupPart, Database, RestoreMode, RestoreSummary, StorageError};
+use tracing::{info, warn};
+
+/// What a job that worked leaves for the UI.
+#[derive(Default)]
+struct Done {
+    summary: Option<RestoreSummary>,
+    clear: Vec<InterfaceScope>,
+    interface: InterfacePreferences,
+}
+
+fn scopes(parts: &BTreeSet<BackupPart>) -> Vec<InterfaceScope> {
+    parts
+        .iter()
+        .filter_map(|part| match part {
+            BackupPart::Settings => Some(InterfaceScope::Settings),
+            BackupPart::Sound => Some(InterfaceScope::Sound),
+            _ => None,
+        })
+        .collect()
+}
+
+async fn restore_copy(
+    data_dir: &Path,
+    db_path: &Path,
+    file_name: &str,
+) -> Result<Done, CommandError> {
+    let copy = find_copy(data_dir, file_name)?;
+    replace_database(db_path, &copy).await?;
+    // Copies the library scan makes have no preferences; the current ones stay then.
+    Ok(
+        interface_of(&copy).map_or_else(Done::default, |interface| Done {
+            clear: vec![InterfaceScope::Settings, InterfaceScope::Sound],
+            interface,
+            ..Done::default()
+        }),
+    )
+}
+
+async fn reset(db: &Database, data_dir: &Path, target: ResetTarget) -> Result<Done, CommandError> {
+    let clear = match target.part() {
+        Some(part) => {
+            db.reset_part(part).await?;
+            scopes(&BTreeSet::from([part]))
+        }
+        None => {
+            db.reset_everything().await?;
+            forget_sign_in_files(data_dir);
+            vec![InterfaceScope::Everything]
+        }
+    };
+    Ok(Done {
+        clear,
+        ..Done::default()
+    })
+}
+
+async fn restore_backup(
+    db: &Database,
+    data_dir: &Path,
+    file_name: &str,
+    parts: &BTreeSet<BackupPart>,
+    mode: RestoreMode,
+) -> Result<Done, CommandError> {
+    let file = data_dir.join(file_name);
+    let restored = restore_backup_file(db, data_dir, file.clone(), parts.clone(), mode).await;
+    let _ = std::fs::remove_file(&file);
+    let restored = restored?;
+    if parts.contains(&BackupPart::Favourites)
+        && let Err(e) = db.reconcile_library().await
+    {
+        warn!("Regrouping the library after a restore failed: {e}");
+    }
+    Ok(Done {
+        summary: Some(restored.summary),
+        clear: match mode {
+            RestoreMode::Add => Vec::new(),
+            RestoreMode::Replace => scopes(parts),
+        },
+        interface: restored.interface,
+    })
+}
+
+/// Opens the library database in `data_dir`. A job that fails changes nothing and is reported to
+/// the UI; it is never a reason not to start.
+pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
+    let db_path = data_dir.join(DATABASE_FILE);
+    if let Err(e) = finish_interrupted_swap(&db_path) {
+        warn!("Could not tidy up after an interrupted restore: {e}");
+    }
+    let Some(job) = take_job(data_dir) else {
+        return Database::open(&db_path).await;
+    };
+    info!("Maintenance at startup: {job:?}");
+    let (db, done) = match &job {
+        PendingJob::RestoreCopy { file_name } => {
+            let done = restore_copy(data_dir, &db_path, file_name).await;
+            (Database::open(&db_path).await?, done)
+        }
+        PendingJob::Reset { target } => {
+            let db = Database::open(&db_path).await?;
+            let done = reset(&db, data_dir, *target).await;
+            (db, done)
+        }
+        PendingJob::RestoreBackup {
+            file_name,
+            parts,
+            mode,
+        } => {
+            let db = Database::open(&db_path).await?;
+            let done = restore_backup(&db, data_dir, file_name, parts, *mode).await;
+            (db, done)
+        }
+    };
+    if let Err(e) = &done {
+        warn!("Maintenance failed: {e}");
+    }
+    let error = done.as_ref().err().map(ToString::to_string);
+    let done = done.unwrap_or_default();
+    let result = MaintenanceResult {
+        job,
+        error,
+        summary: done.summary,
+        clear: done.clear,
+        interface: done.interface,
+    };
+    if let Err(e) = put_result(data_dir, &result) {
+        warn!("Could not keep the result of the maintenance: {e}");
+    }
+    Ok(db)
+}

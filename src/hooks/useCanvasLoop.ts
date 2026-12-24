@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { clampDpr, computeBackingSize, getDocumentZoom } from '../utils/canvasDraw';
-import { useFrameLoop } from './useFrameLoop';
+import { useFrameLoop, type BackgroundPace } from './useFrameLoop';
 
 export interface CanvasSize {
   /** CSS size (px). */
@@ -19,6 +19,8 @@ export interface CanvasFrame extends CanvasSize {
 export interface CanvasLoopOptions {
   active?: boolean;
   maxFps?: number;
+  /** What the loop does while the window is in the background (see `useFrameLoop`). */
+  inBackground?: BackgroundPace;
   /** `'device'` = `devicePixelRatio` (sharp on HiDPI, max 2×); a number = a fixed scale (e.g. 1). Default `'device'`. */
   pixelRatio?: 'device' | number;
   /** Clear the canvas before each frame (default `true`). */
@@ -32,11 +34,11 @@ export interface CanvasLoopOptions {
  * (rounded, so no flicker with a fractional DPR), transform set once per size change.
  *
  * A `draw` that returns `false` puts the loop to sleep (e.g. paused + settled state); `invalidate()` wakes it and draws a frame.
- * The loop also sleeps while the tab is hidden and the element is not visible (see `useFrameLoop`).
+ * The loop also sleeps while the window is hidden and the element is not visible (see `useFrameLoop`).
  */
 export function useCanvasLoop(
   draw: (frame: CanvasFrame) => boolean | void,
-  { active = true, maxFps, pixelRatio = 'device', clear = true, onResize }: CanvasLoopOptions = {},
+  { active = true, maxFps, inBackground, pixelRatio = 'device', clear = true, onResize }: CanvasLoopOptions = {},
 ): { canvasRef: RefObject<HTMLCanvasElement | null>; invalidate: () => void } {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
@@ -53,7 +55,7 @@ export function useCanvasLoop(
     clearRef.current = clear;
   });
 
-  const { wake } = useFrameLoop(
+  const { wake, redraw } = useFrameLoop(
     ({ dt, now }) => {
       const canvas = canvasRef.current;
       if (!canvas) return false;
@@ -65,7 +67,7 @@ export function useCanvasLoop(
       if (clearRef.current) ctx.clearRect(0, 0, width, height);
       return drawRef.current({ ctx, width, height, dpr, dt, now });
     },
-    { active, maxFps, target: canvasRef },
+    { active, maxFps, inBackground, target: canvasRef },
   );
 
   const measure = useCallback(() => {
@@ -91,8 +93,8 @@ export function useCanvasLoop(
       ctxRef.current?.setTransform(backing.width / width, 0, 0, backing.height / height, 0, 0);
     }
     onResizeRef.current?.(sizeRef.current);
-    wake();
-  }, [wake]);
+    redraw();
+  }, [redraw]);
 
   // Measure before the first paint: no frame with the default 300×150 buffer stretched over the element.
   useLayoutEffect(() => {

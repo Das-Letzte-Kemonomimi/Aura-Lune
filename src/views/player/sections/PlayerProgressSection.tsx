@@ -4,7 +4,7 @@ import { waveformMarkers, type WaveformMarker } from '../../../components/player
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { fmt } from '../../../utils/fmt';
-import { useLivePositionMs } from '../../../state/livePlayback';
+import { useStableCallback } from '../../../hooks/useStableCallback';
 
 export type PlayerProgressSectionProps = Pick<PlayerViewProps, 'loopPointA' | 'loopPointB' | 'setIsLoopEditorOpen' | 'loc' | 'formatTimeMs' | 'showMessage' | 'trackWaveformPeaks' | 'trackWaveformBands' | 'trackWaveformZoom' | 'isWaveformLoading' | 'language' | 'handleSeek' | 'handleSeekPreview' | 'handleSeekCommit' | 'handleSeekCancel' | 'currentBookmark' | 'currentTrackBookmarks'> & {
   status: PlaybackStatus;
@@ -36,8 +36,6 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
   trackWaveformPeaks,
   trackWaveformZoom,
 }) => {
-  // Live position (livePlayback): only this progress section renders with it, not PlayerView.
-  const positionMs = useLivePositionMs(status.position_ms);
   const durationMs = status.duration_ms || 0;
 
   const markers = useMemo(
@@ -60,6 +58,10 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
     [setIsLoopEditorOpen],
   );
 
+  const seek = useStableCallback((fraction: number) => handleSeek(Math.round(fraction * durationMs)));
+  const previewSeek = useStableCallback((fraction: number) => handleSeekPreview?.(Math.round(fraction * durationMs)));
+  const commitSeek = useStableCallback((fraction: number) => handleSeekCommit?.(Math.round(fraction * durationMs)));
+
   return (
     // The times are on the counter; the style switch sits in the display's footer.
     <WaveformCanvas
@@ -68,9 +70,10 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
       zoomData={trackWaveformZoom}
       isLoading={isWaveformLoading}
       isPlaying={status.state === 'Playing'}
-      progress={durationMs > 0 ? (positionMs / durationMs) * 100 : 0}
+      followLivePlayback
+      progress={durationMs > 0 ? (status.position_ms / durationMs) * 100 : 0}
       durationMs={durationMs}
-      positionMs={positionMs}
+      positionMs={status.position_ms}
       loopPointA={loopPointA}
       loopPointB={loopPointB}
       height={height}
@@ -78,9 +81,9 @@ export const PlayerProgressSection: React.FC<PlayerProgressSectionProps> = React
       colorPlayedEnd="var(--accent-purple)"
       showStyleSelector={false}
       currentLang={language}
-      onSeek={(pct) => handleSeek(Math.round(pct * durationMs))}
-      onSeekPreview={handleSeekPreview && ((pct) => handleSeekPreview(Math.round(pct * durationMs)))}
-      onSeekCommit={handleSeekCommit && ((pct) => handleSeekCommit(Math.round(pct * durationMs)))}
+      onSeek={seek}
+      onSeekPreview={handleSeekPreview && previewSeek}
+      onSeekCommit={handleSeekCommit && commitSeek}
       onSeekCancel={handleSeekCancel}
       markers={markers}
       onMarkerJump={onMarkerJump}

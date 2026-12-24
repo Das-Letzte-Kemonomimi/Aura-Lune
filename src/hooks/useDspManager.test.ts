@@ -187,6 +187,21 @@ describe('useDspManager', () => {
     });
   });
 
+  it('starts with R3 when it is the saved start-up engine', async () => {
+    mockInvoke.mockImplementation(async (cmd: string, args?: { key?: string }) => {
+      if (cmd === 'get_app_setting') return args?.key === 'dsp_default_engine' ? 'RubberBandR3' : null;
+      if (cmd === 'list_dsp_presets' || cmd === 'get_equalizer_presets') return [];
+      return null;
+    });
+    const { result } = setupHook();
+    await waitFor(() => expect(result.current.dspDefaultEngine).toBe('RubberBandR3'));
+
+    await act(async () => {
+      await result.current.handleSetDefaultDspEngine('RubberBand');
+    });
+    expect(showMessage).toHaveBeenLastCalledWith(fmt(loc.notifications.dspStartupEngineSaved, 'Rubber Band R2'));
+  });
+
   it('saves the sound without the changes practice mode made', async () => {
     mockInvoke.mockImplementation(async (cmd: string, args?: { key?: string }) => {
       if (cmd === 'get_app_setting') return args?.key === 'dsp_restore_on_startup' ? 'true' : null;

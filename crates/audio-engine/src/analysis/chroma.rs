@@ -4,7 +4,7 @@
 //! Input is mono samples; output is a 12-pitch-class vector per STFT frame. Frame vectors
 //! are later aggregated by median within a beat (see [`StftChroma::beat_chroma`]).
 
-use crate::fft::{Transform, forward_f32};
+use crate::fft::{Transform, forward_f32, hann_window};
 use std::f64::consts::PI;
 
 /// STFT window size (≈186 ms at 22.05 kHz).
@@ -51,12 +51,9 @@ impl PeakAnalyzer {
     /// `size`: FFT size (power of two), `win_len`: Hann window length (≤ `size`).
     pub(super) fn new(size: usize, win_len: usize) -> Self {
         let win_len = win_len.clamp(2, size);
-        let window = (0..win_len)
-            .map(|i| (0.5 - 0.5 * (2.0 * PI * i as f64 / win_len as f64).cos()) as f32)
-            .collect();
         Self {
             size,
-            window,
+            window: hann_window(win_len),
             fft: forward_f32(size),
             mags: vec![0.0; size / 2],
         }

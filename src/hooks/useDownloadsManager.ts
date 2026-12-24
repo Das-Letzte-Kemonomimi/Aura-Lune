@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting, type SettingKey } from '../api/settings';
-import { getToolsStatus, TOOLS_UPDATED_EVENT } from '../api/tools';
+import { getToolsStatus } from '../api/tools';
 import { toolsStatusStore } from '../state/settingsData';
+import { useSnapshot } from '../state/snapshotStore';
+import { downloadJobsStore } from '../state/volatileStores';
 import type {
   YtDlpEnqueueRequest,
   YtDlpItemDoneEvent,
@@ -12,9 +14,13 @@ import type {
   YtDlpProgressEvent,
 } from '../types/downloads';
 import type { TrackRecord } from '../types/library';
-import type { ExternalToolsStatus } from '../types/tools';
 import { useShallowMemo } from './useShallowMemo';
 import { useTauriEvent } from './useTauriEvent';
+import { useToolsUpdated } from './useToolsUpdated';
+
+/** How many downloads may run together; the backend allows no more. */
+export const MAX_CONCURRENCY_CHOICES = [1, 2, 3] as const;
+export type MaxConcurrency = (typeof MAX_CONCURRENCY_CHOICES)[number];
 
 export const YTDLP_PROGRESS_EVENT = 'auralune://ytdlp-download-progress';
 export const YTDLP_ITEM_DONE_EVENT = 'auralune://ytdlp-download-item-done';
@@ -46,6 +52,7 @@ function saveSetting(key: SettingKey, value: string): void {
   setSetting(key, value).catch((e: unknown) => console.warn(`Failed to save ${key}:`, errorMessage(e)));
 }
 
+/** The downloads without their jobs: those tick with progress and live in `downloadJobsStore`. */
 export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const {
     visible = true,
@@ -57,8 +64,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     onAddUriToQueue,
   } = options;
 
-  const [jobs, setJobs] = useState<YtDlpJobDto[]>([]);
-  const [ytdlpMissing, setYtdlpMissing] = useState(false);
+  const ytdlpMissing = useSnapshot(toolsStatusStore)?.yt_dlp.available === false;
 
   const [defaultDir, setDefaultDirState] = useState('');
   const [defaultFormat, setDefaultFormatState] = useState('original');
@@ -66,6 +72,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const [defaultFolderStructure, setDefaultFolderStructureState] = useState('playlist');
   const [autoQueue, setAutoQueueState] = useState(false);
   const [autoPlayFirst, setAutoPlayFirstState] = useState(false);
+
+  const [maxConcurrency, setMaxConcurrencyState] = useState<MaxConcurrency>(1);
 
   const [probeResult, setProbeResult] = useState<YtDlpProbeResultDto | null>(null);
   const [isProbing, setIsProbing] = useState(false);
@@ -94,20 +102,21 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
 
     invoke<YtDlpJobDto[]>('ytdlp_list_jobs')
       .then((list) => {
-        if (active && Array.isArray(list)) setJobs(list);
+        if (active && Array.isArray(list)) downloadJobsStore.set(list);
       })
       .catch((e: unknown) => {
         console.warn('Failed to load yt-dlp download queue:', errorMessage(e));
       });
 
-    const known = toolsStatusStore.get();
-    (known ? Promise.resolve(known) : getToolsStatus())
-      .then((status) => {
-        if (active) setYtdlpMissing(!status.yt_dlp.available);
-      })
-      .catch((e: unknown) => {
-        console.warn('Failed to read external tools status:', errorMessage(e));
-      });
+    if (!toolsStatusStore.get()) {
+      getToolsStatus()
+        .then((status) => {
+          if (active && status) toolsStatusStore.set(status);
+        })
+        .catch((e: unknown) => {
+          console.warn('Failed to read external tools status:', errorMessage(e));
+        });
+    }
 
     return () => {
       active = false;
@@ -125,8 +134,9 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
       getSetting('ytdlp_default_folder_structure').catch(() => null),
       getSetting('ytdlp_auto_queue').catch(() => null),
       getSetting('ytdlp_auto_play_first').catch(() => null),
+      getSetting('ytdlp_max_concurrency').catch(() => null),
       invoke<string>('get_default_music_dir').catch(() => ''),
-    ]).then(([savedDir, savedFmt, savedBr, savedLayout, savedAutoQ, savedAutoPlay, fallbackDir]) => {
+    ]).then(([savedDir, savedFmt, savedBr, savedLayout, savedAutoQ, savedAutoPlay, savedConcurrency, fallbackDir]) => {
       if (!active) return;
       const resolvedDir = savedDir?.trim() || fallbackDir || '';
       if (resolvedDir) setDefaultDirState(resolvedDir);
@@ -135,6 +145,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
       if (savedLayout) setDefaultFolderStructureState(savedLayout);
       if (savedAutoQ !== null) setAutoQueueState(savedAutoQ === 'true');
       if (savedAutoPlay !== null) setAutoPlayFirstState(savedAutoPlay === 'true');
+      const concurrency = MAX_CONCURRENCY_CHOICES.find((n) => String(n) === savedConcurrency);
+      if (concurrency) setMaxConcurrencyState(concurrency);
     });
 
     return () => {
@@ -142,14 +154,11 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     };
   }, []);
 
-  useTauriEvent<ExternalToolsStatus>(TOOLS_UPDATED_EVENT, (status) => {
-    toolsStatusStore.set(status);
-    setYtdlpMissing(!status.yt_dlp.available);
-  });
+  useToolsUpdated();
 
   useTauriEvent<YtDlpProgressEvent>(YTDLP_PROGRESS_EVENT, (payload) => {
     if (!payload?.job) return;
-    setJobs((prev) => upsertDownloadJob(prev, payload.job));
+    downloadJobsStore.set((prev) => upsertDownloadJob(prev, payload.job));
   });
 
   const playItem = useCallback(
@@ -234,6 +243,11 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     saveSetting('ytdlp_auto_play_first', enabled ? 'true' : 'false');
   }, []);
 
+  const setMaxConcurrency = useCallback((count: MaxConcurrency) => {
+    setMaxConcurrencyState(count);
+    saveSetting('ytdlp_max_concurrency', String(count));
+  }, []);
+
   const probeUrl = useCallback(async (url: string): Promise<YtDlpProbeResultDto | null> => {
     const clean = url.trim();
     if (!clean) return null;
@@ -261,7 +275,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     setEnqueueError(null);
     try {
       const job = await invoke<YtDlpJobDto>('ytdlp_enqueue', { request });
-      setJobs((prev) => upsertDownloadJob(prev, job));
+      downloadJobsStore.set((prev) => upsertDownloadJob(prev, job));
       return job;
     } catch (e: unknown) {
       setEnqueueError(errorMessage(e));
@@ -274,7 +288,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const cancelJob = useCallback(async (jobId: string) => {
     try {
       const updated = await invoke<YtDlpJobDto>('ytdlp_cancel', { jobId });
-      setJobs((prev) => upsertDownloadJob(prev, updated));
+      downloadJobsStore.set((prev) => upsertDownloadJob(prev, updated));
     } catch (e: unknown) {
       setEnqueueError(errorMessage(e));
     }
@@ -298,7 +312,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const clearFinished = useCallback(async () => {
     try {
       await invoke<number>('ytdlp_clear_finished');
-      setJobs((prev) =>
+      downloadJobsStore.set((prev) =>
         prev.filter((j) => j.state === 'Pending' || j.state === 'Downloading' || j.state === 'Paused'),
       );
     } catch (e: unknown) {
@@ -328,7 +342,6 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   }, []);
 
   return useShallowMemo({
-    jobs,
     ytdlpMissing,
     defaultDir,
     setDefaultDir,
@@ -342,6 +355,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     setAutoQueue,
     autoPlayFirst,
     setAutoPlayFirst,
+    maxConcurrency,
+    setMaxConcurrency,
     probeResult,
     isProbing,
     probeError,

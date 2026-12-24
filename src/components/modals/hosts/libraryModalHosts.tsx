@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   useLibraryActions,
   useLibraryState,
@@ -9,6 +9,8 @@ import {
   usePreferencesActions,
   usePreferencesState,
 } from '../../../contexts/appContexts';
+import { errorMessage, invoke } from '../../../api/ipc';
+import type { TrackRecord } from '../../../types/library';
 import type { QueueItem } from '../../../types/queue';
 import { fmt } from '../../../utils/fmt';
 
@@ -72,8 +74,8 @@ export function TrackStatsModalHost() {
 
 /** The weekly, monthly and yearly summary. */
 export function RecapModalHost() {
-  const { language } = usePreferencesState();
-  const { tracks } = useLibraryState();
+  const { language, loc } = usePreferencesState();
+  const { showMessage } = usePreferencesActions();
   const { handlePlayLibraryTrack } = useLibraryActions();
   const { setIsRecapModalOpen } = useModalActions();
 
@@ -82,9 +84,13 @@ export function RecapModalHost() {
       isOpen
       onClose={() => setIsRecapModalOpen(false)}
       currentLang={language}
-      onPlayTrackId={(id) => {
-        const track = tracks.find((t) => t.id === id);
-        if (track) void handlePlayLibraryTrack(track);
+      onPlayTrackId={async (trackId) => {
+        try {
+          const track = await invoke<TrackRecord | null>('get_library_track', { trackId, path: null });
+          if (track) await handlePlayLibraryTrack(track);
+        } catch (e: unknown) {
+          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+        }
       }}
     />
   );
@@ -123,22 +129,27 @@ export function CueSheetModalHost() {
   const { language, loc } = usePreferencesState();
   const { showMessage } = usePreferencesActions();
   const { setIsCueModalOpen } = useModalActions();
-  const { tracks, albums } = useLibraryState();
+  const { albums } = useLibraryState();
   const { handleLoadAndPlay } = useLibraryActions();
   const { addItemsToQueue } = usePlaybackActions();
-  const findTrack = (audioFile: string) =>
-    tracks.find((t) => t.path.endsWith(audioFile) || t.path.includes(audioFile));
+  // A sheet mostly names its audio file without a folder. Outside the library, the name is used as it is.
+  const findTrack = (fileName: string) =>
+    invoke<TrackRecord | null>('find_library_track_by_file_name', { fileName }).catch((e: unknown) => {
+      console.warn('Failed to look up the audio file of the cue sheet:', errorMessage(e));
+      return null;
+    });
 
   return (
     <CueSheetModal
       currentLang={language}
       onClose={() => setIsCueModalOpen(false)}
-      onPlayCueTrack={(audioFile, cueTrack) => {
-        void handleLoadAndPlay(findTrack(audioFile)?.path ?? audioFile, cueTrack.start_offset_ms);
+      onPlayCueTrack={async (audioFile, cueTrack) => {
+        const track = await findTrack(audioFile);
+        void handleLoadAndPlay(track?.path ?? audioFile, cueTrack.start_offset_ms);
         showMessage(fmt(loc.notifications.cuePlaybackStarted, cueTrack.title, String(cueTrack.number)));
       }}
       onAddCueTracksToQueue={async (audioFile, cueTracks) => {
-        const track = findTrack(audioFile);
+        const track = await findTrack(audioFile);
         const album = track?.album_id ? albums.find((a) => a.id === track.album_id) : null;
         const items: QueueItem[] = cueTracks.map((ct) => ({
           id: `cue-${ct.number}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -188,17 +199,22 @@ export function DuplicateFinderModalHost() {
   );
 }
 
-/** Renames the listed files by a pattern. */
+/** Renames the files of the list page on screen by a pattern. */
 export function FileRenamerModalHost() {
   const { language, loc } = usePreferencesState();
   const { showMessage } = usePreferencesActions();
   const { setIsFileRenamerOpen } = useModalActions();
-  const { filteredTracks } = useLibraryState();
+  const { trackPage } = useLibraryState();
   const { loadLibrary } = useLibraryActions();
+  // The dialog reads a new preview for every new list.
+  const tracks = useMemo(
+    () => (trackPage?.tracks ?? []).map(({ id, title, artist, path }) => ({ id, title, artist, path })),
+    [trackPage],
+  );
 
   return (
     <FileRenamerModal
-      tracks={filteredTracks.map(({ id, title, artist, path }) => ({ id, title, artist, path }))}
+      tracks={tracks}
       onClose={() => setIsFileRenamerOpen(false)}
       onRenamedSuccess={() => {
         void loadLibrary();

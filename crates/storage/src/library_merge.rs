@@ -6,6 +6,9 @@
 
 use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn};
 use crate::{Database, StorageError};
+use domain::album_grouping::album_title_key;
+use domain::artist_credit::{artist_match_key, primary_artist_name};
+use domain::library_dedupe::DedupeFacts;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqliteConnection};
 use std::collections::HashSet;
@@ -29,6 +32,59 @@ pub struct RefreshTrackRow {
     pub bit_depth: Option<i64>,
     pub file_size: i64,
     pub audio_md5: Option<String>,
+}
+
+impl RefreshTrackRow {
+    /// What this row says about which recording it is.
+    pub fn dedupe_facts(&self) -> DedupeFacts {
+        DedupeFacts {
+            audio_md5: self.audio_md5.clone(),
+            format: self.format.clone(),
+            sample_rate: self.sample_rate,
+            channels: self.channels,
+            ..song_facts(
+                &self.path,
+                &self.title,
+                &self.artist,
+                self.album_title.as_deref(),
+                (self.disc_no, self.track_no),
+                self.duration_ms,
+            )
+        }
+    }
+}
+
+/// The facts tags give about a song. The path may come from another system, so both separators count.
+pub(crate) fn song_facts(
+    path: &str,
+    title: &str,
+    artist: &str,
+    album: Option<&str>,
+    (disc_no, track_no): (Option<i64>, Option<i64>),
+    duration_ms: i64,
+) -> DedupeFacts {
+    let file_name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    DedupeFacts {
+        title_key: album_title_key(title),
+        primary_artist_key: artist_match_key(&primary_artist_name(artist)),
+        album_key: album_title_key(album.unwrap_or_default()),
+        disc_no,
+        track_no,
+        duration_ms,
+        file_stem: Path::new(file_name)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().to_lowercase())
+            .unwrap_or_default(),
+        ..DedupeFacts::default()
+    }
+}
+
+/// One keeper and the duplicates to merge into it, see [`Database::merge_tracks`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackMerge {
+    pub keeper_id: i64,
+    pub dup_ids: Vec<i64>,
+    pub alias_paths: Vec<String>,
 }
 
 /// What [`Database::merge_tracks`] changed.
@@ -78,7 +134,40 @@ impl Database {
         dup_ids: &[i64],
         alias_paths: &[String],
     ) -> Result<MergeOutcome, StorageError> {
-        let dups: Vec<i64> = dup_ids
+        self.merge_tracks_batch(&[TrackMerge {
+            keeper_id,
+            dup_ids: dup_ids.to_vec(),
+            alias_paths: alias_paths.to_vec(),
+        }])
+        .await
+    }
+
+    /// [`Self::merge_tracks`] for several keepers in one transaction.
+    pub async fn merge_tracks_batch(
+        &self,
+        merges: &[TrackMerge],
+    ) -> Result<MergeOutcome, StorageError> {
+        let mut tx = self.pool.begin().await?;
+        let mut outcome = MergeOutcome::default();
+        for merge in merges {
+            Self::merge_conn(&mut tx, merge, &mut outcome).await?;
+        }
+        tx.commit().await?;
+        if outcome.merged > 0 {
+            // Embeddings may have moved to a keeper.
+            self.sounds.clear().await;
+        }
+        Ok(outcome)
+    }
+
+    async fn merge_conn(
+        conn: &mut SqliteConnection,
+        merge: &TrackMerge,
+        outcome: &mut MergeOutcome,
+    ) -> Result<(), StorageError> {
+        let keeper_id = merge.keeper_id;
+        let dups: Vec<i64> = merge
+            .dup_ids
             .iter()
             .copied()
             .filter(|id| *id != keeper_id)
@@ -86,27 +175,25 @@ impl Database {
             .into_iter()
             .collect();
         if dups.is_empty() {
-            return Ok(MergeOutcome::default());
+            return Ok(());
         }
 
-        let mut tx = self.pool.begin().await?;
-        let mut outcome = MergeOutcome::default();
         let mut touched_albums: HashSet<i64> = HashSet::new();
         for chunk in dups.chunks(SQLITE_IN_CHUNK) {
-            let albums = Self::merge_chunk_conn(&mut tx, keeper_id, chunk).await?;
+            let albums = Self::merge_chunk_conn(conn, keeper_id, chunk).await?;
             touched_albums.extend(albums);
             outcome.merged += chunk.len();
         }
 
         let now: i64 = sqlx::query_scalar("SELECT CAST(strftime('%s', 'now') AS INTEGER);")
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut *conn)
             .await?;
         let keeper_path: Option<String> =
             sqlx::query_scalar("SELECT path FROM tracks WHERE id = ?1;")
                 .bind(keeper_id)
-                .fetch_optional(&mut *tx)
+                .fetch_optional(&mut *conn)
                 .await?;
-        for path in alias_paths {
+        for path in &merge.alias_paths {
             if keeper_path.as_deref() == Some(path.as_str()) {
                 continue;
             }
@@ -116,18 +203,15 @@ impl Database {
             .bind(path)
             .bind(keeper_id)
             .bind(now)
-            .execute(&mut *tx)
+            .execute(&mut *conn)
             .await?;
             outcome.aliases_added += res.rows_affected() as usize;
         }
 
         for album_id in touched_albums {
-            prune_empty_album_conn(&mut tx, album_id).await?;
+            prune_empty_album_conn(conn, album_id).await?;
         }
-        tx.commit().await?;
-        // Embeddings may have moved to the keeper.
-        self.sounds.clear().await;
-        Ok(outcome)
+        Ok(())
     }
 
     /// Moves the data of one chunk of duplicates to the keeper, folds their counters into it and

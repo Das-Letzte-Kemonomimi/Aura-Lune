@@ -35,16 +35,11 @@ pub async fn export_playlist_m3u8(
         .await
         .map_err(|e| CommandError::from(e).context("Failed to fetch the playlist tracks"))?;
 
-    let playlists = state
+    let playlist_name = state
         .db
-        .list_playlists()
+        .get_playlist_name(playlist_id)
         .await
-        .map_err(|e| CommandError::from(e).context("Failed to fetch the playlist list"))?;
-
-    let playlist_name = playlists
-        .iter()
-        .find(|p| p.id == playlist_id)
-        .map(|p| p.name.clone())
+        .map_err(|e| CommandError::from(e).context("Failed to fetch the playlist name"))?
         .unwrap_or_else(|| format!("Playlist_{playlist_id}"));
 
     let entries: Vec<M3uEntry> = tracks

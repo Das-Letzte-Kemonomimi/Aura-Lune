@@ -2,6 +2,7 @@
 
 use crate::{Database, StorageError};
 use domain::sound_matrix::SoundMatrix;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock, Weak};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
@@ -47,6 +48,8 @@ fn from_blob(blob: &[u8]) -> Vec<f32> {
 #[derive(Default)]
 pub(crate) struct SoundCache {
     loaded: Mutex<Option<LoadedSounds>>,
+    /// Whether [`Self::clear_when_idle`] is waiting. Changes only while `loaded` is locked.
+    is_watched: AtomicBool,
 }
 
 struct LoadedSounds {
@@ -63,17 +66,23 @@ impl SoundCache {
         *self.loaded.lock().await = None;
     }
 
+    /// Frees the embeddings once nothing has used them for [`KEEP_LOADED`].
     async fn clear_when_idle(cache: Weak<Self>) {
-        tokio::time::sleep(KEEP_LOADED).await;
-        let Some(cache) = cache.upgrade() else {
-            return;
-        };
-        let mut loaded = cache.loaded.lock().await;
-        if loaded
-            .as_ref()
-            .is_some_and(|sounds| sounds.last_used.elapsed() >= KEEP_LOADED)
-        {
-            *loaded = None;
+        let mut wait = KEEP_LOADED;
+        loop {
+            tokio::time::sleep(wait).await;
+            let Some(cache) = cache.upgrade() else {
+                return;
+            };
+            let mut loaded = cache.loaded.lock().await;
+            wait = loaded.as_ref().map_or(Duration::ZERO, |sounds| {
+                KEEP_LOADED.saturating_sub(sounds.last_used.elapsed())
+            });
+            if wait.is_zero() {
+                *loaded = None;
+                cache.is_watched.store(false, Ordering::Relaxed);
+                return;
+            }
         }
     }
 
@@ -181,7 +190,9 @@ impl Database {
             stored,
             last_used: Instant::now(),
         });
-        tokio::spawn(SoundCache::clear_when_idle(Arc::downgrade(&self.sounds)));
+        if !self.sounds.is_watched.swap(true, Ordering::Relaxed) {
+            tokio::spawn(SoundCache::clear_when_idle(Arc::downgrade(&self.sounds)));
+        }
         Ok(matrix)
     }
 

@@ -26,7 +26,8 @@ pub trait SecretStore: Send + Sync {
             .collect()
     }
     fn set(&self, key: &str, value: &str) -> bool;
-    fn delete(&self, key: &str);
+    /// Returns `false` when the secret is still there, for example because it stayed locked.
+    fn delete(&self, key: &str) -> bool;
 }
 
 /// No-op keyring backend used in tests and headless environments without an OS store.
@@ -42,7 +43,9 @@ impl SecretStore for NoopSecretStore {
         false
     }
 
-    fn delete(&self, _key: &str) {}
+    fn delete(&self, _key: &str) -> bool {
+        true
+    }
 }
 
 /// Returns the platform's default [`SecretStore`].

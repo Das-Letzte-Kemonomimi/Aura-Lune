@@ -2,6 +2,7 @@ import React from 'react';
 import { Globe } from '../../components/ui/icons';
 import type { Translations } from '../../i18n';
 import { useProvidersConfig } from '../../hooks/useProvidersConfig';
+import { toMegabytes } from '../../utils/fileSizeFormat';
 import { fmt } from '../../utils/fmt';
 import { resolveSearchCopy } from '../search/searchCopy';
 import { ProvidersPanel } from '../search/sections/ProvidersPanel';
@@ -42,8 +43,7 @@ export const ProvidersSettingsView: React.FC<ProvidersSettingsViewProps> = ({ lo
 
   const handleClearStreamCache = async () => {
     const freed = await clearStreamCache();
-    const mb = (freed / (1024 * 1024)).toFixed(1);
-    showMessage?.(fmt(copy.clearedCacheMsg, mb));
+    showMessage?.(fmt(copy.clearedCacheMsg, toMegabytes(freed, 1)));
   };
 
   return (

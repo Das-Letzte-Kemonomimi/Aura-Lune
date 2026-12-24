@@ -1,5 +1,4 @@
 import { useCurrentTrackInfo } from '../../hooks/useCurrentTrackInfo';
-import { useInfinityQueue } from '../../hooks/useInfinityQueue';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import type { useModalManager } from '../../hooks/useModalManager';
 import { usePlaybackController } from '../../hooks/usePlaybackController';
@@ -28,7 +27,7 @@ export interface UsePlaybackDomainOptions {
 export function usePlaybackDomain({ player, preferences, modals, library, playlists, dsp }: UsePlaybackDomainOptions) {
   const { status, setStatus, filePath, setFilePath, activeTrackId, setActiveTrackId } = player;
   const { showMessage, loc, language } = preferences;
-  const { tracks, setTracks, albums, setAlbums, loadLibrary } = library;
+  const { updateTracks, albums, loadLibrary } = library;
 
   const queueManager = usePlaybackQueue({
     onNotify: showMessage,
@@ -56,8 +55,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     onRefreshShuffleOrder: queueManager.refreshShuffleOrder,
     seekFadeEnabled: dsp.seekFadeEnabled,
     instantVolume: preferences.instantVolume,
-    tracks,
-    setTracks,
+    updateTracks,
     albums,
     setReplaygainStatus: dsp.setReplaygainStatus,
     listenbrainzEnabled: preferences.listenbrainzEnabled,
@@ -79,7 +77,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
   // library or a stem project it must not mask the track.
   const currentRadioStation = resolveActiveRadioStation(playlists.currentRadioStation, status.current_track?.uri);
   const trackInfo = useCurrentTrackInfo({
-    tracks,
+    isLibraryEmpty: library.librarySummary.total_tracks === 0,
     albums,
     status,
     filePath,
@@ -87,6 +85,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     trackDirectCover: player.trackDirectCover,
     setTrackDirectCover: player.setTrackDirectCover,
     currentRadioStation,
+    libraryVersion: library.libraryVersion,
     loc,
   });
   const { currentPlayingTrack } = trackInfo;
@@ -107,16 +106,6 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
       loc,
     }),
   );
-  const infinityQueue = useInfinityQueue({
-    status,
-    queue,
-    currentPlayingTrack,
-    tracks,
-    albums,
-    refreshQueue,
-    showMessage,
-    loc,
-  });
   const sleepTimer = useSleepTimer({ statusRef: controller.statusRef, filePath, showMessage, loc });
   const transcode = useShallowMemo(
     useTranscodeManager({
@@ -139,8 +128,6 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
       refreshTrackBookmarks: controller.refreshTrackBookmarks,
       handleAddTrackToQueue: queueManager.addTrackToQueue,
       loadLibrary,
-      setTracks,
-      setAlbums,
     }),
   );
 
@@ -149,7 +136,6 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     queueManager,
     controller,
     trackInfo,
-    infinityQueue,
     sleepTimer,
     { currentRadioStation, practice, transcode },
   ]);

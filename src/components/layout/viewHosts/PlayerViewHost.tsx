@@ -15,6 +15,8 @@ import {
 import { useLibraryNavigation } from '../../../contexts/useLibraryNavigation';
 import { SAMPLE_TRACK_ID } from '../../../hooks/useLibraryData';
 import { useStableCallback } from '../../../hooks/useStableCallback';
+import { useSnapshot } from '../../../state/snapshotStore';
+import { sleepCountdownStore } from '../../../state/volatileStores';
 import { playlistOriginOf } from '../../../utils/playlistOrigins';
 import { formatTime, formatTimeMs } from '../../../utils/timeFormat';
 import { PlayerView } from '../../../views/player/PlayerView';
@@ -34,6 +36,7 @@ export function PlayerViewHost() {
   const playbackActions = usePlaybackActions();
   const library = useLibraryState();
   const libraryActions = useLibraryActions();
+  const sleepTimerRemainingSec = useSnapshot(sleepCountdownStore);
   const { openAlbum } = useLibraryNavigation();
 
   const { current_track: playingItem } = playback.status;
@@ -77,7 +80,6 @@ export function PlayerViewHost() {
       status={playback.status}
       activeTrackId={playback.activeTrackId}
       currentPlayingTrack={playback.currentPlayingTrack}
-      tracks={library.tracks}
       albums={library.albums}
       currentAlbum={playback.currentAlbum}
       currentCover={playback.currentCover}
@@ -96,8 +98,8 @@ export function PlayerViewHost() {
       handleToggleVolumeUnit={prefsActions.handleToggleVolumeUnit}
       seekFadeEnabled={dsp.seekFadeEnabled}
       handleToggleSeekFade={dspActions.handleToggleSeekFade}
-      infinityQueue={playback.infinityQueue}
-      handleToggleInfinityQueue={playbackActions.handleToggleInfinityQueue}
+      infinityQueue={dsp.autoplayEnabled}
+      handleToggleInfinityQueue={dspActions.handleToggleAutoplay}
       setIsAudioPathModalOpen={modalActions.setIsAudioPathModalOpen}
       setIsLoFiModalOpen={modalActions.setIsLoFiModalOpen}
       setIsLoopEditorOpen={modalActions.setIsLoopEditorOpen}
@@ -120,7 +122,7 @@ export function PlayerViewHost() {
       isSoundscapeOpen={modals.isSoundscapeOpen}
       setIsSoundscapeOpen={modalActions.setIsSoundscapeOpen}
       setIsSleepTimerOpen={modalActions.setIsSleepTimerOpen}
-      sleepTimerRemainingSec={playback.sleepTimerRemainingSec}
+      sleepTimerRemainingSec={sleepTimerRemainingSec}
       sleepTimerTargetMode={playback.sleepTimerTargetMode}
       sleepTimerFadeOut={playback.sleepTimerFadeOut}
       handleSetSleepTimer={playbackActions.handleSetSleepTimer}

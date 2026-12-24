@@ -36,6 +36,20 @@ fn default_text_on_accent() -> String {
     "#ffffff".to_string()
 }
 
+/// Longest theme ID, name or token, in bytes.
+const MAX_THEME_TEXT_LEN: usize = 200;
+
+/// Whether `value` can only be a colour or a shadow. Themes come from files other people made, and
+/// their tokens end up in style sheets: anything that could load a file or end the declaration is
+/// refused.
+fn is_plain_css_value(value: &str) -> bool {
+    value.len() <= MAX_THEME_TEXT_LEN
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || " #(),.%+-/".contains(c))
+        && !value.to_ascii_lowercase().contains("url(")
+}
+
 /// Full definition of a UI theme.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Theme {
@@ -68,6 +82,16 @@ impl Theme {
                 "Theme name must not be empty".to_string(),
             ));
         }
+        if self.id.len() > MAX_THEME_TEXT_LEN || self.name.len() > MAX_THEME_TEXT_LEN {
+            return Err(DomainError::Validation(
+                "Theme ID and name are too long".to_string(),
+            ));
+        }
+        if let Some(name) = self.tokens.first_unsafe() {
+            return Err(DomainError::Validation(format!(
+                "The theme token '{name}' is not a plain CSS colour or shadow"
+            )));
+        }
         if !(0.0..=0.9).contains(&self.overlay_opacity) {
             return Err(DomainError::Validation(
                 "overlay_opacity must be within 0.0 - 0.9".to_string(),
@@ -83,6 +107,31 @@ impl Theme {
 }
 
 impl ThemeTokens {
+    /// Name of the first token that is more than a colour or a shadow.
+    fn first_unsafe(&self) -> Option<&'static str> {
+        [
+            ("bg_deep", &self.bg_deep),
+            ("bg_surface", &self.bg_surface),
+            ("bg_surface_hover", &self.bg_surface_hover),
+            ("bg_card", &self.bg_card),
+            ("border_subtle", &self.border_subtle),
+            ("border_accent", &self.border_accent),
+            ("accent_pink", &self.accent_pink),
+            ("accent_purple", &self.accent_purple),
+            ("accent_cyan", &self.accent_cyan),
+            ("accent_green", &self.accent_green),
+            ("accent_amber", &self.accent_amber),
+            ("text_primary", &self.text_primary),
+            ("text_secondary", &self.text_secondary),
+            ("text_muted", &self.text_muted),
+            ("text_on_accent", &self.text_on_accent),
+            ("shadow_glow", &self.shadow_glow),
+            ("shadow_card", &self.shadow_card),
+        ]
+        .into_iter()
+        .find_map(|(name, value)| (!is_plain_css_value(value)).then_some(name))
+    }
+
     /// The token named like its field (`"text_muted"`), for data-driven upgrades.
     fn get_mut(&mut self, name: &str) -> Option<&mut String> {
         Some(match name {
@@ -140,7 +189,7 @@ const RETIRED_BUILTIN_TOKENS: &[(&str, &str, &str)] = &[
 /// changed (for example through a JSON import over a built-in id) is kept. The background,
 /// overlay and blur settings are never touched. Returns `true` when a token changed.
 pub fn upgrade_builtin_theme(theme: &mut Theme) -> bool {
-    let Some(mut current) = default_themes().into_iter().find(|t| t.id == theme.id) else {
+    let Some(mut current) = builtin_theme(&theme.id) else {
         return false;
     };
     let mut changed = false;
@@ -159,6 +208,14 @@ pub fn upgrade_builtin_theme(theme: &mut Theme) -> bool {
         }
     }
     changed
+}
+
+/// The theme of a fresh install, and the one to fall back to.
+pub const DEFAULT_THEME_ID: &str = "cyber-kitsune";
+
+/// The original of a theme that ships with the app.
+pub fn builtin_theme(id: &str) -> Option<Theme> {
+    default_themes().into_iter().find(|theme| theme.id == id)
 }
 
 /// Default Auralune anime theme presets.

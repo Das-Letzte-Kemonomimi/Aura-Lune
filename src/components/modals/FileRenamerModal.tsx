@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { FileEdit, CheckCircle2, AlertTriangle, ArrowRight, RefreshCw } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
@@ -131,7 +131,10 @@ export function FileRenamerModal({
     await executeRename(validItems, false);
   };
 
-  const getFilenameFromPath = (path: string): string => basenameOf(path);
+  const renamedCount = useMemo(
+    () => previews.filter((p) => basenameOf(p.old_path) !== basenameOf(p.new_path)).length,
+    [previews],
+  );
 
   return (
     <>
@@ -218,8 +221,8 @@ export function FileRenamerModal({
 
             <div className="max-h-70 overflow-y-auto">
               {previews.map((item) => {
-                const oldName = getFilenameFromPath(item.old_path);
-                const newName = getFilenameFromPath(item.new_path);
+                const oldName = basenameOf(item.old_path);
+                const newName = basenameOf(item.new_path);
                 const isUnchanged = oldName === newName;
 
                 return (
@@ -276,7 +279,7 @@ export function FileRenamerModal({
           <CheckCircle2 />
           {isExecuting
             ? loc.fileRenamer.renamingProgress
-            : fmt(loc.fileRenamer.renameBtn, String(previews.filter((p) => getFilenameFromPath(p.old_path) !== getFilenameFromPath(p.new_path)).length))}
+            : fmt(loc.fileRenamer.renameBtn, renamedCount)}
         </Button>
       </ModalFooter>
     </ModalShell>

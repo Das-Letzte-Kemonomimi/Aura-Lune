@@ -1,19 +1,18 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import type { PlaybackStatus, TrackRecord, AlbumRecord, TrackBookmarkDto } from '../types/player';
-import { formatTimeMs, parseTimeToMs } from '../utils/timeFormat';
+import type { PlaybackStatus, TrackRecord, TrackBookmarkDto } from '../types/player';
+import { formatTimeMs } from '../utils/timeFormat';
 import type { Language, Translations, getTranslations } from '../i18n';
 import { useTauriEvent } from './useTauriEvent';
 import { parseBoolean, usePersistedState } from './usePersistedState';
+import { findBookmarkRange } from '../utils/bookmarkRange';
 import { fmt } from '../utils/fmt';
 import { basenameOf, defaultExportPath, dirnameOf, stripFileScheme } from '../utils/exportPaths';
+import { exportFormatOf, placeholderTrack, rangeExportPath, resolveExportRange, type TranscodeFormat } from '../utils/transcodeRequest';
 
 export const TRANSCODE_AUTO_ENQUEUE_STORAGE_KEY = 'auralune_transcode_auto_enqueue';
 /** Folder of the last export destination: where the next export goes when there is no source file. */
 export const TRANSCODE_LAST_DIR_STORAGE_KEY = 'auralune_transcode_last_dir';
-
-/** Serde shape of `domain::transcode::ExportFormat` (externally tagged enum). */
-type ExportFormat = { Wav: null } | { Opus: { bitrate_kbps: number } } | { Flac: { compression_level: number } };
 
 export interface UseTranscodeManagerProps {
   filePath: string;
@@ -35,8 +34,6 @@ export interface UseTranscodeManagerProps {
   refreshTrackBookmarks: () => void;
   handleAddTrackToQueue: (track: TrackRecord) => Promise<void>;
   loadLibrary: () => Promise<void>;
-  setTracks: (t: TrackRecord[]) => void;
-  setAlbums: (a: AlbumRecord[]) => void;
 }
 
 export function useTranscodeManager({
@@ -58,14 +55,12 @@ export function useTranscodeManager({
   refreshTrackBookmarks,
   handleAddTrackToQueue,
   loadLibrary,
-  setTracks,
-  setAlbums,
 }: UseTranscodeManagerProps) {
   const [transcodeOutput, setTranscodeOutput] = useState('');
   const [lastExportDir, setLastExportDir] = usePersistedState<string>(TRANSCODE_LAST_DIR_STORAGE_KEY, '', {
     parse: (raw) => raw,
   });
-  const [transcodeFormat, setTranscodeFormat] = useState<'Opus' | 'Flac' | 'Wav'>('Opus');
+  const [transcodeFormat, setTranscodeFormat] = useState<TranscodeFormat>('Opus');
   const [transcodeBitrate, setTranscodeBitrate] = useState(192);
   const [transcodeApplyDsp, setTranscodeApplyDsp] = useState(false);
   const [transcodeApplyRange, setTranscodeApplyRange] = useState(false);
@@ -134,12 +129,9 @@ export function useTranscodeManager({
 
       const targetSource = curPath || filePath;
       if (targetSource) {
-        const clean = stripFileScheme(targetSource);
-        const lastDot = clean.lastIndexOf('.');
-        let base = lastDot > 0 ? clean.substring(0, lastDot) : clean;
-        base = base.replace(/_loop_\d+-(?:\d+|end)$/i, '');
-        const suffix = `_loop_${loopPointA !== null ? loopPointA : 0}-${loopPointB !== null ? loopPointB : 'end'}`;
-        setTranscodeOutput(`${base}${suffix}.${transcodeFormat.toLowerCase()}`);
+        setTranscodeOutput(
+          rangeExportPath(targetSource, transcodeFormat, { startMs: loopPointA ?? 0, endMs: loopPointB }),
+        );
       }
       return;
     }
@@ -153,37 +145,17 @@ export function useTranscodeManager({
   const updateTranscodeOutputFilename = useCallback(
     (
       sourcePath?: string,
-      fmt?: string,
+      format?: string,
       rangeAVal?: string,
       rangeBVal?: string,
       applyRange?: boolean
     ) => {
       const curSource = sourcePath || filePath;
       if (!curSource) return;
-      const clean = stripFileScheme(curSource);
-      const lastDot = clean.lastIndexOf('.');
-      let base = lastDot > 0 ? clean.substring(0, lastDot) : clean;
-      base = base.replace(/_loop_\d+-(?:\d+|end)$/i, '');
-
-      const targetFormat = (fmt || transcodeFormat).toLowerCase();
-      const shouldApply = applyRange !== undefined ? applyRange : transcodeApplyRange;
-      if (!shouldApply) {
-        setTranscodeOutput(`${base}.${targetFormat}`);
-        return;
-      }
-
-      const rA = rangeAVal !== undefined ? rangeAVal : transcodeRangeA;
-      const rB = rangeBVal !== undefined ? rangeBVal : transcodeRangeB;
-
-      let pA = parseTimeToMs(rA);
-      if (pA === null && loopPointA !== null) pA = loopPointA;
-      if (pA === null) pA = 0;
-
-      let pB = parseTimeToMs(rB);
-      if (pB === null && loopPointB !== null) pB = loopPointB;
-
-      const rangeSuffix = `_loop_${pA}-${pB !== null ? pB : 'end'}`;
-      setTranscodeOutput(`${base}${rangeSuffix}.${targetFormat}`);
+      const range = (applyRange ?? transcodeApplyRange)
+        ? resolveExportRange(rangeAVal ?? transcodeRangeA, rangeBVal ?? transcodeRangeB, loopPointA, loopPointB)
+        : null;
+      setTranscodeOutput(rangeExportPath(curSource, format || transcodeFormat, range));
     },
     [filePath, transcodeFormat, transcodeApplyRange, transcodeRangeA, transcodeRangeB, loopPointA, loopPointB]
   );
@@ -234,28 +206,19 @@ export function useTranscodeManager({
     if (curPath) {
       curPath = stripFileScheme(curPath);
       setFilePath(curPath);
-      const lastDot = curPath.lastIndexOf('.');
-      let base = lastDot > 0 ? curPath.substring(0, lastDot) : curPath;
-      base = base.replace(/_loop_\d+-(?:\d+|end)$/i, '');
 
       // Check whether there are active loop points in RAM or saved markers in the library for this track
       let effectiveA = loopPointA;
       let effectiveB = loopPointB;
-      if (effectiveA === null && effectiveB === null && currentTrackBookmarks.length >= 2) {
-        const bmA = currentTrackBookmarks.find((b) => /\b(a|punkt a|start|pocz[aą]tek)\b/i.test(b.name)) || currentTrackBookmarks[0];
-        const bmB = currentTrackBookmarks.find((b) => /\b(b|punkt b|stop|end|koniec)\b/i.test(b.name) && b.id !== bmA?.id) || currentTrackBookmarks[1];
-        if (bmA && bmB && bmB.position_ms > bmA.position_ms) {
-          effectiveA = bmA.position_ms;
-          effectiveB = bmB.position_ms;
-        }
+      const markers = effectiveA === null && effectiveB === null ? findBookmarkRange(currentTrackBookmarks) : null;
+      if (markers && markers[1].position_ms > markers[0].position_ms) {
+        effectiveA = markers[0].position_ms;
+        effectiveB = markers[1].position_ms;
       }
 
-      const rangeSuffix =
-        effectiveA !== null || effectiveB !== null
-          ? `_loop_${effectiveA !== null ? effectiveA : 0}-${effectiveB !== null ? effectiveB : 'end'}`
-          : '';
-      setTranscodeOutput(`${base}${rangeSuffix}.${transcodeFormat.toLowerCase()}`);
-      if (effectiveA !== null || effectiveB !== null) {
+      const range = effectiveA !== null || effectiveB !== null ? { startMs: effectiveA ?? 0, endMs: effectiveB } : null;
+      setTranscodeOutput(rangeExportPath(curPath, transcodeFormat, range));
+      if (range) {
         setTranscodeRangeA(effectiveA !== null ? formatTimeMs(effectiveA) : '0:00.000');
         setTranscodeRangeB(effectiveB !== null ? formatTimeMs(effectiveB) : '');
         setTranscodeApplyRange(true);
@@ -271,11 +234,7 @@ export function useTranscodeManager({
     if (curPath) {
       curPath = stripFileScheme(curPath);
       setFilePath(curPath);
-      const lastDot = curPath.lastIndexOf('.');
-      let base = lastDot > 0 ? curPath.substring(0, lastDot) : curPath;
-      base = base.replace(/_loop_\d+-(?:\d+|end)$/i, '');
-      const rangeSuffix = `_loop_${a !== null ? a : 0}-${b !== null ? b : 'end'}`;
-      setTranscodeOutput(`${base}${rangeSuffix}.${transcodeFormat.toLowerCase()}`);
+      setTranscodeOutput(rangeExportPath(curPath, transcodeFormat, { startMs: a ?? 0, endMs: b }));
     }
     setTranscodeRangeA(a !== null ? formatTimeMs(a) : '0:00.000');
     setTranscodeRangeB(b !== null ? formatTimeMs(b) : '');
@@ -321,13 +280,6 @@ export function useTranscodeManager({
     setTranscodeElapsedSeconds(0);
     showMessage(t.notifications.exportStartedBackground);
     try {
-      let formatObj: ExportFormat = { Wav: null };
-      if (transcodeFormat === 'Opus') {
-        formatObj = { Opus: { bitrate_kbps: transcodeBitrate } };
-      } else if (transcodeFormat === 'Flac') {
-        formatObj = { Flac: { compression_level: 5 } };
-      }
-
       const dspSettings = transcodeApplyDsp
         ? {
           pitch_semitones: status.pitch_semitones ?? 0.0,
@@ -339,87 +291,45 @@ export function useTranscodeManager({
         }
         : null;
 
-      let timeRange: { start_ms: number; end_ms: number | null } | null = null;
-      if (transcodeApplyRange) {
-        let parsedA = parseTimeToMs(transcodeRangeA);
-        if (parsedA === null && loopPointA !== null) parsedA = loopPointA;
-        if (parsedA === null) parsedA = 0;
-
-        let parsedB = parseTimeToMs(transcodeRangeB);
-        if (parsedB === null && loopPointB !== null) parsedB = loopPointB;
-
-        if (parsedB !== null && parsedB <= parsedA) {
-          showMessage(loc.settings.transcodeEndMustBeGreater, true);
-          setIsTranscoding(false);
-          return;
-        }
-        timeRange = {
-          start_ms: parsedA,
-          end_ms: parsedB,
-        };
+      const range = transcodeApplyRange
+        ? resolveExportRange(transcodeRangeA, transcodeRangeB, loopPointA, loopPointB)
+        : null;
+      if (range && range.endMs !== null && range.endMs <= range.startMs) {
+        showMessage(loc.settings.transcodeEndMustBeGreater, true);
+        setIsTranscoding(false);
+        return;
       }
 
       const cleanInput = stripFileScheme(filePath);
-
       let cleanOutput = stripFileScheme(transcodeOutput);
 
-      if (timeRange && cleanOutput.includes('_loop_')) {
-        cleanOutput = cleanOutput.replace(/_loop_\d+-(?:\d+|end)(\.[a-z0-9]+)$/i, `_loop_${timeRange.start_ms}-${timeRange.end_ms ?? 'end'}$1`);
+      if (range && cleanOutput.includes('_loop_')) {
+        cleanOutput = cleanOutput.replace(/_loop_\d+-(?:\d+|end)(\.[a-z0-9]+)$/i, `_loop_${range.startMs}-${range.endMs ?? 'end'}$1`);
       }
 
       await invoke('transcode_file', {
         inputPath: cleanInput,
         outputPath: cleanOutput,
-        format: formatObj,
+        format: exportFormatOf(transcodeFormat, transcodeBitrate),
         dspSettings,
-        timeRange,
+        timeRange: range && { start_ms: range.startMs, end_ms: range.endMs },
       });
 
       let renderedTrack: TrackRecord | null = null;
       try {
         await invoke('scan_paths', { paths: [cleanOutput] });
-        const updatedTracks = await invoke<TrackRecord[]>('get_library_tracks');
-        const updatedAlbums = await invoke<AlbumRecord[]>('get_library_albums');
-        setTracks(updatedTracks);
-        setAlbums(updatedAlbums);
-        renderedTrack = updatedTracks.find((tr) => tr.path === cleanOutput) || null;
+        renderedTrack = await invoke<TrackRecord | null>('get_library_track', { trackId: null, path: cleanOutput });
       } catch (scanErr) {
         console.warn('Automatic indexing of the rendered file failed:', scanErr);
       }
 
-      if (!renderedTrack) {
-        const fileName = basenameOf(cleanOutput);
-        const lastDot = fileName.lastIndexOf('.');
-        const title = lastDot > 0 ? fileName.substring(0, lastDot) : fileName;
-        // The range is in source time; the DSP tempo and rate stretch the exported file.
-        const speed = dspSettings ? dspSettings.tempo_ratio * dspSettings.rate_ratio : 1;
-        const sourceMs =
-          transcodeApplyRange && timeRange && timeRange.end_ms
-            ? timeRange.end_ms - timeRange.start_ms
-            : currentPlayingTrack?.duration_ms || 180000;
-        const calculatedDuration = speed > 0 ? Math.round(sourceMs / speed) : sourceMs;
-        renderedTrack = {
-          id: Date.now(),
-          path: cleanOutput,
-          title,
-          artist: currentPlayingTrack?.artist || 'Auralune Render',
-          album_artist: currentPlayingTrack?.album_artist || null,
-          album_id: null,
-          disc_no: 1,
-          track_no: 1,
-          duration_ms: calculatedDuration,
-          format: transcodeFormat.toLowerCase(),
-          sample_rate: 44100,
-          channels: 2,
-          bit_depth: 16,
-          file_size: 0,
-          modified_time: Date.now(),
-          is_favorite: false,
-          play_count: 0,
-          last_played_at: null,
-          total_play_time_ms: 0,
-        };
-      }
+      renderedTrack ??= placeholderTrack({
+        path: cleanOutput,
+        format: transcodeFormat,
+        source: currentPlayingTrack,
+        range,
+        speed: dspSettings ? dspSettings.tempo_ratio * dspSettings.rate_ratio : 1,
+      });
 
       setLastExportedTrack(renderedTrack);
 
@@ -458,8 +368,6 @@ export function useTranscodeManager({
     loc.settings.transcodeEndMustBeGreater,
     filePath,
     transcodeOutput,
-    setTracks,
-    setAlbums,
     currentPlayingTrack,
     handleAddTrackToQueue,
     t.notifications.exportStartedBackground,

@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
-import { useFrameLoop } from './useFrameLoop';
+import { useFrameLoop, type FrameLoopOptions } from './useFrameLoop';
+import { setFreezesInBackground, setHostActivity } from '../state/windowActivity';
 import { installFakeRaf, type FakeRaf } from '../test/canvasMock';
 
 let raf: FakeRaf;
@@ -12,6 +13,7 @@ function setHidden(hidden: boolean) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   raf?.restore();
   setHidden(false);
 });
@@ -105,6 +107,88 @@ describe('useFrameLoop', () => {
     expect(onFrame.mock.calls.length).toBeLessThanOrEqual(122);
     const total = onFrame.mock.calls.reduce((sum, [f]) => sum + f.dt, 0);
     expect(total).toBeCloseTo(2, 1); // dt is still the real time between frames
+  });
+
+  describe('in the background', () => {
+    /** Lets `ms` pass on a 100 Hz screen. */
+    const pass = (ms: number) => {
+      for (let i = 0; i < ms / 10; i++) {
+        vi.advanceTimersByTime(10);
+        raf.step(10);
+      }
+    };
+    const setUp = (options: FrameLoopOptions) => {
+      vi.useFakeTimers();
+      raf = installFakeRaf();
+      const onFrame = vi.fn();
+      const { result } = renderHook(() => useFrameLoop(onFrame, options));
+      act(() => setHostActivity('background'));
+      return { onFrame, result };
+    };
+
+    it('draws about 15 frames per second and leaves the screen refresh alone in between', () => {
+      const { onFrame } = setUp({ maxFps: 60 });
+      raf.step(10);
+      expect(raf.pending()).toBe(0);
+      pass(2000);
+      expect(onFrame.mock.calls.length).toBeGreaterThanOrEqual(28);
+      expect(onFrame.mock.calls.length).toBeLessThanOrEqual(32);
+      expect(onFrame.mock.lastCall?.[0].dt).toBeGreaterThan(0.05);
+    });
+
+    it('is back at full speed with the next screen refresh', () => {
+      const { onFrame } = setUp({});
+      raf.step(10);
+      act(() => setHostActivity('active'));
+      onFrame.mockClear();
+      pass(100);
+      expect(onFrame).toHaveBeenCalledTimes(10);
+    });
+
+    it('holds the last frame when it should freeze', () => {
+      const { onFrame, result } = setUp({ inBackground: 'freeze' });
+      act(() => result.current.wake());
+      pass(200);
+      expect(onFrame).not.toHaveBeenCalled();
+      act(() => setHostActivity('active'));
+      pass(100);
+      expect(onFrame).toHaveBeenCalledTimes(10);
+    });
+
+    it('keeps its speed when live, but rests in a hidden window', () => {
+      const { onFrame } = setUp({ inBackground: 'live' });
+      pass(100);
+      expect(onFrame).toHaveBeenCalledTimes(10);
+      act(() => setHostActivity('hidden'));
+      pass(100);
+      expect(onFrame).toHaveBeenCalledTimes(10);
+    });
+
+    it('freezes the slow loops when the user chose that, but not the live ones', () => {
+      setFreezesInBackground(true);
+      const { onFrame, result } = setUp({});
+      const live = vi.fn();
+      renderHook(() => useFrameLoop(live, { inBackground: 'live' }));
+      pass(100);
+      expect(onFrame).not.toHaveBeenCalled();
+      expect(live).toHaveBeenCalledTimes(10);
+      // A resized canvas is empty: one frame fills it again.
+      act(() => result.current.redraw());
+      pass(100);
+      expect(onFrame).toHaveBeenCalledTimes(1);
+      act(() => setHostActivity('hidden'));
+      act(() => result.current.redraw());
+      expect(raf.pending()).toBe(0);
+    });
+
+    it('draws a lost picture again without the wait', () => {
+      const { onFrame, result } = setUp({});
+      raf.step(10);
+      act(() => result.current.redraw());
+      raf.step(10);
+      expect(onFrame).toHaveBeenCalledTimes(2);
+      expect(onFrame.mock.lastCall?.[0].dt).toBeCloseTo(0.01, 3); // the motion goes on
+    });
   });
 
   it('pauses when the target element is reported invisible by IntersectionObserver', () => {

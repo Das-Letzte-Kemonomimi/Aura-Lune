@@ -86,7 +86,7 @@ fn test_concurrent_play_and_play_index_do_not_deadlock() {
                     let _ = engine.play_index(i % 3);
                 } else {
                     let _ = engine.play();
-                    let _ = engine.current_queue_item();
+                    let _ = engine.current_item();
                 }
             }
             tx.send(()).unwrap();

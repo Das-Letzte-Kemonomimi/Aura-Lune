@@ -5,7 +5,9 @@ import type {
   QueueMutationAck,
 } from '../../types/queue';
 import type { TrackRecord } from '../../types/player';
+import { albumsById } from '../../utils/albumLookup';
 import { fmt } from '../../utils/fmt';
+import { libraryQueueItem, newQueueItemId } from '../../utils/queueItem';
 import type { QueueMirror } from './useQueueMirror';
 
 /** Adds tracks to the end of the queue or right after the current one. */
@@ -116,23 +118,20 @@ export function useQueueAdditions({
     [refreshQueue, notify, tRef],
   );
 
+  const queueItemFor = useCallback(
+    (track: TrackRecord, id: string): QueueItem => {
+      const album = track.album_id != null ? albumsById(albumsRef.current ?? []).get(track.album_id) : undefined;
+      return libraryQueueItem(track, id, album?.title);
+    },
+    [albumsRef],
+  );
+
   const addTrackToQueue = useCallback(
     async (track: TrackRecord, e?: React.MouseEvent) => {
       e?.stopPropagation();
-      const matchingAlb =
-        track.album_id && albumsRef.current ? albumsRef.current.find((a) => a.id === track.album_id) : null;
-      const item: QueueItem = {
-        id: `q-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        track_id: track.id,
-        uri: track.path,
-        title: track.title,
-        artist: track.artist,
-        album: matchingAlb?.title || null,
-        duration_ms: track.duration_ms,
-      };
-      await addToQueue(item);
+      await addToQueue(queueItemFor(track, newQueueItemId()));
     },
-    [addToQueue, albumsRef],
+    [addToQueue, queueItemFor],
   );
 
   const addItemsToQueue = useCallback(
@@ -154,38 +153,16 @@ export function useQueueAdditions({
   const addTrackNextToQueue = useCallback(
     async (track: TrackRecord, e?: React.MouseEvent) => {
       e?.stopPropagation();
-      const matchingAlb =
-        track.album_id && albumsRef.current ? albumsRef.current.find((a) => a.id === track.album_id) : null;
-      const item: QueueItem = {
-        id: `q-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        track_id: track.id,
-        uri: track.path,
-        title: track.title,
-        artist: track.artist,
-        album: matchingAlb?.title || null,
-        duration_ms: track.duration_ms,
-      };
-      await enqueueNextItem(item, fmt(tRef.current.notifications.setAsNextMsg, track.title));
+      await enqueueNextItem(queueItemFor(track, newQueueItemId()), fmt(tRef.current.notifications.setAsNextMsg, track.title));
     },
-    [enqueueNextItem, albumsRef, tRef],
+    [enqueueNextItem, queueItemFor, tRef],
   );
 
   const enqueueMixNextTrack = useCallback(
     async (track: TrackRecord) => {
-      const matchingAlbum =
-        track.album_id && albumsRef.current ? albumsRef.current.find((a) => a.id === track.album_id) : null;
-      const queueItem: QueueItem = {
-        id: `mix-${track.id}-${Date.now()}`,
-        track_id: track.id,
-        uri: track.path,
-        title: track.title,
-        artist: track.artist,
-        album: matchingAlbum?.title || null,
-        duration_ms: track.duration_ms || 0,
-      };
-      await enqueueNextItem(queueItem, null);
+      await enqueueNextItem(queueItemFor(track, `mix-${track.id}-${Date.now()}`), null);
     },
-    [enqueueNextItem, albumsRef],
+    [enqueueNextItem, queueItemFor],
   );
 
   return {

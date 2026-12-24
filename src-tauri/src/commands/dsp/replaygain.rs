@@ -45,6 +45,22 @@ pub async fn apply_auto_replaygain(
         .map_err(CommandError::from)
 }
 
+/// Writes the tags of one track. Blocking. The player lets go of the file first where an open file
+/// cannot be changed (Windows).
+fn write_gain_tags(
+    engine: &AudioEngine,
+    path: &str,
+    result: &ReplayGainAnalysisResult,
+) -> Result<(), AnalysisError> {
+    let file = audio_engine::uri::local_path(path);
+    let released = super::super::paths::release_engine_handle_if_needed(engine, &file);
+    let written = write_replaygain_tags_to_file(path, result.track_gain_db, result.track_peak);
+    if let Some(guard) = released {
+        guard.restore(engine, None);
+    }
+    written
+}
+
 #[tauri::command]
 pub async fn scan_track_replaygain(
     track_id: i64,
@@ -75,9 +91,11 @@ pub async fn scan_track_replaygain(
     // Optional tag write to the file
     if write_tags {
         let path = track.path.clone();
-        let written =
-            tokio::task::spawn_blocking(move || write_replaygain_tags_to_file(&path, gain, peak))
-                .await?;
+        let engine = state.engine.clone();
+        let written = {
+            let result = result.clone();
+            tokio::task::spawn_blocking(move || write_gain_tags(&engine, &path, &result)).await?
+        };
         if let Err(e) = written {
             warn!("Failed to write ReplayGain tags to {}: {}", track.path, e);
         }
@@ -104,12 +122,10 @@ pub async fn scan_library_replaygain(
     for track in tracks {
         // Analysis (full decode) and tag write off the Tokio threads.
         let path = track.path.clone();
+        let engine = state.engine.clone();
         let analyzed = tokio::task::spawn_blocking(move || {
             let res = analyze_track_replaygain(&path)?;
-            if write_tags
-                && let Err(err) =
-                    write_replaygain_tags_to_file(&path, res.track_gain_db, res.track_peak)
-            {
+            if write_tags && let Err(err) = write_gain_tags(&engine, &path, &res) {
                 warn!("Failed to write ReplayGain tags for {}: {}", path, err);
             }
             Ok::<_, audio_engine::AnalysisError>(res)

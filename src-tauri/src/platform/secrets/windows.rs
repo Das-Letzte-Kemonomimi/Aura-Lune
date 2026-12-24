@@ -77,10 +77,12 @@ impl SecretStore for WindowsCredentialManager {
         unsafe { CredWriteW(&cred, 0) }.is_ok()
     }
 
-    fn delete(&self, key: &str) {
+    fn delete(&self, key: &str) -> bool {
         let target = target_name_wide(key);
         // SAFETY: `target` is NUL-terminated UTF-16.
-        let _ = unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) };
+        let deleted = unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) };
+        // Deleting one that does not exist is an error too.
+        deleted.is_ok() || self.get(key).is_none()
     }
 }
 

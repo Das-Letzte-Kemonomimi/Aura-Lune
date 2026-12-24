@@ -199,6 +199,7 @@ export function TrackQualityCell({ format, hiRes, formatSuffix, gain, detail, lo
 export interface TrackMenuEntry {
   label: string;
   icon: React.ReactNode;
+  danger?: boolean;
   onSelect: (e: React.MouseEvent) => void;
 }
 
@@ -223,6 +224,7 @@ export function TrackRowMenu({ label, entries, className }: { label: string; ent
           <MenuItem
             key={entry.label}
             icon={entry.icon}
+            danger={entry.danger}
             onClick={(e) => {
               setOpen(false);
               entry.onSelect(e);

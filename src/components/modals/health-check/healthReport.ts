@@ -1,5 +1,6 @@
 import type { AudioSystemHealth, PluginHealth } from '../../../types/diagnostics';
-import { ENGINE_NAMES, FORMAT_NAMES } from './healthModel';
+import { DSP_ENGINE_NAMES } from '../../../utils/dspEngines';
+import { FORMAT_NAMES } from './healthModel';
 
 /** The copied report: always English, because it goes into bug reports. */
 export function healthReport(health: AudioSystemHealth, date: Date): string {
@@ -22,7 +23,7 @@ export function healthReport(health: AudioSystemHealth, date: Date): string {
     `Player buffer: ${health.audio_buffer_ms} ms, DSP block: ${health.dsp_block_size} frames`,
     '',
     'DSP engines:',
-    ...health.engines.map(({ engine, error }) => `  - [${error ? 'FAILED' : 'OK'}] ${ENGINE_NAMES[engine]}${error ? `: ${error}` : ''}`),
+    ...health.engines.map(({ engine, error }) => `  - [${error ? 'FAILED' : 'OK'}] ${DSP_ENGINE_NAMES[engine]}${error ? `: ${error}` : ''}`),
     'Formats:',
     ...health.formats.map(plugin),
     'Effects and streaming:',

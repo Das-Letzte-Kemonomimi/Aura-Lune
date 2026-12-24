@@ -30,6 +30,8 @@ use storage::Database;
 use tauri::Manager;
 use tracing::info;
 
+/// File name of the library database in the app data directory.
+pub const DATABASE_FILE: &str = "auralune_library.db";
 /// Backend setting that switches play-event recording on (default) or off.
 pub const LISTENING_HISTORY_SETTING: &str = "listening_history_enabled";
 /// Backend setting that enables/disables OS desktop notifications on track playback (default on).
@@ -63,16 +65,17 @@ fn init_storage_and_paths(
         crate::setup::fatal::report_fatal_startup_error(&msg);
         return Err(msg.into());
     }
-    let db_path = data_dir.join("auralune_library.db");
     let cache_dir = data_dir.join("cache");
     crate::media_protocol::init_app_data_dir(data_dir.clone());
     crate::media_cache::init_thumbnail_cache_dir(cache_dir.join("thumbs"));
     record_screen_size(app);
 
-    let db = match rt.block_on(Database::open(&db_path)) {
+    let opened = rt.block_on(super::pending_maintenance::open_database(&data_dir));
+    let db = match opened {
         Ok(db) => db,
         Err(e) => {
-            let msg = format!("Failed to open the database {}: {}", db_path.display(), e);
+            let db_path = data_dir.join(DATABASE_FILE);
+            let msg = format!("Failed to open the database {}: {e}", db_path.display());
             crate::setup::fatal::report_fatal_startup_error(&msg);
             return Err(msg.into());
         }
@@ -183,7 +186,7 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
         )),
         text_encoder: Arc::default(),
         window_revealed: AtomicBool::new(false),
-        window_hidden: AtomicBool::new(false),
+        window_activity: Default::default(),
         waveform_cache: Arc::default(),
         audio_reports: Default::default(),
         engine,

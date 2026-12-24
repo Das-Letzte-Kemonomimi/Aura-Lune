@@ -23,7 +23,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v3.1.0"><img src="https://img.shields.io/badge/version-3.1.0-f43f5e.svg?style=flat-square" alt="Version" /></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v3.2.0"><img src="https://img.shields.io/badge/version-3.2.0-f43f5e.svg?style=flat-square" alt="Version" /></a>
     <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Das-Letzte-Kemonomimi/Aura-Lune/ci.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-a855f7.svg?style=flat-square" alt="License" /></a>
   </p>
@@ -179,7 +179,8 @@ The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by are
   - **Playback Rate**: Simultaneous analog-style tempo and pitch scaling, plus **Tap Tempo** BPM detection & live DSP sync.
 - **Swappable DSP Engines**:
   - **Direct Bit-Perfect Bypass**: Zero-overhead passthrough when DSP and EQ are off.
-  - **Rubber Band**: Studio-grade phase vocoder, vocal formant preservation, high-fidelity time stretching.
+  - **Rubber Band R2**: Fast phase vocoder with crisp transients and a low CPU load.
+  - **Rubber Band R3**: The finer Rubber Band engine, for the cleanest vocals, bass and full mixes at a higher CPU load.
   - **SoundTouch**: Ultra-low CPU overhead, instant real-time responsiveness.
 - **On-The-Fly Seamless Switching**: Switch DSP engines and presets live during playback without dropouts, underruns, or clicks, with global, per-album, or per-track preset recall.
 - **Equalization, AutoEQ & Dynamics**:
@@ -199,7 +200,7 @@ The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by are
 - **Desktop, Ricing & Scrobbling**:
   - **MPRIS v2 (D-Bus)** integration and **System Tray** controls for KDE Plasma, GNOME, hardware media keys, and bars.
   - **Waybar / Hyprland / Sway Ricing IPC**: Atomic status JSON (`$XDG_RUNTIME_DIR/auralune/auralune.json`) plus FIFO & Unix socket control channels.
-  - **Discord Rich Presence**, **Last.fm & ListenBrainz** scrobbling, **Two Volume Modes** (Instant / Smooth fade), and **Profile Portability Backup**.
+  - **Discord Rich Presence**, **Last.fm & ListenBrainz** scrobbling, **Two Volume Modes** (Instant / Smooth fade), and **Portable Backup Files**.
 - **In-App Updater**: Updates for the one-line installer and both Windows versions, with a release notes preview and SHA-256 verification.
 
 </details>

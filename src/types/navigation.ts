@@ -20,6 +20,7 @@ export type AppTab = MainTabType | SettingsRedirectTab;
 export type SettingsTab =
   | 'general'
   | 'appearance'
+  | 'player'
   | 'shortcuts'
   | 'playback'
   | 'audio'
@@ -41,6 +42,7 @@ export type SettingsNavGroupId = 'personal' | 'audio' | 'libraryServices' | 'sys
 export const SETTINGS_TABS: readonly { id: SettingsTab; group: SettingsNavGroupId }[] = [
   { id: 'general', group: 'personal' },
   { id: 'appearance', group: 'personal' },
+  { id: 'player', group: 'personal' },
   { id: 'shortcuts', group: 'personal' },
   { id: 'playback', group: 'audio' },
   { id: 'audio', group: 'audio' },

@@ -22,10 +22,7 @@ pub use saver::*;
 pub fn new_queue_item_id(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis();
+    let ms = crate::clock::unix_millis();
     let n = COUNTER.fetch_add(1, Ordering::Relaxed);
     format!("{prefix}-{ms}-{n}")
 }

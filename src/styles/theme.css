@@ -13,6 +13,14 @@
   /* Height of the bottom player bar; everything that has to clear it is calculated from this. */
   --dock-height: 5.375rem;
 
+  /*
+   * Looping animations carry one of these, so they rest with the window (`data-activity` on <html>,
+   * set by `state/windowActivity`). One-shot entrances never do, or they would stick half-faded.
+   */
+  --loop-play: running;
+  /* For loops that answer a waiting user: a spinner, the drop overlay (a drag has the focus elsewhere). */
+  --busy-play: running;
+
   --bg-deep: #090a12;
   --bg-surface: rgba(18, 20, 36, 0.75);
   --bg-surface-hover: rgba(28, 32, 54, 0.85);
@@ -66,6 +74,16 @@
   --font-delta: 0px;
 
   color-scheme: dark;
+}
+
+:root[data-activity='background'],
+:root[data-activity='frozen'],
+:root[data-activity='hidden'] {
+  --loop-play: paused;
+}
+
+:root[data-activity='hidden'] {
+  --busy-play: paused;
 }
 
 :root[data-player-bar='compact'] {
@@ -182,16 +200,18 @@
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --animate-spin-slow: spin 4s linear infinite;
+  --animate-spin: spin 1s linear infinite var(--busy-play);
+  --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite var(--loop-play);
+  --animate-spin-slow: spin 4s linear infinite var(--loop-play);
   --animate-fade-in: fade-in 0.14s ease-out;
   --animate-drawer-in: drawer-in 0.2s var(--ease-out-expo);
   --animate-fade-in-scale: fade-in-scale 0.154s var(--ease-out-expo);
   --animate-modal-in: modal-in 0.175s var(--ease-out-expo);
-  --animate-pulse-drop: pulse-drop 2s ease-in-out infinite;
-  --animate-bounce-drop: bounce-drop 1.5s ease-in-out infinite;
-  --animate-update-dot: update-dot-pulse 1.6s ease-in-out infinite;
-  --animate-eq-bar: eq-bar 0.8s ease-in-out infinite alternate;
-  --animate-skeleton-shimmer: skeleton-shimmer 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  --animate-pulse-drop: pulse-drop 2s ease-in-out infinite var(--busy-play);
+  --animate-bounce-drop: bounce-drop 1.5s ease-in-out infinite var(--busy-play);
+  --animate-update-dot: update-dot-pulse 1.6s ease-in-out infinite var(--loop-play);
+  --animate-eq-bar: eq-bar 0.8s ease-in-out infinite alternate var(--loop-play);
+  --animate-skeleton-shimmer: skeleton-shimmer 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite var(--loop-play);
   /* Recap story: staggered kinetic type (delay from `--i`), cover pops, drifting backdrop blobs. */
   --animate-recap-enter: recap-enter 0.6s var(--ease-out-expo) both;
   --animate-recap-bar: recap-bar linear both;

@@ -52,6 +52,13 @@ pub struct EngineStatusSnapshot {
     pub audio_path: AudioPathInfo,
 }
 
+/// The formats at both ends of the pipeline.
+struct PathEnds {
+    decoded: Option<gst_audio::AudioInfo>,
+    output_caps: Option<gst::Caps>,
+    output: Option<gst_audio::AudioInfo>,
+}
+
 impl PipelineInner {
     /// Whether the previous track is still fading out under the current one.
     pub(super) fn is_overlapping(&self) -> bool {
@@ -61,41 +68,44 @@ impl PipelineInner {
             .is_some_and(|d| d.outgoing.is_some())
     }
 
-    /// What the current track's decoder delivers, once decoding has started.
-    fn decoded_info(&self) -> Option<gst_audio::AudioInfo> {
-        self.source.deck.as_ref()?.current.decoded_info()
-    }
-
-    /// The caps the output element has negotiated.
-    fn output_caps(&self) -> Option<gst::Caps> {
-        self.sink.static_pad("sink")?.current_caps()
-    }
-
-    fn output_info(&self) -> Option<gst_audio::AudioInfo> {
-        let caps = self.output_caps()?;
-        gst_audio::AudioInfo::from_caps(&caps).ok()
+    /// What the current track's decoder delivers, once decoding has started, and what the output
+    /// element has negotiated.
+    fn path_ends(&self) -> PathEnds {
+        let deck = self.source.deck.as_ref();
+        let output_caps = self
+            .sink
+            .static_pad("sink")
+            .and_then(|pad| pad.current_caps());
+        PathEnds {
+            decoded: deck.and_then(|deck| deck.current.decoded_info()),
+            output: output_caps
+                .as_ref()
+                .and_then(|caps| gst_audio::AudioInfo::from_caps(caps).ok()),
+            output_caps,
+        }
     }
 
     /// Switches the output dither to match what happens to the samples now.
     fn update_dither(&self, volume: f64) {
         // The signal path is not worked out for float and deep outputs, which take no dither.
-        let bits = self
-            .output_info()
-            .map(|output| pcm_format(&output))
+        let ends = self.path_ends();
+        let bits = ends
+            .output
+            .as_ref()
+            .map(pcm_format)
             .filter(|output| output.takes_dither())
-            .and_then(|output| dither_bits(&self.signal_path(volume), output));
+            .and_then(|output| dither_bits(&self.signal_path(&ends, volume), output));
         self.dither_bits.store(bits.unwrap_or(0), Ordering::Relaxed);
     }
 
     /// What can be measured on the way to the output right now.
-    fn audio_path(&self) -> AudioPathInfo {
-        let source = self.decoded_info();
-        let negotiated = self.output_caps();
-        let output = negotiated.as_ref().and_then(|caps| caps.structure(0));
+    fn audio_path(&self, ends: &PathEnds) -> AudioPathInfo {
+        let source = ends.decoded.as_ref();
+        let output = ends.output_caps.as_ref().and_then(|caps| caps.structure(0));
         let unsigned = |value: i32| u32::try_from(value).ok();
         AudioPathInfo {
-            source_sample_rate: source.as_ref().map(|info| info.rate()),
-            source_channels: source.as_ref().map(|info| info.channels()),
+            source_sample_rate: source.map(|info| info.rate()),
+            source_channels: source.map(|info| info.channels()),
             // A processor's latency depends on the stream, so without one only zero is certain.
             dsp_latency_ms: self
                 .dsp
@@ -115,17 +125,15 @@ impl PipelineInner {
     }
 
     /// What the pipeline does to the audio right now, for the bit-perfect rule.
-    fn signal_path(&self, volume: f64) -> SignalPath {
-        let decoded = self.decoded_info();
-        let output = self.output_info();
+    fn signal_path(&self, ends: &PathEnds, volume: f64) -> SignalPath {
+        let decoded = ends.decoded.as_ref();
         // Comparing the two ends finds a conversion wherever in the pipeline it happens.
-        let ends = decoded.as_ref().zip(output.as_ref());
+        let ends = decoded.zip(ends.output.as_ref());
         SignalPath {
             stems_active: self.source.stem_mixer_elements.is_some(),
             crossfade_active: self.is_overlapping(),
             // Above the chain's limit the audio is resampled even if the output goes back up.
             resampled: decoded
-                .as_ref()
                 .is_some_and(|info| info.rate() > crate::dsp_node::MAX_SAMPLE_RATE as u32)
                 || ends.is_some_and(|(from, to)| from.rate() != to.rate()),
             channels_mixed: ends.is_some_and(|(from, to)| from.channels() != to.channels()),
@@ -187,11 +195,12 @@ impl AudioEngine {
         let is_stems_active = inner.source.stem_mixer_elements.is_some();
         let active_stem_project_id = inner.source.active_stem_project_id;
         let volume = self.volume();
-        let processing_stages = active_stages(&inner.signal_path(volume));
+        let ends = inner.path_ends();
+        let processing_stages = active_stages(&inner.signal_path(&ends, volume));
         let crossfade_duration_ms = inner.transport.crossfade_duration_ms;
         let silence_trimming = inner.effects.silence_trimming_config;
         let is_overlapping = inner.is_overlapping();
-        let audio_path = inner.audio_path();
+        let audio_path = inner.audio_path(&ends);
 
         let (loop_mode, shuffle, current_index, shuffle_cursor, queue_items_revision, current_item) = {
             let q = self.queue.lock_safe();

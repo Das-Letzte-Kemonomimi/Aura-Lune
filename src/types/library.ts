@@ -202,7 +202,6 @@ export type LibraryRefreshPhase =
   | 'relinking'
   | 'merging-duplicates'
   | 'grouping-albums'
-  | 'grouping-artists'
   | 'finishing';
 
 export interface LibraryRefreshProgress {
@@ -239,10 +238,82 @@ export interface LibraryFolder {
   available: boolean;
 }
 
-/** A canonical artist: tracks credited as primary artist and as featured or voice credit. */
-export interface ArtistIndexEntry {
+/** One artist credited on a track. */
+export interface TrackArtist {
   id: number;
   name: string;
-  primary_track_ids: number[];
-  other_track_ids: number[];
+  role: 'primary' | 'featured' | 'voice';
+}
+
+/** An artist merged by hand and the one it is listed under now. */
+export interface MergedArtist {
+  name: string;
+  shown_as: string;
+}
+
+/** Totals of one artist. Plays, time and albums count only the artist's own tracks. */
+export interface ArtistSummary {
+  /** Empty for the tracks that name no artist. */
+  name: string;
+  /** Tracks where the artist is a primary credit. */
+  track_count: number;
+  /** Tracks where the artist is featured or a voice actor. */
+  guest_count: number;
+  album_count: number;
+  play_count: number;
+  duration_ms: number;
+  cover_album_id: number | null;
+}
+
+/** The tracks of one artist, each list by disc and track number. */
+export interface ArtistTracks {
+  own: TrackRecord[];
+  guest: TrackRecord[];
+}
+
+/** The picked value of each column of the filter pane. */
+export interface FacetSelection {
+  genre: string | null;
+  artist: string | null;
+  album: number | null;
+  composer: string | null;
+  format: string | null;
+  /** First year of the decade. */
+  decade: number | null;
+}
+
+/** One filter column, counted over the tracks that the picks in the other columns leave. */
+export interface FacetColumn<T extends string | number = string | number> {
+  /** Whether any track of the library has a value here, whatever is picked. */
+  in_library: boolean;
+  /** Tracks left by the other columns, with or without a value here. */
+  total: number;
+  /** Values with their track counts, in no particular order. */
+  values: Array<[T, number]>;
+}
+
+export interface LibraryFacets {
+  genre: FacetColumn<string>;
+  artist: FacetColumn<string>;
+  album: FacetColumn<number>;
+  composer: FacetColumn<string>;
+  format: FacetColumn<string>;
+  decade: FacetColumn<number>;
+}
+
+/** What the library is made of. */
+export interface LibraryComposition {
+  total_tracks: number;
+  /** Tracks per file format, largest first. */
+  formats: Array<{ format: string; count: number }>;
+}
+
+/** A track harmonic mixing can rank: its tempo, its key or both are known. */
+export interface MixCandidate {
+  id: number;
+  title: string;
+  artist: string;
+  album_id: number | null;
+  bpm: number | null;
+  initial_key: string | null;
 }

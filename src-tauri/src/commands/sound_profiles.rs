@@ -50,9 +50,12 @@ async fn current_device(state: &AppState) -> Result<Option<SoundProfileDeviceDto
     Ok(current)
 }
 
-async fn overview(state: &AppState) -> Result<SoundProfilesDto, CommandError> {
+async fn overview(
+    state: &AppState,
+    current: Option<SoundProfileDeviceDto>,
+) -> Result<SoundProfilesDto, CommandError> {
     Ok(SoundProfilesDto {
-        current: current_device(state).await?,
+        current,
         saved: state
             .db
             .list_device_sound_profiles()
@@ -80,7 +83,8 @@ pub async fn start_sound_profiles(
 pub async fn get_sound_profiles(
     state: State<'_, AppState>,
 ) -> Result<SoundProfilesDto, CommandError> {
-    overview(&state).await
+    let current = current_device(&state).await?;
+    overview(&state, current).await
 }
 
 /// Gives the current output device its own sound, starting from what is playing now.
@@ -95,7 +99,7 @@ pub async fn remember_sound_profile(
         .sound_profiles
         .remember(&current.device, &current.label)
         .await?;
-    overview(&state).await
+    overview(&state, Some(current)).await
 }
 
 #[tauri::command]
@@ -104,5 +108,6 @@ pub async fn forget_sound_profile(
     state: State<'_, AppState>,
 ) -> Result<SoundProfilesDto, CommandError> {
     state.sound_profiles.forget(&device).await?;
-    overview(&state).await
+    let current = current_device(&state).await?;
+    overview(&state, current).await
 }

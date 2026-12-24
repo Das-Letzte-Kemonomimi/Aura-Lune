@@ -3,7 +3,6 @@ import { errorMessage } from '../api/ipc';
 import { setSetting } from '../api/settings';
 import {
   TOOL_INSTALL_PROGRESS_EVENT,
-  TOOLS_UPDATED_EVENT,
   checkToolUpdates,
   getToolsStatus,
   installTool,
@@ -12,6 +11,7 @@ import {
 import type { ExternalToolsStatus, ToolId, ToolInstallProgress } from '../types/tools';
 import { notifyProvidersChanged } from './useProvidersConfig';
 import { useTauriEvent } from './useTauriEvent';
+import { useToolsUpdated } from './useToolsUpdated';
 import { toolsStatusStore } from '../state/settingsData';
 import { useSnapshot } from '../state/snapshotStore';
 
@@ -63,8 +63,7 @@ export function useExternalTools({ enabled = true, onChanged }: UseExternalTools
     (payload) => setProgress(payload),
     enabled,
   );
-  // A background auto-update replaced a managed copy.
-  useTauriEvent<ExternalToolsStatus>(TOOLS_UPDATED_EVENT, (next) => toolsStatusStore.set(next), enabled);
+  useToolsUpdated(enabled);
 
   const runChange = useCallback(
     async (tool: ToolId, change: 'installed' | 'removed') => {

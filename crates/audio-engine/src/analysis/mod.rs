@@ -87,8 +87,8 @@ const KRUMHANSL_MINOR: [f64; 12] = [
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TrackKeyBpm {
     pub bpm: f64,
-    pub key_name: String,      // np. "A min", "C Maj"
-    pub camelot: String,       // np. "8A", "8B"
+    pub key_name: String,      // e.g. "A min", "C Maj"
+    pub camelot: String,       // e.g. "8A", "8B"
     pub base_key_index: usize, // 0 = C, 1 = C#, ..., 9 = A, 11 = B
     pub is_minor: bool,
     pub source: String, // "tag" or "acoustic"

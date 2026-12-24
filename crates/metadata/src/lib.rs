@@ -13,6 +13,7 @@ pub mod cover_archive;
 pub mod cover_io;
 pub mod cover_query;
 pub mod error;
+pub mod fs_util;
 pub mod http;
 pub mod lastfm;
 pub mod listenbrainz;

@@ -1,6 +1,24 @@
 //! Cover search in the Deezer and Apple Music catalogues.
 
 use super::*;
+use std::future::Future;
+
+/// Asks both at once. The answer of `preferred` wins and, when it is a hit, does not wait for
+/// `fallback`.
+async fn first_found<T>(
+    preferred: impl Future<Output = Option<T>>,
+    fallback: impl Future<Output = Option<T>>,
+) -> Option<T> {
+    tokio::pin!(preferred, fallback);
+    tokio::select! {
+        biased;
+        found = &mut preferred => match found {
+            Some(found) => Some(found),
+            None => fallback.await,
+        },
+        found = &mut fallback => preferred.await.or(found),
+    }
+}
 
 impl CoverArtArchiveClient {
     pub(super) async fn query_deezer(
@@ -10,24 +28,8 @@ impl CoverArtArchiveClient {
         default_artist: &str,
     ) -> Vec<CoverCandidateDto> {
         debug!("Searching Deezer covers: {}", url);
-        let Ok(http) = self.http.client() else {
+        let Some(json) = self.get_json(url).await else {
             return Vec::new();
-        };
-        let req = http.get(url).send();
-
-        let resp = match tokio::time::timeout(FAST_SEARCH_TIMEOUT, req).await {
-            Ok(Ok(r)) => r,
-            _ => return Vec::new(),
-        };
-
-        if !resp.status().is_success() {
-            return Vec::new();
-        }
-        self.note_answer();
-
-        let json = match resp.json::<serde_json::Value>().await {
-            Ok(j) => j,
-            Err(_) => return Vec::new(),
         };
 
         let mut results = Vec::new();
@@ -85,24 +87,8 @@ impl CoverArtArchiveClient {
         default_artist: &str,
     ) -> Vec<CoverCandidateDto> {
         debug!("Searching iTunes covers: {}", url);
-        let Ok(http) = self.http.client() else {
+        let Some(json) = self.get_json(url).await else {
             return Vec::new();
-        };
-        let req = http.get(url).send();
-
-        let resp = match tokio::time::timeout(FAST_SEARCH_TIMEOUT, req).await {
-            Ok(Ok(r)) => r,
-            _ => return Vec::new(),
-        };
-
-        if !resp.status().is_success() {
-            return Vec::new();
-        }
-        self.note_answer();
-
-        let json = match resp.json::<serde_json::Value>().await {
-            Ok(j) => j,
-            Err(_) => return Vec::new(),
         };
 
         let mut results = Vec::new();
@@ -196,16 +182,9 @@ impl CoverArtArchiveClient {
         let cleaned_artist = clean_artist_name(artist);
         let wanted_title = cover_query::normalize(&clean_album_title(title));
 
-        if let Some(cand) = self
-            .find_itunes_cover_by_song(artist, &cleaned_artist, title, &wanted_title)
-            .await
-        {
-            return Some(cand);
-        }
-        if let Some(cand) = self
-            .find_deezer_cover_by_song(artist, &cleaned_artist, title, &wanted_title)
-            .await
-        {
+        let itunes = self.find_itunes_cover_by_song(artist, &cleaned_artist, title, &wanted_title);
+        let deezer = self.find_deezer_cover_by_song(artist, &cleaned_artist, title, &wanted_title);
+        if let Some(cand) = first_found(itunes, deezer).await {
             return Some(cand);
         }
         self.find_single_named_after_song(artist, &cleaned_artist, title, &wanted_title)

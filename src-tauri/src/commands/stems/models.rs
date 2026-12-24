@@ -4,7 +4,8 @@ use super::super::error::CommandError;
 use crate::AppState;
 use audio_engine::lyrics_dictionary::LYRICS_DICTIONARY_ID;
 use audio_engine::{
-    StemSeparator, list_available_model_packs, list_available_models, remove_model_file,
+    AudioEngine, StemSeparator, list_available_model_packs, list_available_models,
+    remove_model_file,
 };
 use domain::{
     AiModelFile, AiModelInfo, ModelPackInfo, PlaybackState, QueueItem, StemMixerState,
@@ -13,6 +14,7 @@ use domain::{
 use downloads::DownloadProvider;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::time::Duration;
 use tauri::{Emitter, State};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -185,7 +187,7 @@ pub async fn download_ai_model(
 /// Returns a list of available model pack configurations.
 #[tauri::command]
 pub async fn list_model_packs() -> Result<Vec<ModelPackInfo>, CommandError> {
-    Ok(list_available_model_packs())
+    Ok(tokio::task::spawn_blocking(list_available_model_packs).await?)
 }
 
 /// Starts 4-stem separation (vocals, drums, bass, other) using an AI model.
@@ -250,6 +252,33 @@ pub async fn get_track_stems(
         .map_err(CommandError::from)
 }
 
+/// Where stems start in place of the original track: what the caller asked for, else as it plays now.
+pub(super) struct StemStart {
+    pub(super) original_uri: Option<String>,
+    pub(super) position: Option<Duration>,
+    pub(super) playing: bool,
+}
+
+impl StemStart {
+    /// Blocking: asks the engine.
+    pub(super) fn new(
+        engine: &AudioEngine,
+        library_path: Option<String>,
+        seek_position_ms: Option<u64>,
+        start_playing: Option<bool>,
+    ) -> Self {
+        Self {
+            original_uri: library_path
+                .or_else(|| engine.current_uri())
+                .or_else(|| engine.current_item().map(|item| item.uri)),
+            position: seek_position_ms
+                .map(Duration::from_millis)
+                .or_else(|| engine.position()),
+            playing: start_playing.unwrap_or_else(|| engine.state() == PlaybackState::Playing),
+        }
+    }
+}
+
 /// Loads multi-track stem audio into the real-time audio pipeline.
 #[tauri::command]
 pub async fn load_track_stems(
@@ -263,40 +292,30 @@ pub async fn load_track_stems(
     })?;
 
     let orig_track = state.db.get_track_by_id(track_id).await.ok().flatten();
-    let orig_uri = orig_track
-        .as_ref()
-        .map(|t| t.path.clone())
-        .or_else(|| state.engine.current_uri())
-        .or_else(|| state.engine.current_item().map(|it| it.uri));
-
-    let cur_pos = seek_position_ms
-        .map(std::time::Duration::from_millis)
-        .or_else(|| state.engine.position());
-    let auto_play = start_playing.unwrap_or_else(|| state.engine.state() == PlaybackState::Playing);
-
-    let mixer_state = StemMixerState {
-        enabled: true,
-        ..state.engine.get_stem_mixer_state()
-    };
+    let library_path = orig_track.as_ref().map(|t| t.path.clone());
 
     let engine = state.engine.clone();
-    let mixer_clone = mixer_state.clone();
-    let orig_uri_clone = orig_uri.clone();
-    tokio::task::spawn_blocking(move || {
-        engine.load_stems(&stems, mixer_clone, orig_uri_clone, cur_pos, auto_play)
+    let mixer_state = tokio::task::spawn_blocking(move || {
+        let mixer_state = StemMixerState {
+            enabled: true,
+            ..engine.get_stem_mixer_state()
+        };
+        let start = StemStart::new(&engine, library_path, seek_position_ms, start_playing);
+        engine.load_stems(
+            &stems,
+            mixer_state.clone(),
+            start.original_uri,
+            start.position,
+            start.playing,
+        )?;
+        Ok::<_, CommandError>(mixer_state)
     })
     .await??;
 
     if let Some(track) = orig_track {
-        let album_title = state.db.queue_item_for_track(&track).await.album;
         let queue_item = QueueItem {
             id: format!("stems-track-{track_id}"),
-            track_id: Some(track.id),
-            uri: orig_uri.unwrap_or_else(|| track.path.clone()),
-            title: track.title.clone(),
-            artist: track.artist.clone(),
-            album: album_title,
-            duration_ms: track.duration_ms.max(0) as u64,
+            ..state.db.queue_item_for_track(&track).await
         };
         state.engine.set_active_item(queue_item.clone());
         crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
@@ -311,8 +330,8 @@ pub async fn set_stem_mixer_state(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     state
-        .engine
-        .set_stem_mixer_state(state_payload)
+        .run_in_order(move |state| state.engine.set_stem_mixer_state(state_payload))
+        .await?
         .map_err(CommandError::from)
 }
 

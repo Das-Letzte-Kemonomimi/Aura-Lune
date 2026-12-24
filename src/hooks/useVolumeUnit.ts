@@ -22,8 +22,8 @@ export function useVolumeUnit({ loc, showMessage }: UseVolumeUnitOptions) {
     (unit: VolumeUnit) => {
       setVolumeUnit(unit);
       showMessage(
-        loc.notifications.volumeUnitChanged.replace(
-          '{0}',
+        fmt(
+          loc.notifications.volumeUnitChanged,
           unit === 'db' ? loc.notifications.volumeUnitDb : loc.notifications.volumeUnitPercent
         )
       );

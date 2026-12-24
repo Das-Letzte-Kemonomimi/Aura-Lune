@@ -102,31 +102,19 @@ impl StemSeparator {
         // 2. Drums (Drums -> Kick + Snare + Hi-Hat + Toms + Cymbals + Percussion)
         let drums = stems.drums;
         if has_drum_pieces {
-            // The pieces' sum, accumulated in the original order (kick + snare + hihat + cymbals + toms).
+            // One piece in memory at a time; only their sum stays.
             let mut pieces_sum: Stereo = (vec![0.0; drums.0.len()], vec![0.0; drums.1.len()]);
             for (id, stages) in [
                 ("kick", &[Lpf(110.0)][..]),
                 ("snare", &[Hpf(180.0), Lpf(3000.0)]),
                 ("hihat", &[Hpf(6000.0)]),
+                ("toms", &[Hpf(110.0), Lpf(250.0)]),
+                ("cymbals", &[Hpf(9500.0)]),
             ] {
                 let piece = stereo_map(&drums, |ch| filters.chain(ch, stages, 1.0));
                 add_in_place(&mut pieces_sum, &piece);
                 out.write(id, Some("drums"), StemQualityTier::HighQuality, &piece)?;
             }
-            let toms = stereo_map(&drums, |ch| {
-                filters.chain(ch, &[Hpf(110.0), Lpf(250.0)], 1.0)
-            });
-            let cymbals = stereo_map(&drums, |ch| filters.chain(ch, &[Hpf(9500.0)], 1.0));
-            add_in_place(&mut pieces_sum, &cymbals);
-            add_in_place(&mut pieces_sum, &toms);
-            out.write("toms", Some("drums"), StemQualityTier::HighQuality, &toms)?;
-            out.write(
-                "cymbals",
-                Some("drums"),
-                StemQualityTier::HighQuality,
-                &cymbals,
-            )?;
-            drop((toms, cymbals));
             // Percussion = drums − Σ pieces, computed in the sum buffer.
             let mut percussion = pieces_sum;
             reverse_subtract_in_place(&mut percussion, &drums);

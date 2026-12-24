@@ -252,28 +252,29 @@ pub async fn update_mpris_metadata(
             show_with_cover_search(&state, discord, shown, keys, current_track_id);
         }
 
-        let cur_state = state.engine.state();
-        let effective_state = if cur_state == PlaybackState::Stopped {
-            PlaybackState::Playing
-        } else {
-            cur_state
-        };
-        let pos = state
-            .engine
-            .position()
-            .map(|p| p.as_millis() as u64)
-            .unwrap_or(0);
-        let dur = if duration_ms > 0 {
-            duration_ms
-        } else {
-            state
-                .engine
-                .duration()
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0)
-        };
-        discord.update_playback_status(effective_state, pos, dur);
+        let state = state.inner().clone();
+        tokio::task::spawn_blocking(move || show_discord_status(&state, duration_ms)).await?;
     }
 
     Ok(())
+}
+
+/// Shows the engine's state and position on Discord. A stopped engine counts as playing: the
+/// details arrive just before the track starts.
+fn show_discord_status(state: &AppState, duration_ms: u64) {
+    let Some(discord) = &state.integrations.discord_rpc else {
+        return;
+    };
+    let shown_state = match state.engine.state() {
+        PlaybackState::Stopped => PlaybackState::Playing,
+        current => current,
+    };
+    let as_ms = |time: Option<std::time::Duration>| time.map_or(0, |t| t.as_millis() as u64);
+    let position = as_ms(state.engine.position());
+    let duration = if duration_ms > 0 {
+        duration_ms
+    } else {
+        as_ms(state.engine.duration())
+    };
+    discord.update_playback_status(shown_state, position, duration);
 }

@@ -7,7 +7,7 @@ use dsp_soundtouch::SoundTouchProcessor;
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
 const BLOCK_FRAMES: usize = 1024;
-/// About half a second: longer than the latency of either engine.
+/// About half a second: longer than the latency of any engine.
 const BLOCKS: usize = 24;
 const TONE_HZ: f32 = 440.0;
 const TONE_LEVEL: f32 = 0.5;
@@ -21,6 +21,7 @@ pub fn test_dsp_engine(engine: DspEngine) -> Result<(), DspError> {
     match engine {
         DspEngine::Bypass => Ok(()),
         DspEngine::RubberBand => test_processor(engine, &mut RubberBandProcessor::new()),
+        DspEngine::RubberBandR3 => test_processor(engine, &mut RubberBandProcessor::finer()),
         DspEngine::SoundTouch => test_processor(engine, &mut SoundTouchProcessor::new()),
     }
 }

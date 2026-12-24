@@ -21,7 +21,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v3.1.0"><img src="https://img.shields.io/badge/wersja-3.1.0-f43f5e.svg?style=flat-square" alt="Wersja" /></a>
+    <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/releases/tag/v3.2.0"><img src="https://img.shields.io/badge/wersja-3.2.0-f43f5e.svg?style=flat-square" alt="Wersja" /></a>
     <a href="https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Das-Letzte-Kemonomimi/Aura-Lune/ci.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licencja-GPL--3.0--or--later-a855f7.svg?style=flat-square" alt="Licencja" /></a>
   </p>
@@ -180,7 +180,8 @@ Pełna lista jest w [macierzy funkcji](docs/FEATURE_MATRIX.md) (po angielsku). S
   - **Playback Rate**: jednoczesna analogowa zmiana tempa i wysokości oraz **Tap Tempo** z detekcją BPM i synchronizacją DSP na żywo.
 - **Wymienne silniki DSP**:
   - **Direct Bit-Perfect Bypass**: bezstratny strumień passthrough przy wyłączonym DSP i EQ.
-  - **Rubber Band**: jakość studyjna, zachowanie formantów wokalnych, precyzyjne time-stretching.
+  - **Rubber Band R2**: szybki phase-vocoder z wyraźnymi transjentami i małym obciążeniem CPU.
+  - **Rubber Band R3**: dokładniejszy silnik Rubber Band: najczystszy wokal, bas i pełne miksy kosztem większego obciążenia CPU.
   - **SoundTouch**: ultra-niski narzut CPU, błyskawiczna reakcja w czasie rzeczywistym.
 - **Płynne przełączanie w locie**: dynamiczna zmiana silnika i presetów bez zatrzymywania muzyki i bez trzasków (presety globalne, per album lub per utwór).
 - **Korekcja barwy, AutoEQ i Studio Dynamiki**:

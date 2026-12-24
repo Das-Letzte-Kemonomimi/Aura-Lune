@@ -3,6 +3,7 @@ import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import { useVisibleInterval } from './useVisibleInterval';
 
 export interface UseScrobblerManagerOptions {
   /** Whether the settings page that shows the Discord connection is open. */
@@ -111,25 +112,23 @@ export function useScrobblerManager({
       .catch((e: unknown) => console.warn('Error reading lastfm_custom_secret:', errorMessage(e)));
   }, []);
 
-  useEffect(() => {
-    if (!isDiscordStatusShown) return;
-    const poll = () => {
-      invoke<{ enabled: boolean; connected: boolean; client_id: string }>('get_discord_rpc_status')
-        .then((st) => {
-          if (st) {
-            setDiscordRpcEnabled(st.enabled);
-            setDiscordRpcConnected(st.connected);
-            if (!isEditingDiscordClientIdRef.current) {
-              setDiscordClientId(st.client_id || '1563876157387186226');
-            }
+  const pollDiscordStatus = useCallback(() => {
+    invoke<{ enabled: boolean; connected: boolean; client_id: string }>('get_discord_rpc_status')
+      .then((st) => {
+        if (st) {
+          setDiscordRpcEnabled(st.enabled);
+          setDiscordRpcConnected(st.connected);
+          if (!isEditingDiscordClientIdRef.current) {
+            setDiscordClientId(st.client_id || '1563876157387186226');
           }
-        })
-        .catch((e: unknown) => console.warn('Failed to poll Discord RPC status:', errorMessage(e)));
-    };
-    poll();
-    const interval = setInterval(poll, 3000);
-    return () => clearInterval(interval);
-  }, [isDiscordStatusShown]);
+        }
+      })
+      .catch((e: unknown) => console.warn('Failed to poll Discord RPC status:', errorMessage(e)));
+  }, []);
+  useEffect(() => {
+    if (isDiscordStatusShown) pollDiscordStatus();
+  }, [isDiscordStatusShown, pollDiscordStatus]);
+  useVisibleInterval(pollDiscordStatus, 3000, isDiscordStatusShown);
 
   // 2. ListenBrainz Scrobbler State
   const [listenbrainzToken, setListenbrainzToken] = useState<string>('');

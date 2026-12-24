@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { useStableCallback } from './useStableCallback';
+import type { TrackListUpdater } from '../state/trackUpdates';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { LibraryTrackQuery } from '../types/library';
 import type { PlaybackQueue, QueueItem } from '../types/queue';
@@ -8,6 +9,7 @@ import type { AlbumPlaybackBehavior } from '../types/playback';
 import type { TrackStatsData } from '../components/modals/TrackStatsModal';
 import type { Translations } from '../i18n';
 import { formatTime } from '../utils/timeFormat';
+import { albumsById } from '../utils/albumLookup';
 import { fmt } from '../utils/fmt';
 import {
   buildPlaylistOrigins,
@@ -21,8 +23,7 @@ import { useSignatureProfiles } from './libraryPlayback/useSignatureProfiles';
 import { useTrackActions } from './libraryPlayback/useTrackActions';
 
 export interface UseLibraryPlaybackActionsOptions {
-  tracks: TrackRecord[];
-  setTracks: React.Dispatch<React.SetStateAction<TrackRecord[]>>;
+  updateTracks: (updater: TrackListUpdater) => void;
   albums: AlbumRecord[];
   queue: PlaybackQueue;
   refreshQueue: () => Promise<void>;
@@ -51,9 +52,8 @@ export interface UseLibraryPlaybackActionsOptions {
     paths: string[],
     options?: { skipAutoActivate?: boolean },
   ) => Promise<boolean>;
-  filteredTracks: TrackRecord[];
-  /** Optional SQLite query builder for server-side Shuffle All on 50k+ libraries. */
-  buildCurrentTrackQuery?: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
+  /** The query of the list on screen, which the backend shuffles as a whole. */
+  buildCurrentTrackQuery: (overrides?: Partial<LibraryTrackQuery>) => LibraryTrackQuery;
   statsModalTrack: TrackStatsData | null;
   setStatsModalTrack: React.Dispatch<React.SetStateAction<TrackStatsData | null>>;
   showMessage: (msg: string, isError?: boolean) => void;
@@ -61,8 +61,7 @@ export interface UseLibraryPlaybackActionsOptions {
 }
 
 export function useLibraryPlaybackActions({
-  tracks,
-  setTracks,
+  updateTracks,
   albums,
   queue,
   refreshQueue,
@@ -87,7 +86,6 @@ export function useLibraryPlaybackActions({
   setCurrentBookmark,
   handleSeek,
   handleScanPaths,
-  filteredTracks,
   buildCurrentTrackQuery,
   statsModalTrack,
   setStatsModalTrack,
@@ -108,7 +106,8 @@ export function useLibraryPlaybackActions({
       setFilePath(track.path);
 
       // 1. Update Discord RPC / MPRIS right away (0 ms), with the cover
-      const matchingAlbum = albums.find((a) => a.id === track.album_id);
+      const albumById = albumsById(albums);
+      const matchingAlbum = track.album_id != null ? albumById.get(track.album_id) : undefined;
       const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 
       invoke('update_mpris_metadata', {
@@ -130,7 +129,7 @@ export function useLibraryPlaybackActions({
       const effectiveTracks = contextTracks && contextTracks.length > 0 ? contextTracks : [track];
       const buildQueueItems = () =>
         effectiveTracks.map((t, idx) => {
-          const alb = albums.find((a) => a.id === t.album_id);
+          const alb = t.album_id != null ? albumById.get(t.album_id) : undefined;
           return {
             id: `track-${t.id}-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
             track_id: t.id,
@@ -229,12 +228,16 @@ export function useLibraryPlaybackActions({
 
       // Auto ReplayGain: dynamic choice of album gain vs track gain
       if (replaygainMode === 'Auto') {
-        const prevTrack = tracks.find((t) => t.id === activeTrackId);
-        const isSameAlbum = prevTrack?.album_id != null && prevTrack.album_id === track.album_id;
-        invoke('apply_auto_replaygain', {
-          isSameAlbum,
-          isShuffle: Boolean(queue.shuffle),
-        }).catch((e: unknown) => console.warn('Auto ReplayGain error:', errorMessage(e)));
+        const applyAutoGain = async () => {
+          const prevTrack = activeTrackId
+            ? await invoke<TrackRecord | null>('get_library_track', { trackId: activeTrackId, path: null })
+            : null;
+          await invoke('apply_auto_replaygain', {
+            isSameAlbum: prevTrack?.album_id != null && prevTrack.album_id === track.album_id,
+            isShuffle: Boolean(queue.shuffle),
+          });
+        };
+        applyAutoGain().catch((e: unknown) => console.warn('Auto ReplayGain error:', errorMessage(e)));
       }
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
@@ -272,12 +275,10 @@ export function useLibraryPlaybackActions({
   // Shuffle and immediately play the whole library or the track context
   const handleShuffleAll = useStableCallback(async (sourceTracks?: TrackRecord[], playlist?: PlaylistRef) => {
     const albumTitleById = new Map(albums.map((a) => [a.id, a.title]));
-    const pool = (sourceTracks && sourceTracks.length > 0)
-      ? sourceTracks
-      : (tracks.length > 0 ? (filteredTracks.length > 0 ? filteredTracks : tracks) : []);
+    const pool = sourceTracks ?? [];
 
-    // The backend shuffles the whole filtered list; in memory there may be only the page on screen.
-    if (!sourceTracks?.length && !playlist && buildCurrentTrackQuery) {
+    // The backend shuffles the whole filtered list, of which only one page is loaded.
+    if (pool.length === 0 && !playlist) {
       try {
         const active = await invoke<QueueItem | null>('shuffle_library_query', {
           query: buildCurrentTrackQuery({ page: 1, page_size: 50 }),
@@ -350,7 +351,6 @@ export function useLibraryPlaybackActions({
   });
 
   const { handleLoadFile, handleLoadAndPlay, handlePickFiles, handleDropPaths } = useFilePlayback({
-    tracks,
     albums,
     trackDirectCover,
     setFilePath,
@@ -365,6 +365,7 @@ export function useLibraryPlaybackActions({
     loc,
   });
   const { handleApplySignatureProfile } = useSignatureProfiles({
+    engine: status.engine,
     setStatus,
     showMessage,
     loc,
@@ -378,7 +379,7 @@ export function useLibraryPlaybackActions({
     loc,
   });
   const { handleResetTrackPlays, handleOpenContainingFolder, handleSetTrackRating, handleToggleFavorite } = useTrackActions({
-    setTracks,
+    updateTracks,
     statsModalTrack,
     setStatsModalTrack,
     showMessage,

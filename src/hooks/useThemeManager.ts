@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import type { Theme } from '../types/theme';
+import type { ShowMessage } from './useToasts';
+import type { ListedTheme, Theme } from '../types/theme';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
 import { setCssColorOpacity } from '../utils/colorOpacity';
 import { normalizeLocalFilePathInput } from '../utils/mediaUrl';
 import { applyTypography, applyUiFont } from '../utils/typography';
+import { useThemeFiles } from './useThemeFiles';
 import { useFontSize, useUiFont } from './useTypography';
 import { parseOneOf, usePersistedState } from './usePersistedState';
 
@@ -36,7 +38,7 @@ export function usePageWidth() {
 export const BACKGROUND_SAVE_DELAY_MS = 400;
 
 export interface UseThemeManagerOptions {
-  showMessage: (msg: string, isError?: boolean) => void;
+  showMessage: ShowMessage;
   loc: Translations;
 }
 
@@ -127,14 +129,12 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
 
   // 2. Theme State & Styling
   const [currentTheme, setCurrentTheme] = useState<Theme | null>(null);
-  const [themes, setThemes] = useState<Theme[]>([]);
+  const [themes, setThemes] = useState<ListedTheme[]>([]);
   const [themeOverlay, setThemeOverlay] = useState<number>(0.4);
   const [themeBlur, setThemeBlur] = useState<number>(8.0);
   const [themeBgImage, setThemeBgImage] = useState<string | null>(null);
   const [customBgPath, setCustomBgPath] = useState('');
   const [appIconStyle, setAppIconStyle] = useState<'lineout' | 'classic'>('lineout');
-  const [jsonExportContent, setJsonExportContent] = useState('');
-  const [jsonImportContent, setJsonImportContent] = useState('');
   const [surfaceOpacity] = useSurfaceOpacity();
 
   const applySurfaceTokens = useCallback((theme: Theme, opacity: number) => {
@@ -182,13 +182,13 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
 
   const loadThemes = useCallback(async () => {
     try {
-      const active = await invoke<Theme>('get_active_theme');
-      applyThemeToDom(active);
-      const all = await invoke<Theme[]>('list_themes');
-      setThemes(all);
-      invoke<string>('get_app_icon_style')
-        .then((st) => setAppIconStyle(st === 'classic' ? 'classic' : 'lineout'))
-        .catch((err: unknown) => console.warn('Error reading app_icon_style:', errorMessage(err)));
+      await Promise.all([
+        invoke<Theme>('get_active_theme').then(applyThemeToDom),
+        invoke<ListedTheme[]>('list_themes').then(setThemes),
+        invoke<string>('get_app_icon_style')
+          .then((st) => setAppIconStyle(st === 'classic' ? 'classic' : 'lineout'))
+          .catch((err: unknown) => console.warn('Error reading app_icon_style:', errorMessage(err))),
+      ]);
     } catch (e: unknown) {
       console.warn('Error loading themes:', errorMessage(e));
     }
@@ -242,7 +242,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
         });
         // Not applyThemeToDom: a late reply must not move a slider the user is still dragging.
         setCurrentTheme((theme) => (theme?.id === updated.id ? updated : theme));
-        setThemes((all) => all.map((theme) => (theme.id === updated.id ? updated : theme)));
+        setThemes((all) => all.map((theme) => (theme.id === updated.id ? { ...theme, ...updated } : theme)));
       } catch (e: unknown) {
         showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
@@ -390,32 +390,7 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     }
   }, [applyThemeToDom, cancelPendingSave, currentTheme, loadThemes, loc.common.errorPrefix, loc.notifications.themeBgRemoved, showMessage]);
 
-  const handleExportTheme = useCallback(async () => {
-    if (!currentTheme) return;
-    try {
-      const json = await invoke<string>('export_theme_json', { themeId: currentTheme.id });
-      setJsonExportContent(json);
-      showMessage(fmt(loc.notifications.themeJsonExported, currentTheme.name));
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
-  }, [currentTheme, loc.common.errorPrefix, loc.notifications.themeJsonExported, showMessage]);
-
-  const handleImportTheme = useCallback(async () => {
-    if (!jsonImportContent.trim()) {
-      showMessage(loc.notifications.themeJsonPaste, true);
-      return;
-    }
-    try {
-      const imported = await invoke<Theme>('import_theme_json', { jsonContent: jsonImportContent.trim() });
-      applyThemeToDom(imported);
-      await loadThemes();
-      setJsonImportContent('');
-      showMessage(fmt(loc.notifications.themeImported, imported.name));
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
-  }, [applyThemeToDom, jsonImportContent, loadThemes, loc.common.errorPrefix, loc.notifications.themeImported, loc.notifications.themeJsonPaste, showMessage]);
+  const themeFiles = useThemeFiles({ loc, showMessage, loadThemes, flushPendingSave, cancelPendingSave });
 
   return {
     uiScale,
@@ -439,10 +414,6 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     setCustomBgPath,
     appIconStyle,
     setAppIconStyle,
-    jsonExportContent,
-    setJsonExportContent,
-    jsonImportContent,
-    setJsonImportContent,
     applyThemeToDom,
     loadThemes,
     handleSelectTheme,
@@ -454,7 +425,6 @@ export function useThemeManager({ showMessage, loc }: UseThemeManagerOptions) {
     handleRemoveBgImage,
     handleThemeOverlayChange,
     handleThemeBlurChange,
-    handleExportTheme,
-    handleImportTheme,
+    ...themeFiles,
   };
 }

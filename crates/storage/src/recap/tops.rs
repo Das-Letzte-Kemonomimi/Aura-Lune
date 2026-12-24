@@ -3,6 +3,7 @@
 use super::dto::{RecapTopsDto, TopItemDto};
 use super::genres::{GENRE_SQL, ranked_genres};
 use crate::StorageError;
+use crate::sql_helpers::{ARTIST_NAME, PRIMARY_ARTIST_JOIN};
 use domain::recap_range::ResolvedRange;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
@@ -20,10 +21,9 @@ enum Kind {
 
 impl Kind {
     /// `(key, name, subtitle, id, album_id, cover_path)` projections and the grouping column.
-    fn sql(self) -> &'static str {
+    fn sql(self) -> String {
         match self {
-            Kind::Track => {
-                r#"
+            Kind::Track => r#"
                 SELECT t.id AS key, t.title AS name, t.artist AS subtitle, t.id AS id,
                        t.album_id AS album_id, a.cover_path AS cover_path,
                        COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
@@ -33,31 +33,31 @@ impl Kind {
                 WHERE e.started_at >= ?1 AND e.started_at < ?2
                 GROUP BY t.id
                 "#
-            }
+            .to_string(),
             Kind::Artist => {
-                r#"
+                format!(
+                    r#"
                 SELECT name AS key, name, NULL AS subtitle, NULL AS id, album_id, cover_path,
                        SUM(plays) AS plays, SUM(ms) AS ms,
                        -- With one MAX() SQLite takes album_id and cover_path from that same row:
                        -- the artist's most played album that has a cover.
                        MAX(CASE WHEN cover_path IS NULL THEN -1 ELSE ms END) AS cover_ms
                 FROM (
-                    SELECT COALESCE(ar.name, t.artist) AS name, a.id AS album_id, a.cover_path,
+                    SELECT {ARTIST_NAME} AS name, a.id AS album_id, a.cover_path,
                            COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
                     FROM play_events e
                     JOIN tracks t ON t.id = e.track_id
                     LEFT JOIN albums a ON a.id = t.album_id
-                    LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary'
-                    LEFT JOIN artists ar ON ar.id = ta.artist_id
+                    {PRIMARY_ARTIST_JOIN}
                     WHERE e.started_at >= ?1 AND e.started_at < ?2
-                      AND TRIM(COALESCE(ar.name, t.artist)) != ''
+                      AND {ARTIST_NAME} != ''
                     GROUP BY 1, a.id
                 )
                 GROUP BY name
                 "#
+                )
             }
-            Kind::Album => {
-                r#"
+            Kind::Album => r#"
                 SELECT a.id AS key, a.title AS name, a.album_artist AS subtitle, a.id AS id,
                        a.id AS album_id, a.cover_path AS cover_path,
                        COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
@@ -67,8 +67,8 @@ impl Kind {
                 WHERE e.started_at >= ?1 AND e.started_at < ?2
                 GROUP BY a.id
                 "#
-            }
-            Kind::Genre => GENRE_SQL,
+            .to_string(),
+            Kind::Genre => GENRE_SQL.to_string(),
         }
     }
 }

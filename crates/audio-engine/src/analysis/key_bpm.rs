@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::AnalysisError;
-use lofty::file::TaggedFileExt;
+use lofty::file::{TaggedFile, TaggedFileExt};
+use lofty::tag::{ItemKey, Tag};
 use std::f64::consts::PI;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -326,39 +327,32 @@ fn pearson_correlation(x: &[f64; 12], y: &[f64; 12]) -> f64 {
 
 /// Reads a trustworthy tempo (40–280 BPM) from a local file's tags.
 pub fn read_bpm_tag(uri_or_path: &str) -> Option<f64> {
-    let local = crate::uri::local_path(uri_or_path);
-    let tagged = lofty::probe::Probe::open(local.as_path())
-        .ok()?
-        .read()
-        .ok()?;
-    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
-    let bpm: f64 = tag
-        .get_string(lofty::tag::ItemKey::Bpm)?
-        .trim()
-        .parse()
-        .ok()?;
+    let tagged = read_tags(&crate::uri::local_path(uri_or_path))?;
+    main_tag(&tagged).and_then(bpm_in_tag)
+}
+
+fn read_tags(file_path: &Path) -> Option<TaggedFile> {
+    lofty::probe::Probe::open(file_path).ok()?.read().ok()
+}
+
+fn main_tag(tagged: &TaggedFile) -> Option<&Tag> {
+    tagged.primary_tag().or_else(|| tagged.first_tag())
+}
+
+fn bpm_in_tag(tag: &Tag) -> Option<f64> {
+    let bpm = tag.get_string(ItemKey::Bpm)?.trim().parse::<f64>().ok()?;
     (40.0..=280.0).contains(&bpm).then_some(bpm)
 }
 
 /// The tempo and key (pitch class, minor) written in a local file's tags.
 fn read_key_bpm_tags(file_path: &Path) -> (Option<f64>, Option<(usize, bool)>) {
-    let Ok(tagged_file) = lofty::probe::Probe::open(file_path).and_then(|probe| probe.read())
-    else {
+    let tagged = read_tags(file_path);
+    let Some(tag) = tagged.as_ref().and_then(main_tag) else {
         return (None, None);
     };
-    let Some(tag) = tagged_file
-        .primary_tag()
-        .or_else(|| tagged_file.first_tag())
-    else {
-        return (None, None);
-    };
-    let bpm = tag
-        .get_string(lofty::tag::ItemKey::Bpm)
-        .and_then(|value| value.parse::<f64>().ok())
-        .filter(|bpm| (40.0..=280.0).contains(bpm))
-        .map(|bpm| (bpm * 10.0).round() / 10.0);
+    let bpm = bpm_in_tag(tag).map(|bpm| (bpm * 10.0).round() / 10.0);
     let key = tag
-        .get_string(lofty::tag::ItemKey::InitialKey)
+        .get_string(ItemKey::InitialKey)
         .and_then(parse_musical_key);
     (bpm, key)
 }

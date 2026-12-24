@@ -1,5 +1,6 @@
 use domain::album_grouping::{
-    VARIOUS_ARTISTS, album_dir_key, album_title_key, primary_artist_entry, resolve_album_artist,
+    VARIOUS_ARTISTS, album_dir_key, album_title_key, is_various_artists, primary_artist_entry,
+    resolve_album_artist, split_disc_suffix,
 };
 use domain::artist_credit::primary_artist_name;
 use domain::library_dedupe::{
@@ -86,6 +87,50 @@ fn test_album_title_key_normalizes() {
         album_title_key("EF - A Tale Of Melodies.")
     );
     assert_eq!(album_title_key("ＡＢＣ"), "abc");
+}
+
+#[test]
+fn test_split_disc_suffix_needs_a_disc_number() {
+    for (title, base, disc) in [
+        ("OST Alato [Disc 1]", "OST Alato", 1),
+        ("Album (CD 2)", "Album", 2),
+        ("Album (cd2)", "Album", 2),
+        ("Album - Disc 03", "Album", 3),
+        ("Album, Disk 4", "Album", 4),
+        ("Album Disc 12", "Album", 12),
+        ("Album ［Disc 2］", "Album", 2),
+    ] {
+        assert_eq!(split_disc_suffix(title), Some((base, disc)), "{title}");
+    }
+    for title in [
+        "Orchestral Arrangement Special Disc",
+        "Disc 1",
+        "[Disc 1]",
+        "Album [Disc]",
+        "Album [Disc 0]",
+        "Album 2",
+        "Compact cd1x",
+        "ABCD 2",
+    ] {
+        assert_eq!(split_disc_suffix(title), None, "{title}");
+    }
+}
+
+#[test]
+fn test_is_various_artists() {
+    for name in [
+        "Various Artists",
+        "VARIOUS",
+        "V.A.",
+        "va",
+        "V/A",
+        "Various Artist",
+    ] {
+        assert!(is_various_artists(name), "{name}");
+    }
+    for name in ["", "Vanessa", "Various Production", "Unknown Artist"] {
+        assert!(!is_various_artists(name), "{name}");
+    }
 }
 
 fn facts(md5: Option<&str>, track_no: Option<i64>, duration_ms: i64) -> DedupeFacts {

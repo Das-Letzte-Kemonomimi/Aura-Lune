@@ -2,10 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useLibraryPlaybackActions } from './useLibraryPlaybackActions';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
+import type { LibraryTrackQuery } from '../types/library';
 import type { PlaybackQueue } from '../types/queue';
 import { getTranslations } from '../i18n';
 import { invokeMock } from '../test/ipcMock';
 
+
+const listQuery: LibraryTrackQuery = { sort_field: 'default', sort_order: 'asc', page: 1, page_size: 50 };
 
 describe('useLibraryPlaybackActions', () => {
   const loc = getTranslations('en');
@@ -85,8 +88,7 @@ describe('useLibraryPlaybackActions', () => {
 
     const { result } = renderHook(() =>
       useLibraryPlaybackActions({
-        tracks: [mockTrack1],
-        setTracks: vi.fn(),
+        updateTracks: vi.fn(),
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue,
@@ -110,7 +112,7 @@ describe('useLibraryPlaybackActions', () => {
         setCurrentBookmark,
         handleSeek: vi.fn().mockResolvedValue(undefined),
         handleScanPaths: vi.fn().mockResolvedValue(undefined),
-        filteredTracks: [mockTrack1],
+        buildCurrentTrackQuery: () => listQuery,
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
         showMessage,
@@ -138,8 +140,7 @@ describe('useLibraryPlaybackActions', () => {
     const refreshQueue = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() =>
       useLibraryPlaybackActions({
-        tracks: [mockTrack1],
-        setTracks: vi.fn(),
+        updateTracks: vi.fn(),
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue,
@@ -163,7 +164,7 @@ describe('useLibraryPlaybackActions', () => {
         setCurrentBookmark: vi.fn(),
         handleSeek: vi.fn().mockResolvedValue(undefined),
         handleScanPaths: vi.fn().mockResolvedValue(undefined),
-        filteredTracks: [mockTrack1],
+        buildCurrentTrackQuery: () => listQuery,
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
         showMessage: vi.fn(),
@@ -182,6 +183,51 @@ describe('useLibraryPlaybackActions', () => {
     expect(refreshQueue).toHaveBeenCalled();
   });
 
+  it('tells Auto ReplayGain whether the track before was on the same album', async () => {
+    const previous: TrackRecord = { ...mockTrack1, id: 9 };
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_library_track' ? previous : null));
+    const { result } = renderHook(() =>
+      useLibraryPlaybackActions({
+        updateTracks: vi.fn(),
+        albums: [mockAlbum1],
+        queue: mockQueue,
+        refreshQueue: vi.fn().mockResolvedValue(undefined),
+        albumPlaybackMode: 'append',
+        activeTrackId: 9,
+        setActiveTrackId: vi.fn(),
+        setFilePath: vi.fn(),
+        status: mockStatus,
+        setStatus: vi.fn(),
+        trackDirectCover: null,
+        desktopNotificationsEnabled: false,
+        replaygainMode: 'Auto',
+        listenbrainzEnabled: false,
+        listenbrainzToken: '',
+        setScrobbledTrackId: vi.fn(),
+        lastfmEnabled: false,
+        lastfmSessionKey: '',
+        lastfmCustomKey: '',
+        lastfmCustomSecret: '',
+        setLastfmScrobbledTrackId: vi.fn(),
+        setCurrentBookmark: vi.fn(),
+        handleSeek: vi.fn().mockResolvedValue(undefined),
+        handleScanPaths: vi.fn().mockResolvedValue(undefined),
+        buildCurrentTrackQuery: () => listQuery,
+        statsModalTrack: null,
+        setStatsModalTrack: vi.fn(),
+        showMessage: vi.fn(),
+        loc,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handlePlayLibraryTrack(mockTrack1);
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('get_library_track', { trackId: 9, path: null });
+    expect(invokeMock).toHaveBeenCalledWith('apply_auto_replaygain', { isSameAlbum: true, isShuffle: false });
+  });
+
   describe('playlist origins', () => {
     const second: TrackRecord = { ...mockTrack1, id: 2, title: 'Track Two', path: '/music/track2.flac' };
     const roadTrip = { id: 3, name: 'Road trip' };
@@ -189,8 +235,7 @@ describe('useLibraryPlaybackActions', () => {
     function renderPlay(albumPlaybackMode: 'replace' | 'append' | 'single', onPlaylistQueued: (...args: unknown[]) => void) {
       return renderHook(() =>
         useLibraryPlaybackActions({
-          tracks: [mockTrack1, second],
-          setTracks: vi.fn(),
+          updateTracks: vi.fn(),
           albums: [mockAlbum1],
           queue: mockQueue,
           refreshQueue: vi.fn().mockResolvedValue(undefined),
@@ -215,7 +260,7 @@ describe('useLibraryPlaybackActions', () => {
           setCurrentBookmark: vi.fn(),
           handleSeek: vi.fn().mockResolvedValue(undefined),
           handleScanPaths: vi.fn().mockResolvedValue(undefined),
-          filteredTracks: [mockTrack1, second],
+          buildCurrentTrackQuery: () => listQuery,
           statsModalTrack: null,
           setStatsModalTrack: vi.fn(),
           showMessage: vi.fn(),
@@ -303,8 +348,7 @@ describe('useLibraryPlaybackActions', () => {
 
     const { result } = renderHook(() =>
       useLibraryPlaybackActions({
-        tracks: [mockTrack1],
-        setTracks: vi.fn(),
+        updateTracks: vi.fn(),
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue: vi.fn().mockResolvedValue(undefined),
@@ -328,7 +372,7 @@ describe('useLibraryPlaybackActions', () => {
         setCurrentBookmark,
         handleSeek,
         handleScanPaths: vi.fn().mockResolvedValue(undefined),
-        filteredTracks: [mockTrack1],
+        buildCurrentTrackQuery: () => listQuery,
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
         showMessage,
@@ -354,14 +398,13 @@ describe('useLibraryPlaybackActions', () => {
   });
 
   it('handles toggling track favorite', async () => {
-    const setTracks = vi.fn();
+    const updateTracks = vi.fn();
     const showMessage = vi.fn();
     invokeMock.mockResolvedValue(true);
 
     const { result } = renderHook(() =>
       useLibraryPlaybackActions({
-        tracks: [mockTrack1],
-        setTracks,
+        updateTracks,
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue: vi.fn().mockResolvedValue(undefined),
@@ -385,7 +428,7 @@ describe('useLibraryPlaybackActions', () => {
         setCurrentBookmark: vi.fn(),
         handleSeek: vi.fn().mockResolvedValue(undefined),
         handleScanPaths: vi.fn().mockResolvedValue(undefined),
-        filteredTracks: [mockTrack1],
+        buildCurrentTrackQuery: () => listQuery,
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
         showMessage,
@@ -398,18 +441,17 @@ describe('useLibraryPlaybackActions', () => {
     });
 
     expect(invokeMock).toHaveBeenCalledWith('toggle_favorite', { trackId: 1 });
-    expect(setTracks).toHaveBeenCalled();
+    expect(updateTracks).toHaveBeenCalled();
     expect(showMessage).toHaveBeenCalledWith(loc.notifications.addedFavorite);
   });
 
-  it('shuffle-all replaces the queue, enables backend shuffle and starts playback in order', async () => {
+  it('shuffling given tracks replaces the queue, enables backend shuffle and starts playback in order', async () => {
     const mockTrack2: TrackRecord = { ...mockTrack1, id: 2, path: '/music/track2.flac', title: 'Track Two' };
     const showMessage = vi.fn();
 
     const { result } = renderHook(() =>
       useLibraryPlaybackActions({
-        tracks: [mockTrack1, mockTrack2],
-        setTracks: vi.fn(),
+        updateTracks: vi.fn(),
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue: vi.fn().mockResolvedValue(undefined),
@@ -433,7 +475,7 @@ describe('useLibraryPlaybackActions', () => {
         setCurrentBookmark: vi.fn(),
         handleSeek: vi.fn().mockResolvedValue(undefined),
         handleScanPaths: vi.fn().mockResolvedValue(undefined),
-        filteredTracks: [mockTrack1, mockTrack2],
+        buildCurrentTrackQuery: () => listQuery,
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
         showMessage,
@@ -442,7 +484,7 @@ describe('useLibraryPlaybackActions', () => {
     );
 
     await act(async () => {
-      await result.current.handleShuffleAll();
+      await result.current.handleShuffleAll([mockTrack1, mockTrack2]);
     });
 
     const commands = invokeMock.mock.calls.map(([cmd]) => cmd);
@@ -454,6 +496,53 @@ describe('useLibraryPlaybackActions', () => {
     expect(playAt).toBeGreaterThan(setShuffleAt);
     expect(invokeMock).toHaveBeenCalledWith('set_shuffle', { enabled: true });
     expect(showMessage).not.toHaveBeenCalledWith(expect.anything(), true);
+  });
+
+  it('shuffles the whole list on screen in the backend', async () => {
+    const showMessage = vi.fn();
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'shuffle_library_query' ? { id: 'q', title: 'Track One' } : null));
+
+    const { result } = renderHook(() =>
+      useLibraryPlaybackActions({
+        updateTracks: vi.fn(),
+        albums: [mockAlbum1],
+        queue: mockQueue,
+        refreshQueue: vi.fn().mockResolvedValue(undefined),
+        albumPlaybackMode: 'replace',
+        activeTrackId: null,
+        setActiveTrackId: vi.fn(),
+        setFilePath: vi.fn(),
+        status: mockStatus,
+        setStatus: vi.fn(),
+        trackDirectCover: null,
+        desktopNotificationsEnabled: false,
+        replaygainMode: 'Off',
+        listenbrainzEnabled: false,
+        listenbrainzToken: '',
+        setScrobbledTrackId: vi.fn(),
+        lastfmEnabled: false,
+        lastfmSessionKey: '',
+        lastfmCustomKey: '',
+        lastfmCustomSecret: '',
+        setLastfmScrobbledTrackId: vi.fn(),
+        setCurrentBookmark: vi.fn(),
+        handleSeek: vi.fn().mockResolvedValue(undefined),
+        handleScanPaths: vi.fn().mockResolvedValue(undefined),
+        buildCurrentTrackQuery: () => listQuery,
+        statsModalTrack: null,
+        setStatsModalTrack: vi.fn(),
+        showMessage,
+        loc,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleShuffleAll();
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('shuffle_library_query', { query: listQuery });
+    expect(invokeMock).toHaveBeenCalledWith('set_shuffle', { enabled: true });
+    expect(showMessage).toHaveBeenCalledWith(expect.stringContaining('Track One'));
   });
 
   it('drops a single audio file, updates activeTrackId/filePath/status, refreshes queue, and starts playback', async () => {
@@ -495,8 +584,7 @@ describe('useLibraryPlaybackActions', () => {
 
     const { result } = renderHook(() =>
       useLibraryPlaybackActions({
-        tracks: [],
-        setTracks: vi.fn(),
+        updateTracks: vi.fn(),
         albums: [],
         queue: mockQueue,
         refreshQueue,
@@ -520,7 +608,7 @@ describe('useLibraryPlaybackActions', () => {
         setCurrentBookmark: vi.fn(),
         handleSeek: vi.fn().mockResolvedValue(undefined),
         handleScanPaths,
-        filteredTracks: [],
+        buildCurrentTrackQuery: () => listQuery,
         statsModalTrack: null,
         setStatsModalTrack: vi.fn(),
         showMessage: vi.fn(),
@@ -547,8 +635,7 @@ describe('useLibraryPlaybackActions', () => {
     const createHook = (desktopNotificationsEnabled: boolean) =>
       renderHook(() =>
         useLibraryPlaybackActions({
-          tracks: [mockTrack1],
-          setTracks: vi.fn(),
+          updateTracks: vi.fn(),
           albums: [mockAlbum1],
           queue: mockQueue,
           refreshQueue: vi.fn().mockResolvedValue(undefined),
@@ -572,7 +659,7 @@ describe('useLibraryPlaybackActions', () => {
           setCurrentBookmark: vi.fn(),
           handleSeek: vi.fn().mockResolvedValue(undefined),
           handleScanPaths: vi.fn().mockResolvedValue(undefined),
-          filteredTracks: [mockTrack1],
+          buildCurrentTrackQuery: () => listQuery,
           statsModalTrack: null,
           setStatsModalTrack: vi.fn(),
           showMessage: vi.fn(),
@@ -580,6 +667,9 @@ describe('useLibraryPlaybackActions', () => {
         }),
       );
 
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === 'find_library_tracks' ? [{ track: mockTrack1, album: mockAlbum1.title }] : null,
+    );
     const enabled = createHook(true);
     await act(async () => {
       await enabled.result.current.handlePlayLibraryTrack(mockTrack1);

@@ -15,7 +15,7 @@ const loc = en as unknown as Translations;
 
 function renderHost() {
   const showMessage = vi.fn();
-  render(<SongActionsHost tracks={[]} loc={loc} onPlay={vi.fn()} showMessage={showMessage} />);
+  render(<SongActionsHost loc={loc} onPlay={vi.fn()} showMessage={showMessage} />);
   return showMessage;
 }
 

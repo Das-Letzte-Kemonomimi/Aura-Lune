@@ -12,7 +12,6 @@ const MIN_TRACK_MS = 30_000;
 const MAX_REQUIRED_MS = 240_000;
 
 export interface UseScrobbleTrackerOptions {
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   listenbrainzEnabled?: boolean;
   listenbrainzToken?: string;
@@ -51,8 +50,18 @@ export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status:
     lastfmSentRef.current = lastfmScrobbledTrackId;
   }, [lastfmScrobbledTrackId]);
 
-  return useStableCallback((status: PlaybackStatus, trackId: number) => {
-    const { tracks, albums, showMessage, loc } = options;
+  /** Lets the next status try again, unless another track has been marked since. */
+  const unmark = (
+    sentRef: React.RefObject<number | null>,
+    setSent: React.Dispatch<React.SetStateAction<number | null>> | undefined,
+    trackId: number,
+  ) => {
+    if (sentRef.current === trackId) sentRef.current = null;
+    setSent?.((current) => (current === trackId ? null : current));
+  };
+
+  return useStableCallback(async (status: PlaybackStatus, trackId: number) => {
+    const { albums, showMessage, loc } = options;
 
     // Back at the start of the track (a loop, or a seek): the next listen counts again.
     if (status.position_ms < 3000 && lastPositionMsRef.current > 5000) {
@@ -70,46 +79,60 @@ export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status:
     const toLastfm = Boolean(lastfmSessionKey) && lastfmSentRef.current !== trackId;
     if (!toListenbrainz && !toLastfm) return;
 
-    const track = tracks.find((t) => t.id === trackId);
-    const album = (track?.album_id && albums.find((a) => a.id === track.album_id)?.title) || null;
+    const { setScrobbledTrackId, setLastfmScrobbledTrackId, lastfmCustomKey, lastfmCustomSecret } = options;
     const listenedAt = Math.floor(Date.now() / 1000);
 
+    // Marked before the lookup, so the statuses that arrive meanwhile do not send the listen twice.
     if (toListenbrainz) {
       listenbrainzSentRef.current = trackId;
-      options.setScrobbledTrackId?.(trackId);
-      if (track) {
-        invoke('submit_listenbrainz_listen', {
-          token: listenbrainzToken,
-          artist: track.artist,
-          title: track.title,
-          album,
-          durationMs: track.duration_ms || null,
-          listenedAt,
-        })
-          .then(() => showMessage(fmt(loc.notifications.scrobbledListenbrainz, track.title)))
-          .catch((e: unknown) => console.warn('Failed to send the scrobble:', errorMessage(e)));
-      }
+      setScrobbledTrackId?.(trackId);
+    }
+    if (toLastfm) {
+      lastfmSentRef.current = trackId;
+      setLastfmScrobbledTrackId?.(trackId);
+    }
+
+    let track: TrackRecord | null;
+    try {
+      track = await invoke<TrackRecord | null>('get_library_track', { trackId, path: null });
+    } catch (e: unknown) {
+      console.warn('Failed to look up the track to scrobble:', errorMessage(e));
+      if (toListenbrainz) unmark(listenbrainzSentRef, setScrobbledTrackId, trackId);
+      if (toLastfm) unmark(lastfmSentRef, setLastfmScrobbledTrackId, trackId);
+      return;
+    }
+    if (!track) return;
+    const { title, artist, album_id: albumId, duration_ms: durationMs } = track;
+    const album = (albumId && albums.find((a) => a.id === albumId)?.title) || null;
+
+    if (toListenbrainz) {
+      invoke('submit_listenbrainz_listen', {
+        token: listenbrainzToken,
+        artist,
+        title,
+        album,
+        durationMs: durationMs || null,
+        listenedAt,
+      })
+        .then(() => showMessage(fmt(loc.notifications.scrobbledListenbrainz, title)))
+        .catch((e: unknown) => console.warn('Failed to send the scrobble:', errorMessage(e)));
     }
 
     if (toLastfm) {
-      lastfmSentRef.current = trackId;
-      options.setLastfmScrobbledTrackId?.(trackId);
-      if (track) {
-        invoke('lastfm_scrobble', {
-          request: {
-            session_key: lastfmSessionKey,
-            artist: track.artist,
-            track: track.title,
-            album,
-            timestamp: listenedAt,
-            duration_sec: track.duration_ms ? Math.round(track.duration_ms / 1000) : null,
-            api_key: options.lastfmCustomKey?.trim() || null,
-            api_secret: options.lastfmCustomSecret?.trim() || null,
-          },
-        })
-          .then(() => showMessage(fmt(loc.notifications.scrobbledLastfm, track.title)))
-          .catch((e: unknown) => console.warn('Failed to send the Last.fm scrobble:', errorMessage(e)));
-      }
+      invoke('lastfm_scrobble', {
+        request: {
+          session_key: lastfmSessionKey,
+          artist,
+          track: title,
+          album,
+          timestamp: listenedAt,
+          duration_sec: durationMs ? Math.round(durationMs / 1000) : null,
+          api_key: lastfmCustomKey?.trim() || null,
+          api_secret: lastfmCustomSecret?.trim() || null,
+        },
+      })
+        .then(() => showMessage(fmt(loc.notifications.scrobbledLastfm, title)))
+        .catch((e: unknown) => console.warn('Failed to send the Last.fm scrobble:', errorMessage(e)));
     }
   });
 }

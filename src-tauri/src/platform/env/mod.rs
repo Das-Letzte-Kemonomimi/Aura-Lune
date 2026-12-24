@@ -20,6 +20,9 @@ mod windows;
 #[cfg(target_os = "windows")]
 use windows as imp;
 
+/// Flatpak application ID, as in `packaging/flatpak/com.auralune.player.yml`.
+pub const FLATPAK_APP_ID: &str = "com.auralune.player";
+
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 static YTDLP_LAUNCH: RwLock<Option<YtDlpLaunch>> = RwLock::new(None);
 
@@ -128,6 +131,13 @@ pub fn ytdlp_launch_args(launch: &YtDlpLaunch) -> Vec<OsString> {
         OsString::from("--js-runtimes"),
         runtime,
     ]
+}
+
+/// Whether the app runs inside a Flatpak sandbox. There, some of the app's usual jobs belong to
+/// Flatpak (updates, the desktop entry and icons, GStreamer paths) or are out of reach (the host's
+/// browser profiles). See `packaging/flatpak/README.md`.
+pub fn is_flatpak() -> bool {
+    imp::is_flatpak()
 }
 
 pub fn is_executable_file(path: &Path) -> bool {
@@ -264,4 +274,10 @@ impl StartupEnv {
 /// Applies platform-specific WebView tweaks after window creation.
 pub fn configure_webview(app: &tauri::App) {
     imp::configure_webview(app);
+}
+
+/// Reports whenever the compositor stops or resumes showing the window, e.g. when the user goes
+/// to another workspace. Does nothing where the desktop does not say so.
+pub fn watch_window_obscured(window: &tauri::WebviewWindow, on_change: impl Fn(bool) + 'static) {
+    imp::watch_window_obscured(window, on_change);
 }

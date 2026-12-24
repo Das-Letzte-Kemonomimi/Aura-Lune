@@ -269,5 +269,5 @@ pub fn stopped(engine: &AudioEngine) -> bool {
 }
 
 pub fn current_id(engine: &AudioEngine) -> Option<String> {
-    engine.current_queue_item().map(|item| item.id)
+    engine.current_item().map(|item| item.id)
 }

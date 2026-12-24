@@ -123,7 +123,7 @@ pub async fn resolve_queue_item(path: &str, state: &AppState) -> QueueItem {
         .ok()
         .flatten();
     if track_opt.is_none()
-        && let Ok(canonical) = Path::new(path).canonicalize()
+        && let Ok(canonical) = tokio::fs::canonicalize(path).await
     {
         let canon_str = domain::paths::strip_verbatim_prefix(canonical)
             .to_string_lossy()

@@ -70,25 +70,6 @@ pub fn process_f32_in_place(bytes: &mut [u8], mut f: impl FnMut(&mut [f32])) {
     }
 }
 
-/// Applies `f` to every stereo frame (L, R) in place, even when the buffer is unaligned.
-pub fn map_stereo_frames_in_place(bytes: &mut [u8], mut f: impl FnMut(f32, f32) -> (f32, f32)) {
-    if let Some(samples) = f32_samples_mut(bytes) {
-        for frame in samples.as_chunks_mut::<2>().0 {
-            let (l, r) = f(frame[0], frame[1]);
-            *frame = [l, r];
-        }
-        return;
-    }
-    for frame in bytes.as_chunks_mut::<8>().0 {
-        let (lb, rb) = frame.split_at_mut(4);
-        let l = f32::from_ne_bytes([lb[0], lb[1], lb[2], lb[3]]);
-        let r = f32::from_ne_bytes([rb[0], rb[1], rb[2], rb[3]]);
-        let (l, r) = f(l, r);
-        lb.copy_from_slice(&l.to_ne_bytes());
-        rb.copy_from_slice(&r.to_ne_bytes());
-    }
-}
-
 /// Whether any sample is above full scale (|s| > 1.0, i.e. past 0 dBFS). NaN never counts.
 pub fn exceeds_full_scale(samples: &[f32]) -> bool {
     samples.iter().any(|s| s.abs() > 1.0)

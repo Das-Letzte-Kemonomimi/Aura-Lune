@@ -6,6 +6,7 @@
 use crate::sync::LockExt;
 use rustfft::num_complex::Complex;
 use rustfft::{Fft, FftDirection, FftNum, FftPlanner};
+use std::f64::consts::TAU;
 use std::sync::{Arc, LazyLock, Mutex};
 
 static PLANNER_F32: LazyLock<Mutex<FftPlanner<f32>>> =
@@ -49,6 +50,23 @@ impl<T: FftNum> Transform<T> {
         }
         rest.fill(Complex::new(T::zero(), T::zero()));
     }
+}
+
+impl Transform<f32> {
+    /// Powers of a bin of two real signals that shared one transform: the first as the real part,
+    /// the second as the imaginary part.
+    pub(crate) fn pair_powers(&self, bin: usize) -> [f32; 2] {
+        let spectrum = &self.buffer;
+        let mirrored = spectrum[(spectrum.len() - bin) % spectrum.len()].conj();
+        [spectrum[bin] + mirrored, spectrum[bin] - mirrored].map(|sum| sum.norm_sqr() / 4.0)
+    }
+}
+
+/// Hann window for overlapping frames (periodic: it would reach zero again at `len`).
+pub(crate) fn hann_window(len: usize) -> Vec<f32> {
+    (0..len)
+        .map(|i| (0.5 - 0.5 * (TAU * i as f64 / len as f64).cos()) as f32)
+        .collect()
 }
 
 pub(crate) fn forward_f32(len: usize) -> Transform<f32> {

@@ -34,13 +34,18 @@ fn query(change: impl FnOnce(&mut LibraryTrackQuery)) -> LibraryTrackQuery {
 
 /// The plan of the first page of `q`.
 async fn plan(db: &Database, q: &LibraryTrackQuery) -> String {
+    plan_at(db, q, 0).await
+}
+
+/// The plan of a page of `q` that starts after `offset` tracks.
+async fn plan_at(db: &Database, q: &LibraryTrackQuery, offset: i64) -> String {
     let scope = db.resolve_scope(q, 10_000).await.unwrap();
-    let (filter_sql, args) = where_sql(q, &scope, 10_000);
+    let (filter_sql, mut args) = where_sql(q, &scope, 10_000);
+    let _ = args.add(100);
+    let _ = args.add(offset);
     let (order_sql, _) = order_by_sql(q, &scope);
-    let from = page_from_sql(q, &filter_sql, &[&filter_sql, &order_sql]);
-    let sql = format!(
-        "EXPLAIN QUERY PLAN SELECT t.* {from} {filter_sql} ORDER BY {order_sql} LIMIT 100;"
-    );
+    let page = page_sql(q, &filter_sql, &order_sql, "", offset);
+    let sql = format!("EXPLAIN QUERY PLAN {page}");
     let steps: Vec<String> = sqlx::query_with(sqlx::AssertSqlSafe(sql), args)
         .fetch_all(&db.pool)
         .await
@@ -71,11 +76,16 @@ async fn sorting_and_filtering_use_the_indexes() {
         (sorted("last_played", "desc"), "idx_tracks_last_played"),
         (sorted("added", "desc"), "idx_tracks_added_at"),
         (sorted("rating", "desc"), "idx_tracks_rating"),
+        (sorted("bpm", "desc"), "idx_tracks_bpm"),
+        (sorted("date", "desc"), "idx_tracks_modified_time"),
+        (sorted("file_size", "asc"), "idx_tracks_file_size"),
+        (sorted("play_time", "desc"), "idx_tracks_play_time"),
+        (smart("high_bpm"), "idx_tracks_bpm"),
         (smart("history"), "idx_tracks_last_played"),
         (smart("top_played"), "idx_tracks_play_count"),
         (smart("top_rated"), "idx_tracks_rating"),
         (smart("favorites"), "idx_tracks_favorite_only"),
-        (query(|q| q.facet_album_id = Some(7)), "idx_tracks_album_id"),
+        (query(|q| q.facet_album_id = Some(7)), "idx_tracks_album_"),
     ] {
         let plan = plan(&db, &q).await;
         assert!(plan.contains(index), "{q:?} does not use {index}:\n{plan}");
@@ -87,6 +97,57 @@ async fn the_default_order_needs_no_sorting() {
     let db = library().await;
     let plan = plan(&db, &LibraryTrackQuery::default()).await;
     assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+}
+
+#[tokio::test]
+async fn a_deep_page_skips_tracks_without_reading_them() {
+    let db = library().await;
+    let plan = plan_at(&db, &LibraryTrackQuery::default(), 2_000).await;
+    assert!(
+        plan.contains("COVERING INDEX idx_tracks_artist_nocase"),
+        "{plan}"
+    );
+    assert!(plan.contains("USING INTEGER PRIMARY KEY"), "{plan}");
+}
+
+/// What the album list, an album page and an artist read comes from their indexes.
+#[tokio::test]
+async fn albums_and_artists_are_read_from_their_indexes() {
+    let db = library().await;
+    for (sql, expected) in [
+        (
+            "SELECT a.id, COUNT(t.id), SUM(t.duration_ms), MIN(t.year), MAX(t.format), MAX(t.bit_depth),
+                    MAX(t.sample_rate), SUM(t.play_count)
+             FROM albums a LEFT JOIN tracks t ON t.album_id = a.id GROUP BY a.id",
+            "COVERING INDEX idx_tracks_album_stats",
+        ),
+        (
+            "SELECT * FROM tracks WHERE album_id = 7
+             ORDER BY COALESCE(disc_no, 1), COALESCE(track_no, 0), title COLLATE NOCASE, id",
+            "INDEX idx_tracks_album_order",
+        ),
+        (
+            "SELECT track_id FROM track_artists WHERE artist_id = 1 AND role = 'primary'",
+            "COVERING INDEX idx_track_artists_artist",
+        ),
+        (
+            "SELECT COUNT(*), SUM(t.duration_ms), SUM(t.file_size) FROM tracks t
+             WHERE (t.bit_depth >= 24 OR t.sample_rate >= 88200)",
+            "INDEX idx_tracks_hires_totals",
+        ),
+    ] {
+        let steps: Vec<String> =
+            sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql};")))
+                .fetch_all(&db.pool)
+                .await
+                .unwrap()
+                .iter()
+                .map(|row| row.get("detail"))
+                .collect();
+        let plan = steps.join("\n");
+        assert!(plan.contains(expected), "no {expected}:\n{plan}");
+        assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+    }
 }
 
 #[tokio::test]

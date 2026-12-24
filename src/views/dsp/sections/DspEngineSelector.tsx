@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PlaybackStatus } from '../../../types/player';
+import type { DspEngineType, PlaybackStatus } from '../../../types/player';
 import type { DspStudioViewProps } from '../DspStudioView';
 import { Badge, Callout, Card, Chip, OptionCard, SectionHeader, type Tone } from '../../../components/ui';
 import { Cpu, Info } from '../../../components/ui/icons';
@@ -11,15 +11,13 @@ export type DspEngineSelectorProps = Pick<
   status: PlaybackStatus;
 };
 
-type Engine = 'Bypass' | 'RubberBand' | 'SoundTouch';
-
 const BLOCK_SIZES = [
   { label: '1024', value: 1024 },
   { label: '2048 (Def)', value: 2048 },
   { label: '4096', value: 4096 },
 ] as const;
 
-/** Engine cards (Bypass / Rubber Band / SoundTouch), the live engine and block size, and the Bypass notice. */
+/** Engine cards (Bypass / Rubber Band R2 and R3 / SoundTouch), the live engine and block size, and the Bypass notice. */
 export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
   dspBlockSize,
   handleEngineChange,
@@ -27,9 +25,10 @@ export const DspEngineSelector: React.FC<DspEngineSelectorProps> = ({
   loc,
   status,
 }) => {
-  const engines: { id: Engine; title: string; desc: string; badge: string; tone: Tone }[] = [
+  const engines: { id: DspEngineType; title: string; desc: string; badge: string; tone: Tone }[] = [
     { id: 'Bypass', title: loc.dsp.bypass, desc: loc.dsp.bypassDesc, badge: 'DIRECT', tone: 'green' },
-    { id: 'RubberBand', title: loc.dsp.rubberband, desc: loc.dsp.rubberbandDesc, badge: 'HI-FI (MSC)', tone: 'cyan' },
+    { id: 'RubberBand', title: loc.dsp.rubberband, desc: loc.dsp.rubberbandDesc, badge: 'FAST', tone: 'cyan' },
+    { id: 'RubberBandR3', title: loc.dsp.rubberbandR3, desc: loc.dsp.rubberbandR3Desc, badge: 'HI-FI', tone: 'cyan' },
     { id: 'SoundTouch', title: loc.dsp.soundtouch, desc: loc.dsp.soundtouchDesc, badge: 'LOW CPU', tone: 'cyan' },
   ];
 

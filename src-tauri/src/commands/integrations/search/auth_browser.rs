@@ -7,7 +7,7 @@ use crate::platform::dialogs::open_external_url;
 use providers::ProviderStatus;
 use providers::youtube::innertube::{extract_sapisid, to_cookie_header};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tauri::{Emitter, Manager, State};
 use tracing::info;
 
@@ -154,10 +154,7 @@ pub fn create_private_netscape_temp_file(dir: &Path) -> Result<PathBuf, CommandE
 
     std::fs::create_dir_all(dir)
         .map_err(|e| CommandError::from(e).context("Failed to prepare provider cookie dir"))?;
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
+    let nanos = crate::clock::since_epoch().as_nanos();
     let seq = TEMP_FILE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = dir.join(format!(
         ".import-cookies-{}-{nanos}-{seq}.txt",
@@ -180,9 +177,7 @@ fn create_private_temp_cookie_path(data_dir: &Path) -> Result<TempFileGuard, Com
 #[tauri::command]
 pub async fn search_open_youtube_auth_browser() -> Result<(), CommandError> {
     info!("Tauri command: search_open_youtube_auth_browser");
-    tokio::task::spawn_blocking(|| open_external_url(YOUTUBE_AUTH_URL))
-        .await
-        .map_err(|e| CommandError::internal(format!("Browser launch task failed: {e}")))??;
+    tokio::task::spawn_blocking(|| open_external_url(YOUTUBE_AUTH_URL)).await??;
     Ok(())
 }
 
@@ -192,21 +187,18 @@ pub async fn search_import_youtube_browser_cookies(
     state: State<'_, AppState>,
 ) -> Result<ProviderStatus, CommandError> {
     info!("Tauri command: search_import_youtube_browser_cookies");
-    if crate::setup::is_flatpak() {
+    if crate::platform::env::is_flatpak() {
         return Err(CommandError::validation(
             "The Flatpak version cannot read your browser's cookies. Paste your cookies manually below.",
         ));
     }
     let browser_target =
         tokio::task::spawn_blocking(crate::platform::browser::detect_default_browser_target)
-            .await
-            .map_err(|e| CommandError::internal(format!("Browser detection task failed: {e}")))??;
+            .await??;
 
     let data_dir = app.path().app_data_dir()?;
     let temp_guard =
-        tokio::task::spawn_blocking(move || create_private_temp_cookie_path(&data_dir))
-            .await
-            .map_err(|e| CommandError::internal(format!("Cookie temp path task failed: {e}")))??;
+        tokio::task::spawn_blocking(move || create_private_temp_cookie_path(&data_dir)).await??;
     let temp_path = temp_guard.0.clone();
 
     let mut cmd = crate::setup::ytdlp_tokio_command();

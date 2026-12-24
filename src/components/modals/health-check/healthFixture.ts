@@ -11,6 +11,7 @@ export const HEALTHY: AudioSystemHealth = {
   output: { element: 'pulsesink', backend_name: 'PipeWire', backend_version: '1.4.2', device_count: 2 },
   engines: [
     { engine: 'RubberBand', error: null },
+    { engine: 'RubberBandR3', error: null },
     { engine: 'SoundTouch', error: null },
   ],
   formats: [plugin('flac', ['flacdec']), plugin('aac', ['qtdemux', 'avdec_aac']), plugin('ape', ['avdec_ape'])],

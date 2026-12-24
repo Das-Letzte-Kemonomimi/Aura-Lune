@@ -20,12 +20,11 @@ const CommandPaletteModal = React.lazy(() => import('../CommandPaletteModal').th
 export function MenuActionHosts() {
   const { loc } = usePreferencesState();
   const { showMessage } = usePreferencesActions();
-  const { tracks } = useLibraryState();
   const { handlePlayLibraryTrack } = useLibraryActions();
 
   return (
     <>
-      <SongActionsHost tracks={tracks} loc={loc} onPlay={handlePlayLibraryTrack} showMessage={showMessage} />
+      <SongActionsHost loc={loc} onPlay={handlePlayLibraryTrack} showMessage={showMessage} />
       <DescribePlaylistHost loc={loc} showMessage={showMessage} />
     </>
   );
@@ -44,7 +43,7 @@ export function CommandPaletteModalHost() {
   const { setAmbienceMode } = usePreferencesActions();
   const { status } = usePlaybackState();
   const playbackActions = usePlaybackActions();
-  const { tracks, albums } = useLibraryState();
+  const { albums } = useLibraryState();
   const { handlePlayLibraryTrack, handleShuffleAll } = useLibraryActions();
   const { handleEngineChange, handleResetDsp } = useDspActions();
   const { setIsBigScreen, setActiveTab } = useShellActions();
@@ -52,7 +51,6 @@ export function CommandPaletteModalHost() {
 
   return (
     <CommandPaletteModal
-      tracks={tracks}
       albums={albums}
       isPlaying={status.state === 'Playing'}
       currentLang={language}

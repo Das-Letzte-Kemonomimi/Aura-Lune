@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Button, Callout, Card, EmptyState, PageHeader, SegmentedControl, ViewPage } from '../../components/ui';
 import { AlertTriangle, BarChart3, Sparkles } from '../../components/ui/icons';
+import { useLibraryComposition } from '../../hooks/useLibraryComposition';
 import { useRecap } from '../../hooks/useRecap';
+import { useTracksById } from '../../hooks/useTracksById';
 import { usePersistedState } from '../../hooks/usePersistedState';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
@@ -9,7 +11,6 @@ import type { TrackRecord } from '../../types/library';
 import { derivePersonas } from './recapModel';
 import { RANGE_STORAGE_KEY, defaultSelection, parseSelection, toRecapRange, type RangeSelection } from './rangeModel';
 import { createStatsFormat } from './statsFormat';
-import { computeLibraryComposition } from './statsModel';
 import { RangePicker } from './sections/RangePicker';
 import { StatsLoading } from './sections/StatsLoading';
 import { LibraryTab } from './tabs/LibraryTab';
@@ -18,7 +19,6 @@ import { RhythmTab } from './tabs/RhythmTab';
 import { SoundTab } from './tabs/SoundTab';
 
 export interface StatsDashboardViewProps {
-  tracks: TrackRecord[];
   currentLang: Language;
   onPlayTrack: (track: TrackRecord) => void;
   onOpenStatsModal: (track: TrackRecord) => void;
@@ -37,7 +37,6 @@ const serializeSelection = (selection: RangeSelection) => JSON.stringify(selecti
 
 /** Listening statistics: one range over the Overview, Rhythm and Sound tabs, plus the Library tab, which has no range. */
 export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
-  tracks,
   currentLang,
   onPlayTrack,
   onOpenStatsModal,
@@ -57,8 +56,9 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
   const [tab, setTab] = usePersistedState<StatsTab>(TAB_STORAGE_KEY, 'overview', { parse: parseTab });
   const { data: recap, loading, error, reload } = useRecap(toRecapRange(selection));
 
-  const composition = useMemo(() => computeLibraryComposition(tracks), [tracks]);
-  const tracksById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  const composition = useLibraryComposition(tab === 'library');
+  const topTrackIds = useMemo(() => (recap?.tops.tracks ?? []).flatMap((item) => item.id ?? []), [recap]);
+  const tracksById = useTracksById(topTrackIds);
   const personas = useMemo(() => (recap ? derivePersonas(recap) : []), [recap]);
 
   const tabLabels: Record<StatsTab, string> = {

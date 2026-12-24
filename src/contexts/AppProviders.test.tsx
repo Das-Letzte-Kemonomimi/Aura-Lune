@@ -1,6 +1,7 @@
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
+import { toastsStore } from '../state/volatileStores';
 import type { TrackRecord } from '../types/library';
 import {
   useDspActions,
@@ -80,11 +81,12 @@ describe('AppProviders', () => {
     expect(changedValues(before, get())).toEqual(['modals.isShortcutsModalOpen']);
   });
 
-  it('changes only the message list when a message is shown', async () => {
+  it('shows a message without changing any context', async () => {
     const { get } = await renderProviders();
     const before = get();
     act(() => before.preferencesActions.showMessage('Something failed', true));
-    expect(changedValues(before, get())).toEqual(['shell.toasts']);
+    expect(toastsStore.get().map((toast) => toast.text)).toEqual(['Something failed']);
+    expect(changedValues(before, get())).toEqual([]);
   });
 
   it('closes the "add to playlist" dialog once the song is in', async () => {

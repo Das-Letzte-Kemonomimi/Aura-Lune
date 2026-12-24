@@ -1,9 +1,10 @@
 //! The quick refresh: looks only at what changed on disk.
 
 use super::*;
+use crate::tidy_after_scan;
 
 /// How often (in rows) the file check reports progress.
-pub(super) const CHECK_PROGRESS_EVERY: usize = 200;
+const CHECK_PROGRESS_EVERY: usize = 200;
 
 /// Fast path for `RefreshMode::Quick`: walks the stored library roots once, marks every seen
 /// track as present without extra `stat()` syscalls, and only classifies unseen rows and aliases.
@@ -136,17 +137,10 @@ pub(super) async fn refresh_quick(
     }
 
     if summary.has_changes() {
-        report(reporter, RefreshPhase::GroupingAlbums, 0, 0);
-        summary.albums_regrouped = db.reconcile_albums().await?;
-        report(reporter, RefreshPhase::GroupingArtists, 0, 0);
-        if summary.missing_removed > 0 || summary.relinked > 0 {
-            summary.artists_merged = db.reconcile_artists().await?;
-        } else {
-            let touched: Vec<i64> = scan_state.touched_track_ids;
-            summary.artists_merged = db.reconcile_artists_for_tracks(&touched).await?;
-        }
+        regroup(db, reporter, &mut summary).await?;
     }
     report(reporter, RefreshPhase::Finishing, 0, 0);
+    tidy_after_scan(db, summary.change_count()).await?;
     info!("Library refresh (Quick) finished: {summary:?}");
     Ok(summary)
 }
@@ -157,8 +151,11 @@ pub(super) struct FileCheck {
     pub(super) promotions: Vec<(i64, String)>,
     /// Aliases whose files are gone from a mounted drive.
     pub(super) dead_aliases: Vec<String>,
-    /// Folders to walk: existing roots, plus (full mode) album folders of tracks outside them.
+    /// Folders to walk: the library folders that exist.
     pub(super) walk_dirs: Vec<PathBuf>,
+    /// Files outside them, to read one by one: a song from the desktop must not bring in
+    /// everything around it.
+    pub(super) loose_files: Vec<PathBuf>,
 }
 
 /// Stats every stored path (blocking).
@@ -167,16 +164,16 @@ pub(super) fn check_files(
     aliases: &[(String, i64)],
     roots: &[PathBuf],
     absent: AbsentDrives,
-    mode: RefreshMode,
     cancel: Option<&AtomicBool>,
     reporter: &Reporter,
 ) -> FileCheck {
-    // A quick check must not import the neighbours of single files added outside the folders.
-    let walk_albums = mode == RefreshMode::Full;
     let checker = FileChecker::new(roots, absent);
 
     let mut statuses = HashMap::with_capacity(rows.len());
-    let mut dirs: BTreeSet<PathBuf> = roots.iter().filter(|r| r.is_dir()).cloned().collect();
+    let walk_dirs = collapse_dirs(roots.iter().filter(|r| r.is_dir()).cloned().collect());
+    let is_loose =
+        |path: &Path| path.is_absolute() && !walk_dirs.iter().any(|d| path.starts_with(d));
+    let mut loose_files = Vec::new();
     for (i, row) in rows.iter().enumerate() {
         if i % CHECK_PROGRESS_EVERY == 0 {
             if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
@@ -184,9 +181,10 @@ pub(super) fn check_files(
             }
             report(reporter, RefreshPhase::CheckingFiles, i, rows.len());
         }
-        let kind = checker.classify(Path::new(&row.path));
-        if kind == MissingKind::Present && walk_albums {
-            dirs.insert(PathBuf::from(album_dir_key(&row.path)));
+        let path = Path::new(&row.path);
+        let kind = checker.classify(path);
+        if kind == MissingKind::Present && is_loose(path) {
+            loose_files.push(path.to_path_buf());
         }
         statuses.insert(row.id, kind);
     }
@@ -202,8 +200,8 @@ pub(super) fn check_files(
                     .is_some_and(|k| *k != MissingKind::Present);
                 if own_file_gone && promoted.insert(*track_id, ()).is_none() {
                     promotions.push((*track_id, alias.clone()));
-                    if walk_albums {
-                        dirs.insert(PathBuf::from(album_dir_key(alias)));
+                    if is_loose(Path::new(alias)) {
+                        loose_files.push(PathBuf::from(alias));
                     }
                 }
             }
@@ -222,7 +220,8 @@ pub(super) fn check_files(
         statuses,
         promotions,
         dead_aliases,
-        walk_dirs: collapse_dirs(dirs),
+        walk_dirs,
+        loose_files,
     }
 }
 

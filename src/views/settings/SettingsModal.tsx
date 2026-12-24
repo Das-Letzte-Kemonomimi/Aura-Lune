@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Settings, Palette, Play, Music, Plug, Globe, Save, Download, Info, Wrench, Keyboard, Speaker, Cpu, Search, X } from '../../components/ui/icons';
+import { Settings, Palette, Play, Music, Plug, Globe, Save, Download, Info, Wrench, Keyboard, Speaker, Cpu, Search, X, Disc3 } from '../../components/ui/icons';
 import { type Translations } from '../../i18n';
 
 export type { SettingsTab } from '../../types/navigation';
@@ -16,16 +16,17 @@ import {
 } from '../../components/ui';
 
 const TAB_KEYWORDS: Record<SettingsTab, string> = {
-  general: 'language tray notifications startup history onboarding album playback mode',
-  appearance: 'theme wallpaper blur overlay glow ui scale icon volume osd',
+  general: 'language tray notifications startup onboarding album playback mode',
+  appearance: 'theme import export wallpaper blur overlay glow ui scale icon volume osd',
+  player: 'now playing stage cover vinyl tape vu clock visualizer waveform ambience particles lyrics japanese romaji desktop overlay fullscreen full screen backdrop',
   shortcuts: 'hotkeys keybindings keyboard shortcuts bind',
   playback: 'gapless crossfade replaygain normalization queue shuffle loop fade',
   audio: 'output device pipewire wasapi alsa sample rate bit perfect',
-  engine: 'dsp rubberband soundtouch bypass block buffer pitch tempo speed',
-  library: 'folders scan watch covers metadata index',
+  engine: 'dsp rubberband soundtouch bypass block buffer pitch tempo speed equalizer',
+  library: 'folders scan watch covers metadata index download folder format quality tempo analysis',
   integrations: 'discord lastfm listenbrainz mpris smtc scrobble rich presence',
   providers: 'spotify youtube acoustid genius lyrics online',
-  data: 'backup export import json theme database',
+  data: 'backup restore export import reset rebuild clear history recap safety copy playlists favourites plays database repair check cache analysis',
   tools: 'yt-dlp ffmpeg binary external dependencies',
   updates: 'version changelog release check update',
   about: 'credits license build info diagnostics health check logs crash report export debug verbose',
@@ -34,6 +35,7 @@ const TAB_KEYWORDS: Record<SettingsTab, string> = {
 const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
   general: <Settings size={15} />,
   appearance: <Palette size={15} />,
+  player: <Disc3 size={15} />,
   shortcuts: <Keyboard size={15} />,
   playback: <Play size={15} />,
   audio: <Speaker size={15} />,

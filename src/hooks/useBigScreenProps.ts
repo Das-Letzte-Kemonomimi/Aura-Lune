@@ -9,7 +9,7 @@ import type { NowPlayingVisualMode } from '../types/navigation';
 import type { DspCombinationInfo } from '../views/dsp/DspStudioView';
 import type { BigScreenViewProps } from '../views/player/BigScreenView';
 import { playlistOriginOf, type PlaylistOrigins } from '../utils/playlistOrigins';
-import { isStreamUri } from '../utils/radioStation';
+import { isRadioStationItem, isStreamUri } from '../utils/radioStation';
 import { albumForCover } from '../views/player/sections/playerMoreModel';
 import { useShallowMemo } from './useShallowMemo';
 import type { useDspManager } from './useDspManager';
@@ -31,7 +31,6 @@ export interface UseBigScreenPropsOptions
   filePath: string;
   currentPlayingTrack: TrackRecord | null;
   currentAlbum: AlbumRecord | null;
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   currentCover: string | null;
   isCoverLoading: boolean;
@@ -97,7 +96,6 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
     filePath,
     currentPlayingTrack,
     currentAlbum,
-    tracks,
     albums,
     currentCover,
     isCoverLoading,
@@ -143,9 +141,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
   } = options;
 
   const trackUri = status.current_track?.uri ?? filePath;
-  const isRadioStream = Boolean(
-    status.current_track?.id.startsWith('radio-') || isStreamUri(trackUri),
-  );
+  const isRadioStream = isRadioStationItem(status.current_track) || isStreamUri(trackUri);
   const libraryTrack = isRadioStream ? null : currentPlayingTrack;
   const nowPlayingPlaylist = playlistOriginOf(queueOrigins, status.current_track?.id);
 
@@ -219,7 +215,6 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
       tapeSpeed,
       onTapeSpeedChange,
       queue,
-      tracks,
       albums,
       infinityQueue,
       loopPointA,
@@ -257,7 +252,6 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
     currentAlbum,
     currentPlayingTrack,
     albums,
-    tracks,
     status,
     effectiveDisplayTitle,
     effectiveDisplayArtist,

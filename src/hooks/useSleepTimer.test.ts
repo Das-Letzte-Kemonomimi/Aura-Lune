@@ -5,6 +5,7 @@ import type { PlaybackStatus } from '../types/playback';
 import { DEFAULT_PLAYBACK_STATUS } from '../types/player';
 import { getTranslations } from '../i18n';
 import { invokeMock as mockInvoke } from '../test/ipcMock';
+import { sleepCountdownStore } from '../state/volatileStores';
 import { isVolumeOsdSilenced, resetVolumeOsdSilence } from '../state/volumeOsdSilence';
 
 
@@ -62,7 +63,7 @@ describe('useSleepTimer hook', () => {
     });
 
     expect(result.current.sleepTimerTargetMode).toBe('time');
-    expect(result.current.sleepTimerRemainingSec).toBe(300);
+    expect(sleepCountdownStore.get()).toBe(300);
     expect(showMessage).toHaveBeenCalledWith(
       loc.notifications.sleepTimerSet.replace('{0}', '5')
     );
@@ -83,7 +84,7 @@ describe('useSleepTimer hook', () => {
     });
 
     expect(result.current.sleepTimerTargetMode).toBe('end_of_track');
-    expect(result.current.sleepTimerRemainingSec).toBeNull();
+    expect(sleepCountdownStore.get()).toBeNull();
     expect(result.current.sleepTimerFadeOut).toBe(false);
     expect(showMessage).toHaveBeenCalledWith(loc.notifications.sleepTimerEndOfTrack);
   });
@@ -101,13 +102,13 @@ describe('useSleepTimer hook', () => {
     act(() => {
       result.current.handleSetSleepTimer(10, true);
     });
-    expect(result.current.sleepTimerRemainingSec).toBe(600);
+    expect(sleepCountdownStore.get()).toBe(600);
 
     act(() => {
       result.current.handleCancelSleepTimer();
     });
 
-    expect(result.current.sleepTimerRemainingSec).toBeNull();
+    expect(sleepCountdownStore.get()).toBeNull();
     expect(result.current.sleepTimerTargetMode).toBeNull();
     expect(showMessage).toHaveBeenCalledWith(loc.notifications.sleepTimerCancelled);
   });
@@ -126,19 +127,19 @@ describe('useSleepTimer hook', () => {
       // Set to 32 seconds so fade starts in 2 seconds
       result.current.handleSetSleepTimer(32 / 60, true);
     });
-    expect(result.current.sleepTimerRemainingSec).toBe(32);
+    expect(sleepCountdownStore.get()).toBe(32);
 
     // Advance 2 seconds (now 30 seconds left)
     act(() => {
       vi.advanceTimersByTime(2000);
     });
-    expect(result.current.sleepTimerRemainingSec).toBe(30);
+    expect(sleepCountdownStore.get()).toBe(30);
 
     // Advance 10 more seconds (20 seconds left) -> volume fade should be called
     act(() => {
       vi.advanceTimersByTime(10000);
     });
-    expect(result.current.sleepTimerRemainingSec).toBe(20);
+    expect(sleepCountdownStore.get()).toBe(20);
     expect(mockInvoke).toHaveBeenCalledWith('set_volume', expect.objectContaining({
       volume: expect.any(Number),
     }));
@@ -149,7 +150,7 @@ describe('useSleepTimer hook', () => {
     });
 
     expect(mockInvoke).toHaveBeenCalledWith('pause');
-    expect(result.current.sleepTimerRemainingSec).toBeNull();
+    expect(sleepCountdownStore.get()).toBeNull();
     expect(result.current.sleepTimerTargetMode).toBeNull();
     expect(showMessage).toHaveBeenCalledWith(loc.notifications.sleepTimerPaused);
   });
@@ -230,7 +231,7 @@ describe('useSleepTimer hook', () => {
     act(() => {
       result.current.handleSetSleepTimer(3 / 60, false);
     });
-    expect(result.current.sleepTimerRemainingSec).toBe(3);
+    expect(sleepCountdownStore.get()).toBe(3);
 
     for (let i = 0; i < 25; i++) {
       act(() => {
@@ -239,7 +240,7 @@ describe('useSleepTimer hook', () => {
       rerender({ notify: vi.fn() as (msg: string) => void });
     }
 
-    expect(result.current.sleepTimerRemainingSec).toBe(1);
+    expect(sleepCountdownStore.get()).toBe(1);
 
     for (let i = 0; i < 10; i++) {
       act(() => {
@@ -248,7 +249,7 @@ describe('useSleepTimer hook', () => {
       rerender({ notify: vi.fn() as (msg: string) => void });
     }
 
-    expect(result.current.sleepTimerRemainingSec).toBeNull();
+    expect(sleepCountdownStore.get()).toBeNull();
     const pauseCalls = mockInvoke.mock.calls.filter(([cmd]) => cmd === 'pause');
     expect(pauseCalls).toHaveLength(1);
   });

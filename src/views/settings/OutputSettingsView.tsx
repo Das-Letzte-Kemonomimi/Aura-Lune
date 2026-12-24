@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Activity, RefreshCw, Speaker } from '../../components/ui/icons';
 import { Button } from '../../components/ui';
+import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 import { usePlatformCapabilities } from '../../utils/platform';
 import { DeviceSoundProfiles } from './audio/DeviceSoundProfiles';
 import { OutputDeviceList } from './audio/OutputDeviceList';
@@ -38,9 +39,8 @@ export const OutputSettingsView: React.FC<OutputSettingsViewProps> = (props) => 
 
   useEffect(() => {
     onRefreshDevices();
-    const timer = window.setInterval(onRefreshOutputs, REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [onRefreshDevices, onRefreshOutputs]);
+  }, [onRefreshDevices]);
+  useVisibleInterval(onRefreshOutputs, REFRESH_MS);
 
   return (
     <SettingsPage

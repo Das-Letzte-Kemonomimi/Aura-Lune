@@ -15,7 +15,6 @@ function makeProps(overrides: Partial<PlayerDeckProps> = {}): PlayerDeckProps {
     language: 'en',
     currentCover: null,
     currentPlayingTrack: null,
-    tracks: [],
     handlePlayPause: vi.fn(),
     vinylRpm: 33,
     handleSelectVinylRpm: vi.fn(),

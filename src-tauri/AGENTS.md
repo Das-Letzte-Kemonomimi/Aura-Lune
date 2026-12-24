@@ -15,7 +15,7 @@ src-tauri/
 ├── src/
 │   ├── main.rs           # Entry point, calls lib::run()
 │   ├── lib.rs            # Builder: plugins, AppState, generate_handler![…], run events
-│   ├── setup/            # app_init, restore, window_layout, startup_tasks, autoplay, linux_env, playback_ticker, silence_trim, tray,
+│   ├── setup/            # app_init, pending_maintenance, database_swap, restore, window_layout, startup_tasks, autoplay, linux_env, playback_ticker, silence_trim, tray, window_activity,
 │   │                     # update_checker, shutdown, fatal
 │   ├── platform/         # OS façades (mod.rs + linux.rs/windows.rs): browser, dialogs, env,
 │   │                     # fonts, health, icons, notifications, paths, secrets, updater
@@ -57,7 +57,8 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 
 ### Playback & state
 
-- `setup/playback_ticker.rs` is **the only driver of the engine bus**: it calls `tick_status` (drains `poll_events`: EOS → next track, loops, Waybar), caches `Arc<PlaybackStatusDto>` in `AppState.last_status`, and emits the full `auralune://playback-status` when anything but the position changed or at the 1 s keepalive, and the small `auralune://playback-progress` on the other ticks (only the 1 Hz status while `AppState.window_hidden` is set) alongside `auralune://playback-error`. Commands that need a status call `snapshot_status` (no bus side effects), **never `tick_status`**. Playback must never depend on the webview.
+- `setup/playback_ticker.rs` is **the only driver of the engine bus**: it calls `tick_status` (drains `poll_events`: EOS → next track, loops, Waybar), caches `Arc<PlaybackStatusDto>` in `AppState.last_status`, and emits the full `auralune://playback-status` when anything but the position changed or at the 1 s keepalive, and the small `auralune://playback-progress` on the other ticks (every second tick while the window is in the background, only the 1 Hz status while it is hidden; an A-B loop and the last 3 s of a track always get every tick, see `emit_pace`) alongside `auralune://playback-error`. Commands that need a status call `snapshot_status` (no bus side effects), **never `tick_status`**. Playback must never depend on the webview.
+- `setup/window_activity.rs` works out how much of the main window can be seen (`Active` / `Background` / `Hidden`) and emits `auralune://window-activity`. Report a new signal with `window_activity::update`, never by writing the state directly. Page logic that needs exact positions while hidden must be covered in `emit_pace`.
 - Queue persistence: `persist_queue_state` only signals `AppState.queue_saver` (`QueueSaver`, one debounced writer, 300 ms). Never spawn ad-hoc save tasks.
 - Queue items not from the library get `queue::new_queue_item_id(prefix)` (time + process-wide counter). Never build IDs from a timestamp alone.
 - Tray actions and the single-instance handler call the same `*_internal` functions as the commands (`play_internal`, `play_next_internal`, …). Never duplicate the logic.
@@ -84,13 +85,13 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 
 | Pattern | Example |
 |---|---|
-| Command naming | `snake_case` (`get_library_tracks`, not `getLibraryTracks`) |
+| Command naming | `snake_case` (`get_library_summary`, not `getLibrarySummary`) |
 | Error returns | `Result<T, CommandError>`, never `Result<T, String>` |
 | Logging | `tracing::{info, warn, error, debug}`, never `println!` |
 | String formatting | `format!("{variable}")`, not `format!("{}", variable)` |
 | App handle | Pass `AppHandle` / `State<'_, AppState>`, not `Window`, when possible |
 | Locks | `lock_safe()`, `read_safe()`, `write_safe()` from `audio_engine::sync`, not `lock().unwrap()` and not `if let Ok(…)`, which skips the work. Bind the value before an `if let`: its body would run with the lock held |
-| Files | Replace a file with `fs_util::write_atomic` (or `StagedFile` when it is written in pieces) |
+| Files | Replace a file with `fs_util::write_atomic` (or `StagedFile` when it is written in pieces; both live in the `metadata` crate) |
 | One at a time | `single_flight::SingleFlightLocks` for work that must not run twice at once per key |
 | Track switches | `commands::queue::after_track_switch` after every one: MPRIS, radio state, queue and session |
 | Events | `auralune://<kebab-name>`; the frontend subscribes with `useTauriEvent` |

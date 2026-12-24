@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
+import { livePlayback } from '../../state/livePlayback';
 import type { SpectralBandTriple } from '../../types/analysis';
 import { cn } from '../../utils/cn';
 import { DEFAULT_WAVE_PAINT, useWaveColors, type WavePaint } from './useWaveColors';
@@ -21,8 +22,10 @@ export interface WaveformOverviewProps
     'colorPlayedStart' | 'colorPlayedEnd' | 'colorUnplayed' | 'onSeek' | 'onSeekPreview' | 'onSeekCommit' | 'onSeekCancel'
   > {
   peaks: number[];
-  /** Playing position (0..1). */
-  fraction: number;
+  /** The playing position (0..1) at the time of the call. */
+  playingFraction: () => number;
+  /** Whether the position comes from the live store, so that the strip redraws on its updates. */
+  isLive: boolean;
   durationMs: number;
   /** Length of the stretch the DJ wave shows (ms). */
   windowMs: number;
@@ -42,7 +45,8 @@ export interface WaveformOverviewProps
  */
 export const WaveformOverview: React.FC<WaveformOverviewProps> = ({
   peaks,
-  fraction,
+  playingFraction,
+  isLive,
   durationMs,
   windowMs,
   loopPointA,
@@ -68,8 +72,8 @@ export const WaveformOverview: React.FC<WaveformOverviewProps> = ({
   const layers = useMemo(() => new WaveLayerCache(), []);
 
   const shownFraction = useCallback(
-    () => (isDraggingRef.current && dragProgressRef.current !== null ? clampFraction(dragProgressRef.current / 100) : fraction),
-    [fraction],
+    () => (isDraggingRef.current && dragProgressRef.current !== null ? clampFraction(dragProgressRef.current / 100) : playingFraction()),
+    [playingFraction],
   );
 
   const { canvasRef, invalidate } = useCanvasLoop(({ ctx, width, height: canvasHeight }) => {
@@ -90,12 +94,13 @@ export const WaveformOverview: React.FC<WaveformOverviewProps> = ({
       ctx.fillRect(Math.min(width - 2, Math.max(0, needle - 1)), 0, 2, canvasHeight);
     }
     return false;
-  });
+  }, { inBackground: 'live' });
   useWaveColors(paintRef, colorPlayedStart, colorPlayedEnd, colorUnplayed, invalidate);
 
+  useEffect(() => (isLive ? livePlayback.subscribe(invalidate) : undefined), [isLive, invalidate]);
   useEffect(() => {
     invalidate();
-  }, [invalidate, peaks, fraction, durationMs, windowMs, loopPointA, loopPointB, markedPositions, isDragging]);
+  }, [invalidate, peaks, playingFraction, durationMs, windowMs, loopPointA, loopPointB, markedPositions, isDragging]);
 
   const { pointerHandlers } = useWaveformDrag({
     canvasRef,

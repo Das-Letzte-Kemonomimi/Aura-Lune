@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::{Database, PlayEventUpsert, TrackMetadataUpdate, TrackRecord};
+use storage::{Database, PlayEventUpsert, TrackMerge, TrackMetadataUpdate, TrackRecord};
 
 fn event(key: &str, track_id: i64, started_at: i64) -> PlayEventUpsert {
     PlayEventUpsert {
@@ -170,8 +170,8 @@ async fn test_reconcile_albums_merges_felice_into_majority_artist() {
     .unwrap();
     assert_eq!(album_rows(&db).await.len(), 4);
 
-    let changed = db.reconcile_albums().await.unwrap();
-    assert_eq!(changed, 1);
+    let changed = db.reconcile_library().await.unwrap();
+    assert_eq!(changed.albums_regrouped, 1);
     let albums = db.list_albums().await.unwrap();
     assert_eq!(albums.len(), 1);
     assert_eq!(albums[0].album_artist, "TENMON & Eiichiro Yanagi");
@@ -179,7 +179,7 @@ async fn test_reconcile_albums_merges_felice_into_majority_artist() {
     assert_eq!(album_rows(&db).await[0].2, 34);
 
     // A second run changes nothing.
-    assert_eq!(db.reconcile_albums().await.unwrap(), 0);
+    assert_eq!(db.reconcile_library().await.unwrap().albums_regrouped, 0);
 }
 
 #[tokio::test]
@@ -229,7 +229,7 @@ async fn test_reconcile_albums_joins_two_folders_and_keeps_explicit_tags() {
     )
     .await;
 
-    db.reconcile_albums().await.unwrap();
+    db.reconcile_library().await.unwrap();
     assert_eq!(
         album_rows(&db).await,
         vec![
@@ -259,9 +259,9 @@ async fn test_reconcile_artists_unifies_real_library_variants() {
         ids.push(save(&db, &track, "Al", artist).await);
     }
 
-    let merged = db.reconcile_artists().await.unwrap();
+    let merged = db.reconcile_library().await.unwrap();
     assert_eq!(
-        merged, 3,
+        merged.artists_merged, 3,
         "Tenmon, Shindou Chihiro and Yanase Natsumi spellings"
     );
 
@@ -289,10 +289,10 @@ async fn test_reconcile_artists_unifies_real_library_variants() {
     assert!(yanase.primary_track_ids.is_empty());
     assert_eq!(yanase.other_track_ids, ids[3..5].to_vec());
 
-    // Raw scan-time artist rows without credits are gone; a rerun is stable.
+    // Only credited artists have a row; a rerun is stable.
     let artists = db.list_artists().await.unwrap();
     assert_eq!(artists.len(), index.len());
-    assert_eq!(db.reconcile_artists().await.unwrap(), 3);
+    assert_eq!(db.reconcile_library().await.unwrap().artists_merged, 3);
     assert_eq!(db.artist_index().await.unwrap(), index);
 }
 
@@ -332,7 +332,7 @@ async fn test_tag_edit_album_artist_survives_regrouping() {
         let track = make_dummy_track(&format!("/m/Mix/{n}.flac"), &format!("T{n}"), artist);
         ids.push(save(&db, &track, "Mix", artist).await);
     }
-    db.reconcile_albums().await.unwrap();
+    db.reconcile_library().await.unwrap();
     assert_eq!(
         album_rows(&db).await,
         vec![("Mix".into(), "Various Artists".into(), 3)]
@@ -352,7 +352,7 @@ async fn test_tag_edit_album_artist_survives_regrouping() {
         .await
         .unwrap();
     }
-    db.reconcile_albums().await.unwrap();
+    db.reconcile_library().await.unwrap();
     assert_eq!(
         album_rows(&db).await,
         vec![("Mix".into(), "DJ Curator".into(), 3)]
@@ -378,14 +378,13 @@ async fn real_db_reconcile_smoke() {
         db.count_tracks().await.unwrap(),
         db.count_albums().await.unwrap(),
     );
-    let albums_changed = db.reconcile_albums().await.unwrap();
-    let artists_merged = db.reconcile_artists().await.unwrap();
+    let summary = db.reconcile_library().await.unwrap();
     let after = (
         db.count_tracks().await.unwrap(),
         db.count_albums().await.unwrap(),
     );
     println!("tracks/albums before: {before:?}, after: {after:?}");
-    println!("albums regrouped: {albums_changed}, artist spellings merged: {artists_merged}");
+    println!("{summary:?}");
 
     let rows: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT a.title, a.album_artist, COUNT(t.id) FROM albums a JOIN tracks t ON t.album_id = a.id
@@ -483,12 +482,12 @@ async fn reconciling_artists_writes_only_what_changed() {
         let track = make_dummy_track(&format!("/m/{name}.flac"), name, artist);
         ids.push(db.upsert_track(&track).await.unwrap());
     }
-    db.reconcile_artists().await.unwrap();
+    db.reconcile_library().await.unwrap();
     let settled = credits(&db).await;
     assert_eq!(settled.len(), 4);
 
     let before = rows_changed(&db).await;
-    db.reconcile_artists().await.unwrap();
+    db.reconcile_library().await.unwrap();
     assert_eq!(
         rows_changed(&db).await,
         before,
@@ -501,7 +500,7 @@ async fn reconciling_artists_writes_only_what_changed() {
         .execute(db.pool())
         .await
         .unwrap();
-    db.reconcile_artists().await.unwrap();
+    db.reconcile_library().await.unwrap();
     let after = credits(&db).await;
     assert_eq!(after[..3], settled[..3]);
     assert_eq!(
@@ -520,6 +519,32 @@ async fn reconciling_artists_writes_only_what_changed() {
         .execute(db.pool())
         .await
         .unwrap();
-    db.reconcile_artists().await.unwrap();
+    db.reconcile_library().await.unwrap();
     assert_eq!(credits(&db).await, after);
+}
+
+#[tokio::test]
+async fn a_batch_of_merges_is_saved_as_a_whole_or_not_at_all() {
+    let db = setup_test_db().await;
+    let mut ids = Vec::new();
+    for n in 0..4 {
+        let track = make_dummy_track(&format!("/m/{n}.flac"), "Song", "A");
+        ids.push(save(&db, &track, "Al", "A").await);
+    }
+    let merge = |keeper_id: i64, dup: i64| TrackMerge {
+        keeper_id,
+        dup_ids: vec![dup],
+        alias_paths: vec![format!("/m/alias-{dup}.flac")],
+    };
+    // An alias of a track that does not exist breaks the second merge.
+    let broken = [merge(ids[0], ids[1]), merge(9_999, ids[3])];
+    assert!(db.merge_tracks_batch(&broken).await.is_err());
+    assert_eq!(db.count_tracks().await.unwrap(), 4);
+
+    let outcome = db
+        .merge_tracks_batch(&[merge(ids[0], ids[1]), merge(ids[2], ids[3])])
+        .await
+        .unwrap();
+    assert_eq!((outcome.merged, outcome.aliases_added), (2, 2));
+    assert_eq!(db.count_tracks().await.unwrap(), 2);
 }

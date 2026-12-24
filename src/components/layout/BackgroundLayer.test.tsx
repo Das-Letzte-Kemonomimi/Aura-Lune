@@ -1,8 +1,73 @@
-import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { setHostActivity } from '../../state/windowActivity';
 import { BackgroundLayer } from './BackgroundLayer';
 
+const play = vi.fn(() => Promise.resolve());
+const pause = vi.fn();
+beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(pause);
+  play.mockClear();
+  pause.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
 describe('BackgroundLayer', () => {
+  it('holds the video while the window is not in use, also a newly chosen one', () => {
+    const layer = (name: string) => (
+      <BackgroundLayer themeBgImage={`auralune-media://localhost/bg/${name}.mp4`} themeBlur={0} themeOverlay={0} />
+    );
+    const { rerender } = render(layer('first'));
+    act(() => setHostActivity('background'));
+    expect(pause).toHaveBeenCalledTimes(1);
+    rerender(layer('second'));
+    expect(pause).toHaveBeenCalledTimes(2);
+    play.mockClear();
+    act(() => setHostActivity('hidden'));
+    expect(play).not.toHaveBeenCalled();
+    act(() => setHostActivity('active'));
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  // WebKitGTK cannot loop a streamed WebM properly by itself, so the app restarts it.
+  it('restarts a WebM from the media protocol when it ends', () => {
+    const { container } = render(
+      <BackgroundLayer themeBgImage="auralune-media://localhost/bg/clip.webm" themeBlur={0} themeOverlay={0} />,
+    );
+    const video = container.querySelector('video')!;
+    expect(video.loop).toBe(false);
+    video.currentTime = 3;
+    play.mockClear();
+    fireEvent.ended(video);
+    expect(video.currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not restart a WebM that ends while the window is not in use', () => {
+    const { container } = render(
+      <BackgroundLayer themeBgImage="auralune-media://localhost/bg/clip.webm" themeBlur={0} themeOverlay={0} />,
+    );
+    act(() => setHostActivity('hidden'));
+    play.mockClear();
+    fireEvent.ended(container.querySelector('video')!);
+    expect(play).not.toHaveBeenCalled();
+    act(() => setHostActivity('active'));
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'auralune-media://localhost/bg/clip.mp4',
+    'https://auralune-media.localhost/bg/clip.webm',
+    'data:video/webm;base64,AAAA',
+  ])('leaves looping to the video element for %s', (url) => {
+    const { container } = render(<BackgroundLayer themeBgImage={url} themeBlur={0} themeOverlay={0} />);
+    expect(container.querySelector('video')!.loop).toBe(true);
+  });
+
   it('hides background and overlay layers when themeBgImage is null', () => {
     const { container } = render(
       <BackgroundLayer themeBgImage={null} themeBlur={8} themeOverlay={0.4} />,

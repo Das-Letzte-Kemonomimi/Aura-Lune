@@ -2,6 +2,7 @@ import type { Translations } from '../../../i18n';
 import type { AudioOutputs, AudioSinkKind } from '../../../types/audioDevices';
 import type { PlaybackStatus, ProcessingStage } from '../../../types/playback';
 import { isBitPerfect, isOutputConversion } from '../../../utils/bitPerfect';
+import { DSP_ENGINE_NAMES } from '../../../utils/dspEngines';
 import { fmt } from '../../../utils/fmt';
 import { bitDepthLabel, currentSink, routedThrough, targetSink } from '../../../views/settings/audio/outputModel';
 import { formatHz } from '../../player/audio-report/audioReportModel';
@@ -77,8 +78,6 @@ const TARGETS: Partial<Record<ProcessingStage, StageTarget>> = {
   crossfeed: 'dsp',
   limiter: 'dsp',
 };
-
-const ENGINE_NAMES = { Bypass: 'Bypass', RubberBand: 'Rubber Band', SoundTouch: 'SoundTouch' } as const;
 
 const joined = (parts: readonly (string | 0 | false | null | undefined)[]) => parts.filter(Boolean).join(' · ');
 
@@ -168,7 +167,7 @@ function stageValue(id: ProcessingStage, { status, track, loc }: AudioPathInput)
       const { tempo_ratio: tempo, pitch_semitones: pitch, rate_ratio: rate } = status;
       const latency = path?.dsp_latency_ms;
       return joined([
-        ENGINE_NAMES[status.engine],
+        DSP_ENGINE_NAMES[status.engine],
         Math.abs(tempo * rate - 1) > 0.001 && `${(tempo * rate).toFixed(2)}x`,
         Math.abs(pitch) > 0.01 && `${pitch > 0 ? '+' : ''}${pitch.toFixed(1)} st`,
         latency != null && fmt(t.delay, latency.toFixed(0)),

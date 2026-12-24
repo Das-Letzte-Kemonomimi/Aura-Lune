@@ -4,6 +4,7 @@
 use super::error::CommandError;
 use super::queue::after_track_switch;
 use crate::AppState;
+use crate::clock;
 use crate::setup::autoplay::{queue_items, song_radio};
 use crate::setup::sound_analysis::SOUND_ANALYSIS_SETTING;
 use audio_engine::sound_models::{SOUND_MODEL_ID, installed_model};
@@ -13,18 +14,11 @@ use domain::queue::QueueItem;
 use domain::smart_playlist::SmartTrack;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use storage::SmartTrackRow;
 use tauri::State;
 
 /// Longest description accepted, in characters.
 const MAX_DESCRIPTION: usize = 300;
-
-fn since_epoch() -> Duration {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SoundAnalysisStatusDto {
@@ -89,7 +83,7 @@ pub async fn start_song_radio(
     track_id: i64,
     state: State<'_, AppState>,
 ) -> Result<SongRadioDto, CommandError> {
-    let now = since_epoch();
+    let now = clock::since_epoch();
     let radio = song_radio(
         &state.db,
         track_id,
@@ -154,7 +148,7 @@ pub async fn describe_playlist(
         Some(_) => state.db.sound_matrix(SOUND_MODEL_ID).await?,
         None => Arc::default(),
     };
-    let now = i64::try_from(since_epoch().as_secs()).unwrap_or(i64::MAX);
+    let now = clock::unix_secs();
     let (request, found) = tokio::task::spawn_blocking(move || {
         let tracks: Vec<SmartTrack<'_>> = records.iter().map(SmartTrack::from).collect();
         let sounds = sounds.read_safe();

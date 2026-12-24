@@ -71,7 +71,7 @@ Each colour has one job. Everything else is neutral.
 2. **Compose classes safely**: Use `cn(...)` when conditional or accepting `className`. Never construct dynamic class names with template strings (`` `bg-accent-${tone}` ``) — use complete literal lookup maps (`tones.ts`).
 3. **v4 syntax**: Use `bg-linear-to-r` (not `bg-gradient-to-r`), `bg-black/50` (not `bg-opacity-*`), `flex!` (suffix important), `w-(--fill)`, and underscores for spaces in arbitrary values. Avoid pixel arbitrary values when a scale step exists.
 4. **Inline `style` boundaries**: Use `style` only for runtime-computed values (progress %, transforms, canvas sizes, per-item data colours, or CSS variables passed via `cssVars()`). Keep hand-drawn artwork (turntable, tape deck, big-screen vinyl gradients) inline; always pair `border` with `border-line*` or a colour.
-5. **States belong to CSS & ARIA**: Use `hover:`, `focus-visible:`, `active:`, `disabled:`, `aria-pressed:`, `aria-selected:`, `aria-expanded:`, `data-[active=true]:`, and `motion-safe:animate-*`. Never mutate `e.currentTarget.style`, and leave button/field hover, focus ring, transition, and disabled styles to `styles/base.css`.
+5. **States belong to CSS & ARIA**: Use `hover:`, `focus-visible:`, `active:`, `disabled:`, `aria-pressed:`, `aria-selected:`, `aria-expanded:`, `data-[active=true]:`, and `motion-safe:animate-*`. Never mutate `e.currentTarget.style`, and leave button/field hover, focus ring, transition, and disabled styles to `styles/base.css`. A new looping animation is a token in `theme.css` that ends with `var(--loop-play)` (or `var(--busy-play)` for a spinner), so it rests when the window is not in use.
 
 ## Verification Checklist
 

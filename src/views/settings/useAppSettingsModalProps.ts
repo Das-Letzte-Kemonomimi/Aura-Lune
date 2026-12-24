@@ -10,6 +10,7 @@ import {
   useShellState,
 } from '../../contexts/appContexts';
 import type { GeneralSettingsViewProps } from './GeneralSettingsView';
+import type { PlayerSettingsViewProps } from './PlayerSettingsView';
 import type { PlaybackSettingsViewProps } from './PlaybackSettingsView';
 import type { OutputSettingsViewProps } from './OutputSettingsView';
 import type { EngineSettingsViewProps } from './EngineSettingsView';
@@ -44,7 +45,6 @@ export function useAppSettingsModalProps() {
     onToggleRestoreSessionOnStartup: prefsActions.handleToggleRestoreSessionOnStartup,
     closeToTray: prefs.closeToTray,
     onToggleCloseToTray: prefsActions.handleToggleCloseToTray,
-    onClearListeningHistory: prefsActions.handleClearListeningHistory,
     desktopNotificationsEnabled: prefs.desktopNotificationsEnabled,
     onToggleDesktopNotifications: () => {
       prefsActions.setDesktopNotificationsEnabled(!prefs.desktopNotificationsEnabled);
@@ -75,6 +75,10 @@ export function useAppSettingsModalProps() {
     themes: prefs.themes,
     currentTheme: prefs.currentTheme,
     onSelectTheme: prefsActions.handleSelectTheme,
+    onImportTheme: prefsActions.handleImportTheme,
+    onExportTheme: prefsActions.handleExportTheme,
+    onDeleteTheme: prefsActions.handleDeleteTheme,
+    onRestoreTheme: prefsActions.handleRestoreTheme,
     customBgPath: prefs.customBgPath,
     onCustomBgPathChange: prefsActions.setCustomBgPath,
     themeBgImage: prefs.themeBgImage,
@@ -91,6 +95,21 @@ export function useAppSettingsModalProps() {
     onSelectIconStyle: prefsActions.handleSelectIconStyle,
     volumeOsdPosition: prefs.volumeOsdPosition,
     onSetVolumeOsdPosition: prefsActions.setVolumeOsdPosition,
+  };
+
+  const playerProps: PlayerSettingsViewProps = {
+    loc,
+    visualMode: prefs.nowPlayingVisualMode,
+    onSelectVisualMode: prefsActions.handleSelectNowPlayingVisualMode,
+    vinylRpm: prefs.vinylRpm,
+    onSelectVinylRpm: prefsActions.handleSelectVinylRpm,
+    tapeSpeed: prefs.tapeSpeed,
+    onSelectTapeSpeed: prefsActions.handleSelectTapeSpeed,
+    tapeType: prefs.tapeType,
+    onSelectTapeType: prefsActions.handleSelectTapeType,
+    ambienceMode: prefs.ambienceMode,
+    onSelectAmbienceMode: prefsActions.selectAmbienceMode,
+    onOpenAppearance: () => modalActions.setSettingsTab('appearance'),
   };
 
   const playbackProps: PlaybackSettingsViewProps = {
@@ -144,6 +163,8 @@ export function useAppSettingsModalProps() {
 
   const engineProps: EngineSettingsViewProps = {
     loc,
+    eqAutoStartup: dsp.eqAutoStartup,
+    onToggleEqAutoStartup: () => void dspActions.handleToggleEqAutoStartup(),
     dspAutoStartup: dsp.dspAutoStartup,
     onToggleDspAutoStartup: dspActions.handleToggleDspAutoStartup,
     dspDefaultEngine: dsp.dspDefaultEngine,
@@ -161,6 +182,7 @@ export function useAppSettingsModalProps() {
 
   const libraryProps: LibrarySettingsViewProps = {
     loc,
+    downloads: library.downloadsManager,
     libraryFolders: library.libraryFolders,
     libraryFoldersBusy: library.libraryFoldersBusy,
     libraryFoldersError: library.libraryFoldersError,
@@ -217,13 +239,10 @@ export function useAppSettingsModalProps() {
 
   const dataProps: DataSettingsViewProps = {
     loc,
-    onExportBackup: libraryActions.handleExportProfileBackup,
-    onImportBackup: libraryActions.handleImportProfileBackup,
-    jsonExportContent: prefs.jsonExportContent,
-    onExportTheme: prefsActions.handleExportTheme,
-    jsonImportContent: prefs.jsonImportContent,
-    onJsonImportContentChange: prefsActions.setJsonImportContent,
-    onImportTheme: prefsActions.handleImportTheme,
+    language,
+    showMessage,
+    onDataChanged: libraryActions.reloadRestoredData,
+    libraryRefresh: library.libraryRefresh,
   };
 
   const providersProps: ProvidersSettingsViewProps = {
@@ -265,6 +284,7 @@ export function useAppSettingsModalProps() {
   return {
     generalProps,
     appearanceProps,
+    playerProps,
     playbackProps,
     audioProps,
     engineProps,

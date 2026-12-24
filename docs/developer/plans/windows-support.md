@@ -155,7 +155,7 @@ Expose a single `PlatformCapabilities` DTO from Rust (fetched once at startup al
 | **File URIs** | `crates/audio-engine/src/uri.rs`, `src/utils/mediaUrl.ts` | Strip `\\?\` verbatim prefix before URI/display; fix `file:///C:/...` leading slash |
 | **Process env** | `src-tauri/src/setup/linux_env.rs` | `platform/env/{linux,windows}.rs`: bundled GStreamer `PATH`/plugin dir (`;` sep), `.exe` + `PATHEXT`, `CREATE_NO_WINDOW` (`0x0800_0000`) |
 | **Fatal / Dialogs** | `src-tauri/src/setup/fatal.rs`, `src-tauri/src/commands/dialogs.rs` | `platform/dialogs/{linux,windows}.rs`: `rfd`, `SHOpenFolderAndSelectItems`, `ShellExecuteW`, `MessageBoxW` |
-| **Icons / Sandbox** | `commands/system_icons.rs`, `setup/sandbox.rs` | `platform/icons/{linux,windows}.rs`; `is_flatpak()` → `false` on non-Linux |
+| **Icons / Sandbox** | `commands/system_icons.rs`, `platform/env/` | `platform/icons/{linux,windows}.rs`; `is_flatpak()` → `false` on non-Linux |
 | **Media protocol** | `media_protocol.rs`, `themes.rs`, `radio_covers.rs`, `desktop_sync.rs`, `mediaUrl.ts`, `tauri.conf.json`, `security_config_test.rs` | `useHttpsScheme: true` (`https://auralune-media.localhost/...`); centralized origin helper; scoped CSP (no plain `http://`) |
 | **Media controls** | `crates/desktop-integration/src/mpris.rs`, `src-tauri/src/setup/app_init.rs` | `MediaControls` trait (`MprisMediaControls` / `SmtcMediaControls` / `NoopMediaControls`) |
 | **Secrets** | `commands/integrations/search/secrets.rs` | `SecretStore` trait (`LinuxSecretService` / `WindowsCredentialManager`) |

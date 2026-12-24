@@ -716,3 +716,58 @@ fn cached_stream_is_reused_only_at_the_requested_quality_or_better() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn a_file_downloaded_by_the_fallback_client_is_not_downloaded_again() {
+    use async_trait::async_trait;
+    use providers::provider::MusicProvider;
+    use providers::youtube::{YtDlpRequest, YtDlpRunner};
+    use providers::{ProviderError, YouTubeMusicProvider};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Downloads(Arc<AtomicUsize>);
+
+    #[async_trait]
+    impl YtDlpRunner for Downloads {
+        async fn resolve_audio_stream(
+            &self,
+            request: &YtDlpRequest<'_>,
+        ) -> Result<ResolvedStream, ProviderError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            let path = request.cache_dir.join(format!("{}.webm", request.video_id));
+            std::fs::write(&path, vec![1u8; 8192]).unwrap();
+            Ok(ResolvedStream {
+                url: reqwest::Url::from_file_path(&path).unwrap().to_string(),
+                local_path: Some(path.to_string_lossy().into_owned()),
+                ..Default::default()
+            })
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("auralune_yt_fallback_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let downloads = Arc::new(AtomicUsize::new(0));
+    let provider = YouTubeMusicProvider::new(YouTubeConfig {
+        stream_cache_dir: Some(dir.clone()),
+        // Without the memory cache, as after its entries expire.
+        cache_enabled: false,
+        ytdlp_runner: Some(Arc::new(Downloads(Arc::clone(&downloads)))),
+        ..Default::default()
+    });
+
+    // A stream that failed to play: its file is gone and the video needs the fallback client.
+    provider
+        .invalidate_stream(CatalogItemKind::Track, "vid43")
+        .await;
+    for _ in 0..2 {
+        provider
+            .resolve_stream(CatalogItemKind::Track, "vid43")
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(downloads.load(Ordering::SeqCst), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}

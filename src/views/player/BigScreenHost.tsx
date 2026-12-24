@@ -13,6 +13,8 @@ import {
 } from '../../contexts/appContexts';
 import { useLibraryNavigation } from '../../contexts/useLibraryNavigation';
 import { useBigScreenProps } from '../../hooks/useBigScreenProps';
+import { useSnapshot } from '../../state/snapshotStore';
+import { sleepCountdownStore } from '../../state/volatileStores';
 import type { AlbumRecord } from '../../types/player';
 import { BigScreenView } from './BigScreenView';
 
@@ -51,7 +53,6 @@ export function BigScreenHost() {
     filePath: playback.filePath,
     currentPlayingTrack,
     currentAlbum: playback.currentAlbum,
-    tracks: library.tracks,
     albums: library.albums,
     currentCover: playback.currentCover,
     isCoverLoading: playback.isCoverLoading,
@@ -75,7 +76,7 @@ export function BigScreenHost() {
     libraryActions,
     modalManager: modalActions,
     queueOrigins: library.queueOrigins,
-    infinityQueue: playback.infinityQueue,
+    infinityQueue: dsp.autoplayEnabled,
     language: prefs.language,
     volumeUnit: prefs.volumeUnit,
     formatVolumeValue: prefsActions.formatVolumeValue,
@@ -96,10 +97,11 @@ export function BigScreenHost() {
     onClose: close,
   });
 
+  const sleepTimerRemainingSec = useSnapshot(sleepCountdownStore);
   return (
     <BigScreenView
       {...props}
-      sleepTimerRemainingSec={playback.sleepTimerRemainingSec}
+      sleepTimerRemainingSec={sleepTimerRemainingSec}
       sleepTimerTargetMode={playback.sleepTimerTargetMode}
     />
   );

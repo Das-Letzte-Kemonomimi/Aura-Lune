@@ -8,7 +8,7 @@ import type { CommandPaletteModalProps } from '../CommandPaletteModal';
 interface PaletteResultsOptions
   extends Pick<
     CommandPaletteModalProps,
-    'tracks' | 'albums' | 'onClose' | 'onPlayTrack' | 'onAddToQueue' | 'onSelectTab'
+    'albums' | 'onClose' | 'onPlayTrack' | 'onAddToQueue' | 'onSelectTab'
   > {
   query: string;
   systemActions: CommandItem[];
@@ -18,20 +18,18 @@ interface PaletteResultsOptions
 export function usePaletteResults({
   query,
   systemActions,
-  tracks,
   albums,
   onClose,
   onPlayTrack,
   onAddToQueue,
   onSelectTab,
 }: PaletteResultsOptions): CommandItem[] {
-  const [remoteTracks, setRemoteTracks] = useState<TrackRecord[]>([]);
+  const [tracks, setTracks] = useState<TrackRecord[]>([]);
 
-  // When the full 50k track list is not loaded in JS memory, query SQLite directly.
   useEffect(() => {
     const trimmed = query.trim();
-    if (tracks.length > 0 || !trimmed) {
-      setRemoteTracks([]);
+    if (!trimmed) {
+      setTracks([]);
       return;
     }
     let cancelled = false;
@@ -47,18 +45,18 @@ export function usePaletteResults({
       })
         .then((res) => {
           if (!cancelled && res && Array.isArray(res.tracks)) {
-            setRemoteTracks(res.tracks);
+            setTracks(res.tracks);
           }
         })
         .catch(() => {
-          if (!cancelled) setRemoteTracks([]);
+          if (!cancelled) setTracks([]);
         });
     }, 120);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, tracks.length]);
+  }, [query]);
 
   return useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -72,40 +70,33 @@ export function usePaletteResults({
     for (const act of systemActions) {
       if (
         act.title.toLowerCase().includes(q) ||
-        (act.subtitle && act.subtitle.toLowerCase().includes(q))
+        act.subtitle?.toLowerCase().includes(q) ||
+        act.keywords?.toLowerCase().includes(q)
       ) {
         results.push(act);
       }
     }
 
-    // 2. Library tracks (SQLite results when full tracks array is not loaded in JS)
-    const candidateTracks = tracks.length > 0 ? tracks : remoteTracks;
-    for (const t of candidateTracks) {
-      if (
-        tracks.length === 0 ||
-        t.title.toLowerCase().includes(q) ||
-        t.artist.toLowerCase().includes(q) ||
-        (t.album_artist && t.album_artist.toLowerCase().includes(q))
-      ) {
-        results.push({
-          id: `track-${t.id}`,
-          type: 'track',
-          title: t.title,
-          subtitle: `${t.artist}${t.album_artist ? ` • ${t.album_artist}` : ''}`,
-          icon: <Music size={18} />,
-          badge: t.format?.toUpperCase(),
-          onExecute: () => {
-            onPlayTrack(t);
-            onClose();
-          },
-          onSecondaryExecute: onAddToQueue
-            ? () => {
-                onAddToQueue(t);
-                onClose();
-              }
-            : undefined,
-        });
-      }
+    // 2. Library tracks, already matched by the database
+    for (const t of tracks) {
+      results.push({
+        id: `track-${t.id}`,
+        type: 'track',
+        title: t.title,
+        subtitle: `${t.artist}${t.album_artist ? ` • ${t.album_artist}` : ''}`,
+        icon: <Music size={18} />,
+        badge: t.format?.toUpperCase(),
+        onExecute: () => {
+          onPlayTrack(t);
+          onClose();
+        },
+        onSecondaryExecute: onAddToQueue
+          ? () => {
+              onAddToQueue(t);
+              onClose();
+            }
+          : undefined,
+      });
       if (results.length >= 35) break;
     }
 
@@ -132,6 +123,6 @@ export function usePaletteResults({
     }
 
     return results;
-  }, [query, systemActions, tracks, remoteTracks, albums, onClose, onPlayTrack, onAddToQueue, onSelectTab]);
+  }, [query, systemActions, tracks, albums, onClose, onPlayTrack, onAddToQueue, onSelectTab]);
 
 }

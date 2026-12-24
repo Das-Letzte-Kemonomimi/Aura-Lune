@@ -2,6 +2,7 @@
 
 use super::ranking::{FORGOTTEN_MIN_AGE_SECS, FORGOTTEN_MIN_PLAYS};
 use super::{LibraryTrackQuery, QueryScope};
+use crate::sql_helpers::{FIRST_ARTIST, HAS_ARTIST};
 use crate::track_search::{append_search, escape_like};
 use serde::Serialize;
 use sqlx::Arguments;
@@ -14,6 +15,8 @@ pub(super) const TOP_PLAYED_ONLY: &str = "WHERE t.play_count > 0";
 
 pub(super) const TOP_RATED_ONLY: &str = "WHERE t.rating >= 4";
 
+pub(super) const HIGH_BPM_ONLY: &str = "WHERE t.bpm >= 130";
+
 /// Year of a track: its own tag, else its album's.
 pub(super) const YEAR_SQL: &str = "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0))";
 
@@ -21,7 +24,7 @@ pub(super) const YEAR_SQL: &str = "COALESCE(NULLIF(t.year, 0), NULLIF(a.year, 0)
 pub(super) fn group_key_sql(group_by: Option<&str>) -> Option<String> {
     match group_by? {
         "album" => Some("COALESCE(CAST(t.album_id AS TEXT), '')".to_string()),
-        "artist" => Some("TRIM(t.artist)".to_string()),
+        "artist" => Some(FIRST_ARTIST.to_string()),
         "year" => Some(format!("COALESCE(CAST({YEAR_SQL} AS TEXT), '')")),
         _ => None,
     }
@@ -67,34 +70,6 @@ pub(super) fn from_sql(parts: &[&str]) -> &'static str {
         "FROM tracks t LEFT JOIN albums a ON a.id = t.album_id"
     } else {
         "FROM tracks t"
-    }
-}
-
-/// `FROM` clause of one page. SQLite does not count on stopping after the page, so for a long list
-/// it would rather sort every track than follow the index of the sort column. When nothing narrows
-/// the list, that index is always the better way, so it is named here.
-pub(super) fn page_from_sql(q: &LibraryTrackQuery, filter_sql: &str, parts: &[&str]) -> String {
-    let from = from_sql(parts);
-    let descending = q.sort_order.eq_ignore_ascii_case("desc");
-    let index = match (q.sort_field.trim(), filter_sql) {
-        _ if q.group_by.is_some() => None,
-        ("title", "") => Some("idx_tracks_title_nocase"),
-        ("artist", "") => Some("idx_tracks_artist_nocase"),
-        ("plays", "") => Some("idx_tracks_play_count"),
-        ("added", "") => Some("idx_tracks_added_at"),
-        ("duration", "") => Some("idx_tracks_totals"),
-        // Ascending, the tracks without a value go last, which is not the order of the index.
-        ("last_played", "") if descending => Some("idx_tracks_last_played"),
-        ("rating", "") if descending => Some("idx_tracks_rating"),
-        // Lists that are sorted by the column they are chosen by.
-        ("" | "default", HISTORY_ONLY) => Some("idx_tracks_last_played"),
-        ("" | "default", TOP_PLAYED_ONLY) => Some("idx_tracks_play_count"),
-        ("" | "default", TOP_RATED_ONLY) => Some("idx_tracks_rating"),
-        _ => None,
-    };
-    match index {
-        Some(index) => from.replacen("tracks t", &format!("tracks t INDEXED BY {index}"), 1),
-        None => from.to_string(),
     }
 }
 
@@ -166,7 +141,8 @@ pub(super) fn append_filters(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        clauses.push("TRIM(t.artist) = ?".to_string());
+        clauses.push(HAS_ARTIST.to_string());
+        let _ = args.add(fa.to_string());
         let _ = args.add(fa.to_string());
     }
     if let Some(fc) = q
@@ -260,7 +236,7 @@ pub(super) fn order_by_sql(
             "(a.title IS NULL OR TRIM(a.title) = '') ASC, a.title COLLATE NOCASE ASC, t.album_id ASC"
                 .to_string()
         }
-        Some("artist") => "TRIM(t.artist) COLLATE NOCASE ASC, TRIM(t.artist) ASC".to_string(),
+        Some("artist") => format!("{FIRST_ARTIST} COLLATE NOCASE ASC, {FIRST_ARTIST} ASC"),
         Some("year") => format!("({YEAR_SQL} IS NULL) ASC, {YEAR_SQL} DESC"),
         _ => return (order, letter_col),
     };

@@ -56,8 +56,6 @@ describe('useTranscodeManager', () => {
     refreshTrackBookmarks: vi.fn(),
     handleAddTrackToQueue: vi.fn().mockResolvedValue(undefined),
     loadLibrary: vi.fn().mockResolvedValue(undefined),
-    setTracks: vi.fn(),
-    setAlbums: vi.fn(),
   });
 
   beforeEach(() => {
@@ -96,8 +94,7 @@ describe('useTranscodeManager', () => {
     const rendered = makeTrack('/music/rendered.opus');
 
     invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === 'get_library_tracks') return [rendered];
-      if (cmd === 'get_library_albums') return [];
+      if (cmd === 'get_library_track') return rendered;
       return undefined;
     });
 
@@ -124,8 +121,7 @@ describe('useTranscodeManager', () => {
           resolveTranscode = resolve;
         });
       }
-      if (cmd === 'get_library_tracks') return Promise.resolve([rendered]);
-      if (cmd === 'get_library_albums') return Promise.resolve([]);
+      if (cmd === 'get_library_track') return Promise.resolve(rendered);
       return Promise.resolve(undefined);
     });
 
@@ -153,8 +149,7 @@ describe('useTranscodeManager', () => {
     });
 
     invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === 'get_library_tracks') return [rendered];
-      if (cmd === 'get_library_albums') return [];
+      if (cmd === 'get_library_track') return rendered;
       return undefined;
     });
 

@@ -99,23 +99,21 @@ impl YouTubeMusicProvider {
                 .unwrap_or(false);
 
         let cache_dir = self.effective_cache_dir().await?;
-        // Also with the cache turned off: the file may be the one playing now.
-        if !use_fallback_client {
-            let disk_id = video_id.clone();
-            let quality = self.config.stream_quality;
-            let found = on_disk(&cache_dir, move |dir| {
-                resolve_cached_local_stream(dir, &disk_id, quality)
-            })
-            .await
-            .flatten();
-            if let Some(mut disk_stream) = found {
-                disk_stream.expires_at_epoch_ms =
-                    Some(now_epoch_ms().saturating_add(STREAM_TTL_MS));
-                if self.config.cache_enabled {
-                    self.stream_cache.insert(video_id, disk_stream.clone());
-                }
-                return Ok(disk_stream);
+        // Also with the cache turned off: the file may be the one playing now. A file that failed to
+        // play is not here any more: `invalidate_stream` deletes it.
+        let disk_id = video_id.clone();
+        let quality = self.config.stream_quality;
+        let found = on_disk(&cache_dir, move |dir| {
+            resolve_cached_local_stream(dir, &disk_id, quality)
+        })
+        .await
+        .flatten();
+        if let Some(mut disk_stream) = found {
+            disk_stream.expires_at_epoch_ms = Some(now_epoch_ms().saturating_add(STREAM_TTL_MS));
+            if self.config.cache_enabled {
+                self.stream_cache.insert(video_id, disk_stream.clone());
             }
+            return Ok(disk_stream);
         }
 
         let watch_url = format!(

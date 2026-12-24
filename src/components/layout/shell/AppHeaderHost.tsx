@@ -18,7 +18,7 @@ export function AppHeaderHost() {
   const { setActiveTab } = useShellActions();
   const { isSettingsOpen } = useModalState();
   const { setIsSettingsOpen, setIsCommandPaletteOpen } = useModalActions();
-  const { tracks, librarySummary, playlists } = useLibraryState();
+  const { librarySummary, playlists } = useLibraryState();
 
   const props = useAppHeaderProps({
     updateAvailable: updateManager.hasUpdate,
@@ -30,7 +30,6 @@ export function AppHeaderHost() {
     // Tabs that redirect to Settings are replaced with `player` right away (`useShellDomain`).
     activeTab: isMainTab(activeTab) ? activeTab : 'player',
     setActiveTab,
-    tracks,
     librarySummary,
     playlists,
     language,

@@ -5,6 +5,7 @@ use dsp_api::{
     AudioFormat, AudioProcessor, DspEngine, DspError, DspParams, ProcessStatus,
     semitones_to_pitch_ratio,
 };
+use std::os::raw::c_int;
 use tracing::debug;
 
 /// Frames passed to the library at a time.
@@ -15,6 +16,8 @@ const RETRIEVE_FRAMES: usize = 8192;
 
 /// DSP processor based on Rubber Band.
 pub struct RubberBandProcessor {
+    /// `DspEngine::RubberBand` (R2) or `DspEngine::RubberBandR3`.
+    engine: DspEngine,
     state: Option<RubberBandState>,
     format: Option<AudioFormat>,
     params: DspParams,
@@ -73,12 +76,23 @@ impl RubberBandProcessor {
         total
     }
 
+    /// The faster engine (R2).
     pub fn new() -> Self {
+        Self::with_engine(DspEngine::RubberBand)
+    }
+
+    /// The finer engine (R3): better sound for much more CPU.
+    pub fn finer() -> Self {
+        Self::with_engine(DspEngine::RubberBandR3)
+    }
+
+    fn with_engine(engine: DspEngine) -> Self {
         Self {
+            engine,
             state: None,
             format: None,
             params: DspParams {
-                engine: DspEngine::RubberBand,
+                engine,
                 ..Default::default()
             },
             in_channels: Vec::new(),
@@ -86,6 +100,32 @@ impl RubberBandProcessor {
             out_channels: Vec::new(),
             out_ptrs: Vec::new(),
         }
+    }
+
+    /// The library options and the engine version they must result in.
+    fn options(&self) -> (c_int, c_int) {
+        if self.engine == DspEngine::RubberBandR3 {
+            // - ENGINE_FINER: the R3 engine; the transient and detector options do not apply to it
+            // - PITCH_HIGH_CONSISTENCY: no breaks while the pitch slider moves. R3 cannot change
+            //   this later.
+            // - WINDOW_STANDARD: its full multi-resolution processing
+            let options = RUBBERBAND_OPTION_PROCESS_REALTIME
+                | RUBBERBAND_OPTION_ENGINE_FINER
+                | RUBBERBAND_OPTION_PITCH_HIGH_CONSISTENCY
+                | RUBBERBAND_OPTION_WINDOW_STANDARD;
+            return (options, 3);
+        }
+        // - REALTIME + ENGINE_FASTER: efficient real-time engine (R2) with low CPU overhead
+        // - PITCH_HIGH_QUALITY: highest pitch processing quality
+        // - TRANSIENTS_CRISP + DETECTOR_COMPOUND: precise preservation of percussive transients
+        // - WINDOW_STANDARD: balanced time-frequency window
+        let options = RUBBERBAND_OPTION_PROCESS_REALTIME
+            | RUBBERBAND_OPTION_ENGINE_FASTER
+            | RUBBERBAND_OPTION_PITCH_HIGH_QUALITY
+            | RUBBERBAND_OPTION_TRANSIENTS_CRISP
+            | RUBBERBAND_OPTION_DETECTOR_COMPOUND
+            | RUBBERBAND_OPTION_WINDOW_STANDARD;
+        (options, 2)
     }
 }
 
@@ -134,7 +174,7 @@ impl Drop for RubberBandProcessor {
 
 impl AudioProcessor for RubberBandProcessor {
     fn name(&self) -> &'static str {
-        "RubberBand"
+        self.engine.as_str()
     }
 
     fn prepare(&mut self, format: AudioFormat, max_block_frames: usize) -> Result<(), DspError> {
@@ -147,17 +187,7 @@ impl AudioProcessor for RubberBandProcessor {
         let channels = format.channels as usize;
         let sample_rate = format.sample_rate;
 
-        // Rubber Band configuration:
-        // - REALTIME + ENGINE_FASTER: efficient real-time engine (R2) with low CPU overhead
-        // - PITCH_HIGH_QUALITY: highest pitch processing quality
-        // - TRANSIENTS_CRISP + DETECTOR_COMPOUND: precise preservation of percussive transients
-        // - WINDOW_STANDARD: balanced time-frequency window
-        let mut options = RUBBERBAND_OPTION_PROCESS_REALTIME
-            | RUBBERBAND_OPTION_ENGINE_FASTER
-            | RUBBERBAND_OPTION_PITCH_HIGH_QUALITY
-            | RUBBERBAND_OPTION_TRANSIENTS_CRISP
-            | RUBBERBAND_OPTION_DETECTOR_COMPOUND
-            | RUBBERBAND_OPTION_WINDOW_STANDARD;
+        let (mut options, expected_version) = self.options();
         if channels > 1 {
             options |= RUBBERBAND_OPTION_CHANNELS_TOGETHER;
         }
@@ -176,12 +206,20 @@ impl AudioProcessor for RubberBandProcessor {
 
         if state.is_null() {
             return Err(DspError::Internal {
-                engine: "RubberBand",
+                engine: self.name(),
                 message: "rubberband_new returned a NULL pointer".to_string(),
             });
         }
-
         self.state = Some(state);
+
+        // The library ignores options it does not know, so an old one would silently play R2.
+        let version = unsafe { rubberband_get_engine_version(state) };
+        if version != expected_version {
+            return Err(DspError::Internal {
+                engine: self.name(),
+                message: format!("the library runs engine R{version}, not R{expected_version}"),
+            });
+        }
         self.format = Some(format);
 
         let safe_block = max_block_frames.max(8192);
@@ -195,8 +233,11 @@ impl AudioProcessor for RubberBandProcessor {
         self.out_ptrs = vec![std::ptr::null_mut(); channels];
 
         debug!(
-            "Initialised RubberBandProcessor for {} Hz, {} channels (max_process_size={})",
-            sample_rate, channels, safe_block
+            "Initialised {} for {} Hz, {} channels (max_process_size={})",
+            self.name(),
+            sample_rate,
+            channels,
+            safe_block
         );
         Ok(())
     }
@@ -219,7 +260,7 @@ impl AudioProcessor for RubberBandProcessor {
 
     fn process(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<ProcessStatus, DspError> {
         let state = self.state.ok_or_else(|| DspError::Internal {
-            engine: "RubberBand",
+            engine: self.engine.as_str(),
             message: "Processor not prepared (call prepare)".into(),
         })?;
 

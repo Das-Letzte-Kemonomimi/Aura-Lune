@@ -1,4 +1,4 @@
-# FEATURE_MATRIX.md — Register and matrix of current Auralune features (v3.1.0)
+# FEATURE_MATRIX.md — Register and matrix of current Auralune features (v3.2.0)
 
 > **MANDATORY INSTRUCTIONS FOR EVERY AGENT AND DEVELOPER:**
 > 1. **ALWAYS READ THIS FILE before proposing new features, planning the roadmap or refactoring**, so you never suggest or duplicate features that already exist in the code.
@@ -27,7 +27,7 @@
   - One pass over the whole file at its own sample rate: spectrogram (all channels, left, right), peak and true peak with their times, RMS, DR, DC offset, clipping, EBU R128 loudness and range, stereo correlation and balance, tone bands, silence and the frequency where the spectrum ends.
   - Suggested ReplayGain next to the gain in the file's tag, with the headroom left. Every value has a short explanation. Live radio has no report.
 - [x] **Audio Environment Health Check (`AudioHealthCheckModal`)**:
-  - Verdict first, then each problem with its effect and the fix, then what passed; technical details are collapsed. The checks are real: a short generated tone runs through RubberBand and SoundTouch (`audio_engine::test_dsp_engine`, nothing is played), SQLite runs `PRAGMA quick_check`, and the GStreamer registry is asked for the output, the decoders of the library's formats, reverb, crossfeed and online streaming. Missing plugins name the package set to install, or advise a reinstall for builds that bundle GStreamer. PulseAudio without PipeWire and unused Waybar/FIFO control are not problems. 1-click copy of the report.
+  - Verdict first, then each problem with its effect and the fix, then what passed; technical details are collapsed. The checks are real: a short generated tone runs through both Rubber Band engines and SoundTouch (`audio_engine::test_dsp_engine`, nothing is played), SQLite runs `PRAGMA quick_check`, and the GStreamer registry is asked for the output, the decoders of the library's formats, reverb, crossfeed and online streaming. Missing plugins name the package set to install, or advise a reinstall for builds that bundle GStreamer. PulseAudio without PipeWire and unused Waybar/FIFO control are not problems. 1-click copy of the report.
 
 ---
 
@@ -35,7 +35,8 @@
 - [x] **Interchangeable DSP backends (Hot-Swappable)**:
   - **Direct Bypass**: Lossless bit-perfect stream (zero CPU overhead).
   - **SoundTouch**: An extremely fast WSOLA engine with minimal resource usage.
-  - **Rubber Band**: A studio phase vocoder with vocal formant preservation and transient analysis.
+  - **Rubber Band R2** (`RubberBand`): A fast phase vocoder with transient analysis.
+  - **Rubber Band R3** (`RubberBandR3`): The finer engine of the same library: cleaner vocals and bass for 2-3 times the CPU.
 - [x] **Independent parameter control**:
   - **Tempo**: 0.15x to 4.00x while preserving pitch.
   - **Pitch**: Transposition in semitones (-12.0 st to +12.0 st) with cent precision.
@@ -131,6 +132,10 @@
 ## 6. 📚 Music Library, Faceting & Database (SQLite)
 - [x] **SQLite database (sqlx) in WAL mode**:
   - Fast reads and transactional writes for the tables `tracks`, `albums`, `artists`, `playlists`, `queue`, `bookmarks`, `presets`.
+- [x] **Backup, reset and repair (Settings → Backup & Reset)**:
+  - Backup files with parts to choose from (settings, sound, themes, playlists, favourites, plays); they work on another computer and never hold sign-ins.
+  - Resets per part, a library rebuild that keeps favourites, ratings, plays and playlists, and a safety copy before every change.
+  - Database check and repair, clearing caches, redoing song analysis.
 - [x] **Fast incremental scanning**:
   - Detects changes by path, size and mtime; hashes are computed only on modification.
 - [x] **Live folder watching (inotify)**:
@@ -208,7 +213,7 @@
 - [x] **Practice mode (`PracticeModeModal`)**:
   - Repeats the A-B loop and changes the tempo by a chosen step after every pass, from the starting tempo to the target (25–200%).
   - A count-in (1 or 2 bars, optionally before every repeat) and a metronome that follows the track's beat grid from chord analysis; without a detected BPM the tempo still rises, but without clicks.
-  - Changing the tempo uses the DSP engine (switches from Bypass to Rubber Band), so playback is not bit-perfect during practice; the previous settings return afterwards. The metronome is a separate Web Audio stream and does not change the engine's samples.
+  - Changing the tempo uses the DSP engine (switches from Bypass to Rubber Band R2), so playback is not bit-perfect during practice; the previous settings return afterwards. The metronome is a separate Web Audio stream and does not change the engine's samples.
 - [x] **Multi-point Bookmarks (`TrackBookmarksModal`)**:
   - Saves multiple named time points (Cue Points) within one track, with a 1-click jump.
 - [x] **Sleep Timer (`SleepTimerModal`)**:
@@ -286,8 +291,10 @@
   - From the track menu: favourites, star rating (Navidrome only, Jellyfin has no stars), add to a playlist, new playlist, remove from the open playlist.
   - Rename and delete playlists on the server (with confirmation).
   - Writes are sent exactly once (no retries); tests run only against a local mock server.
-- [x] **Profile Backup (Portability Backup)**:
-  - Exports and imports the whole profile (settings, DSP presets, database, themes) as a compressed archive.
+- [x] **Backup files (`.auralune-backup`)**:
+  - One file with the parts the listener chooses: settings, sound, themes, playlists, favourites and plays, with wallpapers and covers. Passwords and sign-ins are never included.
+  - Works on another computer: songs are matched by path, audio checksum, or tags and length; songs that are not in the library yet wait for a scan.
+  - Themes can be shared as single files (`.auralune-theme`).
 - [x] **Flatpak** (`packaging/flatpak/`, built locally; not on Flathub yet):
   - GNOME 51 runtime, offline build with Cargo and npm sources generated from the lock files.
   - Access to `~/Music`, `~/Downloads` and removable drives; MPRIS, the tray icon and the control sockets work as in the other packages.
@@ -300,11 +307,17 @@
   - Translucent cards, rounded corners, dynamic neon shadows, adjustable background blur intensity.
 - [x] **Custom Anime Backgrounds**:
   - Load any image from disk with automatic text contrast protection (dimming, gradient overlay).
+- [x] **Visuals rest in the background (`windowActivity`)**:
+  - Animations stop in a window nobody can see (tray, minimized, another workspace); playback, scrobbling and timers go on.
+  - While another window is in use they slow down, freeze or keep full speed (Settings → Appearance). Lyrics and progress always stay live.
 - [x] **Anime Ambience FX (`AnimeAmbienceFX`)**:
-  - Configurable canvas particle effects: falling sakura petals, fireflies, snow, rain.
+  - 16 canvas particle effects in near and far layers: sakura, momiji, feathers, snow, rain, butterflies, bubbles, fireflies, embers, lanterns, bokeh, neon rain, matrix rain, meteors, aurora and fireworks.
+  - Settings → Now Playing: detail (Light, Balanced, Rich) and *Move with the music* (off by default), which speeds an effect up with the loudness and brightens it on the beat.
 - [x] **Interchangeable app icon styles & configurable cursor effects (Hover Glow)**:
   - Icon switch: classic style (*Classic Icon*) vs neon style (*Lineout Neon*).
   - Optional toggle in Settings to turn off button brightening and glow on hover (Hover Glow / Spotlight).
+- [x] **Settings → Now Playing**:
+  - Display, visualizer, waveform, particle effect, lyrics, desktop lyrics and Full Screen choices in one place; each is the same setting as the button on its own screen.
 - [x] **Interface scaling (UI Scale) & wide monitor support (Ultra Wide Layout)**:
   - 4-step interface scale (100% Standard, 110% Comfortable, 120% Large, 130% Ultra Wide) with smooth enlargement of elements, fonts and widgets.
   - Dynamic working width of containers (from 1500px to 2350px / 98.5vw) that removes empty side space on Full HD, 2K, 4K and ultrawide screens.
@@ -317,7 +330,7 @@
 ## 12. 🏗️ Code Architecture and Backend Crates (Rust)
 - `crates/audio-engine`: GStreamer pipeline, state management, playback, transcoder, PipeWire integration, crossfade, stereo widener.
 - `crates/dsp-api`: Shared `AudioProcessor` interface, PCM frame formats, conversion of semitones, decibels and cents.
-- `crates/dsp-rubberband`: Adapter for the Rubber Band library (vocal formants, phase vocoder).
+- `crates/dsp-rubberband`: Adapter for the Rubber Band library (phase vocoder, engines R2 and R3).
 - `crates/dsp-soundtouch`: Adapter for the SoundTouch library (WSOLA time/pitch/rate).
 - `crates/domain`: Pure domain rules, track and album types, PEQ parameters, validators with no framework dependencies.
 - `crates/storage`: SQLite database with asynchronous SQLx migrations, data repositories, bookmarks, presets.

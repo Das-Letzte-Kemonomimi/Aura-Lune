@@ -1,5 +1,6 @@
 //! System tray setup and main window event handling.
 
+use super::window_activity::{self, WindowSignals};
 use crate::AppState;
 use audio_engine::sync::RwLockExt;
 use std::sync::atomic::Ordering;
@@ -53,7 +54,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
         let mut builder = tauri::tray::TrayIconBuilder::with_id(TRAY_ID);
         // The panel reads the icon from a file. The sandbox's runtime directory is private,
         // but the app's cache directory has the same path on the host.
-        if super::is_flatpak() {
+        if crate::platform::env::is_flatpak() {
             builder = builder.temp_dir_path(app.path().app_cache_dir()?.join("tray"));
         }
         builder
@@ -115,7 +116,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
                         if window.is_visible().unwrap_or(false) {
                             let _ = window.hide();
                             let state = app.state::<AppState>();
-                            state.window_hidden.store(true, Ordering::SeqCst);
+                            window_activity::update(app, |signals| signals.in_tray = true);
                             super::window_layout::save_in_background(app, &state);
                         } else {
                             show_main_window(app);
@@ -139,7 +140,8 @@ pub fn show_main_window(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
         // Marked as revealed, so the safety timer does not show it again after a later hide.
         state.window_revealed.store(true, Ordering::SeqCst);
-        state.window_hidden.store(false, Ordering::SeqCst);
+        window_activity::update(app, WindowSignals::mark_shown);
+        window_activity::check_focus_later(app, &state);
     }
 }
 
@@ -188,6 +190,7 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
 
     // Minimise to the system tray when the window closes
     if let Some(main_window) = app.get_webview_window("main") {
+        window_activity::watch_compositor(&main_window);
         let main_window_clone = main_window.clone();
         let app_handle = app.handle().clone();
         main_window.on_window_event(move |event| match event {
@@ -198,17 +201,25 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
                 if state.settings.close_to_tray.load(Ordering::Relaxed) {
                     api.prevent_close();
                     let _ = main_window_clone.hide();
-                    state.window_hidden.store(true, Ordering::SeqCst);
+                    window_activity::update(&app_handle, |signals| signals.in_tray = true);
                     super::window_layout::save_in_background(&app_handle, &state);
                 }
             }
             tauri::WindowEvent::Resized(size) => {
                 super::window_layout::on_resized(&main_window_clone, *size);
+                let minimized = main_window_clone.is_minimized().unwrap_or(false);
+                window_activity::update(&app_handle, move |signals| signals.minimized = minimized);
             }
-            tauri::WindowEvent::Focused(true) => {
-                if let Some(state) = app_handle.try_state::<AppState>() {
-                    state.window_hidden.store(false, Ordering::Relaxed);
-                }
+            tauri::WindowEvent::Focused(focused) => {
+                let focused = *focused;
+                let minimized = !focused && main_window_clone.is_minimized().unwrap_or(false);
+                window_activity::update(&app_handle, move |signals| {
+                    signals.focused = focused;
+                    signals.minimized = minimized;
+                    if focused {
+                        signals.mark_shown();
+                    }
+                });
             }
             _ => {}
         });

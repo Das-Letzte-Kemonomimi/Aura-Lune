@@ -1,5 +1,6 @@
 import type { AlbumRecord, PlaybackStatus, TrackRecord } from '../../../types/player';
 import { basenameOf } from '../../../utils/exportPaths';
+import { isRadioStationItem, isStreamUri } from '../../../utils/radioStation';
 
 /** Stand-in record for the stats dialog when the playing track is not in the library. */
 export function trackForStats(status: PlaybackStatus, filePath: string | null, unknownArtist: string): TrackRecord {
@@ -29,7 +30,7 @@ export function trackForStats(status: PlaybackStatus, filePath: string | null, u
 /** Radio and other web streams have no album to find a cover for. */
 export function isStreamTrack(status: PlaybackStatus): boolean {
   const current = status.current_track;
-  return Boolean(current && (current.id.startsWith('radio-') || /^https?:\/\//i.test(current.uri)));
+  return isRadioStationItem(current) || isStreamUri(current?.uri);
 }
 
 /** The album to match a cover for; a stand-in (`id: 0`) for a song whose album is not in the library. */

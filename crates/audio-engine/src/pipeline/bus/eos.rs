@@ -156,7 +156,15 @@ impl AudioEngine {
 
     /// Resets pipeline + `current_uri` after a fatal source/stream error while preserving the queue,
     /// so a subsequent Play cleanly re-invokes `load_uri` and re-resolves dynamic stream URLs.
-    pub(super) fn mark_errored(&self) {
+    ///
+    /// Waits for a load, seek or output change in progress. `false` when that replaced the source:
+    /// the error belongs to the old one, and the new one must keep playing.
+    pub(super) fn mark_errored(&self) -> bool {
+        let failed_source = self.source_gen.load(Ordering::SeqCst);
+        let _source_guard = self.source_lock.lock_safe();
+        if self.source_gen.load(Ordering::SeqCst) != failed_source {
+            return false;
+        }
         self.bump_fade_generation();
         let pipeline = {
             let mut inner = self.inner.lock_safe();
@@ -174,5 +182,6 @@ impl AudioEngine {
             inner.pipeline.clone()
         };
         let _ = self.close_output(&pipeline);
+        true
     }
 }

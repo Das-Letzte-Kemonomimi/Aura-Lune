@@ -4,14 +4,14 @@ import { cn } from '../../utils/cn';
 import { fmt } from '../../utils/fmt';
 import { Chip } from '../ui';
 import { Activity, BarChart2, Sliders, Waves } from '../ui/icons';
-import { useWaveformStyle, WAVEFORM_STYLES, type WaveformStyle } from './waveformStyle';
+import { useWaveformStyle, WAVEFORM_STYLE_NAMES, WAVEFORM_STYLES, type WaveformStyle } from './waveformStyle';
 import { useWaveformZoom, WAVEFORM_ZOOMS } from './waveformZoom';
 
-const STYLE_META: Record<WaveformStyle, { icon: React.ReactNode; name: (loc: Translations) => string }> = {
-  mirror: { icon: <Sliders />, name: (loc) => loc.waveform.styleMirror },
-  smooth: { icon: <Waves />, name: (loc) => loc.waveform.styleSmooth },
-  bars: { icon: <BarChart2 />, name: (loc) => loc.waveform.styleBars },
-  scrolling: { icon: <Activity />, name: (loc) => loc.waveform.styleScrolling },
+const STYLE_ICONS: Record<WaveformStyle, React.ReactNode> = {
+  mirror: <Sliders />,
+  smooth: <Waves />,
+  bars: <BarChart2 />,
+  scrolling: <Activity />,
 };
 
 export interface WaveformStyleSwitchProps {
@@ -60,7 +60,7 @@ export function WaveformStyleSwitch({ loc, initialStyle, unselectedNameClassName
         className={PILL_CLASS}
       >
         {WAVEFORM_STYLES.map((id) => {
-          const { icon, name } = STYLE_META[id];
+          const name = WAVEFORM_STYLE_NAMES[id];
           const selected = style === id;
           return (
             <Chip
@@ -75,7 +75,7 @@ export function WaveformStyleSwitch({ loc, initialStyle, unselectedNameClassName
               title={name(loc)}
               className={PILL_CHIP_CLASS}
             >
-              {icon}
+              {STYLE_ICONS[id]}
               <span className={cn(!selected && unselectedNameClassName)}>{name(loc)}</span>
             </Chip>
           );

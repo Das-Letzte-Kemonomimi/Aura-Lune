@@ -237,27 +237,4 @@ impl Database {
 
         Ok(rows)
     }
-
-    /// The file paths of every playlist's tracks in playlist order, by playlist id, in one query.
-    /// Empty playlists have no entry.
-    pub async fn list_playlist_track_paths(
-        &self,
-    ) -> Result<std::collections::HashMap<i64, Vec<String>>, StorageError> {
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            r#"
-            SELECT pt.playlist_id, t.path
-            FROM playlist_tracks pt
-            JOIN tracks t ON t.id = pt.track_id
-            ORDER BY pt.playlist_id, pt.position ASC;
-            "#,
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        let mut paths = std::collections::HashMap::<i64, Vec<String>>::new();
-        for (playlist_id, path) in rows {
-            paths.entry(playlist_id).or_default().push(path);
-        }
-        Ok(paths)
-    }
 }

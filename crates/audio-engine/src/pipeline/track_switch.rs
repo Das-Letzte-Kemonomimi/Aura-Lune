@@ -153,21 +153,13 @@ impl AudioEngine {
             } else {
                 // Quick anti-pop ramp when a queue track is clicked directly:
                 // removes DAC clicks without adding latency or freezing the UI.
-                self.fade_out_before_switch(
-                    &SwitchContext {
-                        crossfade_ms: 0,
-                        fade_level,
-                        is_playing,
-                        volume: volume.clone(),
-                    },
-                    ANTI_POP_FADE,
-                );
                 let switch_ctx = SwitchContext {
                     crossfade_ms: 0,
                     fade_level,
                     is_playing,
-                    volume: volume.clone(),
+                    volume,
                 };
+                self.fade_out_before_switch(&switch_ctx, ANTI_POP_FADE);
                 if self.load_for_switch(&switch_ctx, Some(&cursor), &item.uri)? {
                     if !target_pos.is_zero() {
                         self.seek(target_pos)?;

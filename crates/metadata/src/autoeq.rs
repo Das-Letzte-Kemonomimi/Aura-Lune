@@ -11,6 +11,7 @@
 //! served when the network is down.
 
 use crate::error::MetadataError;
+use crate::fs_util::write_atomic_async;
 use crate::http;
 use crate::lastfm::md5_hex;
 use domain::autoeq::{
@@ -194,16 +195,6 @@ impl AutoEqCatalogClient {
         String::from_utf8(bytes).map_err(|_| query_error("AutoEq response is not valid UTF-8"))
     }
 
-    async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), MetadataError> {
-        if let Some(parent) = path.parent() {
-            tokio::fs::create_dir_all(parent).await?;
-        }
-        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-        tokio::fs::write(&tmp, bytes).await?;
-        tokio::fs::rename(&tmp, path).await?;
-        Ok(())
-    }
-
     async fn read_cache<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
         let raw = tokio::fs::read(path).await.ok()?;
         match serde_json::from_slice(&raw) {
@@ -266,7 +257,7 @@ impl AutoEqCatalogClient {
             fetched_at_secs,
             entries,
         };
-        Self::write_atomic(&self.index_path(), &serde_json::to_vec(&file)?).await?;
+        write_atomic_async(self.index_path(), serde_json::to_vec(&file)?).await?;
 
         let index = Arc::new(CatalogIndex::new(file.entries, fetched_at_secs));
         *self.index.write().await = Some(index.clone());
@@ -324,7 +315,7 @@ impl AutoEqCatalogClient {
                     fetched_at_secs: now_secs(),
                     profile: profile.clone(),
                 };
-                if let Err(e) = Self::write_atomic(&cache_path, &serde_json::to_vec(&file)?).await {
+                if let Err(e) = write_atomic_async(cache_path, serde_json::to_vec(&file)?).await {
                     warn!("Could not cache the AutoEq profile {name}: {e}");
                 }
                 Ok(profile)

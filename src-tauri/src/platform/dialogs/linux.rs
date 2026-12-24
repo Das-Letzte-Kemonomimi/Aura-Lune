@@ -1,6 +1,6 @@
 //! Linux native dialogs (kdialog / zenity), Dolphin/FileManager1/xdg-open, and fatal startup error dialog.
 
-use super::{DialogOutcome, dialog_outcome};
+use super::{DialogOutcome, dialog_outcome, zenity_filter};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::env::host_command;
 use tracing::error;
@@ -175,7 +175,7 @@ pub(super) fn pick_save_destination(
 
 pub(super) fn pick_custom_file(title: &str, filter: &str) -> Result<Option<String>, CommandError> {
     let home = home_dir_or_dot();
-    let filter_arg = format!("--file-filter={filter}");
+    let filter_arg = format!("--file-filter={}", zenity_filter(filter));
     let title_arg = format!("--title={title}");
     pick_with_desktop_dialog(
         &["--getopenfilename", &home, filter, "--title", title],

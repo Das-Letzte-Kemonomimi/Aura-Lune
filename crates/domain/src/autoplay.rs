@@ -31,7 +31,8 @@ const JITTER: f64 = 8.0;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AutoplayCandidate {
     pub id: i64,
-    pub artist: String,
+    /// Its primary artists.
+    pub artists: Vec<String>,
     pub album_artist: Option<String>,
     pub album_id: Option<i64>,
     pub genre: Option<String>,
@@ -48,7 +49,7 @@ pub struct AutoplayCandidate {
 /// What the recently played tracks of the queue have in common.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AutoplaySeed {
-    /// Tag spellings, without placeholders such as "Unknown Artist".
+    /// Without placeholders such as "Unknown Artist".
     pub artists: Vec<String>,
     pub album_artists: Vec<String>,
     pub genres: Vec<String>,
@@ -62,7 +63,9 @@ impl AutoplaySeed {
     pub fn from_tracks(tracks: &[AutoplayCandidate]) -> Self {
         let mut seed = Self::default();
         for track in tracks {
-            push_name(&mut seed.artists, &track.artist);
+            for artist in &track.artists {
+                push_name(&mut seed.artists, artist);
+            }
             if let Some(album_artist) = &track.album_artist {
                 push_name(&mut seed.album_artists, album_artist);
             }
@@ -189,7 +192,11 @@ pub fn rank_candidates(
         .iter()
         .map(|track| {
             let mut score = 0.0;
-            if artists.contains(&track.artist.trim().to_lowercase()) {
+            if track
+                .artists
+                .iter()
+                .any(|name| artists.contains(&name.trim().to_lowercase()))
+            {
                 score += SAME_ARTIST;
             }
             if track

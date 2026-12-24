@@ -544,3 +544,21 @@ fn test_large_append_under_shuffle_is_fast() {
     // One pass takes milliseconds even in a debug build; one insert per track takes minutes.
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 }
+
+#[test]
+fn only_items_without_a_library_track_are_radio_stations() {
+    let item = |id: &str, track_id| QueueItem {
+        id: id.into(),
+        track_id,
+        uri: "file:///a.flac".into(),
+        title: String::new(),
+        artist: String::new(),
+        album: None,
+        duration_ms: 0,
+    };
+    assert!(item("radio-17-0", None).is_radio_station());
+    // Song radio: library tracks, also under the ids saved by older versions.
+    assert!(!item("radio-42-17-0", Some(42)).is_radio_station());
+    assert!(!item("song-radio-42-17-0", Some(42)).is_radio_station());
+    assert!(!item("provider-17-0", None).is_radio_station());
+}

@@ -1,8 +1,6 @@
 //! Brings names from tags and from search results into one comparable form.
 
 /// Artist names that carry no information for matching.
-const NEUTRAL_ARTISTS: &[&str] = &["unknown artist", "various artists", "various", "va", ""];
-
 /// Words stripped from query substrings when checking whether a short variant is distinctive.
 const GENERIC_PREFIX_TOKENS: &[&str] = &[
     "op",
@@ -139,7 +137,8 @@ pub(super) fn strip_generic_tokens(norm: &str) -> String {
 
 /// Whether the artist tag says nothing useful ("Unknown Artist", "Various Artists", empty).
 pub fn is_neutral_artist(artist: &str) -> bool {
-    NEUTRAL_ARTISTS.contains(&normalize(artist).as_str())
+    matches!(normalize(artist).as_str(), "" | "unknown artist")
+        || domain::album_grouping::is_various_artists(artist)
 }
 
 /// Whether the album tag says nothing useful.

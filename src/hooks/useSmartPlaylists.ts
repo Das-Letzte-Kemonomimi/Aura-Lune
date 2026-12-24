@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { Translations } from '../i18n';
-import type { TrackRecord } from '../types/library';
 import type { SmartPlaylist, SmartRules } from '../types/smartPlaylist';
 import { fmt } from '../utils/fmt';
+import { useTauriEvent } from './useTauriEvent';
 import { draftFromPlaylist, newSmartDraft, type SmartDraft } from '../views/library/sections/smartPlaylistModel';
 
 /** The library filter value that shows one saved smart playlist. */
@@ -14,11 +14,7 @@ export const savedSmartFilter = (id: number): SavedSmartFilter => `saved:${id}`;
 export const savedSmartPlaylistId = (filter: string): number | null =>
   filter.startsWith('saved:') ? Number(filter.slice('saved:'.length)) : null;
 
-const NOTHING_YET: ReadonlyMap<number, number> = new Map();
-
 export interface UseSmartPlaylistsOptions {
-  /** The library; the open smart playlist is matched again whenever it changes. */
-  tracks: TrackRecord[];
   /** The library's current collection filter. */
   filter: string;
   /** Shows a saved playlist, or `null` to go back to all tracks. */
@@ -27,10 +23,9 @@ export interface UseSmartPlaylistsOptions {
   loc: Translations;
 }
 
-export function useSmartPlaylists({ tracks, filter, onSelect, showMessage, loc }: UseSmartPlaylistsOptions) {
+export function useSmartPlaylists({ filter, onSelect, showMessage, loc }: UseSmartPlaylistsOptions) {
   const [playlists, setPlaylists] = useState<SmartPlaylist[]>([]);
   const [draft, setDraft] = useState<SmartDraft | null>(null);
-  const [match, setMatch] = useState<{ rules: SmartRules; rank: ReadonlyMap<number, number> } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -43,28 +38,11 @@ export function useSmartPlaylists({ tracks, filter, onSelect, showMessage, loc }
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  // Also sent after a backup was restored.
+  useTauriEvent('auralune://library-tags-refreshed', () => void refresh());
 
   const activeId = savedSmartPlaylistId(filter);
   const active = useMemo(() => playlists.find((p) => p.id === activeId) ?? null, [activeId, playlists]);
-  const activeRules = active?.rules ?? null;
-
-  useEffect(() => {
-    if (!activeRules) return;
-    let cancelled = false;
-    invoke<number[]>('match_smart_playlist', { rules: activeRules })
-      .then((ids) => {
-        if (!cancelled) setMatch({ rules: activeRules, rank: new Map((ids ?? []).map((id, index) => [id, index])) });
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeRules, tracks, showMessage, loc.common.errorPrefix]);
-
-  /** Track id to position in the open smart playlist; `null` when none is open. */
-  const rank = activeId === null ? null : match && match.rules === activeRules ? match.rank : NOTHING_YET;
 
   const openNew = useCallback(() => setDraft(newSmartDraft()), []);
   const openActive = useCallback(() => {
@@ -74,7 +52,7 @@ export function useSmartPlaylists({ tracks, filter, onSelect, showMessage, loc }
 
   /** How many tracks the rules pick right now. */
   const countMatches = useCallback(
-    async (rules: SmartRules) => (await invoke<number[]>('match_smart_playlist', { rules }))?.length ?? 0,
+    async (rules: SmartRules) => (await invoke<number | undefined>('count_smart_playlist_matches', { rules })) ?? 0,
     [],
   );
 
@@ -112,8 +90,8 @@ export function useSmartPlaylists({ tracks, filter, onSelect, showMessage, loc }
   );
 
   return useMemo(
-    () => ({ playlists, active, rank, draft, setDraft, openNew, openActive, close, countMatches, save, remove }),
-    [playlists, active, rank, draft, openNew, openActive, close, countMatches, save, remove],
+    () => ({ playlists, active, draft, setDraft, openNew, openActive, close, countMatches, save, remove }),
+    [playlists, active, draft, openNew, openActive, close, countMatches, save, remove],
   );
 }
 

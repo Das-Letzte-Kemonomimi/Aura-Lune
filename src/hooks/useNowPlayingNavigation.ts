@@ -1,8 +1,7 @@
 import type React from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import type { AlbumRecord, ArtistIndexEntry, TrackRecord } from '../types/library';
+import type { AlbumRecord, TrackArtist, TrackRecord } from '../types/library';
 import type { AppTab } from '../types/navigation';
-import { pickPrimaryArtist } from '../utils/artistCredit';
 import type { useLibraryManager } from './useLibraryManager';
 import { useStableCallback } from './useStableCallback';
 
@@ -44,10 +43,10 @@ export function useNowPlayingNavigation(options: UseNowPlayingNavigationOptions)
   const openArtist = useStableCallback(async (track: TrackRecord) => {
     let name = track.artist;
     try {
-      const index = await invoke<ArtistIndexEntry[]>('get_artist_index');
-      if (Array.isArray(index)) name = pickPrimaryArtist(index, track.id, track.artist);
+      const credits = await invoke<TrackArtist[] | undefined>('get_track_artists', { trackId: track.id });
+      name = credits?.find((artist) => artist.role === 'primary')?.name ?? name;
     } catch (e: unknown) {
-      console.warn('Failed to load the artist index:', errorMessage(e));
+      console.warn('Failed to load the artists of the track:', errorMessage(e));
     }
     openArtistByName(name);
   });

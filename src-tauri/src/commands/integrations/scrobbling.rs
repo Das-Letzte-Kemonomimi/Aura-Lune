@@ -63,10 +63,7 @@ pub async fn submit_listenbrainz_listen(
     duration_ms: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let now = crate::clock::since_epoch().as_secs();
 
     state
         .listenbrainz
@@ -160,12 +157,9 @@ pub async fn lastfm_scrobble(
         api_key: request.api_key.as_deref(),
         api_secret: request.api_secret.as_deref(),
     };
-    let ts = request.timestamp.unwrap_or_else(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs()
-    });
+    let ts = request
+        .timestamp
+        .unwrap_or_else(|| crate::clock::since_epoch().as_secs());
     state
         .lastfm
         .scrobble(&request.session_key, track_info, ts, auth)

@@ -16,7 +16,7 @@ export interface UsePlaybackControllerOptions
   extends UseScrobbleTrackerOptions,
     Pick<
       UsePlaybackStatusSyncOptions,
-      'setStatus' | 'setFilePath' | 'setActiveTrackId' | 'setTracks' | 'setReplaygainStatus'
+      'setStatus' | 'setFilePath' | 'setActiveTrackId' | 'updateTracks' | 'setReplaygainStatus'
     > {
   status: PlaybackStatus;
   activeTrackId: number | null;
@@ -42,7 +42,7 @@ export function usePlaybackController(options: UsePlaybackControllerOptions) {
     onRefreshShuffleOrder,
     seekFadeEnabled,
     instantVolume = true,
-    setTracks,
+    updateTracks,
     setReplaygainStatus,
     showMessage,
     loc,
@@ -67,7 +67,7 @@ export function usePlaybackController(options: UsePlaybackControllerOptions) {
     setStatus,
     setFilePath,
     setActiveTrackId,
-    setTracks,
+    updateTracks,
     setReplaygainStatus,
     onQueueStatusSync,
     isSeekingRef,

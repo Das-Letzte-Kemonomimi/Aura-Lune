@@ -1,14 +1,15 @@
 /**
  * The newest visualizer frame (band levels, meter readings and waveform of what is being heard).
  *
- * Frames arrive 60×/s on their own channel and overwrite one object. Drawing loops read it on every
- * frame they draw, so nothing here renders React. The backend analyses only while a component holds
- * a lease (`useVisualizerFeed`) and the page is visible.
+ * Frames arrive 60×/s (15×/s in the background) on their own channel and overwrite one object.
+ * Drawing loops read it on every frame they draw, so nothing here renders React. The backend
+ * analyses only while a component holds a lease (`useVisualizerFeed`) and the window can be seen.
  */
 import { useEffect } from 'react';
 import { errorMessage } from '../api/ipc';
 import { startVisualizer, stopVisualizer } from '../api/visualizer';
 import { BAND_COUNT } from '../utils/spectrumBands';
+import { currentWindowActivity, subscribeWindowActivity } from './windowActivity';
 
 /** Points per channel of the oscilloscope trace (`SCOPE_POINTS` in `audio-engine`). */
 export const SCOPE_POINTS = 400;
@@ -89,6 +90,7 @@ function clearFrame(): void {
 }
 
 let consumers = 0;
+let unsubscribe: (() => void) | null = null;
 /** Identifies the running stream, so a late frame of a stopped one is dropped. */
 let stream: object | null = null;
 
@@ -97,7 +99,8 @@ function reportFailure(e: unknown): void {
 }
 
 function sync(): void {
-  const isWanted = consumers > 0 && !document.hidden;
+  const activity = currentWindowActivity();
+  const isWanted = consumers > 0 && activity !== 'hidden' && activity !== 'frozen';
   if (isWanted === (stream !== null)) return;
   if (isWanted) {
     const started = {};
@@ -107,7 +110,8 @@ function sync(): void {
     }).catch(reportFailure);
   } else {
     stream = null;
-    clearFrame();
+    // A frozen picture keeps its levels, in case a resized canvas has to draw it again.
+    if (activity !== 'frozen') clearFrame();
     stopVisualizer().catch(reportFailure);
   }
 }
@@ -118,12 +122,15 @@ export function stopStaleVisualizer(): void {
 }
 
 function acquire(): () => void {
-  if (consumers === 0) document.addEventListener('visibilitychange', sync);
+  unsubscribe ??= subscribeWindowActivity(sync);
   consumers += 1;
   sync();
   return () => {
     consumers -= 1;
-    if (consumers === 0) document.removeEventListener('visibilitychange', sync);
+    if (consumers === 0) {
+      unsubscribe?.();
+      unsubscribe = null;
+    }
     sync();
   };
 }
@@ -135,6 +142,8 @@ export function useVisualizerFeed(): void {
 
 /** Tests only: restores the initial state. */
 export function resetVisualizerFeed(): void {
+  unsubscribe?.();
+  unsubscribe = null;
   consumers = 0;
   stream = null;
   clearFrame();
