@@ -5,7 +5,8 @@ import { Disc, Layers, LayoutGrid, List, Mic2, Music, Search, X } from '../../..
 import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
 import type { TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
-import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
+import type { ArtistLibraryItem } from '../../../hooks/useArtistsIndex';
+import type { LibraryViewProps } from '../LibraryView';
 import { LibraryColumnPicker } from './LibraryColumnPicker';
 import type { LibraryColumnId } from './libraryColumnsModel';
 import { FilterChoices, FilterMenu, TrackFilterFields, type TrackFilterFieldsProps } from './LibraryFilterMenu';

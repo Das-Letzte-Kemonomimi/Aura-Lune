@@ -1,68 +1,79 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FacetsFilterPane, type FacetSelection, type FacetTrack } from './FacetsFilterPane';
+import { FacetsFilterPane } from './FacetsFilterPane';
 import en from '../../locales/en.json';
+import { invokeMock } from '../../test/ipcMock';
+import type { FacetColumn, FacetSelection, LibraryFacets } from '../../types/library';
 
 afterEach(cleanup);
 
-const track = (id: number, values: Partial<FacetTrack>): FacetTrack => ({
-  id,
-  title: `Track ${id}`,
-  artist: 'Orchestra',
-  format: 'FLAC',
-  duration_ms: 1000,
-  ...values,
-});
-
 const NONE: FacetSelection = { genre: null, artist: null, album: null, composer: null, format: null, decade: null };
 
-function renderPane(tracks: FacetTrack[], selected: Partial<FacetSelection> = {}, artistsByTrack?: ReadonlyMap<number, string[]>) {
+const counted = <T extends string | number>(total: number, ...values: Array<[T, number]>): FacetColumn<T> => ({ in_library: true, total, values });
+const empty = { in_library: false, total: 3, values: [] };
+
+const facets = (columns: Partial<LibraryFacets> = {}): LibraryFacets => ({
+  genre: empty, artist: empty, album: empty, composer: empty, format: empty, decade: empty, ...columns,
+});
+
+async function renderPane(columns: Partial<LibraryFacets>, selected: Partial<FacetSelection> = {}) {
+  invokeMock.mockResolvedValue(facets(columns));
   const onSelect = vi.fn();
-  render(<FacetsFilterPane loc={en} tracks={tracks} albums={[]} artistsByTrack={artistsByTrack} selected={{ ...NONE, ...selected }} onSelect={onSelect} />);
+  await act(async () => {
+    render(<FacetsFilterPane loc={en} albums={[{ id: 7, title: 'Blue', year: 1994 }]} selected={{ ...NONE, ...selected }} onSelect={onSelect} />);
+  });
   return { onSelect };
 }
 
 const column = (name: string) => within(screen.getByRole('group', { name }));
+const rows = (name: string) => column(name).getAllByRole('button').map((button) => button.textContent);
 
 describe('FacetsFilterPane', () => {
-  it('counts a track under each of its composers and selects one', () => {
-    const { onSelect } = renderPane([track(1, { composer: 'Hisaishi; Sawano' }), track(2, { composer: 'Sawano' }), track(3, {})]);
-    const composers = column(en.library.sortComposer);
-    expect(composers.getByRole('button', { name: /Hisaishi/ }).textContent).toBe('Hisaishi1');
-    expect(composers.getByRole('button', { name: /Sawano/ }).textContent).toBe('Sawano2');
-
-    fireEvent.click(composers.getByRole('button', { name: /Sawano/ }));
-    expect(onSelect).toHaveBeenCalledWith({ composer: 'Sawano' });
+  it('lists the values of a column by name, under the number of all tracks', async () => {
+    await renderPane({
+      artist: counted(3, ['Miwa', 1], ['Aiko', 2]),
+      album: counted(3, [7, 2], [8, 1]),
+      decade: counted(3, [1990, 2], [2000, 1]),
+    });
+    expect(rows(en.library.sortArtist)).toEqual([`${en.facetsFilter.all}3`, 'Aiko2', 'Miwa1']);
+    expect(rows(en.library.sortAlbum).slice(1)).toEqual(['#81', 'Blue (1994)2']);
+    expect(rows(en.library.decade).slice(1)).toEqual(['2000–20091', '1990–19992']);
   });
 
-  it('counts what the other columns leave, whichever was picked first', () => {
-    const tracks = [
-      track(1, { genre: 'Jazz', year: 1994, format: 'FLAC' }),
-      track(2, { genre: 'Jazz', year: 2003, format: 'MP3' }),
-      track(3, { genre: 'Rock', year: 1999, format: 'MP3' }),
-    ];
-    renderPane(tracks, { genre: 'Jazz' });
-    expect(column(en.library.format).getByRole('button', { name: /MP3/ }).textContent).toBe('MP31');
-    expect(column(en.library.decade).getByRole('button', { name: /1990/ }).textContent).toBe('1990–19991');
-    // The genre column itself still offers the other genres.
-    expect(column(en.library.sortGenre).getByRole('button', { name: /Rock/ })).toBeTruthy();
+  it('asks for counts that fit the selection', async () => {
+    await renderPane({ genre: counted(3, ['Jazz', 2]) }, { genre: 'Jazz', decade: 1990 });
+    expect(invokeMock).toHaveBeenCalledWith('query_library_facets', { selection: { ...NONE, genre: 'Jazz', decade: 1990 } });
   });
 
-  it('lists the canonical artists of a track', () => {
-    const credits = new Map([[1, ['Aiko', 'Miwa']], [2, ['Aiko']]]);
-    renderPane([track(1, { artist: 'aiko, miwa' }), track(2, { artist: 'AIKO' }), track(3, { artist: 'Uncredited' })], {}, credits);
-    const names = column(en.library.sortArtist).getAllByRole('button').slice(1).map((button) => button.textContent);
-    expect(names).toEqual(['Aiko2', 'Miwa1', 'Uncredited1']);
-  });
-
-  it('clears a value that is clicked again', () => {
-    const { onSelect } = renderPane([track(1, { genre: 'Jazz' })], { genre: 'Jazz' });
+  it('selects a value, and clears it when it is clicked again', async () => {
+    const { onSelect } = await renderPane({ genre: counted(3, ['Jazz', 2], ['Rock', 1]) }, { genre: 'Jazz' });
+    fireEvent.click(column(en.library.sortGenre).getByRole('button', { name: /Rock/ }));
+    expect(onSelect).toHaveBeenCalledWith({ genre: 'Rock' });
     fireEvent.click(column(en.library.sortGenre).getByRole('button', { name: /Jazz/ }));
     expect(onSelect).toHaveBeenCalledWith({ genre: null });
   });
 
-  it('shows the composer column only when the library has composer tags', () => {
-    renderPane([track(1, {})]);
+  it('keeps the selection listed when the other columns leave it no tracks', async () => {
+    await renderPane({ format: counted(0, ['MP3', 0]) }, { format: 'FLAC' });
+    const picked = column(en.library.format).getByRole('button', { name: /FLAC/ });
+    expect(picked.textContent).toBe('FLAC0');
+    expect(picked.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows the composer column only when the library has composer tags', async () => {
+    await renderPane({});
     expect(screen.queryByRole('group', { name: en.library.sortComposer })).toBeNull();
+    cleanup();
+    await renderPane({ composer: counted(3, ['Sawano', 1]) });
+    expect(screen.getByRole('group', { name: en.library.sortComposer })).toBeTruthy();
+  });
+
+  it('finds a value far down a long column with the search', async () => {
+    const many = Array.from({ length: 5000 }, (_, n): [string, number] => [`Artist ${n}`, 1]);
+    await renderPane({ artist: counted(5000, ...many) });
+    const artists = column(en.library.sortArtist);
+    expect(artists.queryByRole('button', { name: /Artist 4321/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText(en.facetsFilter.searchArtist), { target: { value: '4321' } });
+    expect(artists.getByRole('button', { name: /Artist 4321/ })).toBeTruthy();
   });
 });

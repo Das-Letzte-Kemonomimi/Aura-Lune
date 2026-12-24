@@ -3,7 +3,6 @@ import { FolderPlus, Pin, Plus, Search, X } from '../ui/icons';
 import { type Translations } from '../../i18n';
 import type { AlbumRecord } from '../../types/library';
 import type { Playlist } from '../../types/playlist';
-import type { TrackRecord } from '../../types/player';
 import { fmt } from '../../utils/fmt';
 import { formatAlbumDuration } from '../../utils/timeFormat';
 import { PlaylistMosaicCover } from '../playlists/PlaylistMosaicCover';
@@ -13,7 +12,9 @@ export interface PlaylistSelectModalProps {
   isOpen: boolean;
   onClose: () => void;
   /** The songs to add. */
-  tracks: readonly TrackRecord[];
+  trackIds: number[];
+  /** Title of the song when there is only one. */
+  title?: string;
   playlists: Playlist[];
   albums?: AlbumRecord[];
   onSelectPlaylist: (playlistId: number, trackIds: number[]) => void;
@@ -24,7 +25,8 @@ export interface PlaylistSelectModalProps {
 export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
   isOpen,
   onClose,
-  tracks,
+  trackIds,
+  title,
   playlists,
   albums = [],
   onSelectPlaylist,
@@ -48,8 +50,7 @@ export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
     );
   }, [playlists, search]);
 
-  if (!isOpen || tracks.length === 0) return null;
-  const trackIds = tracks.map((track) => track.id);
+  if (!isOpen || trackIds.length === 0) return null;
 
   const handleQuickCreate = async () => {
     const trimmed = quickName.trim();
@@ -68,7 +69,7 @@ export const PlaylistSelectModal: React.FC<PlaylistSelectModalProps> = ({
       <ModalHeader
         titleId={`${id}-title`}
         title={loc.playlists.title}
-        subtitle={tracks.length === 1 ? fmt(loc.playlists.addToModalSubtitle, tracks[0].title) : fmt(loc.playlists.addManySubtitle, String(tracks.length))}
+        subtitle={title ? fmt(loc.playlists.addToModalSubtitle, title) : fmt(loc.playlists.addManySubtitle, String(trackIds.length))}
         icon={<FolderPlus size={20} />}
         onClose={onClose}
         closeLabel={loc.common.close}

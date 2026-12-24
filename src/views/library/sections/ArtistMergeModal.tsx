@@ -3,7 +3,7 @@ import { Button, EmptyState, ModalBody, ModalHeader, ModalShell, TextField } fro
 import { Search, Users } from '../../../components/ui/icons';
 import { isMergeableArtist } from '../../../hooks/useArtistMerges';
 import type { Translations } from '../../../i18n';
-import type { ArtistIndexEntry } from '../../../types/library';
+import type { ArtistSummary } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 import { normalizeStr } from '../../../utils/textNormalize';
 
@@ -13,7 +13,7 @@ const MAX_ROWS = 100;
 export interface ArtistMergeModalProps {
   /** The artist that will be listed under the picked one. */
   name: string;
-  artists: readonly ArtistIndexEntry[];
+  artists: readonly ArtistSummary[];
   isBusy: boolean;
   onPick: (into: string) => void;
   onClose: () => void;
@@ -28,7 +28,7 @@ export function ArtistMergeModal({ name, artists, isBusy, onPick, onClose, loc }
   const matches = useMemo(
     () =>
       artists
-        .filter((artist) => artist.name !== name && isMergeableArtist(artist.name) && normalizeStr(artist.name).includes(query))
+        .filter((artist) => artist.name && artist.name !== name && isMergeableArtist(artist.name) && normalizeStr(artist.name).includes(query))
         .slice(0, MAX_ROWS),
     [artists, name, query],
   );
@@ -59,7 +59,7 @@ export function ArtistMergeModal({ name, artists, isBusy, onPick, onClose, loc }
           <div className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
             {matches.map((artist) => (
               <Button
-                key={artist.id}
+                key={artist.name}
                 variant="ghost"
                 disabled={isBusy}
                 onClick={() => onPick(artist.name)}
@@ -67,7 +67,7 @@ export function ArtistMergeModal({ name, artists, isBusy, onPick, onClose, loc }
               >
                 <span className="min-w-0 truncate">{artist.name}</span>
                 <span className="shrink-0 text-xs font-normal text-fg-muted">
-                  {fmt(loc.library.artistTracksCount, String(artist.primary_track_ids.length + artist.other_track_ids.length))}
+                  {fmt(loc.library.artistTracksCount, String(artist.track_count + artist.guest_count))}
                 </span>
               </Button>
             ))}

@@ -17,6 +17,10 @@
     {
       "en": "The library now groups artists and albums more consistently: different spellings of a name become one artist, the discs of an album become one album, and collaborations are listed under each artist your library already knows.",
       "pl": "Biblioteka spójniej grupuje wykonawców i albumy: różne zapisy nazwy to jeden wykonawca, płyty jednego wydania to jeden album, a wspólne utwory trafiają do każdego wykonawcy znanego już w bibliotece."
+    },
+    {
+      "en": "Artists and library filters open much faster in large libraries and use less memory, because the app no longer loads every song first.",
+      "pl": "Widok Wykonawcy i filtry biblioteki otwierają się znacznie szybciej w dużych bibliotekach i zużywają mniej pamięci, bo aplikacja nie wczytuje już najpierw wszystkich utworów."
     }
   ],
   "fixed": [

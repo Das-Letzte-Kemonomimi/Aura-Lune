@@ -2,13 +2,19 @@
 //! album stats, and track ID sampling for shuffle-all without sending 50k rows over IPC.
 
 mod album_stats;
+mod artists;
 mod builder;
+mod facets;
 mod ranking;
+mod track_ids;
 
 use crate::sql_helpers::unix_now_secs;
 use crate::{Database, StorageError, TrackRecord};
 pub use album_stats::AlbumWithStatsRecord;
+pub use artists::{ArtistSummary, ArtistTracks};
 use builder::*;
+pub use facets::{FacetColumn, FacetSelection, LibraryFacets};
+use ranking::has_own_ranking;
 use serde::{Deserialize, Serialize};
 use sqlx::{Arguments, FromRow, Row};
 use std::collections::HashMap;
@@ -189,11 +195,7 @@ impl Database {
         let scope = self.resolve_scope(q, now_secs).await?;
         let group_key = group_key_sql(q.group_by.as_deref());
 
-        // Special rankings that preserve non-SQL ordering (saved smart playlist rank or forgotten gem score).
-        if (q.sort_field.is_empty() || q.sort_field == "default")
-            && group_key.is_none()
-            && (scope.smart_ids.is_some() || q.smart_filter.as_deref() == Some("forgotten"))
-        {
+        if has_own_ranking(q, &scope) {
             return self
                 .query_custom_ranked_page(q, &scope, summary, page_size, now_secs)
                 .await;
@@ -434,39 +436,6 @@ impl Database {
             }
         }
         Ok(out)
-    }
-
-    /// Returns matching track IDs (optionally shuffled in SQLite) for bulk queue actions without
-    /// pulling 50k JSON track records across IPC.
-    pub async fn query_library_track_ids(
-        &self,
-        q: &LibraryTrackQuery,
-        limit: Option<u32>,
-        shuffle: bool,
-    ) -> Result<Vec<i64>, StorageError> {
-        let now_secs = unix_now_secs();
-        let scope = self.resolve_scope(q, now_secs).await?;
-        let (filter_sql, mut args) = where_sql(q, &scope, now_secs);
-        let order_sql = if shuffle {
-            "RANDOM()".to_string()
-        } else {
-            order_by_sql(q, &scope).0
-        };
-        let limit_sql = match limit {
-            Some(lim) => {
-                let _ = args.add(i64::from(lim));
-                " LIMIT ?"
-            }
-            None => "",
-        };
-        let sql = format!(
-            "SELECT t.id {} {filter_sql} ORDER BY {order_sql}{limit_sql};",
-            from_sql(&[&filter_sql, &order_sql])
-        );
-        let ids: Vec<i64> = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), args)
-            .fetch_all(&self.pool)
-            .await?;
-        Ok(ids)
     }
 }
 

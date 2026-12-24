@@ -25,15 +25,29 @@ pub(super) fn forgotten_gem_score(
     weight * (1.0 + days_since).log2()
 }
 
+/// Whether the list is ranked here: the default order of a saved smart playlist or of the forgotten
+/// gems. Sorting or grouping such a list is left to SQLite.
+pub(super) fn has_own_ranking(q: &LibraryTrackQuery, scope: &QueryScope) -> bool {
+    (q.sort_field.is_empty() || q.sort_field == "default")
+        && group_key_sql(q.group_by.as_deref()).is_none()
+        && (scope.smart_ids.is_some() || q.smart_filter.as_deref() == Some("forgotten"))
+}
+
+/// Every match in its ranked order.
+pub(super) struct RankedTracks {
+    pub(super) ids: Vec<i64>,
+    total_duration_ms: i64,
+    total_size_bytes: i64,
+}
+
 impl Database {
-    pub(super) async fn query_custom_ranked_page(
+    /// Ranks a list for which [`has_own_ranking`] holds.
+    pub(super) async fn ranked_tracks(
         &self,
         q: &LibraryTrackQuery,
         scope: &QueryScope,
-        summary: LibrarySummary,
-        page_size: u32,
         now_secs: i64,
-    ) -> Result<LibraryTrackPage, StorageError> {
+    ) -> Result<RankedTracks, StorageError> {
         let (filter_sql, args) = where_sql(q, scope, now_secs);
         let sql = format!(
             "SELECT t.id, t.play_count, t.last_played_at, t.is_favorite, t.rating, t.duration_ms, t.file_size \
@@ -46,7 +60,7 @@ impl Database {
 
         let total_duration_ms = rows.iter().map(|r| r.get::<i64, _>("duration_ms")).sum();
         let total_size_bytes = rows.iter().map(|r| r.get::<i64, _>("file_size")).sum();
-        let mut ranked_ids: Vec<i64> = if let Some(ids) = &scope.smart_ids {
+        let mut ids: Vec<i64> = if let Some(ids) = &scope.smart_ids {
             let rank: HashMap<i64, usize> =
                 ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
             let mut matched: Vec<i64> = rows.into_iter().map(|r| r.get("id")).collect();
@@ -69,8 +83,28 @@ impl Database {
         };
 
         if q.sort_order.eq_ignore_ascii_case("desc") {
-            ranked_ids.reverse();
+            ids.reverse();
         }
+        Ok(RankedTracks {
+            ids,
+            total_duration_ms,
+            total_size_bytes,
+        })
+    }
+
+    pub(super) async fn query_custom_ranked_page(
+        &self,
+        q: &LibraryTrackQuery,
+        scope: &QueryScope,
+        summary: LibrarySummary,
+        page_size: u32,
+        now_secs: i64,
+    ) -> Result<LibraryTrackPage, StorageError> {
+        let RankedTracks {
+            ids: ranked_ids,
+            total_duration_ms,
+            total_size_bytes,
+        } = self.ranked_tracks(q, scope, now_secs).await?;
         let total_u64 = ranked_ids.len() as u64;
         let max_page = total_u64.div_ceil(u64::from(page_size)).max(1) as u32;
         let page = q.page.max(1).min(max_page);

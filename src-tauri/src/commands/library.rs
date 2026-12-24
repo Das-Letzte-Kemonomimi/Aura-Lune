@@ -226,7 +226,7 @@ pub async fn shuffle_library_query(
 ) -> Result<Option<QueueItem>, CommandError> {
     let ids = state
         .db
-        .query_library_track_ids(&query, Some(MAX_SHUFFLE_QUEUE_ITEMS), true)
+        .sample_library_track_ids(&query, MAX_SHUFFLE_QUEUE_ITEMS)
         .await?;
     if ids.is_empty() {
         return Ok(None);

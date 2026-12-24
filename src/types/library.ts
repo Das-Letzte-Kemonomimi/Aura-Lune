@@ -259,6 +259,56 @@ export interface MergedArtist {
   shown_as: string;
 }
 
+/** Totals of one artist. Plays, time and albums count only the artist's own tracks. */
+export interface ArtistSummary {
+  /** Empty for the tracks that name no artist. */
+  name: string;
+  /** Tracks where the artist is a primary credit. */
+  track_count: number;
+  /** Tracks where the artist is featured or a voice actor. */
+  guest_count: number;
+  album_count: number;
+  play_count: number;
+  duration_ms: number;
+  cover_album_id: number | null;
+}
+
+/** The tracks of one artist, each list by disc and track number. */
+export interface ArtistTracks {
+  own: TrackRecord[];
+  guest: TrackRecord[];
+}
+
+/** The picked value of each column of the filter pane. */
+export interface FacetSelection {
+  genre: string | null;
+  artist: string | null;
+  album: number | null;
+  composer: string | null;
+  format: string | null;
+  /** First year of the decade. */
+  decade: number | null;
+}
+
+/** One filter column, counted over the tracks that the picks in the other columns leave. */
+export interface FacetColumn<T extends string | number = string | number> {
+  /** Whether any track of the library has a value here, whatever is picked. */
+  in_library: boolean;
+  /** Tracks left by the other columns, with or without a value here. */
+  total: number;
+  /** Values with their track counts, in no particular order. */
+  values: Array<[T, number]>;
+}
+
+export interface LibraryFacets {
+  genre: FacetColumn<string>;
+  artist: FacetColumn<string>;
+  album: FacetColumn<number>;
+  composer: FacetColumn<string>;
+  format: FacetColumn<string>;
+  decade: FacetColumn<number>;
+}
+
 /** What the library is made of. */
 export interface LibraryComposition {
   total_tracks: number;

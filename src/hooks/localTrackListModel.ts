@@ -3,7 +3,7 @@ import { matchesTrackFilters, type TrackFilters } from '../views/library/section
 import { forgottenGemScore, isForgottenGem, trackComparator, type LibrarySortField } from '../views/library/sections/trackModel';
 import { splitTagValues } from '../utils/tagValues';
 import { normalizeStr } from '../utils/textNormalize';
-import { artistsOf, type ArtistsByTrack } from '../utils/trackArtists';
+import { artistsOf } from '../utils/trackArtists';
 import type { LibraryFormatFilter, SmartPlaylistFilter } from './libraryListTypes';
 
 // The track list worked out in memory: used until the first page of the database query arrives.
@@ -143,7 +143,6 @@ export interface LocalTrackFilter {
   nowSeconds: number;
   facetFormat: string | null;
   facetArtist: string | null;
-  artistsByTrack: ArtistsByTrack;
   facetComposer: string | null;
   facetAlbumId: number | null;
   trackFilters: TrackFilters;
@@ -171,7 +170,7 @@ export function filterTracks(
     if (!matchesFormat(track, indexed.formatLower, filter.format)) return false;
     if (filter.smartRank ? !filter.smartRank.has(track.id) : !matchesSmartFilter(track, filter.smart, filter.nowSeconds)) return false;
     if (filter.facetFormat && track.format.toUpperCase() !== filter.facetFormat) return false;
-    if (filter.facetArtist && !artistsOf(track, filter.artistsByTrack).includes(filter.facetArtist)) return false;
+    if (filter.facetArtist && !artistsOf(track).includes(filter.facetArtist)) return false;
     if (filter.facetComposer && !splitTagValues(track.composer).includes(filter.facetComposer)) return false;
     if (filter.facetAlbumId !== null && track.album_id !== filter.facetAlbumId) return false;
     const year = track.album_id != null ? albumTextById.get(track.album_id)?.year : null;
