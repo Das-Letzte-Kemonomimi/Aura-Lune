@@ -1,3 +1,4 @@
+import { countFor, growPool } from './detail';
 import { type AmbienceScene, type AmbienceStage } from './stage';
 
 interface Firefly {
@@ -15,7 +16,7 @@ interface Firefly {
 
 /** Pulsing lights that drift upwards. */
 export function firefliesScene(stage: AmbienceStage): AmbienceScene {
-  const { ctx } = stage;
+  const { ctx, rng } = stage;
   const fireflyGlowColors = [
     'rgba(234, 179, 8, 0.55)',
     'rgba(163, 230, 53, 0.50)',
@@ -29,24 +30,27 @@ export function firefliesScene(stage: AmbienceStage): AmbienceScene {
     'rgba(253, 230, 138, 0.95)',
   ];
 
-  const fireflies: Firefly[] = Array.from({ length: 34 }, () => {
-    const cIdx = Math.floor(Math.random() * fireflyGlowColors.length);
+  const fireflies: Firefly[] = [];
+  const createFirefly = (): Firefly => {
+    const cIdx = Math.floor(rng() * fireflyGlowColors.length);
     return {
-      x: Math.random() * stage.width,
-      y: Math.random() * stage.height,
-      radius: 1.8 + Math.random() * 2.2,
-      speedX: (Math.random() - 0.5) * 0.4,
-      speedY: 0.25 + Math.random() * 0.45,
-      phase: Math.random() * Math.PI * 2,
-      pulseSpeed: 0.02 + Math.random() * 0.03,
-      driftAngle: Math.random() * Math.PI * 2,
+      x: rng() * stage.width,
+      y: rng() * stage.height,
+      radius: 1.8 + rng() * 2.2,
+      speedX: (rng() - 0.5) * 0.4,
+      speedY: 0.25 + rng() * 0.45,
+      phase: rng() * Math.PI * 2,
+      pulseSpeed: 0.02 + rng() * 0.03,
+      driftAngle: rng() * Math.PI * 2,
       color: fireflyCoreColors[cIdx],
       glowColor: fireflyGlowColors[cIdx],
     };
-  });
+  };
 
   return (k) => {
-    for (const f of fireflies) {
+    const count = growPool(fireflies, countFor(stage, 34), createFirefly);
+    for (let i = 0; i < count; i += 1) {
+      const f = fireflies[i];
       f.y -= f.speedY * k;
       f.driftAngle += 0.015 * k;
       f.x += (Math.sin(f.driftAngle) * 0.55 + f.speedX) * k;
@@ -54,7 +58,7 @@ export function firefliesScene(stage: AmbienceStage): AmbienceScene {
 
       if (f.y < -20) {
         f.y = stage.height + 15;
-        f.x = Math.random() * stage.width;
+        f.x = rng() * stage.width;
       }
       if (f.x > stage.width + 20) {
         f.x = -20;

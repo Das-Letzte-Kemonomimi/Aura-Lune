@@ -1,3 +1,4 @@
+import { countFor, growPool } from './detail';
 import { glowPainter, type AmbienceScene, type AmbienceStage } from './stage';
 
 interface Meteor {
@@ -26,21 +27,23 @@ interface Star {
 
 /** Twinkling stars with a meteor now and then. */
 export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
-  const { ctx } = stage;
+  const { ctx, rng } = stage;
   const drawGlow = glowPainter(ctx);
-  const backgroundStars: Star[] = Array.from({ length: 45 }, () => ({
-    x: Math.random() * stage.width,
-    y: Math.random() * stage.height,
-    radius: 0.8 + Math.random() * 1.8,
-    phase: Math.random() * Math.PI * 2,
-    pulseSpeed: 0.015 + Math.random() * 0.03,
-    color: Math.random() > 0.4 ? 'rgba(255, 255, 255, 0.9)' : 'rgba(167, 139, 250, 0.85)',
-  }));
+  const backgroundStars: Star[] = [];
+  const createStar = (): Star => ({
+    x: rng() * stage.width,
+    y: rng() * stage.height,
+    radius: 0.8 + rng() * 1.8,
+    phase: rng() * Math.PI * 2,
+    pulseSpeed: 0.015 + rng() * 0.03,
+    color: rng() > 0.4 ? 'rgba(255, 255, 255, 0.9)' : 'rgba(167, 139, 250, 0.85)',
+  });
 
-  const meteors: Meteor[] = Array.from({ length: 5 }, () => {
-    const length = 60 + Math.random() * 80;
-    const angle = Math.PI / 4 + (Math.random() - 0.5) * 0.2; // ~45 deg
-    const tailColor = Math.random() > 0.5 ? 'rgba(139, 92, 246, 0.7)' : 'rgba(56, 189, 248, 0.7)';
+  const meteors: Meteor[] = [];
+  const createMeteor = (): Meteor => {
+    const length = 60 + rng() * 80;
+    const angle = Math.PI / 4 + (rng() - 0.5) * 0.2; // ~45 deg
+    const tailColor = rng() > 0.5 ? 'rgba(139, 92, 246, 0.7)' : 'rgba(56, 189, 248, 0.7)';
     const tailX = -Math.cos(angle) * length;
     const tailY = -Math.sin(angle) * length;
     const tail = ctx.createLinearGradient(0, 0, tailX, tailY);
@@ -48,23 +51,27 @@ export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
     tail.addColorStop(0.3, tailColor);
     tail.addColorStop(1, 'rgba(0, 0, 0, 0)');
     return {
-      x: Math.random() * stage.width,
+      x: rng() * stage.width,
       y: -50,
-      speed: 14 + Math.random() * 10,
+      speed: 14 + rng() * 10,
       angle,
-      thickness: 1.5 + Math.random() * 1.5,
+      thickness: 1.5 + rng() * 1.5,
       tailColor,
       tail,
       tailX,
       tailY,
       active: false,
-      cooldown: Math.floor(Math.random() * 120),
+      cooldown: Math.floor(rng() * 120),
     };
-  });
+  };
 
   return (k) => {
+    const starCount = growPool(backgroundStars, countFor(stage, 45), createStar);
+    const meteorCount = growPool(meteors, countFor(stage, 5), createMeteor);
+
     // Star background
-    for (const s of backgroundStars) {
+    for (let i = 0; i < starCount; i += 1) {
+      const s = backgroundStars[i];
       s.phase += s.pulseSpeed * k;
       ctx.globalAlpha = 0.3 + (Math.sin(s.phase) + 1) * 0.35;
       ctx.beginPath();
@@ -75,14 +82,15 @@ export function meteorShowerScene(stage: AmbienceStage): AmbienceScene {
     ctx.globalAlpha = 1;
 
     // Falling meteors
-    for (const m of meteors) {
+    for (let i = 0; i < meteorCount; i += 1) {
+      const m = meteors[i];
       if (!m.active) {
         m.cooldown -= k;
         if (m.cooldown <= 0) {
           m.active = true;
-          m.x = Math.random() * stage.width * 1.2 - stage.width * 0.2;
+          m.x = rng() * stage.width * 1.2 - stage.width * 0.2;
           m.y = -40;
-          m.cooldown = 80 + Math.floor(Math.random() * 150);
+          m.cooldown = 80 + Math.floor(rng() * 150);
         }
         continue;
       }

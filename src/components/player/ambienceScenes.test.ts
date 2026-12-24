@@ -1,10 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mulberry32 } from '../../utils/seededRandom';
 import { createAmbienceScene, type AmbienceStage } from './ambienceScenes';
 
 function stageOf(width: number): AmbienceStage & { fillText: ReturnType<typeof vi.fn> } {
   const fillText = vi.fn();
   const ctx = { fillText, drawImage: vi.fn(), font: '', fillStyle: '' } as unknown as CanvasRenderingContext2D;
-  return { ctx, width, height: 400, fillText };
+  return {
+    ctx,
+    width,
+    height: 400,
+    resolution: 1,
+    density: 1,
+    rng: mulberry32(1),
+    pulse: { energy: 0, beat: 0 },
+    fillText,
+  };
 }
 
 describe('matrix rain', () => {
@@ -19,5 +29,24 @@ describe('matrix rain', () => {
     stage.width = 320;
     for (let i = 0; i < 80; i++) scene(1);
     expect(columns()).toBe(20);
+  });
+});
+
+describe('snow', () => {
+  it('shows fewer flakes at a lower density and brings back the same ones', () => {
+    const arc = vi.fn();
+    const ctx = { arc, beginPath: vi.fn(), fill: vi.fn(), fillStyle: '' } as unknown as CanvasRenderingContext2D;
+    const stage: AmbienceStage = { ...stageOf(400), ctx };
+    const scene = createAmbienceScene('snow', stage);
+    const draw = () => {
+      arc.mockClear();
+      scene(0);
+      return arc.mock.calls.map(([x, y]) => [x, y]);
+    };
+    const all = draw();
+    stage.density = 0.5;
+    expect(draw()).toEqual(all.slice(0, all.length / 2));
+    stage.density = 1;
+    expect(draw()).toEqual(all);
   });
 });

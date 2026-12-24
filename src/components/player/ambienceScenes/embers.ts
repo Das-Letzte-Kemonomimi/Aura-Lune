@@ -1,3 +1,4 @@
+import { countFor, growPool } from './detail';
 import { glowPainter, type AmbienceScene, type AmbienceStage } from './stage';
 
 interface Ember {
@@ -16,7 +17,7 @@ interface Ember {
 
 /** Sparks that rise from below. */
 export function embersScene(stage: AmbienceStage): AmbienceScene {
-  const { ctx } = stage;
+  const { ctx, rng } = stage;
   const drawGlow = glowPainter(ctx);
   const emberColorPairs = [
     { core: 'rgba(255, 255, 255, 0.95)', glow: 'rgba(239, 68, 68, 0.85)' },
@@ -25,36 +26,39 @@ export function embersScene(stage: AmbienceStage): AmbienceScene {
     { core: 'rgba(253, 186, 116, 0.95)', glow: 'rgba(234, 88, 12, 0.80)' },
   ];
 
-  const embers: Ember[] = Array.from({ length: 42 }, () => {
-    const c = emberColorPairs[Math.floor(Math.random() * emberColorPairs.length)];
+  const embers: Ember[] = [];
+  const createEmber = (): Ember => {
+    const c = emberColorPairs[Math.floor(rng() * emberColorPairs.length)];
     return {
-      x: Math.random() * stage.width,
-      y: stage.height + Math.random() * 50,
-      radius: 1.2 + Math.random() * 2.2,
-      speedY: 0.8 + Math.random() * 1.5,
-      speedX: (Math.random() - 0.5) * 0.4,
-      sway: Math.random() * Math.PI * 2,
-      swaySpeed: 0.02 + Math.random() * 0.03,
-      phase: Math.random() * Math.PI * 2,
-      pulseSpeed: 0.03 + Math.random() * 0.04,
+      x: rng() * stage.width,
+      y: stage.height + rng() * 50,
+      radius: 1.2 + rng() * 2.2,
+      speedY: 0.8 + rng() * 1.5,
+      speedX: (rng() - 0.5) * 0.4,
+      sway: rng() * Math.PI * 2,
+      swaySpeed: 0.02 + rng() * 0.03,
+      phase: rng() * Math.PI * 2,
+      pulseSpeed: 0.03 + rng() * 0.04,
       coreColor: c.core,
       glowColor: c.glow,
     };
-  });
+  };
   let tick = 0;
 
   return (k) => {
     tick += k;
     const wind = Math.sin(tick * 0.012) * 0.5;
-    for (const e of embers) {
+    const count = growPool(embers, countFor(stage, 42), createEmber);
+    for (let i = 0; i < count; i += 1) {
+      const e = embers[i];
       e.y -= e.speedY * k; // Sparks rise upwards
       e.sway += e.swaySpeed * k;
       e.x += (Math.sin(e.sway) * 0.6 + e.speedX + wind) * k;
       e.phase += e.pulseSpeed * k;
 
       if (e.y < -30) {
-        e.y = stage.height + 10 + Math.random() * 30;
-        e.x = Math.random() * stage.width;
+        e.y = stage.height + 10 + rng() * 30;
+        e.x = rng() * stage.width;
       }
       if (e.x > stage.width + 20) {
         e.x = -20;

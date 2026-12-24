@@ -1,3 +1,4 @@
+import { countFor, growPool } from './detail';
 import { type AmbienceScene, type AmbienceStage } from './stage';
 
 interface Petal {
@@ -15,7 +16,7 @@ interface Petal {
 
 /** Cherry petals in a slow wind. */
 export function sakuraScene(stage: AmbienceStage): AmbienceScene {
-  const { ctx } = stage;
+  const { ctx, rng } = stage;
   const petalColors = [
     'rgba(255, 183, 197, 0.75)',
     'rgba(244, 114, 182, 0.70)',
@@ -23,18 +24,19 @@ export function sakuraScene(stage: AmbienceStage): AmbienceScene {
     'rgba(253, 232, 240, 0.85)',
   ];
 
-  const petals: Petal[] = Array.from({ length: 36 }, () => ({
-    x: Math.random() * stage.width,
-    y: Math.random() * stage.height - stage.height,
-    size: 9 + Math.random() * 8,
-    speedY: 0.9 + Math.random() * 1.4,
-    speedX: 0.4 + Math.random() * 0.9,
-    angle: Math.random() * Math.PI * 2,
-    angleSpeed: 0.01 + Math.random() * 0.02,
-    flip: Math.random() * Math.PI,
-    flipSpeed: 0.015 + Math.random() * 0.03,
-    color: petalColors[Math.floor(Math.random() * petalColors.length)],
-  }));
+  const petals: Petal[] = [];
+  const createPetal = (): Petal => ({
+    x: rng() * stage.width,
+    y: rng() * stage.height - stage.height,
+    size: 9 + rng() * 8,
+    speedY: 0.9 + rng() * 1.4,
+    speedX: 0.4 + rng() * 0.9,
+    angle: rng() * Math.PI * 2,
+    angleSpeed: 0.01 + rng() * 0.02,
+    flip: rng() * Math.PI,
+    flipSpeed: 0.015 + rng() * 0.03,
+    color: petalColors[Math.floor(rng() * petalColors.length)],
+  });
 
   // Draw a single sakura petal
   const drawPetal = (p: Petal) => {
@@ -56,7 +58,9 @@ export function sakuraScene(stage: AmbienceStage): AmbienceScene {
   return (k) => {
     tick += k;
     const wind = Math.sin(tick * 0.008) * 0.75;
-    for (const p of petals) {
+    const count = growPool(petals, countFor(stage, 36), createPetal);
+    for (let i = 0; i < count; i += 1) {
+      const p = petals[i];
       p.y += p.speedY * k;
       p.x += (p.speedX + wind) * k;
       p.angle += p.angleSpeed * k;
@@ -64,7 +68,7 @@ export function sakuraScene(stage: AmbienceStage): AmbienceScene {
 
       if (p.y > stage.height + 20) {
         p.y = -20;
-        p.x = Math.random() * stage.width;
+        p.x = rng() * stage.width;
       }
       if (p.x > stage.width + 20) {
         p.x = -20;
