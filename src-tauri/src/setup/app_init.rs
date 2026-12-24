@@ -186,7 +186,7 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
         )),
         text_encoder: Arc::default(),
         window_revealed: AtomicBool::new(false),
-        window_hidden: AtomicBool::new(false),
+        window_activity: Default::default(),
         waveform_cache: Arc::default(),
         audio_reports: Default::default(),
         engine,

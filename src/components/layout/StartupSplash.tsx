@@ -65,7 +65,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
         <div className="relative flex size-26 items-center justify-center">
           <div
             aria-hidden="true"
-            className="absolute inset-0 rounded-full border border-line-accent/60 shadow-halo-2xl shadow-accent-purple/30 motion-safe:animate-spin-slow"
+            className="absolute inset-0 rounded-full border border-line-accent/60 shadow-halo-2xl shadow-accent-purple/30 motion-safe:animate-spin [animation-duration:4s]"
           />
           <div className="relative flex size-22 items-center justify-center rounded-full border border-line bg-surface/95 shadow-halo-2xl shadow-accent-purple/30">
             <img

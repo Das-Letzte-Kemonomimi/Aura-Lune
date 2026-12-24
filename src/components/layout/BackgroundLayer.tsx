@@ -4,6 +4,7 @@ import { cssVars } from '../../utils/cssVars';
 import { isVideoBackgroundRef } from '../../utils/mediaUrl';
 import { effectiveDim } from '../../utils/wallpaperBrightness';
 import { useIsBrightWallpaper } from '../../hooks/useIsBrightWallpaper';
+import { WallpaperVideo } from './WallpaperVideo';
 
 export interface BackgroundLayerProps {
   themeBgImage: string | null;
@@ -27,16 +28,12 @@ export const BackgroundLayer: React.FC<BackgroundLayerProps> = ({
   return (
     <>
       {isVideo ? (
-        <video
+        <WallpaperVideo
           className={cn(
             'pointer-events-none fixed inset-0 z-0 size-full scale-105 object-cover',
             hasBlur && '[filter:blur(var(--bg-blur))]',
           )}
           src={themeBgImage!}
-          autoPlay
-          loop
-          muted
-          playsInline
           style={blur}
         />
       ) : (

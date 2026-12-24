@@ -285,6 +285,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = React.memo(({
     },
     {
       pixelRatio: 'device',
+      inBackground: 'live',
       // Redraws are event-driven (progress, hover, drag) except the gliding DJ wave and the loading blink.
       maxFps: isMoving ? 60 : isWaiting ? 30 : undefined,
       onResize: ({ width }) => {

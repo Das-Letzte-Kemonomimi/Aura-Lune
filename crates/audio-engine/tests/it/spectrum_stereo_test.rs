@@ -10,6 +10,15 @@ use std::time::Duration;
 
 /// The frames received while a stereo file plays for 1.2 s, then stops for half a second.
 fn frames_of(name: &str, rate: u32, frame: impl Fn(f32) -> [f32; 2]) -> Vec<VisualFrame> {
+    frames_at_pace(name, rate, false, frame)
+}
+
+fn frames_at_pace(
+    name: &str,
+    rate: u32,
+    slow: bool,
+    frame: impl Fn(f32) -> [f32; 2],
+) -> Vec<VisualFrame> {
     gst::init().expect("gst init");
     let path = std::env::temp_dir().join(format!("{name}_{rate}_{}.wav", std::process::id()));
     let samples: Vec<f32> = (0..rate * 2)
@@ -24,6 +33,7 @@ fn frames_of(name: &str, rate: u32, frame: impl Fn(f32) -> [f32; 2]) -> Vec<Visu
     let engine = AudioEngine::with_sink(sink).expect("engine");
     let frames: Arc<Mutex<Vec<VisualFrame>>> = Arc::default();
     let received = Arc::clone(&frames);
+    engine.set_visual_frames_slow(slow);
     engine.set_visual_frame_sink(Some(Arc::new(move |frame| {
         received.lock().unwrap().push(frame.clone());
     })));
@@ -74,4 +84,17 @@ fn test_a_hard_panned_tone_shows_on_its_own_channel() {
         assert_eq!(loudest(&frame.bands[1]), 0);
         assert_eq!(frame.peak[1], 0.0);
     }
+}
+
+#[test]
+fn test_slow_frames_are_fewer_but_measure_the_same() {
+    let frames = frames_at_pace("slow", 44_100, true, |t| {
+        [0.5 * (TAU * 1_000.0 * t).sin(); 2]
+    });
+    // 1.2 s at 15 a second, with room for a busy machine and the start of the playback
+    assert!((8..=20).contains(&frames.len()), "{} frames", frames.len());
+    let frame = &frames[frames.len() / 2];
+    assert!((frame.peak[0] - 0.5).abs() < 0.02, "{:?}", frame.peak);
+    assert!(frame.loudness.momentary > -12.0, "{:?}", frame.loudness);
+    assert_eq!(frames.last(), Some(&VisualFrame::SILENT));
 }

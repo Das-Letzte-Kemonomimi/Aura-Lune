@@ -56,7 +56,7 @@ export function useSungFill(
       // Each event wakes the loop again, so it also rests on a line that is finished.
       return !clock.isStalled(now) && !prefersReducedMotion() && lyricMs < (pieces.at(-1)?.endMs ?? 0);
     },
-    { maxFps: FILL_FPS },
+    { maxFps: FILL_FPS, inBackground: 'live' },
   );
 
   useEffect(() => {

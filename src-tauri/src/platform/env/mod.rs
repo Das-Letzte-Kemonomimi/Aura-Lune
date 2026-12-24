@@ -275,3 +275,9 @@ impl StartupEnv {
 pub fn configure_webview(app: &tauri::App) {
     imp::configure_webview(app);
 }
+
+/// Reports whenever the compositor stops or resumes showing the window, e.g. when the user goes
+/// to another workspace. Does nothing where the desktop does not say so.
+pub fn watch_window_obscured(window: &tauri::WebviewWindow, on_change: impl Fn(bool) + 'static) {
+    imp::watch_window_obscured(window, on_change);
+}

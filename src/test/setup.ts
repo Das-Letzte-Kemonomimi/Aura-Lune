@@ -6,6 +6,7 @@ import { livePlayback } from '../state/livePlayback';
 import { clearRecapCache } from '../state/recapCache';
 import { resetSettingsData } from '../state/settingsData';
 import { resetVisualizerFeed } from '../state/visualizerFeed';
+import { setFreezesInBackground, setHostActivity } from '../state/windowActivity';
 
 vi.mock('@tauri-apps/api/core', async () => {
   const { invokeMock: shared } = await import('./ipcMock');
@@ -24,6 +25,8 @@ beforeEach(() => {
   invokeMock.mockResolvedValue(undefined);
   livePlayback.reset();
   resetVisualizerFeed();
+  setHostActivity('active');
+  setFreezesInBackground(false);
   resetSettingsData();
   resetSettingsSnapshot();
   resetToolsStatusRequest();

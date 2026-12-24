@@ -267,10 +267,15 @@ impl AudioEngine {
         self.inner.lock_safe().cached_capabilities.clone()
     }
 
-    /// Sends the levels and spectrum of what is being heard to `sink`, 60 times a second while
+    /// Sends the levels and spectrum of what is being heard to `sink`, up to 60 times a second while
     /// audio plays. `None` stops the analyser, which then costs nothing.
     pub fn set_visual_frame_sink(&self, sink: Option<VisualFrameSink>) {
         self.analyser.set_sink(sink);
+    }
+
+    /// Lowers the visual frames to 15 a second, for a picture nobody watches closely.
+    pub fn set_visual_frames_slow(&self, slow: bool) {
+        self.analyser.set_slow(slow);
     }
 }
 

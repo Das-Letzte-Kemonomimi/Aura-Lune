@@ -10,6 +10,7 @@ export const SETTINGS_PREFERENCES: readonly string[] = [
   'auralune_album_view_mode',
   'auralune_ambience_mode',
   'auralune_ambience_opacity',
+  'auralune_background_visuals',
   'auralune_bigscreen_ambience',
   'auralune_bigscreen_ambient_spectrum',
   'auralune_bigscreen_backdrop',

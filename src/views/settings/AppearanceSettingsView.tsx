@@ -25,6 +25,7 @@ import { PlayerBarSettingsGroup } from './PlayerBarSettingsGroup';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 import { AMBIENCE_OPACITY_MIN, useAmbienceOpacity } from '../../hooks/useAmbienceMode';
+import { useBackgroundVisuals } from '../../hooks/useBackgroundVisuals';
 import { useIsBrightWallpaper } from '../../hooks/useIsBrightWallpaper';
 import { SURFACE_OPACITY_MIN, usePageWidth, useSurfaceOpacity } from '../../hooks/useThemeManager';
 
@@ -87,6 +88,7 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   const [ambienceOpacity, setAmbienceOpacity] = useAmbienceOpacity();
   const [surfaceOpacity, setSurfaceOpacity] = useSurfaceOpacity();
   const [pageWidth, setPageWidth] = usePageWidth();
+  const [backgroundVisuals, setBackgroundVisuals] = useBackgroundVisuals();
   const [fontSize, setFontSize] = useFontSize();
   const [uiFont, setUiFont] = useUiFont();
   const systemFonts = useSystemFonts();
@@ -121,6 +123,12 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
   const pageWidthOptions = [
     { value: 'centered', label: loc.settings.pageWidthCentered, column: 'w-1/2' },
     { value: 'wide', label: loc.settings.pageWidthWide, column: 'w-full' },
+  ] as const;
+
+  const backgroundVisualsOptions = [
+    { value: 'slow', label: loc.settings.backgroundVisualsSlow },
+    { value: 'freeze', label: loc.settings.backgroundVisualsFreeze },
+    { value: 'full', label: loc.settings.backgroundVisualsFull },
   ] as const;
 
   const iconStyles = [
@@ -264,6 +272,22 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
           checked={buttonGlowEnabled}
           onChange={onToggleGlow}
         />
+
+        {/* Visuals while another window has the focus */}
+        <SettingRow
+          compact
+          title={loc.settings.backgroundVisualsTitle}
+          description={loc.settings.backgroundVisualsDesc}
+        >
+          <SegmentedControl
+            size="sm"
+            label={loc.settings.backgroundVisualsTitle}
+            items={backgroundVisualsOptions}
+            value={backgroundVisuals}
+            onChange={setBackgroundVisuals}
+            className="flex-wrap"
+          />
+        </SettingRow>
 
         {/* App icon style (Neon Lineout vs Classic Anime) */}
         <SettingRow compact title={loc.settings.appIconTitle}>

@@ -1,7 +1,9 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
 use auralune_desktop::setup::playback_ticker::{
-    EMIT_KEEPALIVE, Emit, TICK_PLAYING, choose_emit, playback_sample,
+    EMIT_BACKGROUND, EMIT_KEEPALIVE, Emit, EmitPace, SinceEmit, TICK_PLAYING, choose_emit,
+    emit_pace, playback_sample,
 };
+use auralune_desktop::setup::window_activity::WindowActivity;
 use domain::PlaybackState;
 use domain::output_path::AudioPathInfo;
 use domain::queue::{LoopMode, QueueItem};
@@ -47,13 +49,22 @@ fn sample_dto(state: PlaybackState, position_ms: u64) -> PlaybackStatusDto {
     }
 }
 
+fn since(elapsed: Duration) -> SinceEmit {
+    SinceEmit {
+        status: elapsed,
+        any: elapsed,
+    }
+}
+
 #[test]
 fn test_full_status_only_when_something_structural_changed() {
     let playing = sample_dto(PlaybackState::Playing, 5_000);
-    let emit = |next: &PlaybackStatusDto| choose_emit(Some(&playing), next, TICK_PLAYING, false);
+    let emit = |next: &PlaybackStatusDto| {
+        choose_emit(Some(&playing), next, since(TICK_PLAYING), EmitPace::Live)
+    };
 
     assert_eq!(
-        choose_emit(None, &playing, Duration::ZERO, false),
+        choose_emit(None, &playing, since(Duration::ZERO), EmitPace::Live),
         Emit::Status
     );
     assert_eq!(emit(&playing.clone()), Emit::Nothing);
@@ -94,7 +105,12 @@ fn test_full_status_only_when_something_structural_changed() {
     }
     // Progress events do not count as the keepalive.
     assert_eq!(
-        choose_emit(Some(&playing), &moved, EMIT_KEEPALIVE, false),
+        choose_emit(
+            Some(&playing),
+            &moved,
+            since(EMIT_KEEPALIVE),
+            EmitPace::Live
+        ),
         Emit::Status
     );
 }
@@ -103,14 +119,50 @@ fn test_full_status_only_when_something_structural_changed() {
 fn test_hidden_window_gets_one_full_status_a_second() {
     let before = sample_dto(PlaybackState::Paused, 5_000);
     let after = sample_dto(PlaybackState::Playing, 5_100);
-    let emit = |since| choose_emit(Some(&before), &after, since, true);
+    let emit = |elapsed| choose_emit(Some(&before), &after, since(elapsed), EmitPace::Keepalive);
 
     assert_eq!(
-        choose_emit(None, &after, Duration::ZERO, true),
+        choose_emit(None, &after, since(Duration::ZERO), EmitPace::Keepalive),
         Emit::Status
     );
     assert_eq!(emit(Duration::from_millis(500)), Emit::Nothing);
     assert_eq!(emit(EMIT_KEEPALIVE), Emit::Status);
+}
+
+#[test]
+fn test_background_window_gets_fewer_positions_but_changes_at_once() {
+    let before = sample_dto(PlaybackState::Playing, 5_000);
+    let moved = sample_dto(PlaybackState::Playing, 5_050);
+    let paused = sample_dto(PlaybackState::Paused, 5_050);
+    let emit = |next: &PlaybackStatusDto, elapsed| {
+        choose_emit(Some(&before), next, since(elapsed), EmitPace::Relaxed)
+    };
+
+    assert_eq!(emit(&moved, TICK_PLAYING), Emit::Nothing);
+    assert_eq!(emit(&moved, EMIT_BACKGROUND), Emit::Progress);
+    assert_eq!(emit(&paused, TICK_PLAYING), Emit::Status);
+}
+
+#[test]
+fn test_pace_follows_the_window_unless_the_page_needs_exact_positions() {
+    use WindowActivity::{Active, Background, Hidden};
+    let middle = sample_dto(PlaybackState::Playing, 90_000);
+    assert_eq!(emit_pace(Active, &middle, false), EmitPace::Live);
+    assert_eq!(emit_pace(Background, &middle, false), EmitPace::Relaxed);
+    assert_eq!(emit_pace(Hidden, &middle, false), EmitPace::Keepalive);
+
+    let ending = sample_dto(PlaybackState::Playing, 178_000);
+    let stream = PlaybackStatusDto {
+        duration_ms: None,
+        ..middle.clone()
+    };
+    let paused = sample_dto(PlaybackState::Paused, 178_000);
+    for activity in [Background, Hidden] {
+        assert_eq!(emit_pace(activity, &middle, true), EmitPace::Live);
+        assert_eq!(emit_pace(activity, &ending, false), EmitPace::Live);
+        assert_ne!(emit_pace(activity, &stream, false), EmitPace::Live);
+        assert_ne!(emit_pace(activity, &paused, true), EmitPace::Live);
+    }
 }
 
 #[test]

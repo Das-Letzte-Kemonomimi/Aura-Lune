@@ -4,9 +4,9 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 341
+- **Registered commands:** 343
 - **Command modules:** 65
-- **Events:** 23 (1 built-in Tauri)
+- **Events:** 24 (1 built-in Tauri)
 
 ## Events
 
@@ -30,6 +30,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://tools-updated` | Backend | `src-tauri/src/commands/tools/auto_update.rs` | `src/hooks/useToolsUpdated.ts` |
 | `auralune://update-checked` | Backend | `src-tauri/src/setup/update_checker.rs` | `src/hooks/useUpdateManager.ts` |
 | `auralune://update-progress` | Backend | `src-tauri/src/updater/install.rs` | `src/hooks/useUpdateManager.ts` |
+| `auralune://window-activity` | Backend | `src-tauri/src/setup/window_activity.rs` | `src/hooks/useWindowActivitySync.ts` |
 | `auralune://ytdlp-download-item-done` | Backend | `src-tauri/src/commands/ytdlp_downloads/manager/mod.rs` | `src/hooks/useDownloadsManager.ts` |
 | `auralune://ytdlp-download-progress` | Backend | `src-tauri/src/commands/ytdlp_downloads/manager/mod.rs` | `src/hooks/useDownloadsManager.ts` |
 | `queue_changed` | Backend | `src-tauri/src/commands/playback/transport.rs` | `src/hooks/useAppBootstrap.ts` |
@@ -455,7 +456,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `seek` | async | 2 | — |
 | `set_section_loop` | async | 1 | Tells the engine that an A-B loop is set on the current track, so it does not move on to the next one before the loop jumps back. |
 | `set_volume` | sync | 2 | — |
-| `start_visualizer` | sync | 1 | Sends the levels and spectrum of what is being heard to `frames`, 60 times a second while audio plays and the window is open. |
+| `start_visualizer` | sync | 1 | Sends the levels and spectrum of what is being heard to `frames`, up to 60 times a second while audio plays and the window is open. |
 | `stop` | async | 1 | — |
 | `stop_visualizer` | sync | 1 | Stops the frames of [`start_visualizer`] and the analyser behind them. |
 
@@ -641,8 +642,10 @@ Complete generated index of every registered Tauri command and event. For host a
 | `get_all_app_settings` | async | 1 | Every stored setting at once, so the UI starts with one call instead of one per setting. |
 | `get_app_setting` | async | 1 | — |
 | `get_app_version` | sync | 1 | — |
+| `get_window_activity` | sync | 1 | How much of the main window can be seen. |
 | `reveal_main_window` | sync | 1 | — |
 | `set_app_setting` | async | 1 | — |
+| `set_full_speed_in_background` | sync | 1 | Keeps the visuals at full speed while another window has the focus. |
 | `set_mini_player_mode` | sync | 1 | Turns the main window into the floating mini player and back. |
 | `show_desktop_notification` | async | 2 | — |
 | `transcode_file` | async | 1 | — |

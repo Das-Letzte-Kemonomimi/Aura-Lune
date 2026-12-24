@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorMessage, invoke } from '../../api/ipc';
 import type { BootState } from '../../hooks/useAppBootstrap';
+import { useBackgroundVisuals } from '../../hooks/useBackgroundVisuals';
 import { useMiniPlayer } from '../../hooks/useMiniPlayer';
 import type { useModalManager } from '../../hooks/useModalManager';
 import { resolveActiveTabAfterNavVisibilityChange, useNavTabs } from '../../hooks/useNavTabs';
 import { usePlayerTab, type PlayerTab } from '../../hooks/usePlayerTab';
 import type { ShowMessage } from '../../hooks/useToasts';
 import { useStableCallback } from '../../hooks/useStableCallback';
+import { useWindowActivitySync } from '../../hooks/useWindowActivitySync';
 import type { Translations } from '../../i18n';
+import { setFreezesInBackground } from '../../state/windowActivity';
 import { isSettingsRedirectTab, type AppTab } from '../../types/navigation';
 
 export interface UseShellDomainOptions {
@@ -47,6 +51,17 @@ export function useShellDomain({ modals, showMessage, loc }: UseShellDomainOptio
   useEffect(() => {
     if (isMiniPlayer) setIsBigScreen(false);
   }, [isMiniPlayer]);
+
+  useWindowActivitySync();
+  const [backgroundVisuals] = useBackgroundVisuals();
+  useEffect(() => setFreezesInBackground(backgroundVisuals === 'freeze'), [backgroundVisuals]);
+  // The big screen is watched from a distance, so it keeps its full speed without the focus.
+  const keepsFullSpeed = isBigScreen || backgroundVisuals === 'full';
+  useEffect(() => {
+    invoke('set_full_speed_in_background', { enabled: keepsFullSpeed }).catch((e: unknown) =>
+      console.warn('Failed to set the background speed:', errorMessage(e)),
+    );
+  }, [keepsFullSpeed]);
 
   // The panel under the Now Playing stage (queue or lyrics).
   const [playerTab, setPlayerTab] = usePlayerTab();

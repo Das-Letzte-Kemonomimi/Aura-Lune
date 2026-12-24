@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { invokeMock } from '../test/ipcMock';
 import { visualizerFrameBytes } from '../test/visualizerFrame';
 import { BAND_COUNT } from '../utils/spectrumBands';
+import { setFreezesInBackground, setHostActivity } from './windowActivity';
 import { currentVisualizerFrame, receiveVisualizerFrame, stopStaleVisualizer, useVisualizerFeed } from './visualizerFeed';
 
 const commands = () => invokeMock.mock.calls.map(([command]) => command);
@@ -34,6 +35,29 @@ describe('visualizer feed', () => {
     expect(commands()).toEqual(['start_visualizer', 'stop_visualizer']);
     setHidden(false);
     expect(commands()).toEqual(['start_visualizer', 'stop_visualizer', 'start_visualizer']);
+    view.unmount();
+  });
+
+  it('pauses in a hidden window, but not in the background', () => {
+    const view = renderHook(() => useVisualizerFeed());
+    act(() => setHostActivity('background'));
+    expect(commands()).toEqual(['start_visualizer']);
+    act(() => setHostActivity('hidden'));
+    expect(commands()).toEqual(['start_visualizer', 'stop_visualizer']);
+    act(() => setHostActivity('active'));
+    expect(commands()).toEqual(['start_visualizer', 'stop_visualizer', 'start_visualizer']);
+    view.unmount();
+  });
+
+  it('stops for a frozen picture, which keeps its levels', () => {
+    const view = renderHook(() => useVisualizerFeed());
+    deliver(0, visualizerFrameBytes({ bands: 1 }));
+    act(() => {
+      setFreezesInBackground(true);
+      setHostActivity('background');
+    });
+    expect(commands()).toEqual(['start_visualizer', 'stop_visualizer']);
+    expect(currentVisualizerFrame().left[0]).toBe(1);
     view.unmount();
   });
 

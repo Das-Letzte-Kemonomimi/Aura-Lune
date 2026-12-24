@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ToggleCard } from '../../../components/ui';
 import { BarChart2 } from '../../../components/ui/icons';
+import { useVisibleInterval } from '../../../hooks/useVisibleInterval';
 import type { Translations } from '../../../i18n';
 import type { AudioOutputs } from '../../../types/audioDevices';
 import { OutputDeviceList } from '../../settings/audio/OutputDeviceList';
@@ -28,9 +29,8 @@ export function SoundStep({
 }: SoundStepProps) {
   useEffect(() => {
     onRefreshOutputs();
-    const timer = window.setInterval(onRefreshOutputs, REFRESH_MS);
-    return () => window.clearInterval(timer);
   }, [onRefreshOutputs]);
+  useVisibleInterval(onRefreshOutputs, REFRESH_MS);
 
   return (
     <>

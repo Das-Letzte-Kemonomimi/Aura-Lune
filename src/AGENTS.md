@@ -7,7 +7,7 @@ This file gives agents the essentials for the React frontend. The repository-wid
 The Aura-Lune UI is a React 19 + TypeScript (strict) + Vite single-page app rendered in the Tauri 2 WebView. It never touches files, audio or the network itself. Everything goes through typed IPC to the Rust host in `src-tauri/`, and the Rust host pushes live state back as events:
 
 - **Commands** (React → Rust): `invoke()` from `src/api/ipc.ts`.
-- **Events** (Rust → React): `auralune://playback-progress` (position, every 50 ms while playing), `auralune://playback-status` (the full status: on any other change, and once a second), `auralune://playback-error`, `auralune://update-checked`, `auralune://update-progress`, …
+- **Events** (Rust → React): `auralune://playback-progress` (position, every 50 ms while playing, less often when the window is in the background or hidden), `auralune://playback-status` (the full status: on any other change, and once a second), `auralune://playback-error`, `auralune://update-checked`, `auralune://update-progress`, …
 
 ## Commands
 
@@ -83,7 +83,7 @@ The backend playback ticker is the clock. The frontend never polls; a watchdog f
 - Anything that draws progress or volume controls reads `useLivePositionMs(fallback)`, `useLiveVolume(fallback)`, or `useLiveSelector(...)`. Event handlers that need the exact position or volume call `currentPositionMs(fallback)` / `currentVolume(fallback)`. **Never read `status.position_ms` or `status.volume` directly**: `AppProviders` does not follow them.
 - Visualizers and level meters call `useVisualizerFeed()` and read `currentVisualizerFrame()` inside their canvas loop. Frames arrive over a Tauri `Channel`, never through React state or the status events.
 - Seeking is two-phase: `handleSeekPreview` writes only to `livePlayback` while dragging (no IPC, no re-render), and `handleSeekCommit` sends one `seek` on release. `isSeekingRef` / `isVolumeInteractingRef` guard against rubber-banding.
-- Per-frame logic (A-B loop) runs inside the progress and status handlers in `usePlaybackController`, not in effects on `status`. Canvas loops (`useCanvasLoop`, `useFrameLoop`) sleep when paused or when `document.hidden`.
+- Per-frame logic (A-B loop) runs inside the progress and status handlers in `usePlaybackController`, not in effects on `status`. Canvas loops (`useCanvasLoop`, `useFrameLoop`) sleep when paused and in a hidden window. In the background they draw 15 frames a second unless `inBackground` says `freeze` (decoration) or `live` (lyrics, position). Read `state/windowActivity` instead of `document.hidden`, which some desktops never set. Poll for data that is only shown with `useVisibleInterval`, not `setInterval`.
 
 ### Views, sections & modals
 

@@ -317,6 +317,8 @@ pub fn run() {
             get_singing_times,
             annotate_lyrics,
             set_mini_player_mode,
+            get_window_activity,
+            set_full_speed_in_background,
             toggle_favorite,
             get_recap,
             get_track_listening_stats,

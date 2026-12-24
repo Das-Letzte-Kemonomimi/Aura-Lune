@@ -619,6 +619,7 @@ fn a_loop_section_reaching_into_the_crossfade_stays_on_its_track() {
     run_until(&engine, reached(500));
 
     engine.set_section_loop(true);
+    assert!(engine.has_section_loop());
     // The loop's end sits halfway into what would be the overlap.
     run_until(&engine, reached(2500));
     assert_eq!(current_id(&engine).as_deref(), Some("first"));
@@ -627,6 +628,7 @@ fn a_loop_section_reaching_into_the_crossfade_stays_on_its_track() {
     assert_eq!(current_id(&engine).as_deref(), Some("first"));
 
     engine.set_section_loop(false);
+    assert!(!engine.has_section_loop());
     run_until(&engine, stopped);
     assert_eq!(current_id(&engine).as_deref(), Some("second"));
 }
