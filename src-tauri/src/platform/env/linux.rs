@@ -431,3 +431,32 @@ pub(super) fn configure_webview(app: &tauri::App) {
         tracing::warn!("Failed to configure WebKitGTK settings: {err}");
     }
 }
+
+/// GTK 3.24 turns the `suspended` state of a Wayland window into a visibility event. WebKitGTK
+/// ignores it on GTK 3, so the page cannot tell by itself (`document.hidden` stays false).
+pub(super) fn watch_window_obscured(
+    window: &tauri::WebviewWindow,
+    on_change: impl Fn(bool) + 'static,
+) {
+    use gtk::prelude::{ObjectExt, ToValue, WidgetExtManual};
+
+    let gtk_window = match window.gtk_window() {
+        Ok(gtk_window) => gtk_window,
+        Err(err) => {
+            tracing::warn!("Failed to follow the visibility of the window: {err}");
+            return;
+        }
+    };
+    gtk_window.add_events(gtk::gdk::EventMask::VISIBILITY_NOTIFY_MASK);
+    gtk_window.connect_local("visibility-notify-event", false, move |values| {
+        let event = values
+            .get(1)
+            .and_then(|value| value.get::<gtk::gdk::Event>().ok())
+            .and_then(|event| event.downcast::<gtk::gdk::EventVisibility>().ok());
+        if let Some(event) = event {
+            on_change(event.state() == gtk::gdk::VisibilityState::FullyObscured);
+        }
+        // GTK goes on with its own handling
+        Some(false.to_value())
+    });
+}

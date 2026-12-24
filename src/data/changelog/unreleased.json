@@ -19,6 +19,10 @@
     {
       "en": "New repair tools check and mend the library database, clear cached covers and streams, and redo song analysis.",
       "pl": "Nowe narzędzia naprawcze sprawdzają i naprawiają bazę biblioteki, czyszczą zapisane okładki i strumienie oraz powtarzają analizę utworów."
+    },
+    {
+      "en": "Aura-Lune now uses far less power when you are not looking at it. Animations stop while the window is minimized, in the tray or on another workspace, and slow down while you use another window. Settings → Appearance lets you slow them down, freeze them or keep full speed.",
+      "pl": "Aura-Lune zużywa teraz znacznie mniej energii, gdy na nią nie patrzysz. Animacje zatrzymują się, gdy okno jest zminimalizowane, w zasobniku lub na innym pulpicie, i zwalniają, gdy używasz innego okna. W Ustawienia → Wygląd możesz je zwolnić, zatrzymać albo zostawić pełną prędkość."
     }
   ],
   "changed": [

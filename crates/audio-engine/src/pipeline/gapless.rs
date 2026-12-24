@@ -90,6 +90,12 @@ impl AudioEngine {
             active.then(|| inner.source.current_uri.clone()).flatten();
     }
 
+    /// Whether a section of the current track is being looped.
+    pub fn has_section_loop(&self) -> bool {
+        let source = &self.inner.lock_safe().source;
+        source.looped_section_uri.is_some() && source.looped_section_uri == source.current_uri
+    }
+
     fn ends_within(inner: &mut PipelineInner, window: Duration) -> bool {
         if inner.transport.state != PlaybackState::Playing
             || inner.transport.pending_seek.is_some()

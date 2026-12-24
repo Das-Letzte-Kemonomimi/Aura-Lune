@@ -20,6 +20,7 @@ export const TAURI_EVENT_NAMES = [
   'auralune://tools-updated',
   'auralune://update-checked',
   'auralune://update-progress',
+  'auralune://window-activity',
   'auralune://ytdlp-download-item-done',
   'auralune://ytdlp-download-progress',
   'queue_changed',

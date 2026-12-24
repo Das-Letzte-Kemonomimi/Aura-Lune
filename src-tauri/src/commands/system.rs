@@ -177,6 +177,26 @@ pub fn reveal_main_window(
     Ok(())
 }
 
+/// How much of the main window can be seen. Changes arrive with `auralune://window-activity`; this
+/// is for a page that has just loaded.
+#[tauri::command]
+pub fn get_window_activity(
+    state: State<'_, AppState>,
+) -> crate::setup::window_activity::WindowActivity {
+    state.window_activity.current()
+}
+
+/// Keeps the visuals at full speed while another window has the focus. The big screen asks for
+/// this, because it is watched from a distance, and so does the user's setting.
+#[tauri::command]
+pub fn set_full_speed_in_background(
+    enabled: bool,
+    app: tauri::AppHandle,
+) -> Result<(), CommandError> {
+    crate::setup::window_activity::update(&app, move |signals| signals.full_speed = enabled);
+    Ok(())
+}
+
 /// Turns the main window into the floating mini player and back. Entering remembers the window's
 /// size, position and maximized state; leaving puts them back. Window errors reach the caller.
 #[tauri::command]

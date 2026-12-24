@@ -55,7 +55,7 @@ export const CoverArtStage: React.FC<CoverArtStageProps> = ({
             className={cn(
               'flex items-center justify-center rounded-full border-2 border-line',
               'size-4/5',
-              isPlaying && 'motion-safe:animate-spin',
+              isPlaying && 'motion-safe:animate-spin-slow [animation-duration:1s]',
             )}
             style={{
               background: VINYL_PLACEHOLDER_BG,

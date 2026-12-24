@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Download, Folder, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw, FileAudio, Play } from '../ui/icons';
 import { errorMessage as describeError, invoke } from '../../api/ipc';
+import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 import { type Language, getTranslations } from '../../i18n';
 import { basenameOf, joinPath } from '../../utils/exportPaths';
 import { formatBytes } from '../../utils/fileSizeFormat';
@@ -74,7 +75,6 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [jobs, setJobs] = useState<DownloadJobDto[]>([]);
-  const pollTimerRef = useRef<number | null>(null);
   const isOpenRef = useRef(isOpen);
   const jobsSeqRef = useRef(0);
 
@@ -128,28 +128,11 @@ export const DownloadHubModal: React.FC<DownloadHubModalProps> = ({
     }
   }, [remoteUrl]);
 
-  // Poll the download state periodically (every 1 s while the modal is open)
+  // The download state while the modal is open
   useEffect(() => {
-    if (!isOpen) {
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-      return;
-    }
-
-    void fetchJobs();
-    pollTimerRef.current = window.setInterval(() => {
-      void fetchJobs();
-    }, 1000);
-
-    return () => {
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-    };
+    if (isOpen) void fetchJobs();
   }, [isOpen]);
+  useVisibleInterval(() => void fetchJobs(), 1000, isOpen);
 
   const handlePickFolder = async () => {
     try {

@@ -94,7 +94,7 @@ export const WaveformOverview: React.FC<WaveformOverviewProps> = ({
       ctx.fillRect(Math.min(width - 2, Math.max(0, needle - 1)), 0, 2, canvasHeight);
     }
     return false;
-  });
+  }, { inBackground: 'live' });
   useWaveColors(paintRef, colorPlayedStart, colorPlayedEnd, colorUnplayed, invalidate);
 
   useEffect(() => (isLive ? livePlayback.subscribe(invalidate) : undefined), [isLive, invalidate]);

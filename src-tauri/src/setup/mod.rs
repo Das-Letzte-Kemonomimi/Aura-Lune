@@ -22,6 +22,7 @@ pub mod tempo_analysis;
 pub mod text_encoder;
 pub mod tray;
 pub mod update_checker;
+pub mod window_activity;
 pub mod window_layout;
 
 pub use app_init::init_app;

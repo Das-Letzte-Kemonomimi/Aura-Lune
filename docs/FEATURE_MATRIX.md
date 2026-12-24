@@ -307,6 +307,9 @@
   - Translucent cards, rounded corners, dynamic neon shadows, adjustable background blur intensity.
 - [x] **Custom Anime Backgrounds**:
   - Load any image from disk with automatic text contrast protection (dimming, gradient overlay).
+- [x] **Visuals rest in the background (`windowActivity`)**:
+  - Animations stop in a window nobody can see (tray, minimized, another workspace); playback, scrobbling and timers go on.
+  - While another window is in use they slow down, freeze or keep full speed (Settings → Appearance). Lyrics and progress always stay live.
 - [x] **Anime Ambience FX (`AnimeAmbienceFX`)**:
   - Configurable canvas particle effects: falling sakura petals, fireflies, snow, rain.
 - [x] **Interchangeable app icon styles & configurable cursor effects (Hover Glow)**:

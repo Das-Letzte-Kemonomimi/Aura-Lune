@@ -206,3 +206,9 @@ pub(super) fn init_environment(env: &StartupEnv) {
 }
 
 pub(super) fn configure_webview(_app: &tauri::App) {}
+
+pub(super) fn watch_window_obscured(
+    _window: &tauri::WebviewWindow,
+    _on_change: impl Fn(bool) + 'static,
+) {
+}

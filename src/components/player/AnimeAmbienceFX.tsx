@@ -31,7 +31,7 @@ export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity 
       scene(dt * FRAME_RATE_BASE);
       return true;
     },
-    { active: mode !== 'off', maxFps: AMBIENCE_MAX_FPS },
+    { active: mode !== 'off', maxFps: AMBIENCE_MAX_FPS, inBackground: 'freeze' },
   );
 
   useEffect(() => {
@@ -71,8 +71,8 @@ export const AnimeAmbienceFX: React.FC<AnimeAmbienceFXProps> = ({ mode, opacity 
 
     const handleResize = () => {
       applySize();
-      // Resizing clears the canvas, and no loop runs that would fill it again.
-      if (still) drawFrame(0);
+      // Resizing clears the canvas, and the loop may be resting.
+      drawFrame(0);
     };
     window.addEventListener('resize', handleResize);
 
