@@ -75,19 +75,22 @@ impl SecretStore for LinuxSecretService {
             .is_ok()
     }
 
-    fn delete(&self, key: &str) {
+    fn delete(&self, key: &str) -> bool {
         let Some(ss) = connect_secret_service() else {
-            return;
+            return true;
         };
         let attrs = HashMap::from([
             (KEYRING_ATTR_APP_KEY, KEYRING_APP_ID),
             (KEYRING_ATTR_SECRET_KEY, key),
         ]);
-        if let Ok(found) = ss.search_items(attrs) {
-            for item in found.unlocked.into_iter().chain(found.locked) {
-                let _ = item.delete();
-            }
+        let Ok(found) = ss.search_items(attrs) else {
+            return false;
+        };
+        let mut gone = true;
+        for item in found.unlocked.into_iter().chain(found.locked) {
+            gone &= item.delete().is_ok();
         }
+        gone
     }
 }
 

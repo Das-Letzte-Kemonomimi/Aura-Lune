@@ -1,7 +1,8 @@
 import { useCallback } from 'react';
 import { AMBIENCE_MODES, type AmbienceMode } from '../components/player/ambienceModes';
+import { AMBIENCE_DETAILS, type AmbienceDetail } from '../components/player/ambienceScenes/detail';
 import { soundscapeEngine } from '../utils/soundscapeAudio';
-import { parseOneOf, usePersistedState } from './usePersistedState';
+import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 
 export const AMBIENCE_OPACITY_KEY = 'auralune_ambience_opacity';
 export const AMBIENCE_OPACITY_DEFAULT = 0.55;
@@ -15,6 +16,16 @@ export function useAmbienceOpacity() {
       return Number.isFinite(value) ? Math.min(1, Math.max(AMBIENCE_OPACITY_MIN, value)) : undefined;
     },
   });
+}
+
+/** How many particles there are and how sharp they look. */
+export function useAmbienceDetail() {
+  return usePersistedState<AmbienceDetail>('auralune_ambience_detail', 'balanced', { parse: parseOneOf(AMBIENCE_DETAILS) });
+}
+
+/** Whether the effect moves with the music. Off by default: it keeps the audio analysis running. */
+export function useAmbienceReactive() {
+  return usePersistedState<boolean>('auralune_ambience_reactive', false, { parse: parseBoolean });
 }
 
 export function useAmbienceMode() {

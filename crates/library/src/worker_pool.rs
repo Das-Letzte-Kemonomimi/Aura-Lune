@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::mpsc;
 
 /// Number of scanned tracks written to the database per transaction.
-pub(crate) const SCAN_DB_BATCH_SIZE: usize = 256;
+pub(crate) const SCAN_DB_BATCH_SIZE: usize = 512;
 
 static WORKER_INIT_HOOK: OnceLock<fn()> = OnceLock::new();
 
@@ -19,13 +19,13 @@ pub fn set_worker_init_hook(hook: fn()) {
 }
 
 /// Maximum number of concurrent scan worker threads: leaves at least one core free for playback
-/// and UI responsiveness, capped at 4.
+/// and UI responsiveness, capped at 6.
 pub(crate) fn scan_worker_parallelism() -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4)
         .saturating_sub(1)
-        .clamp(1, 4)
+        .clamp(1, 6)
 }
 
 /// Runs a dedicated bounded pool of worker threads over `items` and streams each non-`None`

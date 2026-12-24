@@ -2,6 +2,7 @@ import React from 'react';
 import { Cpu } from '../../components/ui/icons';
 import { Select, SettingRow, SettingsGroup } from '../../components/ui';
 import { type DspEngineType } from '../../types/player';
+import { DSP_ENGINE_NAMES } from '../../utils/dspEngines';
 import { CrossfeedOption } from './audio/CrossfeedOption';
 import { DspBlockSizeOption } from './audio/DspBlockSizeOption';
 import { OutputBufferOption } from './audio/OutputBufferOption';
@@ -12,6 +13,8 @@ import { ToggleRow } from './ToggleRow';
 export type EngineSettingsViewProps = Pick<
   AudioSettingsProps,
   | 'loc'
+  | 'eqAutoStartup'
+  | 'onToggleEqAutoStartup'
   | 'dspAutoStartup'
   | 'onToggleDspAutoStartup'
   | 'dspDefaultEngine'
@@ -47,6 +50,8 @@ export const EngineSettingsView: React.FC<EngineSettingsViewProps> = (props) => 
           onChange={onToggleDspAutoStartup}
         />
 
+        <ToggleRow title={loc.dsp.eqAutostart} checked={props.eqAutoStartup} onChange={props.onToggleEqAutoStartup} />
+
         {/* Default DSP engine at start-up */}
         <SettingRow
           compact
@@ -57,7 +62,8 @@ export const EngineSettingsView: React.FC<EngineSettingsViewProps> = (props) => 
               value={dspDefaultEngine}
               options={[
                 { value: 'Bypass', label: loc.settings.dspEngineDirectBypass },
-                { value: 'RubberBand', label: 'Rubber Band (Hi-Fi R3)' },
+                { value: 'RubberBand', label: DSP_ENGINE_NAMES.RubberBand },
+                { value: 'RubberBandR3', label: DSP_ENGINE_NAMES.RubberBandR3 },
                 { value: 'SoundTouch', label: loc.settings.dspEngineSoundTouch },
               ]}
               onChange={onSetDefaultDspEngine}

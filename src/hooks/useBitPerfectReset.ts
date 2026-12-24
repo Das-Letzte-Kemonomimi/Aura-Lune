@@ -1,7 +1,7 @@
 import React from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { Translations } from '../i18n';
-import type { DynamicsState } from '../components/modals/DynamicsStudioModal';
+import type { DynamicsState } from '../types/dynamics';
 import type { PlaybackStatus, ProcessingStage } from '../types/playback';
 import type { ParametricEqStateDto } from '../utils/parametricEqMath';
 import { savePeqState } from '../utils/peqPersistence';

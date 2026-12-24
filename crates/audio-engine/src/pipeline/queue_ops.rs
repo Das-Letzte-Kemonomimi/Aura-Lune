@@ -108,12 +108,6 @@ impl AudioEngine {
         q.ack()
     }
 
-    /// Removes a track from the queue by its unique ID.
-    pub fn remove_from_queue(&self, id: &str) -> Option<QueueItem> {
-        let mut q = self.queue.lock_safe();
-        q.remove_item(id)
-    }
-
     /// Removes a track by ID and returns the resulting compact queue acknowledgment.
     pub fn remove_from_queue_ack(&self, id: &str) -> QueueMutationAck {
         let mut q = self.queue.lock_safe();
@@ -126,12 +120,6 @@ impl AudioEngine {
         let mut q = self.queue.lock_safe();
         q.remove_items(ids);
         q.ack()
-    }
-
-    /// Moves a track within the queue.
-    pub fn move_in_queue(&self, from: usize, to: usize) -> bool {
-        let mut q = self.queue.lock_safe();
-        q.move_item(from, to)
     }
 
     /// Moves a track within the queue and returns the compact acknowledgment.
@@ -183,12 +171,6 @@ impl AudioEngine {
         let mut q = self.queue.lock_safe();
         q.clear();
         q.ack()
-    }
-
-    /// Returns a copy of the current track in the playback queue.
-    pub fn current_queue_item(&self) -> Option<QueueItem> {
-        let q = self.queue.lock_safe();
-        q.current_item().cloned()
     }
 
     /// Sets the callback [`Self::play_next`] runs first, so the host can extend an ended queue

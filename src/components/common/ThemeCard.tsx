@@ -22,7 +22,7 @@ export function ThemeCard({ theme, active, onSelect, loc }: ThemeCardProps) {
   ];
 
   return (
-    <OptionCard pressed={active} onClick={() => onSelect(theme.id)} className="min-w-0 gap-2 overflow-hidden px-3 py-2.5">
+    <OptionCard pressed={active} onClick={() => onSelect(theme.id)} className="w-full gap-2 overflow-hidden px-3 py-2.5">
       <span className="flex w-full min-w-0 items-center justify-between gap-2">
         <span className="min-w-0 truncate text-sm font-bold text-fg">{theme.name}</span>
         {active && <Badge tone="purple">{loc.settings.themeCurrent}</Badge>}

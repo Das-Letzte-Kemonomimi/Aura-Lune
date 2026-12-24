@@ -1,5 +1,4 @@
 use super::*;
-use std::f64::consts::TAU;
 
 fn signal(n: usize) -> Vec<f32> {
     (0..n)
@@ -40,6 +39,32 @@ fn transforms_match_the_definition_in_both_precisions() {
         let value = single.buffer[k];
         let value = Complex::new(f64::from(value.re), f64::from(value.im));
         assert!((value - expected).norm() < 1e-4, "f32 bin {k}");
+    }
+}
+
+#[test]
+fn two_signals_in_one_transform_keep_their_own_powers() {
+    let (left, right) = (signal(256), signal(300)[44..].to_vec());
+    let powers = |samples: &[f32]| {
+        let mut alone = forward_f32(256);
+        alone.load_windowed(samples, &[1.0; 256]);
+        alone.run();
+        alone
+            .buffer
+            .iter()
+            .map(|bin| bin.norm_sqr())
+            .collect::<Vec<_>>()
+    };
+    let expected = [powers(&left), powers(&right)];
+    let mut shared = forward_f32(256);
+    for ((slot, &l), &r) in shared.buffer.iter_mut().zip(&left).zip(&right) {
+        *slot = Complex::new(l, r);
+    }
+    shared.run();
+    for bin in 0..=128 {
+        for (power, expected) in shared.pair_powers(bin).iter().zip(&expected) {
+            assert!((power - expected[bin]).abs() < 1e-3, "bin {bin}");
+        }
     }
 }
 

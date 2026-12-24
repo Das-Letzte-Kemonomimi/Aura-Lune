@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Translations } from '../../i18n';
 import type { DownloadsManager } from '../../hooks/useDownloadsManager';
+import type { YtDlpJobDto } from '../../types/downloads';
 import { requestOpenSettings } from '../../state/settingsNavigation';
 import { AlertCircle, Download, ExternalLink, Wrench } from '../../components/ui/icons';
 import { Badge, Button, Callout, Card, PageHeader, ViewPage } from '../../components/ui';
@@ -10,12 +11,13 @@ import { FinishedList } from './sections/FinishedList';
 
 export interface DownloadsViewProps {
   loc: Translations;
+  jobs: YtDlpJobDto[];
   downloads: DownloadsManager;
   onOpenWindow?: () => void;
 }
 
-export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, downloads, onOpenWindow }) => {
-  const activeCount = downloads.jobs.filter(
+export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, jobs, downloads, onOpenWindow }) => {
+  const activeCount = jobs.filter(
     (j) => j.state === 'Pending' || j.state === 'Downloading',
   ).length;
 
@@ -88,7 +90,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, downloads, on
 
       <JobQueue
         loc={loc}
-        jobs={downloads.jobs}
+        jobs={jobs}
         onCancelJob={downloads.cancelJob}
         onRetryJob={downloads.retryJob}
         onClearFinished={downloads.clearFinished}
@@ -96,7 +98,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({ loc, downloads, on
 
       <FinishedList
         loc={loc}
-        jobs={downloads.jobs}
+        jobs={jobs}
         onPlayItem={downloads.playItem}
         onPlayItemNext={downloads.playItemNext}
         onQueueItem={downloads.queueItem}

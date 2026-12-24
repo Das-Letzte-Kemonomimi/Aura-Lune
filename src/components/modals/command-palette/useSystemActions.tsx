@@ -23,8 +23,34 @@ import {
 import { invoke } from '../../../api/ipc';
 import { requestOpenSettings } from '../../../state/settingsNavigation';
 import type { Translations } from '../../../i18n';
+import { fmt } from '../../../utils/fmt';
+import { ambienceName } from '../../../views/player/sections/playerAtmosphereModel';
+import { AMBIENCE_MODES, type AmbienceMode } from '../../player/ambienceModes';
 import type { CommandItem } from './commandItem';
 import type { CommandPaletteModalProps } from '../CommandPaletteModal';
+
+/** What each effect looks like. Also found by the search. */
+function ambienceSubtitle(loc: Translations, mode: Exclude<AmbienceMode, 'off'>): string {
+  const subtitles: Record<Exclude<AmbienceMode, 'off'>, string> = {
+    sakura: loc.commandPalette.actionAmbienceSakuraSubtitle,
+    momiji: loc.commandPalette.actionAmbienceMomijiSubtitle,
+    feathers: loc.commandPalette.actionAmbienceFeathersSubtitle,
+    snow: loc.commandPalette.actionAmbienceSnowSubtitle,
+    rain: loc.commandPalette.actionAmbienceRainSubtitle,
+    butterflies: loc.commandPalette.actionAmbienceButterfliesSubtitle,
+    bubbles: loc.commandPalette.actionAmbienceBubblesSubtitle,
+    fireflies: loc.commandPalette.actionAmbienceFirefliesSubtitle,
+    embers: loc.commandPalette.actionAmbienceEmbersSubtitle,
+    lanterns: loc.commandPalette.actionAmbienceLanternsSubtitle,
+    bokeh: loc.commandPalette.actionAmbienceBokehSubtitle,
+    neon_rain: loc.commandPalette.actionAmbienceNeonSubtitle,
+    matrix_rain: loc.commandPalette.actionAmbienceMatrixSubtitle,
+    meteor_shower: loc.commandPalette.actionAmbienceMeteorSubtitle,
+    aurora: loc.commandPalette.actionAmbienceAuroraSubtitle,
+    fireworks: loc.commandPalette.actionAmbienceFireworksSubtitle,
+  };
+  return subtitles[mode];
+}
 
 interface SystemActionsOptions
   extends Pick<
@@ -302,94 +328,18 @@ export function useSystemActions({
         },
       },
       // Ambience modes
-      {
-        id: 'action-ambience-sakura',
+      ...AMBIENCE_MODES.filter((mode) => mode !== 'off').map((mode): CommandItem => ({
+        id: `action-ambience-${mode}`,
         type: 'action',
-        title: loc.commandPalette.actionAmbienceSakura,
-        subtitle: loc.commandPalette.actionAmbienceSakuraSubtitle,
+        title: fmt(loc.commandPalette.actionAmbience, ambienceName(loc, mode)),
+        subtitle: ambienceSubtitle(loc, mode),
+        keywords: loc.settings.player.ambienceGroup,
         icon: <Sparkles size={18} />,
         onExecute: () => {
-          onSetAmbience('sakura');
+          onSetAmbience(mode);
           onClose();
         },
-      },
-      {
-        id: 'action-ambience-neon-rain',
-        type: 'action',
-        title: loc.commandPalette.actionAmbienceNeon,
-        subtitle: loc.commandPalette.actionAmbienceNeonSubtitle,
-        icon: <Sparkles size={18} />,
-        onExecute: () => {
-          onSetAmbience('neon_rain');
-          onClose();
-        },
-      },
-      {
-        id: 'action-ambience-meteor',
-        type: 'action',
-        title: loc.commandPalette.actionAmbienceMeteor,
-        subtitle: loc.commandPalette.actionAmbienceMeteorSubtitle,
-        icon: <Sparkles size={18} />,
-        onExecute: () => {
-          onSetAmbience('meteor_shower');
-          onClose();
-        },
-      },
-      {
-        id: 'action-ambience-matrix',
-        type: 'action',
-        title: loc.commandPalette.actionAmbienceMatrix,
-        subtitle: loc.commandPalette.actionAmbienceMatrixSubtitle,
-        icon: <Sparkles size={18} />,
-        onExecute: () => {
-          onSetAmbience('matrix_rain');
-          onClose();
-        },
-      },
-      {
-        id: 'action-ambience-momiji',
-        type: 'action',
-        title: loc.commandPalette.actionAmbienceMomiji,
-        subtitle: loc.commandPalette.actionAmbienceMomijiSubtitle,
-        icon: <Sparkles size={18} />,
-        onExecute: () => {
-          onSetAmbience('momiji');
-          onClose();
-        },
-      },
-      {
-        id: 'action-ambience-fireflies',
-        type: 'action',
-        title: loc.commandPalette.actionAmbienceFireflies,
-        subtitle: loc.commandPalette.actionAmbienceFirefliesSubtitle,
-        icon: <Sparkles size={18} />,
-        onExecute: () => {
-          onSetAmbience('fireflies');
-          onClose();
-        },
-      },
-      {
-        id: 'action-ambience-snow',
-        type: 'action',
-        title: loc.commandPalette.actionAmbienceSnow,
-        subtitle: loc.commandPalette.actionAmbienceSnowSubtitle,
-        icon: <Sparkles size={18} />,
-        onExecute: () => {
-          onSetAmbience('snow');
-          onClose();
-        },
-      },
-      {
-        id: 'action-ambience-embers',
-        type: 'action',
-        title: loc.commandPalette.actionAmbienceEmbers,
-        subtitle: loc.commandPalette.actionAmbienceEmbersSubtitle,
-        icon: <Sparkles size={18} />,
-        onExecute: () => {
-          onSetAmbience('embers');
-          onClose();
-        },
-      },
+      })),
       {
         id: 'action-ambience-off',
         type: 'action',
@@ -410,6 +360,17 @@ export function useSystemActions({
         icon: <Sliders size={18} />,
         onExecute: () => {
           onSetDspEngine('RubberBand');
+          onClose();
+        },
+      },
+      {
+        id: 'action-dsp-rubberband-r3',
+        type: 'action',
+        title: loc.commandPalette.actionDspRubberBandR3,
+        subtitle: loc.commandPalette.actionDspRubberBandR3Subtitle,
+        icon: <Sliders size={18} />,
+        onExecute: () => {
+          onSetDspEngine('RubberBandR3');
           onClose();
         },
       },

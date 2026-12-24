@@ -3,6 +3,7 @@ import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { Lamp } from '../../../components/player/Lamp';
 import { isBitPerfect, processingStageNames } from '../../../utils/bitPerfect';
+import { DSP_ENGINE_NAMES } from '../../../utils/dspEngines';
 import { usePlatformCapabilities } from '../../../utils/platform';
 import { isHiRes } from '../../library/sections/trackModel';
 import { isSleepTimerActive, sleepTimerLabel } from './playerAtmosphereModel';
@@ -52,7 +53,7 @@ export const PlayerLamps: React.FC<PlayerLampsProps> = React.memo(({
   const bitPerfect = isBitPerfect(status);
   const stages = processingStageNames(loc, status.processing_stages);
   const signalTitle = [
-    `${backend} • ${status.engine}`,
+    `${backend} • ${DSP_ENGINE_NAMES[status.engine]}`,
     stages.length > 0 && `${loc.audioPath.activeStages}: ${stages.join(', ')}`,
     loc.player.audioPathInspectorTooltip,
   ].filter(Boolean).join('\n');

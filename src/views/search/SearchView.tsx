@@ -4,6 +4,7 @@ import { Badge, Button, Callout, Card, EmptyState, PageHeader, ViewPage } from '
 import { useSearchIntegrations } from '../../hooks/useSearchIntegrations';
 import type { Translations } from '../../i18n';
 import { resolveSearchCopy } from './searchCopy';
+import { toMegabytes } from '../../utils/fileSizeFormat';
 import { fmt } from '../../utils/fmt';
 import { SearchToolbar } from './sections/SearchToolbar';
 import { BrowseCategoriesGrid } from './sections/BrowseCategoriesGrid';
@@ -106,8 +107,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   const handleClearStreamCache = async (): Promise<void> => {
     const freed = await clearStreamCache();
-    const mb = (freed / (1024 * 1024)).toFixed(1);
-    showMessage?.(fmt(copy.clearedCacheMsg, mb));
+    showMessage?.(fmt(copy.clearedCacheMsg, toMegabytes(freed, 1)));
   };
 
   return (

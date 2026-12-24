@@ -72,17 +72,6 @@ impl LibraryScanner {
         db: &Database,
         options: &ScanOptions,
     ) -> Result<ScanSummary, LibraryError> {
-        let (summary, _touched) = self.scan_paths_detailed(paths, db, options).await?;
-        Ok(summary)
-    }
-
-    /// Scans `paths` and returns both the summary and IDs of inserted/updated tracks.
-    pub async fn scan_paths_detailed(
-        &self,
-        paths: &[impl AsRef<Path>],
-        db: &Database,
-        options: &ScanOptions,
-    ) -> Result<(ScanSummary, Vec<i64>), LibraryError> {
         let paths: Vec<PathBuf> = paths.iter().map(|p| p.as_ref().to_path_buf()).collect();
         let cancel = options.cancel.clone();
         let PathKinds {
@@ -135,6 +124,6 @@ impl LibraryScanner {
             summary.errors += errors;
         }
         summary.cancelled |= options.is_cancelled();
-        Ok((summary, state.touched_track_ids))
+        Ok(summary)
     }
 }

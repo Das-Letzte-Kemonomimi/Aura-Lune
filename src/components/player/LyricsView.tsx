@@ -6,12 +6,10 @@ import { getTranslations } from '../../i18n';
 import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
 import { useTimedMessage } from '../../hooks/useTimedMessage';
 import {
-  DEFAULT_ROMAJI_MODE,
   nextRomajiMode,
-  parseRomajiMode,
-  ROMAJI_MODE_STORAGE_KEY,
-  type RomajiMode,
 } from './lyricsModel';
+import { useLyricsAutoScroll } from './useLyricsAutoScroll';
+import { useRomajiMode } from './useRomajiMode';
 import { cn } from '../../utils/cn';
 import { isRemoteUri } from '../../utils/providerUri';
 import { useStableCallback } from '../../hooks/useStableCallback';
@@ -100,9 +98,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   );
   const { lyrics, previousLyrics, offsetMs, loading, error } = useTrackLyrics(trackKey);
   // Both are shared with every other lyrics view on screen (player, BigScreen, desktop overlay).
-  const [romajiMode, setRomajiMode] = usePersistedState<RomajiMode>(ROMAJI_MODE_STORAGE_KEY, DEFAULT_ROMAJI_MODE, {
-    parse: parseRomajiMode,
-  });
+  const [romajiMode, setRomajiMode] = useRomajiMode();
   const [dictionaryOffered, setDictionaryOffered] = usePersistedState('auralune_lyrics_dictionary_offer', true, {
     parse: parseBoolean,
   });
@@ -111,7 +107,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     // Asking for another way to read the lyrics brings a dismissed offer back.
     setDictionaryOffered(true);
   };
-  const [autoScroll, setAutoScroll] = usePersistedState('auralune_lyrics_autoscroll', true, { parse: parseBoolean });
+  const [autoScroll, setAutoScroll] = useLyricsAutoScroll();
 
   const [isSyncMode, setIsSyncMode] = useState<boolean>(false);
   const [isPlacing, setIsPlacing] = useState(false);

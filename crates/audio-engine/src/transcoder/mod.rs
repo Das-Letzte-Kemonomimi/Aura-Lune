@@ -142,8 +142,8 @@ impl Transcoder {
     }
 
     fn transcode_to<F>(
-        input_path: impl AsRef<Path>,
-        output_path: impl AsRef<Path>,
+        input: &Path,
+        output: &Path,
         format: ExportFormat,
         dsp_settings: Option<&DspExportSettings>,
         time_range: Option<&TimeRange>,
@@ -152,28 +152,10 @@ impl Transcoder {
     where
         F: Fn(f64, u64, u64) + Send + 'static,
     {
-        let input_raw = input_path.as_ref();
-        let input_buf = input_raw
-            .to_str()
-            .filter(|s| s.starts_with("file://"))
-            .map(crate::uri::local_path);
-        let input = input_buf.as_deref().unwrap_or(input_raw);
-
-        let output_raw = output_path.as_ref();
-        let output_buf = output_raw
-            .to_str()
-            .filter(|s| s.starts_with("file://"))
-            .map(crate::uri::local_path);
-        let output = output_buf.as_deref().unwrap_or(output_raw);
-
         if let Some(parent) = output.parent()
             && !parent.as_os_str().is_empty()
         {
             let _ = std::fs::create_dir_all(parent);
-        }
-
-        if !input.exists() {
-            return Err(AudioEngineError::FileNotFound(input.display().to_string()));
         }
 
         if let Some(range) = time_range
@@ -182,15 +164,6 @@ impl Transcoder {
         {
             return Err(AudioEngineError::Validation(
                 "The end time (marker B) must be greater than the start time (marker A)".into(),
-            ));
-        }
-
-        let input_canonical = input.canonicalize()?;
-        if let Ok(output_canonical) = output.canonicalize()
-            && input_canonical == output_canonical
-        {
-            return Err(AudioEngineError::Validation(
-                "The output file path must not be the same as the input file".into(),
             ));
         }
 

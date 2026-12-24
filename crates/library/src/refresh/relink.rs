@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Enough to keep the merges of a large library quick, few enough to report progress and to stop.
+const MERGES_PER_TRANSACTION: usize = 100;
+
 /// Indexes into the refreshed rows with their facts, by title and artist.
 type Buckets = HashMap<(String, String), Vec<(usize, DedupeFacts)>>;
 
@@ -21,7 +24,7 @@ async fn present_buckets(
             if !present || !Path::new(&row.path).is_absolute() {
                 continue;
             }
-            let facts = dedupe_facts(row);
+            let facts = row.dedupe_facts();
             if facts.title_key.is_empty() {
                 continue;
             }
@@ -60,11 +63,14 @@ pub(super) async fn relink_missing(
         .zip(kinds)
         .filter_map(|(row, kind)| (kind == MissingKind::Missing).then_some(row))
         .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
     let buckets = present_buckets(rows, statuses).await?;
     let mut to_delete = Vec::new();
-    for (i, row) in missing.iter().enumerate() {
-        report(reporter, RefreshPhase::Relinking, i, missing.len());
-        let facts = dedupe_facts(row);
+    let mut moved = Vec::new();
+    for row in &missing {
+        let facts = row.dedupe_facts();
         let key = (facts.title_key.clone(), facts.primary_artist_key.clone());
         // Rows added by this rescan (no status yet) are the likeliest new home of a moved file.
         let target = buckets
@@ -76,11 +82,20 @@ pub(super) async fn relink_missing(
             .min_by_key(|id| (statuses.contains_key(id), *id));
         match target {
             Some(keeper) => {
-                db.merge_tracks(keeper, &[row.id], &[]).await?;
-                summary.relinked += 1;
+                moved.push(TrackMerge {
+                    keeper_id: keeper,
+                    dup_ids: vec![row.id],
+                    alias_paths: Vec::new(),
+                });
             }
             None => to_delete.push((row.id, row.album_id)),
         }
+    }
+    for (done, batch) in moved.chunks(MERGES_PER_TRANSACTION).enumerate() {
+        let done = done * MERGES_PER_TRANSACTION;
+        report(reporter, RefreshPhase::Relinking, done, missing.len());
+        db.merge_tracks_batch(batch).await?;
+        summary.relinked += batch.len();
     }
     summary.missing_removed = db.delete_tracks_by_ids(&to_delete).await?;
     report(
@@ -102,18 +117,8 @@ pub(super) async fn merge_duplicates(
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
     let buckets = present_buckets(rows, statuses).await?;
-    let total = buckets.len();
-    for (i, members) in buckets.values().enumerate() {
-        if i % CHECK_PROGRESS_EVERY == 0 {
-            if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
-                summary.cancelled = true;
-                break;
-            }
-            report(reporter, RefreshPhase::MergingDuplicates, i, total);
-        }
-        if members.len() < 2 {
-            continue;
-        }
+    let mut merges = Vec::new();
+    for members in buckets.values().filter(|members| members.len() > 1) {
         let mut clusters: Vec<Vec<usize>> = Vec::new();
         for (idx, (_, facts)) in members.iter().enumerate() {
             match clusters
@@ -148,8 +153,22 @@ pub(super) async fn merge_duplicates(
                 .collect();
             let ids: Vec<i64> = copies.iter().map(|r| r.id).collect();
             let paths: Vec<String> = copies.iter().map(|r| r.path.clone()).collect();
-            summary.duplicates_merged += db.merge_tracks(keeper, &ids, &paths).await?.merged;
+            merges.push(TrackMerge {
+                keeper_id: keeper,
+                dup_ids: ids,
+                alias_paths: paths,
+            });
         }
+    }
+    let total = merges.len();
+    for (done, batch) in merges.chunks(MERGES_PER_TRANSACTION).enumerate() {
+        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            summary.cancelled = true;
+            break;
+        }
+        let done = done * MERGES_PER_TRANSACTION;
+        report(reporter, RefreshPhase::MergingDuplicates, done, total);
+        summary.duplicates_merged += db.merge_tracks_batch(batch).await?.merged;
     }
     report(reporter, RefreshPhase::MergingDuplicates, total, total);
     Ok(())

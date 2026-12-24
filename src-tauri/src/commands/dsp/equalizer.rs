@@ -100,16 +100,16 @@ pub async fn set_equalizer_preamp(
 
 #[tauri::command]
 pub async fn set_preamp(preamp_db: f64, state: State<'_, AppState>) -> Result<(), CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        let clamped = preamp_db.clamp(
-            domain::equalizer::USER_PREAMP_MIN_DB,
-            domain::equalizer::USER_PREAMP_MAX_DB,
-        );
-        state.engine.set_user_preamp(clamped);
-        Ok(())
-    })
-    .await?
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            let clamped = preamp_db.clamp(
+                domain::equalizer::USER_PREAMP_MIN_DB,
+                domain::equalizer::USER_PREAMP_MAX_DB,
+            );
+            state.engine.set_user_preamp(clamped);
+            Ok(())
+        })
+        .await?
 }
 
 #[tauri::command]

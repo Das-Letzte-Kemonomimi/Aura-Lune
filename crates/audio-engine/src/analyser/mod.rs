@@ -1,10 +1,10 @@
 //! Live analyser behind the visualizers and level meters.
 //!
 //! A pad probe after the last effect copies the audio into a lock-free ring (`tap`). A thread of
-//! its own keeps the last seconds (`history`) and 60 times a second measures the audio around the
-//! position the listener hears (`frame`). The probe runs ahead of the listener by the output
-//! buffer, so the audio on both sides of that position is already there and the picture does not
-//! lag behind. Without a receiver nothing is copied and the thread sleeps.
+//! its own keeps the last seconds (`history`) and 60 times a second (15 when slowed down) measures
+//! the audio around the position the listener hears (`frame`). The probe runs ahead of the listener
+//! by the output buffer, so the audio on both sides of that position is already there and the
+//! picture does not lag behind. Without a receiver nothing is copied and the thread sleeps.
 
 mod frame;
 mod history;
@@ -27,6 +27,8 @@ use tracing::warn;
 
 /// Time between two frames while the position moves.
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
+/// The same when slowed down. Longer than 100 ms would leave gaps in the peaks and the loudness.
+const SLOW_FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 15);
 /// Time between two looks at the position while it stands still.
 const IDLE_INTERVAL: Duration = Duration::from_millis(50);
 /// Frames show this much ahead of the position, about the time they need to reach the screen.
@@ -51,6 +53,7 @@ struct Shared {
     changed: Condvar,
     /// Mirrors `control.sink.is_some()` for the pad probe.
     enabled: Arc<AtomicBool>,
+    slow: AtomicBool,
 }
 
 /// Owner of the analyser thread, which ends when this is dropped.
@@ -78,6 +81,10 @@ impl Analyser {
         self.shared.enabled.store(sink.is_some(), Ordering::Relaxed);
         self.shared.control.lock_safe().sink = sink;
         self.shared.changed.notify_one();
+    }
+
+    pub(crate) fn set_slow(&self, slow: bool) {
+        self.shared.slow.store(slow, Ordering::Relaxed);
     }
 }
 
@@ -148,10 +155,15 @@ fn run(shared: &Shared, mut reader: tap::Reader, pipeline: &gst::glib::WeakRef<g
             is_clear = true;
         }
         // A sink may report its position in steps, so one unchanged position is not a standstill.
-        let interval = if is_moving || !is_clear {
-            FRAME_INTERVAL
+        let frame_interval = if shared.slow.load(Ordering::Relaxed) {
+            SLOW_FRAME_INTERVAL
         } else {
-            IDLE_INTERVAL
+            FRAME_INTERVAL
+        };
+        let interval = if is_moving || !is_clear {
+            frame_interval
+        } else {
+            frame_interval.max(IDLE_INTERVAL)
         };
         std::thread::sleep(interval.saturating_sub(started.elapsed()));
     }

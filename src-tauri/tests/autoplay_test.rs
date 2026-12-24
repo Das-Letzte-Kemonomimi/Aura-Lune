@@ -1,5 +1,7 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
-use auralune_desktop::setup::autoplay::{AUTOPLAY_BATCH, AutoplayFiller, pick_autoplay_tracks};
+use auralune_desktop::setup::autoplay::{
+    AUTOPLAY_BATCH, AutoplayFiller, pick_autoplay_tracks, song_radio,
+};
 use domain::PlaybackState;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
@@ -209,4 +211,19 @@ fn a_cleared_queue_does_not_trigger_a_fill_until_songs_are_added_again() {
     queue.add_item(item("c", 3));
     queue.select_index(0);
     assert!(filler.should_fill(&status(165_000, "c"), None, true, || queue.wants_autoplay()));
+}
+
+#[tokio::test]
+async fn song_radio_does_not_look_like_a_radio_station() {
+    let db = Database::new_in_memory().await.unwrap();
+    let seed = add(&db, "seed", "Aiko").await;
+    add(&db, "similar", "Aiko").await;
+
+    let radio = song_radio(&db, seed, 1_000_000, 7).await.unwrap().unwrap();
+
+    assert_eq!(radio.items.len(), 2);
+    for item in &radio.items {
+        assert!(!item.id.starts_with("radio-"), "{}", item.id);
+        assert!(!item.is_radio_station());
+    }
 }

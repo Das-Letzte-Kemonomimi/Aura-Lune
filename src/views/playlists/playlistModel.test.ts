@@ -87,6 +87,16 @@ describe('playlistModel', () => {
     expect(stats.duplicateCount).toBe(1);
   });
 
+  it('counts canonical artists when their credits are known', () => {
+    const tracks = [
+      makeTrack({ id: 1, title: 'One', artist: 'Aiko, Miwa' }),
+      makeTrack({ id: 2, title: 'Two', artist: 'aiko feat. Guest' }),
+      makeTrack({ id: 3, title: 'Three', artist: 'Miwa' }),
+    ];
+    const credits = new Map([[1, ['Aiko', 'Miwa']], [2, ['Aiko']], [3, ['Miwa']]]);
+    expect(computePlaylistDetailStats(tracks, credits).uniqueArtistCount).toBe(2);
+  });
+
   it('deduplicates track IDs keeping first occurrence order', () => {
     const ids = deduplicateTrackIds([
       makeTrack({ id: 3, title: 'C' }),

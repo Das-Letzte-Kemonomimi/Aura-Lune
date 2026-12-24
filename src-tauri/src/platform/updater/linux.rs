@@ -12,7 +12,7 @@ pub(super) fn detect_install_kind() -> InstallKind {
     let writable = appimage
         .as_deref()
         .is_some_and(|p| updater::appimage_is_writable(Path::new(p)));
-    if crate::setup::is_flatpak() {
+    if crate::platform::env::is_flatpak() {
         InstallKind::Flatpak
     } else {
         updater::classify_install(

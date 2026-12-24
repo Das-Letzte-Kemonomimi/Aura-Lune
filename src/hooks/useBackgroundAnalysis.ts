@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage, invoke, type CommandName } from '../api/ipc';
+import { useVisibleInterval } from './useVisibleInterval';
 
 /** How often the progress is read while it is on screen. */
 export const ANALYSIS_POLL_MS = 2000;
@@ -22,9 +23,8 @@ export function useBackgroundAnalysis<Status>(statusCommand: CommandName, switch
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), ANALYSIS_POLL_MS);
-    return () => window.clearInterval(timer);
   }, [refresh]);
+  useVisibleInterval(() => void refresh(), ANALYSIS_POLL_MS);
 
   const setEnabled = useCallback(
     async (enabled: boolean) => {

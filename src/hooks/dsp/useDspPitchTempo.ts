@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { type DspSettings } from '../../utils/practiceMode';
-import type { PlaybackStatus } from '../../types/playback';
+import type { DspEngineType, PlaybackStatus } from '../../types/playback';
 import { fmt } from '../../utils/fmt';
+import { useStableCallback } from '../useStableCallback';
 import type { useDspPresets } from './useDspPresets';
 import type { UseDspManagerOptions } from '../useDspManager';
 
@@ -20,7 +21,7 @@ export function useDspPitchTempo({
   persistDspSettings,
   setActiveDspVibe,
 }: DspPitchTempoOptions) {
-  const lastActiveDspEngineRef = useRef<'RubberBand' | 'SoundTouch'>('RubberBand');
+  const lastActiveDspEngineRef = useRef<Exclude<DspEngineType, 'Bypass'>>('RubberBand');
 
   // Throttling refs for real-time slider drag
   const pitchThrottleRef = useRef<{ timer: number | null; lastVal: number | null }>({ timer: null, lastVal: null });
@@ -39,7 +40,7 @@ export function useDspPitchTempo({
   }, []);
 
   // Handlers for real-time DSP pitch, tempo, and rate
-  const handlePitchChange = useCallback(
+  const handlePitchChange = useStableCallback(
     (semitones: number) => {
       setActiveDspVibe(null);
       setStatus((prev) => ({ ...prev, pitch_semitones: semitones }));
@@ -62,10 +63,9 @@ export function useDspPitchTempo({
         }, 35);
       }
     },
-    [status.engine, status.tempo_ratio, status.rate_ratio, persistDspSettings, setActiveDspVibe, setStatus, showMessage, loc]
   );
 
-  const handleTempoChange = useCallback(
+  const handleTempoChange = useStableCallback(
     (tempoRatio: number) => {
       setActiveDspVibe(null);
       setStatus((prev) => ({ ...prev, tempo_ratio: tempoRatio }));
@@ -88,10 +88,9 @@ export function useDspPitchTempo({
         }, 35);
       }
     },
-    [status.engine, status.pitch_semitones, status.rate_ratio, persistDspSettings, setActiveDspVibe, setStatus, showMessage, loc]
   );
 
-  const handleRateChange = useCallback(
+  const handleRateChange = useStableCallback(
     (rateRatio: number) => {
       setActiveDspVibe(null);
       setStatus((prev) => ({ ...prev, rate_ratio: rateRatio }));
@@ -114,7 +113,6 @@ export function useDspPitchTempo({
         }, 35);
       }
     },
-    [status.engine, status.pitch_semitones, status.tempo_ratio, persistDspSettings, setActiveDspVibe, setStatus, showMessage, loc]
   );
 
   const handleResetDsp = useCallback(async () => {
@@ -132,7 +130,7 @@ export function useDspPitchTempo({
   }, [persistDspSettings, setActiveDspVibe, setStatus, showMessage, loc]);
 
   const handleEngineChange = useCallback(
-    async (engine: 'Bypass' | 'RubberBand' | 'SoundTouch') => {
+    async (engine: DspEngineType) => {
       if (engine !== 'Bypass') {
         lastActiveDspEngineRef.current = engine;
       }

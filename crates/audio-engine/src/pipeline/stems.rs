@@ -2,6 +2,13 @@
 
 use super::*;
 
+/// One input of the stem mixer.
+struct StemBranch {
+    id: String,
+    uri: String,
+    gain: f64,
+}
+
 impl AudioEngine {
     /// Loads a track's separated stems into the pipeline with a synchronous multitrack mixer (audiomixer).
     ///
@@ -17,7 +24,6 @@ impl AudioEngine {
     ) -> Result<(), AudioEngineError> {
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
-        let (audiomixer, gain_el) = self.add_stem_mixer(&pipeline, &queue_sink_pad)?;
 
         let stem_list = [
             ("vocals", &stems.vocals_path),
@@ -25,19 +31,12 @@ impl AudioEngine {
             ("bass", &stems.bass_path),
             ("other", &stems.other_path),
         ];
-
-        let mut stem_volumes = std::collections::HashMap::new();
-        let mut stem_elements = Vec::new();
-
-        for (name, path_str) in stem_list {
-            let uri = crate::uri::media_uri(path_str);
-            let gain = initial_state.get_effective_volume(name);
-            let (volume, elements) = Self::add_stem_branch(&pipeline, &audiomixer, &uri, gain)?;
-            stem_volumes.insert(name.to_string(), volume);
-            stem_elements.extend(elements);
-        }
-
-        let _ = audiomixer.sync_state_with_parent();
+        let branches = stem_list.map(|(name, path)| StemBranch {
+            id: name.to_string(),
+            uri: crate::uri::media_uri(path),
+            gain: initial_state.get_effective_volume(name),
+        });
+        let mixer = self.build_stem_mixer(&pipeline, &queue_sink_pad, &branches)?;
 
         let (volume_el, start_source_gen) = {
             let mut inner = self.inner.lock_safe();
@@ -45,13 +44,7 @@ impl AudioEngine {
                 inner.source.original_track_uri = Some(orig);
             }
             inner.source.active_stem_project_id = None;
-            inner.source.stem_mixer_elements = Some(StemMixerHandles {
-                audiomixer,
-                gain: gain_el,
-                stem_volumes,
-                stem_elements,
-                project_mix: None,
-            });
+            inner.source.stem_mixer_elements = Some(mixer);
             inner.source.stem_mixer_state = initial_state;
             inner.source.current_uri = Some(format!("stems://{}", stems.track_id));
             Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
@@ -100,21 +93,18 @@ impl AudioEngine {
     ) -> Result<(), AudioEngineError> {
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
-        let (audiomixer, gain_el) = self.add_stem_mixer(&pipeline, &queue_sink_pad)?;
 
         let has_solo = channels.iter().any(|c| c.solo);
-        let mut stem_volumes = std::collections::HashMap::new();
-        let mut stem_elements = Vec::new();
-
-        for ch in channels {
-            let uri = crate::uri::media_uri(&ch.file_path);
-            let gain = domain::effective_channel_gain(ch, has_solo, master_volume);
-            let (volume, elements) = Self::add_stem_branch(&pipeline, &audiomixer, &uri, gain)?;
-            stem_volumes.insert(ch.id.clone(), volume);
-            stem_elements.extend(elements);
-        }
-
-        let _ = audiomixer.sync_state_with_parent();
+        let branches: Vec<StemBranch> = channels
+            .iter()
+            .map(|ch| StemBranch {
+                id: ch.id.clone(),
+                uri: crate::uri::media_uri(&ch.file_path),
+                gain: domain::effective_channel_gain(ch, has_solo, master_volume),
+            })
+            .collect();
+        let mut mixer = self.build_stem_mixer(&pipeline, &queue_sink_pad, &branches)?;
+        mixer.project_mix = Some((channels.to_vec(), master_volume));
 
         let (volume_el, start_source_gen) = {
             let mut inner = self.inner.lock_safe();
@@ -122,13 +112,7 @@ impl AudioEngine {
                 inner.source.original_track_uri = Some(orig);
             }
             inner.source.active_stem_project_id = Some(project_id);
-            inner.source.stem_mixer_elements = Some(StemMixerHandles {
-                audiomixer,
-                gain: gain_el,
-                stem_volumes,
-                stem_elements,
-                project_mix: Some((channels.to_vec(), master_volume)),
-            });
+            inner.source.stem_mixer_elements = Some(mixer);
             inner.source.current_uri = Some(format!("stemproject://{project_id}"));
             Self::prepare_stem_start_locked(&mut inner, seek_pos, start_playing);
             (inner.volume.clone(), inner.transport.source_gen)
@@ -232,58 +216,82 @@ impl AudioEngine {
         inner.source.active_stem_project_id
     }
 
-    /// Adds `audiomixer ! rgvolume` linked to the `queue_in` input (the stem / project source).
-    fn add_stem_mixer(
+    /// Builds the whole stem mixer in front of `queue_in`. When a part of it fails, the parts that
+    /// are there already leave the pipeline again.
+    fn build_stem_mixer(
         &self,
         pipeline: &gst::Pipeline,
         queue_sink_pad: &gst::Pad,
-    ) -> Result<(gst::Element, track_gain::TrackGain), AudioEngineError> {
-        let audiomixer = gst::ElementFactory::make("audiomixer")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("audiomixer"))?;
+        branches: &[StemBranch],
+    ) -> Result<StemMixerHandles, AudioEngineError> {
         let settings = self.inner.lock_safe().gain_settings();
-        let gain = track_gain::TrackGain::new(None, settings)?;
-        pipeline.add_many([&audiomixer, gain.element()])?;
-        audiomixer
-            .link(gain.element())
-            .map_err(|_| AudioEngineError::ElementLink("Failed to link the stem mixer".into()))?;
-        gain.element()
-            .static_pad("src")
-            .ok_or(AudioEngineError::MissingElement("rgvolume.src"))?
-            .link(queue_sink_pad)?;
-        let _ = gain.element().sync_state_with_parent();
-        Ok((audiomixer, gain))
+        let mut mixer = StemMixerHandles {
+            audiomixer: Self::make_element("audiomixer")?,
+            gain: track_gain::TrackGain::new(None, settings)?,
+            stem_volumes: std::collections::HashMap::new(),
+            stem_elements: Vec::new(),
+            project_mix: None,
+        };
+        let built = Self::link_stem_mixer(pipeline, &mixer, queue_sink_pad).and_then(|()| {
+            branches
+                .iter()
+                .try_for_each(|branch| Self::add_stem_branch(pipeline, &mut mixer, branch))
+        });
+        if let Err(error) = built {
+            mixer.remove(pipeline);
+            return Err(error);
+        }
+        let _ = mixer.audiomixer.sync_state_with_parent();
+        Ok(mixer)
     }
 
-    /// Builds the branch of one stem: `uridecodebin → audioconvert → audioresample → volume → mixer`.
-    /// Returns the `volume` element (for the mixer controls) and every element created.
+    fn make_element(factory: &'static str) -> Result<gst::Element, AudioEngineError> {
+        gst::ElementFactory::make(factory)
+            .build()
+            .map_err(|_| AudioEngineError::MissingElement(factory))
+    }
+
+    /// Adds `audiomixer ! rgvolume` linked to the `queue_in` input (the stem / project source).
+    fn link_stem_mixer(
+        pipeline: &gst::Pipeline,
+        mixer: &StemMixerHandles,
+        queue_sink_pad: &gst::Pad,
+    ) -> Result<(), AudioEngineError> {
+        let gain = mixer.gain.element();
+        pipeline.add_many([&mixer.audiomixer, gain])?;
+        mixer
+            .audiomixer
+            .link(gain)
+            .map_err(|_| AudioEngineError::ElementLink("Failed to link the stem mixer".into()))?;
+        gain.static_pad("src")
+            .ok_or(AudioEngineError::MissingElement("rgvolume.src"))?
+            .link(queue_sink_pad)?;
+        let _ = gain.sync_state_with_parent();
+        Ok(())
+    }
+
+    /// Adds the branch of one stem: `uridecodebin → audioconvert → audioresample → volume → mixer`.
+    /// Its elements are in `mixer` before anything can fail, so `mixer` can always remove them.
     fn add_stem_branch(
         pipeline: &gst::Pipeline,
-        audiomixer: &gst::Element,
-        uri: &str,
-        gain: f64,
-    ) -> Result<(gst::Element, [gst::Element; 4]), AudioEngineError> {
-        let make = |factory: &'static str| {
-            gst::ElementFactory::make(factory)
-                .build()
-                .map_err(|_| AudioEngineError::MissingElement(factory))
-        };
-        let decoder = gst::ElementFactory::make("uridecodebin")
-            .property("uri", uri)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("uridecodebin"))?;
-        let audioconvert = make("audioconvert")?;
-        let audioresample = make("audioresample")?;
-        let volume = gst::ElementFactory::make("volume")
-            .property("volume", gain)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("volume"))?;
+        mixer: &mut StemMixerHandles,
+        branch: &StemBranch,
+    ) -> Result<(), AudioEngineError> {
+        let decoder = Self::make_element("uridecodebin")?;
+        decoder.set_property("uri", &branch.uri);
+        let audioconvert = Self::make_element("audioconvert")?;
+        let audioresample = Self::make_element("audioresample")?;
+        let volume = Self::make_element("volume")?;
+        volume.set_property("volume", branch.gain);
 
-        pipeline.add_many([&decoder, &audioconvert, &audioresample, &volume])?;
+        let elements = [&decoder, &audioconvert, &audioresample, &volume];
+        mixer.stem_elements.extend(elements.map(Clone::clone));
+        pipeline.add_many(elements)?;
         gst::Element::link_many([&audioconvert, &audioresample, &volume])
             .map_err(|_| AudioEngineError::ElementLink("Failed to link the stem branch".into()))?;
 
-        let mixer_sink_pad = audiomixer
+        let mixer_sink_pad = mixer
+            .audiomixer
             .request_pad_simple("sink_%u")
             .ok_or(AudioEngineError::MissingElement("audiomixer.sink_%u"))?;
         volume
@@ -296,13 +304,11 @@ impl AudioEngine {
             .ok_or(AudioEngineError::MissingElement("audioconvert.sink"))?;
         crate::pads::connect_audio_pad(&decoder, conv_sink_pad);
 
-        for el in [&decoder, &audioconvert, &audioresample, &volume] {
-            let _ = el.sync_state_with_parent();
+        for element in elements {
+            let _ = element.sync_state_with_parent();
         }
-        Ok((
-            volume.clone(),
-            [decoder, audioconvert, audioresample, volume],
-        ))
+        mixer.stem_volumes.insert(branch.id.clone(), volume);
+        Ok(())
     }
 
     fn prepare_stem_start_locked(
@@ -359,3 +365,7 @@ impl AudioEngine {
         let _ = pipeline.set_state(gst::State::Playing);
     }
 }
+
+#[cfg(test)]
+#[path = "stems_test.rs"]
+mod tests;

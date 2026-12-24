@@ -47,10 +47,7 @@ pub async fn get_song_credits(
                 .mb
                 .song_credits(&track.title, &track.artist, duration_ms)
                 .await?;
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64;
+            let now = crate::clock::unix_secs();
             state
                 .db
                 .save_track_credits(track_id, &track.title, &track.artist, &credits, now)
@@ -58,10 +55,17 @@ pub async fn get_song_credits(
             (credits, now)
         }
     };
-    let library = state.db.library_songs().await?;
+    let library = if credits.people.is_empty() && credits.connections.is_empty() {
+        Vec::new()
+    } else {
+        state.db.library_songs().await?
+    };
+    // Compares the tags of every track.
+    let credits =
+        tokio::task::spawn_blocking(move || link_to_library(&credits, &library, track_id)).await?;
     Ok(SongCreditsDto {
         track_id,
         fetched_at,
-        credits: link_to_library(&credits, &library, track_id),
+        credits,
     })
 }

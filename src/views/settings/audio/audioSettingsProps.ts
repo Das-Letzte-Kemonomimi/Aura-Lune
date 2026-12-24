@@ -24,6 +24,8 @@ export interface AudioSettingsProps {
   onToggleListeningHistory: () => void;
   restoreSessionOnStartup: boolean;
   onToggleRestoreSessionOnStartup: () => void;
+  eqAutoStartup: boolean;
+  onToggleEqAutoStartup: () => void;
   dspAutoStartup: boolean;
   onToggleDspAutoStartup: () => void;
   dspDefaultEngine: DspEngineType;

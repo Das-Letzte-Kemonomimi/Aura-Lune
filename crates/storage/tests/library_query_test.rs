@@ -129,21 +129,21 @@ async fn test_query_library_tracks_pagination_search_and_offsets() {
     let alb_tracks = db.list_tracks_by_album(album_a).await.unwrap();
     assert_eq!(alb_tracks.len(), 2);
 
-    // Diff-only reconcile_albums returns 0 when already reconciled
-    let _ = db.reconcile_albums().await.unwrap();
-    let second_pass = db.reconcile_albums().await.unwrap();
-    assert_eq!(second_pass, 0);
+    // Nothing to regroup when it is already done
+    let _ = db.reconcile_library().await.unwrap();
+    let second_pass = db.reconcile_library().await.unwrap();
+    assert_eq!(second_pass.albums_regrouped, 0);
 
-    // Incremental reconcile_artists_for_tracks preserves untouched tracks
+    // New tracks get their credits, older ones keep theirs
     let mut untouched = make_dummy_track("/m/5.flac", "Extra", "LiSA");
     untouched.album_id = Some(album_a);
     let extra_id = db.upsert_track(&untouched).await.unwrap();
-    db.reconcile_artists().await.unwrap();
+    db.reconcile_library().await.unwrap();
 
     let mut new_track = make_dummy_track("/m/6.flac", "New Song", "Kenshi Yonezu");
     new_track.album_id = Some(album_b);
     let new_id = db.upsert_track(&new_track).await.unwrap();
-    db.reconcile_artists_for_tracks(&[new_id]).await.unwrap();
+    db.reconcile_library().await.unwrap();
 
     let index = db.artist_index().await.unwrap();
     assert!(

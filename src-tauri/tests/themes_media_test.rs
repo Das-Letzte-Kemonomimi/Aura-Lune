@@ -1,5 +1,5 @@
 use auralune_desktop::commands::themes::{
-    inline_background_ref_for_export, normalize_background_ref_for_storage, store_background_file,
+    normalize_background_ref_for_storage, store_background_file,
 };
 use auralune_desktop::media_cache::{init_thumbnail_cache_dir, wallpaper_variant};
 use auralune_desktop::media_protocol::{media_origin, serve_background};
@@ -8,7 +8,7 @@ use image::ImageEncoder;
 use std::path::PathBuf;
 
 #[test]
-fn stores_streams_and_inlines_wallpapers_for_portable_export() {
+fn a_wallpaper_is_stored_once_however_it_arrives() {
     let dir = std::env::temp_dir().join(format!("auralune_bg_test_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -29,14 +29,10 @@ fn stores_streams_and_inlines_wallpapers_for_portable_export() {
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(&original_bytes)
     );
-    let url2 = normalize_background_ref_for_storage(&dir, Some(data_uri.clone()))
+    let url2 = normalize_background_ref_for_storage(&dir, Some(data_uri))
         .expect("normalize")
         .expect("some url");
     assert_eq!(url1, url2);
-
-    // Export inlines the file back into the identical portable data URI.
-    let exported = inline_background_ref_for_export(&dir, Some(&url1)).expect("exported uri");
-    assert_eq!(exported, data_uri);
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -147,13 +143,20 @@ fn background_requests_get_the_resized_copy_unless_they_ask_for_a_range() {
     let source = dir.join("served.png");
     image::RgbImage::new(400, 400).save(&source).unwrap();
 
-    let whole = serve_background(&dir, "served.png", None, false, (100, 100));
+    let whole = serve_background(&dir, "served.png", None, None, false, (100, 100));
     assert_eq!(whole.status(), 200);
     assert_eq!(whole.headers()["content-type"], "image/jpeg");
     let shown = image::load_from_memory(whole.body()).unwrap();
     assert_eq!((shown.width(), shown.height()), (100, 100));
 
-    let ranged = serve_background(&dir, "served.png", Some("bytes=0-3"), false, (100, 100));
+    let ranged = serve_background(
+        &dir,
+        "served.png",
+        Some("bytes=0-3"),
+        None,
+        false,
+        (100, 100),
+    );
     assert_eq!(ranged.status(), 206);
     assert_eq!(ranged.body(), &std::fs::read(&source).unwrap()[..4]);
 }

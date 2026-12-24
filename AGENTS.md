@@ -19,6 +19,7 @@ Read these when the task needs them:
 - [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md): releases and the `dev` → `main` merge
 - [`CHANGELOG.md`](CHANGELOG.md): how to write changelog entries
 - [`DEVELOPMENT.md`](DEVELOPMENT.md): system packages, toolchain, agent skills, troubleshooting
+- [`SCRIPTS.md`](SCRIPTS.md): usage reference for all npm, test, release, and packaging scripts
 
 `CLAUDE.md` and `GEMINI.md` only point to the `AGENTS.md` files. Put shared instructions in `AGENTS.md`, never in the pointer files.
 

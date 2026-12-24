@@ -26,30 +26,21 @@ pub async fn fetch_and_apply_cover(
         album_id, mbid
     );
     let path = state.cover_archive.fetch_and_cache_cover(&mbid).await?;
-    let path_str = path.to_string_lossy().to_string();
-
-    state
-        .db
-        .update_album_cover(album_id, &path_str, Some(&mbid))
-        .await?;
-
-    if let Ok(Some(album)) = state.db.get_album_by_id(album_id).await {
-        let caa_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
-        let _ = state
-            .db
-            .set_album_remote_cover_url(album_id, Some(&caa_url))
-            .await;
-        sync_cover_to_discord_cache(
-            &state,
-            Some(album_id),
-            Some(&album.album_artist),
-            Some(&album.title),
-            &caa_url,
-        );
-    }
-
-    state.cover_versions.bump(album_id);
-    Ok(state.cover_versions.url(album_id, &path_str))
+    let caa_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
+    let album = state.db.get_album_by_id(album_id).await?;
+    finalize_applied_album_cover(
+        &state,
+        AppliedCover {
+            album_id,
+            path: &path,
+            mbid: Some(&mbid),
+            remote_url: Some(&caa_url),
+            artist: album.as_ref().map(|album| album.album_artist.as_str()),
+            album_title: album.as_ref().map(|album| album.title.as_str()),
+            track_id: None,
+        },
+    )
+    .await
 }
 
 #[tauri::command]

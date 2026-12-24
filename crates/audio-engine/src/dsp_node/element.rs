@@ -1,12 +1,11 @@
 //! GStreamer element subclass wiring, streaming-thread `chain`, and pad event handlers.
 
 use super::state::{
-    DspNodeState, LATENCY_UNKNOWN, MAX_BLOCKS_PER_CHAIN, PreparedEngine, Processors, engine_to_u8,
-    is_bypass_u8,
+    DspNodeState, LATENCY_UNKNOWN, MAX_BLOCKS_PER_CHAIN, PreparedEngine, engine_to_u8, is_bypass_u8,
 };
 use crate::rt::{self, RateLimiter};
 use crate::sync::LockExt;
-use dsp_api::{AudioFormat, AudioProcessor, DspEngine};
+use dsp_api::{AudioFormat, DspEngine};
 use gst::prelude::*;
 use gst::subclass::prelude::*;
 use gstreamer as gst;
@@ -199,23 +198,15 @@ impl AuraluneDspImpl {
                 }
             };
 
-            let status = match engine {
-                // Engine-switch window: the atomic flag said "process", but the state is already
-                // (or still) Bypass, so pass the buffer on unchanged instead of dropping it.
-                DspEngine::Bypass => {
-                    drop(map);
-                    state.out_buffer = out_buffer;
-                    break 'locked true;
-                }
-                DspEngine::RubberBand => {
-                    state.processors.rubberband.process(input, &mut out_buffer)
-                }
-                DspEngine::SoundTouch => {
-                    state.processors.soundtouch.process(input, &mut out_buffer)
-                }
+            // No processor: the atomic flag said "process", but the state is already (or still)
+            // Bypass, or the engine failed to prepare. Pass the buffer on instead of dropping it.
+            let Some(processor) = state.processors.get_mut(engine) else {
+                drop(map);
+                state.out_buffer = out_buffer;
+                break 'locked true;
             };
 
-            if let Err(err) = status {
+            if let Err(err) = processor.process(input, &mut out_buffer) {
                 if DSP_ERROR_LOG.should_log(500) {
                     warn!(
                         "DSP processing error ({:?}): {:?} (logged every 500 occurrences)",
@@ -329,11 +320,9 @@ impl AuraluneDspImpl {
                     let state = &mut *state;
                     let mut out_buffer = std::mem::take(&mut state.out_buffer);
                     out_buffer.clear();
-                    let _ = match state.params.engine {
-                        DspEngine::Bypass => Ok(dsp_api::ProcessStatus::Eos),
-                        DspEngine::RubberBand => state.processors.rubberband.drain(&mut out_buffer),
-                        DspEngine::SoundTouch => state.processors.soundtouch.drain(&mut out_buffer),
-                    };
+                    if let Some(processor) = state.processors.get_mut(state.params.engine) {
+                        let _ = processor.drain(&mut out_buffer);
+                    }
                     state.fifo.extend(out_buffer.iter());
                     state.out_buffer = out_buffer;
                     while let Some(block) = state.take_block(4096, None) {
@@ -349,7 +338,7 @@ impl AuraluneDspImpl {
         }
     }
 
-    /// Prepares only the active engine for a new format (`Bypass` prepares neither).
+    /// Prepares only the active engine for a new format (`Bypass` prepares none).
     /// Expensive `prepare` and old processor destructors run outside the state lock.
     fn prepare_for_format(shared: &Shared, format: AudioFormat) {
         let (engine, block_size, params, old_procs) = {
@@ -357,12 +346,8 @@ impl AuraluneDspImpl {
             let format_changed = state.format != Some(format);
             let old_procs = if format_changed {
                 state.format = Some(format);
-                state.rubberband_prepared = None;
-                state.soundtouch_prepared = None;
-                Some(std::mem::replace(
-                    &mut state.processors,
-                    Processors::unprepared(),
-                ))
+                state.invalidate_engines();
+                Some(std::mem::take(&mut state.processors))
             } else {
                 None
             };

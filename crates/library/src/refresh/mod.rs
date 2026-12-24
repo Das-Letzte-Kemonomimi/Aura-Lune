@@ -15,8 +15,6 @@ use crate::mounts::AbsentDrives;
 use crate::scan_options::ScanOptions;
 use crate::scanner::ScanState;
 use crate::{LibraryError, LibraryScanner};
-use domain::album_grouping::{album_dir_key, album_title_key};
-use domain::artist_credit::{artist_match_key, primary_artist_name};
 use domain::library_dedupe::{
     DedupeFacts, KeeperFacts, MissingKind, is_identical, is_relink_match, pick_keeper,
 };
@@ -25,14 +23,14 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use storage::{Database, RefreshTrackRow};
+use storage::{Database, RefreshTrackRow, TrackMerge};
 use tracing::info;
 
 pub use progress::*;
 use progress::{Reporter, is_cancelled, report};
-use quick::{CHECK_PROGRESS_EVERY, check_files, refresh_quick};
+use quick::{check_files, refresh_quick};
 use relink::{merge_duplicates, relink_missing};
-use tags::{TagReader, dedupe_facts};
+use tags::TagReader;
 
 /// Runs a library refresh. `roots` are the stored library folders (anchors for the
 /// unmounted-drive check); `backup_path`, when set, receives a database copy before anything
@@ -99,7 +97,6 @@ pub async fn refresh_library_with_cancel(
                 &aliases,
                 &roots,
                 absent,
-                mode,
                 cancel.as_deref(),
                 &reporter,
             )
@@ -140,6 +137,7 @@ pub async fn refresh_library_with_cancel(
     reader
         .read(&mut scan_state, &check.walk_dirs, &mut summary)
         .await?;
+    reader.read_files(&check.loose_files, &mut summary).await?;
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
@@ -172,15 +170,26 @@ pub async fn refresh_library_with_cancel(
         return Ok(summary);
     }
 
-    report(&reporter, RefreshPhase::GroupingAlbums, 0, 0);
-    summary.albums_regrouped = db.reconcile_albums().await?;
-    report(&reporter, RefreshPhase::GroupingArtists, 0, 0);
-    summary.artists_merged = db.reconcile_artists().await?;
+    regroup(db, &reporter, &mut summary).await?;
     report(&reporter, RefreshPhase::Finishing, 0, 0);
     db.optimize().await?;
+    db.optimize_search_index().await?;
 
     info!("Library refresh ({mode:?}) finished: {summary:?}");
     Ok(summary)
+}
+
+/// Brings albums and artists in line with the tags.
+async fn regroup(
+    db: &Database,
+    reporter: &Reporter,
+    summary: &mut RefreshSummary,
+) -> Result<(), LibraryError> {
+    report(reporter, RefreshPhase::GroupingAlbums, 0, 0);
+    let regrouped = db.reconcile_library().await?;
+    summary.albums_regrouped = regrouped.albums_regrouped;
+    summary.artists_merged = regrouped.artists_merged;
+    Ok(())
 }
 
 async fn write_backup(

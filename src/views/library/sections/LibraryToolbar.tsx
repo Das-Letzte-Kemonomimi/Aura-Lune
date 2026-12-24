@@ -5,7 +5,8 @@ import { Disc, Layers, LayoutGrid, List, Mic2, Music, Search, X } from '../../..
 import type { LibraryTableConfigApi } from '../../../hooks/useLibraryTableConfig';
 import type { TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
-import type { ArtistLibraryItem, LibraryViewProps } from '../LibraryView';
+import type { ArtistLibraryItem } from '../../../hooks/useArtistsIndex';
+import type { LibraryViewProps } from '../LibraryView';
 import { LibraryColumnPicker } from './LibraryColumnPicker';
 import type { LibraryColumnId } from './libraryColumnsModel';
 import { FilterChoices, FilterMenu, TrackFilterFields, type TrackFilterFieldsProps } from './LibraryFilterMenu';
@@ -24,10 +25,9 @@ export type LibraryToolbarProps = TrackFilterFieldsProps &
     | 'librarySearchInputRef'
     | 'librarySearch'
     | 'setLibrarySearch'
-    | 'sortedTracks'
+    | 'trackPage'
     | 'handlePlayLibraryTrack'
     | 'sortedAlbums'
-    | 'tracks'
     | 'isFacetsFilterEnabled'
     | 'setIsFacetsFilterEnabled'
     | 'groupBy'
@@ -63,21 +63,16 @@ export type LibraryToolbarProps = TrackFilterFieldsProps &
 
 /** One row: what to look at, live search, and the filters, sorting and layout of that view. */
 export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
-  const { loc, librarySubView, librarySearch, setLibrarySearch, sortedTracks, sortedAlbums, tracks, handlePlayLibraryTrack } = props;
+  const { loc, librarySubView, librarySearch, setLibrarySearch, trackPage, sortedAlbums, handlePlayLibraryTrack } = props;
   const direction = { ascLabel: loc.library.sortAscTooltip, descLabel: loc.library.sortDescTooltip };
 
   const playFirstResult = () => {
-    if (librarySubView === 'tracks' && sortedTracks.length > 0) {
-      void handlePlayLibraryTrack(sortedTracks[0]);
+    if (librarySubView === 'tracks' && trackPage && trackPage.tracks.length > 0) {
+      void handlePlayLibraryTrack(trackPage.tracks[0]);
       return;
     }
     if (librarySubView !== 'albums' || sortedAlbums.length === 0) return;
     const album = sortedAlbums[0];
-    const inMemory = tracks.filter((track) => track.album_id === album.id);
-    if (inMemory.length > 0) {
-      void handlePlayLibraryTrack(inMemory[0], inMemory);
-      return;
-    }
     void invoke<TrackRecord[] | undefined>('get_album_tracks', { albumId: album.id }).then((list) => {
       if (list && list.length > 0) void handlePlayLibraryTrack(list[0], list);
     });

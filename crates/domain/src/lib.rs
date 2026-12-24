@@ -1,6 +1,7 @@
 pub mod album_grouping;
 pub mod analysis;
 pub mod artist_credit;
+pub mod artist_directory;
 pub mod audio_report;
 pub mod autoeq;
 pub mod autoplay;
@@ -15,6 +16,7 @@ pub mod device;
 pub mod dynamics;
 pub mod equalizer;
 pub mod error;
+pub mod fnv;
 pub mod genre;
 pub mod library_dedupe;
 pub mod listening;
@@ -22,6 +24,7 @@ pub mod m3u;
 pub mod output_path;
 pub mod parametric_eq;
 pub mod paths;
+pub mod percent;
 pub mod playlist;
 pub mod queue;
 pub mod recap_range;
@@ -78,7 +81,9 @@ pub use stem_project::{
     StemQualityTier, default_stem_color, default_stem_label, effective_channel_gain, slider_to_db,
     slider_to_linear_gain,
 };
-pub use theme::{Theme, ThemeTokens, default_themes, upgrade_builtin_theme};
+pub use theme::{
+    DEFAULT_THEME_ID, Theme, ThemeTokens, builtin_theme, default_themes, upgrade_builtin_theme,
+};
 pub use transcode::{DspExportSettings, ExportFormat, TimeRange};
 
 use serde::{Deserialize, Serialize};

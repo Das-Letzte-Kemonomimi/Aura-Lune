@@ -2,9 +2,10 @@ use audio_engine::{test_dsp_engine, test_processor};
 use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams, ProcessStatus};
 
 #[test]
-fn both_bundled_engines_pass() {
-    test_dsp_engine(DspEngine::RubberBand).unwrap();
-    test_dsp_engine(DspEngine::SoundTouch).unwrap();
+fn every_bundled_engine_passes() {
+    for engine in DspEngine::TIME_STRETCHERS {
+        test_dsp_engine(engine).unwrap();
+    }
 }
 
 /// Writes `sample` for every input sample that tempo 1.25 leaves over.

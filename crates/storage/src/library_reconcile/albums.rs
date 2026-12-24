@@ -1,275 +1,435 @@
-//! Groups tracks into albums by their tags.
+//! Album rows and the album each track belongs to.
 
-use super::*;
+use super::{AlbumRow, Library, TrackRow};
+use crate::StorageError;
+use crate::sql_helpers::prune_empty_album_conn;
+use domain::album_grouping::{
+    album_dir_key, album_title_key, resolve_album_artist, split_disc_suffix,
+};
+use domain::artist_credit::{CreditRole, pick_display_name};
+use domain::artist_directory::{ArtistDirectory, CanonicalArtist};
+use sqlx::SqliteConnection;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-struct AlbumTrackRow {
-    pub(super) id: i64,
-    path: String,
-    album_id: i64,
-    album_title: String,
-    album_artist: Option<String>,
-    album_artist_tag: Option<String>,
-    is_compilation: bool,
-    artist: String,
+/// `(title key, artist key)`: what makes two tracks belong to one album.
+type AlbumKey = (String, String);
+
+struct Member<'a> {
+    track: &'a TrackRow,
+    /// The title of its album, without the disc once the discs are merged.
+    title: &'a str,
+    /// The disc that was in the title.
+    disc: Option<u32>,
 }
 
-#[derive(Clone)]
-struct AlbumMeta {
-    pub(super) id: i64,
+struct Group<'a> {
+    artist: CanonicalArtist,
+    members: Vec<Member<'a>>,
+}
+
+/// One album that has to change.
+struct AlbumWrite {
+    /// The row to use, `None` for a new one.
+    target: Option<i64>,
     title: String,
-    album_artist: String,
+    artist: String,
     year: Option<i64>,
     cover_path: Option<String>,
     remote_cover_url: Option<String>,
     release_mbid: Option<String>,
+    /// Tracks that point to another album or name another album artist.
+    moved: Vec<i64>,
+    /// `(track, disc)` for tracks that had the disc only in the album title.
+    discs: Vec<(i64, u32)>,
+    /// The other rows the tracks come from.
+    sources: Vec<i64>,
 }
 
-struct AlbumGroupDiff {
-    title: String,
-    album_artist: String,
-    year: Option<i64>,
-    cover: Option<String>,
-    remote: Option<String>,
-    mbid: Option<String>,
-    moved_track_ids: Vec<i64>,
-    source_ids: Vec<i64>,
+/// What has to change in `albums` and in the album columns of `tracks`.
+pub(super) struct AlbumPlan {
+    writes: Vec<AlbumWrite>,
+    /// Rows that hold a name another row is about to take.
+    vacated: Vec<i64>,
 }
 
-fn non_empty(v: &Option<String>) -> Option<String> {
-    v.as_ref().filter(|s| !s.trim().is_empty()).cloned()
-}
-
-fn compute_album_diffs(
-    tracks: Vec<AlbumTrackRow>,
-    albums: HashMap<i64, AlbumMeta>,
-) -> Vec<AlbumGroupDiff> {
-    // Canonical display title per normalized title key, across the whole library.
-    let mut title_variants: HashMap<String, Vec<&str>> = HashMap::new();
-    for t in &tracks {
-        title_variants
-            .entry(album_title_key(&t.album_title))
-            .or_default()
-            .push(t.album_title.as_str());
-    }
-    let canonical_titles: HashMap<&String, &str> = title_variants
-        .iter()
-        .map(|(key, variants)| (key, pick_display_name(variants.iter().map(|v| (*v, 1)))))
-        .collect();
-
-    // Group by (title key, explicit album artist key | album folder). BTreeMap: stable order.
-    let mut groups: BTreeMap<(String, String), Vec<&AlbumTrackRow>> = BTreeMap::new();
-    for t in &tracks {
-        let scope = match non_empty(&t.album_artist_tag) {
-            Some(tag) => format!("tag:{}", artist_match_key(&tag)),
-            None => format!("dir:{}", album_dir_key(&t.path)),
-        };
-        groups
-            .entry((album_title_key(&t.album_title), scope))
-            .or_default()
-            .push(t);
+impl AlbumPlan {
+    pub(super) fn of(library: &Library, directory: &ArtistDirectory) -> Self {
+        let groups = merge_discs(group_tracks(library, directory));
+        plan_writes(library, &groups)
     }
 
-    let mut diffs = Vec::new();
-    for ((title_key, _), members) in &groups {
-        let title = canonical_titles
-            .get(title_key)
-            .copied()
-            .unwrap_or(members[0].album_title.as_str());
-        let explicit: Vec<Option<&str>> = members
-            .iter()
-            .map(|t| t.album_artist_tag.as_deref())
-            .collect();
-        let compilation = members.iter().any(|t| t.is_compilation);
-        let primaries: Vec<(String, String)> = members
-            .iter()
-            .map(|t| primary_artist_entry(&primary_artist_name(&t.artist)))
-            .collect();
-        let album_artist = resolve_album_artist(&explicit, compilation, &primaries);
-
-        // Old albums of the group: the one with a cover first, then the lowest id.
-        let mut sources: Vec<&AlbumMeta> = members
-            .iter()
-            .map(|t| t.album_id)
-            .collect::<HashSet<_>>()
-            .iter()
-            .filter_map(|id| albums.get(id))
-            .collect();
-        sources.sort_by_key(|a| (non_empty(&a.cover_path).is_none(), a.id));
-
-        // Fast skip: group already points to a single canonical album row with matching fields.
-        if sources.len() == 1
-            && sources[0].title == title
-            && sources[0].album_artist == album_artist
-            && members.iter().all(|t| {
-                t.album_id == sources[0].id && t.album_artist.as_deref() == Some(&album_artist)
-            })
-        {
-            continue;
-        }
-
-        let year = sources.iter().find_map(|a| a.year);
-        let cover = sources.iter().find_map(|a| non_empty(&a.cover_path));
-        let remote = sources.iter().find_map(|a| non_empty(&a.remote_cover_url));
-        let mbid = sources.iter().find_map(|a| non_empty(&a.release_mbid));
-        let moved_track_ids = members.iter().map(|t| t.id).collect();
-        let source_ids = sources.iter().map(|s| s.id).collect();
-
-        diffs.push(AlbumGroupDiff {
-            title: title.to_string(),
-            album_artist,
-            year,
-            cover,
-            remote,
-            mbid,
-            moved_track_ids,
-            source_ids,
-        });
+    pub(super) fn is_empty(&self) -> bool {
+        self.writes.is_empty()
     }
-    diffs
-}
 
-impl Database {
-    /// Regroups albums by `(title, resolved album artist)`, where the album artist is decided per
-    /// album folder (or per explicit `ALBUMARTIST`). Returns the number of albums whose tracks
-    /// changed album or album artist.
-    ///
-    /// Performs reads outside any write transaction, computes diffs in `spawn_blocking`, and skips
-    /// opening a write transaction entirely when nothing changed.
-    pub async fn reconcile_albums(&self) -> Result<usize, StorageError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT t.id, t.path, t.album_id, a.title AS album_title, t.album_artist,
-                   t.album_artist_tag, t.is_compilation, t.artist
-            FROM tracks t JOIN albums a ON a.id = t.album_id
-            ORDER BY t.id;
-            "#,
+    pub(super) fn len(&self) -> usize {
+        self.writes.len()
+    }
+
+    pub(super) async fn apply(self, conn: &mut SqliteConnection) -> Result<(), StorageError> {
+        // `(title, album_artist)` is unique, and one row may take over what another still holds.
+        sqlx::query(
+            "UPDATE albums SET title = char(1) || id
+             WHERE id IN (SELECT value FROM json_each(?1));",
         )
-        .fetch_all(&self.pool)
+        .bind(serde_json::to_string(&self.vacated)?)
+        .execute(&mut *conn)
         .await?;
-        let tracks: Vec<AlbumTrackRow> = rows
-            .into_iter()
-            .map(|r| AlbumTrackRow {
-                id: r.get("id"),
-                path: r.get("path"),
-                album_id: r.get("album_id"),
-                album_title: r.get("album_title"),
-                album_artist: r.get("album_artist"),
-                album_artist_tag: r.get("album_artist_tag"),
-                is_compilation: r.get::<i64, _>("is_compilation") != 0,
-                artist: r.get("artist"),
-            })
-            .collect();
 
-        let albums: HashMap<i64, AlbumMeta> = sqlx::query(
-            "SELECT id, title, album_artist, year, cover_path, remote_cover_url, release_mbid FROM albums;",
-        )
-        .fetch_all(&self.pool)
-        .await?
-        .into_iter()
-        .map(|r| {
-            let meta = AlbumMeta {
-                id: r.get("id"),
-                title: r.get("title"),
-                album_artist: r.get("album_artist"),
-                year: r.get("year"),
-                cover_path: r.get("cover_path"),
-                remote_cover_url: r.get("remote_cover_url"),
-                release_mbid: r.get("release_mbid"),
-            };
-            (meta.id, meta)
-        })
-        .collect();
-
-        let diffs = tokio::task::spawn_blocking(move || compute_album_diffs(tracks, albums))
-            .await
-            .map_err(|e| StorageError::Migration(format!("Album reconcile task failed: {e}")))?;
-
-        if diffs.is_empty() {
-            return Ok(0);
-        }
-
-        let mut tx = self.pool.begin().await?;
-        let mut changed_albums = 0usize;
-        let mut old_album_ids: HashSet<i64> = HashSet::new();
-        for diff in diffs {
-            let target_id = Self::upsert_reconciled_album_conn(
-                &mut tx,
-                &diff.title,
-                &diff.album_artist,
-                diff.year,
-                diff.cover.as_deref(),
-                diff.remote.as_deref(),
-                diff.mbid.as_deref(),
-            )
-            .await?;
-
-            let moved = sqlx::query(
+        let mut old_rows = BTreeSet::new();
+        for write in &self.writes {
+            let id = write.save_row(&mut *conn).await?;
+            sqlx::query(
                 "UPDATE tracks SET album_id = ?1, album_artist = ?2
-                 WHERE id IN (SELECT value FROM json_each(?3))
-                   AND (album_id != ?1 OR COALESCE(album_artist, '') != ?2);",
+                 WHERE id IN (SELECT value FROM json_each(?3));",
             )
-            .bind(target_id)
-            .bind(&diff.album_artist)
-            .bind(serde_json::to_string(&diff.moved_track_ids)?)
-            .execute(&mut *tx)
+            .bind(id)
+            .bind(&write.artist)
+            .bind(serde_json::to_string(&write.moved)?)
+            .execute(&mut *conn)
             .await?;
-            if moved.rows_affected() > 0 {
-                changed_albums += 1;
+            for (track_id, disc) in &write.discs {
+                sqlx::query("UPDATE tracks SET disc_no = ?1 WHERE id = ?2;")
+                    .bind(disc)
+                    .bind(track_id)
+                    .execute(&mut *conn)
+                    .await?;
             }
-            for source_id in diff.source_ids {
-                if source_id == target_id {
-                    continue;
-                }
-                old_album_ids.insert(source_id);
+            for source in &write.sources {
                 // Keep a cover lookup record (cooldown) when the target has none yet.
                 sqlx::query(
                     "UPDATE OR IGNORE cover_lookup_attempts SET album_id = ?1 WHERE album_id = ?2;",
                 )
-                .bind(target_id)
-                .bind(source_id)
-                .execute(&mut *tx)
+                .bind(id)
+                .bind(source)
+                .execute(&mut *conn)
                 .await?;
+                old_rows.insert(*source);
             }
         }
-
-        for album_id in old_album_ids {
-            prune_empty_album_conn(&mut tx, album_id).await?;
+        for id in old_rows {
+            prune_empty_album_conn(&mut *conn, id).await?;
         }
-        tx.commit().await?;
-        Ok(changed_albums)
+        Ok(())
     }
+}
 
-    /// Finds or creates the `(title, album_artist)` album and fills its empty metadata from the
-    /// group's old album rows.
-    async fn upsert_reconciled_album_conn(
-        conn: &mut SqliteConnection,
-        title: &str,
-        album_artist: &str,
-        year: Option<i64>,
-        cover: Option<&str>,
-        remote: Option<&str>,
-        mbid: Option<&str>,
-    ) -> Result<i64, StorageError> {
-        let id: i64 = sqlx::query_scalar(
-            r#"
-            INSERT INTO albums (title, album_artist, year, cover_path, remote_cover_url, release_mbid)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-            ON CONFLICT(title, album_artist) DO UPDATE SET
-                year = COALESCE(albums.year, excluded.year),
-                cover_path = COALESCE(NULLIF(albums.cover_path, ''), excluded.cover_path),
-                remote_cover_url = COALESCE(NULLIF(albums.remote_cover_url, ''), excluded.remote_cover_url),
-                release_mbid = COALESCE(NULLIF(albums.release_mbid, ''), excluded.release_mbid)
-            RETURNING id;
-            "#,
-        )
-        .bind(title)
-        .bind(album_artist)
-        .bind(year)
-        .bind(cover)
-        .bind(remote)
-        .bind(mbid)
-        .fetch_one(conn)
-        .await?;
+impl AlbumWrite {
+    /// Renames the target row and fills its empty details, or adds a row. Returns the id.
+    async fn save_row(&self, conn: &mut SqliteConnection) -> Result<i64, StorageError> {
+        let sql = match self.target {
+            Some(_) => {
+                "UPDATE albums SET
+                    title = ?2,
+                    album_artist = ?3,
+                    year = COALESCE(year, ?4),
+                    cover_path = COALESCE(NULLIF(cover_path, ''), ?5),
+                    remote_cover_url = COALESCE(NULLIF(remote_cover_url, ''), ?6),
+                    release_mbid = COALESCE(NULLIF(release_mbid, ''), ?7)
+                 WHERE id = ?1 RETURNING id;"
+            }
+            None => {
+                "INSERT INTO albums
+                    (id, title, album_artist, year, cover_path, remote_cover_url, release_mbid)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id;"
+            }
+        };
+        let id = sqlx::query_scalar(sql)
+            .bind(self.target)
+            .bind(&self.title)
+            .bind(&self.artist)
+            .bind(self.year)
+            .bind(&self.cover_path)
+            .bind(&self.remote_cover_url)
+            .bind(&self.release_mbid)
+            .fetch_one(conn)
+            .await?;
         Ok(id)
     }
+}
+
+/// Where an album artist comes from before albums are compared across the library.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Scope {
+    /// Key of the `ALBUMARTIST` tag.
+    Tag(String),
+    /// Folder of the tracks without that tag.
+    Folder(String),
+}
+
+/// Groups the tracks by title and resolved album artist.
+fn group_tracks<'a>(
+    library: &'a Library,
+    directory: &ArtistDirectory,
+) -> BTreeMap<AlbumKey, Group<'a>> {
+    let titles: HashMap<i64, (&str, String)> = library
+        .albums
+        .iter()
+        .map(|album| {
+            (
+                album.id,
+                (album.title.as_str(), album_title_key(&album.title)),
+            )
+        })
+        .collect();
+    let mut tagged: HashMap<&str, CanonicalArtist> = HashMap::new();
+    for track in &library.tracks {
+        if let Some(tag) = album_artist_tag(track) {
+            tagged
+                .entry(tag)
+                .or_insert_with(|| directory.canonical(tag));
+        }
+    }
+
+    // The album artists tagged in each folder, per title: a track without the tag belongs to the
+    // same album when there is exactly one.
+    let mut folder_artists: HashMap<(&str, String), BTreeSet<&str>> = HashMap::new();
+    for track in &library.tracks {
+        let Some((_, title_key)) = track.album_id.and_then(|id| titles.get(&id)) else {
+            continue;
+        };
+        if let Some(tag) = album_artist_tag(track) {
+            folder_artists
+                .entry((title_key, album_dir_key(&track.path)))
+                .or_default()
+                .insert(&tagged[tag].key);
+        }
+    }
+
+    let mut scopes: BTreeMap<(&str, Scope), Vec<Member>> = BTreeMap::new();
+    for track in &library.tracks {
+        let Some((title, title_key)) = track.album_id.and_then(|id| titles.get(&id)) else {
+            continue;
+        };
+        let scope = match album_artist_tag(track) {
+            Some(tag) => Scope::Tag(tagged[tag].key.clone()),
+            None => {
+                let place = (title_key.as_str(), album_dir_key(&track.path));
+                match folder_artists.get(&place) {
+                    Some(keys) if keys.len() == 1 => {
+                        Scope::Tag(keys.iter().copied().collect::<String>())
+                    }
+                    _ => Scope::Folder(place.1),
+                }
+            }
+        };
+        scopes.entry((title_key, scope)).or_default().push(Member {
+            track,
+            title,
+            disc: None,
+        });
+    }
+
+    let names_by_key: HashMap<&str, &CanonicalArtist> = tagged
+        .values()
+        .map(|artist| (artist.key.as_str(), artist))
+        .collect();
+    let mut groups: BTreeMap<AlbumKey, Group> = BTreeMap::new();
+    for ((title_key, scope), members) in scopes {
+        let artist = match &scope {
+            Scope::Tag(key) => names_by_key[key.as_str()].clone(),
+            Scope::Folder(_) => folder_artist(&members, directory),
+        };
+        groups
+            .entry((title_key.to_string(), artist.key.clone()))
+            .or_insert_with(|| Group {
+                artist,
+                members: Vec::new(),
+            })
+            .members
+            .extend(members);
+    }
+    groups
+}
+
+fn album_artist_tag(track: &TrackRow) -> Option<&str> {
+    track
+        .album_artist_tag
+        .as_deref()
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+}
+
+/// The album artist of tracks that share a folder and have no `ALBUMARTIST`.
+fn folder_artist(members: &[Member], directory: &ArtistDirectory) -> CanonicalArtist {
+    let compilation = members.iter().any(|m| m.track.is_compilation);
+    let primaries: Vec<(String, String)> = members
+        .iter()
+        .map(|m| {
+            directory
+                .credits(&m.track.artist)
+                .into_iter()
+                .find(|credit| credit.role == CreditRole::Primary)
+                .and_then(|credit| {
+                    let name = directory.display_name(&credit.key)?.to_string();
+                    Some((credit.key, name))
+                })
+                .unwrap_or_else(|| {
+                    let artist = directory.canonical(&m.track.artist);
+                    (artist.key, artist.name)
+                })
+        })
+        .collect();
+    directory.canonical(&resolve_album_artist(&[], compilation, &primaries))
+}
+
+/// Joins `OST [Disc 1]` and `OST [Disc 2]` of one artist. A single disc keeps its title, unless
+/// the album without a disc in its title is there too.
+fn merge_discs(groups: BTreeMap<AlbumKey, Group>) -> BTreeMap<AlbumKey, Group> {
+    let disc_of = |group: &Group<'_>| {
+        let (base, disc) = split_disc_suffix(group.members[0].title)?;
+        Some((album_title_key(base), disc))
+    };
+    let mut discs: HashMap<AlbumKey, BTreeSet<u32>> = HashMap::new();
+    for ((_, artist_key), group) in &groups {
+        if let Some((base_key, disc)) = disc_of(group) {
+            discs
+                .entry((base_key, artist_key.clone()))
+                .or_default()
+                .insert(disc);
+        }
+    }
+    let merged: HashSet<AlbumKey> = discs
+        .into_iter()
+        .filter(|(key, discs)| discs.len() > 1 || groups.contains_key(key))
+        .map(|(key, _)| key)
+        .collect();
+
+    let mut out: BTreeMap<AlbumKey, Group> = BTreeMap::new();
+    for (key, mut group) in groups {
+        let base = disc_of(&group)
+            .map(|(base_key, _)| (base_key, key.1.clone()))
+            .filter(|base| merged.contains(base));
+        if base.is_some() {
+            for member in &mut group.members {
+                if let Some((title, disc)) = split_disc_suffix(member.title) {
+                    member.title = title;
+                    member.disc = Some(disc);
+                }
+            }
+        }
+        match out.entry(base.unwrap_or(key)) {
+            std::collections::btree_map::Entry::Occupied(mut album) => {
+                album.get_mut().members.extend(group.members);
+            }
+            std::collections::btree_map::Entry::Vacant(album) => {
+                album.insert(group);
+            }
+        }
+    }
+    out
+}
+
+fn filled(value: &Option<String>) -> Option<&String> {
+    value.as_ref().filter(|v| !v.trim().is_empty())
+}
+
+fn plan_writes(library: &Library, groups: &BTreeMap<AlbumKey, Group>) -> AlbumPlan {
+    let rows: HashMap<i64, &AlbumRow> = library.albums.iter().map(|a| (a.id, a)).collect();
+    let row_by_name: HashMap<(&str, &str), i64> = library
+        .albums
+        .iter()
+        .map(|a| ((a.title.as_str(), a.album_artist.as_str()), a.id))
+        .collect();
+    let in_use: HashSet<i64> = library.tracks.iter().filter_map(|t| t.album_id).collect();
+
+    struct Wanted<'a> {
+        title: &'a str,
+        group: &'a Group<'a>,
+        /// The rows its tracks are in: with a cover first, then the oldest.
+        sources: Vec<&'a AlbumRow>,
+        target: Option<i64>,
+    }
+    let mut wanted: Vec<Wanted> = groups
+        .values()
+        .map(|group| {
+            let ids: BTreeSet<i64> = group
+                .members
+                .iter()
+                .filter_map(|m| m.track.album_id)
+                .collect();
+            let mut sources: Vec<&AlbumRow> = ids.iter().map(|id| rows[id]).collect();
+            sources.sort_by_key(|a| (filled(&a.cover_path).is_none(), a.id));
+            Wanted {
+                title: pick_display_name(group.members.iter().map(|m| (m.title, 1))),
+                group,
+                sources,
+                target: None,
+            }
+        })
+        .collect();
+
+    // A row that already has the right name comes first, also one that a scan just emptied. The
+    // other albums keep one of the rows they come from, so their id stays the same.
+    let mut taken: HashSet<i64> = HashSet::new();
+    for album in &mut wanted {
+        let named = row_by_name.get(&(album.title, album.group.artist.name.as_str()));
+        album.target = named.copied().filter(|id| {
+            !in_use.contains(id) || album.sources.iter().any(|source| source.id == *id)
+        });
+        taken.extend(album.target);
+    }
+    for album in &mut wanted {
+        if album.target.is_none() {
+            let free = album.sources.iter().find(|row| !taken.contains(&row.id));
+            album.target = free.map(|row| row.id);
+            taken.extend(album.target);
+        }
+    }
+
+    let mut writes = Vec::new();
+    let mut vacated = Vec::new();
+    for album in &wanted {
+        let artist = album.group.artist.name.as_str();
+        let members = &album.group.members;
+        let is_named = album.target.is_some_and(|id| {
+            let row = rows[&id];
+            row.title == album.title && row.album_artist == artist
+        });
+        let moved: Vec<i64> = members
+            .iter()
+            .filter(|m| {
+                m.track.album_id != album.target || m.track.album_artist.as_deref() != Some(artist)
+            })
+            .map(|m| m.track.id)
+            .collect();
+        let discs: Vec<(i64, u32)> = members
+            .iter()
+            .filter(|m| m.track.disc_no.is_none())
+            .filter_map(|m| Some((m.track.id, m.disc?)))
+            .collect();
+        if is_named && moved.is_empty() && discs.is_empty() {
+            continue;
+        }
+        if let Some(&holder) = row_by_name.get(&(album.title, artist))
+            && album.target != Some(holder)
+        {
+            vacated.push(holder);
+        }
+        let first = |value: fn(&AlbumRow) -> &Option<String>| {
+            album
+                .sources
+                .iter()
+                .find_map(|row| filled(value(row)))
+                .cloned()
+        };
+        writes.push(AlbumWrite {
+            target: album.target,
+            title: album.title.to_string(),
+            artist: artist.to_string(),
+            year: album.sources.iter().find_map(|row| row.year),
+            cover_path: first(|row| &row.cover_path),
+            remote_cover_url: first(|row| &row.remote_cover_url),
+            release_mbid: first(|row| &row.release_mbid),
+            moved,
+            discs,
+            sources: album
+                .sources
+                .iter()
+                .map(|row| row.id)
+                .filter(|id| Some(*id) != album.target)
+                .collect(),
+        });
+    }
+    AlbumPlan { writes, vacated }
 }

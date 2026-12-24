@@ -11,6 +11,7 @@ import { requestDescribePlaylist } from '../../state/describePlaylist';
 import { fmt } from '../../utils/fmt';
 import type { PlaylistOrigin, PlaylistRef } from '../../utils/playlistOrigins';
 import { Button, Card, ConfirmDialog, EmptyState, IconButton, TextField, ViewPage } from '../../components/ui';
+import { usePrimaryArtists } from '../../hooks/usePrimaryArtists';
 import { PlaylistTracksSkeleton } from '../../components/layout/skeletons/PlaylistsViewSkeleton';
 import { LibraryColumnPicker } from '../library/sections/LibraryColumnPicker';
 import type { LibraryColumnId } from '../library/sections/libraryColumnsModel';
@@ -35,7 +36,6 @@ export interface PlaylistsViewProps {
   layoutMaxWidth: string;
   loc: Translations;
   playlists: Playlist[];
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   activeTrackId: number | null;
   currentPlayingTrack: TrackRecord | null;
@@ -98,7 +98,6 @@ export interface PlaylistsViewProps {
 export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   loc,
   playlists,
-  tracks,
   albums,
   activeTrackId,
   currentPlayingTrack,
@@ -163,16 +162,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   }, [selectedPlaylist?.id, showOwnOrder]);
 
   const albumsById = useMemo(() => new Map(albums.map((a) => [a.id, a])), [albums]);
-  const tracksById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
-
-  const hydratedPlaylistTracks = useMemo(
-    () => playlistTracks.map((tr) => tracksById.get(tr.id) ?? tr),
-    [playlistTracks, tracksById],
-  );
-
+  const artistsByTrack = usePrimaryArtists(playlistTracks);
   const detailStats = useMemo(
-    () => computePlaylistDetailStats(hydratedPlaylistTracks),
-    [hydratedPlaylistTracks],
+    () => computePlaylistDetailStats(playlistTracks, artistsByTrack),
+    [artistsByTrack, playlistTracks],
   );
 
   const detailCovers = useMemo(
@@ -180,27 +173,22 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
       selectedPlaylist
         ? deriveLivePlaylistCovers(
             selectedPlaylist,
-            isLoadingTracks ? null : hydratedPlaylistTracks,
+            isLoadingTracks ? null : playlistTracks,
             albumsById,
           )
         : { coverUrls: [], coverAlbumIds: [] },
-    [albumsById, hydratedPlaylistTracks, isLoadingTracks, selectedPlaylist],
+    [albumsById, playlistTracks, isLoadingTracks, selectedPlaylist],
   );
 
   const entries = useMemo(
-    () => filterAndSortPlaylistEntries(hydratedPlaylistTracks, albumsById, search, sortField, sortDir),
-    [albumsById, hydratedPlaylistTracks, search, sortDir, sortField],
+    () => filterAndSortPlaylistEntries(playlistTracks, albumsById, search, sortField, sortDir),
+    [albumsById, playlistTracks, search, sortDir, sortField],
   );
   const contentKey = useMemo(
     () => `${selectedPlaylist?.id}:${playlistTracks.map((track) => track.id).join(',')}`,
     [playlistTracks, selectedPlaylist?.id],
   );
   const isOwnOrder = sortField === 'default';
-
-  const existingTrackIdSet = useMemo(
-    () => new Set(hydratedPlaylistTracks.map((t) => t.id)),
-    [hydratedPlaylistTracks],
-  );
 
   const editorPlaylist = useMemo(() => {
     if (!editorMode || editorMode.kind === 'create') return editorMode;
@@ -238,8 +226,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   };
 
   const handleRemoveDuplicates = (playlist: Playlist) => {
-    const uniqueIds = deduplicateTrackIds(hydratedPlaylistTracks);
-    const removed = hydratedPlaylistTracks.length - uniqueIds.length;
+    const uniqueIds = deduplicateTrackIds(playlistTracks);
+    const removed = playlistTracks.length - uniqueIds.length;
     if (removed <= 0) return;
     void onReplacePlaylistTracks(playlist.id, uniqueIds, fmt(loc.notifications.playlistDuplicatesRemovedMsg, String(removed)), true);
   };
@@ -311,9 +299,9 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
             albumsById={albumsById}
             isPlaying={nowPlayingPlaylist?.playlistId === selectedPlaylist.id}
             loc={loc}
-            onPlay={() => onPlayLibraryTrack(hydratedPlaylistTracks[0], hydratedPlaylistTracks, selectedPlaylist, 0)}
-            onShuffle={() => onShuffleAll(hydratedPlaylistTracks, selectedPlaylist)}
-            onAddToQueue={() => void handleQueueTracks(hydratedPlaylistTracks)}
+            onPlay={() => onPlayLibraryTrack(playlistTracks[0], playlistTracks, selectedPlaylist, 0)}
+            onShuffle={() => onShuffleAll(playlistTracks, selectedPlaylist)}
+            onAddToQueue={() => void handleQueueTracks(playlistTracks)}
             onOpenAddTracks={() => setAddTracksOpen(true)}
             onTogglePin={() => void onTogglePinPlaylist(selectedPlaylist)}
             onOpenEdit={() => setEditorMode({ kind: 'edit', playlist: selectedPlaylist })}
@@ -325,7 +313,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
             onRequestDelete={() => setDeleteTarget(selectedPlaylist)}
           />
 
-          {hydratedPlaylistTracks.length > 0 && !isLoadingTracks && (
+          {playlistTracks.length > 0 && !isLoadingTracks && (
             <div className="flex flex-wrap items-center gap-2">
               <div className="grow basis-50">
                 <TextField
@@ -366,7 +354,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               key={selectedPlaylist.id}
               playlist={selectedPlaylist}
               entries={entries}
-              totalTracksCount={hydratedPlaylistTracks.length}
+              totalTracksCount={playlistTracks.length}
               albumsById={albumsById}
               activeTrackId={activeTrackId}
               currentPlayingTrack={currentPlayingTrack}
@@ -380,7 +368,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
               canReorder={isOwnOrder && !search.trim()}
               loc={loc}
               formatTime={formatTime}
-              onPlayTrackAt={(track, entryIndex, source) => onPlayLibraryTrack(track, hydratedPlaylistTracks, source, entryIndex)}
+              onPlayTrackAt={(track, entryIndex, source) => onPlayLibraryTrack(track, playlistTracks, source, entryIndex)}
               onPlayTracks={(list) => onPlayLibraryTrack(list[0], list)}
               onQueueTracks={(list) => void handleQueueTracks(list)}
               onAddTracksToPlaylist={setTracksForPlaylist}
@@ -408,7 +396,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
           <PlaylistSelectModal
             isOpen
             onClose={closePlaylistPicker}
-            tracks={tracksForPlaylist}
+            trackIds={tracksForPlaylist.map((track) => track.id)}
+            title={tracksForPlaylist.length === 1 ? tracksForPlaylist[0].title : undefined}
             playlists={playlists}
             albums={albums}
             onSelectPlaylist={(playlistId, trackIds) => {
@@ -445,8 +434,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
       <PlaylistAddTracksModal
         isOpen={addTracksOpen}
         playlist={selectedPlaylist}
-        existingTrackIds={existingTrackIdSet}
-        allTracks={tracks}
+        existingTracks={playlistTracks}
         albums={albums}
         albumsById={albumsById}
         loc={loc}

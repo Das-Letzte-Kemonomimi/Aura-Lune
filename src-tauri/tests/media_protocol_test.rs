@@ -1,9 +1,12 @@
+#[cfg(not(windows))]
+use auralune_desktop::media_protocol::serve_background;
 use auralune_desktop::media_protocol::{
-    AUDIO_CHUNK_BYTES, ByteRange, CoverVersions, MAX_FULL_IMAGE_BYTES, MediaRoute,
-    audio_chunk_range, current_cover_url, etag_matches, media_origin, parse_media_route,
-    parse_range, radio_cover_url, response_options, serve_audio_file, serve_media_file,
-    track_cover_url,
+    AUDIO_CHUNK_BYTES, ByteRange, CoverVersions, MAX_FULL_AUDIO_BYTES, MAX_FULL_IMAGE_BYTES,
+    MAX_FULL_VIDEO_BYTES, MediaRoute, audio_answer_limit, audio_chunk_range, current_cover_url,
+    etag_matches, media_origin, parse_media_route, parse_range, radio_cover_url, response_options,
+    serve_audio_file, serve_media_file, track_cover_url, video_answer_limit,
 };
+use auralune_desktop::platform::TargetOs;
 
 #[test]
 fn parses_album_track_and_current_cover_routes() {
@@ -254,7 +257,7 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
     let img_path = tmp.join("bg.png");
     std::fs::write(&img_path, vec![0x89u8, 0x50, 0x4E, 0x47, 1, 2, 3, 4]).unwrap();
 
-    let get_resp = serve_media_file(&tmp, "bg.png", &["png"], None, false);
+    let get_resp = serve_media_file(&tmp, "bg.png", &["png"], None, None, false);
     assert_eq!(get_resp.status(), 200);
     assert_eq!(
         get_resp
@@ -265,7 +268,12 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
     );
     assert_eq!(get_resp.body().len(), 8);
 
-    let head_resp = serve_media_file(&tmp, "bg.png", &["png"], None, true);
+    let etag = get_resp.headers()["etag"].to_str().unwrap();
+    let unchanged = serve_media_file(&tmp, "bg.png", &["png"], None, Some(etag), false);
+    assert_eq!(unchanged.status(), 304);
+    assert!(unchanged.body().is_empty());
+
+    let head_resp = serve_media_file(&tmp, "bg.png", &["png"], None, None, true);
     assert_eq!(head_resp.status(), 200);
     assert_eq!(head_resp.headers().get("content-length").unwrap(), "8");
     assert!(head_resp.body().is_empty());
@@ -273,23 +281,12 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
     let large_img_path = tmp.join("wallpaper.png");
     let large_img_len = (AUDIO_CHUNK_BYTES + 1024) as usize;
     std::fs::write(&large_img_path, vec![0x42u8; large_img_len]).unwrap();
-    let full_img = serve_media_file(&tmp, "wallpaper.png", &["png"], None, false);
+    let full_img = serve_media_file(&tmp, "wallpaper.png", &["png"], None, None, false);
     assert_eq!(full_img.status(), 200);
     assert_eq!(full_img.body().len(), large_img_len);
     assert_eq!(
         full_img.headers().get("content-length").unwrap(),
         &large_img_len.to_string()
-    );
-
-    let large_path = tmp.join("video.mp4");
-    let total = (AUDIO_CHUNK_BYTES + 1024) as usize;
-    std::fs::write(&large_path, vec![0x55u8; total]).unwrap();
-    let ranged = serve_media_file(&tmp, "video.mp4", &["mp4"], Some("bytes=0-"), false);
-    assert_eq!(ranged.status(), 206);
-    assert_eq!(ranged.body().len(), AUDIO_CHUNK_BYTES as usize);
-    assert_eq!(
-        ranged.headers().get("content-range").unwrap(),
-        &format!("bytes 0-{}/{total}", AUDIO_CHUNK_BYTES - 1)
     );
 
     let _ = std::fs::remove_dir_all(&tmp);
@@ -308,7 +305,7 @@ fn a_huge_image_without_a_range_is_answered_in_chunks_not_read_whole() {
     let total = MAX_FULL_IMAGE_BYTES + 1;
     sparse_file(&tmp.join("huge.png"), total);
 
-    let resp = serve_media_file(&tmp, "huge.png", &["png"], None, false);
+    let resp = serve_media_file(&tmp, "huge.png", &["png"], None, None, false);
 
     assert_eq!(resp.status(), 206);
     assert_eq!(resp.body().len(), AUDIO_CHUNK_BYTES as usize);
@@ -327,7 +324,7 @@ fn an_image_up_to_the_cap_is_still_answered_whole() {
     let len = AUDIO_CHUNK_BYTES * 3;
     std::fs::write(tmp.join("wallpaper.webp"), vec![0x42u8; len as usize]).unwrap();
 
-    let resp = serve_media_file(&tmp, "wallpaper.webp", &["webp"], None, false);
+    let resp = serve_media_file(&tmp, "wallpaper.webp", &["webp"], None, None, false);
 
     assert_eq!(resp.status(), 200);
     assert_eq!(resp.body().len(), len as usize);
@@ -335,21 +332,104 @@ fn an_image_up_to_the_cap_is_still_answered_whole() {
 }
 
 #[test]
-fn a_video_without_a_range_is_answered_in_chunks() {
+fn only_webviews_that_read_the_total_get_a_video_in_chunks() {
+    let normal = 8 * 1024 * 1024;
+    assert_eq!(video_answer_limit(TargetOs::Linux, normal), normal);
+    assert_eq!(
+        video_answer_limit(TargetOs::Linux, MAX_FULL_VIDEO_BYTES),
+        MAX_FULL_VIDEO_BYTES
+    );
+    // Larger than any wallpaper the app stores: never read into memory at once.
+    assert_eq!(
+        video_answer_limit(TargetOs::Linux, MAX_FULL_VIDEO_BYTES + 1),
+        AUDIO_CHUNK_BYTES
+    );
+    assert_eq!(
+        video_answer_limit(TargetOs::Windows, normal),
+        AUDIO_CHUNK_BYTES
+    );
+}
+
+/// WebKitGTK takes the length of an answer, plus the offset it asked for, as the size of the
+/// whole video. A shorter answer hides an index at the end of an mp4 and stops playback early.
+#[cfg(not(windows))]
+#[test]
+fn every_answer_for_a_video_reaches_the_end_of_the_file() {
     let tmp = std::env::temp_dir().join(format!("auralune-media-video-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
     let total = AUDIO_CHUNK_BYTES * 4;
-    sparse_file(&tmp.join("loop.mp4"), total);
+    let serve = |name: &str, range: Option<&str>| {
+        serve_background(&tmp, name, range, None, false, (1920, 1080))
+    };
 
-    let resp = serve_media_file(&tmp, "loop.mp4", &["mp4"], None, false);
+    for name in ["loop.mp4", "loop.webm"] {
+        sparse_file(&tmp.join(name), total);
 
-    assert_eq!(resp.status(), 206);
-    assert_eq!(resp.body().len(), AUDIO_CHUNK_BYTES as usize);
+        let whole = serve(name, None);
+        assert_eq!(whole.status(), 200, "{name}");
+        assert_eq!(whole.body().len() as u64, total, "{name}");
+        assert_eq!(whole.headers().get("accept-ranges").unwrap(), "bytes");
+
+        let rest = serve(name, Some("bytes=1000-"));
+        assert_eq!(rest.status(), 206, "{name}");
+        assert_eq!(1000 + rest.body().len() as u64, total, "{name}");
+        assert_eq!(
+            rest.headers().get("content-range").unwrap(),
+            &format!("bytes 1000-{}/{total}", total - 1)
+        );
+
+        // A closed range is still answered as asked.
+        let part = serve(name, Some("bytes=10-19"));
+        assert_eq!(part.body().len(), 10, "{name}");
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// The Recap soundtrack seeks to the chorus, so on WebKitGTK it needs answers that reach the end
+/// of the song, up to a size that is still safe to hold in memory.
+#[test]
+fn only_webviews_that_read_the_total_get_a_song_in_chunks() {
+    let song = 40 * 1024 * 1024;
+    assert_eq!(audio_answer_limit(TargetOs::Linux, song), song);
     assert_eq!(
-        resp.headers().get("content-range").unwrap(),
-        &format!("bytes 0-{}/{total}", AUDIO_CHUNK_BYTES - 1)
+        audio_answer_limit(TargetOs::Linux, MAX_FULL_AUDIO_BYTES),
+        MAX_FULL_AUDIO_BYTES
     );
+    assert_eq!(
+        audio_answer_limit(TargetOs::Linux, MAX_FULL_AUDIO_BYTES + 1),
+        AUDIO_CHUNK_BYTES
+    );
+    assert_eq!(
+        audio_answer_limit(TargetOs::Windows, song),
+        AUDIO_CHUNK_BYTES
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn an_answer_for_a_large_song_reaches_the_end_of_the_file() {
+    let tmp = std::env::temp_dir().join(format!("auralune-media-song-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let total = AUDIO_CHUNK_BYTES * 3;
+    let path = tmp.join("song.flac");
+    sparse_file(&path, total);
+
+    let whole = serve_audio_file(&path, None, None, false);
+    assert_eq!(whole.status(), 206);
+    assert_eq!(whole.body().len() as u64, total);
+
+    let rest = serve_audio_file(&path, Some("bytes=1000-"), None, false);
+    assert_eq!(1000 + rest.body().len() as u64, total);
+    assert_eq!(
+        rest.headers().get("content-range").unwrap(),
+        &format!("bytes 1000-{}/{total}", total - 1)
+    );
+
+    // A closed range is still answered as asked.
+    let part = serve_audio_file(&path, Some("bytes=10-19"), None, false);
+    assert_eq!(part.body().len(), 10);
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -360,7 +440,7 @@ fn a_head_request_for_a_huge_image_reads_nothing() {
     std::fs::create_dir_all(&tmp).unwrap();
     sparse_file(&tmp.join("huge.jpg"), MAX_FULL_IMAGE_BYTES * 2);
 
-    let resp = serve_media_file(&tmp, "huge.jpg", &["jpg"], None, true);
+    let resp = serve_media_file(&tmp, "huge.jpg", &["jpg"], None, None, true);
 
     assert!(resp.body().is_empty());
     let _ = std::fs::remove_dir_all(&tmp);

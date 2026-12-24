@@ -11,6 +11,7 @@ use super::args::{
     normalize_folder_structure, parse_stdout_line, resolve_dest_dir, ytdlp_audio_format,
 };
 use super::{YTDLP_DOWNLOAD_ITEM_DONE_EVENT, YTDLP_DOWNLOAD_PROGRESS_EVENT};
+use crate::clock::unix_millis;
 use crate::commands::error::CommandError;
 use audio_engine::sync::LockExt;
 use downloads::DownloadJobState;
@@ -20,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 use storage::{Database, TrackRecord};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -36,13 +37,6 @@ const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 const CONCURRENCY_SETTING_KEY: &str = "ytdlp_max_concurrency";
 
 static JOB_SEQ: AtomicU64 = AtomicU64::new(1);
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
 
 type CmdFactory = Arc<dyn Fn() -> tokio::process::Command + Send + Sync>;
 
@@ -134,7 +128,7 @@ impl YtDlpDownloadManager {
         }
         if !self.skip_env_checks {
             metadata::net_guard::ensure_public_https_url(&clean_url).await?;
-            if !crate::setup::is_ytdlp_available() {
+            if !tokio::task::spawn_blocking(crate::setup::is_ytdlp_available).await? {
                 return Err(CommandError::tool_missing(format!(
                     "yt-dlp is not installed. Install it in {} to download audio from URLs.",
                     providers::youtube::TOOLS_SETTINGS_HINT
@@ -143,14 +137,19 @@ impl YtDlpDownloadManager {
         }
 
         let audio_fmt = ytdlp_audio_format(req.format.as_deref()).to_string();
-        if !self.skip_env_checks && needs_ffmpeg(&audio_fmt) && !is_ffmpeg_available() {
+        if !self.skip_env_checks
+            && needs_ffmpeg(&audio_fmt)
+            && !tokio::task::spawn_blocking(is_ffmpeg_available).await?
+        {
             return Err(CommandError::tool_missing(format!(
                 "Converting audio to {} requires ffmpeg. Install ffmpeg from your system package manager, or choose Original (no conversion).",
                 audio_fmt.to_uppercase()
             )));
         }
 
-        let dest_dir = resolve_dest_dir(req.target_dir.as_deref())?;
+        let target_dir = req.target_dir.clone();
+        let dest_dir =
+            tokio::task::spawn_blocking(move || resolve_dest_dir(target_dir.as_deref())).await??;
         tokio::fs::create_dir_all(&dest_dir)
             .await
             .map_err(|e| CommandError::from(e).context("Failed to create the target directory"))?;
@@ -232,7 +231,7 @@ impl YtDlpDownloadManager {
             total_items,
             items: initial_items,
             error: None,
-            created_at_ms: now_ms(),
+            created_at_ms: unix_millis(),
             completed_at_ms: None,
             cancel_tx,
         };
@@ -266,7 +265,7 @@ impl YtDlpDownloadManager {
             match job.state {
                 DownloadJobState::Pending => {
                     job.state = DownloadJobState::Cancelled;
-                    job.completed_at_ms = Some(now_ms());
+                    job.completed_at_ms = Some(unix_millis());
                     for item in &mut job.items {
                         if item.state == DownloadJobState::Pending {
                             item.state = DownloadJobState::Cancelled;
@@ -314,7 +313,7 @@ impl YtDlpDownloadManager {
 
     fn schedule_dispatch(&self) {
         let limit = self.max_concurrency.load(Ordering::Relaxed).clamp(1, 3);
-        let to_spawn: Vec<(String, watch::Receiver<bool>)> = {
+        let picked = {
             let mut jobs = self.jobs.lock_safe();
             let active = jobs
                 .iter()
@@ -331,13 +330,11 @@ impl YtDlpDownloadManager {
                     picked.push((job.id.clone(), job.cancel_tx.subscribe(), job.to_dto()));
                 }
             }
-            for (_, _, dto) in &picked {
-                self.emit_progress(dto);
-            }
-            picked.into_iter().map(|(id, rx, _)| (id, rx)).collect()
+            picked
         };
 
-        for (job_id, cancel_rx) in to_spawn {
+        for (job_id, cancel_rx, dto) in picked {
+            self.emit_progress(&dto);
             let manager = self.clone();
             tokio::spawn(async move {
                 manager.run_job(job_id, cancel_rx).await;

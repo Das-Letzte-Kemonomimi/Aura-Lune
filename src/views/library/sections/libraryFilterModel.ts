@@ -1,6 +1,4 @@
-import type { AlbumRecord, LibraryTrackQuery, TrackRecord } from '../../../types/library';
-import { parseCamelotKey } from '../../../utils/harmonicMixing';
-import { splitTagValues } from '../../../utils/tagValues';
+import type { AlbumRecord, LibraryTrackQuery } from '../../../types/library';
 import { newRuleDraft, newSmartDraft, type SmartDraft, type SmartOp, type SmartRuleDraft } from './smartPlaylistModel';
 
 export type TempoRange = 'slow' | 'medium' | 'fast';
@@ -49,19 +47,6 @@ export function trackFilterQuery(filters: TrackFilters): Partial<LibraryTrackQue
     max_bpm: tempo?.max ?? null,
     key: filters.key,
   };
-}
-
-/** The same filters applied in memory; a track with a missing value never matches a filter on it. */
-export function matchesTrackFilters(track: TrackRecord, filters: TrackFilters, albumYear?: number | null): boolean {
-  if (filters.genre && !splitTagValues(track.genre).includes(filters.genre)) return false;
-  if (filters.decade !== null && decadeOf(track.year || albumYear) !== filters.decade) return false;
-  if (filters.minRating !== null && (track.rating ?? 0) < filters.minRating) return false;
-  if (filters.tempo) {
-    const { min, max } = TEMPO_RANGES[filters.tempo];
-    const bpm = track.bpm ?? 0;
-    if (bpm <= 0 || (min !== null && bpm < min) || (max !== null && bpm >= max)) return false;
-  }
-  return !filters.key || parseCamelotKey(track.initial_key)?.raw === filters.key;
 }
 
 /** Decades present in the library's albums, newest first. */

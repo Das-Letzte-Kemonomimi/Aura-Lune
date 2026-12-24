@@ -59,7 +59,6 @@ export interface BigScreenViewProps
   onTapeSpeedChange: (speed: '7.5' | '3.75') => void;
   /** Queue, A-B loop & bookmarks */
   queue: PlaybackQueue;
-  tracks?: TrackRecord[];
   albums?: AlbumRecord[];
   infinityQueue?: boolean;
   loopPointA?: number | null;

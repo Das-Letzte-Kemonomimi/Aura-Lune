@@ -32,10 +32,8 @@ export function LibraryViewHost() {
       currentLang={prefs.language}
       language={prefs.language}
       loc={prefs.loc}
-      tracks={library.tracks}
       albums={library.albums}
-      filteredTracks={library.filteredTracks}
-      sortedTracks={library.sortedTracks}
+      libraryArtists={library.libraryArtists}
       sortedAlbums={library.sortedAlbums}
       activeTrackId={playback.activeTrackId}
       currentPlayingTrack={playback.currentPlayingTrack}
@@ -66,6 +64,8 @@ export function LibraryViewHost() {
       setGroupBy={libraryActions.setGroupBy}
       libraryFilterKey={library.libraryFilterKey}
       fetchListedTracks={libraryActions.fetchListedTracks}
+      fetchListedTrackIds={libraryActions.fetchListedTrackIds}
+      findListedTrack={libraryActions.findListedTrack}
       playlists={library.playlists}
       handleCreatePlaylistWithTracks={libraryActions.handleCreatePlaylistWithTracks}
       handleAddTracksToPlaylist={libraryActions.handleAddTracksToPlaylist}
@@ -149,12 +149,13 @@ export function LibraryViewHost() {
       cancelLibraryJob={libraryActions.cancelLibraryJob}
       dismissLibraryRefreshSummary={libraryActions.dismissLibraryRefreshSummary}
       librarySummary={library.librarySummary}
+      libraryVersion={library.libraryVersion}
       trackPage={library.trackPage}
+      trackPageError={library.trackPageError}
       trackPageNumber={library.trackPageNumber}
       setTrackPageNumber={libraryActions.setTrackPageNumber}
       trackPageSize={library.trackPageSize}
       setTrackPageSize={libraryActions.setTrackPageSize}
-      ensureFullTracksLoaded={libraryActions.ensureFullTracksLoaded}
       buildCurrentTrackQuery={libraryActions.buildCurrentTrackQuery}
       albumById={library.albumById}
       showMessage={prefsActions.showMessage}

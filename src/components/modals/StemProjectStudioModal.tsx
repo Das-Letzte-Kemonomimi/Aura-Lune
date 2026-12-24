@@ -9,7 +9,7 @@ import type {
 } from '../../types/analysis';
 import { getTranslations, type Language } from '../../i18n';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
-import { useLivePositionMs } from '../../state/livePlayback';
+import { currentPositionMs } from '../../state/livePlayback';
 import { StemStudioWorkspace } from './stem-studio/StemStudioWorkspace';
 import { applyStemPreset } from './stem-studio/stemPresets';
 import { StemStudioTransport } from './stem-studio/StemStudioTransport';
@@ -44,8 +44,6 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     onSeek,
     currentLang = 'en',
   } = props;
-  // Live position (livePlayback): this component renders, not the whole app.
-  const currentTimeMs = useLivePositionMs(currentTimeMsProp);
   const t = getTranslations(currentLang);
   const loc = t;
   const [project, setProject] = useState<StemProject | null>(null);
@@ -90,14 +88,15 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     setLoading(true);
     setError(null);
     try {
-      const p = await invoke<StemProject | null>('get_stem_project', { projectId: targetProjectId });
+      const [p, m] = await Promise.all([
+        invoke<StemProject | null>('get_stem_project', { projectId: targetProjectId }),
+        invoke<StemProjectMix[]>('get_stem_project_mixes', { projectId: targetProjectId }),
+      ]);
       if (!isMountedRef.current || fetchSeqRef.current !== reqId) return;
       if (p) {
         channelsRef.current = p.channels;
         setProject(p);
         setChannels(p.channels);
-        const m = await invoke<StemProjectMix[]>('get_stem_project_mixes', { projectId: targetProjectId });
-        if (!isMountedRef.current || fetchSeqRef.current !== reqId) return;
         setMixes(m);
         if (p.active_mix_name) {
           setActiveMixName(p.active_mix_name);
@@ -164,7 +163,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         await invoke('load_stem_project', {
           projectId,
           masterVolume,
-          seekPositionMs: currentTimeMs,
+          seekPositionMs: currentPositionMs(currentTimeMsProp),
           startPlaying: startPlaying ?? isPlaying,
         });
         setIsOriginalMode(false);
@@ -172,7 +171,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
         setError(fmt(loc.stems.errLoadStems, errorMessage(err)));
       }
     },
-    [projectId, masterVolume, currentTimeMs, isPlaying, loc]
+    [projectId, masterVolume, currentTimeMsProp, isPlaying, loc]
   );
 
   // Switch to the original track in real time (A/B)
@@ -445,7 +444,7 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
 
         {/* 3. BOTTOM PLAYBACK CONTROL CONSOLE (TRANSPORT BAR) */}
         <StemStudioTransport
-          currentTimeMs={currentTimeMs}
+          currentTimeMs={currentTimeMsProp}
           durationMs={durationMs}
           isPlaying={isPlaying}
           onPlayPause={handleTransportPlayPause}

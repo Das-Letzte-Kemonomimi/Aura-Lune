@@ -4,7 +4,7 @@ import { Bookmark, Plus, Trash2, Edit2, Play, Check, X, Clock, Scissors } from '
 import { formatTimeMs } from '../../utils/timeFormat';
 import { type Language, getTranslations } from '../../i18n';
 import { type TrackBookmarkDto } from '../../types/player';
-import { useLivePositionMs } from '../../state/livePlayback';
+import { currentPositionMs } from '../../state/livePlayback';
 import { fmt } from '../../utils/fmt';
 import { Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField, ConfirmDialog } from '../ui';
 
@@ -26,7 +26,7 @@ interface TrackBookmarksModalProps {
 export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   trackId,
   trackTitle,
-  currentPositionMs: currentPositionMsProp,
+  currentPositionMs: givenPositionMs,
   durationMs,
   onSeek,
   onClose,
@@ -35,12 +35,11 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   onSetAsLoop,
   currentLang = 'pl',
 }) => {
-  // Live position (livePlayback): this component renders, not the whole app.
-  const currentPositionMs = useLivePositionMs(currentPositionMsProp);
+  const playingMs = () => currentPositionMs(givenPositionMs);
   const loc = getTranslations(currentLang);
   const [bookmarks, setBookmarks] = useState<TrackBookmarkDto[]>([]);
   const [newBookmarkName, setNewBookmarkName] = useState('');
-  const [newBookmarkTime, setNewBookmarkTime] = useState(`${currentPositionMs}ms`);
+  const [newBookmarkTime, setNewBookmarkTime] = useState(() => `${playingMs()}ms`);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -77,7 +76,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   const handleAddBookmark = async () => {
     const name =
       newBookmarkName.trim() || fmt(loc.trackBookmarks.defaultMarkerName, String(bookmarks.length + 1));
-    let posMs = currentPositionMs;
+    let posMs = playingMs();
 
     const rawTime = newBookmarkTime.trim();
     if (rawTime.endsWith('ms')) {
@@ -108,7 +107,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
         positionMs: posMs,
       });
       setNewBookmarkName('');
-      setNewBookmarkTime(`${currentPositionMs}ms`);
+      setNewBookmarkTime(`${playingMs()}ms`);
       await loadBookmarks();
       onBookmarksUpdated?.();
     } catch (err: unknown) {
@@ -190,7 +189,7 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
               <IconButton
                 variant="secondary"
                 label={loc.trackBookmarks.insertCurrentPos}
-                onClick={() => setNewBookmarkTime(`${currentPositionMs}ms`)}
+                onClick={() => setNewBookmarkTime(`${playingMs()}ms`)}
               >
                 <Clock />
               </IconButton>

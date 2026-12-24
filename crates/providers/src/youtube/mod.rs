@@ -9,6 +9,7 @@ pub mod parser;
 pub mod quality;
 mod streams;
 pub mod ytdlp;
+mod ytdlp_meta;
 
 use crate::ProviderError;
 use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};

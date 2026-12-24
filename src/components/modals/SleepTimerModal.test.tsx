@@ -64,4 +64,18 @@ describe('SleepTimerModal component', () => {
 
     expect(onCancelTimer).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the chosen time while a running timer counts down', () => {
+    const onSetTimer = vi.fn();
+    const view = (remainingSec: number) => (
+      <SleepTimerModal {...defaultProps} remainingSec={remainingSec} targetMode="time" onSetTimer={onSetTimer} />
+    );
+    const { rerender } = render(view(1200));
+    fireEvent.click(screen.getByRole('button', { name: /45\s*min/i }));
+
+    rerender(view(1199));
+    fireEvent.click(screen.getByRole('button', { name: /(start|update).*timer/i }));
+
+    expect(onSetTimer).toHaveBeenCalledWith(45, true);
+  });
 });

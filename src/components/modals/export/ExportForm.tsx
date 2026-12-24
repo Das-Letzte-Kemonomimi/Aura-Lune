@@ -15,10 +15,11 @@ import {
 } from '../../ui';
 import { type Language, type Translations } from '../../../i18n';
 import { type PlaybackStatus, type TrackRecord, type TrackBookmarkDto } from '../../../types/player';
-import { formatTimeMs, parseTimeToMs } from '../../../utils/timeFormat';
+import { formatTime, formatTimeMs, parseTimeToMs } from '../../../utils/timeFormat';
 import { TranscodeResultPanel } from './TranscodeResultPanel';
 import { TranscodeRangeOption } from './TranscodeRangeOption';
 import { TranscodeDspOption } from './TranscodeDspOption';
+import { findBookmarkRange } from '../../../utils/bookmarkRange';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { isRemoteUri } from '../../../utils/providerUri';
@@ -117,9 +118,9 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
   };
 
   const handleApplyBookmarksRange = () => {
-    if (currentTrackBookmarks.length < 2) return;
-    const bmA = currentTrackBookmarks.find((b) => /\b(a|punkt a|start|pocz[aą]tek)\b/i.test(b.name)) || currentTrackBookmarks[0];
-    const bmB = currentTrackBookmarks.find((b) => /\b(b|punkt b|stop|end|koniec)\b/i.test(b.name) && b.id !== bmA?.id) || currentTrackBookmarks[1];
+    const range = findBookmarkRange(currentTrackBookmarks);
+    if (!range) return;
+    const [bmA, bmB] = range;
     const strA = formatTimeMs(bmA.position_ms);
     const strB = formatTimeMs(bmB.position_ms);
     onTranscodeRangeAChange(strA);
@@ -245,7 +246,7 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
             actions={
               <>
                 <span className="font-mono text-ui text-fg-muted">
-                  {Math.floor(transcodeElapsedSeconds / 60)}:{(transcodeElapsedSeconds % 60).toString().padStart(2, '0')}
+                  {formatTime(transcodeElapsedSeconds * 1000)}
                 </span>
                 <span className="font-mono text-md font-extrabold text-fg">{percent}%</span>
               </>

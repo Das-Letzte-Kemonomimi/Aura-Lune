@@ -3,9 +3,11 @@
 use crate::{Database, StorageError};
 use domain::DomainError;
 use domain::smart_playlist::{
-    DateTest, MatchMode, NumberTest, SmartPlaylist, SmartRule, SmartRules, SmartTrack,
+    DateTest, MatchMode, NumberTest, SmartPlaylist, SmartRule, SmartRules, SmartSortField,
+    SmartTrack,
 };
-use sqlx::{FromRow, Row};
+use sqlx::sqlite::SqliteArguments;
+use sqlx::{Arguments, FromRow, Row};
 use tracing::warn;
 
 const SECONDS_PER_DAY: i64 = 86_400;
@@ -55,19 +57,13 @@ impl<'a> From<&'a SmartTrackRow> for SmartTrack<'a> {
     }
 }
 
-/// SQL that every track the rules pick satisfies, so the others are never loaded. It may let
-/// through a track too many, as [`SmartRules::select`] has the last word. `None` when the rules
-/// give nothing to go by.
-fn prefilter(rules: &SmartRules, now: i64) -> Option<String> {
-    let conditions = rules.rules.iter().map(|rule| rule_condition(rule, now));
-    let (conditions, joiner) = match rules.match_mode {
-        MatchMode::All => (conditions.flatten().collect::<Vec<_>>(), " AND "),
-        // One rule that SQL cannot judge may let any track in.
-        MatchMode::Any => (conditions.collect::<Option<Vec<_>>>()?, " OR "),
-    };
-    (!conditions.is_empty()).then(|| conditions.join(joiner))
-}
+/// The order the library lists tracks in, which is the order of an index.
+const LIBRARY_ORDER: &str =
+    "ORDER BY artist COLLATE NOCASE, album_id, track_no, title COLLATE NOCASE, id";
 
+/// The SQL condition of a rule on numbers, dates or favourites. It may let through a track too
+/// many, as [`SmartRules::select`] has the last word. `None` for a rule on a text tag, which
+/// [`Database::tag_condition`] handles.
 fn rule_condition(rule: &SmartRule, now: i64) -> Option<String> {
     match rule {
         SmartRule::PlayCount(test) => Some(number_condition("COALESCE(play_count, 0)", *test)),
@@ -198,7 +194,13 @@ impl Database {
         now: i64,
     ) -> Result<Vec<i64>, StorageError> {
         rules.validate()?;
-        let records = self.smart_tracks(prefilter(rules, now).as_deref()).await?;
+        let (filter, args) = self.prefilter(rules, now).await?;
+        // A shuffle orders every track by its id alone, so the order they are read in is lost.
+        let shuffled = rules
+            .sort
+            .is_some_and(|sort| sort.field == SmartSortField::Random);
+        let order = if shuffled { "" } else { LIBRARY_ORDER };
+        let records = self.smart_tracks(&filter, order, args).await?;
         let rules = rules.clone();
         tokio::task::spawn_blocking(move || {
             let tracks: Vec<SmartTrack<'_>> = records.iter().map(SmartTrack::from).collect();
@@ -210,20 +212,89 @@ impl Database {
 
     /// What rules look at, for every track in library order.
     pub async fn list_smart_tracks(&self) -> Result<Vec<SmartTrackRow>, StorageError> {
-        self.smart_tracks(None).await
+        self.smart_tracks("", LIBRARY_ORDER, SqliteArguments::default())
+            .await
+    }
+
+    /// The `WHERE` clause that every track the rules pick satisfies, so the others are never
+    /// loaded, and its arguments.
+    async fn prefilter(
+        &self,
+        rules: &SmartRules,
+        now: i64,
+    ) -> Result<(String, SqliteArguments), StorageError> {
+        let mut conditions = Vec::with_capacity(rules.rules.len());
+        let mut args = SqliteArguments::default();
+        for rule in &rules.rules {
+            conditions.push(match rule_condition(rule, now) {
+                Some(condition) => condition,
+                None => self.tag_condition(rule, now, &mut args).await?,
+            });
+        }
+        if conditions.is_empty() {
+            return Ok((String::new(), args));
+        }
+        let joiner = match rules.match_mode {
+            MatchMode::All => " AND ",
+            MatchMode::Any => " OR ",
+        };
+        Ok((format!("WHERE {}", conditions.join(joiner)), args))
+    }
+
+    /// The condition of a rule on a text tag. A library repeats few different values, so the rule
+    /// is asked about each of them and SQL compares with those it accepts.
+    async fn tag_condition(
+        &self,
+        rule: &SmartRule,
+        now: i64,
+        args: &mut SqliteArguments,
+    ) -> Result<String, StorageError> {
+        let column = match rule {
+            SmartRule::Key(_) => "initial_key",
+            SmartRule::Genre(_) => "genre",
+            SmartRule::Format(_) => "format",
+            _ => return Ok("1 = 1".to_string()),
+        };
+        let stored: Vec<Option<String>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT DISTINCT {column} FROM tracks;"
+        )))
+        .fetch_all(&self.pool)
+        .await?;
+        let accepts = |value: Option<&str>| {
+            let track = SmartTrack {
+                key: value,
+                genre: value,
+                format: value.unwrap_or_default(),
+                ..SmartTrack::default()
+            };
+            rule.matches(&track, now)
+        };
+        let accepted: Vec<&str> = stored
+            .iter()
+            .flatten()
+            .map(String::as_str)
+            .filter(|value| accepts(Some(value)))
+            .collect();
+        let _ = args.add(serde_json::to_string(&accepted)?);
+        let listed = format!("{column} IN (SELECT value FROM json_each(?))");
+        if accepts(None) {
+            return Ok(format!("({listed} OR {column} IS NULL)"));
+        }
+        Ok(listed)
     }
 
     async fn smart_tracks(
         &self,
-        condition: Option<&str>,
+        filter: &str,
+        order: &str,
+        args: SqliteArguments,
     ) -> Result<Vec<SmartTrackRow>, StorageError> {
-        let filter = condition.map_or_else(String::new, |sql| format!("WHERE {sql}"));
         let sql = format!(
             "SELECT id, title, artist, genre, format, bit_depth, play_count, last_played_at,
                     rating, is_favorite, bpm, initial_key, added_at
-             FROM tracks {filter} ORDER BY artist, album_id, track_no, title, id;"
+             FROM tracks {filter} {order};"
         );
-        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        Ok(sqlx::query_as_with(sqlx::AssertSqlSafe(sql), args)
             .fetch_all(&self.pool)
             .await?)
     }

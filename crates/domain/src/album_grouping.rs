@@ -13,17 +13,62 @@ pub const VARIOUS_ARTISTS: &str = "Various Artists";
 /// Album artist used when a group has no artist at all.
 pub const UNKNOWN_ARTIST: &str = "Unknown Artist";
 
+/// Whether an album artist only says that there are many (`VA`, `V.A.`, `Various`).
+pub fn is_various_artists(name: &str) -> bool {
+    let lower = name.nfkc().collect::<String>().to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    matches!(
+        words.as_slice(),
+        ["va"] | ["v", "a"] | ["various"] | ["various", "artist" | "artists"]
+    )
+}
+
+/// The number in `CD1`, `Disc 2` or `disk03`.
+fn disc_number(name: &str) -> Option<u32> {
+    let lower = name.trim().to_lowercase();
+    let digits = ["disc", "disk", "cd"]
+        .iter()
+        .find_map(|prefix| lower.strip_prefix(prefix))?
+        .trim_start();
+    if !digits.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
 /// `CD1`, `Disc 2`, `disk03`: folders that hold one disc of a multi-disc album.
 fn is_disc_folder(name: &str) -> bool {
-    let lower = name.trim().to_lowercase();
-    let Some(rest) = ["disc", "disk", "cd"]
-        .iter()
-        .find_map(|prefix| lower.strip_prefix(prefix))
-    else {
-        return false;
+    disc_number(name).is_some()
+}
+
+/// Splits the disc off an album title: `OST [Disc 2]`, `OST (CD 2)`, `OST - Disc 2` and
+/// `OST Disc 2` give `("OST", 2)`. A title without a disc number, or with nothing else, gives
+/// `None`.
+pub fn split_disc_suffix(title: &str) -> Option<(&str, u32)> {
+    let title = title.trim();
+    let (base, disc) = match title.strip_suffix([']', ')', '］', '）']) {
+        Some(inner) => inner.rsplit_once(['[', '(', '［', '（'])?,
+        None => {
+            // The disc word starts the last word (`CD2`) or the one before it (`Disc 2`).
+            let (head, last) = title.rsplit_once(char::is_whitespace)?;
+            if last.chars().all(|c| c.is_ascii_digit()) {
+                let head = head.trim_end();
+                let at = head.rfind(char::is_whitespace)?;
+                (&title[..at], &title[at..])
+            } else {
+                (head, last)
+            }
+        }
     };
-    let digits = rest.trim_start();
-    !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
+    let number = disc_number(disc).filter(|n| *n > 0)?;
+    let base = base
+        .trim_end()
+        .trim_end_matches(['-', '–', '—', ',', ':'])
+        .trim_end();
+    (!base.is_empty()).then_some((base, number))
 }
 
 /// The album directory of a track: its parent folder, or the grandparent when the parent is a

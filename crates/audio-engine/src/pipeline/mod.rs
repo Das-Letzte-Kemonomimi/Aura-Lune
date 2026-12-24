@@ -21,6 +21,7 @@ mod graph;
 mod output;
 mod probes;
 mod queue_ops;
+mod reverb;
 mod seek;
 mod sink;
 mod snapshot;
@@ -179,6 +180,18 @@ struct StemMixerHandles {
     stem_elements: Vec<gst::Element>,
     /// The channels and master volume of a Stem Project as they are heard now.
     project_mix: Option<(Vec<StemChannel>, f32)>,
+}
+
+impl StemMixerHandles {
+    /// Stops the mixer and takes all of it, however much is there yet, out of the pipeline.
+    fn remove(&self, pipeline: &gst::Pipeline) {
+        let ends = [&self.audiomixer, self.gain.element()];
+        let _ = self.audiomixer.set_state(gst::State::Null);
+        for element in self.stem_elements.iter().chain(ends) {
+            let _ = element.set_state(gst::State::Null);
+            let _ = pipeline.remove(element);
+        }
+    }
 }
 
 impl PipelineInner {

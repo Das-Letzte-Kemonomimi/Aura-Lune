@@ -56,6 +56,11 @@ pub(super) fn spawn_startup_tasks(
     rt.spawn(async move {
         crate::commands::library::run_startup_tag_refresh(&state_for_tags, &app_handle_for_tags)
             .await;
+        crate::commands::library_refresh::run_startup_regrouping(
+            &app_handle_for_tags,
+            &state_for_tags,
+        )
+        .await;
     });
 
     crate::commands::tools::spawn_tools_auto_update(

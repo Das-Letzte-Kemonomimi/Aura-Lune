@@ -117,6 +117,26 @@ describe('usePlaylistManager', () => {
     expect(result.current.isPlaylistTracksLoading).toBe(false);
   });
 
+  it('shows new songs of the open playlist after a restore and closes it when it is gone', async () => {
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    let playlists = [playlist];
+    let tracks: TrackRecord[] = [];
+    invokeMock.mockImplementation((cmd: string) =>
+      Promise.resolve(cmd === 'list_playlists' ? playlists : cmd === 'get_playlist_tracks' ? tracks : null),
+    );
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+    await act(() => result.current.handleOpenPlaylist(playlist));
+
+    tracks = [{ id: 5 } as TrackRecord];
+    await act(() => result.current.reloadPlaylists());
+    expect(result.current.playlistTracks).toEqual(tracks);
+
+    playlists = [];
+    await act(() => result.current.reloadPlaylists());
+    expect(result.current.selectedPlaylist).toBeNull();
+    expect(result.current.playlistTracks).toEqual([]);
+  });
+
   it('does not reload a playlist that is already open', async () => {
     invokeMock.mockImplementation((cmd: string) => Promise.resolve(cmd === 'list_playlists' ? [] : []));
     const { result } = renderHook(() => usePlaylistManager(defaultProps));

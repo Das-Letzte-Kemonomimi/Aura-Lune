@@ -46,9 +46,7 @@ pub async fn get_lyrics(
     let local_track = match track_path {
         Some(raw) => {
             tokio::task::spawn_blocking(move || {
-                let path = audio_engine::uri::local_path(&raw);
-                super::super::paths::ensure_readable(&path, super::super::paths::AUDIO_EXTENSIONS)
-                    .ok()?;
+                let path = track_for_lyrics(&audio_engine::uri::local_path(&raw))?;
                 Some(path.to_string_lossy().into_owned())
             })
             .await?
@@ -64,6 +62,17 @@ pub async fn get_lyrics(
     )
     .await;
     Ok(lyrics)
+}
+
+/// The audio file to look for lyrics beside: the one a link points to, because that is where
+/// [`save_lyrics_lrc`] writes them. Lyrics that sit only beside the link itself count too.
+pub fn track_for_lyrics(path: &Path) -> Option<PathBuf> {
+    let resolved =
+        super::super::paths::ensure_readable(path, super::super::paths::AUDIO_EXTENSIONS).ok()?;
+    if !resolved.with_extension("lrc").is_file() && path.with_extension("lrc").is_file() {
+        return Some(path.to_path_buf());
+    }
+    Some(resolved)
 }
 
 /// Splits Japanese lyrics into words with their readings, one list per line. `None` when the
@@ -118,10 +127,10 @@ async fn vocal_stems(state: &AppState, track_id: i64) -> Result<Vec<PathBuf>, Co
     if let Some(stems) = state.db.get_stem_tracks(track_id).await? {
         paths.push(PathBuf::from(stems.vocals_path));
     }
-    let projects = state.db.list_stem_projects().await?;
-    let ready = projects.into_iter().filter(|project| {
-        project.track_id == track_id && project.status == domain::StemProjectStatus::Ready
-    });
+    let projects = state.db.list_stem_projects_for_track(track_id).await?;
+    let ready = projects
+        .into_iter()
+        .filter(|project| project.status == domain::StemProjectStatus::Ready);
     for project in ready {
         for id in ["vocals", "lead_vocal"] {
             let channel = project.channels.iter().find(|channel| channel.id == id);

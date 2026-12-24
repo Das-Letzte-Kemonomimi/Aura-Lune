@@ -13,9 +13,9 @@ import { type Language, getTranslations } from '../../i18n';
 import type { AmbienceMode } from '../../components/player/ambienceModes';
 import type { PlayerTab } from '../../hooks/usePlayerTab';
 import { useStageSize } from '../../hooks/useStageSize';
-import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
+import { useLargeVisualizer } from '../../hooks/useLargeVisualizer';
 import { cn } from '../../utils/cn';
-import { buildQueueTrackLookup } from './queueTrackMeta';
+import { useQueueTrackLookup } from '../../hooks/useQueueTrackLookup';
 import { PlayerDeck } from './sections/PlayerDeck';
 import { PlayerDisplay } from './sections/PlayerDisplay';
 import { PlayerFaceplate } from './sections/PlayerFaceplate';
@@ -32,7 +32,6 @@ export interface PlayerViewProps {
   status: PlaybackStatus;
   activeTrackId?: number | null;
   currentPlayingTrack?: TrackRecord | null;
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   currentAlbum?: AlbumRecord | null;
   currentCover?: string | null;
@@ -200,7 +199,6 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
     layoutMaxWidth,
     loc,
     status,
-    tracks,
     albums,
     currentCover,
     revealPlayerPanel,
@@ -214,7 +212,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
   const [transport, setTransport] = React.useState<HTMLDivElement | null>(null);
   useVisibilityReport(transport, onTransportVisibilityChange);
 
-  const [isLargeVisualizer, setIsLargeVisualizer] = usePersistedState('auralune_visualizer_large', false, { parse: parseBoolean });
+  const [isLargeVisualizer, setIsLargeVisualizer] = useLargeVisualizer();
   const toggleLargeVisualizer = React.useCallback(() => setIsLargeVisualizer((large) => !large), [setIsLargeVisualizer]);
 
   const panelRef = React.useRef<HTMLDivElement>(null);
@@ -224,7 +222,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
     onPlayerPanelRevealed?.();
   }, [revealPlayerPanel, onPlayerPanelRevealed]);
 
-  const queueLookup = React.useMemo(() => buildQueueTrackLookup(tracks, albums), [tracks, albums]);
+  const queueLookup = useQueueTrackLookup(props.queue.items, albums);
 
   return (
     <div className="mx-auto flex flex-col gap-4 pb-6" style={{ maxWidth: layoutMaxWidth }}>
@@ -249,7 +247,6 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
           currentCover={props.currentCover}
           isCoverLoading={props.isCoverLoading}
           currentPlayingTrack={props.currentPlayingTrack}
-          tracks={props.tracks}
           handlePlayPause={props.handlePlayPause}
           vinylRpm={props.vinylRpm}
           handleSelectVinylRpm={props.handleSelectVinylRpm}

@@ -4,7 +4,7 @@ import type { AppHeaderProps } from './AppHeader';
 import type { useModalManager } from '../../hooks/useModalManager';
 import type { useThemeManager } from '../../hooks/useThemeManager';
 import type { Translations, Language } from '../../i18n';
-import type { LibrarySummary, TrackRecord } from '../../types/library';
+import type { LibrarySummary } from '../../types/library';
 import type { MainTabType } from './AppNavbar';
 import type { Playlist } from '../../types/playlist';
 
@@ -18,8 +18,7 @@ export interface UseAppHeaderPropsOptions {
   >;
   activeTab: MainTabType;
   setActiveTab: (tab: MainTabType) => void;
-  tracks: TrackRecord[];
-  librarySummary?: LibrarySummary | null;
+  librarySummary: LibrarySummary;
   playlists: Playlist[];
   language: Language;
   loc: Translations;
@@ -33,7 +32,6 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
     modalManager,
     activeTab,
     setActiveTab,
-    tracks,
     librarySummary,
     playlists,
     language,
@@ -41,7 +39,7 @@ export function useAppHeaderProps(options: UseAppHeaderPropsOptions): AppHeaderP
   } = options;
 
   const { isSettingsOpen, setIsSettingsOpen, setIsCommandPaletteOpen } = modalManager;
-  const trackCount = tracks.length === 0 && librarySummary ? librarySummary.total_tracks : tracks.length;
+  const trackCount = librarySummary.total_tracks;
 
   const props = useMemo<AppHeaderProps>(() => ({
     updateAvailable,

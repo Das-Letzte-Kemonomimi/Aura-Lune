@@ -175,3 +175,59 @@ fn test_pick_display_name_prefers_frequency_then_uppercase_then_order() {
     assert_eq!(pick_display_name(summed.into_iter()), "a");
     assert_eq!(pick_display_name(std::iter::empty()), "");
 }
+
+#[test]
+fn test_match_key_keeps_japanese_voicing_marks() {
+    assert_eq!(artist_match_key("ミドリーズ"), "ミドリーズ");
+    assert_ne!(artist_match_key("バンド"), artist_match_key("ハント"));
+    // Half-width kana spell the mark as a character of its own.
+    assert_eq!(artist_match_key("ﾐﾄﾞﾘｰｽﾞ"), artist_match_key("ミドリーズ"));
+}
+
+#[test]
+fn test_match_key_ignores_spaces_in_japanese_names() {
+    assert_eq!(artist_match_key("岡部 啓一"), artist_match_key("岡部啓一"));
+    assert_eq!(artist_match_key("岡部　啓一"), artist_match_key("岡部啓一"));
+    // Two people stay two parts, in any order.
+    assert_eq!(
+        artist_match_key("岡部 啓一・帆足圭吾"),
+        artist_match_key("帆足圭吾・岡部啓一")
+    );
+    assert_ne!(
+        artist_match_key("岡部啓一・帆足圭吾"),
+        artist_match_key("岡部啓一帆足圭吾")
+    );
+}
+
+#[test]
+fn test_match_key_folds_long_vowels_only_in_romaji_words() {
+    assert_eq!(artist_match_key("Oliver Good"), "good oliver");
+    assert_eq!(artist_match_key("Soul"), "soul");
+    assert_eq!(artist_match_key("Doors"), "doors");
+    assert_eq!(artist_match_key("Yuukyuu"), "yukyu");
+    assert_eq!(artist_match_key("Kyoushirou"), "kyoshiro");
+}
+
+#[test]
+fn test_match_key_of_symbol_names() {
+    assert_eq!(artist_match_key("!!!"), "!!!");
+    assert_ne!(artist_match_key("!!!"), artist_match_key("+/-"));
+    assert_eq!(artist_match_key("  "), "");
+    assert_eq!(credits("!!!"), vec![c("!!!", Primary)]);
+}
+
+#[test]
+fn test_featured_marker_without_a_space() {
+    assert_eq!(
+        credits("arai tasuku feat.momocashew from Mili"),
+        vec![
+            c("arai tasuku", Primary),
+            c("momocashew from Mili", Featured)
+        ]
+    );
+    assert_eq!(credits("A ft.B"), vec![c("A", Primary), c("B", Featured)]);
+    assert_eq!(
+        credits("A (feat.B)"),
+        vec![c("A", Primary), c("B", Featured)]
+    );
+}

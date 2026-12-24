@@ -6,7 +6,7 @@ import { LibraryHeader, type LibraryHeaderProps } from './LibraryHeader';
 function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderProps {
   return {
     loc: getTranslations('en'),
-    tracks: [],
+    librarySummary: { total_tracks: 0, total_albums: 0, total_duration_ms: 0 },
     albums: [],
     albumsWithoutCoverCount: 0,
     coverSyncProgress: { running: false, processed: 0, total: 0 },

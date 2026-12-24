@@ -313,22 +313,13 @@ pub fn decode_complete_for_analysis(
     uri_or_path: &str,
     max_duration_sec: f64,
 ) -> Result<Vec<f32>, AnalysisError> {
-    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
-    let target = (max_duration_sec * ANALYSIS_SAMPLE_RATE as f64).round() as usize;
-    let mut collected: Vec<f32> =
-        Vec::with_capacity(target.min(ANALYSIS_SAMPLE_RATE as usize * 600));
-    let end = session.run(analysis_timeout(max_duration_sec), |chunk| {
-        let room = target.saturating_sub(collected.len());
-        collected.extend_from_slice(&chunk[..chunk.len().min(room)]);
-        collected.len() < target
-    });
-    if end == DecodeEnd::TimedOut && !collected.is_empty() {
-        return Err(AnalysisError::Timeout(
+    let max_wait = analysis_timeout(max_duration_sec);
+    match collect_mono_22k(uri_or_path, max_duration_sec, max_wait)? {
+        (_, DecodeEnd::TimedOut) => Err(AnalysisError::Timeout(
             "Timed out decoding the track for analysis".to_string(),
-        ));
+        )),
+        (samples, _) => Ok(samples),
     }
-    let any = !collected.is_empty();
-    finish(any, end, collected, "mono")
 }
 
 /// Decodes `duration_ms` of a track from `start_ms` (mono, [`SOUND_CLIP_SAMPLE_RATE`] Hz).
@@ -371,6 +362,22 @@ pub(super) fn decode_mono_22k(
     max_duration_sec: f64,
     max_wait: Duration,
 ) -> Result<Vec<f32>, AnalysisError> {
+    let (samples, end) = collect_mono_22k(uri_or_path, max_duration_sec, max_wait)?;
+    if end == DecodeEnd::TimedOut {
+        tracing::warn!(
+            "Decoding for analysis stopped by the timeout; used {} s of audio",
+            samples.len() / ANALYSIS_SAMPLE_RATE as usize
+        );
+    }
+    Ok(samples)
+}
+
+/// The decoded samples, never none of them, and why decoding stopped.
+fn collect_mono_22k(
+    uri_or_path: &str,
+    max_duration_sec: f64,
+    max_wait: Duration,
+) -> Result<(Vec<f32>, DecodeEnd), AnalysisError> {
     let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
     let target = (max_duration_sec * ANALYSIS_SAMPLE_RATE as f64).round() as usize;
     let mut collected: Vec<f32> =
@@ -380,14 +387,9 @@ pub(super) fn decode_mono_22k(
         collected.extend_from_slice(&chunk[..chunk.len().min(room)]);
         collected.len() < target
     });
-    if end == DecodeEnd::TimedOut && !collected.is_empty() {
-        tracing::warn!(
-            "Decoding for analysis stopped by the timeout; used {} s of audio",
-            collected.len() / ANALYSIS_SAMPLE_RATE as usize
-        );
-    }
     let any = !collected.is_empty();
-    finish(any, end, collected, "mono")
+    let samples = finish(any, end.clone(), collected, "mono")?;
+    Ok((samples, end))
 }
 
 /// Decodes a track to full-band stereo ([`STEMS_SAMPLE_RATE`] Hz, F32LE, L and R channels)
@@ -416,7 +418,9 @@ pub fn decode_stereo_for_stems(
     });
     match end {
         DecodeEnd::TimedOut if !left.is_empty() => {
-            return Err("Timed out decoding the track for stem separation".into());
+            return Err(AnalysisError::Timeout(
+                "Timed out decoding the track for stem separation".to_string(),
+            ));
         }
         DecodeEnd::Failed(e) if !left.is_empty() => {
             return Err(format!("Decoding for stem separation stopped by an error: {e}").into());

@@ -11,17 +11,18 @@ use image::codecs::webp::WebPDecoder;
 use image::imageops::FilterType;
 use image::metadata::Orientation;
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageEncoder, ImageFormat};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::Semaphore;
 use tokio::task::JoinError;
 
 pub use slots::*;
 pub use thumbnail::*;
-use thumbnail::{mark_used, thumbnail_disk_path, write_thumbnail_atomically};
+use thumbnail::{known_folder_cover, mark_used, thumbnail_disk_path, write_thumbnail_atomically};
 pub use wallpaper::*;
 
 /// Maximum size of a local cover file served to the UI.
@@ -82,12 +83,7 @@ pub async fn with_thumbnail<T: Send + 'static>(
 
 /// Deterministic 64-bit FNV-1a hash used for I/O-free media cache-busting query versions.
 pub fn fnv64(input: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in input.as_bytes() {
-        hash ^= u64::from(b);
-        hash = hash.wrapping_mul(0x100_0000_01b3);
-    }
-    hash
+    domain::fnv::hash(input)
 }
 
 /// Validated, size-limited local image file behind a path; `None` for bad paths or oversized files.
@@ -120,13 +116,20 @@ fn locate_image(src: &Path, edge: u32) -> Option<Located> {
     Some(Located { source, thumbnail })
 }
 
+/// Validated local audio file behind a path.
+fn local_audio_file(path: &Path) -> Option<(PathBuf, fs::Metadata)> {
+    let resolved =
+        crate::commands::paths::ensure_readable(path, crate::commands::paths::AUDIO_EXTENSIONS)
+            .ok()?;
+    let meta = fs::metadata(&resolved).ok()?;
+    Some((resolved, meta))
+}
+
 fn locate_audio(audio_path: &Path, edge: u32) -> Option<Located> {
-    let source = crate::commands::paths::ensure_readable(
-        audio_path,
-        crate::commands::paths::AUDIO_EXTENSIONS,
-    )
-    .ok()?;
-    let meta = fs::metadata(&source).ok()?;
+    let (source, meta) = local_audio_file(audio_path)?;
+    if let Some(cover) = known_folder_cover(&source, &meta) {
+        return locate_image(&cover, edge);
+    }
     let thumbnail = thumbnail_disk_path(&source, &[edge], meta.len(), meta.modified().ok()?);
     Some(Located { source, thumbnail })
 }

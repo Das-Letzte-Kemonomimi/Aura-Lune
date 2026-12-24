@@ -102,6 +102,33 @@ impl Database {
         Ok(projects)
     }
 
+    /// Returns the stem projects of one track, newest first.
+    pub async fn list_stem_projects_for_track(
+        &self,
+        track_id: i64,
+    ) -> Result<Vec<domain::StemProject>, StorageError> {
+        let rows = sqlx::query(
+            r#"
+            SELECT id, track_id, track_hash, title, artist, album, cover_uri,
+                   status, progress, model_name, disk_size_bytes, active_mix_name,
+                   created_at, updated_at
+            FROM stem_projects
+            WHERE track_id = ?1
+            ORDER BY updated_at DESC, id DESC;
+            "#,
+        )
+        .bind(track_id)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut projects = Vec::with_capacity(rows.len());
+        for row in rows {
+            let channels = self.get_stem_project_channels(row.get("id")).await?;
+            projects.push(stem_project_from_row(&row, channels));
+        }
+        Ok(projects)
+    }
+
     /// Updates a stem project's status, progress and size on disk.
     pub async fn update_stem_project_status(
         &self,

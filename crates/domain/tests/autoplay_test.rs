@@ -22,7 +22,7 @@ fn queue(len: i64, current: usize) -> PlaybackQueue {
 fn track(id: i64, artist: &str, genre: &str) -> AutoplayCandidate {
     AutoplayCandidate {
         id,
-        artist: artist.to_string(),
+        artists: vec![artist.to_string()],
         genre: Some(genre.to_string()),
         ..AutoplayCandidate::default()
     }
@@ -110,6 +110,25 @@ fn seed_skips_placeholders_and_splits_genres() {
     ]);
     assert_eq!(seed.artists, vec!["Aiko"]);
     assert_eq!(seed.genres, vec!["Rock", "Pop"]);
+}
+
+#[test]
+fn any_shared_artist_of_a_collaboration_counts() {
+    let duet = AutoplayCandidate {
+        artists: vec!["Aiko".to_string(), "Miwa".to_string()],
+        ..track(1, "", "Pop")
+    };
+    let seed = AutoplaySeed::from_tracks(std::slice::from_ref(&duet));
+    assert_eq!(seed.artists, vec!["Aiko", "Miwa"]);
+
+    let candidates = [
+        track(10, "Other", "Pop"),
+        AutoplayCandidate {
+            artists: vec!["Guest".to_string(), "miwa".to_string()],
+            ..track(11, "", "Pop")
+        },
+    ];
+    assert_eq!(rank_candidates(&seed, &candidates, 2, 7), vec![11, 10]);
 }
 
 #[test]

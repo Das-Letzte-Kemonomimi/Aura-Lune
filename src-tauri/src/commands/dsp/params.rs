@@ -4,15 +4,15 @@ use super::*;
 
 #[tauri::command]
 pub async fn set_pitch(semitones: f64, state: State<'_, AppState>) -> Result<(), CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        let clamped = semitones.clamp(-24.0, 24.0);
-        state
-            .engine
-            .set_pitch_semitones(clamped)
-            .map_err(CommandError::from)
-    })
-    .await?
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            let clamped = semitones.clamp(-24.0, 24.0);
+            state
+                .engine
+                .set_pitch_semitones(clamped)
+                .map_err(CommandError::from)
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -21,12 +21,12 @@ pub async fn set_tempo(
     ratio: Option<f64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        let r = tempo_ratio.or(ratio).unwrap_or(1.0).clamp(0.15, 4.0);
-        state.engine.set_tempo_ratio(r).map_err(CommandError::from)
-    })
-    .await?
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            let r = tempo_ratio.or(ratio).unwrap_or(1.0).clamp(0.15, 4.0);
+            state.engine.set_tempo_ratio(r).map_err(CommandError::from)
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -35,12 +35,12 @@ pub async fn set_rate(
     rate: Option<f64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        let r = rate_ratio.or(rate).unwrap_or(1.0).clamp(0.25, 3.0);
-        state.engine.set_rate_ratio(r).map_err(CommandError::from)
-    })
-    .await?
+    state
+        .run_in_order(move |state| -> Result<(), CommandError> {
+            let r = rate_ratio.or(rate).unwrap_or(1.0).clamp(0.25, 3.0);
+            state.engine.set_rate_ratio(r).map_err(CommandError::from)
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -51,36 +51,36 @@ pub async fn set_dsp_params(
     rate_ratio: Option<f64>,
     state: State<'_, AppState>,
 ) -> Result<PlaybackStatusDto, CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<PlaybackStatusDto, CommandError> {
-        let current = state.engine.dsp_params();
-        let target_engine = if let Some(ref eng_str) = engine {
-            DspEngine::from_name(eng_str)
-        } else {
-            current.engine
-        };
+    state
+        .run_in_order(move |state| -> Result<PlaybackStatusDto, CommandError> {
+            let current = state.engine.dsp_params();
+            let target_engine = if let Some(ref eng_str) = engine {
+                DspEngine::from_name(eng_str)
+            } else {
+                current.engine
+            };
 
-        let caps = target_engine.capabilities();
-        let target_pitch = pitch_semitones.unwrap_or_else(|| {
-            current
-                .pitch_semitones
-                .clamp(caps.min_pitch_semitones, caps.max_pitch_semitones)
-        });
-        let target_tempo = tempo_ratio.unwrap_or_else(|| {
-            current
-                .tempo_ratio
-                .clamp(caps.min_tempo_ratio, caps.max_tempo_ratio)
-        });
-        let target_rate = rate_ratio.unwrap_or(current.rate_ratio);
+            let caps = target_engine.capabilities();
+            let target_pitch = pitch_semitones.unwrap_or_else(|| {
+                current
+                    .pitch_semitones
+                    .clamp(caps.min_pitch_semitones, caps.max_pitch_semitones)
+            });
+            let target_tempo = tempo_ratio.unwrap_or_else(|| {
+                current
+                    .tempo_ratio
+                    .clamp(caps.min_tempo_ratio, caps.max_tempo_ratio)
+            });
+            let target_rate = rate_ratio.unwrap_or(current.rate_ratio);
 
-        let params = DspParams::new(target_engine, target_pitch, target_tempo, target_rate)?;
+            let params = DspParams::new(target_engine, target_pitch, target_tempo, target_rate)?;
 
-        state.engine.set_dsp_engine(target_engine)?;
-        state.engine.set_dsp_params(params)?;
+            state.engine.set_dsp_engine(target_engine)?;
+            state.engine.set_dsp_params(params)?;
 
-        Ok(snapshot_status(&state))
-    })
-    .await?
+            Ok(snapshot_status(state))
+        })
+        .await?
 }
 
 /// Applies a whole DSP profile (engine, tempo, pitch, rate and graphic EQ) in one IPC round trip and
@@ -95,35 +95,35 @@ pub async fn apply_dsp_profile(
     equalizer_enabled: bool,
     state: State<'_, AppState>,
 ) -> Result<PlaybackStatusDto, CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<PlaybackStatusDto, CommandError> {
-        let current = state.engine.dsp_params();
-        let target_engine = engine
-            .as_deref()
-            .map(DspEngine::from_name)
-            .unwrap_or(current.engine);
-        let params = DspParams::new(target_engine, pitch_semitones, tempo_ratio, rate_ratio)?;
+    state
+        .run_in_order(move |state| -> Result<PlaybackStatusDto, CommandError> {
+            let current = state.engine.dsp_params();
+            let target_engine = engine
+                .as_deref()
+                .map(DspEngine::from_name)
+                .unwrap_or(current.engine);
+            let params = DspParams::new(target_engine, pitch_semitones, tempo_ratio, rate_ratio)?;
 
-        state.engine.set_dsp_engine(target_engine)?;
-        state.engine.set_dsp_params(params)?;
-        set_equalizer_bands_inner(&state, &equalizer_bands)?;
-        state.engine.set_equalizer_enabled(equalizer_enabled);
+            state.engine.set_dsp_engine(target_engine)?;
+            state.engine.set_dsp_params(params)?;
+            set_equalizer_bands_inner(state, &equalizer_bands)?;
+            state.engine.set_equalizer_enabled(equalizer_enabled);
 
-        Ok(snapshot_status(&state))
-    })
-    .await?
+            Ok(snapshot_status(state))
+        })
+        .await?
 }
 
 #[tauri::command]
 pub async fn reset_dsp(state: State<'_, AppState>) -> Result<PlaybackStatusDto, CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<PlaybackStatusDto, CommandError> {
-        let current = state.engine.dsp_params();
-        let reset_params = DspParams::new(current.engine, 0.0, 1.0, 1.0)?;
-        state.engine.set_dsp_params(reset_params)?;
-        Ok(snapshot_status(&state))
-    })
-    .await?
+    state
+        .run_in_order(move |state| -> Result<PlaybackStatusDto, CommandError> {
+            let current = state.engine.dsp_params();
+            let reset_params = DspParams::new(current.engine, 0.0, 1.0, 1.0)?;
+            state.engine.set_dsp_params(reset_params)?;
+            Ok(snapshot_status(state))
+        })
+        .await?
 }
 
 #[tauri::command]
@@ -135,17 +135,17 @@ pub async fn set_reverb_params(
     level: Option<f64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let state = state.inner().clone();
     let r_size = room_size.unwrap_or(0.5);
     let damp = damping.unwrap_or(0.2);
     let w = width.unwrap_or(1.0);
     let lev = level.unwrap_or(0.4);
-    tokio::task::spawn_blocking(move || {
-        state
-            .engine
-            .set_reverb_params(enabled, r_size, damp, w, lev);
-    })
-    .await?;
+    state
+        .run_in_order(move |state| {
+            state
+                .engine
+                .set_reverb_params(enabled, r_size, damp, w, lev);
+        })
+        .await?;
     Ok(())
 }
 
@@ -214,13 +214,13 @@ pub async fn set_dsp_engine(
     engine: DspEngine,
     state: State<'_, AppState>,
 ) -> Result<PlaybackStatusDto, CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<PlaybackStatusDto, CommandError> {
-        info!("Tauri command: set_dsp_engine({:?})", engine);
-        state.engine.set_dsp_engine(engine)?;
-        Ok(snapshot_status(&state))
-    })
-    .await?
+    state
+        .run_in_order(move |state| -> Result<PlaybackStatusDto, CommandError> {
+            info!("Tauri command: set_dsp_engine({:?})", engine);
+            state.engine.set_dsp_engine(engine)?;
+            Ok(snapshot_status(state))
+        })
+        .await?
 }
 
 #[tauri::command]

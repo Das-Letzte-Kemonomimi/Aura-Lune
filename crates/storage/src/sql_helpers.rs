@@ -33,6 +33,24 @@ pub(crate) fn track_with_album_from_row(
     ))
 }
 
+/// Joins a track (`t`) to its canonical primary artists (`ta`, `ar`): one row for each.
+pub(crate) const PRIMARY_ARTIST_JOIN: &str = "LEFT JOIN track_artists ta ON ta.track_id = t.id AND ta.role = 'primary' \
+     LEFT JOIN artists ar ON ar.id = ta.artist_id";
+
+/// Name of an artist joined by [`PRIMARY_ARTIST_JOIN`]. A track without credits has its raw tag.
+pub(crate) const ARTIST_NAME: &str = "COALESCE(ar.name, TRIM(t.artist))";
+
+/// The one artist a track (`t`) is listed under: its first primary artist, else its raw tag.
+pub(crate) const FIRST_ARTIST: &str = "COALESCE((SELECT ar.name FROM track_artists ta \
+     JOIN artists ar ON ar.id = ta.artist_id \
+     WHERE ta.track_id = t.id AND ta.role = 'primary' ORDER BY ta.position LIMIT 1), TRIM(t.artist))";
+
+/// Whether a primary artist of the track (`t`) has the bound name. Binds the name twice.
+pub(crate) const HAS_ARTIST: &str = "(t.id IN (SELECT ta.track_id FROM artists ar \
+     JOIN track_artists ta ON ta.artist_id = ar.id AND ta.role = 'primary' WHERE ar.name = ?) \
+     OR (TRIM(t.artist) = ? AND NOT EXISTS (SELECT 1 FROM track_artists ta \
+     WHERE ta.track_id = t.id AND ta.role = 'primary')))";
+
 /// Deletes an album that has no tracks left.
 pub(crate) async fn prune_empty_album_conn(
     conn: &mut SqliteConnection,

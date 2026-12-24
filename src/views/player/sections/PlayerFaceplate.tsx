@@ -1,7 +1,8 @@
 import React from 'react';
-import { Heart, ListPlus } from '../../../components/ui/icons';
+import { Heart, ListPlus, ListX } from '../../../components/ui/icons';
 import type { PlayerViewProps } from '../PlayerView';
 import { IconButton } from '../../../components/ui';
+import { fmt } from '../../../utils/fmt';
 import { PlayerAtmosphereMenu, type PlayerAtmosphereMenuProps } from './PlayerAtmosphereMenu';
 import { PlayerMoreMenu, type PlayerMoreMenuProps } from './PlayerMoreMenu';
 import { PlayerTransport, type PlayerTransportProps } from './PlayerTransport';
@@ -18,7 +19,16 @@ export type PlayerFaceplateProps = PlayerAtmosphereMenuProps &
 
 /** Brushed plate under the display: song actions and menus, the transport in the middle, the volume. */
 export const PlayerFaceplate: React.FC<PlayerFaceplateProps> = React.memo(({ transportRef, sleepTimerRemainingSec, sleepTimerTargetMode, ...props }) => {
-  const { loc, status, currentPlayingTrack, handleToggleFavorite, canAddNowPlayingToPlaylist, handleAddNowPlayingToPlaylist } = props;
+  const {
+    loc,
+    status,
+    currentPlayingTrack,
+    handleToggleFavorite,
+    canAddNowPlayingToPlaylist,
+    handleAddNowPlayingToPlaylist,
+    nowPlayingPlaylist,
+    handleRemoveNowPlayingFromPlaylist,
+  } = props;
   const favorite = Boolean(currentPlayingTrack?.is_favorite);
 
   return (
@@ -40,6 +50,16 @@ export const PlayerFaceplate: React.FC<PlayerFaceplateProps> = React.memo(({ tra
         {canAddNowPlayingToPlaylist && (
           <IconButton label={loc.library.addToPlaylist} onClick={handleAddNowPlayingToPlaylist} className="text-fg-secondary">
             <ListPlus />
+          </IconButton>
+        )}
+        {nowPlayingPlaylist && (
+          <IconButton
+            label={loc.playlists.removeCurrent}
+            title={fmt(loc.playlists.removeCurrentTitle, nowPlayingPlaylist.playlistName)}
+            onClick={handleRemoveNowPlayingFromPlaylist}
+            className="text-fg-secondary hover:text-accent-red"
+          >
+            <ListX />
           </IconButton>
         )}
         {/* The countdown ticks once a second, so only this menu gets it. */}

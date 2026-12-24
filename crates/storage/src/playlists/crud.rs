@@ -1,6 +1,7 @@
 //! Creating, listing, changing and deleting playlists.
 
 use super::*;
+use crate::sql_helpers::{ARTIST_NAME, PRIMARY_ARTIST_JOIN};
 
 /// Covers and artists shown on a playlist card.
 const PREVIEW_COVERS: i64 = 4;
@@ -134,6 +135,18 @@ impl Database {
         Ok(())
     }
 
+    /// The name of a playlist, or `None` when there is no such playlist.
+    pub async fn get_playlist_name(
+        &self,
+        playlist_id: i64,
+    ) -> Result<Option<String>, StorageError> {
+        let name = sqlx::query_scalar("SELECT name FROM playlists WHERE id = ?1;")
+            .bind(playlist_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(name)
+    }
+
     /// Returns every playlist with track stats, deduplicated cover art refs, and artist previews.
     ///
     /// Three queries however many playlists there are; SQLite picks the previews, so the tracks
@@ -191,22 +204,25 @@ impl Database {
         .bind(PREVIEW_COVERS)
         .fetch_all(&self.pool)
         .await?;
-        let artists: Vec<(i64, String)> = sqlx::query_as(
+        let artists: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             r#"
             WITH firsts AS (
-                SELECT pt.playlist_id, TRIM(t.artist) AS artist, MIN(pt.position) AS first
+                -- With one MIN() SQLite takes artist and credit from that same row.
+                SELECT pt.playlist_id, {ARTIST_NAME} AS artist, ta.position AS credit,
+                       MIN(pt.position) AS first
                 FROM playlist_tracks pt
                 JOIN tracks t ON t.id = pt.track_id
-                WHERE TRIM(t.artist) != ''
-                GROUP BY pt.playlist_id, LOWER(TRIM(t.artist))
+                {PRIMARY_ARTIST_JOIN}
+                WHERE {ARTIST_NAME} != ''
+                GROUP BY pt.playlist_id, LOWER({ARTIST_NAME})
             ), ranked AS (
-                SELECT *, ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY first) AS rank
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY first, credit) AS rank
                 FROM firsts
             )
             SELECT playlist_id, artist FROM ranked
             WHERE rank <= ?1 ORDER BY playlist_id, rank;
-            "#,
-        )
+            "#
+        )))
         // Some to spare: SQLite does not see that "Żółć" and "żółć" are one artist.
         .bind(PREVIEW_ARTISTS as i64 * 3)
         .fetch_all(&self.pool)

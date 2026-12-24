@@ -9,8 +9,9 @@ use std::sync::Arc;
 use tauri::Manager;
 use tracing::info;
 
+mod clock;
 pub mod commands;
-pub mod fs_util;
+pub use metadata::fs_util;
 pub mod logging;
 pub mod media_cache;
 pub mod media_protocol;
@@ -21,8 +22,13 @@ pub mod state;
 pub mod updater;
 
 pub use commands::analysis::*;
+pub use commands::artist_merge::*;
 pub use commands::audio_report::*;
 pub use commands::autoeq::*;
+pub use commands::backup::{
+    count_waiting_songs, create_backup, discard_waiting_songs, export_theme, import_theme,
+    inspect_backup, restore_backup,
+};
 pub use commands::bookmarks::*;
 pub use commands::credits::*;
 pub use commands::devices::*;
@@ -36,7 +42,15 @@ pub use commands::health::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
 pub use commands::library_folders::*;
+pub use commands::library_lookup::*;
 pub use commands::library_refresh::*;
+pub use commands::maintenance::repair::{
+    check_database, clear_thumbnail_cache, get_thumbnail_cache_size, redo_analysis, repair_database,
+};
+pub use commands::maintenance::{
+    delete_safety_copy, list_safety_copies, rebuild_library, reset_data, restore_safety_copy,
+    take_maintenance_result,
+};
 pub use commands::metadata::*;
 pub use commands::playback::*;
 pub use commands::playlists::*;
@@ -184,12 +198,24 @@ pub fn run() {
             add_library_folder,
             remove_library_folder,
             check_library_folders,
-            get_artist_index,
+            get_track_artists,
+            list_merged_artists,
+            merge_artists,
+            unmerge_artist,
             get_library_summary,
             query_library_tracks,
             get_library_albums_with_stats,
             get_album_tracks,
             get_library_track,
+            get_library_tracks_by_ids,
+            get_primary_artists,
+            get_library_composition,
+            list_mix_candidates,
+            list_library_artists,
+            get_artist_tracks,
+            query_library_facets,
+            query_library_track_ids,
+            find_library_track_index,
             shuffle_library_query,
             pick_folder,
             pick_files,
@@ -201,9 +227,8 @@ pub fn run() {
             open_external_url,
             get_sample_track,
             get_app_version,
-            get_library_tracks,
             find_library_tracks,
-            get_library_albums,
+            find_library_track_by_file_name,
             save_bookmark,
             get_bookmark,
             delete_bookmark,
@@ -212,8 +237,10 @@ pub fn run() {
             get_active_theme,
             set_active_theme,
             update_theme_background,
-            export_theme_json,
-            import_theme_json,
+            delete_theme,
+            restore_builtin_theme,
+            export_theme,
+            import_theme,
             upload_background_image,
             search_musicbrainz_releases,
             fetch_and_apply_cover,
@@ -279,7 +306,7 @@ pub fn run() {
             list_smart_playlists,
             save_smart_playlist,
             delete_smart_playlist,
-            match_smart_playlist,
+            count_smart_playlist_matches,
             get_song_credits,
             get_sound_analysis_status,
             set_sound_analysis_enabled,
@@ -290,11 +317,12 @@ pub fn run() {
             get_singing_times,
             annotate_lyrics,
             set_mini_player_mode,
+            get_window_activity,
+            set_full_speed_in_background,
             toggle_favorite,
             get_recap,
             get_track_listening_stats,
             save_recap_image,
-            clear_listening_history,
             reset_track_plays,
             set_reverb_params,
             set_app_icon_style,
@@ -309,8 +337,22 @@ pub fn run() {
             show_desktop_notification,
             export_playlist_m3u8,
             import_playlist_m3u8,
-            export_profile_backup,
-            import_profile_backup,
+            create_backup,
+            inspect_backup,
+            restore_backup,
+            count_waiting_songs,
+            discard_waiting_songs,
+            reset_data,
+            rebuild_library,
+            check_database,
+            repair_database,
+            get_thumbnail_cache_size,
+            clear_thumbnail_cache,
+            redo_analysis,
+            list_safety_copies,
+            restore_safety_copy,
+            delete_safety_copy,
+            take_maintenance_result,
             validate_listenbrainz_token,
             submit_listenbrainz_playing_now,
             submit_listenbrainz_listen,

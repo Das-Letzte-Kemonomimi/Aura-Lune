@@ -113,20 +113,18 @@ impl YtDlpDownloadManager {
                         Ok(Some(line)) => {
                             match parse_stdout_line(&line) {
                                 Some(YtDlpStdoutLine::Progress(p)) => {
+                                    let is_due = last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL;
                                     let dto = {
                                         let mut jobs = self.jobs.lock_safe();
-                                        if let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) {
+                                        jobs.iter_mut().find(|j| j.id == job_id).and_then(|job| {
                                             job.apply_progress(&p);
-                                            Some(job.to_dto())
-                                        } else {
-                                            None
-                                        }
+                                            is_due.then(|| job.to_dto())
+                                        })
                                     };
-                                    if let Some(dto) = dto
-                                        && last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL {
-                                            self.emit_progress(&dto);
-                                            last_emit = Instant::now();
-                                        }
+                                    if let Some(dto) = dto {
+                                        self.emit_progress(&dto);
+                                        last_emit = Instant::now();
+                                    }
                                 }
                                 Some(YtDlpStdoutLine::ItemDone { video_id, source_url, filepath }) => {
                                     if !providers::shared::is_file_inside_dir(&dest_dir, &filepath) {
@@ -223,7 +221,7 @@ impl YtDlpDownloadManager {
             job.percent = 100.0;
             job.speed_bytes_per_sec = None;
             job.eta_seconds = Some(0);
-            job.completed_at_ms = Some(now_ms());
+            job.completed_at_ms = Some(unix_millis());
             if job.total_items < job.completed_items {
                 job.total_items = job.completed_items;
             }
@@ -339,7 +337,7 @@ impl YtDlpDownloadManager {
             job.state = DownloadJobState::Cancelled;
             job.speed_bytes_per_sec = None;
             job.eta_seconds = None;
-            job.completed_at_ms = Some(now_ms());
+            job.completed_at_ms = Some(unix_millis());
             for item in &mut job.items {
                 if matches!(
                     item.state,
@@ -363,7 +361,7 @@ impl YtDlpDownloadManager {
             job.error = Some(message.clone());
             job.speed_bytes_per_sec = None;
             job.eta_seconds = None;
-            job.completed_at_ms = Some(now_ms());
+            job.completed_at_ms = Some(unix_millis());
             for item in &mut job.items {
                 if matches!(
                     item.state,

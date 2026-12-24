@@ -1,11 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useCallback } from 'react';
 import { DeckStage } from '../../../components/player/DeckStage';
 import type { PlaybackStatus } from '../../../types/player';
 import type { PlayerViewProps } from '../PlayerView';
 import { arePlayerDeckPropsEqual } from './playerDeckMemo';
 import { SegmentedControl } from '../../../components/ui';
 
-export type PlayerDeckProps = Pick<PlayerViewProps, 'nowPlayingVisualMode' | 'handleSelectNowPlayingVisualMode' | 'loc' | 'language' | 'currentCover' | 'isCoverLoading' | 'currentPlayingTrack' | 'tracks' | 'handlePlayPause' | 'vinylRpm' | 'handleSelectVinylRpm' | 'setIsLoFiModalOpen' | 'tapeType' | 'handleSelectTapeType' | 'tapeSpeed' | 'handleSelectTapeSpeed' | 'dspBadgeTitle'> & {
+export type PlayerDeckProps = Pick<PlayerViewProps, 'nowPlayingVisualMode' | 'handleSelectNowPlayingVisualMode' | 'loc' | 'language' | 'currentCover' | 'isCoverLoading' | 'currentPlayingTrack' | 'handlePlayPause' | 'vinylRpm' | 'handleSelectVinylRpm' | 'setIsLoFiModalOpen' | 'tapeType' | 'handleSelectTapeType' | 'tapeSpeed' | 'handleSelectTapeSpeed' | 'dspBadgeTitle'> & {
   status: PlaybackStatus;
 };
 
@@ -26,20 +26,9 @@ const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
   status,
   tapeSpeed,
   tapeType,
-  tracks,
   vinylRpm,
 }) => {
-  // BPM of the current track: looked up in the library only when the track/library changes, not on every tick
-  const currentTrackId = status.current_track?.track_id;
-  const currentTrackUri = status.current_track?.uri;
-  const turntableBpm = useMemo(
-    () =>
-      currentPlayingTrack?.bpm ||
-      tracks.find((t) => (currentTrackId && t.id === currentTrackId) || t.path === currentTrackUri)?.bpm ||
-      null,
-    [currentPlayingTrack?.bpm, tracks, currentTrackId, currentTrackUri]
-  );
-
+  const openLoFi = useCallback(() => setIsLoFiModalOpen(true), [setIsLoFiModalOpen]);
   return (
     <div className="flex min-w-0 flex-col gap-2 py-3">
       <SegmentedControl
@@ -66,7 +55,7 @@ const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
           isCoverLoading={isCoverLoading}
           trackTitle={status.current_track?.title || currentPlayingTrack?.title}
           artistName={status.current_track?.artist || currentPlayingTrack?.artist}
-          bpm={turntableBpm}
+          bpm={currentPlayingTrack?.bpm || null}
           dspTitle={dspBadgeTitle}
           vinylRpm={vinylRpm}
           onVinylRpmChange={handleSelectVinylRpm}
@@ -75,7 +64,7 @@ const PlayerDeckBase: React.FC<PlayerDeckProps> = ({
           tapeSpeed={tapeSpeed}
           onTapeSpeedChange={handleSelectTapeSpeed}
           onTogglePlayPause={handlePlayPause}
-          onOpenLoFi={() => setIsLoFiModalOpen(true)}
+          onOpenLoFi={openLoFi}
         />
       </div>
     </div>

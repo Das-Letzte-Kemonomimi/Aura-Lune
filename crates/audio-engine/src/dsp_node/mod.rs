@@ -43,11 +43,11 @@ impl AuraluneDsp {
         let imp = self.imp();
         let mut pre_prepared: Option<(AudioFormat, usize, PreparedEngine)> = None;
         loop {
-            let mut drop_outside_lock: Option<PreparedEngine> = None;
+            let mut drop_outside_lock = None;
             let need_prep = {
                 let mut state = imp.state.lock_safe();
                 if let Some((prep_fmt, prep_blk, prepared)) = pre_prepared.take() {
-                    drop_outside_lock = Some(state.install_prepared(prep_fmt, prep_blk, prepared));
+                    drop_outside_lock = state.install_prepared(prep_fmt, prep_blk, prepared);
                 }
                 match state.format {
                     Some(format) if !state.is_prepared_for(target_engine, format) => {
@@ -96,15 +96,14 @@ impl AuraluneDsp {
     }
 
     /// Changes the block size. Only the active engine is re-prepared outside the state lock;
-    /// the inactive engine is invalidated and prepared lazily if ever selected.
+    /// the others are invalidated and prepared lazily if ever selected.
     pub fn set_block_size(&self, size: usize) {
         let imp = self.imp();
         let clamped = size.clamp(512, 16384);
         let (format, params) = {
             let mut state = imp.state.lock_safe();
             state.block_size = clamped;
-            state.rubberband_prepared = None;
-            state.soundtouch_prepared = None;
+            state.invalidate_engines();
             state.publish_latency();
             (state.format, state.params)
         };
@@ -120,13 +119,13 @@ impl AuraluneDsp {
         info!("AuraluneDsp: block_size updated to {} frames", clamped);
     }
 
-    /// Returns `(rubberband_prepared, soundtouch_prepared)` for diagnostics and testing.
-    pub fn prepared_engines(&self) -> (bool, bool) {
+    /// The engines that hold a prepared processor, for diagnostics and testing.
+    pub fn prepared_engines(&self) -> Vec<DspEngine> {
         let state = self.imp().state.lock_safe();
-        (
-            state.rubberband_prepared.is_some(),
-            state.soundtouch_prepared.is_some(),
-        )
+        DspEngine::TIME_STRETCHERS
+            .into_iter()
+            .filter(|&engine| state.is_prepared(engine))
+            .collect()
     }
 
     pub fn block_size(&self) -> usize {

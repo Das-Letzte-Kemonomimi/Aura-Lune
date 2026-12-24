@@ -4,6 +4,7 @@ use crate::cover_io::ensure_safe_token;
 use crate::cover_query;
 use crate::error::MetadataError;
 use crate::http;
+use crate::musicbrainz_credits::credited_artist;
 use crate::text::{clean_album_title, clean_artist_name, urlencoding};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -294,23 +295,12 @@ impl MusicBrainzClient {
                     .unwrap_or("Unknown Album")
                     .to_string();
 
-                let artist = r
-                    .get("artist-credit")
-                    .and_then(|ac| ac.as_array())
-                    .and_then(|arr| {
-                        let mut joined = String::new();
-                        for entry in arr {
-                            if let Some(name) = entry.get("name").and_then(|n| n.as_str()) {
-                                joined.push_str(name);
-                                if let Some(jp) = entry.get("joinphrase").and_then(|j| j.as_str()) {
-                                    joined.push_str(jp);
-                                }
-                            }
-                        }
-                        let trimmed = joined.trim();
-                        (!trimmed.is_empty()).then(|| trimmed.to_string())
-                    })
-                    .unwrap_or_else(|| "Unknown Artist".to_string());
+                let credited = credited_artist(r);
+                let artist = if credited.is_empty() {
+                    "Unknown Artist".to_string()
+                } else {
+                    credited
+                };
 
                 let date = r
                     .get("date")

@@ -16,30 +16,33 @@ import {
 } from '../ui/icons';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
-import { parseBoolean, parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
+import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
+import {
+  DESKTOP_LYRICS_FONT_SIZES,
+  DESKTOP_LYRICS_OPACITIES,
+  desktopLyricsFontSizeName,
+  desktopLyricsOpacityName,
+  useDesktopLyricsLook,
+  type DesktopLyricsFontSize,
+  type DesktopLyricsOpacity,
+} from './useDesktopLyricsLook';
+import { useRomajiMode } from './useRomajiMode';
 import { buildLyricsTrackKey, fetchLyrics, loadTrackLyrics, useTrackLyrics } from './lyricsStore';
 import { InterludeDots } from './InterludeDots';
 import { LyricLine } from './LyricLine';
 import { useSongLyrics } from './useSongLyrics';
 import {
-  DEFAULT_ROMAJI_MODE,
   defaultOverlayPosition,
   nextRomajiMode,
   OVERLAY_POSITION_STORAGE_KEY,
   parseOverlayPosition,
-  parseRomajiMode,
   romajiModeLabels,
-  ROMAJI_MODE_STORAGE_KEY,
   type OverlayPosition,
-  type RomajiMode,
 } from './lyricsModel';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import { Chip, IconButton, SegmentedControl, Spinner } from '../ui';
-
-const FONT_SIZES = ['sm', 'md', 'lg'] as const;
-const OPACITY_LEVELS = ['low', 'med', 'high'] as const;
 
 interface DesktopLyricsOverlayProps {
   isOpen: boolean;
@@ -59,9 +62,6 @@ interface DesktopLyricsOverlayProps {
   onNext: () => void;
   onSeek: (positionMs: number) => void;
 }
-
-type FontSize = 'sm' | 'md' | 'lg';
-type OpacityLevel = 'low' | 'med' | 'high';
 
 /** The thin seek bar along the top of the widget: the only part that follows the position. */
 const OverlayProgressBar: React.FC<{
@@ -124,24 +124,16 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   const [dragPos, setDragPos] = useState<OverlayPosition | null>(null);
   const pos = dragPos ?? savedPos;
 
-  const [isLocked, setIsLocked] = usePersistedState('auralune_desktop_lyrics_locked', false, { parse: parseBoolean });
+  const { fontSize, setFontSize, opacityLevel, setOpacityLevel, isLocked, setIsLocked } = useDesktopLyricsLook();
   const [isCollapsed, setIsCollapsed] = usePersistedState('auralune_desktop_lyrics_collapsed', false, {
     parse: parseBoolean,
   });
 
   const [showSettings, setShowSettings] = useState<boolean>(false);
 
-  const [fontSize, setFontSize] = usePersistedState<FontSize>('auralune_desktop_lyrics_font_size', 'md', {
-    parse: parseOneOf(FONT_SIZES),
-  });
-  const [opacityLevel, setOpacityLevel] = usePersistedState<OpacityLevel>('auralune_desktop_lyrics_opacity', 'med', {
-    parse: parseOneOf(OPACITY_LEVELS),
-  });
 
   // Shared with the lyrics panel in the player: cycling it there changes it here at once.
-  const [romajiMode, setRomajiMode] = usePersistedState<RomajiMode>(ROMAJI_MODE_STORAGE_KEY, DEFAULT_ROMAJI_MODE, {
-    parse: parseRomajiMode,
-  });
+  const [romajiMode, setRomajiMode] = useRomajiMode();
 
   // Shared with the other lyrics views, including the offset set there.
   const trackKey = useMemo(
@@ -243,9 +235,9 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
 
   const handleCycleRomaji = () => setRomajiMode(nextRomajiMode(romajiMode));
 
-  const handleSelectFontSize = (size: FontSize) => setFontSize(size);
+  const handleSelectFontSize = (size: DesktopLyricsFontSize) => setFontSize(size);
 
-  const handleSelectOpacity = (op: OpacityLevel) => setOpacityLevel(op);
+  const handleSelectOpacity = (op: DesktopLyricsOpacity) => setOpacityLevel(op);
 
   // Compute the background and styles
   const panelAlpha = opacityLevel === 'low' ? '45%' : opacityLevel === 'med' ? '78%' : '94%';
@@ -351,7 +343,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
 
       {/* Appearance settings panel (font and opacity) */}
       {showSettings && (
-        <div className="flex items-center justify-between gap-3 border-b border-line bg-black/40 px-4 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line bg-black/40 px-4 py-2 text-xs">
           <div className="flex items-center gap-1.5">
             <span className="text-fg-muted">{loc.desktopOverlay.fontSize}:</span>
             <SegmentedControl
@@ -359,7 +351,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
               size="sm"
               value={fontSize}
               onChange={handleSelectFontSize}
-              items={FONT_SIZES.map((sz) => ({ value: sz, label: sz.toUpperCase() }))}
+              items={DESKTOP_LYRICS_FONT_SIZES.map((sz) => ({ value: sz, label: desktopLyricsFontSizeName(loc, sz) }))}
             />
           </div>
           <div className="flex items-center gap-1.5">
@@ -369,7 +361,7 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
               size="sm"
               value={opacityLevel}
               onChange={handleSelectOpacity}
-              items={OPACITY_LEVELS.map((op) => ({ value: op, label: op.toUpperCase() }))}
+              items={DESKTOP_LYRICS_OPACITIES.map((op) => ({ value: op, label: desktopLyricsOpacityName(loc, op) }))}
             />
           </div>
         </div>

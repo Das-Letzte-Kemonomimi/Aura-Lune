@@ -98,23 +98,6 @@ pub fn is_safe_segment(segment: &str) -> bool {
             .any(|c| c.is_control() || c == '/' || c == '\\')
 }
 
-fn percent_decode(input: &str) -> Option<String> {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = input.get(i + 1..i + 3)?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
 /// Splits a directory name into rig and form: `GRAS 43AG-7 over-ear` -> (`GRAS 43AG-7`, OverEar).
 fn split_directory(dir: &str) -> Option<(String, AutoEqForm)> {
     AutoEqForm::ALL.into_iter().find_map(|form| {
@@ -133,7 +116,7 @@ fn parse_index_line(line: &str) -> Option<AutoEqIndexEntry> {
     let path_start = rest.find("](./")? + "](./".len();
     let after = &rest[path_start..];
     let path_end = after.find(") by ")?;
-    let path = percent_decode(&after[..path_end])?;
+    let path = crate::percent::decode(&after[..path_end])?;
 
     let mut segments = path.split('/');
     let (source, dir, name) = (segments.next()?, segments.next()?, segments.next()?);

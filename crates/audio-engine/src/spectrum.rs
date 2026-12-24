@@ -62,29 +62,45 @@ pub fn resolution_at(from_hz: f32) -> Resolution {
     }
 }
 
-/// The level (`0.0..=1.0`) of the band `from_hz..to_hz`. `power_at` gives the power of a bin of an
-/// FFT of `size` points, scaled so that the centre bin of a full-scale sine is 1.
+/// The bins of an FFT that make up one band.
 ///
 /// A band is the power of its bins added up (a bin on an edge is split between its neighbours), so
 /// its level does not depend on the FFT size and pink noise draws a flat line.
-pub fn band_level(
-    [from_hz, to_hz]: [f32; 2],
-    sample_rate: u32,
-    size: usize,
-    power_at: impl Fn(usize) -> f32,
-) -> f32 {
-    // In fractional bins, where bin `i` covers `i - 0.5 .. i + 0.5`.
-    let bins_per_hz = size as f32 / sample_rate.max(1) as f32;
-    let (from, to) = (from_hz * bins_per_hz, to_hz * bins_per_hz);
-    // Bin 0 is the DC offset, never part of a band.
-    let first = (from.round() as usize).max(1);
-    let last = (to.round() as usize).min(size / 2);
-    let power: f32 = (first..=last)
-        .map(|bin| {
+#[derive(Debug, Clone)]
+pub struct BandBins {
+    first: usize,
+    /// How much of each bin, from `first` on, lies in the band.
+    shares: Vec<f32>,
+}
+
+impl BandBins {
+    /// The band `from_hz..to_hz` in an FFT of `size` points.
+    pub fn new([from_hz, to_hz]: [f32; 2], sample_rate: u32, size: usize) -> Self {
+        // In fractional bins, where bin `i` covers `i - 0.5 .. i + 0.5`.
+        let bins_per_hz = size as f32 / sample_rate.max(1) as f32;
+        let (from, to) = (from_hz * bins_per_hz, to_hz * bins_per_hz);
+        // Bin 0 is the DC offset, never part of a band.
+        let first = (from.round() as usize).max(1);
+        let last = (to.round() as usize).min(size / 2);
+        let share = |bin: usize| {
             let centre = bin as f32;
-            let share = (to.min(centre + 0.5) - from.max(centre - 0.5)).max(0.0);
-            share * power_at(bin)
-        })
-        .sum();
-    normalize_db(10.0 * (power / WINDOW_ENBW_BINS).log10())
+            (to.min(centre + 0.5) - from.max(centre - 0.5)).max(0.0)
+        };
+        Self {
+            first,
+            shares: (first..=last).map(share).collect(),
+        }
+    }
+
+    /// The level (`0.0..=1.0`) of the band in both channels. `powers_at` gives the left and right
+    /// power of a bin, scaled so that the centre bin of a full-scale sine is 1.
+    pub fn levels(&self, powers_at: impl Fn(usize) -> [f32; 2]) -> [f32; 2] {
+        (self.first..)
+            .zip(&self.shares)
+            .fold([0.0f32; 2], |[left, right], (bin, share)| {
+                let [l, r] = powers_at(bin);
+                [left + share * l, right + share * r]
+            })
+            .map(|power| normalize_db(10.0 * (power / WINDOW_ENBW_BINS).log10()))
+    }
 }

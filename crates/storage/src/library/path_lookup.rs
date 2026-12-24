@@ -11,31 +11,13 @@ impl Database {
     fn strip_file_scheme(s: &str) -> std::borrow::Cow<'_, str> {
         let stripped = domain::paths::strip_file_uri_str(s);
         if stripped.contains('%')
-            && let Some(decoded) = Self::percent_decode_utf8(&stripped)
+            && let Some(decoded) = domain::percent::decode(&stripped)
         {
             return std::borrow::Cow::Owned(
                 domain::paths::strip_verbatim_prefix_str(&decoded).into_owned(),
             );
         }
         stripped
-    }
-
-    fn percent_decode_utf8(input: &str) -> Option<String> {
-        let bytes = input.as_bytes();
-        let mut out = Vec::with_capacity(bytes.len());
-        let mut i = 0;
-        while i < bytes.len() {
-            if bytes[i] == b'%' && i + 2 < bytes.len() {
-                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
-                let val = u8::from_str_radix(hex, 16).ok()?;
-                out.push(val);
-                i += 3;
-            } else {
-                out.push(bytes[i]);
-                i += 1;
-            }
-        }
-        String::from_utf8(out).ok()
     }
 
     fn path_candidates(raw: &str) -> Vec<String> {
@@ -202,6 +184,31 @@ impl Database {
         }
         let aliased = alias_query.fetch_optional(&self.pool).await?;
         Ok(aliased)
+    }
+
+    /// Finds the track whose path is `name` or ends with it: a bare file name or a relative path.
+    /// Of several, the one added first.
+    pub async fn find_track_by_file_name(
+        &self,
+        name: &str,
+    ) -> Result<Option<TrackRecord>, StorageError> {
+        let tail = name.trim().replace('\\', "/");
+        let tail = tail.trim_start_matches("./").trim_start_matches('/');
+        if tail.is_empty() {
+            return Ok(None);
+        }
+        if let Some(track) = self.find_track_by_path_or_uri(name.trim()).await? {
+            return Ok(Some(track));
+        }
+        let track = sqlx::query_as::<_, TrackRecord>(
+            "SELECT * FROM tracks \
+             WHERE SUBSTR(REPLACE(path, '\\', '/'), -LENGTH(?1)) = ?1 COLLATE NOCASE \
+             ORDER BY id LIMIT 1;",
+        )
+        .bind(format!("/{tail}"))
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(track)
     }
 
     fn dir_prefix(root: &str) -> (String, bool) {

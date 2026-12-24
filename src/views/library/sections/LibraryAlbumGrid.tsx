@@ -12,12 +12,12 @@ import { AlphaJumpRail } from './AlphaJumpRail';
 import { buildLetterIndex } from './alphaIndexModel';
 import { LibraryPagination } from './LibraryPagination';
 import { clampPage, pageOfIndex, pageRange, parsePageSize } from './paginationModel';
-import { buildAlbumStats, type AlbumStats } from './albumModel';
+import { type AlbumStats } from './albumModel';
 import { AlbumRow, AlbumTile, type AlbumActions } from './AlbumTiles';
 
 const DEFAULT_ALBUM_PAGE_SIZE = 50;
 
-export type LibraryAlbumGridProps = Pick<LibraryViewProps, 'sortedAlbums' | 'albums' | 'loc' | 'setAlbumCoverFilter' | 'albumSortField' | 'albumViewMode' | 'albumGridSize' | 'librarySearch' | 'setLibrarySearch' | 'tracks' | 'handleOpenAlbumDetail' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleOpenCoverPicker' | 'handleOpenMbModal' | 'currentPlayingTrack' | 'status' | 'libraryRefresh' | 'handlePickFolder' | 'handlePickFiles'> & {
+export type LibraryAlbumGridProps = Pick<LibraryViewProps, 'sortedAlbums' | 'albums' | 'loc' | 'setAlbumCoverFilter' | 'albumSortField' | 'albumViewMode' | 'albumGridSize' | 'librarySearch' | 'setLibrarySearch' | 'handleOpenAlbumDetail' | 'handlePlayAlbum' | 'handleAddAlbumToQueue' | 'handleOpenCoverPicker' | 'handleOpenMbModal' | 'currentPlayingTrack' | 'status' | 'libraryRefresh' | 'handlePickFolder' | 'handlePickFiles'> & {
   formatAlbumDuration: (ms: number) => string;
 };
 
@@ -52,27 +52,24 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
   setLibrarySearch,
   sortedAlbums,
   status,
-  tracks,
 }) => {
-  const hasPrecomputedStats = albums.length > 0 && 'track_count' in albums[0];
   const statsByAlbum = useMemo(() => {
-    if (hasPrecomputedStats) {
-      const m = new Map<number, AlbumStats>();
-      for (const a of albums as AlbumWithStatsRecord[]) {
-        m.set(a.id, {
-          trackCount: a.track_count,
-          durationMs: a.duration_ms,
-          format: a.format,
-          hiRes: a.hi_res,
-          playCount: a.play_count,
-          heardCount: a.heard_count,
-          years: a.min_year && a.min_year > 0 ? [a.min_year] : a.year && a.year > 0 ? [a.year] : [],
-        });
-      }
-      return m;
+    const stats = new Map<number, AlbumStats>();
+    for (const album of albums) {
+      if (!('track_count' in album)) continue;
+      const a = album as AlbumWithStatsRecord;
+      stats.set(a.id, {
+        trackCount: a.track_count,
+        durationMs: a.duration_ms,
+        format: a.format,
+        hiRes: a.hi_res,
+        playCount: a.play_count,
+        heardCount: a.heard_count,
+        years: a.min_year && a.min_year > 0 ? [a.min_year] : a.year && a.year > 0 ? [a.year] : [],
+      });
     }
-    return buildAlbumStats(tracks);
-  }, [albums, hasPrecomputedStats, tracks]);
+    return stats;
+  }, [albums]);
 
   const total = sortedAlbums.length;
   const [pageSize, setPageSize] = usePersistedState('auralune_library_album_page_size', DEFAULT_ALBUM_PAGE_SIZE, { parse: parsePageSize });
@@ -111,15 +108,12 @@ export const LibraryAlbumGrid: React.FC<LibraryAlbumGridProps> = ({
   }, [pendingJump, page, pageSize, start]);
 
   // Tiles are memoized: the actions keep one identity and read the latest handlers from a ref.
-  const handlersRef = useRef({ handleAddAlbumToQueue, handleOpenAlbumDetail, handleOpenCoverPicker, handleOpenMbModal, handlePlayAlbum, tracks });
+  const handlersRef = useRef({ handleAddAlbumToQueue, handleOpenAlbumDetail, handleOpenCoverPicker, handleOpenMbModal, handlePlayAlbum });
   useEffect(() => {
-    handlersRef.current = { handleAddAlbumToQueue, handleOpenAlbumDetail, handleOpenCoverPicker, handleOpenMbModal, handlePlayAlbum, tracks };
+    handlersRef.current = { handleAddAlbumToQueue, handleOpenAlbumDetail, handleOpenCoverPicker, handleOpenMbModal, handlePlayAlbum };
   });
   const actions = useMemo<AlbumActions>(() => {
     const loadTracksOf = async (album: AlbumRecord): Promise<TrackRecord[]> => {
-      if (handlersRef.current.tracks.length > 0) {
-        return handlersRef.current.tracks.filter((t) => t.album_id === album.id);
-      }
       return (await invoke<TrackRecord[]>('get_album_tracks', { albumId: album.id })) ?? [];
     };
     return {

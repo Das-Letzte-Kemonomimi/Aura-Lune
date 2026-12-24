@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useCurrentTrackInfo } from './useCurrentTrackInfo';
 import { clearPreloadedCoverCache } from './usePreloadedCover';
 import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import { getTranslations } from '../i18n';
+import { broadcastTrackUpdate } from '../state/trackUpdates';
 import { invokeMock } from '../test/ipcMock';
 
 beforeEach(() => {
@@ -93,10 +94,20 @@ describe('useCurrentTrackInfo', () => {
     },
   };
 
-  it('matches track and album from status', () => {
+  /** Answers like the backend: the track with the id, or else the one at the path. */
+  const libraryAnswer = (cmd: string, args: unknown): TrackRecord | null => {
+    if (cmd !== 'get_library_track') return null;
+    const { trackId, path } = args as { trackId: number | null; path: string | null };
+    return [mockTrack1, mockTrack2].find((t) => (trackId ? t.id === trackId : t.path === path)) ?? null;
+  };
+  beforeEach(() => {
+    invokeMock.mockImplementation(async (cmd, args) => libraryAnswer(cmd, args));
+  });
+
+  it('matches track and album from status', async () => {
     const { result } = renderHook(() =>
       useCurrentTrackInfo({
-        tracks: [mockTrack1, mockTrack2],
+        isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: baseStatus,
         filePath: '',
@@ -107,14 +118,14 @@ describe('useCurrentTrackInfo', () => {
       })
     );
 
-    expect(result.current.currentPlayingTrack?.id).toBe(1);
+    await waitFor(() => expect(result.current.currentPlayingTrack?.id).toBe(1));
     expect(result.current.currentAlbum?.id).toBe(10);
     expect(result.current.effectiveDisplayTitle).toBe('Test Song One');
     expect(result.current.effectiveDisplayArtist).toBe('Test Artist');
     expect(result.current.isPlayingRadio).toBe(false);
   });
 
-  it('matches track by activeTrackId or filePath fallback when status track is empty', () => {
+  it('matches track by activeTrackId or filePath fallback when status track is empty', async () => {
     const emptyStatus: PlaybackStatus = {
       ...baseStatus,
       current_track: undefined,
@@ -122,7 +133,7 @@ describe('useCurrentTrackInfo', () => {
 
     const { result } = renderHook(() =>
       useCurrentTrackInfo({
-        tracks: [mockTrack1, mockTrack2],
+        isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: emptyStatus,
         filePath: '/music/test2.flac',
@@ -133,12 +144,12 @@ describe('useCurrentTrackInfo', () => {
       })
     );
 
-    expect(result.current.currentPlayingTrack?.id).toBe(2);
+    await waitFor(() => expect(result.current.currentPlayingTrack?.id).toBe(2));
     expect(result.current.effectiveDisplayTitle).toBe('Test Song Two');
     expect(result.current.effectiveDisplayArtist).toBe('Second Artist');
   });
 
-  it('computes DSP combination and badge text for Bypass and active modes', () => {
+  it('computes DSP combination and badge text for Bypass and active modes', async () => {
     const bypassStatus: PlaybackStatus = {
       ...baseStatus,
       engine: 'Bypass',
@@ -146,7 +157,7 @@ describe('useCurrentTrackInfo', () => {
 
     const { result: bypassResult } = renderHook(() =>
       useCurrentTrackInfo({
-        tracks: [mockTrack1],
+        isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: bypassStatus,
         filePath: '',
@@ -168,7 +179,7 @@ describe('useCurrentTrackInfo', () => {
 
     const { result: activeResult } = renderHook(() =>
       useCurrentTrackInfo({
-        tracks: [mockTrack1],
+        isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: activeDspStatus,
         filePath: '',
@@ -206,7 +217,7 @@ describe('useCurrentTrackInfo', () => {
     const { result, rerender } = renderHook(
       ({ status }: { status: PlaybackStatus }) =>
         useCurrentTrackInfo({
-          tracks: [],
+          isLibraryEmpty: false,
           albums: [],
           status,
           filePath: 'http://stream.radio.fm/live',
@@ -238,7 +249,7 @@ describe('useCurrentTrackInfo', () => {
   });
 
   it('loads real FFT waveform peaks and spectral bands via get_track_waveform and skips radio streams', async () => {
-    invokeMock.mockImplementation(async (cmd) => {
+    invokeMock.mockImplementation(async (cmd, args) => {
       if (cmd === 'get_track_waveform') {
         return {
           track_id: 1,
@@ -253,13 +264,13 @@ describe('useCurrentTrackInfo', () => {
           analyzer_version: 'fft-v1',
         };
       }
-      return null;
+      return libraryAnswer(cmd, args);
     });
 
     const { result, rerender } = renderHook(
       ({ radio }) =>
         useCurrentTrackInfo({
-          tracks: [mockTrack1],
+          isLibraryEmpty: false,
           albums: [mockAlbum1],
           status: baseStatus,
           filePath: radio ? 'http://stream.radio.fm/live' : '',
@@ -300,7 +311,7 @@ describe('useCurrentTrackInfo', () => {
   it('ignores stale get_track_waveform responses when switching tracks rapidly', async () => {
     const deferred: { resolve: ((val: unknown) => void) | null } = { resolve: null };
     invokeMock.mockImplementation((cmd, args) => {
-      if (cmd !== 'get_track_waveform') return Promise.resolve(null);
+      if (cmd !== 'get_track_waveform') return Promise.resolve(libraryAnswer(cmd, args));
       const { path } = args as { path: string };
       if (path === mockTrack1.path) {
         return new Promise((res) => {
@@ -322,7 +333,7 @@ describe('useCurrentTrackInfo', () => {
     const { result, rerender } = renderHook(
       ({ track }) =>
         useCurrentTrackInfo({
-          tracks: [mockTrack1, mockTrack2],
+          isLibraryEmpty: false,
           albums: [mockAlbum1],
           status: {
             ...baseStatus,
@@ -368,11 +379,10 @@ describe('useCurrentTrackInfo', () => {
   });
 
   it('clears stale trackDirectCover when switching to a track with no embedded cover', async () => {
-    invokeMock.mockResolvedValue(null);
     const setTrackDirectCover = vi.fn();
     renderHook(() =>
       useCurrentTrackInfo({
-        tracks: [mockTrack2],
+        isLibraryEmpty: false,
         albums: [],
         status: {
           ...baseStatus,
@@ -421,7 +431,7 @@ describe('useCurrentTrackInfo', () => {
     };
     const { result } = renderHook(() =>
       useCurrentTrackInfo({
-        tracks: [],
+        isLibraryEmpty: false,
         albums: [albumA],
         status: otherStatus,
         filePath: '/tmp/other_adagio.flac',
@@ -460,7 +470,7 @@ describe('useCurrentTrackInfo', () => {
 
     const { result } = renderHook(() =>
       useCurrentTrackInfo({
-        tracks: [mockTrack1],
+        isLibraryEmpty: false,
         albums: [localAlbum],
         status: providerStatus,
         filePath: 'auralune-provider://youtube/track/xyz',
@@ -475,5 +485,76 @@ describe('useCurrentTrackInfo', () => {
     expect(result.current.currentAlbum).toBeNull();
     expect(result.current.effectiveDisplayTitle).toBe('Remote Song');
     expect(result.current.effectiveDisplayArtist).toBe('Remote Artist');
+  });
+
+  it('updates fetched track favourite state immediately when broadcastTrackUpdate fires', async () => {
+    invokeMock.mockImplementation(async (cmd) => {
+      if (cmd === 'get_library_track') {
+        return { ...mockTrack1, is_favorite: false };
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() =>
+      useCurrentTrackInfo({
+        isLibraryEmpty: false,
+        albums: [mockAlbum1],
+        status: baseStatus,
+        filePath: '',
+        activeTrackId: 1,
+        trackDirectCover: null,
+        setTrackDirectCover: vi.fn(),
+        loc,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.currentPlayingTrack?.id).toBe(1);
+    });
+    expect(result.current.currentPlayingTrack?.is_favorite).toBe(false);
+
+    act(() => {
+      broadcastTrackUpdate((prev) => prev.map((t) => (t.id === 1 ? { ...t, is_favorite: true } : t)));
+    });
+
+    expect(result.current.currentPlayingTrack?.is_favorite).toBe(true);
+  });
+
+  it('re-fetches the active track when libraryVersion increments', async () => {
+    let calls = 0;
+    invokeMock.mockImplementation(async (cmd) => {
+      if (cmd === 'get_library_track') {
+        calls += 1;
+        return { ...mockTrack1, title: calls === 1 ? 'Before Edit' : 'After Edit' };
+      }
+      return null;
+    });
+
+    const { result, rerender } = renderHook(
+      ({ version }) =>
+        useCurrentTrackInfo({
+          isLibraryEmpty: false,
+          albums: [mockAlbum1],
+          status: baseStatus,
+          filePath: '',
+          activeTrackId: 1,
+          trackDirectCover: null,
+          setTrackDirectCover: vi.fn(),
+          libraryVersion: version,
+          loc,
+        }),
+      { initialProps: { version: 1 } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.currentPlayingTrack?.title).toBe('Before Edit');
+    });
+
+    rerender({ version: 2 });
+
+    await waitFor(() => {
+      expect(result.current.currentPlayingTrack?.title).toBe('After Edit');
+    });
+    expect(calls).toBe(2);
   });
 });

@@ -14,6 +14,14 @@ export function ambienceName(loc: Translations, mode: AmbienceMode): string {
     matrix_rain: loc.player.ambienceMatrix,
     momiji: loc.player.ambienceMomiji,
     embers: loc.player.ambienceEmbers,
+    rain: loc.player.ambienceRain,
+    lanterns: loc.player.ambienceLanterns,
+    butterflies: loc.player.ambienceButterflies,
+    bubbles: loc.player.ambienceBubbles,
+    feathers: loc.player.ambienceFeathers,
+    fireworks: loc.player.ambienceFireworks,
+    aurora: loc.player.ambienceAurora,
+    bokeh: loc.player.ambienceBokeh,
   };
   return names[mode];
 }

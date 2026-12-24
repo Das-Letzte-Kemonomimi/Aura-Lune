@@ -25,7 +25,8 @@ export function PlaylistSelectModalHost() {
     <PlaylistSelectModal
       isOpen
       onClose={closeAddToPlaylist}
-      tracks={trackToAddToPlaylist ? [trackToAddToPlaylist] : []}
+      trackIds={trackToAddToPlaylist ? [trackToAddToPlaylist.id] : []}
+      title={trackToAddToPlaylist?.title}
       playlists={playlists}
       albums={albums}
       onSelectPlaylist={(playlistId, [trackId]) => void handleAddTrackToPlaylist(playlistId, trackId)}

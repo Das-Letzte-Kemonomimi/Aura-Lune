@@ -5,6 +5,7 @@ import '@fontsource-variable/jetbrains-mono';
 import './index.css';
 import { LazyApp } from './LazyApp';
 import { LazyDownloadsWindow } from './views/downloads/LazyDownloadsWindow';
+import { receiveMaintenanceResult } from './state/maintenanceResult';
 import { applyStoredTypography } from './utils/typography';
 import { installGlobalErrorHandlers, reportFrontendError } from './utils/frontendErrorLogger';
 import { exportDiagnosticLogs, getDiagnosticReport } from './types/diagnostics';
@@ -27,8 +28,6 @@ function applyStoredUiScale(): void {
   }
 }
 
-applyStoredUiScale();
-applyStoredTypography();
 installGlobalErrorHandlers();
 
 interface ErrorBoundaryProps {
@@ -140,10 +139,18 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
 const isDownloadsWindow =
   typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'downloads';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <Suspense fallback={null}>{isDownloadsWindow ? <LazyDownloadsWindow /> : <LazyApp />}</Suspense>
-    </ErrorBoundary>
-  </StrictMode>,
-);
+async function start(): Promise<void> {
+  // A reset or restore that needed a restart may have new preferences for everything below.
+  if (!isDownloadsWindow) await receiveMaintenanceResult();
+  applyStoredUiScale();
+  applyStoredTypography();
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <Suspense fallback={null}>{isDownloadsWindow ? <LazyDownloadsWindow /> : <LazyApp />}</Suspense>
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+}
+
+void start();

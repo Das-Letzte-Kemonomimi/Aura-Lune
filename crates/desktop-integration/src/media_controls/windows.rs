@@ -334,29 +334,12 @@ fn load_thumbnail(
 fn decode_local_art_path(raw: &str) -> Option<String> {
     let stripped = domain::paths::strip_file_uri_str(raw);
     let decoded = if stripped.contains('%') {
-        percent_decode_utf8(&stripped).unwrap_or_else(|| stripped.into_owned())
+        domain::percent::decode(&stripped).unwrap_or_else(|| stripped.into_owned())
     } else {
         stripped.into_owned()
     };
     let clean = domain::paths::strip_verbatim_prefix_str(&decoded).replace('/', "\\");
     (!clean.is_empty()).then_some(clean)
-}
-
-fn percent_decode_utf8(input: &str) -> Option<String> {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
 }
 
 fn apply_timeline(

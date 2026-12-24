@@ -3,9 +3,12 @@
 
 use crate::ProviderError;
 use crate::model::{
-    BrowseSection, CatalogItem, PROVIDER_COVER_URL_PREFIX, ResolvedStream, build_provider_cover_url,
+    BrowseSection, CatalogItem, PROVIDER_COVER_URL_PREFIX, ProviderAuthStatus, ResolvedStream,
+    build_provider_cover_url,
 };
-use metadata::http::{BodyError, LazyClient, RateLimiter, read_bounded_body, send_with_retry};
+use metadata::http::{
+    BodyError, LazyClient, RateLimiter, read_bounded_body, send_with_retry, send_with_retry_paced,
+};
 use std::collections::HashMap;
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -43,10 +46,12 @@ impl ProviderHttp {
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, ProviderError> {
-        if let Some(limiter) = &self.rate_limiter {
-            limiter.wait().await;
+        // Every attempt waits for its turn, not only the first one.
+        match &self.rate_limiter {
+            Some(limiter) => send_with_retry_paced(request, limiter).await,
+            None => send_with_retry(request).await,
         }
-        send_with_retry(request).await.map_err(request_failed)
+        .map_err(request_failed)
     }
 
     /// Sends exactly once. For requests that change something: repeating one that timed out
@@ -59,6 +64,24 @@ impl ProviderHttp {
             limiter.wait().await;
         }
         request.send().await.map_err(request_failed)
+    }
+}
+
+/// How a server account is shown in the settings: `user @ host`.
+pub fn server_auth_status(
+    is_configured: bool,
+    server_url: &str,
+    username: &str,
+) -> ProviderAuthStatus {
+    if !is_configured {
+        return ProviderAuthStatus::SignedOut;
+    }
+    let host_label = reqwest::Url::parse(server_url.trim())
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_string))
+        .unwrap_or_else(|| server_url.to_string());
+    ProviderAuthStatus::SignedIn {
+        account_label: format!("{} @ {host_label}", username.trim()),
     }
 }
 

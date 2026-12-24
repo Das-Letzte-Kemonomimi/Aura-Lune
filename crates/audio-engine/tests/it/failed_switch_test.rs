@@ -56,7 +56,7 @@ fn play_single_plays_a_song_without_adding_it_to_the_queue() {
 
     assert_eq!(engine.state(), PlaybackState::Playing);
     assert_eq!(
-        engine.current_queue_item().map(|i| i.id),
+        engine.current_item().map(|i| i.id),
         Some("single".to_string())
     );
     let queued: Vec<String> = engine.queue().items.into_iter().map(|i| i.id).collect();
@@ -66,7 +66,7 @@ fn play_single_plays_a_song_without_adding_it_to_the_queue() {
 fn assert_old_song_still_audible(engine: &AudioEngine, expected_id: &str) {
     assert_eq!(engine.state(), PlaybackState::Playing);
     assert_eq!(
-        engine.current_queue_item().map(|i| i.id),
+        engine.current_item().map(|i| i.id),
         Some(expected_id.to_string()),
         "the queue cursor stays on the song that is playing"
     );

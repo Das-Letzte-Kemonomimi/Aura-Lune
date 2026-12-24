@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
+import { errorMessage } from '../api/ipc';
 import { setSetting } from '../api/settings';
-import { clearRecapCache } from '../state/recapCache';
 import type { Translations } from '../i18n';
 import type { AlbumPlaybackBehavior } from '../types/playback';
 import { DEFAULT_VOLUME_OSD_POSITION, type VolumeOsdPosition } from '../components/player/VolumeOsd';
@@ -89,16 +88,6 @@ export function useAppPreferences({ showMessage, loc }: UseAppPreferencesOptions
     }
   }, [loc.notifications.minimizeTrayOff, loc.notifications.minimizeTrayOn, showMessage]);
 
-  const handleClearListeningHistory = useCallback(async () => {
-    try {
-      await invoke('clear_listening_history');
-      clearRecapCache();
-      showMessage(loc.notifications.listeningHistoryCleared);
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`);
-    }
-  }, [loc.common.errorPrefix, loc.notifications.listeningHistoryCleared, showMessage]);
-
   const handleToggleAutoFetchCoversBg = useCallback(async (enabled: boolean) => {
     setAutoFetchCoversBg(enabled);
     try {
@@ -118,7 +107,6 @@ export function useAppPreferences({ showMessage, loc }: UseAppPreferencesOptions
     listeningHistoryEnabled,
     setListeningHistoryEnabled,
     setListeningHistoryEnabledState,
-    handleClearListeningHistory,
     albumPlaybackMode,
     setAlbumPlaybackMode,
     volumeOsdPosition,

@@ -6,6 +6,7 @@
 
 use crate::MetadataError;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 use tracing::debug;
@@ -45,6 +46,17 @@ fn fpcalc_command() -> tokio::process::Command {
 #[cfg(not(target_os = "windows"))]
 fn fpcalc_command() -> tokio::process::Command {
     tokio::process::Command::new("fpcalc")
+}
+
+/// The artist names of a recording or release: `A, B`.
+fn joined_artists(entity: &serde_json::Value) -> Option<String> {
+    let names: Vec<&str> = entity
+        .get("artists")?
+        .as_array()?
+        .iter()
+        .filter_map(|artist| artist.get("name")?.as_str())
+        .collect();
+    Some(names.join(", ")).filter(|joined| !joined.is_empty())
 }
 
 /// AcoustID client for generating fingerprints and searching metadata.
@@ -226,19 +238,8 @@ impl AcoustidClient {
                         None => continue,
                     };
 
-                    let artist = rec
-                        .get("artists")
-                        .and_then(|a| a.as_array())
-                        .map(|arr| {
-                            arr.iter()
-                                .filter_map(|artist_obj| {
-                                    artist_obj.get("name").and_then(|n| n.as_str())
-                                })
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        })
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| "Unknown Artist".to_string());
+                    let artist =
+                        joined_artists(rec).unwrap_or_else(|| "Unknown Artist".to_string());
 
                     // Look for releases
                     if let Some(releases) = rec.get("releases").and_then(|rel| rel.as_array()) {
@@ -251,18 +252,7 @@ impl AcoustidClient {
                                 .get("title")
                                 .and_then(|t| t.as_str())
                                 .map(|s| s.to_string());
-                            let album_artist = rel
-                                .get("artists")
-                                .and_then(|a| a.as_array())
-                                .map(|arr| {
-                                    arr.iter()
-                                        .filter_map(|artist_obj| {
-                                            artist_obj.get("name").and_then(|n| n.as_str())
-                                        })
-                                        .collect::<Vec<_>>()
-                                        .join(", ")
-                                })
-                                .filter(|s| !s.is_empty());
+                            let album_artist = joined_artists(rel);
 
                             let year = rel
                                 .get("date")
@@ -331,13 +321,15 @@ impl AcoustidClient {
             }
         }
 
-        // Deduplicate and sort by score, descending
+        // Best score first, and only the best of the entries that look the same.
         results.sort_by_key(|r| std::cmp::Reverse(r.score));
-        results.dedup_by(|a, b| {
-            a.title.to_lowercase() == b.title.to_lowercase()
-                && a.artist.to_lowercase() == b.artist.to_lowercase()
-                && a.album.as_deref().unwrap_or("").to_lowercase()
-                    == b.album.as_deref().unwrap_or("").to_lowercase()
+        let mut seen = HashSet::new();
+        results.retain(|r| {
+            seen.insert((
+                r.title.to_lowercase(),
+                r.artist.to_lowercase(),
+                r.album.as_deref().unwrap_or_default().to_lowercase(),
+            ))
         });
 
         results

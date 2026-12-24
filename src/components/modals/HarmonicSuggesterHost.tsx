@@ -1,5 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { errorMessage, invoke } from '../../api/ipc';
 import type { Language, Translations } from '../../i18n';
+import type { MixCandidate } from '../../types/library';
 import type { AlbumRecord, PlaybackStatus, TrackRecord } from '../../types/player';
 import { fmt } from '../../utils/fmt';
 import { HarmonicSuggesterModal, type HarmonicTrack } from './HarmonicSuggesterModal';
@@ -8,7 +10,6 @@ export interface HarmonicSuggesterHostProps {
   onClose: () => void;
   currentPlayingTrack: TrackRecord | null;
   status: PlaybackStatus;
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   crossfadeDuration: number;
   onSetCrossfadeDuration: (durationMs: number) => void;
@@ -32,7 +33,6 @@ export function HarmonicSuggesterHost({
   onClose,
   currentPlayingTrack,
   status,
-  tracks,
   albums,
   crossfadeDuration,
   onSetCrossfadeDuration,
@@ -47,32 +47,55 @@ export function HarmonicSuggesterHost({
   language,
   loc,
 }: HarmonicSuggesterHostProps) {
-  const trackById = useMemo(() => new Map(tracks.map((track) => [track.id, track])), [tracks]);
+  const [candidates, setCandidates] = useState<MixCandidate[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    invoke<MixCandidate[]>('list_mix_candidates')
+      .then((list) => {
+        if (!cancelled) setCandidates(list ?? []);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loc, showMessage]);
+
   const albumTitles = useMemo(() => new Map(albums.map((album) => [album.id, album.title])), [albums]);
   const libraryTracks = useMemo(
-    () => tracks.map((track) => toHarmonicTrack(track, albumTitles)),
-    [albumTitles, tracks],
+    () => candidates.map((track) => toHarmonicTrack(track, albumTitles)),
+    [albumTitles, candidates],
   );
 
   const playing = status.current_track;
   const currentTrack = useMemo<HarmonicTrack | null>(() => {
     if (currentPlayingTrack) return toHarmonicTrack(currentPlayingTrack, albumTitles);
     if (!playing) return null;
-    const known = tracks.find((track) => (playing.track_id && track.id === playing.track_id) || track.path === playing.uri);
+    const known = playing.track_id ? candidates.find((track) => track.id === playing.track_id) : undefined;
     return {
       id: playing.track_id || 0,
       uri: playing.uri,
       title: playing.title,
       artist: playing.artist,
       album: playing.album,
-      duration_ms: playing.duration_ms,
       bpm: known?.bpm || null,
       initial_key: known?.initial_key || null,
     };
-  }, [albumTitles, currentPlayingTrack, playing, tracks]);
+  }, [albumTitles, currentPlayingTrack, playing, candidates]);
+
+  /** The full record of a suggestion, for the player and the queue. */
+  const loadTrack = async (trackId: number): Promise<TrackRecord | null> => {
+    try {
+      return await invoke<TrackRecord | null>('get_library_track', { trackId, path: null });
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      return null;
+    }
+  };
 
   const playTrack = async ({ id }: HarmonicTrack) => {
-    const track = trackById.get(id);
+    const track = await loadTrack(id);
     if (!track) return;
     onClose();
     if (status.state !== 'Playing') {
@@ -89,8 +112,8 @@ export function HarmonicSuggesterHost({
     showMessage(fmt(loc.notifications.djMixTransition, track.title, (crossfadeDuration / 1000).toFixed(1)));
   };
 
-  const enqueueTrack = ({ id }: HarmonicTrack, playNext: boolean) => {
-    const track = trackById.get(id);
+  const enqueueTrack = async ({ id }: HarmonicTrack, playNext: boolean) => {
+    const track = await loadTrack(id);
     if (!track) return;
     if (playNext) onAddTrackNextToQueue(track);
     else onAddTrackToQueue(track);
@@ -114,7 +137,7 @@ export function HarmonicSuggesterHost({
       currentTrack={currentTrack}
       libraryTracks={libraryTracks}
       onPlayTrack={(track) => void playTrack(track)}
-      onEnqueueTrack={enqueueTrack}
+      onEnqueueTrack={(track, playNext) => void enqueueTrack(track, playNext)}
       onSyncTempo={syncTempo}
       crossfadeDurationMs={crossfadeDuration}
       onSetCrossfadeDuration={onSetCrossfadeDuration}
@@ -124,14 +147,13 @@ export function HarmonicSuggesterHost({
   );
 }
 
-function toHarmonicTrack(track: TrackRecord, albumTitles: ReadonlyMap<number, string>): HarmonicTrack {
+function toHarmonicTrack(track: TrackRecord | MixCandidate, albumTitles: ReadonlyMap<number, string>): HarmonicTrack {
   return {
     id: track.id,
-    uri: track.path,
+    uri: 'path' in track ? track.path : null,
     title: track.title,
     artist: track.artist,
     album: (track.album_id && albumTitles.get(track.album_id)) || null,
-    duration_ms: track.duration_ms,
     bpm: track.bpm,
     initial_key: track.initial_key,
   };

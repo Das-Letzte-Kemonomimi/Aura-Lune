@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
+import { invokeMock } from '../../test/ipcMock';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
+import { fmt } from '../../utils/fmt';
 import type { Playlist } from '../../types/playlist';
 import { PlaylistsView, type PlaylistsViewProps } from './PlaylistsView';
 
@@ -58,11 +60,6 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
     makeAlbum(3, 'Album 3', '/c3.jpg'),
     makeAlbum(4, 'Album 4', '/c4.jpg'),
   ];
-  const tracks = [
-    makeTrack(10, 'Alpha Song', 1, { bpm: 100, bit_depth: 24 }),
-    makeTrack(11, 'Beta Song', 2, { bpm: 140 }),
-    makeTrack(12, 'Library Only', 3),
-  ];
   return {
     layoutMaxWidth: 'max-w-7xl',
     loc,
@@ -70,7 +67,6 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
       makePlaylist({ id: 1, name: 'Pinned Night', pinned: true, description: 'Midnight vibes' }),
       makePlaylist({ id: 2, name: 'Morning Run', pinned: false, updated_at: 3000 }),
     ],
-    tracks,
     albums,
     activeTrackId: null,
     currentPlayingTrack: null,
@@ -130,7 +126,6 @@ describe('PlaylistsView', () => {
     return buildProps({
       selectedPlaylist: makePlaylist({ id: 1, name: 'Pinned Night', pinned: true, track_count: 3 }),
       playlistTracks: [zeta, alpha, zeta],
-      tracks: [zeta, alpha, makeTrack(12, 'Library Only', 3)],
       ...overrides,
     });
   };
@@ -170,6 +165,13 @@ describe('PlaylistsView', () => {
     expect(screen.getByText(/100–140 BPM/)).toBeTruthy();
   });
 
+  it('counts the credited artists of the open playlist, not the spellings in its tags', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_primary_artists' ? { 10: ['Aiko'], 11: ['Aiko'] } : undefined));
+    render(<PlaylistsView {...openNight()} />);
+    await waitFor(() => expect(screen.getByText(new RegExp(fmt(loc.playlists.artistsCount, '1')))).toBeTruthy());
+    expect(invokeMock).toHaveBeenCalledWith('get_primary_artists', { trackIds: [10, 11] });
+  });
+
   it('sorts by a column header and keeps that order when asked', async () => {
     const props = openNight();
     render(<PlaylistsView {...props} />);
@@ -207,6 +209,14 @@ describe('PlaylistsView', () => {
     expect(props.onRemoveTracksFromPlaylist).toHaveBeenCalledWith(1, [2]);
   });
 
+  it('removes a song directly from its inline row button without opening the menu', () => {
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
+    fireEvent.click(within(rows()[2]).getByRole('button', { name: loc.playlists.removeTrack }));
+    expect(props.onRemoveTrackFromPlaylist).toHaveBeenCalledWith(1, 2, 10, expect.anything());
+    expect(props.onPlayLibraryTrack).not.toHaveBeenCalled();
+  });
+
   it('plays a song from its place in the playlist', () => {
     const props = openNight();
     render(<PlaylistsView {...props} />);
@@ -219,14 +229,38 @@ describe('PlaylistsView', () => {
     );
   });
 
-  it('adds library songs through the Add songs dialog', () => {
+  it('adds library songs through the Add songs dialog, keeping the picks of an earlier search', async () => {
+    const library = [makeTrack(12, 'Library Only', 3), makeTrack(13, 'Second Pick', 3)];
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd !== 'query_library_tracks') return undefined;
+      const { search } = (args as { query: { search: string | null } }).query;
+      const tracks = library.filter((t) => t.title.includes(search ?? ''));
+      return { tracks, total: tracks.length };
+    });
     const props = openNight();
     render(<PlaylistsView {...props} />);
     fireEvent.click(screen.getByRole('button', { name: loc.playlists.addTracks }));
     const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByText('Library Only'));
-    fireEvent.click(within(dialog).getByRole('button', { name: /Add 1 tracks/i }));
-    expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [12]);
+    fireEvent.click(await within(dialog).findByText('Library Only'));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: loc.playlists.searchTracks }), { target: { value: 'Second' } });
+    await waitFor(() => expect(within(dialog).queryByText('Library Only')).toBeNull());
+    fireEvent.click(within(dialog).getByText('Second Pick'));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add 2 tracks/i }));
+    await waitFor(() => expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [12, 13]));
+  });
+
+  it('adds a whole album through the Add songs dialog', async () => {
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === 'get_album_tracks' ? [makeTrack(20, 'One', 1), makeTrack(21, 'Two', 1)] : undefined,
+    );
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: loc.playlists.addTracks }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('tab', { name: loc.playlists.tabAlbums }));
+    fireEvent.click(within(dialog).getAllByRole('button', { name: loc.playlists.addAlbum })[0]);
+    await waitFor(() => expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [20, 21]));
+    expect(invokeMock).toHaveBeenCalledWith('get_album_tracks', { albumId: 1 });
   });
 });
 
@@ -260,7 +294,6 @@ describe('a long playlist', () => {
     const props = buildProps({
       selectedPlaylist: makePlaylist({ id: 1, name: 'Long', track_count: LENGTH }),
       playlistTracks: songs,
-      tracks: songs,
     });
     const view = render(
       <main>

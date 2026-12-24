@@ -37,7 +37,6 @@ export function PlaylistsViewHost() {
       layoutMaxWidth={prefs.layoutMaxWidth}
       loc={prefs.loc}
       playlists={library.playlists}
-      tracks={library.tracks}
       albums={library.albums}
       activeTrackId={playback.activeTrackId}
       currentPlayingTrack={playback.currentPlayingTrack}

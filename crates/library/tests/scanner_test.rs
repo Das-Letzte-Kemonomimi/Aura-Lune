@@ -36,6 +36,7 @@ async fn test_library_scanner_incremental_and_db_persistence() {
     assert!(tracks.len() >= 2);
     let albums = db.list_albums().await.unwrap();
     assert!(!albums.is_empty());
+    db.reconcile_library().await.unwrap();
     let artists = db.list_artists().await.unwrap();
     assert!(!artists.is_empty());
 

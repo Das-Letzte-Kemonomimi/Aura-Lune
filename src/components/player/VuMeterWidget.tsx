@@ -1,9 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Gauge } from '../ui/icons';
 import { cn } from '../../utils/cn';
-import { Chip, type Tone } from '../ui';
+import { Chip } from '../ui';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
-import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
 import { currentVolume } from '../../state/livePlayback';
 import { currentVisualizerFrame, useVisualizerFeed } from '../../state/visualizerFeed';
 import { drawVuDynamic, renderVuFaceLayer } from './vuFace';
@@ -13,22 +12,14 @@ import {
   stepVuChannel,
   vuDeflection,
   type VuChannelState,
-  type VuTheme,
 } from './vuMeterMath';
-
-/** Backlight theme pills: label, tooltip and the tone of the pressed state. */
-const VU_THEME_CHIPS: readonly { id: VuTheme; label: string; title: string; tone: Tone }[] = [
-  { id: 'amber', label: 'Amber', title: 'Amber 70s', tone: 'amber' },
-  { id: 'sakura', label: 'Sakura', title: 'Sakura Glow', tone: 'pink' },
-  { id: 'cyber', label: 'Cyan', title: 'Cyber Neon', tone: 'cyan' },
-];
+import { VU_THEME_CHIPS, useVuTheme } from './vuTheme';
 
 interface VuMeterWidgetProps {
   volume?: number;
   isPlaying: boolean;
   style?: React.CSSProperties;
   className?: string;
-  theme?: VuTheme;
 }
 
 export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
@@ -36,13 +27,9 @@ export const VuMeterWidget: React.FC<VuMeterWidgetProps> = ({
   isPlaying,
   style,
   className,
-  theme: initialTheme = 'sakura',
 }) => {
   useVisualizerFeed();
-  // Shared by the main player and BigScreen; `initialTheme` is only the default when nothing is saved.
-  const [theme, handleSelectTheme] = usePersistedState<VuTheme>('auralune_vumeter_theme', initialTheme, {
-    parse: parseOneOf(['amber', 'sakura', 'cyber'] as const),
-  });
+  const [theme, handleSelectTheme] = useVuTheme();
 
   // The latest values for the drawing loop (without restarting it)
   const propsRef = useRef({ volume, isPlaying });

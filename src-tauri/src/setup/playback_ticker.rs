@@ -22,12 +22,13 @@ use crate::commands::playback::{
 use crate::setup::autoplay::AutoplayFiller;
 use crate::setup::server_plays::{ServerPlay, ServerPlayWatch};
 use crate::setup::silence_trim::SilenceTrimmer;
+use crate::setup::window_activity::WindowActivity;
 use audio_engine::sync::{LockExt, RwLockExt};
 use domain::PlaybackState;
 use domain::listening::{EndReason, ListeningTracker, PlaybackSample, outro_ms};
 use domain::queue::LoopMode;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use storage::PlayEventUpsert;
 use tauri::{AppHandle, Emitter, Manager};
@@ -47,8 +48,13 @@ pub const PLAY_RECORDED_EVENT: &str = "auralune://play-recorded";
 pub const TICK_PLAYING: Duration = Duration::from_millis(50);
 /// Tick interval while paused / stopped.
 pub const TICK_IDLE: Duration = Duration::from_millis(250);
-/// Keepalive / tray-hidden emit interval.
+/// Keepalive interval, and the only status while nobody can see the window.
 pub const EMIT_KEEPALIVE: Duration = Duration::from_secs(1);
+/// Progress interval while the window is in the background: every second tick, with room for a
+/// tick that comes a little early.
+pub const EMIT_BACKGROUND: Duration = Duration::from_millis(90);
+/// The page stops at the end of a track for the sleep timer, so it follows the last seconds closely.
+const TRACK_END_WINDOW_MS: u64 = 3_000;
 
 /// What to send to the frontend on this tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,31 +66,71 @@ pub enum Emit {
     Status,
 }
 
+/// How closely the page follows the position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmitPace {
+    /// Every tick.
+    Live,
+    /// At [`EMIT_BACKGROUND`]; other changes still go out at once.
+    Relaxed,
+    /// Only the status once a second.
+    Keepalive,
+}
+
+/// Picks the pace. The page itself jumps back at the end of an A-B loop, times the metronome of
+/// practice mode (which runs inside a loop) and ends the sleep timer with the track, so those get
+/// every tick even when nobody can see the window.
+pub fn emit_pace(
+    activity: WindowActivity,
+    status: &PlaybackStatusDto,
+    is_section_looped: bool,
+) -> EmitPace {
+    let is_ending = status.duration_ms.is_some_and(|duration| {
+        duration > 0 && status.position_ms + TRACK_END_WINDOW_MS >= duration
+    });
+    match activity {
+        WindowActivity::Active => EmitPace::Live,
+        _ if status.state == PlaybackState::Playing && (is_section_looped || is_ending) => {
+            EmitPace::Live
+        }
+        WindowActivity::Background => EmitPace::Relaxed,
+        WindowActivity::Hidden => EmitPace::Keepalive,
+    }
+}
+
+/// Time since the last events the page got.
+#[derive(Debug, Clone, Copy)]
+pub struct SinceEmit {
+    pub status: Duration,
+    /// Since an event of either kind.
+    pub any: Duration,
+}
+
 /// Picks the event for this tick.
 ///
-/// `prev` is what the frontend knows (the status behind the last event of either kind) and
-/// `since_status` the time since the last full status. The full status goes out when something
-/// other than the position changed, and at least once a second. While the window is
-/// hidden in the tray only that once-a-second status is sent.
+/// `prev` is what the frontend knows (the status behind the last event of either kind), or `None`
+/// when it needs a full status now. The full status goes out when something other than the
+/// position changed, and at least once a second. `pace` thins this out.
 pub fn choose_emit(
     prev: Option<&PlaybackStatusDto>,
     next: &PlaybackStatusDto,
-    since_status: Duration,
-    hidden: bool,
+    since: SinceEmit,
+    pace: EmitPace,
 ) -> Emit {
     let Some(prev) = prev else {
         return Emit::Status;
     };
-    if since_status >= EMIT_KEEPALIVE {
+    if since.status >= EMIT_KEEPALIVE {
         return Emit::Status;
     }
-    if hidden {
+    if pace == EmitPace::Keepalive {
         return Emit::Nothing;
     }
     if !next.same_except_live(prev) {
         return Emit::Status;
     }
-    if next.position_ms != prev.position_ms {
+    let is_due = pace == EmitPace::Live || since.any >= EMIT_BACKGROUND;
+    if is_due && next.position_ms != prev.position_ms {
         return Emit::Progress;
     }
     Emit::Nothing
@@ -98,7 +144,12 @@ static TICK_IN_PROGRESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Stops the ticker (when the app quits) and waits for the running tick to finish.
 pub fn stop_playback_ticker() {
     STOP_REQUESTED.store(true, Ordering::SeqCst);
-    drop(TICK_IN_PROGRESS.lock());
+    drop(TICK_IN_PROGRESS.lock_safe());
+}
+
+/// Whether the app is quitting, so background work must not touch the engine any more.
+pub(super) fn is_stopping() -> bool {
+    STOP_REQUESTED.load(Ordering::SeqCst)
 }
 
 /// Starts the ticker on a dedicated thread. Called once, after `app.manage(AppState)`.
@@ -126,12 +177,14 @@ fn run(app: AppHandle) {
     let mut tick_state = TickState::for_app();
     let mut last_emitted: Option<Arc<PlaybackStatusDto>> = None;
     let mut last_status_at = Instant::now();
+    let mut last_emit_at = Instant::now();
+    let mut last_activity = WindowActivity::default();
     let mut last_playback_state: Option<PlaybackState> = None;
 
     let mut errors = Vec::new();
     loop {
         let tick_guard = TICK_IN_PROGRESS.lock_safe();
-        if STOP_REQUESTED.load(Ordering::SeqCst) {
+        if is_stopping() {
             info!("Playback ticker stopped");
             return;
         }
@@ -147,12 +200,22 @@ fn run(app: AppHandle) {
 
         *state.last_status.write_safe() = Some(Arc::clone(status));
 
-        let hidden = state.window_hidden.load(Ordering::Relaxed);
+        let activity = state.window_activity.current();
+        if last_activity == WindowActivity::Hidden && activity != WindowActivity::Hidden {
+            // Back in view: what the page shows can be a second old.
+            last_emitted = None;
+        }
+        last_activity = activity;
+        let is_section_looped =
+            activity != WindowActivity::Active && state.engine.has_section_loop();
         let emit = choose_emit(
             last_emitted.as_deref(),
             status,
-            last_status_at.elapsed(),
-            hidden,
+            SinceEmit {
+                status: last_status_at.elapsed(),
+                any: last_emit_at.elapsed(),
+            },
+            emit_pace(activity, status, is_section_looped),
         );
         match emit {
             Emit::Nothing => {}
@@ -170,6 +233,7 @@ fn run(app: AppHandle) {
         }
         if emit != Emit::Nothing {
             last_emitted = Some(Arc::clone(status));
+            last_emit_at = Instant::now();
         }
 
         if track_watch.changed(status) {
@@ -238,7 +302,7 @@ struct Prewarmer {
 
 impl Prewarmer {
     fn on_tick(&mut self, state: &AppState, status: &PlaybackStatusDto) {
-        if STOP_REQUESTED.load(Ordering::Relaxed)
+        if is_stopping()
             || !prewarm_wanted(
                 status,
                 state.providers.cache_enabled.load(Ordering::Relaxed),
@@ -309,6 +373,22 @@ impl TrackChangeWatcher {
 static LISTENING: std::sync::Mutex<ListeningTracker> =
     std::sync::Mutex::new(ListeningTracker::new());
 
+/// Held while a play is written.
+static PLAY_WRITES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// How many times the plays were reset. A write that was asked for before a reset is dropped.
+static PLAY_RESETS: AtomicU64 = AtomicU64::new(0);
+
+/// Forgets the play in progress and those still being written. No play is written until the
+/// result is dropped; the song that plays now counts from here on.
+pub(crate) async fn drop_open_play() -> tokio::sync::MutexGuard<'static, ()> {
+    let writes = PLAY_WRITES.lock().await;
+    let mut tracker = LISTENING.lock_safe();
+    *tracker = ListeningTracker::new();
+    PLAY_RESETS.fetch_add(1, Ordering::Relaxed);
+    drop(tracker);
+    writes
+}
+
 /// Plays of tracks from a self-hosted server, which are reported there instead.
 static SERVER_PLAYS: std::sync::Mutex<ServerPlayWatch> =
     std::sync::Mutex::new(ServerPlayWatch::new());
@@ -365,27 +445,32 @@ fn record_listening(
     outro_ms: u64,
 ) {
     let (wall_secs, utc_offset_min) = wall_clock();
+    if !state.settings.listening_history.load(Ordering::Relaxed) {
+        let _ = LISTENING
+            .lock_safe()
+            .flush_all(EndReason::Interrupted, wall_secs);
+        return;
+    }
     let mut sample = playback_sample(status, now_ms, wall_secs, utc_offset_min);
     sample.outro_ms = outro_ms;
-    if state.settings.listening_history.load(Ordering::Relaxed) {
-        let uri = status.current_track.as_ref().map(|t| t.uri.as_str());
-        let play = SERVER_PLAYS.lock_safe().on_sample(&sample, uri);
-        if let Some(play) = play {
-            send_server_play(state, play);
-        }
+    let uri = status.current_track.as_ref().map(|t| t.uri.as_str());
+    let play = SERVER_PLAYS.lock_safe().on_sample(&sample, uri);
+    if let Some(play) = play {
+        send_server_play(state, play);
     }
-    let updates = {
+    let (updates, resets) = {
         let mut tracker = LISTENING.lock_safe();
-        if !state.settings.listening_history.load(Ordering::Relaxed) {
-            let _ = tracker.flush_all(EndReason::Interrupted, wall_secs);
-            return;
-        }
-        tracker.on_sample(&sample)
+        let resets = PLAY_RESETS.load(Ordering::Relaxed);
+        (tracker.on_sample(&sample), resets)
     };
     for update in updates {
         let db = state.db.clone();
         let app = app.clone();
         state.rt.spawn(async move {
+            let _writes = PLAY_WRITES.lock().await;
+            if PLAY_RESETS.load(Ordering::Relaxed) != resets {
+                return;
+            }
             match db.upsert_play_event(&PlayEventUpsert::from(&update)).await {
                 Ok(outcome) if outcome.newly_counted => {
                     let _ = app.emit(

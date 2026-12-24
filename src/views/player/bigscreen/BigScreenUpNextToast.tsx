@@ -2,10 +2,11 @@ import React, { useMemo } from 'react';
 import { Music, SkipForward } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import { useLiveSelector } from '../../../state/livePlayback';
-import type { AlbumRecord, TrackRecord } from '../../../types/player';
+import type { AlbumRecord } from '../../../types/player';
 import type { PlaybackQueue } from '../../../types/queue';
 import { coverUrlWithSize } from '../../../utils/mediaUrl';
-import { buildQueueTrackLookup, resolveQueueTrackMetaFromLookup } from '../queueTrackMeta';
+import { useQueueTrackLookup } from '../../../hooks/useQueueTrackLookup';
+import { resolveQueueTrackMetaFromLookup } from '../queueTrackMeta';
 import { isUpNextWindow, resolveNextTrackEntry } from './bigScreenModel';
 
 export interface BigScreenUpNextToastProps {
@@ -14,11 +15,12 @@ export interface BigScreenUpNextToastProps {
   durationMs?: number | null;
   isRadioStream?: boolean;
   queue?: PlaybackQueue;
-  tracks?: TrackRecord[];
   albums?: AlbumRecord[];
   onNext?: () => void;
   t: Translations;
 }
+
+const NO_ALBUMS: AlbumRecord[] = [];
 
 export const BigScreenUpNextToast: React.FC<BigScreenUpNextToastProps> = React.memo(({
   enabled,
@@ -26,8 +28,7 @@ export const BigScreenUpNextToast: React.FC<BigScreenUpNextToastProps> = React.m
   durationMs,
   isRadioStream = false,
   queue,
-  tracks = [],
-  albums = [],
+  albums = NO_ALBUMS,
   onNext,
   t,
 }) => {
@@ -39,9 +40,10 @@ export const BigScreenUpNextToast: React.FC<BigScreenUpNextToastProps> = React.m
   });
 
   const nextEntry = useMemo(() => (inWindow ? resolveNextTrackEntry(queue) : null), [inWindow, queue]);
-  const lookup = useMemo(() => (nextEntry ? buildQueueTrackLookup(tracks, albums) : null), [nextEntry, tracks, albums]);
+  const nextItems = useMemo(() => (nextEntry ? [nextEntry.item] : []), [nextEntry]);
+  const lookup = useQueueTrackLookup(nextItems, albums, inWindow);
 
-  if (!inWindow || !nextEntry || !lookup) return null;
+  if (!inWindow || !nextEntry) return null;
 
   const meta = resolveQueueTrackMetaFromLookup(nextEntry.item, lookup);
   const thumb = coverUrlWithSize(meta.cover, 256);

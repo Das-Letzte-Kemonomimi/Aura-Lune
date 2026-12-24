@@ -315,8 +315,9 @@ async fn hydrate_and_migrate_uses_secret_store_trait_and_scrubs_sqlite() {
                 .insert(key.to_string(), value.to_string());
             true
         }
-        fn delete(&self, key: &str) {
+        fn delete(&self, key: &str) -> bool {
             self.0.lock().unwrap().remove(key);
+            true
         }
     }
 

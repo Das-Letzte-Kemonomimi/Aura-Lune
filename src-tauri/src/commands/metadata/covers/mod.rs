@@ -7,7 +7,6 @@ mod fetch;
 use super::super::error::CommandError;
 use crate::AppState;
 use audio_engine::sync::RwLockExt;
-use base64::Engine;
 use metadata::CoverCandidateDto;
 use metadata::cover_query::{AlbumLookupContext, CandidateContext, match_score_with_context};
 use std::path::Path;
@@ -66,7 +65,12 @@ pub async fn get_track_cover(
     }
 
     // Outside library: never read arbitrary UI strings; serve only the engine's current local track.
-    let Some(engine_path) = crate::media_protocol::engine_local_track_path(&state.engine) else {
+    let engine = state.engine.clone();
+    let engine_path = tokio::task::spawn_blocking(move || {
+        crate::media_protocol::engine_local_track_path(&engine)
+    })
+    .await?;
+    let Some(engine_path) = engine_path else {
         return Ok(None);
     };
     let (version, found) = has_audio_thumbnail(engine_path).await?;

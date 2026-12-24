@@ -1,6 +1,7 @@
 //! Playback commands for the frontend.
 
 use super::*;
+use crate::setup::window_activity::WindowActivity;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 #[tauri::command]
@@ -109,7 +110,7 @@ pub fn set_volume(
     Ok(())
 }
 
-/// Sends the levels and spectrum of what is being heard to `frames`, 60 times a second while audio
+/// Sends the levels and spectrum of what is being heard to `frames`, up to 60 times a second while audio
 /// plays and the window is open. The layout is `VisualFrame::to_bytes`. A new call replaces the
 /// previous receiver. Not `async`, so that a start and a stop keep their order.
 #[tauri::command]
@@ -121,7 +122,7 @@ pub fn start_visualizer(
     state
         .engine
         .set_visual_frame_sink(Some(Arc::new(move |frame| {
-            if !app_state.window_hidden.load(Ordering::Relaxed) {
+            if app_state.window_activity.current() != WindowActivity::Hidden {
                 let _ = frames.send(InvokeResponseBody::Raw(frame.to_bytes()));
             }
         })));

@@ -81,7 +81,7 @@ async fn test_download_with_matching_checksum_is_saved_atomically() {
             None,
         )
         .await;
-    assert!(res.is_ok(), "{res:?}");
+    assert_eq!(res.unwrap().sha256, body_sha());
     assert_eq!(fs::read(&dest).unwrap(), BODY);
     assert!(leftovers(&dir).is_empty());
     let _ = fs::remove_dir_all(dir);

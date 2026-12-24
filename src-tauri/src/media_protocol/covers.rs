@@ -118,18 +118,15 @@ pub(super) async fn cover_sources(
             ))])
         }
         MediaRoute::TrackCover { track_id, .. } => {
-            let track = state.db.get_track_by_id(*track_id).await.ok().flatten()?;
-            let album = match track.album_id {
-                Some(album_id) => state.db.get_album_by_id(album_id).await.ok().flatten(),
-                None => None,
-            };
-            let album_cover = album.and_then(|album| album.cover_path).filter(is_local);
+            let paths = state.db.get_track_cover_paths(*track_id).await;
+            let (track_path, album_cover) = paths.ok().flatten()?;
+            let album_cover = album_cover.filter(is_local);
             Some(
                 album_cover
                     .map(|cover| CoverSource::Image(audio_engine::uri::local_path(&cover)))
                     .into_iter()
                     .chain([CoverSource::Audio(audio_engine::uri::local_path(
-                        &track.path,
+                        &track_path,
                     ))])
                     .collect(),
             )

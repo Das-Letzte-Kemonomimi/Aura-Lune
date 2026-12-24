@@ -2,6 +2,9 @@
 
 use crate::{Database, StorageError};
 
+/// The newest `PRAGMA user_version`, the one [`Database::run_migrations`] ends with.
+pub const SCHEMA_VERSION: i32 = 29;
+
 /// Copies `listening_history` into `play_events` (v10, and once more in v22 before the drop).
 /// `INSERT OR IGNORE` on the unique `play_key` skips rows that were already copied.
 pub(crate) const COPY_LISTENING_HISTORY_SQL: &str = r#"
@@ -254,7 +257,6 @@ impl Database {
             );
 
             CREATE INDEX IF NOT EXISTS idx_tracks_artist ON tracks(artist);
-            CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks(album_id);
             CREATE INDEX IF NOT EXISTS idx_albums_artist ON albums(album_artist);
             CREATE INDEX IF NOT EXISTS idx_playlist_tracks_pos ON playlist_tracks(playlist_id, position);
             CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track ON playlist_tracks(track_id);
@@ -361,6 +363,15 @@ impl Database {
         }
         if user_version < 26 {
             self.migrate_v26().await?;
+        }
+        if user_version < 27 {
+            self.migrate_v27().await?;
+        }
+        if user_version < 28 {
+            self.migrate_v28().await?;
+        }
+        if user_version < 29 {
+            self.migrate_v29().await?;
         }
 
         // Seed the default anime themes (make sure every theme exists) and bring stored

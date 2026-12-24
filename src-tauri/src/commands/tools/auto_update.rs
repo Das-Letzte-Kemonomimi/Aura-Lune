@@ -3,8 +3,9 @@
 //! System installs are never touched, and nothing runs when the user turned auto-update off.
 
 use super::install::{fetch_latest_sha256, install_tool, progress_emitter, read_manifest};
-use super::{ToolId, now_ms, set_update_available};
+use super::{ToolId, set_update_available};
 use crate::AppState;
+use crate::clock::unix_millis;
 use crate::commands::error::CommandError;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -41,7 +42,7 @@ pub async fn last_check_ms(state: &AppState) -> Option<u64> {
 pub async fn record_check(state: &AppState) {
     let _ = state
         .db
-        .set_app_setting(TOOLS_LAST_CHECK_KEY, &now_ms().to_string())
+        .set_app_setting(TOOLS_LAST_CHECK_KEY, &unix_millis().to_string())
         .await;
 }
 
@@ -60,9 +61,7 @@ pub fn is_update_available(installed_sha256: Option<&str>, latest_sha256: &str) 
 /// Returns the tools that have an update.
 pub async fn check_managed_updates(data_dir: &Path) -> Result<Vec<ToolId>, CommandError> {
     let dir = data_dir.to_path_buf();
-    let manifest = tokio::task::spawn_blocking(move || read_manifest(&dir))
-        .await
-        .map_err(|e| CommandError::internal(format!("Manifest task failed: {e}")))?;
+    let manifest = tokio::task::spawn_blocking(move || read_manifest(&dir)).await?;
     let mut outdated = Vec::new();
     let mut last_error = None;
     for tool in ToolId::ALL {
@@ -95,7 +94,8 @@ pub async fn check_managed_updates(data_dir: &Path) -> Result<Vec<ToolId>, Comma
 }
 
 async fn run_scheduled_check(state: &AppState, app: &AppHandle, data_dir: &Path) {
-    if !auto_update_enabled(state).await || !check_is_due(last_check_ms(state).await, now_ms()) {
+    if !auto_update_enabled(state).await || !check_is_due(last_check_ms(state).await, unix_millis())
+    {
         return;
     }
     let outdated = match check_managed_updates(data_dir).await {

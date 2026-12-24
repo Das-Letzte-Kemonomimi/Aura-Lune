@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { getSetting, setSetting } from '../../api/settings';
+import type { DspEngineType } from '../../types/playback';
+import { DSP_ENGINE_NAMES, isDspEngine } from '../../utils/dspEngines';
 import { dspSettingsOf, type DspSettings } from '../../utils/practiceMode';
 import { fmt } from '../../utils/fmt';
 import type { UseDspManagerOptions } from '../useDspManager';
@@ -16,7 +18,7 @@ function saveDspStartupSettings({ engine, pitchSemitones, tempoRatio, rateRatio 
 /** What the engine starts with: the saved DSP settings, the buffer and the block size. */
 export function useDspStartup({ status, showMessage, loc }: Omit<UseDspManagerOptions, 'setStatus'>) {
   const [dspAutoStartup, setDspAutoStartup] = useState<boolean>(false);
-  const [dspDefaultEngine, setDspDefaultEngine] = useState<'Bypass' | 'RubberBand' | 'SoundTouch'>('Bypass');
+  const [dspDefaultEngine, setDspDefaultEngine] = useState<DspEngineType>('Bypass');
   const [audioBufferMs, setAudioBufferMs] = useState<number>(600);
   const [dspBlockSize, setDspBlockSize] = useState<number>(2048);
   const dspAutoStartupRef = useRef<boolean>(false);
@@ -37,7 +39,7 @@ export function useDspStartup({ status, showMessage, loc }: Omit<UseDspManagerOp
 
     getSetting('dsp_default_engine')
       .then((val) => {
-        if (val === 'RubberBand' || val === 'SoundTouch' || val === 'Bypass') {
+        if (isDspEngine(val)) {
           setDspDefaultEngine(val);
         }
       })
@@ -105,12 +107,12 @@ export function useDspStartup({ status, showMessage, loc }: Omit<UseDspManagerOp
   }, [dspAutoStartup, status, ownDsp, showMessage, loc]);
 
   const handleSetDefaultDspEngine = useCallback(
-    async (eng: 'Bypass' | 'RubberBand' | 'SoundTouch') => {
+    async (eng: DspEngineType) => {
       setDspDefaultEngine(eng);
       try {
         await setSetting('dsp_default_engine', eng);
         showMessage(
-          fmt(loc.notifications.dspStartupEngineSaved, eng === 'Bypass' ? 'Direct Bypass' : eng)
+          fmt(loc.notifications.dspStartupEngineSaved, eng === 'Bypass' ? 'Direct Bypass' : DSP_ENGINE_NAMES[eng])
         );
       } catch (e: unknown) {
         showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
@@ -160,7 +162,7 @@ export function useDspStartup({ status, showMessage, loc }: Omit<UseDspManagerOp
       setDspDefaultEngine(own.engine);
       setDspAutoStartup(true);
       dspAutoStartupRef.current = true;
-      showMessage(`${loc.notifications.dspSavedAsStartup} (${own.engine})`);
+      showMessage(`${loc.notifications.dspSavedAsStartup} (${DSP_ENGINE_NAMES[own.engine]})`);
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }

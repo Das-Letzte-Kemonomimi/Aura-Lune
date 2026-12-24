@@ -1,3 +1,5 @@
+import type { QueueItem } from '../types/queue';
+
 export const CURATED_RADIO_COVERS_COMMIT = '482b5b6';
 const JSDELIVR_RADIO_COVERS_BASE =
   `https://cdn.jsdelivr.net/gh/Das-Letzte-Kemonomimi/Aura-Lune@${CURATED_RADIO_COVERS_COMMIT}/public/radio-covers`;
@@ -79,6 +81,10 @@ export const FEATURED_RADIO_STATIONS: RadioStation[] = [
 /** Returns true when `uri` looks like an HTTP(S) live radio stream URL. */
 export const isStreamUri = (uri: string | null | undefined): boolean =>
   Boolean(uri && /^https?:\/\//i.test(uri.trim()));
+
+/** Whether a queue item is an internet radio station. Song radio queues saved by older versions hold library tracks under `radio-` ids too. */
+export const isRadioStationItem = (item: Pick<QueueItem, 'id' | 'track_id'> | null | undefined): boolean =>
+  Boolean(item && item.track_id == null && item.id.startsWith('radio-'));
 
 /**
  * `currentRadioStation` is UI state that is set when a station is started but is

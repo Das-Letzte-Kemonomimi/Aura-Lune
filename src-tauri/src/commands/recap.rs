@@ -2,16 +2,10 @@
 
 use super::error::CommandError;
 use crate::AppState;
+use crate::clock::unix_secs;
 use domain::recap_range::{self, RecapRange};
 use storage::{RecapDto, TrackListeningStatsDto};
 use tauri::State;
-
-fn now_secs() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64
-}
 
 /// A UTC offset beyond +-14 h cannot be real; it would only come from a broken caller.
 fn validate_offset(utc_offset_min: i32) -> Result<(), CommandError> {
@@ -36,7 +30,7 @@ pub async fn get_recap(
 ) -> Result<RecapDto, CommandError> {
     validate_offset(utc_offset_min)?;
     crate::commands::library::ensure_library_tags_refreshed(&state).await;
-    let now = now_secs();
+    let now = unix_secs();
     let resolved = recap_range::resolve(range, now, utc_offset_min)?;
     let mut recap = state.db.get_recap(&resolved, utc_offset_min, now).await?;
     // `cover_path` is a file path in the database; the UI needs the media-protocol URL.
@@ -67,7 +61,7 @@ pub async fn get_track_listening_stats(
     validate_offset(utc_offset_min)?;
     state
         .db
-        .get_track_listening_stats(track_id, now_secs(), utc_offset_min)
+        .get_track_listening_stats(track_id, unix_secs(), utc_offset_min)
         .await
         .map_err(CommandError::from)
 }
@@ -80,18 +74,7 @@ pub const MAX_RECAP_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 /// Decodes the share card sent by the UI (`data:image/png;base64,…` or bare base64) and checks
 /// that it really is a PNG of a sane size.
 pub fn decode_recap_png(data_base64: &str) -> Result<Vec<u8>, CommandError> {
-    use base64::Engine;
-    let raw = data_base64
-        .split_once(',')
-        .map_or(data_base64, |(_, b64)| b64)
-        .trim();
-    // Base64 grows the payload by a third: refuse an oversized one before decoding it.
-    if raw.len() > MAX_RECAP_IMAGE_BYTES / 3 * 4 + 4 {
-        return Err(CommandError::validation("Recap image is too large"));
-    }
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(raw)
-        .map_err(|e| CommandError::validation(format!("Invalid recap image data: {e}")))?;
+    let bytes = super::uploads::decode_upload(data_base64, MAX_RECAP_IMAGE_BYTES, "recap image")?;
     if !bytes.starts_with(PNG_SIGNATURE) {
         return Err(CommandError::validation("Recap image is not a PNG"));
     }

@@ -46,20 +46,12 @@ pub async fn delete_smart_playlist(
         .map_err(CommandError::from)
 }
 
-/// Ids of the library tracks the rules pick right now, in playlist order. Works for unsaved
-/// rules too, so the editor can preview them.
+/// Counts the library tracks the rules pick right now, for the preview in the editor. The rules need not be saved.
 #[tauri::command]
-pub async fn match_smart_playlist(
+pub async fn count_smart_playlist_matches(
     rules: SmartRules,
     state: State<'_, AppState>,
-) -> Result<Vec<i64>, CommandError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64;
-    state
-        .db
-        .smart_playlist_track_ids(&rules, now)
-        .await
-        .map_err(CommandError::from)
+) -> Result<usize, CommandError> {
+    let now = crate::clock::unix_secs();
+    Ok(state.db.smart_playlist_track_ids(&rules, now).await?.len())
 }

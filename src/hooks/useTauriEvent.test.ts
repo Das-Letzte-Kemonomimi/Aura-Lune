@@ -37,23 +37,23 @@ describe('useTauriEvent', () => {
 
   it('delivers payloads to the handler', async () => {
     const handler = vi.fn();
-    renderHook(() => useTauriEvent<number>('progress', handler));
+    renderHook(() => useTauriEvent<number>('auralune://playback-progress', handler));
     await act(async () => {});
 
-    emit('progress', 42);
+    emit('auralune://playback-progress', 42);
     expect(handler).toHaveBeenCalledWith(42);
   });
 
   it('calls the latest handler without re-subscribing', async () => {
     const first = vi.fn();
     const second = vi.fn();
-    const { rerender } = renderHook(({ h }) => useTauriEvent('progress', h), {
+    const { rerender } = renderHook(({ h }) => useTauriEvent('auralune://playback-progress', h), {
       initialProps: { h: first },
     });
     await act(async () => {});
     rerender({ h: second });
 
-    emit('progress', 1);
+    emit('auralune://playback-progress', 1);
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith(1);
     expect(listenState.unlistenSpies).toHaveLength(1);
@@ -62,7 +62,7 @@ describe('useTauriEvent', () => {
   it('unsubscribes when unmounted before listen() resolves', async () => {
     listenState.deferred = true;
     const handler = vi.fn();
-    const { unmount } = renderHook(() => useTauriEvent('progress', handler));
+    const { unmount } = renderHook(() => useTauriEvent('auralune://playback-progress', handler));
 
     unmount();
     await act(async () => {
@@ -70,12 +70,12 @@ describe('useTauriEvent', () => {
     });
 
     expect(listenState.unlistenSpies[0]).toHaveBeenCalledTimes(1);
-    emit('progress', 1);
+    emit('auralune://playback-progress', 1);
     expect(handler).not.toHaveBeenCalled();
   });
 
   it('does not subscribe while disabled', async () => {
-    renderHook(() => useTauriEvent('progress', vi.fn(), false));
+    renderHook(() => useTauriEvent('auralune://playback-progress', vi.fn(), false));
     await act(async () => {});
     expect(listenState.listeners.size).toBe(0);
   });

@@ -323,10 +323,10 @@ impl CoverArtArchiveClient {
         if count_good(&candidates) < ENOUGH_GOOD_CANDIDATES && !strong_top {
             let rest_ladder_fut = async {
                 let mut extra = Vec::new();
+                let mut good = 0;
                 for query in ladder.iter().skip(1).take(MAX_LADDER_RUNGS - 1) {
                     let found = self.query_ladder_rung(query).await;
-                    extra.extend(found);
-                    if extra
+                    good += found
                         .iter()
                         .filter(|cand| {
                             let cand_ctx = CandidateContext {
@@ -339,9 +339,9 @@ impl CoverArtArchiveClient {
                             cover_query::match_score_with_context(album, artist, ctx, &cand_ctx)
                                 >= AUTO_ACCEPT_SCORE
                         })
-                        .count()
-                        >= ENOUGH_GOOD_CANDIDATES
-                    {
+                        .count();
+                    extra.extend(found);
+                    if good >= ENOUGH_GOOD_CANDIDATES {
                         break;
                     }
                 }

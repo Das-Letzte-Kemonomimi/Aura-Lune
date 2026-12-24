@@ -3,7 +3,7 @@
 use super::error::CommandError;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use super::library_refresh::{
-    load_scan_roots, merge_scan_roots, prepare_backup, prune_old_backups, reconcile_library,
+    load_scan_roots, merge_scan_roots, prepare_backup, prune_old_backups, regroup_library,
     run_refresh, save_scan_roots, validate_library_folder,
 };
 use crate::AppState;
@@ -102,7 +102,7 @@ pub async fn remove_library_folder(
         state.jobs.watched_folders_changed.notify_one();
         removed
     };
-    reconcile_library(&state).await;
+    regroup_library(&state).await;
     let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, removed);
     Ok(removed)
 }

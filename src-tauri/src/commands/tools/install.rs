@@ -205,7 +205,7 @@ pub type ProgressCallback = Box<dyn Fn(u64, Option<u64>) + Send + Sync>;
 pub fn progress_emitter(app: AppHandle, tool: ToolId) -> ProgressCallback {
     let last_emit_ms = AtomicU64::new(0);
     Box::new(move |downloaded, total| {
-        let now = crate::commands::tools::now_ms();
+        let now = crate::clock::unix_millis();
         let finished = total.is_some_and(|t| downloaded >= t);
         let last = last_emit_ms.load(Ordering::Relaxed);
         if !finished && now.saturating_sub(last) < PROGRESS_MIN_INTERVAL_MS {
@@ -312,8 +312,7 @@ pub async fn install_tool(
         Some(entry) => {
             let (archive, dest) = (download_path.clone(), staged_bin.clone());
             tokio::task::spawn_blocking(move || extract_zip_entry(&archive, entry, &dest))
-                .await
-                .map_err(|e| CommandError::internal(format!("Extraction task failed: {e}")))??;
+                .await??;
         }
         None => tokio::fs::rename(&download_path, &staged_bin)
             .await
@@ -330,15 +329,14 @@ pub async fn install_tool(
     let entry = ManifestEntry {
         asset_sha256: expected_sha256,
         version: version.clone(),
-        installed_at_ms: crate::commands::tools::now_ms(),
+        installed_at_ms: crate::clock::unix_millis(),
     };
     tokio::task::spawn_blocking(move || {
         let mut manifest = read_manifest(&data);
         manifest.insert(tool.binary_name().to_string(), entry);
         write_manifest(&data, &manifest)
     })
-    .await
-    .map_err(|e| CommandError::internal(format!("Manifest task failed: {e}")))??;
+    .await??;
 
     tracing::info!(
         tool = label,
@@ -368,6 +366,5 @@ pub async fn remove_tool(data_dir: &Path, tool: ToolId) -> Result<(), CommandErr
         }
         write_manifest(&data, &manifest)
     })
-    .await
-    .map_err(|e| CommandError::internal(format!("Manifest task failed: {e}")))?
+    .await?
 }

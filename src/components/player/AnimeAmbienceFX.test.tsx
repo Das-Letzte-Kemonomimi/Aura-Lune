@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { AnimeAmbienceFX } from './AnimeAmbienceFX';
+import { setHostActivity } from '../../state/windowActivity';
+import { invokeMock } from '../../test/ipcMock';
 import { installCanvasMock, installFakeRaf, type CanvasMock, type FakeRaf } from '../../test/canvasMock';
 
 let raf: FakeRaf;
@@ -33,11 +35,11 @@ describe('AnimeAmbienceFX', () => {
 
   it('draws ember glows from cached sprites instead of a per-particle blur', () => {
     render(<AnimeAmbienceFX mode="embers" />);
+    raf.step(34);
+    const [drawImages, gradients] = [count('drawImage'), count('createRadialGradient')];
     for (let i = 0; i < 4; i++) raf.step(34);
-    const drawImages = count('drawImage');
-    expect(drawImages).toBeGreaterThan(0);
-    // The sprite is rendered once per glow colour (4 ember colours), not once per frame or particle.
-    expect(count('createRadialGradient')).toBeLessThanOrEqual(4);
+    expect(count('drawImage')).toBeGreaterThan(drawImages);
+    expect(count('createRadialGradient')).toBe(gradients);
   });
 
   it('renders nothing and keeps no loop running when off', () => {
@@ -55,6 +57,59 @@ describe('AnimeAmbienceFX', () => {
     raf.step(34);
     expect(raf.pending()).toBe(0);
   });
+});
+
+describe('moving with the music', () => {
+  const sent = () => invokeMock.mock.calls.map(([command]) => command).filter((command) => /_visualizer$/.test(command));
+
+  afterEach(() => {
+    act(() => setHostActivity('active'));
+    localStorage.clear();
+  });
+
+  it('does not analyse audio unless it is switched on and an effect is showing', () => {
+    const { rerender } = render(<AnimeAmbienceFX mode="embers" />);
+    raf.step(34);
+    localStorage.setItem('auralune_ambience_reactive', 'true');
+    rerender(<AnimeAmbienceFX mode="off" />);
+    expect(sent()).toEqual([]);
+
+    rerender(<AnimeAmbienceFX mode="embers" />);
+    expect(sent()).toEqual(['start_visualizer']);
+    rerender(<AnimeAmbienceFX mode="off" />);
+    expect(sent()).toEqual(['start_visualizer', 'stop_visualizer']);
+  });
+
+  it('stops analysing while the picture stands still in the background', () => {
+    localStorage.setItem('auralune_ambience_reactive', 'true');
+    render(<AnimeAmbienceFX mode="embers" />);
+    act(() => setHostActivity('background'));
+    expect(sent()).toEqual(['start_visualizer', 'stop_visualizer']);
+  });
+
+  it('does not analyse audio with reduced motion', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    localStorage.setItem('auralune_ambience_reactive', 'true');
+    render(<AnimeAmbienceFX mode="embers" />);
+    expect(sent()).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+});
+
+it('draws fewer particles with light detail', () => {
+  const drawnWith = (detail: string) => {
+    localStorage.setItem('auralune_ambience_detail', detail);
+    const view = render(<AnimeAmbienceFX mode="snow" />);
+    raf.step(34);
+    const before = count('drawImage');
+    for (let i = 0; i < 10; i += 1) raf.step(34);
+    view.unmount();
+    return count('drawImage') - before;
+  };
+  const light = drawnWith('light');
+  expect(light).toBeGreaterThan(0);
+  expect(light).toBeLessThan(drawnWith('balanced') * 0.7);
+  localStorage.clear();
 });
 
 describe('with reduced motion', () => {

@@ -25,7 +25,6 @@ import type { LibraryViewProps } from '../LibraryView';
 export type LibraryHeaderProps = Pick<
   LibraryViewProps,
   | 'loc'
-  | 'tracks'
   | 'albums'
   | 'albumsWithoutCoverCount'
   | 'coverSyncProgress'
@@ -72,7 +71,6 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   setShowDownloadHub,
   startLibraryRefresh,
   totalDurationText,
-  tracks,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
@@ -81,12 +79,11 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
     closeMenu();
     void action();
   };
-  const trackCount = tracks.length === 0 && librarySummary ? librarySummary.total_tracks : tracks.length;
   const isSyncingCovers = coverSyncProgress.running;
   const isRefreshing = libraryRefresh.running;
   const refreshPercent = libraryRefresh.total > 0 ? Math.round((libraryRefresh.processed / libraryRefresh.total) * 100) : 0;
   const totals = [
-    fmt(loc.library.artistTracksCount, String(trackCount)),
+    fmt(loc.library.artistTracksCount, String(librarySummary.total_tracks)),
     fmt(loc.library.artistAlbumsCount, String(albums.length)),
     totalDurationText,
   ];

@@ -49,7 +49,7 @@ pub struct DspExportSettings {
     /// Playback rate multiplier (0.25 to 4.0).
     #[serde(alias = "rateRatio")]
     pub rate_ratio: f64,
-    /// DSP engine choice: "RubberBand" or "SoundTouch" (default "RubberBand").
+    /// DSP engine choice: "RubberBand" (R2), "RubberBandR3" or "SoundTouch" (default "RubberBand").
     #[serde(default)]
     pub engine: Option<String>,
     /// Reverb level (0.0 to 1.0).

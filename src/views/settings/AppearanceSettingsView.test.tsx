@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
+import { BACKGROUND_VISUALS_KEY } from '../../hooks/useBackgroundVisuals';
 import { HIDDEN_NAV_TABS_KEY } from '../../hooks/useNavTabs';
 import { PAGE_WIDTH_KEY } from '../../hooks/useThemeManager';
 import { FONT_SIZE_KEY, UI_FONT_KEY } from '../../utils/typography';
@@ -24,6 +25,10 @@ const props: AppearanceSettingsViewProps = {
   onSelectScale: vi.fn(),
   themes: [],
   onSelectTheme: vi.fn(),
+  onImportTheme: vi.fn(),
+  onExportTheme: vi.fn(),
+  onDeleteTheme: vi.fn(),
+  onRestoreTheme: vi.fn(),
   customBgPath: '',
   onCustomBgPathChange: vi.fn(),
   themeBgImage: null,
@@ -79,6 +84,18 @@ describe('AppearanceSettingsView page width', () => {
     fireEvent.click(wide);
     expect(wide.getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem(PAGE_WIDTH_KEY)).toBe('wide');
+  });
+});
+
+describe('AppearanceSettingsView background visuals', () => {
+  it('starts slowed down and stores the choice', () => {
+    render(<AppearanceSettingsView {...props} />);
+    const group = within(screen.getByRole('tablist', { name: loc.settings.backgroundVisualsTitle }));
+    const freeze = group.getByRole('tab', { name: loc.settings.backgroundVisualsFreeze });
+    expect(group.getByRole('tab', { name: loc.settings.backgroundVisualsSlow }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(freeze);
+    expect(freeze.getAttribute('aria-selected')).toBe('true');
+    expect(localStorage.getItem(BACKGROUND_VISUALS_KEY)).toBe('freeze');
   });
 });
 

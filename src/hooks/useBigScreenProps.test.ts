@@ -66,7 +66,6 @@ function makeOptions(overrides: Partial<UseBigScreenPropsOptions> = {}): UseBigS
     filePath: '/music/night.flac',
     currentPlayingTrack: makeTrack(),
     currentAlbum: null,
-    tracks: [],
     albums: [],
     currentCover: '/covers/bonsai.jpg',
     isCoverLoading: false,

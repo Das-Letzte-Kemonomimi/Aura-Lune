@@ -34,6 +34,8 @@ export {
   type SoundscapeVolumes,
 } from './soundscape/presets';
 
+const AUTO_SYNC_KEY = 'auralune_soundscape_autosync';
+
 class SoundscapeEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -355,17 +357,36 @@ class SoundscapeEngine {
         this.setChannelVolume('wind_chimes', 0.5);
         this.setChannelVolume('campfire', 0.3);
         break;
+      case 'rain':
+        this.setChannelVolume('rain', 0.7);
+        break;
+      case 'lanterns':
+        this.setChannelVolume('wind_chimes', 0.5);
+        this.setChannelVolume('campfire', 0.2);
+        break;
+      case 'feathers':
+      case 'aurora':
+        this.setChannelVolume('wind_chimes', 0.3);
+        break;
       default:
         break;
     }
   }
 
   public isAutoSyncEnabled(): boolean {
-    return localStorage.getItem('auralune_soundscape_autosync') === 'true';
+    try {
+      return localStorage.getItem(AUTO_SYNC_KEY) === 'true';
+    } catch {
+      return false;
+    }
   }
 
   public setAutoSyncEnabled(enabled: boolean) {
-    localStorage.setItem('auralune_soundscape_autosync', enabled ? 'true' : 'false');
+    try {
+      localStorage.setItem(AUTO_SYNC_KEY, String(enabled));
+    } catch (e: unknown) {
+      console.warn('Failed to remember the soundscape auto-sync:', e);
+    }
   }
 
   private checkAutoStart() {

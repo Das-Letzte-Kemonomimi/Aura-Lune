@@ -1,5 +1,5 @@
 use audio_engine::spectrum::{
-    DISPLAY_BANDS, DISPLAY_MAX_HZ, Resolution, SPECTRUM_FLOOR_DB, band_edges, band_level,
+    BandBins, DISPLAY_BANDS, DISPLAY_MAX_HZ, Resolution, SPECTRUM_FLOOR_DB, band_edges,
     normalize_db, resolution_at,
 };
 
@@ -10,12 +10,9 @@ fn bands_db(rate: u32, power_at: impl Fn(Resolution, usize) -> f32) -> [f32; DIS
     let edges = band_edges(rate);
     std::array::from_fn(|band| {
         let resolution = resolution_at(edges[band]);
-        let level = band_level(
-            [edges[band], edges[band + 1]],
-            rate,
-            resolution.fft_size(rate),
-            |bin| power_at(resolution, bin),
-        );
+        let range = [edges[band], edges[band + 1]];
+        let bins = BandBins::new(range, rate, resolution.fft_size(rate));
+        let [level, _] = bins.levels(|bin| [power_at(resolution, bin), 0.0]);
         (1.0 - level) * SPECTRUM_FLOOR_DB
     })
 }

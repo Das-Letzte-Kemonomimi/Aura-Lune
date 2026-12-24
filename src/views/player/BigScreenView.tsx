@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getTranslations } from '../../i18n';
-import { parseBoolean, parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
 import { useKaraokeVocals } from '../../hooks/useKaraokeVocals';
 import { useStageSize } from '../../hooks/useStageSize';
 import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
@@ -12,18 +11,13 @@ import { BigScreenStage } from './bigscreen/BigScreenStage';
 import { BigScreenUnit } from './bigscreen/BigScreenUnit';
 import { BigScreenUpNextToast } from './bigscreen/BigScreenUpNextToast';
 import {
-  BIG_SCREEN_AMBIENT_SPECTRUM,
-  BIG_SCREEN_BACKDROPS,
-  BIG_SCREEN_SIDE_PANELS,
   cycleBackdropMode,
   cycleVisualMode,
   isTextInputTarget,
   resolveBigScreenShortcut,
-  type BigScreenAmbientSpectrum,
-  type BigScreenBackdropMode,
-  type BigScreenSidePanel as BigScreenSidePanelKind,
 } from './bigscreen/bigScreenModel';
 import type { BigScreenViewProps } from './bigscreen/bigScreenTypes';
+import { useBigScreenLook } from './bigscreen/useBigScreenLook';
 
 export type { BigScreenViewProps } from './bigscreen/bigScreenTypes';
 
@@ -56,31 +50,18 @@ export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((allProps)
 
   const t = getTranslations(currentLang);
   const [showHud, setShowHud] = useState(true);
-  const [backdropMode, setBackdropMode] = usePersistedState<BigScreenBackdropMode>(
-    'auralune_bigscreen_backdrop',
-    'cover-aura',
-    { parse: parseOneOf(BIG_SCREEN_BACKDROPS) },
-  );
-  const [ambienceEnabled, setAmbienceEnabled] = usePersistedState<boolean>(
-    'auralune_bigscreen_ambience',
-    true,
-    { parse: parseBoolean },
-  );
-  const [ambientSpectrum, setAmbientSpectrum] = usePersistedState<BigScreenAmbientSpectrum>(
-    'auralune_bigscreen_ambient_spectrum',
-    'ribbon',
-    { parse: parseOneOf(BIG_SCREEN_AMBIENT_SPECTRUM) },
-  );
-  const [pinHud, setPinHud] = usePersistedState<boolean>(
-    'auralune_bigscreen_pin_hud',
-    false,
-    { parse: parseBoolean },
-  );
-  const [sidePanel, setSidePanel] = usePersistedState<BigScreenSidePanelKind>(
-    'auralune_bigscreen_side_panel',
-    'lyrics',
-    { parse: parseOneOf(BIG_SCREEN_SIDE_PANELS) },
-  );
+  const {
+    backdropMode,
+    setBackdropMode,
+    ambienceEnabled,
+    setAmbienceEnabled,
+    ambientSpectrum,
+    setAmbientSpectrum,
+    pinHud,
+    setPinHud,
+    sidePanel,
+    setSidePanel,
+  } = useBigScreenLook();
 
   const vocals = useKaraokeVocals(sidePanel === 'karaoke', status.current_track?.track_id ?? null);
   // Without room for both, an open panel takes the place of the deck.
@@ -355,7 +336,6 @@ export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((allProps)
                 trackPath={trackPath}
                 currentLang={currentLang}
                 queue={props.queue}
-                tracks={props.tracks}
                 albums={props.albums}
                 infinityQueue={props.infinityQueue}
                 onPlayQueueIndex={props.onPlayQueueIndex}
@@ -377,7 +357,6 @@ export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((allProps)
           durationMs={status.duration_ms}
           isRadioStream={isRadioStream}
           queue={props.queue}
-          tracks={props.tracks}
           albums={props.albums}
           onNext={onNext}
           t={t}

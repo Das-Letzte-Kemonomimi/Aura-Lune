@@ -100,13 +100,6 @@ pub struct ExternalToolsStatus {
 
 static UPDATES_AVAILABLE: RwLock<Option<HashMap<ToolId, bool>>> = RwLock::new(None);
 
-pub(crate) fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
-
 pub(crate) fn set_update_available(tool: ToolId, available: bool) {
     UPDATES_AVAILABLE
         .write_safe()

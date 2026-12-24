@@ -71,16 +71,12 @@ impl PersistedBrowseCache {
 
 /// Computes a deterministic 64-bit FNV-1a scope fingerprint (e.g. server URL + username).
 pub fn compute_scope_hash(parts: &[&str]) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut hash = domain::fnv::Fnv1a::default();
     for part in parts {
-        for &b in part.trim().as_bytes() {
-            hash ^= u64::from(b);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
-        hash ^= 0xff;
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
+        hash.write(part.trim().as_bytes());
+        hash.write(&[0xff]);
     }
-    format!("{hash:016x}")
+    format!("{:016x}", hash.finish())
 }
 
 pub fn browse_cache_file(cache_dir: &Path, provider_id: &str) -> PathBuf {
@@ -100,18 +96,8 @@ fn read_cache_file(path: &Path, expected_scope: &str) -> PersistedBrowseCache {
 }
 
 fn write_cache_file_atomically(path: &Path, cache: &PersistedBrowseCache) {
-    let Some(parent) = path.parent() else {
-        return;
-    };
-    if std::fs::create_dir_all(parent).is_err() {
-        return;
-    }
-    let Ok(json) = serde_json::to_string(cache) else {
-        return;
-    };
-    let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, json).is_ok() {
-        let _ = std::fs::rename(&tmp, path);
+    if let Ok(json) = serde_json::to_string(cache) {
+        let _ = metadata::fs_util::write_atomic(path, json);
     }
 }
 

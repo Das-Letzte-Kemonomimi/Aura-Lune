@@ -131,6 +131,24 @@ fn test_switching_engines_mid_stream_keeps_the_stream_flowing() {
         Some((10, DspEngine::SoundTouch)),
     );
     assert!(out.frames() > 0);
+
+    // The two Rubber Band engines are separate processors, so changing between them is a switch.
+    for (from, to) in [
+        (DspEngine::RubberBand, DspEngine::RubberBandR3),
+        (DspEngine::RubberBandR3, DspEngine::RubberBand),
+    ] {
+        let params = DspParams {
+            engine: from,
+            tempo_ratio: 0.5,
+            ..DspParams::default()
+        };
+        let frames = run(Some(params), Some((10, to))).frames();
+        // 60 buffers of 1024 frames at half speed. The switch drops what the old engine held.
+        assert!(
+            (80_000..=130_000).contains(&frames),
+            "{from} to {to}: {frames} frames"
+        );
+    }
 }
 
 #[test]
@@ -205,21 +223,23 @@ fn test_only_active_engine_is_prepared() {
         prepared
     };
 
-    // Bypass prepares neither Rubber Band nor SoundTouch.
-    assert_eq!(run_checked(DspParams::default(), None), (false, false));
+    // Bypass prepares nothing.
+    assert_eq!(run_checked(DspParams::default(), None), []);
 
-    // RubberBand prepares only RubberBand.
-    let rb = DspParams {
-        engine: DspEngine::RubberBand,
-        pitch_semitones: 1.0,
-        ..DspParams::default()
-    };
-    assert_eq!(run_checked(rb, None), (true, false));
+    // Each Rubber Band engine prepares only itself.
+    for engine in [DspEngine::RubberBand, DspEngine::RubberBandR3] {
+        let params = DspParams {
+            engine,
+            pitch_semitones: 1.0,
+            ..DspParams::default()
+        };
+        assert_eq!(run_checked(params, None), [engine]);
+    }
 
     // Starting in Bypass and switching to SoundTouch mid-stream prepares only SoundTouch.
     assert_eq!(
         run_checked(DspParams::default(), Some((10, DspEngine::SoundTouch))),
-        (false, true)
+        [DspEngine::SoundTouch]
     );
 }
 

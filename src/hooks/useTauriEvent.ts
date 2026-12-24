@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import type { TauriEventName } from '../api/events.generated';
 
 /**
  * Subscribes to a Tauri event for the lifetime of the component.
@@ -14,7 +15,7 @@ import { listen } from '@tauri-apps/api/event';
  * @param enabled   lets the subscription be disabled conditionally (e.g. while a modal is closed)
  */
 export function useTauriEvent<T>(
-  eventName: string,
+  eventName: TauriEventName,
   handler: (payload: T) => void,
   enabled = true,
 ): void {
