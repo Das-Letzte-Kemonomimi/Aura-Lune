@@ -71,16 +71,18 @@ fn trigger(signal: &[f32], around: f64, search: f64) -> Option<f64> {
 }
 
 /// Running sum of a channel, for the mean over any stretch, also between samples.
+#[derive(Default)]
 struct Sums(Vec<f64>);
 
 impl Sums {
-    fn new(channel: impl Iterator<Item = f32>) -> Self {
+    fn load(&mut self, channel: impl Iterator<Item = f32>) {
         let mut total = 0.0;
         let sums = channel.map(|sample| {
             total += f64::from(sample);
             total
         });
-        Self(std::iter::once(0.0).chain(sums).collect())
+        self.0.clear();
+        self.0.extend(std::iter::once(0.0).chain(sums));
     }
 
     /// Sum up to `position`, where sample `i` covers `i - 0.5 .. i + 0.5`.
@@ -93,9 +95,26 @@ impl Sums {
     }
 }
 
+/// Work buffers of [`trace`], kept from one frame to the next.
+#[derive(Default)]
+pub(super) struct ScopeScratch {
+    frames: Vec<[f32; 2]>,
+    signal: Vec<f32>,
+    sums: Sums,
+}
+
 /// The trace around `at`, with the trigger in its middle. Without a trigger (silence, noise, very
 /// deep bass) it is centred on the heard position.
-pub(super) fn trace(history: &SampleHistory, at: &Located) -> ScopeTrace {
+pub(super) fn trace(
+    history: &SampleHistory,
+    at: &Located,
+    scratch: &mut ScopeScratch,
+) -> ScopeTrace {
+    let ScopeScratch {
+        frames,
+        signal,
+        sums,
+    } = scratch;
     let rate = f64::from(history.sample_rate());
     let reach = (REACH_SECS * rate) as u64;
     let window = at.window(reach, 2 * reach);
@@ -103,21 +122,28 @@ pub(super) fn trace(history: &SampleHistory, at: &Located) -> ScopeTrace {
     // At the very start or end of the audio the trace stops moving with the position.
     let heard =
         (at.frame.saturating_sub(window.start) as f64).clamp(half, (2 * reach) as f64 - half);
-    let frames: Vec<[f32; 2]> = history.frames(window).collect();
+    frames.clear();
+    frames.extend(history.frames(window));
 
     let energy = |channel: usize| frames.iter().map(|f| f[channel] * f[channel]).sum::<f32>();
     let source = usize::from(energy(1) > RIGHT_TRIGGER_RATIO * energy(0));
-    let mut signal: Vec<f32> = frames.iter().map(|frame| frame[source]).collect();
-    smooth(&mut signal, history.sample_rate());
+    signal.clear();
+    signal.extend(frames.iter().map(|frame| frame[source]));
+    smooth(signal, history.sample_rate());
     let search = SEARCH_SECS * rate;
-    let start = trigger(&signal, heard, search).unwrap_or(heard) - half;
+    let start = trigger(signal, heard, search).unwrap_or(heard) - half;
 
     // Every point is the mean of its stretch, so the treble does not alias into slow waves.
     let step = 2.0 * half / SCOPE_POINTS as f64;
     let traces = [0, 1].map(|channel| {
-        let sums = Sums::new(frames.iter().map(|frame| frame[channel]));
-        let edge = |point: usize| sums.until(start + point as f64 * step);
-        std::array::from_fn::<f32, SCOPE_POINTS, _>(|i| ((edge(i + 1) - edge(i)) / step) as f32)
+        sums.load(frames.iter().map(|frame| frame[channel]));
+        let mut before = sums.until(start);
+        std::array::from_fn::<f32, SCOPE_POINTS, _>(|i| {
+            let after = sums.until(start + (i + 1) as f64 * step);
+            let mean = (after - before) / step;
+            before = after;
+            mean as f32
+        })
     });
     let range = traces
         .iter()

@@ -23,7 +23,7 @@ Before editing, identify which context the code runs in:
    - Bypass is lock-free (`AtomicU8` + `gst_base::BaseTransform::set_passthrough`); when exiting Bypass into active DSP, rebase the timeline in `pipeline/dsp.rs`.
 2. **Thread communication & sample buffers**:
    - Pass probe/control settings through atomics (`rt_cell::RtCell`, `AtomicBool`, `AtomicU64`) or pre-allocated ring buffers; cache Caps-derived channel counts rather than querying per buffer.
-   - Convert buffer bytes to `f32` strictly via `audio_engine::rt` (`f32_samples`, `map_f32_samples_in_place`, `map_stereo_frames_in_place`) — never `slice::from_raw_parts`. Throttle logs with `rt::RateLimiter`.
+   - Convert buffer bytes to `f32` strictly via `audio_engine::rt` (`f32_samples`, `map_f32_samples_in_place`, `process_f32_in_place`) — never `slice::from_raw_parts`. Throttle logs with `rt::RateLimiter`.
 3. **Locking, URIs & Bus ownership**:
    - Lock order in `pipeline/`: `inner` may be held while acquiring `queue`, **never the reverse**. Always use `sync::LockExt::lock_safe()`, never `lock().unwrap()`.
    - Construct GStreamer URIs only via `audio_engine::uri` (`media_uri`, `media_uri_checked`, `local_path`).
@@ -34,7 +34,7 @@ Before editing, identify which context the code runs in:
 
 ## 3. Offline Analysis & Cache Versioning
 
-- Decode analysis streams through `analysis::decode::DecodeSession` (timed pulls, bus error check, `Null` on drop) and stream waveforms with `WaveformAccumulator` (never buffer whole tracks).
+- Decode analysis streams through `analysis::decode::DecodeSession` (timed pulls, bus error check, `Null` on drop) and stream waveforms with `SpectralWaveformAccumulator` (never buffer whole tracks).
 - Hash audio files with `model_manager::cached_file_sha256`.
 - Bump `CHORD_ANALYZER_VERSION` or `TRANSCRIPTION_ANALYZER_VERSION` whenever analyzer behavior changes so cached `storage` rows invalidate cleanly. Compute transcription onsets in `f64` from the fractional hop.
 

@@ -6,9 +6,8 @@
 //! Keeps percussive transients (kick, snare, cymbals) across the full
 //! frequency range, and the stems always sum to exactly 100% of the input.
 
-use crate::fft::{Transform, forward_f32, inverse_f32};
+use crate::fft::{Transform, forward_f32, hann_window, inverse_f32};
 use rustfft::num_complex::Complex;
-use std::f32::consts::PI;
 use std::ops::Range;
 
 const FFT_SIZE: usize = 2048;
@@ -42,10 +41,7 @@ fn quick_median(values: &mut [f32]) -> f32 {
         return values[0];
     }
     let mid = len / 2;
-    values.select_nth_unstable_by(mid, |a, b| {
-        a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
-    });
-    values[mid]
+    *values.select_nth_unstable_by(mid, f32::total_cmp).1
 }
 
 /// One channel of the last analysed frames.
@@ -196,9 +192,7 @@ where
     };
     report(0.35, "STFT: time-frequency analysis (Hann 2048/512)...");
 
-    let window: Vec<f32> = (0..FFT_SIZE)
-        .map(|i| 0.5 * (1.0 - (2.0 * PI * (i as f32) / (FFT_SIZE as f32)).cos()))
-        .collect();
+    let window = hann_window(FFT_SIZE);
     let num_frames = (n_samples - FFT_SIZE) / HOP_SIZE + 1;
     // The inverse FFT is not scaled, so its factor is folded in here too.
     let synthesis_window: Vec<f32> = window

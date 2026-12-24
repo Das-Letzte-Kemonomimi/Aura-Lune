@@ -1,9 +1,8 @@
 //! Decoding for analysis (`DecodeSession`) and the streaming waveform.
 
 use audio_engine::{
-    SpectralWaveformAccumulator, WAVEFORM_ANALYZER_VERSION, WaveformAccumulator,
-    decode_snippet_for_analysis, decode_stereo_for_stems, extract_track_waveform_spectrum,
-    write_wav_file,
+    SpectralWaveformAccumulator, WAVEFORM_ANALYZER_VERSION, decode_snippet_for_analysis,
+    decode_stereo_for_stems, extract_track_waveform_spectrum, write_wav_file,
 };
 use std::time::{Duration, Instant};
 
@@ -87,61 +86,24 @@ fn test_waveform_of_real_file_shows_quiet_start_and_loud_end() {
 }
 
 #[test]
-fn test_accumulator_covers_inputs_longer_than_the_old_20m_sample_cap() {
-    // About 40 min at 11 025 Hz (26.5 M samples): silence, with signal in the last quarter.
-    let total = 26_460_000usize;
-    let mut acc = WaveformAccumulator::new();
-    let quiet = vec![0.0f32; 1_000_000];
-    let loud = vec![0.5f32; 1_000_000];
-    let mut pushed = 0;
-    while pushed < total {
-        let chunk = if pushed >= total * 3 / 4 {
-            &loud
-        } else {
-            &quiet
-        };
-        let n = chunk.len().min(total - pushed);
-        acc.push(&chunk[..n]);
-        pushed += n;
-    }
-    let peaks = acc.finish(8);
-    assert_eq!(peaks.len(), 8);
-    assert!(peaks[..5].iter().all(|&p| p <= 0.06), "{peaks:?}");
-    assert_eq!(
-        peaks[7], 1.0,
-        "the end of the track must not be cut off: {peaks:?}"
-    );
-}
-
-#[test]
 fn test_waveform_follows_loudness_not_just_sample_peaks() {
     // Both halves reach the same sample peak (0.9), but the first is a sustained loud tone and the
     // second a quiet tone with sparse spikes. A peak-driven wave draws two equal blocks.
     let half = 22_050usize;
     let mut samples = Vec::with_capacity(half * 2);
     for i in 0..half {
-        samples.push(0.9 * (i as f32 * 0.05).sin());
+        samples.push([0.9 * (i as f32 * 0.05).sin(); 2]);
     }
     for i in 0..half {
         let spike = if i % 100 == 0 { 0.9 } else { 0.0 };
-        samples.push(0.05 * (i as f32 * 0.05).sin() + spike);
+        samples.push([0.05 * (i as f32 * 0.05).sin() + spike; 2]);
     }
-    let mut acc = WaveformAccumulator::new();
+    let mut acc = SpectralWaveformAccumulator::new(22_050);
     acc.push(&samples);
-    let peaks = acc.finish(10);
+    let peaks = acc.finish(10, None).peaks;
     assert_eq!(peaks.len(), 10);
     assert!(peaks[..4].iter().all(|&p| p > 0.9), "{peaks:?}");
     assert!(peaks[6..].iter().all(|&p| p < 0.5), "{peaks:?}");
-}
-
-#[test]
-fn test_accumulator_with_more_buckets_than_blocks_pads_with_floor() {
-    let mut acc = WaveformAccumulator::new();
-    acc.push(&[0.5; 300]);
-    let peaks = acc.finish(10);
-    assert_eq!(peaks.len(), 10);
-    assert!(peaks.iter().all(|&p| (0.05..=1.0).contains(&p)));
-    assert!(peaks.contains(&1.0));
 }
 
 /// 2 s of a steady tone, as a decode that stopped there would leave it.

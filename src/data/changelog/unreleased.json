@@ -91,6 +91,10 @@
     {
       "en": "After you fetch a new album cover, Discord no longer goes back to the old one.",
       "pl": "Po pobraniu nowej okładki albumu Discord nie wraca już do poprzedniej."
+    },
+    {
+      "en": "A song that fails to play while you switch to another one no longer stops the new song.",
+      "pl": "Utwór, którego nie da się odtworzyć, nie zatrzymuje już nowego, gdy w tej samej chwili zmieniasz piosenkę."
     }
   ]
 }

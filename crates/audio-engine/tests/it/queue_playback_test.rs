@@ -90,10 +90,10 @@ fn test_audio_engine_queue_integration() {
     assert_eq!(engine.queue().items.len(), 3);
 
     // 7. Remove from the queue
-    let removed = engine.remove_from_queue("q-3");
-    assert!(removed.is_some());
-    assert_eq!(removed.unwrap().title, "Sine Interlude");
-    assert_eq!(engine.queue().items.len(), 2);
+    engine.remove_from_queue_ack("q-3");
+    let left = engine.queue().items;
+    assert_eq!(left.len(), 2);
+    assert!(left.iter().all(|item| item.id != "q-3"));
 
     // 8. Jump straight to a queue index (play_index): an immediate switch with audible sound (volume restored)
     let indexed = engine.play_index(1).expect("play_index");

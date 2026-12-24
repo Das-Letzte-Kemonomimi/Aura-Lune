@@ -89,7 +89,7 @@ fn end_of_track_during_a_manual_switch_does_not_advance_the_queue_again() {
         ],
         Some(0),
     );
-    let current = |engine: &AudioEngine| engine.current_queue_item().map(|i| i.id);
+    let current = |engine: &AudioEngine| engine.current_item().map(|i| i.id);
 
     let manual_switch = engine.begin_manual_switch();
     let mut events = Vec::new();
@@ -103,4 +103,25 @@ fn end_of_track_during_a_manual_switch_does_not_advance_the_queue_again() {
     drop(manual_switch);
     engine.handle_eos(&mut events);
     assert_eq!(current(&engine).as_deref(), Some("b"));
+}
+
+#[test]
+fn an_error_of_a_replaced_track_leaves_the_new_track_playing() {
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    engine.load_uri(&fixture_uri()).expect("load");
+
+    // A load holds the source lock when the ticker gets to the error of the track before it.
+    let loading = engine.source_lock.lock_safe();
+    let stopped = std::thread::scope(|scope| {
+        let ticker = scope.spawn(|| engine.mark_errored());
+        std::thread::sleep(Duration::from_millis(100));
+        engine.source_gen.fetch_add(1, Ordering::SeqCst);
+        drop(loading);
+        ticker.join().expect("ticker")
+    });
+    assert!(!stopped);
+    assert!(engine.current_uri().is_some());
+
+    assert!(engine.mark_errored(), "an error of the loaded track counts");
+    assert!(engine.current_uri().is_none());
 }
