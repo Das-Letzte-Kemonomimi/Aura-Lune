@@ -3,6 +3,7 @@ import { installCanvasMock, type CanvasMock } from '../../test/canvasMock';
 import { mulberry32 } from '../../utils/seededRandom';
 import { AMBIENCE_MODES, type AmbienceMode } from './ambienceModes';
 import { createAmbienceScene, type AmbienceStage } from './ambienceScenes';
+import { STILL_PULSE } from './ambienceScenes/pulse';
 
 let canvas: CanvasMock;
 
@@ -29,7 +30,7 @@ function stageOf(width: number, height = 400) {
     resolution: 1,
     density: 1,
     rng: mulberry32(7),
-    pulse: { energy: 0, beat: 0 },
+    pulse: STILL_PULSE,
   };
   const drawn = (scene: (k: number) => void, k: number) => {
     drawImage.mockClear();
@@ -75,6 +76,45 @@ describe.each(EFFECTS)('%s', (mode) => {
     stage.resolution = 2;
     scene(0);
     expect(canvas.calls.length).toBeGreaterThan(0);
+  });
+});
+
+describe('on a beat', () => {
+  const BEAT = { energy: 1, beat: 1, isHit: true };
+
+  it.each(EFFECTS)('%s only uses opacities a canvas accepts', (mode) => {
+    const { ctx, stage, drawImage, drawn } = stageOf(960, 540);
+    let isValid = true;
+    drawImage.mockImplementation(() => {
+      if (ctx.globalAlpha < 0 || ctx.globalAlpha > 1) isValid = false;
+    });
+    const scene = createAmbienceScene(mode, stage);
+    stage.pulse = BEAT;
+    for (let i = 0; i < 120; i += 1) drawn(scene, 2.7);
+    expect(isValid).toBe(true);
+  });
+
+  it.each(['fireflies', 'embers', 'lanterns', 'bokeh', 'neon_rain', 'matrix_rain', 'meteor_shower', 'aurora'] as const)('%s glows brighter', (mode) => {
+    const lightOf = (pulse: AmbienceStage['pulse']) => {
+      const { ctx, stage, drawImage } = stageOf(960, 540);
+      let light = 0;
+      drawImage.mockImplementation(() => (light += ctx.globalAlpha));
+      stage.pulse = pulse;
+      createAmbienceScene(mode, stage)(0);
+      return light;
+    };
+    expect(lightOf({ ...BEAT, isHit: false })).toBeGreaterThan(lightOf(STILL_PULSE));
+  });
+
+  it('fireworks stay within three bursts of sparks', () => {
+    const { stage, drawn } = stageOf(960, 540);
+    const scene = createAmbienceScene('fireworks', stage);
+    let most = 0;
+    for (let i = 0; i < 3000; i += 1) {
+      stage.pulse = i % 12 === 0 ? BEAT : STILL_PULSE;
+      most = Math.max(most, drawn(scene, 2.7));
+    }
+    expect(most).toBeLessThanOrEqual(261);
   });
 });
 

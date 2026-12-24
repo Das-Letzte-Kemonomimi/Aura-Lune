@@ -1,4 +1,5 @@
 import { createScatter } from './motion';
+import { lit } from './pulse';
 import { bakeLight, bakeSprite, createSprites, type Rgb } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
@@ -123,7 +124,7 @@ export function auroraScene(stage: AmbienceStage): AmbienceScene {
       for (let i = 0; i < RIBBONS.length; i += 1) drawRibbon(sky, RIBBONS[i], phases[i]);
     }
     if (sky) {
-      ctx.globalAlpha = 0.8;
+      ctx.globalAlpha = lit(0.8, stage.pulse, 0.2);
       ctx.drawImage(canvas, 0, 0, stage.width, stage.height * SKY_SHARE);
     }
     ctx.globalAlpha = 1;

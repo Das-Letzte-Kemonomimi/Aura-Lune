@@ -1,13 +1,15 @@
 import type { AmbienceStage } from './stage';
 
 /** How much work the particle effects may cost. */
-export type AmbienceDetail = 'light' | 'balanced' | 'rich';
+export const AMBIENCE_DETAILS = ['light', 'balanced', 'rich'] as const;
+export type AmbienceDetail = (typeof AMBIENCE_DETAILS)[number];
 
 /** Most canvas pixels per detail level. Filling and compositing them is a cost that every scene pays. */
 const PIXEL_BUDGET: Record<AmbienceDetail, number> = {
   light: 600_000,
   balanced: 2_100_000,
-  rich: 2_600_000,
+  // Every pixel of a 2560×1440 screen.
+  rich: 3_700_000,
 };
 const DETAIL_DENSITY: Record<AmbienceDetail, number> = { light: 0.6, balanced: 1, rich: 1.5 };
 

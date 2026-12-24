@@ -34,6 +34,8 @@ const POOL_SIZE = SPARKS_PER_BURST * 3 * 2.5;
 const GRAVITY = 15;
 const DRAG = 1.7;
 const RISE_SPEED = 4.6;
+/** A rocket this close to its burst, in frames, does not wait for it when a beat comes. */
+const READY_FRAMES = 24;
 const SPARK_LENGTH = 40;
 const SPARK_HEIGHT = 9;
 /** A spark's tail shows the way it flew in this many seconds. */
@@ -133,6 +135,7 @@ export function fireworksScene(stage: AmbienceStage): AmbienceScene {
   const step = (r: Rocket, k: number) => {
     r.timer -= k;
     if (r.phase === 'rising') r.y = Math.max(r.top, r.y - RISE_SPEED * k);
+    if (r.phase === 'rising' && r.timer < READY_FRAMES && stage.pulse.isHit) return burst(r);
     if (r.timer > 0) return;
     if (r.phase === 'waiting') return launch(r);
     if (r.phase === 'rising') return burst(r);

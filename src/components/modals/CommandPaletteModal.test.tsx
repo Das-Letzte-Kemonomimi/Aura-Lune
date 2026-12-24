@@ -130,6 +130,9 @@ describe('CommandPaletteModal', () => {
     fireEvent.change(input, { target: { value: 'cherry blossom' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(props.onSetAmbience).toHaveBeenLastCalledWith('sakura');
+
+    fireEvent.change(input, { target: { value: 'ambience' } });
+    expect(screen.getAllByText(/^Particle effect: /)).toHaveLength(16);
   });
 
   it('finds the audio path inspector and opens it', () => {

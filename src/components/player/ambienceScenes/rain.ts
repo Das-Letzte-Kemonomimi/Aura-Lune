@@ -68,6 +68,7 @@ export function rainScene(stage: AmbienceStage): AmbienceScene {
       groundDepth: 44,
       colors: COLORS.length,
       blend: 'source-over',
+      beatGlow: 0,
     },
     sprites,
   );

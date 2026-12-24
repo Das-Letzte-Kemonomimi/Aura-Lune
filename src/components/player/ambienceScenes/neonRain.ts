@@ -70,6 +70,7 @@ export function neonRainScene(stage: AmbienceStage): AmbienceScene {
       groundDepth: 26,
       colors: COLORS.length,
       blend: 'lighter',
+      beatGlow: 0.3,
     },
     sprites,
   );

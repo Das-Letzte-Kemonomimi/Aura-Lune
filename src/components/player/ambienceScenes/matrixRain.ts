@@ -35,6 +35,8 @@ const LAYERS: readonly ColumnLayer[] = [
   { cell: 11, font: 8.5, alpha: 0.4, speed: 0.09, share: 0.55, glow: 0 },
   { cell: 16, font: 13, alpha: 1, speed: 0.13, share: 0.8, glow: 5 },
 ];
+/** On a beat the light of a head spreads over this many glyphs. */
+const BEAT_GLYPHS = 3;
 /** A trail never gets longer than this many rows. */
 const MAX_TRAIL = 22;
 
@@ -122,12 +124,17 @@ export function matrixRainScene(stage: AmbienceStage): AmbienceScene {
 
         const x = (i + 0.5) * layer.cell - size / 2;
         const last = Math.max(0, head - column.trail + 1);
+        const glowing = stage.pulse.beat > 0.05 ? BEAT_GLYPHS : 0;
         for (let row = Math.min(head, Math.ceil(rows)); row >= last; row -= 1) {
           // `head` itself is white; the rest fades with its distance to the moving head.
           const fade = (column.head - row) / column.trail;
           const shade = row === head ? 0 : Math.min(SHADES.length - 1, 1 + Math.floor(fade * (SHADES.length - 1)));
           const glyph = glyphs[row % glyphs.length];
           ctx.drawImage(canvas, glyph * cellPx, shade * cellPx, cellPx, cellPx, x, (row + 0.5) * layer.cell - size / 2, size, size);
+          if (head - row >= glowing) continue;
+          ctx.globalAlpha = layer.alpha * stage.pulse.beat * (0.7 - (head - row) * 0.2);
+          ctx.drawImage(canvas, glyph * cellPx, 0, cellPx, cellPx, x, (row + 0.5) * layer.cell - size / 2, size, size);
+          ctx.globalAlpha = layer.alpha;
         }
       }
     }

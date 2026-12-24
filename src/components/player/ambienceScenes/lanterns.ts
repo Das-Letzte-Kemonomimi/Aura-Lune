@@ -1,5 +1,6 @@
 import { createField } from './field';
 import { DEPTH_LAYERS, windAt, wrap } from './motion';
+import { lit } from './pulse';
 import { bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
@@ -117,7 +118,7 @@ export function lanternsScene(stage: AmbienceStage): AmbienceScene {
       const cos = Math.cos(angle) * scale;
       const sin = Math.sin(angle) * scale;
       const flame = 0.92 + (Math.sin(l.flicker) + Math.sin(l.flicker * 2.7)) * 0.04;
-      ctx.globalAlpha = Math.min(1, layer.alpha + 0.1) * flame;
+      ctx.globalAlpha = lit(Math.min(1, layer.alpha + 0.1) * flame, stage.pulse, 0.2);
       ctx.setTransform(cos, sin, -sin, cos, l.x * resolution, l.y * resolution);
       ctx.drawImage(sprite, -half, -half, half * 2, half * 2);
     });

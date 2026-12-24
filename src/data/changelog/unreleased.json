@@ -35,6 +35,10 @@
     {
       "en": "Library settings now hold the download defaults, how many downloads run at once and the tempo and key analysis switch; the Engine page can turn the equalizer on at start-up.",
       "pl": "W ustawieniach Biblioteki są teraz domyślne opcje pobierania, liczba pobrań jednocześnie i przełącznik analizy tempa i tonacji, a na stronie Silnik można włączać korektor przy starcie."
+    },
+    {
+      "en": "Eight new particle effects: rain, lanterns, butterflies, bubbles, feathers, fireworks, aurora and bokeh lights.",
+      "pl": "Osiem nowych efektów cząsteczek: deszcz, lampiony, motyle, bańki, pióra, fajerwerki, zorza polarna i światła bokeh."
     }
   ],
   "changed": [
@@ -73,6 +77,10 @@
     {
       "en": "Themes are now shared as files that include the wallpaper. You can export, import and delete them in Settings → Appearance instead of copying text.",
       "pl": "Motywy udostępnia się teraz jako pliki razem z tapetą. W Ustawienia → Wygląd możesz je eksportować, importować i usuwać zamiast kopiować tekst."
+    },
+    {
+      "en": "The particle effects have new, sharper artwork with near and far layers. In Settings → Now Playing you can choose how detailed they are and let them move with the music.",
+      "pl": "Efekty cząsteczek mają nową, ostrzejszą grafikę z bliższym i dalszym planem. W Ustawienia → Odtwarzacz możesz wybrać ich szczegółowość i włączyć ruch w rytm muzyki."
     }
   ],
   "fixed": [
