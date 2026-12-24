@@ -16,7 +16,7 @@ use std::path::Path;
 use tauri::http::{Response, StatusCode, header};
 use tracing::debug;
 
-/// Largest slice of an audio file served per request; the WebView asks for the rest with `Range`.
+/// Largest slice of a file served per request when the answer is chunked.
 pub const AUDIO_CHUNK_BYTES: u64 = 2 * 1024 * 1024;
 
 /// Largest image answered whole (`200`) to a request without `Range`. A wallpaper or cover has to
@@ -26,15 +26,29 @@ pub const MAX_FULL_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 /// Largest video sent without chunks (see [`video_answer_limit`]): the largest one the app stores.
 pub const MAX_FULL_VIDEO_BYTES: u64 = MAX_VIDEO_BG_BYTES as u64;
 
+/// Largest song sent without chunks (see [`audio_answer_limit`]). Covers lossless albums up to
+/// long high-resolution tracks, and bounds what one request can hold in memory.
+pub const MAX_FULL_AUDIO_BYTES: u64 = 128 * 1024 * 1024;
+
 /// The most bytes of a video of `total_len` bytes to put in one answer.
-///
+pub fn video_answer_limit(os: TargetOs, total_len: u64) -> u64 {
+    answer_limit(os, total_len, MAX_FULL_VIDEO_BYTES)
+}
+
+/// The most bytes of a song of `total_len` bytes to put in one answer. A larger song is chunked
+/// on every platform, and then WebKitGTK can only play its first chunk.
+pub fn audio_answer_limit(os: TargetOs, total_len: u64) -> u64 {
+    answer_limit(os, total_len, MAX_FULL_AUDIO_BYTES)
+}
+
 /// WebKitGTK ignores the total in `Content-Range`: it takes the length of the answer plus the
 /// offset it asked for as the size of the file, and never asks for more. A chunk would hide an
-/// index at the end of an mp4 and stop any longer video early. WebView2 reads the total and asks
-/// for the next chunk, so there a video never has to be in memory at once.
-pub fn video_answer_limit(os: TargetOs, total_len: u64) -> u64 {
+/// index at the end of an mp4, stop any longer video early, and end a song as soon as it is
+/// sought past the chunk. WebView2 reads the total and asks for the next chunk, so there a file
+/// never has to be in memory at once.
+fn answer_limit(os: TargetOs, total_len: u64, max_full: u64) -> u64 {
     match os {
-        TargetOs::Linux if total_len <= MAX_FULL_VIDEO_BYTES => total_len,
+        TargetOs::Linux if total_len <= max_full => total_len,
         TargetOs::Linux | TargetOs::Windows => AUDIO_CHUNK_BYTES,
     }
 }
@@ -88,7 +102,7 @@ pub fn parse_range(header_val: &str, total_len: u64) -> Option<ByteRange> {
     Some(ByteRange { start, end })
 }
 
-/// The byte range to answer for an audio request: the asked range (or the whole file when none
+/// The byte range of a chunked answer: the asked range (or the whole file when none
 /// was asked), capped at [`AUDIO_CHUNK_BYTES`]. `None` when the asked range cannot be satisfied.
 pub fn audio_chunk_range(range_header: Option<&str>, total_len: u64) -> Option<ByteRange> {
     capped_range(range_header, total_len, AUDIO_CHUNK_BYTES)
@@ -178,7 +192,8 @@ fn serve_slice(
     response.body(body).unwrap_or_else(|_| response_404())
 }
 
-/// Serves a slice of a library audio file (already resolved from the database by track id).
+/// Serves a library audio file (already resolved from the database by track id) from the asked
+/// offset, as far as [`audio_answer_limit`] allows.
 pub fn serve_audio_file(
     path: &Path,
     range_header: Option<&str>,
@@ -207,7 +222,7 @@ pub fn serve_audio_file(
         file,
         meta.len(),
         range_header,
-        AUDIO_CHUNK_BYTES,
+        audio_answer_limit(TargetOs::CURRENT, meta.len()),
         head_only,
         &headers,
     )
