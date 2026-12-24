@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { getTranslations } from '../../../i18n';
-import type { AmbienceMode } from '../../../components/player/ambienceModes';
+import { AMBIENCE_MODES } from '../../../components/player/ambienceModes';
 import { ambienceName, isSleepTimerActive, sleepTimerLabel } from './playerAtmosphereModel';
 
 const loc = getTranslations('en');
@@ -12,7 +12,7 @@ describe('ambienceName', () => {
   });
 
   it('gives every other mode its own label', () => {
-    const modes: AmbienceMode[] = ['sakura', 'neon_rain', 'fireflies', 'snow', 'meteor_shower', 'matrix_rain', 'momiji', 'embers'];
+    const modes = AMBIENCE_MODES.filter((mode) => mode !== 'off');
     const labels = modes.map((mode) => ambienceName(loc, mode));
     expect(new Set(labels).size).toBe(modes.length);
     expect(labels).not.toContain(loc.nav.effects);

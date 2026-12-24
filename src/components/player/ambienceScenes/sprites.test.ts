@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blurPixels } from './sprites';
+import { installCanvasMock } from '../../../test/canvasMock';
+import { bakeSprite, blurPixels } from './sprites';
 
 const WIDTH = 40;
 const HEIGHT = 30;
@@ -33,5 +34,18 @@ describe('blurPixels', () => {
     expect(pixel(data, 19, 10)).toEqual(pixel(data, 19, 19));
     expect(pixel(data, 0, 0)[3]).toBe(0);
     expect(pixel(data, 39, 29)[3]).toBe(0);
+  });
+});
+
+describe('bakeSprite', () => {
+  it('bakes a soft sprite smaller, because blurring many pixels takes long', () => {
+    const canvas = installCanvasMock();
+    const seen: number[] = [];
+    const sharp = bakeSprite(100, 50, 2, (_, resolution) => seen.push(resolution));
+    const soft = bakeSprite(100, 50, 2, (_, resolution) => seen.push(resolution), { blur: 2 });
+    expect([sharp?.width, sharp?.height]).toEqual([200, 100]);
+    expect([soft?.width, soft?.height]).toEqual([100, 50]);
+    expect(seen).toEqual([2, 1]);
+    canvas.restore();
   });
 });

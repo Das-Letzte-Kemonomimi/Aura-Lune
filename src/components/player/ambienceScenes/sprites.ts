@@ -49,27 +49,32 @@ export function blurPixels(data: Uint8ClampedArray, width: number, height: numbe
   }
 }
 
+/** A blur of this many pixels leaves no detail that a sharper sprite could show. */
+const SOFT_SIGMA = 2;
+
 /**
  * Draws a sprite of `width` × `height` units at `resolution` canvas pixels per unit. `draw` works in
- * units with the origin in the middle. Bake at the size the sprite is shown: one that is shrunk a lot
+ * units with the origin in the middle, and gets the resolution for sizes that ignore the scale
+ * (`shadowBlur`). It is lower for a soft sprite, because blurring many pixels takes long. Bake at the size the sprite is shown: one that is shrunk a lot
  * shimmers. Returns `null` where there is no canvas (jsdom).
  */
 export function bakeSprite(
   width: number,
   height: number,
   resolution: number,
-  draw: (ctx: CanvasRenderingContext2D) => void,
+  draw: (ctx: CanvasRenderingContext2D, resolution: number) => void,
   { blur = 0 }: SpriteOptions = {},
 ): HTMLCanvasElement | null {
+  const baked = blur > 0 ? Math.min(resolution, SOFT_SIGMA / blur) : resolution;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.ceil(width * resolution));
-  canvas.height = Math.max(1, Math.ceil(height * resolution));
+  canvas.width = Math.max(1, Math.ceil(width * baked));
+  canvas.height = Math.max(1, Math.ceil(height * baked));
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, canvas.width / 2, canvas.height / 2);
-  draw(ctx);
+  draw(ctx, baked);
 
-  const sigma = blur * resolution;
+  const sigma = blur * baked;
   // Less than half a pixel cannot be seen.
   if (sigma >= 0.5) {
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height);

@@ -60,7 +60,9 @@ describe.each(EFFECTS)('%s', (mode) => {
     scene(0);
     canvas.calls.length = 0;
     for (let i = 0; i < 600; i += 1) scene(2);
-    expect(canvas.calls).toEqual([]);
+    // Copying artwork is what a scene does all the time, also on a canvas of its own (aurora).
+    const copying = ['drawImage', 'clearRect'];
+    expect(canvas.calls.filter((call) => !copying.includes(call))).toEqual([]);
     expect(ctx.globalAlpha).toBe(1);
     expect(ctx.globalCompositeOperation).toBe('source-over');
     if (ctx.setTransform.mock.calls.length > 0) expect(ctx.setTransform).toHaveBeenLastCalledWith(1, 0, 0, 1, 0, 0);
@@ -85,6 +87,26 @@ it.each(['sakura', 'momiji', 'snow', 'embers'] as const)('%s draws less when the
   expect(drawn(scene, 0)).toBeLessThan(full * 0.6);
   stage.density = 1;
   expect(drawn(scene, 0)).toBe(full);
+});
+
+describe('fireworks', () => {
+  it('stays within three bursts of sparks', () => {
+    const { stage, drawn } = stageOf(960, 540);
+    const scene = createAmbienceScene('fireworks', stage);
+    let most = 0;
+    for (let i = 0; i < 3000; i += 1) most = Math.max(most, drawn(scene, 2));
+    // 3 × 86 sparks, 3 flashes.
+    expect(most).toBeLessThanOrEqual(261);
+    expect(most).toBeGreaterThan(86);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('shows a burst in the still picture for reduced motion (seed %i)', (seed) => {
+    const { stage, drawn } = stageOf(960, 540);
+    stage.rng = mulberry32(seed);
+    const scene = createAmbienceScene('fireworks', stage);
+    for (let i = 0; i < 239; i += 1) scene(1);
+    expect(drawn(scene, 1)).toBeGreaterThan(30);
+  });
 });
 
 describe('matrix rain', () => {
