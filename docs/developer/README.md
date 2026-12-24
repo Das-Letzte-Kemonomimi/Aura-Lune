@@ -11,6 +11,7 @@ Reference documentation for Aura-Lune contributors and AI agents. The rules agen
 | [`architecture-guide.md`](architecture-guide.md) | System diagram, technology stack, repository layout |
 | [`rust-architecture.md`](rust-architecture.md) | Core crates: domain, DSP, audio engine pipeline, storage, library, metadata, downloads, desktop integration; adding DB columns |
 | [`tauri-commands.md`](tauri-commands.md) | Tauri host: setup/lifecycle modules, command modules and contracts, updater design; adding a command |
+| [`tauri-commands-index.md`](tauri-commands-index.md) | Auto-generated complete index of all registered Tauri commands and events (`npm run ipc:docs`) |
 | [`frontend-architecture.md`](frontend-architecture.md) | Views, hooks, app contexts, performance principles, IPC layer, types, utils, i18n; adding a modal; changelog entries |
 | [`testing.md`](testing.md) | Test locations per crate and the 7-stage CI-parity runner |
 
