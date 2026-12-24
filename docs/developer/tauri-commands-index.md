@@ -14,8 +14,8 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---|---|
 | `auralune://album-cover-updated` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://cover-sync-progress` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
-| `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh.rs` | `src/hooks/useLibraryRefresh.ts` |
-| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts` |
+| `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh/mod.rs` | `src/hooks/useLibraryRefresh.ts` |
+| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts` |
 | `auralune://model-download-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/hooks/useAiModels.ts` |
 | `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/status.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
@@ -27,7 +27,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://stem-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/components/modals/StemMixerModal.tsx` |
 | `auralune://stem-project-progress` | Backend | `src-tauri/src/commands/stems/projects/create.rs` | `src/components/modals/StemProjectStudioModal.tsx`, `src/hooks/useKaraokeVocals.ts`, `src/views/stems/StemProjectsLibraryView.tsx` |
 | `auralune://tool-install-progress` | Backend | `src-tauri/src/commands/tools/install.rs` | `src/hooks/useExternalTools.ts` |
-| `auralune://tools-updated` | Backend | `src-tauri/src/commands/tools/auto_update.rs` | `src/hooks/useDownloadsManager.ts`, `src/hooks/useExternalTools.ts`, `src/hooks/useProvidersConfig.ts` |
+| `auralune://tools-updated` | Backend | `src-tauri/src/commands/tools/auto_update.rs` | `src/hooks/useToolsUpdated.ts` |
 | `auralune://update-checked` | Backend | `src-tauri/src/setup/update_checker.rs` | `src/hooks/useUpdateManager.ts` |
 | `auralune://update-progress` | Backend | `src-tauri/src/updater/install.rs` | `src/hooks/useUpdateManager.ts` |
 | `auralune://ytdlp-download-item-done` | Backend | `src-tauri/src/commands/ytdlp_downloads/manager/mod.rs` | `src/hooks/useDownloadsManager.ts` |
@@ -368,7 +368,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `query_library_facets` | async | 1 | Counts the tracks per genre, artist, album, composer, format and decade, for the filter pane. |
 | `query_library_track_ids` | async | 1 | Lists the ids of every track that matches a query, in its order. |
 
-### `src-tauri/src/commands/library_refresh.rs`
+### `src-tauri/src/commands/library_refresh/mod.rs`
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
@@ -660,7 +660,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `install_update` | async | 1 | Downloads, verifies (SHA-256) and replaces/stages the update for self-updating installations. |
 | `restart_after_update` | async | 1 | Quits the app the normal way (queue and volume saved in `RunEvent::Exit`) and starts the new version or update helper. |
 
-### `src-tauri/src/commands/waveform.rs`
+### `src-tauri/src/commands/waveform/mod.rs`
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|

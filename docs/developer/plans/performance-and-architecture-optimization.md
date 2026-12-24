@@ -338,7 +338,7 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - Extract shared `run_scan_job` helper in `commands/library.rs` (eliminates ~45 duplicated lines between `scan_library` and `scan_paths`).
   - Batch `CoverVersions` read-lock acquisition in `commands/library.rs:196-201, 352-356` and `commands/playlists/tracks.rs:8-13`.
   - Deduplicate `TrackRecord → QueueItem` construction (6 sites), Unix timestamp helpers (8+ sites), and redundant manual `JoinError` mapping (~14 sites — `CommandError` implements `From<JoinError>`).
-- [ ] **Split oversized host files (>450 LOC)** (`LOW–MEDIUM`)
+- [x] **Split oversized host files (>450 LOC)** (`LOW–MEDIUM`)
   - `src-tauri/src/commands/waveform.rs` (570 lines) → `commands/waveform/{mod,cache,compute}.rs`.
   - `src-tauri/src/commands/playback/desktop_sync/discord_covers.rs` (525 lines).
   - `src-tauri/src/commands/library_refresh.rs` (468 lines).
