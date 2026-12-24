@@ -1,6 +1,5 @@
 //! App configuration, visual themes and DSP presets.
 
-use crate::sql_helpers::unix_now_secs;
 use crate::{Database, DspPresetRecord, StorageError};
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
@@ -113,6 +112,26 @@ impl Database {
         row.as_ref().map(theme_from_row).transpose()
     }
 
+    /// Deletes a theme; the default theme takes over if it was the active one. Returns whether it
+    /// existed.
+    pub async fn delete_theme(&self, id: &str) -> Result<bool, StorageError> {
+        let mut tx = self.pool.begin().await?;
+        let deleted = sqlx::query("DELETE FROM themes WHERE id = ?1;")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        sqlx::query(
+            "UPDATE app_settings SET value = ?2 WHERE key = 'active_theme_id' AND value = ?1;",
+        )
+        .bind(id)
+        .bind(domain::DEFAULT_THEME_ID)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(deleted > 0)
+    }
+
     /// Returns every available theme.
     pub async fn list_themes(&self) -> Result<Vec<domain::Theme>, StorageError> {
         let rows = sqlx::query(
@@ -178,67 +197,6 @@ impl Database {
             .fetch_all(&self.pool)
             .await?;
         Ok(rows.into_iter().collect())
-    }
-
-    /// Atomically imports validated DSP presets, themes, and playlists (with pre-resolved track IDs)
-    /// inside a single SQLite transaction.
-    ///
-    /// Returns `(restored_presets, restored_themes, restored_playlists)`.
-    pub async fn import_profile_entries(
-        &self,
-        dsp_presets: &[(&str, &str, f64, f64, f64)],
-        themes: &[domain::Theme],
-        playlists: &[(String, String, bool, Vec<i64>)],
-    ) -> Result<(usize, usize, usize), StorageError> {
-        let mut tx = self.pool.begin().await?;
-        let mut restored_presets = 0;
-        let mut restored_themes = 0;
-        let mut restored_playlists = 0;
-
-        for &(name, engine, pitch, tempo, rate) in dsp_presets {
-            if Self::save_dsp_preset_conn(&mut tx, name, engine, pitch, tempo, rate)
-                .await
-                .is_ok()
-            {
-                restored_presets += 1;
-            }
-        }
-
-        for theme in themes {
-            if Self::save_theme_conn(&mut tx, theme).await.is_ok() {
-                restored_themes += 1;
-            }
-        }
-
-        let now = unix_now_secs();
-        for (name, description, pinned, track_ids) in playlists {
-            if let Ok(row) = sqlx::query(
-                "INSERT INTO playlists (name, description, created_at, updated_at, pinned) VALUES (?1, ?2, ?3, ?3, ?4) RETURNING id;",
-            )
-            .bind(name)
-            .bind(description)
-            .bind(now)
-            .bind(if *pinned { 1_i64 } else { 0_i64 })
-            .fetch_one(&mut *tx)
-            .await
-            {
-                let pl_id: i64 = row.get("id");
-                restored_playlists += 1;
-                for (pos, &track_id) in track_ids.iter().enumerate() {
-                    let _ = sqlx::query(
-                        "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?1, ?2, ?3);",
-                    )
-                    .bind(pl_id)
-                    .bind(track_id)
-                    .bind(pos as i64)
-                    .execute(&mut *tx)
-                    .await;
-                }
-            }
-        }
-
-        tx.commit().await?;
-        Ok((restored_presets, restored_themes, restored_playlists))
     }
 }
 

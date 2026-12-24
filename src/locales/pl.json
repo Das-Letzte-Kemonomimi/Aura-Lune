@@ -943,15 +943,6 @@
     "chooseDestination": "Wybierz ścieżkę docelową...",
     "useCurrentTrack": "Użyj bieżącego utworu",
     "chooseFile": "Przeglądaj plik...",
-    "themePortability": "Przenośność Motywów (Bezpieczny format JSON)",
-    "exportTheme": "Eksport aktywnego motywu:",
-    "generateJson": "Generuj JSON",
-    "generateJsonPlaceholder": "Kliknij 'Generuj JSON', aby wyeksportować bieżący motyw...",
-    "copiedJson": "Skopiowano do schowka!",
-    "copyJson": "Kopiuj treść JSON",
-    "importTheme": "Import motywu z pliku JSON:",
-    "importPlaceholder": "Wklej tutaj definicję motywu JSON (musi zawierać schema_version: 1)...",
-    "verifyImport": "Zweryfikuj i zaimportuj motyw",
     "tokenBg": "Tło:",
     "tokenCard": "Karta:",
     "tokenPink": "Akcent Róż:",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio wył. (stereo)",
     "proAudioOn": "Pro Audio wł. (bit-perfect, bezpośrednie ALSA)",
     "bluetoothCodecSelect": "Wybór kodeka Bluetooth (A2DP):",
-    "backupTitle": "Kopia zapasowa i przenośność profilu",
-    "backupDesc": "Eksportuj lub przywracaj wszystkie motywy, presety studyjne DSP, playlisty oraz konfigurację odtwarzacza w standardowym formacie JSON.",
-    "exportBackupBtn": "Eksportuj kopię profilu (JSON)",
-    "importBackupBtn": "Przywróć profil z pliku JSON",
     "closeToTray": "Zamykaj do zasobnika systemowego (System Tray)",
     "closeToTrayDesc": "Odtwarzaj muzykę w tle po zamknięciu głównego okna programu. Dostępne szybkie sterowanie z tacki systemowej Linuksa.",
     "autoFetchCoversTitle": "Automatyczne okładki wysokiej pewności w tle",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "Podaj ścieżkę do pliku graficznego PNG/JPG/WebP",
     "themeBgUpdated": "Zaktualizowano tło anime z pliku!",
     "themeBgRemoved": "Usunięto tło, przywrócono czysty gradient motywu",
-    "themeJsonExported": "Wygenerowano JSON dla motywu '{0}'",
-    "themeJsonPaste": "Wklej treść JSON motywu do zaimportowania",
     "themeImported": "Pomyślnie zaimportowano i aktywowano motyw '{0}'",
     "scanFinished": "Skanowanie ukończone: {0} zindeksowano, {1} pominięto.",
     "filesSelectedDolphin": "Wybrano {0} plików w oknie Dolphin. Dodawanie do kolejki...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "Pobierz",
     "downloadCollection": "Pobierz",
     "downloadCurrentTrack": "Pobierz utwór"
+  },
+  "backup": {
+    "title": "Kopia zapasowa",
+    "createTitle": "Utwórz kopię zapasową",
+    "createDesc": "Zapisuje wybrane części w jednym pliku. Możesz go przywrócić także na innym komputerze.",
+    "create": "Utwórz kopię…",
+    "restoreTitle": "Przywróć kopię zapasową",
+    "restoreDesc": "Otwiera plik kopii i pokazuje jego zawartość, zanim cokolwiek się zmieni.",
+    "restore": "Przywróć kopię…",
+    "signInsNote": "Hasła i dane logowania nigdy nie trafiają do kopii.",
+    "chooseDestination": "Wybierz miejsce zapisu…",
+    "saved": "Zapisano kopię ({0}): {1}",
+    "fileType": "Kopia zapasowa Aura-Lune",
+    "madeOn": "Utworzono {0} w Aura-Lune {1}",
+    "madeEarlier": "Utworzono w starszej wersji Aura-Lune",
+    "songsFound": "Utwory z kopii obecne w bibliotece: {0} z {1}.",
+    "songsWait": "Pozostałe odzyskają swoje dane, gdy znajdzie je skan biblioteki.",
+    "needsRestart": "Ustawień i brzmienia nie można jeszcze tutaj przywrócić.",
+    "mode": "Sposób przywracania",
+    "modeAdd": "Dodaj do obecnych",
+    "modeAddDesc": "Nic nie zostanie usunięte. Przy liczbie odtworzeń zostaje wyższa wartość, a playlisty o tej samej nazwie dostają brakujące utwory.",
+    "modeReplace": "Zastąp",
+    "modeReplaceWarning": "Najpierw usunie to, co masz teraz w wybranych częściach. Nie można tego cofnąć.",
+    "restoreAction": "Przywróć",
+    "replaceAction": "Usuń i przywróć",
+    "restored": "Przywrócono kopię zapasową.",
+    "restoredWaiting": "Utwory czekające na skan biblioteki: {0}.",
+    "restoredSkipped": "Pominięte elementy: {0}.",
+    "waitingTitle": "Oczekujące utwory: {0}",
+    "waitingDesc": "Pochodzą z przywróconej kopii, ale nie ma ich jeszcze w bibliotece. Odzyskają ulubione, odtworzenia i miejsca na playlistach, gdy znajdzie je skan.",
+    "discard": "Odrzuć",
+    "discardTitle": "Odrzucić oczekujące utwory?",
+    "discardMessage": "Ich ulubione, odtworzenia i miejsca na playlistach z kopii zostaną zapomniane. Plik kopii pozostanie bez zmian.",
+    "parts": {
+      "settings": {
+        "title": "Ustawienia",
+        "desc": "Ustawienia aplikacji, układ, skróty i stacje radiowe"
+      },
+      "sound": {
+        "title": "Brzmienie",
+        "desc": "Korektor, presety DSP i brzmienie dla urządzeń"
+      },
+      "themes": {
+        "title": "Motywy",
+        "desc": "Twoje motywy i tapety"
+      },
+      "playlists": {
+        "title": "Playlisty",
+        "desc": "Playlisty z okładkami oraz inteligentne playlisty"
+      },
+      "favourites": {
+        "title": "Ulubione i oceny",
+        "desc": "Także zakładki, punkty cue i połączeni artyści"
+      },
+      "plays": {
+        "title": "Odtworzenia",
+        "desc": "Historia słuchania, liczba odtworzeń i Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "Importuj motyw…",
+    "importTitle": "Importuj motyw",
+    "export": "Eksportuj…",
+    "actions": "Działania dla motywu {0}",
+    "delete": "Usuń…",
+    "deleteTitle": "Usunąć motyw?",
+    "deleteMessage": "Motyw „{0}” zostanie usunięty. Jeśli może się jeszcze przydać, najpierw go wyeksportuj.",
+    "deleteConfirm": "Usuń",
+    "restore": "Przywróć oryginał…",
+    "restoreTitle": "Przywrócić oryginalny motyw?",
+    "restoreMessage": "Motyw „{0}” odzyska oryginalne kolory i straci tapetę.",
+    "restoreConfirm": "Przywróć",
+    "exported": "Zapisano motyw: {0}",
+    "deleted": "Usunięto motyw „{0}”",
+    "restored": "Przywrócono motyw „{0}”",
+    "wallpaperMissing": "W pliku brakuje jego tapety.",
+    "fileType": "Motyw Aura-Lune"
   }
 }

@@ -5,7 +5,6 @@ import { useLibraryPlaybackActions } from '../../hooks/useLibraryPlaybackActions
 import type { useModalManager } from '../../hooks/useModalManager';
 import { useMusicBrainzManager } from '../../hooks/useMusicBrainzManager';
 import type { usePlaylistManager } from '../../hooks/usePlaylistManager';
-import { useProfileBackup } from '../../hooks/useProfileBackup';
 import { useSearchIntegrations } from '../../hooks/useSearchIntegrations';
 import type { AppTab } from '../../types/navigation';
 import { joinManagers } from '../joinManagers';
@@ -75,13 +74,13 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
     setTrackDirectCover: playback.setTrackDirectCover,
   });
 
-  const backup = useProfileBackup({
-    importTitle: loc.settings.importBackupBtn,
-    errorPrefix: loc.common.errorPrefix,
-    refreshPlaylists: playlists.refreshPlaylists,
-    loadLibrary,
-    showMessage,
-  });
+  const { reloadPlaylists } = playlists;
+  const { loadThemes } = preferences;
+  /** Shows what a restored backup changed. */
+  const reloadRestoredData = useCallback(
+    () => Promise.all([loadLibrary(), reloadPlaylists(), loadThemes()]),
+    [loadLibrary, loadThemes, reloadPlaylists],
+  );
 
   // The streaming services are asked for the first time when the Search tab opens.
   const [hasOpenedSearch, setHasOpenedSearch] = useState(false);
@@ -117,8 +116,7 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
     playlistManager,
     libraryActions,
     musicBrainz,
-    backup,
-    { searchManager, downloadsManager, handleTrackKeyBpmUpdated },
+    { searchManager, downloadsManager, handleTrackKeyBpmUpdated, reloadRestoredData },
   ]);
 }
 

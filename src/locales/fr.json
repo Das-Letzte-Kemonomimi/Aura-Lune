@@ -943,15 +943,6 @@
     "chooseDestination": "Choisir le chemin de destination...",
     "useCurrentTrack": "Utiliser la piste actuelle",
     "chooseFile": "Parcourir un fichier...",
-    "themePortability": "Portabilité du thème (JSON sécurisé)",
-    "exportTheme": "Exporter le thème actif :",
-    "generateJson": "Générer JSON",
-    "generateJsonPlaceholder": "Cliquez sur « Générer JSON » pour exporter la définition du thème...",
-    "copiedJson": "Copié !",
-    "copyJson": "Copier JSON",
-    "importTheme": "Importer un thème depuis JSON :",
-    "importPlaceholder": "Collez la définition JSON ici (doit contenir schema_version: 1)...",
-    "verifyImport": "Valider & importer",
     "tokenBg": "Arrière-plan :",
     "tokenCard": "Carte :",
     "tokenPink": "Accent rose :",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio désactivé (stéréo)",
     "proAudioOn": "Pro Audio activé (ALSA direct bit-perfect)",
     "bluetoothCodecSelect": "Sélection du codec Bluetooth (A2DP) :",
-    "backupTitle": "Sauvegarde & portabilité du profil",
-    "backupDesc": "Exportez ou restaurez tous vos thèmes, préréglages DSP, playlists et réglages au format JSON.",
-    "exportBackupBtn": "Exporter sauvegarde (JSON)",
-    "importBackupBtn": "Restaurer depuis JSON",
     "closeToTray": "Réduire dans la zone de notification",
     "closeToTrayDesc": "Continuer la lecture en arrière-plan à la fermeture avec contrôles rapides dans le tableau Linux.",
     "autoFetchCoversTitle": "Pochettes haute confiance en arrière-plan",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "Veuillez fournir le chemin d'une image PNG/JPG/WebP",
     "themeBgUpdated": "Fond anime mis à jour depuis le fichier !",
     "themeBgRemoved": "Fond supprimé, dégradé du thème rétabli",
-    "themeJsonExported": "JSON exporté pour le thème « {0} »",
-    "themeJsonPaste": "Veuillez coller le JSON du thème à importer",
     "themeImported": "Thème « {0} » importé et activé avec succès",
     "scanFinished": "Scan terminé : {0} indexés, {1} inchangés ignorés.",
     "filesSelectedDolphin": "{0} fichiers sélectionnés. Ajout à la file...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "Télécharger",
     "downloadCollection": "Télécharger",
     "downloadCurrentTrack": "Télécharger le titre"
+  },
+  "backup": {
+    "title": "Sauvegarde",
+    "createTitle": "Créer une sauvegarde",
+    "createDesc": "Enregistre les éléments choisis dans un seul fichier. Vous pouvez aussi le restaurer sur un autre ordinateur.",
+    "create": "Créer une sauvegarde…",
+    "restoreTitle": "Restaurer une sauvegarde",
+    "restoreDesc": "Ouvre un fichier de sauvegarde et montre son contenu avant toute modification.",
+    "restore": "Restaurer…",
+    "signInsNote": "Les mots de passe et les connexions ne font jamais partie d’une sauvegarde.",
+    "chooseDestination": "Choisir l’emplacement…",
+    "saved": "Sauvegarde enregistrée ({0}) : {1}",
+    "fileType": "Sauvegarde Aura-Lune",
+    "madeOn": "Créée le {0} avec Aura-Lune {1}",
+    "madeEarlier": "Créée par une ancienne version d’Aura-Lune",
+    "songsFound": "Titres présents dans votre bibliothèque : {0} sur {1}.",
+    "songsWait": "Les autres recevront leurs données dès qu’une analyse de la bibliothèque les trouvera.",
+    "needsRestart": "Les paramètres et le son ne peuvent pas encore être restaurés ici.",
+    "mode": "Mode de restauration",
+    "modeAdd": "Ajouter à l’existant",
+    "modeAddDesc": "Rien n’est supprimé. Le nombre d’écoutes le plus élevé est conservé, et les playlists du même nom reçoivent leurs titres manquants.",
+    "modeReplace": "Remplacer",
+    "modeReplaceWarning": "Supprime d’abord ce que vous avez dans les éléments choisis. Cette action est irréversible.",
+    "restoreAction": "Restaurer",
+    "replaceAction": "Supprimer et restaurer",
+    "restored": "Sauvegarde restaurée.",
+    "restoredWaiting": "Titres en attente d’une analyse de la bibliothèque : {0}.",
+    "restoredSkipped": "Éléments ignorés : {0}.",
+    "waitingTitle": "Titres en attente : {0}",
+    "waitingDesc": "Ils viennent d’une sauvegarde restaurée, mais ne sont pas encore dans votre bibliothèque. Ils retrouveront leurs favoris, écoutes et playlists dès qu’une analyse les trouvera.",
+    "discard": "Abandonner",
+    "discardTitle": "Abandonner les titres en attente ?",
+    "discardMessage": "Leurs favoris, écoutes et places dans les playlists issus de la sauvegarde seront oubliés. Le fichier de sauvegarde reste intact.",
+    "parts": {
+      "settings": {
+        "title": "Paramètres",
+        "desc": "Paramètres de l’app, disposition, raccourcis et stations de radio"
+      },
+      "sound": {
+        "title": "Son",
+        "desc": "Égaliseur, préréglages DSP et son par appareil"
+      },
+      "themes": {
+        "title": "Thèmes",
+        "desc": "Vos thèmes et fonds d’écran"
+      },
+      "playlists": {
+        "title": "Playlists",
+        "desc": "Playlists avec pochettes et playlists intelligentes"
+      },
+      "favourites": {
+        "title": "Favoris et notes",
+        "desc": "Ainsi que signets, points cue et artistes fusionnés"
+      },
+      "plays": {
+        "title": "Écoutes",
+        "desc": "Historique d’écoute, nombre d’écoutes et Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "Importer un thème…",
+    "importTitle": "Importer un thème",
+    "export": "Exporter…",
+    "actions": "Actions pour {0}",
+    "delete": "Supprimer…",
+    "deleteTitle": "Supprimer le thème ?",
+    "deleteMessage": "« {0} » sera supprimé. Exportez-le d’abord si vous pensez le réutiliser.",
+    "deleteConfirm": "Supprimer",
+    "restore": "Restaurer l’original…",
+    "restoreTitle": "Restaurer le thème d’origine ?",
+    "restoreMessage": "« {0} » retrouve ses couleurs d’origine et perd son fond d’écran.",
+    "restoreConfirm": "Restaurer",
+    "exported": "Thème enregistré : {0}",
+    "deleted": "Thème « {0} » supprimé",
+    "restored": "Thème « {0} » restauré",
+    "wallpaperMissing": "Son fond d’écran manque dans le fichier.",
+    "fileType": "Thème Aura-Lune"
   }
 }

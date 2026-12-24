@@ -12,7 +12,7 @@ impl BackupContents {
             .collect()
     }
 
-    /// How many entries a part has; `None` when the backup lacks it.
+    /// How many entries a part has; `None` when the backup lacks it, 0 only when it is empty.
     pub fn count(&self, part: BackupPart) -> Option<usize> {
         match part {
             BackupPart::Settings => self.settings.as_ref().map(|settings| settings.len()),
@@ -29,10 +29,11 @@ impl BackupContents {
                 .favourites
                 .as_ref()
                 .map(|favourites| favourites.tracks.len() + favourites.merged_artists.len()),
-            BackupPart::Plays => self
-                .plays
-                .as_ref()
-                .map(|plays| plays.tracks.iter().map(|t| t.data.events.len()).sum()),
+            // Play counts can outlive the history they came from.
+            BackupPart::Plays => self.plays.as_ref().map(|plays| {
+                let events: usize = plays.tracks.iter().map(|t| t.data.events.len()).sum();
+                events.max(plays.tracks.len())
+            }),
         }
     }
 

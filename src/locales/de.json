@@ -943,15 +943,6 @@
     "chooseDestination": "Zielpfad wählen...",
     "useCurrentTrack": "Aktuellen Titel verwenden",
     "chooseFile": "Datei wählen...",
-    "themePortability": "Theme-Portabilität (Sicheres JSON-Format)",
-    "exportTheme": "Aktives Theme exportieren:",
-    "generateJson": "JSON generieren",
-    "generateJsonPlaceholder": "Klicke auf 'JSON generieren', um das aktuelle Theme zu exportieren...",
-    "copiedJson": "In Zwischenablage kopiert!",
-    "copyJson": "JSON kopieren",
-    "importTheme": "Theme aus JSON importieren:",
-    "importPlaceholder": "JSON-Theme-Definition hier einfügen (muss schema_version: 1 enthalten)...",
-    "verifyImport": "Prüfen & Importieren",
     "tokenBg": "Hintergrund:",
     "tokenCard": "Karte:",
     "tokenPink": "Rosa Akzent:",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio aus (Stereo)",
     "proAudioOn": "Pro Audio an (bit-perfekt, direktes ALSA)",
     "bluetoothCodecSelect": "Bluetooth-Codec-Auswahl (A2DP):",
-    "backupTitle": "Profil-Backup & Portabilität",
-    "backupDesc": "Exportieren oder Wiederherstellen aller Themen, DSP-Presets, Playlists und Konfigurationen im JSON-Format.",
-    "exportBackupBtn": "Profil-Backup exportieren (JSON)",
-    "importBackupBtn": "Profil aus JSON wiederherstellen",
     "closeToTray": "In den Infobereich minimieren",
     "closeToTrayDesc": "Musik beim Schließen des Fensters im Hintergrund weiterspielen.",
     "autoFetchCoversTitle": "Automatische Cover im Hintergrund",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "Bitte Pfad zu einer PNG/JPG/WebP-Bilddatei angeben",
     "themeBgUpdated": "Anime-Hintergrundbild erfolgreich aus Datei aktualisiert!",
     "themeBgRemoved": "Hintergrund entfernt, reiner Farbverlauf wiederhergestellt",
-    "themeJsonExported": "JSON für Design '{0}' generiert",
-    "themeJsonPaste": "Bitte Design-JSON zum Importieren einfügen",
     "themeImported": "Design '{0}' erfolgreich importiert und aktiviert",
     "scanFinished": "Scan abgeschlossen: {0} indexiert, {1} übersprungen.",
     "filesSelectedDolphin": "{0} Dateien ausgewählt. Werden zur Warteschlange hinzugefügt...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "Herunterladen",
     "downloadCollection": "Herunterladen",
     "downloadCurrentTrack": "Titel herunterladen"
+  },
+  "backup": {
+    "title": "Backup",
+    "createTitle": "Backup erstellen",
+    "createDesc": "Speichert die gewählten Teile in einer Datei. Sie lässt sich auch auf einem anderen Computer wiederherstellen.",
+    "create": "Backup erstellen…",
+    "restoreTitle": "Backup wiederherstellen",
+    "restoreDesc": "Öffnet eine Backup-Datei und zeigt ihren Inhalt, bevor sich etwas ändert.",
+    "restore": "Wiederherstellen…",
+    "signInsNote": "Passwörter und Anmeldungen sind nie Teil eines Backups.",
+    "chooseDestination": "Speicherort wählen…",
+    "saved": "Backup gespeichert ({0}): {1}",
+    "fileType": "Aura-Lune-Backup",
+    "madeOn": "Erstellt am {0} mit Aura-Lune {1}",
+    "madeEarlier": "Mit einer älteren Version von Aura-Lune erstellt",
+    "songsFound": "{0} von {1} Titeln sind in deiner Bibliothek.",
+    "songsWait": "Die übrigen erhalten ihre Daten, sobald ein Bibliotheksscan sie findet.",
+    "needsRestart": "Einstellungen und Klang können hier noch nicht wiederhergestellt werden.",
+    "mode": "Art der Wiederherstellung",
+    "modeAdd": "Zu Vorhandenem hinzufügen",
+    "modeAddDesc": "Nichts wird gelöscht. Bei der Wiedergabezahl bleibt der höhere Wert, und gleichnamige Playlists erhalten ihre fehlenden Titel.",
+    "modeReplace": "Ersetzen",
+    "modeReplaceWarning": "Löscht zuerst, was du in den gewählten Teilen jetzt hast. Das lässt sich nicht rückgängig machen.",
+    "restoreAction": "Wiederherstellen",
+    "replaceAction": "Löschen und wiederherstellen",
+    "restored": "Backup wiederhergestellt.",
+    "restoredWaiting": "Titel, die auf einen Bibliotheksscan warten: {0}.",
+    "restoredSkipped": "Ausgelassene Einträge: {0}.",
+    "waitingTitle": "Wartende Titel: {0}",
+    "waitingDesc": "Sie stammen aus einem wiederhergestellten Backup, sind aber noch nicht in deiner Bibliothek. Favoriten, Wiedergaben und Playlists folgen, sobald ein Scan sie findet.",
+    "discard": "Verwerfen",
+    "discardTitle": "Wartende Titel verwerfen?",
+    "discardMessage": "Ihre Favoriten, Wiedergaben und Playlist-Plätze aus dem Backup werden vergessen. Die Backup-Datei bleibt unverändert.",
+    "parts": {
+      "settings": {
+        "title": "Einstellungen",
+        "desc": "App-Einstellungen, Layout, Tastenkürzel und Radiosender"
+      },
+      "sound": {
+        "title": "Klang",
+        "desc": "Equalizer, DSP-Presets und Klang pro Gerät"
+      },
+      "themes": {
+        "title": "Designs",
+        "desc": "Deine Designs und Hintergrundbilder"
+      },
+      "playlists": {
+        "title": "Playlists",
+        "desc": "Playlists mit Covern und intelligente Playlists"
+      },
+      "favourites": {
+        "title": "Favoriten und Bewertungen",
+        "desc": "Auch Lesezeichen, Cue-Punkte und zusammengeführte Künstler"
+      },
+      "plays": {
+        "title": "Wiedergaben",
+        "desc": "Hörverlauf, Wiedergabezahlen und Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "Design importieren…",
+    "importTitle": "Design importieren",
+    "export": "Exportieren…",
+    "actions": "Aktionen für {0}",
+    "delete": "Löschen…",
+    "deleteTitle": "Design löschen?",
+    "deleteMessage": "„{0}“ wird gelöscht. Exportiere es vorher, falls du es noch einmal brauchst.",
+    "deleteConfirm": "Löschen",
+    "restore": "Original wiederherstellen…",
+    "restoreTitle": "Originaldesign wiederherstellen?",
+    "restoreMessage": "„{0}“ erhält seine Originalfarben zurück und verliert sein Hintergrundbild.",
+    "restoreConfirm": "Wiederherstellen",
+    "exported": "Design gespeichert: {0}",
+    "deleted": "Design „{0}“ gelöscht",
+    "restored": "Design „{0}“ wiederhergestellt",
+    "wallpaperMissing": "Das Hintergrundbild fehlt in der Datei.",
+    "fileType": "Aura-Lune-Design"
   }
 }

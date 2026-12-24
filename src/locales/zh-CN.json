@@ -943,15 +943,6 @@
     "chooseDestination": "选择目标路径...",
     "useCurrentTrack": "使用当前曲目",
     "chooseFile": "浏览文件...",
-    "themePortability": "主题便携性 (安全 JSON 架构)",
-    "exportTheme": "导出当前主题:",
-    "generateJson": "生成 JSON",
-    "generateJsonPlaceholder": "点击“生成 JSON”导出当前主题定义...",
-    "copiedJson": "已复制到剪贴板！",
-    "copyJson": "复制 JSON",
-    "importTheme": "从 JSON 导入主题:",
-    "importPlaceholder": "在此粘贴 JSON 主题定义（必须包含 schema_version: 1）...",
-    "verifyImport": "验证并导入主题",
     "tokenBg": "背景:",
     "tokenCard": "卡片:",
     "tokenPink": "粉色强调:",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio 关闭 (立体声)",
     "proAudioOn": "Pro Audio 开启 (Bit-Perfect 直通 ALSA)",
     "bluetoothCodecSelect": "蓝牙编码器选择 (A2DP):",
-    "backupTitle": "配置备份与迁移",
-    "backupDesc": "以标准 JSON 格式导出或恢复所有主题、DSP 预设、播放列表与设置。",
-    "exportBackupBtn": "导出配置备份 (JSON)",
-    "importBackupBtn": "从 JSON 恢复配置",
     "closeToTray": "关闭至系统托盘",
     "closeToTrayDesc": "关闭主窗口时保持后台播放，并在 Linux 系统托盘提供快捷控制。",
     "autoFetchCoversTitle": "后台高置信度封面获取",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "请提供 PNG/JPG/WebP 图片路径",
     "themeBgUpdated": "已从文件更新动漫背景！",
     "themeBgRemoved": "已移除背景，恢复纯净主题渐变",
-    "themeJsonExported": "已导出主题“{0}”的 JSON",
-    "themeJsonPaste": "请粘贴要导入的主题 JSON",
     "themeImported": "已成功导入并激活主题“{0}”",
     "scanFinished": "扫描完成: 已索引 {0} 个，未变化跳过 {1} 个。",
     "filesSelectedDolphin": "已选择 {0} 个文件，正在加入队列...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "下载",
     "downloadCollection": "下载",
     "downloadCurrentTrack": "下载曲目"
+  },
+  "backup": {
+    "title": "备份",
+    "createTitle": "创建备份",
+    "createDesc": "将所选内容保存到一个文件，也可以在另一台电脑上恢复。",
+    "create": "创建备份…",
+    "restoreTitle": "恢复备份",
+    "restoreDesc": "打开备份文件，在做出任何更改之前显示其中的内容。",
+    "restore": "恢复备份…",
+    "signInsNote": "备份中绝不会包含密码和登录信息。",
+    "chooseDestination": "选择保存位置…",
+    "saved": "备份已保存（{0}）：{1}",
+    "fileType": "Aura-Lune 备份",
+    "madeOn": "于 {0} 使用 Aura-Lune {1} 创建",
+    "madeEarlier": "由旧版 Aura-Lune 创建",
+    "songsFound": "{1} 首歌曲中有 {0} 首在你的音乐库中。",
+    "songsWait": "其余歌曲会在音乐库扫描找到它们后恢复数据。",
+    "needsRestart": "设置和声音暂时无法在此处恢复。",
+    "mode": "恢复方式",
+    "modeAdd": "添加到现有内容",
+    "modeAddDesc": "不会删除任何内容。播放次数保留较大的值，同名播放列表会补上缺少的歌曲。",
+    "modeReplace": "替换",
+    "modeReplaceWarning": "会先删除所选部分中的现有内容，且无法撤销。",
+    "restoreAction": "恢复",
+    "replaceAction": "删除并恢复",
+    "restored": "备份已恢复。",
+    "restoredWaiting": "等待音乐库扫描的歌曲：{0}。",
+    "restoredSkipped": "已忽略的项目：{0}。",
+    "waitingTitle": "等待中的歌曲：{0}",
+    "waitingDesc": "它们来自已恢复的备份，但还不在你的音乐库中。扫描找到它们后，收藏、播放记录和播放列表会随之恢复。",
+    "discard": "放弃",
+    "discardTitle": "放弃等待中的歌曲？",
+    "discardMessage": "备份中这些歌曲的收藏、播放记录和播放列表位置将被遗忘。备份文件保持不变。",
+    "parts": {
+      "settings": {
+        "title": "设置",
+        "desc": "应用设置、布局、快捷键和电台"
+      },
+      "sound": {
+        "title": "声音",
+        "desc": "均衡器、DSP 预设和各设备的声音"
+      },
+      "themes": {
+        "title": "主题",
+        "desc": "你的主题和壁纸"
+      },
+      "playlists": {
+        "title": "播放列表",
+        "desc": "带封面的播放列表和智能播放列表"
+      },
+      "favourites": {
+        "title": "收藏与评分",
+        "desc": "还包括书签、提示点和合并的艺人"
+      },
+      "plays": {
+        "title": "播放记录",
+        "desc": "收听历史、播放次数和 Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "导入主题…",
+    "importTitle": "导入主题",
+    "export": "导出…",
+    "actions": "{0} 的操作",
+    "delete": "删除…",
+    "deleteTitle": "删除主题？",
+    "deleteMessage": "“{0}”将被删除。如果以后可能还需要，请先导出。",
+    "deleteConfirm": "删除",
+    "restore": "恢复原始主题…",
+    "restoreTitle": "恢复原始主题？",
+    "restoreMessage": "“{0}”将恢复原始颜色并失去壁纸。",
+    "restoreConfirm": "恢复",
+    "exported": "主题已保存：{0}",
+    "deleted": "已删除主题“{0}”",
+    "restored": "已恢复主题“{0}”",
+    "wallpaperMissing": "文件中缺少它的壁纸。",
+    "fileType": "Aura-Lune 主题"
   }
 }

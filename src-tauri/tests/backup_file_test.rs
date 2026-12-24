@@ -287,7 +287,7 @@ async fn files_that_are_not_a_usable_backup_are_refused() {
 }
 
 #[tokio::test]
-async fn a_backup_needs_a_part_and_its_own_file_ending() {
+async fn a_backup_needs_a_part_and_gets_its_own_file_ending() {
     let dir = TestDir::new();
     let db = Database::new_in_memory().await.unwrap();
     let create = |file: PathBuf, parts| {
@@ -306,9 +306,9 @@ async fn a_backup_needs_a_part_and_its_own_file_ending() {
             .is_err()
     );
     assert!(!nothing_chosen.exists());
-    let script = dir.path("a.sh");
-    assert!(create(script.clone(), all_parts()).await.is_err());
-    assert!(!script.exists());
+    let created = create(dir.path("a.sh"), all_parts()).await.unwrap();
+    assert!(created.path.ends_with("a.sh.auralune-backup"));
+    assert!(!dir.path("a.sh").exists());
 }
 
 #[tokio::test]

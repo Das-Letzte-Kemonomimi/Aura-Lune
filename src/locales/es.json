@@ -943,15 +943,6 @@
     "chooseDestination": "Elegir ruta de destino...",
     "useCurrentTrack": "Usar la pista actual",
     "chooseFile": "Explorar archivo...",
-    "themePortability": "Portabilidad de temas (esquema JSON seguro)",
-    "exportTheme": "Exportar el tema activo:",
-    "generateJson": "Generar JSON",
-    "generateJsonPlaceholder": "Pulsa \"Generar JSON\" para exportar la definición del tema activo...",
-    "copiedJson": "¡Copiado al portapapeles!",
-    "copyJson": "Copiar JSON",
-    "importTheme": "Importar tema desde JSON:",
-    "importPlaceholder": "Pega aquí el tema en JSON (debe incluir schema_version: 1)...",
-    "verifyImport": "Validar e importar tema",
     "tokenBg": "Fondo:",
     "tokenCard": "Tarjeta:",
     "tokenPink": "Acento rosa:",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio desactivado (estéreo)",
     "proAudioOn": "Pro Audio activado (ALSA directo bit-perfect)",
     "bluetoothCodecSelect": "Códec Bluetooth (A2DP):",
-    "backupTitle": "Copia y portabilidad del perfil",
-    "backupDesc": "Exporta o restaura temas, preajustes DSP, listas y configuración en formato JSON estándar.",
-    "exportBackupBtn": "Exportar copia del perfil (JSON)",
-    "importBackupBtn": "Restaurar perfil desde JSON",
     "closeToTray": "Cerrar a la bandeja del sistema",
     "closeToTrayDesc": "La música sigue en segundo plano al cerrar la ventana principal, con controles rápidos en la bandeja de Linux.",
     "autoFetchCoversTitle": "Carátulas fiables en segundo plano",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "Indica la ruta de una imagen PNG/JPG/WebP",
     "themeBgUpdated": "¡Fondo anime actualizado desde el archivo!",
     "themeBgRemoved": "Fondo quitado, vuelve el degradado del tema",
-    "themeJsonExported": "JSON exportado del tema '{0}'",
-    "themeJsonPaste": "Pega el JSON del tema para importarlo",
     "themeImported": "Tema '{0}' importado y activado",
     "scanFinished": "Escaneo terminado: {0} indexados, {1} sin cambios omitidos.",
     "filesSelectedDolphin": "{0} archivos elegidos. Añadiendo a la cola...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "Descargar",
     "downloadCollection": "Descargar",
     "downloadCurrentTrack": "Descargar pista"
+  },
+  "backup": {
+    "title": "Copia de seguridad",
+    "createTitle": "Crear una copia",
+    "createDesc": "Guarda en un archivo las partes que elijas. También puedes restaurarlo en otro ordenador.",
+    "create": "Crear copia…",
+    "restoreTitle": "Restaurar una copia",
+    "restoreDesc": "Abre un archivo de copia y muestra lo que contiene antes de cambiar nada.",
+    "restore": "Restaurar copia…",
+    "signInsNote": "Las contraseñas y los inicios de sesión nunca se incluyen en una copia.",
+    "chooseDestination": "Elegir dónde guardar…",
+    "saved": "Copia guardada ({0}): {1}",
+    "fileType": "Copia de Aura-Lune",
+    "madeOn": "Creada el {0} con Aura-Lune {1}",
+    "madeEarlier": "Creada con una versión anterior de Aura-Lune",
+    "songsFound": "Canciones que están en tu biblioteca: {0} de {1}.",
+    "songsWait": "Las demás recibirán sus datos cuando un escaneo de la biblioteca las encuentre.",
+    "needsRestart": "Los ajustes y el sonido todavía no se pueden restaurar aquí.",
+    "mode": "Cómo restaurar",
+    "modeAdd": "Añadir a lo que tengo",
+    "modeAddDesc": "No se borra nada. Se conserva el número de reproducciones más alto y las listas con el mismo nombre reciben las canciones que les faltan.",
+    "modeReplace": "Reemplazar",
+    "modeReplaceWarning": "Primero borra lo que tienes ahora en las partes elegidas. No se puede deshacer.",
+    "restoreAction": "Restaurar",
+    "replaceAction": "Borrar y restaurar",
+    "restored": "Copia restaurada.",
+    "restoredWaiting": "Canciones a la espera de un escaneo de la biblioteca: {0}.",
+    "restoredSkipped": "Elementos omitidos: {0}.",
+    "waitingTitle": "Canciones en espera: {0}",
+    "waitingDesc": "Vienen de una copia restaurada, pero aún no están en tu biblioteca. Recibirán sus favoritas, reproducciones y listas cuando un escaneo las encuentre.",
+    "discard": "Descartar",
+    "discardTitle": "¿Descartar las canciones en espera?",
+    "discardMessage": "Se olvidarán sus favoritas, reproducciones y lugares en listas de la copia. El archivo de copia no cambia.",
+    "parts": {
+      "settings": {
+        "title": "Ajustes",
+        "desc": "Ajustes de la app, diseño, atajos y emisoras de radio"
+      },
+      "sound": {
+        "title": "Sonido",
+        "desc": "Ecualizador, preajustes DSP y sonido por dispositivo"
+      },
+      "themes": {
+        "title": "Temas",
+        "desc": "Tus temas y fondos de pantalla"
+      },
+      "playlists": {
+        "title": "Listas",
+        "desc": "Listas con portadas y listas inteligentes"
+      },
+      "favourites": {
+        "title": "Favoritas y valoraciones",
+        "desc": "También marcadores, puntos cue y artistas combinados"
+      },
+      "plays": {
+        "title": "Reproducciones",
+        "desc": "Historial de escucha, número de reproducciones y Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "Importar tema…",
+    "importTitle": "Importar tema",
+    "export": "Exportar…",
+    "actions": "Acciones de {0}",
+    "delete": "Eliminar…",
+    "deleteTitle": "¿Eliminar el tema?",
+    "deleteMessage": "Se eliminará «{0}». Expórtalo antes si quizá quieras recuperarlo.",
+    "deleteConfirm": "Eliminar",
+    "restore": "Restaurar original…",
+    "restoreTitle": "¿Restaurar el tema original?",
+    "restoreMessage": "«{0}» recupera sus colores originales y pierde su fondo de pantalla.",
+    "restoreConfirm": "Restaurar",
+    "exported": "Tema guardado: {0}",
+    "deleted": "Tema «{0}» eliminado",
+    "restored": "Tema «{0}» restaurado",
+    "wallpaperMissing": "Falta su fondo de pantalla en el archivo.",
+    "fileType": "Tema de Aura-Lune"
   }
 }

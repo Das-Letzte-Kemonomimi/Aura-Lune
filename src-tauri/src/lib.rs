@@ -25,7 +25,10 @@ pub use commands::analysis::*;
 pub use commands::artist_merge::*;
 pub use commands::audio_report::*;
 pub use commands::autoeq::*;
-pub use commands::backup::{create_backup, inspect_backup, restore_backup};
+pub use commands::backup::{
+    count_waiting_songs, create_backup, discard_waiting_songs, export_theme, import_theme,
+    inspect_backup, restore_backup,
+};
 pub use commands::bookmarks::*;
 pub use commands::credits::*;
 pub use commands::devices::*;
@@ -227,8 +230,10 @@ pub fn run() {
             get_active_theme,
             set_active_theme,
             update_theme_background,
-            export_theme_json,
-            import_theme_json,
+            delete_theme,
+            restore_builtin_theme,
+            export_theme,
+            import_theme,
             upload_background_image,
             search_musicbrainz_releases,
             fetch_and_apply_cover,
@@ -327,8 +332,8 @@ pub fn run() {
             create_backup,
             inspect_backup,
             restore_backup,
-            export_profile_backup,
-            import_profile_backup,
+            count_waiting_songs,
+            discard_waiting_songs,
             validate_listenbrainz_token,
             submit_listenbrainz_playing_now,
             submit_listenbrainz_listen,

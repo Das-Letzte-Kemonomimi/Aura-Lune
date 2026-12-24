@@ -943,15 +943,6 @@
     "chooseDestination": "Choose destination path...",
     "useCurrentTrack": "Use current track",
     "chooseFile": "Browse file...",
-    "themePortability": "Theme Portability (Safe JSON Schema)",
-    "exportTheme": "Export Active Theme:",
-    "generateJson": "Generate JSON",
-    "generateJsonPlaceholder": "Click 'Generate JSON' to export active theme definition...",
-    "copiedJson": "Copied to clipboard!",
-    "copyJson": "Copy JSON",
-    "importTheme": "Import Theme from JSON:",
-    "importPlaceholder": "Paste JSON theme definition here (must contain schema_version: 1)...",
-    "verifyImport": "Validate & Import Theme",
     "tokenBg": "Background:",
     "tokenCard": "Card:",
     "tokenPink": "Pink Accent:",
@@ -970,10 +961,6 @@
     "proAudioOff": "Pro Audio off (stereo)",
     "proAudioOn": "Pro Audio on (bit-perfect direct ALSA)",
     "bluetoothCodecSelect": "Bluetooth codec selection (A2DP):",
-    "backupTitle": "Profile Backup & Portability",
-    "backupDesc": "Export or restore all themes, studio DSP presets, playlists, and configuration in standard JSON format.",
-    "exportBackupBtn": "Export Profile Backup (JSON)",
-    "importBackupBtn": "Restore Profile from JSON",
     "closeToTray": "Close to System Tray",
     "closeToTrayDesc": "Keep playing in the background when closing the main window with quick controls in the Linux tray.",
     "autoFetchCoversTitle": "Background High-Confidence Covers",
@@ -1597,8 +1584,6 @@
     "themeSelectImage": "Please provide a path to a PNG/JPG/WebP image",
     "themeBgUpdated": "Updated anime background from file!",
     "themeBgRemoved": "Removed background, restored clean theme gradient",
-    "themeJsonExported": "Exported JSON for theme '{0}'",
-    "themeJsonPaste": "Please paste theme JSON to import",
     "themeImported": "Successfully imported and activated theme '{0}'",
     "scanFinished": "Scan finished: {0} indexed, {1} skipped unchanged.",
     "filesSelectedDolphin": "Selected {0} files. Adding to queue...",
@@ -3246,5 +3231,83 @@
     "downloadTrack": "Download",
     "downloadCollection": "Download",
     "downloadCurrentTrack": "Download track"
+  },
+  "backup": {
+    "title": "Backup",
+    "createTitle": "Create a backup",
+    "createDesc": "Saves the parts you choose to one file. You can restore it on another computer too.",
+    "create": "Create backup…",
+    "restoreTitle": "Restore a backup",
+    "restoreDesc": "Opens a backup file and shows what is in it before anything changes.",
+    "restore": "Restore backup…",
+    "signInsNote": "Passwords and sign-ins are never part of a backup.",
+    "chooseDestination": "Choose where to save…",
+    "saved": "Backup saved ({0}): {1}",
+    "fileType": "Aura-Lune backup",
+    "madeOn": "Made on {0} with Aura-Lune {1}",
+    "madeEarlier": "Made by an older version of Aura-Lune",
+    "songsFound": "{0} of {1} songs are in your library.",
+    "songsWait": "The others get their data as soon as a library scan finds them.",
+    "needsRestart": "Settings and sound cannot be restored here yet.",
+    "mode": "How to restore",
+    "modeAdd": "Add to what I have",
+    "modeAddDesc": "Nothing is deleted. Play counts keep the higher number, and playlists with the same name get their missing songs.",
+    "modeReplace": "Replace",
+    "modeReplaceWarning": "This first deletes what you have now in the chosen parts. You cannot undo it.",
+    "restoreAction": "Restore",
+    "replaceAction": "Delete and restore",
+    "restored": "Backup restored.",
+    "restoredWaiting": "Songs waiting for a library scan: {0}.",
+    "restoredSkipped": "Items left out: {0}.",
+    "waitingTitle": "Songs waiting: {0}",
+    "waitingDesc": "They come from a restored backup, but are not in your library yet. They get their favourites, plays and playlists as soon as a scan finds them.",
+    "discard": "Discard",
+    "discardTitle": "Discard the waiting songs?",
+    "discardMessage": "Their favourites, plays and playlist places from the backup are forgotten. The backup file stays as it is.",
+    "parts": {
+      "settings": {
+        "title": "Settings",
+        "desc": "App settings, layout, shortcuts and radio stations"
+      },
+      "sound": {
+        "title": "Sound",
+        "desc": "Equalizer, DSP presets and sound per device"
+      },
+      "themes": {
+        "title": "Themes",
+        "desc": "Your themes and wallpapers"
+      },
+      "playlists": {
+        "title": "Playlists",
+        "desc": "Playlists with covers, and smart playlists"
+      },
+      "favourites": {
+        "title": "Favourites and ratings",
+        "desc": "Also bookmarks, cue points and merged artists"
+      },
+      "plays": {
+        "title": "Plays",
+        "desc": "Listening history, play counts and Recap"
+      }
+    }
+  },
+  "themeFiles": {
+    "import": "Import theme…",
+    "importTitle": "Import theme",
+    "export": "Export…",
+    "actions": "Actions for {0}",
+    "delete": "Delete…",
+    "deleteTitle": "Delete theme?",
+    "deleteMessage": "“{0}” will be deleted. Export it first if you may want it back.",
+    "deleteConfirm": "Delete",
+    "restore": "Restore original…",
+    "restoreTitle": "Restore the original theme?",
+    "restoreMessage": "“{0}” gets its original colours back and loses its wallpaper.",
+    "restoreConfirm": "Restore",
+    "exported": "Theme saved: {0}",
+    "deleted": "Deleted theme “{0}”",
+    "restored": "Restored theme “{0}”",
+    "wallpaperMissing": "Its wallpaper is missing from the file.",
+    "fileType": "Aura-Lune theme"
   }
 }

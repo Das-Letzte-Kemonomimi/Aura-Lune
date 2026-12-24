@@ -287,8 +287,10 @@
   - From the track menu: favourites, star rating (Navidrome only, Jellyfin has no stars), add to a playlist, new playlist, remove from the open playlist.
   - Rename and delete playlists on the server (with confirmation).
   - Writes are sent exactly once (no retries); tests run only against a local mock server.
-- [x] **Profile Backup (Portability Backup)**:
-  - Exports and imports the whole profile (settings, DSP presets, database, themes) as a compressed archive.
+- [x] **Backup files (`.auralune-backup`)**:
+  - One file with the parts the listener chooses: settings, sound, themes, playlists, favourites and plays, with wallpapers and covers. Passwords and sign-ins are never included.
+  - Works on another computer: songs are matched by path, audio checksum, or tags and length; songs that are not in the library yet wait for a scan.
+  - Themes can be shared as single files (`.auralune-theme`).
 - [x] **Flatpak** (`packaging/flatpak/`, built locally; not on Flathub yet):
   - GNOME 51 runtime, offline build with Cargo and npm sources generated from the lock files.
   - Access to `~/Music`, `~/Downloads` and removable drives; MPRIS, the tray icon and the control sockets work as in the other packages.

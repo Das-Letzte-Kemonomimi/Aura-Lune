@@ -48,8 +48,9 @@ pub(crate) async fn reset_part_conn(
             Database::save_theme_conn(conn, &theme).await?;
         }
         sqlx::query(
-            "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('active_theme_id', 'cyber-kitsune');",
+            "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('active_theme_id', ?1);",
         )
+        .bind(domain::DEFAULT_THEME_ID)
         .execute(conn)
         .await?;
     }

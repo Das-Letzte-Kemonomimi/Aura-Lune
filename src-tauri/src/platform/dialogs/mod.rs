@@ -32,6 +32,14 @@ pub fn dialog_outcome(exit_code: Option<i32>, stdout: &str) -> DialogOutcome {
     }
 }
 
+/// A kdialog filter (`*.a *.b|Label`) in the order zenity wants (`Label | *.a *.b`).
+pub fn zenity_filter(kdialog_filter: &str) -> String {
+    match kdialog_filter.split_once('|') {
+        Some((globs, label)) => format!("{} | {}", label.trim(), globs.trim()),
+        None => kdialog_filter.to_string(),
+    }
+}
+
 pub fn pick_folder() -> Result<Option<String>, CommandError> {
     imp::pick_folder()
 }
