@@ -408,7 +408,8 @@ pub struct MeasuredKeyBpm {
 }
 
 /// Like [`analyze_track_key_bpm`], for results nobody checks: it leaves out what it cannot find
-/// instead of filling in a placeholder, and fails when decoding was cut short.
+/// instead of filling in a placeholder, and fails on a decode timeout (a decoder error part-way
+/// still returns a result from the samples read).
 pub fn measure_track_key_bpm(uri_or_path: &str) -> Result<MeasuredKeyBpm, AnalysisError> {
     let (mut bpm, mut key) = read_key_bpm_tags(&crate::uri::local_path(uri_or_path));
     if bpm.is_none() || key.is_none() {

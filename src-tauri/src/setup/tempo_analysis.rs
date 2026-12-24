@@ -63,8 +63,9 @@ impl TempoAnalysis {
 }
 
 /// Runs `measure` on every track with an unknown tempo or key, most played first, until none are
-/// left or `keep_going` says stop. A file that is not there (an unmounted drive) or takes too long
-/// is left for later; one without a clear tempo or key is not tried again until it changes.
+/// left or `keep_going` says stop. Any error (missing file, timeout, or decoder failure) leaves the
+/// track for later; a successful decode without a clear tempo or key is saved so it is not tried
+/// again until it changes.
 pub async fn analyse_tempo_keys(
     db: &Database,
     keep_going: impl Fn() -> bool,
@@ -86,16 +87,12 @@ pub async fn analyse_tempo_keys(
         std::thread::sleep(pause);
         let found = match result {
             Ok(found) => found,
-            Err(e @ (AnalysisError::Timeout(_) | AnalysisError::FileNotFound(_))) => {
+            Err(e) => {
                 debug!(
                     "Will find the tempo of track {} another time: {e}",
                     track.id
                 );
                 continue;
-            }
-            Err(e) => {
-                debug!("Cannot find the tempo of track {}: {e}", track.id);
-                MeasuredKeyBpm::default()
             }
         };
         db.save_tempo_key(&track, found.bpm, found.key_name.as_deref())

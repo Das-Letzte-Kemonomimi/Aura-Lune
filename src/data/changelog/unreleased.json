@@ -339,6 +339,18 @@
     {
       "en": "Lyrics files saved in Japanese, Chinese or other older text encodings now load correctly, and Chinese lyrics no longer show every line twice.",
       "pl": "Pliki z tekstami zapisane w japońskim, chińskim lub innym starszym kodowaniu wczytują się teraz poprawnie, a chińskie teksty nie pokazują już każdego wersu dwa razy."
+    },
+    {
+      "en": "Pressing Escape while dragging the waveform in Full Screen now cancels the seek instead of closing Full Screen.",
+      "pl": "Naciśnięcie Escape podczas przeciągania fali utworu na pełnym ekranie anuluje teraz przewijanie zamiast zamykać pełny ekran."
+    },
+    {
+      "en": "Saving lyrics after adjusting line timing no longer shortens the following line when reloaded.",
+      "pl": "Zapisywanie tekstu po ręcznej zmianie czasu wersów nie skraca już kolejnego wersu po ponownym wczytaniu."
+    },
+    {
+      "en": "Background tempo and key analysis now retries tracks that failed to decode, for example after installing a missing audio codec, instead of leaving them marked as unknown.",
+      "pl": "Analiza tempa i tonacji w tle ponawia teraz próby dla utworów, których nie udało się odczytać, na przykład po zainstalowaniu brakującego kodeka, zamiast na stałe oznaczać je jako nieznane."
     }
   ]
 }

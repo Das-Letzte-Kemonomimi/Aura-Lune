@@ -21,7 +21,7 @@ import { LyricsDictionaryOffer } from './LyricsDictionaryOffer';
 import { LyricsHeader } from './LyricsHeader';
 import { LyricsLines } from './LyricsLines';
 import { LyricsSyncToolbar } from './LyricsSyncToolbar';
-import { formatLrcTime, shiftLine, toLrcLine } from './karaokeModel';
+import { cleanLineEnds, formatLrcTime, shiftLine, toLrcLine } from './karaokeModel';
 import { currentPositionMs, useLivePositionMs } from '../../state/livePlayback';
 import { Button, Callout, Spinner } from '../ui';
 import {
@@ -216,7 +216,8 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
 
     try {
       const lrcHeader = `[ti:${trackTitle}]\n[ar:${trackArtist}]\n[al:${trackAlbum || ''}]\n[by:Auralune - Das Letzte Kemonomimi]\n\n`;
-      const lrcBody = lyrics.lines.map((l) => toLrcLine(shiftLine(l, offsetMs))).join('\n');
+      const savedLines = cleanLineEnds(lyrics.lines.map((l) => shiftLine(l, offsetMs)));
+      const lrcBody = savedLines.map(toLrcLine).join('\n');
       const fullLrc = lrcHeader + lrcBody;
 
       const savedPath = await invoke<string>('save_lyrics_lrc', {
@@ -228,7 +229,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         prev
           ? {
               ...prev,
-              lines: prev.lines.map((l) => shiftLine(l, offsetMs)),
+              lines: cleanLineEnds(prev.lines.map((l) => shiftLine(l, offsetMs))),
               source: 'local_lrc',
             }
           : prev,

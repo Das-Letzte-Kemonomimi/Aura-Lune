@@ -28,6 +28,17 @@ export function shiftLine(line: LyricLineDto, deltaMs: number): LyricLineDto {
   };
 }
 
+/** Drops a line's `end_ms` when it is not strictly before the next line's start. */
+export function cleanLineEnds(lines: readonly LyricLineDto[]): LyricLineDto[] {
+  return lines.map((line, i) => {
+    const next = lines[i + 1];
+    if (line.end_ms == null || !next || line.end_ms < next.time_ms) return line;
+    const cleaned = { ...line };
+    delete cleaned.end_ms;
+    return cleaned;
+  });
+}
+
 /** `mm:ss.xx`, the LRC time format. */
 export function formatLrcTime(ms: number): string {
   const totalSec = Math.floor(ms / 1000);

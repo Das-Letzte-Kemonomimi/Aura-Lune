@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { activeLineIndex, shiftLine, toLrcLine } from './karaokeModel';
+import { activeLineIndex, cleanLineEnds, shiftLine, toLrcLine } from './karaokeModel';
 import type { LyricLineDto } from './lyricsStore';
 
 const line: LyricLineDto = {
@@ -45,6 +45,21 @@ describe('writing LRC', () => {
       [13_000, 13_500],
       [13_500, 14_000],
       [14_400, null],
+    ]);
+  });
+
+  it('drops end_ms when it overlaps or touches the next line start, keeping valid ends and the last line', () => {
+    const lines: LyricLineDto[] = [
+      { time_ms: 10_000, end_ms: 14_000, text: 'overlap' },
+      { time_ms: 13_000, end_ms: 15_000, text: 'touching' },
+      { time_ms: 15_000, end_ms: 16_500, text: 'valid gap' },
+      { time_ms: 17_000, end_ms: 20_000, text: 'last' },
+    ];
+    expect(cleanLineEnds(lines)).toEqual([
+      { time_ms: 10_000, text: 'overlap' },
+      { time_ms: 13_000, text: 'touching' },
+      { time_ms: 15_000, end_ms: 16_500, text: 'valid gap' },
+      { time_ms: 17_000, end_ms: 20_000, text: 'last' },
     ]);
   });
 });

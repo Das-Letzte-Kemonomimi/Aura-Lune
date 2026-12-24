@@ -77,7 +77,7 @@ Type=Application
 Categories=AudioVideo;Audio;Player;
 MimeType=audio/flac;audio/mpeg;audio/ogg;audio/opus;audio/x-wav;audio/aac;audio/m4a;audio/x-m4a;
 StartupNotify=true
-StartupWMClass=auralune-desktop
+StartupWMClass=auralune
 Keywords=audio;music;player;dsp;soundtouch;rubberband;mpris;pipewire;
 DESKTOP
 

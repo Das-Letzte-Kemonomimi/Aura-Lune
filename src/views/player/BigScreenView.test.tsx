@@ -190,6 +190,58 @@ describe('BigScreenView HUD visibility timer & guards', () => {
     });
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('cancels a waveform drag on Escape without closing Full Screen, then closes on the next Escape', () => {
+    const onClose = vi.fn();
+    const onSeek = vi.fn();
+    const onSeekCommit = vi.fn();
+    render(
+      <BigScreenView
+        {...makeProps({
+          onClose,
+          onSeek,
+          onSeekCommit,
+          waveformPeaks: [0.2, 0.5, 0.8, 0.4, 0.6],
+        })}
+      />,
+    );
+
+    const slider = within(screen.getByRole('region', { name: 'Now Playing' })).getByRole('slider');
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 200,
+      top: 0,
+      bottom: 64,
+      right: 200,
+      height: 64,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    act(() => {
+      fireEvent.pointerDown(slider, { button: 0, clientX: 40, pointerId: 1 });
+    });
+    act(() => {
+      fireEvent.pointerMove(window, { clientX: 120, pointerId: 1 });
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(onSeekCommit).not.toHaveBeenCalled();
+
+    act(() => {
+      fireEvent.pointerUp(slider, { clientX: 120, pointerId: 1 });
+    });
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSeek).not.toHaveBeenCalled();
+    expect(onSeekCommit).not.toHaveBeenCalled();
+  });
 });
 
 describe('BigScreenView showcase, queue & shortcuts', () => {
