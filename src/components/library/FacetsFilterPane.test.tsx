@@ -16,9 +16,9 @@ const track = (id: number, values: Partial<FacetTrack>): FacetTrack => ({
 
 const NONE: FacetSelection = { genre: null, artist: null, album: null, composer: null, format: null, decade: null };
 
-function renderPane(tracks: FacetTrack[], selected: Partial<FacetSelection> = {}) {
+function renderPane(tracks: FacetTrack[], selected: Partial<FacetSelection> = {}, artistsByTrack?: ReadonlyMap<number, string[]>) {
   const onSelect = vi.fn();
-  render(<FacetsFilterPane loc={en} tracks={tracks} albums={[]} selected={{ ...NONE, ...selected }} onSelect={onSelect} />);
+  render(<FacetsFilterPane loc={en} tracks={tracks} albums={[]} artistsByTrack={artistsByTrack} selected={{ ...NONE, ...selected }} onSelect={onSelect} />);
   return { onSelect };
 }
 
@@ -46,6 +46,13 @@ describe('FacetsFilterPane', () => {
     expect(column(en.library.decade).getByRole('button', { name: /1990/ }).textContent).toBe('1990–19991');
     // The genre column itself still offers the other genres.
     expect(column(en.library.sortGenre).getByRole('button', { name: /Rock/ })).toBeTruthy();
+  });
+
+  it('lists the canonical artists of a track', () => {
+    const credits = new Map([[1, ['Aiko', 'Miwa']], [2, ['Aiko']]]);
+    renderPane([track(1, { artist: 'aiko, miwa' }), track(2, { artist: 'AIKO' }), track(3, { artist: 'Uncredited' })], {}, credits);
+    const names = column(en.library.sortArtist).getAllByRole('button').slice(1).map((button) => button.textContent);
+    expect(names).toEqual(['Aiko2', 'Miwa1', 'Uncredited1']);
   });
 
   it('clears a value that is clicked again', () => {

@@ -1,5 +1,10 @@
 {
-  "added": [],
+  "added": [
+    {
+      "en": "The artist page has a new Same artist as… button that lists two names under one artist. Your files stay unchanged, and you can undo it at any time.",
+      "pl": "Na stronie wykonawcy pojawił się przycisk Ten sam wykonawca co…, który łączy dwie nazwy w jednego wykonawcę. Pliki pozostają bez zmian, a połączenie można w każdej chwili cofnąć."
+    }
+  ],
   "changed": [
     {
       "en": "Added a direct Remove from playlist button on playlist rows and on the Now Playing bar instead of keeping it only inside the overflow menu.",
@@ -8,6 +13,10 @@
     {
       "en": "Adding songs to a playlist now searches the whole library and keeps your selection when you change the search.",
       "pl": "Dodawanie utworów do playlisty przeszukuje teraz całą bibliotekę i zachowuje zaznaczenie po zmianie wyszukiwania."
+    },
+    {
+      "en": "The library now groups artists and albums more consistently: different spellings of a name become one artist, the discs of an album become one album, and collaborations are listed under each artist your library already knows.",
+      "pl": "Biblioteka spójniej grupuje wykonawców i albumy: różne zapisy nazwy to jeden wykonawca, płyty jednego wydania to jeden album, a wspólne utwory trafiają do każdego wykonawcy znanego już w bibliotece."
     }
   ],
   "fixed": [
@@ -30,6 +39,14 @@
     {
       "en": "The queue shows covers and audio quality for every library track again, and playing from Recap, Stats and cue sheets finds the right file.",
       "pl": "Kolejka znów pokazuje okładki i jakość dźwięku wszystkich utworów z biblioteki, a odtwarzanie z Podsumowania, Statystyk i arkuszy cue odnajduje właściwy plik."
+    },
+    {
+      "en": "The artist filter, grouping by artist, playlists, Autoplay and Recap now show the same artists as the Artists view.",
+      "pl": "Filtr wykonawców, grupowanie według wykonawcy, playlisty, Autoodtwarzanie i Podsumowanie pokazują teraz tych samych wykonawców co widok Wykonawcy."
+    },
+    {
+      "en": "Streamed songs in the queue no longer show the cover of another artist's album with the same title.",
+      "pl": "Strumieniowane utwory w kolejce nie pokazują już okładki albumu innego wykonawcy o tym samym tytule."
     }
   ]
 }

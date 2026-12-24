@@ -7,7 +7,7 @@ use crate::{Database, StorageError, TrackRecord};
 use domain::autoplay::AutoplaySeed;
 
 impl Database {
-    /// Random tracks sharing an artist, album artist or genre with the seed, outside
+    /// Random tracks sharing a primary artist, album artist or genre with the seed, outside
     /// `exclude_ids`. With `played_before`, tracks played at or after that Unix time are left out.
     pub async fn list_autoplay_candidates(
         &self,
@@ -23,7 +23,13 @@ impl Database {
             WHERE t.id NOT IN (SELECT value FROM json_each(?1))
               AND (?2 IS NULL OR t.last_played_at IS NULL OR t.last_played_at < ?2)
               AND (
-                  LOWER(t.artist) IN (SELECT LOWER(value) FROM json_each(?3))
+                  t.id IN (
+                      SELECT ta.track_id FROM artists ar
+                      JOIN track_artists ta ON ta.artist_id = ar.id AND ta.role = 'primary'
+                      WHERE ar.name IN (SELECT value FROM json_each(?3))
+                  )
+                  -- Also finds tracks that have no credits yet.
+                  OR LOWER(t.artist) IN (SELECT LOWER(value) FROM json_each(?3))
                   OR LOWER(t.album_artist) IN (SELECT LOWER(value) FROM json_each(?4))
                   OR EXISTS (
                       SELECT 1 FROM json_each(?5) AS g

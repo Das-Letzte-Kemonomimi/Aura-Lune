@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use storage::{ArtistIndexEntry, Database};
+use storage::{ArtistIndexEntry, Database, GROUPING_RULES_VERSION, TrackArtist};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{debug, info, warn};
 
@@ -27,6 +27,10 @@ const BACKUP_PREFIX: &str = "library-pre-refresh-";
 /// Copies taken by folder watching rotate on their own, so deleting a few files cannot push
 /// out the copy from before a full scan.
 const WATCH_BACKUP_PREFIX: &str = "library-pre-watch-";
+/// The copy from before new grouping rules were applied.
+const REGROUP_BACKUP_PREFIX: &str = "library-pre-regroup-";
+/// The [`GROUPING_RULES_VERSION`] the library was last grouped with.
+const SETTING_GROUPING_RULES: &str = "library.groupingRulesVersion";
 /// Progress events are capped at 10 Hz; a phase change is always sent.
 const PROGRESS_MIN_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -213,17 +217,14 @@ pub(crate) async fn run_watched_paths(
     vanished.extend(checked.1);
 
     let mut changed = 0usize;
-    let mut touched_ids: Vec<i64> = Vec::new();
     if !existing.is_empty() {
-        let (summary, touched) = state
+        let summary = state
             .scanner
-            .scan_paths_detailed(&existing, &state.db, &library::ScanOptions::default())
+            .scan_paths_with_options(&existing, &state.db, &library::ScanOptions::default())
             .await?;
         changed += summary.new_or_updated_tracks;
-        touched_ids.extend(touched);
     }
 
-    let mut removed_any = false;
     if !vanished.is_empty() {
         let ids_by_path = state.db.find_track_ids_by_paths_or_uris(&vanished).await?;
         if !ids_by_path.is_empty() {
@@ -234,20 +235,12 @@ pub(crate) async fn run_watched_paths(
                 .map(|(t, _)| (t.id, t.album_id))
                 .collect();
             let removed = state.db.delete_tracks_by_ids(&to_delete).await?;
-            if removed > 0 {
-                changed += removed;
-                removed_any = true;
-            }
+            changed += removed;
         }
     }
 
     if changed > 0 {
-        let _ = state.db.reconcile_albums().await;
-        if removed_any {
-            let _ = state.db.reconcile_artists().await;
-        } else if !touched_ids.is_empty() {
-            let _ = state.db.reconcile_artists_for_tracks(&touched_ids).await;
-        }
+        regroup_library_locked(state).await;
         state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, changed);
     }
@@ -318,50 +311,75 @@ pub async fn get_library_refresh_progress(
 pub async fn get_artist_index(
     state: State<'_, AppState>,
 ) -> Result<Vec<ArtistIndexEntry>, CommandError> {
-    let index = state.db.artist_index().await?;
-    if !index.is_empty() || state.db.count_tracks().await? == 0 {
-        return Ok(index);
-    }
-    // A library from before artist credits existed: build them once.
-    let _guard = state.jobs.library.lock.lock().await;
-    state.db.reconcile_artists().await?;
     Ok(state.db.artist_index().await?)
 }
 
-/// Regroups albums and updates artist credits for `track_ids` (or full library when `None`).
-/// Caller may already hold `library_job.lock`.
-pub async fn reconcile_library_incremental_unlocked(state: &AppState, track_ids: &[i64]) {
-    let started = Instant::now();
-    if let Err(err) = state.db.reconcile_albums().await {
-        warn!("Album regrouping failed: {err}");
-    }
-    if !track_ids.is_empty()
-        && let Err(err) = state.db.reconcile_artists_for_tracks(track_ids).await
-    {
-        warn!("Incremental artist regrouping failed: {err}");
-    }
-    debug!(
-        "Incremental library regrouping ({} tracks) took {:?}",
-        track_ids.len(),
-        started.elapsed()
-    );
+/// The artists credited on a track, in the order its tag names them.
+#[tauri::command]
+pub async fn get_track_artists(
+    state: State<'_, AppState>,
+    track_id: i64,
+) -> Result<Vec<TrackArtist>, CommandError> {
+    let mut credits = state.db.list_track_artists(&[track_id]).await?;
+    Ok(credits.remove(&track_id).unwrap_or_default())
 }
 
-/// Regroups albums and artists after a scan or tag edit. Skipped while a refresh runs (the
-/// refresh regroups at its end anyway).
-pub async fn reconcile_library(state: &AppState) {
+/// Regroups albums and artists. The caller holds `jobs.library.lock`.
+pub(super) async fn regroup_library_locked(state: &AppState) {
+    let started = Instant::now();
+    match state.db.reconcile_library().await {
+        Ok(summary) => debug!(
+            "Library regrouping took {:?}: {summary:?}",
+            started.elapsed()
+        ),
+        Err(err) => warn!("Library regrouping failed: {err}"),
+    }
+}
+
+/// Regroups albums and artists after a tag edit. Skipped while a library job runs (it regroups at
+/// its end anyway).
+pub async fn regroup_library(state: &AppState) {
     let Ok(_guard) = state.jobs.library.lock.try_lock() else {
         debug!("Library regrouping skipped: a library job is running");
         return;
     };
-    let started = Instant::now();
-    if let Err(err) = state.db.reconcile_albums().await {
-        warn!("Album regrouping failed: {err}");
+    regroup_library_locked(state).await;
+}
+
+/// Regroups a library that an older version grouped, once per [`GROUPING_RULES_VERSION`]. A copy
+/// of the database is kept first; without one the library is left alone until the next start.
+pub(crate) async fn run_startup_regrouping(app: &AppHandle, state: &AppState) {
+    let _guard = state.jobs.library.lock.lock().await;
+    match regroup_after_update(app, state).await {
+        Ok(true) => {
+            let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, 1usize);
+        }
+        Ok(false) => {}
+        Err(err) => warn!("Regrouping the library after an update failed: {err}"),
     }
-    if let Err(err) = state.db.reconcile_artists().await {
-        warn!("Artist regrouping failed: {err}");
+}
+
+/// Whether anything changed.
+async fn regroup_after_update(app: &AppHandle, state: &AppState) -> Result<bool, CommandError> {
+    let stored = state.db.get_app_setting(SETTING_GROUPING_RULES).await?;
+    let version = stored.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    if version >= GROUPING_RULES_VERSION {
+        return Ok(false);
     }
-    debug!("Library regrouping took {:?}", started.elapsed());
+    let mut changed = false;
+    if state.db.count_tracks().await? > 0 {
+        let backup = new_backup_path(app, REGROUP_BACKUP_PREFIX).await?;
+        state.db.library_backup_into(&backup).await?;
+        prune_backups_in_parent(&backup, REGROUP_BACKUP_PREFIX).await?;
+        let summary = state.db.reconcile_library().await?;
+        info!("Regrouped the library with new rules: {summary:?}");
+        changed = summary.changed;
+    }
+    state
+        .db
+        .set_app_setting(SETTING_GROUPING_RULES, &GROUPING_RULES_VERSION.to_string())
+        .await?;
+    Ok(changed)
 }
 
 pub(crate) async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {

@@ -1,33 +1,10 @@
-//! Storing what a scan found: artists, albums and tracks.
+//! Storing what a scan found: albums and tracks. Artists follow in `reconcile_library`.
 
 use crate::{Database, RefreshedTags, ScannedTrack, StorageError, TrackRecord};
 use sqlx::Row;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 impl Database {
-    async fn ensure_artist_conn(
-        conn: &mut sqlx::SqliteConnection,
-        name: &str,
-    ) -> Result<(), StorageError> {
-        sqlx::query("INSERT INTO artists (name) VALUES (?1) ON CONFLICT(name) DO NOTHING;")
-            .bind(name)
-            .execute(conn)
-            .await?;
-        Ok(())
-    }
-
-    async fn upsert_artist_conn(
-        conn: &mut sqlx::SqliteConnection,
-        name: &str,
-    ) -> Result<i64, StorageError> {
-        Self::ensure_artist_conn(conn, name).await?;
-        let id: i64 = sqlx::query_scalar("SELECT id FROM artists WHERE name = ?1 LIMIT 1;")
-            .bind(name)
-            .fetch_one(conn)
-            .await?;
-        Ok(id)
-    }
-
     pub(super) async fn upsert_album_conn(
         conn: &mut sqlx::SqliteConnection,
         title: &str,
@@ -139,12 +116,6 @@ impl Database {
         Ok(rec.get::<i64, _>("id"))
     }
 
-    /// Inserts or updates an artist and returns its ID.
-    pub async fn upsert_artist(&self, name: &str) -> Result<i64, StorageError> {
-        let mut conn = self.pool.acquire().await?;
-        Self::upsert_artist_conn(&mut conn, name).await
-    }
-
     /// Inserts or updates an album and returns its ID.
     pub async fn upsert_album(
         &self,
@@ -166,7 +137,7 @@ impl Database {
         .await
     }
 
-    /// Atomically saves a scanned track along with its artist and album in one transaction.
+    /// Atomically saves a scanned track along with its album in one transaction.
     ///
     /// Prevents orphaned empty albums if persisting the track fails.
     pub async fn save_scanned_track(
@@ -179,7 +150,6 @@ impl Database {
         release_mbid: Option<&str>,
     ) -> Result<i64, StorageError> {
         let mut tx = self.pool.begin().await?;
-        Self::ensure_artist_conn(&mut tx, &track.artist).await?;
         let album_id = Self::upsert_album_conn(
             &mut tx,
             album_title,
@@ -194,7 +164,7 @@ impl Database {
         Ok(track_id)
     }
 
-    /// Atomically saves a batch of scanned tracks along with their artists and albums in one transaction.
+    /// Atomically saves a batch of scanned tracks along with their albums in one transaction.
     ///
     /// Returns the persisted track IDs in slice order.
     pub async fn save_scanned_tracks(
@@ -206,16 +176,11 @@ impl Database {
         }
 
         let mut tx = self.pool.begin().await?;
-        let mut seen_artists: HashSet<&str> = HashSet::new();
         // Cache `(album_title, album_artist) -> (album_id, has_year, has_cover, has_mbid)` within the tx.
         let mut seen_albums: HashMap<(&str, &str), (i64, bool, bool, bool)> = HashMap::new();
         let mut ids = Vec::with_capacity(tracks.len());
 
         for item in tracks {
-            if seen_artists.insert(item.record.artist.as_str()) {
-                Self::ensure_artist_conn(&mut tx, &item.record.artist).await?;
-            }
-
             let album_key = (item.album_title.as_str(), item.album_artist.as_str());
             let need_upsert = match seen_albums.get(&album_key) {
                 Some(&(_, has_year, has_cover, has_mbid)) => {

@@ -20,11 +20,18 @@ describe('resolveQueueTrackMetaFromLookup', () => {
     expect(resolveQueueTrackMetaFromLookup(item({ uri: '/m/zen.flac' }), buildQueueTrackLookup([track], [album])).track).toBe(track);
   });
 
-  it('falls back to album title (case/whitespace-insensitive) and the file extension', () => {
-    const meta = resolveQueueTrackMetaFromLookup(item({ album: '  kimi NO na WA ' }), buildQueueTrackLookup([], [album]));
+  it('falls back to album title and artist (case/whitespace-insensitive) and the file extension', () => {
+    const meta = resolveQueueTrackMetaFromLookup(item({ album: '  kimi NO na WA ', artist: 'radwimps' }), buildQueueTrackLookup([], [album]));
     expect(meta.album).toBe(album);
     expect(meta.format).toBe('MP3');
     expect(meta.track).toBeUndefined();
+  });
+
+  it('does not show an album of another artist with the same title', () => {
+    const lookup = buildQueueTrackLookup([], [album]);
+    const uri = 'auralune-provider://youtube/track/abc123';
+    expect(resolveQueueTrackMetaFromLookup(item({ album: album.title, artist: 'Cover Band' }), lookup).album).toBeNull();
+    expect(resolveQueueTrackMetaFromLookup(item({ uri, album: album.title, artist: 'Cover Band' }), lookup).album).toBeNull();
   });
 
   it('uses AUDIO when nothing is known', () => {

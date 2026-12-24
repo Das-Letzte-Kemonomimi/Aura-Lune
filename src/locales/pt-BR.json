@@ -501,7 +501,6 @@
       "relinking": "Localizando arquivos movidos",
       "merging-duplicates": "Unindo duplicadas",
       "grouping-albums": "Agrupando álbuns",
-      "grouping-artists": "Agrupando artistas",
       "finishing": "Finalizando"
     },
     "refreshSummaryTitle": "Biblioteca atualizada, músicas verificadas: {0}",
@@ -520,6 +519,16 @@
       "possible_duplicates": "Possíveis duplicadas para revisar: {0}"
     },
     "alsoAppearsOn": "Também aparece em",
+    "artistMerge": {
+      "open": "Mesmo artista que…",
+      "hint": "{0} aparecerá no artista que você escolher. Seus arquivos não mudam, e você pode desfazer isso.",
+      "search": "Buscar artistas",
+      "empty": "Nenhum artista corresponde a \"{0}\".",
+      "alsoListed": "Também listado aqui",
+      "separate": "Listar separadamente",
+      "merged": "{0} agora aparece como {1}.",
+      "separated": "{0} voltou a aparecer separadamente."
+    },
     "scanning": "Escaneando arquivos...",
     "runScan": "Iniciar escaneamento",
     "tracks": "Faixas",

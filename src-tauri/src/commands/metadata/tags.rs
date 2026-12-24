@@ -77,7 +77,7 @@ pub async fn update_track_metadata(
             },
         )
         .await?;
-    crate::commands::library_refresh::reconcile_library(&state).await;
+    crate::commands::library_refresh::regroup_library(&state).await;
 
     let _ = app.emit(
         crate::commands::library::LIBRARY_TAGS_REFRESHED_EVENT,

@@ -23,6 +23,8 @@ import type {
 } from './libraryListTypes';
 import { albumOrderNeedsTracks, listAlbums } from './localAlbumListModel';
 import { buildSearchIndex, filterTracks, getAlbumMeta, sortTracks, type AlbumTextMeta } from './localTrackListModel';
+import { primaryArtistsByTrack } from '../utils/trackArtists';
+import { useCanonicalArtistIndex } from './useCanonicalArtistIndex';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 import { savedSmartFilter, useSmartPlaylists } from './useSmartPlaylists';
 
@@ -157,6 +159,9 @@ export function useLibraryQueryState({
     [isListedLocally, tracks, albumTextById],
   );
 
+  const artistIndex = useCanonicalArtistIndex(tracks, isLibraryActive && (librarySubView === 'artists' || isFacetsFilterEnabled));
+  const artistsByTrack = useMemo(() => primaryArtistsByTrack(artistIndex), [artistIndex]);
+
   const filteredTracks = useMemo(() => {
     if (trackPage !== null) return trackPage.tracks;
     if (!isListedLocally) return tracks;
@@ -168,6 +173,7 @@ export function useLibraryQueryState({
       nowSeconds: forgottenNowSeconds,
       facetFormat: facetSelectedFormat,
       facetArtist: facetSelectedArtist,
+      artistsByTrack,
       facetComposer: facetSelectedComposer,
       facetAlbumId: facetSelectedAlbumId,
       trackFilters,
@@ -175,6 +181,7 @@ export function useLibraryQueryState({
     });
   }, [
     albumTextById,
+    artistsByTrack,
     deferredSearch,
     facetSelectedAlbumId,
     facetSelectedArtist,
@@ -386,6 +393,8 @@ export function useLibraryQueryState({
     setAlbumCoverFilter,
     albumsWithCoverCount,
     albumsWithoutCoverCount,
+    artistIndex,
+    artistsByTrack,
     filteredTracks,
     sortedTracks,
     sortedAlbums,

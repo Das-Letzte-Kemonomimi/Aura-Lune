@@ -1,5 +1,6 @@
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 import type { Playlist } from '../../types/playlist';
+import { artistsOf, type ArtistsByTrack } from '../../utils/trackArtists';
 import { isHiRes, trackComparator, type LibrarySortField } from '../library/sections/trackModel';
 
 export type PlaylistSortField = 'updated' | 'name' | 'tracks' | 'duration' | 'created';
@@ -95,7 +96,7 @@ export function filterAndSortPlaylists(
 /**
  * Computes rich stats for the open playlist detail hero (artists, albums, formats, BPM, duplicates).
  */
-export function computePlaylistDetailStats(tracks: readonly TrackRecord[]): PlaylistDetailStats {
+export function computePlaylistDetailStats(tracks: readonly TrackRecord[], artistsByTrack?: ArtistsByTrack): PlaylistDetailStats {
   let totalDurationMs = 0;
   let hasHiRes = false;
   let minBpm = Number.POSITIVE_INFINITY;
@@ -111,8 +112,7 @@ export function computePlaylistDetailStats(tracks: readonly TrackRecord[]): Play
   for (const t of tracks) {
     totalDurationMs += t.duration_ms || 0;
     if (isHiRes(t)) hasHiRes = true;
-    const trimmedArtist = t.artist.trim();
-    if (trimmedArtist) artists.add(trimmedArtist.toLowerCase());
+    for (const artist of artistsOf(t, artistsByTrack)) artists.add(artist.toLowerCase());
     if (t.album_id !== null && t.album_id !== undefined) albums.add(t.album_id);
     if (t.format) formats.add(t.format.toUpperCase());
     if (t.bpm && t.bpm > 0 && Number.isFinite(t.bpm)) {

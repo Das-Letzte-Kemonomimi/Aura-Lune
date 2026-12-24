@@ -1,7 +1,7 @@
 //! Commands for managing the music library, indexing, statistics and track metadata.
 
 use super::error::CommandError;
-use super::library_refresh::{ProgressEmitter, reconcile_library_incremental_unlocked};
+use super::library_refresh::{ProgressEmitter, regroup_library_locked};
 use crate::AppState;
 use domain::queue::QueueItem;
 use library::ScanOptions;
@@ -70,22 +70,17 @@ pub async fn scan_library(
     info!("Library scan started for: {}", folder_path);
     let result = state
         .scanner
-        .scan_directory_detailed(&folder_path, &state.db, &options)
+        .scan_directory_with_options(&folder_path, &state.db, &options)
         .await;
     emitter.finish();
-    let (summary, touched_ids) = result?;
+    let summary = result?;
 
     if !summary.cancelled {
         super::library_refresh::remember_scan_root(&state.db, &folder_path).await;
         state.jobs.watched_folders_changed.notify_one();
     }
     if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
-        if summary.removed_stale > 0 {
-            let _ = state.db.reconcile_albums().await;
-            let _ = state.db.reconcile_artists().await;
-        } else {
-            reconcile_library_incremental_unlocked(&state, &touched_ids).await;
-        }
+        regroup_library_locked(&state).await;
         state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }
@@ -138,10 +133,10 @@ pub async fn scan_paths(
     let path_bufs: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     let result = state
         .scanner
-        .scan_paths_detailed(&path_bufs, &state.db, &options)
+        .scan_paths_with_options(&path_bufs, &state.db, &options)
         .await;
     emitter.finish();
-    let (summary, touched_ids) = result?;
+    let summary = result?;
 
     // A scanned directory becomes a library folder; single files are ignored.
     if !summary.cancelled {
@@ -151,12 +146,7 @@ pub async fn scan_paths(
         state.jobs.watched_folders_changed.notify_one();
     }
     if summary.new_or_updated_tracks > 0 || summary.removed_stale > 0 {
-        if summary.removed_stale > 0 {
-            let _ = state.db.reconcile_albums().await;
-            let _ = state.db.reconcile_artists().await;
-        } else {
-            reconcile_library_incremental_unlocked(&state, &touched_ids).await;
-        }
+        regroup_library_locked(&state).await;
         state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
     }

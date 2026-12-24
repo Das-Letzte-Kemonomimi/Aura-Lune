@@ -4,6 +4,8 @@
 //! people in different roles. [`parse_artist_credits`] splits it into [`Credit`]s, and
 //! [`artist_match_key`] gives every spelling of one name (case, swapped Japanese name order,
 //! romaji long vowels, macrons) the same key, so the library can group and count by person.
+//! What depends on the whole library (known names, merged artists) is in
+//! [`crate::artist_directory`].
 
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
@@ -48,8 +50,9 @@ impl Credit {
     }
 }
 
-/// Infix markers that start a featured-artist part (matched case-insensitively).
-const FEATURED_INFIXES: &[&str] = &[" featuring ", " feat. ", " feat ", " ft. ", " × "];
+/// Infix markers that start a featured-artist part (matched case-insensitively). After a dot the
+/// space is optional: `A feat.B`.
+const FEATURED_INFIXES: &[&str] = &[" featuring ", " feat.", " feat ", " ft.", " × "];
 
 /// Separators between independent credits. `&` and `,` are deliberately absent: they usually
 /// belong to one act's name (`Simon & Garfunkel`, `TENMON & Eiichiro Yanagi`).
@@ -73,7 +76,7 @@ fn classify_block(inner: &str) -> Option<BlockKind> {
         }
         return None;
     }
-    for prefix in ["featuring ", "feat. ", "feat ", "ft. "] {
+    for prefix in ["featuring ", "feat.", "feat ", "ft."] {
         if lower.starts_with(prefix) {
             return Some(BlockKind::Featured(
                 trimmed[prefix.len()..].trim().to_string(),
@@ -223,10 +226,46 @@ fn is_vowel(c: char) -> bool {
     matches!(c, 'a' | 'e' | 'i' | 'o' | 'u')
 }
 
+/// Consonants that can start a romaji syllable.
+const ROMAJI_ONSETS: &[&str] = &[
+    "k", "s", "t", "n", "h", "f", "m", "y", "r", "w", "g", "z", "j", "d", "b", "p", "sh", "ch",
+    "ts", "ky", "sy", "ty", "ny", "hy", "my", "ry", "gy", "zy", "jy", "by", "py",
+];
+
+/// Whether a word can be romaji: syllables of an optional consonant and a vowel, or a lone `n`
+/// (`m` before `b` and `p`), with doubled consonants (`kk`, `tch`). `shindou` is, `good` is not.
+fn is_romaji(token: &str) -> bool {
+    let mut rest = token;
+    while !rest.is_empty() {
+        let onset_len = rest.find(is_vowel).unwrap_or(rest.len());
+        let (onset, tail) = rest.split_at(onset_len);
+        // The word ends in a consonant, which only `n` can do.
+        if tail.is_empty() {
+            return onset == "n";
+        }
+        let starts_syllable = |onset: &str| onset.is_empty() || ROMAJI_ONSETS.contains(&onset);
+        let doubled = |onset: &str| {
+            let mut chars = onset.chars();
+            let first = chars.next();
+            onset == "tch"
+                || (first == chars.next() && first.is_some() && starts_syllable(&onset[1..]))
+        };
+        let after_nasal = onset
+            .strip_prefix('n')
+            .or_else(|| onset.strip_prefix('m').filter(|o| matches!(*o, "b" | "p")));
+        if !starts_syllable(onset) && !doubled(onset) && !after_nasal.is_some_and(starts_syllable) {
+            return false;
+        }
+        rest = &tail[1..];
+    }
+    true
+}
+
 /// Collapses romaji long vowels (`ou`, `oo` → `o`, `uu` → `u`) when the next letter is not a
-/// vowel, so `Eiichirou` → `eiichiro` and `Shindou` → `shindo`, while `Louis` stays intact.
+/// vowel, so `Eiichirou` → `eiichiro` and `Shindou` → `shindo`. Words that cannot be romaji
+/// (`Good`, `Louis`) stay intact.
 fn collapse_long_vowels(token: &str) -> String {
-    if !token.is_ascii() {
+    if !token.is_ascii() || !is_romaji(token) {
         return token.to_string();
     }
     let chars: Vec<char> = token.chars().collect();
@@ -243,22 +282,47 @@ fn collapse_long_vowels(token: &str) -> String {
     out
 }
 
+/// The dakuten and handakuten of kana: part of the letter (`ド` is not `ト`), unlike accents.
+fn is_voicing_mark(c: char) -> bool {
+    matches!(c, '\u{3099}' | '\u{309A}')
+}
+
+/// Kana and kanji, which are written without spaces between words.
+fn is_japanese_letter(c: char) -> bool {
+    matches!(c,
+        '々' | '\u{3041}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}'
+        | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3134F}')
+}
+
 /// A spelling-insensitive identity key for one artist name.
 ///
 /// NFKC + casefold, diacritics and macrons stripped, punctuation turned into spaces, romaji long
 /// vowels collapsed and the tokens sorted, so `Shindou Chihiro` ≡ `Chihiro Shindou` and
-/// `Tenmon & Eiichirou Yanagi` ≡ `TENMON & Eiichiro Yanagi`.
+/// `Tenmon & Eiichirou Yanagi` ≡ `TENMON & Eiichiro Yanagi`. Spaces inside a Japanese name do not
+/// count (`岡部 啓一` ≡ `岡部啓一`). A name of symbols only (`!!!`) is its own key.
 pub fn artist_match_key(name: &str) -> String {
     let folded: String = name.nfkc().collect::<String>().to_lowercase();
-    let stripped: String = folded
+    let plain: String = folded
         .nfd()
-        .filter(|c| !is_combining_mark(*c))
+        .filter(|c| is_voicing_mark(*c) || !is_combining_mark(*c))
+        .nfc()
+        .collect();
+    let japanese = plain
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .all(is_japanese_letter);
+    let separated: String = plain
+        .chars()
+        .filter(|c| !(japanese && c.is_whitespace()))
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect();
-    let mut tokens: Vec<String> = stripped
+    let mut tokens: Vec<String> = separated
         .split_whitespace()
         .map(collapse_long_vowels)
         .collect();
+    if tokens.is_empty() {
+        return folded.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
     tokens.sort_unstable();
     tokens.join(" ")
 }

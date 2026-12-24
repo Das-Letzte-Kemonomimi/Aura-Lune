@@ -34,6 +34,8 @@ export function LibraryViewHost() {
       loc={prefs.loc}
       tracks={library.tracks}
       albums={library.albums}
+      artistIndex={library.artistIndex}
+      artistsByTrack={library.artistsByTrack}
       filteredTracks={library.filteredTracks}
       sortedTracks={library.sortedTracks}
       sortedAlbums={library.sortedAlbums}

@@ -5,7 +5,8 @@
 //! - [`schema`]: SQLite migrations, table schemas, indexes and default themes.
 //! - [`library`]: artists, albums, tracks and duplicate detection.
 //! - [`library_merge`]: merging duplicate tracks, path aliases and the pre-refresh backup.
-//! - [`library_reconcile`]: album regrouping and canonical artist credits.
+//! - `artist_aliases`: artists the listener merged by hand.
+//! - [`library_reconcile`]: one row per artist and album, worked out from the tags.
 //! - [`credits`]: cached song credits from MusicBrainz.
 //! - [`bookmarks`]: playback bookmarks and multi-point markers (cue points).
 //! - [`settings`]: app settings, visual themes and DSP presets.
@@ -21,6 +22,7 @@
 //! - [`stems`]: stem separation results and multitrack mix projects (Moises-like).
 
 pub mod analysis;
+mod artist_aliases;
 pub mod autoplay;
 pub mod bookmarks;
 pub mod cover_lookup;
@@ -52,6 +54,7 @@ mod schema_v23;
 mod schema_v24;
 mod schema_v25;
 mod schema_v26;
+mod schema_v27;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;
@@ -61,12 +64,15 @@ pub mod stems;
 pub mod tempo_keys;
 mod track_search;
 
+pub use artist_aliases::MergedArtist;
 pub use embeddings::{EmbeddingCounts, PendingEmbedding};
 pub use library_merge::{MergeOutcome, RefreshTrackRow};
 pub use library_query::{
     AlbumWithStatsRecord, LibrarySummary, LibraryTrackGroup, LibraryTrackPage, LibraryTrackQuery,
 };
-pub use library_reconcile::ArtistIndexEntry;
+pub use library_reconcile::{
+    ArtistIndexEntry, GROUPING_RULES_VERSION, ReconcileSummary, TrackArtist,
+};
 pub use models::*;
 pub use recap::*;
 pub use smart_playlists::SmartTrackRow;

@@ -202,7 +202,6 @@ export type LibraryRefreshPhase =
   | 'relinking'
   | 'merging-duplicates'
   | 'grouping-albums'
-  | 'grouping-artists'
   | 'finishing';
 
 export interface LibraryRefreshProgress {
@@ -245,6 +244,19 @@ export interface ArtistIndexEntry {
   name: string;
   primary_track_ids: number[];
   other_track_ids: number[];
+}
+
+/** One artist credited on a track. */
+export interface TrackArtist {
+  id: number;
+  name: string;
+  role: 'primary' | 'featured' | 'voice';
+}
+
+/** An artist merged by hand and the one it is listed under now. */
+export interface MergedArtist {
+  name: string;
+  shown_as: string;
 }
 
 /** What the library is made of. */

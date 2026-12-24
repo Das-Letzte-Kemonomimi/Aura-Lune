@@ -21,6 +21,7 @@ pub mod state;
 pub mod updater;
 
 pub use commands::analysis::*;
+pub use commands::artist_merge::*;
 pub use commands::audio_report::*;
 pub use commands::autoeq::*;
 pub use commands::bookmarks::*;
@@ -186,6 +187,10 @@ pub fn run() {
             remove_library_folder,
             check_library_folders,
             get_artist_index,
+            get_track_artists,
+            list_merged_artists,
+            merge_artists,
+            unmerge_artist,
             get_library_summary,
             query_library_tracks,
             get_library_albums_with_stats,

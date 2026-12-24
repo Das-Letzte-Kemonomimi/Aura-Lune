@@ -501,7 +501,6 @@
       "relinking": "Finding moved files",
       "merging-duplicates": "Merging duplicates",
       "grouping-albums": "Grouping albums",
-      "grouping-artists": "Grouping artists",
       "finishing": "Finishing up"
     },
     "refreshSummaryTitle": "Library refreshed, songs checked: {0}",
@@ -520,6 +519,16 @@
       "possible_duplicates": "Possible duplicates to look at: {0}"
     },
     "alsoAppearsOn": "Also appears on",
+    "artistMerge": {
+      "open": "Same artist as…",
+      "hint": "{0} will be listed under the artist you pick. Your files stay unchanged, and you can undo this.",
+      "search": "Search artists",
+      "empty": "No artist matches \"{0}\".",
+      "alsoListed": "Also listed here",
+      "separate": "List separately",
+      "merged": "{0} is now listed under {1}.",
+      "separated": "{0} is listed separately again."
+    },
     "scanning": "Scanning files...",
     "runScan": "Start Scan",
     "tracks": "Tracks",

@@ -1,6 +1,11 @@
-//! Artist credits and the artist index.
+//! Artist rows, track credits and the artist index.
 
-use super::*;
+use super::{ArtistRow, CreditRow, Library};
+use crate::{Database, StorageError};
+use domain::artist_directory::{ArtistDirectory, DirectoryCredit};
+use serde::{Deserialize, Serialize};
+use sqlx::{Row, SqliteConnection};
+use std::collections::{HashMap, HashSet};
 
 /// Rows per multi-row `INSERT` into `track_artists` (4 parameters each).
 const CREDIT_INSERT_CHUNK: usize = 200;
@@ -16,329 +21,218 @@ pub struct ArtistIndexEntry {
     pub other_track_ids: Vec<i64>,
 }
 
-/// Track id, artist match key, role and position.
-type Credit = (i64, String, &'static str, i64);
-
-struct ParsedArtistsPlan {
-    credits: Vec<Credit>,
-    variants: HashMap<String, HashMap<String, usize>>,
-    merged_variants: usize,
+/// One artist credited on a track.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackArtist {
+    pub id: i64,
+    pub name: String,
+    /// `primary`, `featured` or `voice`.
+    pub role: String,
 }
 
-fn parse_artists_plan(tracks: Vec<(i64, String)>) -> ParsedArtistsPlan {
-    let mut credits: Vec<Credit> = Vec::new();
-    let mut variants: HashMap<String, HashMap<String, usize>> = HashMap::new();
-    for (track_id, raw) in &tracks {
-        for (position, credit) in parse_artist_credits(raw).into_iter().enumerate() {
-            let key = artist_match_key(&credit.name);
-            *variants
-                .entry(key.clone())
-                .or_default()
-                .entry(credit.name)
-                .or_default() += 1;
-            credits.push((*track_id, key, credit.role.as_str(), position as i64));
+struct NamedArtist {
+    key: String,
+    name: String,
+}
+
+/// What has to change in `artists` and `track_artists`.
+pub(super) struct ArtistPlan {
+    /// Rows that keep their id under another name or key.
+    renamed: Vec<(i64, NamedArtist)>,
+    added: Vec<NamedArtist>,
+    removed: Vec<i64>,
+    /// The new credits of every track whose stored ones are wrong; none for some.
+    credits: Vec<(i64, Vec<DirectoryCredit>)>,
+    /// Id per artist key, without the added ones.
+    ids: HashMap<String, i64>,
+    pub(super) merged_spellings: usize,
+}
+
+impl ArtistPlan {
+    pub(super) fn of(library: &Library, directory: &ArtistDirectory) -> Self {
+        let ids = existing_ids(&library.artists, directory);
+        let rows: HashMap<i64, &ArtistRow> = library.artists.iter().map(|a| (a.id, a)).collect();
+
+        let mut renamed = Vec::new();
+        let mut added = Vec::new();
+        for (key, name) in directory.artists() {
+            let artist = NamedArtist {
+                key: key.to_string(),
+                name: name.to_string(),
+            };
+            match ids.get(key) {
+                None => added.push(artist),
+                Some(id) => {
+                    let row = rows[id];
+                    if row.name != name || row.match_key.as_deref() != Some(key) {
+                        renamed.push((*id, artist));
+                    }
+                }
+            }
+        }
+        let used: HashSet<i64> = ids.values().copied().collect();
+        let removed = rows.into_keys().filter(|id| !used.contains(id)).collect();
+
+        Self {
+            renamed,
+            added,
+            removed,
+            credits: changed_credits(library, directory, &ids),
+            ids,
+            merged_spellings: directory.merged_spellings(),
         }
     }
-    let merged_variants: usize = variants.values().map(|v| v.len().saturating_sub(1)).sum();
-    ParsedArtistsPlan {
-        credits,
-        variants,
-        merged_variants,
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.renamed.is_empty()
+            && self.added.is_empty()
+            && self.removed.is_empty()
+            && self.credits.is_empty()
+    }
+
+    pub(super) async fn apply(mut self, conn: &mut SqliteConnection) -> Result<(), StorageError> {
+        let changed_tracks: Vec<i64> = self.credits.iter().map(|(id, _)| *id).collect();
+        sqlx::query(
+            "DELETE FROM track_artists WHERE track_id IN (SELECT value FROM json_each(?1));",
+        )
+        .bind(serde_json::to_string(&changed_tracks)?)
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query("DELETE FROM artists WHERE id IN (SELECT value FROM json_each(?1));")
+            .bind(serde_json::to_string(&self.removed)?)
+            .execute(&mut *conn)
+            .await?;
+
+        // Names and keys are unique, and one row may take over what another still holds.
+        let renamed_ids: Vec<i64> = self.renamed.iter().map(|(id, _)| *id).collect();
+        sqlx::query(
+            "UPDATE artists SET name = char(1) || id, match_key = NULL
+             WHERE id IN (SELECT value FROM json_each(?1));",
+        )
+        .bind(serde_json::to_string(&renamed_ids)?)
+        .execute(&mut *conn)
+        .await?;
+        for (id, artist) in &self.renamed {
+            sqlx::query("UPDATE artists SET name = ?1, match_key = ?2 WHERE id = ?3;")
+                .bind(&artist.name)
+                .bind(&artist.key)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+        }
+        for artist in self.added {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO artists (name, match_key) VALUES (?1, ?2) RETURNING id;",
+            )
+            .bind(&artist.name)
+            .bind(&artist.key)
+            .fetch_one(&mut *conn)
+            .await?;
+            self.ids.insert(artist.key, id);
+        }
+
+        let rows: Vec<CreditRow> = self
+            .credits
+            .iter()
+            .flat_map(|(track_id, credits)| credit_rows(*track_id, credits, &self.ids))
+            .collect();
+        for chunk in rows.chunks(CREDIT_INSERT_CHUNK) {
+            let values = vec!["(?, ?, ?, ?)"; chunk.len()].join(", ");
+            let sql = format!(
+                "INSERT INTO track_artists (track_id, artist_id, role, position) VALUES {values};"
+            );
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+            for row in chunk {
+                query = query
+                    .bind(row.track_id)
+                    .bind(row.artist_id)
+                    .bind(&row.role)
+                    .bind(row.position);
+            }
+            query.execute(&mut *conn).await?;
+        }
+        Ok(())
+    }
+}
+
+/// The stored row of each artist: the one with its key, else the one with its name.
+fn existing_ids(rows: &[ArtistRow], directory: &ArtistDirectory) -> HashMap<String, i64> {
+    let by_key: HashMap<&str, i64> = rows
+        .iter()
+        .filter_map(|row| Some((row.match_key.as_deref()?, row.id)))
+        .collect();
+    let by_name: HashMap<&str, i64> = rows.iter().map(|row| (row.name.as_str(), row.id)).collect();
+
+    let mut ids: HashMap<String, i64> = directory
+        .artists()
+        .filter_map(|(key, _)| Some((key.to_string(), *by_key.get(key)?)))
+        .collect();
+    let mut used: HashSet<i64> = ids.values().copied().collect();
+    for (key, name) in directory.artists() {
+        if ids.contains_key(key) {
+            continue;
+        }
+        if let Some(&id) = by_name.get(name)
+            && used.insert(id)
+        {
+            ids.insert(key.to_string(), id);
+        }
+    }
+    ids
+}
+
+/// The rows of one track's credits. A credit whose artist has no id yet is left out.
+fn credit_rows<'a>(
+    track_id: i64,
+    credits: &'a [DirectoryCredit],
+    ids: &'a HashMap<String, i64>,
+) -> impl Iterator<Item = CreditRow> + 'a {
+    credits
+        .iter()
+        .enumerate()
+        .filter_map(move |(position, credit)| {
+            Some(CreditRow {
+                track_id,
+                artist_id: *ids.get(&credit.key)?,
+                role: credit.role.as_str().to_string(),
+                position: position as i64,
+            })
+        })
+}
+
+/// The tracks whose stored credits are not the ones their tag gives.
+fn changed_credits(
+    library: &Library,
+    directory: &ArtistDirectory,
+    ids: &HashMap<String, i64>,
+) -> Vec<(i64, Vec<DirectoryCredit>)> {
+    let mut stored: HashMap<i64, Vec<&CreditRow>> = HashMap::new();
+    for row in &library.credits {
+        stored.entry(row.track_id).or_default().push(row);
+    }
+    let mut by_tag: HashMap<&str, Vec<DirectoryCredit>> = HashMap::new();
+    let mut changed = Vec::new();
+    for track in &library.tracks {
+        let credits = by_tag
+            .entry(&track.artist)
+            .or_insert_with(|| directory.credits(&track.artist));
+        let stored = stored.get(&track.id).map_or(&[][..], Vec::as_slice);
+        let is_right = stored.len() == credits.len()
+            && credit_rows(track.id, credits, ids).eq(stored.iter().copied());
+        if !is_right {
+            changed.push((track.id, credits.clone()));
+        }
+    }
+    changed
+}
+
+impl PartialEq<&CreditRow> for CreditRow {
+    fn eq(&self, other: &&CreditRow) -> bool {
+        self == *other
     }
 }
 
 impl Database {
-    /// Parses every track's artist tag into credits, gives every spelling-insensitive artist one
-    /// `artists` row and rewrites `track_artists` where it differs. Returns how many spelling
-    /// variants were merged into another artist.
-    ///
-    /// Nothing is written when the credits are already right, which is the case after most scans.
-    pub async fn reconcile_artists(&self) -> Result<usize, StorageError> {
-        let tracks: Vec<(i64, String)> = sqlx::query_as("SELECT id, artist FROM tracks;")
-            .fetch_all(&self.pool)
-            .await?;
-
-        let plan = tokio::task::spawn_blocking(move || parse_artists_plan(tracks))
-            .await
-            .map_err(|e| StorageError::Migration(format!("Artist reconcile task failed: {e}")))?;
-
-        {
-            let mut conn = self.pool.acquire().await?;
-            let (by_key, by_name) = Self::load_existing_artists(&mut conn).await?;
-            let names_are_right = by_name.len() == plan.variants.len()
-                && plan.variants.iter().all(|(key, names)| {
-                    let display = pick_display_name(names.iter().map(|(n, c)| (n.as_str(), *c)));
-                    let id = by_key.get(key);
-                    id.is_some() && by_name.get(display).map(|(id, _)| id) == id
-                });
-            if names_are_right
-                && Self::tracks_with_other_credits(&mut conn, &plan.credits, &by_key)
-                    .await?
-                    .is_empty()
-            {
-                return Ok(plan.merged_variants);
-            }
-        }
-
-        // Takes the write lock at once: this reads first, and a play saved in between would
-        // otherwise make the first write fail.
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        let (mut by_key, mut by_name) = Self::load_existing_artists(&mut tx).await?;
-
-        let mut artist_ids: HashMap<String, i64> = HashMap::new();
-        let mut keys: Vec<&String> = plan.variants.keys().collect();
-        keys.sort();
-        for key in keys {
-            let names = &plan.variants[key];
-            let display = pick_display_name(names.iter().map(|(n, c)| (n.as_str(), *c)));
-            let id = Self::upsert_canonical_artist_conn(
-                &mut tx,
-                key,
-                display,
-                &mut by_key,
-                &mut by_name,
-            )
-            .await?;
-            artist_ids.insert(key.clone(), id);
-        }
-
-        // Read after the artists were settled: replacing one also drops its credits.
-        let changed = Self::tracks_with_other_credits(&mut tx, &plan.credits, &artist_ids).await?;
-        let changed_ids: Vec<i64> = changed.iter().copied().collect();
-        sqlx::query(
-            "DELETE FROM track_artists WHERE track_id IN (SELECT value FROM json_each(?1));",
-        )
-        .bind(serde_json::to_string(&changed_ids)?)
-        .execute(&mut *tx)
-        .await?;
-        let rewritten: Vec<Credit> = plan
-            .credits
-            .into_iter()
-            .filter(|(track_id, ..)| changed.contains(track_id))
-            .collect();
-        Self::insert_track_artists_chunks(&mut tx, &rewritten, &artist_ids).await?;
-        sqlx::query(
-            "DELETE FROM artists WHERE NOT EXISTS (SELECT 1 FROM track_artists ta WHERE ta.artist_id = artists.id);",
-        )
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(plan.merged_variants)
-    }
-
-    /// Incrementally updates `track_artists` only for `track_ids`, leaving untouched tracks and
-    /// existing canonical artist display names intact.
-    pub async fn reconcile_artists_for_tracks(
-        &self,
-        track_ids: &[i64],
-    ) -> Result<usize, StorageError> {
-        if track_ids.is_empty() {
-            return Ok(0);
-        }
-        let unique_ids: Vec<i64> = {
-            let mut seen = HashSet::with_capacity(track_ids.len());
-            track_ids
-                .iter()
-                .copied()
-                .filter(|id| seen.insert(*id))
-                .collect()
-        };
-
-        let mut tracks: Vec<(i64, String)> = Vec::with_capacity(unique_ids.len());
-        for chunk in unique_ids.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = in_placeholders(chunk.len());
-            let sql = format!("SELECT id, artist FROM tracks WHERE id IN ({placeholders});");
-            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-            for id in chunk {
-                q = q.bind(*id);
-            }
-            for row in q.fetch_all(&self.pool).await? {
-                tracks.push((row.get("id"), row.get("artist")));
-            }
-        }
-        if tracks.is_empty() {
-            return Ok(0);
-        }
-
-        let plan = tokio::task::spawn_blocking(move || parse_artists_plan(tracks))
-            .await
-            .map_err(|e| StorageError::Migration(format!("Artist reconcile task failed: {e}")))?;
-
-        let mut tx = self.pool.begin().await?;
-        let (mut by_key, mut by_name) = Self::load_existing_artists(&mut tx).await?;
-
-        let mut artist_ids: HashMap<String, i64> = HashMap::new();
-        let mut keys: Vec<&String> = plan.variants.keys().collect();
-        keys.sort();
-        for key in keys {
-            // Preserve the existing canonical artist display name during incremental updates.
-            if let Some(&existing_id) = by_key.get(key) {
-                artist_ids.insert(key.clone(), existing_id);
-                continue;
-            }
-            let names = &plan.variants[key];
-            let display = pick_display_name(names.iter().map(|(n, c)| (n.as_str(), *c)));
-            let id = Self::upsert_canonical_artist_conn(
-                &mut tx,
-                key,
-                display,
-                &mut by_key,
-                &mut by_name,
-            )
-            .await?;
-            artist_ids.insert(key.clone(), id);
-        }
-
-        for chunk in unique_ids.chunks(SQLITE_IN_CHUNK) {
-            let placeholders = in_placeholders(chunk.len());
-            let sql = format!("DELETE FROM track_artists WHERE track_id IN ({placeholders});");
-            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-            for id in chunk {
-                q = q.bind(*id);
-            }
-            q.execute(&mut *tx).await?;
-        }
-        Self::insert_track_artists_chunks(&mut tx, &plan.credits, &artist_ids).await?;
-        tx.commit().await?;
-        Ok(plan.merged_variants)
-    }
-
-    async fn load_existing_artists(
-        conn: &mut SqliteConnection,
-    ) -> Result<(HashMap<String, i64>, HashMap<String, (i64, Option<String>)>), StorageError> {
-        let existing = sqlx::query("SELECT id, name, match_key FROM artists;")
-            .fetch_all(&mut *conn)
-            .await?;
-        let mut by_key: HashMap<String, i64> = HashMap::new();
-        let mut by_name: HashMap<String, (i64, Option<String>)> = HashMap::new();
-        for r in existing {
-            let id: i64 = r.get("id");
-            let key: Option<String> = r.get("match_key");
-            if let Some(k) = &key {
-                by_key.insert(k.clone(), id);
-            }
-            by_name.insert(r.get("name"), (id, key));
-        }
-        Ok((by_key, by_name))
-    }
-
-    /// Tracks whose stored credits differ from `credits`, including those that should have none.
-    async fn tracks_with_other_credits(
-        conn: &mut SqliteConnection,
-        credits: &[Credit],
-        artist_ids: &HashMap<String, i64>,
-    ) -> Result<HashSet<i64>, StorageError> {
-        let stored: Vec<(i64, i64, String, i64)> =
-            sqlx::query_as("SELECT track_id, artist_id, role, position FROM track_artists;")
-                .fetch_all(conn)
-                .await?;
-        let mut stored: HashMap<(i64, i64, &str), i64> = stored
-            .iter()
-            .map(|(track, artist, role, position)| ((*track, *artist, role.as_str()), *position))
-            .collect();
-        let mut seen = HashSet::with_capacity(credits.len());
-        let mut changed = HashSet::new();
-        for (track_id, key, role, position) in credits {
-            let Some(&artist_id) = artist_ids.get(key) else {
-                changed.insert(*track_id);
-                continue;
-            };
-            let credit = (*track_id, artist_id, *role);
-            // An artist named twice in one role keeps the first position.
-            if seen.insert(credit) && stored.remove(&credit) != Some(*position) {
-                changed.insert(*track_id);
-            }
-        }
-        changed.extend(stored.into_keys().map(|(track_id, ..)| track_id));
-        Ok(changed)
-    }
-
-    async fn insert_track_artists_chunks(
-        conn: &mut SqliteConnection,
-        credits: &[Credit],
-        artist_ids: &HashMap<String, i64>,
-    ) -> Result<(), StorageError> {
-        for chunk in credits.chunks(CREDIT_INSERT_CHUNK) {
-            let values = std::iter::repeat_n("(?, ?, ?, ?)", chunk.len())
-                .collect::<Vec<_>>()
-                .join(", ");
-            let sql = format!(
-                "INSERT OR IGNORE INTO track_artists (track_id, artist_id, role, position) VALUES {values};"
-            );
-            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
-            for (track_id, key, role, position) in chunk {
-                q = q
-                    .bind(*track_id)
-                    .bind(artist_ids[key])
-                    .bind(*role)
-                    .bind(*position);
-            }
-            q.execute(&mut *conn).await?;
-        }
-        Ok(())
-    }
-
-    /// The `artists` row for `key`, renamed to `display` when needed. A row that holds `display`
-    /// under another (or no) key is taken over, so the unique `name` never clashes.
-    async fn upsert_canonical_artist_conn(
-        conn: &mut SqliteConnection,
-        key: &str,
-        display: &str,
-        by_key: &mut HashMap<String, i64>,
-        by_name: &mut HashMap<String, (i64, Option<String>)>,
-    ) -> Result<i64, StorageError> {
-        let name_holder = by_name.get(display).cloned();
-        if let Some(&id) = by_key.get(key) {
-            if name_holder
-                .as_ref()
-                .is_some_and(|(holder, _)| *holder == id)
-            {
-                return Ok(id);
-            }
-            if let Some((holder_id, holder_key)) = name_holder.filter(|(hid, _)| *hid != id) {
-                sqlx::query("DELETE FROM artists WHERE id = ?1;")
-                    .bind(holder_id)
-                    .execute(&mut *conn)
-                    .await?;
-                by_name.remove(display);
-                if let Some(hk) = holder_key {
-                    by_key.remove(&hk);
-                }
-            }
-            sqlx::query("UPDATE artists SET name = ?1 WHERE id = ?2 AND name != ?1;")
-                .bind(display)
-                .bind(id)
-                .execute(&mut *conn)
-                .await?;
-            by_name.retain(|_, (nid, _)| *nid != id);
-            by_name.insert(display.to_string(), (id, Some(key.to_string())));
-            return Ok(id);
-        }
-        if let Some((id, old_key)) = name_holder {
-            if let Some(old) = old_key {
-                by_key.remove(&old);
-            }
-            sqlx::query("UPDATE artists SET match_key = ?1 WHERE id = ?2;")
-                .bind(key)
-                .bind(id)
-                .execute(&mut *conn)
-                .await?;
-            by_key.insert(key.to_string(), id);
-            by_name.insert(display.to_string(), (id, Some(key.to_string())));
-            return Ok(id);
-        }
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO artists (name, match_key) VALUES (?1, ?2) RETURNING id;",
-        )
-        .bind(display)
-        .bind(key)
-        .fetch_one(&mut *conn)
-        .await?;
-        by_key.insert(key.to_string(), id);
-        by_name.insert(display.to_string(), (id, Some(key.to_string())));
-        Ok(id)
-    }
-
     /// Canonical artists with their primary and other (featured / voice) tracks, by name.
     pub async fn artist_index(&self) -> Result<Vec<ArtistIndexEntry>, StorageError> {
         let rows = sqlx::query(
@@ -373,5 +267,30 @@ impl Database {
                 other_track_ids: parse(r.get("other_ids")),
             })
             .collect())
+    }
+
+    /// The credits of each track, in the order its tag names them. Tracks without any are left out.
+    pub async fn list_track_artists(
+        &self,
+        track_ids: &[i64],
+    ) -> Result<HashMap<i64, Vec<TrackArtist>>, StorageError> {
+        let rows: Vec<(i64, i64, String, String)> = sqlx::query_as(
+            r#"
+            SELECT ta.track_id, ar.id, ar.name, ta.role
+            FROM track_artists ta
+            JOIN artists ar ON ar.id = ta.artist_id
+            WHERE ta.track_id IN (SELECT value FROM json_each(?1))
+            ORDER BY ta.track_id, ta.position;
+            "#,
+        )
+        .bind(serde_json::to_string(track_ids)?)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut credits: HashMap<i64, Vec<TrackArtist>> = HashMap::new();
+        for (track_id, id, name, role) in rows {
+            let artist = TrackArtist { id, name, role };
+            credits.entry(track_id).or_default().push(artist);
+        }
+        Ok(credits)
     }
 }

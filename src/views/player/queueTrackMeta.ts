@@ -2,6 +2,7 @@ import type { AlbumRecord, TrackRecord } from '../../types/player';
 import type { ProviderTrackMeta } from '../../types/integrations';
 import type { QueueItem } from '../../types/queue';
 import { encodeProviderSegment, parseProviderUri } from '../../utils/providerUri';
+import { buildAlbumLookup, findAlbum, type AlbumLookup } from '../../utils/albumLookup';
 import { buildMediaUrl } from '../../utils/mediaUrl';
 
 /** Library data shown next to a queue item (cover, format, quality). */
@@ -26,7 +27,7 @@ export interface QueueTrackLookup {
   trackById: Map<number, TrackRecord>;
   trackByPath: Map<string, TrackRecord>;
   albumById: Map<number, AlbumRecord>;
-  albumByLowerTitle: Map<string, AlbumRecord>;
+  albumByName: AlbumLookup;
 }
 
 /** Builds O(1) lookup maps for queue row metadata resolution. */
@@ -37,16 +38,8 @@ export function buildQueueTrackLookup(tracks: TrackRecord[], albums: AlbumRecord
     trackById.set(t.id, t);
     trackByPath.set(t.path, t);
   }
-  const albumById = new Map<number, AlbumRecord>();
-  const albumByLowerTitle = new Map<string, AlbumRecord>();
-  for (const a of albums) {
-    albumById.set(a.id, a);
-    const titleKey = a.title.trim().toLowerCase();
-    if (!albumByLowerTitle.has(titleKey)) {
-      albumByLowerTitle.set(titleKey, a);
-    }
-  }
-  return { trackById, trackByPath, albumById, albumByLowerTitle };
+  const albumById = new Map(albums.map((album) => [album.id, album]));
+  return { trackById, trackByPath, albumById, albumByName: buildAlbumLookup(albums) };
 }
 
 /** Matches a queue item using pre-built O(1) track, album, and provider metadata maps. */
@@ -65,9 +58,7 @@ export function resolveQueueTrackMetaFromLookup(
         ? buildMediaUrl(`/provider-cover/youtube/${encodeProviderSegment(externalId)}`)
         : null;
     const albumTitle = pMeta?.album ?? item.album ?? null;
-    const album = albumTitle
-      ? lookup.albumByLowerTitle.get(albumTitle.trim().toLowerCase()) ?? null
-      : null;
+    const album = findAlbum(lookup.albumByName, albumTitle, pMeta?.artist ?? item.artist);
 
     return {
       track: undefined,
@@ -83,10 +74,8 @@ export function resolveQueueTrackMetaFromLookup(
   const track =
     (item.track_id != null ? lookup.trackById.get(item.track_id) : undefined) ??
     lookup.trackByPath.get(item.uri);
-  let album = track && track.album_id != null ? lookup.albumById.get(track.album_id) ?? null : null;
-  if (!album && item.album) {
-    album = lookup.albumByLowerTitle.get(item.album.trim().toLowerCase()) ?? null;
-  }
+  const ownAlbum = track?.album_id != null ? lookup.albumById.get(track.album_id) : undefined;
+  const album = ownAlbum ?? findAlbum(lookup.albumByName, item.album, track?.album_artist || item.artist);
   const ext = item.uri.split('.').pop()?.toUpperCase() || 'AUDIO';
   return {
     track,

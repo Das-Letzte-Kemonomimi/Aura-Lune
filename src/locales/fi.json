@@ -501,7 +501,6 @@
       "relinking": "Etsitään siirrettyjä tiedostoja",
       "merging-duplicates": "Yhdistetään kaksoiskappaleita",
       "grouping-albums": "Ryhmitellään albumeja",
-      "grouping-artists": "Ryhmitellään esittäjiä",
       "finishing": "Viimeistellään"
     },
     "refreshSummaryTitle": "Kirjasto päivitetty, tarkistettuja kappaleita: {0}",
@@ -520,6 +519,16 @@
       "possible_duplicates": "Tarkistettavia mahdollisia kaksoiskappaleita: {0}"
     },
     "alsoAppearsOn": "Esiintyy myös",
+    "artistMerge": {
+      "open": "Sama esittäjä kuin…",
+      "hint": "{0} näytetään valitsemasi esittäjän alla. Tiedostosi eivät muutu, ja voit kumota tämän.",
+      "search": "Etsi esittäjiä",
+      "empty": "Mikään esittäjä ei vastaa hakua ”{0}”.",
+      "alsoListed": "Näytetään myös täällä",
+      "separate": "Näytä erikseen",
+      "merged": "{0} näytetään nyt nimellä {1}.",
+      "separated": "{0} näytetään taas erikseen."
+    },
     "scanning": "Skannataan tiedostoja...",
     "runScan": "Käynnistä skannaus",
     "tracks": "Kappaleet",

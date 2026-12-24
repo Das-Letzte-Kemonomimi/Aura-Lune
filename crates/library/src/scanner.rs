@@ -58,8 +58,6 @@ pub(crate) struct ScanState {
     pub(crate) recovered_albums: HashSet<i64>,
     pub(crate) checked_cover_dirs: HashSet<(i64, PathBuf)>,
     pub(crate) context: Arc<ScanContext>,
-    /// Track IDs inserted or updated during this scan session (for incremental artist reconcile).
-    pub(crate) touched_track_ids: Vec<i64>,
 }
 
 #[derive(Clone)]
@@ -98,22 +96,9 @@ impl LibraryScanner {
         db: &Database,
         options: &ScanOptions,
     ) -> Result<ScanSummary, LibraryError> {
-        let (summary, _touched) = self.scan_directory_detailed(dir, db, options).await?;
-        Ok(summary)
-    }
-
-    /// Recursive scan of `dir` returning both the summary and the IDs of inserted/updated tracks.
-    pub async fn scan_directory_detailed(
-        &self,
-        dir: impl AsRef<Path>,
-        db: &Database,
-        options: &ScanOptions,
-    ) -> Result<(ScanSummary, Vec<i64>), LibraryError> {
         let mut state = Self::load_scan_state(db).await;
-        let summary = self
-            .scan_directory_with_state(dir.as_ref(), db, &mut state, options)
-            .await?;
-        Ok((summary, state.touched_track_ids))
+        self.scan_directory_with_state(dir.as_ref(), db, &mut state, options)
+            .await
     }
 
     /// The state for reading single files, which needs to know only which albums have a cover.
@@ -127,7 +112,6 @@ impl LibraryScanner {
             context: Arc::new(ScanContext::from_cover_map(
                 db.album_cover_status_map().await.unwrap_or_default(),
             )),
-            touched_track_ids: Vec::new(),
         }
     }
 
@@ -147,7 +131,6 @@ impl LibraryScanner {
             context: Arc::new(ScanContext::from_cover_map(
                 album_has_cover.unwrap_or_default(),
             )),
-            touched_track_ids: Vec::new(),
         }
     }
 
@@ -402,7 +385,6 @@ impl LibraryScanner {
             let mut batch: Vec<ScannedTrack> = Vec::with_capacity(SCAN_DB_BATCH_SIZE);
             let mut indexed = 0usize;
             let mut errors = 0usize;
-            let mut saved_ids: Vec<i64> = Vec::new();
 
             while let Some(msg) = rx.recv().await {
                 match msg {
@@ -412,7 +394,6 @@ impl LibraryScanner {
                 if batch.len() >= SCAN_DB_BATCH_SIZE {
                     let saved = db.save_scanned_tracks(&batch).await?;
                     indexed += saved.len();
-                    saved_ids.extend(saved);
                     batch.clear();
                     progress.advance(1, true);
                     tokio::task::yield_now().await;
@@ -423,14 +404,12 @@ impl LibraryScanner {
             if !batch.is_empty() {
                 let saved = db.save_scanned_tracks(&batch).await?;
                 indexed += saved.len();
-                saved_ids.extend(saved);
             }
-            Ok::<(usize, usize, Vec<i64>), LibraryError>((indexed, errors, saved_ids))
+            Ok::<(usize, usize), LibraryError>((indexed, errors))
         };
 
         let ((), write_res) = tokio::join!(producer, writer);
-        let (indexed, errors, saved_ids) = write_res?;
-        state.touched_track_ids.extend(saved_ids);
+        let (indexed, errors) = write_res?;
         let cancelled = cancel.is_some_and(|c| c.load(Ordering::Acquire));
         Ok((indexed, errors, cancelled))
     }

@@ -501,7 +501,6 @@
       "relinking": "查找移动的文件",
       "merging-duplicates": "合并重复项",
       "grouping-albums": "整理专辑",
-      "grouping-artists": "整理艺人",
       "finishing": "即将完成"
     },
     "refreshSummaryTitle": "音乐库已刷新，已检查曲目: {0}",
@@ -520,6 +519,16 @@
       "possible_duplicates": "待确认的疑似重复项: {0}"
     },
     "alsoAppearsOn": "亦收录于",
+    "artistMerge": {
+      "open": "与此艺人相同…",
+      "hint": "{0} 将归入你选择的艺人。文件不会改变，之后可以撤销。",
+      "search": "搜索艺人",
+      "empty": "没有与“{0}”匹配的艺人。",
+      "alsoListed": "同时归入此处",
+      "separate": "单独列出",
+      "merged": "{0} 现已归入 {1}。",
+      "separated": "{0} 已重新单独列出。"
+    },
     "scanning": "正在扫描文件...",
     "runScan": "开始扫描",
     "tracks": "曲目",

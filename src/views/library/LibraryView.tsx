@@ -2,7 +2,6 @@ import { errorMessage } from '../../api/ipc';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
 import { countArtists, useArtistsIndex } from '../../hooks/useArtistsIndex';
 import type { usePlaylistManager } from '../../hooks/usePlaylistManager';
-import { useCanonicalArtistIndex } from '../../hooks/useCanonicalArtistIndex';
 import { useLibraryTableConfig } from '../../hooks/useLibraryTableConfig';
 import type { FacetSelection } from '../../components/library/FacetsFilterPane';
 import { LibraryActiveFilters } from './sections/LibraryActiveFilters';
@@ -65,6 +64,8 @@ export interface LibraryViewProps {
   loc: ReturnType<typeof getTranslations>;
   tracks: TrackRecord[];
   albums: AlbumRecord[];
+  artistIndex: LibraryManager['artistIndex'];
+  artistsByTrack: LibraryManager['artistsByTrack'];
   filteredTracks: TrackRecord[];
   sortedTracks: TrackRecord[];
   sortedAlbums: AlbumRecord[];
@@ -200,6 +201,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
     loc,
     tracks,
     albums,
+    artistIndex,
+    artistsByTrack,
     librarySubView,
     selectedArtistName,
     setSelectedArtistName,
@@ -226,7 +229,6 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const table = useLibraryTableConfig();
   const [hiddenByFit, setHiddenByFit] = useState<readonly LibraryColumnId[]>([]);
 
-  const artistIndex = useCanonicalArtistIndex(tracks, librarySubView === 'artists');
   const filteredArtists = useArtistsIndex({
     artistIndex,
     tracks,
@@ -345,7 +347,14 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
           <>
             <LibraryCollections {...props} />
             {isFacetsFilterEnabled && (
-              <FacetsFilterPane loc={loc} tracks={tracks} albums={albums} selected={facetSelection} onSelect={selectFacet} />
+              <FacetsFilterPane
+                loc={loc}
+                tracks={tracks}
+                albums={albums}
+                artistsByTrack={artistsByTrack}
+                selected={facetSelection}
+                onSelect={selectFacet}
+              />
             )}
             <LibraryActiveFilters loc={loc} filters={filters} onClearAll={props.clearTrackFilters} onSaveAsSmartPlaylist={saveAsSmartPlaylist} />
             <Suspense fallback={contentSkeleton}>

@@ -501,7 +501,6 @@
       "relinking": "Fasciculi translati quaeruntur",
       "merging-duplicates": "Duplicata coniunguntur",
       "grouping-albums": "Albae disponuntur",
-      "grouping-artists": "Artifices disponuntur",
       "finishing": "Perficitur"
     },
     "refreshSummaryTitle": "Bibliotheca renovata, cantus inspecti: {0}",
@@ -520,6 +519,16 @@
       "possible_duplicates": "Duplicata fortasse inspicienda: {0}"
     },
     "alsoAppearsOn": "Etiam apparet in",
+    "artistMerge": {
+      "open": "Idem artifex ac…",
+      "hint": "{0} sub artifice electo ponetur. Fasciculi tui non mutantur, et hoc revocare potes.",
+      "search": "Quaere artifices",
+      "empty": "Nullus artifex cum \"{0}\" congruit.",
+      "alsoListed": "Hic quoque positi",
+      "separate": "Separa",
+      "merged": "{0} nunc sub {1} ponitur.",
+      "separated": "{0} iterum separatim ponitur."
+    },
     "scanning": "Scrutatio fasciculorum...",
     "runScan": "Incipe scrutationem",
     "tracks": "Cantus",

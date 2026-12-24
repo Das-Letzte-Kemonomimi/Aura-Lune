@@ -118,7 +118,14 @@ fn test_split_disc_suffix_needs_a_disc_number() {
 
 #[test]
 fn test_is_various_artists() {
-    for name in ["Various Artists", "VARIOUS", "V.A.", "va", "V/A", "Various Artist"] {
+    for name in [
+        "Various Artists",
+        "VARIOUS",
+        "V.A.",
+        "va",
+        "V/A",
+        "Various Artist",
+    ] {
         assert!(is_various_artists(name), "{name}");
     }
     for name in ["", "Vanessa", "Various Production", "Unknown Artist"] {

@@ -3,6 +3,7 @@ import { errorMessage, invoke } from '../api/ipc';
 import type { AlbumRecord, ReleaseCandidateDto, TrackRecord } from '../types/library';
 import type { PlaybackStatus } from '../types/player';
 import type { Translations } from '../i18n';
+import { buildAlbumLookup, findAlbum } from '../utils/albumLookup';
 import { fmt } from '../utils/fmt';
 
 export interface UseMusicBrainzManagerOptions {
@@ -131,15 +132,8 @@ export function useMusicBrainzManager({
     const albumTitle = curTrack.album || curTrack.title;
     const artist = curTrack.artist || 'Unknown';
 
-    const normTitle = albumTitle.trim().toLowerCase();
-    const normArtist = (currentPlayingTrack?.album_artist || artist).trim().toLowerCase();
     const foundAlbum =
-      currentAlbum ||
-      (albums || []).find(
-        (a) =>
-          a.title.trim().toLowerCase() === normTitle &&
-          a.album_artist.trim().toLowerCase() === normArtist
-      );
+      currentAlbum || findAlbum(buildAlbumLookup(albums ?? []), albumTitle, currentPlayingTrack?.album_artist || artist);
 
     if (foundAlbum) {
       await handleAutoFetchCover(foundAlbum);

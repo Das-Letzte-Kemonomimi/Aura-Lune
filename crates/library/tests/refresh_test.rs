@@ -114,7 +114,6 @@ async fn moved_file_is_relinked_and_keeps_its_plays_and_playlists() {
             RefreshPhase::Relinking,
             RefreshPhase::MergingDuplicates,
             RefreshPhase::GroupingAlbums,
-            RefreshPhase::GroupingArtists,
             RefreshPhase::Finishing,
         ]
     );

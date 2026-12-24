@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 319
-- **Command modules:** 62
+- **Registered commands:** 323
+- **Command modules:** 63
 - **Events:** 23 (1 built-in Tauri)
 
 ## Events
@@ -54,6 +54,14 @@ Complete generated index of every registered Tauri command and event. For host a
 | `save_chord_overrides` | async | 1 | — |
 | `save_track_key_bpm` | async | 1 | — |
 | `set_tempo_analysis_enabled` | async | 1 | Pauses or resumes the background tempo and key analysis. |
+
+### `src-tauri/src/commands/artist_merge.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `list_merged_artists` | async | 1 | Every artist merged by hand and the one it is shown as, oldest merge first. |
+| `merge_artists` | async | 1 | Lists an artist under another one from now on. |
+| `unmerge_artist` | async | 1 | Undoes [`merge_artists`] for one artist. |
 
 ### `src-tauri/src/commands/audio_report.rs`
 
@@ -361,8 +369,9 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `cancel_library_job` | async | 1 | Cancels the currently running library scan or refresh, if any. |
-| `get_artist_index` | async | 3 | — |
+| `get_artist_index` | async | 2 | — |
 | `get_library_refresh_progress` | async | 1 | — |
+| `get_track_artists` | async | 1 | The artists credited on a track, in the order its tag names them. |
 | `refresh_library` | async | 2 | — |
 
 ### `src-tauri/src/commands/metadata/covers/apply.rs`

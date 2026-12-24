@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod artist_merge;
 pub mod audio_report;
 pub mod autoeq;
 pub mod bookmarks;
