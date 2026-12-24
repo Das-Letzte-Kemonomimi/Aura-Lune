@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { setHostActivity } from '../../state/windowActivity';
 import { BackgroundLayer } from './BackgroundLayer';
 
@@ -11,7 +11,10 @@ beforeEach(() => {
   play.mockClear();
   pause.mockClear();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('BackgroundLayer', () => {
   it('holds the video while the window is not in use, also a newly chosen one', () => {
@@ -28,6 +31,41 @@ describe('BackgroundLayer', () => {
     expect(play).not.toHaveBeenCalled();
     act(() => setHostActivity('active'));
     expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  // WebKitGTK cannot loop a streamed WebM properly by itself, so the app restarts it.
+  it('restarts a WebM from the media protocol when it ends', () => {
+    const { container } = render(
+      <BackgroundLayer themeBgImage="auralune-media://localhost/bg/clip.webm" themeBlur={0} themeOverlay={0} />,
+    );
+    const video = container.querySelector('video')!;
+    expect(video.loop).toBe(false);
+    video.currentTime = 3;
+    play.mockClear();
+    fireEvent.ended(video);
+    expect(video.currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not restart a WebM that ends while the window is not in use', () => {
+    const { container } = render(
+      <BackgroundLayer themeBgImage="auralune-media://localhost/bg/clip.webm" themeBlur={0} themeOverlay={0} />,
+    );
+    act(() => setHostActivity('hidden'));
+    play.mockClear();
+    fireEvent.ended(container.querySelector('video')!);
+    expect(play).not.toHaveBeenCalled();
+    act(() => setHostActivity('active'));
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'auralune-media://localhost/bg/clip.mp4',
+    'https://auralune-media.localhost/bg/clip.webm',
+    'data:video/webm;base64,AAAA',
+  ])('leaves looping to the video element for %s', (url) => {
+    const { container } = render(<BackgroundLayer themeBgImage={url} themeBlur={0} themeOverlay={0} />);
+    expect(container.querySelector('video')!.loop).toBe(true);
   });
 
   it('hides background and overlay layers when themeBgImage is null', () => {

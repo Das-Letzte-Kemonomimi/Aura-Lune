@@ -165,8 +165,8 @@
       "pl": "Pełne odświeżenie biblioteki nie dodaje już wszystkiego, co leży obok pojedynczego utworu dodanego spoza folderów z muzyką."
     },
     {
-      "en": "On Linux, larger video wallpapers now load and play to the end. Before, many stayed blank or froze.",
-      "pl": "W systemie Linux większe tapety wideo wczytują się teraz i odtwarzają do końca. Wcześniej wiele z nich było pustych lub się zacinało."
+      "en": "On Linux, larger video wallpapers now load and play to the end, and WebM wallpapers keep looping. Before, many stayed blank, froze, or stopped after one play.",
+      "pl": "W systemie Linux większe tapety wideo wczytują się teraz i odtwarzają do końca, a tapety WebM odtwarzają się w pętli. Wcześniej wiele z nich było pustych, zacinało się lub zatrzymywało po jednym odtworzeniu."
     }
   ]
 }
