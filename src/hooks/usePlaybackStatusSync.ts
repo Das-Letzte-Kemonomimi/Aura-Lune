@@ -116,11 +116,13 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
   useTauriEvent<PlayRecordedPayload>('auralune://play-recorded', (payload) => {
     clearRecapCache();
     updateTracks((prev) =>
-      prev.map((t) =>
-        t.id === payload.track_id
-          ? { ...t, play_count: payload.play_count, last_played_at: payload.last_played_at }
-          : t
-      )
+      prev.some((t) => t.id === payload.track_id)
+        ? prev.map((t) =>
+            t.id === payload.track_id
+              ? { ...t, play_count: payload.play_count, last_played_at: payload.last_played_at }
+              : t,
+          )
+        : prev,
     );
   });
 

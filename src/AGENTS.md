@@ -43,6 +43,7 @@ src/
   api/                     ipc.ts (the only invoke), settings.ts (SettingKey union),
                            commands.generated.ts (generated, never edit)
   state/                   livePlayback.ts (live position/volume store),
+                           volatileStores.ts (messages, sleep countdown, download progress),
                            visualizerFeed.ts (bands, levels, loudness and scope at 60 Hz),
                            statusCommit.ts (when App state may re-render)
   hooks/                   Domain hooks (use*Manager, usePlaybackController, useToasts,
@@ -87,7 +88,7 @@ The backend playback ticker is the clock. The frontend never polls; a watchdog f
 ### Views, sections & modals
 
 - **Views, sections & modals**: Large views and modals are thin shells that compose **section components** from a sibling folder (`views/player/sections/`, `views/library/sections/`, `views/dsp/sections/`, …). Keep `AppShell.tsx` and `AppModalsContainer.tsx` declarative: put new domain state, IPC calls and handlers in a `hooks/use*Manager.ts` and join it in `contexts/domains/use*Domain.ts`. A section's props are `Pick<ParentProps, …>` plus the parent locals it reads; non-ticking sections get the coarse `status` and are `React.memo`. Keep parent views under ~500 lines.
-- **Modals**: `AppModalsContainer` reads only which dialogs are open. To add one: add an `isXOpen` / `setIsXOpen` state pair (plus any payload state) to `hooks/useModalManager.ts`, create the component, export it from `components/modals/index.ts`, write a small `XHost` in the matching `components/modals/hosts/*ModalHosts.tsx` that lazy-loads it and reads its values from the contexts, and render `{modals.isXOpen && <XHost />}` in `AppModalsContainer`.
+- **Modals**: `AppModalsContainer` reads only which dialogs are open. To add one: add an `isXOpen` / `setIsXOpen` state pair (plus any payload state) to `hooks/useModalManager.ts`, create the component, write a small `XHost` in the matching `components/modals/hosts/*ModalHosts.tsx` that lazy-loads it and reads its values from the contexts, and render `{modals.isXOpen && <XHost />}` in `AppModalsContainer`.
 - **App contexts** (`contexts/appContexts.ts`): Preferences, Shell, ModalState, Dsp, Playback and Library, each with `useXState()` (values) and `useXActions()` (functions, which hardly ever change). Only *hosts* read them (`layout/shell/`, `layout/viewHosts/`, `modals/hosts/`, `AppSettingsHost`, `BigScreenHost`) and pass plain typed props on, so views stay testable without providers and a missing value does not compile. A value has exactly one owner: `joinManagers` rejects two managers that return the same name. Memoize every object a manager returns, or the whole context changes on each render. In tests, wrap hosts in `TestAppContexts` (`src/test/appContexts.tsx`).
 
 ## Conventions

@@ -5,7 +5,7 @@ import type { TrackRecord, AlbumRecord, PlaybackStatus } from '../types/player';
 import type { ProviderTrackMeta } from '../types/integrations';
 import type { SpectralBandTriple, TrackWaveformData } from '../types/analysis';
 import type { Translations } from '../i18n';
-import { buildAlbumLookup, findAlbum } from '../utils/albumLookup';
+import { albumsById, albumsByName, findAlbum } from '../utils/albumLookup';
 import { basenameOf } from '../utils/exportPaths';
 import { getTransposedKey } from '../utils/harmonicMixing';
 import { readCachedKeyBpm } from '../utils/keyBpmCache';
@@ -43,8 +43,6 @@ export function useCurrentTrackInfo({
   // 1. The library track that is playing, or else the selected one; none for radio and streams
   const [libraryTrack, setLibraryTrack] = useState<TrackRecord | null>(null);
 
-  const albumById = useMemo(() => new Map(albums.map((a) => [a.id, a])), [albums]);
-
   const trackId = status.current_track?.track_id ?? activeTrackId ?? null;
   const trackUri = status.current_track?.uri || filePath || '';
   useEffect(() => {
@@ -76,22 +74,19 @@ export function useCurrentTrackInfo({
 
   const currentPlayingTrack = libraryTrack;
 
-  const albumByName = useMemo(() => buildAlbumLookup(albums), [albums]);
-
   // 2. Resolve matching AlbumRecord (O(1) by ID; never fall back to title-only matching across different artists)
   const currentAlbum = useMemo(() => {
     if (currentPlayingTrack?.album_id) {
-      const found = albumById.get(currentPlayingTrack.album_id);
+      const found = albumsById(albums).get(currentPlayingTrack.album_id);
       if (found) return found;
     }
     return findAlbum(
-      albumByName,
+      albumsByName(albums),
       status.current_track?.album,
       currentPlayingTrack?.album_artist || currentPlayingTrack?.artist || status.current_track?.artist,
     );
   }, [
-    albumById,
-    albumByName,
+    albums,
     currentPlayingTrack,
     status.current_track?.album,
     status.current_track?.artist,

@@ -16,8 +16,9 @@ import {
   signOutSearchProvider,
   updateSearchCacheSettings,
 } from '../api/search';
-import { TOOLS_UPDATED_EVENT, getToolsStatus } from '../api/tools';
+import { getToolsStatus } from '../api/tools';
 import { useTauriEvent } from './useTauriEvent';
+import { useToolsUpdated } from './useToolsUpdated';
 import { cacheStatsStore, providersStore, toolsStatusStore, youtubeQualityStore } from '../state/settingsData';
 import { useSnapshot } from '../state/snapshotStore';
 import type {
@@ -25,7 +26,6 @@ import type {
   ProviderStatus,
   YouTubeStreamQuality,
 } from '../types/integrations';
-import type { ExternalToolsStatus } from '../types/tools';
 
 export const PROVIDERS_CHANGED_EVENT = 'auralune:providers-changed';
 let nextInstanceToken = 1;
@@ -401,14 +401,7 @@ export function useProvidersConfig({
   }, [providers, selectProvider, signOutProvider, toggleProviderEnabled]);
 
   // A background auto-update changed the tools: refresh the status line and the YouTube limitation.
-  useTauriEvent<ExternalToolsStatus>(
-    TOOLS_UPDATED_EVENT,
-    (status) => {
-      toolsStatusStore.set(status);
-      void refreshProviders();
-    },
-    enabled && isTauriRuntime,
-  );
+  useToolsUpdated(enabled && isTauriRuntime, () => void refreshProviders());
 
   return useMemo(
     () => ({

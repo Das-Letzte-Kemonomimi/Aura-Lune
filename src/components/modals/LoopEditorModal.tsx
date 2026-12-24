@@ -3,7 +3,7 @@ import { Play, RotateCcw, Clock, Check, AlertCircle, Scissors, Bookmark } from '
 import { type Language, type Translations, getTranslations } from '../../i18n';
 
 import { formatTimeMs } from '../../utils/timeFormat';
-import { useLivePositionMs } from '../../state/livePlayback';
+import { currentPositionMs, useLivePositionMs, useLiveSelector } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
 import { Button, Card, ModalBody, ModalFooter, ModalHeader, ModalShell, NudgeButtons, TextField } from '../ui';
 import { loopPointInputText, validateLoopInputs } from './loopEditorModel';
@@ -32,7 +32,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
   onClose,
   loopPointA,
   loopPointB,
-  currentPositionMs: currentPositionMsProp,
+  currentPositionMs: givenPositionMs,
   durationMs,
   onApplyLoop,
   onSeek,
@@ -41,8 +41,6 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
   loc: propLoc,
   currentLang = 'pl',
 }) => {
-  // Live position (livePlayback): this component renders, not the whole app.
-  const currentPositionMs = useLivePositionMs(currentPositionMsProp);
   const loc = propLoc || getTranslations(currentLang);
   const [inputA, setInputA] = useState('');
   const [inputB, setInputB] = useState('');
@@ -89,9 +87,7 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
         {/* Current track position */}
         <Card variant="inset" padding="none" className="flex items-center justify-between px-3 py-2 text-ui">
           <span className="text-fg-muted">{loc.player.useCurrentPos}:</span>
-          <span className="font-mono font-bold text-fg">
-            {formatTimeMs(currentPositionMs)} ({currentPositionMs} ms)
-          </span>
+          <PositionReadout givenMs={givenPositionMs} />
         </Card>
 
         <LoopPointCard
@@ -101,12 +97,12 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           parsed={parsedA}
           valid={isAValid}
           placeholder="m:ss.mmm"
-          nudgeBase={parsedA ?? currentPositionMs}
+          givenPositionMs={givenPositionMs}
           maxMs={maxMs}
           setNowLabel={loc.player.useCurrentPos}
           jumpLabel={loc.player.jumpToA}
           nudgeLabel={loc.loopEditor.nudgeLabel}
-          onSetNow={() => setInputA(loopPointInputText(currentPositionMs))}
+          onSetNow={() => setInputA(loopPointInputText(currentPositionMs(givenPositionMs)))}
           onSeek={onSeek}
         />
         <LoopPointCard
@@ -116,12 +112,12 @@ const LoopEditorModalInner: React.FC<LoopEditorModalProps> = ({
           parsed={parsedB}
           valid={isBValid}
           placeholder="m:ss.mmm"
-          nudgeBase={parsedB ?? currentPositionMs}
+          givenPositionMs={givenPositionMs}
           maxMs={maxMs}
           setNowLabel={loc.player.useCurrentPos}
           jumpLabel={loc.player.jumpToB}
           nudgeLabel={loc.loopEditor.nudgeLabel}
-          onSetNow={() => setInputB(loopPointInputText(currentPositionMs))}
+          onSetNow={() => setInputB(loopPointInputText(currentPositionMs(givenPositionMs)))}
           onSeek={onSeek}
         />
 
@@ -200,6 +196,16 @@ const NUDGE_STEPS_MS = [-1000, -100, -10, 10, 100, 1000] as const;
 const formatNudge = (ms: number) =>
   `${ms > 0 ? '+' : '−'}${Math.abs(ms) >= 1000 ? `${Math.abs(ms) / 1000}s` : `${Math.abs(ms)}ms`}`;
 
+/** The playing position, which only this part follows. */
+function PositionReadout({ givenMs }: { givenMs: number }) {
+  const positionMs = useLivePositionMs(givenMs);
+  return (
+    <span className="font-mono font-bold text-fg">
+      {formatTimeMs(positionMs)} ({positionMs} ms)
+    </span>
+  );
+}
+
 interface LoopPointCardProps {
   label: string;
   input: string;
@@ -207,8 +213,8 @@ interface LoopPointCardProps {
   parsed: number | null;
   valid: boolean;
   placeholder: string;
-  /** Value the nudges start from: the parsed point, or the playhead when it is empty. */
-  nudgeBase: number;
+  /** The position until the live one arrives. */
+  givenPositionMs: number;
   maxMs: number;
   setNowLabel: string;
   jumpLabel: string;
@@ -225,7 +231,7 @@ function LoopPointCard({
   parsed,
   valid,
   placeholder,
-  nudgeBase,
+  givenPositionMs,
   maxMs,
   setNowLabel,
   jumpLabel,
@@ -233,6 +239,8 @@ function LoopPointCard({
   onSetNow,
   onSeek,
 }: LoopPointCardProps) {
+  // Nudges start from the point, or from the playhead while there is none.
+  const nudgeBase = useLiveSelector((live) => parsed ?? (live.ready ? live.positionMs : givenPositionMs));
   return (
     <Card padding="sm" className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">

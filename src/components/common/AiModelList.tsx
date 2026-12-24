@@ -4,6 +4,7 @@ import type { Translations } from '../../i18n';
 import { useAiModels, type AiModelError } from '../../hooks/useAiModels';
 import { SOUND_MODEL_ID } from '../../state/modelSettings';
 import type { AiModelInfo } from '../../types/analysis';
+import { toMegabytes } from '../../utils/fileSizeFormat';
 import { fmt } from '../../utils/fmt';
 import { Badge, Button, Callout, Card, ConfirmDialog, IconButton, ProgressBar, Spinner } from '../ui';
 import { SoundAnalysisCard } from '../modals/SoundAnalysisCard';
@@ -24,7 +25,7 @@ function errorText({ during, message }: AiModelError, loc: Translations): string
 /** Size of everything a model downloads, in whole MB. */
 function sizeInMb(model: AiModelInfo): string {
   const bytes = (model.companions ?? []).reduce((sum, file) => sum + file.file_size, model.file_size);
-  return (bytes / (1024 * 1024)).toFixed(0);
+  return toMegabytes(bytes);
 }
 
 /** The AI models with download and remove, plus the sound analysis once its model is there. */

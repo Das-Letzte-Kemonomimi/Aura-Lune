@@ -1,18 +1,10 @@
 import { useCallback } from 'react';
 import { errorMessage } from '../api/ipc';
 import { setSetting } from '../api/settings';
-import type { PlaybackStatus } from '../types/playback';
-import type { PlaybackQueue } from '../types/queue';
-import type { TrackRecord, AlbumRecord } from '../types/library';
 import type { Translations } from '../i18n';
 import { parseBoolean, usePersistedState } from './usePersistedState';
 
 export interface UseInfinityQueueOptions {
-  status?: PlaybackStatus;
-  queue?: PlaybackQueue;
-  currentPlayingTrack?: TrackRecord | null;
-  albums?: AlbumRecord[];
-  refreshQueue?: () => Promise<void>;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }

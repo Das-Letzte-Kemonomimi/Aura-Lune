@@ -29,6 +29,14 @@
     {
       "en": "Smart playlists, the recap, credits and library refresh are faster in large libraries.",
       "pl": "Inteligentne playlisty, podsumowania, informacje o twórcach i odświeżanie biblioteki działają szybciej w dużych bibliotekach."
+    },
+    {
+      "en": "Playback uses less processing power: the waveform, chord chart, stem studio and loop dialog now redraw only the parts that move.",
+      "pl": "Odtwarzanie mniej obciąża procesor: przebieg fali, wykres akordów, studio ścieżek i okno pętli odświeżają teraz tylko to, co się porusza."
+    },
+    {
+      "en": "Harmonic Mixing and the duplicate finder open and react faster in big libraries, and you can search for the base track to mix from.",
+      "pl": "Miksowanie harmoniczne i wyszukiwarka duplikatów działają szybciej w dużych bibliotekach, a utwór bazowy do miksowania można teraz wyszukać."
     }
   ],
   "fixed": [

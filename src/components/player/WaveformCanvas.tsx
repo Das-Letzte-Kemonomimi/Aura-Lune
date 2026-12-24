@@ -12,6 +12,7 @@ import type { WaveformMarker } from './waveformMarkers';
 import { WaveformMarkerLane } from './WaveformMarkerLane';
 import type { SpectralBandTriple } from '../../types/analysis';
 import { useCanvasLoop } from '../../hooks/useCanvasLoop';
+import { livePlayback, useLiveSelector } from '../../state/livePlayback';
 import { formatTime } from '../../utils/timeFormat';
 import { cn } from '../../utils/cn';
 import { useWaveformStyle, type WaveformStyle } from './waveformStyle';
@@ -42,6 +43,11 @@ export interface WaveformCanvasProps {
   progress: number; // 0..100
   durationMs?: number;
   positionMs?: number;
+  /**
+   * Follows the live playback position without rendering for it. `progress` and `positionMs` then count
+   * only until the first position arrives.
+   */
+  followLivePlayback?: boolean;
   loopPointA?: number | null;
   loopPointB?: number | null;
   height?: number;
@@ -79,7 +85,7 @@ const PAGE_STEP_MS = 30_000;
 /** Shortest time between two zoom steps of the wheel (ms): a touchpad sends dozens of events per swipe. */
 const WHEEL_ZOOM_PAUSE_MS = 180;
 
-export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
+export const WaveformCanvas: React.FC<WaveformCanvasProps> = React.memo(({
   peaks,
   spectralBands,
   zoomData = NO_ZOOM_DATA,
@@ -88,6 +94,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   progress,
   durationMs = 0,
   positionMs = 0,
+  followLivePlayback = false,
   loopPointA = null,
   loopPointB = null,
   height = 64,
@@ -149,23 +156,37 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   // The DJ wave follows a clock of its own: at this zoom the 20 position updates a second would show as jerks.
   const [isScrubbing, setIsScrubbing] = useState(false);
   const isMoving = isScrolling && isPlaying && !isDragging && !isScrubbing;
+  const isLive = useLiveSelector((live) => followLivePlayback && live.ready);
+  // Null while live, so that the once-a-second props change nothing below.
+  const givenPositionMs = isLive ? null : positionMs;
+  const givenProgress = isLive ? null : progress;
+  const playingMs = useCallback(() => givenPositionMs ?? livePlayback.getSnapshot().positionMs, [givenPositionMs]);
+  const playingFraction = useCallback(() => {
+    if (givenProgress !== null) return clampFraction(givenProgress / 100);
+    return durationMs > 0 ? clampFraction(playingMs() / durationMs) : 0;
+  }, [givenProgress, durationMs, playingMs]);
+  /** The position for the slider's value, which changes once a second while live. */
+  const liveSecond = useLiveSelector((live) => (isLive ? Math.floor(live.positionMs / 1000) : null));
+  const spokenMs = liveSecond === null ? positionMs : liveSecond * 1000;
+
   const clock = useMemo(() => new WaveformClock(), []);
   const scrollMsRef = useRef(positionMs);
-  useLayoutEffect(() => {
+  const syncClock = useCallback(() => {
     if (isMoving) {
-      clock.sync(positionMs, performance.now());
+      clock.sync(playingMs(), performance.now());
     } else {
-      clock.reset(positionMs);
-      scrollMsRef.current = positionMs;
+      clock.reset(playingMs());
+      scrollMsRef.current = playingMs();
     }
-  }, [clock, isMoving, positionMs]);
+  }, [clock, isMoving, playingMs]);
+  useLayoutEffect(syncClock, [syncClock]);
 
   /** The moment shown: the dragged one, or the playing one. */
   const shownFraction = useCallback(() => {
     if (isDraggingRef.current && dragProgressRef.current !== null) return clampFraction(dragProgressRef.current / 100);
     if (isScrolling) return durationMs > 0 ? clampFraction(scrollMsRef.current / durationMs) : 0;
-    return clampFraction(progress / 100);
-  }, [isScrolling, durationMs, progress]);
+    return playingFraction();
+  }, [isScrolling, durationMs, playingFraction]);
   const viewFor = useCallback(
     (width: number): WaveView =>
       isScrolling ? scrollingView(width, zoomedTrackWidth(width, durationMs, windowMs), shownFraction()) : wholeTrackView(width),
@@ -237,7 +258,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
       // Reduced motion: the wave steps along with the position updates.
       const gliding = isMoving && !prefersReducedMotion();
-      if (isMoving) scrollMsRef.current = gliding ? clock.positionAt(now) : positionMs;
+      if (isMoving) scrollMsRef.current = gliding ? clock.positionAt(now) : playingMs();
       const fraction = shownFraction();
       const view = viewFor(width);
       const currentX = isScrolling ? needleX(width) : xAtFraction(view, fraction);
@@ -328,6 +349,19 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
 
   useWaveColors(paintRef, colorPlayedStart, colorPlayedEnd, colorUnplayed, invalidate);
 
+  useEffect(() => {
+    if (!isLive) return;
+    let lastMs = playingMs();
+    return livePlayback.subscribe(() => {
+      // The store also reports the volume.
+      if (playingMs() === lastMs) return;
+      lastMs = playingMs();
+      syncClock();
+      syncTooltip();
+      invalidate();
+    });
+  }, [isLive, playingMs, syncClock, syncTooltip, invalidate]);
+
   // Redraw when props/style change (hover/drag pointer moves call `invalidate()` directly).
   useEffect(() => {
     invalidate();
@@ -343,10 +377,10 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
     windowMs,
     isMoving,
     isLoading,
-    progress,
+    playingFraction,
     isDragging,
     activeStyle,
-    positionMs,
+    playingMs,
     durationMs,
     loopPointA,
     loopPointB,
@@ -394,10 +428,10 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!seekable || isDragging || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     const target = {
-      ArrowLeft: positionMs - KEY_STEP_MS,
-      ArrowRight: positionMs + KEY_STEP_MS,
-      PageDown: positionMs - PAGE_STEP_MS,
-      PageUp: positionMs + PAGE_STEP_MS,
+      ArrowLeft: playingMs() - KEY_STEP_MS,
+      ArrowRight: playingMs() + KEY_STEP_MS,
+      PageDown: playingMs() - PAGE_STEP_MS,
+      PageUp: playingMs() + PAGE_STEP_MS,
       Home: 0,
       End: durationMs,
     }[e.key];
@@ -456,7 +490,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
         {isScrolling && (
           <WaveformOverview
             peaks={normalizedPeaks}
-            fraction={clampFraction(progress / 100)}
+            playingFraction={playingFraction}
+            isLive={isLive}
             durationMs={durationMs}
             windowMs={windowMs}
             loopPointA={loopPointA}
@@ -484,8 +519,8 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
           aria-disabled={!seekable}
           aria-valuemin={0}
           aria-valuemax={Math.round(durationMs / 1000)}
-          aria-valuenow={Math.round(positionMs / 1000)}
-          aria-valuetext={formatTime(positionMs)}
+          aria-valuenow={Math.round(spokenMs / 1000)}
+          aria-valuetext={formatTime(spokenMs)}
           aria-busy={isWaiting}
           onKeyDown={handleKeyDown}
           className={cn(
@@ -510,4 +545,6 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = ({
       </div>
     </div>
   );
-};
+});
+
+WaveformCanvas.displayName = 'WaveformCanvas';

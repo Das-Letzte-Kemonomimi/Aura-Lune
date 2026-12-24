@@ -117,7 +117,7 @@ Builders merge domain-hook results ("managers") with values from `App`. Managers
    - `SpectrumVisualizer` is a thin shell over [`components/player/spectrum/`](../../src/components/player/spectrum/): `modeRegistry.ts` (cycle order, legacy-id migration), one drawer per mode in `modes/`, and a per-component `VisualizerRuntime` (scratch `Float32Array`s, column ballistics, a 20 Hz band history, cached offscreen `<canvas>` layers, onset detector, seeded RNG, spark pool) so warm frames do not allocate. The backend sends 64 bands per channel 60 times a second.
    - No per-frame `shadowBlur`: glows are a wider translucent stroke (spectrum modes) or a cached radial sprite (`AnimeAmbienceFX`). The tape deck rotates HTML wrappers with a CSS `transform` (compositor-only) instead of SVG `transform` attributes.
    - `vinylSimulator` suspends its `AudioContext` 500 ms after fading out and reuses pre-generated crackle impulses through one band-pass/gain chain (only the single-use buffer source is created per crackle).
-   - Avoid `backdrop-blur` over animating content or on repeated elements (modal backdrop, album tile badges, sticky table headers); use a solid translucent `bg-*`. Long lists mount progressively or virtualise: `LibraryArtistsView` (`useProgressiveCount` + `content-visibility:auto` + lazy `<img>` covers), `QueueDrawer` (`useVirtualScroll` on its own scroller, fixed 92 px row stride), `LyricsView` (memoised `LyricLineRow`, romaji computed once per lyrics load).
+   - Avoid `backdrop-blur` over animating content or on repeated elements (modal backdrop, album tile badges, sticky table headers); use a solid translucent `bg-*`. Long lists mount progressively or virtualise: `LibraryArtistsView` (`content-visibility:auto` + lazy `<img>` covers), `DuplicateFinderModal` (`useProgressiveCount`), `QueueDrawer` (`useVirtualScroll` on its own scroller, fixed 92 px row stride), `LyricsView` (memoised `LyricLineRow`, romaji computed once per lyrics load).
 
 ## UI Components & Lazy Loaded Modals (`src/components`)
 - **Modals & Views**: All modal dialogs in `AppModalsContainer.tsx` (`<React.Suspense fallback={null}>`) and `AppSettingsHost`, `BigScreenHost` and `OnboardingHost` in `AppShell.tsx` (`<Suspense fallback={null}>`, with every settings tab except the changelog statically imported into the settings chunk) are conditionally mounted only while open (`{isOpen && <Modal ... />}`) and loaded via `React.lazy()` so closed dialogs (and the embedded changelog) neither run hooks nor load lazy JS chunks at startup. In [`MainContentRouter.tsx`](../../src/components/layout/MainContentRouter.tsx), all seven routed views (`PlayerView`, `LibraryView`, `DspStudioView`, `PlaylistsView`, `StemProjectsLibraryView`, `RadioView`, and `StatsDashboardView`) are lazy-loaded on demand under `<Suspense fallback={<ViewLoadingSkeleton … />}>`.
@@ -179,9 +179,8 @@ Standalone JSON translation dictionaries in `src/locales/`:
 
 1. Add an `isMyModalOpen` / `setIsMyModalOpen` state pair (and any payload state) to [`src/hooks/useModalManager.ts`](../../src/hooks/useModalManager.ts) and return it.
 2. Create your modal component under `src/components/modals/MyNewModal.tsx` and wrap its content in `<ModalShell onClose={…}>` from `components/ui` (pick a `layer` if it opens above another modal).
-3. Export it in `src/components/modals/index.ts`.
-4. Add a host to the matching file in [`components/modals/hosts/`](../../src/components/modals/hosts/): it lazy-loads the modal (`React.lazy`) and reads its values from the app contexts.
-5. Render `{modals.isMyModalOpen && <MyModalHost />}` in [`AppModalsContainer.tsx`](../../src/components/modals/AppModalsContainer.tsx), and open it with `useModalActions().setIsMyModalOpen(true)`.
+3. Add a host to the matching file in [`components/modals/hosts/`](../../src/components/modals/hosts/): it lazy-loads the modal (`React.lazy`) and reads its values from the app contexts.
+4. Render `{modals.isMyModalOpen && <MyModalHost />}` in [`AppModalsContainer.tsx`](../../src/components/modals/AppModalsContainer.tsx), and open it with `useModalActions().setIsMyModalOpen(true)`.
 
 ## Changelog entries
 

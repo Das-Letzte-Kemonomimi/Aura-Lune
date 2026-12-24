@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Translations, Language } from '../../i18n';
-import { useLivePositionMs, useLiveVolume } from '../../state/livePlayback';
+import { useStableCallback } from '../../hooks/useStableCallback';
+import { useLiveVolume } from '../../state/livePlayback';
 import type { SpectralBandTriple } from '../../types/analysis';
 import type { PlaybackStatus } from '../../types/player';
 import { cn } from '../../utils/cn';
@@ -49,7 +50,7 @@ type MiniWaveProps = Pick<
   'language' | 'status' | 'waveformPeaks' | 'waveformBands' | 'isWaveformLoading' | 'onSeek' | 'onSeekPreview' | 'onSeekCommit' | 'onSeekCancel'
 >;
 
-/** The seek bar. Only this leaf follows the live position. */
+/** The seek bar. */
 const MiniWave: React.FC<MiniWaveProps> = ({
   language,
   status,
@@ -61,9 +62,11 @@ const MiniWave: React.FC<MiniWaveProps> = ({
   onSeekCommit,
   onSeekCancel,
 }) => {
-  const positionMs = useLivePositionMs(status.position_ms);
   const durationMs = status.duration_ms || 0;
   const toMs = (fraction: number) => Math.round(fraction * durationMs);
+  const seek = useStableCallback((fraction: number) => onSeek(toMs(fraction)));
+  const previewSeek = useStableCallback((fraction: number) => onSeekPreview?.(toMs(fraction)));
+  const commitSeek = useStableCallback((fraction: number) => onSeekCommit?.(toMs(fraction)));
   return (
     <WaveformCanvas
       compact
@@ -71,17 +74,18 @@ const MiniWave: React.FC<MiniWaveProps> = ({
       spectralBands={waveformBands ?? undefined}
       isLoading={isWaveformLoading}
       isPlaying={status.state === 'Playing'}
-      progress={durationMs > 0 ? (positionMs / durationMs) * 100 : 0}
+      followLivePlayback
+      progress={durationMs > 0 ? (status.position_ms / durationMs) * 100 : 0}
       durationMs={durationMs}
-      positionMs={positionMs}
+      positionMs={status.position_ms}
       height={WAVE_HEIGHT}
       colorPlayedStart="var(--accent-pink)"
       colorPlayedEnd="var(--accent-purple)"
       showStyleSelector={false}
       currentLang={language}
-      onSeek={(fraction) => onSeek(toMs(fraction))}
-      onSeekPreview={onSeekPreview && ((fraction) => onSeekPreview(toMs(fraction)))}
-      onSeekCommit={onSeekCommit && ((fraction) => onSeekCommit(toMs(fraction)))}
+      onSeek={seek}
+      onSeekPreview={onSeekPreview && previewSeek}
+      onSeekCommit={onSeekCommit && commitSeek}
       onSeekCancel={onSeekCancel}
     />
   );

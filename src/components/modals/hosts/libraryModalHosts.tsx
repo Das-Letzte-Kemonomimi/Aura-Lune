@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   useLibraryActions,
   useLibraryState,
@@ -206,10 +206,15 @@ export function FileRenamerModalHost() {
   const { setIsFileRenamerOpen } = useModalActions();
   const { trackPage } = useLibraryState();
   const { loadLibrary } = useLibraryActions();
+  // The dialog reads a new preview for every new list.
+  const tracks = useMemo(
+    () => (trackPage?.tracks ?? []).map(({ id, title, artist, path }) => ({ id, title, artist, path })),
+    [trackPage],
+  );
 
   return (
     <FileRenamerModal
-      tracks={(trackPage?.tracks ?? []).map(({ id, title, artist, path }) => ({ id, title, artist, path }))}
+      tracks={tracks}
       onClose={() => setIsFileRenamerOpen(false)}
       onRenamedSuccess={() => {
         void loadLibrary();

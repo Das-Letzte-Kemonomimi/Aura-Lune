@@ -30,7 +30,7 @@ import { useShellDomain } from './domains/useShellDomain';
  */
 export function AppProviders({ children }: { children: ReactNode }) {
   const modals = useModalManager();
-  const { toasts, showMessage, dismiss: dismissToast } = useToasts();
+  const { showMessage, dismiss: dismissToast } = useToasts();
   const player = usePlayerState();
   const preferences = usePreferencesDomain({
     showMessage,
@@ -139,7 +139,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   return (
     <PreferencesProvider value={preferences}>
-      <ShellProvider value={{ ...shell, ...startup, toasts, dismissToast }}>
+      <ShellProvider value={{ ...shell, ...startup, dismissToast }}>
         <ModalStateProvider value={modals}>
           <DspProvider value={dsp}>
             <PlaybackProvider value={playback}>

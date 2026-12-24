@@ -6,6 +6,7 @@ import type { AudioCard, AudioOutputs } from '../types/audioDevices';
 import type { TrackRecord } from '../types/library';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import { useStableCallback } from './useStableCallback';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 
 export interface UseAudioSettingsOptions {
@@ -350,41 +351,27 @@ export function useAudioSettings({
     }
   }, [autoplayEnabled, loc.common.errorPrefix, loc.notifications.autoplayDisabled, loc.notifications.autoplayEnabled, showMessage]);
 
-  const handleToggleSeekFade = useCallback(async () => {
-    setSeekFadeEnabled((prev) => {
-      const newVal = !prev;
-      setSetting('seek_fade_enabled', newVal ? 'true' : 'false')
-        .then(() => {
-          showMessage(
-            newVal
-              ? loc.notifications.seekFadeEnabled
-              : loc.notifications.seekFadeDisabled
-          );
-        })
-        .catch((e: unknown) => {
-          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-        });
-      return newVal;
-    });
-  }, [loc.common.errorPrefix, loc.notifications.seekFadeDisabled, loc.notifications.seekFadeEnabled, showMessage]);
+  const handleToggleSeekFade = useStableCallback(async () => {
+    const newVal = !seekFadeEnabled;
+    setSeekFadeEnabled(newVal);
+    try {
+      await setSetting('seek_fade_enabled', newVal ? 'true' : 'false');
+      showMessage(newVal ? loc.notifications.seekFadeEnabled : loc.notifications.seekFadeDisabled);
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  });
 
-  const handleToggleEqAutoStartup = useCallback(async () => {
-    setEqAutoStartup((prev) => {
-      const newVal = !prev;
-      setSetting('eq_enabled_on_startup', newVal ? 'true' : 'false')
-        .then(() => {
-          showMessage(
-            newVal
-              ? loc.notifications.eqAutostartOn
-              : loc.notifications.eqAutostartOff
-          );
-        })
-        .catch((e: unknown) => {
-          showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-        });
-      return newVal;
-    });
-  }, [loc.common.errorPrefix, loc.notifications.eqAutostartOff, loc.notifications.eqAutostartOn, showMessage]);
+  const handleToggleEqAutoStartup = useStableCallback(async () => {
+    const newVal = !eqAutoStartup;
+    setEqAutoStartup(newVal);
+    try {
+      await setSetting('eq_enabled_on_startup', newVal ? 'true' : 'false');
+      showMessage(newVal ? loc.notifications.eqAutostartOn : loc.notifications.eqAutostartOff);
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    }
+  });
 
   /** Resolves once the settings the engine does not keep itself have been sent to it. */
   const settingsRestoredRef = useRef<Promise<unknown>>(Promise.resolve());

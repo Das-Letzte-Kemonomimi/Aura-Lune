@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { AlbumRecord } from '../types/library';
-import { buildAlbumLookup, findAlbum } from './albumLookup';
+import { albumsByName, findAlbum } from './albumLookup';
 
 const album = (id: number, title: string, album_artist: string): AlbumRecord => ({ id, title, album_artist, year: null, cover_path: null });
 
 describe('findAlbum', () => {
-  const lookup = buildAlbumLookup([album(1, 'Greatest Hits', 'Queen'), album(2, 'Greatest Hits', 'ABBA'), album(3, 'Żółć', 'Beyoncé')]);
+  const lookup = albumsByName([album(1, 'Greatest Hits', 'Queen'), album(2, 'Greatest Hits', 'ABBA'), album(3, 'Żółć', 'Beyoncé')]);
 
   it('tells albums with the same title apart by their artist', () => {
     expect(findAlbum(lookup, 'Greatest Hits', 'ABBA')?.id).toBe(2);

@@ -3,8 +3,9 @@ import { errorMessage, invoke } from '../api/ipc';
 import type { AlbumRecord, ReleaseCandidateDto, TrackRecord } from '../types/library';
 import type { PlaybackStatus } from '../types/player';
 import type { Translations } from '../i18n';
-import { buildAlbumLookup, findAlbum } from '../utils/albumLookup';
+import { albumsByName, findAlbum } from '../utils/albumLookup';
 import { fmt } from '../utils/fmt';
+import { useStableCallback } from './useStableCallback';
 
 export interface UseMusicBrainzManagerOptions {
   setAlbums: React.Dispatch<React.SetStateAction<AlbumRecord[]>>;
@@ -123,7 +124,7 @@ export function useMusicBrainzManager({
     }
   }, [handleOpenMbModal, loadLibrary, loc.common.errorPrefix, loc.notifications.mbCoverLowScore, loc.notifications.mbCoverMatched, loc.notifications.mbSearchingCover, setAlbums, showMessage]);
 
-  const handleFetchCurrentTrackCover = useCallback(async () => {
+  const handleFetchCurrentTrackCover = useStableCallback(async () => {
     const curTrack = status?.current_track;
     if (!curTrack) {
       showMessage(loc.notifications.noCurrentTrackForCover, true);
@@ -133,7 +134,7 @@ export function useMusicBrainzManager({
     const artist = curTrack.artist || 'Unknown';
 
     const foundAlbum =
-      currentAlbum || findAlbum(buildAlbumLookup(albums ?? []), albumTitle, currentPlayingTrack?.album_artist || artist);
+      currentAlbum || findAlbum(albumsByName(albums ?? []), albumTitle, currentPlayingTrack?.album_artist || artist);
 
     if (foundAlbum) {
       await handleAutoFetchCover(foundAlbum);
@@ -148,9 +149,9 @@ export function useMusicBrainzManager({
       };
       handleOpenMbModal(tempAlbum);
     }
-  }, [albums, currentAlbum, currentPlayingTrack?.album_artist, handleAutoFetchCover, handleOpenMbModal, loc.notifications.noCurrentTrackForCover, showMessage, status?.current_track]);
+  });
 
-  const handleUploadCustomCoverDirect = useCallback(async (album?: AlbumRecord | null) => {
+  const handleUploadCustomCoverDirect = useStableCallback(async (album?: AlbumRecord | null) => {
     try {
       const selectedPath = await invoke<string | null>('pick_image_file');
       if (selectedPath) {
@@ -180,7 +181,7 @@ export function useMusicBrainzManager({
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
-  }, [currentAlbum, currentPlayingTrack, loadLibrary, loc.common.errorPrefix, loc.covers.customCoverSaved, setAlbums, setTrackDirectCover, showMessage, status?.current_track]);
+  });
 
   return {
     selectedAlbumForMb,

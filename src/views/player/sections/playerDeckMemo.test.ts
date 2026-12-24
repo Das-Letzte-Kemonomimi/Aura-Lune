@@ -33,6 +33,7 @@ describe('arePlayerDeckPropsEqual', () => {
     expect(arePlayerDeckPropsEqual(a, base({ ...same, status: { ...a.status, state: 'Paused' } }))).toBe(false);
     expect(arePlayerDeckPropsEqual(a, base({ ...same, status: { ...a.status, tempo_ratio: 1.2 } }))).toBe(false);
     expect(arePlayerDeckPropsEqual(a, base({ ...same, status: { ...a.status, volume: 0.3 } }))).toBe(false);
+    expect(arePlayerDeckPropsEqual(a, base({ ...same, status: { ...a.status, duration_ms: 95_000 } }))).toBe(false);
   });
 
   it('re-renders when any other prop changes identity', () => {

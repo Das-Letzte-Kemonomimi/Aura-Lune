@@ -15,6 +15,7 @@ function statusUnchanged(a: PlaybackStatus, b: PlaybackStatus): boolean {
     a.engine === b.engine &&
     a.volume === b.volume &&
     a.current_track === b.current_track &&
+    a.duration_ms === b.duration_ms &&
     Math.floor((a.position_ms ?? 0) / 1000) === Math.floor((b.position_ms ?? 0) / 1000)
   );
 }

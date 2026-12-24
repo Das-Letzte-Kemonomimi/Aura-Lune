@@ -1,10 +1,12 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { currentPositionMs, currentVolume } from '../state/livePlayback';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
+import { sleepCountdownStore } from '../state/volatileStores';
 import { silenceVolumeOsdFor } from '../state/volumeOsdSilence';
+import { useStableCallback } from './useStableCallback';
 
 interface UseSleepTimerOptions {
   statusRef: React.RefObject<PlaybackStatus>;
@@ -19,20 +21,20 @@ function setVolumeSilently(volume: number): Promise<unknown> {
   return invoke('set_volume', { volume });
 }
 
+/** The sleep timer. The seconds left are in `sleepCountdownStore`, so the tick renders only what shows them. */
 export function useSleepTimer({
   statusRef,
   filePath,
   showMessage,
   loc,
 }: UseSleepTimerOptions) {
-  const [sleepTimerRemainingSec, setSleepTimerRemainingSec] = useState<number | null>(null);
   const [sleepTimerTargetMode, setSleepTimerTargetMode] = useState<'end_of_track' | 'time' | null>(null);
   const [sleepTimerFadeOut, setSleepTimerFadeOut] = useState<boolean>(true);
 
   const preFadeVolumeRef = useRef<number | null>(null);
   const lastTrackUriRef = useRef<string | null>(null);
 
-  const handleSetSleepTimer = useCallback((
+  const handleSetSleepTimer = useStableCallback((
     minutes: number | 'end_of_track',
     fadeOut: boolean
   ) => {
@@ -41,19 +43,19 @@ export function useSleepTimer({
 
     if (minutes === 'end_of_track') {
       setSleepTimerTargetMode('end_of_track');
-      setSleepTimerRemainingSec(null);
+      sleepCountdownStore.set(null);
       lastTrackUriRef.current = statusRef.current.current_track?.uri || filePath;
       showMessage(loc.notifications.sleepTimerEndOfTrack);
     } else {
       setSleepTimerTargetMode('time');
       const totalSec = Math.max(1, Math.round(Number(minutes) * 60));
-      setSleepTimerRemainingSec(totalSec);
+      sleepCountdownStore.set(totalSec);
       showMessage(fmt(loc.notifications.sleepTimerSet, String(minutes)));
     }
-  }, [filePath, loc.notifications.sleepTimerEndOfTrack, loc.notifications.sleepTimerSet, showMessage, statusRef]);
+  });
 
-  const handleCancelSleepTimer = useCallback(() => {
-    setSleepTimerRemainingSec(null);
+  const handleCancelSleepTimer = useStableCallback(() => {
+    sleepCountdownStore.set(null);
     setSleepTimerTargetMode(null);
     if (preFadeVolumeRef.current !== null) {
       setVolumeSilently(preFadeVolumeRef.current).catch((e: unknown) =>
@@ -62,18 +64,14 @@ export function useSleepTimer({
       preFadeVolumeRef.current = null;
     }
     showMessage(loc.notifications.sleepTimerCancelled);
-  }, [loc.notifications.sleepTimerCancelled, showMessage]);
+  });
 
-  const hasActiveTimer = sleepTimerRemainingSec !== null || sleepTimerTargetMode === 'end_of_track';
+  const hasActiveTimer = sleepTimerTargetMode !== null;
 
   // The latest values for the interval. The interval must not depend on them directly:
   // `showMessage`/`filePath` changed on renders (10×/s during playback),
   // which restarted the interval before it could count down even one second.
-  const remainingRef = useRef(sleepTimerRemainingSec);
   const latestRef = useRef({ filePath, showMessage, loc, sleepTimerFadeOut });
-  useEffect(() => {
-    remainingRef.current = sleepTimerRemainingSec;
-  }, [sleepTimerRemainingSec]);
   useEffect(() => {
     latestRef.current = { filePath, showMessage, loc, sleepTimerFadeOut };
   }, [filePath, showMessage, loc, sleepTimerFadeOut]);
@@ -113,24 +111,22 @@ export function useSleepTimer({
         return;
       }
 
-      const prev = remainingRef.current;
+      const prev = sleepCountdownStore.get();
       if (prev === null) return;
 
       if (prev <= 1) {
-        remainingRef.current = null;
         invoke('pause').catch((e: unknown) =>
           console.warn('Sleep timer failed to pause:', errorMessage(e))
         );
         restorePreFadeVolume();
-        setSleepTimerRemainingSec(null);
+        sleepCountdownStore.set(null);
         setSleepTimerTargetMode(null);
         latest.showMessage(latest.loc.notifications.sleepTimerPaused);
         return;
       }
 
       const nextSec = prev - 1;
-      remainingRef.current = nextSec;
-      setSleepTimerRemainingSec(nextSec);
+      sleepCountdownStore.set(nextSec);
 
       if (latest.sleepTimerFadeOut && nextSec <= 30) {
         if (preFadeVolumeRef.current === null) {
@@ -147,13 +143,11 @@ export function useSleepTimer({
     return () => clearInterval(interval);
   }, [hasActiveTimer, sleepTimerTargetMode, statusRef]);
 
+  useEffect(() => () => sleepCountdownStore.reset(), []);
+
   return {
-    sleepTimerRemainingSec,
-    setSleepTimerRemainingSec,
     sleepTimerTargetMode,
-    setSleepTimerTargetMode,
     sleepTimerFadeOut,
-    setSleepTimerFadeOut,
     handleSetSleepTimer,
     handleCancelSleepTimer,
   };

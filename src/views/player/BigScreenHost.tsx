@@ -13,6 +13,8 @@ import {
 } from '../../contexts/appContexts';
 import { useLibraryNavigation } from '../../contexts/useLibraryNavigation';
 import { useBigScreenProps } from '../../hooks/useBigScreenProps';
+import { useSnapshot } from '../../state/snapshotStore';
+import { sleepCountdownStore } from '../../state/volatileStores';
 import type { AlbumRecord } from '../../types/player';
 import { BigScreenView } from './BigScreenView';
 
@@ -95,10 +97,11 @@ export function BigScreenHost() {
     onClose: close,
   });
 
+  const sleepTimerRemainingSec = useSnapshot(sleepCountdownStore);
   return (
     <BigScreenView
       {...props}
-      sleepTimerRemainingSec={playback.sleepTimerRemainingSec}
+      sleepTimerRemainingSec={sleepTimerRemainingSec}
       sleepTimerTargetMode={playback.sleepTimerTargetMode}
     />
   );
