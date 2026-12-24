@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: false
+      windows_bundle:
+        description: "Also build the Windows installer and portable zip as artifacts, on any branch, without publishing"
+        required: false
+        type: boolean
+        default: false
   workflow_call:
 
 # Grouped by event too, so a push never cancels a manually started build.
@@ -257,7 +262,6 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
-    continue-on-error: true
     timeout-minutes: 40
     env:
       GSTREAMER_1_0_ROOT_MSVC_X86_64: C:\gstreamer\1.0\msvc_x86_64
@@ -489,7 +493,8 @@ jobs:
   build-stable-windows:
     name: Build Stable Windows Bundles (NSIS & Portable .zip)
     needs: [verify-stable-release]
-    if: needs.verify-stable-release.outputs.should_publish == 'true'
+    # The release gate is skipped outside main, hence !cancelled().
+    if: ${{ !cancelled() && (needs.verify-stable-release.outputs.should_publish == 'true' || (github.event_name == 'workflow_dispatch' && inputs.windows_bundle)) }}
     runs-on: windows-latest
     timeout-minutes: 50
     env:
@@ -502,6 +507,11 @@ jobs:
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7
+
+      - name: Read the version for a bundle built outside a release
+        if: env.VERSION == ''
+        shell: bash
+        run: echo "VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f 2)" >> "$GITHUB_ENV"
 
       - name: Setup Node.js 24 LTS
         uses: actions/setup-node@v7
@@ -583,8 +593,8 @@ jobs:
 
   publish-stable-release:
     name: Publish Stable GitHub Release
-    needs: [frontend, rust-lint, rust-test, verify-stable-release, build-stable-release, build-stable-windows]
-    if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.rust-lint.result == 'success' && needs.rust-test.result == 'success' && needs.verify-stable-release.outputs.should_publish == 'true' && needs.build-stable-release.result == 'success' && needs.build-stable-windows.result == 'success' }}
+    needs: [frontend, rust-lint, rust-test, windows-check, verify-stable-release, build-stable-release, build-stable-windows]
+    if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.rust-lint.result == 'success' && needs.rust-test.result == 'success' && needs.windows-check.result == 'success' && needs.verify-stable-release.outputs.should_publish == 'true' && needs.build-stable-release.result == 'success' && needs.build-stable-windows.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

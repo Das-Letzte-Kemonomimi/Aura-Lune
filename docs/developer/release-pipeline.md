@@ -7,7 +7,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** single-channel release archi
 1. Run one local command on `dev` (`npm run release:prepare`) to validate, promote changelog, rewrite badges, bump all version manifests, run the full verification suite, merge `dev` → `main` cleanly (`--no-ff`), fast-forward `dev` to that merge commit, and advance `dev` to the next `-dev` cycle.
 2. Simply run **`git push origin main dev`** — GitHub Actions ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)) runs CI for `main` and publishes the stable channel:
    - **`main` push**: builds `Auralune_X.Y.Z_amd64.AppImage` + `.deb` + portable `auralune-X.Y.Z-x86_64.tar.gz` (extracted AppImage payload, `packaging/portable/build-portable.sh`) and the Windows NSIS installer + portable `.zip`, publishes GitHub Release `vX.Y.Z` (`--latest`), updates repo description.
-   - **`dev` push**: does not start CI (run the workflow by hand on `dev` if you want the checks).
+   - **`dev` push**: does not start CI (run the workflow by hand on `dev` if you want the checks). Before a release, run it with `windows_bundle: true`: it runs the Windows checks and uploads the NSIS installer and portable `.zip` as artifacts without publishing, so they can be tried on a Windows machine.
 
 ---
 
@@ -24,7 +24,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** single-channel release archi
    ├── Commit & Merge (commit dev -> merge --no-ff into main -> fast-forward dev -> bump dev to X.Y.(Z+1)-dev)
    │
    ▼  git push origin main dev
-   ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test) ──▶ verify-stable-release ──▶ build (AppImage + .deb + tar.gz + Windows .exe/.zip) ──▶ publish GitHub Release vX.Y.Z
+   ├──▶ origin/main ──▶ ci.yml (frontend + rust-lint + rust-test + windows-check) ──▶ verify-stable-release ──▶ build (AppImage + .deb + tar.gz + Windows .exe/.zip) ──▶ publish GitHub Release vX.Y.Z
    └──▶ origin/dev  (no CI)
 ```
 
@@ -53,7 +53,7 @@ Aura-Lune uses a **local-prepare, push-to-publish** single-channel release archi
 
 ## 3. Built-In Safety Guards (CI & Local)
 
-Because pushing to `main` triggers automatic publishing, [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) enforces strict gates before building or creating any release:
+Because pushing to `main` triggers automatic publishing, [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) enforces strict gates before building or creating any release. Publishing also requires the frontend, Linux Rust and Windows (clippy and tests) jobs to pass.
 
 1. **No `-dev` leaks on `main`**: `verify-stable-release` fails immediately if `Cargo.toml` on `main` ends in `-dev`.
 2. **Idempotent hotfix/doc pushes on `main`**: If tag `vX.Y.Z` already exists on GitHub, `verify-stable-release` sets `should_publish=false` and exits `0` so non-release commits on `main` run CI without attempting duplicate releases.
