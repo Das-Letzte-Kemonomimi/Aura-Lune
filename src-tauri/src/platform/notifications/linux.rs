@@ -11,8 +11,8 @@ pub(super) async fn show_notification(
         let mut cmd = crate::platform::env::host_command("notify-send");
         cmd.arg("-a").arg("Auralune");
         cmd.arg("-u").arg("normal");
-        let desktop_entry = if crate::setup::is_flatpak() {
-            crate::setup::FLATPAK_APP_ID
+        let desktop_entry = if crate::platform::env::is_flatpak() {
+            crate::platform::env::FLATPAK_APP_ID
         } else {
             "auralune"
         };

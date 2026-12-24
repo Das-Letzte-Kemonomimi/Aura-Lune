@@ -2,6 +2,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use super::StartupEnv;
 
@@ -9,6 +10,12 @@ pub(super) const YTDLP_BIN_NAME: &str = "yt-dlp";
 pub(super) const DENO_BIN_NAME: &str = "deno";
 pub(super) const NODE_BIN_NAMES: &[&str] = &["node", "nodejs"];
 pub(super) const EXECUTABLE_EXT: &str = "";
+
+/// Flatpak puts `/.flatpak-info` into every sandbox.
+pub(super) fn is_flatpak() -> bool {
+    static FLATPAK: OnceLock<bool> = OnceLock::new();
+    *FLATPAK.get_or_init(|| Path::new("/.flatpak-info").is_file())
+}
 
 pub(super) fn is_executable_file(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
@@ -301,8 +308,8 @@ pub(super) fn init_environment(env: &StartupEnv) {
     return_large_allocations_to_the_system();
 
     // The desktop matches the window to its desktop entry by this name.
-    glib::set_prgname(Some(if crate::setup::is_flatpak() {
-        crate::setup::FLATPAK_APP_ID
+    glib::set_prgname(Some(if is_flatpak() {
+        super::FLATPAK_APP_ID
     } else {
         "auralune"
     }));
@@ -310,7 +317,7 @@ pub(super) fn init_environment(env: &StartupEnv) {
 
     // The Flatpak runtime already points GStreamer and WebKit at the right places. Overriding
     // them would hide the app's own plugins in `/app` and the runtime's codec extension.
-    if crate::setup::is_flatpak() {
+    if is_flatpak() {
         return;
     }
 

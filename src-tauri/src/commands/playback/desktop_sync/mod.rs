@@ -82,5 +82,9 @@ pub async fn resolve_art_url_for_mpris(state: &AppState, art_url: Option<&str>) 
         .await?;
         return Some(audio_engine::uri::media_uri(&path.to_string_lossy()));
     }
-    normalize_art_url(Some(url))
+    let url = url.to_string();
+    tokio::task::spawn_blocking(move || normalize_art_url(Some(&url)))
+        .await
+        .ok()
+        .flatten()
 }

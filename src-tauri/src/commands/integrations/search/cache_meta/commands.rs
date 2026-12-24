@@ -11,8 +11,7 @@ pub async fn search_get_cache_stats(
     let (enabled, max_mb) = live_cache_policy(&state);
     let stats =
         tokio::task::spawn_blocking(move || compute_cache_stats_sync(&data_dir, enabled, max_mb))
-            .await
-            .map_err(|e| CommandError::internal(format!("Cache stats task failed: {e}")))?;
+            .await?;
     Ok(stats)
 }
 
@@ -55,8 +54,7 @@ pub async fn search_update_cache_settings(
         prune_all_provider_caches_sync(&prune_dir, max_bytes);
         compute_cache_stats_sync(&prune_dir, cache_enabled, clamped_mb)
     })
-    .await
-    .map_err(|e| CommandError::internal(format!("Cache prune task failed: {e}")))?;
+    .await?;
 
     reload_registry_from_db(&state, &data_dir).await?;
     Ok(stats)
@@ -69,6 +67,7 @@ pub async fn search_get_queue_provider_meta(
 ) -> Result<HashMap<String, ProviderTrackMeta>, CommandError> {
     let mut out = HashMap::new();
     let mut missing = Vec::new();
+    let mut incomplete = Vec::new();
     {
         let known = state.providers.track_meta.read_safe();
         for raw in uris {
@@ -78,38 +77,40 @@ pub async fn search_get_queue_provider_meta(
             }
             if let Some(cached) = known.get(uri) {
                 out.insert(uri.to_string(), cached.clone());
-                if cached.album.is_none() || cached.duration_ms.unwrap_or(0) == 0 {
-                    spawn_async_track_enrichment(state.inner().clone(), uri.to_string(), None);
+                if needs_enrichment(cached) {
+                    incomplete.push(uri.to_string());
                 }
             } else {
                 missing.push(uri.to_string());
             }
         }
     }
-    if missing.is_empty() {
-        return Ok(out);
-    }
-
-    let st = state.inner().clone();
-    let disk_entries = tokio::task::spawn_blocking(move || {
-        let mut resolved = Vec::with_capacity(missing.len());
-        for uri in missing {
-            if let Some(meta) = build_cached_track_meta(&st, &uri, None) {
-                store_provider_track_meta(&st, meta.clone());
-                resolved.push((uri, meta));
+    if !missing.is_empty() {
+        let st = state.inner().clone();
+        let disk_entries = tokio::task::spawn_blocking(move || {
+            let mut resolved = Vec::with_capacity(missing.len());
+            for uri in missing {
+                if let Some(meta) = build_cached_track_meta(&st, &uri, None) {
+                    store_provider_track_meta(&st, meta.clone());
+                    resolved.push((uri, meta));
+                }
             }
+            resolved
+        })
+        .await?;
+        for (uri, meta) in disk_entries {
+            if needs_enrichment(&meta) {
+                incomplete.push(uri.clone());
+            }
+            out.insert(uri, meta);
         }
-        resolved
-    })
-    .await
-    .map_err(|e| CommandError::internal(format!("Queue meta lookup failed: {e}")))?;
-
-    for (uri, meta) in disk_entries {
-        let needs_bg = meta.album.is_none() || meta.duration_ms.unwrap_or(0) == 0;
-        out.insert(uri.clone(), meta);
-        if needs_bg {
-            spawn_async_track_enrichment(state.inner().clone(), uri, None);
-        }
+    }
+    for uri in incomplete {
+        spawn_async_track_enrichment(state.inner().clone(), uri, None);
     }
     Ok(out)
+}
+
+fn needs_enrichment(meta: &ProviderTrackMeta) -> bool {
+    meta.album.is_none() || meta.duration_ms.unwrap_or(0) == 0
 }

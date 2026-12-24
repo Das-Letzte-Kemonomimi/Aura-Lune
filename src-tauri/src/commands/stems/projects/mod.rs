@@ -8,9 +8,7 @@ use super::super::error::CommandError;
 use crate::AppState;
 use crate::fs_util::StagedFile;
 use audio_engine::{StemSeparator, get_stem_projects_cache_dir};
-use domain::{
-    PlaybackState, QueueItem, StemChannel, StemProject, StemProjectMix, StemProjectStatus,
-};
+use domain::{QueueItem, StemChannel, StemProject, StemProjectMix, StemProjectStatus};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tauri::{Emitter, State};

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 use storage::{Database, GROUPING_RULES_VERSION, TrackArtist};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tracing::{debug, info, warn};
@@ -463,10 +463,7 @@ pub fn merge_scan_roots(mut roots: Vec<PathBuf>, root: PathBuf) -> Vec<PathBuf> 
 /// A fresh, not yet existing backup file name in `dir` (created if needed).
 fn next_backup_path(dir: &Path, prefix: &str) -> Result<PathBuf, CommandError> {
     std::fs::create_dir_all(dir)?;
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let stamp = crate::clock::since_epoch().as_secs();
     let mut candidate = dir.join(format!("{prefix}{stamp}.db"));
     let mut n = 1;
     while candidate.exists() {

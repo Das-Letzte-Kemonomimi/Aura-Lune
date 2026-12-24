@@ -281,13 +281,14 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Not done:** one uncontended lock 20 times a second.
   - **Location:** `src-tauri/src/commands/playback/mod.rs:63-65`, `status.rs:203-205`
   - **Fix:** Track `radio_active: AtomicBool` so ~99% of ticks skip locking `state.radio` entirely.
-- [ ] **Short-circuit `record_listening` before `wall_clock()` / `playback_sample()`** (`HIGH`)
+- [x] **Short-circuit `record_listening` before `wall_clock()` / `playback_sample()`** (`HIGH`)
   - **Location:** `src-tauri/src/setup/playback_ticker.rs:101, 331-385`
   - **Fix:** Check `state.settings.listening_history.load(Ordering::Relaxed)` first (flush `LISTENING` only once on enabled→disabled transition). Also fix raw `TICK_IN_PROGRESS.lock()` (line 101) → `lock_safe()`.
-- [ ] **Deduplicate `WaybarExport::on_tick` before building `WaybarStatus`** (`MEDIUM`)
+- [x] **Deduplicate `WaybarExport::on_tick` before building `WaybarStatus`** (`MEDIUM`)
+  - **Done:** an unchanged status is not written again, except every 10 s in case the file was removed.
   - **Location:** `src-tauri/src/commands/playback/status.rs:105-111`
   - **Fix:** Compare `(state, track_id, pos_sec, dur_sec, vol_pct)` (plus title/artist) before allocating 7 `String`s and waking the `auralune-waybar` thread every 500 ms while idle.
-- [ ] **Offload `SilenceTrimmer` seek/skip from the ticker thread** (`MEDIUM`)
+- [x] **Offload `SilenceTrimmer` seek/skip from the ticker thread** (`MEDIUM`)
   - **Location:** `src-tauri/src/setup/silence_trim.rs:113-135`
   - **Fix:** Dispatch `seek_internal` / `skip_to_track_end_internal` onto `state.rt.spawn_blocking` guarded by an in-flight `AtomicBool` so slow fades/seeks never stall the ticker or `stop_playback_ticker()`.
 - [x] **Fix permanent folder-cover thumbnail cache miss** (`HIGH`)
@@ -295,13 +296,15 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - **Location:** `src-tauri/src/media_cache/thumbnail.rs:121-162`, `media_cache/mod.rs:56-81`
   - **Issue:** Folder-cover fallback writes under the folder image's hash instead of `audio_path`'s `disk_path`, so `locate_audio` misses on every request and re-opens the audio file with `lofty` every time.
   - **Fix:** Maintain a bounded in-memory `(resolved_audio_path, mtime, edge) -> folder_cover_path` map checked on miss (validating via `locate_file`).
-- [ ] **Optimize `auralune-media` protocol responses** (`MEDIUM`)
+- [x] **Optimize `auralune-media` protocol responses** (`MEDIUM`)
+  - **Done:** without the path cache: one primary-key query per 2 MB is not worth it.
   - **Location:** `src-tauri/src/media_protocol/{mod.rs:192-212, covers.rs:120-136, range.rs:188-239}`
   - **Fix:** Add `ETag` / `If-None-Match` → `304 Not Modified` to `serve_media_file`; add a single joined `get_track_cover_source(track_id)` SQL query in `crates/storage`; add a small bounded `track_id -> (PathBuf, mtime)` cache for 2 MB `TrackAudio` range chunk streaming.
 
 ### 3.3 Blocking Contract, Lock Hygiene, N+1 Queries & Architecture
 
-- [ ] **Move blocking engine/FS/CPU calls off the 4-thread Tokio pool** (`HIGH`)
+- [x] **Move blocking engine/FS/CPU calls off the 4-thread Tokio pool** (`HIGH`)
+  - **Done:** getters that only copy a value stay as they are.
   - **Locations:**
     - `commands/stems/models.rs:187-189, 269-280, 301, 309-325` (`list_model_packs`, `set_stem_mixer_state`, `get_stem_mixer_state`, `load_track_stems`)
     - `commands/stems/projects/playback.rs:38-45, 72, 84-99, 106-136` (`load_stem_project`, `restore_original_track`, `apply_stem_project_mix`, `get_stem_project_live_mix`)
@@ -313,10 +316,12 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
     - `commands/ytdlp_downloads/manager/mod.rs:137-153, 334-336` (also drop `self.jobs` mutex *before* `emit_progress`)
     - `commands/queue/edit.rs:160`, `commands/integrations/search/cache_meta/enrichment.rs:167`
   - **Fix:** Route blocking calls through `spawn_blocking` (or `state.run_in_order` for rapid setters).
-- [ ] **Standardize `AppState::run_in_order` & stop serializing pure getters behind `command_turn`** (`MEDIUM`)
+- [x] **Standardize `AppState::run_in_order` & stop serializing pure getters behind `command_turn`** (`MEDIUM`)
+  - **Done:** the getters stay in `command_turn`: outside it, a view opened right after a change could read the old value.
   - **Locations:** `commands/dsp/params.rs` (`set_pitch`, `set_tempo`, `set_rate`, `set_reverb_params`), `commands/dsp/equalizer.rs` (`set_preamp`), `commands/queue/edit.rs` (`add_items_to_queue`, `remove_queue_items`, `move_queue_items`, `move_shuffle_items`, `cleanup_queue`, `clear_queue`, `restore_queue_items`) → use `run_in_order`.
   - Free pure read-only getters (`get_audio_buffer_duration_ms`, `get_dsp_block_size`, `get_parametric_eq_state`, `get_dynamics_state`) from `command_turn`.
-- [ ] **Fix N+1 / full-table DB queries & unbounded provider enrichment fan-out** (`MEDIUM–HIGH`)
+- [x] **Fix N+1 / full-table DB queries & unbounded provider enrichment fan-out** (`MEDIUM–HIGH`)
+  - **Done:** without two parts. `record_provider_covers` still runs first, else queue rows could stay without a cover. Skipping analysed tracks and cancelling the ReplayGain scan would change the feature.
   - `commands/renamer.rs:99-213`: batch-fetch via `get_tracks_with_album_by_ids`.
   - `commands/playback/transport.rs:36-39`: batch-fetch via `get_tracks_with_album_by_paths`.
   - `commands/playlists/files.rs:38-48`: fetch single playlist name instead of `list_playlists()`.
@@ -326,7 +331,8 @@ Every phase must preserve the rules in [`AGENTS.md`](../../../AGENTS.md), [`crat
   - `commands/integrations/search/play.rs:90`: stop awaiting `record_provider_covers` across all tracks before calling `engine.set_queue`.
   - `commands/dsp/replaygain.rs:90-146`: skip already-analyzed tracks, add cancellation/progress, and call Windows handle release before tag writes.
   - `setup/sound_profiles.rs:315-366` & `commands/sound_profiles.rs:26-51, 88-99`: eliminate duplicate `current_device` (`pactl`) calls per click.
-- [ ] **Eliminate `#[cfg(target_os)]` outside `platform/` & deduplicate host boilerplate** (`MEDIUM` / `LOW`)
+- [x] **Eliminate `#[cfg(target_os)]` outside `platform/` & deduplicate host boilerplate** (`MEDIUM` / `LOW`)
+  - **Done:** without the `CoverVersions` batch lock, which nothing contends for.
   - Move `is_flatpak()` from `setup/sandbox.rs` into `platform/env/{linux,windows}.rs`; implement `media_origin()` in `media_protocol/mod.rs` using `platform::TargetOs::CURRENT`.
   - Extract shared `run_scan_job` helper in `commands/library.rs` (eliminates ~45 duplicated lines between `scan_library` and `scan_paths`).
   - Batch `CoverVersions` read-lock acquisition in `commands/library.rs:196-201, 352-356` and `commands/playlists/tracks.rs:8-13`.

@@ -53,7 +53,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
         let mut builder = tauri::tray::TrayIconBuilder::with_id(TRAY_ID);
         // The panel reads the icon from a file. The sandbox's runtime directory is private,
         // but the app's cache directory has the same path on the host.
-        if super::is_flatpak() {
+        if crate::platform::env::is_flatpak() {
             builder = builder.temp_dir_path(app.path().app_cache_dir()?.join("tray"));
         }
         builder

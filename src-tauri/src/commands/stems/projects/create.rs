@@ -30,8 +30,7 @@ pub async fn create_stem_project(
     let track_hash = tokio::task::spawn_blocking(move || {
         audio_engine::cached_file_sha256(Path::new(&hash_path))
     })
-    .await
-    .map_err(|e| CommandError::internal(format!("SHA-256 computation interrupted: {e}")))?
+    .await?
     .map_err(|e| CommandError::from(e).context("SHA-256 computation error"))?;
 
     let album_title = if let Some(a_id) = track.album_id {
@@ -51,11 +50,7 @@ pub async fn create_stem_project(
     };
 
     let project_title = title.unwrap_or_else(|| format!("{} (Stem Project)", track.title));
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        .to_string();
+    let now = crate::clock::unix_secs().to_string();
 
     let new_project = StemProject {
         id: 0,

@@ -6,11 +6,12 @@
 //! user-selected or locally discovered covers (`update_album_cover_if_missing`).
 
 use crate::AppState;
+use crate::clock::unix_secs;
 use crate::commands::metadata::sync_cover_to_discord_cache;
 use audio_engine::sync::LockExt;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::{debug, info, warn};
 
@@ -138,13 +139,6 @@ pub async fn try_dispatch_background_cover_sync(
     }
 }
 
-fn unix_now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64
-}
-
 async fn is_background_fetch_enabled(state: &AppState) -> bool {
     state
         .db
@@ -193,7 +187,7 @@ pub fn spawn_background_cover_worker(app: AppHandle) {
 }
 
 async fn run_pending_cover_pass(app: &AppHandle, state: &AppState, forced: bool) {
-    let now = unix_now();
+    let now = unix_secs();
     let album_ids = match state
         .db
         .list_album_ids_needing_background_cover(
@@ -266,7 +260,7 @@ async fn process_one_album(
 ) {
     let ctx = crate::commands::metadata::album_lookup_context_from_storage(&item);
     let album = &item.album;
-    let now = unix_now();
+    let now = unix_secs();
 
     // 1. If the file tags (or a split sibling of this album) already carry a MusicBrainz Release ID,
     //    fetch Cover Art Archive first.

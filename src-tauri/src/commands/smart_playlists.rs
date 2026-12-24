@@ -52,9 +52,6 @@ pub async fn count_smart_playlist_matches(
     rules: SmartRules,
     state: State<'_, AppState>,
 ) -> Result<usize, CommandError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as i64;
+    let now = crate::clock::unix_secs();
     Ok(state.db.smart_playlist_track_ids(&rules, now).await?.len())
 }

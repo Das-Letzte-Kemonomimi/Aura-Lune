@@ -243,6 +243,20 @@ impl Database {
         track.to_queue_item(album_title)
     }
 
+    /// The file of a track and the cover of its album.
+    pub async fn get_track_cover_paths(
+        &self,
+        track_id: i64,
+    ) -> Result<Option<(String, Option<String>)>, StorageError> {
+        let paths = sqlx::query_as(
+            "SELECT t.path, a.cover_path FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.id = ?1;",
+        )
+        .bind(track_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(paths)
+    }
+
     /// Returns every artist.
     pub async fn list_artists(&self) -> Result<Vec<ArtistRecord>, StorageError> {
         let res = sqlx::query_as::<_, ArtistRecord>("SELECT * FROM artists ORDER BY name;")

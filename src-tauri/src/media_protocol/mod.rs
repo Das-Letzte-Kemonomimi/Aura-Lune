@@ -29,6 +29,7 @@ pub use routes::{
 use crate::AppState;
 use crate::commands::paths::IMAGE_EXTENSIONS;
 use crate::media_cache::{run_wallpaper_job, screen_size, with_thumbnail};
+use crate::platform::TargetOs;
 use covers::{cover_sources, serve_cover_file};
 use provider_covers::fetch_uncached_provider_cover;
 use response::{response_404, response_405, response_bytes_with_cache};
@@ -49,13 +50,9 @@ pub const LARGE_COVER_SIZE: u32 = 768;
 /// Platform media protocol origin (`auralune-media://localhost` on Unix,
 /// `https://auralune-media.localhost` on Windows WebView2 with `useHttpsScheme: true`).
 pub const fn media_origin() -> &'static str {
-    #[cfg(target_os = "windows")]
-    {
-        MEDIA_ORIGIN_WINDOWS
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        MEDIA_ORIGIN_UNIX
+    match TargetOs::CURRENT {
+        TargetOs::Windows => MEDIA_ORIGIN_WINDOWS,
+        TargetOs::Linux => MEDIA_ORIGIN_UNIX,
     }
 }
 
@@ -101,6 +98,7 @@ async fn serve_image(
     folder: fn(&Path) -> PathBuf,
     file_name: String,
     range_header: Option<String>,
+    if_none_match: Option<String>,
     head_only: bool,
 ) -> Response<Vec<u8>> {
     let Some(data_dir) = app_data_dir() else {
@@ -112,6 +110,7 @@ async fn serve_image(
             &file_name,
             IMAGE_EXTENSIONS,
             range_header.as_deref(),
+            if_none_match.as_deref(),
             head_only,
         )
     })
@@ -168,6 +167,7 @@ pub fn handle_request<R: Runtime>(
                             &backgrounds_dir(dir),
                             &file_name,
                             range_header.as_deref(),
+                            if_none_match.as_deref(),
                             head_only,
                             screen_size(),
                         )
@@ -184,10 +184,24 @@ pub fn handle_request<R: Runtime>(
                 None => response_404(),
             },
             MediaRoute::RadioCover { file_name } => {
-                serve_image(radio_covers_dir, file_name, range_header, head_only).await
+                serve_image(
+                    radio_covers_dir,
+                    file_name,
+                    range_header,
+                    if_none_match,
+                    head_only,
+                )
+                .await
             }
             MediaRoute::PlaylistCover { file_name } => {
-                serve_image(playlist_covers_dir, file_name, range_header, head_only).await
+                serve_image(
+                    playlist_covers_dir,
+                    file_name,
+                    range_header,
+                    if_none_match,
+                    head_only,
+                )
+                .await
             }
             MediaRoute::TrackAudio { track_id } => {
                 // The path comes from the library database, never from the URL.

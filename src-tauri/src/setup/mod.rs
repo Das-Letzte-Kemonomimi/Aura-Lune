@@ -9,7 +9,6 @@ pub mod library_watcher;
 pub mod linux_env;
 pub mod playback_ticker;
 pub mod restore;
-pub mod sandbox;
 pub mod server_plays;
 pub mod session;
 pub mod shutdown;
@@ -36,7 +35,6 @@ pub use linux_env::{
     set_app_data_dir, set_ytdlp_launch, ytdlp_launch_args, ytdlp_tokio_command,
 };
 pub use playback_ticker::spawn_playback_ticker;
-pub use sandbox::{FLATPAK_APP_ID, is_flatpak};
 pub use sound_profiles::spawn_sound_profile_watcher;
 pub use tray::setup_tray_and_window_events;
 pub use update_checker::spawn_update_checker;

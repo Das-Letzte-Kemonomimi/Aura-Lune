@@ -9,6 +9,7 @@ use std::sync::Arc;
 use tauri::Manager;
 use tracing::info;
 
+mod clock;
 pub mod commands;
 pub use metadata::fs_util;
 pub mod logging;

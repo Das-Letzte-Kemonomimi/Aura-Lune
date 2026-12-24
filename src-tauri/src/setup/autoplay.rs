@@ -21,7 +21,7 @@ use domain::sound_matrix::{SoundMatrix, most_similar};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use storage::{Database, StorageError, TrackArtist, TrackRecord};
 use tracing::{info, warn};
 
@@ -167,9 +167,7 @@ fn queue_end(engine: &AudioEngine) -> Option<QueueEnd> {
 }
 
 async fn pick_now(db: &Database, end: &QueueEnd) -> Vec<QueueItem> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
+    let now = crate::clock::since_epoch();
     let picked = pick_autoplay_tracks(
         db,
         &end.seed_ids,

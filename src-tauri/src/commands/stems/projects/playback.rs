@@ -1,5 +1,6 @@
 //! Plays a stem project in place of the original track.
 
+use super::super::models::StemStart;
 use super::*;
 
 /// Loads a stem project into the audio pipeline for playback.
@@ -32,29 +33,18 @@ pub async fn load_stem_project(
         .ok()
         .flatten();
 
-    let orig_uri = orig_track
-        .as_ref()
-        .map(|t| t.path.clone())
-        .or_else(|| state.engine.current_uri())
-        .or_else(|| state.engine.current_item().map(|it| it.uri));
-
-    let m_vol = master_volume.unwrap_or(1.0);
-    let cur_pos = seek_position_ms
-        .map(std::time::Duration::from_millis)
-        .or_else(|| state.engine.position());
-    let auto_play = start_playing.unwrap_or_else(|| state.engine.state() == PlaybackState::Playing);
-
+    let library_path = orig_track.as_ref().map(|t| t.path.clone());
     let engine = state.engine.clone();
-    let channels_clone = project.channels.clone();
-    let orig_uri_clone = orig_uri.clone();
+    let channels = project.channels;
     tokio::task::spawn_blocking(move || {
+        let start = StemStart::new(&engine, library_path, seek_position_ms, start_playing);
         engine.load_stem_project_channels(
             project_id,
-            &channels_clone,
-            m_vol,
-            orig_uri_clone,
-            cur_pos,
-            auto_play,
+            &channels,
+            master_volume.unwrap_or(1.0),
+            start.original_uri,
+            start.position,
+            start.playing,
         )
     })
     .await??;
@@ -62,12 +52,9 @@ pub async fn load_stem_project(
     if let Some(track) = orig_track {
         let queue_item = QueueItem {
             id: format!("stem-project-{project_id}"),
-            track_id: Some(track.id),
-            uri: orig_uri.unwrap_or_else(|| track.path.clone()),
-            title: project.title.clone(),
-            artist: project.artist.clone(),
-            album: Some(project.album.clone()),
-            duration_ms: track.duration_ms.max(0) as u64,
+            title: project.title,
+            artist: project.artist,
+            ..track.to_queue_item(Some(project.album))
         };
         state.engine.set_active_item(queue_item.clone());
         crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
@@ -109,8 +96,12 @@ pub async fn apply_stem_project_mix(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     state
-        .engine
-        .apply_stem_project_mix(&channels, master_volume)
+        .run_in_order(move |state| {
+            state
+                .engine
+                .apply_stem_project_mix(&channels, master_volume)
+        })
+        .await?
         .map_err(CommandError::from)
 }
 
