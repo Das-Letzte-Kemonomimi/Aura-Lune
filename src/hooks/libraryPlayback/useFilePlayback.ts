@@ -14,7 +14,6 @@ async function findLibraryTracks(paths: string[]): Promise<Array<FoundTrack | nu
 
 type Options = Pick<
   UseLibraryPlaybackActionsOptions,
-  | 'tracks'
   | 'albums'
   | 'trackDirectCover'
   | 'setFilePath'
@@ -31,7 +30,6 @@ type Options = Pick<
 
 /** Plays files that were opened, picked or dropped, whether or not they are in the library. */
 export function useFilePlayback({
-  tracks,
   albums,
   trackDirectCover,
   setFilePath,
@@ -49,7 +47,8 @@ export function useFilePlayback({
   const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
     try {
       setFilePath(path);
-      const matchingTrack = tracks.find((t) => t.path === path || path.endsWith(t.path));
+      const [found] = await findLibraryTracks([path]);
+      const matchingTrack = found?.track;
       setActiveTrackId(matchingTrack ? matchingTrack.id : null);
       const matchingAlbum = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
       const appCover = matchingAlbum?.cover_path || trackDirectCover || null;

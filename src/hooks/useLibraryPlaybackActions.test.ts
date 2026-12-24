@@ -182,6 +182,52 @@ describe('useLibraryPlaybackActions', () => {
     expect(refreshQueue).toHaveBeenCalled();
   });
 
+  it('tells Auto ReplayGain whether the track before was on the same album', async () => {
+    const previous: TrackRecord = { ...mockTrack1, id: 9 };
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_library_track' ? previous : null));
+    const { result } = renderHook(() =>
+      useLibraryPlaybackActions({
+        tracks: [],
+        setTracks: vi.fn(),
+        albums: [mockAlbum1],
+        queue: mockQueue,
+        refreshQueue: vi.fn().mockResolvedValue(undefined),
+        albumPlaybackMode: 'append',
+        activeTrackId: 9,
+        setActiveTrackId: vi.fn(),
+        setFilePath: vi.fn(),
+        status: mockStatus,
+        setStatus: vi.fn(),
+        trackDirectCover: null,
+        desktopNotificationsEnabled: false,
+        replaygainMode: 'Auto',
+        listenbrainzEnabled: false,
+        listenbrainzToken: '',
+        setScrobbledTrackId: vi.fn(),
+        lastfmEnabled: false,
+        lastfmSessionKey: '',
+        lastfmCustomKey: '',
+        lastfmCustomSecret: '',
+        setLastfmScrobbledTrackId: vi.fn(),
+        setCurrentBookmark: vi.fn(),
+        handleSeek: vi.fn().mockResolvedValue(undefined),
+        handleScanPaths: vi.fn().mockResolvedValue(undefined),
+        filteredTracks: [mockTrack1],
+        statsModalTrack: null,
+        setStatsModalTrack: vi.fn(),
+        showMessage: vi.fn(),
+        loc,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handlePlayLibraryTrack(mockTrack1);
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('get_library_track', { trackId: 9, path: null });
+    expect(invokeMock).toHaveBeenCalledWith('apply_auto_replaygain', { isSameAlbum: true, isShuffle: false });
+  });
+
   describe('playlist origins', () => {
     const second: TrackRecord = { ...mockTrack1, id: 2, title: 'Track Two', path: '/music/track2.flac' };
     const roadTrip = { id: 3, name: 'Road trip' };
@@ -580,6 +626,9 @@ describe('useLibraryPlaybackActions', () => {
         }),
       );
 
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === 'find_library_tracks' ? [{ track: mockTrack1, album: mockAlbum1.title }] : null,
+    );
     const enabled = createHook(true);
     await act(async () => {
       await enabled.result.current.handlePlayLibraryTrack(mockTrack1);

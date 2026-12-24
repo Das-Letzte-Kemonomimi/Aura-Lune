@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 315
-- **Command modules:** 61
+- **Registered commands:** 319
+- **Command modules:** 62
 - **Events:** 23 (1 built-in Tauri)
 
 ## Events
@@ -323,14 +323,14 @@ Complete generated index of every registered Tauri command and event. For host a
 | `clear_listening_history` | async | 1 | Deletes every recorded play. |
 | `delete_track_record` | async | 1 | — |
 | `find_duplicate_tracks` | async | 1 | — |
-| `find_library_tracks` | async | 2 | Looks up library tracks by path or `file://` URI. |
-| `get_album_tracks` | async | 3 | — |
-| `get_library_albums` | async | 2 | — |
+| `find_library_tracks` | async | 3 | Looks up library tracks by path or `file://` URI. |
+| `get_album_tracks` | async | 4 | — |
+| `get_library_albums` | async | 1 | — |
 | `get_library_albums_with_stats` | async | 1 | — |
 | `get_library_summary` | async | 1 | — |
-| `get_library_track` | async | 1 | — |
-| `get_library_tracks` | async | 2 | — |
-| `query_library_tracks` | async | 3 | — |
+| `get_library_track` | async | 8 | — |
+| `get_library_tracks` | async | 1 | — |
+| `query_library_tracks` | async | 4 | — |
 | `reset_track_plays` | async | 1 | — |
 | `scan_library` | async | 1 | — |
 | `scan_paths` | async | 2 | — |
@@ -346,6 +346,15 @@ Complete generated index of every registered Tauri command and event. For host a
 | `check_library_folders` | async | 2 | Quick check: reads only new and changed files of the library folders. |
 | `list_library_folders` | async | 2 | — |
 | `remove_library_folder` | async | 1 | Drops a stored folder and forgets its tracks (the files stay). |
+
+### `src-tauri/src/commands/library_lookup.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `find_library_track_by_file_name` | async | 1 | Finds the track of a file that is known only by its name, or by the end of its path (as in a cue sheet). |
+| `get_library_composition` | async | 1 | Counts the tracks per file format, largest first. |
+| `get_library_tracks_by_ids` | async | 2 | Returns the tracks with the given ids, in the order asked for. |
+| `list_mix_candidates` | async | 1 | Lists the tracks with a known tempo or key, for harmonic mixing. |
 
 ### `src-tauri/src/commands/library_refresh.rs`
 

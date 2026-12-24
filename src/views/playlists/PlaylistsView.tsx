@@ -197,11 +197,6 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   );
   const isOwnOrder = sortField === 'default';
 
-  const existingTrackIdSet = useMemo(
-    () => new Set(hydratedPlaylistTracks.map((t) => t.id)),
-    [hydratedPlaylistTracks],
-  );
-
   const editorPlaylist = useMemo(() => {
     if (!editorMode || editorMode.kind === 'create') return editorMode;
     const fresh = playlists.find((p) => p.id === editorMode.playlist.id);
@@ -445,8 +440,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
       <PlaylistAddTracksModal
         isOpen={addTracksOpen}
         playlist={selectedPlaylist}
-        existingTrackIds={existingTrackIdSet}
-        allTracks={tracks}
+        existingTracks={hydratedPlaylistTracks}
         albums={albums}
         albumsById={albumsById}
         loc={loc}

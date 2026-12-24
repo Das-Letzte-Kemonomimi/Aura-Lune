@@ -4,6 +4,7 @@ import type { Translations } from '../../i18n';
 import type { TrackRecord } from '../../types/library';
 import type { CreditedPerson, SongConnection } from '../../types/credits';
 import { useSongCredits } from '../../hooks/useSongCredits';
+import { useTracksById } from '../../hooks/useTracksById';
 import { fmt } from '../../utils/fmt';
 import {
   Badge,
@@ -21,8 +22,6 @@ import { connectionLabel, connectionsByKind, peopleByRole, roleLabel } from './s
 
 export interface SongCreditsModalProps {
   track: TrackRecord;
-  /** The library, to name and play the linked tracks. */
-  tracks: readonly TrackRecord[];
   loc: Translations;
   onPlay: (track: TrackRecord) => void;
   onClose: () => void;
@@ -89,10 +88,15 @@ function ConnectionRow({ connection, byId, loc, onPlay }: RowProps & { connectio
   );
 }
 
-export const SongCreditsModal: React.FC<SongCreditsModalProps> = ({ track, tracks, loc, onPlay, onClose }) => {
+export const SongCreditsModal: React.FC<SongCreditsModalProps> = ({ track, loc, onPlay, onClose }) => {
   const titleId = useId();
   const { loading, credits, error, lookUpAgain } = useSongCredits(track.id);
-  const byId = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  // The library tracks of the people and connected songs, to name and play them.
+  const linkedIds = useMemo(
+    () => [...(credits?.people ?? []), ...(credits?.connections ?? [])].flatMap((entry) => entry.track_ids),
+    [credits],
+  );
+  const byId = useTracksById(linkedIds);
   const rowProps = { byId, loc, onPlay };
   const empty = credits !== null && credits.people.length === 0 && credits.connections.length === 0;
 

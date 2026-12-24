@@ -10,17 +10,17 @@ import {
 } from '../../../components/ui/icons';
 import { Badge, EmptyState, IconButton } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
-import type { AlbumRecord, TrackRecord } from '../../../types/player';
+import type { AlbumRecord } from '../../../types/player';
 import type { PlaybackQueue, QueueItem } from '../../../types/queue';
 import { cn } from '../../../utils/cn';
 import { coverUrlWithSize } from '../../../utils/mediaUrl';
 import { formatTime } from '../../../utils/timeFormat';
-import { buildQueueTrackLookup, resolveQueueTrackMetaFromLookup } from '../queueTrackMeta';
+import { useQueueTrackLookup } from '../../../hooks/useQueueTrackLookup';
+import { resolveQueueTrackMetaFromLookup } from '../queueTrackMeta';
 import { resolveUpcomingQueueEntries } from './bigScreenModel';
 
 export interface BigScreenQueuePanelProps {
   queue?: PlaybackQueue;
-  tracks?: TrackRecord[];
   albums?: AlbumRecord[];
   infinityQueue?: boolean;
   onPlayQueueIndex?: (index: number, item: QueueItem) => void;
@@ -28,17 +28,19 @@ export interface BigScreenQueuePanelProps {
   t: Translations;
 }
 
+const NO_ALBUMS: AlbumRecord[] = [];
+
 export const BigScreenQueuePanel: React.FC<BigScreenQueuePanelProps> = React.memo(({
   queue,
-  tracks = [],
-  albums = [],
+  albums = NO_ALBUMS,
   infinityQueue = false,
   onPlayQueueIndex,
   onClose,
   t,
 }) => {
-  const lookup = useMemo(() => buildQueueTrackLookup(tracks, albums), [tracks, albums]);
   const upcoming = useMemo(() => resolveUpcomingQueueEntries(queue, 80), [queue]);
+  const upcomingItems = useMemo(() => upcoming.map(({ item }) => item), [upcoming]);
+  const lookup = useQueueTrackLookup(upcomingItems, albums);
 
   return (
     <div className="flex size-full min-h-0 flex-col overflow-hidden">

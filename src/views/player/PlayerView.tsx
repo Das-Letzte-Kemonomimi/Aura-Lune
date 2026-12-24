@@ -15,7 +15,7 @@ import type { PlayerTab } from '../../hooks/usePlayerTab';
 import { useStageSize } from '../../hooks/useStageSize';
 import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
 import { cn } from '../../utils/cn';
-import { buildQueueTrackLookup } from './queueTrackMeta';
+import { useQueueTrackLookup } from '../../hooks/useQueueTrackLookup';
 import { PlayerDeck } from './sections/PlayerDeck';
 import { PlayerDisplay } from './sections/PlayerDisplay';
 import { PlayerFaceplate } from './sections/PlayerFaceplate';
@@ -200,7 +200,6 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
     layoutMaxWidth,
     loc,
     status,
-    tracks,
     albums,
     currentCover,
     revealPlayerPanel,
@@ -224,7 +223,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
     onPlayerPanelRevealed?.();
   }, [revealPlayerPanel, onPlayerPanelRevealed]);
 
-  const queueLookup = React.useMemo(() => buildQueueTrackLookup(tracks, albums), [tracks, albums]);
+  const queueLookup = useQueueTrackLookup(props.queue.items, albums);
 
   return (
     <div className="mx-auto flex flex-col gap-4 pb-6" style={{ maxWidth: layoutMaxWidth }}>

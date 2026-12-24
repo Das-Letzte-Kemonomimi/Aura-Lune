@@ -25,7 +25,6 @@ const props = (n: number, overrides: Partial<QueueDrawerProps> = {}): QueueDrawe
   onClose: vi.fn(),
   queue: { items: items(n), current_index: 0, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0 },
   status: { state: 'Playing' } as PlaybackStatus,
-  tracks: [],
   albums: [],
   infinityQueue: false,
   onToggleInfinityQueue: vi.fn(),

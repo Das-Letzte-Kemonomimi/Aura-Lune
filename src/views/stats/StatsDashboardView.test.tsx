@@ -13,9 +13,18 @@ import { RANGE_STORAGE_KEY } from './rangeModel';
 const track = (id: number, title: string): TrackRecord =>
   ({ id, title, artist: 'Kitsune', format: 'flac', duration_ms: 1000, sample_rate: 44100 }) as TrackRecord;
 
+const neonRain = track(1, 'Neon Rain');
+
+/** Answers each `get_recap` with the next recap; the last one repeats. */
+function mockRecaps(...recaps: ReturnType<typeof richRecap>[]) {
+  invokeMock.mockImplementation(async (cmd: string) => {
+    if (cmd !== 'get_recap') return undefined;
+    return recaps.length > 1 ? recaps.shift() : recaps[0];
+  });
+}
+
 function setup(overrides: Partial<StatsDashboardViewProps> = {}) {
   const props: StatsDashboardViewProps = {
-    tracks: [track(1, 'Neon Rain'), track(2, 'Quiet Hours')],
     currentLang: 'en',
     onPlayTrack: vi.fn(),
     onOpenStatsModal: vi.fn(),
@@ -76,23 +85,23 @@ describe('StatsDashboardView', () => {
     const recap = richRecap();
     recap.totals.has_baseline = false;
     recap.totals.prev = null;
-    invokeMock.mockResolvedValueOnce(richRecap()).mockResolvedValueOnce(recap);
+    mockRecaps(richRecap(), recap);
     setup();
     expect(await screen.findByText('New tracks discovered')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: '7 days' }));
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
-    expect(screen.queryByText('New tracks discovered')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('New tracks discovered')).toBeNull());
+    expect(await screen.findByText('10 h 0 min')).toBeTruthy();
     expect(screen.queryByText(/^vs /)).toBeNull();
   });
 
   it('plays and inspects a ranked track through the library record', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_library_tracks_by_ids' ? [neonRain] : richRecap()));
     const { props } = setup();
     const row = (await screen.findByText('Neon Rain', { selector: 'li *' })).closest('li') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { name: 'Play this track' }));
-    expect(props.onPlayTrack).toHaveBeenCalledWith(props.tracks[0]);
+    fireEvent.click(await within(row).findByRole('button', { name: 'Play this track' }));
+    expect(props.onPlayTrack).toHaveBeenCalledWith(neonRain);
     fireEvent.click(within(row).getByRole('button', { name: 'View detailed track stats' }));
-    expect(props.onOpenStatsModal).toHaveBeenCalledWith(props.tracks[0]);
+    expect(props.onOpenStatsModal).toHaveBeenCalledWith(neonRain);
   });
 
   it('opens the top artist and ranked artists and albums in the library', async () => {
@@ -113,7 +122,7 @@ describe('StatsDashboardView', () => {
   it('ranks genres by listening time and explains a missing genre scan', async () => {
     const recap = richRecap();
     recap.tops.genres = [{ ...recap.tops.artists[0], name: 'City Pop', plays: 3, listened_ms: 3_600_000 }];
-    invokeMock.mockResolvedValueOnce(recap).mockResolvedValueOnce(richRecap());
+    mockRecaps(recap, richRecap());
     setup();
     fireEvent.click(await screen.findByRole('tab', { name: 'Genres' }));
     expect(screen.getByText('1 h 0 min · 3 plays')).toBeTruthy();
@@ -211,11 +220,16 @@ describe('StatsDashboardView', () => {
   });
 
   it('shows the library without a range, and plays a forgotten gem', async () => {
-    invokeMock.mockResolvedValue(richRecap());
+    const composition = { total_tracks: 4, formats: [{ format: 'FLAC', count: 3 }, { format: 'MP3', count: 1 }] };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_recap') return richRecap();
+      return cmd === 'get_library_composition' ? composition : undefined;
+    });
     const { props } = setup();
     await openTab('Library');
     expect(screen.queryByRole('tablist', { name: 'Time range' })).toBeNull();
     expect(screen.getByText('25% of your library is still unexplored')).toBeTruthy();
+    expect(await screen.findByText('3 (75%)')).toBeTruthy();
     expect(screen.getByText('last played Mar 1, 2024')).toBeTruthy();
     const gem = screen.getByText('Old Gem').closest('li') as HTMLElement;
     expect(within(gem).getByText('7 plays')).toBeTruthy();

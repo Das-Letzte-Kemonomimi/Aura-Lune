@@ -28,7 +28,7 @@ export interface UsePlaybackDomainOptions {
 export function usePlaybackDomain({ player, preferences, modals, library, playlists, dsp }: UsePlaybackDomainOptions) {
   const { status, setStatus, filePath, setFilePath, activeTrackId, setActiveTrackId } = player;
   const { showMessage, loc, language } = preferences;
-  const { tracks, setTracks, albums, setAlbums, loadLibrary } = library;
+  const { tracks, setTracks, albums, loadLibrary } = library;
 
   const queueManager = usePlaybackQueue({
     onNotify: showMessage,
@@ -56,7 +56,6 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     onRefreshShuffleOrder: queueManager.refreshShuffleOrder,
     seekFadeEnabled: dsp.seekFadeEnabled,
     instantVolume: preferences.instantVolume,
-    tracks,
     setTracks,
     albums,
     setReplaygainStatus: dsp.setReplaygainStatus,
@@ -140,8 +139,6 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
       refreshTrackBookmarks: controller.refreshTrackBookmarks,
       handleAddTrackToQueue: queueManager.addTrackToQueue,
       loadLibrary,
-      setTracks,
-      setAlbums,
     }),
   );
 

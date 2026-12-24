@@ -36,6 +36,7 @@ pub use commands::health::*;
 pub use commands::integrations::*;
 pub use commands::library::*;
 pub use commands::library_folders::*;
+pub use commands::library_lookup::*;
 pub use commands::library_refresh::*;
 pub use commands::metadata::*;
 pub use commands::playback::*;
@@ -190,6 +191,9 @@ pub fn run() {
             get_library_albums_with_stats,
             get_album_tracks,
             get_library_track,
+            get_library_tracks_by_ids,
+            get_library_composition,
+            list_mix_candidates,
             shuffle_library_query,
             pick_folder,
             pick_files,
@@ -203,6 +207,7 @@ pub fn run() {
             get_app_version,
             get_library_tracks,
             find_library_tracks,
+            find_library_track_by_file_name,
             get_library_albums,
             save_bookmark,
             get_bookmark,

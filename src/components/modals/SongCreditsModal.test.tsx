@@ -30,8 +30,19 @@ const credits: SongCredits = {
   ],
 };
 
+/** Answers the lookups of library tracks, and the credits with `answer`. */
+function mockCredits(answer: () => Promise<SongCredits>) {
+  invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+    if (command === 'get_library_track') return tracks.find((t) => t.id === (args as { trackId: number }).trackId) ?? null;
+    if (command === 'get_library_tracks_by_ids') {
+      return tracks.filter((t) => (args as { trackIds: number[] }).trackIds.includes(t.id));
+    }
+    return command === 'get_song_credits' ? answer() : undefined;
+  });
+}
+
 async function open(onPlay = vi.fn()) {
-  render(<SongActionsHost tracks={tracks} loc={loc} onPlay={onPlay} showMessage={vi.fn()} />);
+  render(<SongActionsHost loc={loc} onPlay={onPlay} showMessage={vi.fn()} />);
   act(() => requestSongCredits(1));
   await screen.findByRole('dialog');
   return onPlay;
@@ -41,7 +52,7 @@ describe('song credits', () => {
   afterEach(cleanup);
 
   it('lists who made the song and what it is connected to', async () => {
-    invokeMock.mockResolvedValue(credits);
+    mockCredits(async () => credits);
     await open();
 
     expect(await screen.findByText('Thomas Bangalter')).toBeTruthy();
@@ -52,7 +63,7 @@ describe('song credits', () => {
   });
 
   it('plays a connected song that is in the library, and only offers that one', async () => {
-    invokeMock.mockResolvedValue(credits);
+    mockCredits(async () => credits);
     const onPlay = await open();
 
     const play = await screen.findAllByRole('button', { name: /^Play / });
@@ -62,7 +73,7 @@ describe('song credits', () => {
   });
 
   it('unfolds the other library tracks of a person', async () => {
-    invokeMock.mockResolvedValue(credits);
+    mockCredits(async () => credits);
     const onPlay = await open();
 
     fireEvent.click(await screen.findByRole('button', { name: '1 in your library' }));
@@ -71,7 +82,7 @@ describe('song credits', () => {
   });
 
   it('says when MusicBrainz does not know the song, and can ask again', async () => {
-    invokeMock.mockResolvedValue({ ...credits, found: false, people: [], connections: [] });
+    mockCredits(async () => ({ ...credits, found: false, people: [], connections: [] }));
     await open();
 
     expect(await screen.findByText(loc.credits.notFound)).toBeTruthy();
@@ -80,7 +91,7 @@ describe('song credits', () => {
   });
 
   it('shows why the lookup failed', async () => {
-    invokeMock.mockRejectedValue({ code: 'network', message: 'MusicBrainz is busy' });
+    mockCredits(() => Promise.reject({ code: 'network', message: 'MusicBrainz is busy' }));
     await open();
 
     expect(await screen.findByText(loc.credits.loadError)).toBeTruthy();

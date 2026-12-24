@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import type { PlaybackStatus, TrackRecord, AlbumRecord, TrackBookmarkDto } from '../types/player';
+import type { PlaybackStatus, TrackRecord, TrackBookmarkDto } from '../types/player';
 import { formatTimeMs, parseTimeToMs } from '../utils/timeFormat';
 import type { Language, Translations, getTranslations } from '../i18n';
 import { useTauriEvent } from './useTauriEvent';
@@ -35,8 +35,6 @@ export interface UseTranscodeManagerProps {
   refreshTrackBookmarks: () => void;
   handleAddTrackToQueue: (track: TrackRecord) => Promise<void>;
   loadLibrary: () => Promise<void>;
-  setTracks: (t: TrackRecord[]) => void;
-  setAlbums: (a: AlbumRecord[]) => void;
 }
 
 export function useTranscodeManager({
@@ -58,8 +56,6 @@ export function useTranscodeManager({
   refreshTrackBookmarks,
   handleAddTrackToQueue,
   loadLibrary,
-  setTracks,
-  setAlbums,
 }: UseTranscodeManagerProps) {
   const [transcodeOutput, setTranscodeOutput] = useState('');
   const [lastExportDir, setLastExportDir] = usePersistedState<string>(TRANSCODE_LAST_DIR_STORAGE_KEY, '', {
@@ -378,11 +374,7 @@ export function useTranscodeManager({
       let renderedTrack: TrackRecord | null = null;
       try {
         await invoke('scan_paths', { paths: [cleanOutput] });
-        const updatedTracks = await invoke<TrackRecord[]>('get_library_tracks');
-        const updatedAlbums = await invoke<AlbumRecord[]>('get_library_albums');
-        setTracks(updatedTracks);
-        setAlbums(updatedAlbums);
-        renderedTrack = updatedTracks.find((tr) => tr.path === cleanOutput) || null;
+        renderedTrack = await invoke<TrackRecord | null>('get_library_track', { trackId: null, path: cleanOutput });
       } catch (scanErr) {
         console.warn('Automatic indexing of the rendered file failed:', scanErr);
       }
@@ -458,8 +450,6 @@ export function useTranscodeManager({
     loc.settings.transcodeEndMustBeGreater,
     filePath,
     transcodeOutput,
-    setTracks,
-    setAlbums,
     currentPlayingTrack,
     handleAddTrackToQueue,
     t.notifications.exportStartedBackground,

@@ -117,7 +117,6 @@ describe('usePlaybackController', () => {
         queue: mockQueue,
         refreshQueue: refreshQueue as any,
         seekFadeEnabled: true,
-        tracks: [],
         setTracks: setTracks as any,
         albums: [],
         setReplaygainStatus: setReplaygainStatus as any,
@@ -159,7 +158,6 @@ describe('usePlaybackController', () => {
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          tracks: [],
           setTracks: setTracks as any,
           albums: [],
           setReplaygainStatus: setReplaygainStatus as any,
@@ -204,8 +202,8 @@ describe('usePlaybackController', () => {
       modified_time: 1000,
     };
 
+    mockInvoke.mockImplementation(async (cmd: string) => (cmd === 'get_library_track' ? track : undefined));
     setupHook({
-      tracks: [track],
       listenbrainzEnabled: true,
       listenbrainzToken: 'tok-123',
       scrobbledTrackId: null,
@@ -230,7 +228,7 @@ describe('usePlaybackController', () => {
       },
     };
 
-    act(() => {
+    await act(async () => {
       emitStatus(playingPastThreshold);
       emitStatus({ ...playingPastThreshold, position_ms: 70_050 });
     });
@@ -315,7 +313,6 @@ describe('usePlaybackController', () => {
           queue: mockQueue,
           refreshQueue,
           seekFadeEnabled: true,
-          tracks: [],
           setTracks,
           albums: [],
           setReplaygainStatus,
@@ -595,7 +592,6 @@ describe('usePlaybackController', () => {
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          tracks: [],
           setTracks: setTracks as any,
           albums: [],
           setReplaygainStatus: setRg,
@@ -656,7 +652,6 @@ describe('usePlaybackController', () => {
           queue: mockQueue,
           refreshQueue: refreshQueue as any,
           seekFadeEnabled: true,
-          tracks: [],
           setTracks: setTracks as any,
           albums: [],
           setReplaygainStatus: setRg,

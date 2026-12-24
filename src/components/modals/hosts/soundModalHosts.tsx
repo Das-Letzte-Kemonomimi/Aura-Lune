@@ -112,7 +112,7 @@ export function HarmonicSuggesterModalHost() {
   const { handleNext, addTrackToQueue, addTrackNextToQueue, enqueueMixNextTrack } = usePlaybackActions();
   const { crossfadeDuration } = useDspState();
   const { handleCrossfadeDurationChange, handleTempoChange } = useDspActions();
-  const { tracks, albums } = useLibraryState();
+  const { albums } = useLibraryState();
   const { handlePlayLibraryTrack, handleTrackKeyBpmUpdated } = useLibraryActions();
   const { setIsHarmonicSuggesterOpen } = useModalActions();
 
@@ -121,7 +121,6 @@ export function HarmonicSuggesterModalHost() {
       onClose={() => setIsHarmonicSuggesterOpen(false)}
       currentPlayingTrack={currentPlayingTrack}
       status={status}
-      tracks={tracks}
       albums={albums}
       crossfadeDuration={crossfadeDuration}
       onSetCrossfadeDuration={handleCrossfadeDurationChange}

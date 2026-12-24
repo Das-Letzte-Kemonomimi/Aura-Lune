@@ -37,6 +37,7 @@ function makeProps(overrides: Partial<PlayerViewProps> = {}): PlayerViewProps {
     status: DEFAULT_PLAYBACK_STATUS,
     tracks: [],
     albums: [],
+    queue: { items: [], current_index: null, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0 },
     effectiveDisplayTitle: 'Title',
     effectiveDisplayArtist: 'Artist',
     filePath: null,

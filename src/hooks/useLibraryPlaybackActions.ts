@@ -108,7 +108,8 @@ export function useLibraryPlaybackActions({
       setFilePath(track.path);
 
       // 1. Update Discord RPC / MPRIS right away (0 ms), with the cover
-      const matchingAlbum = albums.find((a) => a.id === track.album_id);
+      const albumById = new Map(albums.map((a) => [a.id, a]));
+      const matchingAlbum = track.album_id != null ? albumById.get(track.album_id) : undefined;
       const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 
       invoke('update_mpris_metadata', {
@@ -130,7 +131,7 @@ export function useLibraryPlaybackActions({
       const effectiveTracks = contextTracks && contextTracks.length > 0 ? contextTracks : [track];
       const buildQueueItems = () =>
         effectiveTracks.map((t, idx) => {
-          const alb = albums.find((a) => a.id === t.album_id);
+          const alb = t.album_id != null ? albumById.get(t.album_id) : undefined;
           return {
             id: `track-${t.id}-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
             track_id: t.id,
@@ -229,12 +230,16 @@ export function useLibraryPlaybackActions({
 
       // Auto ReplayGain: dynamic choice of album gain vs track gain
       if (replaygainMode === 'Auto') {
-        const prevTrack = tracks.find((t) => t.id === activeTrackId);
-        const isSameAlbum = prevTrack?.album_id != null && prevTrack.album_id === track.album_id;
-        invoke('apply_auto_replaygain', {
-          isSameAlbum,
-          isShuffle: Boolean(queue.shuffle),
-        }).catch((e: unknown) => console.warn('Auto ReplayGain error:', errorMessage(e)));
+        const applyAutoGain = async () => {
+          const prevTrack = activeTrackId
+            ? await invoke<TrackRecord | null>('get_library_track', { trackId: activeTrackId, path: null })
+            : null;
+          await invoke('apply_auto_replaygain', {
+            isSameAlbum: prevTrack?.album_id != null && prevTrack.album_id === track.album_id,
+            isShuffle: Boolean(queue.shuffle),
+          });
+        };
+        applyAutoGain().catch((e: unknown) => console.warn('Auto ReplayGain error:', errorMessage(e)));
       }
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
@@ -350,7 +355,6 @@ export function useLibraryPlaybackActions({
   });
 
   const { handleLoadFile, handleLoadAndPlay, handlePickFiles, handleDropPaths } = useFilePlayback({
-    tracks,
     albums,
     trackDirectCover,
     setFilePath,

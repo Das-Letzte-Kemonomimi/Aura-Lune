@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
+import { invokeMock } from '../../test/ipcMock';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 import type { Playlist } from '../../types/playlist';
 import { PlaylistsView, type PlaylistsViewProps } from './PlaylistsView';
@@ -227,14 +228,38 @@ describe('PlaylistsView', () => {
     );
   });
 
-  it('adds library songs through the Add songs dialog', () => {
+  it('adds library songs through the Add songs dialog, keeping the picks of an earlier search', async () => {
+    const library = [makeTrack(12, 'Library Only', 3), makeTrack(13, 'Second Pick', 3)];
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd !== 'query_library_tracks') return undefined;
+      const { search } = (args as { query: { search: string | null } }).query;
+      const tracks = library.filter((t) => t.title.includes(search ?? ''));
+      return { tracks, total: tracks.length };
+    });
     const props = openNight();
     render(<PlaylistsView {...props} />);
     fireEvent.click(screen.getByRole('button', { name: loc.playlists.addTracks }));
     const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByText('Library Only'));
-    fireEvent.click(within(dialog).getByRole('button', { name: /Add 1 tracks/i }));
-    expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [12]);
+    fireEvent.click(await within(dialog).findByText('Library Only'));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: loc.playlists.searchTracks }), { target: { value: 'Second' } });
+    await waitFor(() => expect(within(dialog).queryByText('Library Only')).toBeNull());
+    fireEvent.click(within(dialog).getByText('Second Pick'));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add 2 tracks/i }));
+    await waitFor(() => expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [12, 13]));
+  });
+
+  it('adds a whole album through the Add songs dialog', async () => {
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === 'get_album_tracks' ? [makeTrack(20, 'One', 1), makeTrack(21, 'Two', 1)] : undefined,
+    );
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: loc.playlists.addTracks }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('tab', { name: loc.playlists.tabAlbums }));
+    fireEvent.click(within(dialog).getAllByRole('button', { name: loc.playlists.addAlbum })[0]);
+    await waitFor(() => expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [20, 21]));
+    expect(invokeMock).toHaveBeenCalledWith('get_album_tracks', { albumId: 1 });
   });
 });
 

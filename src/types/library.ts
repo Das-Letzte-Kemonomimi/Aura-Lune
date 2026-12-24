@@ -246,3 +246,20 @@ export interface ArtistIndexEntry {
   primary_track_ids: number[];
   other_track_ids: number[];
 }
+
+/** What the library is made of. */
+export interface LibraryComposition {
+  total_tracks: number;
+  /** Tracks per file format, largest first. */
+  formats: Array<{ format: string; count: number }>;
+}
+
+/** A track harmonic mixing can rank: its tempo, its key or both are known. */
+export interface MixCandidate {
+  id: number;
+  title: string;
+  artist: string;
+  album_id: number | null;
+  bpm: number | null;
+  initial_key: string | null;
+}

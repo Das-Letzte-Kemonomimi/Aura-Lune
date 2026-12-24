@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useId } from 'react';
+import React, { useEffect, useRef, useId } from 'react';
 import {
   ListMusic,
   Infinity as InfinityIcon,
@@ -12,13 +12,11 @@ import {
 } from '../ui/icons';
 import { type Translations } from '../../i18n';
 import { type PlaybackQueue, type QueueItem } from '../../types/queue';
-import { type AlbumRecord, type PlaybackStatus, type TrackRecord } from '../../types/player';
-import {
-  buildQueueTrackLookup,
-  resolveQueueTrackMetaFromLookup,
-} from '../../views/player/queueTrackMeta';
+import { type AlbumRecord, type PlaybackStatus } from '../../types/player';
+import { resolveQueueTrackMetaFromLookup, type QueueTrackLookup } from '../../views/player/queueTrackMeta';
 import type { ProviderTrackMeta } from '../../types/integrations';
 import { useQueueProviderMeta } from '../../hooks/useQueueProviderMeta';
+import { useQueueTrackLookup } from '../../hooks/useQueueTrackLookup';
 import { cn } from '../../utils/cn';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
 import { Badge, Button, CardOpenButton, Chip, EmptyState, IconButton, ToolGroup, Drawer, ModalHeader } from '../ui';
@@ -31,7 +29,6 @@ export interface QueueDrawerProps {
   onClose: () => void;
   queue: PlaybackQueue;
   status: PlaybackStatus;
-  tracks: TrackRecord[];
   albums: AlbumRecord[];
   infinityQueue: boolean;
   onToggleInfinityQueue: () => void;
@@ -42,14 +39,6 @@ export interface QueueDrawerProps {
   onSaveQueue?: () => void;
   formatTime: (ms: number) => string;
   loc: Translations;
-}
-
-/** Library lookup maps built once per tracks/albums change while the drawer is open. */
-function useQueueLookup(tracks: TrackRecord[], albums: AlbumRecord[], enabled: boolean) {
-  return useMemo(() => {
-    if (!enabled) return null;
-    return buildQueueTrackLookup(tracks, albums);
-  }, [enabled, tracks, albums]);
 }
 
 /** Marks the control that toggles the drawer: pressing it must not count as an outside click, or its own click would reopen the drawer. */
@@ -94,7 +83,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   isOpen,
   onClose,
   queue,
-  tracks,
   albums,
   infinityQueue,
   onToggleInfinityQueue,
@@ -106,7 +94,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = React.memo(({
   formatTime,
   loc,
 }) => {
-  const queueLookup = useQueueLookup(tracks, albums, isOpen);
+  const queueLookup = useQueueTrackLookup(queue.items, albums, isOpen);
   const providerMetaByUri = useQueueProviderMeta(queue.items, isOpen);
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -208,7 +196,7 @@ interface QueueDrawerListProps
   extends Pick<QueueDrawerProps, 'queue' | 'onPlayQueueIndex' | 'onMoveQueueItem' | 'onRemoveFromQueue' | 'formatTime' | 'loc'> {
   scrollRef: React.RefObject<HTMLDivElement | null>;
   rowHeight: number;
-  queueLookup: ReturnType<typeof useQueueLookup>;
+  queueLookup: QueueTrackLookup;
   providerMetaByUri: Record<string, ProviderTrackMeta>;
 }
 
@@ -238,7 +226,7 @@ function QueueDrawerList({
       {queue.items.slice(startIndex, endIndex).map((item, offset) => {
         const idx = startIndex + offset;
         const isCurrent = idx === queue.current_index;
-        const meta = queueLookup ? resolveQueueTrackMetaFromLookup(item, queueLookup, providerMetaByUri) : undefined;
+        const meta = resolveQueueTrackMetaFromLookup(item, queueLookup, providerMetaByUri);
         return (
           <div
             key={item.id}
@@ -256,9 +244,9 @@ function QueueDrawerList({
                 'relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border bg-linear-135 from-accent-pink/30 to-accent-purple/30',
                 isCurrent ? 'border-accent-pink/60' : 'border-line',
               )}
-              style={meta?.cover ? { background: `url("${meta.cover}") center/cover no-repeat` } : undefined}
+              style={meta.cover ? { background: `url("${meta.cover}") center/cover no-repeat` } : undefined}
             >
-              {!meta?.cover && <Disc size={18} className="text-fg-muted" />}
+              {!meta.cover && <Disc size={18} className="text-fg-muted" />}
               <span
                 className={cn(
                   'absolute top-0.5 left-0.5 rounded-sm px-1 py-px font-mono text-2xs leading-none font-bold shadow-lift ring-1 ring-white/15',
@@ -275,17 +263,15 @@ function QueueDrawerList({
                 <span className="min-w-0 truncate text-fg-muted group-aria-[current=true]:text-fg-secondary">
                   {item.artist || loc.player.unknownArtist}
                 </span>
-                {meta && (
-                  <Badge
-                    mono
-                    size="xs"
-                    tone={/FLAC|WAV|ALAC|96kHz|192kHz|88\.2kHz/i.test(meta.format) ? 'cyan' : 'purple'}
-                    className="shrink-0"
-                  >
-                    {meta.format}
-                    {meta.bitDepth ? ` ${meta.bitDepth}b` : ''}
-                  </Badge>
-                )}
+                <Badge
+                  mono
+                  size="xs"
+                  tone={/FLAC|WAV|ALAC|96kHz|192kHz|88\.2kHz/i.test(meta.format) ? 'cyan' : 'purple'}
+                  className="shrink-0"
+                >
+                  {meta.format}
+                  {meta.bitDepth ? ` ${meta.bitDepth}b` : ''}
+                </Badge>
                 <span className="shrink-0 font-mono text-fg-muted group-aria-[current=true]:text-accent-pink">{formatTime(item.duration_ms || 0)}</span>
               </div>
             </div>

@@ -7,7 +7,7 @@ import { StatsDashboardView } from '../../../views/stats/StatsDashboardView';
 /** Listening statistics. */
 export function StatsViewHost() {
   const { language } = usePreferencesState();
-  const { tracks, albums } = useLibraryState();
+  const { albums } = useLibraryState();
   const { handlePlayLibraryTrack } = useLibraryActions();
   const { setStatsModalTrack, setIsRecapModalOpen } = useModalActions();
   const { openAlbum, openArtistByName } = useLibraryNavigation();
@@ -23,7 +23,6 @@ export function StatsViewHost() {
 
   return (
     <StatsDashboardView
-      tracks={tracks}
       currentLang={language}
       onPlayTrack={playTrack}
       onOpenStatsModal={setStatsModalTrack}

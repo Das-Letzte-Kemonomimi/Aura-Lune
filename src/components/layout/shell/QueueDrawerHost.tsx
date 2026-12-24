@@ -17,7 +17,7 @@ export function QueueDrawerHost() {
   const { setIsQueueOpen, setIsSaveQueueModalOpen } = useModalActions();
   const { queue, status, infinityQueue } = usePlaybackState();
   const { handleToggleInfinityQueue, clearQueue, playQueueIndex, moveQueueItem, removeFromQueue } = usePlaybackActions();
-  const { tracks, albums } = useLibraryState();
+  const { albums } = useLibraryState();
   const close = useCallback(() => setIsQueueOpen(false), [setIsQueueOpen]);
   const openSaveQueue = useCallback(() => setIsSaveQueueModalOpen(true), [setIsSaveQueueModalOpen]);
 
@@ -27,7 +27,6 @@ export function QueueDrawerHost() {
       onClose={close}
       queue={queue}
       status={status}
-      tracks={tracks}
       albums={albums}
       infinityQueue={infinityQueue}
       onToggleInfinityQueue={handleToggleInfinityQueue}
