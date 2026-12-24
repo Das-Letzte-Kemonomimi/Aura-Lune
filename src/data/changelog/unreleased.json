@@ -107,6 +107,14 @@
     {
       "en": "The download list now shows the checksum of finished files.",
       "pl": "Lista pobierania pokazuje teraz sumę kontrolną gotowych plików."
+    },
+    {
+      "en": "Moving the pitch, tempo or reverb controls quickly now always ends on your last setting.",
+      "pl": "Szybkie przesuwanie suwaków wysokości dźwięku, tempa lub pogłosu zawsze kończy się teraz na ostatnim ustawieniu."
+    },
+    {
+      "en": "On Windows, ReplayGain tags are now also saved to the song that is playing.",
+      "pl": "W systemie Windows znaczniki ReplayGain zapisują się teraz także w odtwarzanym utworze."
     }
   ]
 }

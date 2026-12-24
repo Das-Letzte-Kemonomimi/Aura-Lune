@@ -1,6 +1,16 @@
 //! Fills in track details in the background and remembers them.
 
 use super::*;
+use crate::single_flight::SingleFlightLocks;
+use std::sync::LazyLock;
+use tokio::sync::Semaphore;
+
+/// How many tracks that are only in the queue are looked up at once.
+static QUEUE_LOOKUPS: Semaphore = Semaphore::const_new(4);
+/// Tracks of the queue whose lookup waits or runs, so that a second request does not repeat it.
+static QUEUED_URIS: LazyLock<SingleFlightLocks<String>> = LazyLock::new(Default::default);
+/// Tracks being filled in right now.
+static RUNNING_URIS: LazyLock<SingleFlightLocks<String>> = LazyLock::new(Default::default);
 
 /// Most entries kept per map of provider metadata.
 const MAX_REMEMBERED: usize = 1024;
@@ -34,6 +44,9 @@ fn emit_meta_updated(state: &AppState, meta: &ProviderTrackMeta) {
 
 /// Asynchronously fetches rich track info, caches cover/audio if enabled, probes audio format,
 /// updates live `PlaybackQueue` item fields, and notifies the frontend.
+///
+/// A track that is about to play comes with `resolved` and always runs. The others wait for a free
+/// slot, and are skipped while the same track already waits or runs.
 pub fn spawn_async_track_enrichment(
     state: AppState,
     logical_uri: String,
@@ -41,6 +54,15 @@ pub fn spawn_async_track_enrichment(
 ) {
     let rt = state.rt.clone();
     rt.spawn(async move {
+        let mut queue_turn = None;
+        if resolved.is_none() {
+            let Ok(queued) = QUEUED_URIS.get(&logical_uri).try_lock_owned() else {
+                return;
+            };
+            queue_turn = Some((queued, QUEUE_LOOKUPS.acquire().await));
+        }
+        let _running = RUNNING_URIS.get(&logical_uri).lock_owned().await;
+
         let Some((provider_id, kind, external_id)) = parse_logical_uri(&logical_uri) else {
             return;
         };
@@ -175,5 +197,6 @@ pub fn spawn_async_track_enrichment(
             persist_queue_state(&state);
         }
         emit_meta_updated(&state, &meta);
+        drop(queue_turn);
     });
 }

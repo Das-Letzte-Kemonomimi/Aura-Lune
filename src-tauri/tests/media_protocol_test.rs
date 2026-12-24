@@ -254,7 +254,7 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
     let img_path = tmp.join("bg.png");
     std::fs::write(&img_path, vec![0x89u8, 0x50, 0x4E, 0x47, 1, 2, 3, 4]).unwrap();
 
-    let get_resp = serve_media_file(&tmp, "bg.png", &["png"], None, false);
+    let get_resp = serve_media_file(&tmp, "bg.png", &["png"], None, None, false);
     assert_eq!(get_resp.status(), 200);
     assert_eq!(
         get_resp
@@ -265,7 +265,12 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
     );
     assert_eq!(get_resp.body().len(), 8);
 
-    let head_resp = serve_media_file(&tmp, "bg.png", &["png"], None, true);
+    let etag = get_resp.headers()["etag"].to_str().unwrap();
+    let unchanged = serve_media_file(&tmp, "bg.png", &["png"], None, Some(etag), false);
+    assert_eq!(unchanged.status(), 304);
+    assert!(unchanged.body().is_empty());
+
+    let head_resp = serve_media_file(&tmp, "bg.png", &["png"], None, None, true);
     assert_eq!(head_resp.status(), 200);
     assert_eq!(head_resp.headers().get("content-length").unwrap(), "8");
     assert!(head_resp.body().is_empty());
@@ -273,7 +278,7 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
     let large_img_path = tmp.join("wallpaper.png");
     let large_img_len = (AUDIO_CHUNK_BYTES + 1024) as usize;
     std::fs::write(&large_img_path, vec![0x42u8; large_img_len]).unwrap();
-    let full_img = serve_media_file(&tmp, "wallpaper.png", &["png"], None, false);
+    let full_img = serve_media_file(&tmp, "wallpaper.png", &["png"], None, None, false);
     assert_eq!(full_img.status(), 200);
     assert_eq!(full_img.body().len(), large_img_len);
     assert_eq!(
@@ -284,7 +289,7 @@ fn preflight_head_and_range_cap_set_cors_and_lengths() {
     let large_path = tmp.join("video.mp4");
     let total = (AUDIO_CHUNK_BYTES + 1024) as usize;
     std::fs::write(&large_path, vec![0x55u8; total]).unwrap();
-    let ranged = serve_media_file(&tmp, "video.mp4", &["mp4"], Some("bytes=0-"), false);
+    let ranged = serve_media_file(&tmp, "video.mp4", &["mp4"], Some("bytes=0-"), None, false);
     assert_eq!(ranged.status(), 206);
     assert_eq!(ranged.body().len(), AUDIO_CHUNK_BYTES as usize);
     assert_eq!(
@@ -308,7 +313,7 @@ fn a_huge_image_without_a_range_is_answered_in_chunks_not_read_whole() {
     let total = MAX_FULL_IMAGE_BYTES + 1;
     sparse_file(&tmp.join("huge.png"), total);
 
-    let resp = serve_media_file(&tmp, "huge.png", &["png"], None, false);
+    let resp = serve_media_file(&tmp, "huge.png", &["png"], None, None, false);
 
     assert_eq!(resp.status(), 206);
     assert_eq!(resp.body().len(), AUDIO_CHUNK_BYTES as usize);
@@ -327,7 +332,7 @@ fn an_image_up_to_the_cap_is_still_answered_whole() {
     let len = AUDIO_CHUNK_BYTES * 3;
     std::fs::write(tmp.join("wallpaper.webp"), vec![0x42u8; len as usize]).unwrap();
 
-    let resp = serve_media_file(&tmp, "wallpaper.webp", &["webp"], None, false);
+    let resp = serve_media_file(&tmp, "wallpaper.webp", &["webp"], None, None, false);
 
     assert_eq!(resp.status(), 200);
     assert_eq!(resp.body().len(), len as usize);
@@ -342,7 +347,7 @@ fn a_video_without_a_range_is_answered_in_chunks() {
     let total = AUDIO_CHUNK_BYTES * 4;
     sparse_file(&tmp.join("loop.mp4"), total);
 
-    let resp = serve_media_file(&tmp, "loop.mp4", &["mp4"], None, false);
+    let resp = serve_media_file(&tmp, "loop.mp4", &["mp4"], None, None, false);
 
     assert_eq!(resp.status(), 206);
     assert_eq!(resp.body().len(), AUDIO_CHUNK_BYTES as usize);
@@ -360,7 +365,7 @@ fn a_head_request_for_a_huge_image_reads_nothing() {
     std::fs::create_dir_all(&tmp).unwrap();
     sparse_file(&tmp.join("huge.jpg"), MAX_FULL_IMAGE_BYTES * 2);
 
-    let resp = serve_media_file(&tmp, "huge.jpg", &["jpg"], None, true);
+    let resp = serve_media_file(&tmp, "huge.jpg", &["jpg"], None, None, true);
 
     assert!(resp.body().is_empty());
     let _ = std::fs::remove_dir_all(&tmp);

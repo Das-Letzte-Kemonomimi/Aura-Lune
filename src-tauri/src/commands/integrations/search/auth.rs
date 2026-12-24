@@ -136,8 +136,7 @@ pub(crate) async fn persist_verified_youtube_session(
     let cookie_path = youtube_cookies_file(&data_dir);
     let cookie_for_file = trimmed_cookie.clone();
     tokio::task::spawn_blocking(move || write_private_cookie_file(&cookie_path, &cookie_for_file))
-        .await
-        .map_err(|e| CommandError::internal(format!("Cookie file task failed: {e}")))??;
+        .await??;
 
     secrets::store_provider_secret(&data_dir, YOUTUBE_COOKIE_KEY, &trimmed_cookie).await?;
 

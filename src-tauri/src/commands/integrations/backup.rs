@@ -83,10 +83,7 @@ pub async fn export_profile_backup(
         })
         .collect();
 
-    let now_ts = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let now_ts = crate::clock::since_epoch().as_secs();
 
     let backup = ProfileBackupDto {
         version: env!("CARGO_PKG_VERSION").to_string(),

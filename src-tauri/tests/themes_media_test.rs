@@ -147,13 +147,20 @@ fn background_requests_get_the_resized_copy_unless_they_ask_for_a_range() {
     let source = dir.join("served.png");
     image::RgbImage::new(400, 400).save(&source).unwrap();
 
-    let whole = serve_background(&dir, "served.png", None, false, (100, 100));
+    let whole = serve_background(&dir, "served.png", None, None, false, (100, 100));
     assert_eq!(whole.status(), 200);
     assert_eq!(whole.headers()["content-type"], "image/jpeg");
     let shown = image::load_from_memory(whole.body()).unwrap();
     assert_eq!((shown.width(), shown.height()), (100, 100));
 
-    let ranged = serve_background(&dir, "served.png", Some("bytes=0-3"), false, (100, 100));
+    let ranged = serve_background(
+        &dir,
+        "served.png",
+        Some("bytes=0-3"),
+        None,
+        false,
+        (100, 100),
+    );
     assert_eq!(ranged.status(), 206);
     assert_eq!(ranged.body(), &std::fs::read(&source).unwrap()[..4]);
 }

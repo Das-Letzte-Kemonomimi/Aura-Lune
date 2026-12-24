@@ -8,7 +8,8 @@ use super::error::CommandError;
 use crate::AppState;
 use crate::commands::playback::{PlaybackStatusDto, snapshot_status};
 use audio_engine::{
-    ReplayGainAnalysisResult, analyze_track_replaygain, write_replaygain_tags_to_file,
+    AnalysisError, AudioEngine, ReplayGainAnalysisResult, analyze_track_replaygain,
+    write_replaygain_tags_to_file,
 };
 use domain::crossfeed::CrossfeedConfig;
 use domain::equalizer::EqualizerPreset;

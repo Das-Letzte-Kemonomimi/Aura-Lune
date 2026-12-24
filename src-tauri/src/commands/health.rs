@@ -3,11 +3,12 @@
 
 use super::error::CommandError;
 use crate::AppState;
-use crate::updater::InstallKind;
+use crate::updater::{BuildInfo, InstallKind};
 use audio_engine::DeviceManager;
 use dsp_api::DspEngine;
 use gstreamer as gst;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use tauri::State;
 
 /// The way to the sound device.
@@ -165,8 +166,8 @@ pub(super) fn gstreamer_version() -> String {
     }
 }
 
-/// Everything that blocks: listing devices, the engine test tones, the plugin registry and the
-/// engine's pipeline lock.
+/// Everything that blocks: listing devices, the engine test tones, the plugin registry, the
+/// engine's pipeline lock and looking at files.
 struct EngineFacts {
     element: Option<String>,
     device_count: Option<usize>,
@@ -175,9 +176,19 @@ struct EngineFacts {
     effects: Vec<PluginHealthDto>,
     streaming: PluginHealthDto,
     stream_format: Option<(u32, u32)>,
+    audio_buffer_ms: u64,
+    dsp_block_size: usize,
+    build: BuildInfo,
+    waybar_path: PathBuf,
+    waybar_active: bool,
+    fifo_path: PathBuf,
+    fifo_active: bool,
 }
 
 fn engine_facts(state: &AppState) -> EngineFacts {
+    let build = crate::updater::current_build_info();
+    let waybar_path = desktop_integration::waybar_status_path();
+    let fifo_path = desktop_integration::control_fifo_path();
     EngineFacts {
         element: state.engine.status_snapshot().audio_path.sink,
         device_count: DeviceManager::list_sinks().ok().map(|sinks| sinks.len()),
@@ -194,6 +205,13 @@ fn engine_facts(state: &AppState) -> EngineFacts {
         effects: EFFECTS.iter().map(installed_plugin).collect(),
         streaming: installed_plugin(&STREAMING),
         stream_format: state.engine.stream_format(),
+        audio_buffer_ms: state.engine.audio_buffer_duration_ms(),
+        dsp_block_size: state.engine.dsp_block_size(),
+        waybar_active: build.capabilities.supports_waybar_ipc && waybar_path.exists(),
+        waybar_path,
+        fifo_active: build.capabilities.supports_fifo_ipc && fifo_path.exists(),
+        fifo_path,
+        build,
     }
 }
 
@@ -222,10 +240,6 @@ pub async fn get_audio_system_health(
     );
     let facts = facts?;
 
-    let build = crate::updater::current_build_info();
-    let capabilities = build.capabilities;
-    let waybar_path = desktop_integration::waybar_status_path();
-    let fifo_path = desktop_integration::control_fifo_path();
     let media_controls = &state.integrations.media_controls;
 
     Ok(AudioSystemHealthDto {
@@ -243,15 +257,15 @@ pub async fn get_audio_system_health(
         gstreamer_version: gstreamer_version(),
         sample_rate: facts.stream_format.map(|(rate, _)| rate),
         channels: facts.stream_format.map(|(_, channels)| channels),
-        audio_buffer_ms: state.engine.audio_buffer_duration_ms(),
-        dsp_block_size: state.engine.dsp_block_size(),
+        audio_buffer_ms: facts.audio_buffer_ms,
+        dsp_block_size: facts.dsp_block_size,
         media_controls_active: media_controls.is_active(),
         media_controls_backend: media_controls.backend_name().to_string(),
-        waybar_ipc_active: capabilities.supports_waybar_ipc && waybar_path.exists(),
-        waybar_ipc_path: waybar_path.display().to_string(),
-        fifo_ipc_active: capabilities.supports_fifo_ipc && fifo_path.exists(),
-        fifo_ipc_path: fifo_path.display().to_string(),
-        bundled_plugins: bundles_plugins(build.install_kind),
-        capabilities,
+        waybar_ipc_active: facts.waybar_active,
+        waybar_ipc_path: facts.waybar_path.display().to_string(),
+        fifo_ipc_active: facts.fifo_active,
+        fifo_ipc_path: facts.fifo_path.display().to_string(),
+        bundled_plugins: bundles_plugins(facts.build.install_kind),
+        capabilities: facts.build.capabilities,
     })
 }

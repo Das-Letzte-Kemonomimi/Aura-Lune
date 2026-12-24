@@ -80,9 +80,7 @@ pub async fn store_provider_secret(
     let dir = data_dir.to_path_buf();
     let k = key.to_string();
     let v = value.to_string();
-    tokio::task::spawn_blocking(move || store_provider_secret_sync(&dir, &k, &v))
-        .await
-        .map_err(|e| CommandError::internal(format!("Secret storage task failed: {e}")))?
+    tokio::task::spawn_blocking(move || store_provider_secret_sync(&dir, &k, &v)).await?
 }
 
 pub fn store_provider_secret_sync(
@@ -117,9 +115,7 @@ pub fn store_provider_secret_with_store(
 pub async fn delete_provider_secret(data_dir: &Path, key: &str) -> Result<(), CommandError> {
     let dir = data_dir.to_path_buf();
     let k = key.to_string();
-    tokio::task::spawn_blocking(move || delete_provider_secret_sync(&dir, &k))
-        .await
-        .map_err(|e| CommandError::internal(format!("Secret delete task failed: {e}")))?
+    tokio::task::spawn_blocking(move || delete_provider_secret_sync(&dir, &k)).await?
 }
 
 pub fn delete_provider_secret_sync(data_dir: &Path, key: &str) -> Result<(), CommandError> {

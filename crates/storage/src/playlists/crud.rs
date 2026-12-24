@@ -135,6 +135,18 @@ impl Database {
         Ok(())
     }
 
+    /// The name of a playlist, or `None` when there is no such playlist.
+    pub async fn get_playlist_name(
+        &self,
+        playlist_id: i64,
+    ) -> Result<Option<String>, StorageError> {
+        let name = sqlx::query_scalar("SELECT name FROM playlists WHERE id = ?1;")
+            .bind(playlist_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(name)
+    }
+
     /// Returns every playlist with track stats, deduplicated cover art refs, and artist previews.
     ///
     /// Three queries however many playlists there are; SQLite picks the previews, so the tracks

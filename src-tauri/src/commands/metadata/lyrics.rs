@@ -127,10 +127,10 @@ async fn vocal_stems(state: &AppState, track_id: i64) -> Result<Vec<PathBuf>, Co
     if let Some(stems) = state.db.get_stem_tracks(track_id).await? {
         paths.push(PathBuf::from(stems.vocals_path));
     }
-    let projects = state.db.list_stem_projects().await?;
-    let ready = projects.into_iter().filter(|project| {
-        project.track_id == track_id && project.status == domain::StemProjectStatus::Ready
-    });
+    let projects = state.db.list_stem_projects_for_track(track_id).await?;
+    let ready = projects
+        .into_iter()
+        .filter(|project| project.status == domain::StemProjectStatus::Ready);
     for project in ready {
         for id in ["vocals", "lead_vocal"] {
             let channel = project.channels.iter().find(|channel| channel.id == id);

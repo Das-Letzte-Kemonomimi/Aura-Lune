@@ -236,12 +236,8 @@ fn select_saved_queue_row(engine: &AudioEngine, session: &SavedSessionState) {
 fn library_item(id: String, uri: String, track: TrackRecord, album: Option<String>) -> QueueItem {
     QueueItem {
         id,
-        track_id: Some(track.id),
         uri,
-        title: track.title,
-        artist: track.artist,
-        album,
-        duration_ms: track.duration_ms.max(0) as u64,
+        ..track.to_queue_item(album)
     }
 }
 

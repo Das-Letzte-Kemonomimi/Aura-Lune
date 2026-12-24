@@ -98,7 +98,12 @@ static TICK_IN_PROGRESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Stops the ticker (when the app quits) and waits for the running tick to finish.
 pub fn stop_playback_ticker() {
     STOP_REQUESTED.store(true, Ordering::SeqCst);
-    drop(TICK_IN_PROGRESS.lock());
+    drop(TICK_IN_PROGRESS.lock_safe());
+}
+
+/// Whether the app is quitting, so background work must not touch the engine any more.
+pub(super) fn is_stopping() -> bool {
+    STOP_REQUESTED.load(Ordering::SeqCst)
 }
 
 /// Starts the ticker on a dedicated thread. Called once, after `app.manage(AppState)`.
@@ -131,7 +136,7 @@ fn run(app: AppHandle) {
     let mut errors = Vec::new();
     loop {
         let tick_guard = TICK_IN_PROGRESS.lock_safe();
-        if STOP_REQUESTED.load(Ordering::SeqCst) {
+        if is_stopping() {
             info!("Playback ticker stopped");
             return;
         }
@@ -238,7 +243,7 @@ struct Prewarmer {
 
 impl Prewarmer {
     fn on_tick(&mut self, state: &AppState, status: &PlaybackStatusDto) {
-        if STOP_REQUESTED.load(Ordering::Relaxed)
+        if is_stopping()
             || !prewarm_wanted(
                 status,
                 state.providers.cache_enabled.load(Ordering::Relaxed),
@@ -365,23 +370,20 @@ fn record_listening(
     outro_ms: u64,
 ) {
     let (wall_secs, utc_offset_min) = wall_clock();
+    if !state.settings.listening_history.load(Ordering::Relaxed) {
+        let _ = LISTENING
+            .lock_safe()
+            .flush_all(EndReason::Interrupted, wall_secs);
+        return;
+    }
     let mut sample = playback_sample(status, now_ms, wall_secs, utc_offset_min);
     sample.outro_ms = outro_ms;
-    if state.settings.listening_history.load(Ordering::Relaxed) {
-        let uri = status.current_track.as_ref().map(|t| t.uri.as_str());
-        let play = SERVER_PLAYS.lock_safe().on_sample(&sample, uri);
-        if let Some(play) = play {
-            send_server_play(state, play);
-        }
+    let uri = status.current_track.as_ref().map(|t| t.uri.as_str());
+    let play = SERVER_PLAYS.lock_safe().on_sample(&sample, uri);
+    if let Some(play) = play {
+        send_server_play(state, play);
     }
-    let updates = {
-        let mut tracker = LISTENING.lock_safe();
-        if !state.settings.listening_history.load(Ordering::Relaxed) {
-            let _ = tracker.flush_all(EndReason::Interrupted, wall_secs);
-            return;
-        }
-        tracker.on_sample(&sample)
-    };
+    let updates = LISTENING.lock_safe().on_sample(&sample);
     for update in updates {
         let db = state.db.clone();
         let app = app.clone();

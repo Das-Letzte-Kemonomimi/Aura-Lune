@@ -47,10 +47,7 @@ pub async fn get_song_credits(
                 .mb
                 .song_credits(&track.title, &track.artist, duration_ms)
                 .await?;
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs() as i64;
+            let now = crate::clock::unix_secs();
             state
                 .db
                 .save_track_credits(track_id, &track.title, &track.artist, &credits, now)

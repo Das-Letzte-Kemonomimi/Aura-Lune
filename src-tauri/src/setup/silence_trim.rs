@@ -14,11 +14,13 @@
 //! F32 / bit-perfect path), and dropping buffers on a synchronised output does not shorten playback.
 
 use crate::AppState;
+use crate::commands::error::CommandError;
 use crate::commands::playback::{Tick, seek_internal, skip_to_track_end_internal};
 use crate::commands::waveform::{
     DEFAULT_WAVEFORM_BUCKETS, WaveformCacheState, WaveformJob, cached_waveform, file_mtime_secs,
     store_waveform,
 };
+use crate::setup::playback_ticker::is_stopping;
 use audio_engine::sync::LockExt;
 use domain::PlaybackState;
 use domain::silence::{Overlap, SilenceBounds, TrimAction, trim_action};
@@ -45,6 +47,8 @@ pub struct SilenceTrimmer {
     /// The track started as a crossfade.
     overlapped: bool,
     finished: bool,
+    /// Set while a jump runs in the background. Kept across tracks.
+    jumping: Arc<AtomicBool>,
 }
 
 impl SilenceTrimmer {
@@ -98,7 +102,7 @@ impl SilenceTrimmer {
         let Some(bounds) = self.bounds else {
             return;
         };
-        if status.state != PlaybackState::Playing {
+        if status.state != PlaybackState::Playing || self.jumping.load(Ordering::Acquire) {
             return;
         }
         let duration_ms = status.duration_ms.unwrap_or(item.duration_ms);
@@ -116,9 +120,9 @@ impl SilenceTrimmer {
                     status.position_ms, target
                 );
                 self.leading_done = true;
-                if let Err(e) = seek_internal(state, target, Some(true)) {
-                    warn!("Failed to skip the leading silence: {}", e);
-                }
+                self.jump(state, &item.id, "leading", move |state| {
+                    seek_internal(state, target, Some(true))
+                });
             }
             Some(TrimAction::FinishTrack) if !self.finished => {
                 info!(
@@ -127,9 +131,9 @@ impl SilenceTrimmer {
                 );
                 self.finished = true;
                 let target = duration_ms.saturating_sub(FINISH_SEEK_BEFORE_END_MS);
-                if let Err(e) = skip_to_track_end_internal(state, target) {
-                    warn!("Failed to skip the trailing silence: {}", e);
-                }
+                self.jump(state, &item.id, "trailing", move |state| {
+                    skip_to_track_end_internal(state, target)
+                });
             }
             _ => {}
         }
@@ -141,12 +145,41 @@ impl SilenceTrimmer {
         }
     }
 
+    /// Runs a jump on a blocking thread: a seek fades and waits for GStreamer, and the ticker
+    /// must keep going meanwhile. Does nothing when another track plays by then.
+    fn jump(
+        &self,
+        state: &AppState,
+        item_id: &str,
+        which: &'static str,
+        seek: impl FnOnce(&AppState) -> Result<(), CommandError> + Send + 'static,
+    ) {
+        self.jumping.store(true, Ordering::Release);
+        let jumping = Arc::clone(&self.jumping);
+        let task_state = state.clone();
+        let item_id = item_id.to_string();
+        state.rt.spawn_blocking(move || {
+            let is_current = task_state
+                .engine
+                .current_item()
+                .is_some_and(|item| item.id == item_id);
+            if is_current
+                && !is_stopping()
+                && let Err(e) = seek(&task_state)
+            {
+                warn!("Failed to skip the {which} silence: {e}");
+            }
+            jumping.store(false, Ordering::Release);
+        });
+    }
+
     fn reset(&mut self, track: Option<(String, f64)>) {
         if let Some(cancel) = self.cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
         *self = Self {
             track,
+            jumping: Arc::clone(&self.jumping),
             ..Self::default()
         };
     }

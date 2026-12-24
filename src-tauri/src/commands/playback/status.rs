@@ -40,6 +40,8 @@ fn notify_track_looped(state: &AppState) {
 
 /// How often the desktop bar status is refreshed.
 const WAYBAR_INTERVAL: Duration = Duration::from_millis(500);
+/// An unchanged status is written again this often, in case something removed the file.
+const WAYBAR_REWRITE_INTERVAL: Duration = Duration::from_secs(10);
 
 /// What the ticker remembers from one tick to the next.
 #[derive(Default)]
@@ -77,7 +79,8 @@ impl TickState {
 /// Writes the desktop bar status on its own thread, so a slow disk never delays the ticker.
 struct WaybarExport {
     tx: mpsc::Sender<desktop_integration::WaybarStatus>,
-    last_sent: Instant,
+    last_checked: Instant,
+    last_sent: Option<(Instant, desktop_integration::WaybarStatus)>,
 }
 
 impl WaybarExport {
@@ -98,16 +101,26 @@ impl WaybarExport {
             .ok()?;
         Some(Self {
             tx,
-            last_sent: Instant::now(),
+            last_checked: Instant::now(),
+            last_sent: None,
         })
     }
 
     fn on_tick(&mut self, snap: &EngineStatusSnapshot, pos_ms: u64, dur_ms: Option<u64>) {
-        if self.last_sent.elapsed() < WAYBAR_INTERVAL {
+        if self.last_checked.elapsed() < WAYBAR_INTERVAL {
             return;
         }
-        self.last_sent = Instant::now();
-        let _ = self.tx.send(waybar_status(snap, pos_ms, dur_ms));
+        let now = Instant::now();
+        self.last_checked = now;
+        let status = waybar_status(snap, pos_ms, dur_ms);
+        let is_written = self.last_sent.as_ref().is_some_and(|(sent_at, sent)| {
+            *sent == status && now.duration_since(*sent_at) < WAYBAR_REWRITE_INTERVAL
+        });
+        if is_written {
+            return;
+        }
+        self.last_sent = Some((now, status.clone()));
+        let _ = self.tx.send(status);
     }
 }
 

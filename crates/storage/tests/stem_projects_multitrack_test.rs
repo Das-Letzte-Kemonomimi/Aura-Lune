@@ -89,6 +89,12 @@ async fn test_stem_project_creation_and_channels() {
     assert_eq!(fetched_proj.channels[0].id, "lead_vocal");
     assert_eq!(fetched_proj.channels[0].volume, 0.75);
 
+    let of_track = db.list_stem_projects_for_track(track_id).await.unwrap();
+    assert_eq!(of_track.len(), 1);
+    assert!(!of_track[0].channels.is_empty());
+    let of_other = db.list_stem_projects_for_track(track_id + 1).await;
+    assert!(of_other.unwrap().is_empty());
+
     let all_projects = db.list_stem_projects().await.unwrap();
     assert_eq!(all_projects.len(), 1);
 

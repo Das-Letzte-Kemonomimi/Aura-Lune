@@ -1,8 +1,8 @@
 //! Serving files, whole or by byte range.
 
 use super::response::{
-    ALLOW_ANY_ORIGIN, CACHE_CONTROL_AUDIO, CACHE_CONTROL_IMMUTABLE, etag_matches, file_etag,
-    response_304, response_404, response_416,
+    ALLOW_ANY_ORIGIN, CACHE_CONTROL_AUDIO, CACHE_CONTROL_IMMUTABLE, cache_file_etag, etag_matches,
+    file_etag, response_304, response_404, response_416,
 };
 use crate::commands::paths::{
     AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS, ensure_readable, media_mime_for_ext,
@@ -185,11 +185,13 @@ pub fn serve_audio_file(
 }
 
 /// Serves a media file from a validated directory with CORS headers and chunked range support.
+/// Its name is a hash of the content, so a copy with the same name and size is still good.
 pub fn serve_media_file(
     dir: &Path,
     file_name: &str,
     allowed_extensions: &[&str],
     range_header: Option<&str>,
+    if_none_match: Option<&str>,
     head_only: bool,
 ) -> Response<Vec<u8>> {
     let candidate = dir.join(file_name);
@@ -205,6 +207,10 @@ pub fn serve_media_file(
         return response_404();
     };
     let total_len = meta.len();
+    let etag = cache_file_etag(&resolved, total_len);
+    if etag_matches(if_none_match, &etag) {
+        return response_304(&etag, CACHE_CONTROL_IMMUTABLE);
+    }
     let mime = content_type_for_path(&resolved);
 
     // A whole file is only read into memory for an image of a sane size; everything else (video
@@ -214,6 +220,7 @@ pub fn serve_media_file(
         let headers = [
             (header::CONTENT_TYPE, mime),
             (header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE),
+            (header::ETAG, etag.as_str()),
         ];
         return serve_slice(file, total_len, range_header, head_only, &headers);
     }
@@ -231,6 +238,7 @@ pub fn serve_media_file(
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime)
         .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
+        .header(header::ETAG, etag)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
         .header(header::CONTENT_LENGTH, len.to_string())
@@ -244,6 +252,7 @@ pub fn serve_background(
     dir: &Path,
     file_name: &str,
     range_header: Option<&str>,
+    if_none_match: Option<&str>,
     head_only: bool,
     screen: (u32, u32),
 ) -> Response<Vec<u8>> {
@@ -253,7 +262,14 @@ pub fn serve_background(
             .as_deref()
             .and_then(|path| Some((path.parent()?, path.file_name()?.to_str()?)));
         if let Some((folder, name)) = location {
-            return serve_media_file(folder, name, &["jpg", "png"], None, head_only);
+            return serve_media_file(
+                folder,
+                name,
+                &["jpg", "png"],
+                None,
+                if_none_match,
+                head_only,
+            );
         }
     }
     serve_media_file(
@@ -261,6 +277,7 @@ pub fn serve_background(
         file_name,
         BACKGROUND_EXTENSIONS,
         range_header,
+        if_none_match,
         head_only,
     )
 }

@@ -12,7 +12,7 @@ use crate::updater::{
     install,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use storage::Database;
 use tauri::{AppHandle, State};
 use tracing::warn;
@@ -48,10 +48,7 @@ impl Drop for InstallGuard {
 }
 
 pub(crate) fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    crate::clock::since_epoch().as_secs()
 }
 
 fn current_install_target(build: &BuildInfo) -> Option<std::path::PathBuf> {
@@ -77,7 +74,7 @@ pub(crate) async fn cached_info(db: &Database, build: &BuildInfo) -> Option<Upda
 
 /// Checks for an update. Without `force`, a result from the last 6 h comes from the cache (no network).
 pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, CommandError> {
-    let build = updater::current_build_info();
+    let build = tokio::task::spawn_blocking(updater::current_build_info).await?;
     if !updater::checks_for_updates(build.install_kind) {
         return Err(CommandError::validation(
             "Flatpak updates this app: use your software centre or `flatpak update`",
@@ -119,7 +116,8 @@ pub async fn perform_check(db: &Database, force: bool) -> Result<UpdateInfo, Com
 pub async fn get_cached_update_info(
     state: State<'_, AppState>,
 ) -> Result<Option<UpdateInfo>, CommandError> {
-    Ok(cached_info(&state.db, &updater::current_build_info()).await)
+    let build = tokio::task::spawn_blocking(updater::current_build_info).await?;
+    Ok(cached_info(&state.db, &build).await)
 }
 
 #[tauri::command]

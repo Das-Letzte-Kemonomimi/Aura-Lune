@@ -42,8 +42,11 @@ pub fn spawn_update_checker(app: AppHandle) {
                 .flatten()
                 .and_then(|v| v.parse::<u64>().ok());
             if launch_pending {
-                let build = updater::current_build_info();
-                let has_current_result = cached_info(&state.db, &build).await.is_some();
+                let build = tokio::task::spawn_blocking(updater::current_build_info).await;
+                let has_current_result = match &build {
+                    Ok(build) => cached_info(&state.db, build).await.is_some(),
+                    Err(_) => false,
+                };
                 launch_pending = updater::startup_check_due(now, last_checked, has_current_result);
             }
             // The start-up check ignores the 6 h throttle; later passes follow the 6 h cadence
