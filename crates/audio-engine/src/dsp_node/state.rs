@@ -16,7 +16,7 @@ pub(super) const MAX_BLOCKS_PER_CHAIN: usize = 16;
 const MIN_PREPARE_BLOCK: usize = 2048;
 /// Assumed maximum input buffer size (frames) when reserving memory.
 const TYPICAL_INPUT_FRAMES: usize = 4096;
-/// The slowest tempo of both engines is 0.15×, so output can be ~6.7× longer than input.
+/// The slowest tempo of any engine is 0.15×, so output can be ~6.7× longer than input.
 const MAX_STRETCH_FACTOR: usize = 7;
 /// Published latency while no processor can report one.
 pub(super) const LATENCY_UNKNOWN: u64 = u64::MAX;
@@ -26,7 +26,15 @@ pub(super) fn engine_to_u8(engine: DspEngine) -> u8 {
         DspEngine::Bypass => 0,
         DspEngine::RubberBand => 1,
         DspEngine::SoundTouch => 2,
+        DspEngine::RubberBandR3 => 3,
     }
+}
+
+/// One slot per `engine_to_u8` value; the one of `Bypass` stays empty.
+const ENGINE_SLOTS: usize = 4;
+
+fn slot(engine: DspEngine) -> usize {
+    usize::from(engine_to_u8(engine))
 }
 
 pub(super) fn is_bypass_u8(value: u8) -> bool {
@@ -34,19 +42,19 @@ pub(super) fn is_bypass_u8(value: u8) -> bool {
 }
 
 /// Single prepared engine created outside `DspNodeState` lock and swapped in atomically.
-pub(super) enum PreparedEngine {
-    RubberBand(RubberBandProcessor),
-    SoundTouch(SoundTouchProcessor),
+pub(super) struct PreparedEngine {
+    engine: DspEngine,
+    processor: Box<dyn AudioProcessor>,
 }
 
 /// Prepares `processor`; `None` when that fails, so the engine counts as unprepared and is tried
 /// again on the next parameter or format change.
-fn prepared<P: AudioProcessor>(
-    mut processor: P,
+fn prepared(
+    mut processor: Box<dyn AudioProcessor>,
     format: AudioFormat,
     max_block_frames: usize,
     params: DspParams,
-) -> Option<P> {
+) -> Option<Box<dyn AudioProcessor>> {
     if let Err(e) = processor.prepare(format, max_block_frames) {
         warn!("{} prepare failed: {e:?}", processor.name());
         return None;
@@ -64,32 +72,40 @@ impl PreparedEngine {
         block_size: usize,
         params: DspParams,
     ) -> Option<Self> {
+        let processor: Box<dyn AudioProcessor> = match engine {
+            DspEngine::Bypass => return None,
+            DspEngine::RubberBand => Box::new(RubberBandProcessor::new()),
+            DspEngine::RubberBandR3 => Box::new(RubberBandProcessor::finer()),
+            DspEngine::SoundTouch => Box::new(SoundTouchProcessor::new()),
+        };
         let prep_block = block_size.max(MIN_PREPARE_BLOCK);
-        match engine {
-            DspEngine::Bypass => None,
-            DspEngine::RubberBand => {
-                prepared(RubberBandProcessor::new(), format, prep_block, params)
-                    .map(Self::RubberBand)
-            }
-            DspEngine::SoundTouch => {
-                prepared(SoundTouchProcessor::new(), format, prep_block, params)
-                    .map(Self::SoundTouch)
-            }
-        }
+        let processor = prepared(processor, format, prep_block, params)?;
+        Some(Self { engine, processor })
     }
 }
 
-/// Processors held by `DspNodeState`. Only prepared engines allocate DSP state/buffers.
-pub(super) struct Processors {
-    pub(super) rubberband: RubberBandProcessor,
-    pub(super) soundtouch: SoundTouchProcessor,
-}
+/// The engines prepared so far. The others hold no processor, so they take no memory.
+#[derive(Default)]
+pub(super) struct Processors([Option<Box<dyn AudioProcessor>>; ENGINE_SLOTS]);
 
 impl Processors {
-    pub(super) fn unprepared() -> Self {
-        Self {
-            rubberband: RubberBandProcessor::new(),
-            soundtouch: SoundTouchProcessor::new(),
+    /// `None` for `Bypass` and for an engine that was never prepared.
+    pub(super) fn get_mut(&mut self, engine: DspEngine) -> Option<&mut dyn AudioProcessor> {
+        match &mut self.0[slot(engine)] {
+            Some(processor) => Some(processor.as_mut()),
+            None => None,
+        }
+    }
+
+    fn latency_frames(&self, engine: DspEngine) -> usize {
+        self.0[slot(engine)]
+            .as_ref()
+            .map_or(0, |processor| processor.latency_frames())
+    }
+
+    fn reset(&mut self) {
+        for processor in self.0.iter_mut().flatten() {
+            let _ = processor.reset();
         }
     }
 }
@@ -97,8 +113,8 @@ impl Processors {
 pub(super) struct DspNodeState {
     pub(super) params: DspParams,
     pub(super) format: Option<AudioFormat>,
-    pub(super) rubberband_prepared: Option<(AudioFormat, usize)>,
-    pub(super) soundtouch_prepared: Option<(AudioFormat, usize)>,
+    /// Format and block size each processor was prepared for; `None` when it must be prepared.
+    prepared_for: [Option<(AudioFormat, usize)>; ENGINE_SLOTS],
     pub(super) processors: Processors,
     pub(super) fifo: VecDeque<f32>,
     pub(super) out_buffer: Vec<f32>,
@@ -122,9 +138,8 @@ impl DspNodeState {
             latency_us,
             params: DspParams::default(),
             format: None,
-            rubberband_prepared: None,
-            soundtouch_prepared: None,
-            processors: Processors::unprepared(),
+            prepared_for: [None; ENGINE_SLOTS],
+            processors: Processors::default(),
             fifo: VecDeque::new(),
             out_buffer: Vec::new(),
             unaligned_input: Vec::new(),
@@ -144,12 +159,11 @@ impl DspNodeState {
             .format
             .filter(|&format| self.is_prepared_for(engine, format))
             .and_then(|format| {
-                let frames = match engine {
-                    DspEngine::Bypass => return Some(0),
-                    DspEngine::RubberBand => self.processors.rubberband.latency_frames(),
-                    DspEngine::SoundTouch => self.processors.soundtouch.latency_frames(),
-                };
-                // Both libraries delay the audio, so zero means the processor failed to prepare.
+                if engine == DspEngine::Bypass {
+                    return Some(0);
+                }
+                let frames = self.processors.latency_frames(engine);
+                // Every engine delays the audio, so zero means the processor failed to prepare.
                 (frames > 0).then(|| frames as u64 * 1_000_000 / u64::from(format.sample_rate))
             });
         self.latency_us
@@ -161,12 +175,17 @@ impl DspNodeState {
     }
 
     pub(super) fn is_prepared_for(&self, engine: DspEngine, format: AudioFormat) -> bool {
-        let spec = Self::prep_spec(format, self.block_size);
-        match engine {
-            DspEngine::Bypass => true,
-            DspEngine::RubberBand => self.rubberband_prepared == Some(spec),
-            DspEngine::SoundTouch => self.soundtouch_prepared == Some(spec),
-        }
+        engine == DspEngine::Bypass
+            || self.prepared_for[slot(engine)] == Some(Self::prep_spec(format, self.block_size))
+    }
+
+    pub(super) fn is_prepared(&self, engine: DspEngine) -> bool {
+        self.prepared_for[slot(engine)].is_some()
+    }
+
+    /// Makes every engine prepare again before its next use.
+    pub(super) fn invalidate_engines(&mut self) {
+        self.prepared_for = [None; ENGINE_SLOTS];
     }
 
     fn reserve_processing_buffers(&mut self, format: AudioFormat) {
@@ -186,48 +205,39 @@ impl DspNodeState {
     }
 
     /// Swaps in a single processor prepared outside the lock and reserves buffers for active processing.
-    /// Returns the displaced processor (or the unused input if `format`/`block_size` changed) so
-    /// its destructor runs outside the lock.
+    /// Returns the displaced processor, if any (or the unused input if `format`/`block_size`
+    /// changed) so its destructor runs outside the lock.
     pub(super) fn install_prepared(
         &mut self,
         format: AudioFormat,
         block_size: usize,
         prepared: PreparedEngine,
-    ) -> PreparedEngine {
+    ) -> Option<Box<dyn AudioProcessor>> {
+        let PreparedEngine {
+            engine,
+            mut processor,
+        } = prepared;
         if self.format != Some(format) || self.block_size != block_size {
-            return prepared;
+            return Some(processor);
         }
-        let spec = Self::prep_spec(format, block_size);
-        let old = match prepared {
-            PreparedEngine::RubberBand(mut rb) => {
-                // Parameters may have changed while the processor was prepared outside the lock.
-                let _ = rb.set_params(self.params);
-                self.rubberband_prepared = Some(spec);
-                PreparedEngine::RubberBand(std::mem::replace(&mut self.processors.rubberband, rb))
-            }
-            PreparedEngine::SoundTouch(mut st) => {
-                let _ = st.set_params(self.params);
-                self.soundtouch_prepared = Some(spec);
-                PreparedEngine::SoundTouch(std::mem::replace(&mut self.processors.soundtouch, st))
-            }
-        };
+        // Parameters may have changed while the processor was prepared outside the lock.
+        let _ = processor.set_params(self.params);
+        self.prepared_for[slot(engine)] = Some(Self::prep_spec(format, block_size));
+        let old = self.processors.0[slot(engine)].replace(processor);
         self.reserve_processing_buffers(format);
         self.publish_latency();
         old
     }
 
     /// Hands the parameters to the selected engine only: they are checked against its limits, which
-    /// the other one may not share. That one gets them when it is selected.
+    /// the others may not share. Those get them when they are selected.
     fn apply_params_to_engine(&mut self) {
-        let _ = match self.params.engine {
-            DspEngine::RubberBand if self.rubberband_prepared.is_some() => {
-                self.processors.rubberband.set_params(self.params)
-            }
-            DspEngine::SoundTouch if self.soundtouch_prepared.is_some() => {
-                self.processors.soundtouch.set_params(self.params)
-            }
-            _ => Ok(()),
-        };
+        let engine = self.params.engine;
+        if self.is_prepared(engine)
+            && let Some(processor) = self.processors.get_mut(engine)
+        {
+            let _ = processor.set_params(self.params);
+        }
     }
 
     pub(super) fn set_params(&mut self, params: DspParams) -> Result<(), DspError> {
@@ -269,12 +279,11 @@ impl DspNodeState {
         self.publish_latency();
     }
 
-    /// On an engine change reset both processors, clear the FIFO so samples from the old
+    /// On an engine change reset every processor, clear the FIFO so samples from the old
     /// engine don't mix with the new one, and drop any stale PTS anchor (e.g. from Bypass
     /// passthrough) so `take_block` re-anchors to the next incoming buffer's PTS.
     fn on_engine_changed(&mut self, old_engine: DspEngine, engine: DspEngine) {
-        let _ = self.processors.rubberband.reset();
-        let _ = self.processors.soundtouch.reset();
+        self.processors.reset();
         self.fifo.clear();
         self.current_pts = None;
         self.current_offset = 0;
@@ -285,8 +294,7 @@ impl DspNodeState {
     }
 
     pub(super) fn reset(&mut self) {
-        let _ = self.processors.rubberband.reset();
-        let _ = self.processors.soundtouch.reset();
+        self.processors.reset();
         self.fifo.clear();
         self.current_pts = None;
         self.current_offset = 0;

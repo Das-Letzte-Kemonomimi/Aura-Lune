@@ -1,3 +1,4 @@
+import type { DspEngineType } from './playback';
 import { invoke } from '../api/ipc';
 import type { PlatformCapabilities } from '../utils/platform';
 
@@ -36,7 +37,7 @@ export interface AudioSystemHealth {
     /** `null` when the devices could not be listed. */
     device_count: number | null;
   };
-  engines: { engine: 'RubberBand' | 'SoundTouch'; error: string | null }[];
+  engines: { engine: Exclude<DspEngineType, 'Bypass'>; error: string | null }[];
   formats: PluginHealth[];
   effects: PluginHealth[];
   streaming: PluginHealth;

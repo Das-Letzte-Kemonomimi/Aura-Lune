@@ -19,7 +19,7 @@ interface VinylTurntableProps {
   isPlaying: boolean;
   tempo?: number; // DSP tempo multiplier (e.g. 0.35x - 3.00x)
   rate?: number;  // playback rate multiplier (e.g. 1.0x)
-  engine?: string; // current DSP engine: 'Bypass' | 'RubberBand' | 'SoundTouch'
+  engine?: string; // current DSP engine, a `DspEngineType`
   isDspActive?: boolean; // whether DSP is actively processing (not in Direct Bypass)
   bpm?: number | null;
   /** Track progress 0..1: the tonearm moves from the lead-in to the run-out groove. */

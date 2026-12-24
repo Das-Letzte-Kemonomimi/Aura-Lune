@@ -107,7 +107,7 @@ describe('audioPathView', () => {
     });
 
     expect(stages).toHaveLength(1);
-    expect(stages[0].value).toBe(`Rubber Band · 1.25x · +2.0 st · ${fmt(t.delay, 46)}`);
+    expect(stages[0].value).toBe(`Rubber Band R2 · 1.25x · +2.0 st · ${fmt(t.delay, 46)}`);
   });
 
   it('shows from what to what the output converts, and offers no switch for it', () => {

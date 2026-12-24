@@ -365,6 +365,7 @@ export function useLibraryPlaybackActions({
     loc,
   });
   const { handleApplySignatureProfile } = useSignatureProfiles({
+    engine: status.engine,
     setStatus,
     showMessage,
     loc,

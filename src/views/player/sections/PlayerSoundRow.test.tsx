@@ -14,7 +14,7 @@ const status = (overrides: Partial<PlaybackStatus> = {}): PlaybackStatus => ({
   tempo_ratio: 1,
   capabilities: {
     engine: 'RubberBand',
-    name: 'Rubber Band R3',
+    name: 'Rubber Band R2',
     min_pitch_semitones: -12,
     max_pitch_semitones: 12,
     min_tempo_ratio: 0.25,

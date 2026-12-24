@@ -46,6 +46,8 @@ unsafe extern "C" {
 
     pub fn rubberband_delete(state: RubberBandState);
     pub fn rubberband_reset(state: RubberBandState);
+    /// 2 for the faster engine, 3 for the finer one. Needs Rubber Band 3.0.
+    pub fn rubberband_get_engine_version(state: RubberBandState) -> c_int;
 
     pub fn rubberband_set_time_ratio(state: RubberBandState, ratio: c_double);
     pub fn rubberband_set_pitch_scale(state: RubberBandState, scale: c_double);

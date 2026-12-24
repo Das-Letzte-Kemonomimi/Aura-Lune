@@ -32,12 +32,12 @@ impl AudioProcessor for Broken {
     }
 }
 
-/// A state with both engines ready, as after switching between them.
-fn both_prepared(params: DspParams) -> DspNodeState {
+/// A state with every engine ready, as after switching between them.
+fn all_prepared(params: DspParams) -> DspNodeState {
     let mut state = DspNodeState::new(Arc::new(AtomicU64::new(LATENCY_UNKNOWN)));
     state.format = Some(FORMAT);
     state.params = params;
-    for engine in [DspEngine::RubberBand, DspEngine::SoundTouch] {
+    for engine in DspEngine::TIME_STRETCHERS {
         let prepared = PreparedEngine::prepare(engine, FORMAT, state.block_size, params).unwrap();
         state.install_prepared(FORMAT, state.block_size, prepared);
     }
@@ -50,7 +50,7 @@ fn soundtouch_stretch(state: &mut DspNodeState) -> f64 {
         .flat_map(|i| [(i as f32 * 0.06).sin(); 2])
         .collect();
     let mut output = Vec::new();
-    let soundtouch = &mut state.processors.soundtouch;
+    let soundtouch = state.processors.get_mut(DspEngine::SoundTouch).unwrap();
     soundtouch.process(&input, &mut output).unwrap();
     soundtouch.drain(&mut output).unwrap();
     output.len() as f64 / input.len() as f64
@@ -58,12 +58,12 @@ fn soundtouch_stretch(state: &mut DspNodeState) -> f64 {
 
 #[test]
 fn an_engine_that_failed_to_prepare_is_not_used() {
-    assert!(prepared(Broken, FORMAT, 2048, DspParams::default()).is_none());
+    assert!(prepared(Box::new(Broken), FORMAT, 2048, DspParams::default()).is_none());
 }
 
 #[test]
 fn parameters_reach_only_the_selected_engine() {
-    let mut state = both_prepared(DspParams::default());
+    let mut state = all_prepared(DspParams::default());
 
     state
         .set_params(DspParams::new(DspEngine::RubberBand, 0.0, 0.5, 1.0).unwrap())
@@ -75,7 +75,7 @@ fn parameters_reach_only_the_selected_engine() {
 
 #[test]
 fn switching_the_engine_applies_the_current_parameters() {
-    let mut state = both_prepared(DspParams::default());
+    let mut state = all_prepared(DspParams::default());
     state
         .set_params(DspParams::new(DspEngine::RubberBand, 0.0, 0.5, 1.0).unwrap())
         .unwrap();

@@ -414,6 +414,17 @@ export function useSystemActions({
         },
       },
       {
+        id: 'action-dsp-rubberband-r3',
+        type: 'action',
+        title: loc.commandPalette.actionDspRubberBandR3,
+        subtitle: loc.commandPalette.actionDspRubberBandR3Subtitle,
+        icon: <Sliders size={18} />,
+        onExecute: () => {
+          onSetDspEngine('RubberBandR3');
+          onClose();
+        },
+      },
+      {
         id: 'action-dsp-soundtouch',
         type: 'action',
         title: loc.commandPalette.actionDspSoundTouch,

@@ -107,7 +107,11 @@ describe('PlayerToolsRow tools', () => {
     const props = makeProps();
     render(<PlayerToolsRow {...props} />);
     fireEvent.click(screen.getByRole('tab', { name: 'SoundTouch' }));
-    expect(props.handleEngineChange).toHaveBeenCalledWith('SoundTouch');
+    expect(props.handleEngineChange).toHaveBeenLastCalledWith('SoundTouch');
+    fireEvent.click(screen.getByRole('tab', { name: 'RB R2' }));
+    expect(props.handleEngineChange).toHaveBeenLastCalledWith('RubberBand');
+    fireEvent.click(screen.getByRole('tab', { name: 'RB R3' }));
+    expect(props.handleEngineChange).toHaveBeenLastCalledWith('RubberBandR3');
     fireEvent.click(button(loc.nav.export));
     expect(props.setIsExportOpen).toHaveBeenCalledWith(true);
   });

@@ -3,6 +3,10 @@
     {
       "en": "The artist page has a new Same artist as… button that lists two names under one artist. Your files stay unchanged, and you can undo it at any time.",
       "pl": "Na stronie wykonawcy pojawił się przycisk Ten sam wykonawca co…, który łączy dwie nazwy w jednego wykonawcę. Pliki pozostają bez zmian, a połączenie można w każdej chwili cofnąć."
+    },
+    {
+      "en": "You can now choose the Rubber Band R3 engine for tempo and pitch: cleaner vocals, bass and full mixes, for two to three times the processor load of R2.",
+      "pl": "Do zmiany tempa i wysokości dźwięku możesz teraz wybrać silnik Rubber Band R3: czystszy wokal, bas i pełne miksy, ale 2-3 razy większe obciążenie procesora niż przy R2."
     }
   ],
   "changed": [
@@ -123,6 +127,10 @@
     {
       "en": "On Windows, ReplayGain tags are now also saved to the song that is playing.",
       "pl": "W systemie Windows znaczniki ReplayGain zapisują się teraz także w odtwarzanym utworze."
+    },
+    {
+      "en": "The Rubber Band engine you have used so far is now correctly called R2. The app named it R3 by mistake; its sound has not changed.",
+      "pl": "Dotychczasowy silnik Rubber Band nosi teraz właściwą nazwę R2. Aplikacja błędnie nazywała go R3; jego brzmienie się nie zmieniło."
     }
   ]
 }

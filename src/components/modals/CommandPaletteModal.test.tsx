@@ -104,6 +104,20 @@ describe('CommandPaletteModal', () => {
     expect(onPlayTrack).toHaveBeenCalledWith(sampleTrack);
   });
 
+  it('offers both Rubber Band engines', () => {
+    const props = makeProps();
+    render(<CommandPaletteModal {...props} />);
+    const input = screen.getByRole('textbox', { name: loc.commandPalette.placeholder });
+
+    fireEvent.change(input, { target: { value: 'Rubber Band R2' } });
+    fireEvent.click(screen.getByText(loc.commandPalette.actionDspRubberBand));
+    expect(props.onSetDspEngine).toHaveBeenLastCalledWith('RubberBand');
+
+    fireEvent.change(input, { target: { value: 'Rubber Band R3' } });
+    fireEvent.click(screen.getByText(loc.commandPalette.actionDspRubberBandR3));
+    expect(props.onSetDspEngine).toHaveBeenLastCalledWith('RubberBandR3');
+  });
+
   it('finds the audio path inspector and opens it', () => {
     const props = makeProps();
     render(<CommandPaletteModal {...props} />);

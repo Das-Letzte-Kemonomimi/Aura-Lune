@@ -10,7 +10,7 @@
 |---|---|
 | `domain` | Pure models and rules: queue, EQ/parametric EQ, themes, ReplayGain, stems, dynamics, devices, silence, paths, renamer, CUE, transcode, semver. **Zero I/O.** |
 | `dsp-api` | `DspEngine` trait, capabilities, pitch/semitone math |
-| `dsp-rubberband` / `dsp-soundtouch` | `DspEngine` implementations: high quality (formants) / low latency |
+| `dsp-rubberband` / `dsp-soundtouch` | `AudioProcessor` implementations: Rubber Band engines R2 (`new`) and R3 (`finer`) / low latency |
 | `audio-engine` | GStreamer 0.25 pipeline (`pipeline/`), the custom `auralune_dsp` element, spectrum, analysis (key/BPM, chords, transcription, waveform, silence, ReplayGain), HPSS, tag editing, devices, models |
 | `storage` | SQLite via `sqlx`: schema + versioned migrations, library, playlists/queue, stats, analysis cache, stems, settings |
 | `library` | Directory walk + tag reading (`walkdir`, `lofty`), incremental scan, scoped stale cleanup |

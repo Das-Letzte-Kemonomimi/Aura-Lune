@@ -15,6 +15,7 @@ import {
   X,
 } from '../../../components/ui/icons';
 import type { DspEngineType, PlaybackStatus } from '../../../types/player';
+import { DSP_ENGINE_NAMES } from '../../../utils/dspEngines';
 import type { PlayerViewProps } from '../PlayerView';
 import { MenuItem, Popover, SegmentedControl } from '../../../components/ui';
 import { useTrimToFit } from '../../../hooks/useTrimToFit';
@@ -262,7 +263,8 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
           className="shrink-0 flex-nowrap gap-0.5 rounded-lg p-0.5"
           items={[
             { value: 'Bypass', label: 'Bypass', title: loc.dsp.bypassDesc, tone: 'green' },
-            { value: 'RubberBand', label: 'Rubber Band', title: loc.dsp.rubberbandDesc },
+            { value: 'RubberBand', label: 'RB R2', title: `${DSP_ENGINE_NAMES.RubberBand}: ${loc.dsp.rubberbandDesc}` },
+            { value: 'RubberBandR3', label: 'RB R3', title: `${DSP_ENGINE_NAMES.RubberBandR3}: ${loc.dsp.rubberbandR3Desc}` },
             { value: 'SoundTouch', label: 'SoundTouch', title: loc.dsp.soundtouchDesc },
           ]}
         />

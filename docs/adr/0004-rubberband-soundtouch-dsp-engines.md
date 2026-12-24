@@ -20,6 +20,7 @@ We split the work into specialised crates:
 2. **`crates/dsp-rubberband`**:
    - Direct integration with `librubberband` through its C ABI (`rubberband-c.h`).
    - Real-time mode support: `RubberBandOptionProcessRealTime | RubberBandOptionEngineFaster`.
+   - *Update 2026-12*: both library engines can be chosen. `DspEngine::RubberBand` is R2 (`EngineFaster`) and keeps its stored name; `DspEngine::RubberBandR3` is R3 (`EngineFiner`, Rubber Band 3.0 or newer). `prepare` checks `rubberband_get_engine_version`, because the library ignores options it does not know.
    - De-interleaves the input stream of `&[f32]` frames into dedicated channel buffers and interleaves it again after calling `rubberband_retrieve`.
    - Reports the engine's latency (`rubberband_get_latency`).
    - Licence requirement: GPL-3.0-or-later, in full compliance with the Rubber Band licence.

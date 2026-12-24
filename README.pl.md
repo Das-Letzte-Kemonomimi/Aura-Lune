@@ -180,7 +180,8 @@ Pełna lista jest w [macierzy funkcji](docs/FEATURE_MATRIX.md) (po angielsku). S
   - **Playback Rate**: jednoczesna analogowa zmiana tempa i wysokości oraz **Tap Tempo** z detekcją BPM i synchronizacją DSP na żywo.
 - **Wymienne silniki DSP**:
   - **Direct Bit-Perfect Bypass**: bezstratny strumień passthrough przy wyłączonym DSP i EQ.
-  - **Rubber Band**: jakość studyjna, zachowanie formantów wokalnych, precyzyjne time-stretching.
+  - **Rubber Band R2**: szybki phase-vocoder z wyraźnymi transjentami i małym obciążeniem CPU.
+  - **Rubber Band R3**: dokładniejszy silnik Rubber Band: najczystszy wokal, bas i pełne miksy kosztem większego obciążenia CPU.
   - **SoundTouch**: ultra-niski narzut CPU, błyskawiczna reakcja w czasie rzeczywistym.
 - **Płynne przełączanie w locie**: dynamiczna zmiana silnika i presetów bez zatrzymywania muzyki i bez trzasków (presety globalne, per album lub per utwór).
 - **Korekcja barwy, AutoEQ i Studio Dynamiki**:

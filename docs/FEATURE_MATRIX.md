@@ -27,7 +27,7 @@
   - One pass over the whole file at its own sample rate: spectrogram (all channels, left, right), peak and true peak with their times, RMS, DR, DC offset, clipping, EBU R128 loudness and range, stereo correlation and balance, tone bands, silence and the frequency where the spectrum ends.
   - Suggested ReplayGain next to the gain in the file's tag, with the headroom left. Every value has a short explanation. Live radio has no report.
 - [x] **Audio Environment Health Check (`AudioHealthCheckModal`)**:
-  - Verdict first, then each problem with its effect and the fix, then what passed; technical details are collapsed. The checks are real: a short generated tone runs through RubberBand and SoundTouch (`audio_engine::test_dsp_engine`, nothing is played), SQLite runs `PRAGMA quick_check`, and the GStreamer registry is asked for the output, the decoders of the library's formats, reverb, crossfeed and online streaming. Missing plugins name the package set to install, or advise a reinstall for builds that bundle GStreamer. PulseAudio without PipeWire and unused Waybar/FIFO control are not problems. 1-click copy of the report.
+  - Verdict first, then each problem with its effect and the fix, then what passed; technical details are collapsed. The checks are real: a short generated tone runs through both Rubber Band engines and SoundTouch (`audio_engine::test_dsp_engine`, nothing is played), SQLite runs `PRAGMA quick_check`, and the GStreamer registry is asked for the output, the decoders of the library's formats, reverb, crossfeed and online streaming. Missing plugins name the package set to install, or advise a reinstall for builds that bundle GStreamer. PulseAudio without PipeWire and unused Waybar/FIFO control are not problems. 1-click copy of the report.
 
 ---
 
@@ -35,7 +35,8 @@
 - [x] **Interchangeable DSP backends (Hot-Swappable)**:
   - **Direct Bypass**: Lossless bit-perfect stream (zero CPU overhead).
   - **SoundTouch**: An extremely fast WSOLA engine with minimal resource usage.
-  - **Rubber Band**: A studio phase vocoder with vocal formant preservation and transient analysis.
+  - **Rubber Band R2** (`RubberBand`): A fast phase vocoder with transient analysis.
+  - **Rubber Band R3** (`RubberBandR3`): The finer engine of the same library: cleaner vocals and bass for 2-3 times the CPU.
 - [x] **Independent parameter control**:
   - **Tempo**: 0.15x to 4.00x while preserving pitch.
   - **Pitch**: Transposition in semitones (-12.0 st to +12.0 st) with cent precision.
@@ -208,7 +209,7 @@
 - [x] **Practice mode (`PracticeModeModal`)**:
   - Repeats the A-B loop and changes the tempo by a chosen step after every pass, from the starting tempo to the target (25–200%).
   - A count-in (1 or 2 bars, optionally before every repeat) and a metronome that follows the track's beat grid from chord analysis; without a detected BPM the tempo still rises, but without clicks.
-  - Changing the tempo uses the DSP engine (switches from Bypass to Rubber Band), so playback is not bit-perfect during practice; the previous settings return afterwards. The metronome is a separate Web Audio stream and does not change the engine's samples.
+  - Changing the tempo uses the DSP engine (switches from Bypass to Rubber Band R2), so playback is not bit-perfect during practice; the previous settings return afterwards. The metronome is a separate Web Audio stream and does not change the engine's samples.
 - [x] **Multi-point Bookmarks (`TrackBookmarksModal`)**:
   - Saves multiple named time points (Cue Points) within one track, with a 1-click jump.
 - [x] **Sleep Timer (`SleepTimerModal`)**:
@@ -317,7 +318,7 @@
 ## 12. 🏗️ Code Architecture and Backend Crates (Rust)
 - `crates/audio-engine`: GStreamer pipeline, state management, playback, transcoder, PipeWire integration, crossfade, stereo widener.
 - `crates/dsp-api`: Shared `AudioProcessor` interface, PCM frame formats, conversion of semitones, decibels and cents.
-- `crates/dsp-rubberband`: Adapter for the Rubber Band library (vocal formants, phase vocoder).
+- `crates/dsp-rubberband`: Adapter for the Rubber Band library (phase vocoder, engines R2 and R3).
 - `crates/dsp-soundtouch`: Adapter for the SoundTouch library (WSOLA time/pitch/rate).
 - `crates/domain`: Pure domain rules, track and album types, PEQ parameters, validators with no framework dependencies.
 - `crates/storage`: SQLite database with asynchronous SQLx migrations, data repositories, bookmarks, presets.

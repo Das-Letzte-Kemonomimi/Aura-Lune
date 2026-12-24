@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { type DspSettings } from '../../utils/practiceMode';
-import type { PlaybackStatus } from '../../types/playback';
+import type { DspEngineType, PlaybackStatus } from '../../types/playback';
 import { fmt } from '../../utils/fmt';
 import { useStableCallback } from '../useStableCallback';
 import type { useDspPresets } from './useDspPresets';
@@ -21,7 +21,7 @@ export function useDspPitchTempo({
   persistDspSettings,
   setActiveDspVibe,
 }: DspPitchTempoOptions) {
-  const lastActiveDspEngineRef = useRef<'RubberBand' | 'SoundTouch'>('RubberBand');
+  const lastActiveDspEngineRef = useRef<Exclude<DspEngineType, 'Bypass'>>('RubberBand');
 
   // Throttling refs for real-time slider drag
   const pitchThrottleRef = useRef<{ timer: number | null; lastVal: number | null }>({ timer: null, lastVal: null });
@@ -130,7 +130,7 @@ export function useDspPitchTempo({
   }, [persistDspSettings, setActiveDspVibe, setStatus, showMessage, loc]);
 
   const handleEngineChange = useCallback(
-    async (engine: 'Bypass' | 'RubberBand' | 'SoundTouch') => {
+    async (engine: DspEngineType) => {
       if (engine !== 'Bypass') {
         lastActiveDspEngineRef.current = engine;
       }

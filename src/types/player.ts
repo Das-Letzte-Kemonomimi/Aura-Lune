@@ -2,10 +2,9 @@ import type { PlaybackStatus } from './playback';
 // Shared types are defined in the domain modules (library / playback / audioDevices)
 // and only re-exported here: one source of truth for the backend contracts.
 export type { TrackRecord, AlbumRecord, ReleaseCandidateDto, SampleTrackDto } from './library';
-export type { PlaybackStatus, DspCapabilities, DspPresetRecord, AlbumPlaybackBehavior } from './playback';
+export type { PlaybackStatus, DspCapabilities, DspEngineType, DspPresetRecord, AlbumPlaybackBehavior } from './playback';
 export type { AudioCard, AudioCardProfile } from './audioDevices';
 
-export type DspEngineType = 'Bypass' | 'RubberBand' | 'SoundTouch';
 export const DEFAULT_PLAYBACK_STATUS: PlaybackStatus = {
   state: 'Stopped',
   position_ms: 0,

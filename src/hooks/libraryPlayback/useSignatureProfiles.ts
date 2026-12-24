@@ -1,6 +1,8 @@
 import { errorMessage, invoke } from '../../api/ipc';
 import { useStableCallback } from '../useStableCallback';
+import { rubberBandFor } from '../../utils/dspEngines';
 import { vinylSimulator } from '../../utils/vinylSimulator';
+import type { DspEngineType } from '../../types/playback';
 import type { UseLibraryPlaybackActionsOptions } from '../useLibraryPlaybackActions';
 
 type Options = Pick<
@@ -8,20 +10,24 @@ type Options = Pick<
   | 'setStatus'
   | 'showMessage'
   | 'loc'
->;
+> & {
+  engine: DspEngineType;
+};
 
 /** The one-click sound profiles that set several effects together. */
 export function useSignatureProfiles({
+  engine,
   setStatus,
   showMessage,
   loc,
 }: Options) {
   // Auralune signature profiles (mastering sound profiles)
   const handleApplySignatureProfile = useStableCallback(async (profileId: string) => {
+    const rubberBand = rubberBandFor(engine);
     try {
       if (profileId === 'vocal_air') {
         await invoke('set_dsp_params', {
-          engine: 'RubberBand',
+          engine: rubberBand,
           pitchSemitones: 0.0,
           tempoRatio: 1.0,
           rateRatio: 1.0,
@@ -33,7 +39,7 @@ export function useSignatureProfiles({
         vinylSimulator.setEnabled(false);
         setStatus((prev) => ({
           ...prev,
-          engine: 'RubberBand',
+          engine: rubberBand,
           pitch_semitones: 0.0,
           tempo_ratio: 1.0,
           rate_ratio: 1.0,
@@ -92,7 +98,7 @@ export function useSignatureProfiles({
         showMessage('🎧 Applied profile: Audiophile Bit-Perfect (passthrough without DSP)');
       } else if (profileId === 'nightcore') {
         await invoke('set_dsp_params', {
-          engine: 'RubberBand',
+          engine: rubberBand,
           pitchSemitones: 2.0,
           tempoRatio: 1.25,
           rateRatio: 1.25,
@@ -104,7 +110,7 @@ export function useSignatureProfiles({
         vinylSimulator.setEnabled(false);
         setStatus((prev) => ({
           ...prev,
-          engine: 'RubberBand',
+          engine: rubberBand,
           pitch_semitones: 2.0,
           tempo_ratio: 1.25,
           rate_ratio: 1.25,
@@ -114,7 +120,7 @@ export function useSignatureProfiles({
         showMessage('⚡ Applied profile: Nightcore Club Anthem (+2 st, 1.25x, Limiter)');
       } else if (profileId === 'slowed') {
         await invoke('set_dsp_params', {
-          engine: 'RubberBand',
+          engine: rubberBand,
           pitchSemitones: -1.5,
           tempoRatio: 0.84,
           rateRatio: 0.84,
@@ -125,7 +131,7 @@ export function useSignatureProfiles({
         vinylSimulator.setEnabled(false);
         setStatus((prev) => ({
           ...prev,
-          engine: 'RubberBand',
+          engine: rubberBand,
           pitch_semitones: -1.5,
           tempo_ratio: 0.84,
           rate_ratio: 0.84,

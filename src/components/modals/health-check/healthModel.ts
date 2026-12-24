@@ -1,5 +1,6 @@
 import type { Translations } from '../../../i18n';
 import type { AudioSystemHealth, PluginHealth } from '../../../types/diagnostics';
+import { DSP_ENGINE_NAMES } from '../../../utils/dspEngines';
 import { fmt } from '../../../utils/fmt';
 import { formatHz } from '../../player/audio-report/audioReportModel';
 
@@ -38,8 +39,6 @@ export const FORMAT_NAMES: Record<string, string> = {
   wavpack: 'WavPack',
   ape: 'APE',
 };
-
-export const ENGINE_NAMES = { RubberBand: 'Rubber Band', SoundTouch: 'SoundTouch' } as const;
 
 const formatName = ({ id }: PluginHealth) => FORMAT_NAMES[id] ?? id;
 const works = (plugin: PluginHealth) => plugin.missing_sets.length === 0;
@@ -82,12 +81,12 @@ export function healthResult(health: AudioSystemHealth, loc: Translations): Heal
     problems.push({
       id: engine,
       severity: 'error',
-      title: fmt(t.engineBroken, ENGINE_NAMES[engine]),
+      title: fmt(t.engineBroken, DSP_ENGINE_NAMES[engine]),
       fix: t.engineHint,
       reason: error,
     });
   }
-  pass('engines', t.engines, engines.filter((e) => e.error === null).map((e) => ENGINE_NAMES[e.engine]));
+  pass('engines', t.engines, engines.filter((e) => e.error === null).map((e) => DSP_ENGINE_NAMES[e.engine]));
 
   // Formats that one install brings back are one problem, not three.
   const missingFormats = new Map<string, PluginHealth[]>();
