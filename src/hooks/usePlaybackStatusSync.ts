@@ -11,6 +11,7 @@ import { isStreamUri } from '../utils/radioStation';
 import type { QueueStatusSyncPayload } from './usePlaybackQueue';
 import { useStableCallback } from './useStableCallback';
 import { useTauriEvent } from './useTauriEvent';
+import { useVisibleInterval } from './useVisibleInterval';
 
 /** Payload of `auralune://play-recorded`. */
 interface PlayRecordedPayload {
@@ -152,29 +153,27 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     }
   }, [applyStatus]);
 
-  // Start-up and fallback: the first status is fetched right away; if events stop
-  // arriving (e.g. an environment without the ticker), the status is polled while visible.
+  // Start-up: the first status is fetched right away, also when the app starts hidden in the tray.
   useEffect(() => {
     let cancelled = false;
     stopStaleVisualizer();
-    const fetchOnce = () => {
-      invoke<PlaybackStatus>('get_status')
-        .then((res) => {
-          if (!cancelled && res) applyStatus(res);
-        })
-        .catch(() => {
-          // The backend is still initialising
-        });
-    };
-    fetchOnce();
-    const watchdog = setInterval(() => {
-      if (!document.hidden && Date.now() - lastEventAtRef.current > EVENTS_STOPPED_MS) fetchOnce();
-    }, 1000);
+    invoke<PlaybackStatus>('get_status')
+      .then((res) => {
+        if (!cancelled && res) applyStatus(res);
+      })
+      .catch(() => {
+        // The backend is still initialising
+      });
     return () => {
       cancelled = true;
-      clearInterval(watchdog);
     };
   }, [applyStatus]);
+
+  // Fallback: if events stop arriving (e.g. an environment without the ticker), the status is
+  // polled while the window can be seen.
+  useVisibleInterval(() => {
+    if (Date.now() - lastEventAtRef.current > EVENTS_STOPPED_MS) void refreshStatus();
+  }, 1000);
 
   return { refreshStatus };
 }
