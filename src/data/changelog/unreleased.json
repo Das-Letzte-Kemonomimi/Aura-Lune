@@ -82,6 +82,10 @@
     {
       "en": "Converting a song no longer replaces a file that already has the same name. The converted song is now saved next to it as \"Song (2)\".",
       "pl": "Konwersja utworu nie zastępuje już pliku o tej samej nazwie. Przekonwertowany utwór zapisuje się teraz obok niego jako „Utwór (2)”."
+    },
+    {
+      "en": "In the Flatpak version, you can now save exports, backups and playlists to any place you choose in the file window. Before, the app refused with a message about system directories.",
+      "pl": "W wersji Flatpak możesz teraz zapisywać eksporty, kopie zapasowe i playlisty w dowolnym miejscu wybranym w oknie plików. Wcześniej aplikacja odmawiała, podając komunikat o katalogach systemowych."
     }
   ]
 }
