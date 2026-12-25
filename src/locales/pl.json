@@ -3358,6 +3358,8 @@
     "copyRestoreConfirm": "Wróć i uruchom ponownie",
     "copyDeleteTitle": "Usunąć tę kopię bezpieczeństwa?",
     "copyDeleteMessage": "Powrót do stanu z {0} nie będzie już możliwy.",
+    "copyDamaged": "Uszkodzona",
+    "copyDamagedDesc": "Ta kopia jest uszkodzona, więc nie można do niej wrócić.",
     "copyRestored": "Twoje dane wróciły z kopii bezpieczeństwa.",
     "stays": {
       "rebuild": "Ulubione, oceny, odtworzenia i playlisty zostają przy swoich utworach.",

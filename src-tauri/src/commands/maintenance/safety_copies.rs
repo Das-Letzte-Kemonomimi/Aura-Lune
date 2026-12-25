@@ -78,6 +78,8 @@ pub struct SafetyCopyDto {
     /// Unix seconds.
     pub created_at: i64,
     pub size_bytes: u64,
+    /// Whether the app cannot go back to it. `None` until [`list_checked_copies`] has looked.
+    pub damaged: Option<bool>,
 }
 
 pub(crate) fn copies_dir(data_dir: &Path) -> PathBuf {
@@ -90,6 +92,11 @@ fn details_path(copy: &Path) -> PathBuf {
 
 fn read_details(copy: &Path) -> Option<CopyDetails> {
     serde_json::from_slice(&std::fs::read(details_path(copy)).ok()?).ok()
+}
+
+fn write_details(copy: &Path, details: &CopyDetails) -> Result<(), CommandError> {
+    let json = serde_json::to_vec(details).map_err(|e| CommandError::internal(e.to_string()))?;
+    Ok(write_atomic(&details_path(copy), json)?)
 }
 
 /// The preferences of the UI when `copy` was made; `None` for copies that do not have them.
@@ -108,8 +115,16 @@ fn describe(path: &Path) -> Option<SafetyCopyDto> {
     let meta = std::fs::symlink_metadata(path)
         .ok()
         .filter(|m| m.is_file())?;
+    let details = read_details(path);
+    // Only SQLite writes the copies of the scans, never from the file as it is.
+    let damaged = if file_name.starts_with(PREFIX) {
+        details.as_ref().and_then(|details| details.damaged)
+    } else {
+        Some(false)
+    };
     Some(SafetyCopyDto {
-        reason: read_details(path).map_or(by_prefix, |details| details.reason),
+        reason: details.map_or(by_prefix, |details| details.reason),
+        damaged,
         file_name: file_name.to_string(),
         created_at,
         size_bytes: meta.len(),
@@ -135,6 +150,39 @@ pub fn list_copies(data_dir: &Path) -> Vec<SafetyCopyDto> {
     copies
 }
 
+/// Keeps what a check of `copy` found, so that the next list does not take the time again. A copy
+/// without details stays without them: they would also bring preferences of the UI back.
+fn note_damage(copy: &Path, damaged: bool) -> Result<(), CommandError> {
+    let Some(details) = read_details(copy).filter(|_| copy.exists()) else {
+        return Ok(());
+    };
+    write_details(
+        copy,
+        &CopyDetails {
+            damaged: Some(damaged),
+            ..details
+        },
+    )
+}
+
+/// [`list_copies`], after checking the copies of versions that did not note whether they are
+/// damaged. That reads each of these files as a whole.
+pub async fn list_checked_copies(data_dir: &Path) -> Result<Vec<SafetyCopyDto>, CommandError> {
+    let dir = copies_dir(data_dir);
+    let data_dir = data_dir.to_path_buf();
+    let mut copies = tokio::task::spawn_blocking(move || list_copies(&data_dir)).await?;
+    for copy in copies.iter_mut().filter(|copy| copy.damaged.is_none()) {
+        let path = dir.join(&copy.file_name);
+        let damaged = Database::is_file_damaged(&path).await;
+        copy.damaged = Some(damaged);
+        let noted = tokio::task::spawn_blocking(move || note_damage(&path, damaged)).await?;
+        if let Err(e) = noted {
+            warn!("Could not note the check of {}: {e}", copy.file_name);
+        }
+    }
+    Ok(copies)
+}
+
 /// The path of a listed copy. Any other name is refused, so the UI cannot name another file.
 pub fn find_copy(data_dir: &Path, file_name: &str) -> Result<PathBuf, CommandError> {
     if !list_copies(data_dir)
@@ -156,53 +204,26 @@ pub fn delete_copy(data_dir: &Path, file_name: &str) -> Result<(), CommandError>
     Ok(delete_files(&find_copy(data_dir, file_name)?)?)
 }
 
-/// The safety copies that have to make room, good and damaged ones counted apart. Never the one
-/// called `spared`. Each of `copies`, newest first, comes with whether it is known to be damaged.
-async fn copies_to_delete(
-    copies: Vec<(PathBuf, Option<bool>)>,
-    spared: Option<&str>,
-) -> Vec<PathBuf> {
-    if copies.len() <= DAMAGED_COPIES_KEPT {
-        return Vec::new();
-    }
+/// Deletes the old safety copies, good and damaged ones counted apart. Never the one called
+/// `spared`.
+async fn prune(data_dir: &Path, spared: Option<&str>) -> Result<(), CommandError> {
+    let dir = copies_dir(data_dir);
     let (mut good, mut damaged) = (0, 0);
     let mut old = Vec::new();
-    for (copy, known) in copies {
-        let is_damaged = match known {
-            Some(known) => known,
-            None => Database::is_file_damaged(&copy).await,
-        };
-        let (count, limit) = if is_damaged {
+    for copy in list_checked_copies(data_dir).await? {
+        if !copy.file_name.starts_with(PREFIX) {
+            continue;
+        }
+        let (count, limit) = if copy.damaged == Some(true) {
             (&mut damaged, DAMAGED_COPIES_KEPT)
         } else {
             (&mut good, COPIES_KEPT)
         };
         *count += 1;
-        let is_spared = copy.file_name().and_then(|name| name.to_str()) == spared;
-        if *count > limit && !is_spared {
-            old.push(copy);
+        if *count > limit && Some(copy.file_name.as_str()) != spared {
+            old.push(dir.join(copy.file_name));
         }
     }
-    old
-}
-
-/// Deletes the old safety copies.
-async fn prune(data_dir: &Path, spared: Option<&str>) -> Result<(), CommandError> {
-    let data_dir = data_dir.to_path_buf();
-    let copies = tokio::task::spawn_blocking(move || {
-        let dir = copies_dir(&data_dir);
-        let copies = list_copies(&data_dir).into_iter();
-        copies
-            .filter(|copy| copy.file_name.starts_with(PREFIX))
-            .map(|copy| dir.join(copy.file_name))
-            .map(|copy| {
-                let known = read_details(&copy).and_then(|details| details.damaged);
-                (copy, known)
-            })
-            .collect()
-    })
-    .await?;
-    let old = copies_to_delete(copies, spared).await;
     tokio::task::spawn_blocking(move || {
         for copy in old {
             if let Err(e) = delete_files(&copy) {
@@ -227,8 +248,7 @@ fn keep_copy(
         interface: interface.cleaned(),
         damaged: Some(damaged),
     };
-    let json = serde_json::to_vec(&details).map_err(|e| CommandError::internal(e.to_string()))?;
-    write_atomic(&details_path(target), json)?;
+    write_details(target, &details)?;
     if let Err(e) = staged.persist(target) {
         let _ = std::fs::remove_file(details_path(target));
         return Err(e.into());

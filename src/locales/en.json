@@ -3358,6 +3358,8 @@
     "copyRestoreConfirm": "Go back and restart",
     "copyDeleteTitle": "Delete this safety copy?",
     "copyDeleteMessage": "You can no longer go back to {0}.",
+    "copyDamaged": "Damaged",
+    "copyDamagedDesc": "This copy is damaged, so you cannot go back to it.",
     "copyRestored": "Your data is back from the safety copy.",
     "stays": {
       "rebuild": "Favourites, ratings, plays and playlists stay with their songs.",

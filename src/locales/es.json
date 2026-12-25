@@ -3358,6 +3358,8 @@
     "copyRestoreConfirm": "Volver y reiniciar",
     "copyDeleteTitle": "¿Borrar esta copia automática?",
     "copyDeleteMessage": "Ya no podrás volver al {0}.",
+    "copyDamaged": "Dañada",
+    "copyDamagedDesc": "Esta copia está dañada, así que no puedes volver a ella.",
     "copyRestored": "Tus datos se han recuperado de la copia automática.",
     "stays": {
       "rebuild": "Las favoritas, valoraciones, reproducciones y listas siguen en sus canciones.",

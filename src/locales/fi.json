@@ -3358,6 +3358,8 @@
     "copyRestoreConfirm": "Palaa ja käynnistä uudelleen",
     "copyDeleteTitle": "Poistetaanko tämä turvakopio?",
     "copyDeleteMessage": "Et voi enää palata tilaan {0}.",
+    "copyDamaged": "Vioittunut",
+    "copyDamagedDesc": "Tämä kopio on vioittunut, joten siihen ei voi palata.",
     "copyRestored": "Tietosi on palautettu turvakopiosta.",
     "stays": {
       "rebuild": "Suosikit, arviot, toistot ja soittolistat säilyvät kappaleillaan.",
