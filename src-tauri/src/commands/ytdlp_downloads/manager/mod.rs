@@ -2,8 +2,11 @@
 
 mod dto;
 mod files;
+mod import;
 mod job;
+mod place;
 mod runner;
+mod staging;
 
 use super::args::{
     DownloadArgsSpec, ParsedProgress, YtDlpError, YtDlpStdoutLine, build_download_args,
@@ -24,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 use storage::{Database, TrackRecord};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -32,7 +35,7 @@ use tokio::sync::watch;
 use tracing::{error, info, warn};
 
 pub use dto::*;
-use files::{cleanup_part_files, discover_recent_audio, format_failure_message};
+use files::format_failure_message;
 use job::{JobItemRecord, JobRecord, StderrLog};
 
 const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(100);
@@ -51,6 +54,8 @@ pub struct YtDlpDownloadManager {
     app_handle: Arc<OnceLock<AppHandle>>,
     jobs: Arc<Mutex<Vec<JobRecord>>>,
     max_concurrency: Arc<AtomicUsize>,
+    /// Held while a finished song is put in place and indexed.
+    placing: Arc<tokio::sync::Mutex<()>>,
     cmd_factory: CmdFactory,
     skip_env_checks: bool,
     /// Where the YouTube sign-in keeps its cookies; the file exists only while signed in.
@@ -65,6 +70,7 @@ impl YtDlpDownloadManager {
             app_handle: Arc::new(OnceLock::new()),
             jobs: Arc::new(Mutex::new(Vec::new())),
             max_concurrency: Arc::new(AtomicUsize::new(1)),
+            placing: Arc::new(tokio::sync::Mutex::new(())),
             cmd_factory: Arc::new(crate::platform::env::ytdlp_tokio_command),
             skip_env_checks: false,
             youtube_cookies: None,
@@ -86,6 +92,7 @@ impl YtDlpDownloadManager {
             app_handle: Arc::new(OnceLock::new()),
             jobs: Arc::new(Mutex::new(Vec::new())),
             max_concurrency: Arc::new(AtomicUsize::new(1)),
+            placing: Arc::new(tokio::sync::Mutex::new(())),
             cmd_factory: Arc::new(factory),
             skip_env_checks: true,
             youtube_cookies: None,

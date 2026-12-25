@@ -264,6 +264,12 @@ impl JobRecord {
     /// code. `failure` is the message of a job that got nothing.
     pub(super) fn finish_run(&mut self, log: &StderrLog, failure: String) {
         let in_list = self.is_playlist;
+        // A song that could not be moved out of staging says so better than yt-dlp can.
+        let failed_already = self
+            .items
+            .iter()
+            .find(|i| i.state == DownloadJobState::Failed)
+            .and_then(|i| i.error.clone());
         for item in &mut self.items {
             if matches!(
                 item.state,
@@ -328,7 +334,7 @@ impl JobRecord {
 
         if self.completed_items == 0 {
             self.state = DownloadJobState::Failed;
-            self.error = Some(failure);
+            self.error = Some(failed_already.unwrap_or(failure));
             self.eta_seconds = None;
             return;
         }

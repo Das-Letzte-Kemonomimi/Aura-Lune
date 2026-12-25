@@ -143,3 +143,15 @@ fn web_addresses_pass_and_missing_files_are_skipped() {
 
     assert_eq!(expand_queue_uris(sent, &ROOMY).unwrap(), vec![stream, song]);
 }
+
+#[test]
+fn a_downloads_staging_folder_is_not_added() {
+    let dir = TestDir::new("queue_staging");
+    let song = dir.file("done.flac");
+    dir.file(".auralune-download-0123456789abcdef-ytdlp-1/1/id/unfinished.flac");
+
+    assert_eq!(
+        expand_queue_uris(vec![text(&dir.0)], &ROOMY).unwrap(),
+        [song]
+    );
+}

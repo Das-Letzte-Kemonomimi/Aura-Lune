@@ -77,15 +77,16 @@ pub fn normalize_bitrate(bitrate: Option<&str>) -> &'static str {
     }
 }
 
-/// Normalizes the folder layout mode (`"flat"`, `"artist_album"`, `"playlist"`).
+/// Normalizes the folder layout mode (`"flat"`, `"artist_album"`, `"playlist"`). Unset is
+/// `"playlist"`, which is what the Downloads form shows then.
 pub fn normalize_folder_structure(folder_structure: Option<&str>) -> &'static str {
     match folder_structure
         .map(|s| s.trim().to_ascii_lowercase())
         .as_deref()
     {
         Some("artist_album") => "artist_album",
-        Some("playlist") => "playlist",
-        _ => "flat",
+        Some("flat") => "flat",
+        _ => "playlist",
     }
 }
 
@@ -159,8 +160,14 @@ pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandErro
     crate::commands::paths::ensure_writable(&default_dir)
 }
 
-/// Builds the `-o` template inside `dest_dir`, escaping `%` characters in `dest_dir`.
-pub fn build_output_template(dest_dir: &Path, folder_structure: Option<&str>) -> String {
+/// How many folders lie between the folder yt-dlp is started in and a video's own. yt-dlp does not
+/// neutralise a title or id that is `..`, and each of the three that name a folder could be one.
+pub const STAGING_DEPTH: usize = 3;
+
+/// Builds the `-o` template, relative to the folder yt-dlp is started in: a path of the user's in
+/// it would have its `$NAME` and `~` expanded, and the files would end up somewhere else. Every
+/// video gets its own folder, so two songs of one title do not overwrite each other.
+pub fn build_output_template(folder_structure: Option<&str>) -> String {
     let template_rel = match normalize_folder_structure(folder_structure) {
         "artist_album" => {
             "%(artist,uploader,channel|Unknown Artist)s/%(album,playlist_title|Singles)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s"
@@ -170,9 +177,7 @@ pub fn build_output_template(dest_dir: &Path, folder_structure: Option<&str>) ->
         }
         _ => "%(title)s.%(ext)s",
     };
-    // yt-dlp treats `%` inside directory paths as template placeholders, so escape as `%%`.
-    let escaped_dir = dest_dir.to_string_lossy().replace('%', "%%");
-    format!("{escaped_dir}{}{template_rel}", std::path::MAIN_SEPARATOR)
+    format!("{}%(id)s/{template_rel}", "_/".repeat(STAGING_DEPTH))
 }
 
 /// Format label for an imported file: the chosen target, or with "Original" the file's own extension.

@@ -8,6 +8,9 @@ use auralune_desktop::commands::ytdlp_downloads::{
 };
 use downloads::DownloadJobState;
 use library::LibraryScanner;
+use lofty::config::WriteOptions;
+use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::tag::ItemKey;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,14 +24,14 @@ fn fixture_opus() -> PathBuf {
         .join("tests/fixtures/test_sine_440hz.opus")
 }
 
-struct TestSandbox {
-    root: PathBuf,
-    dest_dir: PathBuf,
-    cache_dir: PathBuf,
+pub(crate) struct TestSandbox {
+    pub(crate) root: PathBuf,
+    pub(crate) dest_dir: PathBuf,
+    pub(crate) cache_dir: PathBuf,
 }
 
 impl TestSandbox {
-    fn new(tag: &str) -> Self {
+    pub(crate) fn new(tag: &str) -> Self {
         let root = std::env::temp_dir().join(format!(
             "auralune-ytdlp-dl-{tag}-{}-{}",
             std::process::id(),
@@ -56,15 +59,21 @@ impl TestSandbox {
     }
 }
 
-/// Shell the fake yt-dlp scripts start with, so they behave like the real program: the folder
-/// comes from `-o`, the format from `--audio-format`, and progress is printed only when
-/// `--progress` is passed.
+/// Shell the fake yt-dlp scripts start with, so they behave like the real program: it writes into
+/// the folder it is started in, in the folders `-o` names, takes the format from
+/// `--audio-format`, and prints progress only when `--progress` is passed.
 const PRELUDE: &str = r#"#!/bin/sh
 all="$*"
-out_dir=""; fmt=""; show_progress=0; url=""
+out_dir="$PWD"; layout=""; fmt=""; show_progress=0; url=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    -o) shift; out_dir="${1%%/'%('*}";;
+    -o) shift
+        case "$1" in
+          '_/_/_/%(id)s/%(title)s'*) layout="";;
+          '_/_/_/%(id)s/%(playlist_title'*) layout="Downloads/";;
+          '_/_/_/%(id)s/%(artist'*) layout="Artist/Album/";;
+          *) echo "ERROR: unexpected output template $1" >&2; exit 2;;
+        esac;;
     --audio-format) shift; fmt="$1";;
     --progress) show_progress=1;;
     --) shift; url="$1";;
@@ -80,20 +89,43 @@ progress() {
 # finish ID NAME EXT [ENTRIES]: writes the file and reports it. A song already on disk gets
 # this line and no progress.
 finish() {
-  cp "$fix" "$out_dir/$2.$3"
-  printf 'AURALUNE_DONE\t%s\thttps://music.youtube.com/watch?v=%s\t"%s/%s.%s"\t{"title": "%s"}\t%s\n' "$1" "$1" "$out_dir" "$2" "$3" "$2" "${4:-NA}"
+  dir="_/_/_/$1/$layout"
+  mkdir -p "$out_dir/$dir"
+  src="$tags/$1.opus"; [ -e "$src" ] || src="$fix"
+  cp "$src" "$out_dir/$dir$2.$3"
+  printf 'AURALUNE_DONE\t%s\thttps://music.youtube.com/watch?v=%s\t"%s/%s%s.%s"\t{"title": "%s"}\t%s\n' "$1" "$1" "$out_dir" "$dir" "$2" "$3" "$2" "${4:-NA}"
 }
 wait_for() { while [ ! -e "$1" ]; do sleep 0.02; done; }
 "#;
 
 impl TestSandbox {
-    fn fake_ytdlp(&self, body: &str) -> PathBuf {
-        let fixture = fixture_opus();
+    pub(crate) fn fake_ytdlp(&self, body: &str) -> PathBuf {
+        let tags = self.root.join("tagged");
+        std::fs::create_dir_all(&tags).unwrap();
+        // Real downloads carry their video's address in their tags.
+        for id in body.split("finish ").skip(1) {
+            let id = id.split_whitespace().next().unwrap();
+            let address = format!("https://music.youtube.com/watch?v={id}");
+            write_tagged(&fixture_opus(), &tags.join(format!("{id}.opus")), &address);
+        }
         self.write_script(
             "fake-yt-dlp.sh",
-            &format!("{PRELUDE}fix='{}'\n{body}\n", fixture.display()),
+            &format!(
+                "{PRELUDE}fix='{}'\ntags='{}'\n{body}\n",
+                fixture_opus().display(),
+                tags.display()
+            ),
         )
     }
+}
+
+/// Copies an Opus file and writes `address` into it where yt-dlp does.
+pub(crate) fn write_tagged(from: &std::path::Path, to: &std::path::Path, address: &str) {
+    std::fs::copy(from, to).unwrap();
+    let mut file = lofty::read_from_path(to).unwrap();
+    let tag = file.primary_tag_mut().expect("the fixtures are tagged");
+    tag.insert_text(ItemKey::Description, address.to_string());
+    file.save_to_path(to, WriteOptions::default()).unwrap();
 }
 
 impl Drop for TestSandbox {
@@ -102,7 +134,10 @@ impl Drop for TestSandbox {
     }
 }
 
-async fn wait_until_terminal(manager: &YtDlpDownloadManager, job_id: &str) -> YtDlpJobDto {
+pub(crate) async fn wait_until_terminal(
+    manager: &YtDlpDownloadManager,
+    job_id: &str,
+) -> YtDlpJobDto {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(job) = manager.list_jobs().into_iter().find(|j| j.id == job_id)
@@ -129,7 +164,7 @@ async fn enqueue_downloads_indexes_and_marks_track_source() {
     let db = Arc::new(Database::new_in_memory().await.unwrap());
     let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
 
-    let out_file = sb.dest_dir.join("Test Track.opus");
+    let out_file = sb.dest_dir.join("Downloads/Test Track.opus");
     let script = sb.fake_ytdlp(
         "progress vid1 'Test Track' ' 50.0%' NA\n\
          finish vid1 'Test Track' opus",
@@ -193,10 +228,13 @@ async fn cancel_kills_running_process_and_cleans_part_files() {
     let db = Arc::new(Database::new_in_memory().await.unwrap());
     let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
 
-    let part_file = sb.dest_dir.join("in_progress.opus.part");
+    // Somebody else's download in progress, such as a browser's, in the same folder.
+    let users_part = sb.dest_dir.join("browser.zip.part");
+    std::fs::write(&users_part, "not ours").unwrap();
     let ready_flag = sb.root.join("started");
     let script = sb.fake_ytdlp(&format!(
-        "touch \"$out_dir/in_progress.opus.part\"\n\
+        "mkdir -p _/_/_/vid2\n\
+         touch _/_/_/vid2/in_progress.opus.part\n\
          touch '{}'\n\
          progress vid2 'Long Track' ' 12.0%' NA\n\
          exec sleep 30",
@@ -224,14 +262,15 @@ async fn cancel_kills_running_process_and_cleans_part_files() {
         );
         tokio::time::sleep(Duration::from_millis(15)).await;
     }
-    assert!(part_file.exists());
 
     manager.cancel(&job.id).unwrap();
     let cancelled = wait_until_terminal(&manager, &job.id).await;
     assert_eq!(cancelled.state, DownloadJobState::Cancelled);
-    assert!(
-        !part_file.exists(),
-        ".part temp file must be removed on cancel"
+    assert!(users_part.exists(), "a file that is not ours was removed");
+    assert_eq!(
+        std::fs::read_dir(&sb.dest_dir).unwrap().count(),
+        1,
+        "nothing of the cancelled download may stay"
     );
 }
 
@@ -532,7 +571,7 @@ async fn run_to_end(sb: &TestSandbox, url: &str, format: &str, body: &str) -> Yt
     wait_until_terminal(&manager, &job.id).await
 }
 
-async fn wait_for_job(
+pub(crate) async fn wait_for_job(
     manager: &YtDlpDownloadManager,
     job_id: &str,
     what: &str,
@@ -819,7 +858,7 @@ async fn original_keeps_a_file_the_library_cannot_import_and_says_so() {
     let finished = run_to_end(&sb, TRACK_URL, "original", "finish vid1 Song mka").await;
 
     assert_eq!(finished.state, DownloadJobState::Completed);
-    assert!(sb.dest_dir.join("Song.mka").exists());
+    assert!(sb.dest_dir.join("Downloads/Song.mka").exists());
     assert!(finished.items[0].track.is_none());
     assert!(finished.error.unwrap().contains(".mka"));
 }

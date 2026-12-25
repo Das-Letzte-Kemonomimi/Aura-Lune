@@ -489,5 +489,20 @@ pub const AUDIO_EXTENSIONS: &[&str] = &[
     "flac", "mp3", "ogg", "opus", "wav", "m4a", "aac", "alac", "aiff", "aif", "wv", "ape",
 ];
 
+/// Start of the name of the private folder a running download writes into, inside its destination.
+/// The library and the queue skip such folders: what is in them is not finished.
+pub const DOWNLOAD_STAGING_PREFIX: &str = ".auralune-download-";
+
+/// Whether a folder of this name is a download's staging folder.
+pub fn is_download_staging_name(name: &std::ffi::OsStr) -> bool {
+    name.to_string_lossy().starts_with(DOWNLOAD_STAGING_PREFIX)
+}
+
+/// Whether `path` is a staging folder or lies inside one.
+pub fn is_in_download_staging(path: &Path) -> bool {
+    path.components()
+        .any(|part| is_download_staging_name(part.as_os_str()))
+}
+
 /// Additional container/playlist extensions accepted by drop and CLI playback arguments.
 pub const PLAYBACK_DROP_EXTENSIONS: &[&str] = &["wave", "wma", "m3u", "m3u8", "cue"];

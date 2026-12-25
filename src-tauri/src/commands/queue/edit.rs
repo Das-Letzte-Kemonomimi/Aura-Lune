@@ -121,7 +121,12 @@ pub fn expand_queue_uris(
 
         let folder = validate_library_folder(path)
             .map_err(|e| e.context("Cannot add this folder to the queue"))?;
-        for entry in walkdir::WalkDir::new(&folder).min_depth(1) {
+        // A download's staging folder holds unfinished files.
+        let walk = walkdir::WalkDir::new(&folder)
+            .min_depth(1)
+            .into_iter()
+            .filter_entry(|entry| !domain::paths::is_download_staging_name(entry.file_name()));
+        for entry in walk {
             entries += 1;
             if entries > limits.entries {
                 return Err(folder_too_large(&folder));

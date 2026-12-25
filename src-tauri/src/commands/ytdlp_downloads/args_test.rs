@@ -133,21 +133,20 @@ fn normalize_bitrate_handles_suffixes_and_defaults_to_zero() {
 }
 
 #[test]
-fn output_template_escapes_percent_in_directory_and_formats_layouts() {
-    let dir = Path::new("/home/user/100%Music");
-    let prefix = format!("/home/user/100%%Music{}", std::path::MAIN_SEPARATOR);
+fn output_template_is_relative_and_starts_with_the_video_folder() {
     assert_eq!(
-        build_output_template(dir, Some("flat")),
-        format!("{prefix}%(title)s.%(ext)s")
+        build_output_template(Some("flat")),
+        "_/_/_/%(id)s/%(title)s.%(ext)s"
     );
-    assert!(
-        build_output_template(dir, Some("artist_album"))
-            .starts_with(format!("{prefix}%(artist").as_str())
-    );
-    assert!(
-        build_output_template(dir, Some("playlist"))
-            .starts_with(format!("{prefix}%(playlist_title").as_str())
-    );
+    assert!(build_output_template(Some("artist_album")).starts_with("_/_/_/%(id)s/%(artist"));
+    assert!(build_output_template(Some("playlist")).starts_with("_/_/_/%(id)s/%(playlist_title"));
+}
+
+#[test]
+fn an_unset_layout_is_the_one_the_downloads_form_shows() {
+    assert_eq!(normalize_folder_structure(None), "playlist");
+    assert_eq!(normalize_folder_structure(Some("")), "playlist");
+    assert_eq!(normalize_folder_structure(Some(" Flat ")), "flat");
 }
 
 #[test]

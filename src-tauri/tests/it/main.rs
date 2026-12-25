@@ -53,6 +53,7 @@ mod window_activity_test;
 mod window_config_test;
 mod windows_compat_test;
 mod ytdlp_downloads_test;
+mod ytdlp_staging_test;
 
 /// Cargo does not pick up files in this folder by itself: without a `mod` line above, their tests
 /// would never run and nothing would say so.
