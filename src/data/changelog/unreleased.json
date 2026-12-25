@@ -114,6 +114,30 @@
     {
       "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
       "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
+    },
+    {
+      "en": "The sleep timer's \"End of Track\" option now stops exactly when the song ends, also with crossfade or repeat switched on and while the window is hidden. A timed sleep timer no longer gets louder for a moment right before it pauses, and no longer runs long while the window is in the background.",
+      "pl": "Opcja wyłącznika czasowego „Koniec utworu” zatrzymuje teraz odtwarzanie dokładnie na końcu utworu, także przy włączonym crossfade lub powtarzaniu i gdy okno jest ukryte. Wyłącznik ustawiony na czas nie robi się już na chwilę głośniejszy tuż przed pauzą i nie działa dłużej, gdy okno jest w tle."
+    },
+    {
+      "en": "Play/pause (the button, the media keys and the tray) now pauses while the next online song is still loading instead of doing nothing, and the status bar module no longer shows \"Stopped\" between two songs.",
+      "pl": "Odtwarzanie/pauza (przycisk, klawisze multimedialne i zasobnik) wstrzymuje teraz odtwarzanie także wtedy, gdy następny utwór online dopiero się wczytuje, zamiast nic nie robić, a moduł paska stanu nie pokazuje już „Zatrzymano” między dwoma utworami."
+    },
+    {
+      "en": "When the next songs in the queue cannot be played, the player no longer shows one song while another is still loaded. A song that ends at the very moment a song you picked fails to load now moves on to the next one instead of standing still.",
+      "pl": "Gdy następnych utworów z kolejki nie da się odtworzyć, odtwarzacz nie pokazuje już jednego utworu, mając wczytany inny. Utwór, który kończy się dokładnie w chwili, gdy wybrany przez Ciebie utwór nie chce się wczytać, przechodzi teraz do następnego, zamiast stać w miejscu."
+    },
+    {
+      "en": "Skipping silence now works every time a song repeats and no longer jumps out of an A-B loop near the end of a song. An A-B loop also keeps working when you switch the song to its stems.",
+      "pl": "Pomijanie ciszy działa teraz przy każdym powtórzeniu utworu i nie wyskakuje już z pętli A-B pod koniec utworu. Pętla A-B działa też dalej, gdy przełączysz utwór na jego stemy."
+    },
+    {
+      "en": "A listen that Last.fm or ListenBrainz did not accept is now sent again a little later instead of being lost.",
+      "pl": "Odsłuch, którego Last.fm lub ListenBrainz nie przyjął, jest teraz wysyłany ponownie chwilę później, zamiast przepadać."
+    },
+    {
+      "en": "Cancelling a library scan now also works while the safety copy before it is still being made, and autoplay tries again when it could not find a next song.",
+      "pl": "Anulowanie skanowania biblioteki działa teraz także wtedy, gdy przed skanowaniem dopiero powstaje kopia bezpieczeństwa, a autoodtwarzanie próbuje ponownie, gdy nie udało się znaleźć następnego utworu."
     }
   ]
 }

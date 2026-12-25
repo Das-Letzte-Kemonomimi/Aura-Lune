@@ -29,6 +29,13 @@ pub async fn pause(state: State<'_, AppState>) -> Result<(), CommandError> {
         .await?
 }
 
+/// Plays or pauses, as the play/pause key of a keyboard does. Returns the state it asked for.
+#[tauri::command]
+pub async fn play_pause(state: State<'_, AppState>) -> Result<PlaybackState, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || play_pause_internal(&state)).await?
+}
+
 #[tauri::command]
 pub async fn stop(state: State<'_, AppState>) -> Result<(), CommandError> {
     let state = state.inner().clone();

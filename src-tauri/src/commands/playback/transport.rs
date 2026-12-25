@@ -211,6 +211,18 @@ pub fn pause_internal(state: &AppState) -> Result<(), CommandError> {
     Ok(())
 }
 
+/// Plays or pauses, whichever a single play/pause key means now, and returns what it asked for.
+/// A track that is loading and starts by itself counts as playing, so the key pauses it.
+pub fn play_pause_internal(state: &AppState) -> Result<PlaybackState, CommandError> {
+    if state.engine.is_playing_or_starting() {
+        pause_internal(state)?;
+        Ok(PlaybackState::Paused)
+    } else {
+        play_internal(state)?;
+        Ok(PlaybackState::Playing)
+    }
+}
+
 /// Stops playback, clears live radio context, updates desktop status, and persists session state.
 pub fn stop_internal(state: &AppState) -> Result<(), CommandError> {
     clear_radio_state(state);
