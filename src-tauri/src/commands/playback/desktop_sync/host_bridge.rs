@@ -138,10 +138,14 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.open_uri(uri);
         };
-        state
+        let loaded = state
             .rt
             .block_on(super::super::load_internal(state, uri))
             .map_err(HostBridgeError::host)?;
+        // Another file was opened since, and whoever opened that one plays it.
+        if !loaded {
+            return Ok(());
+        }
         super::super::play_internal(state).map_err(HostBridgeError::host)
     }
 

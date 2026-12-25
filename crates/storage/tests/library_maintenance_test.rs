@@ -611,3 +611,64 @@ async fn the_kept_songs_own_analysis_wins() {
     db.merge_tracks(keeper, &dups, &[]).await.unwrap();
     assert_eq!(chord_rows(&db).await, [(keeper, "own".to_string())]);
 }
+
+const CORRECTED: &str = r#"[{"start_ms":0,"end_ms":2000,"chord":"Cmaj7"}]"#;
+
+async fn save_corrected_chords(db: &Database, track_id: i64, file_hash: &str, corrections: &str) {
+    save_chords(db, track_id, file_hash).await;
+    db.save_chord_overrides(track_id, corrections)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn merging_copies_keeps_hand_corrected_chords() {
+    let db = setup_test_db().await;
+    let (keeper, dups) = song_with_copies(&db, 4).await;
+    save_corrected_chords(&db, dups[0], "corrected", CORRECTED).await;
+    // Analysed later, but nobody corrected these.
+    save_corrected_chords(&db, dups[1], "empty text", "").await;
+    save_corrected_chords(&db, dups[2], "empty list", "[]").await;
+    save_corrected_chords(&db, dups[3], "empty object", " {} ").await;
+
+    db.merge_tracks(keeper, &dups, &[]).await.unwrap();
+
+    assert_eq!(chord_rows(&db).await, [(keeper, "corrected".to_string())]);
+    let kept = db.get_track_chords(keeper, "1").await.unwrap().unwrap();
+    assert_eq!(kept.user_overrides_json.as_deref(), Some(CORRECTED));
+}
+
+#[tokio::test]
+async fn hand_corrected_chords_win_over_the_kept_songs_automatic_ones() {
+    let db = setup_test_db().await;
+    let (keeper, dups) = song_with_copies(&db, 2).await;
+    save_corrected_chords(&db, dups[0], "corrected", CORRECTED).await;
+    save_chords(&db, dups[1], "automatic").await;
+    save_chords(&db, keeper, "own").await;
+
+    db.merge_tracks(keeper, &dups, &[]).await.unwrap();
+    assert_eq!(chord_rows(&db).await, [(keeper, "corrected".to_string())]);
+
+    // The kept song's own corrections stay, also when a copy was corrected later.
+    let another = add(&db, "/m/another.flac", "Song", "A").await;
+    save_corrected_chords(&db, another, "corrected later", CORRECTED).await;
+    db.merge_tracks(keeper, &[another], &[]).await.unwrap();
+    assert_eq!(chord_rows(&db).await, [(keeper, "corrected".to_string())]);
+}
+
+/// More copies than one statement takes, so they are merged in several steps.
+#[tokio::test]
+async fn hand_corrected_chords_win_among_very_many_copies() {
+    let db = setup_test_db().await;
+    let (keeper, dups) = song_with_copies(&db, 1_100).await;
+    save_corrected_chords(&db, dups[1_050], "corrected first", CORRECTED).await;
+    save_corrected_chords(&db, dups[550], "corrected last", CORRECTED).await;
+    save_chords(&db, dups[0], "automatic").await;
+    save_chords(&db, dups[1_099], "automatic").await;
+
+    db.merge_tracks(keeper, &dups, &[]).await.unwrap();
+    assert_eq!(
+        chord_rows(&db).await,
+        [(keeper, "corrected last".to_string())]
+    );
+}

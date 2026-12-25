@@ -69,7 +69,9 @@ pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto
 pub static PLAYABLE_EXTENSIONS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     [
         domain::paths::AUDIO_EXTENSIONS,
-        &["wave", "wma", "webm", "weba", "mka", "mp4"],
+        &[
+            "wave", "wma", "webm", "weba", "mka", "mkv", "mp4", "oga", "mp2", "mpc", "tta",
+        ],
     ]
     .concat()
 });

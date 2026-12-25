@@ -552,3 +552,76 @@ fn a_repeat_overtaken_by_a_picked_song_is_not_announced() {
     assert_eq!(current_id(&engine).as_deref(), Some("picked"));
     assert_eq!(engine.state(), PlaybackState::Playing);
 }
+
+#[test]
+fn a_queue_of_one_song_on_repeat_all_reports_a_loop() {
+    let song = vec![queue_item("a", fixture_uri())];
+    let engine = playing_deferred(song);
+    engine.set_loop_mode(LoopMode::Queue);
+
+    let ticket = end_of_track(&engine);
+    assert_eq!(engine.finish_eos(ticket), vec![PlayerEvent::TrackLooped]);
+    assert_eq!(current_id(&engine).as_deref(), Some("a"));
+    assert_eq!(engine.state(), PlaybackState::Playing);
+
+    engine.set_defer_eos(false);
+    let mut events = Vec::new();
+    engine.handle_eos(&mut events);
+    assert_eq!(events, vec![PlayerEvent::TrackLooped]);
+    assert_eq!(engine.state(), PlaybackState::Playing);
+}
+
+#[test]
+fn moving_to_another_song_on_repeat_all_is_not_a_loop() {
+    let engine = playing_deferred(local_queue());
+    engine.set_loop_mode(LoopMode::Queue);
+
+    for next in ["b", "c", "a"] {
+        let ticket = end_of_track(&engine);
+        assert_eq!(engine.finish_eos(ticket), vec![]);
+        assert_eq!(current_id(&engine).as_deref(), Some(next));
+    }
+}
+
+#[test]
+fn a_song_that_cannot_be_loaded_again_is_not_reported_as_a_loop() {
+    let gone = std::env::temp_dir().join(format!("auralune-gone-{}.wav", std::process::id()));
+    let fixture = crate::uri::local_path(&fixture_uri());
+    std::fs::copy(fixture, &gone).expect("copy");
+    let uri = crate::uri::media_uri(&gone.to_string_lossy());
+    let engine = playing_deferred(vec![queue_item("gone", uri)]);
+    engine.set_loop_mode(LoopMode::Queue);
+    let ticket = end_of_track(&engine);
+    std::fs::remove_file(&gone).expect("remove");
+
+    let events = engine.finish_eos(ticket);
+
+    assert!(
+        !events.is_empty() && events.iter().all(|e| matches!(e, PlayerEvent::Error(_))),
+        "{events:?}"
+    );
+    assert_eq!(engine.state(), PlaybackState::Stopped);
+}
+
+#[test]
+fn a_song_that_starts_over_because_the_others_are_missing_is_a_loop() {
+    let missing = std::env::temp_dir().join("auralune-no-such-file.wav");
+    let missing = crate::uri::media_uri(&missing.to_string_lossy());
+    let engine = playing_deferred(vec![
+        queue_item("a", fixture_uri()),
+        queue_item("missing song", missing),
+    ]);
+    engine.set_loop_mode(LoopMode::Queue);
+
+    let ticket = end_of_track(&engine);
+    let events = engine.finish_eos(ticket);
+
+    assert!(
+        matches!(
+            &events[..],
+            [PlayerEvent::Error(_), PlayerEvent::TrackLooped]
+        ),
+        "{events:?}"
+    );
+    assert_eq!(current_id(&engine).as_deref(), Some("a"));
+}

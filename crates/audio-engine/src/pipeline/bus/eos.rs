@@ -144,10 +144,15 @@ impl AudioEngine {
 
     /// Automatically moves to the next track in the queue, fading it in if a crossfade is set.
     /// This is the path for tracks that could not be joined to the previous one.
+    ///
+    /// The queue can lead back to the track that ended, for example when it has only one. That is
+    /// a repeat (`PlayerEvent::TrackLooped`): the item stays the same, so nothing else tells the
+    /// host that it started over.
     fn advance_after_eos(&self, events: &mut Vec<PlayerEvent>) {
         const MAX_ATTEMPTS: u64 = 3;
         let defer_remote = self.defer_eos.load(Ordering::Relaxed);
         let loads_before = self.load_generation.load(Ordering::SeqCst);
+        let ended_id = self.current_item().map(|item| item.id);
 
         for attempt in 1..=MAX_ATTEMPTS {
             let next_item = {
@@ -178,16 +183,21 @@ impl AudioEngine {
                         let inner = self.inner.lock_safe();
                         (inner.transport.crossfade_duration_ms, self.volume())
                     };
-                    if crossfade_ms > 0 && user_vol > 0.001 {
-                        let _ =
-                            self.play_with_fade_duration(Duration::from_millis(crossfade_ms / 2));
+                    let started = if crossfade_ms > 0 && user_vol > 0.001 {
+                        self.play_with_fade_duration(Duration::from_millis(crossfade_ms / 2))
                     } else {
-                        let _ = self.play();
-                    }
+                        self.play()
+                    };
                     info!(
                         "Queue: automatic transition after EOS to track: {}",
                         item.title
                     );
+                    if started.is_ok()
+                        && ended_id.as_ref() == Some(&item.id)
+                        && !self.is_load_superseded(loads_before + attempt)
+                    {
+                        events.push(PlayerEvent::TrackLooped);
+                    }
                     return;
                 }
                 Err(e) => {
