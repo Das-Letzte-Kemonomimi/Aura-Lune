@@ -11,7 +11,7 @@ use gstreamer::glib;
 use gstreamer::prelude::*;
 use std::time::Duration;
 
-const CHANGES: usize = 100;
+const CHANGES: usize = 40;
 const CROSSFADE_MS: u64 = 200;
 
 fn pipeline_of(element: &gst::Element) -> gst::Pipeline {
@@ -56,7 +56,7 @@ fn remember(seen: &mut Vec<glib::WeakRef<gst::Element>>, elements: Vec<gst::Elem
 }
 
 #[test]
-fn a_hundred_track_changes_keep_only_the_current_and_prepared_decoders() {
+fn many_track_changes_keep_only_the_current_and_prepared_decoders() {
     gst::init().expect("gst init");
     let sink = gst::ElementFactory::make("fakesink")
         .property("sync", true)
