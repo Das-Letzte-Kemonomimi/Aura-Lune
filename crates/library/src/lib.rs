@@ -7,6 +7,7 @@ pub mod flac_md5;
 pub mod folders;
 mod mounts;
 pub mod refresh;
+mod respell;
 pub mod scan_options;
 mod scan_paths;
 pub mod scanner;

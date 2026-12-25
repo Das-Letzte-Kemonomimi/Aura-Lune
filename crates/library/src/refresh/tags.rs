@@ -57,6 +57,7 @@ impl TagReader<'_> {
                 .await?;
             done_before += scanned.total_files_found;
             summary.tags_reread += scanned.new_or_updated_tracks;
+            summary.relinked += scanned.respelled;
             summary.errors += scanned.errors;
             if scanned.cancelled {
                 summary.cancelled = true;
@@ -84,6 +85,7 @@ impl TagReader<'_> {
             .scan_paths_with_options(files, self.db, &options)
             .await?;
         summary.tags_reread += scanned.new_or_updated_tracks;
+        summary.relinked += scanned.respelled;
         summary.errors += scanned.errors;
         summary.cancelled |= scanned.cancelled;
         Ok(())

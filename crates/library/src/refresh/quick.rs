@@ -190,8 +190,9 @@ pub(super) fn check_files(
 
     let mut statuses = HashMap::with_capacity(rows.len());
     let walk_dirs = collapse_dirs(roots.iter().filter(|r| r.is_dir()).cloned().collect());
-    let is_loose =
-        |path: &Path| path.is_absolute() && !walk_dirs.iter().any(|d| path.starts_with(d));
+    let is_loose = |path: &Path| {
+        path.is_absolute() && !walk_dirs.iter().any(|d| domain::paths::is_inside(path, d))
+    };
     let mut loose_files = Vec::new();
     for (i, row) in rows.iter().enumerate() {
         if i % CHECK_PROGRESS_EVERY == 0 {

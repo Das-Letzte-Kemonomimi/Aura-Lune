@@ -256,6 +256,23 @@ fn test_pick_keeper_order() {
 }
 
 #[test]
+fn a_root_in_another_case_is_the_same_folder_only_on_windows() {
+    let (root, path) = if cfg!(windows) {
+        (
+            r"C:\Users\kamu\Music\Archive",
+            r"C:\Users\kamu\Music\archive\b.flac",
+        )
+    } else {
+        (
+            "/home/kamu/Music/Archive",
+            "/home/kamu/Music/archive/b.flac",
+        )
+    };
+    let anchor = missing_anchor(Path::new(path), &[PathBuf::from(root)]);
+    assert_eq!(anchor == Path::new(root), cfg!(windows));
+}
+
+#[test]
 fn test_missing_anchor_prefers_longest_root() {
     let roots = vec![PathBuf::from("/data"), PathBuf::from("/data/music")];
     assert_eq!(
