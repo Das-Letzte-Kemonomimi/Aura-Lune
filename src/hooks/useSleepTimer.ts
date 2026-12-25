@@ -21,6 +21,15 @@ function setVolumeSilently(volume: number): Promise<unknown> {
   return invoke('set_volume', { volume });
 }
 
+/** Gives back the volume the fade started from, if one was captured. */
+function restorePreFadeVolume(preFadeVolumeRef: React.RefObject<number | null>): void {
+  if (preFadeVolumeRef.current === null) return;
+  setVolumeSilently(preFadeVolumeRef.current).catch((e: unknown) =>
+    console.warn('Failed to restore pre-fade volume:', errorMessage(e))
+  );
+  preFadeVolumeRef.current = null;
+}
+
 /** The sleep timer. The seconds left are in `sleepCountdownStore`, so the tick renders only what shows them. */
 export function useSleepTimer({
   statusRef,
@@ -39,7 +48,7 @@ export function useSleepTimer({
     fadeOut: boolean
   ) => {
     setSleepTimerFadeOut(fadeOut);
-    preFadeVolumeRef.current = null;
+    restorePreFadeVolume(preFadeVolumeRef);
 
     if (minutes === 'end_of_track') {
       setSleepTimerTargetMode('end_of_track');
@@ -57,12 +66,7 @@ export function useSleepTimer({
   const handleCancelSleepTimer = useStableCallback(() => {
     sleepCountdownStore.set(null);
     setSleepTimerTargetMode(null);
-    if (preFadeVolumeRef.current !== null) {
-      setVolumeSilently(preFadeVolumeRef.current).catch((e: unknown) =>
-        console.warn('Failed to restore pre-fade volume:', errorMessage(e))
-      );
-      preFadeVolumeRef.current = null;
-    }
+    restorePreFadeVolume(preFadeVolumeRef);
     showMessage(loc.notifications.sleepTimerCancelled);
   });
 
@@ -78,15 +82,6 @@ export function useSleepTimer({
 
   useEffect(() => {
     if (!hasActiveTimer) return;
-
-    const restorePreFadeVolume = () => {
-      if (preFadeVolumeRef.current !== null) {
-        setVolumeSilently(preFadeVolumeRef.current).catch((e: unknown) =>
-          console.warn('Failed to restore pre-fade volume:', errorMessage(e))
-        );
-        preFadeVolumeRef.current = null;
-      }
-    };
 
     const interval = setInterval(() => {
       const currentStatus = statusRef.current;
@@ -118,7 +113,7 @@ export function useSleepTimer({
         invoke('pause').catch((e: unknown) =>
           console.warn('Sleep timer failed to pause:', errorMessage(e))
         );
-        restorePreFadeVolume();
+        restorePreFadeVolume(preFadeVolumeRef);
         sleepCountdownStore.set(null);
         setSleepTimerTargetMode(null);
         latest.showMessage(latest.loc.notifications.sleepTimerPaused);
@@ -129,11 +124,9 @@ export function useSleepTimer({
       sleepCountdownStore.set(nextSec);
 
       if (latest.sleepTimerFadeOut && nextSec <= 30) {
-        if (preFadeVolumeRef.current === null) {
-          preFadeVolumeRef.current = currentVolume(currentStatus.volume);
-        }
+        const base = (preFadeVolumeRef.current ??= currentVolume(currentStatus.volume));
         const factor = Math.max(0.02, nextSec / 30);
-        const fadeVol = (preFadeVolumeRef.current || 1.0) * factor;
+        const fadeVol = base * factor;
         setVolumeSilently(fadeVol).catch((e: unknown) =>
           console.warn('Sleep timer fade volume update failed:', errorMessage(e))
         );
