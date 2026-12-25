@@ -119,6 +119,10 @@
     {
       "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
       "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
+    },
+    {
+      "en": "On Linux, a song no longer sometimes stays silent at 0:00 after you press play. This could happen when you paused while the next song was loading, or started a paused song with the volume at zero.",
+      "pl": "W systemie Linux utwór nie zostaje już czasem bez dźwięku na 0:00 po naciśnięciu odtwarzania. Zdarzało się to po pauzie w trakcie wczytywania następnego utworu albo po wznowieniu wstrzymanego utworu przy głośności ustawionej na zero."
     }
   ]
 }
