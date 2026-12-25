@@ -19,6 +19,13 @@ pub struct Recorded {
 }
 
 impl Recorded {
+    /// Whether `secret` was sent in any part of the request.
+    pub fn contains(&self, secret: &str) -> bool {
+        self.target.contains(secret)
+            || self.body.contains(secret)
+            || self.headers.iter().any(|(_, value)| value.contains(secret))
+    }
+
     /// The value of a header; the name is matched without regard to case.
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
@@ -30,6 +37,7 @@ impl Recorded {
 
 pub struct Reply {
     status: u16,
+    location: Option<String>,
     body: String,
 }
 
@@ -37,7 +45,15 @@ impl Reply {
     pub fn new(status: u16, body: impl Into<String>) -> Self {
         Self {
             status,
+            location: None,
             body: body.into(),
+        }
+    }
+
+    pub fn redirect(status: u16, location: impl Into<String>) -> Self {
+        Self {
+            location: Some(location.into()),
+            ..Self::new(status, "")
         }
     }
 
@@ -69,8 +85,12 @@ impl MockServer {
                     };
                     recorded.lock().unwrap().push(request.clone());
                     let reply = respond(&request);
+                    let location = reply
+                        .location
+                        .map(|to| format!("Location: {to}\r\n"))
+                        .unwrap_or_default();
                     let response = format!(
-                        "HTTP/1.1 {} Mock\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        "HTTP/1.1 {} Mock\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                         reply.status,
                         reply.body.len(),
                         reply.body
@@ -84,6 +104,11 @@ impl MockServer {
             requests,
             accept,
         }
+    }
+
+    /// The same server under another host name, so that a redirect to it leaves the host.
+    pub fn url_on_other_host(&self) -> String {
+        self.url.replace("127.0.0.1", "localhost")
     }
 
     /// Every request received so far, oldest first.
