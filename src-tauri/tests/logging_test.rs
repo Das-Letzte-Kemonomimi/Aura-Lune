@@ -307,6 +307,10 @@ fn sanitize_redacts_a_header_in_a_two_element_list() {
             "[\n  \"X-Api-Key\",\n  \"v4lue\"\n]",
             "[\n  \"X-Api-Key\",\n  \"[REDACTED]\"\n]",
         ),
+        (
+            r#"["Cookie", "sid=v4lue; lang=en"]"#,
+            r#"["Cookie", "[REDACTED]"]"#,
+        ),
         // Cut off in the middle of the value.
         (
             r#"["X-Emby-Token", "v4l"#,
