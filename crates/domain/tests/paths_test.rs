@@ -1,6 +1,7 @@
 use domain::paths::{
-    PathFlavor, check_write_target_for, has_allowed_extension, is_safe_file_token, is_windows_path,
-    is_windows_reserved_name, strip_file_uri_str, strip_verbatim_prefix, strip_verbatim_prefix_str,
+    PathFlavor, check_write_target_for, has_allowed_extension, is_picked_portal_file,
+    is_safe_file_token, is_windows_path, is_windows_reserved_name, strip_file_uri_str,
+    strip_verbatim_prefix, strip_verbatim_prefix_str,
 };
 use domain::renamer::{resolve_renamed_path, sanitize_filename_part};
 use std::path::{Path, PathBuf};
@@ -153,6 +154,14 @@ fn test_files_picked_through_the_document_portal_are_writable() {
     ] {
         assert!(!ok(p), "{p} is not a portal file");
     }
+}
+
+#[test]
+fn test_a_single_picked_portal_file_is_told_from_a_picked_folder() {
+    let picked = |p: &str| is_picked_portal_file(Path::new(p));
+    assert!(picked("/run/user/1000/doc/6e1c2a/song.opus"));
+    assert!(!picked("/run/user/1000/doc/6e1c2a/Music/song.opus"));
+    assert!(!picked("/home/kitsune/a/b/c/song.opus"));
 }
 
 #[test]

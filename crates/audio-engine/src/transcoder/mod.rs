@@ -68,7 +68,7 @@ impl Transcoder {
 
     /// Variant that reports transcoding progress in real time (callback every ~150 ms).
     ///
-    /// The output is written to `<target>.partial` and gets its final name only after EOS, so an
+    /// The output is written to a new `<target>.partial` and gets its final name only after EOS, so an
     /// interrupted or failed export never leaves a half-written file. An existing file is never
     /// replaced: the export is then called `<name> (2)`, `<name> (3)`, … Returns the path of the
     /// written file.
@@ -102,9 +102,15 @@ impl Transcoder {
             ));
         }
 
+        if let Some(parent) = output.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
         let mut partial_name = output.as_os_str().to_owned();
         partial_name.push(".partial");
-        let partial = PathBuf::from(partial_name);
+        // A file that already has this name is not ours to write to or to remove.
+        let partial = output::reserve(&PathBuf::from(partial_name))?;
         let result = Self::transcode_to(
             input,
             &partial,
@@ -155,12 +161,6 @@ impl Transcoder {
     where
         F: Fn(f64, u64, u64) + Send + 'static,
     {
-        if let Some(parent) = output.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            let _ = std::fs::create_dir_all(parent);
-        }
-
         if let Some(range) = time_range
             && let Some(end) = range.end_ms
             && end <= range.start_ms

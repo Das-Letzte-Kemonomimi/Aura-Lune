@@ -25,7 +25,7 @@ fn numbered(wanted: &Path, number: u32) -> PathBuf {
 }
 
 /// Creates an empty file under the first free name, so that nothing else can take the name.
-fn reserve(wanted: &Path) -> io::Result<PathBuf> {
+pub(super) fn reserve(wanted: &Path) -> io::Result<PathBuf> {
     for number in 1..=MAX_NAMES {
         let path = numbered(wanted, number);
         // `create_new` also refuses a link, even one that points nowhere.
@@ -42,8 +42,10 @@ fn reserve(wanted: &Path) -> io::Result<PathBuf> {
 pub(super) fn move_to_free_name(finished: &Path, wanted: &Path) -> io::Result<PathBuf> {
     let target = reserve(wanted)?;
     if let Err(e) = std::fs::rename(finished, &target) {
-        // Only the empty file made above.
-        let _ = std::fs::remove_file(&target);
+        // Only the empty file made above: a network drive can report an error after the move.
+        if std::fs::metadata(&target).is_ok_and(|meta| meta.len() == 0) {
+            let _ = std::fs::remove_file(&target);
+        }
         return Err(e);
     }
     Ok(target)

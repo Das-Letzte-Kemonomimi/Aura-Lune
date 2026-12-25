@@ -110,6 +110,24 @@ pub fn ensure_writable_in(
     Ok(resolved)
 }
 
+/// [`ensure_writable`] for a file that is saved under a numbered name when `chosen` is taken.
+/// Refuses the names where that would put the file somewhere the user does not expect.
+pub fn ensure_exportable(chosen: &Path) -> Result<PathBuf, CommandError> {
+    let resolved = ensure_writable(chosen)?;
+    if chosen.is_symlink() {
+        return Err(CommandError::validation("The target is a link"));
+    }
+    if resolved.is_dir() {
+        return Err(CommandError::validation("The target is a folder"));
+    }
+    if domain::paths::is_picked_portal_file(&resolved) && resolved.exists() {
+        return Err(CommandError::validation(
+            "The target file already exists. Choose another name.",
+        ));
+    }
+    Ok(resolved)
+}
+
 /// `written` with its folder spelled as in `chosen`, if that is the same folder. The library knows
 /// a song by the path of its folder, which can lead through a link that [`ensure_writable`]
 /// resolved.
