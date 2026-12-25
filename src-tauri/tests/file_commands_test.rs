@@ -241,3 +241,95 @@ async fn a_link_is_never_replaced_nor_followed_out_of_the_folder() {
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1);
     assert!(lib.path("link.flac").is_symlink());
 }
+
+#[tokio::test]
+async fn two_songs_with_one_target_never_replace_each_other() {
+    let lib = Library::new().await;
+    let first = lib.add_song("a.flac").await;
+    let second = lib.add_song("b.flac").await;
+    let target = lib.path("c.flac");
+
+    let renamed = lib
+        .rename(&[(first, &target), (second, &target)], true)
+        .await;
+    assert_eq!(renamed, 1);
+    assert_eq!(lib.content_of(first).await, "a.flac");
+    assert_eq!(lib.content_of(second).await, "b.flac");
+    assert_eq!(content(&target), "a.flac");
+}
+
+#[tokio::test]
+async fn a_file_of_another_library_track_is_not_overwritten() {
+    let lib = Library::new().await;
+    let id = lib.add_song("a.flac").await;
+    let other = lib.add_song("b.flac").await;
+
+    assert_eq!(lib.rename(&[(id, &lib.path("b.flac"))], true).await, 0);
+    assert_eq!(lib.content_of(id).await, "a.flac");
+    assert_eq!(lib.content_of(other).await, "b.flac");
+}
+
+#[tokio::test]
+async fn a_merged_copy_is_not_overwritten() {
+    let lib = Library::new().await;
+    let id = lib.add_song("a.flac").await;
+    let keeper = lib.add_song("b.flac").await;
+    let copy = lib.add_song("copy.flac").await;
+    let copy_path = lib.path("copy.flac");
+    lib.db
+        .merge_tracks(keeper, &[copy], &[text(&copy_path)])
+        .await
+        .unwrap();
+
+    for track in [id, keeper] {
+        assert_eq!(lib.rename(&[(track, &copy_path)], true).await, 0);
+    }
+    assert_eq!(content(&copy_path), "copy.flac");
+    assert_eq!(lib.content_of(id).await, "a.flac");
+    assert_eq!(lib.content_of(keeper).await, "b.flac");
+}
+
+/// The library can hold a path that goes through a link, while the file is renamed at its real one.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_of_a_track_reached_through_a_link_is_not_overwritten() {
+    let lib = Library::new().await;
+    lib.add_file("a.flac");
+    lib.add_file("b.flac");
+    let linked = lib.dir.join("linked");
+    std::os::unix::fs::symlink(lib.dir.join("music"), &linked).unwrap();
+    let id = lib.add_row(&linked.join("a.flac")).await;
+    let other = lib.add_row(&linked.join("b.flac")).await;
+
+    assert_eq!(lib.rename(&[(id, &linked.join("b.flac"))], true).await, 0);
+    assert_eq!(lib.content_of(id).await, "a.flac");
+    assert_eq!(lib.content_of(other).await, "b.flac");
+}
+
+#[tokio::test]
+async fn a_name_freed_earlier_in_the_batch_can_be_used() {
+    let lib = Library::new().await;
+    let first = lib.add_song("a.flac").await;
+    let second = lib.add_song("b.flac").await;
+    let items = [(first, lib.path("c.flac")), (second, lib.path("a.flac"))];
+
+    let items = items.each_ref().map(|(id, to)| (*id, to.as_path()));
+    assert_eq!(lib.rename(&items, true).await, 2);
+    assert_eq!(content(&lib.path("c.flac")), "a.flac");
+    assert_eq!(content(&lib.path("a.flac")), "b.flac");
+    assert_eq!(lib.file_of(first).await, lib.path("c.flac"));
+    assert_eq!(lib.file_of(second).await, lib.path("a.flac"));
+}
+
+#[tokio::test]
+async fn two_songs_swapping_names_are_both_kept() {
+    let lib = Library::new().await;
+    let first = lib.add_song("a.flac").await;
+    let second = lib.add_song("b.flac").await;
+    let items = [(first, lib.path("b.flac")), (second, lib.path("a.flac"))];
+
+    let items = items.each_ref().map(|(id, to)| (*id, to.as_path()));
+    lib.rename(&items, true).await;
+    assert_eq!(lib.content_of(first).await, "a.flac");
+    assert_eq!(lib.content_of(second).await, "b.flac");
+}
