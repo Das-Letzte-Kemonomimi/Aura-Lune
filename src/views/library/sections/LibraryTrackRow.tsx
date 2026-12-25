@@ -1,5 +1,5 @@
 import React from 'react';
-import { TrackTableRow } from '../../../components/track-table';
+import { TrackTableRow } from '../../../components/track-table/TrackTableRow';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
 import { renderLibraryCell, type LibraryCellEnv, type LibraryCellRow } from './libraryColumnCells';

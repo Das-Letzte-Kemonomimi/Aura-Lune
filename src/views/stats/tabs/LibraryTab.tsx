@@ -1,5 +1,6 @@
 import React from 'react';
-import { BarList, Sparkline } from '../../../components/charts';
+import { BarList } from '../../../components/charts/BarList';
+import { Sparkline } from '../../../components/charts/Sparkline';
 import { Card, IconButton, ProgressBar } from '../../../components/ui';
 import { Clock, Music, Play } from '../../../components/ui/icons';
 import type { LibraryComposition, TrackRecord } from '../../../types/library';

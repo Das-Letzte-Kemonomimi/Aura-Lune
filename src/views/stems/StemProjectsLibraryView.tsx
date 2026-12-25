@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
   Layers,
   Play,
@@ -7,11 +7,10 @@ import {
   HardDrive,
   Sparkles,
 } from '../../components/ui/icons';
-import { errorMessage, invoke } from '../../api/ipc';
-import type { StemProject, StemProjectProgressPayload } from '../../types/analysis';
+import type { StemProject } from '../../types/analysis';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { getTranslations, type Language } from '../../i18n';
-import { useTauriEvent } from '../../hooks/useTauriEvent';
+import { useStemProjects } from '../../hooks/useStemProjects';
 import { fmt } from '../../utils/fmt';
 import { Badge, Button, Callout, Card, EmptyState, IconButton, PageHeader, TextField, ViewPage, ConfirmDialog } from '../../components/ui';
 import { StemProjectsCardSkeleton } from '../../components/layout/skeletons/MediaViewsSkeleton';
@@ -28,53 +27,16 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
   currentLang,
 }) => {
   const t = getTranslations(currentLang);
-  const [projects, setProjects] = useState<StemProject[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const { projects, loading, error, deleteProject, renameProject } = useStemProjects(t);
   const [editingProjectId, setEditingProjectId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
   const [pendingDelete, setPendingDelete] = useState<{ id: number; title: string } | null>(null);
-
-  const loadProjects = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const list = await invoke<StemProject[]>('list_stem_projects');
-      setProjects(list);
-    } catch (err: unknown) {
-      setError(errorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadProjects();
-  }, [loadProjects]);
-
-  useTauriEvent<StemProjectProgressPayload>('auralune://stem-project-progress', (payload) => {
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === payload.project_id
-          ? { ...p, status: payload.status, progress: payload.progress }
-          : p
-      )
-    );
-    if (payload.status === 'ready') {
-      void loadProjects();
-    }
-  });
 
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
     const { id } = pendingDelete;
     setPendingDelete(null);
-    try {
-      await invoke('delete_stem_project', { projectId: id });
-      setProjects((prev) => prev.filter((p) => p.id !== id));
-    } catch (err: unknown) {
-      setError(fmt(t.stems.deleteError, errorMessage(err)));
-    }
+    await deleteProject(id);
   };
 
   const handleStartRename = (project: StemProject) => {
@@ -83,19 +45,9 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
   };
 
   const handleSaveRename = async (projectId: number) => {
-    if (!editingTitle.trim()) return;
-    try {
-      await invoke('rename_stem_project', {
-        projectId,
-        title: editingTitle.trim(),
-      });
-      setProjects((prev) =>
-        prev.map((p) => (p.id === projectId ? { ...p, title: editingTitle.trim() } : p))
-      );
-      setEditingProjectId(null);
-    } catch (err: unknown) {
-      setError(fmt(t.stems.renameError, errorMessage(err)));
-    }
+    const title = editingTitle.trim();
+    if (!title) return;
+    if (await renameProject(projectId, title)) setEditingProjectId(null);
   };
 
   const statusBadge = (project: StemProject) => {

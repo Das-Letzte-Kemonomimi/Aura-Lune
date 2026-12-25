@@ -1,16 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import {
-  BarList,
-  CalendarHeatmap,
-  CamelotWheel,
-  ColumnChart,
-  RadialClock,
-  RankChip,
-  Sparkline,
-  TrendChart,
-  WeekHeatmap,
-} from './index';
+import { BarList, RankChip } from './BarList';
+import { CalendarHeatmap } from './CalendarHeatmap';
+import { CamelotWheel } from './CamelotWheel';
+import { ColumnChart } from './ColumnChart';
+import { RadialClock } from './RadialClock';
+import { Sparkline } from './Sparkline';
+import { TrendChart } from './TrendChart';
+import { WeekHeatmap } from './WeekHeatmap';
 
 const headers: [string, string] = ['Category', 'Value'];
 
