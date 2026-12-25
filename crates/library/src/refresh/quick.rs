@@ -135,7 +135,7 @@ pub(super) async fn refresh_quick(
         let unavailable_before = summary.unavailable_kept;
         let mut gone =
             sort_missing(db, roots, &rows, &statuses, &copies_away, &mut summary).await?;
-        if gone.has_deletions() {
+        if gone.lacks_files() {
             // A file may have moved into a folder after it was walked.
             look_again(&reader, &walk_dirs, &mut summary).await?;
             if is_cancelled(cancel.as_ref()) {
