@@ -419,6 +419,13 @@ fn is_document_portal_file(path: &Path) -> bool {
     is_uid && parts.next() == Some(Some("doc")) && parts.next().is_some()
 }
 
+/// Whether `path` is a single file that the user picked through the document portal
+/// (`/run/user/<uid>/doc/<id>/<name>`). The app may use only that name there: a file under another
+/// name never reaches the user's folder.
+pub fn is_picked_portal_file(path: &Path) -> bool {
+    is_document_portal_file(path) && path.components().count() == 7
+}
+
 /// Whether the file extension (case-insensitive) is one of `allowed`.
 pub fn has_allowed_extension(path: &Path, allowed: &[&str]) -> bool {
     path.extension()

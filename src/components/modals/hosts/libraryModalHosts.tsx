@@ -201,8 +201,7 @@ export function DuplicateFinderModalHost() {
 
 /** Renames the files of the list page on screen by a pattern. */
 export function FileRenamerModalHost() {
-  const { language, loc } = usePreferencesState();
-  const { showMessage } = usePreferencesActions();
+  const { language } = usePreferencesState();
   const { setIsFileRenamerOpen } = useModalActions();
   const { trackPage } = useLibraryState();
   const { loadLibrary } = useLibraryActions();
@@ -216,10 +215,7 @@ export function FileRenamerModalHost() {
     <FileRenamerModal
       tracks={tracks}
       onClose={() => setIsFileRenamerOpen(false)}
-      onRenamedSuccess={() => {
-        void loadLibrary();
-        showMessage(fmt(loc.fileRenamer.renameSuccess, '').replace('  ', ' ').trim());
-      }}
+      onRenamedSuccess={() => void loadLibrary()}
       currentLang={language}
     />
   );

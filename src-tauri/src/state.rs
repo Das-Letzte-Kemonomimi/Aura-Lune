@@ -18,7 +18,7 @@ use crate::media_protocol::CoverVersions;
 use crate::setup::app_init::{
     AUTOPLAY_SETTING, DESKTOP_NOTIFICATIONS_SETTING, LISTENING_HISTORY_SETTING,
 };
-use crate::setup::background_covers::CoverSyncState;
+use crate::setup::background_covers::{CoverSyncState, SETTING_AUTO_FETCH_COVERS_BG};
 use crate::setup::session::SessionSaver;
 use crate::setup::sound_analysis::SoundAnalysis;
 use crate::setup::sound_profiles::SoundProfiles;
@@ -26,6 +26,7 @@ use crate::setup::tempo_analysis::TempoAnalysis;
 use crate::setup::text_encoder::TextEncoderCache;
 use crate::setup::window_activity::WindowActivityState;
 use audio_engine::AudioEngine;
+use audio_engine::sync::RwLockExt;
 use desktop_integration::{ControlIpcServer, DiscordRpcController, MediaControls};
 use downloads::DownloadManager;
 use library::LibraryScanner;
@@ -153,6 +154,8 @@ pub struct SettingsCache {
     pub desktop_notifications: AtomicBool,
     /// `autoplay_enabled`: read every tick and on every "Next".
     pub autoplay: Arc<AtomicBool>,
+    /// `auto_fetch_covers_bg`: read before every album of a background cover pass.
+    pub auto_fetch_covers: AtomicBool,
     /// `app_icon_style`: `"lineout"` or `"classic"`.
     pub icon_style: RwLock<String>,
 }
@@ -168,6 +171,7 @@ impl SettingsCache {
             listening_history: AtomicBool::new(on_by_default(LISTENING_HISTORY_SETTING)),
             desktop_notifications: AtomicBool::new(on_by_default(DESKTOP_NOTIFICATIONS_SETTING)),
             autoplay: Arc::new(AtomicBool::new(on_by_default(AUTOPLAY_SETTING))),
+            auto_fetch_covers: AtomicBool::new(on_by_default(SETTING_AUTO_FETCH_COVERS_BG)),
             icon_style: RwLock::new(normalize_icon_style(icon_style).to_string()),
         }
     }
@@ -211,7 +215,7 @@ pub struct LibraryJobs {
 
 pub struct ProviderRuntime {
     /// YouTube Music, Navidrome and Jellyfin. Empty until [`Self::mark_ready`]; read it through
-    /// `commands::integrations::search::current_registry`, which waits for that.
+    /// [`Self::ready_registry`], which waits for that.
     pub registry: RwLock<Arc<ProviderRegistry>>,
     /// Currently selected provider ID for the Search tab.
     pub active: RwLock<String>,
@@ -274,5 +278,11 @@ impl ProviderRuntime {
         if outcome.is_err() {
             tracing::warn!("The providers are still not ready; going on without them");
         }
+    }
+
+    /// The providers, once startup has read their sign-ins (see [`Self::wait_ready`]).
+    pub async fn ready_registry(&self) -> Arc<ProviderRegistry> {
+        self.wait_ready().await;
+        Arc::clone(&self.registry.read_safe())
     }
 }

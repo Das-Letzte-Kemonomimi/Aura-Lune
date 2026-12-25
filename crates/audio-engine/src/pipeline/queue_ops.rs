@@ -32,10 +32,10 @@ impl AudioEngine {
         self.queue.lock_safe().clone()
     }
 
-    /// Enables delegating `auralune-provider://` EOS transitions via `PlayerEvent::AdvancePending`
-    /// so `poll_events` never blocks on network/yt-dlp resolution.
-    pub fn set_defer_remote_eos(&self, defer: bool) {
-        self.defer_remote_eos.store(defer, Ordering::Relaxed);
+    /// Hands the end of a track to the host as `PlayerEvent::EosPending`, so that `poll_events`
+    /// never waits for the next track to load. Off by default: `poll_events` then moves on itself.
+    pub fn set_defer_eos(&self, defer: bool) {
+        self.defer_eos.store(defer, Ordering::Relaxed);
     }
 
     /// Replaces the queue contents and optionally starts playing from the given index.

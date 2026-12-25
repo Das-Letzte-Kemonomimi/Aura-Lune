@@ -148,7 +148,7 @@ pub fn stop_playback_ticker() {
 }
 
 /// Whether the app is quitting, so background work must not touch the engine any more.
-pub(super) fn is_stopping() -> bool {
+pub(crate) fn is_stopping() -> bool {
     STOP_REQUESTED.load(Ordering::SeqCst)
 }
 
@@ -258,8 +258,11 @@ fn run(app: AppHandle) {
 
         let playing_uri = status.current_track.as_ref().map(|t| t.uri.as_str());
         state.providers.playing_uri.note(playing_uri);
-        trimmer.on_tick(&state, &tick);
-        autoplay.on_tick(&state, status, trimmer.audible_end_ms());
+        // During a load the position can still be the old track's, see `playback_sample`.
+        if !status.is_loading {
+            trimmer.on_tick(&state, &tick);
+            autoplay.on_tick(&state, status, trimmer.audible_end_ms());
+        }
         prewarmer.on_tick(&state, status);
         drop(tick_guard);
 
@@ -267,8 +270,9 @@ fn run(app: AppHandle) {
     }
 }
 
-fn next_interval(status: &PlaybackStatusDto) -> Duration {
-    if status.state == PlaybackState::Playing {
+/// Pause before the next tick. A track counts as stopped while it loads, and it is about to play.
+pub fn next_interval(status: &PlaybackStatusDto) -> Duration {
+    if status.state == PlaybackState::Playing || status.is_loading {
         TICK_PLAYING
     } else {
         TICK_IDLE
@@ -408,6 +412,9 @@ fn track_duration_ms(status: &PlaybackStatusDto) -> u64 {
 }
 
 /// Builds the tracker input from the playback status of one tick.
+///
+/// A track that loads is not playing yet: the queue is already on it, but the state and the
+/// position are still those of the track before it until that one is gone.
 pub fn playback_sample(
     status: &PlaybackStatusDto,
     now_ms: u64,
@@ -423,7 +430,7 @@ pub fn playback_sample(
         track_id: track.and_then(|t| t.track_id),
         position_ms: status.position_ms,
         duration_ms: track_duration_ms(status),
-        playing: status.state == PlaybackState::Playing,
+        playing: status.state == PlaybackState::Playing && !status.is_loading,
         shuffle: status.shuffle,
         loop_mode: status.loop_mode,
         dsp_engine: status.engine.as_str().to_string(),

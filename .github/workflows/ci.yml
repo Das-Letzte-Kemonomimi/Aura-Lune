@@ -241,11 +241,14 @@ jobs:
           pulseaudio -D --exit-idle-time=-1 || pulseaudio --start || true
           pactl load-module module-null-sink sink_name=DummyOutput || true
 
-      # Engine and timing tests run one at a time (`serial` group in .config/nextest.toml),
-      # the rest in parallel; a test hanging for 2 min is killed and named.
+      # Tests that share the sound device or real timers run one at a time, engine tests with
+      # their own fake output four at a time (groups in .config/nextest.toml), the rest in
+      # parallel; a test hanging for 2 min is killed and named. The engine tests mostly wait for
+      # audio to play, so there are more test slots than CPUs (4) to keep the CPUs busy.
       - name: Run Rust workspace tests (cargo nextest)
         env:
           GST_DEBUG: 2
+          NEXTEST_TEST_THREADS: 6
         run: cargo nextest run --workspace --all-features --cargo-profile ci --profile ci
 
       - name: Upload JUnit test report
@@ -288,9 +291,9 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
 
-      - name: Cache GStreamer MSVC
+      - name: Restore GStreamer MSVC
         id: gst-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: C:\gstreamer
           key: gstreamer-msvc-${{ hashFiles('packaging/windows/install-gstreamer.ps1') }}-x86_64
@@ -300,9 +303,18 @@ jobs:
         shell: pwsh
         run: .\packaging\windows\install-gstreamer.ps1 -InstallDir $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
 
-      - name: Cache vcpkg installed DSP libraries
+      # Saved here, not in a post step: those only run when the whole job passes.
+      - name: Save GStreamer MSVC
+        if: steps.gst-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: C:\gstreamer
+          key: ${{ steps.gst-cache.outputs.cache-primary-key }}
+
+      - name: Restore vcpkg installed DSP libraries
         id: vcpkg-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: vcpkg_installed
           key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows
@@ -312,6 +324,15 @@ jobs:
         shell: pwsh
         run: |
           & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet $env:VCPKG_DEFAULT_TRIPLET
+
+      # Saved here, not in a post step: those only run when the whole job passes.
+      - name: Save vcpkg DSP libraries
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg_installed
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       - name: Configure Windows build environment
         shell: pwsh
@@ -533,9 +554,9 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Cache GStreamer MSVC
+      - name: Restore GStreamer MSVC
         id: gst-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: C:\gstreamer
           key: gstreamer-msvc-${{ hashFiles('packaging/windows/install-gstreamer.ps1') }}-x86_64
@@ -545,9 +566,18 @@ jobs:
         shell: pwsh
         run: .\packaging\windows\install-gstreamer.ps1 -InstallDir $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
 
-      - name: Cache vcpkg installed DSP libraries
+      # Saved here, not in a post step: those only run when the whole job passes.
+      - name: Save GStreamer MSVC
+        if: steps.gst-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: C:\gstreamer
+          key: ${{ steps.gst-cache.outputs.cache-primary-key }}
+
+      - name: Restore vcpkg installed DSP libraries
         id: vcpkg-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: vcpkg_installed
           key: vcpkg-win-${{ hashFiles('vcpkg.json') }}-x64-windows
@@ -557,6 +587,15 @@ jobs:
         shell: pwsh
         run: |
           & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet $env:VCPKG_DEFAULT_TRIPLET
+
+      # Saved here, not in a post step: those only run when the whole job passes.
+      - name: Save vcpkg DSP libraries
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg_installed
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       - name: Configure Windows build environment
         shell: pwsh

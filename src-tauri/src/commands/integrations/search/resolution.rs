@@ -4,6 +4,7 @@ use super::{cache_meta, current_registry, loudness};
 use crate::AppState;
 use audio_engine::sync::RwLockExt;
 use audio_engine::{AudioEngineError, ResolvedSourceUri};
+use providers::redirects::settle_stream_redirects;
 use providers::{ResolvedStream, parse_logical_uri};
 use std::sync::{Arc, RwLock};
 
@@ -42,7 +43,7 @@ impl PlayingUri {
 
 tokio::task_local! {
     /// Set while a pre-warm resolves, so the yt-dlp runner can start its process at background
-    /// priority (see [`crate::setup::lower_child_priority`]).
+    /// priority (see [`crate::platform::env::lower_child_priority`]).
     static BACKGROUND_RESOLVE: bool;
 }
 
@@ -141,6 +142,8 @@ pub fn resolve_provider_uri_blocking(
         None
     };
 
+    // The engine follows no redirects for a stream with extra headers.
+    let stream = block_on_runtime(state, settle_stream_redirects(stream));
     let mut user_agent: Option<String> = None;
     let mut headers = Vec::new();
     for (k, v) in stream.headers {

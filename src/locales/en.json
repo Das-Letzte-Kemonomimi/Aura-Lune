@@ -2399,6 +2399,7 @@
     "subtitle": "Safe batch renaming based on audio metadata tags",
     "noFilesToRename": "No files require renaming.",
     "renameSuccess": "Successfully renamed {0} files.",
+    "renamePartial": "Renamed {0} of {1} files. The others kept their old names.",
     "renameError": "Renaming error: {0}",
     "pattern": "Filename Pattern",
     "availableTags": "Available tags:",
@@ -2443,7 +2444,7 @@
   "downloadHub": {
     "title": "Audio Download & Stream Hub",
     "subtitle": "Direct secure audio downloading with verification and queueing",
-    "directUrl": "Direct audio file URL (HTTP / HTTPS)",
+    "directUrl": "Direct audio file URL (HTTPS)",
     "destinationFolder": "Destination folder",
     "selectFolderPlaceholder": "Select folder...",
     "browse": "Browse",

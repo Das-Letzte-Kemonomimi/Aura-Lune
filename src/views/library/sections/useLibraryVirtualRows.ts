@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { TRACK_ROW_GAP_PX, trackTableRowHeightPx } from '../../../components/track-table';
+import { TRACK_ROW_GAP_PX, trackTableRowHeightPx } from '../../../components/track-table/rowStyles';
 import { useFontDelta } from '../../../hooks/useTypography';
 import { useVirtualScroll } from '../../../hooks/useVirtualScroll';
 import type { LibraryTrackGroup } from '../../../types/library';

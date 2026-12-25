@@ -634,7 +634,7 @@ The pipeline runs these quality jobs concurrently (on `ubuntu-24.04`, except `wi
 3. **`rust-test` (Rust Tests)**:
    - Same toolchain, system libraries (plus PulseAudio) and stub bundle; installs `cargo-nextest`.
    - Starts a headless audio daemon (`pulseaudio -D` with `module-null-sink`) for real pipeline execution.
-   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: engine and timing tests run one at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
+   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: tests that share the sound device or real timers run one at a time, engine tests with their own fake output four at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
 
 4. **`windows-check` (Windows Clippy & Tests)**: runs Clippy and the workspace tests on `windows-latest` (x86_64-msvc). It is informational: a failure does not block a release.
 

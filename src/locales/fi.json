@@ -2399,6 +2399,7 @@
     "subtitle": "Turvallinen tiedostojen uudelleennimeäminen metatietojen perusteella",
     "noFilesToRename": "Ei uudelleennimettäviä tiedostoja.",
     "renameSuccess": "Onnistuneesti uudelleennimetty {0} tiedostoa.",
+    "renamePartial": "{0}/{1} tiedostoa nimettiin uudelleen. Muut säilyttivät vanhan nimensä.",
     "renameError": "Virhe uudelleennimeämisessä: {0}",
     "pattern": "Tiedostonimimalli",
     "availableTags": "Käytettävissä olevat tagit:",
@@ -2443,7 +2444,7 @@
   "downloadHub": {
     "title": "Äänen lataus- ja suoratoistokeskus",
     "subtitle": "Suora ja turvallinen äänilataus varmennuksella ja jonotuksella",
-    "directUrl": "Suora äänitiedoston URL (HTTP / HTTPS)",
+    "directUrl": "Suora äänitiedoston URL (HTTPS)",
     "destinationFolder": "Kohdekansio",
     "selectFolderPlaceholder": "Valitse kansio...",
     "browse": "Selaa",

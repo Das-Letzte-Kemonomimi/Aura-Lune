@@ -1,7 +1,7 @@
 mod common;
 
 use common::{make_dummy_track, setup_test_db};
-use storage::{TrackMetadataUpdate, TrackRecord};
+use storage::{LibraryTrackQuery, RefreshedTags, TrackMetadataUpdate, TrackRecord};
 
 #[tokio::test]
 async fn test_artist_album_and_track_crud() {
@@ -590,4 +590,148 @@ async fn cover_context_recognises_split_albums_in_windows_folders() {
         assert_eq!(context.track_count, alone.track_count);
         assert_eq!(context.sample_tracks, alone.sample_tracks);
     }
+}
+
+#[tokio::test]
+async fn re_read_tags_are_saved_in_one_batch() {
+    let db = setup_test_db().await;
+    let mut first = make_dummy_track("/m/1.flac", "One", "A");
+    first.genre = Some("Old".into());
+    first.tag_version = Some(9);
+    let first = db
+        .save_scanned_track(&first, "Dated", "A", Some(1999), None, None)
+        .await
+        .unwrap();
+    let mut second = make_dummy_track("/m/2.flac", "Two", "A");
+    second.tag_version = Some(1);
+    let second = db
+        .save_scanned_track(&second, "Undated", "A", None, None, None)
+        .await
+        .unwrap();
+
+    let updated = db
+        .update_track_tags_batch(&[
+            RefreshedTags {
+                track_id: first,
+                genre: None,
+                year: Some(2001),
+                composer: Some("Yojiro \"Noda\"; Żółć".into()),
+                tag_version: 3,
+            },
+            RefreshedTags {
+                track_id: second,
+                genre: Some("J-Rock".into()),
+                year: Some(2016),
+                composer: None,
+                tag_version: 3,
+            },
+            RefreshedTags {
+                track_id: 9_999,
+                genre: Some("Nobody".into()),
+                ..Default::default()
+            },
+        ])
+        .await
+        .unwrap();
+    assert_eq!(updated, 2, "an unknown track is not counted");
+
+    let first_track = db.get_track_by_id(first).await.unwrap().unwrap();
+    assert_eq!(first_track.genre, None);
+    assert_eq!(first_track.year, Some(2001));
+    assert_eq!(
+        first_track.composer.as_deref(),
+        Some("Yojiro \"Noda\"; Żółć")
+    );
+    assert_eq!(first_track.tag_version, Some(9), "never goes down");
+    let second_track = db.get_track_by_id(second).await.unwrap().unwrap();
+    assert_eq!(second_track.genre.as_deref(), Some("J-Rock"));
+    assert_eq!(second_track.year, Some(2016));
+    assert_eq!(second_track.composer, None);
+    assert_eq!(second_track.tag_version, Some(3));
+
+    // Only an album without a year takes one from its tracks.
+    for (track, year) in [(&first_track, 1999), (&second_track, 2016)] {
+        let album = db.get_album_by_id(track.album_id.unwrap()).await.unwrap();
+        assert_eq!(album.unwrap().year, Some(year));
+    }
+
+    let found = db
+        .query_library_tracks(&LibraryTrackQuery {
+            search: Some("yojiro".to_string()),
+            page: 1,
+            page_size: 50,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let found: Vec<i64> = found.tracks.iter().map(|track| track.id).collect();
+    assert_eq!(found, [first], "the new composer is searchable");
+
+    assert_eq!(db.update_track_tags_batch(&[]).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn found_covers_are_saved_and_end_the_cooldown() {
+    let db = setup_test_db().await;
+    let mut ids = Vec::new();
+    for title in ["One", "Two", "Three"] {
+        let id = db.upsert_album(title, "A", None, None, None).await.unwrap();
+        db.record_cover_lookup_attempt(id, "not_found", 1_000, None)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+
+    db.update_album_covers(&[
+        (ids[0], "/covers/it's one.jpg".to_string()),
+        (ids[1], "/covers/two.jpg".to_string()),
+        (9_999, "/covers/unknown.jpg".to_string()),
+    ])
+    .await
+    .unwrap();
+    db.update_album_covers(&[]).await.unwrap();
+
+    let covers: Vec<(i64, Option<String>)> =
+        sqlx::query_as("SELECT id, cover_path FROM albums ORDER BY id;")
+            .fetch_all(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        covers,
+        [
+            (ids[0], Some("/covers/it's one.jpg".to_string())),
+            (ids[1], Some("/covers/two.jpg".to_string())),
+            (ids[2], None),
+        ]
+    );
+    let waiting: Vec<i64> = sqlx::query_scalar("SELECT album_id FROM cover_lookup_attempts;")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(waiting, [ids[2]]);
+}
+
+#[tokio::test]
+async fn deleting_tracks_prunes_only_the_albums_left_empty() {
+    let db = setup_test_db().await;
+    let mut entries = Vec::new();
+    for (path, album) in [
+        ("1", "Gone"),
+        ("2", "Gone too"),
+        ("3", "Kept"),
+        ("4", "Kept"),
+    ] {
+        let track = make_dummy_track(&format!("/m/{path}.flac"), path, "A");
+        let id = db
+            .save_scanned_track(&track, album, "A", None, None, None)
+            .await
+            .unwrap();
+        let saved = db.get_track_by_id(id).await.unwrap().unwrap();
+        entries.push((id, saved.album_id));
+    }
+
+    assert_eq!(db.delete_tracks_by_ids(&entries[..3]).await.unwrap(), 3);
+    let albums = db.list_albums().await.unwrap();
+    let titles: Vec<&str> = albums.iter().map(|album| album.title.as_str()).collect();
+    assert_eq!(titles, ["Kept"]);
 }

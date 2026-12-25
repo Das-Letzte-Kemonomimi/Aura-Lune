@@ -65,8 +65,9 @@ pub async fn check_managed_updates(data_dir: &Path) -> Result<Vec<ToolId>, Comma
     let mut outdated = Vec::new();
     let mut last_error = None;
     for tool in ToolId::ALL {
-        let managed = crate::setup::managed_tools_dir_in(data_dir).join(tool.executable_name());
-        if !crate::setup::is_executable_file(&managed) {
+        let managed =
+            crate::platform::env::managed_tools_dir_in(data_dir).join(tool.executable_name());
+        if !crate::platform::env::is_executable_file(&managed) {
             set_update_available(tool, false);
             continue;
         }

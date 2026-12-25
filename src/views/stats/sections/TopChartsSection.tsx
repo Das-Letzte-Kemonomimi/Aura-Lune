@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BarList, type BarListItem, type RankChipLabels } from '../../../components/charts';
+import { BarList, type BarListItem, type RankChipLabels } from '../../../components/charts/BarList';
 import { IconButton, SegmentedControl } from '../../../components/ui';
 import { BarChart3, Medal, Play } from '../../../components/ui/icons';
 import type { TrackRecord } from '../../../types/library';

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { livePlayback } from '../state/livePlayback';
 import type { PlaybackStatus } from '../types/playback';
@@ -9,14 +9,13 @@ import { clampSeekToLoop } from '../utils/abLoop';
 const SEEK_RELEASE_MS = 200;
 
 export interface UseSeekAndLoopOptions {
-  setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
   seekFadeEnabled: boolean;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }
 
 /** Seeking and the A-B loop. They belong together: a seek stays inside the loop, and the loop seeks. */
-export function useSeekAndLoop({ setStatus, seekFadeEnabled, showMessage, loc }: UseSeekAndLoopOptions) {
+export function useSeekAndLoop({ seekFadeEnabled, showMessage, loc }: UseSeekAndLoopOptions) {
   /** True while the listener seeks: engine positions must not pull the slider back. */
   const isSeekingRef = useRef<boolean>(false);
   const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -72,7 +71,6 @@ export function useSeekAndLoop({ setStatus, seekFadeEnabled, showMessage, loc }:
       isSeekingRef.current = true;
       clearReleaseTimer();
       livePlayback.publish({ positionMs: val });
-      setStatus((prev) => ({ ...prev, position_ms: val }));
       try {
         await invoke('seek', { positionMs: val, fade: typeof fade === 'boolean' ? fade : seekFadeEnabled });
       } catch (e: unknown) {
@@ -84,7 +82,7 @@ export function useSeekAndLoop({ setStatus, seekFadeEnabled, showMessage, loc }:
         }, SEEK_RELEASE_MS);
       }
     },
-    [clearReleaseTimer, setStatus, showMessage, loc, seekFadeEnabled],
+    [clearReleaseTimer, showMessage, loc, seekFadeEnabled],
   );
 
   const handleSeek = useCallback((val: number) => handleSeekCommit(val, seekFadeEnabled), [handleSeekCommit, seekFadeEnabled]);

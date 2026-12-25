@@ -359,7 +359,13 @@ fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
         {
             src.set_property("user-agent", ua.as_str());
         }
-        if !headers.is_empty() && src.find_property("extra-headers").is_some() {
+        // The source repeats extra headers, such as a server's token, to every host it is
+        // redirected to. The resolver has followed the redirects already, so it follows none.
+        if !headers.is_empty()
+            && src.find_property("extra-headers").is_some()
+            && src.find_property("automatic-redirect").is_some()
+        {
+            src.set_property("automatic-redirect", false);
             let mut extra = gst::Structure::new_empty("extra-headers");
             for (key, value) in &headers {
                 extra.set(key.as_str(), value.as_str());

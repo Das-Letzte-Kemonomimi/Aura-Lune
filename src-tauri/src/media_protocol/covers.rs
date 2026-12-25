@@ -19,6 +19,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use storage::Database;
 use tauri::http::{Response, StatusCode, header};
 
 /// Builds the URLs of album covers. A cover file that was overwritten in this session gets a new
@@ -101,36 +102,43 @@ pub(super) fn serve_cover_file(
         .ok()
 }
 
+/// Whether an album's cover is a file on this computer, and not a URL or empty.
+fn is_local_cover(cover: &str) -> bool {
+    !cover.trim().is_empty() && !cover.starts_with("http://") && !cover.starts_with("https://")
+}
+
+async fn album_cover_sources(db: &Database, album_id: i64) -> Option<Vec<CoverSource>> {
+    let album = db.get_album_by_id(album_id).await.ok().flatten()?;
+    let cover = album.cover_path.filter(|cover| is_local_cover(cover))?;
+    Some(vec![CoverSource::Image(audio_engine::uri::local_path(
+        &cover,
+    ))])
+}
+
+/// The cover of the track's album, then the track's own file.
+async fn track_cover_sources(db: &Database, track_id: i64) -> Option<Vec<CoverSource>> {
+    let paths = db.get_track_cover_paths(track_id).await;
+    let (track_path, album_cover) = paths.ok().flatten()?;
+    let album_cover = album_cover.filter(|cover| is_local_cover(cover));
+    Some(
+        album_cover
+            .map(|cover| CoverSource::Image(audio_engine::uri::local_path(&cover)))
+            .into_iter()
+            .chain([CoverSource::Audio(audio_engine::uri::local_path(
+                &track_path,
+            ))])
+            .collect(),
+    )
+}
+
 /// Where the cover of an album, a library track or the loaded file comes from, best first.
 pub(super) async fn cover_sources(
     state: &AppState,
     route: &MediaRoute,
 ) -> Option<Vec<CoverSource>> {
-    let is_local = |cover: &String| {
-        !cover.trim().is_empty() && !cover.starts_with("http://") && !cover.starts_with("https://")
-    };
     match route {
-        MediaRoute::AlbumCover { album_id, .. } => {
-            let album = state.db.get_album_by_id(*album_id).await.ok().flatten()?;
-            let cover = album.cover_path.filter(is_local)?;
-            Some(vec![CoverSource::Image(audio_engine::uri::local_path(
-                &cover,
-            ))])
-        }
-        MediaRoute::TrackCover { track_id, .. } => {
-            let paths = state.db.get_track_cover_paths(*track_id).await;
-            let (track_path, album_cover) = paths.ok().flatten()?;
-            let album_cover = album_cover.filter(is_local);
-            Some(
-                album_cover
-                    .map(|cover| CoverSource::Image(audio_engine::uri::local_path(&cover)))
-                    .into_iter()
-                    .chain([CoverSource::Audio(audio_engine::uri::local_path(
-                        &track_path,
-                    ))])
-                    .collect(),
-            )
-        }
+        MediaRoute::AlbumCover { album_id, .. } => album_cover_sources(&state.db, *album_id).await,
+        MediaRoute::TrackCover { track_id, .. } => track_cover_sources(&state.db, *track_id).await,
         MediaRoute::CurrentCover { .. } => {
             let state = state.clone();
             let path = tokio::task::spawn_blocking(move || engine_local_track_path(&state.engine))
@@ -174,6 +182,10 @@ pub async fn resolve_cover_thumbnail_path(
         MediaRoute::ProviderCover {
             provider_id,
             cover_id,
-        } => resolve_provider_cover_path(state, provider_id, cover_id).await,
+        } => resolve_provider_cover_path(&state.providers, provider_id, cover_id).await,
     }
 }
+
+#[cfg(test)]
+#[path = "covers_test.rs"]
+mod tests;

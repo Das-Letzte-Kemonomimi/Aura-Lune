@@ -281,3 +281,92 @@ async fn saving_a_scan_adds_no_raw_artist_names() {
     scan(&db, &track("/m/a/1.flac", "A feat. B", None), "X").await;
     assert!(db.list_artists().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn several_albums_get_their_disc_numbers_at_once() {
+    let db = setup_test_db().await;
+    for (album, disc) in [("Alato", 1), ("Alato", 2), ("Felice", 1), ("Felice", 3)] {
+        let title = format!("{album} [Disc {disc}]");
+        let path = format!("/m/{title}/1.flac");
+        scan(&db, &track(&path, "T", Some("T")), &title).await;
+    }
+    regroup(&db).await;
+    assert_eq!(
+        albums(&db).await,
+        [album("Alato", "T", 2), album("Felice", "T", 2)]
+    );
+    let discs: Vec<i64> = sqlx::query_scalar("SELECT disc_no FROM tracks ORDER BY id;")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(discs, [1, 2, 1, 3]);
+}
+
+/// `(album id, status)` of every remembered cover search.
+async fn cover_attempts(db: &Database) -> Vec<(i64, String)> {
+    sqlx::query_as("SELECT album_id, status FROM cover_lookup_attempts ORDER BY album_id;")
+        .fetch_all(db.pool())
+        .await
+        .unwrap()
+}
+
+/// One folder whose songs are in three album rows. The last row is the one that stays, and the
+/// second has a cover, which makes it a better source than the first. Returns the row ids.
+async fn split_album(db: &Database) -> [i64; 3] {
+    let mut rows = [0; 3];
+    for (n, (artist, tag)) in [("A", None), ("B", None), ("C", Some("Composer"))]
+        .into_iter()
+        .enumerate()
+    {
+        let id = scan(db, &track(&format!("/m/x/{n}.flac"), artist, tag), "OST").await;
+        let saved = db.get_track_by_id(id).await.unwrap().unwrap();
+        rows[n] = saved.album_id.unwrap();
+    }
+    assert!(rows.is_sorted());
+    db.update_album_cover(rows[1], "/covers/ost.jpg", None)
+        .await
+        .unwrap();
+    rows
+}
+
+#[tokio::test]
+async fn a_merged_album_keeps_the_cover_attempt_of_its_best_source() {
+    let db = setup_test_db().await;
+    let [first, with_cover, kept] = split_album(&db).await;
+    for (id, status) in [(first, "not_found"), (with_cover, "error")] {
+        db.record_cover_lookup_attempt(id, status, 1_000, None)
+            .await
+            .unwrap();
+    }
+    regroup(&db).await;
+    assert_eq!(albums(&db).await, [album("OST", "Composer", 3)]);
+    assert_eq!(cover_attempts(&db).await, [(kept, "error".to_string())]);
+}
+
+#[tokio::test]
+async fn a_source_without_a_cover_attempt_is_passed_over() {
+    let db = setup_test_db().await;
+    let [first, _, kept] = split_album(&db).await;
+    db.record_cover_lookup_attempt(first, "not_found", 1_000, None)
+        .await
+        .unwrap();
+    regroup(&db).await;
+    assert_eq!(cover_attempts(&db).await, [(kept, "not_found".to_string())]);
+}
+
+#[tokio::test]
+async fn a_merged_album_keeps_its_own_cover_attempt() {
+    let db = setup_test_db().await;
+    let [first, with_cover, kept] = split_album(&db).await;
+    for (id, status) in [
+        (first, "not_found"),
+        (with_cover, "error"),
+        (kept, "ambiguous"),
+    ] {
+        db.record_cover_lookup_attempt(id, status, 1_000, None)
+            .await
+            .unwrap();
+    }
+    regroup(&db).await;
+    assert_eq!(cover_attempts(&db).await, [(kept, "ambiguous".to_string())]);
+}

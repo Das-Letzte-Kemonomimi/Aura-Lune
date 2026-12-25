@@ -1,26 +1,65 @@
 //! Where downloads may be written, and temporary files.
 
 use super::*;
+use metadata::fs_util::resolve_for_write;
 
 /// Checks a download target against the shared `domain::paths::check_write_target` rules:
 /// an absolute path, no `..`, outside system directories and hidden `$HOME` entries
 /// (except the app's data/cache directories, where AI models go).
-pub fn validate_safe_destination_path(path: &Path) -> Result<(), DownloadError> {
+///
+/// Returns the path to write to, with the links of its folder resolved. The rules hold for both
+/// spellings. A link as the file itself stays: the finished download replaces it.
+pub fn validate_safe_destination_path(path: &Path) -> Result<PathBuf, DownloadError> {
     let homes: Vec<PathBuf> = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
         .into_iter()
         .flat_map(with_resolved)
         .collect();
-    #[cfg(windows)]
-    let app_roots: Vec<PathBuf> = ["LOCALAPPDATA", "APPDATA"]
+    let mut roots = app_roots(&homes);
+    // As given first: resolving would hide a `..`.
+    check(path, &homes, &roots)?;
+
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(DownloadError::PathTraversal(format!(
+            "Path not allowed {}: no file name",
+            path.display()
+        )));
+    };
+    let resolved = resolve_for_write(parent)?.join(name);
+    // Users move the app folder or the large ones in it to another disk with a link.
+    let linked: Vec<PathBuf> = roots
+        .iter()
+        .flat_map(|root| [root.clone(), root.join("models"), root.join("bin")])
+        .filter_map(|dir| resolve_for_write(&dir).ok())
+        .collect();
+    roots.extend(linked);
+    check(&resolved, &homes, &roots)?;
+    Ok(resolved)
+}
+
+fn check(path: &Path, homes: &[PathBuf], roots: &[PathBuf]) -> Result<(), DownloadError> {
+    let homes: Vec<&Path> = homes.iter().map(PathBuf::as_path).collect();
+    let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
+    domain::paths::check_write_target(path, &homes, &roots)
+        .map_err(|e| DownloadError::PathTraversal(e.to_string()))
+}
+
+/// The app's own data and cache directories.
+#[cfg(windows)]
+fn app_roots(_homes: &[PathBuf]) -> Vec<PathBuf> {
+    ["LOCALAPPDATA", "APPDATA"]
         .iter()
         .filter_map(|var| std::env::var_os(var).map(PathBuf::from))
         .flat_map(with_resolved)
         .flat_map(|base| [base.join("auralune"), base.join("com.auralune.player")])
-        .collect();
-    #[cfg(not(windows))]
-    let app_roots: Vec<PathBuf> = [
+        .collect()
+}
+
+/// The app's own data and cache directories.
+#[cfg(not(windows))]
+fn app_roots(homes: &[PathBuf]) -> Vec<PathBuf> {
+    [
         ("XDG_DATA_HOME", ".local/share"),
         ("XDG_CACHE_HOME", ".cache"),
     ]
@@ -37,11 +76,7 @@ pub fn validate_safe_destination_path(path: &Path) -> Result<(), DownloadError> 
     // AI models, the stem cache, and the managed AppImage live in `<base>/auralune/...`
     // (audio_engine::model_manager, updater), and Tauri data lives in `<base>/com.auralune.player`.
     .flat_map(|base| [base.join("auralune"), base.join("com.auralune.player")])
-    .collect();
-    let homes: Vec<&Path> = homes.iter().map(PathBuf::as_path).collect();
-    let roots: Vec<&Path> = app_roots.iter().map(|p| p.as_path()).collect();
-    domain::paths::check_write_target(path, &homes, &roots)
-        .map_err(|e| DownloadError::PathTraversal(e.to_string()))
+    .collect()
 }
 
 /// `dir` as given, plus its symlink-free form. Destinations arrive in either one where the
