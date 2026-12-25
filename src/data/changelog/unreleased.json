@@ -3,16 +3,16 @@
   "changed": [],
   "fixed": [
     {
-      "en": "Songs keep their plays, ratings and playlists when you delete one of their copies or rename a file in a watched folder, even if the other copy is on an unplugged drive.",
-      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy usuniesz jedną z ich kopii lub zmienisz nazwę pliku w obserwowanym folderze, nawet jeśli druga kopia jest na odłączonym dysku."
+      "en": "Songs keep their plays, ratings and playlists when you delete one of their copies (even if the other one is on an unplugged drive) or rename a file in a watched folder.",
+      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy usuniesz jedną z ich kopii (nawet jeśli druga jest na odłączonym dysku) lub zmienisz nazwę pliku w obserwowanym folderze."
     },
     {
       "en": "Renaming files no longer replaces one song of your library with another, even when you allow overwriting.",
       "pl": "Zmiana nazw plików nie zastępuje już jednego utworu z biblioteki innym, nawet gdy zezwolisz na nadpisywanie."
     },
     {
-      "en": "If restoring a safety copy is interrupted and your library cannot be put back right away, Aura-Lune now tells you instead of starting with an empty library.",
-      "pl": "Jeśli przywracanie kopii bezpieczeństwa zostanie przerwane i biblioteki nie da się od razu odtworzyć, Aura-Lune poinformuje o tym, zamiast uruchamiać się z pustą biblioteką."
+      "en": "If restoring a safety copy is interrupted and your library cannot be put back right away, Aura-Lune now tells you instead of starting with an empty library. A restore that failed is also reported the next time the app starts.",
+      "pl": "Jeśli przywracanie kopii bezpieczeństwa zostanie przerwane i nie da się od razu przywrócić biblioteki, Aura-Lune poinformuje o tym, zamiast uruchamiać się z pustą biblioteką. O nieudanym przywracaniu dowiesz się też przy następnym uruchomieniu."
     },
     {
       "en": "While an update waits to be installed, restoring settings, sound or a safety copy is refused right away and no longer pushes out older safety copies.",
@@ -53,6 +53,14 @@
     {
       "en": "Diagnostic reports now hide more kinds of passwords, tokens and cookies.",
       "pl": "Raporty diagnostyczne ukrywają teraz więcej rodzajów haseł, tokenów i ciasteczek."
+    },
+    {
+      "en": "Chords you corrected by hand are kept when copies of a song are merged.",
+      "pl": "Ręcznie poprawione akordy zostają zachowane przy scalaniu kopii utworu."
+    },
+    {
+      "en": "With playback set to \"Single track\", opening two files one right after the other now plays the last one, even if the first is on a slow drive. If a file you pick cannot be opened, the song from before no longer starts again.",
+      "pl": "Przy ustawieniu „Pojedynczy utwór” po szybkim otwarciu dwóch plików gra teraz ten ostatni, nawet jeśli pierwszy jest na wolnym dysku. Jeśli wybranego pliku nie da się otworzyć, poprzedni utwór nie zaczyna już grać od nowa."
     }
   ]
 }
