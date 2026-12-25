@@ -1,6 +1,12 @@
 //! Play, pause, stop and seek, as used by commands, media keys and the tray.
 
 use super::*;
+use std::sync::LazyLock;
+use tokio::sync::watch;
+
+#[cfg(test)]
+#[path = "transport_test.rs"]
+mod tests;
 
 pub async fn enqueue_and_play_files(
     files: Vec<String>,
@@ -74,11 +80,112 @@ pub async fn enqueue_and_play_files(
     let _ = app_handle.emit("queue_changed", ());
 }
 
+/// Lets the file opened last win. Files are checked before they are loaded, and on a sleeping disk
+/// that takes longer than opening another file.
+struct LoadOrder(watch::Sender<Loads>);
+
+/// Loads are numbered from 1 in the order they were asked for.
+#[derive(Default)]
+struct Loads {
+    issued: u64,
+    running: Vec<u64>,
+    /// The newest one that succeeded.
+    loaded: u64,
+}
+
+/// One load, running until this is dropped.
+struct LoadTicket<'a> {
+    loads: &'a watch::Sender<Loads>,
+    number: u64,
+}
+
+impl Drop for LoadTicket<'_> {
+    fn drop(&mut self) {
+        self.loads
+            .send_modify(|loads| loads.running.retain(|number| *number != self.number));
+    }
+}
+
+impl LoadOrder {
+    fn new() -> Self {
+        Self(watch::Sender::new(Loads::default()))
+    }
+
+    fn take_ticket(&self) -> LoadTicket<'_> {
+        let mut number = 0;
+        self.0.send_modify(|loads| {
+            loads.issued += 1;
+            number = loads.issued;
+            loads.running.push(number);
+        });
+        LoadTicket {
+            loads: &self.0,
+            number,
+        }
+    }
+
+    /// Runs `check`, then `load` with what it found. Returns `false`, and no error, when something
+    /// asked for later is loaded instead. After a `check` that was overtaken it does not load.
+    ///
+    /// It returns only once that is loaded: the caller plays next, and would start the song from
+    /// before otherwise. If everything asked for later fails, this one is loaded after all.
+    async fn run<S, E, L>(
+        &self,
+        check: impl Future<Output = Result<S, E>>,
+        load: impl FnOnce(S) -> L,
+    ) -> Result<bool, E>
+    where
+        L: Future<Output = Result<(), E>>,
+    {
+        let ticket = self.take_ticket();
+        let checked = check.await;
+        let overtaken = self
+            .0
+            .subscribe()
+            .wait_for(|loads| {
+                loads.loaded > ticket.number
+                    || loads.running.iter().all(|number| *number <= ticket.number)
+            })
+            .await
+            .is_ok_and(|loads| loads.loaded > ticket.number);
+        if overtaken {
+            return Ok(false);
+        }
+
+        let result = load(checked?).await;
+        // The engine drops a load that another one overtook on the way.
+        let mut overtaken = false;
+        self.0.send_modify(|loads| {
+            overtaken = loads.loaded > ticket.number;
+            if result.is_ok() && !overtaken {
+                loads.loaded = ticket.number;
+            }
+        });
+        if overtaken {
+            return Ok(false);
+        }
+        result.map(|()| true)
+    }
+}
+
 /// Loads a file, a stream address or a provider track without playing it, and announces it.
+/// When another one was opened since and is loaded, that one stays and this does nothing.
 pub async fn load_internal(state: &AppState, path: &str) -> Result<(), CommandError> {
-    let source = playable_or_library_source(&state.db, path).await?;
+    static ORDER: LazyLock<LoadOrder> = LazyLock::new(LoadOrder::new);
     let state_bg = state.clone();
-    tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&source)).await??;
+    let loaded = ORDER
+        .run(
+            playable_or_library_source(&state.db, path),
+            |source| async {
+                tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&source)).await??;
+                Ok(())
+            },
+        )
+        .await?;
+    if !loaded {
+        info!("Not loading a file, because another one was opened after it");
+        return Ok(());
+    }
 
     clear_radio_state(state);
 
