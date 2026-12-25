@@ -187,6 +187,7 @@ impl Database {
 
     /// Stores re-read tags and bumps `tag_version` for a batch of existing tracks.
     /// Also fills `albums.year` when an album currently has no release year.
+    /// Returns how many of the tracks exist. A track may be listed only once.
     pub async fn update_track_tags_batch(
         &self,
         updates: &[RefreshedTags],
@@ -194,28 +195,42 @@ impl Database {
         if updates.is_empty() {
             return Ok(0);
         }
+        let rows: Vec<_> = updates
+            .iter()
+            .map(|tags| {
+                (
+                    tags.track_id,
+                    &tags.genre,
+                    tags.year,
+                    &tags.composer,
+                    tags.tag_version,
+                )
+            })
+            .collect();
         let mut tx = self.pool.begin().await?;
-        let mut updated = 0usize;
-        for tags in updates {
-            let res = sqlx::query(
-                r#"
-                UPDATE tracks
-                SET genre = ?1,
-                    year = ?2,
-                    composer = ?3,
-                    tag_version = MAX(tag_version, ?4)
-                WHERE id = ?5;
-                "#,
+        let updated = sqlx::query(
+            r#"
+            WITH read AS (
+                SELECT json_extract(value, '$[0]') AS track_id,
+                       json_extract(value, '$[1]') AS genre,
+                       json_extract(value, '$[2]') AS year,
+                       json_extract(value, '$[3]') AS composer,
+                       json_extract(value, '$[4]') AS tag_version
+                FROM json_each(?1)
             )
-            .bind(&tags.genre)
-            .bind(tags.year)
-            .bind(&tags.composer)
-            .bind(tags.tag_version)
-            .bind(tags.track_id)
-            .execute(&mut *tx)
-            .await?;
-            updated += res.rows_affected() as usize;
-        }
+            UPDATE tracks
+            SET genre = read.genre,
+                year = read.year,
+                composer = read.composer,
+                tag_version = MAX(tracks.tag_version, read.tag_version)
+            FROM read
+            WHERE tracks.id = read.track_id;
+            "#,
+        )
+        .bind(serde_json::to_string(&rows)?)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected() as usize;
 
         // Once per album, however many of its tracks were read.
         let years: Vec<(i64, i64)> = updates
