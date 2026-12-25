@@ -10,6 +10,10 @@ impl AudioEngine {
         // track); advancing here as well would skip a song.
         if self.manual_switches.load(Ordering::SeqCst) > 0 {
             info!("End of track during a manual track switch; the switch owns the queue");
+            // The switch may fail and leave this track in place, and it ends only once.
+            let mut inner = self.inner.lock_safe();
+            inner.transport.deferred_eos =
+                Some((inner.transport.source_gen, inner.transport.seek_seq));
             return;
         }
         if !self.defer_eos.load(Ordering::Relaxed) {
@@ -23,6 +27,26 @@ impl AudioEngine {
         }
         self.holds.begin_move(self.state() == PlaybackState::Paused);
         events.push(PlayerEvent::EosPending(self.eos_ticket()));
+    }
+
+    /// Catches up with the end of a track that came during a track change. If the change went
+    /// through or the listener seeked, the track that ended is gone or plays again, and nothing
+    /// happens; if the change failed, the track is still loaded and over.
+    pub(crate) fn retry_deferred_eos(&self, events: &mut Vec<PlayerEvent>) {
+        if self.is_changing_track() {
+            return;
+        }
+        let is_still_ended = {
+            let mut inner = self.inner.lock_safe();
+            let Some(ended) = inner.transport.deferred_eos.take() else {
+                return;
+            };
+            ended == (inner.transport.source_gen, inner.transport.seek_seq)
+        };
+        if is_still_ended {
+            info!("The track change failed after the track had ended; moving on from it now");
+            self.handle_eos(events);
+        }
     }
 
     fn eos_ticket(&self) -> EosTicket {
@@ -171,7 +195,12 @@ impl AudioEngine {
                 queue.next().cloned()
             };
             let Some(item) = next_item else {
-                let _ = self.stop();
+                // After a failed load the queue is on a track that is not the loaded one.
+                let _ = if attempt > 1 {
+                    self.stop_unloaded()
+                } else {
+                    self.stop()
+                };
                 return;
             };
             if defer_remote && item.uri.starts_with("auralune-provider://") {
@@ -219,7 +248,7 @@ impl AudioEngine {
                 }
             }
         }
-        let _ = self.stop();
+        let _ = self.stop_unloaded();
     }
 
     fn mark_stopped(&self) {

@@ -304,6 +304,7 @@ impl AudioEngine {
                 deferred_seek_started_at: None,
                 end_fading: false,
                 deferred_handover: None,
+                deferred_eos: None,
                 seek_seq: 0,
                 source_gen: 0,
                 crossfade_duration_ms: 1500,
