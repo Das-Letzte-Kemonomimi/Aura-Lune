@@ -428,7 +428,7 @@ flowchart LR
 - **Główna architektura systemu**: [`docs/architecture.md`](docs/architecture.md)
 
 <details>
-<summary><b>Katalog decyzji architektonicznych (ADR 0001–0014)</b></summary>
+<summary><b>Katalog decyzji architektonicznych (ADR 0001–0035)</b></summary>
 
 - [ADR 0001: Integracja potoku GStreamer i silników DSP](docs/adr/0001-dsp-engine-integration.md)
 - [ADR 0002: Kodeki Bluetooth Pro Audio i bezpieczeństwo plików](docs/adr/0002-pro-audio-bluetooth-codecs-and-file-safety.md)
@@ -444,6 +444,27 @@ flowchart LR
 - [ADR 0012: Analiza Muzyczna (Akordy, Nuty i Separacja Stemów)](docs/adr/0012-music-analysis-chords-notes-and-stem-separation.md)
 - [ADR 0013: Projekty Stemów w stylu Moises i kaskadowa separacja](docs/adr/0013-stem-projects-fine-grained-cascaded-separation.md)
 - [ADR 0014: Katalog AutoEQ i dopasowanie do silnika](docs/adr/0014-autoeq-catalog-and-engine-matching.md)
+- [ADR 0015: Jeden własny element GStreamer dla tonacji i tempa](docs/adr/0015-custom-dsp-element.md)
+- [ADR 0016: Tonacja i tempo przed kolejką wyjściową, pozostałe efekty za nią](docs/adr/0016-effects-after-output-queue.md)
+- [ADR 0017: Łączenie utworów w jednym działającym potoku](docs/adr/0017-joining-tracks-in-one-pipeline.md)
+- [ADR 0018: Odtwarzaniem steruje backend, a nie interfejs](docs/adr/0018-backend-playback-ticker.md)
+- [ADR 0019: Szybko zmienny stan poza stanem Reacta](docs/adr/0019-fast-state-outside-react.md)
+- [ADR 0020: Własny analizator zamiast elementu spectrum z GStreamera](docs/adr/0020-own-visualizer-analyser.md)
+- [ADR 0021: Sprawdzany kontrakt między frontendem a komendami backendu](docs/adr/0021-typed-ipc-contract.md)
+- [ADR 0022: Odczyt biblioteki z SQLite stronami](docs/adr/0022-library-read-in-pages.md)
+- [ADR 0023: Ręcznie pisane migracje śledzone przez `PRAGMA user_version`](docs/adr/0023-versioned-schema-migrations.md)
+- [ADR 0024: Brakujący plik to nie usunięty plik](docs/adr/0024-missing-files-are-kept.md)
+- [ADR 0025: Zapis odsłuchów jako zdarzeń w backendzie](docs/adr/0025-play-events-recorded-by-backend.md)
+- [ADR 0026: Własny protokół do przekazywania multimediów do WebView](docs/adr/0026-media-protocol.md)
+- [ADR 0027: yt-dlp jako program zewnętrzny](docs/adr/0027-yt-dlp-as-external-tool.md)
+- [ADR 0028: Lokalne podobieństwo brzmienia z `tract`](docs/adr/0028-local-sound-similarity.md)
+- [ADR 0029: Separacja stemów tylko wbudowanym DSP](docs/adr/0029-stems-use-built-in-dsp.md)
+- [ADR 0030: Kod systemowy za wyraźną granicą](docs/adr/0030-operating-system-boundary.md)
+- [ADR 0031: Jeden kanał wydań, publikowany przez wypchnięcie `main`](docs/adr/0031-single-release-channel.md)
+- [ADR 0032: Samodzielna aktualizacja tylko zarządzanych instalacji](docs/adr/0032-self-update-only-managed-installs.md)
+- [ADR 0033: Archiwum przenośne i Flatpak wśród pakietów dla Linuksa](docs/adr/0033-portable-archive-and-flatpak.md)
+- [ADR 0034: Wykonawcy i albumy ustalani na podstawie całej biblioteki](docs/adr/0034-library-wide-artist-grouping.md)
+- [ADR 0035: Resetowanie i przywracanie przy następnym uruchomieniu](docs/adr/0035-maintenance-at-next-start.md)
 
 </details>
 
