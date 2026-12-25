@@ -2,6 +2,7 @@ use auralune_desktop::commands::integrations::search::secrets::write_private_fil
 #[cfg(unix)]
 use auralune_desktop::commands::paths::{
     ensure_exportable, ensure_writable, ensure_writable_in, in_chosen_folder,
+    is_beside_the_picked_file,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -124,6 +125,36 @@ fn an_export_is_refused_where_a_numbered_name_would_land_elsewhere() {
     assert!(ensure_exportable(&link).is_err(), "a link");
     assert_eq!(ensure_exportable(&song).unwrap(), song);
     assert!(ensure_exportable(&base.join("new.opus")).is_ok());
+}
+
+/// The Flatpak document portal as an app sees it once links are resolved.
+#[cfg(unix)]
+#[test]
+fn a_file_picked_through_the_flatpak_portal_can_be_written() {
+    for p in [
+        "/run/flatpak/doc/6e1c2a/playlist.m3u8",
+        "/run/flatpak/doc/6e1c2a/Music/song.opus",
+    ] {
+        let picked = PathBuf::from(p);
+        assert_eq!(ensure_writable(&picked).unwrap(), picked);
+        assert_eq!(ensure_exportable(&picked).unwrap(), picked);
+    }
+}
+
+/// The portal lists the one file it was asked for, and nothing before a new file is saved.
+#[cfg(unix)]
+#[test]
+fn a_name_beside_the_picked_file_is_told_from_the_picked_name() {
+    let temp = TempDir::new("beside_picked");
+    let song = temp.0.join("song.flac");
+    assert!(!is_beside_the_picked_file(&song), "a new file to save");
+
+    fs::write(&song, b"audio").unwrap();
+    assert!(!is_beside_the_picked_file(&song), "the picked file");
+    assert!(is_beside_the_picked_file(&temp.0.join("song.lrc")));
+    assert!(!is_beside_the_picked_file(
+        &temp.0.join("missing/song.flac")
+    ));
 }
 
 #[test]

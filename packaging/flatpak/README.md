@@ -53,6 +53,9 @@ flatpak override --user --filesystem=/path/to/your/music com.auralune.player
 A folder picked in the file dialog without this still opens, through the desktop's document
 portal, but new files in it may not be noticed on their own.
 
+A single file picked outside these folders gives the app that file only. It cannot rename it or save
+anything beside it, such as lyrics or a converted copy: choose where to save the copy instead.
+
 ## How the build works
 
 Flatpak builds without network access, so every dependency is listed up front with its checksum:
