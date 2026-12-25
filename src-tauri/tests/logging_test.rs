@@ -217,12 +217,46 @@ fn sanitize_redacts_emby_token_in_header_tuple_and_structure_forms() {
             "extra-headers, X-Emby-Token=(string)v4lue, retries=(int)3;",
             "extra-headers, X-Emby-Token=(string)[REDACTED], retries=(int)3;",
         ),
+        // As `{:#?}` prints it.
+        (
+            "(\n    \"X-Emby-Token\",\n    \"v4lue\",\n)",
+            "(\n    \"X-Emby-Token\",\n    \"[REDACTED]\",\n)",
+        ),
         (
             r#"X-Emby-Token=(string)"v4lue";"#,
             r#"X-Emby-Token=(string)"[REDACTED]";"#,
         ),
     ] {
         assert_eq!(sanitize_log_text(raw), expected);
+    }
+}
+
+#[test]
+fn sanitize_skips_any_white_space_before_the_value() {
+    for (raw, expected) in [
+        ("token:\tv4lue", "token:\t[REDACTED]"),
+        ("password= \t v4lue", "password= \t [REDACTED]"),
+        ("(\"token\",\t\"v4lue\")", "(\"token\",\t\"[REDACTED]\")"),
+        ("Cookie:\ta=1; b=2", "Cookie:\t[REDACTED]"),
+        (
+            "token: Some(\n    \"v4lue\",\n)",
+            "token: Some(\n    \"[REDACTED]\",\n)",
+        ),
+    ] {
+        assert_eq!(sanitize_log_text(raw), expected);
+    }
+}
+
+#[test]
+fn sanitize_redacts_keys_written_with_hyphens() {
+    for key in ["X-Api-Key", "api-key", "session-key"] {
+        for (before, after) in [(": ", ""), ("=", ""), ("\": \"", "\""), ("\", \"", "\")")] {
+            let quote = if before.starts_with('"') { "(\"" } else { "" };
+            assert_eq!(
+                sanitize_log_text(&format!("sent {quote}{key}{before}v4lue{after}")),
+                format!("sent {quote}{key}{before}[REDACTED]{after}")
+            );
+        }
     }
 }
 
@@ -314,6 +348,8 @@ fn sanitize_keeps_harmless_words() {
         "cookies_file_path=/x",
         "auralune::access_token::store ready",
         "a token, \"then\" a word",
+        r#"fields: ["token", "username"]"#,
+        r#"expected "token", "status" or "id""#,
         "status=ok",
     ] {
         assert_eq!(sanitize_log_text(text), text);
