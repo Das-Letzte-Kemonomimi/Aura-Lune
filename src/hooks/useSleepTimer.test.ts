@@ -214,6 +214,46 @@ describe('useSleepTimer hook', () => {
     expect(showMessage).toHaveBeenCalledWith(loc.notifications.sleepTimerTrackEnded);
   });
 
+  it('a muted player stays muted through the fade and after it', () => {
+    statusRef.current = { ...statusRef.current, volume: 0 };
+    const { result } = renderHook(() =>
+      useSleepTimer({ statusRef, filePath: 'file:///music/test.flac', showMessage, loc })
+    );
+
+    act(() => {
+      result.current.handleSetSleepTimer(31 / 60, true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(31000);
+    });
+
+    const volumes = mockInvoke.mock.calls
+      .filter(([cmd]) => cmd === 'set_volume')
+      .map(([, args]) => (args as { volume: number }).volume);
+    expect(mockInvoke).toHaveBeenCalledWith('pause');
+    expect(volumes.length).toBeGreaterThan(1);
+    expect(volumes.every((v) => v === 0)).toBe(true);
+  });
+
+  it('starting a new timer during the fade brings the original volume back first', () => {
+    const { result } = renderHook(() =>
+      useSleepTimer({ statusRef, filePath: 'file:///music/test.flac', showMessage, loc })
+    );
+
+    act(() => {
+      result.current.handleSetSleepTimer(31 / 60, true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(10000);
+    });
+    mockInvoke.mockClear();
+
+    act(() => {
+      result.current.handleSetSleepTimer(5, true);
+    });
+    expect(mockInvoke).toHaveBeenCalledWith('set_volume', { volume: 0.8 });
+  });
+
   it('keeps counting down when the host re-renders with a new showMessage every 100 ms', () => {
     // Regression: during playback App renders ~10×/s, and `showMessage` was a new function
     // on every render. The 1 s interval was restarted before it could run.

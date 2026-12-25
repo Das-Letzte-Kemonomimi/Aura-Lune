@@ -24,14 +24,13 @@ function clearFrame(ref: React.RefObject<number | null>): void {
 
 export interface UseVolumeControllerOptions {
   statusRef: React.RefObject<PlaybackStatus>;
-  setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
   instantVolume: boolean;
   showMessage: (msg: string, isError?: boolean) => void;
   loc: Translations;
 }
 
 /** Volume and mute: moves the slider at once, sends at most one change per frame, saves the last level. */
-export function useVolumeController({ statusRef, setStatus, instantVolume, showMessage, loc }: UseVolumeControllerOptions) {
+export function useVolumeController({ statusRef, instantVolume, showMessage, loc }: UseVolumeControllerOptions) {
   const lastNonZeroVolRef = useRef<number>(1.0);
   const instantVolumeRef = useRef<boolean>(instantVolume);
   useEffect(() => {
@@ -83,28 +82,15 @@ export function useVolumeController({ statusRef, setStatus, instantVolume, showM
     [send],
   );
 
-  const showVolume = useCallback(
-    (volume: number) => {
-      livePlayback.publish({ volume });
-      statusRef.current = { ...statusRef.current, volume };
-    },
-    [statusRef],
-  );
+  /** Only the live store: App state does not follow the volume, so `App` does not render for it. */
+  const showVolume = useCallback((volume: number) => livePlayback.publish({ volume }), []);
 
-  const commitVolume = useCallback(
-    (volume: number) => {
-      showVolume(volume);
-      setStatus((prev) => ({ ...prev, volume }));
-    },
-    [setStatus, showVolume],
-  );
-
-  /** Moves the slider along the engine's own ramp; `App` hears of it once, at the end. */
+  /** Moves the slider along the engine's own ramp. */
   const animateSlider = useCallback(
     (target: number) => {
       const start = currentVolume(statusRef.current.volume);
       if (Math.abs(start - target) <= 0.01) {
-        commitVolume(target);
+        showVolume(target);
         return;
       }
       const startedAt = performance.now();
@@ -112,7 +98,7 @@ export function useVolumeController({ statusRef, setStatus, instantVolume, showM
         const progress = Math.min(1, (now - startedAt) / SMOOTH_JUMP_RAMP_MS);
         if (progress >= 1) {
           sliderFrameRef.current = null;
-          commitVolume(target);
+          showVolume(target);
           return;
         }
         showVolume(start + (target - start) * 0.5 * (1 - Math.cos(Math.PI * progress)));
@@ -120,7 +106,7 @@ export function useVolumeController({ statusRef, setStatus, instantVolume, showM
       };
       sliderFrameRef.current = requestAnimationFrame(step);
     },
-    [commitVolume, showVolume, statusRef],
+    [showVolume, statusRef],
   );
 
   /** `immediate` marks a finished change (a click, a key, the end of a drag). */
@@ -155,10 +141,10 @@ export function useVolumeController({ statusRef, setStatus, instantVolume, showM
       clearFrame(sendFrameRef);
       pendingVolumeRef.current = null;
       send(clamped, instant ? INSTANT_VOLUME_RAMP_MS : SMOOTH_JUMP_RAMP_MS);
-      if (instant) commitVolume(clamped);
+      if (instant) showVolume(clamped);
       else animateSlider(clamped);
     },
-    [animateSlider, commitVolume, send, sendCoalesced, showVolume],
+    [animateSlider, send, sendCoalesced, showVolume],
   );
 
   const handleToggleMute = useCallback(() => {
