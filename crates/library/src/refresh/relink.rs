@@ -102,6 +102,12 @@ pub(super) struct MissingRows {
     to_delete: Vec<(i64, Option<i64>)>,
 }
 
+impl MissingRows {
+    pub(super) fn has_deletions(&self) -> bool {
+        !self.to_delete.is_empty()
+    }
+}
+
 /// Looks for the moved files of the vanished ones. A row without one is to be deleted, unless it
 /// is among `copies_away`: its merged copy may still be there, so it counts as unavailable.
 pub(super) async fn sort_missing(
