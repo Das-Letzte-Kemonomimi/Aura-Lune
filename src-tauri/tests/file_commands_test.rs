@@ -1,6 +1,8 @@
-//! Commands that change the listener's own files: renaming songs.
+//! Commands that change the listener's own files: renaming songs and editing their tags.
 
-use audio_engine::AudioEngine;
+use audio_engine::{AudioEngine, TrackMetadataFullDto, read_track_metadata};
+use auralune_desktop::commands::error::{CommandError, ErrorCode};
+use auralune_desktop::commands::metadata::save_track_tags;
 use auralune_desktop::commands::renamer::rename_tracks;
 use gstreamer as gst;
 use std::path::{Path, PathBuf};
@@ -64,6 +66,23 @@ impl Library {
             .unwrap()
     }
 
+    /// A real, tagged audio file in the music folder.
+    fn add_tone(&self, name: &str) -> PathBuf {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/tagged/tone.flac");
+        let path = self.path(name);
+        std::fs::copy(fixture, &path).unwrap();
+        path
+    }
+
+    async fn save_tags(&self, id: i64, path: &str) -> Result<(), CommandError> {
+        save_track_tags(&self.db, &self.engine, id, path, new_tags()).await
+    }
+
+    async fn title_of(&self, id: i64) -> String {
+        self.db.get_track_by_id(id).await.unwrap().unwrap().title
+    }
+
     /// The file the library has for a track.
     async fn file_of(&self, id: i64) -> PathBuf {
         let track = self.db.get_track_by_id(id).await.unwrap().unwrap();
@@ -88,6 +107,16 @@ fn text(path: &Path) -> String {
 
 fn content(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
+}
+
+fn new_tags() -> TrackMetadataFullDto {
+    TrackMetadataFullDto {
+        title: "New title".to_string(),
+        artist: "New artist".to_string(),
+        album: Some("New album".to_string()),
+        track_no: Some(7),
+        ..TrackMetadataFullDto::default()
+    }
 }
 
 fn track_at(path: &Path) -> TrackRecord {
@@ -332,4 +361,84 @@ async fn two_songs_swapping_names_are_both_kept() {
     lib.rename(&items, true).await;
     assert_eq!(lib.content_of(first).await, "a.flac");
     assert_eq!(lib.content_of(second).await, "b.flac");
+}
+
+#[tokio::test]
+async fn edited_tags_reach_the_file_and_the_library() {
+    let lib = Library::new().await;
+    let file = lib.add_tone("a.flac");
+    let id = lib.add_row(&file).await;
+
+    lib.save_tags(id, &text(&file)).await.unwrap();
+
+    let written = read_track_metadata(&text(&file)).unwrap();
+    assert_eq!(written.title, "New title");
+    assert_eq!(written.artist, "New artist");
+    assert_eq!(written.album.as_deref(), Some("New album"));
+    assert_eq!(written.track_no, Some(7));
+
+    let rows = lib.db.get_tracks_with_album_by_ids(&[id]).await.unwrap();
+    let (track, album) = &rows[&id];
+    assert_eq!(track.title, "New title");
+    assert_eq!(track.artist, "New artist");
+    assert_eq!(track.track_no, Some(7));
+    assert_eq!(album.as_deref(), Some("New album"));
+}
+
+#[tokio::test]
+async fn tags_are_only_written_to_the_file_of_the_track() {
+    let lib = Library::new().await;
+    let file = lib.add_tone("a.flac");
+    let other = lib.add_tone("b.flac");
+    let id = lib.add_row(&file).await;
+    let before = std::fs::read(&file).unwrap();
+
+    let error = lib.save_tags(id, &text(&other)).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::Validation);
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert_eq!(std::fs::read(&other).unwrap(), before);
+    assert_eq!(lib.title_of(id).await, "Old title");
+}
+
+#[tokio::test]
+async fn an_unknown_track_is_not_found() {
+    let lib = Library::new().await;
+    let file = lib.add_tone("a.flac");
+    let before = std::fs::read(&file).unwrap();
+
+    let error = lib.save_tags(1, &text(&file)).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotFound);
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+}
+
+#[tokio::test]
+async fn a_failed_write_leaves_the_library_as_it_was() {
+    let lib = Library::new().await;
+    let missing = lib.path("missing.flac");
+    let id = lib.add_row(&missing).await;
+    let error = lib.save_tags(id, &text(&missing)).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotFound);
+    assert_eq!(lib.title_of(id).await, "Old title");
+
+    let garbage = lib.add_file("garbage.flac");
+    let id = lib.add_row(&garbage).await;
+    assert!(lib.save_tags(id, &text(&garbage)).await.is_err());
+    assert_eq!(lib.title_of(id).await, "Old title");
+    assert_eq!(content(&garbage), "garbage.flac");
+}
+
+#[tokio::test]
+async fn a_file_uri_names_the_same_track() {
+    let lib = Library::new().await;
+    let file = lib.add_tone("a song.flac");
+    let id = lib.add_row(&file).await;
+    let uri = audio_engine::uri::media_uri(&text(&file));
+    assert!(uri.starts_with("file://"), "{uri}");
+
+    lib.save_tags(id, &uri).await.unwrap();
+    assert_eq!(
+        read_track_metadata(&text(&file)).unwrap().title,
+        "New title"
+    );
+    assert_eq!(lib.title_of(id).await, "New title");
 }
