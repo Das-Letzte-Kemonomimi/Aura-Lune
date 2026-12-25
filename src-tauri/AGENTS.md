@@ -38,7 +38,7 @@ src-tauri/
 5. Run `npm run gen:commands` at the repository root to refresh `src/api/commands.generated.ts`.
 6. Call it from the frontend through `src/api/ipc.ts` (see [`src/AGENTS.md`](../src/AGENTS.md)) and add tests: Rust in `tests/`, the hook in Vitest.
 
-A command that no frontend `invoke()` uses is dead: remove the wrapper, but keep the storage/engine method. `tests/ipc_contract_test.rs` checks that every `invoke('…')` in `src/` targets a registered command and that the generated file matches `generate_handler!`.
+A command that no frontend `invoke()` uses is dead: remove the wrapper, but keep the storage/engine method. `tests/it/ipc_contract_test.rs` checks that every `invoke('…')` in `src/` targets a registered command and that the generated file matches `generate_handler!`.
 
 ## Contracts (CRITICAL)
 
@@ -46,7 +46,7 @@ A command that no frontend `invoke()` uses is dead: remove the wrapper, but keep
 
 - Every command returns `Result<T, CommandError>` (`commands/error.rs`), serialized as `{ "code": "…", "message": "…" }` with codes `storage | engine | io | not_found | validation | network | tool_missing | internal`.
 - `From` impls exist for every crate error (`StorageError`, `AudioEngineError`, `AnalysisError`, `TagError`, `DomainError`, `MetadataError`, `DownloadError`, `LibraryError`, `DspError`, `io::Error`, …), so use `?` directly.
-- Add context with `.map_err(|e| CommandError::from(e).context("Failed to …"))`. **Never `.map_err(|e| e.to_string())`**: it flattens the code to `internal`. The frontend `IpcErrorCode` union in `src/api/ipc.ts` must match the codes (`tests/command_error_test.rs`).
+- Add context with `.map_err(|e| CommandError::from(e).context("Failed to …"))`. **Never `.map_err(|e| e.to_string())`**: it flattens the code to `internal`. The frontend `IpcErrorCode` union in `src/api/ipc.ts` must match the codes (`tests/it/command_error_test.rs`).
 
 ### Blocking contract
 
@@ -58,7 +58,7 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 
 ### Settings contract
 
-The UI reads and writes only the keys in `commands/ui_settings.rs`, which mirror `src/api/settings.ts` (`tests/ipc_contract_test.rs`); any other key is refused with `validation`. Never list provider addresses, provider sign-ins or library folders there. Backend code uses `Database` directly.
+The UI reads and writes only the keys in `commands/ui_settings.rs`, which mirror `src/api/settings.ts` (`tests/it/ipc_contract_test.rs`); any other key is refused with `validation`. Never list provider addresses, provider sign-ins or library folders there. Backend code uses `Database` directly.
 
 ### Playback & state
 
@@ -74,7 +74,7 @@ The UI reads and writes only the keys in `commands/ui_settings.rs`, which mirror
 
 ### Updater
 
-- All GitHub traffic runs in Rust. The WebView CSP blocks it, and `tests/security_config_test.rs` must keep passing: never loosen `connect-src`.
+- All GitHub traffic runs in Rust. The WebView CSP blocks it, and `tests/it/security_config_test.rs` must keep passing: never loosen `connect-src`.
 - **Single stable release track**: all update checks compare `releases/latest` with the running version via `domain::version::is_newer`.
 - Only https asset URLs on `github.com` / `*.githubusercontent.com`. A SHA-256 (the asset `digest` or a `SHA256SUMS` line) is required, otherwise `install_update` refuses with `validation`. On Linux AppImage, the download is verified, ELF-checked, `chmod 755`'d and atomically renamed over `$APPIMAGE`; Windows installs handle NSIS/Portable via `platform::updater`.
 - Self-install applies only to managed install kinds (`app_image_managed`, etc.); other install kinds get a notice. The background check (`setup/update_checker.rs`) only emits `auralune://update-checked` (every result, also "up to date"); nothing downloads without the user.
@@ -102,14 +102,14 @@ The UI reads and writes only the keys in `commands/ui_settings.rs`, which mirror
 | One at a time | `single_flight::SingleFlightLocks` for work that must not run twice at once per key |
 | Track switches | `commands::queue::after_track_switch` after every one: MPRIS, radio state, queue and session |
 | Events | `auralune://<kebab-name>`; the frontend subscribes with `useTauriEvent` |
-| Tests | `tests/*.rs` (integration) or `#[cfg(test)] #[path = "…_test.rs"]`, never inline modules |
+| Tests | `tests/it/*.rs` (integration; declare the file in `tests/it/main.rs`) or `#[cfg(test)] #[path = "…_test.rs"]`, never inline modules |
 
 ## Testing
 
 ```bash
 cargo test -p auralune-desktop                              # all host tests
-cargo test -p auralune-desktop --test ipc_contract_test     # invoke() ↔ generate_handler! ↔ generated TS
+cargo test -p auralune-desktop --test it -- ipc_contract_test  # invoke() ↔ generate_handler! ↔ generated TS
 cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture
 ```
 
-`tests/ipc_contract_test.rs` and `tests/command_error_test.rs` read frontend files through `CARGO_MANIFEST_DIR/../src`, so `src/` and `src-tauri/` must stay siblings at the repository root.
+`tests/it/ipc_contract_test.rs` and `tests/it/command_error_test.rs` read frontend files through `CARGO_MANIFEST_DIR/../src`, so `src/` and `src-tauri/` must stay siblings at the repository root.

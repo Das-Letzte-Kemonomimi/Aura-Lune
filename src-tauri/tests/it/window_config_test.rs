@@ -6,8 +6,8 @@
 use domain::window::{DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE};
 use serde_json::{Map, Value};
 
-const BASE: &str = include_str!("../tauri.conf.json");
-const WINDOWS: &str = include_str!("../tauri.windows.conf.json");
+const BASE: &str = include_str!("../../tauri.conf.json");
+const WINDOWS: &str = include_str!("../../tauri.windows.conf.json");
 
 /// Settings the Windows entry sets for itself.
 const WINDOWS_ONLY: [&str; 4] = ["width", "height", "center", "preventOverflow"];
