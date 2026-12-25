@@ -57,11 +57,15 @@ describe('useSoundProfiles', () => {
       restored = resolve;
     });
 
+    const started = () => invokeMock.mock.calls.some(([command]) => command === 'start_sound_profiles');
+
     renderHook(() => useSoundProfiles(options));
-    expect(invokeMock).not.toHaveBeenCalledWith('start_sound_profiles', undefined);
+    // Lets every promise that is already settled run its callbacks.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(started()).toBe(false);
 
     await act(async () => restored());
-    expect(invokeMock.mock.calls.some(([command]) => command === 'start_sound_profiles')).toBe(true);
+    expect(started()).toBe(true);
   });
 
   it('keeps the overview returned by forgetting a device', async () => {
