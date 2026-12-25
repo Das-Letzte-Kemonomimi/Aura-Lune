@@ -2507,7 +2507,6 @@
     "done": "Fertig",
     "errorInvalidUrl": "Bitte eine gültige URL eingeben.",
     "errorExtract": "Audiostream konnte nicht aus URL extrahiert werden: {0}",
-    "flacLosslessNotice": "Das FLAC-Format kodiert verlustfreies Bit-Perfect-Audio unter Beibehaltung des gesamten ursprünglichen Frequenzspektrums.",
     "originalNotice": "Speichert den Ton genau so, wie die Website ihn liefert (meist Opus oder AAC), ohne Neukodierung: die beste Qualität der Quelle in der kleinsten Datei.",
     "downloadPlaylistLabel": "Vollständige Playlist / Album / SoundCloud-Kanal herunterladen",
     "downloadPlaylistDesc": "Extrahiert alle Titel aus der Sammlungs-URL und indiziert sie in der Bibliothek",
@@ -3222,7 +3221,6 @@
     "selectAtLeastOne": "Wähle mindestens einen Titel aus der Wiedergabeliste aus.",
     "formatOggDesc": "Ogg Vorbis",
     "formatWavDesc": "Unkomprimiertes PCM",
-    "wavNotice": "WAV speichert unkomprimiertes PCM-Audio ohne Qualitätsverlust (benötigt ffmpeg).",
     "autoQueueToggle": "Nach Abschluss zur Warteschlange hinzufügen",
     "autoPlayFirstToggle": "Ersten Titel automatisch abspielen",
     "queueTitle": "Download-Warteschlange",
@@ -3252,7 +3250,9 @@
     "addedToDownloads": "Zu den Downloads hinzugefügt",
     "showDownloads": "Anzeigen",
     "downloadingCount": "Lade {0} von {1}",
-    "activeCount": "Downloads: {0} laufen"
+    "activeCount": "Downloads: {0} laufen",
+    "formatNoteLossless": "{0} kann keine Qualität hinzufügen. Websites senden komprimiertes Audio, daher wird die Datei um ein Vielfaches größer und klingt genauso wie „{1}“.",
+    "formatNoteReencode": "Wenn die Website nicht schon {0} sendet, wird das Audio beim Umwandeln ein zweites Mal komprimiert und verliert etwas Qualität. „{1}“ behält es unverändert."
   },
   "backup": {
     "title": "Backup",

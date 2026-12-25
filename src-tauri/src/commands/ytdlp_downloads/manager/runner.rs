@@ -6,8 +6,41 @@ const YTDLP_JOB_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 const MAX_STDERR_LINES: usize = 40;
 
+/// How one yt-dlp process ended, as far as the job is concerned.
+enum Attempt {
+    /// The job has its final state.
+    Finished,
+    /// Nothing was downloaded and yt-dlp's default player clients may do better.
+    RetryWithDefaultClients,
+}
+
 impl YtDlpDownloadManager {
     pub(super) async fn run_job(&self, job_id: String, mut cancel_rx: watch::Receiver<bool>) {
+        let start_time = SystemTime::now();
+        let first = self
+            .run_attempt(&job_id, &mut cancel_rx, start_time, false)
+            .await;
+        if matches!(first, Attempt::RetryWithDefaultClients) {
+            info!("Retrying yt-dlp download job {job_id} with the default player clients");
+            self.run_attempt(&job_id, &mut cancel_rx, start_time, true)
+                .await;
+        }
+    }
+
+    /// The YouTube sign-in cookie file, if there is one to pass along.
+    async fn signed_in_cookies(&self) -> Option<PathBuf> {
+        let path = self.youtube_cookies.as_ref()?;
+        tokio::fs::metadata(path).await.ok()?;
+        Some(path.clone())
+    }
+
+    async fn run_attempt(
+        &self,
+        job_id: &str,
+        cancel_rx: &mut watch::Receiver<bool>,
+        start_time: SystemTime,
+        use_fallback_client: bool,
+    ) -> Attempt {
         let snapshot = {
             let jobs = self.jobs.lock_safe();
             jobs.iter().find(|j| j.id == job_id).map(|j| {
@@ -34,12 +67,12 @@ impl YtDlpDownloadManager {
             selected_indices,
         )) = snapshot
         else {
-            return;
+            return Attempt::Finished;
         };
 
-        let start_time = SystemTime::now();
         let output_template = build_output_template(&dest_dir, Some(&folder_structure));
-        let cli_args = build_download_args(&DownloadArgsSpec {
+        let cookies = self.signed_in_cookies().await;
+        let spec = DownloadArgsSpec {
             url: &url,
             output_template: &output_template,
             audio_fmt: &audio_fmt,
@@ -47,7 +80,12 @@ impl YtDlpDownloadManager {
             is_playlist,
             max_items,
             selected_indices: &selected_indices,
-        });
+            cookies_path: cookies.as_deref(),
+            use_fallback_client,
+        };
+        // Only a run that named a player client has another set of clients left to try.
+        let can_retry = !use_fallback_client && spec.player_client_args().is_some();
+        let cli_args = build_download_args(&spec);
 
         let mut cmd = (self.cmd_factory)();
         cmd.args(&cli_args)
@@ -60,8 +98,8 @@ impl YtDlpDownloadManager {
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
-                self.finish_failed(&job_id, format!("Failed to start yt-dlp: {e}"));
-                return;
+                self.finish_failed(job_id, format!("Failed to start yt-dlp: {e}"));
+                return Attempt::Finished;
             }
         };
 
@@ -141,7 +179,7 @@ impl YtDlpDownloadManager {
                                         .await;
                                     indexed_paths.push(filepath.clone());
                                     self.record_item_done(
-                                        &job_id,
+                                        job_id,
                                         video_id.as_deref(),
                                         &filepath,
                                         &audio_fmt,
@@ -166,14 +204,14 @@ impl YtDlpDownloadManager {
             }
             if cancelled {
                 cleanup_part_files(&dest_dir, start_time).await;
-                self.finish_cancelled(&job_id);
+                self.finish_cancelled(job_id);
             } else {
                 self.finish_failed(
-                    &job_id,
+                    job_id,
                     "yt-dlp download timed out (60 min limit).".to_string(),
                 );
             }
-            return;
+            return Attempt::Finished;
         }
 
         let status = child.wait().await;
@@ -184,8 +222,8 @@ impl YtDlpDownloadManager {
         // Re-check cancel in case cancel raced with process exit.
         if *cancel_rx.borrow() {
             cleanup_part_files(&dest_dir, start_time).await;
-            self.finish_cancelled(&job_id);
-            return;
+            self.finish_cancelled(job_id);
+            return Attempt::Finished;
         }
 
         let is_ok = status
@@ -197,7 +235,7 @@ impl YtDlpDownloadManager {
             for path in discovered {
                 let indexed = self.index_and_mark(&path, &audio_fmt, &url).await;
                 indexed_paths.push(path.clone());
-                self.record_item_done(&job_id, None, &path, &audio_fmt, indexed);
+                self.record_item_done(job_id, None, &path, &audio_fmt, indexed);
             }
         }
 
@@ -206,16 +244,24 @@ impl YtDlpDownloadManager {
                 let guard = stderr_lines.lock_safe();
                 guard.join(" | ")
             };
+            if can_retry
+                && providers::youtube::should_retry_with_default_client(
+                    &providers::youtube::classify_ytdlp_error(&detail),
+                )
+            {
+                warn!("yt-dlp job {job_id} failed with the first player client: {detail}");
+                return Attempt::RetryWithDefaultClients;
+            }
             let msg = format_failure_message(&detail, &audio_fmt);
             error!("yt-dlp job {job_id} failed: {msg}");
-            self.finish_failed(&job_id, msg);
-            return;
+            self.finish_failed(job_id, msg);
+            return Attempt::Finished;
         }
 
         let dto = {
             let mut jobs = self.jobs.lock_safe();
             let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
-                return;
+                return Attempt::Finished;
             };
             job.state = DownloadJobState::Completed;
             job.percent = 100.0;
@@ -228,6 +274,7 @@ impl YtDlpDownloadManager {
             job.to_dto()
         };
         self.emit_progress(&dto);
+        Attempt::Finished
     }
 
     async fn index_and_mark(

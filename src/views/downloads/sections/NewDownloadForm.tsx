@@ -28,7 +28,13 @@ import {
   TextField,
   ToggleCard,
 } from '../../../components/ui';
-import { BITRATES, defaultBitrateFor, downloadFormats, folderLayouts } from '../downloadFormatModel';
+import {
+  BITRATES,
+  defaultBitrateFor,
+  downloadFormats,
+  folderLayouts,
+  formatQualityNote,
+} from '../downloadFormatModel';
 
 export interface NewDownloadFormProps {
   loc: Translations;
@@ -106,6 +112,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
   const formats = downloadFormats(loc);
 
   const bitrates = BITRATES[defaultFormat] ?? [];
+  const qualityNote = formatQualityNote(loc, defaultFormat);
 
   const handleFormatChange = (newFmt: string) => {
     onChangeDefaultFormat(newFmt);
@@ -295,8 +302,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
           </div>
         </div>
 
-        {/* Bitrate or lossless notice */}
-        {bitrates.length > 0 ? (
+        {bitrates.length > 0 && (
           <Card variant="inset" padding="none" className="p-3" role="group" aria-labelledby={`${id}-quality`}>
             <div className="mb-2 flex items-center gap-2">
               <SlidersHorizontal size={15} />
@@ -318,13 +324,16 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
               ))}
             </div>
           </Card>
+        )}
+
+        {/* What the chosen format does to the sound */}
+        {qualityNote ? (
+          <Callout tone="amber" icon={<AlertCircle size={16} />} className="py-2.5">
+            {qualityNote}
+          </Callout>
         ) : (
           <Callout tone="cyan" icon={<Sparkles size={16} />} className="py-2.5">
-            {defaultFormat === 'original'
-              ? loc.urlImport.originalNotice
-              : defaultFormat === 'wav'
-                ? loc.downloads.wavNotice
-                : loc.urlImport.flacLosslessNotice}
+            {loc.urlImport.originalNotice}
           </Callout>
         )}
 

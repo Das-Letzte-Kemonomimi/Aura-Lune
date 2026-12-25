@@ -2507,7 +2507,6 @@
     "done": "Terminé",
     "errorInvalidUrl": "Veuillez saisir une URL valide.",
     "errorExtract": "Échec d'extraction depuis l'URL : {0}",
-    "flacLosslessNotice": "Le format FLAC encode en lossless bit-perfect en préservant tout le spectre d'origine.",
     "originalNotice": "Enregistre le son tel que le site l’envoie (généralement Opus ou AAC), sans réencodage : la meilleure qualité de la source dans le plus petit fichier.",
     "downloadPlaylistLabel": "Télécharger toute la playlist / album / chaîne SoundCloud",
     "downloadPlaylistDesc": "Extrait toutes les pistes de la collection et les indexe",
@@ -3222,7 +3221,6 @@
     "selectAtLeastOne": "Sélectionnez au moins un titre de la playlist.",
     "formatOggDesc": "Ogg Vorbis",
     "formatWavDesc": "PCM non compressé",
-    "wavNotice": "WAV enregistre l’audio PCM sans compression ni perte (ffmpeg requis pour la conversion).",
     "autoQueueToggle": "Ajouter à la file une fois terminé",
     "autoPlayFirstToggle": "Lire le premier titre automatiquement",
     "queueTitle": "File de téléchargement",
@@ -3252,7 +3250,9 @@
     "addedToDownloads": "Ajouté aux téléchargements",
     "showDownloads": "Afficher",
     "downloadingCount": "Téléchargement {0} sur {1}",
-    "activeCount": "Téléchargements : {0} en cours"
+    "activeCount": "Téléchargements : {0} en cours",
+    "formatNoteLossless": "{0} n’ajoute pas de qualité. Les sites envoient un son compressé : le fichier sera plusieurs fois plus gros et sonnera comme « {1} ».",
+    "formatNoteReencode": "Si le site n’envoie pas déjà du {0}, la conversion compresse le son une seconde fois et lui fait perdre un peu de qualité. « {1} » le garde tel quel."
   },
   "backup": {
     "title": "Sauvegarde",

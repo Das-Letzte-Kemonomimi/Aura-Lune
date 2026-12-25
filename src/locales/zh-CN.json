@@ -2507,7 +2507,6 @@
     "done": "完成",
     "errorInvalidUrl": "请输入有效的 URL。",
     "errorExtract": "无法从 URL 提取音频流: {0}",
-    "flacLosslessNotice": "FLAC 格式以无损 bit-perfect 编码，保留所有原始频谱。",
     "originalNotice": "按网站提供的原样保存音频（通常为 Opus 或 AAC），不重新编码：以最小的文件保留来源的最佳音质。",
     "downloadPlaylistLabel": "下载完整播放列表 / 专辑 / SoundCloud 频道",
     "downloadPlaylistDesc": "从合集 URL 提取全部曲目并索引到音乐库",
@@ -3222,7 +3221,6 @@
     "selectAtLeastOne": "请至少选择播放列表中的一首曲目。",
     "formatOggDesc": "Ogg Vorbis",
     "formatWavDesc": "无压缩 PCM",
-    "wavNotice": "WAV 保存无损未压缩 PCM 音频（转换需要 ffmpeg）。",
     "autoQueueToggle": "完成后加入播放队列",
     "autoPlayFirstToggle": "自动播放第一首曲目",
     "queueTitle": "下载队列",
@@ -3252,7 +3250,9 @@
     "addedToDownloads": "已添加到下载",
     "showDownloads": "查看",
     "downloadingCount": "正在下载 {0}/{1}",
-    "activeCount": "下载：{0} 个进行中"
+    "activeCount": "下载：{0} 个进行中",
+    "formatNoteLossless": "{0} 不会提高音质。网站提供的是压缩音频，因此文件会大好几倍，听起来与“{1}”相同。",
+    "formatNoteReencode": "除非网站本身提供 {0}，否则转换会再次压缩音频，音质略有损失。“{1}”会原样保存。"
   },
   "backup": {
     "title": "备份",
