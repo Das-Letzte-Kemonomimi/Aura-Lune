@@ -5,7 +5,8 @@ use crate::AppState;
 use crate::commands::error::CommandError;
 use crate::commands::queue::after_track_switch;
 use crate::setup::playback_ticker::{PLAYBACK_ERROR_EVENT, is_stopping};
-use audio_engine::{EosTicket, PlayerEvent};
+use audio_engine::{AudioEngine, EosTicket, PlayerEvent};
+use domain::queue::QueueItem;
 use tauri::Emitter;
 use tracing::{error, info};
 
@@ -71,17 +72,38 @@ fn run_in_background(state: &AppState, task: impl FnOnce(&AppState) + Send + 'st
     });
 }
 
-/// Stops, repeats or loads the next track. The ticker notices the new track by itself and updates
-/// the media controls, the queue and the session.
+/// Stops, repeats or loads the next track.
 fn finish_end_of_track(state: &AppState, ticket: EosTicket) {
+    let events = finish_and_announce(&state.engine, ticket, |item| {
+        after_track_switch(state, Some(item), false);
+    });
     let mut errors = Vec::new();
-    for event in state.engine.finish_eos(ticket) {
+    for event in events {
         // Tags come from the bus only, never from here.
         handle_player_event(state, event, &mut Vec::new(), &mut errors);
     }
     for message in errors {
         emit_error(state, serde_json::json!({ "message": message }));
     }
+}
+
+/// Finishes the end of a track and passes the track the queue has moved to, if any, to `announce`.
+///
+/// The ticker may have announced that track already, but it counts as stopped while it loads, and
+/// nothing else would tell the media controls that it plays now.
+fn finish_and_announce(
+    engine: &AudioEngine,
+    ticket: EosTicket,
+    announce: impl FnOnce(&QueueItem),
+) -> Vec<PlayerEvent> {
+    let left = engine.current_item().map(|item| item.id);
+    let events = engine.finish_eos(ticket);
+    if let Some(item) = engine.current_item()
+        && left.as_deref() != Some(item.id.as_str())
+    {
+        announce(&item);
+    }
+    events
 }
 
 /// Tells Discord and OS media controls that the current track started over (Repeat).
@@ -107,3 +129,7 @@ fn emit_error(state: &AppState, payload: serde_json::Value) {
         let _ = app.emit(PLAYBACK_ERROR_EVENT, payload);
     }
 }
+
+#[cfg(test)]
+#[path = "engine_events_test.rs"]
+mod tests;
