@@ -55,12 +55,10 @@ impl JellyfinClient {
         }
     }
 
-    pub fn require_configured<'a>(
-        &self,
-        config: &'a JellyfinConfig,
-    ) -> Result<&'a str, ProviderError> {
-        let base = config.server_url.trim().trim_end_matches('/');
-        if base.is_empty()
+    /// The server address to send the token to. The stored value is checked on every use,
+    /// because it can be changed after sign-in.
+    pub fn require_configured(&self, config: &JellyfinConfig) -> Result<String, ProviderError> {
+        if config.server_url.trim().is_empty()
             || config.user_id.trim().is_empty()
             || config.access_token.trim().is_empty()
         {
@@ -69,7 +67,7 @@ impl JellyfinClient {
                     .to_string(),
             ));
         }
-        Ok(base)
+        validate_self_hosted_url(&config.server_url)
     }
 
     pub fn build_url(

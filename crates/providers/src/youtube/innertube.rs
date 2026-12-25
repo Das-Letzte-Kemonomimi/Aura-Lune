@@ -26,6 +26,9 @@ struct BootstrapState {
 
 pub struct InnerTubeClient {
     http: ProviderHttp,
+    /// Where requests are sent. The headers and the signature always name the real origins.
+    music_url: String,
+    web_url: String,
     bootstrap: RwLock<Option<BootstrapState>>,
     /// Held while the start page is fetched, so requests made at the same time share one fetch.
     bootstrapping: tokio::sync::Mutex<()>,
@@ -33,8 +36,28 @@ pub struct InnerTubeClient {
 
 impl InnerTubeClient {
     pub fn new() -> Self {
+        Self::build(
+            ProviderHttp::new(HTTP_TIMEOUT, Some(Duration::from_millis(150))),
+            YTM_ORIGIN.to_string(),
+            YT_ORIGIN.to_string(),
+        )
+    }
+
+    /// A client for other addresses, for tests. It ignores the system proxy and is not paced.
+    pub fn with_base_urls(music: impl Into<String>, web: impl Into<String>) -> Self {
+        let trimmed = |url: String| url.trim_end_matches('/').to_string();
+        Self::build(
+            ProviderHttp::new_direct(HTTP_TIMEOUT),
+            trimmed(music.into()),
+            trimmed(web.into()),
+        )
+    }
+
+    fn build(http: ProviderHttp, music_url: String, web_url: String) -> Self {
         Self {
-            http: ProviderHttp::new(HTTP_TIMEOUT, Some(Duration::from_millis(150))),
+            http,
+            music_url,
+            web_url,
             bootstrap: RwLock::new(None),
             bootstrapping: tokio::sync::Mutex::new(()),
         }
@@ -84,7 +107,7 @@ impl InnerTubeClient {
             .send(
                 self.http
                     .client()?
-                    .get(YTM_ORIGIN)
+                    .get(&self.music_url)
                     .header("Accept-Language", "en-US,en;q=0.9"),
             )
             .await?;
@@ -113,9 +136,10 @@ impl InnerTubeClient {
         cookie: Option<&str>,
     ) -> Result<Value, ProviderError> {
         let boot = self.ensure_bootstrap().await;
+        let base = &self.music_url;
         let url = match boot.api_key.as_deref() {
-            Some(key) => format!("{YTM_ORIGIN}/youtubei/v1/{endpoint}?key={key}&prettyPrint=false"),
-            None => format!("{YTM_ORIGIN}/youtubei/v1/{endpoint}?prettyPrint=false"),
+            Some(key) => format!("{base}/youtubei/v1/{endpoint}?key={key}&prettyPrint=false"),
+            None => format!("{base}/youtubei/v1/{endpoint}?prettyPrint=false"),
         };
 
         if let Some(obj) = payload.as_object_mut() {
@@ -193,7 +217,10 @@ impl InnerTubeClient {
         let mut req = self
             .http
             .client()?
-            .post(format!("{YT_ORIGIN}/youtubei/v1/search?prettyPrint=false"))
+            .post(format!(
+                "{}/youtubei/v1/search?prettyPrint=false",
+                self.web_url
+            ))
             .header("Origin", YT_ORIGIN)
             .json(&payload);
 
