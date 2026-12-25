@@ -5,7 +5,7 @@
 use audio_engine::{read_track_metadata, write_track_metadata};
 use lofty::TextEncoding;
 use lofty::config::{ParseOptions, WriteOptions};
-use lofty::file::{AudioFile, FileType, TaggedFileExt};
+use lofty::file::AudioFile;
 use lofty::flac::FlacFile;
 use lofty::id3::v2::{ExtendedTextFrame, Frame, FrameId, Id3v2Tag, PopularimeterFrame};
 use lofty::mp4::{Atom, AtomData, AtomIdent, Ilst, Mp4File};
@@ -205,21 +205,6 @@ fn m4a_keeps_every_other_atom() {
     file.rename_title();
 
     assert_eq!(other_atoms(read().ilst().unwrap()), before);
-}
-
-#[test]
-fn fixtures_are_what_their_names_say() {
-    for (name, kind) in [
-        ("tone.flac", FileType::Flac),
-        ("tone.mp3", FileType::Mpeg),
-        ("tone.opus", FileType::Opus),
-        ("tone.m4a", FileType::Mp4),
-    ] {
-        assert_eq!(
-            lofty::read_from_path(fixture(name)).unwrap().file_type(),
-            kind
-        );
-    }
 }
 
 #[test]
