@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { AlertCircle, Globe, Search } from '../../components/ui/icons';
-import { Badge, Button, Callout, Card, EmptyState, PageHeader, ViewPage } from '../../components/ui';
+import { AlertCircle, Globe } from '../../components/ui/icons';
+import { Button, Callout, Card, EmptyState, ViewPage } from '../../components/ui';
 import { useSearchIntegrations } from '../../hooks/useSearchIntegrations';
 import type { Translations } from '../../i18n';
 import { resolveSearchCopy } from './searchCopy';
 import { toMegabytes } from '../../utils/fileSizeFormat';
 import { fmt } from '../../utils/fmt';
-import { SearchToolbar } from './sections/SearchToolbar';
+import { SearchHeader } from './sections/SearchHeader';
 import { BrowseCategoriesGrid } from './sections/BrowseCategoriesGrid';
 import { CategoryDetailView } from './sections/CategoryDetailView';
 import { CollectionDetailView } from './sections/CollectionDetailView';
@@ -65,9 +65,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
     isLoadingCategoryDetail,
     selectedCollection,
     isLoadingCollection,
-    canGoHome,
     isSubmittingAuth,
-    isStartingPlayback,
+    startingItemId,
     authError,
     setAuthError,
     refreshProviders,
@@ -75,7 +74,6 @@ export const SearchView: React.FC<SearchViewProps> = ({
     toggleProviderEnabled,
     runSearch,
     clearSearch,
-    goHome,
     retryBrowse,
     openCategory,
     backFromCategory,
@@ -110,46 +108,26 @@ export const SearchView: React.FC<SearchViewProps> = ({
     showMessage?.(fmt(copy.clearedCacheMsg, toMegabytes(freed, 1)));
   };
 
+  const noProviders = !isLoadingProviders && enabledProviders.length === 0;
+
   return (
     <ViewPage>
-      <Card variant="panel" padding="md" className="flex flex-col gap-4">
-        <PageHeader
-          icon={<Search />}
-          title={
-            <span className="flex flex-wrap items-center gap-2.5">
-              {copy.title}
-              {isStartingPlayback && (
-                <Badge tone="purple" size="sm">
-                  {copy.preparingPlayback}
-                </Badge>
-              )}
-            </span>
-          }
-          description={copy.subtitle}
-          actions={
-            <Button variant="secondary" onClick={openProviders}>
-              {copy.providersTitle}
-            </Button>
-          }
-        />
-        <SearchToolbar
-          loc={loc}
-          enabledProviders={enabledProviders}
-          activeProvider={activeProvider}
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          filterKind={filterKind}
-          onFilterChange={changeFilterKind}
-          isSearching={isSearching}
-          hasResults={Boolean(searchResults)}
-          canGoHome={canGoHome}
-          onGoHome={goHome}
-          onSubmitSearch={() => void runSearch()}
-          onClearSearch={clearSearch}
-          onSelectProvider={(id) => void selectProvider(id)}
-          onOpenProvidersModal={openProviders}
-        />
-      </Card>
+      <SearchHeader
+        loc={loc}
+        enabledProviders={enabledProviders}
+        activeProvider={activeProvider}
+        noProviders={noProviders}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        filterKind={filterKind}
+        onFilterChange={changeFilterKind}
+        isSearching={isSearching}
+        hasResults={Boolean(searchResults)}
+        onSubmitSearch={() => void runSearch()}
+        onClearSearch={clearSearch}
+        onSelectProvider={(id) => void selectProvider(id)}
+        onOpenProviders={openProviders}
+      />
 
       {activeProvider?.limitation && activeProvider.limitation.severity !== 'info' && (
         <Callout
@@ -160,7 +138,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </Callout>
       )}
 
-      {!isLoadingProviders && enabledProviders.length === 0 ? (
+      {noProviders ? (
         <Card variant="panel" padding="lg">
           <EmptyState
             icon={<Globe size={26} />}
@@ -179,6 +157,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           collection={selectedCollection}
           isLoading={isLoadingCollection}
           currentPlayingUri={currentPlayingUri}
+          startingItemId={startingItemId}
           onBack={backFromCollection}
           onPlayTracks={(tracks, idx, wholeList) => void playItems(tracks, idx, wholeList)}
           onQueueTracks={(tracks, mode) => void queueItems(tracks, mode)}
@@ -205,12 +184,15 @@ export const SearchView: React.FC<SearchViewProps> = ({
               items: [],
             }
           }
+          filterKind={filterKind}
           isLoading={isSearching}
           currentPlayingUri={currentPlayingUri}
+          startingItemId={startingItemId}
           onPlayTrack={(tracks, idx) => void playItems(tracks, idx)}
           onPlaySingle={(item) => void playItems([item], 0)}
           onQueueItems={(items, mode) => void queueItems(items, mode)}
           onOpenCollection={(item) => void openCollection(item)}
+          onShowAll={changeFilterKind}
         />
       ) : selectedCategory ? (
         <CategoryDetailView

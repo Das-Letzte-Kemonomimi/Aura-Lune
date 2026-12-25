@@ -17,6 +17,7 @@ interface CollectionTrackListProps {
   collection: CollectionDetail;
   tracks: CatalogItem[];
   currentPlayingUri?: string | null;
+  startingItemId?: string | null;
   playlist?: OpenServerPlaylist;
   onPlay: (index: number) => void;
   onQueue: (track: CatalogItem, mode: QueueInsertMode) => void;
@@ -28,6 +29,7 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
   collection,
   tracks,
   currentPlayingUri,
+  startingItemId,
   playlist,
   onPlay,
   onQueue,
@@ -59,6 +61,7 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
               track={track}
               index={idx}
               isCurrent={currentPlayingUri === buildProviderTrackUri(track.provider_id, track.id)}
+              isStarting={startingItemId === track.id}
               showCover={!isAlbum}
               album={showAlbum ? 'column' : 'hidden'}
               onPlay={onPlay}

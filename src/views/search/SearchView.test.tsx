@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
 import { getTranslations } from '../../i18n';
 import { SearchView } from './SearchView';
@@ -195,28 +195,24 @@ describe('SearchView', () => {
     });
   });
 
-  it('shows enabled providers in the search dropdown and navigates Home after searching', async () => {
+  it('returns to browsing when the search is cleared and switches source from the tabs', async () => {
     render(<SearchView loc={loc} />);
     expect(await screen.findByText('J-Pop')).toBeTruthy();
-
-    const homeBtn = screen.getByRole('button', { name: 'Home' });
-    expect((homeBtn as HTMLButtonElement).disabled).toBe(true);
 
     const input = screen.getByPlaceholderText('What do you want to listen to?');
     fireEvent.change(input, { target: { value: 'kira' } });
     fireEvent.submit(input.closest('form')!);
     expect(await screen.findByText('KIRA')).toBeTruthy();
-    expect((homeBtn as HTMLButtonElement).disabled).toBe(false);
 
-    fireEvent.click(homeBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(await screen.findByText('J-Pop')).toBeTruthy();
 
-    const selector = screen.getByRole('combobox', { name: 'Switch streaming provider' });
-    fireEvent.click(selector);
-    expect(await screen.findByRole('option', { name: 'Jellyfin' })).toBeTruthy();
-    expect(screen.queryByRole('option', { name: 'Navidrome' })).toBeNull();
+    // Only the sources that are switched on get a tab.
+    const sources = screen.getByRole('tablist', { name: 'Switch streaming provider' });
+    expect(within(sources).getByRole('tab', { name: 'YouTube Music' }).getAttribute('aria-selected')).toBe('true');
+    expect(within(sources).queryByRole('tab', { name: /Navidrome/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole('option', { name: 'Jellyfin' }));
+    fireEvent.click(within(sources).getByRole('tab', { name: /Jellyfin/ }));
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith('search_set_active_provider', {
         providerId: 'jellyfin',

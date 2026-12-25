@@ -310,7 +310,7 @@ describe('useSearchIntegrations', () => {
     expect(result.current.activeProvider?.id).toBe('navidrome');
   });
 
-  it('returns to home browse state via goHome after search', async () => {
+  it('returns to the browse page when the search is cleared', async () => {
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
       if (cmd === 'search_browse_categories') return [];
@@ -339,19 +339,22 @@ describe('useSearchIntegrations', () => {
 
     const { result } = renderHook(() => useSearchIntegrations({}));
     await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
-    expect(result.current.canGoHome).toBe(false);
 
     await act(async () => {
       await result.current.runSearch('ado');
     });
-    expect(result.current.canGoHome).toBe(true);
     expect(result.current.searchResults).not.toBeNull();
+    await act(async () => {
+      result.current.changeFilterKind('track');
+    });
+    expect(result.current.filterKind).toBe('track');
 
     act(() => {
-      result.current.goHome();
+      result.current.clearSearch();
     });
-    expect(result.current.canGoHome).toBe(false);
     expect(result.current.searchResults).toBeNull();
+    // The chips are hidden now, so a kind left on would filter the next search unseen.
+    expect(result.current.filterKind).toBe('all');
     expect(result.current.searchQuery).toBe('');
   });
 
