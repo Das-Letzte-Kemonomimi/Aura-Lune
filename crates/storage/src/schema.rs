@@ -1,6 +1,7 @@
 //! SQLite database schema, optimisation pragmas, indexes and version migrations.
 
 use crate::{Database, StorageError};
+use tracing::warn;
 
 /// The newest `PRAGMA user_version`, the one [`Database::run_migrations`] ends with.
 pub const SCHEMA_VERSION: i32 = 29;
@@ -374,8 +375,26 @@ impl Database {
             self.migrate_v29().await?;
         }
 
-        // Seed the default anime themes (make sure every theme exists) and bring stored
-        // built-in themes up to the current default colours.
+        // The tables are in place, so the library can be used. What follows is not worth stopping
+        // the app for: with damage in one table, the listener needs the repair and the safety
+        // copies in the settings.
+        if let Err(e) = self.seed_themes().await {
+            warn!("Could not bring the built-in themes up to date: {e}");
+        }
+        // Only makes queries faster, but reads every table.
+        if let Err(e) = sqlx::query("PRAGMA optimize=0x10002;")
+            .execute(&self.pool)
+            .await
+        {
+            warn!("Could not refresh the query statistics: {e}");
+        }
+
+        Ok(())
+    }
+
+    /// Makes sure every default theme exists and brings stored built-in themes up to the current
+    /// default colours.
+    async fn seed_themes(&self) -> Result<(), StorageError> {
         for theme in domain::default_themes() {
             let Some(mut stored) = self.get_theme(&theme.id).await? else {
                 self.save_theme(&theme).await?;
@@ -389,11 +408,6 @@ impl Database {
             self.set_app_setting("active_theme_id", "cyber-kitsune")
                 .await?;
         }
-
-        sqlx::query("PRAGMA optimize=0x10002;")
-            .execute(&self.pool)
-            .await?;
-
         Ok(())
     }
 }

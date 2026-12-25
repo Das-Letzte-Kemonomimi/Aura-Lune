@@ -78,6 +78,10 @@
     {
       "en": "Pressing pause or stop while the next song loads now works: the song no longer starts by itself.",
       "pl": "Pauza lub zatrzymanie w trakcie wczytywania następnego utworu działa: utwór nie rusza już sam."
+    },
+    {
+      "en": "The app now also starts when part of its library file is damaged, so you can go back to a safety copy in Settings.",
+      "pl": "Aplikacja uruchamia się teraz także wtedy, gdy część pliku biblioteki jest uszkodzona, więc można wrócić do kopii bezpieczeństwa w Ustawieniach."
     }
   ]
 }
