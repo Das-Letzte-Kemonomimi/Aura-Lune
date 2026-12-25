@@ -111,6 +111,25 @@ fn ensure_library_in_place(db_path: &Path) -> Result<(), StorageError> {
     .into())
 }
 
+/// Leaves what became of `job` for the UI, which reads it at the next start that works.
+fn report(data_dir: &Path, job: PendingJob, done: Result<Done, CommandError>) {
+    if let Err(e) = &done {
+        warn!("Maintenance failed: {e}");
+    }
+    let error = done.as_ref().err().map(ToString::to_string);
+    let done = done.unwrap_or_default();
+    let result = MaintenanceResult {
+        job,
+        error,
+        summary: done.summary,
+        clear: done.clear,
+        interface: done.interface,
+    };
+    if let Err(e) = put_result(data_dir, &result) {
+        warn!("Could not keep the result of the maintenance: {e}");
+    }
+}
+
 /// Opens the library database in `data_dir`. A job that fails changes nothing and is reported to
 /// the UI; it is only a reason not to start when the library cannot be put back in its place.
 pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
@@ -128,7 +147,8 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
         PendingJob::RestoreCopy { file_name } => {
             let done = restore_copy(data_dir, &db_path, file_name).await;
             if let Err(e) = ensure_library_in_place(&db_path) {
-                warn!("Could not undo a failed restore: {:?}", done.err());
+                warn!("Could not undo a failed restore");
+                report(data_dir, job, done);
                 return Err(e);
             }
             (Database::open(&db_path).await?, done)
@@ -148,20 +168,6 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
             (db, done)
         }
     };
-    if let Err(e) = &done {
-        warn!("Maintenance failed: {e}");
-    }
-    let error = done.as_ref().err().map(ToString::to_string);
-    let done = done.unwrap_or_default();
-    let result = MaintenanceResult {
-        job,
-        error,
-        summary: done.summary,
-        clear: done.clear,
-        interface: done.interface,
-    };
-    if let Err(e) = put_result(data_dir, &result) {
-        warn!("Could not keep the result of the maintenance: {e}");
-    }
+    report(data_dir, job, done);
     Ok(db)
 }
