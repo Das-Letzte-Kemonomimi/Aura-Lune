@@ -32,7 +32,7 @@ npm run gen:commands      # Regenerates src/api/commands.generated.ts from gener
 ```
 
 - `src/api/ipc.ts` restricts `invoke()` to names present in `commands.generated.ts`.
-- `src-tauri/tests/ipc_contract_test.rs` enforces that every command called by the frontend exists in `generate_handler![...]` and is registered once.
+- `src-tauri/tests/it/ipc_contract_test.rs` enforces that every command called by the frontend exists in `generate_handler![...]` and is registered once.
 
 ---
 
