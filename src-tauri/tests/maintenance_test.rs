@@ -7,12 +7,13 @@ use auralune_desktop::commands::maintenance::jobs::{
     InterfaceScope, MaintenanceResult, PendingJob, put_job, take_job, take_result,
 };
 use auralune_desktop::commands::maintenance::safety_copies::{
-    CopyReason, delete_copy, find_copy, list_copies, make_copy,
+    CopyReason, delete_copy, find_copy, list_copies, make_copy, make_copy_of_damaged,
 };
 use auralune_desktop::platform::secrets::SecretStore;
 use auralune_desktop::setup::app_init::DATABASE_FILE;
 use auralune_desktop::setup::pending_maintenance::open_database;
 use std::collections::BTreeSet;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -474,6 +475,151 @@ async fn the_newest_copies_are_kept_and_the_one_in_use_is_spared() {
     // Five copies with their details, the copy of the scan and the file that is none.
     let files = std::fs::read_dir(dir.0.join("backups")).unwrap().count();
     assert_eq!(files, 5 * 2 + 2);
+}
+
+/// Keeps a copy as the repair does and returns its path.
+async fn copy_of_damaged(db: &Database, dir: &Path) -> PathBuf {
+    make_copy_of_damaged(db, dir, CopyReason::RepairDatabase, interface("1.2"), None)
+        .await
+        .unwrap();
+    let copies = list_copies(dir);
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].reason, CopyReason::RepairDatabase);
+    find_copy(dir, &copies[0].file_name).unwrap()
+}
+
+/// The language in a copy, read from another copy of it.
+async fn language_in(copy: &Path) -> Option<String> {
+    let dir = DataDir::new();
+    std::fs::copy(copy, dir.db_file("")).unwrap();
+    let db = dir.start().await;
+    let found = language(&db).await;
+    db.close().await;
+    found
+}
+
+#[tokio::test]
+async fn a_database_sqlite_cannot_copy_is_kept_as_it_is() {
+    let dir = DataDir::new();
+    let db = dir.start().await;
+    db.close().await;
+
+    let reason = CopyReason::RepairDatabase;
+    assert!(
+        make_copy(&db, &dir.0, reason, interface("1.2"), None)
+            .await
+            .is_err()
+    );
+    assert!(list_copies(&dir.0).is_empty());
+
+    let copy = copy_of_damaged(&db, &dir.0).await;
+    assert_eq!(
+        std::fs::read(&copy).unwrap(),
+        std::fs::read(dir.db_file("")).unwrap()
+    );
+    let details = std::fs::read(copy.with_extension("json")).unwrap();
+    let details: serde_json::Value = serde_json::from_slice(&details).unwrap();
+    assert_eq!(
+        details["interface"],
+        serde_json::to_value(interface("1.2")).unwrap()
+    );
+    // The copy and its details: no half-written file stays.
+    let files = std::fs::read_dir(dir.0.join("backups")).unwrap().count();
+    assert_eq!(files, 2);
+}
+
+#[tokio::test]
+async fn a_healthy_database_is_copied_the_normal_way() {
+    let dir = DataDir::new();
+    let db = dir.start().await;
+    db.set_app_setting("app_language", "pl").await.unwrap();
+
+    let copy = copy_of_damaged(&db, &dir.0).await;
+    Database::check_file(&copy).await.unwrap();
+    assert_eq!(language_in(&copy).await.as_deref(), Some("pl"));
+}
+
+#[tokio::test]
+async fn the_raw_copy_has_the_latest_changes() {
+    let dir = DataDir::new();
+    let db = dir.start().await;
+    let root: i64 =
+        sqlx::query_scalar("SELECT rootpage FROM sqlite_master WHERE name = 'sqlite_sequence';")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    let page: i64 = sqlx::query_scalar("PRAGMA page_size;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    db.close().await;
+    // Garbage over the one table that the start does not read.
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(dir.db_file(""))
+        .unwrap();
+    file.seek(SeekFrom::Start(((root - 1) * page) as u64))
+        .unwrap();
+    file.write_all(&vec![0xAB; page as usize]).unwrap();
+    drop(file);
+
+    let db = dir.start().await;
+    db.set_app_setting("app_language", "pl").await.unwrap();
+    // The change is not in the main file yet, and SQLite cannot copy it.
+    assert!(std::fs::metadata(dir.db_file("-wal")).unwrap().len() > 0);
+    let reason = CopyReason::RepairDatabase;
+    assert!(
+        make_copy(&db, &dir.0, reason, interface("1.2"), None)
+            .await
+            .is_err()
+    );
+
+    let copy = copy_of_damaged(&db, &dir.0).await;
+    assert_eq!(language_in(&copy).await.as_deref(), Some("pl"));
+}
+
+#[tokio::test]
+async fn without_any_copy_the_error_says_nothing_was_changed() {
+    let dir = DataDir::new();
+    let db = dir.start().await;
+    db.close().await;
+    std::fs::remove_file(dir.db_file("")).unwrap();
+
+    let reason = CopyReason::RepairDatabase;
+    let error = make_copy_of_damaged(&db, &dir.0, reason, interface("1.2"), None)
+        .await
+        .unwrap_err();
+    assert!(error.message.contains("Nothing was changed"), "{error}");
+    let files = std::fs::read_dir(dir.0.join("backups")).unwrap().count();
+    assert_eq!(files, 0);
+}
+
+#[tokio::test]
+async fn the_raw_copy_spares_the_one_in_use() {
+    let dir = DataDir::new();
+    let db = dir.start().await;
+    let in_use = copy_now(&db, &dir.0, CopyReason::ResetPlays).await;
+    let next = copy_now(&db, &dir.0, CopyReason::ResetPlays).await;
+    db.close().await;
+
+    for _ in 0..5 {
+        make_copy_of_damaged(
+            &db,
+            &dir.0,
+            CopyReason::RestoreCopy,
+            interface("1"),
+            Some(in_use.clone()),
+        )
+        .await
+        .unwrap();
+    }
+    let names: Vec<_> = list_copies(&dir.0)
+        .into_iter()
+        .map(|c| c.file_name)
+        .collect();
+    assert_eq!(names.len(), 6);
+    assert!(names.contains(&in_use));
+    assert!(!names.contains(&next));
 }
 
 #[test]
