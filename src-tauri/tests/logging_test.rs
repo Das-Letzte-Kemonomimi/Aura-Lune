@@ -248,6 +248,37 @@ fn sanitize_skips_any_white_space_before_the_value() {
 }
 
 #[test]
+fn sanitize_does_not_take_the_next_key_for_the_value_of_an_empty_one() {
+    for (raw, expected) in [
+        ("token:\npassword: v4lue", "token:\npassword: [REDACTED]"),
+        (
+            "token =\npassword = v4lue",
+            "token =\npassword = [REDACTED]",
+        ),
+        (
+            "secret:\n  api_key: v4lue",
+            "secret:\n  api_key: [REDACTED]",
+        ),
+        (
+            "token:\r\npassword: v4lue",
+            "token:\r\npassword: [REDACTED]",
+        ),
+        (
+            "secret:\n  \"password\": \"v4lue\"",
+            "secret:\n  \"password\": \"[REDACTED]\"",
+        ),
+        (
+            "secret: Some(\n    Login {\n        password: v4lue",
+            "secret: Some(\n    Login {\n        password: [REDACTED]",
+        ),
+        ("no token\n= status: ok", "no token\n= status: ok"),
+        ("token:\n    \"v4lue\"", "token:\n    \"[REDACTED]\""),
+    ] {
+        assert_eq!(sanitize_log_text(raw), expected);
+    }
+}
+
+#[test]
 fn sanitize_redacts_keys_written_with_hyphens() {
     for key in ["X-Api-Key", "api-key", "session-key"] {
         for (before, after) in [(": ", ""), ("=", ""), ("\": \"", "\""), ("\", \"", "\")")] {
