@@ -84,6 +84,14 @@
       "pl": "Konwersja utworu nie zastępuje już pliku o tej samej nazwie. Przekonwertowany utwór zapisuje się teraz obok niego jako „Utwór (2)”."
     },
     {
+      "en": "Songs keep their plays, ratings and playlists when you rename or move their files while folder watching is off and then scan the folder. Aura-Lune now also saves a safety copy of the library before a scan moves or removes any song, and tells you how many it found again or removed.",
+      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy zmienisz nazwę lub miejsce ich plików przy wyłączonym obserwowaniu folderów, a potem przeskanujesz folder. Aura-Lune zapisuje też kopię bezpieczeństwa biblioteki, zanim skanowanie przeniesie lub usunie jakikolwiek utwór, i podaje, ile utworów odnalazło lub usunęło."
+    },
+    {
+      "en": "Refreshing the library no longer removes a song whose file is moved to another folder while the refresh is running.",
+      "pl": "Odświeżanie biblioteki nie usuwa już utworu, którego plik trafi do innego folderu w trakcie odświeżania."
+    },
+    {
       "en": "In the Flatpak version, you can now save exports, backups and playlists to any place you choose in the file window. Before, the app refused with a message about system directories.",
       "pl": "W wersji Flatpak możesz teraz zapisywać eksporty, kopie zapasowe i playlisty w dowolnym miejscu wybranym w oknie plików. Wcześniej aplikacja odmawiała, podając komunikat o katalogach systemowych."
     }
