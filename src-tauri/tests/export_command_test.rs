@@ -56,7 +56,7 @@ impl Music {
         found.unwrap().id
     }
 
-    async fn export(&self, output: &Path, allow_overwrite: bool) -> Result<(), CommandError> {
+    async fn export(&self, output: &Path, allow_overwrite: bool) -> Result<PathBuf, CommandError> {
         self.export_range(output, allow_overwrite, None).await
     }
 
@@ -65,7 +65,7 @@ impl Music {
         output: &Path,
         allow_overwrite: bool,
         time_range: Option<TimeRange>,
-    ) -> Result<(), CommandError> {
+    ) -> Result<PathBuf, CommandError> {
         let job = self.job(output, allow_overwrite, time_range);
         export_audio(&self.db, job, |_, _, _| {}).await
     }
@@ -145,8 +145,9 @@ async fn a_free_name_is_exported_to() {
     let output = music.path("Song.wav");
     assert_eq!(music.inspect(&output).await, ExportTarget::Free);
 
-    music.export(&output, false).await.unwrap();
+    let written = music.export(&output, false).await.unwrap();
 
+    assert_eq!(written, output);
     assert!(is_wav(&output));
     assert_eq!(music.names(), ["Song.flac", "Song.wav"]);
 }
@@ -161,8 +162,10 @@ async fn an_existing_file_is_kept_unless_overwriting_is_allowed() {
     assert_eq!(content(&output), "Song.wav");
     assert_eq!(music.names(), ["Song.flac", "Song.wav"]);
 
-    music.export(&output, true).await.unwrap();
+    let written = music.export(&output, true).await.unwrap();
+    assert_eq!(written, output);
     assert!(is_wav(&output));
+    assert_eq!(music.names(), ["Song.flac", "Song.wav"]);
 }
 
 #[tokio::test]
@@ -222,32 +225,55 @@ async fn a_song_of_the_library_is_recognised_with_other_capitals() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn a_link_to_a_song_of_the_library_does_not_lead_to_its_replacement() {
+async fn a_song_of_the_library_is_recognised_through_a_linked_folder() {
     let music = Music::new().await;
-    music.add_song("Other.wav").await;
-    let output = music.path("Song.wav");
-    std::os::unix::fs::symlink(music.path("Other.wav"), &output).unwrap();
+    music.add_song("Song.wav").await;
+    std::os::unix::fs::symlink(&music.dir, music.path("link")).unwrap();
+    let output = music.path("link/Song.wav");
 
+    assert_eq!(
+        music.inspect(&output).await,
+        ExportTarget::Protected {
+            free_path: text(&music.path("link/Song (2).wav"))
+        }
+    );
     assert!(music.export(&output, true).await.is_err());
-    assert_eq!(content(&music.path("Other.wav")), "Other.wav");
+    assert_eq!(content(&music.path("Song.wav")), "Song.wav");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_is_not_a_target() {
+    let music = Music::new().await;
+    let recording = music.add_file("Other.wav");
+    let link = music.path("Song.wav");
+    std::os::unix::fs::symlink(&recording, &link).unwrap();
+
+    assert!(music.export(&link, true).await.is_err());
+    let inspected =
+        inspect_export_target(&music.db, &text(&music.path("Song.flac")), &text(&link)).await;
+    assert_eq!(inspected.unwrap_err().code, ErrorCode::Validation);
+    assert_eq!(content(&recording), "Other.wav");
 }
 
 /// Every progress report, also the last one, comes before the export gets its final name.
 #[tokio::test]
-async fn a_file_that_appears_during_the_export_is_kept() {
+async fn an_export_gets_a_free_name_when_a_file_appears_meanwhile() {
     let music = Music::new().await;
     let output = music.path("Song.wav");
     let job = music.job(&output, false, None);
     let newcomer = output.clone();
 
-    let result = export_audio(&music.db, job, move |_, _, _| {
+    let written = export_audio(&music.db, job, move |_, _, _| {
         std::fs::write(&newcomer, "newcomer").unwrap();
     })
-    .await;
+    .await
+    .unwrap();
 
-    assert_eq!(result.unwrap_err().code, ErrorCode::Validation);
     assert_eq!(content(&output), "newcomer");
-    assert_eq!(music.names(), ["Song.flac", "Song.wav"]);
+    assert_eq!(written, music.path("Song (2).wav"));
+    assert!(is_wav(&written));
+    assert_eq!(music.names(), ["Song (2).wav", "Song.flac", "Song.wav"]);
 }
 
 #[tokio::test]
@@ -258,13 +284,15 @@ async fn a_file_that_joins_the_library_during_the_export_is_kept() {
     let (db, runtime) = (music.db.clone(), tokio::runtime::Handle::current());
     let track = track_at(&output);
 
-    let result = export_audio(&music.db, job, move |_, _, _| {
+    let written = export_audio(&music.db, job, move |_, _, _| {
         runtime.block_on(db.upsert_track(&track)).unwrap();
     })
-    .await;
+    .await
+    .unwrap();
 
-    assert_eq!(result.unwrap_err().code, ErrorCode::Validation);
     assert_eq!(content(&output), "Song.wav");
+    assert_eq!(written, music.path("Song (2).wav"));
+    assert!(is_wav(&written));
 }
 
 #[tokio::test]

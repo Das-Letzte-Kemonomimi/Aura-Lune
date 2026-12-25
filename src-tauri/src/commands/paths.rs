@@ -110,6 +110,38 @@ pub fn ensure_writable_in(
     Ok(resolved)
 }
 
+/// [`ensure_writable`] for a file that is saved under a numbered name when `chosen` is taken.
+/// Refuses the names where that would put the file somewhere the user does not expect.
+pub fn ensure_exportable(chosen: &Path) -> Result<PathBuf, CommandError> {
+    let resolved = ensure_writable(chosen)?;
+    if chosen.is_symlink() {
+        return Err(CommandError::validation("The target is a link"));
+    }
+    if resolved.is_dir() {
+        return Err(CommandError::validation("The target is a folder"));
+    }
+    if domain::paths::is_picked_portal_file(&resolved) && resolved.exists() {
+        return Err(CommandError::validation(
+            "The target file already exists. Choose another name.",
+        ));
+    }
+    Ok(resolved)
+}
+
+/// `written` with its folder spelled as in `chosen`, if that is the same folder. The library knows
+/// a song by the path of its folder, which can lead through a link that [`ensure_writable`]
+/// resolved.
+pub fn in_chosen_folder(chosen: &Path, written: PathBuf) -> PathBuf {
+    let folder = chosen
+        .parent()
+        .and_then(|folder| folder.canonicalize().ok())
+        .map(domain::paths::strip_verbatim_prefix);
+    match written.file_name() {
+        Some(name) if folder.as_deref() == written.parent() => chosen.with_file_name(name),
+        _ => written,
+    }
+}
+
 /// Checks a file whose contents will be read at the UI's request: it must exist,
 /// be a regular file and (after resolving links) have one of the `extensions`.
 pub fn ensure_readable(path: &Path, extensions: &[&str]) -> Result<PathBuf, CommandError> {
