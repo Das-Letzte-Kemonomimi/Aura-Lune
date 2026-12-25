@@ -10,6 +10,7 @@ const loc = getTranslations('en');
 function makeItem(overrides: Partial<YtDlpJobItemDto> = {}): YtDlpJobItemDto {
   return {
     id: 'item-1',
+    external_id: null,
     title: 'Finished Track',
     state: 'Completed',
     percent: 100,

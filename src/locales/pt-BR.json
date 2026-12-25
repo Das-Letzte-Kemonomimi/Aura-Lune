@@ -3246,7 +3246,13 @@
     "playNext": "Tocar em seguida",
     "downloadTrack": "Baixar",
     "downloadCollection": "Baixar",
-    "downloadCurrentTrack": "Baixar faixa"
+    "downloadCurrentTrack": "Baixar faixa",
+    "downloaded": "Baixado",
+    "downloadFailedRetry": "O download falhou. Tentar de novo",
+    "addedToDownloads": "Adicionado aos downloads",
+    "showDownloads": "Ver",
+    "downloadingCount": "Baixando {0} de {1}",
+    "activeCount": "Downloads: {0} em andamento"
   },
   "backup": {
     "title": "Backup",

@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
 import { getTranslations } from '../../i18n';
+import { downloadJobsStore } from '../../state/volatileStores';
+import { downloadJob } from '../../test/downloadJobs';
 import { SearchView } from './SearchView';
 import type { ProviderStatus } from '../../types/integrations';
 
@@ -168,6 +170,7 @@ describe('SearchView', () => {
 
   afterEach(() => {
     cleanup();
+    downloadJobsStore.set([]);
   });
 
   it('renders Browse all categories under section headlines with covers and drills down', async () => {
@@ -204,6 +207,35 @@ describe('SearchView', () => {
         mode: 'replace',
       });
     });
+  });
+
+  it('queues a download from a result, says so and shows it on the row', async () => {
+    const showMessage = vi.fn();
+    const onOpenDownloads = vi.fn();
+    const base = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) =>
+      cmd === 'ytdlp_enqueue_provider_items' ? downloadJob({ url: 'https://music.youtube.com/watch?v=vid-kira' }) : base(cmd, args),
+    );
+    render(<SearchView loc={loc} showMessage={showMessage} onOpenDownloads={onOpenDownloads} />);
+
+    const input = await screen.findByPlaceholderText('What do you want to listen to?');
+    fireEvent.change(input, { target: { value: 'kira' } });
+    fireEvent.submit(input.closest('form')!);
+    fireEvent.click(await screen.findByRole('button', { name: loc.downloads.downloadTrack }));
+
+    expect(await screen.findByRole('status', { name: `${loc.downloads.statePending}: KIRA` })).toBeTruthy();
+    expect(invokeMock).toHaveBeenCalledWith('ytdlp_enqueue_provider_items', {
+      request: { provider_id: 'youtube', kind: 'track', external_id: 'vid-kira', title: 'KIRA' },
+    });
+    expect(showMessage).toHaveBeenCalledWith(
+      loc.downloads.addedToDownloads,
+      false,
+      expect.objectContaining({ label: loc.downloads.showDownloads }),
+    );
+    expect(screen.getByRole('button', { name: 'Downloads: 1 in progress' })).toBeTruthy();
+
+    showMessage.mock.calls[0][2].onClick();
+    expect(onOpenDownloads).toHaveBeenCalledTimes(1);
   });
 
   it('returns to browsing when the search is cleared and switches source from the tabs', async () => {

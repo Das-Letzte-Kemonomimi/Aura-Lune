@@ -3246,7 +3246,13 @@
     "playNext": "次に再生",
     "downloadTrack": "ダウンロード",
     "downloadCollection": "ダウンロード",
-    "downloadCurrentTrack": "曲をダウンロード"
+    "downloadCurrentTrack": "曲をダウンロード",
+    "downloaded": "ダウンロード済み",
+    "downloadFailedRetry": "ダウンロードに失敗しました。再試行",
+    "addedToDownloads": "ダウンロードに追加しました",
+    "showDownloads": "表示",
+    "downloadingCount": "{1} 件中 {0} 件をダウンロード中",
+    "activeCount": "ダウンロード：{0} 件進行中"
   },
   "backup": {
     "title": "バックアップ",

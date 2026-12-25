@@ -19,6 +19,8 @@ pub struct YtDlpEnqueueRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct YtDlpJobItemDto {
     pub id: String,
+    /// The source's own id of the track (a YouTube video id), once yt-dlp has reported it.
+    pub external_id: Option<String>,
     pub title: String,
     pub state: DownloadJobState,
     pub percent: f32,

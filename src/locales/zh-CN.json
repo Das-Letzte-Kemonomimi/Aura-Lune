@@ -3246,7 +3246,13 @@
     "playNext": "下一首播放",
     "downloadTrack": "下载",
     "downloadCollection": "下载",
-    "downloadCurrentTrack": "下载曲目"
+    "downloadCurrentTrack": "下载曲目",
+    "downloaded": "已下载",
+    "downloadFailedRetry": "下载失败，重试",
+    "addedToDownloads": "已添加到下载",
+    "showDownloads": "查看",
+    "downloadingCount": "正在下载 {0}/{1}",
+    "activeCount": "下载：{0} 个进行中"
   },
   "backup": {
     "title": "备份",

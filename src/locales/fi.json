@@ -3246,7 +3246,13 @@
     "playNext": "Toista seuraavaksi",
     "downloadTrack": "Lataa",
     "downloadCollection": "Lataa",
-    "downloadCurrentTrack": "Lataa kappale"
+    "downloadCurrentTrack": "Lataa kappale",
+    "downloaded": "Ladattu",
+    "downloadFailedRetry": "Lataus epäonnistui. Yritä uudelleen",
+    "addedToDownloads": "Lisätty latauksiin",
+    "showDownloads": "Näytä",
+    "downloadingCount": "Ladataan {0}/{1}",
+    "activeCount": "Lataukset: {0} käynnissä"
   },
   "backup": {
     "title": "Varmuuskopio",

@@ -1,5 +1,10 @@
 {
-  "added": [],
+  "added": [
+    {
+      "en": "Downloads started from Search now show on the song: a progress ring, a check mark when done, and a retry button if it fails. A message confirms the download was added, and the Search header shows how many are running.",
+      "pl": "Pobieranie uruchomione w wyszukiwarce widać teraz przy utworze: pierścień postępu, znacznik po zakończeniu i przycisk ponowienia przy błędzie. Komunikat potwierdza dodanie do pobierania, a nagłówek wyszukiwarki pokazuje, ile pobrań trwa."
+    }
+  ],
   "changed": [
     {
       "en": "The window for creating a stem project no longer shows instrument packs to choose from, because the choice never changed the result. You get the same tracks as before.",

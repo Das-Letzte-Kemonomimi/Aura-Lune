@@ -47,6 +47,7 @@ function makeJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
 function makeItem(overrides: Partial<YtDlpJobItemDto> = {}): YtDlpJobItemDto {
   return {
     id: 'ytdlp-1-item-1',
+    external_id: null,
     title: 'Sample Song',
     state: 'Completed',
     percent: 100,

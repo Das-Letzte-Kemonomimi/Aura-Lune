@@ -3246,7 +3246,13 @@
     "playNext": "Play next",
     "downloadTrack": "Download",
     "downloadCollection": "Download",
-    "downloadCurrentTrack": "Download track"
+    "downloadCurrentTrack": "Download track",
+    "downloaded": "Downloaded",
+    "downloadFailedRetry": "Download failed. Try again",
+    "addedToDownloads": "Added to downloads",
+    "showDownloads": "Show",
+    "downloadingCount": "Downloading {0} of {1}",
+    "activeCount": "Downloads: {0} in progress"
   },
   "backup": {
     "title": "Backup",
