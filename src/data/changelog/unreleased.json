@@ -179,6 +179,14 @@
     {
       "en": "In Search, going back from an album, artist or playlist returns you to the place you left instead of the top of the page, and clearing the search field no longer closes the page you have open.",
       "pl": "W wyszukiwarce powrót z albumu, wykonawcy lub playlisty wraca do miejsca, w którym przerwano przeglądanie, a nie na górę strony, a wyczyszczenie pola wyszukiwania nie zamyka już otwartej strony."
+    },
+    {
+      "en": "Downloads now show their progress, songs from a downloaded album are recognised one by one, and a song is no longer reported as failed only because its cover could not be added.",
+      "pl": "Pobieranie pokazuje teraz postęp, utwory z pobranego albumu są rozpoznawane pojedynczo, a utwór nie jest już zgłaszany jako nieudany tylko dlatego, że nie udało się dodać okładki."
+    },
+    {
+      "en": "When some songs of an album or playlist cannot be downloaded, the app now says how many, marks them as failed and offers to try again.",
+      "pl": "Gdy części utworów z albumu lub playlisty nie da się pobrać, aplikacja mówi teraz ilu, oznacza je jako nieudane i proponuje spróbować ponownie."
     }
   ]
 }

@@ -303,6 +303,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
         format: job.format === 'best' ? 'original' : job.format === 'vorbis' ? 'ogg' : job.format,
         bitrate: job.bitrate === '0' ? '0' : `${job.bitrate}k`,
         download_playlist: job.is_playlist,
+        max_items: job.max_items,
+        selected_indices: job.selected_indices,
         folder_structure: job.folder_structure,
       });
     },

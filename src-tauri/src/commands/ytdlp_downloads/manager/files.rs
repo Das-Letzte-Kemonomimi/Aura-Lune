@@ -2,9 +2,15 @@
 
 use super::*;
 
-pub(super) fn format_failure_message(stderr_detail: &str, audio_fmt: &str) -> String {
+pub(super) fn format_failure_message(stderr_detail: &str, audio_fmt: &str, url: &str) -> String {
     let lower = stderr_detail.to_ascii_lowercase();
-    if needs_ffmpeg(audio_fmt) && (lower.contains("ffmpeg") || lower.contains("ffprobe")) {
+    if needs_ffmpeg(audio_fmt, url) && (lower.contains("ffmpeg") || lower.contains("ffprobe")) {
+        // YouTube audio needs ffmpeg whatever the format, so "Original" is no way out there.
+        if is_youtube_url(url) {
+            return format!(
+                "Saving the audio failed because ffmpeg is missing or unusable. Install ffmpeg from your package manager. ({stderr_detail})"
+            );
+        }
         return format!(
             "Audio conversion to {} failed because ffmpeg is missing or unusable. Install ffmpeg from your package manager, or choose Original (no conversion). ({stderr_detail})",
             audio_fmt.to_uppercase()

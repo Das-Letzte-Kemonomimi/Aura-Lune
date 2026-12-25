@@ -91,10 +91,24 @@ describe('collectionDownloadState', () => {
       url: 'https://music.youtube.com/browse/MPREb_xyz',
       is_playlist: true,
       state: 'Completed',
+      completed_items: 1,
     });
 
     expect(collectionDownloadState([job], 'MPREb_xyz')).toEqual({ status: 'done' });
     expect(collectionDownloadState([job], 'MPREb_other')).toEqual({ status: 'idle' });
+  });
+
+  it('offers a retry for an album that finished with songs missing', () => {
+    const job = downloadJob({
+      url: ALBUM_URL,
+      is_playlist: true,
+      state: 'Completed',
+      completed_items: 2,
+      total_items: 3,
+      error: '1 of 3 songs could not be downloaded.',
+    });
+
+    expect(collectionDownloadState([job], 'OLAK5uy_abc')).toEqual({ status: 'failed', error: job.error });
   });
 
   it('does not take the download of one track for its playlist', () => {
