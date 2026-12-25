@@ -360,25 +360,12 @@ pub async fn find_duplicate_tracks(
         .map_err(CommandError::from)
 }
 
+/// Removes a track from the library database. The file on disk is never touched (ADR 0002).
 #[tauri::command]
 pub async fn delete_track_record(
     track_id: i64,
-    delete_file: bool,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    if delete_file && let Some(track) = state.db.get_track_by_id(track_id).await? {
-        // Delete the record only after the file was deleted, otherwise the UI would report
-        // success while the file stays on disk (and comes back on the next scan).
-        let p = audio_engine::uri::local_path(&track.path);
-        match tokio::fs::remove_file(&p).await {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => {
-                return Err(CommandError::from(e)
-                    .context(format!("Failed to delete the file {}", p.display())));
-            }
-        }
-    }
     state
         .db
         .delete_track(track_id)

@@ -154,7 +154,7 @@ export function DuplicateFinderModal({
     setPendingDeleteTrack(null);
 
     try {
-      await invoke('delete_track_record', { trackId, deleteFile: false });
+      await invoke('delete_track_record', { trackId });
       showSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title), 3000);
       await loadDuplicates();
       onLibraryChanged?.();

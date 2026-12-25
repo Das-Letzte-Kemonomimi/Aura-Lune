@@ -51,10 +51,10 @@ Complete generated index of every registered Tauri command and event. For host a
 | `get_analysis_capabilities` | async | 2 | — |
 | `get_cached_chords` | async | 4 | — |
 | `get_cached_transcription` | async | 1 | — |
-| `get_tempo_analysis_status` | async | 1 | — |
+| `get_tempo_analysis_status` | async | 2 | — |
 | `save_chord_overrides` | async | 1 | — |
 | `save_track_key_bpm` | async | 1 | — |
-| `set_tempo_analysis_enabled` | async | 1 | Pauses or resumes the background tempo and key analysis. |
+| `set_tempo_analysis_enabled` | async | 2 | Pauses or resumes the background tempo and key analysis. |
 
 ### `src-tauri/src/commands/artist_merge.rs`
 
@@ -334,7 +334,7 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `delete_track_record` | async | 1 | — |
+| `delete_track_record` | async | 1 | Removes a track from the library database. |
 | `find_duplicate_tracks` | async | 1 | — |
 | `find_library_tracks` | async | 3 | Looks up library tracks by path or `file://` URI. |
 | `get_album_tracks` | async | 4 | — |
