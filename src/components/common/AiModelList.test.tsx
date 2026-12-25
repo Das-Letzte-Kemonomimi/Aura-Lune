@@ -29,11 +29,12 @@ const model = (id: string, name: string, installed = false): AiModelInfo => ({
   file_size: 10 * 1024 * 1024,
   sha256: '',
   license: 'Apache-2.0',
+  download_url: `https://models.example/${id}.onnx`,
   is_installed: installed,
   description: name,
 });
 
-const catalogue = [model('clap_text', 'CLAP Text'), model('htdemucs_v4', 'Demucs', true)];
+const catalogue = [model('clap_text', 'CLAP Text'), model('clap_sound', 'CLAP Music', true)];
 
 function mockBackend() {
   let finishDownload: () => void = () => {};
@@ -83,15 +84,31 @@ describe('AI models', () => {
   it('removes a model after asking', async () => {
     mockBackend();
     render(<AiModelList loc={loc} title="Models" />);
-    const card = within(await screen.findByTestId('ai-model-htdemucs_v4'));
+    const card = within(await screen.findByTestId('ai-model-clap_sound'));
 
     fireEvent.click(card.getByRole('button', { name: loc.aiModels.deleteWeightsTooltip }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
     });
 
-    expect(invokeMock).toHaveBeenCalledWith('delete_ai_model', { modelId: 'htdemucs_v4' });
+    expect(invokeMock).toHaveBeenCalledWith('delete_ai_model', { modelId: 'clap_sound' });
     expect(card.getByRole('button', { name: download })).toBeTruthy();
+  });
+
+  it('only lets a retired model be deleted, then drops it', async () => {
+    const retired = { ...model('old_model', 'Old model', true), download_url: null };
+    invokeMock.mockImplementation(async (command: string) => (command === 'list_ai_models' ? [retired] : undefined));
+    render(<AiModelList loc={loc} title="Models" />);
+    const card = within(await screen.findByTestId('ai-model-old_model'));
+    expect(card.getByText(loc.aiModels.unusedModel)).toBeTruthy();
+
+    fireEvent.click(card.getByRole('button', { name: loc.aiModels.deleteWeightsTooltip }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('delete_ai_model', { modelId: 'old_model' });
+    expect(screen.queryByTestId('ai-model-old_model')).toBeNull();
   });
 
   it('says why a download failed and offers it again', async () => {
@@ -122,6 +139,6 @@ describe('AI models', () => {
 
     const wanted = await screen.findByTestId('ai-model-clap_text');
     expect(wanted.getAttribute('aria-current')).toBe('true');
-    expect(screen.getByTestId('ai-model-htdemucs_v4').getAttribute('aria-current')).toBeNull();
+    expect(screen.getByTestId('ai-model-clap_sound').getAttribute('aria-current')).toBeNull();
   });
 });
