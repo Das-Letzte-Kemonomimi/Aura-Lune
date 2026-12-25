@@ -59,6 +59,9 @@ pub async fn set_section_loop(
     Ok(())
 }
 
+/// Sets the volume, over a short ramp when `smooth`. Not `async`, so that the many changes of a fast
+/// drag keep their order. It cannot hold up the main thread: it takes no pipeline lock, only
+/// atomics, the fader's short mutex and one element property.
 #[tauri::command]
 pub fn set_volume(
     volume: f64,
