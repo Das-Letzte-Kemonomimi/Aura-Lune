@@ -23,12 +23,15 @@ The WebView had no content security policy (`"csp": null`). Covers and wallpaper
 
 - Each new online service needs a Rust command. The policy must not be loosened instead, and tests guard it.
 - The app implements what a web server normally provides: caching headers, byte ranges and size limits.
+- On Linux, songs (up to 128 MB) and video wallpapers are sent in one piece instead of 2 MB chunks. WebKitGTK takes the first chunk for the whole file, so a larger song stops early.
 - Windows uses a different origin (`https://auralune-media.localhost`), so the address must never be hard-coded.
 - **Exception**: images may still load from any `https:` address. The cover picker shows remote thumbnails this way, so the page is not fully cut off from the network.
 
 ## Evidence
 
-- [`src-tauri/tauri.conf.json`](../../src-tauri/tauri.conf.json), [`src-tauri/tests/security_config_test.rs`](../../src-tauri/tests/security_config_test.rs), [`src-tauri/src/media_protocol/mod.rs`](../../src-tauri/src/media_protocol/mod.rs), [`src-tauri/src/media_protocol/routes.rs`](../../src-tauri/src/media_protocol/routes.rs), [`src/utils/mediaUrl.ts`](../../src/utils/mediaUrl.ts), [`src/components/modals/CoverArtPickerModal.tsx`](../../src/components/modals/CoverArtPickerModal.tsx), [`src/data/changelog/releases/2.0.0.json`](../../src/data/changelog/releases/2.0.0.json), [`AGENTS.md`](../../AGENTS.md) ("Security")
+- [`src-tauri/tauri.conf.json`](../../src-tauri/tauri.conf.json), [`src-tauri/tests/security_config_test.rs`](../../src-tauri/tests/security_config_test.rs), [`src-tauri/src/media_protocol/mod.rs`](../../src-tauri/src/media_protocol/mod.rs), [`src-tauri/src/media_protocol/routes.rs`](../../src-tauri/src/media_protocol/routes.rs), [`src-tauri/src/media_protocol/range.rs`](../../src-tauri/src/media_protocol/range.rs), [`src/utils/mediaUrl.ts`](../../src/utils/mediaUrl.ts), [`src/components/modals/CoverArtPickerModal.tsx`](../../src/components/modals/CoverArtPickerModal.tsx), [`src/data/changelog/releases/2.0.0.json`](../../src/data/changelog/releases/2.0.0.json), [`AGENTS.md`](../../AGENTS.md) ("Security")
 - [`6ffdb3ec`](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/commit/6ffdb3ec1a14f98fbc453358bced4d7c06ea2fce) (2026-11-22): adds the policy
 - [`ae59e6f4`](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/commit/ae59e6f4fc89eaab4ef916fa1cd4a52cf7b2969d) (2026-11-27): serves covers through the protocol
 - [`3cd4c828`](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/commit/3cd4c82851b3e54dcd71d72aaeeaa00d9e264600) (2026-11-27): serves wallpapers through the protocol
+- [`0c13a740`](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/commit/0c13a7405ef3db0b7b837ca536a96d01d7c3a250) (2026-12-24): sends video wallpapers whole on Linux
+- [`e2812ee1`](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/commit/e2812ee1f690f37630cd82ed823154cd253e69a6) (2026-12-24): does the same for songs
