@@ -5,6 +5,7 @@ import { getToolsStatus } from '../api/tools';
 import { toolsStatusStore } from '../state/settingsData';
 import { useSnapshot } from '../state/snapshotStore';
 import { downloadJobsStore } from '../state/volatileStores';
+import { deliveredByEarlierTry } from '../utils/downloadJobs';
 import type {
   YtDlpEnqueueRequest,
   YtDlpItemDoneEvent,
@@ -199,6 +200,10 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   useTauriEvent<YtDlpItemDoneEvent>(YTDLP_ITEM_DONE_EVENT, (payload) => {
     if (!payload?.item) return;
     onLibraryUpdated?.();
+
+    // A retry reports the songs it already has again; they were played or queued the first time.
+    const path = payload.item.file_path;
+    if (path && deliveredByEarlierTry(downloadJobsStore.get(), payload.job_id, path)) return;
 
     const shouldPlayFirst =
       autoPlayFirstRef.current && !playedFirstJobsRef.current.has(payload.job_id);

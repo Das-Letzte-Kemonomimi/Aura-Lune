@@ -12,6 +12,14 @@ enum Attempt {
     RetryWithDefaultClients,
 }
 
+/// One finished file, as far as yt-dlp described it. The folder scan knows only the file.
+struct FinishedFile<'a> {
+    path: &'a Path,
+    video_id: Option<&'a str>,
+    title: Option<String>,
+    listed_entries: Option<usize>,
+}
+
 impl YtDlpDownloadManager {
     pub(super) async fn run_job(&self, job_id: String, mut cancel_rx: watch::Receiver<bool>) {
         let start_time = SystemTime::now();
@@ -157,7 +165,7 @@ impl YtDlpDownloadManager {
                                         last_emit = Instant::now();
                                     }
                                 }
-                                Some(YtDlpStdoutLine::ItemDone { video_id, source_url, filepath, info }) => {
+                                Some(YtDlpStdoutLine::ItemDone { video_id, source_url, filepath, info, listed_entries }) => {
                                     if !providers::shared::is_file_inside_dir(&dest_dir, &filepath) {
                                         warn!(
                                             "Ignoring yt-dlp output path outside target dir {}: {}",
@@ -177,6 +185,7 @@ impl YtDlpDownloadManager {
                                         let mut jobs = self.jobs.lock_safe();
                                         if let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) {
                                             job.find_or_insert_item(video_id.as_deref(), title.as_deref());
+                                            job.apply_listed_entries(listed_entries);
                                         }
                                         continue;
                                     }
@@ -184,14 +193,13 @@ impl YtDlpDownloadManager {
                                     let indexed = self
                                         .index_and_mark(&filepath, &audio_fmt, effective_url)
                                         .await;
-                                    self.record_item_done(
-                                        job_id,
-                                        video_id.as_deref(),
+                                    let file = FinishedFile {
+                                        path: &filepath,
+                                        video_id: video_id.as_deref(),
                                         title,
-                                        &filepath,
-                                        &audio_fmt,
-                                        indexed,
-                                    );
+                                        listed_entries,
+                                    };
+                                    self.record_item_done(job_id, file, &audio_fmt, indexed);
                                     last_emit = Instant::now();
                                 }
                                 None => {}
@@ -244,7 +252,13 @@ impl YtDlpDownloadManager {
                     continue;
                 }
                 let indexed = self.index_and_mark(&path, &audio_fmt, &url).await;
-                self.record_item_done(job_id, None, None, &path, &audio_fmt, indexed);
+                let file = FinishedFile {
+                    path: &path,
+                    video_id: None,
+                    title: None,
+                    listed_entries: None,
+                };
+                self.record_item_done(job_id, file, &audio_fmt, indexed);
             }
         }
 
@@ -340,12 +354,16 @@ impl YtDlpDownloadManager {
     fn record_item_done(
         &self,
         job_id: &str,
-        video_id: Option<&str>,
-        title: Option<String>,
-        filepath: &Path,
+        file: FinishedFile<'_>,
         audio_fmt: &str,
         indexed: Result<Option<TrackRecord>, CommandError>,
     ) {
+        let FinishedFile {
+            path: filepath,
+            video_id,
+            title,
+            listed_entries,
+        } = file;
         let (track, err_msg) = match indexed {
             Ok(t) => (t, None),
             Err(e) => (None, Some(e.to_string())),
@@ -364,7 +382,7 @@ impl YtDlpDownloadManager {
             let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
                 return;
             };
-            let idx = job.find_or_insert_item(video_id, Some(&fallback_title));
+            let idx = job.item_for_done(video_id, Some(&fallback_title), listed_entries);
             let item = &mut job.items[idx];
             item.state = DownloadJobState::Completed;
             item.percent = 100.0;

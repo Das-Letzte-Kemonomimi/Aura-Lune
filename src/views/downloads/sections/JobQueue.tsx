@@ -88,7 +88,11 @@ export const JobQueue: React.FC<JobQueueProps> = ({
         <div className="flex flex-col gap-2.5">
           {jobs.map((job) => {
             const isActive = job.state === 'Pending' || job.state === 'Downloading';
-            const canRetry = job.state === 'Failed' || job.state === 'Cancelled' || hasMissingSongs(job);
+            const partial = hasMissingSongs(job);
+            const canRetry = job.state === 'Failed' || job.state === 'Cancelled' || partial;
+            // A list with songs missing is not done: show the share that arrived.
+            const percent = partial ? (job.completed_items / job.total_items) * 100 : job.percent;
+            const tone = partial ? 'amber' : stateBadgeTone(job.state);
             const speedLabel =
               job.speed_bytes_per_sec && job.speed_bytes_per_sec > 0
                 ? `${formatBytes(job.speed_bytes_per_sec)}/s`
@@ -104,7 +108,7 @@ export const JobQueue: React.FC<JobQueueProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold text-fg">{job.title}</span>
-                      <Badge tone={stateBadgeTone(job.state)} size="xs">
+                      <Badge tone={tone} size="xs">
                         {stateLabel(job.state, loc)}
                       </Badge>
                       <Badge tone="neutral" size="xs" mono>
@@ -141,14 +145,14 @@ export const JobQueue: React.FC<JobQueueProps> = ({
 
                 <div className="flex items-center gap-3">
                   <ProgressBar
-                    value={job.percent}
-                    tone={job.state === 'Failed' ? 'red' : job.state === 'Completed' ? 'green' : undefined}
+                    value={percent}
+                    tone={partial ? 'amber' : job.state === 'Failed' ? 'red' : job.state === 'Completed' ? 'green' : undefined}
                     size="sm"
                     label={job.title}
                     className="flex-1"
                   />
                   <span className="w-12 text-right font-mono text-xs text-fg-secondary">
-                    {Math.round(job.percent)}%
+                    {Math.round(percent)}%
                   </span>
                 </div>
 

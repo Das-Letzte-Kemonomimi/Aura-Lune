@@ -195,6 +195,49 @@ describe('useDownloadsManager', () => {
     expect(onAddUriToQueue).toHaveBeenCalledTimes(1);
     expect(onAddUriToQueue).toHaveBeenCalledWith('/music/2.opus');
   });
+
+  describe('a second download of the same address', () => {
+    const delivered = makeItem({ id: 'old', file_path: '/music/1.opus' });
+
+    async function deliver(earlier: Partial<YtDlpJobDto>, paths: string[]) {
+      const onPlayPath = vi.fn();
+      const onAddUriToQueue = vi.fn();
+      const { result } = renderHook(() => useDownloadsManager({ onPlayPath, onAddUriToQueue }));
+      await waitFor(() => expect(listeners.has(YTDLP_ITEM_DONE_EVENT)).toBe(true));
+      act(() => {
+        result.current.setAutoPlayFirst(true);
+        result.current.setAutoQueue(true);
+        downloadJobsStore.set([
+          makeJob({ id: 'first', is_playlist: true, state: 'Completed', items: [delivered], ...earlier }),
+          makeJob({ id: 'second', is_playlist: true, state: 'Downloading' }),
+        ]);
+      });
+      act(() => {
+        for (const file_path of paths) {
+          listeners.get(YTDLP_ITEM_DONE_EVENT)?.({
+            payload: { job_id: 'second', item: makeItem({ id: file_path, file_path }) },
+          });
+        }
+      });
+      return { onPlayPath, onAddUriToQueue };
+    }
+
+    it('a retry neither plays nor queues the songs already delivered', async () => {
+      const { onPlayPath, onAddUriToQueue } = await deliver(
+        { completed_items: 1, total_items: 3 },
+        ['/music/1.opus', '/music/2.opus', '/music/3.opus'],
+      );
+
+      expect(onPlayPath.mock.calls).toEqual([['/music/2.opus']]);
+      expect(onAddUriToQueue.mock.calls).toEqual([['/music/3.opus']]);
+    });
+
+    it('plays again when the first download was complete', async () => {
+      const { onPlayPath } = await deliver({ completed_items: 1, total_items: 1 }, ['/music/1.opus']);
+
+      expect(onPlayPath.mock.calls).toEqual([['/music/1.opus']]);
+    });
+  });
 });
 
 describe('downloads at once', () => {

@@ -4,7 +4,15 @@ use super::*;
 
 pub(super) fn format_failure_message(stderr_detail: &str, audio_fmt: &str, url: &str) -> String {
     let lower = stderr_detail.to_ascii_lowercase();
-    if needs_ffmpeg(audio_fmt, url) && (lower.contains("ffmpeg") || lower.contains("ffprobe")) {
+    // yt-dlp's words for a missing tool: a damaged file makes it mention ffprobe too.
+    let tool_missing = [
+        "ffmpeg not found",
+        "ffprobe not found",
+        "ffmpeg is not installed",
+    ]
+    .iter()
+    .any(|wording| lower.contains(wording));
+    if needs_ffmpeg(audio_fmt, url) && tool_missing {
         // YouTube audio needs ffmpeg whatever the format, so "Original" is no way out there.
         if is_youtube_url(url) {
             return format!(

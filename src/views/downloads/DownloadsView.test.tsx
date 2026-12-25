@@ -219,6 +219,25 @@ describe('DownloadsView', () => {
     expect(manager.retryJob).toHaveBeenCalledWith(partial);
   });
 
+  it('does not show a partly finished list as done', () => {
+    const job = makeJob({ title: 'Album', is_playlist: true, completed_items: 1, total_items: 4, percent: 100 });
+    render(<DownloadsView loc={loc} jobs={[job]} downloads={createMockManager()} />);
+
+    expect(screen.getByRole('progressbar', { name: 'Album' }).getAttribute('aria-valuenow')).toBe('25');
+    expect(screen.getByText('25%')).toBeTruthy();
+    expect(screen.queryByText('100%')).toBeNull();
+  });
+
+  it('lists a song that a retry delivered again only once', () => {
+    const jobs = [
+      makeJob({ id: 'first', items: [makeItem({ id: 'a' })] }),
+      makeJob({ id: 'retry', items: [makeItem({ id: 'b' })] }),
+    ];
+    render(<DownloadsView loc={loc} jobs={jobs} downloads={createMockManager()} />);
+
+    expect(screen.getAllByRole('button', { name: loc.urlImport.playNow })).toHaveLength(1);
+  });
+
   it('shows the yt-dlp missing callout when yt-dlp is unavailable', () => {
     const manager = createMockManager({ ytdlpMissing: true });
     render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);

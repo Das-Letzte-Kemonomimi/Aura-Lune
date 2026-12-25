@@ -86,6 +86,8 @@ export function collectionDownloadState(jobs: readonly YtDlpJobDto[], collection
     if (listIdOf(job) !== key) continue;
     const state = jobState(job);
     if (!state) continue;
+    // A retry from Search downloads the whole list, so one of chosen or limited songs is left to the Downloads page.
+    if (state.status === 'failed' && (job.selected_indices.length > 0 || job.max_items)) continue;
     return state.status === 'downloading'
       ? { ...state, completed: job.completed_items, total: job.total_items }
       : state;
