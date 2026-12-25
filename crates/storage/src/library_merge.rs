@@ -4,7 +4,7 @@
 //! to the keeper, sums the counters and deletes the duplicates. Paths of merged copies that still
 //! exist become aliases, so the scanner never re-adds them and playing them counts for the keeper.
 
-use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn};
+use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_albums_conn};
 use crate::{Database, StorageError};
 use domain::album_grouping::album_title_key;
 use domain::artist_credit::{artist_match_key, primary_artist_name};
@@ -208,10 +208,7 @@ impl Database {
             outcome.aliases_added += res.rows_affected() as usize;
         }
 
-        for album_id in touched_albums {
-            prune_empty_album_conn(conn, album_id).await?;
-        }
-        Ok(())
+        prune_empty_albums_conn(conn, &Vec::from_iter(touched_albums)).await
     }
 
     /// Moves the data of one chunk of duplicates to the keeper, folds their counters into it and
