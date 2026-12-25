@@ -1,5 +1,10 @@
 {
-  "added": [],
+  "added": [
+    {
+      "en": "Settings now shows which safety copies are damaged, so you can see at once which ones you can go back to.",
+      "pl": "Ustawienia pokazują teraz, które kopie bezpieczeństwa są uszkodzone, więc od razu widać, do których można wrócić."
+    }
+  ],
   "changed": [
     {
       "en": "The window for creating a stem project no longer shows instrument packs to choose from, because the choice never changed the result. You get the same tracks as before.",
@@ -114,6 +119,10 @@
     {
       "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
       "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
+    },
+    {
+      "en": "On Linux, a song no longer sometimes stays silent at 0:00 after you press play. This could happen when you paused while the next song was loading, or started a paused song with the volume at zero.",
+      "pl": "W systemie Linux utwór nie zostaje już czasem bez dźwięku na 0:00 po naciśnięciu odtwarzania. Zdarzało się to po pauzie w trakcie wczytywania następnego utworu albo po wznowieniu wstrzymanego utworu przy głośności ustawionej na zero."
     },
     {
       "en": "The sleep timer's \"End of Track\" option now stops exactly when the song ends, also with crossfade or repeat switched on and while the window is hidden. A timed sleep timer no longer gets louder for a moment right before it pauses, and no longer runs long while the window is in the background.",

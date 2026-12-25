@@ -24,6 +24,8 @@ export interface SafetyCopy {
   /** Unix seconds. */
   created_at: number;
   size_bytes: number;
+  /** The app cannot go back to a damaged copy. */
+  damaged: boolean;
 }
 
 /** What a check of the database found. */

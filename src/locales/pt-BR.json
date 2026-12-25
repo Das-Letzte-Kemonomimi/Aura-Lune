@@ -3352,6 +3352,8 @@
     "copyRestoreConfirm": "Voltar e reiniciar",
     "copyDeleteTitle": "Excluir esta cópia de segurança?",
     "copyDeleteMessage": "Não será mais possível voltar para {0}.",
+    "copyDamaged": "Danificada",
+    "copyDamagedDesc": "Esta cópia está danificada, então não é possível voltar para ela.",
     "copyRestored": "Seus dados voltaram da cópia de segurança.",
     "stays": {
       "rebuild": "Favoritas, avaliações, reproduções e playlists continuam com suas músicas.",

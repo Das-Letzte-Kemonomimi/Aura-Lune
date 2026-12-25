@@ -12,7 +12,8 @@ use auralune_desktop::commands::maintenance::jobs::{
     InterfaceScope, MaintenanceResult, PendingJob, put_job, take_result,
 };
 use auralune_desktop::commands::maintenance::safety_copies::{
-    CopyReason, delete_copy, find_copy, list_copies, make_copy, make_copy_of_damaged,
+    CopyReason, delete_copy, find_copy, list_checked_copies, list_copies, make_copy,
+    make_copy_of_damaged,
 };
 use auralune_desktop::platform::secrets::SecretStore;
 use auralune_desktop::setup::app_init::DATABASE_FILE;
@@ -831,6 +832,39 @@ async fn damaged_copies_do_not_push_out_good_ones() {
     // Checking the copies leaves nothing beside them.
     let files = std::fs::read_dir(dir.0.join("backups")).unwrap().count();
     assert_eq!(files, 7 + 1);
+}
+
+#[tokio::test]
+async fn the_list_says_which_copies_are_damaged() {
+    let dir = DataDir::new();
+    dir.start().await.close().await;
+    let good = put_old_copy(&dir, 1);
+    dir.damage("playlists").await;
+    let damaged = put_old_copy(&dir, 2);
+    let without_details = put_old_copy(&dir, 3);
+    // Only SQLite writes the copies of the scans, so these need no check.
+    std::fs::write(dir.0.join("backups/library-pre-watch-4.db"), "x").unwrap();
+    let details_of = |name: &str| dir.0.join("backups").join(name).with_extension("json");
+    for name in [&good, &damaged] {
+        let details = serde_json::json!({ "reason": "reset_plays", "interface": interface("1.2") });
+        std::fs::write(details_of(name), details.to_string()).unwrap();
+    }
+
+    let copies = list_checked_copies(&dir.0).await.unwrap();
+    let found: Vec<_> = copies.iter().map(|c| c.damaged).collect();
+    assert_eq!(found, [Some(false), Some(true), Some(true), Some(false)]);
+
+    // The answer is kept beside the rest of the details, so it takes the time only once.
+    for (name, is_damaged) in [(&good, false), (&damaged, true)] {
+        let details = std::fs::read(details_of(name)).unwrap();
+        let details: serde_json::Value = serde_json::from_slice(&details).unwrap();
+        let expected = serde_json::json!({
+            "reason": "reset_plays", "interface": interface("1.2"), "damaged": is_damaged,
+        });
+        assert_eq!(details, expected);
+    }
+    // Going back to a copy without details must not reset the preferences of the UI.
+    assert!(!details_of(&without_details).exists());
 }
 
 #[test]
