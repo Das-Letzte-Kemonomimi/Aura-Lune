@@ -2443,7 +2443,7 @@
   "downloadHub": {
     "title": "Centro de descargas y emisiones",
     "subtitle": "Descarga directa y segura de audio con verificación y cola",
-    "directUrl": "URL directa del audio (HTTP / HTTPS)",
+    "directUrl": "URL directa del audio (HTTPS)",
     "destinationFolder": "Carpeta de destino",
     "selectFolderPlaceholder": "Elegir carpeta...",
     "browse": "Examinar",
