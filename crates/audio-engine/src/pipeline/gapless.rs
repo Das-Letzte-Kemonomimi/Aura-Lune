@@ -126,12 +126,16 @@ impl AudioEngine {
     /// longer follows (queue edit, shuffle, repeat, crossfade or "stop after current"), and moves
     /// a crossfade along.
     pub(super) fn sync_next_track(&self, events: &mut Vec<PlayerEvent>) {
+        // The track is over: `finish_eos` moves the queue, so nothing may take over before it.
+        if self.eos_pending.load(Ordering::SeqCst) {
+            return;
+        }
         self.retry_deferred_handover(events);
         self.sync_next_track_within(PREPARE_AHEAD, events);
     }
 
     /// Whether a track change the user asked for is under way.
-    fn is_changing_track(&self) -> bool {
+    pub(super) fn is_changing_track(&self) -> bool {
         self.manual_switches.load(Ordering::SeqCst) > 0
             || self.loading_gen.load(Ordering::SeqCst) != 0
     }
@@ -443,6 +447,10 @@ impl AudioEngine {
     pub fn skip_to_track_end(&self, near_end: Duration) -> Result<bool, AudioEngineError> {
         // The loop jumps back before the track ends.
         if self.inner.lock_safe().is_looping_section() {
+            return Ok(false);
+        }
+        // The track has ended, or is being replaced: the next one is on its way.
+        if self.eos_pending.load(Ordering::SeqCst) || self.is_changing_track() {
             return Ok(false);
         }
         if self.crossfade_to_follower()? {

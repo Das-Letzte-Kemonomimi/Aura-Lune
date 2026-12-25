@@ -49,7 +49,7 @@ pub use model_manager::{
     is_installed, list_available_model_packs, list_available_models, remove_model_file,
 };
 pub use pipeline::{
-    AudioEngine, BeforeNextHook, EngineStatusSnapshot, PlayerEvent, ResolvedSourceUri,
+    AudioEngine, BeforeNextHook, EngineStatusSnapshot, EosTicket, PlayerEvent, ResolvedSourceUri,
     StreamUriResolver,
 };
 pub use self_test::{test_dsp_engine, test_processor};

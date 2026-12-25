@@ -1,7 +1,7 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
 use auralune_desktop::setup::playback_ticker::{
-    EMIT_BACKGROUND, EMIT_KEEPALIVE, Emit, EmitPace, SinceEmit, TICK_PLAYING, choose_emit,
-    emit_pace, playback_sample,
+    EMIT_BACKGROUND, EMIT_KEEPALIVE, Emit, EmitPace, SinceEmit, TICK_IDLE, TICK_PLAYING,
+    choose_emit, emit_pace, next_interval, playback_sample,
 };
 use auralune_desktop::setup::window_activity::WindowActivity;
 use domain::PlaybackState;
@@ -240,4 +240,19 @@ fn prewarm_waits_for_steady_playback() {
         ..sample_dto(PlaybackState::Playing, 10_000)
     };
     assert!(!prewarm_wanted(&loading, true));
+}
+
+#[test]
+fn a_stopped_status_that_is_loading_keeps_the_fast_tick() {
+    let stopped = sample_dto(PlaybackState::Stopped, 0);
+    assert_eq!(next_interval(&stopped), TICK_IDLE);
+    let loading = PlaybackStatusDto {
+        is_loading: true,
+        ..stopped
+    };
+    assert_eq!(next_interval(&loading), TICK_PLAYING);
+    assert_eq!(
+        next_interval(&sample_dto(PlaybackState::Playing, 0)),
+        TICK_PLAYING
+    );
 }
