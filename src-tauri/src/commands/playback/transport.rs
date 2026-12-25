@@ -89,6 +89,47 @@ pub async fn enqueue_and_play_files(
     let _ = app_handle.emit("queue_changed", ());
 }
 
+/// Loads a file, a stream address or a provider track without playing it, and announces it.
+pub async fn load_internal(state: &AppState, path: &str) -> Result<(), CommandError> {
+    let state_bg = state.clone();
+    let path_bg = path.to_string();
+    tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&path_bg)).await??;
+
+    clear_radio_state(state);
+
+    let queue_item = if path.starts_with("auralune-provider://") {
+        provider_queue_item(state, path)
+    } else {
+        resolve_queue_item(path, state).await
+    };
+
+    state.engine.set_active_item(queue_item.clone());
+    after_track_switch(state, Some(&queue_item), true);
+    Ok(())
+}
+
+/// The queue row that already holds a provider track, or a new one named after its address.
+fn provider_queue_item(state: &AppState, uri: &str) -> QueueItem {
+    state
+        .engine
+        .current_item()
+        .filter(|it| it.uri == uri)
+        .or_else(|| {
+            state
+                .engine
+                .with_queue(|q| q.items.iter().find(|it| it.uri == uri).cloned())
+        })
+        .unwrap_or_else(|| QueueItem {
+            id: crate::commands::queue::new_queue_item_id("provider"),
+            track_id: None,
+            uri: uri.to_string(),
+            title: uri.to_string(),
+            artist: "Streaming".to_string(),
+            album: None,
+            duration_ms: 0,
+        })
+}
+
 /// Plays audio via the audio engine and updates desktop status.
 pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
     let was_stopped = state.engine.state() == PlaybackState::Stopped;
@@ -121,6 +162,25 @@ pub fn stop_internal(state: &AppState) -> Result<(), CommandError> {
     state.engine.stop()?;
     sync_desktop_playback_state(state, PlaybackState::Stopped);
     state.session_saver.request_save();
+    Ok(())
+}
+
+/// Sets the volume, at once or over `ramp`, and tells the desktop and the saved session.
+pub fn set_volume_internal(
+    state: &AppState,
+    volume: f64,
+    ramp: Option<Duration>,
+) -> Result<(), CommandError> {
+    match ramp {
+        Some(duration) => state.engine.set_volume_smooth(volume, duration)?,
+        None => state.engine.set_volume(volume)?,
+    }
+    state.integrations.mpris_volume.schedule_update(
+        &state.integrations.media_controls,
+        &state.rt,
+        volume,
+    );
+    state.session_saver.request_periodic_save();
     Ok(())
 }
 
