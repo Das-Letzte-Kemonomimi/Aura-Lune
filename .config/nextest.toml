@@ -55,8 +55,9 @@ fail-fast = false
 slow-timeout = { period = "30s", terminate-after = 4 }
 failure-output = "immediate-final"
 
-# The small CI runners keep every engine test serial: a flaky one there blocks a release.
+# On Windows CI every engine test stays serial: a flaky one there blocks a release.
 [[profile.ci.overrides]]
+platform = 'cfg(windows)'
 filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|spectrum_stereo_test|stem_repeat_test)::/)'
 test-group = "serial"
 
