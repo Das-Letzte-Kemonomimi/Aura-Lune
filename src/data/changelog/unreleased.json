@@ -203,6 +203,10 @@
     {
       "en": "Moving songs in the queue after you removed the song that is playing no longer makes playback stop after it while songs are still waiting below.",
       "pl": "Przenoszenie utworów w kolejce po usunięciu z niej odtwarzanego utworu nie sprawia już, że odtwarzanie kończy się po nim, choć niżej czekają kolejne utwory."
+    },
+    {
+      "en": "In Search, choosing Songs, Albums, Artists or Playlists while a search is still running now shows that whole list, and changing your Navidrome or Jellyfin server or account no longer leaves the old results on screen.",
+      "pl": "W wyszukiwarce wybranie Utworów, Albumów, Wykonawców lub Playlist, gdy wyszukiwanie jeszcze trwa, pokazuje teraz całą tę listę, a po zmianie serwera lub konta Navidrome albo Jellyfin na ekranie nie zostają już stare wyniki."
     }
   ]
 }

@@ -60,6 +60,10 @@ export function useSearchIntegrations({
   const categorySectionsCacheRef = useRef<Record<string, BrowseSection[]>>({});
   const navGenRef = useRef(0);
   const lastProviderIdRef = useRef<string>('');
+  /** How the provider is signed in. A list and its next page belong to one account. */
+  const lastAccountRef = useRef('');
+  /** The query of the latest search, answered or not. */
+  const askedQueryRef = useRef('');
 
   const {
     categories,
@@ -75,8 +79,11 @@ export function useSearchIntegrations({
   const handleActiveProviderChanged = useCallback(
     (active: ProviderStatus | null, forceReload = false) => {
       const nextId = active?.id ?? '';
-      if (lastProviderIdRef.current !== nextId) {
+      // A server or account changed under the same id starts over like another provider.
+      const account = JSON.stringify(active?.auth_status ?? null);
+      if (lastProviderIdRef.current !== nextId || lastAccountRef.current !== account) {
         lastProviderIdRef.current = nextId;
+        lastAccountRef.current = account;
         navGenRef.current += 1;
         resetPaging();
         setSearchQuery('');
@@ -139,6 +146,7 @@ export function useSearchIntegrations({
 
       const gen = ++navGenRef.current;
       const kind = targetKind === 'all' ? null : targetKind;
+      askedQueryRef.current = q;
       resetPaging();
       setIsSearching(true);
       setSelectedCategory(null);
@@ -168,11 +176,13 @@ export function useSearchIntegrations({
   const changeFilterKind = useCallback(
     (next: SearchFilterKind) => {
       setFilterKind(next);
-      if (searchQuery.trim() && searchResults) {
-        void runSearch(searchQuery, next);
+      // A running search has no results yet, and the field may have been erased by hand.
+      const q = searchQuery.trim() || askedQueryRef.current;
+      if (q && (searchResults || isSearching)) {
+        void runSearch(q, next);
       }
     },
-    [runSearch, searchQuery, searchResults],
+    [isSearching, runSearch, searchQuery, searchResults],
   );
 
   const isPageOpen = Boolean(selectedCategory || selectedCollection || isLoadingCollection);

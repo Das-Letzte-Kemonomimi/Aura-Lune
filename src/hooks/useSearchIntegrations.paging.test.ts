@@ -2,6 +2,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
 import type { CatalogItem, CatalogItemKind, ProviderStatus, SearchResults } from '../types/integrations';
+import { PROVIDERS_CHANGED_EVENT } from './useProvidersConfig';
 import { useSearchIntegrations } from './useSearchIntegrations';
 
 const YOUTUBE: ProviderStatus = {
@@ -51,9 +52,9 @@ interface SearchArgs {
 }
 
 /** Answers `search_query` with `answer`; a rejected promise is a failed command. */
-function mockSearch(answer: (args: SearchArgs) => unknown) {
+function mockSearch(answer: (args: SearchArgs) => unknown, provider: () => ProviderStatus = () => YOUTUBE) {
   invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
-    if (cmd === 'search_providers_list') return [YOUTUBE];
+    if (cmd === 'search_providers_list') return [provider()];
     if (cmd === 'search_browse_categories') return [];
     if (cmd === 'search_query') return answer(args as SearchArgs);
     if (cmd === 'search_get_collection') {
@@ -65,10 +66,12 @@ function mockSearch(answer: (args: SearchArgs) => unknown) {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 const searchCalls = () => invokeMock.mock.calls.filter(([cmd]) => cmd === 'search_query').map(([, args]) => args as SearchArgs);
@@ -250,5 +253,79 @@ describe('useSearchIntegrations: more results', () => {
 
     expect(shownIds(hook)).toEqual(['a', 'b']);
     expect(hook.result.current.isLoadingMore).toBe(false);
+  });
+
+  it('drops the list and a page on its way when the provider signs in to another account', async () => {
+    const answer = deferred<SearchResults>();
+    let account = 'ado @ one.local';
+    mockSearch(
+      ({ cursor }) => (cursor ? answer.promise : page(['a'], '50')),
+      () => ({ ...YOUTUBE, auth_status: { kind: 'signed_in', account_label: account } }),
+    );
+    const hook = await searched();
+    act(() => void hook.result.current.loadMoreResults());
+
+    // Settings reports a change with an event: the provider keeps its id.
+    account = 'ado @ two.local';
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT, { detail: 0 }));
+    });
+    await act(async () => answer.resolve(page(['late'], null)));
+
+    expect(hook.result.current.searchResults).toBeNull();
+    expect(hook.result.current.isLoadingMore).toBe(false);
+  });
+
+  it('is not held up by the failed or unanswered page of an earlier search', async () => {
+    const old = deferred<SearchResults>();
+    mockSearch(({ cursor, query }) => {
+      if (cursor === 't-ado') return old.promise;
+      return cursor ? page(['next'], null, query) : page([query], `t-${query}`, query);
+    });
+    const hook = await searched();
+
+    act(() => void hook.result.current.loadMoreResults());
+    await act(async () => {
+      await hook.result.current.runSearch('yoasobi', 'track');
+    });
+    await act(async () => old.reject(new Error('HTTP 400')));
+
+    expect(hook.result.current.loadMoreFailed).toBe(false);
+    await loadMore(hook);
+    expect(shownIds(hook)).toEqual(['yoasobi', 'next']);
+  });
+});
+
+describe('useSearchIntegrations: a filter chip before its list is there', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+
+  it('asks the running search again under the chosen kind', async () => {
+    const overview = deferred<SearchResults>();
+    mockSearch(({ kind }) => (kind ? page(['song'], 't1') : overview.promise));
+    const hook = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(hook.result.current.isLoadingProviders).toBe(false));
+
+    act(() => hook.result.current.setSearchQuery('ado'));
+    act(() => void hook.result.current.runSearch());
+    // Erased by hand while the search runs: the chip still means that search.
+    act(() => hook.result.current.setSearchQuery(''));
+    await act(async () => hook.result.current.changeFilterKind('track'));
+    await act(async () => overview.resolve(page(['preview'], null)));
+
+    expect(searchCalls().map((args) => [args.query, args.kind])).toEqual([['ado', null], ['ado', 'track']]);
+    expect(shownIds(hook)).toEqual(['song']);
+    expect(hook.result.current.searchResults?.next_cursor).toBe('t1');
+  });
+
+  it('asks the shown search again after the field was erased', async () => {
+    mockSearch(({ kind }) => page([kind ?? 'preview'], null));
+    const hook = await searched();
+
+    act(() => hook.result.current.setSearchQuery(''));
+    await act(async () => hook.result.current.changeFilterKind('album'));
+
+    expect(shownIds(hook)).toEqual(['album']);
   });
 });

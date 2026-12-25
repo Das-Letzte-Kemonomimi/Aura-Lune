@@ -190,6 +190,43 @@ describe('SearchView', () => {
     expect(screen.queryByRole('button', { name: 'Scroll right' })).toBeNull();
   });
 
+  it('loads more songs under their chip and offers to try again after a failure', async () => {
+    const base = invokeMock.getMockImplementation()!;
+    const song = (id: string) => ({ id, provider_id: 'youtube', kind: 'track', title: id });
+    let answer!: () => void;
+    let failing = true;
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd !== 'search_query') return base(cmd, args);
+      const { cursor } = args as { cursor: string | null };
+      if (!cursor) return { provider_id: 'youtube', query: 'kira', items: [song('First')], next_cursor: 't1' };
+      if (failing) {
+        failing = false;
+        throw new Error('offline');
+      }
+      await new Promise<void>((done) => {
+        answer = done;
+      });
+      return { provider_id: 'youtube', query: 'kira', items: [song('Second')], next_cursor: null };
+    });
+    render(<SearchView loc={loc} />);
+
+    const input = await screen.findByPlaceholderText('What do you want to listen to?');
+    fireEvent.change(input, { target: { value: 'kira' } });
+    fireEvent.submit(input.closest('form')!);
+    await screen.findByRole('button', { name: 'Play: First' });
+    fireEvent.click(screen.getByRole('button', { name: loc.searchView.filterSongs }));
+
+    fireEvent.click(await screen.findByRole('button', { name: loc.searchView.loadMoreBtn }));
+    expect(await screen.findByText(loc.searchView.loadMoreFailed)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: loc.searchView.retryBtn }));
+    expect(await screen.findByRole('button', { name: loc.searchView.loadingMore })).toBeTruthy();
+
+    answer();
+    expect(await screen.findByRole('button', { name: 'Play: Second' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Play: First' })).toBeTruthy();
+  });
+
   it('searches and plays a track', async () => {
     const refreshQueue = vi.fn().mockResolvedValue(undefined);
     render(<SearchView loc={loc} refreshQueue={refreshQueue} />);
