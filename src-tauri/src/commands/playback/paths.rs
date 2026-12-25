@@ -1,6 +1,10 @@
 //! Turns files, addresses and program arguments into something playable.
 
 use super::*;
+use crate::commands::error::ErrorCode;
+use crate::commands::paths::ensure_readable;
+use std::sync::LazyLock;
+use storage::Database;
 
 pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto> {
     let mut candidates = vec![
@@ -58,6 +62,64 @@ pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto
     } else {
         None
     }
+}
+
+/// Endings of the files that may be played: those the library reads, and containers GStreamer
+/// plays although their tags are not read. Playlists are not among them.
+pub static PLAYABLE_EXTENSIONS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    [
+        domain::paths::AUDIO_EXTENSIONS,
+        &["wave", "wma", "webm", "weba", "mka", "mp4"],
+    ]
+    .concat()
+});
+
+/// Where to load what the user asked to play from. Network and provider addresses come back
+/// unchanged. A path or `file://` address must lead to an audio file, which comes back with its
+/// links resolved. Blocking.
+pub fn playable_source(raw: &str) -> Result<String, CommandError> {
+    let is_remote = ["http://", "https://", "auralune-provider://"]
+        .iter()
+        .any(|scheme| raw.starts_with(scheme));
+    if is_remote {
+        return Ok(raw.to_string());
+    }
+    let file = ensure_readable(&audio_engine::uri::local_path(raw), &PLAYABLE_EXTENSIONS)?;
+    file_address(&file)
+}
+
+/// [`playable_source`], which also accepts a library track with any other ending: the library
+/// stores where a link leads, and `song.flac` may lead to a file without an ending.
+pub async fn playable_or_library_source(db: &Database, raw: &str) -> Result<String, CommandError> {
+    let requested = raw.to_string();
+    let refusal = match tokio::task::spawn_blocking(move || playable_source(&requested)).await? {
+        Err(e) if e.code == ErrorCode::Validation => e,
+        source_or_error => return source_or_error,
+    };
+    if db.find_track_by_path_or_uri(raw).await?.is_none() {
+        return Err(refusal);
+    }
+    let path = audio_engine::uri::local_path(raw);
+    tokio::task::spawn_blocking(move || {
+        let file = domain::paths::strip_verbatim_prefix(path.canonicalize()?);
+        if !file.is_file() {
+            return Err(refusal);
+        }
+        file_address(&file)
+    })
+    .await?
+}
+
+/// The path as text, or as a `file://` address when its name is not valid UTF-8.
+fn file_address(file: &Path) -> Result<String, CommandError> {
+    if let Some(path) = file.to_str() {
+        return Ok(path.to_string());
+    }
+    url::Url::from_file_path(file)
+        .map(String::from)
+        .map_err(|()| {
+            CommandError::validation(format!("This file cannot be played: {}", file.display()))
+        })
 }
 
 pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
