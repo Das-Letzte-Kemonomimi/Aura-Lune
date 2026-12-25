@@ -427,7 +427,7 @@ flowchart LR
 - **System Architecture Guide**: [`docs/architecture.md`](docs/architecture.md)
 
 <details>
-<summary><b>Architecture Decision Records (ADR 0001–0014)</b></summary>
+<summary><b>Architecture Decision Records (ADR 0001–0036)</b></summary>
 
 - [ADR 0001: GStreamer Pipeline Integration & DSP Engines](docs/adr/0001-dsp-engine-integration.md)
 - [ADR 0002: Bluetooth Pro Audio Codecs & File Safety](docs/adr/0002-pro-audio-bluetooth-codecs-and-file-safety.md)
@@ -453,6 +453,18 @@ flowchart LR
 - [ADR 0022: Music Provider Interface & Managed yt-dlp](docs/adr/0022-music-provider-interface-and-managed-yt-dlp.md)
 - [ADR 0023: In-Process Sound Similarity Model](docs/adr/0023-in-process-sound-similarity-model.md)
 - [ADR 0024: Hand-Written SQLite Migrations](docs/adr/0024-hand-written-sqlite-migrations.md)
+- [ADR 0025: Pitch and tempo before the output queue, other effects after it](docs/adr/0025-effects-after-output-queue.md)
+- [ADR 0026: Keep fast-changing state out of React state](docs/adr/0026-fast-state-outside-react.md)
+- [ADR 0027: Our own analyser instead of the GStreamer spectrum element](docs/adr/0027-own-visualizer-analyser.md)
+- [ADR 0028: A checked contract between frontend and backend commands](docs/adr/0028-typed-ipc-contract.md)
+- [ADR 0029: A missing file is not a deleted file](docs/adr/0029-missing-files-are-kept.md)
+- [ADR 0030: Record listening as play events in the backend](docs/adr/0030-play-events-recorded-by-backend.md)
+- [ADR 0031: Stem separation runs the built-in DSP only](docs/adr/0031-stems-use-built-in-dsp.md)
+- [ADR 0032: One release channel, published by pushing `main`](docs/adr/0032-single-release-channel.md)
+- [ADR 0033: The app updates itself only where it owns the installation](docs/adr/0033-self-update-only-managed-installs.md)
+- [ADR 0034: Add a portable archive and a Flatpak to the Linux packages](docs/adr/0034-portable-archive-and-flatpak.md)
+- [ADR 0035: Decide artists and albums from the whole library](docs/adr/0035-library-wide-artist-grouping.md)
+- [ADR 0036: Run resets and restores at the next start](docs/adr/0036-maintenance-at-next-start.md)
 
 </details>
 
