@@ -443,6 +443,16 @@ flowchart LR
 - [ADR 0012: Music Analysis (Chords, Notes & Stem Separation)](docs/adr/0012-music-analysis-chords-notes-and-stem-separation.md)
 - [ADR 0013: Moises-Style Stem Projects & Cascaded Separation](docs/adr/0013-stem-projects-fine-grained-cascaded-separation.md)
 - [ADR 0014: AutoEQ Catalog & Engine Matching](docs/adr/0014-autoeq-catalog-and-engine-matching.md)
+- [ADR 0015: Backend Playback Ticker](docs/adr/0015-backend-playback-ticker.md)
+- [ADR 0016: Single Custom GStreamer DSP Element](docs/adr/0016-single-custom-gstreamer-dsp-element.md)
+- [ADR 0017: Lock-Free Audio Thread Settings](docs/adr/0017-lock-free-audio-thread-settings.md)
+- [ADR 0018: Library Paging & Search in SQLite](docs/adr/0018-library-queries-in-sqlite.md)
+- [ADR 0019: WebView Network Rules & Media Protocol](docs/adr/0019-webview-network-and-media-protocol.md)
+- [ADR 0020: Gapless & Crossfade Joins](docs/adr/0020-gapless-concat-and-crossfade-audiomixer.md)
+- [ADR 0021: Platform Modules for Windows Support](docs/adr/0021-platform-modules-for-windows.md)
+- [ADR 0022: Music Provider Interface & Managed yt-dlp](docs/adr/0022-music-provider-interface-and-managed-yt-dlp.md)
+- [ADR 0023: In-Process Sound Similarity Model](docs/adr/0023-in-process-sound-similarity-model.md)
+- [ADR 0024: Hand-Written SQLite Migrations](docs/adr/0024-hand-written-sqlite-migrations.md)
 
 </details>
 
