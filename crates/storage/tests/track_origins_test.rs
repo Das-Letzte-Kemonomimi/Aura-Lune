@@ -341,6 +341,41 @@ async fn a_page_of_results_is_answered_in_its_order() {
 }
 
 #[tokio::test]
+async fn sorted_out_artists_find_an_album_spelled_another_way() {
+    let db = setup_test_db().await;
+    for (n, (title, artist)) in [
+        ("Can’t Buy a Thrill", "Steely Dan"),
+        ("Группа крови", "Кино"),
+        ("Hot Space (2011 Remaster)", "Queen"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let path = format!("/music/{n}.flac");
+        add_to_album(&db, &path, ("Song", artist), (title, artist), 200_000).await;
+    }
+    db.reconcile_library().await.unwrap();
+
+    for (title, subtitle, library) in [
+        (
+            "Can't Buy a Thrill",
+            "Steely Dan, 1972",
+            "Can’t Buy a Thrill",
+        ),
+        ("ГРУППА КРОВИ", "Кино", "Группа крови"),
+        (
+            "Hot Space",
+            "Album • Queen • 1982",
+            "Hot Space (2011 Remaster)",
+        ),
+    ] {
+        let found = match_one(&db, album(title, subtitle)).await;
+        assert_eq!(found.map(|m| m.title).as_deref(), Some(library), "{title}");
+    }
+    assert_eq!(match_one(&db, album("Hot Space", "Muse")).await, None);
+}
+
+#[tokio::test]
 async fn an_album_answers_with_how_many_of_its_songs_are_there() {
     let db = setup_test_db().await;
     for (n, title) in ["Creep", "You"].iter().enumerate() {

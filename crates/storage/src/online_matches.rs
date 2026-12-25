@@ -2,7 +2,9 @@
 //! recorded under (`track_origins`), else by their tags ([`domain::online_match`]).
 
 use crate::{Database, StorageError};
-use domain::online_match::{LibrarySong, WantedAlbum, WantedSong, pick_library_song};
+use domain::online_match::{
+    LibrarySong, WantedAlbum, WantedSong, pick_library_song, song_title_key,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -84,12 +86,19 @@ const CANDIDATES_SQL: &str = "
         UNION
         SELECT id FROM tracks WHERE title COLLATE NOCASE IN (SELECT value FROM json_each(?2)));";
 
-/// The albums with some titles (`?1`, lower case, as JSON) and how many songs they hold.
+/// The albums with some titles (`?1`, lower case, as JSON) or of some artists (`?2`, match keys as
+/// JSON), and how many songs they hold. The artists find titles spelled another way.
 const ALBUMS_SQL: &str = "
     SELECT a.id, a.title, a.album_artist, COUNT(t.id)
     FROM albums a
     JOIN tracks t ON t.album_id = a.id
-    WHERE LOWER(TRIM(a.title)) IN (SELECT value FROM json_each(?1))
+    WHERE a.id IN (
+        SELECT id FROM albums WHERE LOWER(TRIM(title)) IN (SELECT value FROM json_each(?1))
+        UNION
+        SELECT theirs.album_id FROM artists ar
+          JOIN track_artists ta ON ta.artist_id = ar.id AND ta.role = 'primary'
+          JOIN tracks theirs ON theirs.id = ta.track_id
+         WHERE ar.match_key IN (SELECT value FROM json_each(?2)))
     GROUP BY a.id;";
 
 type ExactRow = (
@@ -163,6 +172,15 @@ impl Database {
             .await?;
         }
         tx.commit().await?;
+        Ok(())
+    }
+
+    /// Forgets which online items `track_id` is, for a row whose file is a new one.
+    pub async fn clear_track_origins(&self, track_id: i64) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM track_origins WHERE track_id = ?1;")
+            .bind(track_id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
@@ -319,20 +337,22 @@ impl Database {
 
         let titles = wanted.iter().flat_map(|(_, album)| album.titles());
         let titles = json(titles.map(String::as_str))?;
+        let artists = json(wanted.iter().flat_map(|(_, album)| album.artist_keys()))?;
         let mut rows: Vec<(i64, String, String, i64)> = sqlx::query_as(ALBUMS_SQL)
             .bind(titles)
+            .bind(artists)
             .fetch_all(&self.pool)
             .await?;
         // The fullest album first, so that it is the one found.
         rows.sort_by_key(|row| (std::cmp::Reverse(row.3), row.0));
+        let keys: Vec<String> = rows.iter().map(|row| song_title_key(&row.1)).collect();
 
         for (index, album) in wanted {
-            let same = rows.iter().find(|(_, title, artist, _)| {
-                // As the query compared them.
-                let title = title.trim_matches(' ').to_ascii_lowercase();
-                album.titles().contains(&title) && album.is_by(artist)
-            });
-            found[index] = same.map(|(id, title, artist, count)| LibraryMatch {
+            let same = rows
+                .iter()
+                .zip(&keys)
+                .find(|((_, _, artist, _), key)| album.is_titled(key) && album.is_by(artist));
+            found[index] = same.map(|((id, title, artist, count), _)| LibraryMatch {
                 basis: MatchBasis::Album,
                 track_id: None,
                 album_id: Some(*id),

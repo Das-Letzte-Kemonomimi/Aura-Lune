@@ -72,6 +72,15 @@ fn another_version_of_a_song_is_never_the_song() {
         "(Official Live Video)",
         "(feat. Someone) [Remix]",
         "(feat. Someone Remix)",
+        "(feat. Someone Pt. 2)",
+        "(feat. Someone (Stripped))",
+        "- feat. Someone (Ao Vivo)",
+        "- feat. Someone [Nightcore]",
+        "- feat. Someone (A Cappella)",
+        "- feat. Someone Remixed",
+        "- feat. Someone Unplugged",
+        "- ft. Someone, Pt. 2",
+        "- featuring Someone, Part 2",
         "(Video Version)",
         "(2011)",
         "(Official)",
@@ -95,6 +104,21 @@ fn titles_are_compared_without_case_accents_and_punctuation_but_in_order() {
     assert_eq!(strip_noise("(Audio)"), "");
     assert_eq!(song_title_key("(Audio)"), "(audio)");
     assert_eq!(strip_noise("Video - Audio"), "Video");
+    // Noise beside symbols goes too.
+    assert!(matches("??? (feat. X)", "???"));
+    assert!(matches("÷ (Official Video)", "÷"));
+}
+
+#[test]
+fn vowel_and_tone_signs_make_another_title() {
+    for (one, other) in [("काला", "कली"), ("दिल", "दल"), ("ไม่", "ไม"), ("ดี", "ดู")]
+    {
+        assert_ne!(song_title_key(one), song_title_key(other), "{one} {other}");
+        assert!(!matches(one, other), "{one} {other}");
+        assert!(matches(one, one), "{one}");
+    }
+    // Punctuation of those scripts is still punctuation.
+    assert_eq!(song_title_key("दिल।"), song_title_key("दिल"));
 }
 
 #[test]
@@ -120,6 +144,17 @@ fn the_artist_line_is_taken_apart() {
     let names = online_artists("Queen, David Bowie");
     for name in ["Queen, David Bowie", "Queen", "David Bowie"] {
         assert!(names.contains(&name.to_string()), "{names:?}");
+    }
+    // A name that holds a separator itself, with other things after it.
+    for (line, name) in [
+        ("Simon & Garfunkel, 1970", "Simon & Garfunkel"),
+        ("Album • Simon & Garfunkel • 1970", "Simon & Garfunkel"),
+        ("Mumford & Sons, 324M views", "Mumford & Sons"),
+        ("Earth, Wind & Fire, 1975", "Earth, Wind & Fire"),
+        ("Tyler, The Creator, Kali Uchis", "Tyler, The Creator"),
+    ] {
+        let names = online_artists(line);
+        assert!(names.contains(&name.to_string()), "{line}: {names:?}");
     }
     assert_eq!(online_artists("Album • 2018"), ["Album • 2018"]);
     assert!(online_artists("  ").is_empty());
@@ -227,6 +262,11 @@ fn a_song_of_a_live_or_similar_album_is_not_the_studio_one() {
         "MTV Unplugged",
         "Karaoke Hits",
         "Pablo Honey (Instrumental)",
+        "Pablo Honey Instrumentals",
+        "Pablo Honey (Acappella)",
+        "Pablo Honey (Acapella)",
+        "Pablo Honey (A Cappella)",
+        "Pablo Honey (Ao Vivo)",
         "A Tribute to Radiohead",
     ] {
         assert_eq!(pick(Some("Pablo Honey"), album), None, "library {album}");
@@ -281,6 +321,13 @@ fn an_album_is_looked_up_by_title_and_artist() {
     assert!(!wanted.is_by("Muse"));
     assert!(!WantedAlbum::new("Now 50", Some("Various Artists")).is_by("Various Artists"));
     assert!(!WantedAlbum::new("Opera", None).is_by("Queen"));
+    for library in [
+        "A Night at the Opera",
+        "a night at the opera [2011 Remaster]",
+    ] {
+        assert!(wanted.is_titled(&song_title_key(library)), "{library}");
+    }
+    assert!(!wanted.is_titled(&song_title_key("A Night at the Opera (Live)")));
     // As SQLite lowers it.
     assert_eq!(WantedAlbum::new("ÉTÉ", None).titles()[0], "ÉtÉ");
 }
