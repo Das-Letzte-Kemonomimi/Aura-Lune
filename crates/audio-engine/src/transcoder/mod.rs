@@ -2,7 +2,7 @@
 //!
 //! SAFETY RULE:
 //! The input file is ALWAYS read-only. The app never modifies
-//! or deletes the source file.
+//! or deletes the source file. A file at the output path is only replaced when the caller allows it.
 
 mod effects;
 mod encoder;
@@ -61,20 +61,26 @@ impl Transcoder {
             format,
             dsp_settings,
             time_range,
+            |_| false,
             None::<fn(f64, u64, u64)>,
         )
     }
 
     /// Variant that reports transcoding progress in real time (callback every ~150 ms).
     ///
-    /// The output is written to `<target>.partial` and replaces the target file only after EOS, so an
+    /// The output is written to `<target>.partial` and gets its final name only after EOS, so an
     /// interrupted or failed export never leaves a half-written file or destroys an existing one.
+    ///
+    /// A file at the output path is replaced only if `may_replace` agrees. It is asked before the
+    /// export and again right before the file would be replaced: long exports leave time for one to
+    /// appear or to become part of the library.
     pub fn transcode_with_dsp_and_progress<F>(
         input_path: impl AsRef<Path>,
         output_path: impl AsRef<Path>,
         format: ExportFormat,
         dsp_settings: Option<&DspExportSettings>,
         time_range: Option<&TimeRange>,
+        may_replace: impl Fn(&Path) -> bool,
         progress_cb: Option<F>,
     ) -> Result<(), AudioEngineError>
     where
@@ -98,6 +104,9 @@ impl Transcoder {
                 "The output file path must not be the same as the input file".into(),
             ));
         }
+        if std::fs::symlink_metadata(&output).is_ok() && !may_replace(&output) {
+            return Err(Self::output_exists());
+        }
 
         let mut partial_name = output.as_os_str().to_owned();
         partial_name.push(".partial");
@@ -110,11 +119,37 @@ impl Transcoder {
             time_range,
             progress_cb,
         )
-        .and_then(|()| std::fs::rename(&partial, &output).map_err(AudioEngineError::Io));
+        .and_then(|()| Self::move_into_place(&partial, &output, may_replace));
         if result.is_err() {
             let _ = std::fs::remove_file(&partial);
         }
         result
+    }
+
+    fn output_exists() -> AudioEngineError {
+        AudioEngineError::Validation("The output file already exists".into())
+    }
+
+    /// Gives the finished export its final name. A plain rename would replace whatever is there, so
+    /// a free name is first claimed with an empty file, which fails if another one was faster.
+    fn move_into_place(
+        partial: &Path,
+        output: &Path,
+        may_replace: impl Fn(&Path) -> bool,
+    ) -> Result<(), AudioEngineError> {
+        let claim = std::fs::File::create_new(output);
+        let is_claimed = match claim {
+            Ok(_) => true,
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e.into()),
+            Err(_) if may_replace(output) => false,
+            Err(_) => return Err(Self::output_exists()),
+        };
+        std::fs::rename(partial, output).map_err(|e| {
+            if is_claimed {
+                let _ = std::fs::remove_file(output);
+            }
+            AudioEngineError::Io(e)
+        })
     }
 
     fn resolve_with_ancestor(path: &Path) -> std::path::PathBuf {

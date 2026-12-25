@@ -78,6 +78,10 @@
     {
       "en": "Pressing pause or stop while the next song loads now works: the song no longer starts by itself.",
       "pl": "Pauza lub zatrzymanie w trakcie wczytywania następnego utworu działa: utwór nie rusza już sam."
+    },
+    {
+      "en": "Exporting or converting a song no longer replaces a file with the same name without asking: you can replace it, keep both or cancel. Songs in your library are never replaced.",
+      "pl": "Eksport i konwersja utworu nie zastępują już bez pytania pliku o tej samej nazwie: możesz go zastąpić, zachować oba albo anulować. Utwory z biblioteki nigdy nie są zastępowane."
     }
   ]
 }

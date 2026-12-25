@@ -16,6 +16,7 @@ import {
 import { type Language, type Translations } from '../../../i18n';
 import { type PlaybackStatus, type TrackRecord, type TrackBookmarkDto } from '../../../types/player';
 import { formatTime, formatTimeMs, parseTimeToMs } from '../../../utils/timeFormat';
+import { ExportConflictDialog } from './ExportConflictDialog';
 import { TranscodeResultPanel } from './TranscodeResultPanel';
 import { TranscodeRangeOption } from './TranscodeRangeOption';
 import { TranscodeDspOption } from './TranscodeDspOption';
@@ -23,6 +24,7 @@ import { findBookmarkRange } from '../../../utils/bookmarkRange';
 import { fmt } from '../../../utils/fmt';
 import { cn } from '../../../utils/cn';
 import { isRemoteUri } from '../../../utils/providerUri';
+import type { ExportConflict } from '../../../utils/transcodeRequest';
 
 export interface ExportFormProps {
   language: Language;
@@ -62,6 +64,11 @@ export interface ExportFormProps {
   transcodeElapsedSeconds: number;
   onMinimizeToBackground: () => void;
   onTranscode: () => void;
+  /** Set while the user has to decide about a file that is already at the output path. */
+  exportConflict: ExportConflict | null;
+  onDismissExportConflict: () => void;
+  onReplaceExportTarget: () => void;
+  onKeepBothExports: () => void;
   lastExportedTrack: TrackRecord | null;
   onDismissLastExported: () => void;
   onPlayLibraryTrack: (track: TrackRecord) => void;
@@ -103,6 +110,10 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
     transcodeElapsedSeconds,
     onMinimizeToBackground,
     onTranscode,
+    exportConflict,
+    onDismissExportConflict,
+    onReplaceExportTarget,
+    onKeepBothExports,
     lastExportedTrack,
     onShowMessage,
   } = props;
@@ -273,6 +284,16 @@ export const ExportForm: React.FC<ExportFormProps> = (props) => {
 
       {/* Actions after a successful render */}
       {lastExportedTrack && <TranscodeResultPanel {...props} lastExportedTrack={lastExportedTrack} />}
+
+      {exportConflict && (
+        <ExportConflictDialog
+          loc={loc}
+          conflict={exportConflict}
+          onClose={onDismissExportConflict}
+          onReplace={onReplaceExportTarget}
+          onKeepBoth={onKeepBothExports}
+        />
+      )}
     </div>
   );
 };

@@ -29,6 +29,7 @@ export const COMMAND_NAMES = [
   'cancel_download_job',
   'cancel_library_job',
   'check_database',
+  'check_export_target',
   'check_for_update',
   'check_library_folders',
   'cleanup_queue',

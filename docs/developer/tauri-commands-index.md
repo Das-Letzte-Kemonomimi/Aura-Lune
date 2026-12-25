@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 343
-- **Command modules:** 65
+- **Registered commands:** 344
+- **Command modules:** 66
 - **Events:** 24 (1 built-in Tauri)
 
 ## Events
@@ -35,7 +35,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://ytdlp-download-progress` | Backend | `src-tauri/src/commands/ytdlp_downloads/manager/mod.rs` | `src/hooks/useDownloadsManager.ts` |
 | `queue_changed` | Backend | `src-tauri/src/commands/playback/transport.rs` | `src/hooks/useAppBootstrap.ts` |
 | `tauri://drag-drop` | Tauri built-in | — | `src/hooks/bootstrap/useFileDrop.ts` |
-| `transcode_progress` | Backend | `src-tauri/src/commands/system.rs` | `src/hooks/useTranscodeManager.ts` |
+| `transcode_progress` | Backend | `src-tauri/src/commands/export.rs` | `src/hooks/useTranscodeManager.ts` |
 
 ## Commands by Module
 
@@ -230,6 +230,13 @@ Complete generated index of every registered Tauri command and event. For host a
 | `scan_library_replaygain` | async | 1 | — |
 | `scan_track_replaygain` | async | 1 | — |
 | `set_replaygain_config` | async | 2 | — |
+
+### `src-tauri/src/commands/export.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `check_export_target` | async | 1 | Tells the UI whether it has to ask before exporting to `output_path`. |
+| `transcode_file` | async | 1 | Converts an audio file. |
 
 ### `src-tauri/src/commands/fonts.rs`
 
@@ -648,7 +655,6 @@ Complete generated index of every registered Tauri command and event. For host a
 | `set_full_speed_in_background` | sync | 1 | Keeps the visuals at full speed while another window has the focus. |
 | `set_mini_player_mode` | sync | 1 | Turns the main window into the floating mini player and back. |
 | `show_desktop_notification` | async | 2 | — |
-| `transcode_file` | async | 1 | — |
 
 ### `src-tauri/src/commands/system_icons.rs`
 
