@@ -652,6 +652,8 @@ async fn a_database_sqlite_cannot_copy_is_kept_as_it_is() {
         details["interface"],
         serde_json::to_value(interface("1.2")).unwrap()
     );
+    // SQLite could not copy it because it is closed, not because of damage.
+    assert_eq!(details["damaged"], false);
     // The copy and its details: no half-written file stays.
     let files = std::fs::read_dir(dir.0.join("backups")).unwrap().count();
     assert_eq!(files, 2);
@@ -782,6 +784,53 @@ async fn the_raw_copy_spares_the_one_in_use() {
     assert_eq!(names.len(), 6);
     assert!(names.contains(&in_use));
     assert!(!names.contains(&next));
+}
+
+/// Puts the closed database into the list as a copy of an older version, which did not note
+/// whether it is damaged.
+fn put_old_copy(dir: &DataDir, created_at: i64) -> String {
+    let name = format!("safety-{created_at}.db");
+    std::fs::create_dir_all(dir.0.join("backups")).unwrap();
+    std::fs::copy(dir.db_file(""), dir.0.join("backups").join(&name)).unwrap();
+    name
+}
+
+#[tokio::test]
+async fn damaged_copies_do_not_push_out_good_ones() {
+    let dir = DataDir::new();
+    dir.start().await.close().await;
+    let good: Vec<_> = (1..=6).map(|n| put_old_copy(&dir, n)).collect();
+    dir.damage("playlists").await;
+    let damaged: Vec<_> = (11..=14).map(|n| put_old_copy(&dir, n)).collect();
+
+    let names = || -> Vec<_> {
+        let copies = list_copies(&dir.0).into_iter();
+        copies.map(|c| c.file_name).collect()
+    };
+    let db = dir.start().await;
+    make_copy_of_damaged(
+        &db,
+        &dir.0,
+        CopyReason::RepairDatabase,
+        interface("1"),
+        None,
+    )
+    .await
+    .unwrap();
+    db.close().await;
+
+    // The five newest good ones, and the two newest damaged ones.
+    let after = names();
+    assert_eq!(after.len(), 7, "{after:?}");
+    assert!(good[1..].iter().all(|name| after.contains(name)));
+    assert_eq!(after[1], damaged[3]);
+    let details = dir.0.join("backups").join(&after[0]).with_extension("json");
+    let details: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(details).unwrap()).unwrap();
+    assert_eq!(details["damaged"], true);
+    // Checking the copies leaves nothing beside them.
+    let files = std::fs::read_dir(dir.0.join("backups")).unwrap().count();
+    assert_eq!(files, 7 + 1);
 }
 
 #[test]
