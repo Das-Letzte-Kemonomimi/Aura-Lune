@@ -131,8 +131,8 @@ pub async fn transcode_file(
 }
 
 #[tauri::command]
-pub fn get_app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+pub fn get_app_version() -> Result<String, CommandError> {
+    Ok(env!("CARGO_PKG_VERSION").to_string())
 }
 
 #[tauri::command]
@@ -179,8 +179,8 @@ pub fn reveal_main_window(
 #[tauri::command]
 pub fn get_window_activity(
     state: State<'_, AppState>,
-) -> crate::setup::window_activity::WindowActivity {
-    state.window_activity.current()
+) -> Result<crate::setup::window_activity::WindowActivity, CommandError> {
+    Ok(state.window_activity.current())
 }
 
 /// Keeps the visuals at full speed while another window has the focus. The big screen asks for
