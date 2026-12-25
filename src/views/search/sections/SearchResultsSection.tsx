@@ -1,29 +1,39 @@
-import React, { useState } from 'react';
-import { Disc, Search, User } from '../../../components/ui/icons';
+import React from 'react';
+import { Disc, Search, Sparkles, User } from '../../../components/ui/icons';
 import { Button, Card, EmptyState, Skeleton } from '../../../components/ui';
-import type { CatalogItem, QueueInsertMode, SearchResults } from '../../../types/integrations';
+import type { SearchFilterKind } from '../../../hooks/useSearchIntegrations';
+import type { CatalogItem, CatalogItemKind, QueueInsertMode, SearchResults } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
-import { fmt } from '../../../utils/fmt';
 import { AlbumCard, albumGridClass, playlistGridClass } from '../../../components/library/AlbumCard';
 import { buildProviderTrackUri } from '../../../utils/providerUri';
 import { resolveSearchCopy } from '../searchCopy';
+import { CatalogCarousel } from './CatalogCarousel';
 import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CatalogTrackRow } from './CatalogTrackRow';
+import type { DownloadTarget } from './DownloadButton';
 import { CATALOG_KIND_STYLE } from './catalogKindStyle';
+import { TopResultCard } from './TopResultCard';
 
 interface SearchResultsSectionProps {
   loc: Translations;
   results: SearchResults;
+  /** "All" shows a preview of every kind; a kind shows everything found of it. */
+  filterKind: SearchFilterKind;
   isLoading: boolean;
   currentPlayingUri?: string | null;
+  /** Id of the item whose playback is being prepared. */
+  startingItemId?: string | null;
   onPlayTrack: (tracks: CatalogItem[], index: number) => void;
   onPlaySingle: (item: CatalogItem) => void;
   onQueueItems: (items: CatalogItem[], mode: QueueInsertMode) => void;
   onOpenCollection: (item: CatalogItem) => void;
+  onDownload?: (target: DownloadTarget) => void;
+  /** Asks for everything of one kind (switches the filter). */
+  onShowAll: (kind: CatalogItemKind) => void;
 }
 
-/** Songs shown before "Show all", so the sections below them stay in sight. */
-const SONGS_PREVIEW = 6;
+/** Songs shown beside the top result, so the sections below them stay in sight. */
+const SONGS_PREVIEW = 5;
 
 /** The sections below the songs, in display order. */
 const COLLECTION_SECTIONS = [
@@ -32,29 +42,46 @@ const COLLECTION_SECTIONS = [
   { kind: 'artist', titleKey: 'filterArtists', gridClass: albumGridClass },
 ] as const;
 
+const OVERVIEW_GRID = 'grid gap-6 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]';
+
+/** Stands in for the overview while a search runs: top result, songs, one shelf. */
+function ResultsSkeleton() {
+  return (
+    <Card variant="panel" padding="md" aria-busy="true" className="@container flex flex-col gap-7">
+      <div className={OVERVIEW_GRID}>
+        <Skeleton className="h-48 w-full rounded-xl" />
+        <div className="flex flex-col gap-2">
+          {Array.from({ length: SONGS_PREVIEW }).map((_, idx) => (
+            <Skeleton key={idx} className="h-11 w-full rounded-lg" />
+          ))}
+        </div>
+      </div>
+      <div className="flex gap-3 overflow-hidden">
+        {Array.from({ length: 6 }).map((_, idx) => (
+          <Skeleton key={idx} className="aspect-square w-40 shrink-0 rounded-xl" />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.memo(({
   loc,
   results,
+  filterKind,
   isLoading,
   currentPlayingUri,
+  startingItemId,
   onPlayTrack,
   onPlaySingle,
   onQueueItems,
   onOpenCollection,
+  onDownload,
+  onShowAll,
 }) => {
   const copy = resolveSearchCopy(loc);
-  // Remembers which results were expanded, so a new search starts collapsed again.
-  const [expandedResults, setExpandedResults] = useState<SearchResults | null>(null);
 
-  if (isLoading) {
-    return (
-      <Card variant="panel" padding="md" className="flex flex-col gap-2.5">
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <Skeleton key={idx} className="h-14 w-full rounded-xl" />
-        ))}
-      </Card>
-    );
-  }
+  if (isLoading) return <ResultsSkeleton />;
 
   if (results.items.length === 0) {
     return (
@@ -68,55 +95,86 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
     );
   }
 
+  const isPreview = filterKind === 'all';
   const tracks = results.items.filter((i) => i.kind === 'track');
-  const canCollapse = tracks.length > SONGS_PREVIEW && tracks.length < results.items.length;
-  const showAllSongs = expandedResults === results;
-  const visibleTracks = canCollapse && !showAllSongs ? tracks.slice(0, SONGS_PREVIEW) : tracks;
+  // A top result needs something beside the songs to stand out from; a plain song list has none.
+  const topResult = isPreview && tracks.length > 0 && tracks.length < results.items.length ? results.items[0] : null;
+  const visibleTracks = topResult ? tracks.slice(0, SONGS_PREVIEW) : tracks;
+  const showAllButton = (kind: CatalogItemKind) =>
+    isPreview && (
+      <Button variant="ghost" size="sm" onClick={() => onShowAll(kind)}>
+        {copy.showAll}
+      </Button>
+    );
+
+  const songs = tracks.length > 0 && (
+    <section className="flex min-w-0 flex-col gap-3">
+      <CatalogSectionHeader
+        {...CATALOG_KIND_STYLE.track}
+        title={copy.songsSection}
+        count={isPreview ? undefined : tracks.length}
+        actions={showAllButton('track')}
+      />
+      <ol className="flex flex-col gap-0.5">
+        {visibleTracks.map((track, idx) => (
+          <CatalogTrackRow
+            key={`${track.id}-${idx}`}
+            loc={loc}
+            copy={copy}
+            track={track}
+            index={idx}
+            isCurrent={currentPlayingUri === buildProviderTrackUri(track.provider_id, track.id)}
+            isStarting={startingItemId === track.id}
+            // The whole list, not just the visible rows, so the queue is the same either way.
+            onPlay={(index) => onPlayTrack(tracks, index)}
+            onQueue={(item, mode) => onQueueItems([item], mode)}
+            onDownload={onDownload}
+          />
+        ))}
+      </ol>
+    </section>
+  );
 
   return (
-    <div className="flex flex-col gap-5">
-      {tracks.length > 0 && (
-        <Card variant="panel" padding="md" className="flex flex-col gap-3">
-          <CatalogSectionHeader
-            {...CATALOG_KIND_STYLE.track}
-            title={copy.songsSection}
-            count={tracks.length}
-            actions={
-              canCollapse && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-expanded={showAllSongs}
-                  onClick={() => setExpandedResults(showAllSongs ? null : results)}
-                >
-                  {showAllSongs ? copy.showLess : fmt(copy.showAll, tracks.length)}
-                </Button>
-              )
-            }
-          />
-          <ol className="flex flex-col gap-0.5">
-            {visibleTracks.map((track, idx) => (
-              <CatalogTrackRow
-                key={`${track.id}-${idx}`}
-                loc={loc}
-                copy={copy}
-                track={track}
-                index={idx}
-                isCurrent={currentPlayingUri === buildProviderTrackUri(track.provider_id, track.id)}
-                // The whole list, not just the visible rows, so the queue is the same either way.
-                onPlay={(index) => onPlayTrack(tracks, index)}
-                onQueue={(item, mode) => onQueueItems([item], mode)}
-              />
-            ))}
-          </ol>
-        </Card>
+    <Card variant="panel" padding="md" className="@container flex flex-col gap-7">
+      {topResult ? (
+        <div className={OVERVIEW_GRID}>
+          <section className="flex min-w-0 flex-col gap-3">
+            <CatalogSectionHeader icon={<Sparkles size={18} />} title={copy.topResultTitle} />
+            <TopResultCard
+              copy={copy}
+              item={topResult}
+              onPlay={(item) =>
+                item.kind === 'track' ? onPlayTrack(tracks, Math.max(0, tracks.indexOf(item))) : onPlaySingle(item)
+              }
+              onOpen={onOpenCollection}
+            />
+          </section>
+          {songs}
+        </div>
+      ) : (
+        songs
       )}
 
       {COLLECTION_SECTIONS.map(({ kind, titleKey, gridClass }) => {
         const items = results.items.filter((i) => i.kind === kind);
         if (items.length === 0) return null;
+        if (isPreview) {
+          return (
+            <CatalogCarousel
+              key={kind}
+              loc={loc}
+              title={copy[titleKey]}
+              items={items}
+              framed={false}
+              actions={showAllButton(kind)}
+              onPlayItem={onPlaySingle}
+              onOpenCollection={onOpenCollection}
+            />
+          );
+        }
         return (
-          <Card key={kind} variant="panel" padding="md" className="flex flex-col gap-4">
+          <section key={kind} className="flex min-w-0 flex-col gap-4">
             <CatalogSectionHeader {...CATALOG_KIND_STYLE[kind]} title={copy[titleKey]} count={items.length} />
             <div className={gridClass}>
               {items.map((item, idx) => (
@@ -133,9 +191,9 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
                 />
               ))}
             </div>
-          </Card>
+          </section>
         );
       })}
-    </div>
+    </Card>
   );
 });

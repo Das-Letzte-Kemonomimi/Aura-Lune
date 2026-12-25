@@ -100,6 +100,21 @@ pub fn youtube_provider_item_url(
     }
 }
 
+/// Whether `url` is a YouTube or YouTube Music address. Only such a download may carry the
+/// YouTube sign-in cookies and the player-client choice.
+pub fn is_youtube_url(raw: &str) -> bool {
+    let Ok(url) = url::Url::parse(raw.trim()) else {
+        return false;
+    };
+    if url.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    host == "youtube.com" || host.ends_with(".youtube.com") || host == "youtu.be"
+}
+
 /// Resolves and validates the target download directory.
 pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandError> {
     if let Some(raw) = target_dir {
@@ -151,6 +166,36 @@ pub struct DownloadArgsSpec<'a> {
     pub is_playlist: bool,
     pub max_items: Option<u32>,
     pub selected_indices: &'a [usize],
+    /// The YouTube sign-in cookie file, if the user is signed in. Used only for a YouTube URL.
+    pub cookies_path: Option<&'a Path>,
+    /// `true` for the retry with yt-dlp's default player clients.
+    pub use_fallback_client: bool,
+}
+
+impl<'a> DownloadArgsSpec<'a> {
+    /// The cookie file this run passes to yt-dlp: none for any site but YouTube, so a download
+    /// from elsewhere never sees the YouTube session and cannot write into its file.
+    pub fn cookies(&self) -> Option<&'a Path> {
+        self.cookies_path.filter(|_| is_youtube_url(self.url))
+    }
+
+    /// `--extractor-args` value for this run, or `None` for yt-dlp's default player clients.
+    ///
+    /// A guest download of one track starts with the client playback uses, which skips the
+    /// pre-roll wait; if that run fails, the caller runs it again with the defaults.
+    ///
+    /// A signed-in download keeps yt-dlp's defaults: `visionos` takes no cookies, so yt-dlp (read
+    /// in 2026.12.12) drops it when signed in and is left with `web_music` alone, while its own
+    /// signed-in defaults are the clients that list the formats of a Premium account.
+    ///
+    /// A playlist keeps them too: one run downloads all its tracks, so a track the first client
+    /// cannot serve ("Made for kids" videos) would be skipped with no second run to fetch it.
+    pub fn player_client_args(&self) -> Option<String> {
+        if self.is_playlist || self.cookies().is_some() || !is_youtube_url(self.url) {
+            return None;
+        }
+        providers::youtube::player_client_extractor_args(self.use_fallback_client)
+    }
 }
 
 /// Builds the full `yt-dlp` argument vector for downloading audio with machine-readable progress.
@@ -161,7 +206,18 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
         "--newline".to_string(),
         "--progress-template".to_string(),
         PROGRESS_TEMPLATE.to_string(),
+        // As playback does: YouTube audio comes in fragments, one at a time is several times slower.
+        "--concurrent-fragments".to_string(),
+        "4".to_string(),
     ];
+    if let Some(extractor_args) = spec.player_client_args() {
+        args.push("--extractor-args".to_string());
+        args.push(extractor_args);
+    }
+    if let Some(cookies) = spec.cookies() {
+        args.push("--cookies".to_string());
+        args.push(cookies.to_string_lossy().into_owned());
+    }
 
     if spec.is_playlist {
         args.push("--yes-playlist".to_string());

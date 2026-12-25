@@ -50,6 +50,8 @@ pub struct YtDlpDownloadManager {
     max_concurrency: Arc<AtomicUsize>,
     cmd_factory: CmdFactory,
     skip_env_checks: bool,
+    /// Where the YouTube sign-in keeps its cookies; the file exists only while signed in.
+    youtube_cookies: Option<PathBuf>,
 }
 
 impl YtDlpDownloadManager {
@@ -62,6 +64,7 @@ impl YtDlpDownloadManager {
             max_concurrency: Arc::new(AtomicUsize::new(1)),
             cmd_factory: Arc::new(crate::platform::env::ytdlp_tokio_command),
             skip_env_checks: false,
+            youtube_cookies: None,
         }
     }
 
@@ -82,7 +85,15 @@ impl YtDlpDownloadManager {
             max_concurrency: Arc::new(AtomicUsize::new(1)),
             cmd_factory: Arc::new(factory),
             skip_env_checks: true,
+            youtube_cookies: None,
         }
+    }
+
+    /// Lets YouTube downloads use the sign-in in `cookies_file`, as playback does, so a signed-in
+    /// account downloads the same formats it streams.
+    pub fn with_youtube_cookies(mut self, cookies_file: PathBuf) -> Self {
+        self.youtube_cookies = Some(cookies_file);
+        self
     }
 
     pub fn set_app_handle(&self, handle: AppHandle) {

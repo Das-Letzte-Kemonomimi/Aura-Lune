@@ -23,6 +23,7 @@ impl JobItemRecord {
     pub(super) fn to_dto(&self) -> YtDlpJobItemDto {
         YtDlpJobItemDto {
             id: self.id.clone(),
+            external_id: self.video_id.clone(),
             title: self.title.clone(),
             state: self.state,
             percent: self.percent,
