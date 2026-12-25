@@ -1,6 +1,8 @@
 import React from 'react';
 import type { Translations } from '../../../i18n';
 import type { DownloadJobState, YtDlpJobDto } from '../../../types/downloads';
+import { cn } from '../../../utils/cn';
+import { hasMissingSongs } from '../../../utils/downloadJobs';
 import { formatBytes } from '../../../utils/fileSizeFormat';
 import { fmt } from '../../../utils/fmt';
 import { formatDuration } from '../../../utils/timeFormat';
@@ -86,7 +88,7 @@ export const JobQueue: React.FC<JobQueueProps> = ({
         <div className="flex flex-col gap-2.5">
           {jobs.map((job) => {
             const isActive = job.state === 'Pending' || job.state === 'Downloading';
-            const canRetry = job.state === 'Failed' || job.state === 'Cancelled';
+            const canRetry = job.state === 'Failed' || job.state === 'Cancelled' || hasMissingSongs(job);
             const speedLabel =
               job.speed_bytes_per_sec && job.speed_bytes_per_sec > 0
                 ? `${formatBytes(job.speed_bytes_per_sec)}/s`
@@ -166,9 +168,14 @@ export const JobQueue: React.FC<JobQueueProps> = ({
                     {job.items.map((item) => (
                       <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
                         <span className="min-w-0 flex-1 truncate text-fg-secondary">{item.title}</span>
-                        <span className="shrink-0 font-mono text-xxs text-fg-muted">
-                          {item.state === 'Completed'
-                            ? loc.downloads.stateCompleted
+                        <span
+                          className={cn(
+                            'shrink-0 font-mono text-xxs text-fg-muted',
+                            item.state === 'Failed' && 'text-accent-red',
+                          )}
+                        >
+                          {item.state === 'Completed' || item.state === 'Failed'
+                            ? stateLabel(item.state, loc)
                             : `${Math.round(item.percent)}%`}
                         </span>
                       </div>

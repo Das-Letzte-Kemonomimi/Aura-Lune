@@ -6,9 +6,11 @@ mod job;
 mod runner;
 
 use super::args::{
-    DownloadArgsSpec, ParsedProgress, YtDlpStdoutLine, build_download_args, build_output_template,
-    imported_format_label, is_ffmpeg_available, needs_ffmpeg, normalize_bitrate,
-    normalize_folder_structure, parse_stdout_line, resolve_dest_dir, ytdlp_audio_format,
+    DownloadArgsSpec, ParsedProgress, YtDlpError, YtDlpStdoutLine, build_download_args,
+    build_output_template, ffmpeg_missing_message, imported_format_label, is_expected_output,
+    is_ffmpeg_available, is_youtube_url, needs_ffmpeg, normalize_bitrate,
+    normalize_folder_structure, parse_error_line, parse_stdout_line, resolve_dest_dir,
+    ytdlp_audio_format,
 };
 use super::{YTDLP_DOWNLOAD_ITEM_DONE_EVENT, YTDLP_DOWNLOAD_PROGRESS_EVENT};
 use crate::clock::unix_millis;
@@ -17,6 +19,7 @@ use audio_engine::sync::LockExt;
 use downloads::DownloadJobState;
 use library::LibraryScanner;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -30,7 +33,7 @@ use tracing::{error, info, warn};
 
 pub use dto::*;
 use files::{cleanup_part_files, discover_recent_audio, format_failure_message};
-use job::{JobItemRecord, JobRecord};
+use job::{JobItemRecord, JobRecord, StderrLog};
 
 const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -149,12 +152,11 @@ impl YtDlpDownloadManager {
 
         let audio_fmt = ytdlp_audio_format(req.format.as_deref()).to_string();
         if !self.skip_env_checks
-            && needs_ffmpeg(&audio_fmt)
+            && needs_ffmpeg(&audio_fmt, &clean_url)
             && !tokio::task::spawn_blocking(is_ffmpeg_available).await?
         {
-            return Err(CommandError::tool_missing(format!(
-                "Converting audio to {} requires ffmpeg. Install ffmpeg from your system package manager, or choose Original (no conversion).",
-                audio_fmt.to_uppercase()
+            return Err(CommandError::tool_missing(ffmpeg_missing_message(
+                &audio_fmt, &clean_url,
             )));
         }
 
@@ -240,6 +242,7 @@ impl YtDlpDownloadManager {
             eta_seconds: None,
             completed_items: 0,
             total_items,
+            listed_entries: None,
             items: initial_items,
             error: None,
             created_at_ms: unix_millis(),

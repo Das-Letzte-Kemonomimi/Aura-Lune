@@ -1,14 +1,16 @@
 //! Argument builders, path/format helpers, and stdout parsers for `yt-dlp` downloads.
 
 use crate::commands::error::CommandError;
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 pub const PROGRESS_PREFIX: &str = "AURALUNE_PROGRESS\t";
 pub const DONE_PREFIX: &str = "AURALUNE_DONE\t";
 
-pub const PROGRESS_TEMPLATE: &str = "download:AURALUNE_PROGRESS\t%(info.id)s\t%(info.title)s\t%(progress._percent_str)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s";
-pub const AFTER_MOVE_PRINT: &str =
-    "after_move:AURALUNE_DONE\t%(info.id)s\t%(info.webpage_url)s\t%(filepath)s";
+/// Text goes through `%(…)j`: JSON is plain ASCII whatever code page yt-dlp writes in. The video's
+/// fields carry an `info.` prefix here and none in `--print`.
+pub const PROGRESS_TEMPLATE: &str = "download:AURALUNE_PROGRESS\t%(info.id)s\t%(info.title)j\t%(progress._percent_str)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s\t%(info.n_entries)s";
+pub const AFTER_MOVE_PRINT: &str = "after_move:AURALUNE_DONE\t%(id)s\t%(webpage_url)s\t%(filepath)j\t%(.{track,title,artists,artist,album,album_artist,release_year,release_date,playlist_index,playlist_count,playlist_id,thumbnail,uploader})j";
 
 /// yt-dlp `--audio-format` for the codec the UI asked for. `best` ("Original", the default)
 /// copies the downloaded audio stream without re-encoding.
@@ -24,9 +26,36 @@ pub fn ytdlp_audio_format(requested: Option<&str>) -> &'static str {
     }
 }
 
-/// Whether the chosen yt-dlp `--audio-format` requires `ffmpeg` for transcoding.
-pub fn needs_ffmpeg(audio_fmt: &str) -> bool {
-    audio_fmt != "best"
+/// Whether downloading `url` in this yt-dlp `--audio-format` requires `ffmpeg`: to convert, and for
+/// YouTube even with "Original", because its audio comes in WebM.
+pub fn needs_ffmpeg(audio_fmt: &str, url: &str) -> bool {
+    audio_fmt != "best" || is_youtube_url(url)
+}
+
+/// What to tell someone who has no `ffmpeg`. "Original" is offered only where it works without.
+pub fn ffmpeg_missing_message(audio_fmt: &str, url: &str) -> String {
+    if is_youtube_url(url) {
+        return "Downloading audio from YouTube requires ffmpeg. Install ffmpeg from your system package manager.".to_string();
+    }
+    format!(
+        "Converting audio to {} requires ffmpeg. Install ffmpeg from your system package manager, or choose Original (no conversion).",
+        audio_fmt.to_uppercase()
+    )
+}
+
+/// Whether `path` is what the chosen format should have produced. With `--ignore-errors` a failed
+/// conversion still reports a file: the one that was never converted.
+pub fn is_expected_output(audio_fmt: &str, path: &Path) -> bool {
+    let wanted = match audio_fmt {
+        // "Original" leaves these as they come, although the library cannot import the last two.
+        "best" => {
+            return domain::paths::has_allowed_extension(path, domain::paths::AUDIO_EXTENSIONS)
+                || domain::paths::has_allowed_extension(path, &["mka", "wma"]);
+        }
+        "vorbis" => "ogg",
+        other => other,
+    };
+    domain::paths::has_allowed_extension(path, &[wanted])
 }
 
 /// Returns whether `ffmpeg` is available on the host `PATH` (outside AppImage `APPDIR`).
@@ -204,6 +233,10 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
         // Never load the user's yt-dlp config: it could redirect output outside `dest_dir`.
         "--ignore-config".to_string(),
         "--newline".to_string(),
+        // `--print` below makes yt-dlp quiet, which would drop the progress lines.
+        "--progress".to_string(),
+        // A cover that cannot be embedded, or one bad song of a list, must not end the run.
+        "--ignore-errors".to_string(),
         "--progress-template".to_string(),
         PROGRESS_TEMPLATE.to_string(),
         // As playback does: YouTube audio comes in fragments, one at a time is several times slower.
@@ -255,7 +288,12 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
         spec.audio_fmt.to_string(),
         "--audio-quality".to_string(),
         spec.bitrate.to_string(),
-        "--embed-thumbnail".to_string(),
+    ]);
+    // yt-dlp cannot put a cover into a WAV file and reports that as an error every time.
+    if spec.audio_fmt != "wav" {
+        args.push("--embed-thumbnail".to_string());
+    }
+    args.extend([
         "--add-metadata".to_string(),
         "-o".to_string(),
         spec.output_template.to_string(),
@@ -277,6 +315,15 @@ pub struct ParsedProgress {
     pub total_bytes: Option<u64>,
     pub speed_bytes_per_sec: Option<f64>,
     pub eta_seconds: Option<u64>,
+    /// How many songs of an album or playlist this run is going through.
+    pub listed_entries: Option<usize>,
+}
+
+/// The details of a finished song this app reads from the JSON of [`AFTER_MOVE_PRINT`].
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct YtDlpItemInfo {
+    pub title: Option<String>,
+    pub track: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -286,7 +333,14 @@ pub enum YtDlpStdoutLine {
         video_id: Option<String>,
         source_url: Option<String>,
         filepath: PathBuf,
+        info: Option<YtDlpItemInfo>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct YtDlpError {
+    pub video_id: Option<String>,
+    pub message: String,
 }
 
 fn clean_field(raw: &str) -> Option<&str> {
@@ -296,6 +350,12 @@ fn clean_field(raw: &str) -> Option<&str> {
     } else {
         Some(trimmed)
     }
+}
+
+/// A field printed with `%(…)j`, or the text as it stands.
+fn text_field(raw: &str) -> Option<String> {
+    let raw = clean_field(raw)?;
+    serde_json::from_str::<Option<String>>(raw).unwrap_or_else(|_| Some(raw.to_string()))
 }
 
 fn parse_percent(raw: &str) -> Option<f32> {
@@ -340,12 +400,16 @@ pub fn parse_stdout_line(line: &str) -> Option<YtDlpStdoutLine> {
         }
         return Some(YtDlpStdoutLine::Progress(ParsedProgress {
             video_id: clean_field(fields[0]).map(str::to_string),
-            title: clean_field(fields[1]).map(str::to_string),
+            title: text_field(fields[1]),
             percent: parse_percent(fields[2]),
             downloaded_bytes: parse_u64_field(fields[3]),
             total_bytes: parse_u64_field(fields[4]),
             speed_bytes_per_sec: parse_f64_field(fields[5]),
             eta_seconds: parse_u64_field(fields[6]),
+            listed_entries: fields
+                .get(7)
+                .and_then(|raw| parse_u64_field(raw))
+                .map(|n| n as usize),
         }));
     }
 
@@ -354,15 +418,39 @@ pub fn parse_stdout_line(line: &str) -> Option<YtDlpStdoutLine> {
         if fields.len() < 3 {
             return None;
         }
-        let path_str = clean_field(fields[2])?;
+        let filepath = text_field(fields[2])?;
         return Some(YtDlpStdoutLine::ItemDone {
             video_id: clean_field(fields[0]).map(str::to_string),
             source_url: clean_field(fields[1]).map(str::to_string),
-            filepath: PathBuf::from(path_str),
+            filepath: PathBuf::from(filepath),
+            info: fields
+                .get(3)
+                .and_then(|json| serde_json::from_str(json).ok()),
         });
     }
 
     None
+}
+
+/// Parses an `ERROR:` line of yt-dlp's stderr. It names a video as `[extractor] id: …`; errors about
+/// a whole list (`[youtube:tab]`), a transfer (`[download]`) or a conversion name none.
+pub fn parse_error_line(line: &str) -> Option<YtDlpError> {
+    let message = line.trim().strip_prefix("ERROR: ")?;
+    let named = message.strip_prefix('[').and_then(|rest| {
+        let (extractor, rest) = rest.split_once("] ")?;
+        let (id, reason) = rest.split_once(": ")?;
+        (!extractor.contains(':') && !id.contains(char::is_whitespace)).then_some((id, reason))
+    });
+    Some(match named {
+        Some((id, reason)) => YtDlpError {
+            video_id: Some(id.to_string()),
+            message: reason.to_string(),
+        },
+        None => YtDlpError {
+            video_id: None,
+            message: message.to_string(),
+        },
+    })
 }
 
 #[cfg(test)]

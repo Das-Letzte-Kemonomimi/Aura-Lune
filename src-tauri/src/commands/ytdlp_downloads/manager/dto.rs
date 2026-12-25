@@ -44,6 +44,9 @@ pub struct YtDlpJobDto {
     pub bitrate: String,
     pub folder_structure: String,
     pub is_playlist: bool,
+    /// The limit and the chosen songs of a list job, so that a retry asks for the same ones.
+    pub max_items: Option<u32>,
+    pub selected_indices: Vec<usize>,
     pub state: DownloadJobState,
     pub percent: f32,
     pub speed_bytes_per_sec: Option<f64>,

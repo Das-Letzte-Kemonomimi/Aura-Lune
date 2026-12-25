@@ -4,8 +4,6 @@ use super::*;
 
 const YTDLP_JOB_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
-const MAX_STDERR_LINES: usize = 40;
-
 /// How one yt-dlp process ended, as far as the job is concerned.
 enum Attempt {
     /// The job has its final state.
@@ -103,28 +101,23 @@ impl YtDlpDownloadManager {
             }
         };
 
-        let stderr_lines = Arc::new(Mutex::new(Vec::<String>::new()));
+        // Both pipes are read as bytes: one line that is not UTF-8 must not end the reading.
+        let stderr_log = Arc::new(Mutex::new(StderrLog::default()));
         let stderr_task = child.stderr.take().map(|stderr| {
-            let buf = Arc::clone(&stderr_lines);
+            let log = Arc::clone(&stderr_log);
             tokio::spawn(async move {
-                let mut reader = BufReader::new(stderr).lines();
-                while let Ok(Some(line)) = reader.next_line().await {
-                    let trimmed = line.trim().to_string();
-                    if !trimmed.is_empty() {
-                        let mut guard = buf.lock_safe();
-                        if guard.len() >= MAX_STDERR_LINES {
-                            guard.remove(0);
-                        }
-                        guard.push(trimmed);
-                    }
+                let mut reader = BufReader::new(stderr).split(b'\n');
+                while let Ok(Some(raw)) = reader.next_segment().await {
+                    log.lock_safe().push(String::from_utf8_lossy(&raw).trim());
                 }
             })
         });
 
-        let mut stdout_lines = child.stdout.take().map(|s| BufReader::new(s).lines());
+        let mut stdout_lines = child.stdout.take().map(|s| BufReader::new(s).split(b'\n'));
         let mut last_emit = Instant::now() - PROGRESS_EMIT_INTERVAL;
         let deadline = tokio::time::Instant::now() + YTDLP_JOB_TIMEOUT;
-        let mut indexed_paths: Vec<PathBuf> = Vec::new();
+        // Whether yt-dlp named any file, converted or not.
+        let mut reported_file = false;
         let mut timed_out = false;
         let mut cancelled = *cancel_rx.borrow();
 
@@ -146,10 +139,10 @@ impl YtDlpDownloadManager {
                     timed_out = true;
                     break;
                 }
-                line_res = lines.next_line() => {
-                    match line_res {
-                        Ok(Some(line)) => {
-                            match parse_stdout_line(&line) {
+                segment = lines.next_segment() => {
+                    match segment {
+                        Ok(Some(raw)) => {
+                            match parse_stdout_line(&String::from_utf8_lossy(&raw)) {
                                 Some(YtDlpStdoutLine::Progress(p)) => {
                                     let is_due = last_emit.elapsed() >= PROGRESS_EMIT_INTERVAL;
                                     let dto = {
@@ -164,7 +157,7 @@ impl YtDlpDownloadManager {
                                         last_emit = Instant::now();
                                     }
                                 }
-                                Some(YtDlpStdoutLine::ItemDone { video_id, source_url, filepath }) => {
+                                Some(YtDlpStdoutLine::ItemDone { video_id, source_url, filepath, info }) => {
                                     if !providers::shared::is_file_inside_dir(&dest_dir, &filepath) {
                                         warn!(
                                             "Ignoring yt-dlp output path outside target dir {}: {}",
@@ -173,14 +166,28 @@ impl YtDlpDownloadManager {
                                         );
                                         continue;
                                     }
+                                    reported_file = true;
+                                    let title = info.and_then(|i| i.track.or(i.title));
+                                    // The song stays unfinished, so the end of the run fails it.
+                                    if !is_expected_output(&audio_fmt, &filepath) {
+                                        warn!(
+                                            "yt-dlp job {job_id} left {} unconverted",
+                                            filepath.display()
+                                        );
+                                        let mut jobs = self.jobs.lock_safe();
+                                        if let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) {
+                                            job.find_or_insert_item(video_id.as_deref(), title.as_deref());
+                                        }
+                                        continue;
+                                    }
                                     let effective_url = source_url.as_deref().unwrap_or(&url);
                                     let indexed = self
                                         .index_and_mark(&filepath, &audio_fmt, effective_url)
                                         .await;
-                                    indexed_paths.push(filepath.clone());
                                     self.record_item_done(
                                         job_id,
                                         video_id.as_deref(),
+                                        title,
                                         &filepath,
                                         &audio_fmt,
                                         indexed,
@@ -226,25 +233,35 @@ impl YtDlpDownloadManager {
             return Attempt::Finished;
         }
 
-        let is_ok = status
+        let exit_ok = status
             .as_ref()
             .is_ok_and(|s| s.success() || s.code() == Some(101));
 
-        if is_ok && indexed_paths.is_empty() {
+        if exit_ok && !reported_file {
             let discovered = discover_recent_audio(&dest_dir, start_time).await;
             for path in discovered {
+                if !is_expected_output(&audio_fmt, &path) {
+                    continue;
+                }
                 let indexed = self.index_and_mark(&path, &audio_fmt, &url).await;
-                indexed_paths.push(path.clone());
-                self.record_item_done(job_id, None, &path, &audio_fmt, indexed);
+                self.record_item_done(job_id, None, None, &path, &audio_fmt, indexed);
             }
         }
 
-        if !is_ok && indexed_paths.is_empty() {
-            let detail = {
-                let guard = stderr_lines.lock_safe();
-                guard.join(" | ")
+        let log = std::mem::take(&mut *stderr_log.lock_safe());
+        let detail = log.detail();
+        let dto = {
+            let mut jobs = self.jobs.lock_safe();
+            let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
+                return Attempt::Finished;
             };
-            if can_retry
+            let got_nothing = job
+                .items
+                .iter()
+                .all(|i| i.state != DownloadJobState::Completed);
+            if got_nothing
+                && !exit_ok
+                && can_retry
                 && providers::youtube::should_retry_with_default_client(
                     &providers::youtube::classify_ytdlp_error(&detail),
                 )
@@ -252,24 +269,18 @@ impl YtDlpDownloadManager {
                 warn!("yt-dlp job {job_id} failed with the first player client: {detail}");
                 return Attempt::RetryWithDefaultClients;
             }
-            let msg = format_failure_message(&detail, &audio_fmt);
-            error!("yt-dlp job {job_id} failed: {msg}");
-            self.finish_failed(job_id, msg);
-            return Attempt::Finished;
-        }
-
-        let dto = {
-            let mut jobs = self.jobs.lock_safe();
-            let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
-                return Attempt::Finished;
+            let failure = if exit_ok && detail.is_empty() {
+                "yt-dlp finished without downloading any audio.".to_string()
+            } else {
+                format_failure_message(&detail, &audio_fmt, &url)
             };
-            job.state = DownloadJobState::Completed;
-            job.percent = 100.0;
-            job.speed_bytes_per_sec = None;
-            job.eta_seconds = Some(0);
-            job.completed_at_ms = Some(unix_millis());
-            if job.total_items < job.completed_items {
-                job.total_items = job.completed_items;
+            job.finish_run(&log, failure);
+            match job.error {
+                Some(ref message) if job.state == DownloadJobState::Failed => {
+                    error!("yt-dlp job {job_id} failed: {message}");
+                }
+                Some(ref message) => warn!("yt-dlp job {job_id}: {message}"),
+                None => {}
             }
             job.to_dto()
         };
@@ -283,6 +294,12 @@ impl YtDlpDownloadManager {
         audio_fmt: &str,
         source_url: &str,
     ) -> Result<Option<TrackRecord>, CommandError> {
+        if !domain::paths::has_allowed_extension(filepath, domain::paths::AUDIO_EXTENSIONS) {
+            return Err(CommandError::validation(format!(
+                "The library cannot import this kind of file, so it was only saved: {}",
+                filepath.display()
+            )));
+        }
         let paths = [filepath.to_path_buf()];
         self.scanner
             .scan_paths(&paths, &self.db)
@@ -324,6 +341,7 @@ impl YtDlpDownloadManager {
         &self,
         job_id: &str,
         video_id: Option<&str>,
+        title: Option<String>,
         filepath: &Path,
         audio_fmt: &str,
         indexed: Result<Option<TrackRecord>, CommandError>,
@@ -334,10 +352,12 @@ impl YtDlpDownloadManager {
         };
         let path_str = filepath.to_string_lossy().into_owned();
         let fmt_label = imported_format_label(audio_fmt, filepath);
-        let fallback_title = filepath
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Downloaded track".to_string());
+        let fallback_title = title.clone().unwrap_or_else(|| {
+            filepath
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "Downloaded track".to_string())
+        });
 
         let (item_dto, job_dto) = {
             let mut jobs = self.jobs.lock_safe();
@@ -354,6 +374,8 @@ impl YtDlpDownloadManager {
             item.format = Some(fmt_label);
             if let Some(ref tr) = track {
                 item.title = tr.title.clone();
+            } else if let Some(title) = title {
+                item.title = title;
             } else if item.title.is_empty() {
                 item.title = fallback_title;
             }

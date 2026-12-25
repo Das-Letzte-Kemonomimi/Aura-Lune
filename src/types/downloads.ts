@@ -64,6 +64,9 @@ export interface YtDlpJobDto {
   bitrate: string;
   folder_structure: string;
   is_playlist: boolean;
+  /** The limit and the chosen songs of a list job, so that a retry asks for the same ones. */
+  max_items: number | null;
+  selected_indices: number[];
   state: DownloadJobState;
   percent: number;
   speed_bytes_per_sec: number | null;

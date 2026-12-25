@@ -1,4 +1,5 @@
 import type { YtDlpJobDto } from '../../types/downloads';
+import { hasMissingSongs } from '../../utils/downloadJobs';
 
 /** What the download queue knows about one search result. */
 export type SearchDownloadState =
@@ -47,7 +48,7 @@ function jobState(job: YtDlpJobDto): SearchDownloadState | null {
     case 'Paused':
       return { status: 'downloading', percent: Math.round(job.percent) };
     case 'Completed':
-      return { status: 'done' };
+      return hasMissingSongs(job) ? { status: 'failed', error: job.error } : { status: 'done' };
     case 'Failed':
       return { status: 'failed', error: job.error };
     case 'Cancelled':

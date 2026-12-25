@@ -3,7 +3,9 @@
 #![cfg(unix)]
 
 use auralune_desktop::commands::ytdlp_downloads::probe::probe_url_with_command;
-use auralune_desktop::commands::ytdlp_downloads::{YtDlpDownloadManager, YtDlpEnqueueRequest};
+use auralune_desktop::commands::ytdlp_downloads::{
+    YtDlpDownloadManager, YtDlpEnqueueRequest, YtDlpJobDto,
+};
 use downloads::DownloadJobState;
 use library::LibraryScanner;
 use std::os::unix::fs::PermissionsExt;
@@ -54,16 +56,52 @@ impl TestSandbox {
     }
 }
 
+/// Shell the fake yt-dlp scripts start with, so they behave like the real program: the folder
+/// comes from `-o`, the format from `--audio-format`, and progress is printed only when
+/// `--progress` is passed.
+const PRELUDE: &str = r#"#!/bin/sh
+all="$*"
+out_dir=""; fmt=""; show_progress=0; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) shift; out_dir="${1%%/'%('*}";;
+    --audio-format) shift; fmt="$1";;
+    --progress) show_progress=1;;
+    --) shift; url="$1";;
+  esac
+  shift
+done
+# progress ID TITLE PERCENT ENTRIES [BYTES]
+progress() {
+  if [ "$show_progress" = 1 ]; then
+    printf 'AURALUNE_PROGRESS\t%s\t"%s"\t%s\t%s\t200\t500.0\t1\t%s\n' "$1" "$2" "$3" "${5:-100}" "$4"
+  fi
+}
+# finish ID NAME EXT: writes the file and reports it
+finish() {
+  cp "$fix" "$out_dir/$2.$3"
+  printf 'AURALUNE_DONE\t%s\thttps://music.youtube.com/watch?v=%s\t"%s/%s.%s"\t{"title": "%s"}\n' "$1" "$1" "$out_dir" "$2" "$3" "$2"
+}
+wait_for() { while [ ! -e "$1" ]; do sleep 0.02; done; }
+"#;
+
+impl TestSandbox {
+    fn fake_ytdlp(&self, body: &str) -> PathBuf {
+        let fixture = fixture_opus();
+        self.write_script(
+            "fake-yt-dlp.sh",
+            &format!("{PRELUDE}fix='{}'\n{body}\n", fixture.display()),
+        )
+    }
+}
+
 impl Drop for TestSandbox {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
-async fn wait_until_terminal(
-    manager: &YtDlpDownloadManager,
-    job_id: &str,
-) -> auralune_desktop::commands::ytdlp_downloads::YtDlpJobDto {
+async fn wait_until_terminal(manager: &YtDlpDownloadManager, job_id: &str) -> YtDlpJobDto {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     loop {
         if let Some(job) = manager.list_jobs().into_iter().find(|j| j.id == job_id)
@@ -91,17 +129,9 @@ async fn enqueue_downloads_indexes_and_marks_track_source() {
     let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
 
     let out_file = sb.dest_dir.join("Test Track.opus");
-    let script = sb.write_script(
-        "fake-yt-dlp.sh",
-        &format!(
-            "#!/bin/sh\n\
-             printf 'AURALUNE_PROGRESS\\tvid1\\tTest Track\\t 50.0%%\\t100\\t200\\t500.0\\t1\\n'\n\
-             cp '{}' '{}'\n\
-             printf 'AURALUNE_DONE\\tvid1\\thttps://music.youtube.com/watch?v=vid1\\t{}\\n'\n",
-            fixture_opus().display(),
-            out_file.display(),
-            out_file.display()
-        ),
+    let script = sb.fake_ytdlp(
+        "progress vid1 'Test Track' ' 50.0%' NA\n\
+         finish vid1 'Test Track' opus",
     );
 
     let manager =
@@ -164,18 +194,13 @@ async fn cancel_kills_running_process_and_cleans_part_files() {
 
     let part_file = sb.dest_dir.join("in_progress.opus.part");
     let ready_flag = sb.root.join("started");
-    let script = sb.write_script(
-        "fake-yt-dlp.sh",
-        &format!(
-            "#!/bin/sh\n\
-             touch '{}'\n\
-             touch '{}'\n\
-             printf 'AURALUNE_PROGRESS\\tvid2\\tLong Track\\t 12.0%%\\t100\\t800\\t100.0\\t7\\n'\n\
-             sleep 30\n",
-            part_file.display(),
-            ready_flag.display()
-        ),
-    );
+    let script = sb.fake_ytdlp(&format!(
+        "touch \"$out_dir/in_progress.opus.part\"\n\
+         touch '{}'\n\
+         progress vid2 'Long Track' ' 12.0%' NA\n\
+         exec sleep 30",
+        ready_flag.display()
+    ));
 
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
         tokio::process::Command::new(&script)
@@ -209,35 +234,28 @@ async fn cancel_kills_running_process_and_cleans_part_files() {
     );
 }
 
-/// A fake yt-dlp that logs its arguments, one run per line, and downloads `out_file`. With
+/// A fake yt-dlp that logs its arguments, one run per line, and downloads `name`. With
 /// `fail_first_client` it refuses a run that names the first player client, as YouTube sometimes does.
 fn logging_script(
     sb: &TestSandbox,
     log_file: &std::path::Path,
-    out_file: &std::path::Path,
+    name: &str,
     fail_first_client: bool,
 ) -> PathBuf {
     let refusal = if fail_first_client {
-        "case \"$*\" in *player_client=visionos*)\n\
+        "case \"$all\" in *player_client=visionos*)\n\
            echo 'ERROR: [youtube] vid1: Requested format is not available' >&2\n\
            exit 1;;\n\
          esac\n"
     } else {
         ""
     };
-    sb.write_script(
-        "fake-yt-dlp.sh",
-        &format!(
-            "#!/bin/sh\n\
-             echo \"$*\" >> '{log}'\n\
-             {refusal}\
-             cp '{fix}' '{out}'\n\
-             printf 'AURALUNE_DONE\\tvid1\\thttps://music.youtube.com/watch?v=vid1\\t{out}\\n'\n",
-            log = log_file.display(),
-            fix = fixture_opus().display(),
-            out = out_file.display(),
-        ),
-    )
+    sb.fake_ytdlp(&format!(
+        "echo \"$all\" >> '{log}'\n\
+         {refusal}\
+         finish vid1 '{name}' opus",
+        log = log_file.display(),
+    ))
 }
 
 fn logged_runs(log_file: &std::path::Path) -> Vec<String> {
@@ -254,7 +272,7 @@ async fn guest_download_retries_once_with_the_default_clients() {
     let db = Arc::new(Database::new_in_memory().await.unwrap());
     let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
     let log_file = sb.root.join("runs.log");
-    let script = logging_script(&sb, &log_file, &sb.dest_dir.join("Retried.opus"), true);
+    let script = logging_script(&sb, &log_file, "Retried", true);
 
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
         tokio::process::Command::new(&script)
@@ -324,7 +342,7 @@ async fn signed_in_download_uses_the_youtube_session() {
     let log_file = sb.root.join("runs.log");
     let cookies = sb.root.join("cookies.txt");
     std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
-    let script = logging_script(&sb, &log_file, &sb.dest_dir.join("Signed In.opus"), false);
+    let script = logging_script(&sb, &log_file, "Signed In", false);
 
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
         tokio::process::Command::new(&script)
@@ -354,7 +372,7 @@ async fn signed_out_download_passes_no_cookie_file() {
     let db = Arc::new(Database::new_in_memory().await.unwrap());
     let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
     let log_file = sb.root.join("runs.log");
-    let script = logging_script(&sb, &log_file, &sb.dest_dir.join("Guest.opus"), false);
+    let script = logging_script(&sb, &log_file, "Guest", false);
 
     // The sign-in keeps its cookies here, but nobody is signed in: the file does not exist.
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
@@ -385,30 +403,15 @@ async fn fifo_queue_respects_concurrency_one() {
     let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
 
     let log_file = sb.root.join("order.log");
-    let out1 = sb.dest_dir.join("first.opus");
-    let out2 = sb.dest_dir.join("second.opus");
-    let script = sb.write_script(
-        "fake-yt-dlp.sh",
-        &format!(
-            "#!/bin/sh\n\
-             url=\"\"\n\
-             for a in \"$@\"; do url=\"$a\"; done\n\
-             echo \"start:$url\" >> '{log}'\n\
-             if echo \"$url\" | grep -q 'one'; then\n\
-               sleep 0.15\n\
-               cp '{fix}' '{out1}'\n\
-               printf 'AURALUNE_DONE\\tone\\thttps://music.youtube.com/watch?v=one\\t{out1}\\n'\n\
-             else\n\
-               cp '{fix}' '{out2}'\n\
-               printf 'AURALUNE_DONE\\ttwo\\thttps://music.youtube.com/watch?v=two\\t{out2}\\n'\n\
-             fi\n\
-             echo \"end:$url\" >> '{log}'\n",
-            log = log_file.display(),
-            fix = fixture_opus().display(),
-            out1 = out1.display(),
-            out2 = out2.display()
-        ),
-    );
+    let script = sb.fake_ytdlp(&format!(
+        "echo \"start:$url\" >> '{log}'\n\
+         case \"$url\" in\n\
+           *one) sleep 0.15; finish one first opus;;\n\
+           *) finish two second opus;;\n\
+         esac\n\
+         echo \"end:$url\" >> '{log}'",
+        log = log_file.display(),
+    ));
 
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
         tokio::process::Command::new(&script)
@@ -490,4 +493,349 @@ async fn probe_parses_single_and_playlist_json() {
     assert_eq!(playlist.entries[0].index, 1);
     assert_eq!(playlist.entries[1].index, 2);
     assert_eq!(playlist.entries[1].title, "Track 2");
+}
+
+const TRACK_URL: &str = "https://music.youtube.com/watch?v=vid1";
+const ALBUM_URL: &str = "https://music.youtube.com/playlist?list=OLAK5uy_abc";
+
+/// A manager over a fresh library that runs `script` instead of yt-dlp.
+async fn manager_running(sb: &TestSandbox, script: PathBuf) -> YtDlpDownloadManager {
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    })
+}
+
+async fn enqueue_as(
+    sb: &TestSandbox,
+    manager: &YtDlpDownloadManager,
+    url: &str,
+    format: &str,
+) -> YtDlpJobDto {
+    manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: url.to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            format: Some(format.to_string()),
+            download_playlist: Some(url == ALBUM_URL),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+}
+
+async fn run_to_end(sb: &TestSandbox, url: &str, format: &str, body: &str) -> YtDlpJobDto {
+    let manager = manager_running(sb, sb.fake_ytdlp(body)).await;
+    let job = enqueue_as(sb, &manager, url, format).await;
+    wait_until_terminal(&manager, &job.id).await
+}
+
+async fn wait_for_job(
+    manager: &YtDlpDownloadManager,
+    job_id: &str,
+    what: &str,
+    ready: impl Fn(&YtDlpJobDto) -> bool,
+) -> YtDlpJobDto {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let job = manager.list_jobs().into_iter().find(|j| j.id == job_id);
+        if let Some(job) = job.filter(|j| ready(j)) {
+            return job;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for {what}"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+async fn progress_is_reported_and_never_steps_back() {
+    let sb = TestSandbox::new("progress");
+    let go = sb.root.join("go");
+    // Fragmented audio has only an estimate of its size, so yt-dlp's percentage can fall.
+    let script = sb.fake_ytdlp(&format!(
+        "progress vid1 'Song' ' 50.0%' NA 100\n\
+         progress vid1 'Song' ' 30.0%' NA 120\n\
+         wait_for '{}'\n\
+         finish vid1 'Song' opus",
+        go.display()
+    ));
+    let manager = manager_running(&sb, script).await;
+    let job = enqueue_as(&sb, &manager, TRACK_URL, "original").await;
+
+    let running = wait_for_job(&manager, &job.id, "both progress lines", |j| {
+        j.items.iter().any(|i| i.downloaded_bytes == Some(120))
+    })
+    .await;
+    assert_eq!(running.percent, 50.0);
+    assert_eq!(running.items[0].percent, 50.0);
+    assert_eq!(running.items[0].external_id.as_deref(), Some("vid1"));
+
+    std::fs::write(&go, "").unwrap();
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!(finished.percent, 100.0);
+}
+
+#[tokio::test]
+async fn album_songs_keep_their_own_id_and_address() {
+    let sb = TestSandbox::new("album-ids");
+    let finished = run_to_end(
+        &sb,
+        ALBUM_URL,
+        "original",
+        "progress vidA 'First' '100.0%' 2\n\
+         finish vidA First opus\n\
+         progress vidB 'Second' '100.0%' 2\n\
+         finish vidB Second opus",
+    )
+    .await;
+
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!(finished.error, None);
+    let ids: Vec<_> = finished
+        .items
+        .iter()
+        .map(|i| i.external_id.as_deref())
+        .collect();
+    assert_eq!(ids, [Some("vidA"), Some("vidB")]);
+    let addresses: Vec<_> = finished
+        .items
+        .iter()
+        .map(|i| i.track.as_ref().unwrap().source_url.as_deref())
+        .collect();
+    assert_eq!(
+        addresses,
+        [
+            Some("https://music.youtube.com/watch?v=vidA"),
+            Some("https://music.youtube.com/watch?v=vidB"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn album_percentage_counts_all_its_songs_from_the_start() {
+    let sb = TestSandbox::new("album-percent");
+    let go = sb.root.join("go");
+    let script = sb.fake_ytdlp(&format!(
+        "progress vidA First '100.0%' 4\n\
+         finish vidA First opus\n\
+         wait_for '{go}1'\n\
+         progress vidB Second ' 40.0%' 4\n\
+         wait_for '{go}2'\n\
+         finish vidB Second opus",
+        go = go.display()
+    ));
+    let manager = manager_running(&sb, script).await;
+    let job = enqueue_as(&sb, &manager, ALBUM_URL, "original").await;
+
+    let first = wait_for_job(&manager, &job.id, "the first song", |j| {
+        j.completed_items == 1
+    })
+    .await;
+    assert_eq!((first.total_items, first.percent), (4, 25.0));
+
+    std::fs::write(sb.root.join("go1"), "").unwrap();
+    let second = wait_for_job(&manager, &job.id, "the second song", |j| j.items.len() == 2).await;
+    assert_eq!(second.percent, 35.0);
+    std::fs::write(sb.root.join("go2"), "").unwrap();
+    wait_until_terminal(&manager, &job.id).await;
+}
+
+#[tokio::test]
+async fn album_percentage_stops_at_the_requested_number_of_songs() {
+    let sb = TestSandbox::new("album-max");
+    let manager = manager_running(
+        &sb,
+        sb.fake_ytdlp(
+            "progress vidA First '100.0%' 10\n\
+             finish vidA First opus\n\
+             progress vidB Second '100.0%' 10\n\
+             finish vidB Second opus\n\
+             exit 101",
+        ),
+    )
+    .await;
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: ALBUM_URL.to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            download_playlist: Some(true),
+            max_items: Some(2),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!((finished.completed_items, finished.total_items), (2, 2));
+    assert_eq!(finished.error, None);
+}
+
+#[tokio::test]
+async fn a_line_that_is_not_utf8_does_not_end_the_reading() {
+    let sb = TestSandbox::new("encoding");
+    let finished = run_to_end(
+        &sb,
+        ALBUM_URL,
+        "original",
+        "printf 'AURALUNE_PROGRESS\\tvid0\\t\"caf\\351\"\\t 10.0%%\\t1\\t2\\t3\\t4\\tNA\\n'\n\
+         printf 'caf\\351\\n'\n\
+         finish vid1 Song opus",
+    )
+    .await;
+
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    let song = finished
+        .items
+        .iter()
+        .find(|i| i.external_id.as_deref() == Some("vid1"))
+        .expect("the DONE line after the bad one must be read");
+    assert_eq!(
+        song.track.as_ref().unwrap().source_url.as_deref(),
+        Some("https://music.youtube.com/watch?v=vid1")
+    );
+}
+
+#[tokio::test]
+async fn album_with_one_failed_song_completes_and_says_so() {
+    let sb = TestSandbox::new("one-failed");
+    let finished = run_to_end(
+        &sb,
+        ALBUM_URL,
+        "original",
+        "progress vidA First '100.0%' 3\n\
+         finish vidA First opus\n\
+         printf 'WARNING: caf\\351\\n' >&2\n\
+         echo 'ERROR: [youtube] gone: Video unavailable' >&2\n\
+         progress vidC Third '100.0%' 3\n\
+         finish vidC Third opus\n\
+         exit 1",
+    )
+    .await;
+
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!((finished.completed_items, finished.total_items), (2, 3));
+    assert_eq!(
+        finished.error.as_deref(),
+        Some("1 of 3 songs could not be downloaded.")
+    );
+    let failed = finished
+        .items
+        .iter()
+        .find(|i| i.state == DownloadJobState::Failed)
+        .expect("the failed song is listed");
+    assert_eq!(failed.external_id.as_deref(), Some("gone"));
+    assert_eq!(failed.error.as_deref(), Some("Video unavailable"));
+}
+
+#[tokio::test]
+async fn a_song_that_fails_without_naming_itself_is_still_counted() {
+    let sb = TestSandbox::new("unnamed-failure");
+    let finished = run_to_end(
+        &sb,
+        ALBUM_URL,
+        "original",
+        "progress vidA First '100.0%' 2\n\
+         finish vidA First opus\n\
+         echo 'ERROR: [download] Got error: HTTP Error 403: Forbidden' >&2\n\
+         exit 1",
+    )
+    .await;
+
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!(
+        finished.error.as_deref(),
+        Some("1 of 2 songs could not be downloaded.")
+    );
+}
+
+#[tokio::test]
+async fn a_file_that_was_not_converted_is_not_called_finished() {
+    let sb = TestSandbox::new("unconverted");
+    let finished = run_to_end(
+        &sb,
+        TRACK_URL,
+        "flac",
+        "progress vid1 Broken '100.0%' NA\n\
+         finish vid1 Broken webm\n\
+         echo 'ERROR: Error opening input files: Invalid data found' >&2\n\
+         echo 'ERROR: Supported filetypes for thumbnail embedding are: mp3' >&2\n\
+         exit 1",
+    )
+    .await;
+
+    assert_eq!(finished.state, DownloadJobState::Failed);
+    assert_eq!(finished.completed_items, 0);
+    assert_eq!(finished.items[0].state, DownloadJobState::Failed);
+    assert_eq!(
+        finished.items[0].error.as_deref(),
+        Some("Error opening input files: Invalid data found")
+    );
+    assert!(
+        finished
+            .error
+            .unwrap()
+            .contains("Error opening input files")
+    );
+}
+
+#[tokio::test]
+async fn every_target_format_accepts_its_own_files() {
+    for format in ["original", "flac", "mp3", "opus", "m4a", "wav", "ogg"] {
+        let sb = TestSandbox::new(&format!("format-{format}"));
+        let finished = run_to_end(
+            &sb,
+            TRACK_URL,
+            format,
+            "case \"$fmt\" in best) ext=opus;; vorbis) ext=ogg;; *) ext=$fmt;; esac\n\
+             finish vid1 Song $ext",
+        )
+        .await;
+
+        assert_eq!(finished.state, DownloadJobState::Completed, "{format}");
+        assert_eq!(finished.completed_items, 1, "{format}");
+    }
+}
+
+#[tokio::test]
+async fn a_run_that_downloads_nothing_has_failed_whatever_it_exits_with() {
+    for code in [0, 101] {
+        let sb = TestSandbox::new(&format!("nothing-{code}"));
+        let finished = run_to_end(&sb, ALBUM_URL, "original", &format!("exit {code}")).await;
+
+        assert_eq!(finished.state, DownloadJobState::Failed, "exit {code}");
+        assert!(finished.error.is_some(), "exit {code}");
+    }
+}
+
+#[tokio::test]
+async fn original_keeps_a_file_the_library_cannot_import_and_says_so() {
+    let sb = TestSandbox::new("mka");
+    let finished = run_to_end(&sb, TRACK_URL, "original", "finish vid1 Song mka").await;
+
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert!(sb.dest_dir.join("Song.mka").exists());
+    assert!(finished.items[0].track.is_none());
+    assert!(finished.error.unwrap().contains(".mka"));
+}
+
+#[tokio::test]
+async fn youtube_downloads_are_not_told_to_skip_the_conversion_instead_of_ffmpeg() {
+    let sb = TestSandbox::new("ffmpeg-advice");
+    let finished = run_to_end(
+        &sb,
+        TRACK_URL,
+        "mp3",
+        "echo 'ERROR: ffprobe and ffmpeg not found' >&2\nexit 1",
+    )
+    .await;
+
+    let error = finished.error.unwrap();
+    assert!(error.contains("ffmpeg is missing"), "{error}");
+    assert!(!error.contains("Original"), "{error}");
 }

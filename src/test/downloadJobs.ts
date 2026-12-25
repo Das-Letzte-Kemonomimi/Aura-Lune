@@ -31,6 +31,8 @@ export function downloadJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
     bitrate: '0',
     folder_structure: 'playlist',
     is_playlist: false,
+    max_items: null,
+    selected_indices: [],
     state: 'Pending',
     percent: 0,
     speed_bytes_per_sec: null,

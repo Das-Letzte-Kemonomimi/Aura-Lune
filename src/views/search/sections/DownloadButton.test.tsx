@@ -95,7 +95,7 @@ describe('CollectionDownloadButton', () => {
   });
 
   it('says when the album is downloaded', () => {
-    downloadJobsStore.set([downloadJob({ ...ALBUM_JOB, state: 'Completed' })]);
+    downloadJobsStore.set([downloadJob({ ...ALBUM_JOB, state: 'Completed', completed_items: 1 })]);
     render(<CollectionDownloadButton loc={loc} collection={ALBUM} onDownload={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: copy.downloaded }).hasAttribute('disabled')).toBe(true);

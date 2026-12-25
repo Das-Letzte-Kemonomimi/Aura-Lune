@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DownloadsManager } from '../../hooks/useDownloadsManager';
 import { getTranslations } from '../../i18n';
@@ -36,6 +36,8 @@ function makeJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
     bitrate: '0',
     folder_structure: 'playlist',
     is_playlist: false,
+    max_items: null,
+    selected_indices: [],
     state: 'Completed',
     percent: 100,
     speed_bytes_per_sec: null,
@@ -193,6 +195,28 @@ describe('DownloadsView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: loc.urlImport.addToQueue }));
     expect(manager.queueItem).toHaveBeenCalledWith(finishedJob.items[0]);
+  });
+
+  it('labels the failed songs of a finished list and offers to try it again', () => {
+    const partial = makeJob({
+      title: 'Album',
+      is_playlist: true,
+      completed_items: 1,
+      total_items: 2,
+      error: '1 of 2 songs could not be downloaded.',
+      items: [
+        makeItem({ id: 'a', title: 'Good Song' }),
+        makeItem({ id: 'b', title: 'Gone Song', state: 'Failed', percent: 0 }),
+      ],
+    });
+    const manager = createMockManager();
+
+    render(<DownloadsView loc={loc} jobs={[partial]} downloads={manager} />);
+
+    const failedRow = screen.getByText('Gone Song').parentElement as HTMLElement;
+    expect(within(failedRow).getByText(loc.downloads.stateFailed)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: loc.downloads.retryBtn }));
+    expect(manager.retryJob).toHaveBeenCalledWith(partial);
   });
 
   it('shows the yt-dlp missing callout when yt-dlp is unavailable', () => {

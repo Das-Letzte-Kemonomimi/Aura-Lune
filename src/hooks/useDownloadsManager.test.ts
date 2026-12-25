@@ -30,6 +30,8 @@ function makeJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
     bitrate: '0',
     folder_structure: 'playlist',
     is_playlist: false,
+    max_items: null,
+    selected_indices: [],
     state: 'Pending',
     percent: 0,
     speed_bytes_per_sec: null,
@@ -108,6 +110,18 @@ describe('useDownloadsManager', () => {
       if (cmd === 'ytdlp_cancel') return makeJob({ id: 'ytdlp-99', state: 'Cancelled' });
       if (cmd === 'ytdlp_clear_finished') return 1;
       return undefined;
+    });
+  });
+
+  it('retries a list with the same limit and chosen songs', async () => {
+    const { result } = renderHook(() => useDownloadsManager());
+
+    await act(async () => {
+      await result.current.retryJob(makeJob({ is_playlist: true, max_items: 5, selected_indices: [1, 3] }));
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('ytdlp_enqueue', {
+      request: expect.objectContaining({ max_items: 5, selected_indices: [1, 3] }),
     });
   });
 
