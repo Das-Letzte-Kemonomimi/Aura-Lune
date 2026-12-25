@@ -2,9 +2,9 @@ use crate::TagError;
 use domain::genre::{join_genres, split_genres};
 use domain::release_year::release_year;
 use lofty::config::WriteOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
-use lofty::tag::{Accessor, ItemKey, ItemValue, Tag, TagItem};
+use lofty::tag::{Accessor, ItemKey, ItemValue, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
 
 /// DTO for reading and writing a track's full audio tags.
@@ -132,27 +132,8 @@ fn write_year(tag: &mut Tag, edited: Option<u32>) {
     }
 }
 
-/// Writes the modified tags straight into the audio file.
-pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(), TagError> {
-    let mut tagged_file = Probe::open(path)
-        .map_err(|e| TagError::Open {
-            path: path.to_string(),
-            message: e.to_string(),
-        })?
-        .read()
-        .map_err(|e| TagError::Read(e.to_string()))?;
-
-    let tag = match tagged_file.primary_tag_mut() {
-        Some(primary) => primary,
-        None => {
-            if let Some(first) = tagged_file.first_tag_mut() {
-                first
-            } else {
-                return Err(TagError::NoTagContainer);
-            }
-        }
-    };
-
+/// Puts every edited field into one tag. Fields that were not edited stay as they are.
+fn apply_edits(tag: &mut Tag, meta: &TrackMetadataFullDto) {
     write_text(tag, ItemKey::TrackTitle, Some(&meta.title));
     write_text(tag, ItemKey::TrackArtist, Some(&meta.artist));
     write_text(tag, ItemKey::AlbumTitle, meta.album.as_deref());
@@ -185,6 +166,42 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
         match meta.disc_total {
             Some(total) => tag.set_disk_total(total),
             None => tag.remove_disk_total(),
+        }
+    }
+}
+
+/// Whether an edited year can be saved in the file's tag of this kind. It cannot in the text chunks
+/// of an AIFF, which have no date field, nor in a tag that lofty only reads (ID3v2 in a FLAC).
+fn can_save_year(file: &TaggedFile, kind: TagType) -> bool {
+    file.tag_support(kind).is_writable()
+        && ItemKey::supported_keys(kind).contains(&ItemKey::RecordingDate)
+}
+
+/// Writes the modified tags straight into the audio file.
+pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(), TagError> {
+    let mut tagged_file = Probe::open(path)
+        .map_err(|e| TagError::Open {
+            path: path.to_string(),
+            message: e.to_string(),
+        })?
+        .read()
+        .map_err(|e| TagError::Read(e.to_string()))?;
+
+    if let Some(primary) = tagged_file.primary_tag_mut() {
+        apply_edits(primary, meta);
+    } else {
+        let first = tagged_file
+            .first_tag_mut()
+            .ok_or(TagError::NoTagContainer)?;
+        apply_edits(first, meta);
+        let edited = first.clone();
+        if !can_save_year(&tagged_file, edited.tag_type()) {
+            // The file gets its primary tag, which is the one read from now on. It starts with
+            // what the old tag holds, and the old tag stays for programs that read only that.
+            let mut primary = edited;
+            primary.re_map(tagged_file.primary_tag_type());
+            apply_edits(&mut primary, meta);
+            tagged_file.insert_tag(primary);
         }
     }
 
