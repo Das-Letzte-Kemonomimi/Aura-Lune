@@ -208,10 +208,10 @@ async fn requests_work_without_the_start_page_keys() {
         let request = &posts(&server)[0];
         assert_eq!(request.target, "/youtubei/v1/browse?prettyPrint=false");
         assert_eq!(request.header("X-Goog-Visitor-Id"), None);
-        assert_eq!(
-            request.header("X-YouTube-Client-Version"),
-            Some("1.20260601.01.00")
-        );
+        let body: Value = serde_json::from_str(&request.body).unwrap();
+        let version = body["context"]["client"]["clientVersion"].as_str();
+        assert!(version.is_some_and(|v| !v.is_empty()));
+        assert_eq!(request.header("X-YouTube-Client-Version"), version);
     }
 }
 

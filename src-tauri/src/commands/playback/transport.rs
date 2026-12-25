@@ -1,6 +1,11 @@
 //! Play, pause, stop and seek, as used by commands, media keys and the tray.
 
 use super::*;
+use std::sync::LazyLock;
+
+#[cfg(test)]
+#[path = "transport_test.rs"]
+mod tests;
 
 pub async fn enqueue_and_play_files(
     files: Vec<String>,
@@ -74,30 +79,88 @@ pub async fn enqueue_and_play_files(
     let _ = app_handle.emit("queue_changed", ());
 }
 
+/// Lets the file opened last win. Files are checked before they are loaded, and on a sleeping disk
+/// that takes longer than opening another file.
+#[derive(Default)]
+struct LoadOrder {
+    /// Number of the newest load.
+    newest: AtomicU64,
+    /// Held while a load is announced, so that an older one cannot be announced after a newer one.
+    announcing: Mutex<()>,
+}
+
+impl LoadOrder {
+    /// Runs the steps of one load. Once a newer load has begun, this one stops before its next step
+    /// and returns `false`, also when a step failed.
+    ///
+    /// The newer one decides alone: when it fails, this one is not taken up again.
+    async fn run<S: Send + 'static, I: Send + 'static>(
+        &'static self,
+        check: impl Future<Output = Result<S, CommandError>>,
+        load: impl FnOnce(S) -> Result<(), CommandError> + Send + 'static,
+        describe: impl Future<Output = I>,
+        announce: impl FnOnce(I) + Send + 'static,
+    ) -> Result<bool, CommandError> {
+        let number = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        let overtaken = move || self.newest.load(Ordering::SeqCst) != number;
+
+        let checked = check.await;
+        if overtaken() {
+            return Ok(false);
+        }
+        let source = checked?;
+        // Checked again on its own thread, because that may have to be waited for.
+        let loading = move || if overtaken() { Ok(()) } else { load(source) };
+        let loaded = tokio::task::spawn_blocking(loading).await;
+        if overtaken() {
+            return Ok(false);
+        }
+        loaded??;
+
+        let item = describe.await;
+        let announced = tokio::task::spawn_blocking(move || {
+            let _turn = self.announcing.lock_safe();
+            if overtaken() {
+                return false;
+            }
+            announce(item);
+            true
+        });
+        Ok(announced.await?)
+    }
+}
+
 /// Loads a file, a stream address or a provider track without playing it, and announces it.
-pub async fn load_internal(state: &AppState, path: &str) -> Result<(), CommandError> {
-    let source = playable_or_library_source(&state.db, path).await?;
-    let state_bg = state.clone();
-    tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&source)).await??;
-
-    clear_radio_state(state);
-
-    let resolved = if path.starts_with("auralune-provider://") {
-        None
-    } else {
+/// Returns `false` when another one was opened since: the caller must not play then.
+pub async fn load_internal(state: &AppState, path: &str) -> Result<bool, CommandError> {
+    static ORDER: LazyLock<LoadOrder> = LazyLock::new(LoadOrder::default);
+    let describe = async {
+        if path.starts_with("auralune-provider://") {
+            return None;
+        }
         // The address as given: the library and the queue may know the file by another spelling.
         Some(resolve_queue_item(path, state).await)
     };
-
-    let state_bg = state.clone();
-    let uri = path.to_string();
-    tokio::task::spawn_blocking(move || {
-        let queue_item = resolved.unwrap_or_else(|| provider_queue_item(&state_bg, &uri));
+    let (engine, state_bg, uri) = (state.engine.clone(), state.clone(), path.to_string());
+    let announce = move |item: Option<QueueItem>| {
+        clear_radio_state(&state_bg);
+        let queue_item = item.unwrap_or_else(|| provider_queue_item(&state_bg, &uri));
         state_bg.engine.set_active_item(queue_item.clone());
         after_track_switch(&state_bg, Some(&queue_item), true);
-    })
-    .await?;
-    Ok(())
+    };
+
+    let loaded = ORDER
+        .run(
+            playable_or_library_source(&state.db, path),
+            move |source: String| Ok(engine.load_uri(&source)?),
+            describe,
+            announce,
+        )
+        .await?;
+    if !loaded {
+        info!("Not playing a file, because another one was opened after it");
+    }
+    Ok(loaded)
 }
 
 /// The queue row that already holds a provider track, or a new one named after its address.

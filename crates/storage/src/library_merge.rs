@@ -11,7 +11,7 @@ use domain::artist_credit::{artist_match_key, primary_artist_name};
 use domain::library_dedupe::DedupeFacts;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqliteConnection};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 /// The columns the library refresh needs to decide relinks and duplicate merges.
@@ -99,9 +99,17 @@ pub struct MergeOutcome {
 /// Tables whose rows simply follow the track (no per-track uniqueness).
 const MOVABLE_TABLES: &[&str] = &["play_events", "track_bookmarks", "stem_projects"];
 
-/// Analysis caches that keep one row per track by convention (no unique constraint): the
-/// keeper's own row wins, otherwise the rows of the duplicate analysed last move over.
-const ONE_ROW_CACHES: &[&str] = &["track_chords", "track_transcriptions", "stem_tracks"];
+/// Analysis caches that keep one row per track by convention (no unique constraint), each with an
+/// SQL test for rows that hold the listener's own work. Such a row wins, then the keeper's own
+/// one, then the one analysed last.
+const ONE_ROW_CACHES: &[(&str, &str)] = &[
+    (
+        "track_chords",
+        "TRIM(COALESCE(user_overrides_json, '')) NOT IN ('', '[]', '{}')",
+    ),
+    ("track_transcriptions", "0"),
+    ("stem_tracks", "0"),
+];
 
 /// Tables keyed by `track_id`: `UPDATE OR IGNORE` keeps the keeper's row on conflict.
 const KEYED_TABLES: &[&str] = &[
@@ -166,16 +174,22 @@ impl Database {
         outcome: &mut MergeOutcome,
     ) -> Result<(), StorageError> {
         let keeper_id = merge.keeper_id;
+        // Sorted, so that merging the same copies always gives the same result. What a copy adds
+        // only where the keeper has nothing (KEYED_TABLES, the tempo, the key) comes from the first
+        // chunk that has it: from an older copy, but not always from the oldest one.
         let dups: Vec<i64> = merge
             .dup_ids
             .iter()
             .copied()
             .filter(|id| *id != keeper_id)
-            .collect::<HashSet<_>>()
+            .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
         if dups.is_empty() {
             return Ok(());
+        }
+        for (table, is_own_work) in ONE_ROW_CACHES {
+            Self::merge_one_row_cache_conn(conn, table, is_own_work, keeper_id, &dups).await?;
         }
 
         let mut touched_albums: HashSet<i64> = HashSet::new();
@@ -234,22 +248,6 @@ impl Database {
             .execute(&mut *conn)
             .await?;
         }
-        for table in ONE_ROW_CACHES {
-            // Only one duplicate gives its rows: several rows for a track would count its plays
-            // more than once in the Recap.
-            bind_keeper_and_ids(
-                format!(
-                    "UPDATE {table} SET track_id = ?1 \
-                     WHERE track_id = (SELECT track_id FROM {table} \
-                         WHERE track_id IN ({dup_list}) ORDER BY id DESC LIMIT 1) \
-                     AND NOT EXISTS (SELECT 1 FROM {table} WHERE track_id = ?1);"
-                ),
-                keeper_id,
-                dups,
-            )
-            .execute(&mut *conn)
-            .await?;
-        }
         for table in KEYED_TABLES {
             bind_keeper_and_ids(
                 format!(
@@ -289,6 +287,52 @@ impl Database {
         }
         q.execute(&mut *conn).await?;
         Ok(albums)
+    }
+
+    /// Leaves the keeper with the best row of one of the [`ONE_ROW_CACHES`], chosen among all the
+    /// copies. Only one track gives its rows: several rows for a track would count its plays more
+    /// than once in the Recap.
+    ///
+    /// When several copies hold the listener's own work, only one of them is kept. That is the one
+    /// analysed last, which is not always the one corrected last: the time of a correction is not
+    /// saved.
+    async fn merge_one_row_cache_conn(
+        conn: &mut SqliteConnection,
+        table: &str,
+        is_own_work: &str,
+        keeper_id: i64,
+        dups: &[i64],
+    ) -> Result<(), StorageError> {
+        // (own work, of the keeper, row id, track id): the greatest one wins.
+        let mut best: Option<(bool, bool, i64, i64)> = None;
+        for chunk in dups.chunks(SQLITE_IN_CHUNK) {
+            let sql = format!(
+                "SELECT {is_own_work} AS own_work, track_id = ?1 AS of_keeper, id, track_id \
+                 FROM {table} WHERE track_id IN (?1, {}) \
+                 ORDER BY own_work DESC, of_keeper DESC, id DESC LIMIT 1;",
+                in_placeholders(chunk.len())
+            );
+            let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(keeper_id);
+            for id in chunk {
+                q = q.bind(*id);
+            }
+            best = best.max(q.fetch_optional(&mut *conn).await?);
+        }
+        let Some((_, false, _, source_id)) = best else {
+            return Ok(());
+        };
+        let clear_keeper = format!("DELETE FROM {table} WHERE track_id = ?1;");
+        sqlx::query(sqlx::AssertSqlSafe(clear_keeper))
+            .bind(keeper_id)
+            .execute(&mut *conn)
+            .await?;
+        let move_rows = format!("UPDATE {table} SET track_id = ?1 WHERE track_id = ?2;");
+        sqlx::query(sqlx::AssertSqlSafe(move_rows))
+            .bind(keeper_id)
+            .bind(source_id)
+            .execute(&mut *conn)
+            .await?;
+        Ok(())
     }
 
     /// The resume position (`playback_bookmarks`, one row per track) keeps the newest one.
