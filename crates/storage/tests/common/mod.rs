@@ -72,8 +72,15 @@ pub fn play(key: &str, track_id: i64, started_at: i64) -> PlayEventUpsert {
 #[allow(dead_code)]
 pub async fn full_library() -> Database {
     let db = setup_test_db().await;
-    let one = add(&db, "/music/one.flac", "One", "Ann").await;
-    let two = add(&db, "/music/two.flac", "Two", "Ben").await;
+    fill_library(&db).await;
+    db
+}
+
+/// Puts something in every part of the empty library `db`.
+#[allow(dead_code)]
+pub async fn fill_library(db: &Database) {
+    let one = add(db, "/music/one.flac", "One", "Ann").await;
+    let two = add(db, "/music/two.flac", "Two", "Ben").await;
     db.toggle_favorite(one).await.unwrap();
     db.set_track_rating(two, 4).await.unwrap();
     db.save_bookmark(one, 42_000).await.unwrap();
@@ -102,5 +109,4 @@ pub async fn full_library() -> Database {
     db.set_app_setting("active_theme_id", "sakura-blossom")
         .await
         .unwrap();
-    db
 }

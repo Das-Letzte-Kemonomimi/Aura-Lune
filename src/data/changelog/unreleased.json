@@ -94,6 +94,14 @@
     {
       "en": "When your Jellyfin server sends Aura-Lune on to a different server, your sign-in is no longer passed along. If your own server has moved to a new address, enter it in Providers.",
       "pl": "Gdy Twój serwer Jellyfin przekierowuje Aura-Lune na inny serwer, dane logowania nie są już tam przekazywane. Jeśli Twój serwer ma nowy adres, wpisz go w oknie Dostawcy."
+    },
+    {
+      "en": "The app now also starts when part of its library file is damaged, so you can go back to a safety copy in Settings.",
+      "pl": "Aplikacja uruchamia się teraz także wtedy, gdy część pliku biblioteki jest uszkodzona, więc można wrócić do kopii bezpieczeństwa w Ustawieniach."
+    },
+    {
+      "en": "Repairing the library database in Settings now also works when the part that makes searching and sorting fast is damaged. Your songs, playlists and plays stay as they are.",
+      "pl": "Naprawa bazy danych biblioteki w Ustawieniach działa teraz także wtedy, gdy uszkodzona jest część przyspieszająca wyszukiwanie i sortowanie. Utwory, playlisty i odtworzenia zostają bez zmian."
     }
   ]
 }
