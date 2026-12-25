@@ -444,6 +444,16 @@ flowchart LR
 - [ADR 0012: Analiza Muzyczna (Akordy, Nuty i Separacja Stemów)](docs/adr/0012-music-analysis-chords-notes-and-stem-separation.md)
 - [ADR 0013: Projekty Stemów w stylu Moises i kaskadowa separacja](docs/adr/0013-stem-projects-fine-grained-cascaded-separation.md)
 - [ADR 0014: Katalog AutoEQ i dopasowanie do silnika](docs/adr/0014-autoeq-catalog-and-engine-matching.md)
+- [ADR 0015: Odtwarzanie sterowane przez backend](docs/adr/0015-backend-playback-ticker.md)
+- [ADR 0016: Jeden własny element DSP w GStreamerze](docs/adr/0016-single-custom-gstreamer-dsp-element.md)
+- [ADR 0017: Ustawienia wątku audio bez blokad](docs/adr/0017-lock-free-audio-thread-settings.md)
+- [ADR 0018: Stronicowanie i wyszukiwanie biblioteki w SQLite](docs/adr/0018-library-queries-in-sqlite.md)
+- [ADR 0019: Zasady sieciowe WebView i protokół mediów](docs/adr/0019-webview-network-and-media-protocol.md)
+- [ADR 0020: Łączenie utworów: gapless i crossfade](docs/adr/0020-gapless-concat-and-crossfade-audiomixer.md)
+- [ADR 0021: Moduły platformowe dla obsługi Windows](docs/adr/0021-platform-modules-for-windows.md)
+- [ADR 0022: Wspólny interfejs źródeł muzyki i pobierany yt-dlp](docs/adr/0022-music-provider-interface-and-managed-yt-dlp.md)
+- [ADR 0023: Model podobieństwa brzmienia w aplikacji](docs/adr/0023-in-process-sound-similarity-model.md)
+- [ADR 0024: Ręcznie pisane migracje SQLite](docs/adr/0024-hand-written-sqlite-migrations.md)
 
 </details>
 
