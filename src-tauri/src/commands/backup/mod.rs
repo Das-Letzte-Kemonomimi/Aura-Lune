@@ -56,6 +56,12 @@ fn checked_destination(destination: PathBuf, extension: &str) -> Result<PathBuf,
     let mut name = destination.into_os_string();
     name.push(format!(".{extension}"));
     let target = ensure_writable(Path::new(&name))?;
+    // The document portal granted the name without the ending, and only that one reaches the user.
+    if domain::paths::is_picked_portal_file(&target) {
+        return Err(CommandError::validation(format!(
+            "The file name must end with .{extension}. Save again with that ending."
+        )));
+    }
     if target.exists() {
         return Err(CommandError::validation(format!(
             "{} already exists. Choose another name.",

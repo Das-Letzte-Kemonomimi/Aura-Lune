@@ -3,6 +3,7 @@
 use auralune_desktop::commands::backup::{
     InterfacePreferences, create_backup_file, export_theme_file, import_theme_file,
 };
+use auralune_desktop::commands::error::ErrorCode;
 use auralune_desktop::media_protocol::background_url;
 use auralune_desktop::platform::dialogs::zenity_filter;
 use sha2::{Digest, Sha256};
@@ -53,6 +54,24 @@ async fn exported_theme(dir: &TestDir, bytes: &[u8]) -> PathBuf {
         .unwrap();
     assert!(path.ends_with("shared.auralune-theme"));
     path.into()
+}
+
+/// The document portal grants one name. A file with the ending added would never reach the user.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_name_from_the_flatpak_portal_does_not_get_its_ending_added() {
+    let dir = TestDir::new("portal");
+    let db = Database::new_in_memory().await.unwrap();
+    let theme = domain::builtin_theme(domain::DEFAULT_THEME_ID).unwrap();
+    db.save_theme(&theme).await.unwrap();
+
+    let destination = PathBuf::from("/run/flatpak/doc/6e1c2a/shared");
+    let err = export_theme_file(&db, dir.path("data"), &theme.id, destination)
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, ErrorCode::Validation);
+    assert!(err.message.contains(".auralune-theme"), "{}", err.message);
 }
 
 #[tokio::test]
