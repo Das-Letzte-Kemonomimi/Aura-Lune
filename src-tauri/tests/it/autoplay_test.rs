@@ -68,6 +68,18 @@ fn fills_once_near_the_end_and_again_after_seeking_back() {
 }
 
 #[test]
+fn a_fill_that_failed_is_tried_again() {
+    let mut filler = AutoplayFiller::default();
+    assert!(filler.should_fill(&status(165_000, "a"), None, true, || true));
+    assert!(!filler.should_fill(&status(166_000, "a"), None, true, || true));
+
+    filler.fill_failed();
+
+    assert!(filler.should_fill(&status(167_000, "a"), None, true, || true));
+    assert!(!filler.should_fill(&status(168_000, "a"), None, true, || true));
+}
+
+#[test]
 fn skipped_trailing_silence_moves_the_fill_earlier() {
     let mut filler = AutoplayFiller::default();
     assert!(!filler.should_fill(&status(110_000, "a"), None, true, || true));

@@ -7,6 +7,7 @@ use crate::commands::queue::after_track_switch;
 use crate::setup::playback_ticker::{PLAYBACK_ERROR_EVENT, is_stopping};
 use audio_engine::{AudioEngine, EosTicket, PlayerEvent};
 use domain::queue::QueueItem;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::Emitter;
 use tracing::{error, info};
 
@@ -106,8 +107,18 @@ fn finish_and_announce(
     events
 }
 
+/// How many times a track has started over (Repeat).
+static TRACK_LOOPS: AtomicU64 = AtomicU64::new(0);
+
+/// A number that changes whenever the current track starts over. Whatever keeps notes on a track
+/// by its queue row uses it, because the row stays the same then.
+pub(crate) fn track_loop_count() -> u64 {
+    TRACK_LOOPS.load(Ordering::Relaxed)
+}
+
 /// Tells Discord and OS media controls that the current track started over (Repeat).
 fn notify_track_looped(state: &AppState) {
+    TRACK_LOOPS.fetch_add(1, Ordering::Relaxed);
     if let Some(discord) = &state.integrations.discord_rpc {
         discord.track_looped();
     }
