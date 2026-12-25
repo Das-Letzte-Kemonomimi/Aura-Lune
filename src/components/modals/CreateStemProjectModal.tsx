@@ -1,20 +1,18 @@
 import React, { useEffect, useId, useState } from 'react';
 import {
   Layers,
-  Cpu,
-  Zap,
-  CheckCircle2,
   HardDrive,
-  Clock,
   Play,
   Music,
 } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
-import type { ModelPackInfo, AnalysisCapabilities, StemProject } from '../../types/analysis';
+import type { ModelPackInfo, StemProject } from '../../types/analysis';
 import { getTranslations, type Language } from '../../i18n';
 import { fmt } from '../../utils/fmt';
-import { cn } from '../../utils/cn';
-import { Badge, Button, Callout, Card, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, OptionCard, Spinner, TextField } from '../ui';
+import { Badge, Button, Callout, Card, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField } from '../ui';
+
+/** `BUILT_IN_STEM_ENGINE_ID` in the audio engine: the only separation that exists. */
+const BUILT_IN_ENGINE_ID = 'pack_dsp_cascade';
 
 interface CreateStemProjectModalProps {
   isOpen: boolean;
@@ -23,12 +21,10 @@ interface CreateStemProjectModalProps {
     id: number;
     title: string;
     artist?: string;
-    duration_ms?: number;
   } | null;
   trackId?: number;
   trackTitle?: string;
   trackArtist?: string;
-  trackDurationMs?: number;
   onProjectCreated: (projectId: number) => void;
   currentLang?: Language;
 }
@@ -40,7 +36,6 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
   trackId,
   trackTitle,
   trackArtist,
-  trackDurationMs = 180000,
   onProjectCreated,
   currentLang = 'en',
 }) => {
@@ -48,17 +43,10 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
   const effectiveTrackId = track?.id ?? trackId ?? 0;
   const effectiveTrackTitle = track?.title ?? trackTitle ?? t.stems.modalTrackDefault;
   const effectiveTrackArtist = track?.artist ?? trackArtist ?? t.stems.artistDefault;
-  const effectiveDurationMs = track?.duration_ms ?? trackDurationMs ?? 180000;
 
   const titleId = useId();
   const nameId = useId();
-  const [modelPacks, setModelPacks] = useState<ModelPackInfo[]>([]);
-  const [selectedPackIds, setSelectedPackIds] = useState<string[]>([
-    'pack_dsp_cascade',
-    'pack_drum_pieces',
-    'pack_vocal_harmonies',
-  ]);
-  const [capabilities, setCapabilities] = useState<AnalysisCapabilities | null>(null);
+  const [engines, setEngines] = useState<ModelPackInfo[]>([]);
   const [projectTitle, setProjectTitle] = useState<string>(`${effectiveTrackTitle} (${t.stems.title})`);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,14 +59,9 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
 
     const loadData = async () => {
       try {
-        const [packs, caps] = await Promise.all([
-          invoke<ModelPackInfo[]>('list_model_packs'),
-          invoke<AnalysisCapabilities>('get_analysis_capabilities'),
-        ]);
-        setModelPacks(packs);
-        setCapabilities(caps);
+        setEngines(await invoke<ModelPackInfo[]>('list_model_packs'));
       } catch (err: unknown) {
-        console.error('Failed to fetch the packages:', errorMessage(err));
+        console.error('Failed to fetch the separation engines:', errorMessage(err));
       }
     };
 
@@ -87,29 +70,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
 
   if (!isOpen) return null;
 
-  const togglePack = (packId: string) => {
-    if (packId === 'pack_dsp_cascade') return; // Always-active fallback
-    setSelectedPackIds((prev) =>
-      prev.includes(packId) ? prev.filter((id) => id !== packId) : [...prev, packId]
-    );
-  };
-
-  // Compute the resulting stems that will be created
-  const calculatedStems = Array.from(
-    new Set(
-      modelPacks
-        .filter((p) => selectedPackIds.includes(p.id))
-        .flatMap((p) => p.unlocked_stems)
-    )
-  );
-
-  const durationMin = Math.max(1, (effectiveDurationMs || 180000) / 60000);
-  const estimatedTimeSec = Math.round(
-    selectedPackIds.reduce((sum, packId) => {
-      const p = modelPacks.find((mp) => mp.id === packId);
-      return sum + (p ? p.speed_estimate_sec_per_min * durationMin : 1);
-    }, 0)
-  );
+  const resultingStems = engines.flatMap((engine) => engine.unlocked_stems);
 
   const handleCreate = async () => {
     setIsSubmitting(true);
@@ -118,7 +79,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
       const project = await invoke<StemProject>('create_stem_project', {
         trackId: effectiveTrackId,
         title: projectTitle,
-        requestedPacks: selectedPackIds,
+        requestedPacks: [BUILT_IN_ENGINE_ID],
       });
       onProjectCreated(project.id);
       onClose();
@@ -151,73 +112,29 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
           <TextField id={nameId} value={projectTitle} onChange={(e) => setProjectTitle(e.target.value)} />
         </div>
 
-        {/* Detected hardware */}
-        <Card variant="inset" padding="row" className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Cpu size={18} />
-            <span className="text-sm text-fg-secondary">{t.stems.computeAccelerator}</span>
-          </div>
-          <span
-            className={cn(
-              'flex items-center gap-1.5 text-sm font-bold',
-              capabilities?.gpu_available ? 'text-accent-green' : 'text-accent-purple',
-            )}
-          >
-            <Zap size={14} />
-            {capabilities?.acceleration_provider || t.stems.detectingHardware}
-          </span>
-        </Card>
-
-        {/* Model package choice */}
+        {/* How the track is separated */}
         <div>
-          <h3 className="label-caps mb-2.5">{t.stems.selectPacks}</h3>
+          <h3 className="label-caps mb-2.5">{t.stems.separationMethod}</h3>
           <div className="flex flex-col gap-2.5">
-            {modelPacks.map((pack) => {
-              const isSelected = selectedPackIds.includes(pack.id);
-              // The built-in DSP pack is always on, so its row cannot be toggled.
-              const isBuiltIn = pack.id === 'pack_dsp_cascade';
-              return (
-                <OptionCard
-                  orientation="row"
-                  key={pack.id}
-                  pressed={isSelected}
-                  onClick={() => togglePack(pack.id)}
-                  className={isBuiltIn ? 'cursor-default' : undefined}
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-fg">
-                        {pack.name}
-                      </span>
-                      {isBuiltIn ? (
-                        <Badge tone="purple" className="font-bold">{t.stems.builtInStft}</Badge>
-                      ) : pack.is_installed ? (
-                        <Badge tone="green" className="font-bold">{t.stems.aiReady}</Badge>
-                      ) : (
-                        <Badge tone="amber">{t.stems.downloadInManager}</Badge>
-                      )}
-                    </div>
-                    <p className="mt-1 text-xs text-fg-secondary">
-                      {(t.aiModels.packs as Record<string, string>)[pack.id] ?? pack.description}
-                    </p>
-                  </div>
-
-                  {isSelected ? (
-                    <CheckCircle2 size={20} className="shrink-0 text-accent-purple" aria-hidden="true" />
-                  ) : (
-                    <span aria-hidden="true" className="size-5 shrink-0 rounded-full border-2 border-white/30" />
-                  )}
-                </OptionCard>
-              );
-            })}
+            {engines.map((engine) => (
+              <Card key={engine.id} variant="inset" padding="row">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-fg">{engine.name}</span>
+                  <Badge tone="purple" className="font-bold">{t.stems.builtInStft}</Badge>
+                </div>
+                <p className="mt-1 text-xs text-fg-secondary">
+                  {(t.aiModels.packs as Record<string, string>)[engine.id] ?? engine.description}
+                </p>
+              </Card>
+            ))}
           </div>
         </div>
 
         {/* Resulting stems preview */}
         <div>
-          <h3 className="label-caps mb-2">{fmt(t.stems.outputTracks, String(calculatedStems.length))}</h3>
+          <h3 className="label-caps mb-2">{fmt(t.stems.outputTracks, String(resultingStems.length))}</h3>
           <div className="flex flex-wrap gap-1.5">
-            {calculatedStems.map((stem) => (
+            {resultingStems.map((stem) => (
               <Badge size="md" key={stem} className="gap-1.5">
                 <Music size={12} />
                 {stem}
@@ -226,16 +143,10 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
           </div>
         </div>
 
-        {/* Estimates (time and size) */}
-        <Card variant="inset" padding="row" className="flex gap-3">
-          <div className="flex flex-1 items-center gap-2 text-ui text-fg-secondary">
-            <Clock size={16} />
-            <span>{fmt(t.stems.estimatedTime, String(estimatedTimeSec))}</span>
-          </div>
-          <div className="flex flex-1 items-center gap-2 text-ui text-fg-secondary">
-            <HardDrive size={16} />
-            <span>{fmt(t.stems.diskSpace, String(Math.round(calculatedStems.length * 8.5)))}</span>
-          </div>
+        {/* Estimated size */}
+        <Card variant="inset" padding="row" className="flex items-center gap-2 text-ui text-fg-secondary">
+          <HardDrive size={16} />
+          <span>{fmt(t.stems.diskSpace, String(Math.round(resultingStems.length * 8.5)))}</span>
         </Card>
       </ModalBody>
 

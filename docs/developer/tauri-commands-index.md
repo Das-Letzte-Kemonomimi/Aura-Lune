@@ -48,7 +48,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `detect_track_transcription` | async | 1 | — |
 | `export_chords_file` | async | 1 | — |
 | `export_transcription_midi` | async | 1 | Writes the track transcription as a `.mid` file at the given path (after validating the target). |
-| `get_analysis_capabilities` | async | 2 | — |
+| `get_analysis_capabilities` | async | 1 | — |
 | `get_cached_chords` | async | 4 | — |
 | `get_cached_transcription` | async | 1 | — |
 | `get_tempo_analysis_status` | async | 2 | — |
@@ -597,11 +597,11 @@ Complete generated index of every registered Tauri command and event. For host a
 | `download_ai_model` | async | 1 | Downloads an AI model, verifying the checksum of every file. |
 | `get_stem_mixer_state` | async | 2 | Returns current stem mixer volume levels and channel routing. |
 | `get_track_stems` | async | 2 | Retrieves cached stem separation tracks for a track ID. |
-| `list_ai_models` | async | 1 | Returns a list of installed and available AI stem separation models. |
-| `list_model_packs` | async | 1 | Returns a list of available model pack configurations. |
+| `list_ai_models` | async | 1 | Returns a list of installed and available AI models. |
+| `list_model_packs` | async | 1 | Returns a list of separation engines for stem projects. |
 | `load_track_stems` | async | 2 | Loads multi-track stem audio into the real-time audio pipeline. |
 | `set_stem_mixer_state` | async | 2 | Updates 4-stem channel mixer volumes and solo/mute flags. |
-| `start_stem_separation` | async | 1 | Starts 4-stem separation (vocals, drums, bass, other) using an AI model. |
+| `start_stem_separation` | async | 1 | Starts 4-stem separation (vocals, drums, bass, other) with the built-in engine. |
 
 ### `src-tauri/src/commands/stems/projects/create.rs`
 

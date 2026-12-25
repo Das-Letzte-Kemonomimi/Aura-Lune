@@ -84,7 +84,8 @@ export interface AiModelInfo {
   file_size: number;
   sha256: string;
   license: string;
-  download_url?: string;
+  /** Missing for a retired model, which can only be deleted. */
+  download_url?: string | null;
   is_installed: boolean;
   description: string;
   /** Further files downloaded with the model, such as a tokenizer vocabulary. */
