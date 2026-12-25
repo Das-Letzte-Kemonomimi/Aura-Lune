@@ -329,6 +329,8 @@ pub struct AudioEngine {
     defer_eos: Arc<AtomicBool>,
     /// A `PlayerEvent::EosPending` is out and `finish_eos` has not taken it yet.
     eos_pending: Arc<AtomicBool>,
+    /// Pauses and stops, which win over an automatic change of track that is still loading.
+    holds: Arc<transport::Holds>,
     /// Number of manual Next/Previous switches in progress; the end-of-track handler stands aside
     /// while it is not zero, so one track change never moves the queue twice.
     manual_switches: Arc<AtomicU32>,
