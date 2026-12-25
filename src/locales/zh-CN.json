@@ -3352,6 +3352,8 @@
     "copyRestoreConfirm": "恢复并重新启动",
     "copyDeleteTitle": "删除此安全副本？",
     "copyDeleteMessage": "之后将无法再回到 {0} 时的状态。",
+    "copyDamaged": "已损坏",
+    "copyDamagedDesc": "此副本已损坏，无法恢复到此状态。",
     "copyRestored": "已从安全副本恢复你的数据。",
     "stays": {
       "rebuild": "收藏、评分、播放记录和播放列表会保留在对应的歌曲上。",
