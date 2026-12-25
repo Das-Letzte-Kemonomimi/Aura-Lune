@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
-import { BarList, CamelotWheel, ColumnChart } from '../../../components/charts';
+import { BarList } from '../../../components/charts/BarList';
+import { CamelotWheel } from '../../../components/charts/CamelotWheel';
+import { ColumnChart } from '../../../components/charts/ColumnChart';
 import { ProgressBar, SegmentedControl } from '../../../components/ui';
 import { Headphones, Music, Waves } from '../../../components/ui/icons';
 import { usePersistedState } from '../../../hooks/usePersistedState';

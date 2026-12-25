@@ -1,13 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CHECKBOX_GUTTER_PX,
-  TRACK_ROW_GAP_PX,
-  TrackTableFooter,
-  TrackTableHeader,
-  useRowKeyboard,
-  useRowSelection,
-  useTrackTableFit,
-} from '../../../components/track-table';
+import { CHECKBOX_GUTTER_PX, useTrackTableFit } from '../../../components/track-table/useTrackTableFit';
+import { TRACK_ROW_GAP_PX } from '../../../components/track-table/rowStyles';
+import { TrackTableFooter } from '../../../components/track-table/TrackTableFooter';
+import { TrackTableHeader } from '../../../components/track-table/TrackTableHeader';
+import { useRowKeyboard } from '../../../components/track-table/useRowKeyboard';
+import { useRowSelection } from '../../../components/track-table/useRowSelection';
 import { AddMusicState } from '../../../components/library/AddMusicState';
 import { Button, EmptyState } from '../../../components/ui';
 import { Crosshair, Search } from '../../../components/ui/icons';

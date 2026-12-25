@@ -1,5 +1,6 @@
 import React from 'react';
-import { CalendarHeatmap, WeekHeatmap } from '../../../components/charts';
+import { CalendarHeatmap } from '../../../components/charts/CalendarHeatmap';
+import { WeekHeatmap } from '../../../components/charts/WeekHeatmap';
 import { ProgressBar } from '../../../components/ui';
 import { Calendar, Clock, Flame } from '../../../components/ui/icons';
 import { fmt } from '../../../utils/fmt';
