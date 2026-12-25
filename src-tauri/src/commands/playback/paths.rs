@@ -88,26 +88,33 @@ pub fn playable_source(raw: &str) -> Result<String, CommandError> {
     file_address(&file)
 }
 
-/// [`playable_source`], which also accepts a library track with any other ending: the library
-/// stores where a link leads, and `song.flac` may lead to a file without an ending.
+/// [`playable_source`], which also accepts a library track with any other ending. The library
+/// stores where a link leads, and `song.flac` may lead to a file without an ending, so both the
+/// address as given and the file behind it are looked up.
 pub async fn playable_or_library_source(db: &Database, raw: &str) -> Result<String, CommandError> {
     let requested = raw.to_string();
     let refusal = match tokio::task::spawn_blocking(move || playable_source(&requested)).await? {
         Err(e) if e.code == ErrorCode::Validation => e,
         source_or_error => return source_or_error,
     };
-    if db.find_track_by_path_or_uri(raw).await?.is_none() {
+    let path = audio_engine::uri::local_path(raw);
+    let resolved = tokio::task::spawn_blocking(move || {
+        let file = domain::paths::strip_verbatim_prefix(path.canonicalize()?);
+        Ok::<_, std::io::Error>(file.is_file().then_some(file))
+    })
+    .await??;
+    let Some(file) = resolved else {
+        return Err(refusal);
+    };
+    let in_library = db.find_track_by_path_or_uri(raw).await?.is_some()
+        || db
+            .find_track_by_path_or_uri(&file.to_string_lossy())
+            .await?
+            .is_some();
+    if !in_library {
         return Err(refusal);
     }
-    let path = audio_engine::uri::local_path(raw);
-    tokio::task::spawn_blocking(move || {
-        let file = domain::paths::strip_verbatim_prefix(path.canonicalize()?);
-        if !file.is_file() {
-            return Err(refusal);
-        }
-        file_address(&file)
-    })
-    .await?
+    file_address(&file)
 }
 
 /// The path as text, or as a `file://` address when its name is not valid UTF-8.
