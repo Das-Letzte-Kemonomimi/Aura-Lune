@@ -109,7 +109,7 @@ pub struct ManifestEntry {
 pub type ToolsManifest = HashMap<String, ManifestEntry>;
 
 pub fn read_manifest(data_dir: &Path) -> ToolsManifest {
-    let path = crate::setup::managed_tools_dir_in(data_dir).join(MANIFEST_FILE);
+    let path = crate::platform::env::managed_tools_dir_in(data_dir).join(MANIFEST_FILE);
     std::fs::read(&path)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -117,7 +117,7 @@ pub fn read_manifest(data_dir: &Path) -> ToolsManifest {
 }
 
 fn write_manifest(data_dir: &Path, manifest: &ToolsManifest) -> Result<(), CommandError> {
-    let path = crate::setup::managed_tools_dir_in(data_dir).join(MANIFEST_FILE);
+    let path = crate::platform::env::managed_tools_dir_in(data_dir).join(MANIFEST_FILE);
     let body = serde_json::to_vec_pretty(manifest)
         .map_err(|e| CommandError::internal(format!("Failed to encode tools manifest: {e}")))?;
     crate::fs_util::write_atomic(&path, body)
@@ -253,7 +253,7 @@ pub fn extract_zip_entry(archive: &Path, entry: &str, dest: &Path) -> Result<(),
 
 /// Runs `<binary> --version` and returns the version token it reports.
 async fn self_check(path: &Path, label: &str) -> Result<Option<String>, CommandError> {
-    let mut cmd = crate::setup::host_tokio_command(path);
+    let mut cmd = crate::platform::env::host_tokio_command(path);
     cmd.arg("--version").kill_on_drop(true);
     let output = tokio::time::timeout(SELF_CHECK_TIMEOUT, cmd.output())
         .await
@@ -284,7 +284,7 @@ pub async fn install_tool(
     .await?;
 
     let _guard = mutation_lock().lock().await;
-    let bin_dir = crate::setup::managed_tools_dir_in(data_dir);
+    let bin_dir = crate::platform::env::managed_tools_dir_in(data_dir);
     tokio::fs::create_dir_all(&bin_dir)
         .await
         .map_err(|e| CommandError::from(e).context("Failed to create the tools directory"))?;
@@ -349,7 +349,7 @@ pub async fn install_tool(
 /// Deletes the app-managed copy of `tool` (system installs are never touched).
 pub async fn remove_tool(data_dir: &Path, tool: ToolId) -> Result<(), CommandError> {
     let _guard = mutation_lock().lock().await;
-    let target = crate::setup::managed_tools_dir_in(data_dir).join(tool.executable_name());
+    let target = crate::platform::env::managed_tools_dir_in(data_dir).join(tool.executable_name());
     match tokio::fs::remove_file(&target).await {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

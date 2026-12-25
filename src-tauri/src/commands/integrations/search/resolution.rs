@@ -42,7 +42,7 @@ impl PlayingUri {
 
 tokio::task_local! {
     /// Set while a pre-warm resolves, so the yt-dlp runner can start its process at background
-    /// priority (see [`crate::setup::lower_child_priority`]).
+    /// priority (see [`crate::platform::env::lower_child_priority`]).
     static BACKGROUND_RESOLVE: bool;
 }
 
