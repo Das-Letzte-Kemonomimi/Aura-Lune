@@ -3,12 +3,12 @@
   "changed": [],
   "fixed": [
     {
-      "en": "Songs keep their plays, ratings and playlists when you delete one of their copies (even if the other one is on an unplugged drive) or rename a file in a watched folder.",
-      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy usuniesz jedną z ich kopii (nawet jeśli druga jest na odłączonym dysku) lub zmienisz nazwę pliku w obserwowanym folderze."
+      "en": "Songs keep their plays, ratings and playlists when you delete one of their copies (even if the other one is on an unplugged drive) or rename or move files in a watched folder, also several similar songs at once.",
+      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy usuniesz jedną z ich kopii (nawet jeśli druga jest na odłączonym dysku) lub zmienisz nazwę albo miejsce plików w obserwowanym folderze, także kilku podobnych utworów naraz."
     },
     {
-      "en": "Renaming files no longer replaces one song of your library with another, even when you allow overwriting.",
-      "pl": "Zmiana nazw plików nie zastępuje już jednego utworu z biblioteki innym, nawet gdy zezwolisz na nadpisywanie."
+      "en": "Renaming files no longer replaces one song of your library with another, even when you allow overwriting. The rename window now tells you when some files were skipped.",
+      "pl": "Zmiana nazw plików nie zastępuje już jednego utworu z biblioteki innym, nawet gdy zezwolisz na nadpisywanie. Okno zmiany nazw informuje teraz, gdy część plików została pominięta."
     },
     {
       "en": "If restoring a safety copy is interrupted and your library cannot be put back right away, Aura-Lune now tells you instead of starting with an empty library. A restore that failed is also reported the next time the app starts.",
@@ -61,6 +61,14 @@
     {
       "en": "With playback set to \"Single track\", opening two files one right after the other now plays the last one, even if the first is on a slow drive. If a file you pick cannot be opened, the song from before no longer starts again.",
       "pl": "Przy ustawieniu „Pojedynczy utwór” po szybkim otwarciu dwóch plików gra teraz ten ostatni, nawet jeśli pierwszy jest na wolnym dysku. Jeśli wybranego pliku nie da się otworzyć, poprzedni utwór nie zaczyna już grać od nowa."
+    },
+    {
+      "en": "A song that is still loading is no longer sent to Last.fm or ListenBrainz as already played.",
+      "pl": "Utwór, który dopiero się wczytuje, nie jest już wysyłany do Last.fm ani ListenBrainz jako odtworzony."
+    },
+    {
+      "en": "Pressing pause or stop while the next song loads now works: the song no longer starts by itself.",
+      "pl": "Pauza lub zatrzymanie w trakcie wczytywania następnego utworu działa: utwór nie rusza już sam."
     }
   ]
 }
