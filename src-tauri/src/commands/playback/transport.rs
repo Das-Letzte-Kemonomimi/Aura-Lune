@@ -82,13 +82,19 @@ pub async fn enqueue_and_play_files(
 
 /// Lets the file opened last win. Files are checked before they are loaded, and on a sleeping disk
 /// that takes longer than opening another file.
-struct LoadOrder(watch::Sender<Loads>);
+struct LoadOrder {
+    loads: watch::Sender<Loads>,
+    /// Held while a load is announced, so that the newest one is announced last.
+    announcing: tokio::sync::Mutex<()>,
+}
 
 /// Loads are numbered from 1 in the order they were asked for.
 #[derive(Default)]
 struct Loads {
     issued: u64,
     running: Vec<u64>,
+    /// How often the engine was asked to load something.
+    attempts: u64,
     /// The newest one that succeeded.
     loaded: u64,
 }
@@ -106,104 +112,146 @@ impl Drop for LoadTicket<'_> {
     }
 }
 
+impl LoadTicket<'_> {
+    /// Waits until something asked for later is loaded (`true`), or all of it has failed.
+    async fn overtaken(&self) -> bool {
+        self.loads
+            .subscribe()
+            .wait_for(|loads| {
+                loads.loaded > self.number
+                    || loads.running.iter().all(|number| *number <= self.number)
+            })
+            .await
+            .is_ok_and(|loads| loads.loaded > self.number)
+    }
+
+    /// Notes that the engine is asked to load now, and returns the number of this attempt.
+    fn begin_attempt(&self) -> u64 {
+        let mut attempt = 0;
+        self.loads.send_modify(|loads| {
+            loads.attempts += 1;
+            attempt = loads.attempts;
+        });
+        attempt
+    }
+
+    /// Counts this as loaded. Returns `false` when another load began since `attempt`: the engine
+    /// may have dropped this one then, which it does without an error.
+    fn end_attempt(&self, attempt: u64) -> bool {
+        self.loads.send_if_modified(|loads| {
+            let certain = loads.attempts == attempt;
+            if certain {
+                loads.loaded = self.number;
+            }
+            certain
+        })
+    }
+}
+
 impl LoadOrder {
     fn new() -> Self {
-        Self(watch::Sender::new(Loads::default()))
+        Self {
+            loads: watch::Sender::new(Loads::default()),
+            announcing: tokio::sync::Mutex::new(()),
+        }
     }
 
     fn take_ticket(&self) -> LoadTicket<'_> {
         let mut number = 0;
-        self.0.send_modify(|loads| {
+        self.loads.send_modify(|loads| {
             loads.issued += 1;
             number = loads.issued;
             loads.running.push(number);
         });
         LoadTicket {
-            loads: &self.0,
+            loads: &self.loads,
             number,
         }
     }
 
-    /// Runs `check`, then `load` with what it found. Returns `false`, and no error, when something
-    /// asked for later is loaded instead. After a `check` that was overtaken it does not load.
+    /// Runs `check`, then `load` and `announce` with what it found. Returns `false`, and no error,
+    /// when something asked for later is loaded instead: then it does not load, or at least does
+    /// not announce.
     ///
-    /// It returns only once that is loaded: the caller plays next, and would start the song from
-    /// before otherwise. If everything asked for later fails, this one is loaded after all.
-    async fn run<S, E, L>(
+    /// While something asked for later is still on its way, this waits for it: the caller plays
+    /// next, and would start the wrong song otherwise. If all of that fails, this one is loaded
+    /// after all, a second time if the engine may have dropped it.
+    async fn run<S, E, L, A>(
         &self,
         check: impl Future<Output = Result<S, E>>,
-        load: impl FnOnce(S) -> L,
+        load: impl Fn(S) -> L,
+        announce: impl FnOnce(S) -> A,
     ) -> Result<bool, E>
     where
+        S: Clone,
         L: Future<Output = Result<(), E>>,
+        A: Future<Output = Result<(), E>>,
     {
         let ticket = self.take_ticket();
         let checked = check.await;
-        let overtaken = self
-            .0
-            .subscribe()
-            .wait_for(|loads| {
-                loads.loaded > ticket.number
-                    || loads.running.iter().all(|number| *number <= ticket.number)
-            })
-            .await
-            .is_ok_and(|loads| loads.loaded > ticket.number);
-        if overtaken {
+        if ticket.overtaken().await {
             return Ok(false);
+        }
+        let found = checked?;
+
+        loop {
+            let attempt = ticket.begin_attempt();
+            let result = load(found.clone()).await;
+            if ticket.overtaken().await {
+                return Ok(false);
+            }
+            result?;
+            if ticket.end_attempt(attempt) {
+                break;
+            }
+            if ticket.overtaken().await {
+                return Ok(false);
+            }
         }
 
-        let result = load(checked?).await;
-        // The engine drops a load that another one overtook on the way.
-        let mut overtaken = false;
-        self.0.send_modify(|loads| {
-            overtaken = loads.loaded > ticket.number;
-            if result.is_ok() && !overtaken {
-                loads.loaded = ticket.number;
-            }
-        });
-        if overtaken {
+        let _turn = self.announcing.lock().await;
+        if self.loads.borrow().loaded > ticket.number {
             return Ok(false);
         }
-        result.map(|()| true)
+        announce(found).await?;
+        Ok(true)
     }
 }
 
 /// Loads a file, a stream address or a provider track without playing it, and announces it.
-/// When another one was opened since and is loaded, that one stays and this does nothing.
+/// When another one was opened since and is loaded, that one stays and is not announced over.
 pub async fn load_internal(state: &AppState, path: &str) -> Result<(), CommandError> {
     static ORDER: LazyLock<LoadOrder> = LazyLock::new(LoadOrder::new);
-    let state_bg = state.clone();
-    let loaded = ORDER
-        .run(
-            playable_or_library_source(&state.db, path),
-            |source| async {
-                tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&source)).await??;
-                Ok(())
-            },
-        )
-        .await?;
-    if !loaded {
-        info!("Not loading a file, because another one was opened after it");
-        return Ok(());
-    }
-
-    clear_radio_state(state);
-
-    let resolved = if path.starts_with("auralune-provider://") {
-        None
-    } else {
+    // The queue row is looked up before the load, so that nothing slow separates the two.
+    let check = async {
+        let source = playable_or_library_source(&state.db, path).await?;
+        if path.starts_with("auralune-provider://") {
+            return Ok::<_, CommandError>((source, None));
+        }
         // The address as given: the library and the queue may know the file by another spelling.
-        Some(resolve_queue_item(path, state).await)
+        Ok((source, Some(resolve_queue_item(path, state).await)))
+    };
+    let load = |(source, _): (String, Option<QueueItem>)| async move {
+        let state_bg = state.clone();
+        tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&source)).await??;
+        Ok::<_, CommandError>(())
+    };
+    let announce = |(_, item): (String, Option<QueueItem>)| async move {
+        clear_radio_state(state);
+        let state_bg = state.clone();
+        let uri = path.to_string();
+        tokio::task::spawn_blocking(move || {
+            let queue_item = item.unwrap_or_else(|| provider_queue_item(&state_bg, &uri));
+            state_bg.engine.set_active_item(queue_item.clone());
+            after_track_switch(&state_bg, Some(&queue_item), true);
+        })
+        .await?;
+        Ok::<_, CommandError>(())
     };
 
-    let state_bg = state.clone();
-    let uri = path.to_string();
-    tokio::task::spawn_blocking(move || {
-        let queue_item = resolved.unwrap_or_else(|| provider_queue_item(&state_bg, &uri));
-        state_bg.engine.set_active_item(queue_item.clone());
-        after_track_switch(&state_bg, Some(&queue_item), true);
-    })
-    .await?;
+    if !ORDER.run(check, load, announce).await? {
+        info!("Not playing a file, because another one was opened after it");
+    }
     Ok(())
 }
 
