@@ -3,6 +3,7 @@
 //! Runs on the main thread before the window shows, so only what the first screen needs happens
 //! here. Everything else belongs to `startup_tasks`.
 
+use super::damaged_library::{StartError, open_or_go_back, question};
 use super::restore::{apply_startup_audio_settings, restore_startup_state};
 use super::startup_tasks::spawn_startup_tasks;
 use crate::AppState;
@@ -70,9 +71,17 @@ fn init_storage_and_paths(
     crate::media_cache::init_thumbnail_cache_dir(cache_dir.join("thumbs"));
     record_screen_size(app);
 
-    let opened = rt.block_on(super::pending_maintenance::open_database(&data_dir));
+    let opened = rt.block_on(open_or_go_back(&data_dir, |copy| {
+        crate::platform::dialogs::ask_at_startup(&question(copy), "Go back")
+    }));
     let db = match opened {
         Ok(db) => db,
+        // An error here would make Tauri panic, but closing is what the listener has just chosen.
+        Err(e @ StartError::Declined) => {
+            info!("{e}");
+            crate::logging::flush();
+            std::process::exit(0);
+        }
         Err(e) => {
             let db_path = data_dir.join(DATABASE_FILE);
             let msg = format!("Failed to open the database {}: {e}", db_path.display());

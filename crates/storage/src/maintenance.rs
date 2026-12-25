@@ -62,7 +62,45 @@ fn says_damaged(e: &sqlx::Error) -> bool {
     matches!(code.map(|c| c & 0xFF), Some(SQLITE_CORRUPT | SQLITE_NOTADB))
 }
 
+impl StorageError {
+    /// Whether SQLite failed because the database file is damaged, or is no database at all.
+    pub fn is_damage(&self) -> bool {
+        matches!(self, Self::Sqlx(e) if says_damaged(e))
+    }
+}
+
 impl Database {
+    /// Whether [`Database::open`] would update the library at `path` for this version. `false` when
+    /// there is no library yet.
+    pub async fn is_outdated(path: &Path) -> Result<bool, StorageError> {
+        if !path.exists() {
+            return Ok(false);
+        }
+        let mut conn = SqliteConnectOptions::new().filename(path).connect().await?;
+        let outdated = sqlx::query_scalar(
+            "SELECT (SELECT user_version FROM pragma_user_version) < ?1
+                AND EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'tracks');",
+        )
+        .bind(SCHEMA_VERSION)
+        .fetch_one(&mut conn)
+        .await;
+        conn.close().await?;
+        Ok(outdated?)
+    }
+
+    /// Writes a copy of the database at `path`, which nobody has open, to `dest` without updating
+    /// it. Fails when it is damaged.
+    pub async fn copy_file(path: &Path, dest: &Path) -> Result<(), StorageError> {
+        let mut conn = SqliteConnectOptions::new().filename(path).connect().await?;
+        let copied = sqlx::query("VACUUM INTO ?1;")
+            .bind(dest.to_string_lossy())
+            .execute(&mut conn)
+            .await;
+        conn.close().await?;
+        copied?;
+        Ok(())
+    }
+
     /// Makes sure that this version can use the database file at `path`. Only reads it.
     pub async fn check_file(path: &Path) -> Result<(), StorageError> {
         let mut conn = SqliteConnectOptions::new()

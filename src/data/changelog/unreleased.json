@@ -3,6 +3,10 @@
     {
       "en": "Settings now shows which safety copies are damaged, so you can see at once which ones you can go back to.",
       "pl": "Ustawienia pokazują teraz, które kopie bezpieczeństwa są uszkodzone, więc od razu widać, do których można wrócić."
+    },
+    {
+      "en": "Aura-Lune now saves a safety copy of your library before an update changes it.",
+      "pl": "Aura-Lune zapisuje teraz kopię bezpieczeństwa biblioteki, zanim zmieni ją aktualizacja."
     }
   ],
   "changed": [
@@ -119,6 +123,10 @@
     {
       "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
       "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
+    },
+    {
+      "en": "An update no longer keeps the app from starting when part of your library file is damaged. Aura-Lune repairs what it can by itself, and otherwise asks whether to go back to a safety copy.",
+      "pl": "Aktualizacja nie blokuje już uruchomienia aplikacji, gdy część pliku biblioteki jest uszkodzona. Aura-Lune sama naprawia, co się da, a w innym razie pyta, czy wrócić do kopii bezpieczeństwa."
     }
   ]
 }

@@ -3373,6 +3373,7 @@
       "library_refresh": "Antes de atualizar a biblioteca",
       "watched_folders": "Antes de uma mudança nas pastas de música",
       "library_regroup": "Antes de reagrupar a biblioteca",
+      "app_update": "Antes de uma atualização do aplicativo",
       "repair_database": "Antes de reparar o banco de dados",
       "unknown": "Cópia automática"
     }
