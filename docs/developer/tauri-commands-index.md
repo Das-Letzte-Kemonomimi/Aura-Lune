@@ -450,7 +450,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `get_status` | async | 4 | Returns the last status computed by the playback ticker (a cheap snapshot copy). |
-| `load_file` | async | 3 | — |
+| `load_file` | async | 3 | Returns `false` when another file was opened since. |
 | `pause` | async | 4 | — |
 | `play` | async | 7 | — |
 | `seek` | async | 2 | — |
@@ -464,7 +464,7 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `update_mpris_metadata` | async | 3 | — |
+| `update_mpris_metadata` | async | 2 | — |
 
 ### `src-tauri/src/commands/playback/paths.rs`
 
