@@ -1,8 +1,8 @@
 //! Quick "check for changes" and library folder removal.
 
 use library::{
-    LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, SETTING_LIBRARY_MOUNT_POINTS,
-    refresh_changed_paths, refresh_library, remove_folder,
+    LibraryError, LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary,
+    SETTING_LIBRARY_MOUNT_POINTS, refresh_changed_paths, refresh_library, remove_folder,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -82,6 +82,14 @@ impl Lib {
 
     /// What folder watching does with the audio files it was told about.
     async fn changed(&self, roots: &[PathBuf], paths: &[&Path]) -> RefreshSummary {
+        self.try_changed(roots, paths).await.unwrap()
+    }
+
+    async fn try_changed(
+        &self,
+        roots: &[PathBuf],
+        paths: &[&Path],
+    ) -> Result<RefreshSummary, LibraryError> {
         refresh_changed_paths(
             &self.scanner,
             &self.db,
@@ -90,7 +98,24 @@ impl Lib {
             Some(self.work.join(format!("backup-{}.db", rand_suffix()))),
         )
         .await
-        .unwrap()
+    }
+
+    /// Makes every following write that `event` describes fail.
+    async fn fail_on(&self, event: &str) {
+        let sql = format!(
+            "CREATE TRIGGER fail_writes BEFORE {event} \
+             BEGIN SELECT RAISE(ABORT, 'forced write failure'); END;"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(self.db.pool())
+            .await
+            .unwrap();
+    }
+
+    /// Makes moving a track to an album of another artist fail, which only a regrouping does.
+    async fn fail_regrouping(&self) {
+        self.fail_on("UPDATE OF album_id ON tracks WHEN NEW.album_artist IS NOT OLD.album_artist")
+            .await;
     }
 
     /// Merges the track at `copy` into the one at `kept`. Returns the id of the kept track.
@@ -547,4 +572,156 @@ async fn a_changed_album_tag_is_regrouped() {
     assert_eq!(albums.len(), 2);
     assert!(albums[0].is_some());
     assert_eq!(albums[0], albums[1]);
+}
+
+/// A song in the music folder whose merged copy is on a drive that was just unplugged.
+struct CopyUnplugged {
+    lib: Lib,
+    roots: [PathBuf; 2],
+    kept: PathBuf,
+    keeper: i64,
+    playlist: i64,
+}
+
+impl CopyUnplugged {
+    async fn new(name: &str) -> Self {
+        let lib = Lib::new(name).await;
+        let (root, archive) = (lib.work.join("Music"), lib.work.join("Archive"));
+        let (kept, copy) = (root.join("song.opus"), archive.join("song.opus"));
+        // An empty folder would look like an unplugged drive.
+        tagged_copy(&root.join("other.opus"), "Other");
+        tagged_copy(&kept, "Song");
+        tagged_copy(&copy, "Song");
+        let roots = [root, archive.clone()];
+        lib.check(&roots).await;
+        let keeper = lib.merge_copy(&kept, &copy).await;
+        let playlist = lib.playlist_with(keeper).await;
+        std::fs::rename(&archive, lib.work.join("unplugged")).unwrap();
+        Self {
+            lib,
+            roots,
+            kept,
+            keeper,
+            playlist,
+        }
+    }
+
+    async fn playlist_paths(&self) -> Vec<String> {
+        let tracks = self.lib.db.get_playlist_tracks(self.playlist).await;
+        tracks.unwrap().into_iter().map(|t| t.path).collect()
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_file_whose_copy_is_on_an_unplugged_drive_is_kept() {
+    let song = CopyUnplugged::new("copy_unplugged").await;
+
+    std::fs::remove_file(&song.kept).unwrap();
+    let summary = song.lib.changed(&song.roots, &[&song.kept]).await;
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+    // The song stays missing until the drive is back. A copy of the database at every check
+    // until then would push out the ones worth keeping.
+    assert_eq!(summary.backup_path, None);
+    assert_eq!(song.lib.id_of(&song.kept).await, song.keeper);
+    assert_eq!(
+        song.playlist_paths().await,
+        [song.kept.display().to_string()]
+    );
+}
+
+#[tokio::test]
+async fn a_renamed_file_whose_copy_is_on_an_unplugged_drive_keeps_its_playlists() {
+    let song = CopyUnplugged::new("renamed_unplugged").await;
+    let new = song.roots[0].join("new.opus");
+
+    std::fs::rename(&song.kept, &new).unwrap();
+    let summary = song.lib.changed(&song.roots, &[&song.kept, &new]).await;
+
+    assert_eq!(
+        (
+            summary.relinked,
+            summary.unavailable_kept,
+            summary.missing_removed
+        ),
+        (1, 0, 0)
+    );
+    let backup = summary.backup_path.expect("a backup before moving a row");
+    assert!(backup.exists(), "{}", backup.display());
+    assert_eq!(song.playlist_paths().await, [new.display().to_string()]);
+    assert_eq!(song.lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_failed_regrouping_does_not_hide_a_changed_file() {
+    let lib = Lib::new("regroup_fails").await;
+    let root = lib.work.join("Music");
+    let (one, two) = (root.join("1.opus"), root.join("2.opus"));
+    copy_with_tags(&one, "One", "Artist", "Mixtape");
+    copy_with_tags(&two, "Two", "Guest", "Single");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    copy_with_tags(&two, "Two", "Guest", "Mixtape");
+    lib.fail_regrouping().await;
+    let summary = lib.changed(std::slice::from_ref(&root), &[&two]).await;
+
+    assert_eq!((summary.tags_reread, summary.albums_regrouped), (1, 0));
+}
+
+#[tokio::test]
+async fn a_failed_regrouping_does_not_hide_a_removed_song() {
+    let lib = Lib::new("regroup_fails_removal").await;
+    let root = lib.work.join("Music");
+    let (one, two) = (root.join("1.opus"), root.join("2.opus"));
+    let gone = root.join("gone.opus");
+    copy_with_tags(&one, "One", "Artist", "Mixtape");
+    copy_with_tags(&gone, "Gone", "Artist", "Mixtape");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    // The refresh finds this one by itself. It has another artist, so its album needs regrouping.
+    copy_with_tags(&two, "Two", "Guest", "Mixtape");
+    std::fs::remove_file(&gone).unwrap();
+    lib.fail_regrouping().await;
+    let summary = lib.changed(std::slice::from_ref(&root), &[&gone]).await;
+
+    assert_eq!((summary.missing_removed, summary.albums_regrouped), (1, 0));
+    assert_eq!(lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_failed_scan_does_not_hide_a_renamed_file() {
+    let lib = Lib::new("scan_fails").await;
+    let root = lib.work.join("Music");
+    let (old, new) = (root.join("old.opus"), root.join("new.opus"));
+    let other = root.join("other.opus");
+    tagged_copy(&old, "Song");
+    tagged_copy(&other, "Other");
+    lib.check(std::slice::from_ref(&root)).await;
+    // The refresh skips this unchanged file; only the scan of the reported paths writes it.
+    lib.fail_on("UPDATE ON tracks WHEN OLD.title = 'Other'")
+        .await;
+
+    std::fs::rename(&old, &new).unwrap();
+    let summary = lib
+        .changed(std::slice::from_ref(&root), &[&old, &new, &other])
+        .await;
+
+    assert_eq!((summary.relinked, summary.errors), (1, 1));
+}
+
+#[tokio::test]
+async fn a_failed_scan_is_an_error_when_nothing_changed_before_it() {
+    let lib = Lib::new("scan_fails_alone").await;
+    let root = lib.work.join("Music");
+    let song = root.join("song.opus");
+    tagged_copy(&song, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    lib.fail_on("UPDATE ON tracks").await;
+
+    let result = lib.try_changed(std::slice::from_ref(&root), &[&song]).await;
+
+    assert!(
+        matches!(result, Err(LibraryError::Storage(_))),
+        "expected a storage error, got {result:?}"
+    );
 }

@@ -38,15 +38,25 @@ async fn present_buckets(
     .await?)
 }
 
-/// Moves the plays of vanished files to their moved copies; deletes the rest.
-pub(super) async fn relink_missing(
+/// Rows whose files are gone, by what is to become of them.
+#[derive(Default)]
+pub(super) struct MissingRows {
+    /// Each into the track of the moved file.
+    pub(super) moved: Vec<TrackMerge>,
+    /// `(track id, album id)`
+    to_delete: Vec<(i64, Option<i64>)>,
+}
+
+/// Looks for the moved files of the vanished ones. A row without one is to be deleted, unless it
+/// is among `copies_away`: its merged copy may still be there, so it counts as unavailable.
+pub(super) async fn sort_missing(
     db: &Database,
     roots: &[PathBuf],
     rows: &Arc<Vec<RefreshTrackRow>>,
     statuses: &Arc<HashMap<i64, MissingKind>>,
-    reporter: &Reporter,
+    copies_away: &HashSet<i64>,
     summary: &mut RefreshSummary,
-) -> Result<(), LibraryError> {
+) -> Result<MissingRows, LibraryError> {
     let suspects: Vec<&RefreshTrackRow> = rows
         .iter()
         .filter(|r| statuses.get(&r.id) == Some(&MissingKind::Missing))
@@ -63,12 +73,11 @@ pub(super) async fn relink_missing(
         .zip(kinds)
         .filter_map(|(row, kind)| (kind == MissingKind::Missing).then_some(row))
         .collect();
+    let mut sorted = MissingRows::default();
     if missing.is_empty() {
-        return Ok(());
+        return Ok(sorted);
     }
     let buckets = present_buckets(rows, statuses).await?;
-    let mut to_delete = Vec::new();
-    let mut moved = Vec::new();
     for row in &missing {
         let facts = row.dedupe_facts();
         let key = (facts.title_key.clone(), facts.primary_artist_key.clone());
@@ -82,28 +91,45 @@ pub(super) async fn relink_missing(
             .min_by_key(|id| (statuses.contains_key(id), *id));
         match target {
             Some(keeper) => {
-                moved.push(TrackMerge {
+                sorted.moved.push(TrackMerge {
                     keeper_id: keeper,
                     dup_ids: vec![row.id],
                     alias_paths: Vec::new(),
                 });
             }
-            None => to_delete.push((row.id, row.album_id)),
+            None if copies_away.contains(&row.id) => {
+                info!(
+                    "Kept missing track {}: its merged copy cannot be reached now",
+                    row.id
+                );
+                summary.unavailable_kept += 1;
+            }
+            None => sorted.to_delete.push((row.id, row.album_id)),
         }
+    }
+    Ok(sorted)
+}
+
+/// Moves the plays of vanished files to their moved copies; deletes the rest.
+pub(super) async fn relink_missing(
+    db: &Database,
+    missing: MissingRows,
+    reporter: &Reporter,
+    summary: &mut RefreshSummary,
+) -> Result<(), LibraryError> {
+    let MissingRows { moved, to_delete } = missing;
+    let total = moved.len() + to_delete.len();
+    if total == 0 {
+        return Ok(());
     }
     for (done, batch) in moved.chunks(MERGES_PER_TRANSACTION).enumerate() {
         let done = done * MERGES_PER_TRANSACTION;
-        report(reporter, RefreshPhase::Relinking, done, missing.len());
+        report(reporter, RefreshPhase::Relinking, done, total);
         db.merge_tracks_batch(batch).await?;
         summary.relinked += batch.len();
     }
     summary.missing_removed = db.delete_tracks_by_ids(&to_delete).await?;
-    report(
-        reporter,
-        RefreshPhase::Relinking,
-        missing.len(),
-        missing.len(),
-    );
+    report(reporter, RefreshPhase::Relinking, total, total);
     Ok(())
 }
 
