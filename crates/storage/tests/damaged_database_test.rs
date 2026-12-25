@@ -246,3 +246,41 @@ async fn a_repair_that_cannot_mend_a_table_changes_nothing() {
         db.close().await;
     }
 }
+
+#[tokio::test]
+async fn only_a_damaged_file_is_called_damaged() {
+    let dir = TempDir::new();
+    let library = dir.library().await;
+    assert!(!Database::is_file_damaged(&library).await);
+
+    let (size, roots) = pages(&library).await;
+    for name in ["playlists", "idx_tracks_artist", "tracks_fts_config"] {
+        let root = roots.iter().find(|(n, _)| n == name).unwrap().1;
+        let path = dir.damaged(&library, (root - 1) * size, size as usize);
+        assert!(Database::is_file_damaged(&path).await, "{name}");
+    }
+    let text = dir.0.join("text.db");
+    std::fs::write(
+        &text,
+        "This is not a database, but it is a file.".repeat(50),
+    )
+    .unwrap();
+    assert!(Database::is_file_damaged(&text).await);
+
+    // These cannot be used here either, but nothing says that they are damaged.
+    let newer = dir.0.join("newer.db");
+    std::fs::copy(&library, &newer).unwrap();
+    let mut conn = SqliteConnectOptions::new()
+        .filename(&newer)
+        .connect()
+        .await
+        .unwrap();
+    sqlx::query("PRAGMA user_version = 9999;")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+    assert!(Database::check_file(&newer).await.is_err());
+    assert!(!Database::is_file_damaged(&newer).await);
+    assert!(!Database::is_file_damaged(&dir.0.join("missing.db")).await);
+}

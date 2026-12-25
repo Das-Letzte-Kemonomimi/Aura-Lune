@@ -37,6 +37,31 @@ async fn check(conn: &mut SqliteConnection) -> Result<(), StorageError> {
     Ok(())
 }
 
+async fn quick_check(path: &Path) -> Result<String, sqlx::Error> {
+    let mut conn = SqliteConnectOptions::new()
+        .filename(path)
+        // Leaves no `-wal` and `-shm` files beside it.
+        .immutable(true)
+        .read_only(true)
+        .connect()
+        .await?;
+    let state = sqlx::query_scalar("PRAGMA quick_check(1);")
+        .fetch_one(&mut conn)
+        .await;
+    conn.close().await?;
+    state
+}
+
+/// Whether SQLite failed because of what is in the file.
+fn says_damaged(e: &sqlx::Error) -> bool {
+    const SQLITE_CORRUPT: i32 = 11;
+    const SQLITE_NOTADB: i32 = 26;
+    let code = e.as_database_error().and_then(|e| e.code());
+    let code = code.and_then(|code| code.parse::<i32>().ok());
+    // The lowest byte is the kind of error, the others say more about it.
+    matches!(code.map(|c| c & 0xFF), Some(SQLITE_CORRUPT | SQLITE_NOTADB))
+}
+
 impl Database {
     /// Makes sure that this version can use the database file at `path`. Only reads it.
     pub async fn check_file(path: &Path) -> Result<(), StorageError> {
@@ -48,6 +73,15 @@ impl Database {
         let result = check(&mut conn).await;
         conn.close().await?;
         result
+    }
+
+    /// Whether SQLite finds the database file at `path` damaged. `false` when it cannot tell, for
+    /// example because it may not read the file. Nothing may write to the file meanwhile.
+    pub async fn is_file_damaged(path: &Path) -> bool {
+        match quick_check(path).await {
+            Ok(state) => state != "ok",
+            Err(e) => says_damaged(&e),
+        }
     }
 
     /// Moves the write-ahead log into the main file.
