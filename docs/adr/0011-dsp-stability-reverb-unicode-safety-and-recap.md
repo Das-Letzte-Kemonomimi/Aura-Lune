@@ -16,6 +16,7 @@ The user reported a number of functional and stability issues with the Auralune 
 1. **Audio Pipeline**:
    - `uridecodebin` receives only normalised, percent-encoded URIs from `url::Url::from_file_path`.
    - Audio processing chain: `uridecodebin -> audioconvert -> audioresample -> capsfilter -> AuraluneDsp -> freeverb -> equalizer -> queue_sink -> spectrum -> audioconvert_out -> volume -> sink`.
+   - *Update 2026-12-25*: `AuraluneDsp` in this chain replaced GStreamer's `pitch` element, chosen in ADR 0001 and ADR 0004. The commit that added this record also made that change (`79b1fb40`, v0.2.1), but the record did not say so. Rationale unknown: neither the commit nor its changelog entry states one. The chain above is the v0.2.1 one; `crates/audio-engine/src/pipeline/graph.rs` has the current order.
    - Placing the `spectrum` analyser just before the audio output removes 500 ms of delay and guarantees perfect synchronisation of the visualisation at slowed tempo.
 2. **Drag & Drop Queueing**:
    - `add_uris_to_queue` expands directories asynchronously with `walkdir`, filters audio extensions and updates the queue immediately without blocking the UI. Folders that hold more than 200 000 entries or 10 000 audio files per call are refused, never cut short.

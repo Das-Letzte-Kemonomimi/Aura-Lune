@@ -328,7 +328,6 @@ fn test_stem_separation_lifecycle_and_reconstruction() {
     let separation = StemSeparator::separate_track(
         &fixture_path,
         999,
-        "htdemucs_v4",
         Some(Box::new(|p, msg| {
             assert!((0.0..=1.0).contains(&p));
             assert!(!msg.is_empty());
@@ -337,15 +336,15 @@ fn test_stem_separation_lifecycle_and_reconstruction() {
     .expect("Stem separation should succeed");
 
     assert_eq!(separation.track_id, 999);
-    assert_eq!(separation.model_name, "htdemucs_v4");
+    assert_eq!(separation.model_name, audio_engine::BUILT_IN_STEM_ENGINE_ID);
     assert!(Path::new(&separation.vocals_path).exists());
     assert!(Path::new(&separation.drums_path).exists());
     assert!(Path::new(&separation.bass_path).exists());
     assert!(Path::new(&separation.other_path).exists());
 
     // 2. The second call should be an instant cache hit
-    let cached = StemSeparator::separate_track(&fixture_path, 999, "htdemucs_v4", None)
-        .expect("The cache hit should work");
+    let cached =
+        StemSeparator::separate_track(&fixture_path, 999, None).expect("The cache hit should work");
     assert_eq!(cached.file_hash, separation.file_hash);
 
     // 3. Check the StemMixerState
@@ -399,8 +398,8 @@ fn test_stem_mixer_pipeline_playback() {
         .unwrap()
         .join("tests/fixtures/test_sine_440hz.wav");
 
-    let separation = StemSeparator::separate_track(&fixture_path, 999, "htdemucs_v4", None)
-        .expect("Separation succeeded");
+    let separation =
+        StemSeparator::separate_track(&fixture_path, 999, None).expect("Separation succeeded");
 
     let engine = AudioEngine::new().expect("Initialising AudioEngine");
 
@@ -514,6 +513,32 @@ fn test_stem_project_cascaded_separation_and_reconstruction() {
     // Quality
     let lead_voc = channels.iter().find(|c| c.id == "lead_vocal").unwrap();
     assert_eq!(lead_voc.quality_tier, StemQualityTier::HighQuality);
+}
+
+/// The dialog shows this list as "tracks to be created".
+#[test]
+fn the_built_in_engine_creates_the_stems_it_lists() {
+    use audio_engine::{BUILT_IN_STEM_ENGINE_ID, StemSeparator, list_available_model_packs};
+    use std::path::Path;
+
+    let fixture_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test_sine_440hz.wav");
+    let engine = list_available_model_packs()
+        .into_iter()
+        .find(|pack| pack.id == BUILT_IN_STEM_ENGINE_ID)
+        .expect("the built-in engine is listed");
+
+    let channels = StemSeparator::separate_stem_project(
+        &fixture_path,
+        779,
+        "hash_fixture_listed_stems",
+        &[engine.id],
+        None,
+    )
+    .expect("Separation succeeded");
+
+    let created: Vec<_> = channels.into_iter().map(|channel| channel.id).collect();
+    assert_eq!(created, engine.unlocked_stems);
 }
 
 #[test]

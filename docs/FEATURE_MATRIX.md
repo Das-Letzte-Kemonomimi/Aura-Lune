@@ -360,7 +360,7 @@
   - Export of the transcription to a clean Standard MIDI File (SMF Type 0/1, `.mid`) that keeps the BPM tempo map, and to a JSON file.
 - [x] **Stem Separation & Stem Mixer**:
   - Splits a track into 4 stems: vocals (*Vocals*), drums (*Drums*), bass (*Bass*) and the instrumental background (*Other*).
-  - Dual separation engine: an advanced native algorithm combining STFT Harmonic-Percussive Source Separation (HPSS) with stereo panorama decomposition (Center/Side) in full 44.1 kHz stereo with mathematically perfect reconstruction ($\sum \text{stems} = \text{original}$), and an optional HTDemucs v4 AI model (ONNX / Demucs CLI) with 1-click download in the Model Manager.
+  - Built-in separation engine: a native algorithm combining STFT Harmonic-Percussive Source Separation (HPSS) with stereo panorama decomposition (Center/Side) in full 44.1 kHz stereo with mathematically perfect reconstruction ($\sum \text{stems} = \text{original}$). No AI model is involved (ADR 0031).
   - On-disk stem cache under `~/.cache/auralune/stems/`, indexed by file hash and analyser version (prevents repeated processing).
   - Sample-accurate stem mixer (Stem Mixer) based on the native GStreamer `audiomixer`, connected to the DSP processors (Rubber Band / SoundTouch, EQ, Limiter).
   - Solo and Mute modes, smooth volume sliders for every stem, 1-click Karaoke (vocals muted) and Minus-One (chosen instrument muted) modes.
@@ -372,6 +372,7 @@
   - Mix presets (Karaoke, Acapella, Drums Only, Rhythm Section, Instrumental, Practice Guitar), saving and switching named mixes in SQLite.
   - Export of the mixed track to FLAC/WAV and of the complete project as a packed `.zip` archive.
 - [x] **AI Model Manager (Model Manager)**:
+  - Lists only what the app uses. A separation or Basic Pitch model downloaded by an earlier version is marked as unused and can be deleted.
   - Full control over AI model weights without unnecessary telemetry: downloads happen only at the user's explicit request.
   - Integrity verification of downloaded models with SHA-256 checksums.
   - Automatic detection of graphics processors (NVIDIA CUDA, AMD ROCm, Vulkan) and readiness to run in CPU mode.

@@ -153,6 +153,6 @@ The sink plays each buffer at its running time, but upstream elements process au
 ## 7. The iron rule of user file inviolability (Read-Only Policy)
 
 - **No screen of the app deletes one of the user's audio files from the disk.** Of the library actions, only a rename for which the user allowed overwriting can replace one.
-- Every removal from the queue, a playlist or the library in the UI changes only the application state / the SQLite entry and leaves the files on disk untouched. The command `delete_track_record` can also delete the file (`delete_file: true`), but the UI always calls it with `deleteFile: false`.
+- Every removal from the queue, a playlist or the library in the UI changes only the application state / the SQLite entry and leaves the files on disk untouched.
 - Renaming songs replaces a file that is in the way only when the user allows it, and never one that belongs to the library. A file that the library knows only through another link is not recognised as its own.
 
