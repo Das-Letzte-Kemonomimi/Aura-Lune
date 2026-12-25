@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import { currentPositionMs, currentVolume } from '../state/livePlayback';
+import { currentPositionMs, currentVolume, livePlayback } from '../state/livePlayback';
 import type { PlaybackStatus } from '../types/playback';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -23,8 +23,11 @@ function setVolumeSilently(volume: number): Promise<unknown> {
 
 /** Gives back the volume the fade started from, if one was captured. */
 function restorePreFadeVolume(preFadeVolumeRef: React.RefObject<number | null>): void {
-  if (preFadeVolumeRef.current === null) return;
-  setVolumeSilently(preFadeVolumeRef.current).catch((e: unknown) =>
+  const volume = preFadeVolumeRef.current;
+  if (volume === null) return;
+  // Shown at once, as after a change by the listener: the next status can take a second.
+  livePlayback.publish({ volume });
+  setVolumeSilently(volume).catch((e: unknown) =>
     console.warn('Failed to restore pre-fade volume:', errorMessage(e))
   );
   preFadeVolumeRef.current = null;

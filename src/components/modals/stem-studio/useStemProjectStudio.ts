@@ -27,7 +27,6 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
   const [masterVolume, setMasterVolume] = useState<number>(1.0);
   const [mixes, setMixes] = useState<StemProjectMix[]>([]);
   const [activeMixName, setActiveMixName] = useState<string>('Default (0 dB)');
-  const [_loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [isOriginalMode, setIsOriginalMode] = useState<boolean>(false);
@@ -57,7 +56,6 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
     if (!projectId) return;
     const reqId = ++fetchSeqRef.current;
     const targetProjectId = projectId;
-    setLoading(true);
     setError(null);
     try {
       const [p, m] = await Promise.all([
@@ -77,10 +75,6 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
     } catch (err: unknown) {
       if (!isMountedRef.current || fetchSeqRef.current !== reqId) return;
       setError(errorMessage(err));
-    } finally {
-      if (isMountedRef.current && fetchSeqRef.current === reqId) {
-        setLoading(false);
-      }
     }
   }, [projectId]);
 
