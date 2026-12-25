@@ -49,7 +49,7 @@ export function FileRenamerModal({
   const [isLoading, setIsLoading] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successCount, setSuccessCount] = useState<number | null>(null);
+  const [result, setResult] = useState<{ renamed: number; sent: number } | null>(null);
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
   const previewSeqRef = useRef(0);
   const isMountedRef = useRef(true);
@@ -96,13 +96,14 @@ export function FileRenamerModal({
     try {
       setIsExecuting(true);
       setError(null);
+      setResult(null);
       const count = await invoke<number>('execute_rename_tracks', {
         items: validItems,
         allowOverwrite,
       });
       if (!isMountedRef.current) return;
-      setSuccessCount(count);
-      onRenamedSuccess?.();
+      setResult({ renamed: count, sent: validItems.length });
+      if (count > 0) onRenamedSuccess?.();
     } catch (err: unknown) {
       if (!isMountedRef.current) return;
       setError(errorMessage(err));
@@ -155,9 +156,15 @@ export function FileRenamerModal({
           </Callout>
         )}
 
-        {successCount !== null && (
+        {result && result.renamed < result.sent && (
+          <Callout tone="amber" role="alert" icon={<AlertTriangle size={18} />} className="text-accent-amber">
+            {fmt(loc.fileRenamer.renamePartial, result.renamed, result.sent)}
+          </Callout>
+        )}
+
+        {result && result.renamed >= result.sent && (
           <Callout tone="green" icon={<CheckCircle2 size={18} />} className="text-accent-green">
-            {fmt(loc.fileRenamer.renameSuccess, String(successCount))}
+            {fmt(loc.fileRenamer.renameSuccess, result.renamed)}
           </Callout>
         )}
 

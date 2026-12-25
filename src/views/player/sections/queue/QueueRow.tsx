@@ -1,6 +1,6 @@
 import React from 'react';
 import { GripVertical } from '../../../../components/ui/icons';
-import { trackTableRowSurface } from '../../../../components/track-table';
+import { trackTableRowSurface } from '../../../../components/track-table/rowStyles';
 import { Checkbox } from '../../../../components/ui';
 import type { AlbumRecord, TrackRecord } from '../../../../types/library';
 import { cn } from '../../../../utils/cn';

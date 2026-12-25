@@ -1,6 +1,8 @@
 use auralune_desktop::commands::integrations::search::secrets::write_private_file_0600;
 #[cfg(unix)]
-use auralune_desktop::commands::paths::{ensure_writable, ensure_writable_in};
+use auralune_desktop::commands::paths::{
+    ensure_exportable, ensure_writable, ensure_writable_in, in_chosen_folder,
+};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -82,6 +84,46 @@ fn ensure_writable_applies_home_rules_when_home_is_a_symlink() {
                 .is_err()
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_written_file_is_named_through_the_link_the_user_chose() {
+    use std::os::unix::fs::symlink;
+
+    let temp = TempDir::new("chosen_folder");
+    let base = temp.0.canonicalize().unwrap();
+    let (real, link) = (base.join("real"), base.join("link"));
+    fs::create_dir_all(&real).unwrap();
+    symlink(&real, &link).unwrap();
+
+    assert_eq!(
+        in_chosen_folder(&link.join("song.opus"), real.join("song (2).opus")),
+        link.join("song (2).opus")
+    );
+    // Written somewhere else after all: the real place is reported.
+    assert_eq!(
+        in_chosen_folder(&base.join("song.opus"), real.join("song.opus")),
+        real.join("song.opus")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_export_is_refused_where_a_numbered_name_would_land_elsewhere() {
+    use std::os::unix::fs::symlink;
+
+    let temp = TempDir::new("exportable");
+    let base = temp.0.canonicalize().unwrap();
+    let song = base.join("song.opus");
+    fs::write(&song, b"kept").unwrap();
+    let link = base.join("link.opus");
+    symlink(&song, &link).unwrap();
+
+    assert!(ensure_exportable(&base).is_err(), "a folder");
+    assert!(ensure_exportable(&link).is_err(), "a link");
+    assert_eq!(ensure_exportable(&song).unwrap(), song);
+    assert!(ensure_exportable(&base.join("new.opus")).is_ok());
 }
 
 #[test]

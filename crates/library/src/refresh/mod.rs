@@ -5,31 +5,35 @@
 //! Every destructive step runs after an optional `VACUUM INTO` backup, and rows whose drive or
 //! library folder is missing (unmounted) or cannot be read are never touched.
 
+mod changed_paths;
 mod progress;
 mod quick;
 mod relink;
+mod scan;
 mod tags;
 
 use crate::file_check::{FileChecker, check_again};
 use crate::mounts::AbsentDrives;
 use crate::scan_options::ScanOptions;
 use crate::scanner::ScanState;
-use crate::{LibraryError, LibraryScanner};
+use crate::{LibraryError, LibraryScanner, tidy_after_scan};
 use domain::library_dedupe::{
     DedupeFacts, KeeperFacts, MissingKind, is_identical, is_relink_match, pick_keeper,
 };
 use serde::Serialize;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use storage::{Database, RefreshTrackRow, TrackMerge};
-use tracing::info;
+use tracing::{info, warn};
 
+pub use changed_paths::refresh_changed_paths;
 pub use progress::*;
 use progress::{Reporter, is_cancelled, report};
-use quick::{check_files, refresh_quick};
-use relink::{merge_duplicates, relink_missing};
+use quick::{check_files, forget_dead_aliases, refresh_quick};
+use relink::{find_moved, merge_duplicates, relink_missing};
+pub use scan::{LibraryScan, scan_into_library};
 use tags::TagReader;
 
 /// Runs a library refresh. `roots` are the stored library folders (anchors for the
@@ -58,7 +62,7 @@ pub async fn refresh_library_with_cancel(
 ) -> Result<RefreshSummary, LibraryError> {
     let reporter: Reporter = Arc::new(progress);
     let mut summary = RefreshSummary::default();
-    let roots: Vec<PathBuf> = roots.iter().filter(|r| r.is_absolute()).cloned().collect();
+    let roots = absolute(roots);
 
     report(&reporter, RefreshPhase::Preparing, 0, 0);
     if is_cancelled(cancel.as_ref()) {
@@ -74,7 +78,7 @@ pub async fn refresh_library_with_cancel(
             backup_path.as_deref(),
             cancel,
             &reporter,
-            summary,
+            None,
         )
         .await;
     }
@@ -109,14 +113,8 @@ pub async fn refresh_library_with_cancel(
     }
     summary.relinked += check.promotions.len();
     db.promote_aliases(&check.promotions).await?;
-    let kinds = check_again(db, &roots, check.dead_aliases.clone()).await?;
-    let dead_aliases: Vec<String> = check
-        .dead_aliases
-        .into_iter()
-        .zip(kinds)
-        .filter_map(|(path, kind)| (kind == MissingKind::Missing).then_some(path))
-        .collect();
-    db.delete_alias_paths(&dead_aliases).await?;
+    let mut copies_away = check.copies_away;
+    forget_dead_aliases(db, &roots, check.dead_aliases, &mut copies_away).await?;
     let mut statuses = check.statuses;
     for (track_id, _) in &check.promotions {
         statuses.insert(*track_id, MissingKind::Present);
@@ -143,19 +141,27 @@ pub async fn refresh_library_with_cancel(
         return Ok(summary);
     }
     let statuses = Arc::new(statuses);
-    // Read after the tags: they may have changed any row.
-    let mut rows = Arc::new(db.list_refresh_rows().await?);
     if statuses.values().any(|k| *k == MissingKind::Missing) {
-        let moved_before = summary.relinked;
-        relink_missing(db, &roots, &rows, &statuses, &reporter, &mut summary).await?;
-        if summary.relinked > moved_before || summary.missing_removed > 0 {
-            rows = Arc::new(db.list_refresh_rows().await?);
+        let gone = find_moved(
+            &reader,
+            &roots,
+            &check.walk_dirs,
+            &statuses,
+            &copies_away,
+            &mut summary,
+        )
+        .await?;
+        if summary.cancelled {
+            return Ok(summary);
         }
+        relink_missing(db, gone, &reporter, &mut summary).await?;
     }
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
     }
+    // Read after the tags and the moves: they may have changed any row.
+    let rows = Arc::new(db.list_refresh_rows().await?);
     merge_duplicates(
         db,
         &rows,
@@ -179,6 +185,10 @@ pub async fn refresh_library_with_cancel(
     Ok(summary)
 }
 
+fn absolute(roots: &[PathBuf]) -> Vec<PathBuf> {
+    roots.iter().filter(|r| r.is_absolute()).cloned().collect()
+}
+
 /// Brings albums and artists in line with the tags.
 async fn regroup(
     db: &Database,
@@ -187,9 +197,28 @@ async fn regroup(
 ) -> Result<(), LibraryError> {
     report(reporter, RefreshPhase::GroupingAlbums, 0, 0);
     let regrouped = db.reconcile_library().await?;
-    summary.albums_regrouped = regrouped.albums_regrouped;
-    summary.artists_merged = regrouped.artists_merged;
+    summary.albums_regrouped += regrouped.albums_regrouped;
+    summary.artists_merged += regrouped.artists_merged;
     Ok(())
+}
+
+/// Regroups and tidies the database after `changed` tracks were written or removed. A failure is
+/// only logged: those tracks have changed all the same, and the caller must hear of it.
+async fn regroup_and_tidy(
+    db: &Database,
+    changed: usize,
+    reporter: &Reporter,
+    summary: &mut RefreshSummary,
+) {
+    if changed > 0
+        && let Err(err) = regroup(db, reporter, summary).await
+    {
+        warn!("Library regrouping failed: {err}");
+    }
+    report(reporter, RefreshPhase::Finishing, 0, 0);
+    if let Err(err) = tidy_after_scan(db, changed).await {
+        warn!("Tidying the database failed: {err}");
+    }
 }
 
 async fn write_backup(

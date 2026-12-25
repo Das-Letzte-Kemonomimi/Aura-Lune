@@ -70,4 +70,5 @@ The risk of accidentally deleting valuable music files through actions in the pl
 - **Deleting**: from `0c619632` (2026-10-25) the `delete_track_record` command (`src-tauri/src/commands/library.rs`) took a `delete_file` flag that removed the track's file from disk, used by a button in the duplicate finder. Rationale for that exception: unknown.
   - `32d596d6` (2026-12-02) removed the button, so that duplicate cleanup only removes entries from the library. The flag stayed in the backend, unused.
   - On 2026-12-25 it was decided to keep this rule and remove the flag. The command now only removes the database entry.
+- **Exports**: until 2026-12-25 the transcoder replaced a file that already had the name of the export, without asking. It now keeps that file and saves the export under the next free name, such as `song (2).opus` (`crates/audio-engine/src/transcoder/output.rs`).
 - **Overwriting**: `src-tauri/src/commands/renamer.rs` can rename a track over another existing audio file when `allow_overwrite` is true, which destroys the replaced file. The interface passes true only after the user confirms the overwrite. This rule does not mention that case.

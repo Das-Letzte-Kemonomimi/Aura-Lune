@@ -212,7 +212,8 @@ pub(super) fn append_filters(
 }
 
 /// Matches a single semicolon-delimited tag token, normalizing leading/trailing whitespace and
-/// spaces on either side of `;` so tags like `" Rock ;  Pop "` match the same tokens as JS `splitTagValues`.
+/// spaces on either side of `;` so tags like `" Rock ;  Pop "` match the same tokens as
+/// `domain::genre::split_genres` gives.
 pub(super) fn semicolon_tag_match_sql(col: &str) -> String {
     format!(
         "(';' || REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE({col}, '')), ' ;', ';'), ' ;', ';'), '; ', ';'), '; ', ';') || ';') LIKE ? ESCAPE '\\'"

@@ -1,7 +1,9 @@
 mod common;
 
-use common::{make_dummy_track, setup_test_db};
-use storage::{Database, PlayEventUpsert, TrackMerge, TrackMetadataUpdate, TrackRecord};
+use common::{add, make_dummy_track, setup_test_db};
+use storage::{
+    Database, NewTrackChords, PlayEventUpsert, TrackMerge, TrackMetadataUpdate, TrackRecord,
+};
 
 fn event(key: &str, track_id: i64, started_at: i64) -> PlayEventUpsert {
     PlayEventUpsert {
@@ -547,4 +549,126 @@ async fn a_batch_of_merges_is_saved_as_a_whole_or_not_at_all() {
         .unwrap();
     assert_eq!((outcome.merged, outcome.aliases_added), (2, 2));
     assert_eq!(db.count_tracks().await.unwrap(), 2);
+}
+
+async fn save_chords(db: &Database, track_id: i64, file_hash: &str) {
+    db.save_track_chords(&NewTrackChords {
+        track_id,
+        file_hash,
+        analyzer_version: "1",
+        beat_grid_json: "{}",
+        chords_json: "[]",
+        bpm: Some(120.0),
+        musical_key: None,
+        camelot: None,
+    })
+    .await
+    .unwrap();
+}
+
+/// `(track id, file hash)` of every cached chord analysis.
+async fn chord_rows(db: &Database) -> Vec<(i64, String)> {
+    sqlx::query_as("SELECT track_id, file_hash FROM track_chords ORDER BY id;")
+        .fetch_all(db.pool())
+        .await
+        .unwrap()
+}
+
+/// A song and `copies` other files of it.
+async fn song_with_copies(db: &Database, copies: usize) -> (i64, Vec<i64>) {
+    let keeper = add(db, "/m/song.flac", "Song", "A").await;
+    let mut dups = Vec::new();
+    for n in 0..copies {
+        dups.push(add(db, &format!("/m/copy{n}.flac"), "Song", "A").await);
+    }
+    (keeper, dups)
+}
+
+#[tokio::test]
+async fn merging_several_copies_keeps_one_cached_analysis() {
+    let db = setup_test_db().await;
+    let (keeper, dups) = song_with_copies(&db, 8).await;
+    // Neither the first nor the last copy is the one analysed last.
+    let latest = dups[3];
+    for dup in dups.iter().filter(|id| **id != latest) {
+        save_chords(&db, *dup, "older").await;
+    }
+    save_chords(&db, latest, "latest").await;
+
+    db.merge_tracks(keeper, &dups, &[]).await.unwrap();
+    assert_eq!(chord_rows(&db).await, [(keeper, "latest".to_string())]);
+}
+
+#[tokio::test]
+async fn the_kept_songs_own_analysis_wins() {
+    let db = setup_test_db().await;
+    let (keeper, dups) = song_with_copies(&db, 2).await;
+    save_chords(&db, keeper, "own").await;
+    for dup in &dups {
+        save_chords(&db, *dup, "copy").await;
+    }
+
+    db.merge_tracks(keeper, &dups, &[]).await.unwrap();
+    assert_eq!(chord_rows(&db).await, [(keeper, "own".to_string())]);
+}
+
+const CORRECTED: &str = r#"[{"start_ms":0,"end_ms":2000,"chord":"Cmaj7"}]"#;
+
+async fn save_corrected_chords(db: &Database, track_id: i64, file_hash: &str, corrections: &str) {
+    save_chords(db, track_id, file_hash).await;
+    db.save_chord_overrides(track_id, corrections)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn merging_copies_keeps_hand_corrected_chords() {
+    let db = setup_test_db().await;
+    let (keeper, dups) = song_with_copies(&db, 4).await;
+    save_corrected_chords(&db, dups[0], "corrected", CORRECTED).await;
+    // Analysed later, but nobody corrected these.
+    save_corrected_chords(&db, dups[1], "empty text", "").await;
+    save_corrected_chords(&db, dups[2], "empty list", "[]").await;
+    save_corrected_chords(&db, dups[3], "empty object", " {} ").await;
+
+    db.merge_tracks(keeper, &dups, &[]).await.unwrap();
+
+    assert_eq!(chord_rows(&db).await, [(keeper, "corrected".to_string())]);
+    let kept = db.get_track_chords(keeper, "1").await.unwrap().unwrap();
+    assert_eq!(kept.user_overrides_json.as_deref(), Some(CORRECTED));
+}
+
+#[tokio::test]
+async fn hand_corrected_chords_win_over_the_kept_songs_automatic_ones() {
+    let db = setup_test_db().await;
+    let (keeper, dups) = song_with_copies(&db, 2).await;
+    save_corrected_chords(&db, dups[0], "corrected", CORRECTED).await;
+    save_chords(&db, dups[1], "automatic").await;
+    save_chords(&db, keeper, "own").await;
+
+    db.merge_tracks(keeper, &dups, &[]).await.unwrap();
+    assert_eq!(chord_rows(&db).await, [(keeper, "corrected".to_string())]);
+
+    // The kept song's own corrections stay, also when a copy was corrected later.
+    let another = add(&db, "/m/another.flac", "Song", "A").await;
+    save_corrected_chords(&db, another, "corrected later", CORRECTED).await;
+    db.merge_tracks(keeper, &[another], &[]).await.unwrap();
+    assert_eq!(chord_rows(&db).await, [(keeper, "corrected".to_string())]);
+}
+
+/// More copies than one statement takes, so they are merged in several steps.
+#[tokio::test]
+async fn hand_corrected_chords_win_among_very_many_copies() {
+    let db = setup_test_db().await;
+    let (keeper, dups) = song_with_copies(&db, 1_100).await;
+    save_corrected_chords(&db, dups[1_050], "corrected first", CORRECTED).await;
+    save_corrected_chords(&db, dups[550], "corrected last", CORRECTED).await;
+    save_chords(&db, dups[0], "automatic").await;
+    save_chords(&db, dups[1_099], "automatic").await;
+
+    db.merge_tracks(keeper, &dups, &[]).await.unwrap();
+    assert_eq!(
+        chord_rows(&db).await,
+        [(keeper, "corrected last".to_string())]
+    );
 }

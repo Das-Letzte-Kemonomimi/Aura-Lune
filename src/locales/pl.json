@@ -2399,6 +2399,7 @@
     "subtitle": "Bezpieczna masowa zmiana nazw plików na podstawie tagów metadanych audio",
     "noFilesToRename": "Brak plików wymagających zmiany nazwy.",
     "renameSuccess": "Pomyślnie zmieniono nazwy {0} plików.",
+    "renamePartial": "Zmieniono nazwy {0} z {1} plików. Pozostałe zachowały stare nazwy.",
     "renameError": "Błąd podczas zmiany nazwy: {0}",
     "pattern": "Wzorzec schematu nazw (Pattern)",
     "availableTags": "Dostępne tagi:",
@@ -2443,7 +2444,7 @@
   "downloadHub": {
     "title": "Centrum Pobierania i Strumieniowania Audio",
     "subtitle": "Bezpośrednie, bezpieczne pobieranie plików audio z weryfikacją",
-    "directUrl": "Bezpośredni URL pliku audio (HTTP / HTTPS)",
+    "directUrl": "Bezpośredni URL pliku audio (HTTPS)",
     "destinationFolder": "Katalog zapisu",
     "selectFolderPlaceholder": "Wybierz katalog...",
     "browse": "Przeglądaj",

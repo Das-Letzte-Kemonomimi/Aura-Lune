@@ -351,7 +351,9 @@ pub fn spawn_sound_profile_watcher(app: AppHandle) {
         loop {
             interval.tick().await;
             // Playback that starts is noticed within one tick, so its device's sound is not late.
-            if state.engine.state() == PlaybackState::Playing {
+            let engine = state.engine.clone();
+            let playback = tokio::task::spawn_blocking(move || engine.state()).await;
+            if matches!(playback, Ok(PlaybackState::Playing)) {
                 idle_ticks = 0;
             } else {
                 idle_ticks = (idle_ticks + 1) % IDLE_WATCH_TICKS;

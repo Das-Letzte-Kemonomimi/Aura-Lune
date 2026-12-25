@@ -2,7 +2,7 @@
 
 #![cfg(target_os = "linux")]
 
-use auralune_desktop::setup::linux_env::{
+use auralune_desktop::platform::env::{
     JsRuntimeKind, YtDlpLaunch, appimage_gst_registry_path, bundled_gst_plugins_dir,
     bundled_gst_scanner, quick_ytdlp_launch, sanitize_host_env_from_iter, ytdlp_launch_args,
 };
@@ -257,7 +257,7 @@ async fn lower_child_priority_starts_the_child_at_background_niceness() {
 
     let mut cmd = tokio::process::Command::new("cat");
     cmd.arg("/proc/self/stat");
-    auralune_desktop::setup::lower_child_priority(&mut cmd);
+    auralune_desktop::platform::env::lower_child_priority(&mut cmd);
     let output = cmd.output().await.expect("cat runs");
     assert!(output.status.success());
     let child_nice = stat_nice(&String::from_utf8_lossy(&output.stdout));

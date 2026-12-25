@@ -59,6 +59,9 @@ pub struct RefreshSummary {
     pub missing_removed: usize,
     /// Rows whose file moved: plays and playlists now point at the new location.
     pub relinked: usize,
+    /// New files that turned out to be the moved ones. They were read, but are not new songs.
+    #[serde(skip)]
+    pub moved_files_read: usize,
     pub duplicates_merged: usize,
     /// Same title and artist but not provably the same recording; left for the Duplicate Finder.
     pub possible_duplicates: usize,

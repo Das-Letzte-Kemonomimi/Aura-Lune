@@ -174,7 +174,9 @@ export function useLibraryPlaybackActions({
         await refreshQueue();
       } else {
         // 'single' mode: load the track directly without changing the queue
-        await invoke('load_file', { path: track.path });
+        const loaded = await invoke<boolean>('load_file', { path: track.path });
+        // Another file was opened since: everything below would be about the wrong song.
+        if (loaded === false) return;
         if (resumePosMs !== null) {
           await invoke('seek', { positionMs: resumePosMs, fade: false });
         }
@@ -351,8 +353,6 @@ export function useLibraryPlaybackActions({
   });
 
   const { handleLoadFile, handleLoadAndPlay, handlePickFiles, handleDropPaths } = useFilePlayback({
-    albums,
-    trackDirectCover,
     setFilePath,
     setActiveTrackId,
     setStatus,

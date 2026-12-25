@@ -1,6 +1,7 @@
 mod commands;
 mod desktop_sync;
 mod dto;
+mod engine_events;
 mod paths;
 mod radio;
 mod radio_covers;

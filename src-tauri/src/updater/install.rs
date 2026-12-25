@@ -42,6 +42,8 @@ pub fn looks_like_appimage(path: &Path) -> bool {
     crate::platform::updater::validate_asset_binary(path)
 }
 
+type Progress = Box<dyn Fn(u64, Option<u64>) + Send + Sync>;
+
 /// Downloads `asset` with checksum verification and replaces `target`. The work file is removed on
 /// every error; the running process keeps using the old file (the replacement is a `rename`).
 pub async fn download_and_replace(
@@ -51,10 +53,6 @@ pub async fn download_and_replace(
     expected_sha256: &str,
     target: &Path,
 ) -> Result<(), CommandError> {
-    validate_asset_url(&asset.url)?;
-    let staging = staging_path(target);
-    let _ = tokio::fs::remove_file(&staging).await;
-
     let started = std::time::Instant::now();
     let last_emit = Arc::new(AtomicU64::new(0));
     let progress_app = app.clone();
@@ -71,14 +69,40 @@ pub async fn download_and_replace(
             serde_json::json!({ "downloaded": downloaded, "total": total }),
         );
     });
+    install_asset(kind, asset, expected_sha256, target, Some(progress)).await
+}
+
+/// Refuses an address outside GitHub before it touches a file or the network.
+async fn install_asset(
+    kind: InstallKind,
+    asset: &UpdateAsset,
+    expected_sha256: &str,
+    target: &Path,
+    progress: Option<Progress>,
+) -> Result<(), CommandError> {
+    validate_asset_url(&asset.url)?;
+    fetch_and_replace(kind, &asset.url, expected_sha256, target, progress).await
+}
+
+/// Does not check the address: call [`install_asset`] instead. Separate only so that the tests can
+/// download from a local server.
+async fn fetch_and_replace(
+    kind: InstallKind,
+    url: &str,
+    expected_sha256: &str,
+    target: &Path,
+    progress: Option<Progress>,
+) -> Result<(), CommandError> {
+    let staging = staging_path(target);
+    let _ = tokio::fs::remove_file(&staging).await;
 
     HttpDownloadProvider::new()
         .download(
-            &asset.url,
+            url,
             &staging,
             Some(expected_sha256),
             Arc::new(AtomicBool::new(false)),
-            Some(progress),
+            progress,
         )
         .await?;
 
@@ -104,3 +128,7 @@ pub fn restart_target(
 pub fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
     crate::platform::updater::spawn_detached_restart(kind, target)
 }
+
+#[cfg(test)]
+#[path = "install_test.rs"]
+mod tests;

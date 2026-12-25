@@ -8,7 +8,7 @@ import { useNodeWidth } from '../../../../hooks/useElementWidth';
 import { useQueueTableConfig } from '../../../../hooks/useQueueTableConfig';
 import { useQueueVirtualScroll } from '../../../../hooks/useQueueVirtualScroll';
 import { useQueuePointerDrag } from '../../../../hooks/useQueuePointerDrag';
-import { GRIP_GUTTER_PX, useTrackTableFit } from '../../../../components/track-table';
+import { GRIP_GUTTER_PX, useTrackTableFit } from '../../../../components/track-table/useTrackTableFit';
 import { createLibraryCellEnv } from '../../../library/sections/libraryColumnCells';
 import { useQueuePanelKeys } from './useQueuePanelKeys';
 import { useQueueSelectionActions } from './useQueueSelectionActions';

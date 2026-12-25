@@ -1,12 +1,14 @@
 //! Commands for managing the music library, indexing, statistics and track metadata.
 
 use super::error::CommandError;
-use super::library_refresh::{ProgressEmitter, finish_scan_locked};
+use super::library_refresh::{
+    ProgressEmitter, finish_scan_locked, prepare_backup, prune_old_backups, remember_scan_roots,
+    scan_roots_with,
+};
 use crate::AppState;
 use domain::queue::QueueItem;
-use library::{LibraryError, ScanOptions, ScanSummary};
+use library::{LibraryScan, ScanOptions};
 use serde::{Deserialize, Serialize};
-use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -30,25 +32,42 @@ pub struct TagRefreshState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanSummaryDto {
+    /// Audio files in the scanned paths.
     pub total_files_found: usize,
+    /// Songs added or read again. A moved song is not among them.
     pub new_or_updated_tracks: usize,
     pub skipped_unchanged: usize,
+    /// Songs whose file was renamed or moved: they keep their plays, rating and playlists.
+    pub relinked: usize,
+    /// Songs removed because their file is gone.
+    pub removed: usize,
     pub errors: usize,
     #[serde(default)]
     pub cancelled: bool,
 }
 
-/// Runs one scan as the library job: progress events, the cancel button and, when it is done,
-/// everything that follows from new files. The folders in `roots` join the library.
-async fn run_scan_job<F>(
+impl From<&LibraryScan> for ScanSummaryDto {
+    fn from(result: &LibraryScan) -> Self {
+        Self {
+            total_files_found: result.scan.total_files_found,
+            new_or_updated_tracks: result.new_or_updated(),
+            skipped_unchanged: result.scan.skipped_unchanged,
+            relinked: result.refresh.relinked,
+            removed: result.refresh.missing_removed,
+            errors: result.scan.errors,
+            cancelled: result.cancelled(),
+        }
+    }
+}
+
+/// Scans `paths` as the library job: progress events, the cancel button and, when it is done,
+/// everything that follows from new, moved and removed files. The folders in `paths` join the
+/// library.
+async fn run_scan_job(
     app: AppHandle,
     state: &AppState,
-    roots: Vec<PathBuf>,
-    scan: impl FnOnce(ScanOptions) -> F,
-) -> Result<ScanSummaryDto, CommandError>
-where
-    F: Future<Output = Result<ScanSummary, LibraryError>>,
-{
+    paths: Vec<PathBuf>,
+) -> Result<ScanSummaryDto, CommandError> {
     let job = state.jobs.library.clone();
     let _guard = job.lock.lock().await;
     let cancel = job.reset_cancel();
@@ -58,8 +77,6 @@ where
     let walk_emitter = Arc::clone(&emitter);
     let read_emitter = Arc::clone(&emitter);
     let options = ScanOptions {
-        force: false,
-        remove_stale: true,
         progress: Some(Arc::new(move |p| {
             read_emitter.publish_phase("reading-tags", p.processed, p.total);
         })),
@@ -67,29 +84,50 @@ where
         on_walk_progress: Some(Arc::new(move |found| {
             walk_emitter.publish_phase("walking", found, 0);
         })),
+        ..ScanOptions::default()
     };
 
-    let result = scan(options).await;
+    let check_emitter = Arc::clone(&emitter);
+    let result = scan_with_backup(&app, state, &paths, options, check_emitter).await;
     emitter.finish();
-    let summary = result?;
+    let result = result?;
 
-    if !summary.cancelled {
-        super::library_refresh::remember_scan_roots(&state.db, roots).await;
+    // The files are in the library even if only the check after the scan was stopped.
+    if !result.scan.cancelled {
+        remember_scan_roots(&state.db, paths).await;
         state.jobs.watched_folders_changed.notify_one();
     }
-    let changed = summary.new_or_updated_tracks + summary.removed_stale;
+    let changed = result.change_count();
     if changed > 0 {
         finish_scan_locked(state, changed).await;
         state.jobs.cover_sync.notify.notify_one();
-        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.new_or_updated_tracks);
+        // The UI reloads on any count above zero, moves and removals included.
+        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, changed);
     }
-    Ok(ScanSummaryDto {
-        total_files_found: summary.total_files_found,
-        new_or_updated_tracks: summary.new_or_updated_tracks,
-        skipped_unchanged: summary.skipped_unchanged,
-        errors: summary.errors,
-        cancelled: summary.cancelled,
-    })
+    Ok(ScanSummaryDto::from(&result))
+}
+
+async fn scan_with_backup(
+    app: &AppHandle,
+    state: &AppState,
+    paths: &[PathBuf],
+    options: ScanOptions,
+    emitter: Arc<ProgressEmitter>,
+) -> Result<LibraryScan, CommandError> {
+    let roots = scan_roots_with(&state.db, paths.to_vec()).await;
+    let backup = prepare_backup(app).await?;
+    let result = library::scan_into_library(
+        &state.scanner,
+        &state.db,
+        &roots,
+        paths,
+        options,
+        Some(backup.clone()),
+        move |p| emitter.publish(p),
+    )
+    .await;
+    prune_old_backups(&backup).await?;
+    Ok(result?)
 }
 
 #[tauri::command]
@@ -103,16 +141,7 @@ pub async fn scan_library(
     }
 
     info!("Library scan started for: {folder_path}");
-    let folder = PathBuf::from(folder_path);
-    let roots = vec![folder.clone()];
-    let state = state.inner();
-    run_scan_job(app, state, roots, |options| async move {
-        let scanner = &state.scanner;
-        scanner
-            .scan_directory_with_options(&folder, &state.db, &options)
-            .await
-    })
-    .await
+    run_scan_job(app, state.inner(), vec![PathBuf::from(folder_path)]).await
 }
 
 #[tauri::command]
@@ -122,27 +151,12 @@ pub async fn scan_paths(
     state: State<'_, AppState>,
 ) -> Result<ScanSummaryDto, CommandError> {
     if paths.is_empty() {
-        return Ok(ScanSummaryDto {
-            total_files_found: 0,
-            new_or_updated_tracks: 0,
-            skipped_unchanged: 0,
-            errors: 0,
-            cancelled: false,
-        });
+        return Ok(ScanSummaryDto::from(&LibraryScan::default()));
     }
 
     info!("Scanning {} specific paths", paths.len());
-    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
-    // A scanned directory becomes a library folder; single files are ignored.
-    let roots = paths.clone();
-    let state = state.inner();
-    run_scan_job(app, state, roots, |options| async move {
-        let scanner = &state.scanner;
-        scanner
-            .scan_paths_with_options(&paths, &state.db, &options)
-            .await
-    })
-    .await
+    let paths = paths.into_iter().map(PathBuf::from).collect();
+    run_scan_job(app, state.inner(), paths).await
 }
 
 #[tauri::command]

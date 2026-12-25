@@ -14,8 +14,6 @@ async function findLibraryTracks(paths: string[]): Promise<Array<FoundTrack | nu
 
 type Options = Pick<
   UseLibraryPlaybackActionsOptions,
-  | 'albums'
-  | 'trackDirectCover'
   | 'setFilePath'
   | 'setActiveTrackId'
   | 'setStatus'
@@ -30,8 +28,6 @@ type Options = Pick<
 
 /** Plays files that were opened, picked or dropped, whether or not they are in the library. */
 export function useFilePlayback({
-  albums,
-  trackDirectCover,
   setFilePath,
   setActiveTrackId,
   setStatus,
@@ -43,28 +39,18 @@ export function useFilePlayback({
   showMessage,
   loc,
 }: Options) {
-  // Player control: load a file directly
+  // Player control: load a file directly. False when it failed, or another one was opened since.
+  // The host names the file to the desktop controls itself, and only if it is still the last one.
   const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
     try {
       setFilePath(path);
       const [found] = await findLibraryTracks([path]);
       const matchingTrack = found?.track;
       setActiveTrackId(matchingTrack ? matchingTrack.id : null);
-      const matchingAlbum = matchingTrack ? albums.find((a) => a.id === matchingTrack.album_id) : null;
-      const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 
       const filename = basenameOf(path);
-      invoke('update_mpris_metadata', {
-        title: matchingTrack?.title || filename,
-        artist: matchingTrack?.artist || 'Local File',
-        album: matchingAlbum?.title || 'Auralune Player',
-        durationMs: matchingTrack?.duration_ms || 0,
-        artUrl: appCover,
-        trackId: matchingTrack?.id ?? null,
-        albumId: matchingAlbum?.id ?? matchingTrack?.album_id ?? null,
-      }).catch((e: unknown) => console.warn('Failed to update MPRIS metadata:', errorMessage(e)));
-
-      await invoke('load_file', { path });
+      const loaded = await invoke<boolean>('load_file', { path });
+      if (loaded === false) return false;
 
       // Linux desktop notification (libnotify / D-Bus)
       if (desktopNotificationsEnabled) {
@@ -126,7 +112,7 @@ export function useFilePlayback({
           await invoke('extend_and_play_queue', { items, offset: 0 });
           await refreshQueue();
         } else {
-          await handleLoadFile(selected[0]);
+          if (!(await handleLoadFile(selected[0]))) return;
           await invoke('play');
           await refreshQueue();
         }
@@ -154,7 +140,8 @@ export function useFilePlayback({
         setFilePath(targetPath);
 
         if (albumPlaybackMode === 'single') {
-          await invoke('load_file', { path: targetPath });
+          const loaded = await invoke<boolean>('load_file', { path: targetPath });
+          if (loaded === false) return;
           await invoke('play');
         } else {
           const item: QueueItem = {

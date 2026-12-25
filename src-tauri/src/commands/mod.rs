@@ -34,6 +34,7 @@ pub mod system;
 pub mod system_icons;
 pub mod themes;
 pub mod tools;
+pub mod ui_settings;
 pub mod updates;
 pub mod uploads;
 pub mod waveform;

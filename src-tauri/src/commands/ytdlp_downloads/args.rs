@@ -31,8 +31,8 @@ pub fn needs_ffmpeg(audio_fmt: &str) -> bool {
 
 /// Returns whether `ffmpeg` is available on the host `PATH` (outside AppImage `APPDIR`).
 pub fn is_ffmpeg_available() -> bool {
-    let host_path = crate::setup::host_path_without_appdir();
-    crate::setup::find_executable_path_in_path(host_path.as_deref(), &["ffmpeg"]).is_some()
+    let host_path = crate::platform::env::host_path_without_appdir();
+    crate::platform::env::find_executable_path_in_path(host_path.as_deref(), &["ffmpeg"]).is_some()
 }
 
 /// Normalizes a requested bitrate string for `--audio-quality`.

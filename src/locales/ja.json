@@ -2399,6 +2399,7 @@
     "subtitle": "音声メタデータタグに基づく安全な一括リネーム",
     "noFilesToRename": "リネームが必要なファイルはありません。",
     "renameSuccess": "{0} 件のファイルをリネームしました。",
+    "renamePartial": "{1} 件中 {0} 件のファイルをリネームしました。残りのファイル名は変更されていません。",
     "renameError": "リネームエラー: {0}",
     "pattern": "ファイル名パターン",
     "availableTags": "利用可能なタグ:",
@@ -2443,7 +2444,7 @@
   "downloadHub": {
     "title": "オーディオダウンロード & ストリームハブ",
     "subtitle": "整合性検証とキュー対応の安全な直接ダウンロード",
-    "directUrl": "音声ファイルの直接 URL (HTTP / HTTPS)",
+    "directUrl": "音声ファイルの直接 URL (HTTPS)",
     "destinationFolder": "保存先フォルダ",
     "selectFolderPlaceholder": "フォルダを選択...",
     "browse": "参照",

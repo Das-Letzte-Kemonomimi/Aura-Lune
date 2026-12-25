@@ -2399,6 +2399,7 @@
     "subtitle": "Renombrado seguro a partir de las etiquetas",
     "noFilesToRename": "No hay archivos que renombrar.",
     "renameSuccess": "{0} archivos renombrados.",
+    "renamePartial": "{0} de {1} archivos renombrados. Los demás conservan su nombre anterior.",
     "renameError": "Error al renombrar: {0}",
     "pattern": "Patrón de nombre",
     "availableTags": "Etiquetas disponibles:",
@@ -2443,7 +2444,7 @@
   "downloadHub": {
     "title": "Centro de descargas y emisiones",
     "subtitle": "Descarga directa y segura de audio con verificación y cola",
-    "directUrl": "URL directa del audio (HTTP / HTTPS)",
+    "directUrl": "URL directa del audio (HTTPS)",
     "destinationFolder": "Carpeta de destino",
     "selectFolderPlaceholder": "Elegir carpeta...",
     "browse": "Examinar",

@@ -2,7 +2,7 @@
 //! anything reads the database.
 
 use super::app_init::DATABASE_FILE;
-use super::database_swap::{finish_interrupted_swap, replace_database};
+use super::database_swap::{finish_interrupted_swap, old_database_waits, replace_database};
 use crate::commands::backup::{InterfacePreferences, restore_backup_file};
 use crate::commands::error::CommandError;
 use crate::commands::integrations::search::secrets::forget_sign_in_files;
@@ -11,6 +11,7 @@ use crate::commands::maintenance::jobs::{
     InterfaceScope, MaintenanceResult, PendingJob, put_result, take_job,
 };
 use crate::commands::maintenance::safety_copies::{find_copy, interface_of};
+use domain::DomainError;
 use std::collections::BTreeSet;
 use std::path::Path;
 use storage::{BackupPart, Database, RestoreMode, RestoreSummary, StorageError};
@@ -96,13 +97,48 @@ async fn restore_backup(
     })
 }
 
+/// Fails while the listener's library waits to be brought back, so that no empty one takes its place.
+fn ensure_library_in_place(db_path: &Path) -> Result<(), StorageError> {
+    if !old_database_waits(db_path) {
+        return Ok(());
+    }
+    Err(DomainError::Validation(
+        "The library could not be put back after an interrupted restore. Nothing is lost: it is in \
+         the same folder, with .previous at the end of its name. Close other programs that may use \
+         it, then start Aura-Lune again."
+            .to_string(),
+    )
+    .into())
+}
+
+/// Leaves what became of `job` for the UI, which reads it at the next start that works.
+fn report(data_dir: &Path, job: PendingJob, done: Result<Done, CommandError>) {
+    if let Err(e) = &done {
+        warn!("Maintenance failed: {e}");
+    }
+    let error = done.as_ref().err().map(ToString::to_string);
+    let done = done.unwrap_or_default();
+    let result = MaintenanceResult {
+        job,
+        error,
+        summary: done.summary,
+        clear: done.clear,
+        interface: done.interface,
+    };
+    if let Err(e) = put_result(data_dir, &result) {
+        warn!("Could not keep the result of the maintenance: {e}");
+    }
+}
+
 /// Opens the library database in `data_dir`. A job that fails changes nothing and is reported to
-/// the UI; it is never a reason not to start.
+/// the UI; it is only a reason not to start when the library cannot be put back in its place.
 pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
     let db_path = data_dir.join(DATABASE_FILE);
     if let Err(e) = finish_interrupted_swap(&db_path) {
         warn!("Could not tidy up after an interrupted restore: {e}");
     }
+    // Before the job is taken: restoring a copy would remove the library that waits.
+    ensure_library_in_place(&db_path)?;
     let Some(job) = take_job(data_dir) else {
         return Database::open(&db_path).await;
     };
@@ -110,6 +146,11 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
     let (db, done) = match &job {
         PendingJob::RestoreCopy { file_name } => {
             let done = restore_copy(data_dir, &db_path, file_name).await;
+            if let Err(e) = ensure_library_in_place(&db_path) {
+                warn!("Could not undo a failed restore");
+                report(data_dir, job, done);
+                return Err(e);
+            }
             (Database::open(&db_path).await?, done)
         }
         PendingJob::Reset { target } => {
@@ -127,20 +168,6 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
             (db, done)
         }
     };
-    if let Err(e) = &done {
-        warn!("Maintenance failed: {e}");
-    }
-    let error = done.as_ref().err().map(ToString::to_string);
-    let done = done.unwrap_or_default();
-    let result = MaintenanceResult {
-        job,
-        error,
-        summary: done.summary,
-        clear: done.clear,
-        interface: done.interface,
-    };
-    if let Err(e) = put_result(data_dir, &result) {
-        warn!("Could not keep the result of the maintenance: {e}");
-    }
+    report(data_dir, job, done);
     Ok(db)
 }

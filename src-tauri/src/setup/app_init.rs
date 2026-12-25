@@ -206,7 +206,7 @@ pub fn init_app(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let init_started = std::time::Instant::now();
     let (data_dir, cache_dir, db) = init_storage_and_paths(app, &rt)?;
-    engine.set_defer_remote_eos(true);
+    engine.set_defer_eos(true);
 
     let (saved_queue, settings) =
         rt.block_on(async { tokio::join!(db.load_queue_state(), db.list_app_settings()) });
@@ -227,7 +227,7 @@ pub fn init_app(
         saved_queue,
         saved_volume,
     ));
-    crate::setup::set_app_data_dir(data_dir.clone());
+    crate::platform::env::set_app_data_dir(data_dir.clone());
 
     let host_bridge = Arc::new(HostPlaybackBridge::new(engine.clone()));
     let integrations = start_integrations(app, &rt, &engine, &host_bridge, &settings);

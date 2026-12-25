@@ -10,6 +10,98 @@
     {
       "en": "The AI model list no longer offers downloads that the app never used. Stem separation and note detection work exactly as before, and if you already downloaded one of those models, you can delete it there to free up space.",
       "pl": "Lista modeli AI nie proponuje już pobierania modeli, których aplikacja nigdy nie używała. Separacja stemów i wykrywanie nut działają tak samo jak wcześniej, a jeśli masz już pobrany taki model, możesz go tam usunąć, aby zwolnić miejsce."
+    },
+    {
+      "en": "Songs keep their plays, ratings and playlists when you delete one of their copies (even if the other one is on an unplugged drive) or rename or move files in a watched folder, also several similar songs at once.",
+      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy usuniesz jedną z ich kopii (nawet jeśli druga jest na odłączonym dysku) lub zmienisz nazwę albo miejsce plików w obserwowanym folderze, także kilku podobnych utworów naraz."
+    },
+    {
+      "en": "Renaming files no longer replaces one song of your library with another, even when you allow overwriting. The rename window now tells you when some files were skipped.",
+      "pl": "Zmiana nazw plików nie zastępuje już jednego utworu z biblioteki innym, nawet gdy zezwolisz na nadpisywanie. Okno zmiany nazw informuje teraz, gdy część plików została pominięta."
+    },
+    {
+      "en": "If restoring a safety copy is interrupted and your library cannot be put back right away, Aura-Lune now tells you instead of starting with an empty library. A restore that failed is also reported the next time the app starts.",
+      "pl": "Jeśli przywracanie kopii bezpieczeństwa zostanie przerwane i nie da się od razu przywrócić biblioteki, Aura-Lune poinformuje o tym, zamiast uruchamiać się z pustą biblioteką. O nieudanym przywracaniu dowiesz się też przy następnym uruchomieniu."
+    },
+    {
+      "en": "While an update waits to be installed, restoring settings, sound or a safety copy is refused right away and no longer pushes out older safety copies.",
+      "pl": "Gdy aktualizacja czeka na instalację, przywracanie ustawień, brzmienia lub kopii bezpieczeństwa jest od razu odrzucane i nie wypiera już starszych kopii."
+    },
+    {
+      "en": "Editing a song's year now works for MP3, M4A, WAV and AIFF files too, and saving other tags no longer clears the year in your library.",
+      "pl": "Zmiana roku utworu działa teraz także w plikach MP3, M4A, WAV i AIFF, a zapis innych tagów nie usuwa już roku z biblioteki."
+    },
+    {
+      "en": "A muted player now stays muted when the sleep timer fades out, and starting a new timer during the fade restores your volume first.",
+      "pl": "Wyciszony odtwarzacz pozostaje wyciszony, gdy wyłącznik czasowy ścisza dźwięk, a ustawienie nowego czasu w trakcie ściszania najpierw przywraca Twoją głośność."
+    },
+    {
+      "en": "Clicking a song that has just been removed from the queue no longer plays the song next to it. The queue refreshes instead.",
+      "pl": "Kliknięcie utworu, który właśnie zniknął z kolejki, nie odtwarza już sąsiedniego. Zamiast tego kolejka się odświeża."
+    },
+    {
+      "en": "The player freezes less often between two songs when the next one is slow to open.",
+      "pl": "Odtwarzacz rzadziej zacina się między utworami, gdy następny wolno się otwiera."
+    },
+    {
+      "en": "The position is right again when a jump to another place in a song does not work.",
+      "pl": "Pozycja w utworze jest znów poprawna, gdy przeskok w inne miejsce się nie uda."
+    },
+    {
+      "en": "A saved stem mix with the master volume at zero now loads silent, not at full level.",
+      "pl": "Zapisany miks ścieżek z głośnością główną ustawioną na zero wczytuje się teraz wyciszony, a nie na pełnym poziomie."
+    },
+    {
+      "en": "The Download Hub now accepts only secure (https) addresses on the internet. Links starting with http:// and addresses in your home network no longer work there.",
+      "pl": "Centrum Pobierania przyjmuje teraz tylko bezpieczne adresy (https) w internecie. Linki zaczynające się od http:// i adresy w sieci domowej już tam nie działają."
+    },
+    {
+      "en": "Cancelling a download now works right away, even when the server does not respond.",
+      "pl": "Anulowanie pobierania działa teraz od razu, nawet gdy serwer nie odpowiada."
+    },
+    {
+      "en": "Diagnostic reports now hide more kinds of passwords, tokens and cookies.",
+      "pl": "Raporty diagnostyczne ukrywają teraz więcej rodzajów haseł, tokenów i ciasteczek."
+    },
+    {
+      "en": "Chords you corrected by hand are kept when copies of a song are merged.",
+      "pl": "Ręcznie poprawione akordy zostają zachowane przy scalaniu kopii utworu."
+    },
+    {
+      "en": "With playback set to \"Single track\", opening two files one right after the other now plays the last one, even if the first is on a slow drive. If a file you pick cannot be opened, the song from before no longer starts again.",
+      "pl": "Przy ustawieniu „Pojedynczy utwór” po szybkim otwarciu dwóch plików gra teraz ten ostatni, nawet jeśli pierwszy jest na wolnym dysku. Jeśli wybranego pliku nie da się otworzyć, poprzedni utwór nie zaczyna już grać od nowa."
+    },
+    {
+      "en": "A song that is still loading is no longer sent to Last.fm or ListenBrainz as already played.",
+      "pl": "Utwór, który dopiero się wczytuje, nie jest już wysyłany do Last.fm ani ListenBrainz jako odtworzony."
+    },
+    {
+      "en": "Pressing pause or stop while the next song loads now works: the song no longer starts by itself.",
+      "pl": "Pauza lub zatrzymanie w trakcie wczytywania następnego utworu działa: utwór nie rusza już sam."
+    },
+    {
+      "en": "Converting a song no longer replaces a file that already has the same name. The converted song is now saved next to it as \"Song (2)\".",
+      "pl": "Konwersja utworu nie zastępuje już pliku o tej samej nazwie. Przekonwertowany utwór zapisuje się teraz obok niego jako „Utwór (2)”."
+    },
+    {
+      "en": "Songs keep their plays, ratings and playlists when you rename or move their files while folder watching is off and then scan the folder. Aura-Lune now also saves a safety copy of the library before a scan moves or removes any song, and tells you how many it found again or removed.",
+      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy zmienisz nazwę lub miejsce ich plików przy wyłączonym obserwowaniu folderów, a potem przeskanujesz folder. Aura-Lune zapisuje też kopię bezpieczeństwa biblioteki, zanim skanowanie przeniesie lub usunie jakikolwiek utwór, i podaje, ile utworów odnalazło lub usunęło."
+    },
+    {
+      "en": "Refreshing the library no longer removes a song whose file is moved to another folder while the refresh is running.",
+      "pl": "Odświeżanie biblioteki nie usuwa już utworu, którego plik trafi do innego folderu w trakcie odświeżania."
+    },
+    {
+      "en": "When your Jellyfin server sends Aura-Lune on to a different server, your sign-in is no longer passed along. If your own server has moved to a new address, enter it in Providers.",
+      "pl": "Gdy Twój serwer Jellyfin przekierowuje Aura-Lune na inny serwer, dane logowania nie są już tam przekazywane. Jeśli Twój serwer ma nowy adres, wpisz go w oknie Dostawcy."
+    },
+    {
+      "en": "The app now also starts when part of its library file is damaged, so you can go back to a safety copy in Settings.",
+      "pl": "Aplikacja uruchamia się teraz także wtedy, gdy część pliku biblioteki jest uszkodzona, więc można wrócić do kopii bezpieczeństwa w Ustawieniach."
+    },
+    {
+      "en": "Repairing the library database in Settings now also works when the part that makes searching and sorting fast is damaged. Your songs, playlists and plays stay as they are.",
+      "pl": "Naprawa bazy danych biblioteki w Ustawieniach działa teraz także wtedy, gdy uszkodzona jest część przyspieszająca wyszukiwanie i sortowanie. Utwory, playlisty i odtworzenia zostają bez zmian."
     }
   ]
 }

@@ -37,12 +37,17 @@ pub async fn save_queue_as_playlist(
     state: State<'_, AppState>,
 ) -> Result<i64, CommandError> {
     info!("Tauri command: save_queue_as_playlist('{}')", name);
-    let entries: Vec<Result<i64, String>> = state.engine.with_queue(|q| {
-        q.items
-            .iter()
-            .map(|item| item.track_id.ok_or_else(|| item.uri.clone()))
-            .collect()
-    });
+    // In turn: a track added just before is saved too.
+    let entries: Vec<Result<i64, String>> = state
+        .run_in_order(|state| {
+            state.engine.with_queue(|q| {
+                q.items
+                    .iter()
+                    .map(|item| item.track_id.ok_or_else(|| item.uri.clone()))
+                    .collect()
+            })
+        })
+        .await?;
     if entries.is_empty() {
         return Err(CommandError::validation("The playback queue is empty"));
     }

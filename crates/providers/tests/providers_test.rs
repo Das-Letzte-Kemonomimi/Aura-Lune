@@ -3,7 +3,7 @@ use providers::model::{
     build_provider_cover_url, parse_logical_uri,
 };
 use providers::shared::{
-    StreamUrlCache, now_epoch_ms, parse_duration_text_ms, validate_self_hosted_url,
+    ProviderHttp, StreamUrlCache, now_epoch_ms, parse_duration_text_ms, validate_self_hosted_url,
 };
 use providers::{
     DEFAULT_PROVIDER_ID, JellyfinConfig, NavidromeConfig, ProviderRegistry, YouTubeConfig,
@@ -770,4 +770,23 @@ async fn a_file_downloaded_by_the_fallback_client_is_not_downloaded_again() {
 
     assert_eq!(downloads.load(Ordering::SeqCst), 1);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Navidrome and Jellyfin often run on this computer or in the home network.
+#[tokio::test]
+async fn self_hosted_client_reaches_localhost_by_name() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 2048]);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    });
+    let http = ProviderHttp::new_direct(std::time::Duration::from_secs(5));
+    let request = http
+        .client()
+        .unwrap()
+        .get(format!("http://localhost:{port}/rest/ping"));
+    assert!(http.send(request).await.unwrap().status().is_success());
 }

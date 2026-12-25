@@ -21,7 +21,7 @@ Follow this end-to-end checklist whenever a change spans the Rust backend and Re
 2. **Blocking contract**: Make the function `pub async fn` and run blocking work (engine/pipeline locks, audio decoding, sleeps, subprocesses) inside `tokio::task::spawn_blocking` after cloning `AppState`; use `tokio::fs` for async file I/O.
 3. **Path & security contract**:
    - Validate UI-supplied paths via `commands/paths.rs` (`paths::ensure_writable` / `paths::ensure_readable(path, &[AUDIO_EXTENSIONS|IMAGE_EXTENSIONS])`) and read/write only the returned `PathBuf`.
-   - Validate outbound URLs via `metadata::net_guard::ensure_public_https_url`. Never loosen WebView `connect-src` in `src-tauri/tauri.conf.json`.
+   - Validate outbound URLs from the UI via `metadata::net_guard::ensure_public_https_url` and fetch them with `metadata::http::LazyClient::public`. Never loosen WebView `connect-src` in `src-tauri/tauri.conf.json`.
    - Commands reading playback state must call `snapshot_status`, never `tick_status`.
 4. **Error contract**: Return `Result<T, CommandError>` (`commands/error.rs`). Propagate crate errors with `?` or `.map_err(|e| CommandError::from(e).context("Failed to ..."))` — never `Result<_, String>` or `.to_string()`.
 5. DTOs use `#[derive(Serialize, Deserialize)]` with `snake_case` fields (frontend invokes with `camelCase` args).
@@ -40,7 +40,7 @@ Follow this end-to-end checklist whenever a change spans the Rust backend and Re
 
 1. Define shared backend types once in `src/types/<domain>.ts` (re-export in `types/player.ts` if playback-related).
 2. Call `invoke<T>('command_name', { camelCaseArgs })` exclusively from `src/api/ipc.ts` inside a domain hook (`src/hooks/use*Manager.ts`), handling errors via `catch (e: unknown)` + `errorMessage(e)` / `isIpcError(e, code?)`.
-   - Persisted settings: add key to `SETTING_KEYS` in `src/api/settings.ts` and use `getSetting` / `setSetting`.
+   - Persisted settings: use `getSetting` / `setSetting` from `src/api/settings.ts`. Add a new key to `SETTING_KEYS` there, to `UI_SETTING_KEYS` in `src-tauri/src/commands/ui_settings.rs` (any other key is refused with `validation`) and to a class in `crates/storage/src/backup/setting_class.rs`. If saving it needs a command of its own (e.g. to reload providers), use `READ_ONLY_SETTING_KEYS` / `UI_READ_ONLY_SETTING_KEYS` instead. Never list provider addresses, sign-ins or library folders.
    - Events (`auralune://<kebab-name>`): subscribe with `useTauriEvent(name, handler, enabled?)`, never raw `listen()`.
    - Modals: add open/payload state in `hooks/useModalManager.ts`, write a host in `components/modals/hosts/` that lazy-loads the modal and reads its values from the app contexts, and render it in `components/modals/AppModalsContainer.tsx`.
 

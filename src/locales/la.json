@@ -2399,6 +2399,7 @@
     "subtitle": "Tuta renominatio fasciculorum secundum notas metadatae",
     "noFilesToRename": "Nulli fasciculi renominandi sunt.",
     "renameSuccess": "Feliciter {0} fasciculi renominati sunt.",
+    "renamePartial": "Renominati sunt {0} ex {1} fasciculis. Ceteri nomina pristina servaverunt.",
     "renameError": "Error in renominando: {0}",
     "pattern": "Schema nominandi",
     "availableTags": "Notae praesto:",
@@ -2443,7 +2444,7 @@
   "downloadHub": {
     "title": "Centrum demptionis et effusionis sonorum",
     "subtitle": "Tuta et directa demptio sonorum cum verificatione",
-    "directUrl": "Directus URL fasciculi soni (HTTP / HTTPS)",
+    "directUrl": "Directus URL fasciculi soni (HTTPS)",
     "destinationFolder": "Capsa destinata",
     "selectFolderPlaceholder": "Elige capsam...",
     "browse": "Percurre",

@@ -54,7 +54,7 @@ impl YtDlpDownloadManager {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
-        crate::setup::lower_child_priority(&mut cmd);
+        crate::platform::env::lower_child_priority(&mut cmd);
 
         info!("Starting yt-dlp download job {job_id} for {url}");
         let mut child = match cmd.spawn() {
