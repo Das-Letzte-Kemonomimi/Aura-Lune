@@ -12,7 +12,7 @@ Aura-Lune is a Linux-first, Poweramp & foobar2000-inspired music player built wi
                                     │ IPC (Tauri v2 non-blocking async invoke)
 ┌───────────────────────────────────▼────────────────────────────────────┐
 │              Tauri v2 Native Host (auralune-desktop)                   │
-│   setup/ (app_init, linux_env, tray)                                   │
+│   setup/ (app_init, tray), platform/ (env, dialogs, paths, etc.)       │
 │   commands/ (playback, dsp, library, stems, metadata, devices, queue,  │
 │              playlists, themes, bookmarks, renamer, downloads, etc.)   │
 └───────┬──────────────┬──────────────┬──────────────┬───────────┬───────┘
