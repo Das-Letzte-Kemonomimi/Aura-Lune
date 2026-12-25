@@ -236,7 +236,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `check_export_target` | async | 1 | Tells the UI whether it has to ask before exporting to `output_path`. |
-| `transcode_file` | async | 1 | Converts an audio file. |
+| `transcode_file` | async | 1 | Converts a file and returns where the result was saved. |
 
 ### `src-tauri/src/commands/fonts.rs`
 

@@ -35,10 +35,14 @@ function makeTrack(path: string): TrackRecord {
   };
 }
 
-/** Answers backend commands by name; the export target is free unless `answers` says otherwise. */
+/**
+ * Answers backend commands by name. Unless `answers` says otherwise, the export target is free and
+ * the export is saved there.
+ */
 function answerCommands(answers: Record<string, unknown> = {}) {
   const all: Record<string, unknown> = { check_export_target: { status: 'free' }, ...answers };
-  invokeMock.mockImplementation(async (cmd: string) => all[cmd]);
+  invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) =>
+    cmd === 'transcode_file' && !(cmd in all) ? args?.outputPath : all[cmd]);
 }
 
 /** The arguments of each call of a command. */
@@ -122,11 +126,11 @@ describe('useTranscodeManager', () => {
     const props = createProps();
     const rendered = makeTrack('/music/rendered.opus');
 
-    let resolveTranscode!: () => void;
+    let resolveTranscode!: (savedPath: string) => void;
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === 'check_export_target') return Promise.resolve({ status: 'free' });
       if (cmd === 'transcode_file') {
-        return new Promise<void>((resolve) => {
+        return new Promise<string>((resolve) => {
           resolveTranscode = resolve;
         });
       }
@@ -147,7 +151,7 @@ describe('useTranscodeManager', () => {
     });
 
     await act(async () => {
-      resolveTranscode();
+      resolveTranscode(rendered.path);
       await transcodePromise;
     });
 
@@ -164,6 +168,24 @@ describe('useTranscodeManager', () => {
     });
 
     expect(props.handleAddTrackToQueue).toHaveBeenCalledWith(rendered);
+  });
+
+  it('uses the name that was really saved when the chosen one was taken meanwhile', async () => {
+    const props = createProps();
+    const saved = '/music/song (2).opus';
+    answerCommands({ transcode_file: saved });
+
+    const { result } = renderHook(() => useTranscodeManager(props));
+    act(() => result.current.setTranscodeOutput('/music/song.opus'));
+    await act(async () => {
+      await result.current.handleTranscode();
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('scan_paths', { paths: [saved] });
+    expect(invokeMock).toHaveBeenCalledWith('get_library_track', { trackId: null, path: saved });
+    expect(result.current.lastExportedTrack?.path).toBe(saved);
+    expect(props.handleAddTrackToQueue).toHaveBeenCalledWith(expect.objectContaining({ path: saved }));
+    expect(props.showMessage).toHaveBeenLastCalledWith(expect.stringContaining(saved));
   });
 
   it('updates output filename correctly when format changes', () => {

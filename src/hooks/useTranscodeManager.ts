@@ -151,8 +151,8 @@ export function useTranscodeManager({
       return;
     }
 
-    // Opening starts a fresh export: a path typed for an earlier one is not carried over, so it
-    // cannot be overwritten by accident.
+    // Opening starts a fresh export: a path typed for an earlier one is not carried over, so the
+    // new file is not named after it.
     setTranscodeOutput(defaultExportPath(source, transcodeFormat, lastExportDir));
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs only when the dialog opens
   }, [isExportOpen]);
@@ -302,7 +302,8 @@ export function useTranscodeManager({
     setTranscodeElapsedSeconds(0);
     showMessage(t.notifications.exportStartedBackground);
     try {
-      await invoke('transcode_file', {
+      // A file that took this name during the export is kept, so the result can have another one.
+      const savedPath = await invoke<string>('transcode_file', {
         inputPath,
         outputPath,
         format: exportFormatOf(format, bitrate),
@@ -313,14 +314,14 @@ export function useTranscodeManager({
 
       let renderedTrack: TrackRecord | null = null;
       try {
-        await invoke('scan_paths', { paths: [outputPath] });
-        renderedTrack = await invoke<TrackRecord | null>('get_library_track', { trackId: null, path: outputPath });
+        await invoke('scan_paths', { paths: [savedPath] });
+        renderedTrack = await invoke<TrackRecord | null>('get_library_track', { trackId: null, path: savedPath });
       } catch (scanErr) {
         console.warn('Automatic indexing of the rendered file failed:', scanErr);
       }
 
       renderedTrack ??= placeholderTrack({
-        path: outputPath,
+        path: savedPath,
         format,
         source,
         range,
@@ -333,8 +334,8 @@ export function useTranscodeManager({
         await handleAddTrackToQueue(renderedTrack);
       }
 
-      setLastExportDir(dirnameOf(outputPath));
-      showMessage(fmt(t.notifications.transcodeSuccessMsg, outputPath));
+      setLastExportDir(dirnameOf(savedPath));
+      showMessage(fmt(t.notifications.transcodeSuccessMsg, savedPath));
       await loadLibrary();
     } catch (e: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);

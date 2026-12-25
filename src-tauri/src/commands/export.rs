@@ -66,14 +66,10 @@ impl TakenPath {
     }
 }
 
-/// Whether there is a file at `path`. A folder is an error: nothing can be exported to it.
-async fn is_taken(path: &Path) -> Result<bool, CommandError> {
-    match tokio::fs::metadata(path).await {
-        Ok(meta) if meta.is_dir() => Err(CommandError::validation("The target is a folder")),
-        Ok(_) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(e.into()),
-    }
+/// [`paths::ensure_exportable`] off the async threads.
+async fn ensure_exportable(chosen: &str) -> Result<PathBuf, CommandError> {
+    let chosen = PathBuf::from(chosen);
+    tokio::task::spawn_blocking(move || paths::ensure_exportable(&chosen)).await?
 }
 
 /// The first of `Song (2).opus`, `Song (3).opus`, … that no file has.
@@ -93,8 +89,8 @@ pub async fn inspect_export_target(
     input_path: &str,
     output_path: &str,
 ) -> Result<ExportTarget, CommandError> {
-    let resolved = paths::ensure_writable_async(output_path).await?;
-    if !is_taken(&resolved).await? {
+    let resolved = ensure_exportable(output_path).await?;
+    if !tokio::fs::try_exists(&resolved).await? {
         return Ok(ExportTarget::Free);
     }
     let input = audio_engine::uri::local_path(input_path);
@@ -117,11 +113,17 @@ pub async fn inspect_export_target(
     Ok(ExportTarget::Exists { free_path })
 }
 
-/// Converts a file. `progress` gets the percentage, the position and the duration in ms.
+/// Converts a file and returns where the result was saved. `progress` gets the percentage, the
+/// position and the duration in ms.
 ///
 /// A file at the output path is only replaced with `allow_overwrite`, and never one of the library
-/// or the source.
-pub async fn export_audio<F>(db: &Database, job: ExportJob, progress: F) -> Result<(), CommandError>
+/// or the source: the export is then refused. If the file appears or joins the library only during
+/// the export, the finished one gets a free name instead, as in `Song (2).opus`.
+pub async fn export_audio<F>(
+    db: &Database,
+    job: ExportJob,
+    progress: F,
+) -> Result<PathBuf, CommandError>
 where
     F: Fn(f64, u64, u64) + Send + 'static,
 {
@@ -131,13 +133,13 @@ where
         let input = audio_engine::uri::local_path(&job.input_path);
         paths::ensure_readable_async(input, paths::AUDIO_EXTENSIONS).await?
     };
-    let output = paths::ensure_writable_async(&job.output_path).await?;
+    let output = ensure_exportable(&job.output_path).await?;
     let taken = TakenPath {
         source: input.clone(),
         spelled: job.output_path.clone(),
         resolved: output.to_string_lossy().into_owned(),
     };
-    if is_taken(&output).await? {
+    if tokio::fs::try_exists(&output).await? {
         if taken.is_protected(db).await? {
             return Err(CommandError::validation(
                 "The target file is the source or belongs to a song of the library",
@@ -152,7 +154,7 @@ where
     let db = db.clone();
     let runtime = tokio::runtime::Handle::current();
     // The library may have taken the file in since the check above.
-    let may_replace = move |_: &Path| {
+    let may_replace = move || {
         job.allow_overwrite
             && !runtime
                 .block_on(taken.is_protected(&db))
@@ -162,7 +164,7 @@ where
                 })
     };
     tokio::task::spawn_blocking(move || {
-        Transcoder::transcode_with_dsp_and_progress(
+        let written = Transcoder::transcode_with_dsp_and_progress(
             &input,
             &output,
             job.format,
@@ -170,10 +172,13 @@ where
             job.time_range.as_ref(),
             may_replace,
             Some(progress),
-        )
+        )?;
+        Ok(paths::in_chosen_folder(
+            &PathBuf::from(job.output_path),
+            written,
+        ))
     })
     .await?
-    .map_err(CommandError::from)
 }
 
 /// Tells the UI whether it has to ask before exporting to `output_path`.
@@ -186,8 +191,8 @@ pub async fn check_export_target(
     inspect_export_target(&state.db, &input_path, &output_path).await
 }
 
-/// Converts an audio file. An existing file at `output_path` is replaced only with
-/// `allow_overwrite`, and never one that belongs to a library track.
+/// Converts a file and returns where the result was saved. An existing file at `output_path` is
+/// replaced only with `allow_overwrite`, and never one that belongs to a library track.
 #[tauri::command]
 pub async fn transcode_file(
     app_handle: tauri::AppHandle,
@@ -197,7 +202,7 @@ pub async fn transcode_file(
     dsp_settings: Option<DspExportSettings>,
     time_range: Option<TimeRange>,
     allow_overwrite: Option<bool>,
-) -> Result<(), CommandError> {
+) -> Result<String, CommandError> {
     let db = app_handle.state::<AppState>().db.clone();
     let job = ExportJob {
         input_path,
@@ -207,7 +212,7 @@ pub async fn transcode_file(
         time_range,
         allow_overwrite: allow_overwrite.unwrap_or(false),
     };
-    export_audio(&db, job, move |percent, position_ms, duration_ms| {
+    let written = export_audio(&db, job, move |percent, position_ms, duration_ms| {
         let _ = app_handle.emit(
             "transcode_progress",
             serde_json::json!({
@@ -217,5 +222,6 @@ pub async fn transcode_file(
             }),
         );
     })
-    .await
+    .await?;
+    Ok(written.to_string_lossy().into_owned())
 }
