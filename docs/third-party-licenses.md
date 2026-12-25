@@ -24,10 +24,10 @@ The register below documents the licences of the key system dependencies, librar
 | Component | Provider / Source | Code / Model Licence | Distribution notes |
 | :--- | :--- | :--- | :--- |
 | **Spotify Basic Pitch** | Spotify Audio Intelligence Lab | **Apache-2.0** | Commercial and non-commercial use allowed; compatible with GPL-3.0. The model is not bundled in git or in the AppImage; the user downloads it optionally. |
-| **HTDemucs v4** | Meta AI Research | **MIT (code) / CC-BY-NC 4.0 (weights)** | Non-commercial use of the weights in the default version. The model is not bundled in git or in the AppImage. The user decides whether to download it or uses the built-in DSP fallback. |
+| **HTDemucs v4** | Meta AI Research | **MIT (code) / CC-BY-NC 4.0 (weights)** | Non-commercial use of the weights in the default version. The model is not bundled in git or in the AppImage. The user can download it, but the app does not run it yet: separation always uses the built-in DSP. |
 | **Open-Unmix** | Inria / Sony CSL | **MIT** | A fully open alternative for 4-stem separation with open weights. |
 | **Classic DSP Engine (Chords, Notes, Stems)** | Auralune Native (original Rust code) | **GPL-3.0-or-later** | Our own implementation based on Goertzel algorithms, Viterbi HMM and Linkwitz-Riley filters, without external ML libraries. |
-| **ONNX Runtime (`ort`)** | Microsoft | **MIT** | A thin FFI wrapper linked dynamically to the system's `libonnxruntime.so`. |
+| **`tract`** | Sonos | **MIT / Apache-2.0** | ONNX inference library written in Rust, compiled into the app. It runs the CLAP sound similarity model. |
 
 ---
 

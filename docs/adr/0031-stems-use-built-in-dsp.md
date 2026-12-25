@@ -14,7 +14,7 @@ Every separation uses the in-house harmonic/percussive algorithm (HPSS) with fil
 ## Consequences
 
 - Separation works offline with nothing to download.
-- Downloading a separation model does not change the result, although the README and feature matrix present HTDemucs as an available engine.
+- Downloading a separation model does not change the result.
 - Results are labelled with a model name that did not produce them.
 
 ## Sources
