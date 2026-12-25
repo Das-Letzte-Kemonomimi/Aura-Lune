@@ -26,6 +26,7 @@ use crate::setup::tempo_analysis::TempoAnalysis;
 use crate::setup::text_encoder::TextEncoderCache;
 use crate::setup::window_activity::WindowActivityState;
 use audio_engine::AudioEngine;
+use audio_engine::sync::RwLockExt;
 use desktop_integration::{ControlIpcServer, DiscordRpcController, MediaControls};
 use downloads::DownloadManager;
 use library::LibraryScanner;
@@ -214,7 +215,7 @@ pub struct LibraryJobs {
 
 pub struct ProviderRuntime {
     /// YouTube Music, Navidrome and Jellyfin. Empty until [`Self::mark_ready`]; read it through
-    /// `commands::integrations::search::current_registry`, which waits for that.
+    /// [`Self::ready_registry`], which waits for that.
     pub registry: RwLock<Arc<ProviderRegistry>>,
     /// Currently selected provider ID for the Search tab.
     pub active: RwLock<String>,
@@ -277,5 +278,11 @@ impl ProviderRuntime {
         if outcome.is_err() {
             tracing::warn!("The providers are still not ready; going on without them");
         }
+    }
+
+    /// The providers, once startup has read their sign-ins (see [`Self::wait_ready`]).
+    pub async fn ready_registry(&self) -> Arc<ProviderRegistry> {
+        self.wait_ready().await;
+        Arc::clone(&self.registry.read_safe())
     }
 }
