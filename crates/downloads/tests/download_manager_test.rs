@@ -366,3 +366,57 @@ async fn wait_for_job(
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_folder_link_into_a_system_directory_is_refused() {
+    let dir = temp_dir("system_link");
+    std::os::unix::fs::symlink("/etc", dir.join("link")).unwrap();
+    for target in ["link/x.flac", "link/new/x.flac"] {
+        let checked = validate_safe_destination_path(&dir.join(target));
+        assert!(checked.is_err(), "{checked:?}");
+    }
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_as_the_target_file_is_replaced_not_followed() {
+    let dir = temp_dir("file_link");
+    let other = dir.join("other.bin");
+    fs::write(&other, b"untouched").unwrap();
+    let dest = dir.join("model.bin");
+    std::os::unix::fs::symlink(&other, &dest).unwrap();
+    download_to(&dest).await;
+    assert_eq!(fs::read(&other).unwrap(), b"untouched");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_dangling_link_as_the_target_file_can_be_replaced() {
+    let dir = temp_dir("dangling_link");
+    let missing = dir.join("missing.bin");
+    let dest = dir.join("model.bin");
+    std::os::unix::fs::symlink(&missing, &dest).unwrap();
+    download_to(&dest).await;
+    assert!(!missing.exists());
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// Downloads [`BODY`] and checks that `dest` is now a file with it, not a link.
+#[cfg(unix)]
+async fn download_to(dest: &Path) {
+    HttpDownloadProvider::new()
+        .download(
+            &serve_once("200 OK", BODY),
+            dest,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(fs::symlink_metadata(dest).unwrap().is_file());
+    assert_eq!(fs::read(dest).unwrap(), BODY);
+}
