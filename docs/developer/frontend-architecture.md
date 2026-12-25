@@ -54,7 +54,7 @@ Reference for the React 19 + TypeScript frontend in `src/`. Rules agents must fo
 - **`usePlaylistManager`**: The open playlist, plus `hooks/playlists/`: `usePlaylistCrud` (with M3U8 import/export), `usePlaylistTracks` and `useRadioStations`. It also remembers which playlist the queue items made by playing a playlist came from (`queueOrigins`, `utils/playlistOrigins.ts`; not saved). Matching the playing item's id against it lets Now Playing show "Playing from playlist" and offer "Remove from playlist"; replacing the queue with anything else makes the match stop on its own.
 - **`useTranscodeManager`**: Audio conversion jobs, background progress tracking, and range exports. File names, ranges and formats are worked out in `utils/transcodeRequest.ts`.
 - **`useMusicBrainzManager`**: MusicBrainz release queries, cover art fetching, and manual cover uploads.
-- **`useScrobblerManager`**: Last.fm and ListenBrainz session authentication and scrobble dispatch.
+- **`useScrobblerManager`**: Last.fm and ListenBrainz session authentication and scrobble dispatch. `useScrobbleTracker` decides when a song counts: not while it loads, and not while the status still carries the position of the song before it.
 - **`useSessionManager`**: App session bootstrap, audio health check, and system diagnostic reporting.
 - **`useAmbienceMode`**: The particle effect (`AMBIENCE_MODES` in `components/player/ambienceModes.ts`). The same file has `useAmbienceOpacity`, `useAmbienceDetail` and `useAmbienceReactive` (move with the music); `AnimeAmbienceFX` reads the last two itself, so the main window and Full Screen agree.
 - **`useVolumeUnit`**: Toggle volume display between percent (`%`) and decibels (`dBFS`).
