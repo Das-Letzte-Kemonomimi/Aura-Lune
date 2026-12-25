@@ -348,7 +348,9 @@ impl CoverArtArchiveClient {
     }
 
     async fn get_json_with(&self, http: &http::LazyClient, url: &str) -> Option<serde_json::Value> {
-        let resp = tokio::time::timeout(FAST_SEARCH_TIMEOUT, http.client().ok()?.get(url).send())
+        let request = http.client().ok()?.get(url);
+        self.note_sent();
+        let resp = tokio::time::timeout(FAST_SEARCH_TIMEOUT, request.send())
             .await
             .ok()?
             .ok()?;
