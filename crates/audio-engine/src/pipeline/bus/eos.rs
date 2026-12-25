@@ -3,7 +3,8 @@
 use super::*;
 
 impl AudioEngine {
-    /// End of track: "stop after current", repeat, or move to the next one.
+    /// End of track: handled right here, or left to the host as `PlayerEvent::EosPending` when
+    /// [`Self::set_defer_eos`] is on. In that case nothing changes yet.
     pub(crate) fn handle_eos(&self, events: &mut Vec<PlayerEvent>) {
         // A manual Next/Previous is already moving the queue (its fade-out can span the end of the
         // track); advancing here as well would skip a song.
@@ -11,6 +12,43 @@ impl AudioEngine {
             info!("End of track during a manual track switch; the switch owns the queue");
             return;
         }
+        if !self.defer_eos.load(Ordering::Relaxed) {
+            self.run_eos(events);
+            return;
+        }
+        if self.eos_pending.swap(true, Ordering::SeqCst) {
+            info!("End of track while the one before it is still pending; ignoring it");
+            return;
+        }
+        events.push(PlayerEvent::EosPending(self.eos_ticket()));
+    }
+
+    fn eos_ticket(&self) -> EosTicket {
+        let inner = self.inner.lock_safe();
+        EosTicket {
+            load_generation: self.load_generation.load(Ordering::SeqCst),
+            source_gen: inner.transport.source_gen,
+            seek_seq: inner.transport.seek_seq,
+        }
+    }
+
+    /// Does what the end of a track calls for (`PlayerEvent::EosPending`): stops, repeats or loads
+    /// the next track. Call it off the ticker thread. Returns the events to handle, none when the
+    /// listener has loaded, switched, seeked or stopped since.
+    pub fn finish_eos(&self, ticket: EosTicket) -> Vec<PlayerEvent> {
+        // Before the load, not after it: a very short next track can end while this still runs.
+        self.eos_pending.store(false, Ordering::SeqCst);
+        if self.is_changing_track() || self.eos_ticket() != ticket {
+            info!("The end of track was overtaken by a newer load, switch or seek");
+            return Vec::new();
+        }
+        let mut events = Vec::new();
+        self.run_eos(&mut events);
+        events
+    }
+
+    /// "Stop after current", repeat, or move to the next track.
+    fn run_eos(&self, events: &mut Vec<PlayerEvent>) {
         // The "Stop After Current Track" flag (foobar2000 classic) is one-shot.
         if self.stop_after_current.swap(false, Ordering::SeqCst) {
             info!(
@@ -61,10 +99,9 @@ impl AudioEngine {
             self.mark_stopped();
             return;
         };
-        // A remote track would resolve over the network here, on the ticker thread: hand it to the
-        // host instead (see `finish_replay`).
-        if self.defer_remote_eos.load(Ordering::Relaxed) && uri.starts_with("auralune-provider://")
-        {
+        // A remote track resolves over the network: the host does that, and reports what went wrong
+        // (see `finish_replay`).
+        if self.defer_eos.load(Ordering::Relaxed) && uri.starts_with("auralune-provider://") {
             info!(
                 "{}: deferring the remote repeat to the background loader",
                 reason
@@ -77,7 +114,13 @@ impl AudioEngine {
             "{}: reloading and replaying the track from the start: {}",
             reason, uri
         );
-        if let Err(e) = self.load_uri(&uri) {
+        let own_load = self.load_generation.load(Ordering::SeqCst) + 1;
+        let loaded = self.load_uri_checked(&uri);
+        if matches!(loaded, Ok(false)) || self.is_load_superseded(own_load) {
+            info!("{reason}: the repeat was superseded by a newer selection");
+            return;
+        }
+        if let Err(e) = loaded {
             let message = redact_urls(&format!("Failed to repeat track: {e}"));
             error!("{message}");
             self.mark_stopped();
@@ -92,15 +135,29 @@ impl AudioEngine {
         }
     }
 
+    /// Whether something else has loaded or is switching tracks since the load numbered
+    /// `own_load` (see `load_generation`).
+    fn is_load_superseded(&self, own_load: u64) -> bool {
+        self.manual_switches.load(Ordering::SeqCst) > 0
+            || self.load_generation.load(Ordering::SeqCst) != own_load
+    }
+
     /// Automatically moves to the next track in the queue, fading it in if a crossfade is set.
     /// This is the path for tracks that could not be joined to the previous one.
     fn advance_after_eos(&self, events: &mut Vec<PlayerEvent>) {
-        const MAX_ATTEMPTS: usize = 3;
-        self.mark_stopped();
-        let defer_remote = self.defer_remote_eos.load(Ordering::Relaxed);
+        const MAX_ATTEMPTS: u64 = 3;
+        let defer_remote = self.defer_eos.load(Ordering::Relaxed);
+        let loads_before = self.load_generation.load(Ordering::SeqCst);
 
-        for _attempt in 0..MAX_ATTEMPTS {
-            let next_item = self.queue.lock_safe().next().cloned();
+        for attempt in 1..=MAX_ATTEMPTS {
+            let next_item = {
+                let mut queue = self.queue.lock_safe();
+                // Checked under the queue lock, so a Next pressed just now is not added on top.
+                if self.manual_switches.load(Ordering::SeqCst) > 0 {
+                    return;
+                }
+                queue.next().cloned()
+            };
             let Some(item) = next_item else {
                 let _ = self.stop();
                 return;
@@ -110,6 +167,7 @@ impl AudioEngine {
                     "Queue: deferring remote EOS transition to background loader: {}",
                     item.title
                 );
+                self.mark_stopped();
                 events.push(PlayerEvent::AdvancePending(item));
                 return;
             }
@@ -133,6 +191,11 @@ impl AudioEngine {
                     return;
                 }
                 Err(e) => {
+                    // Each attempt is one load. Anything beyond that is the listener's own pick.
+                    if self.is_load_superseded(loads_before + attempt) {
+                        info!("Queue: automatic transition superseded by a newer selection");
+                        return;
+                    }
                     error!(
                         "{}",
                         redact_urls(&format!(

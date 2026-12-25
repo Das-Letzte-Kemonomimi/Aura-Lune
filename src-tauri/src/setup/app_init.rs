@@ -206,7 +206,7 @@ pub fn init_app(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let init_started = std::time::Instant::now();
     let (data_dir, cache_dir, db) = init_storage_and_paths(app, &rt)?;
-    engine.set_defer_remote_eos(true);
+    engine.set_defer_eos(true);
 
     let (saved_queue, settings) =
         rt.block_on(async { tokio::join!(db.load_queue_state(), db.list_app_settings()) });

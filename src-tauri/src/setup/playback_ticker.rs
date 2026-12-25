@@ -148,7 +148,7 @@ pub fn stop_playback_ticker() {
 }
 
 /// Whether the app is quitting, so background work must not touch the engine any more.
-pub(super) fn is_stopping() -> bool {
+pub(crate) fn is_stopping() -> bool {
     STOP_REQUESTED.load(Ordering::SeqCst)
 }
 
@@ -267,8 +267,9 @@ fn run(app: AppHandle) {
     }
 }
 
-fn next_interval(status: &PlaybackStatusDto) -> Duration {
-    if status.state == PlaybackState::Playing {
+/// Pause before the next tick. A track counts as stopped while it loads, and it is about to play.
+pub fn next_interval(status: &PlaybackStatusDto) -> Duration {
+    if status.state == PlaybackState::Playing || status.is_loading {
         TICK_PLAYING
     } else {
         TICK_IDLE
