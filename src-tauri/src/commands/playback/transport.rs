@@ -91,15 +91,16 @@ pub async fn enqueue_and_play_files(
 
 /// Loads a file, a stream address or a provider track without playing it, and announces it.
 pub async fn load_internal(state: &AppState, path: &str) -> Result<(), CommandError> {
+    let source = playable_or_library_source(&state.db, path).await?;
     let state_bg = state.clone();
-    let path_bg = path.to_string();
-    tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&path_bg)).await??;
+    tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&source)).await??;
 
     clear_radio_state(state);
 
     let queue_item = if path.starts_with("auralune-provider://") {
         provider_queue_item(state, path)
     } else {
+        // The address as given: the library and the queue may know the file by another spelling.
         resolve_queue_item(path, state).await
     };
 
