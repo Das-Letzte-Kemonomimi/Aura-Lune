@@ -1,9 +1,10 @@
 use crate::TagError;
 use domain::genre::{join_genres, split_genres};
+use domain::release_year::release_year;
 use lofty::config::WriteOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
-use lofty::tag::{Accessor, ItemKey, ItemValue, Tag, TagItem};
+use lofty::tag::{Accessor, ItemKey, ItemValue, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
 
 /// DTO for reading and writing a track's full audio tags.
@@ -49,9 +50,7 @@ pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError>
     let album = tag.album().map(|s| s.to_string());
     let genre = join_genres(tag.get_strings(ItemKey::Genre));
     let composer = join_genres(tag.get_strings(ItemKey::Composer));
-    let year = tag
-        .get_string(ItemKey::Year)
-        .and_then(|s| s.parse::<u32>().ok());
+    let year = tag_year(tag);
     let track_no = tag.track();
     let track_total = tag.track_total();
     let disc_no = tag.disk();
@@ -104,27 +103,37 @@ fn write_values(tag: &mut Tag, key: ItemKey, edited: Option<&str>) {
     }
 }
 
-/// Writes the modified tags straight into the audio file.
-pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(), TagError> {
-    let mut tagged_file = Probe::open(path)
-        .map_err(|e| TagError::Open {
-            path: path.to_string(),
-            message: e.to_string(),
-        })?
-        .read()
-        .map_err(|e| TagError::Read(e.to_string()))?;
+/// The year the editor shows. The library scan reads it by the same rule.
+fn tag_year(tag: &Tag) -> Option<u32> {
+    release_year(
+        tag.get_string(ItemKey::RecordingDate),
+        tag.get_string(ItemKey::Year),
+        tag.get_string(ItemKey::OriginalReleaseDate),
+    )
+    .map(u32::from)
+}
 
-    let tag = match tagged_file.primary_tag_mut() {
-        Some(primary) => primary,
-        None => {
-            if let Some(first) = tagged_file.first_tag_mut() {
-                first
-            } else {
-                return Err(TagError::NoTagContainer);
-            }
-        }
-    };
+/// Writes the year only when it was edited, because the file may hold a full date (`2019-05-03`)
+/// that the editor shows as a year. An edited year goes to the recording date: ID3v2, MP4 and
+/// RIFF tags have no field for a bare year.
+fn write_year(tag: &mut Tag, edited: Option<u32>) {
+    if edited == tag_year(tag) {
+        return;
+    }
+    tag.remove_key(ItemKey::Year);
+    tag.remove_key(ItemKey::RecordingDate);
+    if let Some(year) = edited {
+        tag.insert_text(ItemKey::RecordingDate, year.to_string());
+        return;
+    }
+    // The year that was shown came from the original date, or it would show up now.
+    if tag_year(tag).is_some() {
+        tag.remove_key(ItemKey::OriginalReleaseDate);
+    }
+}
 
+/// Puts every edited field into one tag. Fields that were not edited stay as they are.
+fn apply_edits(tag: &mut Tag, meta: &TrackMetadataFullDto) {
     write_text(tag, ItemKey::TrackTitle, Some(&meta.title));
     write_text(tag, ItemKey::TrackArtist, Some(&meta.artist));
     write_text(tag, ItemKey::AlbumTitle, meta.album.as_deref());
@@ -133,13 +142,7 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
     write_values(tag, ItemKey::Genre, meta.genre.as_deref());
     write_values(tag, ItemKey::Composer, meta.composer.as_deref());
 
-    let year = meta.year.map(|year| year.to_string());
-    let current_year = tag
-        .get_string(ItemKey::Year)
-        .and_then(|text| text.parse::<u32>().ok());
-    if meta.year != current_year {
-        write_text(tag, ItemKey::Year, year.as_deref());
-    }
+    write_year(tag, meta.year);
 
     if meta.track_no != tag.track() {
         match meta.track_no {
@@ -163,6 +166,42 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
         match meta.disc_total {
             Some(total) => tag.set_disk_total(total),
             None => tag.remove_disk_total(),
+        }
+    }
+}
+
+/// Whether an edited year can be saved in the file's tag of this kind. It cannot in the text chunks
+/// of an AIFF, which have no date field, nor in a tag that lofty only reads (ID3v2 in a FLAC).
+fn can_save_year(file: &TaggedFile, kind: TagType) -> bool {
+    file.tag_support(kind).is_writable()
+        && ItemKey::supported_keys(kind).contains(&ItemKey::RecordingDate)
+}
+
+/// Writes the modified tags straight into the audio file.
+pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(), TagError> {
+    let mut tagged_file = Probe::open(path)
+        .map_err(|e| TagError::Open {
+            path: path.to_string(),
+            message: e.to_string(),
+        })?
+        .read()
+        .map_err(|e| TagError::Read(e.to_string()))?;
+
+    if let Some(primary) = tagged_file.primary_tag_mut() {
+        apply_edits(primary, meta);
+    } else {
+        let first = tagged_file
+            .first_tag_mut()
+            .ok_or(TagError::NoTagContainer)?;
+        apply_edits(first, meta);
+        let edited = first.clone();
+        if !can_save_year(&tagged_file, edited.tag_type()) {
+            // The file gets its primary tag, which is the one read from now on. It starts with
+            // what the old tag holds, and the old tag stays for programs that read only that.
+            let mut primary = edited;
+            primary.re_map(tagged_file.primary_tag_type());
+            apply_edits(&mut primary, meta);
+            tagged_file.insert_tag(primary);
         }
     }
 

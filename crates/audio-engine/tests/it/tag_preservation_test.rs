@@ -7,7 +7,9 @@ use lofty::TextEncoding;
 use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::flac::FlacFile;
-use lofty::id3::v2::{ExtendedTextFrame, Frame, FrameId, Id3v2Tag, PopularimeterFrame};
+use lofty::id3::v2::{
+    ExtendedTextFrame, Frame, FrameId, Id3v2Tag, PopularimeterFrame, TimestampFrame,
+};
 use lofty::mp4::{Atom, AtomData, AtomIdent, Ilst, Mp4File};
 use lofty::mpeg::MpegFile;
 use lofty::ogg::tag::VorbisComments;
@@ -29,8 +31,13 @@ struct TempCopy(PathBuf);
 
 impl TempCopy {
     fn of(name: &str) -> Self {
+        Self::named("keep", name)
+    }
+
+    /// Tests that share a fixture run at the same time under `cargo test`, so each names its copy.
+    fn named(test: &str, name: &str) -> Self {
         let path =
-            std::env::temp_dir().join(format!("auralune_keep_{}_{name}", std::process::id()));
+            std::env::temp_dir().join(format!("auralune_{test}_{}_{name}", std::process::id()));
         fs::copy(fixture(name), &path).unwrap();
         Self(path)
     }
@@ -224,7 +231,7 @@ fn fixtures_are_what_their_names_say() {
 
 #[test]
 fn an_edited_artist_replaces_all_of_them() {
-    let file = TempCopy::of("tone.flac");
+    let file = TempCopy::named("artist", "tone.flac");
     let path = file.0.to_str().unwrap();
     let read = || FlacFile::read_from(&mut file.open(), ParseOptions::new()).unwrap();
     let mut flac = read();
@@ -240,4 +247,75 @@ fn an_edited_artist_replaces_all_of_them() {
     let tag = after.vorbis_comments().unwrap();
     assert_eq!(tag.get_all("ARTIST").collect::<Vec<_>>(), ["Third"]);
     assert_eq!(tag.get("ALBUM"), None);
+}
+
+/// The listener's date has a day in it, but the editor shows only the year. Saving another field
+/// must not cut the date down to that year.
+#[test]
+fn a_title_edit_keeps_the_full_date() {
+    const DATE: &str = "2019-05-03";
+    const ORIGINAL: &str = "1975-10-31";
+    let shown_year = |file: &TempCopy| read_track_metadata(file.0.to_str().unwrap()).unwrap().year;
+
+    let file = TempCopy::named("date", "tone.flac");
+    let read = || FlacFile::read_from(&mut file.open(), ParseOptions::new()).unwrap();
+    let mut flac = read();
+    let tag = flac.vorbis_comments_mut().unwrap();
+    tag.insert("DATE".into(), DATE.into());
+    tag.insert("YEAR".into(), "2018".into());
+    tag.insert("ORIGINALDATE".into(), ORIGINAL.into());
+    flac.save_to_path(&file.0, WriteOptions::default()).unwrap();
+    file.rename_title();
+    assert_eq!(shown_year(&file), Some(2019));
+    let after = read();
+    let tag = after.vorbis_comments().unwrap();
+    for (key, text) in [("DATE", DATE), ("YEAR", "2018"), ("ORIGINALDATE", ORIGINAL)] {
+        assert_eq!(tag.get_all(key).collect::<Vec<_>>(), [text], "{key}");
+    }
+
+    let file = TempCopy::named("date", "tone.mp3");
+    let read = || MpegFile::read_from(&mut file.open(), ParseOptions::new()).unwrap();
+    let mut mp3 = read();
+    let tag = mp3.id3v2_mut().unwrap();
+    for (id, text) in [("TDRC", DATE), ("TDOR", ORIGINAL)] {
+        let id = FrameId::Valid(Cow::Borrowed(id));
+        // The fixture has a date already, and `insert` replaces only a frame with the same date.
+        let _ = tag.remove(&id);
+        tag.insert(Frame::Timestamp(TimestampFrame::new(
+            id,
+            TextEncoding::UTF8,
+            text.parse().unwrap(),
+        )));
+    }
+    mp3.save_to_path(&file.0, WriteOptions::default()).unwrap();
+    let saved = read();
+    let tag = saved.id3v2().unwrap();
+    let dates = tag.into_iter().filter(|f| f.id().as_str() == "TDRC");
+    assert_eq!(dates.count(), 1);
+    let before = other_frames(tag);
+    file.rename_title();
+    assert_eq!(shown_year(&file), Some(2019));
+    assert_eq!(other_frames(read().id3v2().unwrap()), before);
+    let bytes = fs::read(&file.0).unwrap();
+    for text in [DATE, ORIGINAL] {
+        assert!(
+            bytes
+                .windows(text.len())
+                .any(|part| part == text.as_bytes()),
+            "{text}"
+        );
+    }
+
+    let file = TempCopy::named("date", "tone.m4a");
+    let read = || Mp4File::read_from(&mut file.open(), ParseOptions::new()).unwrap();
+    let day = AtomIdent::Fourcc(*b"\xa9day");
+    let mut m4a = read();
+    let tag = m4a.ilst_mut().unwrap();
+    tag.replace_atom(Atom::new(day.clone(), AtomData::UTF8(DATE.to_string())));
+    tag.save_to_path(&file.0, WriteOptions::default()).unwrap();
+    file.rename_title();
+    assert_eq!(shown_year(&file), Some(2019));
+    let after = read();
+    let dates: Vec<_> = after.ilst().unwrap().get(&day).unwrap().data().collect();
+    assert_eq!(dates, [&AtomData::UTF8(DATE.to_string())]);
 }
