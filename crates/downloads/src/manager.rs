@@ -161,6 +161,12 @@ impl DownloadManager {
                 )
                 .await;
 
+            // Before the job is listed as finished, so a finished one can never be cancelled.
+            flags_ref
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&target_job_id);
+
             let mut list = jobs_ref
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -184,12 +190,6 @@ impl DownloadManager {
                     j.error = Some(domain::redact::redact_urls(&e.to_string()));
                 }
             });
-            drop(list);
-
-            let mut flags = flags_ref
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            flags.remove(&target_job_id);
         });
 
         Ok(job_id)
