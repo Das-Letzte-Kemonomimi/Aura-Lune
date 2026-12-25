@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { memo, useCallback, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDomainContext } from './createDomainContext';
 
@@ -38,6 +38,24 @@ describe('createDomainContext', () => {
     act(() => screen.getByRole('button', { name: 'Add one' }).click());
     expect(screen.getByRole('status').textContent).toBe('1');
     expect(onButtonRender).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not render readers when the provider renders with an equal value', () => {
+    const increment = () => {};
+    const onValueRender = vi.fn();
+    const Value = memo(function Value() {
+      onValueRender();
+      return <output>{useDomainState().count}</output>;
+    });
+    const tree = () => (
+      <Provider value={{ count: 1, increment }}>
+        <Value />
+      </Provider>
+    );
+    const { rerender } = render(tree());
+
+    rerender(tree());
+    expect(onValueRender).toHaveBeenCalledTimes(1);
   });
 
   it('names the domain when it is read outside its provider', () => {

@@ -1,4 +1,4 @@
-import { createContext, use, type ReactNode } from 'react';
+import { createContext, use, useMemo, type ReactNode } from 'react';
 import { useShallowMemo } from '../hooks/useShallowMemo';
 
 type AnyFunction = (...args: never[]) => unknown;
@@ -27,10 +27,14 @@ export function createDomainContext<T extends object>(name: string) {
   const ActionsContext = createContext<ActionsOf<T> | null>(null);
 
   function Provider({ value, children }: { value: T; children: ReactNode }) {
-    const { state, actions } = splitDomain(value);
+    const stable = useShallowMemo(value);
+    const { state, actions } = useMemo(() => splitDomain(stable), [stable]);
+    // A split after one value changed builds both halves anew: keep the half with equal contents.
+    const stableActions = useShallowMemo(actions);
+    const stableState = useShallowMemo(state);
     return (
-      <ActionsContext value={useShallowMemo(actions)}>
-        <StateContext value={useShallowMemo(state)}>{children}</StateContext>
+      <ActionsContext value={stableActions}>
+        <StateContext value={stableState}>{children}</StateContext>
       </ActionsContext>
     );
   }
