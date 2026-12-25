@@ -49,7 +49,7 @@ async function openArtist(selectedArtistName: string | null, listed = selectedAr
     selectedArtistName,
     setSelectedArtistName: vi.fn(),
     loadLibrary: vi.fn(async () => {}),
-    refreshQueue: vi.fn(async () => {}),
+    handleAddUrisToQueue: vi.fn(async () => {}),
     handlePlayLibraryTrack: vi.fn(),
     handleShuffleAll: vi.fn(),
     showMessage: vi.fn(),
@@ -104,8 +104,7 @@ describe('the tracks of an artist', () => {
 
     artistTracks = { own: [], guest };
     await click(screen.getByRole('button', { name: loc.library.addToQueue }));
-    expect(invokeMock).toHaveBeenCalledWith('add_uris_to_queue', { uris: ['/m/2.flac'] });
-    expect(props.showMessage).toHaveBeenCalledWith(fmt(loc.notifications.loadedTracksToQueueMsg, '1'));
+    expect(props.handleAddUrisToQueue).toHaveBeenCalledWith(['/m/2.flac']);
   });
 
   it('report a failed read', async () => {
