@@ -5,7 +5,7 @@
 //! stored token to another server. The UI therefore reaches only the keys listed here, and backend
 //! code keeps using `Database` directly for the rest.
 //!
-//! The lists mirror `src/api/settings.ts`; `tests/ipc_contract_test.rs` compares them.
+//! The lists mirror `src/api/settings.ts`; `tests/it/ipc_contract_test.rs` compares them.
 
 use super::error::CommandError;
 use std::collections::HashMap;
