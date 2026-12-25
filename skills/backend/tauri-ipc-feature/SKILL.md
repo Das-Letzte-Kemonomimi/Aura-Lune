@@ -21,7 +21,7 @@ Follow this end-to-end checklist whenever a change spans the Rust backend and Re
 2. **Blocking contract**: Make the function `pub async fn` and run blocking work (engine/pipeline locks, audio decoding, sleeps, subprocesses) inside `tokio::task::spawn_blocking` after cloning `AppState`; use `tokio::fs` for async file I/O.
 3. **Path & security contract**:
    - Validate UI-supplied paths via `commands/paths.rs` (`paths::ensure_writable` / `paths::ensure_readable(path, &[AUDIO_EXTENSIONS|IMAGE_EXTENSIONS])`) and read/write only the returned `PathBuf`.
-   - Validate outbound URLs via `metadata::net_guard::ensure_public_https_url`. Never loosen WebView `connect-src` in `src-tauri/tauri.conf.json`.
+   - Validate outbound URLs from the UI via `metadata::net_guard::ensure_public_https_url` and fetch them with `metadata::http::LazyClient::public`. Never loosen WebView `connect-src` in `src-tauri/tauri.conf.json`.
    - Commands reading playback state must call `snapshot_status`, never `tick_status`.
 4. **Error contract**: Return `Result<T, CommandError>` (`commands/error.rs`). Propagate crate errors with `?` or `.map_err(|e| CommandError::from(e).context("Failed to ..."))` — never `Result<_, String>` or `.to_string()`.
 5. DTOs use `#[derive(Serialize, Deserialize)]` with `snake_case` fields (frontend invokes with `camelCase` args).

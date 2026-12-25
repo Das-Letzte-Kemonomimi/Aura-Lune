@@ -1,5 +1,58 @@
 {
   "added": [],
   "changed": [],
-  "fixed": []
+  "fixed": [
+    {
+      "en": "Songs keep their plays, ratings and playlists when you delete one of their copies or rename a file in a watched folder, even if the other copy is on an unplugged drive.",
+      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy usuniesz jedną z ich kopii lub zmienisz nazwę pliku w obserwowanym folderze, nawet jeśli druga kopia jest na odłączonym dysku."
+    },
+    {
+      "en": "Renaming files no longer replaces one song of your library with another, even when you allow overwriting.",
+      "pl": "Zmiana nazw plików nie zastępuje już jednego utworu z biblioteki innym, nawet gdy zezwolisz na nadpisywanie."
+    },
+    {
+      "en": "If restoring a safety copy is interrupted and your library cannot be put back right away, Aura-Lune now tells you instead of starting with an empty library.",
+      "pl": "Jeśli przywracanie kopii bezpieczeństwa zostanie przerwane i biblioteki nie da się od razu odtworzyć, Aura-Lune poinformuje o tym, zamiast uruchamiać się z pustą biblioteką."
+    },
+    {
+      "en": "While an update waits to be installed, restoring settings, sound or a safety copy is refused right away and no longer pushes out older safety copies.",
+      "pl": "Gdy aktualizacja czeka na instalację, przywracanie ustawień, brzmienia lub kopii bezpieczeństwa jest od razu odrzucane i nie wypiera już starszych kopii."
+    },
+    {
+      "en": "Editing a song's year now works for MP3, M4A, WAV and AIFF files too, and saving other tags no longer clears the year in your library.",
+      "pl": "Zmiana roku utworu działa teraz także w plikach MP3, M4A, WAV i AIFF, a zapis innych tagów nie usuwa już roku z biblioteki."
+    },
+    {
+      "en": "A muted player now stays muted when the sleep timer fades out, and starting a new timer during the fade restores your volume first.",
+      "pl": "Wyciszony odtwarzacz pozostaje wyciszony, gdy wyłącznik czasowy ścisza dźwięk, a ustawienie nowego czasu w trakcie ściszania najpierw przywraca Twoją głośność."
+    },
+    {
+      "en": "Clicking a song that has just been removed from the queue no longer plays the song next to it. The queue refreshes instead.",
+      "pl": "Kliknięcie utworu, który właśnie zniknął z kolejki, nie odtwarza już sąsiedniego. Zamiast tego kolejka się odświeża."
+    },
+    {
+      "en": "The player freezes less often between two songs when the next one is slow to open.",
+      "pl": "Odtwarzacz rzadziej zacina się między utworami, gdy następny wolno się otwiera."
+    },
+    {
+      "en": "The position is right again when a jump to another place in a song does not work.",
+      "pl": "Pozycja w utworze jest znów poprawna, gdy przeskok w inne miejsce się nie uda."
+    },
+    {
+      "en": "A saved stem mix with the master volume at zero now loads silent, not at full level.",
+      "pl": "Zapisany miks ścieżek z głośnością główną ustawioną na zero wczytuje się teraz wyciszony, a nie na pełnym poziomie."
+    },
+    {
+      "en": "The Download Hub now accepts only secure (https) addresses on the internet. Links starting with http:// and addresses in your home network no longer work there.",
+      "pl": "Centrum Pobierania przyjmuje teraz tylko bezpieczne adresy (https) w internecie. Linki zaczynające się od http:// i adresy w sieci domowej już tam nie działają."
+    },
+    {
+      "en": "Cancelling a download now works right away, even when the server does not respond.",
+      "pl": "Anulowanie pobierania działa teraz od razu, nawet gdy serwer nie odpowiada."
+    },
+    {
+      "en": "Diagnostic reports now hide more kinds of passwords, tokens and cookies.",
+      "pl": "Raporty diagnostyczne ukrywają teraz więcej rodzajów haseł, tokenów i ciasteczek."
+    }
+  ]
 }
