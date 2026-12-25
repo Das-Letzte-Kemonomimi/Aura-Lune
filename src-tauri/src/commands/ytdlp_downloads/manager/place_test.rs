@@ -7,24 +7,6 @@ const WATCH: &str = "https://music.youtube.com/watch?v=abc";
 const ALBUM: &str = "https://music.youtube.com/playlist?list=OLAK5uy_x";
 
 #[test]
-fn a_video_id_is_read_from_the_address_and_never_from_part_of_it() {
-    assert_eq!(youtube_video_id(WATCH).as_deref(), Some("abc"));
-    assert_eq!(
-        youtube_video_id("https://youtu.be/abc?t=3").as_deref(),
-        Some("abc")
-    );
-    for other in [
-        // Once stored for every song of the list, so it names no particular song.
-        "https://music.youtube.com/watch?v=abc&list=PL1",
-        "https://music.youtube.com/watch?vv=abc",
-        "https://example.com/watch?v=abc",
-        ALBUM,
-    ] {
-        assert_eq!(youtube_video_id(other), None, "{other}");
-    }
-}
-
-#[test]
 fn only_the_same_item_counts_as_our_own() {
     let song = Origin {
         youtube_id: Some("abc"),

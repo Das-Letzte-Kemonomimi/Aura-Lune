@@ -118,6 +118,7 @@ const KEYED_TABLES: &[&str] = &[
     "playlist_tracks",
     "track_credits",
     "track_embeddings",
+    "track_origins",
 ];
 
 /// Binds `?1` = keeper, `?2..` = the duplicate ids.

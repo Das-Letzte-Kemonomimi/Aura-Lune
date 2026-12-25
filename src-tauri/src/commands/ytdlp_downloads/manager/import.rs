@@ -1,8 +1,9 @@
 //! Takes a finished song out of staging, into the library and into its job.
 
-use super::place::{Claimed, Origin, Placement, library_paths, place, youtube_video_id};
+use super::place::{Claimed, Origin, Placement, library_paths, place};
 use super::*;
 use crate::commands::ytdlp_downloads::args::STAGING_DEPTH;
+use domain::youtube_url::video_id;
 use std::collections::HashSet;
 
 /// What one job knows while its runs of yt-dlp deliver songs.
@@ -114,7 +115,7 @@ impl YtDlpDownloadManager {
         let youtube_id = song.video_id.as_deref().filter(|_| from_youtube);
         let source_url = match (&song.page_url, youtube_id) {
             (Some(page), _) => page.clone(),
-            (None, Some(id)) if youtube_video_id(&delivery.url).as_deref() != Some(id) => {
+            (None, Some(id)) if video_id(&delivery.url) != Some(id) => {
                 format!("https://music.youtube.com/watch?v={id}")
             }
             _ => delivery.url.clone(),
@@ -171,7 +172,41 @@ impl YtDlpDownloadManager {
                 }
             }
         };
+        if from_youtube
+            && let Ok(Delivered {
+                track: Some(ref track),
+                ..
+            }) = delivered
+        {
+            self.record_origins(job_id, &delivery.url, youtube_id, track.id)
+                .await;
+        }
         self.record_song(job_id, &delivery.audio_fmt, song, delivered);
+    }
+
+    /// Remembers which video a library track is, so that Search can tell that it is there. For a
+    /// job that is not a list also the video its address names, which is the one Search asked for.
+    async fn record_origins(
+        &self,
+        job_id: &str,
+        job_url: &str,
+        reported: Option<&str>,
+        track_id: i64,
+    ) {
+        let is_list = self
+            .jobs
+            .lock_safe()
+            .iter()
+            .any(|j| j.id == job_id && j.is_playlist);
+        let requested = video_id(job_url).filter(|_| !is_list);
+        let ids: Vec<&str> = reported.into_iter().chain(requested).collect();
+        if let Err(e) = self
+            .db
+            .add_track_origins(track_id, providers::youtube::PROVIDER_ID, "", &ids)
+            .await
+        {
+            warn!("Failed to record where track {track_id} came from: {e}");
+        }
     }
 
     /// Indexes a placed file and marks it as downloaded from `source_url`.

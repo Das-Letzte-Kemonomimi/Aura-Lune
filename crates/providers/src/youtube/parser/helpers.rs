@@ -2,7 +2,8 @@ use crate::model::{CatalogItem, CatalogItemKind};
 use crate::shared::parse_duration_text_ms;
 use serde_json::Value;
 
-pub(super) const PROVIDER_ID: &str = "youtube";
+/// The id of the YouTube Music provider.
+pub const PROVIDER_ID: &str = "youtube";
 
 /// Edge length requested for artwork that is shown large: cards and collection headers.
 const LARGE_ART_PX: u32 = 544;
@@ -108,15 +109,16 @@ pub(super) fn flex_column_runs(item: &Value, index: usize) -> Vec<(&Value, Strin
     let Some(cols) = item.get("flexColumns").and_then(Value::as_array) else {
         return Vec::new();
     };
-    let Some(col) = cols.get(index) else {
-        return Vec::new();
-    };
-    let Some(runs) = col
-        .get("musicResponsiveListItemFlexColumnRenderer")
+    cols.get(index)
+        .and_then(|col| col.get("musicResponsiveListItemFlexColumnRenderer"))
         .and_then(|r| r.get("text"))
-        .and_then(|t| t.get("runs"))
-        .and_then(Value::as_array)
-    else {
+        .map(text_runs)
+        .unwrap_or_default()
+}
+
+/// The non-empty runs of a text, each with its trimmed words.
+pub(super) fn text_runs(text: &Value) -> Vec<(&Value, String)> {
+    let Some(runs) = text.get("runs").and_then(Value::as_array) else {
         return Vec::new();
     };
     runs.iter()
@@ -125,6 +127,52 @@ pub(super) fn flex_column_runs(item: &Value, index: usize) -> Vec<(&Value, Strin
             (!text.is_empty()).then(|| (r, text.to_string()))
         })
         .collect()
+}
+
+/// What a line of runs such as "Song • Artist • Album • 3:45" says.
+#[derive(Default)]
+pub(super) struct Subtitle {
+    pub(super) artists: Vec<String>,
+    pub(super) album: Option<String>,
+    pub(super) duration_ms: Option<u64>,
+}
+
+pub(super) fn split_subtitle_runs(runs: &[(&Value, String)]) -> Subtitle {
+    let mut artists = Vec::new();
+    let mut album: Option<String> = None;
+    let mut duration_ms: Option<u64> = None;
+
+    for (run, text) in runs {
+        // Separator runs, including the ones between several artists.
+        if matches!(text.as_str(), "•" | "·" | "&" | ",") {
+            continue;
+        }
+        if let Some(ms) = parse_duration_text_ms(text) {
+            duration_ms = Some(ms);
+            continue;
+        }
+        let page_type = run
+            .get("navigationEndpoint")
+            .and_then(|n| n.get("browseEndpoint"))
+            .and_then(|b| b.get("browseEndpointContextSupportedConfigs"))
+            .and_then(|c| c.get("browseEndpointContextMusicConfig"))
+            .and_then(|m| m.get("pageType"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if page_type.contains("ALBUM") {
+            album = Some(text.clone());
+        } else if !matches!(
+            text.as_str(),
+            "Song" | "Video" | "Album" | "EP" | "Single" | "Playlist" | "Artist"
+        ) {
+            artists.push(text.clone());
+        }
+    }
+    Subtitle {
+        artists,
+        album,
+        duration_ms,
+    }
 }
 
 pub(super) fn detect_kind_from_browse_id(browse_id: &str) -> CatalogItemKind {
@@ -174,37 +222,11 @@ pub(super) fn parse_responsive_item(item: &Value) -> Option<CatalogItem> {
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    let sub_runs = flex_column_runs(item, 1);
-    let mut artist_parts = Vec::new();
-    let mut album: Option<String> = None;
-    let mut duration_ms: Option<u64> = None;
-
-    for (run, text) in &sub_runs {
-        // Separator runs, including the ones between several artists.
-        if matches!(text.as_str(), "•" | "·" | "&" | ",") {
-            continue;
-        }
-        if let Some(ms) = parse_duration_text_ms(text) {
-            duration_ms = Some(ms);
-            continue;
-        }
-        let page_type = run
-            .get("navigationEndpoint")
-            .and_then(|n| n.get("browseEndpoint"))
-            .and_then(|b| b.get("browseEndpointContextSupportedConfigs"))
-            .and_then(|c| c.get("browseEndpointContextMusicConfig"))
-            .and_then(|m| m.get("pageType"))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        if page_type.contains("ALBUM") {
-            album = Some(text.clone());
-        } else if !matches!(
-            text.as_str(),
-            "Song" | "Video" | "Album" | "EP" | "Single" | "Playlist" | "Artist"
-        ) {
-            artist_parts.push(text.clone());
-        }
-    }
+    let Subtitle {
+        artists: artist_parts,
+        album,
+        mut duration_ms,
+    } = split_subtitle_runs(&flex_column_runs(item, 1));
 
     if duration_ms.is_none()
         && let Some(fixed_cols) = item.get("fixedColumns").and_then(Value::as_array)

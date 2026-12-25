@@ -1141,3 +1141,112 @@ async fn a_failed_song_of_a_list_gets_no_guessed_reason() {
         Some("yt-dlp could not finish this song.")
     );
 }
+
+/// Every `(video id, track)` the library has recorded.
+async fn origins(db: &Database) -> Vec<(String, i64)> {
+    sqlx::query_as(
+        "SELECT external_id, track_id FROM track_origins WHERE provider_id = 'youtube' AND scope = ''
+         ORDER BY external_id;",
+    )
+    .fetch_all(db.pool())
+    .await
+    .unwrap()
+}
+
+/// Downloads `url` with `body` as yt-dlp into the library of `db`.
+async fn download_into(sb: &TestSandbox, db: &Arc<Database>, url: &str, body: &str) -> YtDlpJobDto {
+    let script = sb.fake_ytdlp(body);
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let manager = YtDlpDownloadManager::with_command_factory(db.clone(), scanner, move || {
+        tokio::process::Command::new(&script)
+    });
+    let job = enqueue_as(sb, &manager, url, "original").await;
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    finished
+}
+
+#[tokio::test]
+async fn a_single_download_is_recorded_under_the_id_asked_for_and_the_id_reported() {
+    let sb = TestSandbox::new("origin-single");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let url = "https://music.youtube.com/watch?v=asked";
+
+    let first = download_into(&sb, &db, url, "finish got Song opus").await;
+    let track = first.items[0].track.as_ref().unwrap().id;
+    let expected = [("asked".to_string(), track), ("got".to_string(), track)];
+    assert_eq!(origins(&db).await, expected);
+
+    // A song from before origins were recorded gets them when it is downloaded again, which
+    // keeps the file that is there.
+    sqlx::query("DELETE FROM track_origins;")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let again = download_into(&sb, &db, url, "finish got Song opus").await;
+    assert_eq!(again.items[0].file_path, first.items[0].file_path);
+    assert_eq!(origins(&db).await, expected);
+}
+
+#[tokio::test]
+async fn a_song_yt_dlp_did_not_report_is_recorded_too() {
+    let sb = TestSandbox::new("origin-unreported");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let finished = download_into(
+        &sb,
+        &db,
+        "https://music.youtube.com/watch?v=asked",
+        "mkdir -p _/_/_/got && cp \"$fix\" _/_/_/got/Song.opus",
+    )
+    .await;
+
+    let track = finished.items[0].track.as_ref().unwrap().id;
+    assert_eq!(
+        origins(&db).await,
+        [("asked".to_string(), track), ("got".to_string(), track)]
+    );
+}
+
+#[tokio::test]
+async fn each_song_of_a_list_is_recorded_under_its_own_id() {
+    let sb = TestSandbox::new("origin-list");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let finished = download_into(
+        &sb,
+        &db,
+        ALBUM_URL,
+        "finish vidA First opus 2\n\
+         finish vidB Second opus 2",
+    )
+    .await;
+
+    let tracks: Vec<i64> = finished
+        .items
+        .iter()
+        .map(|i| i.track.as_ref().unwrap().id)
+        .collect();
+    assert_eq!(
+        origins(&db).await,
+        [
+            ("vidA".to_string(), tracks[0]),
+            ("vidB".to_string(), tracks[1])
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_download_from_another_site_records_no_video() {
+    let sb = TestSandbox::new("origin-elsewhere");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let finished = download_into(
+        &sb,
+        &db,
+        "https://soundcloud.com/artist/song",
+        "mkdir -p _/_/_/s1 && cp \"$fix\" _/_/_/s1/Song.opus\n\
+         printf 'AURALUNE_DONE\\ts1\\thttps://soundcloud.com/artist/song\\t\"%s/_/_/_/s1/Song.opus\"\\t{\"title\": \"Song\"}\\tNA\\n' \"$out_dir\"",
+    )
+    .await;
+
+    assert!(finished.items[0].track.is_some());
+    assert_eq!(origins(&db).await, []);
+}

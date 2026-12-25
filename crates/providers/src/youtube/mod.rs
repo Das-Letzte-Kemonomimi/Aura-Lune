@@ -6,6 +6,7 @@ mod config;
 pub mod innertube;
 pub mod paging;
 pub mod parser;
+pub use parser::PROVIDER_ID;
 pub mod quality;
 mod streams;
 mod suggest;
@@ -198,7 +199,7 @@ fn search_filter_params(kind: Option<CatalogItemKind>) -> Option<&'static str> {
 #[async_trait]
 impl MusicProvider for YouTubeMusicProvider {
     fn id(&self) -> &'static str {
-        "youtube"
+        PROVIDER_ID
     }
 
     fn display_name(&self) -> &'static str {

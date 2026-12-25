@@ -1,9 +1,11 @@
 use super::helpers::{
     PROVIDER_ID, detect_kind_from_browse_id, find_renderer, largest_thumbnail,
-    normalize_playlist_id, parse_responsive_item, runs_text, text_or_simple, upscale_art_url,
+    normalize_playlist_id, parse_responsive_item, runs_text, split_subtitle_runs, text_or_simple,
+    text_runs, upscale_art_url,
 };
 use crate::model::{CatalogItem, CatalogItemKind, SearchPage};
 use crate::shared::parse_duration_text_ms;
+use domain::online_match::is_play_count;
 use serde_json::Value;
 
 /// Parses `WEB_REMIX` search results, falling back to `WEB` renderers if present.
@@ -57,14 +59,20 @@ fn parse_card_shelf(r: &Value) -> Option<CatalogItem> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
+        // As in a row of the list, but without the number of views, which is not an artist.
+        let mut line = r
+            .get("subtitle")
+            .map(|text| split_subtitle_runs(&text_runs(text)))
+            .unwrap_or_default();
+        line.artists.retain(|name| !is_play_count(name));
         return Some(CatalogItem {
             id: vid.to_string(),
             provider_id: PROVIDER_ID.to_string(),
             kind: CatalogItemKind::Track,
             title,
-            subtitle,
-            album: None,
-            duration_ms: None,
+            subtitle: (!line.artists.is_empty()).then(|| line.artists.join(", ")),
+            album: line.album,
+            duration_ms: line.duration_ms,
             cover_url,
             explicit: false,
             browse_params: None,

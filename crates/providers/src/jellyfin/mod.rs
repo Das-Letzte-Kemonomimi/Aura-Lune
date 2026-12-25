@@ -64,6 +64,10 @@ impl JellyfinProvider {
 
 #[async_trait]
 impl MusicProvider for JellyfinProvider {
+    fn origin_scope(&self) -> String {
+        crate::shared::server_origin_scope(self.id(), &self.config.server_url)
+    }
+
     fn id(&self) -> &'static str {
         "jellyfin"
     }

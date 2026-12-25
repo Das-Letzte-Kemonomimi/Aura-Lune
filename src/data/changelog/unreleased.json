@@ -211,6 +211,10 @@
     {
       "en": "In Search, choosing Songs, Albums, Artists or Playlists while a search is still running now shows that whole list, and changing your Navidrome or Jellyfin server or account no longer leaves the old results on screen.",
       "pl": "W wyszukiwarce wybranie Utworów, Albumów, Wykonawców lub Playlist, gdy wyszukiwanie jeszcze trwa, pokazuje teraz całą tę listę, a po zmianie serwera lub konta Navidrome albo Jellyfin na ekranie nie zostają już stare wyniki."
+    },
+    {
+      "en": "In Search, a song shown as the top result now names just its artist under the title, without the word Video or Song, the number of views and the length.",
+      "pl": "W wyszukiwarce utwór pokazany jako najlepsze trafienie ma teraz pod tytułem samego wykonawcę, bez słów Video czy Song, liczby wyświetleń i czasu trwania."
     }
   ]
 }
