@@ -5,7 +5,7 @@
 
 ## Context
 
-YouTube playback and downloads depend on `yt-dlp`, which is not shipped with the app. Why it is run as a separate program and left out of the packages: **rationale unknown**.
+YouTube playback and downloads depend on `yt-dlp`, which the packages bundled for a short time in development. Bundling stopped once the app could install and update the tool itself. Why it is run as a separate program at all: **rationale unknown**.
 
 ## Decision
 
@@ -20,4 +20,4 @@ The app runs `yt-dlp` (and Deno) as child processes. The user can install a copy
 ## Sources
 
 - **Files**: `crates/providers/src/youtube/ytdlp.rs`, `src-tauri/src/commands/tools/mod.rs`, `src-tauri/src/commands/tools/install.rs`
-- **Commits**: `3981392` (hardening); `dc39cd0` (version differences); `87c831b` (download manager); Introducing commit: not in the available history (shallow clone).
+- **Commits**: `481e4f0` (first use, for URL import); `a0f94cc` (tools managed by the app); `6254c5b` (stops bundling); `3981392` (hardening); `dc39cd0` (version differences); `87c831b` (download manager)

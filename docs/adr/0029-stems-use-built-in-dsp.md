@@ -5,7 +5,7 @@
 
 ## Context
 
-The app offers HTDemucs and other separation models for download, but no code in this repository loads or runs them. Whether this is a deliberate choice or unfinished work: **rationale unknown**.
+The app offers HTDemucs and other separation models for download, but no code in this repository loads or runs them, and no trace of such code was found in the commit history. Whether this is a deliberate choice or unfinished work: **rationale unknown**.
 
 ## Decision
 

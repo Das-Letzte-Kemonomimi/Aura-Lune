@@ -5,7 +5,7 @@
 
 ## Context
 
-The WebView has to show covers and wallpapers and play a few audio and video files. These were previously embedded as base64 text. Why that was replaced, and why addresses must not contain paths: **rationale unknown**.
+The WebView has to show covers and wallpapers and play a few audio and video files. These were previously embedded as base64 text. The commits that replaced this are marked as performance work but explain no further. Why addresses must not contain paths: **rationale unknown**.
 
 ## Decision
 
@@ -20,4 +20,4 @@ The host serves media over its own `auralune-media` protocol. Addresses carry on
 ## Sources
 
 - **Files**: `src-tauri/src/media_protocol/mod.rs`, `src-tauri/src/media_protocol/range.rs`, `src-tauri/tauri.conf.json`, `docs/developer/tauri-commands.md`
-- **Commits**: `b82c0c5` (chunked answers); `0c13a74` (whole videos on Linux); `e2812ee` (whole songs on Linux); Introducing commit: not in the available history (shallow clone).
+- **Commits**: `ae59e6f` (covers); `3cd4c82` (wallpapers); `b82c0c5` (chunked answers); `0c13a74` (whole videos on Linux); `e2812ee` (whole songs on Linux)

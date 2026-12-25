@@ -20,4 +20,4 @@ Only `main` publishes. A local command prepares the version, changelog, tests an
 ## Sources
 
 - **Files**: `.github/workflows/ci.yml`, `scripts/release.mjs`, `docs/developer/release-pipeline.md`, `docs/developer/plans/windows-support.md`
-- **Commits**: `469d34a` (dev builds only on request); `a84630b` (retires dev releases); `e96a703` (turns off CI on `dev`); `17cd5f8` (Windows checks required)
+- **Commits**: `3704e0a` (release by pushing `main`); `469d34a` (dev builds only on request); `a84630b` (retires dev releases); `e96a703` (turns off CI on `dev`); `17cd5f8` (Windows checks required)
