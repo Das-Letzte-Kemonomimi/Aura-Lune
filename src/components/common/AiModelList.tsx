@@ -61,7 +61,7 @@ export function AiModelList({ loc, title, focusedId }: AiModelListProps) {
         </div>
       )}
 
-      {models?.map((model) => {
+      {models?.filter((m) => m.is_installed || m.download_url).map((model) => {
         const progress = downloads[model.id];
         const size = sizeInMb(model);
         const focused = model.id === focusedId;
@@ -83,7 +83,9 @@ export function AiModelList({ loc, title, focusedId }: AiModelListProps) {
                 </Badge>
               </div>
               <p className="text-ui leading-snug text-fg-secondary">
-                {(loc.aiModels.catalog as Record<string, string>)[model.id] ?? model.description}
+                {model.download_url
+                  ? ((loc.aiModels.catalog as Record<string, string>)[model.id] ?? model.description)
+                  : loc.aiModels.unusedModel}
               </p>
               <div className="flex items-center gap-3 text-xs text-fg-muted">
                 <span>{fmt(loc.aiModels.sizeLabel, size)}</span>

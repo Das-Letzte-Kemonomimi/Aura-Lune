@@ -3,6 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-10-17
 - **Authors**: Kitsune Player / Auralune Team
+- **Update (2026-12-25)**: until this date the backend could still delete a music file through `delete_track_record`. The code was changed to follow section 4; see "History of the rule" there.
 - **Context**: The user asked for:
   1. A "Pro Audio" mode (high fidelity, bit-perfect, the Pro Audio profile in PipeWire, no unnecessary resampling).
   2. Detection and switching of advanced Bluetooth codecs (LDAC, aptX HD, aptX, AAC, SBC-XQ, SBC).
@@ -64,3 +65,9 @@ The risk of accidentally deleting valuable music files through actions in the pl
 - Using `std::fs::remove_file` on audio library files is forbidden throughout the repository.
 - Every "Delete" action in the UI only removes an entry from a playlist, the playback queue or the database index, without touching the file system in any way.
 - The transcoder writes a new file and neither overwrites nor deletes the original.
+
+### History of the rule (added 2026-12-25)
+- **Deleting**: from `0c619632` (2026-10-25) the `delete_track_record` command (`src-tauri/src/commands/library.rs`) took a `delete_file` flag that removed the track's file from disk, used by a button in the duplicate finder. Rationale for that exception: unknown.
+  - `32d596d6` (2026-12-02) removed the button, so that duplicate cleanup only removes entries from the library. The flag stayed in the backend, unused.
+  - On 2026-12-25 it was decided to keep this rule and remove the flag. The command now only removes the database entry.
+- **Overwriting**: `src-tauri/src/commands/renamer.rs` can rename a track over another existing audio file when `allow_overwrite` is true, which destroys the replaced file. The interface passes true only after the user confirms the overwrite. This rule does not mention that case.

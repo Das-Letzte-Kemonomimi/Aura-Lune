@@ -43,10 +43,10 @@ pub use device::DeviceManager;
 pub use error::{AnalysisError, AudioEngineError, TagError};
 pub use metadata_editor::{TrackMetadataFullDto, read_track_metadata, write_track_metadata};
 pub use model_manager::{
-    cached_file_sha256, calculate_file_sha256, get_analysis_capabilities,
-    get_default_model_catalog, get_model_packs_catalog, get_models_dir,
-    get_stem_projects_cache_dir, get_stems_cache_dir, git_blob_sha1, install_checked_file,
-    is_installed, list_available_model_packs, list_available_models, remove_model_file,
+    BUILT_IN_STEM_ENGINE_ID, cached_file_sha256, calculate_file_sha256, get_analysis_capabilities,
+    get_default_model_catalog, get_models_dir, get_stem_projects_cache_dir, get_stems_cache_dir,
+    git_blob_sha1, install_checked_file, is_installed, list_available_model_packs,
+    list_available_models, remove_model_file,
 };
 pub use pipeline::{
     AudioEngine, BeforeNextHook, EngineStatusSnapshot, EosTicket, PlayerEvent, ResolvedSourceUri,

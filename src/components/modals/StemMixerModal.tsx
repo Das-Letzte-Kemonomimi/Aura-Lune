@@ -125,7 +125,6 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
       const res = await invoke<StemSeparationData>('start_stem_separation', {
         path: trackPath,
         trackId,
-        modelId: 'htdemucs_v4',
       });
       setStems(res);
       setProgressVal(1.0);

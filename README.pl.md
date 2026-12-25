@@ -2,7 +2,7 @@
   <img src="docs/media/banner.png" alt="Auralune — Baner Kitsune Music Player" width="880" />
 
   <h1>Auralune (Kitsune Player) 🌸🎧</h1>
-  <p><strong>Natywny, wysoce konfigurowalny odtwarzacz muzyki dla Linuksa łączący wygodę Powerampa, elastyczność foobar2000, wymienny silnik DSP w czasie rzeczywistym, separację stemów AI i estetykę anime.</strong></p>
+  <p><strong>Natywny, wysoce konfigurowalny odtwarzacz muzyki dla Linuksa łączący wygodę Powerampa, elastyczność foobar2000, wymienny silnik DSP w czasie rzeczywistym, separację stemów i estetykę anime.</strong></p>
 
   <p>
     <a href="README.md">🇬🇧 English</a> &nbsp;|&nbsp; <strong>🇵🇱 Polski</strong>
@@ -232,7 +232,7 @@ Pełna lista jest w [macierzy funkcji](docs/FEATURE_MATRIX.md) (po angielsku). S
 
 - **Progresja Akordów & Siatka Rytmiczna**: chronologiczna detekcja akordów na osi czasu zsynchronizowana z beat gridem; dynamiczna transpozycja przy Pitch Shifcie; eksport do ChordPro, tekstu i JSON; ręczna edycja akordów.
 - **Polifoniczna Transkrypcja Nut & Piano-Roll**: odświeżony widok HTML5 Canvas z trybem podążania i swobodnym, przybliżaniem czasu/wysokości nut, siatką taktów, podświetlaniem aktywnych klawiszy, klikalną minimapą i eksportem do Standard MIDI (`.mid`).
-- **Separacja Ścieżek & Mikser Stemów**: podział na 4 stemy (`Vocals`, `Drums`, `Bass`, `Other`) silnikiem STFT/HPSS lub modelem głębokiego uczenia (**HTDemucs v4**); próbkowo zgodny mikser GStreamer `audiomixer` podłączony pod główny tor DSP z funkcjami Solo/Mute i trybami Karaoke / Minus-One.
+- **Separacja Ścieżek & Mikser Stemów**: podział na 4 stemy (`Vocals`, `Drums`, `Bass`, `Other`) wbudowanym algorytmem STFT/HPSS, bez pobierania czegokolwiek; próbkowo zgodny mikser GStreamer `audiomixer` podłączony pod główny tor DSP z funkcjami Solo/Mute i trybami Karaoke / Minus-One.
 - **Moises-Style Stem Projects Studio**: tworzenie zaawansowanych projektów stemów (wokal główny/chórki, składowe perkusji, gitary akustyczne/elektryczne, fortepian/pady, smyczki/dęte) z zachowaniem składnika resztkowego ($\sum \text{stemy} = \text{oryginał} \pm 10^{-6}$); studyjny mikser z suwakami 0–100% (`75%` domyślnie = `0 dB` unity gain, `+6 dB` headroom boost), natychmiastowe presety, zapisywane miksy w SQLite, zgrywanie do FLAC/WAV oraz eksport do archiwum ZIP.
 - **Menedżer Modeli AI (Model Manager)**: lokalny, pozbawiony telemetrii menedżer modeli w Ustawieniach z weryfikacją sum kontrolnych SHA-256 i autodetekcją GPU (NVIDIA CUDA, AMD ROCm/Vulkan).
 
@@ -428,7 +428,7 @@ flowchart LR
 - **Główna architektura systemu**: [`docs/architecture.md`](docs/architecture.md)
 
 <details>
-<summary><b>Katalog decyzji architektonicznych (ADR 0001–0014)</b></summary>
+<summary><b>Katalog decyzji architektonicznych (ADR 0001–0036)</b></summary>
 
 - [ADR 0001: Integracja potoku GStreamer i silników DSP](docs/adr/0001-dsp-engine-integration.md)
 - [ADR 0002: Kodeki Bluetooth Pro Audio i bezpieczeństwo plików](docs/adr/0002-pro-audio-bluetooth-codecs-and-file-safety.md)
@@ -444,6 +444,28 @@ flowchart LR
 - [ADR 0012: Analiza Muzyczna (Akordy, Nuty i Separacja Stemów)](docs/adr/0012-music-analysis-chords-notes-and-stem-separation.md)
 - [ADR 0013: Projekty Stemów w stylu Moises i kaskadowa separacja](docs/adr/0013-stem-projects-fine-grained-cascaded-separation.md)
 - [ADR 0014: Katalog AutoEQ i dopasowanie do silnika](docs/adr/0014-autoeq-catalog-and-engine-matching.md)
+- [ADR 0015: Odtwarzanie sterowane przez backend](docs/adr/0015-backend-playback-ticker.md)
+- [ADR 0016: Jeden własny element DSP w GStreamerze](docs/adr/0016-single-custom-gstreamer-dsp-element.md)
+- [ADR 0017: Ustawienia wątku audio bez blokad](docs/adr/0017-lock-free-audio-thread-settings.md)
+- [ADR 0018: Stronicowanie i wyszukiwanie biblioteki w SQLite](docs/adr/0018-library-queries-in-sqlite.md)
+- [ADR 0019: Zasady sieciowe WebView i protokół mediów](docs/adr/0019-webview-network-and-media-protocol.md)
+- [ADR 0020: Łączenie utworów: gapless i crossfade](docs/adr/0020-gapless-concat-and-crossfade-audiomixer.md)
+- [ADR 0021: Moduły platformowe dla obsługi Windows](docs/adr/0021-platform-modules-for-windows.md)
+- [ADR 0022: Wspólny interfejs źródeł muzyki i pobierany yt-dlp](docs/adr/0022-music-provider-interface-and-managed-yt-dlp.md)
+- [ADR 0023: Model podobieństwa brzmienia w aplikacji](docs/adr/0023-in-process-sound-similarity-model.md)
+- [ADR 0024: Ręcznie pisane migracje SQLite](docs/adr/0024-hand-written-sqlite-migrations.md)
+- [ADR 0025: Tonacja i tempo przed kolejką wyjściową, pozostałe efekty za nią](docs/adr/0025-effects-after-output-queue.md)
+- [ADR 0026: Szybko zmienny stan poza stanem Reacta](docs/adr/0026-fast-state-outside-react.md)
+- [ADR 0027: Własny analizator zamiast elementu spectrum z GStreamera](docs/adr/0027-own-visualizer-analyser.md)
+- [ADR 0028: Sprawdzany kontrakt między frontendem a komendami backendu](docs/adr/0028-typed-ipc-contract.md)
+- [ADR 0029: Brakujący plik to nie usunięty plik](docs/adr/0029-missing-files-are-kept.md)
+- [ADR 0030: Zapis odsłuchów jako zdarzeń w backendzie](docs/adr/0030-play-events-recorded-by-backend.md)
+- [ADR 0031: Separacja stemów tylko wbudowanym DSP](docs/adr/0031-stems-use-built-in-dsp.md)
+- [ADR 0032: Jeden kanał wydań, publikowany przez wypchnięcie `main`](docs/adr/0032-single-release-channel.md)
+- [ADR 0033: Samodzielna aktualizacja tylko zarządzanych instalacji](docs/adr/0033-self-update-only-managed-installs.md)
+- [ADR 0034: Archiwum przenośne i Flatpak wśród pakietów dla Linuksa](docs/adr/0034-portable-archive-and-flatpak.md)
+- [ADR 0035: Wykonawcy i albumy ustalani na podstawie całej biblioteki](docs/adr/0035-library-wide-artist-grouping.md)
+- [ADR 0036: Resetowanie i przywracanie przy następnym uruchomieniu](docs/adr/0036-maintenance-at-next-start.md)
 
 </details>
 

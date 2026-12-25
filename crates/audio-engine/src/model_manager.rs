@@ -149,7 +149,13 @@ pub fn cached_file_sha256(path: &Path) -> io::Result<String> {
     Ok(hash)
 }
 
-/// Returns the default catalogue of AI models officially supported by Auralune.
+/// The engine behind every stem separation, as saved with its results.
+pub const BUILT_IN_STEM_ENGINE_ID: &str = "pack_dsp_cascade";
+
+/// Returns the catalogue of AI models.
+///
+/// A model without a download URL is retired: nothing in the app runs it. Its entry stays so that
+/// a copy downloaded by an earlier version can still be found and deleted.
 pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
     let models_dir = get_models_dir();
 
@@ -162,9 +168,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
             file_size: 316_446_953,
             sha256: "68d0bf16428ef66e692cdff8a9ccf28f1ef3f69440d57e58605a4cc55fcc5e74".to_string(),
             license: "MIT (code) / CC-BY-NC 4.0 (weights)".to_string(),
-            download_url: Some(
-                "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs.onnx".to_string(),
-            ),
+            download_url: None,
             is_installed: false,
             description: "Studio-quality 4-stem separation: vocals, drums, bass and accompanying instruments."
                 .to_string(),
@@ -178,9 +182,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
             file_size: 258_159_781,
             sha256: "48f8e84945579f8ab340e083339e9221e03785dbe733a52c388200b6d3ca779a".to_string(),
             license: "MIT (code) / CC-BY-NC 4.0 (weights)".to_string(),
-            download_url: Some(
-                "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/main/htdemucs_6s.onnx".to_string(),
-            ),
+            download_url: None,
             is_installed: false,
             description: "Extended 6-stem model: Vocals, Drums, Bass, Guitar, Piano and Other."
                 .to_string(),
@@ -194,9 +196,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
             file_size: 52_832_612,
             sha256: "f90e997ad60af6bf25bac77ad02f5e127a564d363a2b60ecb41100cd83e4ba12".to_string(),
             license: "MIT".to_string(),
-            download_url: Some(
-                "https://huggingface.co/musetric/uvr-mdxnet-kara2-onnx/resolve/main/kara2.onnx".to_string(),
-            ),
+            download_url: None,
             is_installed: false,
             description: "Dedicated isolation of the lead vocal from backing vocals and harmonies."
                 .to_string(),
@@ -210,9 +210,7 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
             file_size: 230_444,
             sha256: "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec".to_string(),
             license: "Apache-2.0".to_string(),
-            download_url: Some(
-                "https://huggingface.co/daserge/basic-pitch-onnx/resolve/main/nmp.onnx".to_string(),
-            ),
+            download_url: None,
             is_installed: false,
             description: "Polyphonic transcription of instruments and melodies straight to notes and MIDI files."
                 .to_string(),
@@ -224,12 +222,14 @@ pub fn get_default_model_catalog() -> Vec<AiModelInfo> {
     catalog
 }
 
-/// Returns the registered models with their installation state checked live.
+/// Returns the models to show, with their installation state checked live. Retired models are
+/// left out unless a copy is on disk.
 pub fn list_available_models() -> Vec<AiModelInfo> {
     let mut catalog = get_default_model_catalog();
     for model in catalog.iter_mut() {
         model.is_installed = is_installed(model);
     }
+    catalog.retain(|model| model.is_installed || model.download_url.is_some());
     catalog
 }
 
@@ -240,145 +240,37 @@ pub fn is_installed(model: &AiModelInfo) -> bool {
     present(&model.file_path) && model.companions.iter().all(|c| present(&c.file_path))
 }
 
-/// Returns the official catalogue of model packs for Moises-style stem projects.
-pub fn get_model_packs_catalog() -> Vec<domain::ModelPackInfo> {
+/// Returns the separation engines a stem project can use. Only the built-in one exists.
+pub fn list_available_model_packs() -> Vec<domain::ModelPackInfo> {
     vec![
         domain::ModelPackInfo {
-            id: "pack_core_4stem".to_string(),
-            name: "Core 4-Stem Studio Pack (HTDemucs v4)".to_string(),
-            description: "Classic studio split into 4 main stems: Vocals, Drums, Bass and Other."
-                .to_string(),
-            category: "Base".to_string(),
-            unlocked_stems: vec![
-                "vocals".to_string(),
-                "drums".to_string(),
-                "bass".to_string(),
-                "other".to_string(),
-            ],
-            model_files: vec!["htdemucs_v4.onnx".to_string()],
-            total_size_bytes: 316_446_953,
-            license: "MIT (code) / CC-BY-NC 4.0 (weights)".to_string(),
-            source_url: "https://huggingface.co/StemSplitio/htdemucs-onnx".to_string(),
-            sha256: "68d0bf16428ef66e692cdff8a9ccf28f1ef3f69440d57e58605a4cc55fcc5e74".to_string(),
-            is_installed: false,
-            gpu_recommended: true,
-            speed_estimate_sec_per_min: 12.0,
-        },
-        domain::ModelPackInfo {
-            id: "pack_extended_6stem".to_string(),
-            name: "Extended 6-Stem Pack (HTDemucs 6s)".to_string(),
-            description: "Extends the split with dedicated Piano and Guitar stems."
-                .to_string(),
-            category: "Base".to_string(),
-            unlocked_stems: vec![
-                "vocals".to_string(),
-                "drums".to_string(),
-                "bass".to_string(),
-                "guitar".to_string(),
-                "piano".to_string(),
-                "other".to_string(),
-            ],
-            model_files: vec!["htdemucs_6s.onnx".to_string()],
-            total_size_bytes: 258_159_781,
-            license: "MIT (code) / CC-BY-NC 4.0 (weights)".to_string(),
-            source_url: "https://huggingface.co/StemSplitio/htdemucs-6s-onnx".to_string(),
-            sha256: "48f8e84945579f8ab340e083339e9221e03785dbe733a52c388200b6d3ca779a".to_string(),
-            is_installed: false,
-            gpu_recommended: true,
-            speed_estimate_sec_per_min: 18.0,
-        },
-        domain::ModelPackInfo {
-            id: "pack_vocal_harmonies".to_string(),
-            name: "Vocal Harmonies & Lead Isolation Pack".to_string(),
-            description: "Splits vocals into a clean Lead Vocal and Backing Vocals/Harmonies."
-                .to_string(),
-            category: "Vocals".to_string(),
-            unlocked_stems: vec![
-                "lead_vocal".to_string(),
-                "backing_vocals".to_string(),
-            ],
-            model_files: vec!["uvr_mdx_karaoke.onnx".to_string()],
-            total_size_bytes: 52_832_612,
-            license: "MIT".to_string(),
-            source_url: "https://huggingface.co/musetric/uvr-mdxnet-kara2-onnx".to_string(),
-            sha256: "f90e997ad60af6bf25bac77ad02f5e127a564d363a2b60ecb41100cd83e4ba12".to_string(),
-            is_installed: false,
-            gpu_recommended: false,
-            speed_estimate_sec_per_min: 8.0,
-        },
-        domain::ModelPackInfo {
-            id: "pack_drum_pieces".to_string(),
-            name: "Drum Kit Decomposition Pack".to_string(),
-            description: "Decomposes the drum kit into Kick, Snare, Hi-Hat, Toms and Cymbals."
-                .to_string(),
-            category: "Drums".to_string(),
-            unlocked_stems: vec![
-                "kick".to_string(),
-                "snare".to_string(),
-                "hihat".to_string(),
-                "toms".to_string(),
-                "cymbals".to_string(),
-                "percussion".to_string(),
-            ],
-            model_files: vec!["demucs_drums.onnx".to_string()],
-            total_size_bytes: 68_400_000,
-            license: "MIT".to_string(),
-            source_url: "https://github.com/facebookresearch/demucs".to_string(),
-            // No published checksum yet: left empty rather than a made-up value that could never verify.
-            sha256: String::new(),
-            is_installed: false,
-            gpu_recommended: true,
-            speed_estimate_sec_per_min: 10.0,
-        },
-        domain::ModelPackInfo {
-            id: "pack_orchestral".to_string(),
-            name: "Acoustic & Orchestral Pack (MDX23C)".to_string(),
-            description: "Extracts the Strings, Brass and Woodwinds sections."
-                .to_string(),
-            category: "Orchestra".to_string(),
-            unlocked_stems: vec![
-                "strings".to_string(),
-                "brass".to_string(),
-                "woodwinds".to_string(),
-            ],
-            model_files: vec!["mdx23c_orchestral.onnx".to_string()],
-            total_size_bytes: 94_500_000,
-            license: "MIT".to_string(),
-            source_url: "https://github.com/ZFTurbo/Music-Source-Separation-Training".to_string(),
-            // No published checksum yet: left empty rather than a made-up value that could never verify.
-            sha256: String::new(),
-            is_installed: false,
-            gpu_recommended: true,
-            speed_estimate_sec_per_min: 14.0,
-        },
-        domain::ModelPackInfo {
-            id: "pack_dsp_cascade".to_string(),
+            id: BUILT_IN_STEM_ENGINE_ID.to_string(),
             name: "Auralune Native HPSS & Stereo Azimuth Engine".to_string(),
             description: "Advanced STFT Harmonic-Percussive Source Separation engine with stereo-field decomposition (Center/Side). Isolates full-band kick and snare transients and vocal harmonics without a boxy EQ filter. 100% reconstruction of the original mix."
                 .to_string(),
             category: "Built-in DSP".to_string(),
-            unlocked_stems: vec![
-                "vocals".to_string(),
-                "lead_vocal".to_string(),
-                "backing_vocals".to_string(),
-                "drums".to_string(),
-                "kick".to_string(),
-                "snare".to_string(),
-                "hihat".to_string(),
-                "toms".to_string(),
-                "cymbals".to_string(),
-                "bass".to_string(),
-                "guitars".to_string(),
-                "acoustic_guitar".to_string(),
-                "lead_guitar".to_string(),
-                "rhythm_guitar".to_string(),
-                "piano".to_string(),
-                "synth".to_string(),
-                "strings".to_string(),
-                "brass".to_string(),
-                "woodwinds".to_string(),
-                "other".to_string(),
-            ],
+            unlocked_stems: [
+                "lead_vocal",
+                "backing_vocals",
+                "kick",
+                "snare",
+                "hihat",
+                "toms",
+                "cymbals",
+                "percussion",
+                "bass",
+                "acoustic_guitar",
+                "lead_guitar",
+                "rhythm_guitar",
+                "piano",
+                "synth",
+                "strings",
+                "brass",
+                "woodwinds",
+                "other",
+            ]
+            .map(str::to_string)
+            .to_vec(),
             model_files: vec![],
             total_size_bytes: 0,
             license: "GPL-3.0-or-later".to_string(),
@@ -389,28 +281,6 @@ pub fn get_model_packs_catalog() -> Vec<domain::ModelPackInfo> {
             speed_estimate_sec_per_min: 0.05,
         },
     ]
-}
-
-/// Returns the model packs with their on-disk installation state checked live.
-pub fn list_available_model_packs() -> Vec<domain::ModelPackInfo> {
-    let models_dir = get_models_dir();
-    let mut catalog = get_model_packs_catalog();
-
-    for pack in catalog.iter_mut() {
-        if pack.id == "pack_dsp_cascade" {
-            pack.is_installed = true;
-            continue;
-        }
-
-        let all_files_exist = !pack.model_files.is_empty()
-            && pack.model_files.iter().all(|f| {
-                let p = models_dir.join(f);
-                p.exists() && p.metadata().map(|m| m.len() > 0).unwrap_or(false)
-            });
-        pack.is_installed = all_files_exist;
-    }
-
-    catalog
 }
 
 /// Detects an available hardware (GPU) acceleration provider.

@@ -1,7 +1,16 @@
 {
   "added": [],
-  "changed": [],
+  "changed": [
+    {
+      "en": "The window for creating a stem project no longer shows instrument packs to choose from, because the choice never changed the result. You get the same tracks as before.",
+      "pl": "Okno tworzenia projektu stemów nie pokazuje już pakietów instrumentów do wyboru, bo ten wybór nigdy nie zmieniał wyniku. Dostajesz te same ścieżki co wcześniej."
+    }
+  ],
   "fixed": [
+    {
+      "en": "The AI model list no longer offers downloads that the app never used. Stem separation and note detection work exactly as before, and if you already downloaded one of those models, you can delete it there to free up space.",
+      "pl": "Lista modeli AI nie proponuje już pobierania modeli, których aplikacja nigdy nie używała. Separacja stemów i wykrywanie nut działają tak samo jak wcześniej, a jeśli masz już pobrany taki model, możesz go tam usunąć, aby zwolnić miejsce."
+    },
     {
       "en": "Songs keep their plays, ratings and playlists when you delete one of their copies (even if the other one is on an unplugged drive) or rename or move files in a watched folder, also several similar songs at once.",
       "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy usuniesz jedną z ich kopii (nawet jeśli druga jest na odłączonym dysku) lub zmienisz nazwę albo miejsce plików w obserwowanym folderze, także kilku podobnych utworów naraz."

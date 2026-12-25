@@ -231,7 +231,7 @@ The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by are
 
 - **Chord Progression & Beat Grid**: Chronological chord detection synchronized to the beat grid; dynamic transposition with Pitch Shift; ChordPro, text, and JSON export; manual chord editing.
 - **Polyphonic Note Transcription & Piano-Roll**: Rebuilt crisp HTML5 canvas piano-roll with follow/free navigation modes, time/row zoom, beat grid, live note highlights, interactive minimap, and Standard MIDI File (`.mid`) export.
-- **Stem Separation & Stem Mixer**: 4-stem isolation (`Vocals`, `Drums`, `Bass`, `Other`) via mathematical STFT/HPSS or deep learning (**HTDemucs v4**); sample-accurate GStreamer `audiomixer` feeding the core DSP chain with individual solo/mute and Karaoke / Minus-One toggles.
+- **Stem Separation & Stem Mixer**: 4-stem isolation (`Vocals`, `Drums`, `Bass`, `Other`) with a built-in STFT/HPSS algorithm that needs no download; sample-accurate GStreamer `audiomixer` feeding the core DSP chain with individual solo/mute and Karaoke / Minus-One toggles.
 - **Moises-Style Stem Projects Studio**: Fine-grained, multi-track cascaded stem projects (lead/backing vocals, drum pieces, bass, acoustic/electric guitars, piano/synths, orchestral strings/brass) with exact residual preservation ($\sum \text{stems} = \text{original} \pm 10^{-6}$); studio mixing console with 0–100% faders (`75%` default = `0 dB` unity gain, `+6 dB` headroom boost), instant presets, named mix recall in SQLite, FLAC/WAV mixdown, and ZIP project export.
 - **Model Manager**: Offline-first, zero-telemetry AI model manager in Settings with SHA-256 integrity verification and GPU auto-detection (NVIDIA CUDA, AMD ROCm/Vulkan).
 
@@ -427,7 +427,7 @@ flowchart LR
 - **System Architecture Guide**: [`docs/architecture.md`](docs/architecture.md)
 
 <details>
-<summary><b>Architecture Decision Records (ADR 0001–0014)</b></summary>
+<summary><b>Architecture Decision Records (ADR 0001–0036)</b></summary>
 
 - [ADR 0001: GStreamer Pipeline Integration & DSP Engines](docs/adr/0001-dsp-engine-integration.md)
 - [ADR 0002: Bluetooth Pro Audio Codecs & File Safety](docs/adr/0002-pro-audio-bluetooth-codecs-and-file-safety.md)
@@ -443,6 +443,28 @@ flowchart LR
 - [ADR 0012: Music Analysis (Chords, Notes & Stem Separation)](docs/adr/0012-music-analysis-chords-notes-and-stem-separation.md)
 - [ADR 0013: Moises-Style Stem Projects & Cascaded Separation](docs/adr/0013-stem-projects-fine-grained-cascaded-separation.md)
 - [ADR 0014: AutoEQ Catalog & Engine Matching](docs/adr/0014-autoeq-catalog-and-engine-matching.md)
+- [ADR 0015: Backend Playback Ticker](docs/adr/0015-backend-playback-ticker.md)
+- [ADR 0016: Single Custom GStreamer DSP Element](docs/adr/0016-single-custom-gstreamer-dsp-element.md)
+- [ADR 0017: Lock-Free Audio Thread Settings](docs/adr/0017-lock-free-audio-thread-settings.md)
+- [ADR 0018: Library Paging & Search in SQLite](docs/adr/0018-library-queries-in-sqlite.md)
+- [ADR 0019: WebView Network Rules & Media Protocol](docs/adr/0019-webview-network-and-media-protocol.md)
+- [ADR 0020: Gapless & Crossfade Joins](docs/adr/0020-gapless-concat-and-crossfade-audiomixer.md)
+- [ADR 0021: Platform Modules for Windows Support](docs/adr/0021-platform-modules-for-windows.md)
+- [ADR 0022: Music Provider Interface & Managed yt-dlp](docs/adr/0022-music-provider-interface-and-managed-yt-dlp.md)
+- [ADR 0023: In-Process Sound Similarity Model](docs/adr/0023-in-process-sound-similarity-model.md)
+- [ADR 0024: Hand-Written SQLite Migrations](docs/adr/0024-hand-written-sqlite-migrations.md)
+- [ADR 0025: Pitch and tempo before the output queue, other effects after it](docs/adr/0025-effects-after-output-queue.md)
+- [ADR 0026: Keep fast-changing state out of React state](docs/adr/0026-fast-state-outside-react.md)
+- [ADR 0027: Our own analyser instead of the GStreamer spectrum element](docs/adr/0027-own-visualizer-analyser.md)
+- [ADR 0028: A checked contract between frontend and backend commands](docs/adr/0028-typed-ipc-contract.md)
+- [ADR 0029: A missing file is not a deleted file](docs/adr/0029-missing-files-are-kept.md)
+- [ADR 0030: Record listening as play events in the backend](docs/adr/0030-play-events-recorded-by-backend.md)
+- [ADR 0031: Stem separation runs the built-in DSP only](docs/adr/0031-stems-use-built-in-dsp.md)
+- [ADR 0032: One release channel, published by pushing `main`](docs/adr/0032-single-release-channel.md)
+- [ADR 0033: The app updates itself only where it owns the installation](docs/adr/0033-self-update-only-managed-installs.md)
+- [ADR 0034: Add a portable archive and a Flatpak to the Linux packages](docs/adr/0034-portable-archive-and-flatpak.md)
+- [ADR 0035: Decide artists and albums from the whole library](docs/adr/0035-library-wide-artist-grouping.md)
+- [ADR 0036: Run resets and restores at the next start](docs/adr/0036-maintenance-at-next-start.md)
 
 </details>
 
