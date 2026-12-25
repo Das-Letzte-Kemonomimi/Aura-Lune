@@ -1,4 +1,4 @@
-# ADR 0034: Decide artists and albums from the whole library
+# ADR 0035: Decide artists and albums from the whole library
 
 - **Status**: Accepted. Replaces the direct tag-to-artist mapping of ADR 0003.
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

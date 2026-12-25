@@ -1,4 +1,4 @@
-# ADR 0033: Add a portable archive and a Flatpak to the Linux packages
+# ADR 0034: Add a portable archive and a Flatpak to the Linux packages
 
 - **Status**: Accepted. Extends ADR 0009.
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

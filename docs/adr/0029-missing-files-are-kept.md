@@ -1,4 +1,4 @@
-# ADR 0024: A missing file is not a deleted file
+# ADR 0029: A missing file is not a deleted file
 
 - **Status**: Accepted. Narrows ADR 0003, which removed any track whose file was missing.
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

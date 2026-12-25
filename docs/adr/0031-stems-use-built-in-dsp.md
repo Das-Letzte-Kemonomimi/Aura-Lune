@@ -1,11 +1,11 @@
-# ADR 0029: Stem separation runs the built-in DSP only
+# ADR 0031: Stem separation runs the built-in DSP only
 
 - **Status**: Accepted in practice. Differs from ADR 0012 and ADR 0013, which describe neural models run by an external worker.
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history
 
 ## Context
 
-The app offers HTDemucs and other separation models for download, but no code in this repository loads or runs them, and no trace of such code was found in the commit history. Whether this is a deliberate choice or unfinished work: **rationale unknown**.
+The app offers HTDemucs and other separation models for download, but no code in this repository loads or runs them, and no trace of such code was found in the commit history (see also [ADR 0023](0023-in-process-sound-similarity-model.md)). Whether this is a deliberate choice or unfinished work: **rationale unknown**.
 
 ## Decision
 

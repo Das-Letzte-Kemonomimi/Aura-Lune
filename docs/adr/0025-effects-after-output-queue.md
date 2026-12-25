@@ -1,4 +1,4 @@
-# ADR 0016: Pitch and tempo before the output queue, other effects after it
+# ADR 0025: Pitch and tempo before the output queue, other effects after it
 
 - **Status**: Accepted. Supersedes the effect order given in ADR 0011.
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history
