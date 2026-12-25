@@ -37,7 +37,7 @@ The data layer is well covered. The debt is in the host: most files under `src-t
 
 | # | Path | Covered | If it is wrong | State |
 |---|---|---|---|---|
-| 1 | `domain/queue/mutate.rs`: `move_item`, `move_items`, `update_item_metadata_by_uri`; wrap-around in `navigate.rs`; clean-ups around a removed playing song | 64% | The wrong song plays next after a drag; the playing marker moves to another row; the saved queue is wrong at the next start | **Tests added**; one defect found (below) |
+| 1 | `domain/queue/mutate.rs`: `move_item`, `move_items`, `update_item_metadata_by_uri`; wrap-around in `navigate.rs`; clean-ups around a removed playing song | 64% | The wrong song plays next after a drag; the playing marker moves to another row; the saved queue is wrong at the next start | **Tests added**; one defect found and fixed (below) |
 | 2 | `metadata/cover_io.rs`: saving a picked or dropped cover, downloading one from an address | 9% | A file name or address from the UI reaches the disk or the network unchecked | **Tests added** |
 | 3 | `domain/m3u.rs`: relative and Windows paths on import and export | 80% | An exported playlist names files that do not exist; an import matches nothing | **Tests added** |
 | 4 | `hooks/bootstrap/useFileDrop.ts`: the HTML drop that WebKitGTK sends | 1 of 7 handlers | Dropping files on the window adds nothing, or adds them twice | **Tests added** |
@@ -54,11 +54,11 @@ The data layer is well covered. The debt is in the host: most files under `src-t
 
 ## What was added
 
-80 tests in five new files and one existing file. All pass.
+86 tests in five new files and one existing file. All pass.
 
 | File | Tests | What they pin down |
 |---|---|---|
-| `crates/domain/tests/queue_reorder_test.rs` | 26 | Dragging a song across the playing one in both directions, dragging the playing song, moves with no effect, block moves, the gap a removed playing song leaves, play order under shuffle after a reorder, repeat-queue wrap-around in both directions, each clean-up around a gap and with nothing to do |
+| `crates/domain/tests/queue_reorder_test.rs` | 32 | Dragging a song across the playing one in both directions, dragging the playing song, moves with no effect, block moves, the gap a removed playing song leaves, play order under shuffle after a reorder, repeat-queue wrap-around in both directions, each clean-up around a gap and with nothing to do |
 | `crates/domain/tests/queue_metadata_test.rs` | 9 | Late details fill in what is missing, never replace a known artist, album or length, treat a service name as no artist, reach every entry of the same stream and a playing song that left the queue, and report no change when nothing changed |
 | `crates/domain/tests/m3u_paths_test.rs` | 16 | `..` and `.` in lines, lines that cannot climb above the root, absolute paths and addresses kept, Windows separators and drive letters, `#EXTINF` read as far as it makes sense, export relative to the folder only for songs inside it (also `/music2` beside `/music`, and `C:\MusicOld` beside `C:\Music`), and an export that reads back as the same songs |
 | `crates/metadata/tests/cover_io_test.rs` | 11 | Covers stored under the album with an allowed extension, the original file left alone, nothing left half written, and a refusal before any write or request for an extension that is not a picture, an id or file name that is a path, and an address that is not public https |
@@ -69,23 +69,14 @@ The data layer is well covered. The debt is in the host: most files under `src-t
 
 ## A defect the new tests found
 
-**A block move loses the upcoming songs after the playing song was removed from the queue.** Not fixed: it changes playback, so it is your decision.
+**A block move lost the upcoming songs after the playing song was removed from the queue.** Fixed after this report was first written.
 
 Steps: play the third of five songs, remove it from the queue (it keeps playing), then move the first song to the end with the block move the UI uses for a selection (`move_queue_items` → `PlaybackQueue::move_items`).
 
-- Expected, and what the single-row move (`move_item`) does: the two songs after the gap are still next.
-- Actual: `peek_next()` is `None` and `peek_upcoming()` is empty. Playback stops after the current song while two songs are still listed below it.
+- Expected, and what the single-row move (`move_item`) did: the two songs after the gap are still next.
+- Before the fix: `peek_next()` was `None` and `peek_upcoming()` empty. Playback stopped after the current song while two songs were still listed below it. Moving positions in the shuffle order (`move_shuffle_items`) had the same fault.
 
-```rust
-let mut q = PlaybackQueue::new();
-q.set_items(items(5), Some(2));
-q.remove_item("q-2");            // order: q-0 q-1 | q-3 q-4, gap at 2
-q.move_items(&[0], 4);           // order: q-1 q-3 q-4 q-0
-assert_eq!(q.vacated_slot, Some(4));   // should be 1
-assert!(q.peek_next().is_none());      // should be q-3
-```
-
-Cause: `slot_after_move` in `crates/domain/src/queue/mutate.rs` takes the highest new index of *all* entries before the gap. Only the entry right before the gap matters, as its own doc comment says. No test for this case was committed, because it would fail.
+Cause: `slot_after_move` in `crates/domain/src/queue/mutate.rs` put the gap behind the highest new index of *all* entries before it. Now the gap keeps its place among the songs that did not move, and a block dropped right at it plays next, as a single song does. Six tests in `queue_reorder_test.rs` cover it, one of them comparing every single-song block move with the single-row move.
 
 ## Flaky tests
 
