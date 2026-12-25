@@ -3,7 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-10-17
 - **Authors**: Kitsune Player / Auralune Team
-- **Update (2026-12-25)**: the code does not fully follow the rule in section 4; see "Known mismatch" there. Whether the code or the rule should change is an open question.
+- **Update (2026-12-25)**: until this date the backend could still delete a music file through `delete_track_record`. The code was changed to follow section 4; see "History of the rule" there.
 - **Context**: The user asked for:
   1. A "Pro Audio" mode (high fidelity, bit-perfect, the Pro Audio profile in PipeWire, no unnecessary resampling).
   2. Detection and switching of advanced Bluetooth codecs (LDAC, aptX HD, aptX, AAC, SBC-XQ, SBC).
@@ -66,9 +66,8 @@ The risk of accidentally deleting valuable music files through actions in the pl
 - Every "Delete" action in the UI only removes an entry from a playlist, the playback queue or the database index, without touching the file system in any way.
 - The transcoder writes a new file and neither overwrites nor deletes the original.
 
-### Known mismatch (2026-12-25)
-- **Deleting**: the `delete_track_record` command (`src-tauri/src/commands/library.rs`) takes a `delete_file` flag. When it is true, the command calls `remove_file` on the track's file before it removes the database entry.
-  - `0c619632` (2026-10-25) added the command together with a "delete from disk" button in the duplicate finder. Rationale for the exception to this rule: unknown.
-  - `32d596d6` (2026-12-02) removed the button, so that duplicate cleanup "only removes entries from your library". The flag stayed in the backend. The only caller, `src/components/modals/DuplicateFinderModal.tsx`, always passes `deleteFile: false`.
+### History of the rule (added 2026-12-25)
+- **Deleting**: from `0c619632` (2026-10-25) the `delete_track_record` command (`src-tauri/src/commands/library.rs`) took a `delete_file` flag that removed the track's file from disk, used by a button in the duplicate finder. Rationale for that exception: unknown.
+  - `32d596d6` (2026-12-02) removed the button, so that duplicate cleanup only removes entries from the library. The flag stayed in the backend, unused.
+  - On 2026-12-25 it was decided to keep this rule and remove the flag. The command now only removes the database entry.
 - **Overwriting**: `src-tauri/src/commands/renamer.rs` can rename a track over another existing audio file when `allow_overwrite` is true, which destroys the replaced file. The interface passes true only after the user confirms the overwrite. This rule does not mention that case.
-- **Open question**: remove the `delete_file` flag so that the code follows the rule, or change the rule to allow an explicit deletion.
