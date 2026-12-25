@@ -2399,6 +2399,7 @@
     "subtitle": "Turvallinen tiedostojen uudelleennimeäminen metatietojen perusteella",
     "noFilesToRename": "Ei uudelleennimettäviä tiedostoja.",
     "renameSuccess": "Onnistuneesti uudelleennimetty {0} tiedostoa.",
+    "renamePartial": "{0}/{1} tiedostoa nimettiin uudelleen. Muut säilyttivät vanhan nimensä.",
     "renameError": "Virhe uudelleennimeämisessä: {0}",
     "pattern": "Tiedostonimimalli",
     "availableTags": "Käytettävissä olevat tagit:",

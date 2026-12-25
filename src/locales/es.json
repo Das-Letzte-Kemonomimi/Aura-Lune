@@ -2399,6 +2399,7 @@
     "subtitle": "Renombrado seguro a partir de las etiquetas",
     "noFilesToRename": "No hay archivos que renombrar.",
     "renameSuccess": "{0} archivos renombrados.",
+    "renamePartial": "{0} de {1} archivos renombrados. Los demás conservan su nombre anterior.",
     "renameError": "Error al renombrar: {0}",
     "pattern": "Patrón de nombre",
     "availableTags": "Etiquetas disponibles:",
