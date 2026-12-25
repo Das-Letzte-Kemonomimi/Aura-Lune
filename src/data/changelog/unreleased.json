@@ -8,6 +8,10 @@
     {
       "en": "Settings are easier to scan: General, Appearance and Library have fewer explanations, and the two library buttons are now called \"Check for new changes\" and \"Rescan all music files\". Resetting your plays is now only under Backup & Reset.",
       "pl": "Ustawienia czyta się łatwiej: karty Ogólne, Wygląd i Biblioteka mają mniej opisów, a dwa przyciski biblioteki nazywają się teraz „Sprawdź nowe zmiany” i „Przeskanuj ponownie wszystkie pliki”. Odtworzenia zresetujesz teraz tylko na karcie „Kopia i reset”."
+    },
+    {
+      "en": "Search has a new look: one large search field, your music sources as tabs right under it, and results that start with the best match beside the songs, followed by rows of playlists, albums and artists. \"Show all\" on a row lists everything found of that kind.",
+      "pl": "Wyszukiwarka ma nowy wygląd: jedno duże pole wyszukiwania, źródła muzyki jako karty tuż pod nim, a wyniki zaczynają się od najlepszego trafienia obok utworów, pod którymi są rzędy playlist, albumów i wykonawców. „Pokaż wszystkie” przy rzędzie pokazuje wszystko, co znaleziono w danej kategorii."
     }
   ],
   "fixed": [

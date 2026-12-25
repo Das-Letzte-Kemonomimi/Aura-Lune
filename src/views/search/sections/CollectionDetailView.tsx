@@ -16,6 +16,8 @@ interface CollectionDetailViewProps {
   collection: CollectionDetail | null;
   isLoading: boolean;
   currentPlayingUri?: string | null;
+  /** Id of the track whose playback is being prepared. */
+  startingItemId?: string | null;
   onBack: () => void;
   /** `wholeList` marks Play all and Shuffle, as opposed to playing one track of the list. */
   onPlayTracks: (tracks: CatalogItem[], startIndex?: number, wholeList?: boolean) => void;
@@ -31,6 +33,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   collection,
   isLoading,
   currentPlayingUri,
+  startingItemId,
   onBack,
   onPlayTracks,
   onQueueTracks,
@@ -197,6 +200,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
           collection={collection}
           tracks={playable}
           currentPlayingUri={currentPlayingUri}
+          startingItemId={startingItemId}
           playlist={isServerPlaylist ? { id: collection.id, onChanged: changed } : undefined}
           onPlay={(index) => onPlayTracks(playable, index)}
           onQueue={(track, mode) => onQueueTracks([track], mode)}
