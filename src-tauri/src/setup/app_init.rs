@@ -227,7 +227,7 @@ pub fn init_app(
         saved_queue,
         saved_volume,
     ));
-    crate::setup::set_app_data_dir(data_dir.clone());
+    crate::platform::env::set_app_data_dir(data_dir.clone());
 
     let host_bridge = Arc::new(HostPlaybackBridge::new(engine.clone()));
     let integrations = start_integrations(app, &rt, &engine, &host_bridge, &settings);
