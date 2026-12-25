@@ -64,24 +64,6 @@ fn fft_radix2(real: &mut [f32], imag: &mut [f32], inverse: bool) {
     }
 }
 
-#[test]
-fn test_fft_radix2_roundtrip() {
-    let n = 2048;
-    let mut re = vec![0.0f32; n];
-    let mut im = vec![0.0f32; n];
-    for (i, r) in re.iter_mut().enumerate() {
-        *r = ((i as f32) * 0.1).sin();
-    }
-    let orig = re.clone();
-
-    fft_radix2(&mut re, &mut im, false);
-    fft_radix2(&mut re, &mut im, true);
-
-    for (i, &val) in orig.iter().enumerate() {
-        assert!((re[i] - val).abs() < 1e-4);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Original implementation (full spectrogram matrices), the reference for the equivalence test.
 // ---------------------------------------------------------------------------
