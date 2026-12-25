@@ -592,6 +592,45 @@ async fn file_that_is_back_before_the_cleanup_is_kept() {
 }
 
 #[tokio::test]
+async fn a_full_refresh_finds_a_file_that_lands_after_its_folder_was_walked() {
+    let work = temp_dir("lands_late");
+    let lib = work.join("lib");
+    let (old, new) = (lib.join("Unsorted/song.opus"), lib.join("Artist/1.opus"));
+    tagged_copy(&old, "Song", "Artist", "Album");
+    tagged_copy(&lib.join("Artist/other.opus"), "Other", "Artist", "Album");
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(work.join("cache"));
+    scanner.scan_directory(&lib, &db).await.unwrap();
+    let track_id = id_at(&db, &old).await.unwrap();
+    set_play_count(&db, track_id, 5).await;
+
+    // On its way from one folder to the other while the refresh walks and reads them.
+    let on_its_way = work.join("song.opus");
+    std::fs::rename(&old, &on_its_way).unwrap();
+    let landing = Mutex::new(Some((on_its_way, new.clone())));
+    let roots = [lib.clone()];
+    let summary = refresh_library(&scanner, &db, &roots, RefreshMode::Full, None, move |p| {
+        // The last report of the first walk: every file it found has been read.
+        if p.phase == RefreshPhase::ReadingTags
+            && p.total > 0
+            && p.processed == p.total
+            && let Some((from, to)) = landing.lock().unwrap().take()
+        {
+            std::fs::rename(from, to).unwrap();
+        }
+    })
+    .await
+    .unwrap();
+
+    assert_eq!((summary.relinked, summary.missing_removed), (1, 0));
+    let tracks = db.list_tracks().await.unwrap();
+    assert_eq!(tracks.len(), 2);
+    let moved = tracks.iter().find(|t| t.path == path_str(&new)).unwrap();
+    assert_eq!(moved.play_count, Some(5));
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[tokio::test]
 async fn song_outside_the_folders_is_reread_without_its_neighbours() {
     let work = temp_dir("loose");
     let lib = work.join("lib");

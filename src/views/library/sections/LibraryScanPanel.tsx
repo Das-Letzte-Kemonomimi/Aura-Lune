@@ -44,10 +44,14 @@ export const LibraryScanPanel: React.FC<LibraryScanPanelProps> = ({
         </Button>
       </div>
       {scanResult && (
-        <p className="mt-2.5 text-ui text-accent-green">
-          <Check size={13} className="icon-inline mr-1" />
-          {fmt(loc.library.scanSummary, String(scanResult.total_files_found), String(scanResult.new_or_updated_tracks), String(scanResult.skipped_unchanged))}
-        </p>
+        <div className="mt-2.5 text-ui">
+          <p className="text-accent-green">
+            <Check size={13} className="icon-inline mr-1" />
+            {fmt(loc.library.scanSummary, String(scanResult.total_files_found), String(scanResult.new_or_updated_tracks), String(scanResult.skipped_unchanged))}
+          </p>
+          {scanResult.relinked > 0 && <p>{fmt(loc.library.refreshSummary.relinked, String(scanResult.relinked))}</p>}
+          {scanResult.removed > 0 && <p>{fmt(loc.library.refreshSummary.missing_removed, String(scanResult.removed))}</p>}
+        </div>
       )}
     </Card>
   );

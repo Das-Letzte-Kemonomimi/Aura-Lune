@@ -27,7 +27,8 @@ pub type WalkProgressFn = Arc<dyn Fn(usize) + Send + Sync>;
 pub struct ScanOptions {
     /// Re-read tags of files whose size and modification time did not change.
     pub force: bool,
-    /// Delete rows of files that vanished from a fully walked root.
+    /// Delete rows of files that vanished from a fully walked root, without looking for a renamed
+    /// or moved file: its plays, rating and playlists are lost. `scan_into_library` finds them.
     pub remove_stale: bool,
     pub progress: Option<ScanProgressFn>,
     /// Optional cooperative cancellation flag checked during walk and tag reads.

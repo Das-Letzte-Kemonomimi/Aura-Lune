@@ -56,6 +56,10 @@ export interface ScanSummaryDto {
   total_files_found: number;
   new_or_updated_tracks: number;
   skipped_unchanged: number;
+  /** Songs whose file was renamed or moved. They do not count as new. */
+  relinked: number;
+  /** Songs removed because their file is gone. */
+  removed: number;
   errors: number;
   cancelled?: boolean;
 }

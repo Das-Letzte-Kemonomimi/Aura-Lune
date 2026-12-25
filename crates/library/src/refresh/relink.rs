@@ -109,18 +109,70 @@ pub(super) struct MissingRows {
     to_delete: Vec<(i64, Option<i64>)>,
     /// Some of `moved` share a new track, because not each of them has a new file.
     shared: bool,
+    /// How many new tracks `moved` goes into.
+    new_homes: usize,
 }
 
 impl MissingRows {
     /// Whether a row has no file of its own yet, so that one more look at the folders may help.
-    pub(super) fn lacks_files(&self) -> bool {
+    fn lacks_files(&self) -> bool {
         self.shared || !self.to_delete.is_empty()
     }
 }
 
+/// Looks for the moved files of the vanished ones, and walks the folders once more if a row is left
+/// without one: a file may have moved into a folder after it was walked. Sets `summary.cancelled`
+/// when it was stopped; nothing may be deleted then.
+pub(super) async fn find_moved(
+    reader: &TagReader<'_>,
+    roots: &[PathBuf],
+    walk_dirs: &[PathBuf],
+    statuses: &Arc<HashMap<i64, MissingKind>>,
+    copies_away: &HashSet<i64>,
+    summary: &mut RefreshSummary,
+) -> Result<MissingRows, LibraryError> {
+    let db = reader.db;
+    let unavailable_before = summary.unavailable_kept;
+    let rows = Arc::new(db.list_refresh_rows().await?);
+    let gone = sort_missing(db, roots, &rows, statuses, copies_away, summary).await?;
+    if !gone.lacks_files() {
+        return Ok(gone);
+    }
+    look_again(reader, walk_dirs, summary).await?;
+    if is_cancelled(reader.cancel.as_ref()) {
+        summary.cancelled = true;
+        return Ok(MissingRows::default());
+    }
+    let rows = Arc::new(db.list_refresh_rows().await?);
+    summary.unavailable_kept = unavailable_before;
+    sort_missing(db, roots, &rows, statuses, copies_away, summary).await
+}
+
+/// Walks the folders once more and adds the files that showed up since the first walk. Only those
+/// are read, in a full refresh too.
+async fn look_again(
+    reader: &TagReader<'_>,
+    walk_dirs: &[PathBuf],
+    summary: &mut RefreshSummary,
+) -> Result<(), LibraryError> {
+    let reader = TagReader {
+        scanner: reader.scanner,
+        db: reader.db,
+        mode: RefreshMode::Quick,
+        cancel: reader.cancel.clone(),
+        reporter: reader.reporter,
+    };
+    let mut scan_state = LibraryScanner::load_scan_state(reader.db).await;
+    // A file that cannot be read fails in both walks, but is one error.
+    let errors_before = std::mem::take(&mut summary.errors);
+    reader.read(&mut scan_state, walk_dirs, summary).await?;
+    summary.errors = summary.errors.max(errors_before);
+    Ok(())
+}
+
 /// Looks for the moved files of the vanished ones. A row without one is to be deleted, unless it
 /// is among `copies_away`: its merged copy may still be there, so it counts as unavailable.
-pub(super) async fn sort_missing(
+async fn sort_missing(
     db: &Database,
     roots: &[PathBuf],
     rows: &Arc<Vec<RefreshTrackRow>>,
@@ -152,6 +204,8 @@ pub(super) async fn sort_missing(
     let facts: Vec<(i64, DedupeFacts)> = missing.iter().map(|r| (r.id, r.dedupe_facts())).collect();
     let (homes, shared) = find_new_homes(&facts, &buckets, rows, statuses);
     sorted.shared = shared;
+    let taken: HashSet<i64> = homes.values().copied().collect();
+    sorted.new_homes = taken.iter().filter(|id| !statuses.contains_key(id)).count();
     for row in &missing {
         match homes.get(&row.id) {
             Some(&keeper) => {
@@ -182,7 +236,10 @@ pub(super) async fn relink_missing(
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
     let MissingRows {
-        moved, to_delete, ..
+        moved,
+        to_delete,
+        new_homes,
+        ..
     } = missing;
     let total = moved.len() + to_delete.len();
     if total == 0 {
@@ -194,6 +251,7 @@ pub(super) async fn relink_missing(
         db.merge_tracks_batch(batch).await?;
         summary.relinked += batch.len();
     }
+    summary.moved_files_read += new_homes;
     summary.missing_removed = db.delete_tracks_by_ids(&to_delete).await?;
     report(reporter, RefreshPhase::Relinking, total, total);
     Ok(())

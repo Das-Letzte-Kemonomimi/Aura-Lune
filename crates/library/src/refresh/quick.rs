@@ -7,6 +7,9 @@ const CHECK_PROGRESS_EVERY: usize = 200;
 
 /// Fast path for `RefreshMode::Quick`: walks the stored library roots once, marks every seen
 /// track as present without extra `stat()` syscalls, and only classifies unseen rows and aliases.
+///
+/// `known_before` are the tracks from before a scan that has just run. The others are as new as
+/// those this refresh adds itself, which makes them the likeliest homes of moved files.
 pub(super) async fn refresh_quick(
     scanner: &LibraryScanner,
     db: &Database,
@@ -14,8 +17,9 @@ pub(super) async fn refresh_quick(
     backup_path: Option<&Path>,
     cancel: Option<Arc<AtomicBool>>,
     reporter: &Reporter,
-    mut summary: RefreshSummary,
+    known_before: Option<&HashSet<i64>>,
 ) -> Result<RefreshSummary, LibraryError> {
+    let mut summary = RefreshSummary::default();
     let mut scan_state = LibraryScanner::load_scan_state(db).await;
     summary.tracks_checked = scan_state.known.len();
 
@@ -106,6 +110,10 @@ pub(super) async fn refresh_quick(
         summary.cancelled = true;
         return Ok(summary);
     }
+    if let Some(known) = known_before {
+        // A present row without a status is a new one.
+        statuses.retain(|id, kind| *kind != MissingKind::Present || known.contains(id));
+    }
 
     let has_missing = statuses.values().any(|k| *k == MissingKind::Missing);
     // A song that only waits for the drive of its copy is missing at every check until then. It
@@ -130,21 +138,17 @@ pub(super) async fn refresh_quick(
         .count();
 
     if has_missing {
-        let mut rows = Arc::new(db.list_refresh_rows().await?);
-        let statuses = Arc::new(statuses);
-        let unavailable_before = summary.unavailable_kept;
-        let mut gone =
-            sort_missing(db, roots, &rows, &statuses, &copies_away, &mut summary).await?;
-        if gone.lacks_files() {
-            // A file may have moved into a folder after it was walked.
-            look_again(&reader, &walk_dirs, &mut summary).await?;
-            if is_cancelled(cancel.as_ref()) {
-                summary.cancelled = true;
-                return Ok(summary);
-            }
-            rows = Arc::new(db.list_refresh_rows().await?);
-            summary.unavailable_kept = unavailable_before;
-            gone = sort_missing(db, roots, &rows, &statuses, &copies_away, &mut summary).await?;
+        let gone = find_moved(
+            &reader,
+            roots,
+            &walk_dirs,
+            &Arc::new(statuses),
+            &copies_away,
+            &mut summary,
+        )
+        .await?;
+        if summary.cancelled {
+            return Ok(summary);
         }
         if !gone.moved.is_empty() && summary.backup_path.is_none() {
             write_backup(db, backup_path, &mut summary).await?;
@@ -156,20 +160,6 @@ pub(super) async fn refresh_quick(
     regroup_and_tidy(db, changed, reporter, &mut summary).await;
     info!("Library refresh (Quick) finished: {summary:?}");
     Ok(summary)
-}
-
-/// Walks the folders once more and adds the files that showed up since the first walk.
-async fn look_again(
-    reader: &TagReader<'_>,
-    walk_dirs: &[PathBuf],
-    summary: &mut RefreshSummary,
-) -> Result<(), LibraryError> {
-    let mut scan_state = LibraryScanner::load_scan_state(reader.db).await;
-    // A file that cannot be read fails in both walks, but is one error.
-    let errors_before = std::mem::take(&mut summary.errors);
-    reader.read(&mut scan_state, walk_dirs, summary).await?;
-    summary.errors = summary.errors.max(errors_before);
-    Ok(())
 }
 
 pub(super) struct FileCheck {
