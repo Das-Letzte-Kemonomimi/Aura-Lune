@@ -30,6 +30,7 @@ export const drawFerrofluid: Drawer = (s) => {
   const cols = stepColumns(rt, 'ferro', bands, count, n, dt);
   const src = rt.scratch('ferro:src', rt.history.bands);
   const lv = rt.scratch('ferro:lv', n + 2);
+  const xs = rt.scratch('ferro:x', n), hs = rt.scratch('ferro:h', n);
   const jitter = rt.cached('ferro:jitter', () => { const rng = mulberry32(77); return Float32Array.from({ length: 256 }, () => rng()); });
   const rim = (alpha: number) => gradients.get(`ferro:rim:${width}:${alpha}`, () => {
     const g = ctx.createLinearGradient(0, 0, width, 0);
@@ -47,15 +48,17 @@ export const drawFerrofluid: Drawer = (s) => {
     const amp = height * (0.4 + 0.2 * near) * (1 + 0.12 * b.pulse);
     const shift = row % 2 ? pitch / 2 : 0;
     const skin = base - height * 0.02;
-    const tip = (i: number) => {
+    // The buffers may be longer than `n` after a wider frame: every loop stops at `n`.
+    for (let i = 0; i < n; i++) {
       const j = jitter[(i * 7 + row * 31) & 255];
-      return { x: inset + (i + 0.5) * pitch + shift + (j - 0.5) * pitch * 0.35 + Math.sin(time * 1.4 + j * 6) * pitch * 0.08, h: Math.max(height * 0.012, lv[i] ** 1.15 * amp * (0.7 + 0.45 * j)) };
-    };
+      xs[i] = inset + (i + 0.5) * pitch + shift + (j - 0.5) * pitch * 0.35 + Math.sin(time * 1.4 + j * 6) * pitch * 0.08;
+      hs[i] = Math.max(height * 0.012, lv[i] ** 1.15 * amp * (0.7 + 0.45 * j));
+    }
     ctx.beginPath();
     ctx.moveTo(inset - pitch, height + 4);
     ctx.lineTo(inset - pitch * 0.4, skin);
     for (let i = 0; i < n; i++) {
-      const { x, h } = tip(i), half = pitch * 0.5;
+      const x = xs[i], h = hs[i], half = pitch * 0.5;
       // Concave flanks and a rounded point: the shape surface tension gives a magnet spike
       const r = Math.min(half * 0.16, h * 0.2);
       ctx.bezierCurveTo(x - half * 0.7, skin, x - half * 0.42, skin - h * 0.3, x - r, skin - h + r);
@@ -75,7 +78,7 @@ export const drawFerrofluid: Drawer = (s) => {
     // The side facing the light: coloured, fading into the black pool
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      const { x, h } = tip(i), half = pitch * 0.5;
+      const x = xs[i], h = hs[i], half = pitch * 0.5;
       ctx.moveTo(x - half, skin);
       ctx.bezierCurveTo(x - half * 0.7, skin, x - half * 0.42, skin - h * 0.3, x - Math.min(half * 0.16, h * 0.2), skin - h * 0.96);
       ctx.quadraticCurveTo(x + half * 0.02, skin - h, x + half * 0.05, skin - h * 0.94);
@@ -94,7 +97,7 @@ export const drawFerrofluid: Drawer = (s) => {
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
-      const { x, h } = tip(i);
+      const x = xs[i], h = hs[i];
       if (h < height * 0.07) continue;
       ctx.moveTo(x - pitch * 0.03, skin - h * 0.86);
       ctx.quadraticCurveTo(x - pitch * 0.07, skin - h * 0.6, x - pitch * 0.13, skin - h * 0.36);
