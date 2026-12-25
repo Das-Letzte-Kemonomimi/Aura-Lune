@@ -32,7 +32,7 @@ test-group = "serial"
 # The desktop crates run in parallel except for the test binaries that build an engine
 # or wait on real timers. Add a new one of those here.
 [[profile.default.overrides]]
-filter = 'package(auralune-desktop) & binary(/^(desktop_smoke|queue_saver|saver_close|session_restore|sound_profiles|ytdlp_downloads)_test$/)'
+filter = 'package(auralune-desktop) & binary(/^(desktop_smoke|file_commands|queue_saver|saver_close|session_restore|sound_profiles|ytdlp_downloads)_test$/)'
 test-group = "serial"
 
 [[profile.default.overrides]]
