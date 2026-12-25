@@ -263,3 +263,24 @@ pub(super) fn install_crossfeed_passthrough_guard(bs2b: &gst::Element, bypass: A
         gst::PadProbeReturn::Ok
     });
 }
+
+/// Lets silence reach the output as sound. At volume 0 the `volume` element marks its buffers as
+/// gaps, and an audio sink does not write a gap: it waits for its clock to pass it. `pulsesink`
+/// only starts a paused stream once enough is written, and its clock stands still until then. So a
+/// song that had prerolled at full volume and was then faded in from 0 could hang for good.
+///
+/// The samples are zeros already, so only the mark goes.
+pub(super) fn install_gap_filler(volume: &gst::Element) {
+    let Some(src_pad) = volume.static_pad("src") else {
+        warn!("The volume element has no src pad; silence reaches the output as gaps");
+        return;
+    };
+    src_pad.add_probe(gst::PadProbeType::BUFFER, |_pad, info| {
+        if let Some(gst::PadProbeData::Buffer(ref mut buffer)) = info.data
+            && buffer.flags().contains(gst::BufferFlags::GAP)
+        {
+            buffer.make_mut().unset_flags(gst::BufferFlags::GAP);
+        }
+        gst::PadProbeReturn::Ok
+    });
+}

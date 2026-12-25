@@ -906,6 +906,11 @@
     "transcodeSetCurrentTime": "Nykyinen kohta",
     "transcodeRangeDuration": "Valinnan kesto: {0}",
     "transcodeEndMustBeGreater": "Pisteen B on oltava suurempi kuin pisteen A",
+    "transcodeTargetExistsTitle": "Tiedosto on jo olemassa",
+    "transcodeTargetExists": "Tiedosto ”{0}” on jo olemassa. Korvataanko se, vai säilytetäänkö molemmat ja tallennetaan vienti nimellä ”{1}”?",
+    "transcodeTargetProtected": "”{0}” on kirjastossasi tai se on vietävä tiedosto, joten sitä ei korvata. Säilytä molemmat, niin vienti tallennetaan nimellä ”{1}”.",
+    "transcodeReplaceFile": "Korvaa",
+    "transcodeKeepBoth": "Säilytä molemmat",
     "transcodeAutoEnqueue": "Lisää renderöity kappale automaattisesti jonoon",
     "transcodeCompletedTitle": "Vienti ja renderöinti valmis!",
     "playRenderedNow": "Toista nyt",
@@ -3347,6 +3352,8 @@
     "copyRestoreConfirm": "Palaa ja käynnistä uudelleen",
     "copyDeleteTitle": "Poistetaanko tämä turvakopio?",
     "copyDeleteMessage": "Et voi enää palata tilaan {0}.",
+    "copyDamaged": "Vioittunut",
+    "copyDamagedDesc": "Tämä kopio on vioittunut, joten siihen ei voi palata.",
     "copyRestored": "Tietosi on palautettu turvakopiosta.",
     "stays": {
       "rebuild": "Suosikit, arviot, toistot ja soittolistat säilyvät kappaleillaan.",
@@ -3366,6 +3373,7 @@
       "library_refresh": "Ennen kirjaston päivitystä",
       "watched_folders": "Ennen musiikkikansioiden muutosta",
       "library_regroup": "Ennen kirjaston uudelleenryhmittelyä",
+      "app_update": "Ennen sovelluksen päivitystä",
       "repair_database": "Ennen tietokannan korjausta",
       "unknown": "Automaattinen kopio"
     }

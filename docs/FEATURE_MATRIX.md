@@ -253,6 +253,7 @@
   - Export to **Ogg Opus** (with a choice of bitrate, 64–320 kbps), **FLAC** (Lossless), **WAV PCM**.
   - Option to burn in the active DSP effects (e.g. rendering a finished *Nightcore* or *Slowed + Reverb* version).
   - Option to trim to a chosen time range (A-B points / crop, with support for commas and milliseconds).
+  - Asks before replacing an existing file or keeps both under a free name; songs of the library are never replaced.
 - [x] **Asynchronous Background Export with a Floating HUD**:
   - Polls transcoding progress every 150 ms and emits `transcode_progress`.
   - A floating HUD indicator (`Floating Background Export Badge`) in the bottom right corner of the app with a progress bar, percentages, a stopwatch and a details button – the UI never freezes.

@@ -186,7 +186,8 @@ impl AudioEngine {
         let mut candidate = Some(initial_item);
         for attempt in 0..3 {
             let Some(item) = candidate.take() else {
-                let _ = self.stop();
+                // The queue ran out on a track that failed to load.
+                let _ = self.stop_unloaded();
                 return Ok(None);
             };
             match self.load_uri_checked(&item.uri) {
@@ -218,14 +219,14 @@ impl AudioEngine {
                         return Ok(None);
                     }
                     if attempt == 2 {
-                        let _ = self.stop();
+                        let _ = self.stop_unloaded();
                         return Err(err);
                     }
                     candidate = self.queue.lock_safe().next().cloned();
                 }
             }
         }
-        let _ = self.stop();
+        let _ = self.stop_unloaded();
         Ok(None)
     }
 

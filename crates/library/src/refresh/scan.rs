@@ -18,6 +18,11 @@ impl LibraryScan {
             .saturating_sub(self.refresh.moved_files_read)
     }
 
+    /// Songs that were renamed or moved and kept their plays, rating and playlists.
+    pub fn relinked(&self) -> usize {
+        self.scan.respelled + self.refresh.relinked
+    }
+
     /// Whether the scan or the check after it was stopped.
     pub fn cancelled(&self) -> bool {
         self.scan.cancelled || self.refresh.cancelled
@@ -25,7 +30,7 @@ impl LibraryScan {
 
     /// How many tracks were added, re-read, moved or removed.
     pub fn change_count(&self) -> usize {
-        self.new_or_updated() + self.refresh.relinked + self.refresh.missing_removed
+        self.new_or_updated() + self.relinked() + self.refresh.missing_removed
     }
 }
 

@@ -7,6 +7,7 @@ import {
   type UseTranscodeManagerProps,
 } from './useTranscodeManager';
 import { getTranslations } from '../i18n';
+import { fmt } from '../utils/fmt';
 import { DEFAULT_PLAYBACK_STATUS, type TrackRecord } from '../types/player';
 import { invokeMock } from '../test/ipcMock';
 
@@ -33,6 +34,19 @@ function makeTrack(path: string): TrackRecord {
     total_play_time_ms: 0,
   };
 }
+
+/**
+ * Answers backend commands by name. Unless `answers` says otherwise, the export target is free and
+ * the export is saved there.
+ */
+function answerCommands(answers: Record<string, unknown> = {}) {
+  const all: Record<string, unknown> = { check_export_target: { status: 'free' }, ...answers };
+  invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) =>
+    cmd === 'transcode_file' && !(cmd in all) ? args?.outputPath : all[cmd]);
+}
+
+/** The arguments of each call of a command. */
+const callsOf = (command: string) => invokeMock.mock.calls.filter(([cmd]) => cmd === command).map(([, args]) => args);
 
 describe('useTranscodeManager', () => {
   const loc = getTranslations('en');
@@ -61,6 +75,7 @@ describe('useTranscodeManager', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    answerCommands();
   });
 
   it('persists transcodeAutoEnqueue state across remounts and falls back on invalid data', () => {
@@ -93,11 +108,7 @@ describe('useTranscodeManager', () => {
     const props = createProps();
     const rendered = makeTrack('/music/rendered.opus');
 
-    invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === 'transcode_file') return rendered.path;
-      if (cmd === 'get_library_track') return rendered;
-      return undefined;
-    });
+    answerCommands({ get_library_track: rendered });
 
     const { result } = renderHook(() => useTranscodeManager(props));
     expect(result.current.transcodeAutoEnqueue).toBe(false);
@@ -117,6 +128,7 @@ describe('useTranscodeManager', () => {
 
     let resolveTranscode!: (savedPath: string) => void;
     invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'check_export_target') return Promise.resolve({ status: 'free' });
       if (cmd === 'transcode_file') {
         return new Promise<string>((resolve) => {
           resolveTranscode = resolve;
@@ -130,7 +142,7 @@ describe('useTranscodeManager', () => {
     act(() => result.current.setTranscodeOutput('/music/rendered.opus'));
 
     let transcodePromise!: Promise<void>;
-    act(() => {
+    await act(async () => {
       transcodePromise = result.current.handleTranscode();
     });
 
@@ -149,11 +161,7 @@ describe('useTranscodeManager', () => {
       result.current.setTranscodeAutoEnqueue(true);
     });
 
-    invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === 'transcode_file') return rendered.path;
-      if (cmd === 'get_library_track') return rendered;
-      return undefined;
-    });
+    answerCommands({ get_library_track: rendered });
 
     await act(async () => {
       await result.current.handleTranscode();
@@ -162,10 +170,10 @@ describe('useTranscodeManager', () => {
     expect(props.handleAddTrackToQueue).toHaveBeenCalledWith(rendered);
   });
 
-  it('uses the name that was really saved when the chosen one was taken', async () => {
+  it('uses the name that was really saved when the chosen one was taken meanwhile', async () => {
     const props = createProps();
     const saved = '/music/song (2).opus';
-    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'transcode_file' ? saved : null));
+    answerCommands({ transcode_file: saved });
 
     const { result } = renderHook(() => useTranscodeManager(props));
     act(() => result.current.setTranscodeOutput('/music/song.opus'));
@@ -219,6 +227,160 @@ describe('useTranscodeManager', () => {
     expect(result.current.transcodeRangeA).toBe('0:10.000');
     expect(result.current.transcodeRangeB).toBe('0:25.000');
     expect(result.current.transcodeOutput).toBe('/path/to/audio_loop_10000-25000.opus');
+  });
+
+  describe('when a file is already at the output path', () => {
+    const FREE_PATH = '/path/to/audio (2).opus';
+    const exists = { check_export_target: { status: 'exists', free_path: FREE_PATH } };
+
+    async function startExport(output = '/path/to/audio.opus') {
+      const props = createProps();
+      const view = renderHook(() => useTranscodeManager(props));
+      act(() => view.result.current.setTranscodeOutput(output));
+      await act(() => view.result.current.handleTranscode());
+      return { ...view, props };
+    }
+
+    it('asks before it renders anything', async () => {
+      answerCommands(exists);
+      const { result, props } = await startExport();
+
+      expect(callsOf('check_export_target')).toEqual([
+        { inputPath: '/path/to/audio.flac', outputPath: '/path/to/audio.opus' },
+      ]);
+      expect(callsOf('transcode_file')).toEqual([]);
+      expect(result.current.isTranscoding).toBe(false);
+      expect(props.showMessage).not.toHaveBeenCalled();
+      expect(result.current.exportConflict).toMatchObject({
+        path: '/path/to/audio.opus',
+        freePath: FREE_PATH,
+        replaceable: true,
+      });
+    });
+
+    it('replaces the file once the user agrees', async () => {
+      answerCommands(exists);
+      const { result } = await startExport();
+
+      await act(() => result.current.handleReplaceExportTarget());
+
+      expect(callsOf('transcode_file')).toMatchObject([{ outputPath: '/path/to/audio.opus', allowOverwrite: true }]);
+      expect(result.current.exportConflict).toBeNull();
+    });
+
+    it('keeps both files under the free name', async () => {
+      answerCommands(exists);
+      const { result, props } = await startExport();
+
+      await act(() => result.current.handleKeepBothExports());
+
+      expect(callsOf('transcode_file')).toMatchObject([{ outputPath: FREE_PATH, allowOverwrite: false }]);
+      expect(callsOf('scan_paths')).toEqual([{ paths: [FREE_PATH] }]);
+      expect(props.showMessage).toHaveBeenLastCalledWith(fmt(loc.notifications.transcodeSuccessMsg, FREE_PATH));
+      expect(result.current.exportConflict).toBeNull();
+    });
+
+    it('renders nothing when the user cancels', async () => {
+      answerCommands(exists);
+      const { result } = await startExport();
+
+      act(() => result.current.dismissExportConflict());
+
+      expect(result.current.exportConflict).toBeNull();
+      expect(callsOf('transcode_file')).toEqual([]);
+    });
+
+    it('never offers to replace a song of the library', async () => {
+      answerCommands({ check_export_target: { status: 'protected', free_path: FREE_PATH } });
+      const { result } = await startExport();
+
+      expect(result.current.exportConflict).toMatchObject({ replaceable: false, freePath: FREE_PATH });
+      await act(() => result.current.handleReplaceExportTarget());
+      expect(callsOf('transcode_file')).toEqual([]);
+    });
+
+    it('asks about the file of a loop export too, under the name of the current range', async () => {
+      answerCommands(exists);
+      const { result } = renderHook(() => useTranscodeManager(createProps()));
+      act(() => result.current.handleExportLoopFromModal(10_000, 25_000));
+      act(() => result.current.setTranscodeRangeB('0:30.000'));
+
+      await act(() => result.current.handleTranscode());
+
+      expect(result.current.exportConflict?.path).toBe('/path/to/audio_loop_10000-30000.opus');
+      expect(callsOf('transcode_file')).toEqual([]);
+    });
+
+    it('forbids overwriting when the path was free, so a file that appears later is kept', async () => {
+      await startExport();
+      expect(callsOf('transcode_file')).toMatchObject([{ outputPath: '/path/to/audio.opus', allowOverwrite: false }]);
+    });
+
+    it('reports a target that cannot be checked and does not render', async () => {
+      invokeMock.mockRejectedValue({ code: 'validation', message: 'The target is a folder' });
+      const { result, props } = await startExport();
+
+      expect(props.showMessage).toHaveBeenCalledWith(expect.stringContaining('The target is a folder'), true);
+      expect(callsOf('transcode_file')).toEqual([]);
+      expect(result.current.isTranscoding).toBe(false);
+    });
+  });
+
+  describe('a path from the system save dialog', () => {
+    const PICKED = '/exports/set.opus';
+    const existing = { status: 'exists', free_path: '/exports/set (2).opus' };
+
+    async function pick(target: unknown) {
+      answerCommands({ pick_save_destination: PICKED, check_export_target: target });
+      const view = renderHook(() => useTranscodeManager(createProps()));
+      await act(() => view.result.current.handlePickTranscodeDestination());
+      expect(view.result.current.transcodeOutput).toBe(PICKED);
+      return view;
+    }
+
+    it('is not asked about again when that dialog confirmed replacing the file', async () => {
+      const { result } = await pick(existing);
+
+      await act(() => result.current.handleTranscode());
+
+      expect(result.current.exportConflict).toBeNull();
+      expect(callsOf('transcode_file')).toMatchObject([{ outputPath: PICKED, allowOverwrite: true }]);
+    });
+
+    it('is asked about when the file appeared only after the dialog', async () => {
+      const { result } = await pick({ status: 'free' });
+      answerCommands({ check_export_target: existing });
+
+      await act(() => result.current.handleTranscode());
+
+      expect(result.current.exportConflict?.path).toBe(PICKED);
+      expect(callsOf('transcode_file')).toEqual([]);
+    });
+
+    it('is still not replaced when it is a song of the library', async () => {
+      const { result } = await pick({ ...existing, status: 'protected' });
+
+      await act(() => result.current.handleTranscode());
+
+      expect(result.current.exportConflict?.replaceable).toBe(false);
+      expect(callsOf('transcode_file')).toEqual([]);
+    });
+
+    it('confirms only one export and only that path', async () => {
+      const { result } = await pick(existing);
+      act(() => result.current.setTranscodeOutput('/exports/other.opus'));
+      await act(() => result.current.handleTranscode());
+      expect(result.current.exportConflict?.path).toBe('/exports/other.opus');
+      act(() => result.current.dismissExportConflict());
+
+      act(() => result.current.setTranscodeOutput(PICKED));
+      await act(() => result.current.handleTranscode());
+      expect(callsOf('transcode_file')).toHaveLength(1);
+
+      await act(() => result.current.handleTranscode());
+      expect(result.current.exportConflict?.path).toBe(PICKED);
+      expect(callsOf('transcode_file')).toHaveLength(1);
+    });
   });
 
   describe('export dialog defaults', () => {

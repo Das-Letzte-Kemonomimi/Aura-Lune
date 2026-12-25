@@ -143,6 +143,30 @@ async fn test_promote_alias_moves_track_to_surviving_copy() {
     assert!(db.track_alias_paths().await.unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn respelled_paths_keep_their_tracks_and_copies() {
+    let db = setup_test_db().await;
+    let keeper = save(&db, &make_dummy_track("/m/A/x.flac", "X", "A"), "Al", "A").await;
+    let dup = save(&db, &make_dummy_track("/m/B/x.flac", "X", "A"), "Al", "A").await;
+    db.merge_tracks(keeper, &[dup], &["/m/B/x.flac".into()])
+        .await
+        .unwrap();
+
+    db.respell_paths(&[
+        ("/m/A/x.flac", "/m/a/x.flac"),
+        ("/m/B/x.flac", "/m/b/x.flac"),
+    ])
+    .await
+    .unwrap();
+
+    let kept = db.get_track_by_id(keeper).await.unwrap().unwrap();
+    assert_eq!(kept.path, "/m/a/x.flac");
+    assert_eq!(
+        db.list_track_aliases().await.unwrap(),
+        [("/m/b/x.flac".to_string(), keeper)]
+    );
+}
+
 /// The real "-felice-" OST: no ALBUMARTIST, one folder, 27/4/2/1 tracks per singer.
 #[tokio::test]
 async fn test_reconcile_albums_merges_felice_into_majority_artist() {

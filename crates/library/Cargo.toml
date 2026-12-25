@@ -9,6 +9,7 @@ domain = { path = "../domain" }
 storage = { path = "../storage" }
 lofty.workspace = true
 notify.workspace = true
+same-file.workspace = true
 walkdir.workspace = true
 sha2.workspace = true
 hex.workspace = true

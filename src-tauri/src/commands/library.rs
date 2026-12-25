@@ -52,7 +52,7 @@ impl From<&LibraryScan> for ScanSummaryDto {
             total_files_found: result.scan.total_files_found,
             new_or_updated_tracks: result.new_or_updated(),
             skipped_unchanged: result.scan.skipped_unchanged,
-            relinked: result.refresh.relinked,
+            relinked: result.relinked(),
             removed: result.refresh.missing_removed,
             errors: result.scan.errors,
             cancelled: result.cancelled(),

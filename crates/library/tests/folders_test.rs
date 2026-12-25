@@ -906,7 +906,8 @@ async fn check_with_change(
 async fn a_file_that_lands_in_a_folder_already_walked_keeps_its_playlists() {
     let lib = Lib::new("lands_late").await;
     let root = lib.work.join("Music");
-    let (old, new) = (root.join("Unsorted/song.opus"), root.join("Artist/1.opus"));
+    let old = root.join("Unsorted").join("song.opus");
+    let new = root.join("Artist").join("1.opus");
     tagged_copy(&root.join("Artist").join("other.opus"), "Other");
     tagged_copy(&old, "Song");
     lib.check(std::slice::from_ref(&root)).await;
@@ -933,10 +934,10 @@ async fn a_late_file_gets_its_own_song_even_if_a_song_like_it_moved_too() {
     let lib = Lib::new("late_twin").await;
     let root = lib.work.join("Music");
     let moves = ["flac", "mp3"].map(|ext| {
-        let old = root.join(format!("Unsorted/song.{ext}"));
+        let old = root.join("Unsorted").join(format!("song.{ext}"));
         let fixture = format!("tagged/tone.{ext}");
         copy_of(&fixture, &old, "Song", "Artist", "Album", Some(1));
-        (old, root.join(format!("Artist/1.{ext}")))
+        (old, root.join("Artist").join(format!("1.{ext}")))
     });
     lib.check(std::slice::from_ref(&root)).await;
     let mut playlists = Vec::new();

@@ -67,7 +67,7 @@ impl PlaybackHostBridge for EngineHostBridge {
     }
 
     fn play_pause(&self) -> Result<PlaybackState, HostBridgeError> {
-        if self.engine.state() == PlaybackState::Playing {
+        if self.engine.is_playing_or_starting() {
             self.engine.pause().map_err(HostBridgeError::from)?;
             Ok(PlaybackState::Paused)
         } else {

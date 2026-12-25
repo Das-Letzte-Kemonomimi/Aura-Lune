@@ -3,6 +3,7 @@
 //! Everything here is a pure decision over facts the caller loaded: the file system is reached
 //! only through the `exists` closure passed to [`classify_missing`].
 
+use crate::paths::is_inside;
 use std::path::{Component, Path, PathBuf};
 
 /// Largest duration difference for two files to count as the same recording.
@@ -147,7 +148,7 @@ fn default_anchor_depth(path: &Path) -> usize {
 pub fn missing_anchor(path: &Path, roots: &[PathBuf]) -> PathBuf {
     if let Some(root) = roots
         .iter()
-        .filter(|r| path.starts_with(r) && path != r.as_path())
+        .filter(|r| is_inside(path, r) && path != r.as_path())
         .max_by_key(|r| r.components().count())
     {
         return root.clone();

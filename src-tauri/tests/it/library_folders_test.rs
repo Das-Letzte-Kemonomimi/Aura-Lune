@@ -1,5 +1,6 @@
 use auralune_desktop::commands::dialogs::{DialogOutcome, dialog_outcome};
 use auralune_desktop::commands::library_refresh::validate_library_folder;
+use auralune_desktop::platform::dialogs::dialog_answer;
 use std::path::Path;
 
 #[test]
@@ -30,4 +31,13 @@ fn cancelling_a_dialog_is_not_a_failure_of_the_program() {
     assert_eq!(dialog_outcome(Some(1), ""), DialogOutcome::Cancelled);
     assert_eq!(dialog_outcome(Some(255), ""), DialogOutcome::Failed);
     assert_eq!(dialog_outcome(None, ""), DialogOutcome::Failed);
+}
+
+#[test]
+fn a_question_that_could_not_be_asked_has_no_answer() {
+    assert_eq!(dialog_answer(Some(0)), Some(true));
+    assert_eq!(dialog_answer(Some(1)), Some(false));
+    // Another program gets a try then: this one broke, was killed or is missing.
+    assert_eq!(dialog_answer(Some(255)), None);
+    assert_eq!(dialog_answer(None), None);
 }

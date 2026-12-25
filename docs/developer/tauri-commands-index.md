@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 343
-- **Command modules:** 65
+- **Registered commands:** 346
+- **Command modules:** 66
 - **Events:** 24 (1 built-in Tauri)
 
 ## Events
@@ -35,7 +35,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://ytdlp-download-progress` | Backend | `src-tauri/src/commands/ytdlp_downloads/manager/mod.rs` | `src/hooks/useDownloadsManager.ts` |
 | `queue_changed` | Backend | `src-tauri/src/commands/playback/transport.rs` | `src/hooks/useAppBootstrap.ts` |
 | `tauri://drag-drop` | Tauri built-in | — | `src/hooks/bootstrap/useFileDrop.ts` |
-| `transcode_progress` | Backend | `src-tauri/src/commands/system.rs` | `src/hooks/useTranscodeManager.ts` |
+| `transcode_progress` | Backend | `src-tauri/src/commands/export.rs` | `src/hooks/useTranscodeManager.ts` |
 
 ## Commands by Module
 
@@ -230,6 +230,13 @@ Complete generated index of every registered Tauri command and event. For host a
 | `scan_library_replaygain` | async | 1 | — |
 | `scan_track_replaygain` | async | 1 | — |
 | `set_replaygain_config` | async | 2 | — |
+
+### `src-tauri/src/commands/export.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `check_export_target` | async | 1 | Tells the UI whether it has to ask before exporting to `output_path`. |
+| `transcode_file` | async | 1 | Converts a file and returns where the result was saved. |
 
 ### `src-tauri/src/commands/fonts.rs`
 
@@ -451,8 +458,9 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `get_status` | async | 4 | Returns the last status computed by the playback ticker (a cheap snapshot copy). |
 | `load_file` | async | 3 | Returns `false` when another file was opened since. |
-| `pause` | async | 4 | — |
-| `play` | async | 7 | — |
+| `pause` | async | 3 | — |
+| `play` | async | 6 | — |
+| `play_pause` | async | 1 | Plays or pauses, as the play/pause key of a keyboard does. |
 | `seek` | async | 2 | — |
 | `set_section_loop` | async | 1 | Tells the engine that an A-B loop is set on the current track, so it does not move on to the next one before the loop jumps back. |
 | `set_volume` | sync | 2 | Sets the volume, over a short ramp when `smooth`. |
@@ -553,6 +561,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `set_active_track` | async | 1 | Sets a library track as active (loaded but not playing), e.g. |
 | `set_loop_mode` | async | 1 | — |
 | `set_shuffle` | async | 1 | Sets shuffle to a specific value (idempotent, unlike `toggle_shuffle`). |
+| `set_stop_after_current` | sync | 1 | Switches "stop after this track" on or off, for callers that know which one they want (the sleep timer). |
 | `toggle_shuffle` | async | 1 | — |
 | `toggle_stop_after_current` | sync | 1 | — |
 
@@ -648,7 +657,6 @@ Complete generated index of every registered Tauri command and event. For host a
 | `set_full_speed_in_background` | sync | 1 | Keeps the visuals at full speed while another window has the focus. |
 | `set_mini_player_mode` | sync | 1 | Turns the main window into the floating mini player and back. |
 | `show_desktop_notification` | async | 2 | — |
-| `transcode_file` | async | 1 | Converts a file and returns where the result was saved. |
 
 ### `src-tauri/src/commands/system_icons.rs`
 

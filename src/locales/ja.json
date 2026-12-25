@@ -906,6 +906,11 @@
     "transcodeSetCurrentTime": "現在位置",
     "transcodeRangeDuration": "範囲の長さ: {0}",
     "transcodeEndMustBeGreater": "ポイント B はポイント A より後である必要があります",
+    "transcodeTargetExistsTitle": "ファイルが既に存在します",
+    "transcodeTargetExists": "「{0}」という名前のファイルが既にあります。置き換えますか？それとも両方を残し、エクスポートを「{1}」として保存しますか？",
+    "transcodeTargetProtected": "「{0}」はライブラリ内の曲、またはエクスポート元のファイルのため、置き換えられません。両方を残すと、エクスポートは「{1}」として保存されます。",
+    "transcodeReplaceFile": "置き換える",
+    "transcodeKeepBoth": "両方を残す",
     "transcodeAutoEnqueue": "完了後に変換済みトラックを自動でキューに追加",
     "transcodeCompletedTitle": "レンダリング & エクスポート完了！",
     "playRenderedNow": "今すぐ再生",
@@ -3347,6 +3352,8 @@
     "copyRestoreConfirm": "戻して再起動",
     "copyDeleteTitle": "この安全コピーを削除しますか?",
     "copyDeleteMessage": "{0} の状態には戻せなくなります。",
+    "copyDamaged": "破損",
+    "copyDamagedDesc": "このコピーは破損しているため、戻すことができません。",
     "copyRestored": "安全コピーからデータを戻しました。",
     "stays": {
       "rebuild": "お気に入り、評価、再生履歴、プレイリストは曲に付いたまま残ります。",
@@ -3366,6 +3373,7 @@
       "library_refresh": "ライブラリの更新前",
       "watched_folders": "音楽フォルダーの変更前",
       "library_regroup": "ライブラリの再グループ化前",
+      "app_update": "アプリの更新前",
       "repair_database": "データベースの修復前",
       "unknown": "自動コピー"
     }

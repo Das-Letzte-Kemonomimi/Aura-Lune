@@ -1,4 +1,4 @@
-import type { TrackRecord } from '../types/player';
+import type { PlaybackStatus, TrackRecord } from '../types/player';
 import { basenameOf, stripFileScheme } from './exportPaths';
 import { parseTimeToMs } from './timeFormat';
 
@@ -11,6 +11,42 @@ export type ExportFormat = { Wav: null } | { Opus: { bitrate_kbps: number } } | 
 export interface ExportRange {
   startMs: number;
   endMs: number | null;
+}
+
+/** Active effects to render into the export (serde shape of `domain::transcode::DspExportSettings`). */
+export interface ExportDspSettings {
+  pitch_semitones: number;
+  tempo_ratio: number;
+  rate_ratio: number;
+  engine: string;
+  reverb_level: number;
+  eq_bands: PlaybackStatus['equalizer_bands'] | null;
+}
+
+/** Everything about an export except where it goes. */
+export interface ExportRequest {
+  inputPath: string;
+  format: TranscodeFormat;
+  bitrate: number;
+  dspSettings: ExportDspSettings | null;
+  range: ExportRange | null;
+  /** The track that played when the export was requested. */
+  source: TrackRecord | null;
+}
+
+/**
+ * What is at an output path (`commands::export::ExportTarget`). A `protected` file belongs to the
+ * library or is the source, and is never replaced.
+ */
+export type ExportTarget = { status: 'free' } | { status: 'exists' | 'protected'; free_path: string };
+
+/** An export whose output path is taken. */
+export interface ExportConflict {
+  request: ExportRequest;
+  path: string;
+  /** A name next to `path` that no file has. */
+  freePath: string;
+  replaceable: boolean;
 }
 
 export function exportFormatOf(format: TranscodeFormat, bitrateKbps: number): ExportFormat {
@@ -32,13 +68,18 @@ export function resolveExportRange(
   };
 }
 
-/** The export file next to `source`: its name with the range, if there is one, and the new extension. */
+/**
+ * The export file next to `source`: its name with the range, if there is one, and the new extension.
+ * Where that is the source itself it gets `_converted`, as in `defaultExportPath`.
+ */
 export function rangeExportPath(source: string, format: string, range: ExportRange | null): string {
   const clean = stripFileScheme(source);
   const lastDot = clean.lastIndexOf('.');
   const base = (lastDot > 0 ? clean.substring(0, lastDot) : clean).replace(/_loop_\d+-(?:\d+|end)$/i, '');
   const suffix = range ? `_loop_${range.startMs}-${range.endMs ?? 'end'}` : '';
-  return `${base}${suffix}.${format.toLowerCase()}`;
+  const ext = format.toLowerCase();
+  const target = `${base}${suffix}.${ext}`;
+  return target === clean ? `${base}${suffix}_converted.${ext}` : target;
 }
 
 /** Stands in for an exported file that the library could not read. */

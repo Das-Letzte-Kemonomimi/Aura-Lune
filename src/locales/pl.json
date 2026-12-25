@@ -906,6 +906,11 @@
     "transcodeSetCurrentTime": "Bieżący czas",
     "transcodeRangeDuration": "Długość fragmentu: {0}",
     "transcodeEndMustBeGreater": "Punkt B musi być ściśle większy niż punkt A",
+    "transcodeTargetExistsTitle": "Plik już istnieje",
+    "transcodeTargetExists": "Istnieje już plik „{0}”. Zastąpić go czy zachować oba i zapisać eksport jako „{1}”?",
+    "transcodeTargetProtected": "Plik „{0}” jest w Twojej bibliotece albo to właśnie jego eksportujesz, więc nie zostanie zastąpiony. Zachowaj oba, aby zapisać eksport jako „{1}”.",
+    "transcodeReplaceFile": "Zastąp",
+    "transcodeKeepBoth": "Zachowaj oba",
     "transcodeAutoEnqueue": "Automatycznie dodaj wyrenderowany utwór do kolejki",
     "transcodeCompletedTitle": "Renderowanie ukończone sukcesem!",
     "playRenderedNow": "Odtwórz teraz",
@@ -3347,6 +3352,8 @@
     "copyRestoreConfirm": "Wróć i uruchom ponownie",
     "copyDeleteTitle": "Usunąć tę kopię bezpieczeństwa?",
     "copyDeleteMessage": "Powrót do stanu z {0} nie będzie już możliwy.",
+    "copyDamaged": "Uszkodzona",
+    "copyDamagedDesc": "Ta kopia jest uszkodzona, więc nie można do niej wrócić.",
     "copyRestored": "Twoje dane wróciły z kopii bezpieczeństwa.",
     "stays": {
       "rebuild": "Ulubione, oceny, odtworzenia i playlisty zostają przy swoich utworach.",
@@ -3366,6 +3373,7 @@
       "library_refresh": "Przed odświeżeniem biblioteki",
       "watched_folders": "Przed zmianą w folderach z muzyką",
       "library_regroup": "Przed ponownym grupowaniem biblioteki",
+      "app_update": "Przed aktualizacją aplikacji",
       "repair_database": "Przed naprawą bazy danych",
       "unknown": "Kopia automatyczna"
     }

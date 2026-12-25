@@ -906,6 +906,11 @@
     "transcodeSetCurrentTime": "Positio praesens",
     "transcodeRangeDuration": "Spatium temporis: {0}",
     "transcodeEndMustBeGreater": "Punctum B maius quam punctum A esse debet",
+    "transcodeTargetExistsTitle": "Fasciculus iam exstat",
+    "transcodeTargetExists": "Fasciculus nomine “{0}” iam exstat. Visne eum substituere, an ambos servare et exportationem nomine “{1}” condere?",
+    "transcodeTargetProtected": "“{0}” in bibliotheca tua est aut ipse fasciculus est quem exportas; ergo non substituetur. Serva ambos, ut exportatio nomine “{1}” condatur.",
+    "transcodeReplaceFile": "Substitue",
+    "transcodeKeepBoth": "Serva ambos",
     "transcodeAutoEnqueue": "Sponte ad seriem canendi addere post redditionem",
     "transcodeCompletedTitle": "Exportatio et redditio perfecta!",
     "playRenderedNow": "Cane nunc",
@@ -3347,6 +3352,8 @@
     "copyRestoreConfirm": "Redi et iterum incipe",
     "copyDeleteTitle": "Hoc exemplar tutelae delere vis?",
     "copyDeleteMessage": "Non iam ad statum {0} redire poteris.",
+    "copyDamaged": "Laesum",
+    "copyDamagedDesc": "Hoc exemplar laesum est, itaque ad id redire non potes.",
     "copyRestored": "Data tua ex exemplari tutelae redierunt.",
     "stays": {
       "rebuild": "Dilecta, aestimationes, auditiones et indices apud carmina sua manent.",
@@ -3366,6 +3373,7 @@
       "library_refresh": "Ante bibliothecam renovatam",
       "watched_folders": "Ante plicas musicas mutatas",
       "library_regroup": "Ante bibliothecam denuo digestam",
+      "app_update": "Ante applicationis renovationem",
       "repair_database": "Ante repositorium reparatum",
       "unknown": "Exemplar sponte factum"
     }

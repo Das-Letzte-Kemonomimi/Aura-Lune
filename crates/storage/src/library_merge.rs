@@ -468,6 +468,29 @@ impl Database {
         Ok(())
     }
 
+    /// Changes the paths of tracks and merged copies whose files are the same under a new
+    /// spelling. Takes `(old, new)` pairs; the new paths must not be in use.
+    pub async fn respell_paths(&self, paths: &[(&str, &str)]) -> Result<(), StorageError> {
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let mut tx = self.pool.begin().await?;
+        for (old, new) in paths {
+            for sql in [
+                "UPDATE tracks SET path = ?2 WHERE path = ?1;",
+                "UPDATE track_path_aliases SET path = ?2 WHERE path = ?1;",
+            ] {
+                sqlx::query(sql)
+                    .bind(old)
+                    .bind(new)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Which of these paths belong to merged copies.
     pub async fn aliases_among(&self, paths: &[&str]) -> Result<HashSet<String>, StorageError> {
         let found: Vec<String> = sqlx::query_scalar(

@@ -15,7 +15,9 @@
 
 use crate::AppState;
 use crate::commands::error::CommandError;
-use crate::commands::playback::{Tick, seek_internal, skip_to_track_end_internal};
+use crate::commands::playback::{
+    Tick, seek_internal, skip_to_track_end_internal, track_loop_count,
+};
 use crate::commands::waveform::{
     DEFAULT_WAVEFORM_BUCKETS, WaveformCacheState, WaveformJob, cached_waveform, file_mtime_secs,
     store_waveform,
@@ -47,6 +49,8 @@ pub struct SilenceTrimmer {
     /// The track started as a crossfade.
     overlapped: bool,
     finished: bool,
+    /// `track_loop_count` as last seen: a change means the track started over.
+    loops_seen: u64,
     /// Set while a jump runs in the background. Kept across tracks.
     jumping: Arc<AtomicBool>,
 }
@@ -78,6 +82,7 @@ impl SilenceTrimmer {
         if !is_same {
             self.reset(Some((item.id.clone(), config.threshold_db)));
         }
+        self.note_loops(track_loop_count());
         if is_stream(&item.uri) {
             return;
         }
@@ -124,7 +129,8 @@ impl SilenceTrimmer {
                     seek_internal(state, target, Some(true))
                 });
             }
-            Some(TrimAction::FinishTrack) if !self.finished => {
+            // An A-B loop jumps back before the end, and the engine would refuse the jump.
+            Some(TrimAction::FinishTrack) if !self.finished && !state.engine.has_section_loop() => {
                 info!(
                     "Skipping trailing silence from {} ms (track: {} ms)",
                     status.position_ms, duration_ms
@@ -173,12 +179,24 @@ impl SilenceTrimmer {
         });
     }
 
+    /// A repeated track keeps its queue row, so nothing else says that it plays from the start
+    /// again: its silence is skipped on every pass. The bounds stay, they are the same file.
+    fn note_loops(&mut self, loops: u64) {
+        if std::mem::replace(&mut self.loops_seen, loops) == loops {
+            return;
+        }
+        self.leading_done = false;
+        self.overlapped = false;
+        self.finished = false;
+    }
+
     fn reset(&mut self, track: Option<(String, f64)>) {
         if let Some(cancel) = self.cancel.take() {
             cancel.store(true, Ordering::Relaxed);
         }
         *self = Self {
             track,
+            loops_seen: self.loops_seen,
             jumping: Arc::clone(&self.jumping),
             ..Self::default()
         };
@@ -385,3 +403,7 @@ fn is_stream(uri: &str) -> bool {
         || uri.starts_with("https://")
         || uri.starts_with("auralune-provider://")
 }
+
+#[cfg(test)]
+#[path = "silence_trim_test.rs"]
+mod tests;
