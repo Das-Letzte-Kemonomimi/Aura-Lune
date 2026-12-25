@@ -132,6 +132,11 @@ describe('PlaylistsView', () => {
   const sortByTitle = () =>
     fireEvent.click(within(screen.getAllByRole('columnheader')[2]).getByRole('button', { name: loc.library.sortTitle }));
   const rows = () => screen.getAllByRole('row').slice(1);
+  /** The More menu of the open playlist, not the ones on the shelf. */
+  const openPlaylistMenu = () => {
+    const hero = screen.getByRole('heading', { name: /Pinned Night/ }).closest('header')!;
+    fireEvent.click(within(hero).getByRole('button', { name: loc.library.moreActions }));
+  };
 
   it('finds playlists by their description and opens one from the shelf', () => {
     const props = buildProps();
@@ -227,6 +232,32 @@ describe('PlaylistsView', () => {
       expect.objectContaining({ id: 1 }),
       2,
     );
+  });
+
+  it('removes the repeated entries of a song, keeps the first of each and says how many went', () => {
+    const props = openNight();
+    render(<PlaylistsView {...props} />);
+
+    openPlaylistMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: fmt(loc.playlists.removeDuplicates, '1') }));
+
+    expect(props.onReplacePlaylistTracks).toHaveBeenCalledTimes(1);
+    expect(props.onReplacePlaylistTracks).toHaveBeenCalledWith(
+      1,
+      [10, 11],
+      fmt(loc.notifications.playlistDuplicatesRemovedMsg, '1'),
+      true,
+    );
+  });
+
+  it('adds the songs of the open playlist to the queue in their order, repeats included', () => {
+    const onAddUrisToQueue = vi.fn().mockResolvedValue(undefined);
+    render(<PlaylistsView {...openNight({ onAddUrisToQueue })} />);
+
+    openPlaylistMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: loc.playlists.addToQueue }));
+
+    expect(onAddUrisToQueue).toHaveBeenCalledWith(['/music/10.flac', '/music/11.flac', '/music/10.flac']);
   });
 
   it('adds library songs through the Add songs dialog, keeping the picks of an earlier search', async () => {
