@@ -6,7 +6,8 @@ use providers::shared::{
     ProviderHttp, StreamUrlCache, now_epoch_ms, parse_duration_text_ms, validate_self_hosted_url,
 };
 use providers::{
-    DEFAULT_PROVIDER_ID, JellyfinConfig, NavidromeConfig, ProviderRegistry, YouTubeConfig,
+    DEFAULT_PROVIDER_ID, JellyfinConfig, JellyfinProvider, MusicProvider, NavidromeConfig,
+    NavidromeProvider, ProviderRegistry, YouTubeConfig, YouTubeMusicProvider,
 };
 
 #[test]
@@ -789,4 +790,49 @@ async fn self_hosted_client_reaches_localhost_by_name() {
         .unwrap()
         .get(format!("http://localhost:{port}/rest/ping"));
     assert!(http.send(request).await.unwrap().status().is_success());
+}
+
+#[test]
+fn an_origin_scope_names_the_server_and_not_the_account() {
+    let navidrome = |server_url: &str, username: &str| {
+        NavidromeProvider::new(NavidromeConfig {
+            server_url: server_url.to_string(),
+            username: username.to_string(),
+            password: "secret".to_string(),
+        })
+        .origin_scope()
+    };
+    let scope = navidrome("http://nas.local:4533/music", "anna");
+    assert_eq!(scope.len(), 16);
+    // Another spelling of the address, and another account.
+    for (url, user) in [
+        (" HTTP://NAS.local:4533/music/ ", "anna"),
+        ("http://nas.local:4533/music", "ben"),
+    ] {
+        assert_eq!(navidrome(url, user), scope, "{url} {user}");
+    }
+    for other in [
+        "http://nas.local:4534/music",
+        "http://nas.local:4533/Music",
+        "http://other.local:4533/music",
+    ] {
+        assert_ne!(navidrome(other, "anna"), scope, "{other}");
+    }
+
+    let jellyfin = |user_id: &str, access_token: &str| {
+        JellyfinProvider::new(JellyfinConfig {
+            server_url: "http://nas.local:4533/music".to_string(),
+            username: "anna".to_string(),
+            user_id: user_id.to_string(),
+            access_token: access_token.to_string(),
+        })
+        .origin_scope()
+    };
+    assert_eq!(jellyfin("u1", "t1"), jellyfin("u2", "t2"));
+    assert_ne!(jellyfin("u1", "t1"), scope);
+    // Stored with downloads, so a later version has to make the same one.
+    assert_eq!(scope, "0eda457cca5c9660");
+
+    let youtube = YouTubeMusicProvider::new(YouTubeConfig::default());
+    assert_eq!(youtube.origin_scope(), "");
 }

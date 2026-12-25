@@ -412,6 +412,14 @@ pub fn validate_self_hosted_url(raw: &str) -> Result<String, ProviderError> {
     Ok(parsed.to_string().trim_end_matches('/').to_string())
 }
 
+/// [`crate::MusicProvider::origin_scope`] of a self-hosted server: a hash of the provider and the
+/// server's address in one spelling. It is stored with downloads, so it must not change.
+pub(crate) fn server_origin_scope(provider_id: &str, server_url: &str) -> String {
+    let address = validate_self_hosted_url(server_url)
+        .unwrap_or_else(|_| server_url.trim().trim_end_matches('/').to_string());
+    crate::browse_cache::compute_scope_hash(&[provider_id, &address])
+}
+
 /// Parses `"MM:SS"` or `"HH:MM:SS"` into milliseconds.
 pub fn parse_duration_text_ms(text: &str) -> Option<u64> {
     let trimmed = text.trim();

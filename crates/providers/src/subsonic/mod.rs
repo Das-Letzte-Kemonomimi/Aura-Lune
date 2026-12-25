@@ -167,6 +167,10 @@ impl NavidromeProvider {
 
 #[async_trait]
 impl MusicProvider for NavidromeProvider {
+    fn origin_scope(&self) -> String {
+        crate::shared::server_origin_scope(self.id(), &self.config.server_url)
+    }
+
     fn id(&self) -> &'static str {
         "navidrome"
     }

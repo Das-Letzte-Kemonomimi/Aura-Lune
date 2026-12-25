@@ -17,6 +17,12 @@ pub trait MusicProvider: Send + Sync {
     /// Stable lowercase identifier (`"youtube"`, `"navidrome"`, …).
     fn id(&self) -> &'static str;
 
+    /// Tells apart the servers one provider can be pointed at, whose item ids repeat. Made from
+    /// the server's address, without the account. Empty for a service with one catalogue.
+    fn origin_scope(&self) -> String {
+        String::new()
+    }
+
     /// Human-readable name displayed in UI pickers and headers.
     fn display_name(&self) -> &'static str;
 

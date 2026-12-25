@@ -380,3 +380,57 @@ fn parses_category_headlines_colors_playlist_cover_and_ytdlp_json() {
         Some("https://img.example/playlist.jpg")
     );
 }
+
+/// A guest's search for "queen bohemian rhapsody", cut down to the top result, one row under it
+/// and one song of the list, with tracking data and image signatures removed.
+const TOP_VIDEO: &str = include_str!("fixtures/youtube_search_top_video.json");
+
+#[test]
+fn a_top_result_song_names_its_artist_and_length_apart_from_the_rest() {
+    let body = serde_json::from_str(TOP_VIDEO).unwrap();
+    let items = parse_search_response(&body, 10);
+
+    let top = &items[0];
+    assert_eq!(top.kind, CatalogItemKind::Track);
+    assert_eq!(top.id, "fJ9rUzIMcZQ");
+    assert_eq!(top.title, "Bohemian Rhapsody");
+    // The line reads "Video • Queen • 2.1B views • 6:00".
+    assert_eq!(top.subtitle.as_deref(), Some("Queen"));
+    assert_eq!(top.duration_ms, Some(360_000));
+    assert_eq!(top.album, None);
+    assert!(top.cover_url.is_some());
+
+    let ids: Vec<&str> = items.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, ["fJ9rUzIMcZQ", "vbvyNnw8Qjg", "BSTsnWoslP4"]);
+    // A song among all results comes without its length.
+    assert_eq!(items[2].subtitle.as_deref(), Some("Queen"));
+    assert_eq!(items[2].duration_ms, None);
+}
+
+#[test]
+fn a_top_result_song_takes_its_album_from_the_line() {
+    let mut body: serde_json::Value = serde_json::from_str(TOP_VIDEO).unwrap();
+    let card = body
+        .pointer_mut("/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/0/musicCardShelfRenderer")
+        .unwrap();
+    // Made up in the shape of the real line: a song with two artists and an album.
+    let album = json!({
+        "text": "A Night at the Opera",
+        "navigationEndpoint": { "browseEndpoint": {
+            "browseId": "MPREb_x",
+            "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+            }}
+        }}
+    });
+    card["subtitle"] = json!({ "runs": [
+        { "text": "Song" }, { "text": " • " },
+        { "text": "Queen" }, { "text": " & " }, { "text": "David Bowie" }, { "text": " • " },
+        album, { "text": " • " }, { "text": "5:55" }
+    ]});
+
+    let top = parse_search_response(&body, 1).remove(0);
+    assert_eq!(top.subtitle.as_deref(), Some("Queen, David Bowie"));
+    assert_eq!(top.album.as_deref(), Some("A Night at the Opera"));
+    assert_eq!(top.duration_ms, Some(355_000));
+}

@@ -4,6 +4,7 @@
 use super::is_youtube_url;
 use super::staging::random_id;
 use domain::paths::numbered_path;
+use domain::youtube_url::video_id;
 use library::read_source_tag;
 use std::collections::HashMap;
 use std::fs::OpenOptions;
@@ -33,31 +34,10 @@ impl Origin<'_> {
     /// Whether `address`, which an earlier download wrote into its file, is this item.
     pub(super) fn matches(&self, address: &str) -> bool {
         if is_youtube_url(address) {
-            return self.youtube_id.is_some()
-                && youtube_video_id(address).as_deref() == self.youtube_id;
+            return self.youtube_id.is_some() && video_id(address) == self.youtube_id;
         }
         self.page_url == Some(address)
     }
-}
-
-/// The video a YouTube address names. None if it also names a list: such an address was once stored
-/// for every song of that list.
-pub(super) fn youtube_video_id(address: &str) -> Option<String> {
-    if !is_youtube_url(address) {
-        return None;
-    }
-    let url = url::Url::parse(address.trim()).ok()?;
-    if url.query_pairs().any(|(key, _)| key == "list") {
-        return None;
-    }
-    let id = if url.host_str()? == "youtu.be" {
-        url.path_segments()?.next().map(str::to_string)
-    } else {
-        url.query_pairs()
-            .find(|(key, _)| key == "v")
-            .map(|(_, value)| value.into_owned())
-    };
-    id.filter(|id| !id.is_empty())
 }
 
 /// The names that hold a song of this job, each with that song: a list can name one video twice,

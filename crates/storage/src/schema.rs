@@ -4,7 +4,7 @@ use crate::{Database, StorageError};
 use tracing::warn;
 
 /// The newest `PRAGMA user_version`, the one [`Database::run_migrations`] ends with.
-pub const SCHEMA_VERSION: i32 = 29;
+pub const SCHEMA_VERSION: i32 = 30;
 
 /// Copies `listening_history` into `play_events` (v10, and once more in v22 before the drop).
 /// `INSERT OR IGNORE` on the unique `play_key` skips rows that were already copied.
@@ -373,6 +373,9 @@ impl Database {
         }
         if user_version < 29 {
             self.migrate_v29().await?;
+        }
+        if user_version < 30 {
+            self.migrate_v30().await?;
         }
 
         // The tables are in place, so the library can be used. What follows is not worth stopping

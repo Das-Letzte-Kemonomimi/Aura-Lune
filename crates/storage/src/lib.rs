@@ -22,6 +22,7 @@
 //! - `maintenance`: checking a copy of the database before it replaces the current one.
 //! - [`autoplay`]: candidate tracks that continue an ended queue.
 //! - [`analysis`]: music analysis results (chords, transcription, waveform peaks, AI models).
+//! - `online_matches`: which songs and albums of an online service are in the library.
 //! - `track_search`: the search box, on top of the `tracks_fts` index.
 //! - [`stems`]: stem separation results and multitrack mix projects (Moises-like).
 
@@ -39,6 +40,7 @@ pub mod library_query;
 pub mod library_reconcile;
 mod maintenance;
 pub mod models;
+mod online_matches;
 pub mod play_events;
 pub mod playlists;
 pub mod recap;
@@ -65,6 +67,7 @@ mod schema_v26;
 mod schema_v27;
 mod schema_v28;
 mod schema_v29;
+mod schema_v30;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;
@@ -92,6 +95,7 @@ pub use library_reconcile::{
     ArtistIndexEntry, GROUPING_RULES_VERSION, ReconcileSummary, TrackArtist,
 };
 pub use models::*;
+pub use online_matches::{LibraryMatch, MatchBasis, OnlineItem, OnlineKind};
 pub use recap::*;
 pub use repair::DatabaseReport;
 pub use reset::AnalysisKind;

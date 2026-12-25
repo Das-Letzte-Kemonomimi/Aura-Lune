@@ -21,6 +21,7 @@ pub mod genre;
 pub mod library_dedupe;
 pub mod listening;
 pub mod m3u;
+pub mod online_match;
 pub mod output_path;
 pub mod parametric_eq;
 pub mod paths;
@@ -43,6 +44,7 @@ pub mod transcode;
 pub mod version;
 pub mod vocals;
 pub mod window;
+pub mod youtube_url;
 
 pub use analysis::{
     AiModelFile, AiModelInfo, AiTaskType, AnalysisCapabilities, BeatPoint, ChordSegment,
