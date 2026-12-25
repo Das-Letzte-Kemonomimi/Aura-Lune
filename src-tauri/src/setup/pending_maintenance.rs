@@ -10,7 +10,9 @@ use crate::commands::maintenance::ResetTarget;
 use crate::commands::maintenance::jobs::{
     InterfaceScope, MaintenanceResult, PendingJob, put_result, take_job,
 };
-use crate::commands::maintenance::safety_copies::{find_copy, interface_of};
+use crate::commands::maintenance::safety_copies::{
+    find_copy, interface_of, make_copy_before_update,
+};
 use domain::DomainError;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -130,6 +132,15 @@ fn report(data_dir: &Path, job: PendingJob, done: Result<Done, CommandError>) {
     }
 }
 
+/// Opens the library, after keeping a copy when this version is about to update it. Without one the
+/// update goes on: each of its steps is done as a whole or not at all.
+async fn open_updated(data_dir: &Path, db_path: &Path) -> Result<Database, StorageError> {
+    if let Err(e) = make_copy_before_update(data_dir).await {
+        warn!("Updating the library without a safety copy: {e}");
+    }
+    Database::open(db_path).await
+}
+
 /// Opens the library database in `data_dir`. A job that fails changes nothing and is reported to
 /// the UI; it is only a reason not to start when the library cannot be put back in its place.
 pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
@@ -140,7 +151,7 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
     // Before the job is taken: restoring a copy would remove the library that waits.
     ensure_library_in_place(&db_path)?;
     let Some(job) = take_job(data_dir) else {
-        return Database::open(&db_path).await;
+        return open_updated(data_dir, &db_path).await;
     };
     info!("Maintenance at startup: {job:?}");
     let (db, done) = match &job {
@@ -151,10 +162,10 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
                 report(data_dir, job, done);
                 return Err(e);
             }
-            (Database::open(&db_path).await?, done)
+            (open_updated(data_dir, &db_path).await?, done)
         }
         PendingJob::Reset { target } => {
-            let db = Database::open(&db_path).await?;
+            let db = open_updated(data_dir, &db_path).await?;
             let done = reset(&db, data_dir, *target).await;
             (db, done)
         }
@@ -163,7 +174,7 @@ pub async fn open_database(data_dir: &Path) -> Result<Database, StorageError> {
             parts,
             mode,
         } => {
-            let db = Database::open(&db_path).await?;
+            let db = open_updated(data_dir, &db_path).await?;
             let done = restore_backup(&db, data_dir, file_name, parts, *mode).await;
             (db, done)
         }
