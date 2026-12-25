@@ -5,6 +5,9 @@ mod eos;
 use super::*;
 use domain::redact::redact_urls;
 
+/// How long a seek may wait for the pipeline to start before playback goes on without it.
+const DEFERRED_SEEK_TIMEOUT: Duration = Duration::from_secs(8);
+
 impl AudioEngine {
     /// Polls the GStreamer bus for pending messages without blocking the thread,
     /// handles end of track (repeat / next / stop) and the fade-out before it.
@@ -33,11 +36,14 @@ impl AudioEngine {
                 && inner
                     .transport
                     .deferred_seek_started_at
-                    .is_some_and(|t| t.elapsed() >= Duration::from_secs(8));
+                    .is_some_and(|t| t.elapsed() >= DEFERRED_SEEK_TIMEOUT);
             if timed_out {
                 inner.transport.deferred_seek_muted = false;
                 inner.transport.deferred_seek_started_at = None;
                 inner.transport.pending_seek = None;
+                // The track plays from its start, not from the target.
+                inner.transport.base_media_pos = Duration::ZERO;
+                inner.transport.base_sink_pts = Duration::ZERO;
                 Some(inner.volume.clone())
             } else {
                 None

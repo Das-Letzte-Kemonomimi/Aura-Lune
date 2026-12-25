@@ -125,3 +125,92 @@ fn an_error_of_a_replaced_track_leaves_the_new_track_playing() {
     assert!(engine.mark_errored(), "an error of the loaded track counts");
     assert!(engine.current_uri().is_none());
 }
+
+const SEEK_TARGET: Duration = Duration::from_secs(30);
+
+/// An engine that is silent because a seek has been waiting for the pipeline since `started_at`.
+fn waiting_for_a_seek(started_at: Instant) -> AudioEngine {
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    let mut inner = engine.inner.lock_safe();
+    inner.volume.set_property("volume", 0.0f64);
+    inner.transport.state = PlaybackState::Playing;
+    inner.transport.pending_seek = Some(SEEK_TARGET);
+    inner.transport.base_media_pos = SEEK_TARGET;
+    inner.transport.base_sink_pts = SEEK_TARGET;
+    inner.transport.deferred_seek_muted = true;
+    inner.transport.deferred_seek_started_at = Some(started_at);
+    drop(inner);
+    engine
+}
+
+fn long_ago() -> Instant {
+    Instant::now()
+        .checked_sub(DEFERRED_SEEK_TIMEOUT)
+        .expect("the clock reaches back that far")
+}
+
+fn element_volume(engine: &AudioEngine) -> f64 {
+    engine.volume_element.property("volume")
+}
+
+#[test]
+fn a_deferred_seek_that_never_lands_gives_the_sound_back() {
+    let engine = waiting_for_a_seek(long_ago());
+
+    engine.check_deferred_seek_timeout();
+
+    assert_eq!(element_volume(&engine), engine.fade_level());
+    let inner = engine.inner.lock_safe();
+    assert!(!inner.transport.deferred_seek_muted);
+    assert_eq!(inner.transport.deferred_seek_started_at, None);
+    assert_eq!(inner.transport.pending_seek, None);
+    // It plays from the start, so the position must not stay at the target.
+    assert_eq!(inner.transport.base_media_pos, Duration::ZERO);
+    assert_eq!(inner.transport.base_sink_pts, Duration::ZERO);
+}
+
+#[test]
+fn a_deferred_seek_still_within_its_time_stays_muted() {
+    let engine = waiting_for_a_seek(Instant::now());
+
+    engine.check_deferred_seek_timeout();
+
+    assert_eq!(element_volume(&engine), 0.0);
+    let inner = engine.inner.lock_safe();
+    assert!(inner.transport.deferred_seek_muted);
+    assert_eq!(inner.transport.pending_seek, Some(SEEK_TARGET));
+    assert_eq!(inner.transport.base_media_pos, SEEK_TARGET);
+}
+
+#[test]
+fn a_timed_out_seek_leaves_a_running_fade_in_alone() {
+    let engine = waiting_for_a_seek(long_ago());
+    let fade_in = engine.bump_fade_generation();
+    engine.fading_in_gen.store(fade_in, Ordering::SeqCst);
+
+    engine.check_deferred_seek_timeout();
+
+    assert_eq!(element_volume(&engine), 0.0, "the fade-in owns the volume");
+    let inner = engine.inner.lock_safe();
+    assert!(!inner.transport.deferred_seek_muted);
+    assert_eq!(inner.transport.pending_seek, None);
+}
+
+#[test]
+fn an_async_done_without_a_waiting_seek_changes_nothing() {
+    let engine = waiting_for_a_seek(Instant::now());
+    {
+        let mut inner = engine.inner.lock_safe();
+        inner.transport.deferred_seek_muted = false;
+        inner.transport.deferred_seek_started_at = None;
+        inner.volume.set_property("volume", 0.25f64);
+    }
+
+    engine.complete_deferred_seek_on_async_done();
+
+    assert_eq!(element_volume(&engine), 0.25);
+    let inner = engine.inner.lock_safe();
+    assert_eq!(inner.transport.pending_seek, Some(SEEK_TARGET));
+    assert_eq!(inner.transport.base_media_pos, SEEK_TARGET);
+    assert_eq!(inner.transport.base_sink_pts, SEEK_TARGET);
+}
