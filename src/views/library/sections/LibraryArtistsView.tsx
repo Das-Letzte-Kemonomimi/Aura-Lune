@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Flame, Mic2, Play, Plus } from '../../../components/ui/icons';
-import { errorMessage, invoke } from '../../../api/ipc';
+import { errorMessage } from '../../../api/ipc';
 import { fetchArtistTracks, playableTracks } from '../../../hooks/useArtistTracks';
 import type { ArtistLibraryItem } from '../../../hooks/useArtistsIndex';
 import type { LibraryViewProps } from '../LibraryView';
@@ -27,6 +27,7 @@ export type LibraryArtistsViewProps = Pick<
   | 'currentPlayingTrack'
   | 'formatTime'
   | 'handleAddTrackToQueue'
+  | 'handleAddUrisToQueue'
   | 'handleOpenAlbumDetail'
   | 'handlePickFiles'
   | 'handlePickFolder'
@@ -40,7 +41,6 @@ export type LibraryArtistsViewProps = Pick<
   | 'libraryVersion'
   | 'loadLibrary'
   | 'loc'
-  | 'refreshQueue'
   | 'setLibrarySearch'
   | 'setLibrarySubView'
   | 'showMessage'
@@ -63,6 +63,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
   filteredArtists,
   formatTime,
   handleAddTrackToQueue,
+  handleAddUrisToQueue,
   handleOpenAlbumDetail,
   handlePickFiles,
   handlePickFolder,
@@ -76,7 +77,6 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
   libraryVersion,
   loadLibrary,
   loc,
-  refreshQueue,
   selectedArtistName,
   setLibrarySearch,
   setLibrarySubView,
@@ -120,12 +120,7 @@ export const LibraryArtistsView: React.FC<LibraryArtistsViewProps> = ({
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }
   };
-  const queueTracks = async (tracks: TrackRecord[]) => {
-    if (tracks.length === 0) return;
-    await invoke('add_uris_to_queue', { uris: tracks.map((track) => track.path) });
-    await refreshQueue();
-    showMessage(fmt(loc.notifications.loadedTracksToQueueMsg, String(tracks.length)));
-  };
+  const queueTracks = (tracks: TrackRecord[]) => handleAddUrisToQueue(tracks.map((track) => track.path));
   /** Runs an action on the tracks of an artist card, which are read only now. */
   const withTracks = (artist: ArtistLibraryItem, action: (tracks: TrackRecord[]) => unknown) =>
     reporting(async () => {

@@ -139,7 +139,6 @@ export function LibraryViewHost() {
       handleScanLibrary={libraryActions.handleScanLibrary}
       isScanning={library.isScanning}
       scanResult={library.scanResult}
-      refreshQueue={playbackActions.refreshQueue}
       loadLibrary={libraryActions.loadLibrary}
       handleTriggerBackgroundCoverFetch={libraryActions.handleTriggerBackgroundCoverFetch}
       coverSyncProgress={library.coverSyncProgress}
