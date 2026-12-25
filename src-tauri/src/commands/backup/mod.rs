@@ -10,8 +10,9 @@ use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use super::library_refresh::regroup_library_locked;
 use super::maintenance::jobs::PendingJob;
 use super::maintenance::safety_copies::{CopyReason, make_copy};
-use super::maintenance::{needs_restart, restart_for};
+use super::maintenance::{ensure_can_restart, needs_restart, restart_for};
 use super::paths::{ensure_readable, ensure_writable};
+use super::updates::is_update_waiting;
 use crate::AppState;
 use crate::fs_util::StagedFile;
 use crate::setup::playback_ticker::drop_open_play;
@@ -25,7 +26,7 @@ use std::path::{Path, PathBuf};
 use storage::{BackupPart, Database, RestoreMode, RestoreSummary};
 use tauri::{AppHandle, Emitter, Manager, State};
 pub use theme_file::{ImportedThemeDto, export_theme_file, import_theme_file};
-use tracing::info;
+use tracing::{info, warn};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CreatedBackupDto {
@@ -198,6 +199,40 @@ async fn stage_backup(
     .await?
 }
 
+/// Makes everything ready for restoring `parts`: checks the backup, keeps a safety copy and, for
+/// parts that need a restart, copies the backup to where the next start finds it. Returns the name
+/// of that copy. The caller holds the library job lock.
+pub async fn prepare_restore(
+    db: &Database,
+    data_dir: &Path,
+    path: PathBuf,
+    parts: &BTreeSet<BackupPart>,
+    interface: InterfacePreferences,
+    update_waiting: bool,
+) -> Result<Option<String>, CommandError> {
+    let staged = if parts.iter().any(|part| needs_restart(*part)) {
+        ensure_can_restart(update_waiting)?;
+        Some(stage_backup(data_dir, path, parts).await?)
+    } else {
+        open_parts(path, parts).await?;
+        None
+    };
+    // The file can be read, so the restore will most likely happen.
+    let copied = make_copy(db, data_dir, CopyReason::RestoreBackup, interface, None).await;
+    if let (Err(_), Some(file_name)) = (&copied, &staged) {
+        remove_staged(data_dir, file_name).await;
+    }
+    copied?;
+    Ok(staged)
+}
+
+/// Removes what [`stage_backup`] left for a restore that does not happen.
+async fn remove_staged(data_dir: &Path, file_name: &str) {
+    if let Err(e) = tokio::fs::remove_file(data_dir.join(file_name)).await {
+        warn!("Could not remove the copy of a backup that is not restored: {e}");
+    }
+}
+
 #[tauri::command]
 pub async fn create_backup(
     destination: String,
@@ -234,22 +269,25 @@ pub async fn restore_backup(
     let data_dir = app.path().app_data_dir()?;
     let _guard = state.jobs.library.begin().await?;
     let path = PathBuf::from(path);
-    let staged = if parts.iter().any(|part| needs_restart(*part)) {
-        Some(stage_backup(&data_dir, path.clone(), &parts).await?)
-    } else {
-        open_parts(path.clone(), &parts).await?;
-        None
-    };
-    // The file can be read, so the restore will most likely happen.
-    let reason = CopyReason::RestoreBackup;
-    make_copy(&state.db, &data_dir, reason, interface, None).await?;
+    let staged = prepare_restore(
+        &state.db,
+        &data_dir,
+        path.clone(),
+        &parts,
+        interface,
+        is_update_waiting(),
+    )
+    .await?;
     if let Some(file_name) = staged {
         let job = PendingJob::RestoreBackup {
-            file_name,
+            file_name: file_name.clone(),
             parts,
             mode,
         };
-        restart_for(&app, &data_dir, job).await?;
+        if let Err(e) = restart_for(&app, &data_dir, job).await {
+            remove_staged(&data_dir, &file_name).await;
+            return Err(e);
+        }
         return Ok(None);
     }
 
