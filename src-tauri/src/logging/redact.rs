@@ -274,7 +274,7 @@ fn is_key_start(bytes: &[u8], start: usize) -> bool {
 }
 
 /// Position after the separator that follows a key: `key=`, `key: `, `"key":`, or the comma of a
-/// quoted pair (`("key", "value")`). `None` when the key has no value, also for a `key::` path.
+/// quoted pair (`("key", "value")`, `["X-Api-Key", "value"]`). `None` when the key has no value, also for a `key::` path.
 fn skip_separator(input: &str, key_start: usize, key_end: usize) -> Option<usize> {
     let bytes = input.as_bytes();
     let quote = bytes
@@ -286,15 +286,26 @@ fn skip_separator(input: &str, key_start: usize, key_end: usize) -> Option<usize
     match bytes.get(separator)? {
         b'=' => Some(after),
         b':' if bytes.get(after) != Some(&b':') => Some(after),
-        // Only two quoted words, the first right after a `(`: a list of words stays readable.
+        // Only two quoted words, the first right after a bracket. In a `[` it must also be written
+        // like a header and nothing may follow the second: a list of words stays readable.
         b',' => {
             let quote = quote?;
-            let word_start = input[..key_start]
+            let before_word = input[..key_start]
                 .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
-            let is_pair = word_start
-                .strip_suffix(quote as char)
-                .is_some_and(|before| before.trim_end().ends_with('('))
-                && bytes.get(skip_white_space(bytes, after)) == Some(&quote);
+            let bracket = before_word.strip_suffix(quote as char)?.trim_end();
+            let value = skip_white_space(bytes, after);
+            if bytes.get(value) != Some(&quote) {
+                return None;
+            }
+            let more_follow = || {
+                input[value + 1..]
+                    .find(quote as char)
+                    .map(|length| skip_white_space(bytes, value + 1 + length + 1))
+                    .is_some_and(|next| bytes.get(next) == Some(&b','))
+            };
+            let is_header = input[before_word.len()..key_end].contains('-');
+            let is_pair =
+                bracket.ends_with('(') || bracket.ends_with('[') && is_header && !more_follow();
             is_pair.then_some(after)
         }
         _ => None,
