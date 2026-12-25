@@ -3358,6 +3358,8 @@
     "copyRestoreConfirm": "Revenir et redémarrer",
     "copyDeleteTitle": "Supprimer cette copie de sécurité ?",
     "copyDeleteMessage": "Vous ne pourrez plus revenir au {0}.",
+    "copyDamaged": "Endommagée",
+    "copyDamagedDesc": "Cette copie est endommagée, vous ne pouvez donc pas y revenir.",
     "copyRestored": "Vos données sont revenues de la copie de sécurité.",
     "stays": {
       "rebuild": "Les favoris, notes, écoutes et playlists restent liés à leurs titres.",

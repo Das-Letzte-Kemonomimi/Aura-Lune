@@ -3358,6 +3358,8 @@
     "copyRestoreConfirm": "Zurückkehren und neu starten",
     "copyDeleteTitle": "Diese Sicherheitskopie löschen?",
     "copyDeleteMessage": "Du kannst dann nicht mehr zum Stand vom {0} zurückkehren.",
+    "copyDamaged": "Beschädigt",
+    "copyDamagedDesc": "Diese Kopie ist beschädigt, du kannst also nicht zu ihr zurückkehren.",
     "copyRestored": "Deine Daten sind aus der Sicherheitskopie zurück.",
     "stays": {
       "rebuild": "Favoriten, Bewertungen, Wiedergaben und Playlists bleiben bei ihren Titeln.",

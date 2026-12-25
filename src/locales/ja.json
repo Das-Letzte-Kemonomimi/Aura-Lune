@@ -3358,6 +3358,8 @@
     "copyRestoreConfirm": "戻して再起動",
     "copyDeleteTitle": "この安全コピーを削除しますか?",
     "copyDeleteMessage": "{0} の状態には戻せなくなります。",
+    "copyDamaged": "破損",
+    "copyDamagedDesc": "このコピーは破損しているため、戻すことができません。",
     "copyRestored": "安全コピーからデータを戻しました。",
     "stays": {
       "rebuild": "お気に入り、評価、再生履歴、プレイリストは曲に付いたまま残ります。",

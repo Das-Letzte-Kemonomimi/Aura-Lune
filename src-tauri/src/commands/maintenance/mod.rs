@@ -18,7 +18,8 @@ use crate::setup::playback_ticker::drop_open_play;
 use jobs::{MaintenanceResult, PendingJob, put_job, take_result};
 use library::{RefreshMode, RefreshSummary};
 use safety_copies::{
-    CopyReason, SafetyCopyDto, delete_copy, find_copy, list_copies, make_copy, make_copy_of_damaged,
+    CopyReason, SafetyCopyDto, delete_copy, find_copy, list_checked_copies, make_copy,
+    make_copy_of_damaged,
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -174,7 +175,7 @@ pub async fn rebuild_library(
 #[tauri::command]
 pub async fn list_safety_copies(app: AppHandle) -> Result<Vec<SafetyCopyDto>, CommandError> {
     let data_dir = app.path().app_data_dir()?;
-    Ok(tokio::task::spawn_blocking(move || list_copies(&data_dir)).await?)
+    list_checked_copies(&data_dir).await
 }
 
 #[tauri::command]
