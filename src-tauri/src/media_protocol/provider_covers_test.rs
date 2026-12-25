@@ -2,8 +2,8 @@ use super::*;
 use async_trait::async_trait;
 use audio_engine::sync::{LockExt, RwLockExt};
 use providers::{
-    CatalogItem, CatalogItemKind, MusicProvider, ProviderAuthStatus, ProviderCapabilities,
-    ProviderError, ProviderRegistry, ResolvedStream,
+    CatalogItemKind, MusicProvider, ProviderAuthStatus, ProviderCapabilities, ProviderError,
+    ProviderRegistry, ResolvedStream, SearchPage,
 };
 use std::collections::HashMap;
 use std::fs;
@@ -69,8 +69,9 @@ impl MusicProvider for FakeProvider {
         _query: &str,
         _kind: Option<CatalogItemKind>,
         _limit: usize,
-    ) -> Result<Vec<CatalogItem>, ProviderError> {
-        Ok(Vec::new())
+        _cursor: Option<&str>,
+    ) -> Result<SearchPage, ProviderError> {
+        Ok(SearchPage::default())
     }
 
     async fn resolve_stream(

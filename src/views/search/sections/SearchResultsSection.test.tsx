@@ -26,7 +26,7 @@ const SONGS = Array.from({ length: 8 }, (_, idx) => item('track', `Song ${idx + 
 
 function renderResults(
   items: CatalogItem[],
-  options: { filterKind?: SearchFilterKind; startingItemId?: string } = {},
+  options: { filterKind?: SearchFilterKind; startingItemId?: string; nextCursor?: string } = {},
 ) {
   const handlers = {
     onPlayTrack: vi.fn(),
@@ -34,14 +34,17 @@ function renderResults(
     onQueueItems: vi.fn(),
     onOpenCollection: vi.fn(),
     onShowAll: vi.fn(),
+    onLoadMore: vi.fn(),
   };
   render(
     <SearchResultsSection
       loc={loc}
-      results={{ provider_id: 'youtube', query: 'q', items }}
+      results={{ provider_id: 'youtube', query: 'q', items, next_cursor: options.nextCursor }}
       filterKind={options.filterKind ?? 'all'}
       startingItemId={options.startingItemId}
       isLoading={false}
+      isLoadingMore={false}
+      loadMoreFailed={false}
       {...handlers}
     />,
   );
@@ -131,5 +134,33 @@ describe('SearchResultsSection', () => {
 
     expect(onQueueItems).toHaveBeenCalledWith([SONGS[0]], 'append');
     expect(onPlayTrack).not.toHaveBeenCalled();
+  });
+
+  it.each(['track', 'playlist', 'album', 'artist'] as const)(
+    'says under %ss that more follow, and loads them',
+    (kind) => {
+      const { onLoadMore } = renderResults([item(kind, 'One'), item(kind, 'Two')], {
+        filterKind: kind,
+        nextCursor: 't1',
+      });
+
+      // Not the total: only what is loaded so far.
+      expect(screen.getByText('2+')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: loc.searchView.loadMoreBtn }));
+      expect(onLoadMore).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('offers no further page in the overview, where show all leads on', () => {
+    renderResults([...SONGS, item('playlist', 'Mix')], { nextCursor: 't1' });
+
+    expect(screen.queryByRole('button', { name: loc.searchView.loadMoreBtn })).toBeNull();
+  });
+
+  it('does not call a search empty while a further page may still have results', () => {
+    renderResults([], { filterKind: 'track', nextCursor: 't1' });
+
+    expect(screen.queryByText(loc.searchView.noResultsTitle)).toBeNull();
+    expect(screen.getByRole('button', { name: loc.searchView.loadMoreBtn })).toBeTruthy();
   });
 });

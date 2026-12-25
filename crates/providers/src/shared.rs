@@ -3,8 +3,8 @@
 
 use crate::ProviderError;
 use crate::model::{
-    BrowseSection, CatalogItem, PROVIDER_COVER_URL_PREFIX, ProviderAuthStatus, ResolvedStream,
-    build_provider_cover_url,
+    BrowseSection, CatalogItem, CatalogItemKind, PROVIDER_COVER_URL_PREFIX, ProviderAuthStatus,
+    ResolvedStream, build_provider_cover_url,
 };
 use crate::redirects;
 use metadata::http::{
@@ -235,6 +235,42 @@ pub fn proxy_catalog_item_covers(provider_id: &str, items: &mut [CatalogItem]) {
         let proxied = proxy_cover_url_if_remote(provider_id, item.cover_url.take());
         item.cover_url = proxied;
     }
+}
+
+/// The furthest row a search cursor of a self-hosted server may point at.
+pub(crate) const MAX_SEARCH_OFFSET: usize = 10_000;
+
+pub(crate) fn invalid_search_cursor() -> ProviderError {
+    ProviderError::Validation("Invalid search page cursor.".to_string())
+}
+
+/// The row a search for one kind starts at: the digits of [`next_offset_cursor`], or 0 without a
+/// cursor. A search for every kind has no further pages, so it takes none.
+pub(crate) fn parse_offset_cursor(
+    kind: Option<CatalogItemKind>,
+    cursor: Option<&str>,
+) -> Result<usize, ProviderError> {
+    let Some(cursor) = cursor else {
+        return Ok(0);
+    };
+    cursor
+        .bytes()
+        .all(|byte| byte.is_ascii_digit())
+        .then(|| cursor.parse::<usize>().ok())
+        .flatten()
+        .filter(|offset| kind.is_some() && *offset <= MAX_SEARCH_OFFSET)
+        .ok_or_else(invalid_search_cursor)
+}
+
+/// The cursor after a page. `raw_count` counts the rows the server sent, also those that could not
+/// be read: a full page means more may follow.
+pub(crate) fn next_offset_cursor(
+    offset: usize,
+    raw_count: usize,
+    page_size: usize,
+) -> Option<String> {
+    let next = offset + page_size;
+    (raw_count >= page_size && next <= MAX_SEARCH_OFFSET).then(|| next.to_string())
 }
 
 /// Proxies all remote `cover_url` entries inside browse sections through `auralune-media://`.

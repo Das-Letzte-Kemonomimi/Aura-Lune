@@ -128,15 +128,16 @@ pub fn is_track(val: &Value) -> bool {
     parse_item(val).is_some_and(|item| item.kind == CatalogItemKind::Track)
 }
 
-pub fn parse_items_array(body: &Value) -> Vec<CatalogItem> {
-    let arr = body
-        .get("Items")
+/// The rows of an item list, readable or not.
+pub fn item_rows(body: &Value) -> &[Value] {
+    body.get("Items")
         .and_then(Value::as_array)
-        .or_else(|| body.as_array());
-    let Some(arr) = arr else {
-        return Vec::new();
-    };
-    arr.iter().filter_map(parse_item).collect()
+        .or_else(|| body.as_array())
+        .map_or(&[], Vec::as_slice)
+}
+
+pub fn parse_items_array(body: &Value) -> Vec<CatalogItem> {
+    item_rows(body).iter().filter_map(parse_item).collect()
 }
 
 pub fn parse_genres_to_categories(body: &Value) -> Vec<BrowseCategory> {

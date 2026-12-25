@@ -7,6 +7,18 @@ pub(super) const PROVIDER_ID: &str = "youtube";
 /// Edge length requested for artwork that is shown large: cards and collection headers.
 const LARGE_ART_PX: u32 = 544;
 
+/// First object stored under any of `keys`, at any depth.
+pub(super) fn find_renderer<'a>(node: &'a Value, keys: &[&str]) -> Option<&'a Value> {
+    match node {
+        Value::Object(map) => keys
+            .iter()
+            .find_map(|key| map.get(*key))
+            .or_else(|| map.values().find_map(|child| find_renderer(child, keys))),
+        Value::Array(arr) => arr.iter().find_map(|child| find_renderer(child, keys)),
+        _ => None,
+    }
+}
+
 pub(super) fn runs_text(val: &Value) -> Option<String> {
     let runs = val.get("runs")?.as_array()?;
     let mut buf = String::new();
