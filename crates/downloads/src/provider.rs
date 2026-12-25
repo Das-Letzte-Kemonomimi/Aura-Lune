@@ -37,17 +37,36 @@ impl Default for HttpDownloadProvider {
 }
 
 impl HttpDownloadProvider {
+    /// For URLs of fixed hosts: AI models, tools and app updates.
     pub fn new() -> Self {
+        Self::with_builder(build_client)
+    }
+
+    /// For URLs chosen by the UI: also refuses names that resolve to a local address. The caller
+    /// checks the URL itself, because an IP address in it is not resolved.
+    pub fn for_untrusted_urls() -> Self {
+        Self::with_builder(build_public_client)
+    }
+
+    fn with_builder(build: metadata::http::ClientBuilderFn) -> Self {
+        let timeout = std::time::Duration::from_secs(3600);
         Self {
-            client: metadata::http::LazyClient::with_builder(
-                build_client,
-                std::time::Duration::from_secs(3600),
-            ),
+            client: metadata::http::LazyClient::with_builder(build, timeout),
         }
     }
 }
 
 fn build_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest::Error> {
+    client_builder(timeout).build()
+}
+
+fn build_public_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest::Error> {
+    client_builder(timeout)
+        .dns_resolver(metadata::net_guard::PublicOnlyResolver::from_env())
+        .build()
+}
+
+fn client_builder(timeout: std::time::Duration) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .user_agent(format!(
             "Auralune/{} ( legal-download-client )",
@@ -57,7 +76,6 @@ fn build_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest
         .timeout(timeout)
         // A download URL comes from the UI or a catalog: it may not bounce to a local address.
         .redirect(metadata::http::redirect_policy())
-        .build()
 }
 
 #[async_trait::async_trait]

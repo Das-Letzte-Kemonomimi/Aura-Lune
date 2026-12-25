@@ -30,6 +30,14 @@ impl ProviderHttp {
         }
     }
 
+    /// For URLs chosen by the UI or a server answer: names must resolve to public addresses.
+    pub fn new_public(timeout: Duration) -> Self {
+        Self {
+            client: LazyClient::public(timeout),
+            rate_limiter: None,
+        }
+    }
+
     /// Direct HTTP client bypassing system proxies (for self-hosted LAN/localhost servers).
     pub fn new_direct(timeout: Duration) -> Self {
         Self {
