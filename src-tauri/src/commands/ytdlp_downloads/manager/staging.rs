@@ -3,6 +3,7 @@
 
 use super::import::staged_file;
 use super::is_expected_output;
+use super::place::{UNFINISHED_DIR, move_to_free_name};
 use domain::paths::DOWNLOAD_STAGING_PREFIX;
 use std::collections::HashSet;
 use std::fs::File;
@@ -88,7 +89,7 @@ fn is_staging_folder_name(name: &str) -> bool {
 }
 
 /// Removes the staging folders directly in `dest_dir` that a crashed run left: nobody holds their
-/// lock and they are a day old. Blocking.
+/// lock and they are a day old. The finished songs in them are moved out first. Blocking.
 pub(super) fn remove_abandoned(dest_dir: &Path) {
     let Ok(entries) = std::fs::read_dir(dest_dir) else {
         return;
@@ -100,32 +101,57 @@ pub(super) fn remove_abandoned(dest_dir: &Path) {
             continue;
         }
         let root = entry.path();
-        if !is_abandoned(&root) {
+        // Held until the folder is emptied, so that no other job works on it at the same time.
+        let Some(lock) = lock_abandoned(&root) else {
+            continue;
+        };
+        if !rescue_songs(&root, &dest_dir.join(UNFINISHED_DIR)) {
             continue;
         }
         info!("Removing an abandoned download folder: {}", root.display());
+        // Windows does not remove a folder while a file in it is open.
+        drop(lock);
         if let Err(e) = std::fs::remove_dir_all(&root) {
             warn!("Failed to remove {}: {e}", root.display());
         }
     }
 }
 
-fn is_abandoned(root: &Path) -> bool {
-    let Ok(lock) = File::options()
+/// The lock of `root`, if nobody held it and the folder is old.
+fn lock_abandoned(root: &Path) -> Option<File> {
+    let lock = File::options()
         .read(true)
         .write(true)
         .open(root.join(LOCK_FILE))
-    else {
-        return false;
-    };
-    if lock.try_lock().is_err() {
-        return false;
-    }
+        .ok()?;
+    lock.try_lock().ok()?;
     let modified = |meta: io::Result<std::fs::Metadata>| meta.and_then(|m| m.modified()).ok();
     let newest = modified(lock.metadata()).max(modified(std::fs::metadata(root)));
-    newest
-        .and_then(|time| SystemTime::now().duration_since(time).ok())
-        .is_some_and(|age| age > ABANDONED_AFTER)
+    let age = SystemTime::now().duration_since(newest?).ok()?;
+    (age > ABANDONED_AFTER).then_some(lock)
+}
+
+/// Moves the finished songs a closed or crashed app left in `root` to `spare`. False if the folder
+/// has to stay: a song could not be moved, or not everything in it could be looked at.
+fn rescue_songs(root: &Path, spare: &Path) -> bool {
+    for entry in walkdir::WalkDir::new(root) {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        let file = entry.path();
+        // Everything "Original" can leave: the format of that run is not known any more.
+        if !entry.file_type().is_file() || !is_expected_output("best", file) || !is_alone(file) {
+            continue;
+        }
+        match move_to_free_name(file, &spare.join(entry.file_name())) {
+            Ok(path) => info!("Kept an unfinished download as {}", path.display()),
+            Err(e) => {
+                warn!("Cannot move {} out of staging: {e}", file.display());
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// Whether `file` is the whole song. yt-dlp removes the source once it has converted it, and ffmpeg

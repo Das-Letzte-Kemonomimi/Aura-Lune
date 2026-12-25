@@ -1,15 +1,15 @@
-//! Moves a staged song into the destination. Nothing is replaced except this app's own download of
-//! the same item.
+//! Moves a staged song into the destination. An existing file is never replaced: a song that is
+//! there already stays as it is, and any other taken name gets a number.
 
+use super::is_youtube_url;
 use super::staging::random_id;
-use super::{Database, is_youtube_url};
 use domain::paths::numbered_path;
 use library::read_source_tag;
 use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 use tracing::warn;
 
 /// Where a song goes when it cannot be put in its place. The app never cleans it.
@@ -60,46 +60,29 @@ pub(super) fn youtube_video_id(address: &str) -> Option<String> {
     id.filter(|id| !id.is_empty())
 }
 
-/// The names a job has put songs under, each with the song it holds: a list can name one video
-/// twice, and on some sites two videos share a page.
+/// The names that hold a song of this job, each with that song: a list can name one video twice,
+/// and on some sites two videos share a page.
 pub(super) type Claimed = HashMap<PathBuf, String>;
 
 /// Where a staged song ended up.
 pub(super) enum Placement {
     /// In its place, or under a numbered name beside it.
     Placed(PathBuf),
+    /// There already: the file of this name stays, and the staged copy is not needed.
+    Kept(PathBuf),
     /// In [`UNFINISHED_DIR`].
     Unfinished(PathBuf),
     /// Still in staging, which therefore has to stay.
     Stuck(io::Error),
 }
 
-/// Whether the file at `path` is this app's download of `origin`, so that `staged` may replace it.
-/// The library tells that the app downloaded to this path. It reads every change of a file in,
-/// though, so only the file itself can tell that it still is that download.
-async fn is_own_download(db: &Database, path: &Path, staged: &Path, origin: &Origin<'_>) -> bool {
-    let Ok(meta) = tokio::fs::symlink_metadata(path).await else {
-        return false;
-    };
-    if !meta.is_file() {
-        return false;
-    }
-    let lookup = library_paths(path);
-    let Ok(tracks) = db.get_tracks_with_album_by_paths(&lookup).await else {
-        return false;
-    };
-    let modified = meta
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |age| age.as_secs() as i64);
-    let downloaded = tracks.values().any(|(track, _)| {
-        track.source.as_deref() == Some("ytdlp")
-            // Changed since the library last looked.
-            && track.file_size == meta.len() as i64
-            && track.modified_time == modified
-    });
-    if !downloaded {
+/// Whether the file at `path` already is what `staged` holds: the same item in the same quality. It
+/// may be the user's own copy, or one they have edited since: either way it stays as it is.
+async fn is_same_item(path: &Path, staged: &Path, origin: &Origin<'_>) -> bool {
+    if !tokio::fs::symlink_metadata(path)
+        .await
+        .is_ok_and(|meta| meta.is_file())
+    {
         return false;
     }
     let (old, new) = (path.to_path_buf(), staged.to_path_buf());
@@ -107,9 +90,11 @@ async fn is_own_download(db: &Database, path: &Path, staged: &Path, origin: &Ori
     let Ok((Some(old), Some(new))) = tags.await else {
         return false;
     };
-    old.address.is_some_and(|address| origin.matches(&address))
+    old.addresses.iter().any(|address| origin.matches(address))
         // Two items can share a page, but hardly a length too.
         && old.duration.abs_diff(new.duration) <= SAME_LENGTH
+        // A clearly different bitrate is another quality, which the user asked for.
+        && old.bitrate.abs_diff(new.bitrate) <= old.bitrate.max(new.bitrate) / 10
 }
 
 /// The spellings the library may know `path` by.
@@ -153,7 +138,7 @@ fn copy_over(staged: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Moves `staged` over `target`, which the caller owns.
+/// Moves `staged` over `target`, the empty file that claimed the name.
 fn move_over(staged: &Path, target: &Path) -> io::Result<()> {
     match std::fs::rename(staged, target) {
         Err(e) if e.kind() == io::ErrorKind::CrossesDevices => copy_over(staged, target),
@@ -183,7 +168,7 @@ fn names(wanted: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 }
 
 /// Moves `staged` to the first free name. Blocking.
-fn move_to_free_name(staged: &Path, wanted: &Path) -> io::Result<PathBuf> {
+pub(super) fn move_to_free_name(staged: &Path, wanted: &Path) -> io::Result<PathBuf> {
     if let Some(parent) = wanted.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -197,56 +182,42 @@ fn move_to_free_name(staged: &Path, wanted: &Path) -> io::Result<PathBuf> {
     Err(io::ErrorKind::AlreadyExists.into())
 }
 
-/// Moves `staged` to the first name that is free or holds our own download of the same item.
-/// `Ok(None)` if every name is taken.
+/// Goes through the names for `staged`: moves it to the first free one, unless a name before that
+/// holds the song already.
 async fn move_into_place(
-    db: &Database,
     staged: &Path,
     wanted: &Path,
     origin: &Origin<'_>,
     claimed: &Claimed,
     song: &str,
-) -> io::Result<Option<PathBuf>> {
+) -> io::Result<Placement> {
     if let Some(parent) = wanted.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
     for name in names(wanted) {
         if tokio::fs::symlink_metadata(&name).await.is_err() {
-            match move_blocking(staged, &name, move_to_unused).await {
-                Ok(()) => return Ok(Some(name)),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            let (from, to) = (staged.to_path_buf(), name.clone());
+            match tokio::task::spawn_blocking(move || move_to_unused(&from, &to)).await? {
+                Ok(()) => return Ok(Placement::Placed(name)),
+                // Taken in the meantime.
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(e),
             }
         }
-        let ours = match claimed.get(&name) {
+        let held = match claimed.get(&name) {
             Some(holder) => holder == song,
-            None => is_own_download(db, &name, staged, origin).await,
+            None => is_same_item(&name, staged, origin).await,
         };
-        if !ours {
-            continue;
-        }
-        match move_blocking(staged, &name, move_over).await {
-            Ok(()) => return Ok(Some(name)),
-            // Windows does not replace a file that is open, such as the one that is playing.
-            Err(e) => warn!("Cannot replace {}: {e}", name.display()),
+        if held {
+            return Ok(Placement::Kept(name));
         }
     }
-    Ok(None)
-}
-
-async fn move_blocking(
-    staged: &Path,
-    target: &Path,
-    how: fn(&Path, &Path) -> io::Result<()>,
-) -> io::Result<()> {
-    let (staged, target) = (staged.to_path_buf(), target.to_path_buf());
-    tokio::task::spawn_blocking(move || how(&staged, &target)).await?
+    Err(io::ErrorKind::AlreadyExists.into())
 }
 
 /// Puts `staged` at `relative` inside `dest_dir`. A song that cannot be put there is tried once
 /// more under a free name, then goes to [`UNFINISHED_DIR`], so that it is never lost.
 pub(super) async fn place(
-    db: &Database,
     staged: &Path,
     dest_dir: &Path,
     relative: &Path,
@@ -255,36 +226,35 @@ pub(super) async fn place(
     song: &str,
 ) -> Placement {
     let wanted = dest_dir.join(relative);
-    let first = move_into_place(db, staged, &wanted, origin, claimed, song).await;
-    if let Ok(Some(path)) = first {
-        claimed.insert(path.clone(), song.to_string());
-        return Placement::Placed(path);
-    }
-    if let Err(e) = first {
-        warn!("Cannot move a download to {}: {e}", wanted.display());
-    }
-    let staged = staged.to_path_buf();
-    let spare = wanted
-        .file_name()
-        .map(|name| dest_dir.join(UNFINISHED_DIR).join(name));
-    let moved = tokio::task::spawn_blocking(move || {
-        if let Ok(path) = move_to_free_name(&staged, &wanted) {
-            return Placement::Placed(path);
+    let placement = match move_into_place(staged, &wanted, origin, claimed, song).await {
+        Ok(placement) => placement,
+        Err(e) => {
+            warn!("Cannot move a download to {}: {e}", wanted.display());
+            let staged = staged.to_path_buf();
+            let spare = wanted
+                .file_name()
+                .map(|name| dest_dir.join(UNFINISHED_DIR).join(name));
+            tokio::task::spawn_blocking(move || {
+                if let Ok(path) = move_to_free_name(&staged, &wanted) {
+                    return Placement::Placed(path);
+                }
+                let Some(spare) = spare else {
+                    return Placement::Stuck(io::ErrorKind::InvalidInput.into());
+                };
+                match move_to_free_name(&staged, &spare) {
+                    Ok(path) => Placement::Unfinished(path),
+                    Err(e) => Placement::Stuck(e),
+                }
+            })
+            .await
+            .unwrap_or_else(|e| Placement::Stuck(io::Error::other(e)))
         }
-        let Some(spare) = spare else {
-            return Placement::Stuck(io::ErrorKind::InvalidInput.into());
-        };
-        match move_to_free_name(&staged, &spare) {
-            Ok(path) => Placement::Unfinished(path),
-            Err(e) => Placement::Stuck(e),
-        }
-    })
-    .await
-    .unwrap_or_else(|e| Placement::Stuck(io::Error::other(e)));
-    if let Placement::Placed(path) = &moved {
+    };
+    // A kept file too: another song of this job must not take it for its own.
+    if let Placement::Placed(path) | Placement::Kept(path) = &placement {
         claimed.insert(path.clone(), song.to_string());
     }
-    moved
+    placement
 }
 
 #[cfg(test)]
