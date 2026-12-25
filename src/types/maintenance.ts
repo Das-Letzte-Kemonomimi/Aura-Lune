@@ -16,6 +16,7 @@ export type SafetyCopyReason =
   | 'library_refresh'
   | 'watched_folders'
   | 'library_regroup'
+  | 'app_update'
   | 'unknown';
 
 export interface SafetyCopy {

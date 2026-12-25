@@ -3,6 +3,7 @@
 pub mod app_init;
 pub mod autoplay;
 pub mod background_covers;
+pub mod damaged_library;
 mod database_swap;
 pub mod fatal;
 mod idle_worker;
