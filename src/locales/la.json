@@ -2443,7 +2443,7 @@
   "downloadHub": {
     "title": "Centrum demptionis et effusionis sonorum",
     "subtitle": "Tuta et directa demptio sonorum cum verificatione",
-    "directUrl": "Directus URL fasciculi soni (HTTP / HTTPS)",
+    "directUrl": "Directus URL fasciculi soni (HTTPS)",
     "destinationFolder": "Capsa destinata",
     "selectFolderPlaceholder": "Elige capsam...",
     "browse": "Percurre",

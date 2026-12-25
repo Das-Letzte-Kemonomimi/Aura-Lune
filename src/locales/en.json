@@ -2443,7 +2443,7 @@
   "downloadHub": {
     "title": "Audio Download & Stream Hub",
     "subtitle": "Direct secure audio downloading with verification and queueing",
-    "directUrl": "Direct audio file URL (HTTP / HTTPS)",
+    "directUrl": "Direct audio file URL (HTTPS)",
     "destinationFolder": "Destination folder",
     "selectFolderPlaceholder": "Select folder...",
     "browse": "Browse",

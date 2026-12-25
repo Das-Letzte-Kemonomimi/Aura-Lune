@@ -84,6 +84,8 @@ fn count_good(candidates: &[CoverCandidateDto]) -> usize {
 #[derive(Clone)]
 pub struct CoverArtArchiveClient {
     pub(crate) http: http::LazyClient,
+    /// For URLs that the UI or a store's answer chose.
+    pub(crate) chosen_url_http: http::LazyClient,
     pub(crate) cache_dir: PathBuf,
     deezer_base_url: String,
     itunes_base_url: String,
@@ -124,10 +126,11 @@ impl CoverArtArchiveClient {
         deezer_base_url: impl Into<String>,
         itunes_base_url: impl Into<String>,
     ) -> Self {
-        let http = http::LazyClient::new(Duration::from_secs(15));
+        let timeout = Duration::from_secs(15);
 
         Self {
-            http,
+            http: http::LazyClient::new(timeout),
+            chosen_url_http: http::LazyClient::public(timeout),
             cache_dir: cache_dir.as_ref().to_path_buf(),
             deezer_base_url: deezer_base_url.into().trim_end_matches('/').to_string(),
             itunes_base_url: itunes_base_url.into().trim_end_matches('/').to_string(),
