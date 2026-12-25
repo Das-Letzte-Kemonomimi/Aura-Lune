@@ -82,6 +82,18 @@
     {
       "en": "Exporting or converting a song no longer replaces a file with the same name without asking: you can replace it, keep both or cancel. Songs in your library are never replaced.",
       "pl": "Eksport i konwersja utworu nie zastępują już bez pytania pliku o tej samej nazwie: możesz go zastąpić, zachować oba albo anulować. Utwory z biblioteki nigdy nie są zastępowane."
+    },
+    {
+      "en": "Songs keep their plays, ratings and playlists when you rename or move their files while folder watching is off and then scan the folder. Aura-Lune now also saves a safety copy of the library before a scan moves or removes any song, and tells you how many it found again or removed.",
+      "pl": "Utwory zachowują odtworzenia, oceny i miejsce na playlistach, gdy zmienisz nazwę lub miejsce ich plików przy wyłączonym obserwowaniu folderów, a potem przeskanujesz folder. Aura-Lune zapisuje też kopię bezpieczeństwa biblioteki, zanim skanowanie przeniesie lub usunie jakikolwiek utwór, i podaje, ile utworów odnalazło lub usunęło."
+    },
+    {
+      "en": "Refreshing the library no longer removes a song whose file is moved to another folder while the refresh is running.",
+      "pl": "Odświeżanie biblioteki nie usuwa już utworu, którego plik trafi do innego folderu w trakcie odświeżania."
+    },
+    {
+      "en": "When your Jellyfin server sends Aura-Lune on to a different server, your sign-in is no longer passed along. If your own server has moved to a new address, enter it in Providers.",
+      "pl": "Gdy Twój serwer Jellyfin przekierowuje Aura-Lune na inny serwer, dane logowania nie są już tam przekazywane. Jeśli Twój serwer ma nowy adres, wpisz go w oknie Dostawcy."
     }
   ]
 }
