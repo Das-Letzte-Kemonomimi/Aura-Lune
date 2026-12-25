@@ -135,8 +135,8 @@ pub async fn apply_auto_eq_profile(
 }
 
 #[tauri::command]
-pub fn get_equalizer_presets() -> Vec<EqualizerPreset> {
-    EqualizerPreset::default_presets()
+pub fn get_equalizer_presets() -> Result<Vec<EqualizerPreset>, CommandError> {
+    Ok(EqualizerPreset::default_presets())
 }
 
 #[tauri::command]
@@ -165,8 +165,8 @@ pub async fn set_parametric_eq_state(
 }
 
 #[tauri::command]
-pub fn get_parametric_eq_presets() -> Vec<ParametricEqPreset> {
-    ParametricEqPreset::default_presets()
+pub fn get_parametric_eq_presets() -> Result<Vec<ParametricEqPreset>, CommandError> {
+    Ok(ParametricEqPreset::default_presets())
 }
 
 #[tauri::command]

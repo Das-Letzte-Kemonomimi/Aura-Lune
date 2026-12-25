@@ -32,6 +32,6 @@ pub async fn set_dynamics_state(
 }
 
 #[tauri::command]
-pub fn get_dynamics_presets() -> Vec<DynamicsPreset> {
-    DynamicsPreset::default_presets()
+pub fn get_dynamics_presets() -> Result<Vec<DynamicsPreset>, CommandError> {
+    Ok(DynamicsPreset::default_presets())
 }
