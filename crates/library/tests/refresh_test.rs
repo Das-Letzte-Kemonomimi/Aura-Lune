@@ -1,4 +1,7 @@
-use library::{LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, refresh_library};
+use library::{
+    LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, SETTING_LIBRARY_MOUNT_POINTS,
+    SETTING_LIBRARY_SCAN_ROOTS, refresh_library,
+};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use storage::Database;
@@ -197,6 +200,9 @@ async fn identical_copy_is_merged_aliased_and_not_readded_by_a_later_scan() {
 struct CopyElsewhere {
     work: PathBuf,
     music: PathBuf,
+    /// Holds `archive`, and stays when that is unplugged.
+    drives: PathBuf,
+    archive: PathBuf,
     kept: PathBuf,
     copy: PathBuf,
     db: Database,
@@ -207,12 +213,15 @@ struct CopyElsewhere {
 impl CopyElsewhere {
     async fn new(name: &str) -> Self {
         let work = temp_dir(name);
-        let (music, archive) = (work.join("Music"), work.join("Archive"));
+        let (music, drives) = (work.join("Music"), work.join("Drives"));
+        let archive = drives.join("Archive");
         let (kept, copy) = (music.join("song.opus"), archive.join("song.opus"));
         tagged_copy(&kept, "Song", "Artist", "Album");
         tagged_copy(&copy, "Song", "Artist", "Album");
         // An empty folder would look like an unplugged drive.
         tagged_copy(&music.join("other.opus"), "Other", "Artist", "Album");
+        std::fs::write(archive.join("notes.txt"), "notes").unwrap();
+        std::fs::create_dir(drives.join("Backup")).unwrap();
         let db = Database::new_in_memory().await.unwrap();
         let scanner = LibraryScanner::new(work.join("cache"));
         scanner.scan_paths(&[&music, &archive], &db).await.unwrap();
@@ -221,9 +230,12 @@ impl CopyElsewhere {
         db.merge_tracks(track_id, &[merged], &[path_str(&copy)])
             .await
             .unwrap();
+        store_paths(&db, SETTING_LIBRARY_SCAN_ROOTS, &[&music, &archive]).await;
         Self {
             work,
             music,
+            drives,
+            archive,
             kept,
             copy,
             db,
@@ -231,12 +243,23 @@ impl CopyElsewhere {
             track_id,
         }
     }
+
+    /// Scans only the folder of the track's own file. Returns how many tracks that removed.
+    async fn scan_music(&self) -> usize {
+        let scan = self.scanner.scan_directory(&self.music, &self.db).await;
+        scan.unwrap().removed_stale
+    }
 }
 
 impl Drop for CopyElsewhere {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.work);
     }
+}
+
+async fn store_paths(db: &Database, key: &str, paths: &[&Path]) {
+    let json = serde_json::to_string(paths).unwrap();
+    db.set_app_setting(key, &json).await.unwrap();
 }
 
 async fn id_at(db: &Database, path: &Path) -> Option<i64> {
@@ -275,6 +298,44 @@ async fn a_plain_scan_removes_a_track_whose_copy_is_gone_too() {
 
     assert_eq!(scan.removed_stale, 1);
     assert_eq!(lib.db.count_tracks().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_plain_scan_keeps_a_track_whose_copy_is_on_an_unplugged_drive() {
+    let lib = CopyElsewhere::new("copy_unplugged").await;
+    let unplugged = lib.work.join("unplugged");
+
+    std::fs::remove_file(&lib.kept).unwrap();
+    std::fs::rename(&lib.archive, &unplugged).unwrap();
+    assert_eq!(lib.scan_music().await, 0);
+    assert_eq!(id_at(&lib.db, &lib.kept).await, Some(lib.track_id));
+
+    // The drive is back: its copy takes over the plays and playlists.
+    std::fs::rename(&unplugged, &lib.archive).unwrap();
+    assert_eq!(lib.scan_music().await, 0);
+    assert_eq!(id_at(&lib.db, &lib.copy).await, Some(lib.track_id));
+    assert_eq!(lib.db.count_tracks().await.unwrap(), 2);
+}
+
+#[tokio::test]
+async fn a_plain_scan_keeps_a_track_whose_copy_was_on_a_drive_in_another_folder() {
+    let lib = CopyElsewhere::new("copy_nested_drive").await;
+    store_paths(
+        &lib.db,
+        SETTING_LIBRARY_SCAN_ROOTS,
+        &[&lib.music, &lib.drives],
+    )
+    .await;
+    // What an earlier check records while the drive is mounted.
+    store_paths(&lib.db, SETTING_LIBRARY_MOUNT_POINTS, &[&lib.archive]).await;
+
+    std::fs::remove_file(&lib.kept).unwrap();
+    // Unmounted: the mount point stays behind, empty.
+    std::fs::remove_dir_all(&lib.archive).unwrap();
+    std::fs::create_dir(&lib.archive).unwrap();
+
+    assert_eq!(lib.scan_music().await, 0);
+    assert_eq!(id_at(&lib.db, &lib.kept).await, Some(lib.track_id));
 }
 
 #[tokio::test]

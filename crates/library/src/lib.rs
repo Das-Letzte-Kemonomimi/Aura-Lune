@@ -25,6 +25,6 @@ pub use refresh::{
     refresh_library, refresh_library_with_cancel,
 };
 pub use scan_options::{ScanOptions, ScanProgress, ScanProgressFn, WalkProgressFn};
-pub use scanner::{LibraryError, LibraryScanner, ScanSummary};
+pub use scanner::{LibraryError, LibraryScanner, SETTING_LIBRARY_SCAN_ROOTS, ScanSummary};
 pub use watch::{LibraryWatch, WatchBatch, changes_settled};
 pub use worker_pool::set_worker_init_hook;
