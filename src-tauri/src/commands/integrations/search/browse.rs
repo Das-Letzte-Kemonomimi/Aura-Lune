@@ -1,6 +1,14 @@
 //! Searching and browsing the active provider.
 
 use super::*;
+use providers::provider::MusicProvider;
+use std::time::Duration;
+
+/// Longest wait for suggestions. They share the request pace of the real search, and a list that
+/// comes later than this is of no use.
+const SUGGEST_TIMEOUT: Duration = Duration::from_secs(4);
+/// Anything longer was pasted, not typed, and needs no completing.
+const MAX_SUGGEST_QUERY_CHARS: usize = 200;
 
 pub(super) async fn record_provider_covers(state: &AppState, items: Vec<CatalogItem>) {
     let cache_enabled = state
@@ -178,6 +186,33 @@ pub async fn search_query(
     })
 }
 
+/// The provider's suggestions for `query`, or none when it takes longer than `wait`. Giving up
+/// also ends the provider's retries. The query is typed text and is never logged.
+async fn suggestions_within(
+    provider: &dyn MusicProvider,
+    query: &str,
+    wait: Duration,
+) -> Result<Vec<String>, ProviderError> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > MAX_SUGGEST_QUERY_CHARS {
+        return Ok(Vec::new());
+    }
+    tokio::time::timeout(wait, provider.suggest(trimmed))
+        .await
+        .unwrap_or_else(|_| Ok(Vec::new()))
+}
+
+#[tauri::command]
+pub async fn search_suggest(
+    provider_id: String,
+    query: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, CommandError> {
+    let registry = current_registry(&state).await;
+    let provider = registry.get(&provider_id)?;
+    Ok(suggestions_within(provider.as_ref(), &query, SUGGEST_TIMEOUT).await?)
+}
+
 #[tauri::command]
 pub async fn search_get_collection(
     provider_id: String,
@@ -192,3 +227,7 @@ pub async fn search_get_collection(
         .get_collection_tracks(kind, &item_id, params.as_deref())
         .await?)
 }
+
+#[cfg(test)]
+#[path = "browse_test.rs"]
+mod tests;

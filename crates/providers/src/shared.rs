@@ -10,11 +10,13 @@ use crate::redirects;
 use metadata::http::{
     BodyError, LazyClient, RateLimiter, read_bounded_body, send_with_retry, send_with_retry_paced,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MAX_CACHE_ENTRIES: usize = 512;
+/// Most search suggestions one source offers.
+pub const MAX_SUGGESTIONS: usize = 8;
 
 /// Shared HTTP transport with uniform User-Agent, retries, and optional rate limiting.
 #[derive(Debug)]
@@ -235,6 +237,24 @@ pub fn proxy_catalog_item_covers(provider_id: &str, items: &mut [CatalogItem]) {
         let proxied = proxy_cover_url_if_remote(provider_id, item.cover_url.take());
         item.cover_url = proxied;
     }
+}
+
+/// Search suggestions for a source without its own: the names it found, artists and albums first
+/// because they lead to the most.
+pub fn titles_as_suggestions(mut items: Vec<CatalogItem>) -> Vec<String> {
+    items.sort_by_key(|item| match item.kind {
+        CatalogItemKind::Artist => 0,
+        CatalogItemKind::Album => 1,
+        CatalogItemKind::Playlist => 2,
+        CatalogItemKind::Track => 3,
+    });
+    let mut seen = HashSet::new();
+    items
+        .into_iter()
+        .map(|item| item.title.trim().to_string())
+        .filter(|title| !title.is_empty() && seen.insert(title.to_lowercase()))
+        .take(MAX_SUGGESTIONS)
+        .collect()
 }
 
 /// The furthest row a search cursor of a self-hosted server may point at.

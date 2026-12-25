@@ -4,7 +4,7 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 346
+- **Registered commands:** 347
 - **Command modules:** 66
 - **Events:** 24 (1 built-in Tauri)
 
@@ -298,6 +298,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `search_get_collection` | async | 1 | — |
 | `search_get_user_library` | async | 1 | — |
 | `search_query` | async | 1 | — |
+| `search_suggest` | async | 1 | — |
 
 ### `src-tauri/src/commands/integrations/search/cache_meta/commands.rs`
 
@@ -711,6 +712,6 @@ Complete generated index of every registered Tauri command and event. For host a
 | `ytdlp_cancel` | async | 1 | — |
 | `ytdlp_clear_finished` | async | 1 | — |
 | `ytdlp_enqueue` | async | 1 | — |
-| `ytdlp_enqueue_provider_items` | async | 2 | — |
+| `ytdlp_enqueue_provider_items` | async | 1 | — |
 | `ytdlp_list_jobs` | async | 1 | — |
 | `ytdlp_probe_url` | async | 1 | — |

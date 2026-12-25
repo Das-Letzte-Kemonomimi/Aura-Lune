@@ -385,6 +385,7 @@ pub fn run() {
             search_set_youtube_quality,
             search_get_queue_provider_meta,
             search_query,
+            search_suggest,
             search_get_collection,
             server_track_state,
             server_set_favorite,

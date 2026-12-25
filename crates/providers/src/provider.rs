@@ -53,6 +53,11 @@ pub trait MusicProvider: Send + Sync {
         cursor: Option<&str>,
     ) -> Result<SearchPage, ProviderError>;
 
+    /// Texts to search for that complete `query`, best first. Asked for while the user types.
+    async fn suggest(&self, _query: &str) -> Result<Vec<String>, ProviderError> {
+        Ok(Vec::new())
+    }
+
     /// Resolves a playable audio stream URL for a track item (or first playable item).
     async fn resolve_stream(
         &self,

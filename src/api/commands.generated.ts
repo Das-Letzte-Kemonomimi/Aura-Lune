@@ -255,6 +255,7 @@ export const COMMAND_NAMES = [
   'search_set_provider_enabled',
   'search_set_youtube_quality',
   'search_sign_in_youtube',
+  'search_suggest',
   'search_update_cache_settings',
   'seek',
   'server_add_to_playlist',

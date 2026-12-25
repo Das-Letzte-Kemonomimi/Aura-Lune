@@ -8,6 +8,7 @@ pub mod paging;
 pub mod parser;
 pub mod quality;
 mod streams;
+mod suggest;
 pub mod ytdlp;
 mod ytdlp_meta;
 
@@ -309,6 +310,10 @@ impl MusicProvider for YouTubeMusicProvider {
         }
 
         Ok(self.prepare_search_page(page, kind))
+    }
+
+    async fn suggest(&self, query: &str) -> Result<Vec<String>, ProviderError> {
+        self.load_suggestions(query).await
     }
 
     async fn resolve_stream(

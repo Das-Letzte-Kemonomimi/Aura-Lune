@@ -54,6 +54,34 @@ describe('useSearchIntegrations', () => {
     invokeMock.mockReset();
   });
 
+  it('remembers what was searched for, but not a filter chip or a search it could not send', async () => {
+    localStorage.clear();
+    let active = YT_GUEST;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [active, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_query') return { provider_id: 'youtube', query: 'ado', items: [] };
+      return null;
+    });
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+    const recents = () => JSON.parse(localStorage.getItem('auralune_recent_searches') ?? '[]') as string[];
+
+    await act(() => result.current.runSearch('  ado '));
+    await act(() => result.current.runSearch('kira'));
+    expect(recents()).toEqual(['kira', 'ado']);
+
+    // A chip asks the search on screen again; its place among the recent ones stays.
+    await act(() => result.current.runSearch('ado', 'track'));
+    expect(recents()).toEqual(['kira', 'ado']);
+
+    active = { ...YT_GUEST, auth_status: { kind: 'signed_out' } };
+    await act(() => result.current.refreshProviders());
+    await act(() => result.current.runSearch('zutomayo'));
+    expect(recents()).toEqual(['kira', 'ado']);
+    localStorage.clear();
+  });
+
   it('loads providers with YouTube guest active and fetches browse categories', async () => {
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
