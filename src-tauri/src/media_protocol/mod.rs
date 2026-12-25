@@ -230,7 +230,7 @@ pub fn handle_request<R: Runtime>(
                 ref provider_id,
                 ref cover_id,
             } if !state.providers.cache_enabled.load(Ordering::Relaxed) => {
-                match fetch_uncached_provider_cover(state.inner(), provider_id, cover_id).await {
+                match fetch_uncached_provider_cover(&state.providers, provider_id, cover_id).await {
                     Some((bytes, mime)) => response_bytes_with_cache(
                         StatusCode::OK,
                         &mime,
