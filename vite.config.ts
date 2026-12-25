@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { globSync, readFileSync } from 'node:fs'
+import { configDefaults, defineConfig } from 'vitest/config'
 import packageJson from './package.json' with { type: 'json' }
 import { DEFAULT_AUTHOR, readReleases } from './scripts/changelog-store.mjs'
 import { changelogSummaries } from './scripts/vite-plugin-changelog.mjs'
@@ -9,6 +10,15 @@ import { changelogSummaries } from './scripts/vite-plugin-changelog.mjs'
 const root = import.meta.dirname
 const author =
   readReleases(root).find(({ version }) => version === packageJson.version)?.author ?? DEFAULT_AUTHOR
+
+const TEST_FILES = ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.test.mjs']
+
+/** Test files that start with `// @vitest-environment node`: they need no browser. */
+const nodeTests = process.env.VITEST
+  ? globSync(TEST_FILES, { cwd: root })
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => readFileSync(`${root}/${file}`, 'utf8').startsWith('// @vitest-environment node'))
+  : []
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -44,8 +54,22 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.test.mjs'],
     setupFiles: ['./src/test/setup.ts'],
+    // Every test file runs in exactly one of these; both give each file its own globals and modules.
+    projects: [
+      { extends: true, test: { name: 'node', environment: 'node', include: nodeTests } },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          // One jsdom per worker instead of one per file, which took half of the run. Code that
+          // calculates a lot is about ten times slower in this pool: mark such a test as `node`.
+          pool: 'vmForks',
+          include: TEST_FILES,
+          exclude: [...configDefaults.exclude, ...nodeTests],
+        },
+      },
+    ],
   },
 })
 
