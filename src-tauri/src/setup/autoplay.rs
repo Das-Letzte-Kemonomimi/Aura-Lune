@@ -19,7 +19,7 @@ use domain::queue::{PlaybackQueue, QueueItem};
 use domain::similarity::average;
 use domain::sound_matrix::{SoundMatrix, most_similar};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use storage::{Database, StorageError, TrackArtist, TrackRecord};
@@ -41,6 +41,8 @@ pub const RADIO_LENGTH: usize = 24;
 const RECENTLY_PLAYED_SECS: i64 = 3 * 60 * 60;
 /// Skips within this window push a track down the ranking.
 const RECENT_SKIP_SECS: i64 = 7 * 24 * 60 * 60;
+/// How long a fill that failed waits before the ticker may try again.
+const FILL_RETRY_DELAY: Duration = Duration::from_secs(2);
 /// The longest "Next" waits for the picks before moving without them.
 const NEXT_FILL_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -48,6 +50,8 @@ const NEXT_FILL_TIMEOUT: Duration = Duration::from_secs(3);
 #[derive(Debug, Default)]
 pub struct AutoplayFiller {
     filled_item: Option<String>,
+    /// Set when the fill for `filled_item` failed: it did not happen, so it may be tried again.
+    retry: Arc<AtomicBool>,
 }
 
 impl AutoplayFiller {
@@ -60,6 +64,9 @@ impl AutoplayFiller {
         enabled: bool,
         queue_at_end: impl FnOnce() -> bool,
     ) -> bool {
+        if self.retry.swap(false, Ordering::AcqRel) {
+            self.filled_item = None;
+        }
         let Some(item) = status.current_track.as_ref() else {
             self.filled_item = None;
             return false;
@@ -88,6 +95,11 @@ impl AutoplayFiller {
         wanted
     }
 
+    /// Says that the fill [`Self::should_fill`] asked for last did not happen.
+    pub fn fill_failed(&self) {
+        self.retry.store(true, Ordering::Release);
+    }
+
     pub fn on_tick(
         &mut self,
         state: &AppState,
@@ -105,9 +117,16 @@ impl AutoplayFiller {
         let engine = state.engine.clone();
         let db = state.db.clone();
         let saver = state.queue_saver.clone();
+        let retry = Arc::clone(&self.retry);
         state.rt.spawn(async move {
-            let picked = pick_now(&db, &end).await;
-            append(&engine, &saver, &end.current_id, picked);
+            match try_pick_now(&db, &end).await {
+                Ok(picked) => append(&engine, &saver, &end.current_id, picked),
+                Err(e) => {
+                    warn!("Autoplay failed to pick tracks, trying again: {e}");
+                    tokio::time::sleep(FILL_RETRY_DELAY).await;
+                    retry.store(true, Ordering::Release);
+                }
+            }
         });
     }
 }
@@ -166,16 +185,20 @@ fn queue_end(engine: &AudioEngine) -> Option<QueueEnd> {
     })
 }
 
-async fn pick_now(db: &Database, end: &QueueEnd) -> Vec<QueueItem> {
+async fn try_pick_now(db: &Database, end: &QueueEnd) -> Result<Vec<QueueItem>, StorageError> {
     let now = crate::clock::since_epoch();
-    let picked = pick_autoplay_tracks(
+    pick_autoplay_tracks(
         db,
         &end.seed_ids,
         &end.queued_ids,
         i64::try_from(now.as_secs()).unwrap_or(i64::MAX),
         now.as_nanos() as u64,
     )
-    .await;
+    .await
+}
+
+async fn pick_now(db: &Database, end: &QueueEnd) -> Vec<QueueItem> {
+    let picked = try_pick_now(db, end).await;
     picked.unwrap_or_else(|e| {
         warn!("Autoplay failed to pick tracks: {e}");
         Vec::new()
