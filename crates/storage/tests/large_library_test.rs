@@ -103,3 +103,72 @@ async fn deep_pages_continue_the_list_without_gaps() {
         }
     }
 }
+
+/// Songs that only the id tells apart, such as untagged recordings with one title.
+#[tokio::test]
+async fn songs_equal_in_every_sort_column_are_paged_by_id() {
+    const TWINS: i64 = 1_200;
+    let db = setup_test_db().await;
+    sqlx::query(
+        "INSERT INTO tracks (path, title, artist, duration_ms, format, sample_rate, channels,
+                             file_size, modified_time, play_count, last_played_at, rating, added_at,
+                             bpm, genre, total_play_time_ms)
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+         SELECT '/music/' || i || '.flac', 'Untitled', 'Unknown', 1000, 'FLAC', 44100, 2,
+                5000, 100, 3, 200, 4, 300, 120, 'Rock', 3000
+         FROM n;",
+    )
+    .bind(TWINS)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    sqlx::query("ANALYZE;").execute(db.pool()).await.unwrap();
+
+    // Without the id, SQLite returns them in the order of the index it reads, in some sorts
+    // backwards, and the pages can disagree with the whole list.
+    let by_id: Vec<i64> = (1..=TWINS).collect();
+    for field in [
+        "title",
+        "artist",
+        "album",
+        "album_artist",
+        "genre",
+        "composer",
+        "year",
+        "track_no",
+        "duration",
+        "format",
+        "quality",
+        "bitrate",
+        "bpm",
+        "key",
+        "plays",
+        "play_time",
+        "last_played",
+        "rating",
+        "added",
+        "date",
+        "file_size",
+    ] {
+        for order in ["asc", "desc"] {
+            let query = LibraryTrackQuery {
+                sort_field: field.to_string(),
+                sort_order: order.to_string(),
+                page_size: 100,
+                ..LibraryTrackQuery::default()
+            };
+            let all = db.query_library_track_ids(&query).await.unwrap();
+            assert_eq!(all, by_id, "whole list by {field} {order}");
+            let mut paged = Vec::new();
+            for page in 1..=(TWINS / 100) as u32 {
+                let query = LibraryTrackQuery {
+                    page,
+                    ..query.clone()
+                };
+                let page = db.query_library_tracks(&query).await.unwrap();
+                paged.extend(page.tracks.iter().map(|track| track.id));
+            }
+            assert_eq!(paged, by_id, "pages by {field} {order}");
+        }
+    }
+}
