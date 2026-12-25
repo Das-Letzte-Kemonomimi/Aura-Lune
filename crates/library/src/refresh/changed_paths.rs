@@ -2,7 +2,6 @@
 //! to a track is gone.
 
 use super::*;
-use crate::tidy_after_scan;
 
 /// The reported paths, sorted out by what is there now.
 #[derive(Default)]
@@ -46,6 +45,8 @@ async fn any_known(db: &Database, paths: &[String]) -> Result<bool, LibraryError
 /// of `roots` decides what became of it: a merged copy takes over, a renamed file keeps its plays
 /// and playlists, a track on an absent drive stays, and `backup_path` receives a database copy
 /// before a row moves or goes.
+///
+/// Once the refresh has changed something, a failing scan only counts as an error in the summary.
 pub async fn refresh_changed_paths(
     scanner: &LibraryScanner,
     db: &Database,
@@ -67,15 +68,24 @@ pub async fn refresh_changed_paths(
         return Ok(summary);
     }
 
-    let scanned = scanner
-        .scan_paths_with_options(&existing, db, &ScanOptions::default())
-        .await?;
+    let options = ScanOptions::default();
+    let scanned = match scanner
+        .scan_paths_with_options(&existing, db, &options)
+        .await
+    {
+        Ok(scanned) => scanned,
+        Err(err) if summary.has_changes() => {
+            warn!("Reading changed files failed after the library was refreshed: {err}");
+            summary.errors += 1;
+            return Ok(summary);
+        }
+        Err(err) => return Err(err),
+    };
     summary.tags_reread += scanned.new_or_updated_tracks;
     summary.errors += scanned.errors;
     if scanned.new_or_updated_tracks > 0 {
         let silent: Reporter = Arc::new(|_| {});
-        regroup(db, &silent, &mut summary).await?;
-        tidy_after_scan(db, scanned.new_or_updated_tracks).await?;
+        regroup_and_tidy(db, scanned.new_or_updated_tracks, &silent, &mut summary).await;
     }
     Ok(summary)
 }

@@ -339,6 +339,48 @@ async fn a_plain_scan_keeps_a_track_whose_copy_was_on_a_drive_in_another_folder(
 }
 
 #[tokio::test]
+async fn a_full_refresh_keeps_a_track_whose_copy_is_on_an_unplugged_drive() {
+    let lib = CopyElsewhere::new("refresh_copy_unplugged").await;
+
+    std::fs::remove_file(&lib.kept).unwrap();
+    std::fs::rename(&lib.archive, lib.work.join("unplugged")).unwrap();
+    let roots = [lib.music.clone(), lib.archive.clone()];
+    let (summary, _) = refresh(&lib.scanner, &lib.db, &roots, None).await;
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+    assert_eq!(id_at(&lib.db, &lib.kept).await, Some(lib.track_id));
+}
+
+#[tokio::test]
+async fn a_full_refresh_keeps_a_track_whose_copy_goes_away_while_it_checks() {
+    let lib = CopyElsewhere::new("refresh_copy_pulled").await;
+    let roots = [lib.music.clone(), lib.archive.clone()];
+
+    // The copy cannot be found on a drive that is still there; right after that check the whole
+    // drive is gone, so nobody knows whether the copy is.
+    std::fs::remove_file(&lib.kept).unwrap();
+    std::fs::remove_file(&lib.copy).unwrap();
+    let (from, to) = (lib.archive.clone(), lib.work.join("unplugged"));
+    let summary = refresh_library(
+        &lib.scanner,
+        &lib.db,
+        &roots,
+        RefreshMode::Full,
+        None,
+        move |p| {
+            if p.phase == RefreshPhase::CheckingFiles && p.processed == p.total {
+                std::fs::rename(&from, &to).unwrap();
+            }
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+    assert_eq!(id_at(&lib.db, &lib.kept).await, Some(lib.track_id));
+}
+
+#[tokio::test]
 async fn track_on_an_unmounted_drive_is_kept() {
     let work = temp_dir("unmounted");
     let drive = work.join("drive");
