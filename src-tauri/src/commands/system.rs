@@ -68,10 +68,16 @@ pub async fn set_app_setting(
             .settings
             .autoplay
             .store(value != "false", std::sync::atomic::Ordering::Relaxed);
-    } else if key == crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG
-        && value != "false"
-    {
-        state.jobs.cover_sync.notify.notify_one();
+    } else if key == crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG {
+        let enabled = value != "false";
+        // Stored first: the worker reads it as soon as it wakes.
+        state
+            .settings
+            .auto_fetch_covers
+            .store(enabled, std::sync::atomic::Ordering::Relaxed);
+        if enabled {
+            state.jobs.cover_sync.notify.notify_one();
+        }
     } else if key == crate::setup::library_watcher::WATCH_FOLDERS_SETTING {
         state.jobs.watched_folders_changed.notify_one();
     }

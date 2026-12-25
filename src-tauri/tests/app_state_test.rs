@@ -31,13 +31,16 @@ fn mirrored_settings_are_on_unless_switched_off() {
     let defaults = SettingsCache::from_settings(&HashMap::new());
     assert!(defaults.close_to_tray.load(Ordering::Relaxed));
     assert!(defaults.autoplay.load(Ordering::Relaxed));
+    assert!(defaults.auto_fetch_covers.load(Ordering::Relaxed));
     assert_eq!(*defaults.icon_style.read().unwrap(), "lineout");
 
     let saved = SettingsCache::from_settings(&HashMap::from([
         ("close_to_tray".to_string(), "false".to_string()),
+        ("auto_fetch_covers_bg".to_string(), "false".to_string()),
         ("app_icon_style".to_string(), "classic".to_string()),
     ]));
     assert!(!saved.close_to_tray.load(Ordering::Relaxed));
+    assert!(!saved.auto_fetch_covers.load(Ordering::Relaxed));
     assert!(saved.listening_history.load(Ordering::Relaxed));
     assert_eq!(*saved.icon_style.read().unwrap(), "classic");
 }

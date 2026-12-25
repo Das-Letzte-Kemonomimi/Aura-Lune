@@ -114,13 +114,12 @@ impl CoverArtArchiveClient {
     pub async fn release_front_url(&self, mbid: &str) -> Option<String> {
         ensure_safe_token(mbid).ok()?;
         let url = format!("https://coverartarchive.org/release/{mbid}/front-500");
-        let resp = tokio::time::timeout(
-            FAST_SEARCH_TIMEOUT,
-            self.http.client().ok()?.head(&url).send(),
-        )
-        .await
-        .ok()?
-        .ok()?;
+        let request = self.http.client().ok()?.head(&url);
+        self.note_sent();
+        let resp = tokio::time::timeout(FAST_SEARCH_TIMEOUT, request.send())
+            .await
+            .ok()?
+            .ok()?;
         if !resp.status().is_success() {
             return None;
         }

@@ -85,7 +85,9 @@ impl CoverArtArchiveClient {
         let url = format!("https://coverartarchive.org/release/{mbid}/front-500");
         info!("Downloading cover from Cover Art Archive: {}", url);
 
-        let resp = send_with_retry(self.http.client()?.get(&url)).await?;
+        let request = self.http.client()?.get(&url);
+        self.note_sent();
+        let resp = send_with_retry(request).await?;
 
         if !resp.status().is_success() {
             warn!(
@@ -117,7 +119,9 @@ impl CoverArtArchiveClient {
         ensure_safe_token(file_stem)?;
         net_guard::ensure_public_https_url(url).await?;
         let covers_dir = self.cache_dir.join("covers");
-        let resp = send_with_retry(self.chosen_url_http.client()?.get(url)).await?;
+        let request = self.chosen_url_http.client()?.get(url);
+        self.note_sent();
+        let resp = send_with_retry(request).await?;
 
         if !resp.status().is_success() {
             return Err(MetadataError::Query(format!(
