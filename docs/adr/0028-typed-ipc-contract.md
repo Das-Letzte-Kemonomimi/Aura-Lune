@@ -19,5 +19,5 @@ Command names are generated from the Rust handler list into a TypeScript union, 
 
 ## Sources
 
-- **Files**: `src/api/ipc.ts`, `scripts/generate-command-names.mjs`, `src-tauri/tests/ipc_contract_test.rs`, `src-tauri/src/commands/error.rs`
+- **Files**: `src/api/ipc.ts`, `scripts/generate-command-names.mjs`, `src-tauri/tests/it/ipc_contract_test.rs`, `src-tauri/src/commands/error.rs`
 - **Commits**: `f93b179` (generated names and the single wrapper); `00de2a1` (typed error codes); `7f9f6d9` (contract test and the missing commands); `6308a70` (shared IPC sync tooling)

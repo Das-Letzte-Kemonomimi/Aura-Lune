@@ -3,6 +3,7 @@
 use auralune_desktop::commands::backup::{
     InterfacePreferences, create_backup_file, export_theme_file, import_theme_file,
 };
+#[cfg(unix)]
 use auralune_desktop::commands::error::ErrorCode;
 use auralune_desktop::media_protocol::background_url;
 use auralune_desktop::platform::dialogs::zenity_filter;
