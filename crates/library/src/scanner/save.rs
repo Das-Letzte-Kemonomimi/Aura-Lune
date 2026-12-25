@@ -128,8 +128,8 @@ impl LibraryScanner {
     }
 
     /// Deletes rows under `root_str` whose files were not seen. A row whose merged copy is still
-    /// there gets that copy as its path instead, so its plays survive. Rows on an absent drive
-    /// stay.
+    /// there, in this folder or in another one, gets that copy as its path instead, so its plays
+    /// survive. Rows on an absent drive stay.
     pub(super) async fn remove_stale(
         db: &Database,
         state: &ScanState,
@@ -160,11 +160,47 @@ impl LibraryScanner {
                 stale.push((entry.id, entry.album_id));
             }
         }
+        let copies = Self::copies_elsewhere(state, &stale).await?;
+        stale.retain(|(id, _)| !copies.contains_key(id));
+        for (track_id, copy) in copies {
+            info!("Track {track_id} now plays from its merged copy {copy}");
+            promotions.push((track_id, copy));
+        }
         db.promote_aliases(&promotions).await?;
         let removed = db.delete_tracks_by_ids(&stale).await?;
         if removed > 0 {
             info!("Removed {} missing tracks from the database", removed);
         }
         Ok(removed)
+    }
+
+    /// For each of the `stale` rows that has one, a merged copy that is still on disk. The walk
+    /// did not see these copies, so they are outside the scanned folder.
+    async fn copies_elsewhere(
+        state: &ScanState,
+        stale: &[(i64, Option<i64>)],
+    ) -> Result<HashMap<i64, String>, LibraryError> {
+        let ids: HashSet<i64> = stale.iter().map(|(id, _)| *id).collect();
+        let mut copies: Vec<(i64, String)> = state
+            .aliases
+            .iter()
+            .filter(|(_, id)| ids.contains(id))
+            .map(|(path, id)| (*id, path.clone()))
+            .collect();
+        if copies.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // The same copy every time when there are several.
+        copies.sort();
+        Ok(tokio::task::spawn_blocking(move || {
+            let mut found = HashMap::new();
+            for (id, path) in copies {
+                if !found.contains_key(&id) && Path::new(&path).is_file() {
+                    found.insert(id, path);
+                }
+            }
+            found
+        })
+        .await?)
     }
 }
