@@ -1,5 +1,10 @@
 {
-  "added": [],
+  "added": [
+    {
+      "en": "Settings now shows which safety copies are damaged, so you can see at once which ones you can go back to.",
+      "pl": "Ustawienia pokazują teraz, które kopie bezpieczeństwa są uszkodzone, więc od razu widać, do których można wrócić."
+    }
+  ],
   "changed": [
     {
       "en": "The window for creating a stem project no longer shows instrument packs to choose from, because the choice never changed the result. You get the same tracks as before.",
