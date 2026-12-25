@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use storage::{BackupPart, RestoreMode, RestoreSummary};
 use tracing::warn;
 
-const JOB_FILE: &str = "pending-maintenance.json";
+pub(in crate::commands) const JOB_FILE: &str = "pending-maintenance.json";
 const RESULT_FILE: &str = "maintenance-result.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
