@@ -187,6 +187,104 @@ fn a_block_of_upcoming_songs_moved_to_the_front_keeps_the_gap_before_what_is_lef
 }
 
 #[test]
+fn a_played_song_moved_to_the_end_as_a_block_leaves_the_upcoming_songs_next() {
+    let mut q = queue_with_gap();
+
+    assert!(q.move_items(&[0], 4));
+
+    assert_eq!(order(&q), ["q-1", "q-3", "q-4", "q-0"]);
+    assert_eq!(q.vacated_slot, Some(1));
+    assert_eq!(current_id(&q), Some("q-2"));
+    let upcoming: Vec<&str> = q.peek_upcoming(5).iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(upcoming, ["q-3", "q-4", "q-0"]);
+    assert_eq!(next_id(&mut q).as_deref(), Some("q-3"));
+}
+
+#[test]
+fn the_song_before_the_gap_moved_away_as_a_block_does_not_take_the_gap_with_it() {
+    let mut q = queue_with_gap();
+
+    // `q-1` sat right before the removed playing song; `q-3` is next all the same.
+    assert!(q.move_items(&[1], 4));
+
+    assert_eq!(order(&q), ["q-0", "q-3", "q-4", "q-1"]);
+    assert_eq!(q.vacated_slot, Some(1));
+    assert_eq!(next_id(&mut q).as_deref(), Some("q-3"));
+}
+
+#[test]
+fn played_songs_moved_past_the_gap_as_a_block_become_upcoming_songs() {
+    let mut q = queue_with_gap();
+
+    assert!(q.move_items(&[0, 1], 4));
+
+    assert_eq!(order(&q), ["q-3", "q-4", "q-0", "q-1"]);
+    assert_eq!(q.vacated_slot, Some(0));
+    assert_eq!(next_id(&mut q).as_deref(), Some("q-3"));
+}
+
+#[test]
+fn a_block_dropped_into_the_gap_of_the_removed_playing_song_plays_next() {
+    let mut q = queue_with_gap();
+
+    // One played and one upcoming song, dropped between `q-1` and `q-3`.
+    assert!(q.move_items(&[0, 3], 2));
+
+    assert_eq!(order(&q), ["q-1", "q-0", "q-4", "q-3"]);
+    assert_eq!(q.vacated_slot, Some(1));
+    assert_eq!(next_id(&mut q).as_deref(), Some("q-0"));
+    assert_eq!(next_id(&mut q).as_deref(), Some("q-4"));
+    assert_eq!(next_id(&mut q).as_deref(), Some("q-3"));
+}
+
+#[test]
+fn a_block_of_one_song_and_a_single_move_leave_the_gap_in_the_same_place() {
+    for from in 0..4 {
+        for to in 0..4 {
+            if from == to {
+                continue;
+            }
+            let mut single = queue_with_gap();
+            assert!(single.move_item(from, to));
+
+            // A block is dropped into a slot of the list as it is before the move.
+            let insert_slot = if to > from { to + 1 } else { to };
+            let mut block = queue_with_gap();
+            assert!(block.move_items(&[from], insert_slot));
+
+            assert_eq!(order(&block), order(&single), "move {from} -> {to}");
+            assert_eq!(
+                block.vacated_slot, single.vacated_slot,
+                "move {from} -> {to}"
+            );
+            assert_eq!(
+                block.peek_next().map(|i| i.id.as_str()),
+                single.peek_next().map(|i| i.id.as_str()),
+                "move {from} -> {to}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_played_song_moved_to_the_end_of_the_shuffle_order_leaves_the_upcoming_songs_next() {
+    let mut q = queue_playing(5, 2);
+    q.set_shuffle(true);
+    q.shuffle_order = vec![0, 4, 2, 1, 3];
+    q.select_index(2);
+    q.remove_item("q-2");
+    // Shuffle plays `q-0`, `q-4`, then the removed song, then `q-1`, `q-3`.
+    assert_eq!(shuffle_play_order(&q), ["q-0", "q-4", "q-1", "q-3"]);
+    assert_eq!(q.vacated_slot, Some(2));
+
+    assert!(q.move_shuffle_items(&[0], 4));
+
+    assert_eq!(shuffle_play_order(&q), ["q-4", "q-1", "q-3", "q-0"]);
+    assert_eq!(q.vacated_slot, Some(1));
+    assert_eq!(next_id(&mut q).as_deref(), Some("q-1"));
+}
+
+#[test]
 fn a_block_move_keeps_the_playing_song_and_the_songs_in_their_relative_order() {
     let mut q = queue_playing(6, 3);
 
