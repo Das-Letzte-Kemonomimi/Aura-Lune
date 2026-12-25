@@ -1,8 +1,8 @@
 //! Quick "check for changes" and library folder removal.
 
 use library::{
-    LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, SETTING_LIBRARY_MOUNT_POINTS,
-    refresh_library, remove_folder,
+    LibraryError, LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary,
+    SETTING_LIBRARY_MOUNT_POINTS, refresh_changed_paths, refresh_library, remove_folder,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -24,6 +24,10 @@ fn temp_dir(name: &str) -> PathBuf {
 
 /// Copies the Opus fixture to `dest` and tags it with a title.
 fn tagged_copy(dest: &Path, title: &str) {
+    copy_with_tags(dest, title, "Artist", "Album");
+}
+
+fn copy_with_tags(dest: &Path, title: &str, artist: &str, album: &str) {
     use lofty::config::WriteOptions;
     use lofty::file::{AudioFile, TaggedFileExt};
     use lofty::probe::Probe;
@@ -38,8 +42,8 @@ fn tagged_copy(dest: &Path, title: &str) {
         .primary_tag_mut()
         .expect("Opus files always carry OpusTags");
     tag.set_title(title.to_string());
-    tag.set_artist("Artist".to_string());
-    tag.set_album("Album".to_string());
+    tag.set_artist(artist.to_string());
+    tag.set_album(album.to_string());
     tagged.save_to_path(dest, WriteOptions::default()).unwrap();
 }
 
@@ -74,6 +78,64 @@ impl Lib {
         let mut phases = phases.lock().unwrap().clone();
         phases.dedup();
         (summary, phases)
+    }
+
+    /// What folder watching does with the audio files it was told about.
+    async fn changed(&self, roots: &[PathBuf], paths: &[&Path]) -> RefreshSummary {
+        self.try_changed(roots, paths).await.unwrap()
+    }
+
+    async fn try_changed(
+        &self,
+        roots: &[PathBuf],
+        paths: &[&Path],
+    ) -> Result<RefreshSummary, LibraryError> {
+        refresh_changed_paths(
+            &self.scanner,
+            &self.db,
+            roots,
+            paths.iter().map(|p| p.to_path_buf()).collect(),
+            Some(self.work.join(format!("backup-{}.db", rand_suffix()))),
+        )
+        .await
+    }
+
+    /// Makes every following write that `event` describes fail.
+    async fn fail_on(&self, event: &str) {
+        let sql = format!(
+            "CREATE TRIGGER fail_writes BEFORE {event} \
+             BEGIN SELECT RAISE(ABORT, 'forced write failure'); END;"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(self.db.pool())
+            .await
+            .unwrap();
+    }
+
+    /// Makes moving a track to an album of another artist fail, which only a regrouping does.
+    async fn fail_regrouping(&self) {
+        self.fail_on("UPDATE OF album_id ON tracks WHEN NEW.album_artist IS NOT OLD.album_artist")
+            .await;
+    }
+
+    /// Merges the track at `copy` into the one at `kept`. Returns the id of the kept track.
+    async fn merge_copy(&self, kept: &Path, copy: &Path) -> i64 {
+        let (keeper, other) = (self.id_of(kept).await, self.id_of(copy).await);
+        self.db
+            .merge_tracks(keeper, &[other], &[copy.display().to_string()])
+            .await
+            .unwrap();
+        keeper
+    }
+
+    /// A new playlist holding only `track_id`.
+    async fn playlist_with(&self, track_id: i64) -> i64 {
+        let playlist = self.db.create_playlist("Mix").await.unwrap();
+        self.db
+            .add_track_to_playlist(playlist, track_id)
+            .await
+            .unwrap();
+        playlist
     }
 
     async fn paths(&self) -> Vec<String> {
@@ -305,4 +367,361 @@ async fn a_mount_point_holding_only_a_dot_file_keeps_its_tracks() {
     let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
 
     assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+}
+
+#[tokio::test]
+async fn a_deleted_merged_copy_leaves_its_track_alone() {
+    let lib = Lib::new("copy_gone").await;
+    let root = lib.work.join("Music");
+    let kept = root.join("Rip A").join("song.opus");
+    let copy = root.join("Rip B").join("song.opus");
+    tagged_copy(&kept, "Song");
+    tagged_copy(&copy, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    let keeper = lib.merge_copy(&kept, &copy).await;
+    let playlist = lib.playlist_with(keeper).await;
+
+    std::fs::remove_file(&copy).unwrap();
+    let summary = lib.changed(std::slice::from_ref(&root), &[&copy]).await;
+
+    assert!(!summary.has_changes(), "{summary:?}");
+    assert_eq!(lib.paths().await, vec![kept.display().to_string()]);
+    assert_eq!(lib.id_of(&kept).await, keeper);
+    assert_eq!(lib.db.get_playlist_tracks(playlist).await.unwrap().len(), 1);
+    assert!(lib.db.list_track_aliases().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_deleted_file_with_a_merged_copy_moves_to_it() {
+    let lib = Lib::new("keeper_gone").await;
+    let root = lib.work.join("Music");
+    let kept = root.join("Rip A").join("song.opus");
+    let copy = root.join("Rip B").join("song.opus");
+    tagged_copy(&kept, "Song");
+    tagged_copy(&copy, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    let keeper = lib.merge_copy(&kept, &copy).await;
+
+    std::fs::remove_file(&kept).unwrap();
+    let summary = lib.changed(std::slice::from_ref(&root), &[&kept]).await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (1, 0));
+    assert_eq!(lib.paths().await, vec![copy.display().to_string()]);
+    assert_eq!(lib.id_of(&copy).await, keeper);
+    assert!(lib.db.list_track_aliases().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_renamed_file_keeps_its_playlists() {
+    let lib = Lib::new("renamed").await;
+    let root = lib.work.join("Music");
+    let old = root.join("old.opus");
+    let new = root.join("new.opus");
+    tagged_copy(&old, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    let playlist = lib.playlist_with(lib.id_of(&old).await).await;
+
+    std::fs::rename(&old, &new).unwrap();
+    let summary = lib
+        .changed(std::slice::from_ref(&root), &[&old, &new])
+        .await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (1, 0));
+    assert_eq!(lib.paths().await, vec![new.display().to_string()]);
+    assert_eq!(lib.db.get_playlist_tracks(playlist).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_renamed_file_is_not_taken_for_an_older_song_like_it() {
+    let lib = Lib::new("renamed_twin").await;
+    let root = lib.work.join("Music");
+    let twin = root.join("twin.opus");
+    let (old, new) = (root.join("old.opus"), root.join("new.opus"));
+    tagged_copy(&twin, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    tagged_copy(&old, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    let playlist = lib.playlist_with(lib.id_of(&old).await).await;
+
+    std::fs::rename(&old, &new).unwrap();
+    lib.changed(std::slice::from_ref(&root), &[&old, &new])
+        .await;
+
+    let in_playlist = lib.db.get_playlist_tracks(playlist).await.unwrap();
+    assert_eq!(in_playlist.len(), 1);
+    assert_eq!(in_playlist[0].path, new.display().to_string());
+    assert_eq!(lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_deleted_file_is_removed_after_a_backup() {
+    let lib = Lib::new("deleted").await;
+    let root = lib.work.join("Music");
+    let (kept, gone) = (root.join("kept.opus"), root.join("gone.opus"));
+    tagged_copy(&kept, "Kept");
+    tagged_copy(&gone, "Gone");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    std::fs::remove_file(&gone).unwrap();
+    let summary = lib.changed(std::slice::from_ref(&root), &[&gone]).await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (0, 1));
+    let backup = summary.backup_path.expect("a backup before removing rows");
+    assert!(backup.exists(), "{}", backup.display());
+    assert_eq!(lib.paths().await, vec![kept.display().to_string()]);
+}
+
+#[tokio::test]
+async fn a_vanished_file_on_an_absent_drive_is_kept() {
+    let lib = Lib::new("unplugged").await;
+    let root = lib.work.join("Music");
+    let drive = root.join("usb");
+    let remote = drive.join("remote.opus");
+    tagged_copy(&root.join("local.opus"), "Local");
+    tagged_copy(&remote, "Remote");
+    lib.check(std::slice::from_ref(&root)).await;
+    // What an earlier check records while the drive is mounted.
+    lib.db
+        .set_app_setting(
+            SETTING_LIBRARY_MOUNT_POINTS,
+            &serde_json::to_string(&[drive.display().to_string()]).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    // Unplugged: the mount point stays behind, empty.
+    std::fs::remove_file(&remote).unwrap();
+    let summary = lib.changed(std::slice::from_ref(&root), &[&remote]).await;
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+    assert_eq!(lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_changed_file_is_read_without_a_backup() {
+    let lib = Lib::new("edited").await;
+    let root = lib.work.join("Music");
+    let song = root.join("song.opus");
+    tagged_copy(&song, "Before");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    tagged_copy(&song, "After!");
+    let summary = lib.changed(std::slice::from_ref(&root), &[&song]).await;
+
+    assert_eq!(summary.tags_reread, 1);
+    assert_eq!(summary.backup_path, None, "reading tags destroys nothing");
+    assert_eq!(lib.db.list_tracks().await.unwrap()[0].title, "After!");
+}
+
+#[tokio::test]
+async fn an_unknown_vanished_path_changes_nothing() {
+    let lib = Lib::new("unknown").await;
+    let root = lib.work.join("Music");
+    tagged_copy(&root.join("song.opus"), "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    let summary = lib
+        .changed(
+            std::slice::from_ref(&root),
+            &[&root.join("half-downloaded.opus")],
+        )
+        .await;
+
+    assert_eq!(summary, RefreshSummary::default());
+    assert_eq!(lib.paths().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_percent_in_a_vanished_name_never_removes_another_song() {
+    let lib = Lib::new("percent").await;
+    let root = lib.work.join("Music");
+    let song = root.join("a b.opus");
+    tagged_copy(&song, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    let summary = lib
+        .changed(std::slice::from_ref(&root), &[&root.join("a%20b.opus")])
+        .await;
+
+    assert!(!summary.has_changes(), "{summary:?}");
+    assert_eq!(lib.paths().await, vec![song.display().to_string()]);
+}
+
+#[tokio::test]
+async fn a_changed_album_tag_is_regrouped() {
+    let lib = Lib::new("regrouped").await;
+    let root = lib.work.join("Music");
+    let (one, two) = (root.join("1.opus"), root.join("2.opus"));
+    copy_with_tags(&one, "One", "Artist", "Mixtape");
+    copy_with_tags(&two, "Two", "Guest", "Single");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    // Two artists on one album in one folder: only the regrouping knows that they belong together.
+    copy_with_tags(&two, "Two", "Guest", "Mixtape");
+    let summary = lib.changed(std::slice::from_ref(&root), &[&two]).await;
+
+    assert!(summary.albums_regrouped > 0, "{summary:?}");
+    let albums: Vec<Option<i64>> = lib
+        .db
+        .list_tracks()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|track| track.album_id)
+        .collect();
+    assert_eq!(albums.len(), 2);
+    assert!(albums[0].is_some());
+    assert_eq!(albums[0], albums[1]);
+}
+
+/// A song in the music folder whose merged copy is on a drive that was just unplugged.
+struct CopyUnplugged {
+    lib: Lib,
+    roots: [PathBuf; 2],
+    kept: PathBuf,
+    keeper: i64,
+    playlist: i64,
+}
+
+impl CopyUnplugged {
+    async fn new(name: &str) -> Self {
+        let lib = Lib::new(name).await;
+        let (root, archive) = (lib.work.join("Music"), lib.work.join("Archive"));
+        let (kept, copy) = (root.join("song.opus"), archive.join("song.opus"));
+        // An empty folder would look like an unplugged drive.
+        tagged_copy(&root.join("other.opus"), "Other");
+        tagged_copy(&kept, "Song");
+        tagged_copy(&copy, "Song");
+        let roots = [root, archive.clone()];
+        lib.check(&roots).await;
+        let keeper = lib.merge_copy(&kept, &copy).await;
+        let playlist = lib.playlist_with(keeper).await;
+        std::fs::rename(&archive, lib.work.join("unplugged")).unwrap();
+        Self {
+            lib,
+            roots,
+            kept,
+            keeper,
+            playlist,
+        }
+    }
+
+    async fn playlist_paths(&self) -> Vec<String> {
+        let tracks = self.lib.db.get_playlist_tracks(self.playlist).await;
+        tracks.unwrap().into_iter().map(|t| t.path).collect()
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_file_whose_copy_is_on_an_unplugged_drive_is_kept() {
+    let song = CopyUnplugged::new("copy_unplugged").await;
+
+    std::fs::remove_file(&song.kept).unwrap();
+    let summary = song.lib.changed(&song.roots, &[&song.kept]).await;
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+    // The song stays missing until the drive is back. A copy of the database at every check
+    // until then would push out the ones worth keeping.
+    assert_eq!(summary.backup_path, None);
+    assert_eq!(song.lib.id_of(&song.kept).await, song.keeper);
+    assert_eq!(
+        song.playlist_paths().await,
+        [song.kept.display().to_string()]
+    );
+}
+
+#[tokio::test]
+async fn a_renamed_file_whose_copy_is_on_an_unplugged_drive_keeps_its_playlists() {
+    let song = CopyUnplugged::new("renamed_unplugged").await;
+    let new = song.roots[0].join("new.opus");
+
+    std::fs::rename(&song.kept, &new).unwrap();
+    let summary = song.lib.changed(&song.roots, &[&song.kept, &new]).await;
+
+    assert_eq!(
+        (
+            summary.relinked,
+            summary.unavailable_kept,
+            summary.missing_removed
+        ),
+        (1, 0, 0)
+    );
+    let backup = summary.backup_path.expect("a backup before moving a row");
+    assert!(backup.exists(), "{}", backup.display());
+    assert_eq!(song.playlist_paths().await, [new.display().to_string()]);
+    assert_eq!(song.lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_failed_regrouping_does_not_hide_a_changed_file() {
+    let lib = Lib::new("regroup_fails").await;
+    let root = lib.work.join("Music");
+    let (one, two) = (root.join("1.opus"), root.join("2.opus"));
+    copy_with_tags(&one, "One", "Artist", "Mixtape");
+    copy_with_tags(&two, "Two", "Guest", "Single");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    copy_with_tags(&two, "Two", "Guest", "Mixtape");
+    lib.fail_regrouping().await;
+    let summary = lib.changed(std::slice::from_ref(&root), &[&two]).await;
+
+    assert_eq!((summary.tags_reread, summary.albums_regrouped), (1, 0));
+}
+
+#[tokio::test]
+async fn a_failed_regrouping_does_not_hide_a_removed_song() {
+    let lib = Lib::new("regroup_fails_removal").await;
+    let root = lib.work.join("Music");
+    let (one, two) = (root.join("1.opus"), root.join("2.opus"));
+    let gone = root.join("gone.opus");
+    copy_with_tags(&one, "One", "Artist", "Mixtape");
+    copy_with_tags(&gone, "Gone", "Artist", "Mixtape");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    // The refresh finds this one by itself. It has another artist, so its album needs regrouping.
+    copy_with_tags(&two, "Two", "Guest", "Mixtape");
+    std::fs::remove_file(&gone).unwrap();
+    lib.fail_regrouping().await;
+    let summary = lib.changed(std::slice::from_ref(&root), &[&gone]).await;
+
+    assert_eq!((summary.missing_removed, summary.albums_regrouped), (1, 0));
+    assert_eq!(lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_failed_scan_does_not_hide_a_renamed_file() {
+    let lib = Lib::new("scan_fails").await;
+    let root = lib.work.join("Music");
+    let (old, new) = (root.join("old.opus"), root.join("new.opus"));
+    let other = root.join("other.opus");
+    tagged_copy(&old, "Song");
+    tagged_copy(&other, "Other");
+    lib.check(std::slice::from_ref(&root)).await;
+    // The refresh skips this unchanged file; only the scan of the reported paths writes it.
+    lib.fail_on("UPDATE ON tracks WHEN OLD.title = 'Other'")
+        .await;
+
+    std::fs::rename(&old, &new).unwrap();
+    let summary = lib
+        .changed(std::slice::from_ref(&root), &[&old, &new, &other])
+        .await;
+
+    assert_eq!((summary.relinked, summary.errors), (1, 1));
+}
+
+#[tokio::test]
+async fn a_failed_scan_is_an_error_when_nothing_changed_before_it() {
+    let lib = Lib::new("scan_fails_alone").await;
+    let root = lib.work.join("Music");
+    let song = root.join("song.opus");
+    tagged_copy(&song, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    lib.fail_on("UPDATE ON tracks").await;
+
+    let result = lib.try_changed(std::slice::from_ref(&root), &[&song]).await;
+
+    assert!(
+        matches!(result, Err(LibraryError::Storage(_))),
+        "expected a storage error, got {result:?}"
+    );
 }

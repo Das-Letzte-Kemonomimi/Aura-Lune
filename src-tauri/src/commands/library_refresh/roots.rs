@@ -2,8 +2,7 @@
 
 use super::*;
 
-/// JSON array of the library folders the user scanned (canonical, no nested duplicates).
-pub const SETTING_LIBRARY_SCAN_ROOTS: &str = "library.scanRoots";
+pub use library::SETTING_LIBRARY_SCAN_ROOTS;
 
 pub(crate) async fn load_scan_roots(db: &Database) -> Vec<PathBuf> {
     db.get_app_setting(SETTING_LIBRARY_SCAN_ROOTS)

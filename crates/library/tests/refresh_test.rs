@@ -1,4 +1,7 @@
-use library::{LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, refresh_library};
+use library::{
+    LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, SETTING_LIBRARY_MOUNT_POINTS,
+    SETTING_LIBRARY_SCAN_ROOTS, refresh_library,
+};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use storage::Database;
@@ -191,6 +194,190 @@ async fn identical_copy_is_merged_aliased_and_not_readded_by_a_later_scan() {
     assert_eq!(tracks[0].path, aliases[0].0);
     assert!(db.list_track_aliases().await.unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&work);
+}
+
+/// A track in one library folder whose merged copy is in another, and an unrelated song.
+struct CopyElsewhere {
+    work: PathBuf,
+    music: PathBuf,
+    /// Holds `archive`, and stays when that is unplugged.
+    drives: PathBuf,
+    archive: PathBuf,
+    kept: PathBuf,
+    copy: PathBuf,
+    db: Database,
+    scanner: LibraryScanner,
+    track_id: i64,
+}
+
+impl CopyElsewhere {
+    async fn new(name: &str) -> Self {
+        let work = temp_dir(name);
+        let (music, drives) = (work.join("Music"), work.join("Drives"));
+        let archive = drives.join("Archive");
+        let (kept, copy) = (music.join("song.opus"), archive.join("song.opus"));
+        tagged_copy(&kept, "Song", "Artist", "Album");
+        tagged_copy(&copy, "Song", "Artist", "Album");
+        // An empty folder would look like an unplugged drive.
+        tagged_copy(&music.join("other.opus"), "Other", "Artist", "Album");
+        std::fs::write(archive.join("notes.txt"), "notes").unwrap();
+        std::fs::create_dir(drives.join("Backup")).unwrap();
+        let db = Database::new_in_memory().await.unwrap();
+        let scanner = LibraryScanner::new(work.join("cache"));
+        scanner.scan_paths(&[&music, &archive], &db).await.unwrap();
+        let track_id = id_at(&db, &kept).await.unwrap();
+        let merged = id_at(&db, &copy).await.unwrap();
+        db.merge_tracks(track_id, &[merged], &[path_str(&copy)])
+            .await
+            .unwrap();
+        store_paths(&db, SETTING_LIBRARY_SCAN_ROOTS, &[&music, &archive]).await;
+        Self {
+            work,
+            music,
+            drives,
+            archive,
+            kept,
+            copy,
+            db,
+            scanner,
+            track_id,
+        }
+    }
+
+    /// Scans only the folder of the track's own file. Returns how many tracks that removed.
+    async fn scan_music(&self) -> usize {
+        let scan = self.scanner.scan_directory(&self.music, &self.db).await;
+        scan.unwrap().removed_stale
+    }
+}
+
+impl Drop for CopyElsewhere {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.work);
+    }
+}
+
+async fn store_paths(db: &Database, key: &str, paths: &[&Path]) {
+    let json = serde_json::to_string(paths).unwrap();
+    db.set_app_setting(key, &json).await.unwrap();
+}
+
+async fn id_at(db: &Database, path: &Path) -> Option<i64> {
+    let track = db.get_track_by_path(&path_str(path)).await.unwrap();
+    track.map(|track| track.id)
+}
+
+#[tokio::test]
+async fn a_plain_scan_moves_a_track_to_its_copy_in_another_folder() {
+    let lib = CopyElsewhere::new("copy_elsewhere").await;
+
+    std::fs::remove_file(&lib.kept).unwrap();
+    let scan = lib
+        .scanner
+        .scan_directory(&lib.music, &lib.db)
+        .await
+        .unwrap();
+
+    assert_eq!(scan.removed_stale, 0);
+    assert_eq!(id_at(&lib.db, &lib.copy).await, Some(lib.track_id));
+    assert_eq!(lib.db.count_tracks().await.unwrap(), 2);
+    assert!(lib.db.list_track_aliases().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_plain_scan_removes_a_track_whose_copy_is_gone_too() {
+    let lib = CopyElsewhere::new("both_gone").await;
+
+    std::fs::remove_file(&lib.kept).unwrap();
+    std::fs::remove_file(&lib.copy).unwrap();
+    let scan = lib
+        .scanner
+        .scan_directory(&lib.music, &lib.db)
+        .await
+        .unwrap();
+
+    assert_eq!(scan.removed_stale, 1);
+    assert_eq!(lib.db.count_tracks().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_plain_scan_keeps_a_track_whose_copy_is_on_an_unplugged_drive() {
+    let lib = CopyElsewhere::new("copy_unplugged").await;
+    let unplugged = lib.work.join("unplugged");
+
+    std::fs::remove_file(&lib.kept).unwrap();
+    std::fs::rename(&lib.archive, &unplugged).unwrap();
+    assert_eq!(lib.scan_music().await, 0);
+    assert_eq!(id_at(&lib.db, &lib.kept).await, Some(lib.track_id));
+
+    // The drive is back: its copy takes over the plays and playlists.
+    std::fs::rename(&unplugged, &lib.archive).unwrap();
+    assert_eq!(lib.scan_music().await, 0);
+    assert_eq!(id_at(&lib.db, &lib.copy).await, Some(lib.track_id));
+    assert_eq!(lib.db.count_tracks().await.unwrap(), 2);
+}
+
+#[tokio::test]
+async fn a_plain_scan_keeps_a_track_whose_copy_was_on_a_drive_in_another_folder() {
+    let lib = CopyElsewhere::new("copy_nested_drive").await;
+    store_paths(
+        &lib.db,
+        SETTING_LIBRARY_SCAN_ROOTS,
+        &[&lib.music, &lib.drives],
+    )
+    .await;
+    // What an earlier check records while the drive is mounted.
+    store_paths(&lib.db, SETTING_LIBRARY_MOUNT_POINTS, &[&lib.archive]).await;
+
+    std::fs::remove_file(&lib.kept).unwrap();
+    // Unmounted: the mount point stays behind, empty.
+    std::fs::remove_dir_all(&lib.archive).unwrap();
+    std::fs::create_dir(&lib.archive).unwrap();
+
+    assert_eq!(lib.scan_music().await, 0);
+    assert_eq!(id_at(&lib.db, &lib.kept).await, Some(lib.track_id));
+}
+
+#[tokio::test]
+async fn a_full_refresh_keeps_a_track_whose_copy_is_on_an_unplugged_drive() {
+    let lib = CopyElsewhere::new("refresh_copy_unplugged").await;
+
+    std::fs::remove_file(&lib.kept).unwrap();
+    std::fs::rename(&lib.archive, lib.work.join("unplugged")).unwrap();
+    let roots = [lib.music.clone(), lib.archive.clone()];
+    let (summary, _) = refresh(&lib.scanner, &lib.db, &roots, None).await;
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+    assert_eq!(id_at(&lib.db, &lib.kept).await, Some(lib.track_id));
+}
+
+#[tokio::test]
+async fn a_full_refresh_keeps_a_track_whose_copy_goes_away_while_it_checks() {
+    let lib = CopyElsewhere::new("refresh_copy_pulled").await;
+    let roots = [lib.music.clone(), lib.archive.clone()];
+
+    // The copy cannot be found on a drive that is still there; right after that check the whole
+    // drive is gone, so nobody knows whether the copy is.
+    std::fs::remove_file(&lib.kept).unwrap();
+    std::fs::remove_file(&lib.copy).unwrap();
+    let (from, to) = (lib.archive.clone(), lib.work.join("unplugged"));
+    let summary = refresh_library(
+        &lib.scanner,
+        &lib.db,
+        &roots,
+        RefreshMode::Full,
+        None,
+        move |p| {
+            if p.phase == RefreshPhase::CheckingFiles && p.processed == p.total {
+                std::fs::rename(&from, &to).unwrap();
+            }
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
+    assert_eq!(id_at(&lib.db, &lib.kept).await, Some(lib.track_id));
 }
 
 #[tokio::test]
