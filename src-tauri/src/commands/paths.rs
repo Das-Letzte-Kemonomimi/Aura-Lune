@@ -91,6 +91,9 @@ pub fn release_engine_handle_if_needed(
 }
 
 /// Checks a write target chosen by the UI (exports, rendering, downloads).
+///
+/// Refuses a name beside a single file from the Flatpak document portal: the app could write it, but
+/// it would never reach the user's folder. A temporary file that is renamed to the picked name does.
 pub fn ensure_writable(path: &Path) -> Result<PathBuf, CommandError> {
     ensure_writable_in(path, home_dir().as_deref(), &app_dirs())
 }
@@ -107,7 +110,22 @@ pub fn ensure_writable_in(
     let roots: Vec<PathBuf> = app_dirs.iter().flat_map(|d| with_resolved(d)).collect();
     let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
     domain::paths::check_write_target(&resolved, &homes, &roots)?;
+    if domain::paths::is_picked_portal_file(&resolved) && is_beside_the_picked_file(&resolved) {
+        return Err(CommandError::validation(
+            "Flatpak lets the app use only the picked file here, not another name beside it",
+        ));
+    }
     Ok(resolved)
+}
+
+/// Whether the folder of `target` holds a file, but not `target`. For a single file from the
+/// document portal this means that the user picked that other file.
+pub fn is_beside_the_picked_file(target: &Path) -> bool {
+    let holds_a_file = || {
+        let entries = target.parent().and_then(|folder| folder.read_dir().ok());
+        entries.is_some_and(|mut entries| entries.next().is_some())
+    };
+    !target.exists() && holds_a_file()
 }
 
 /// [`ensure_writable`] for a file that is saved under a numbered name when `chosen` is taken.
