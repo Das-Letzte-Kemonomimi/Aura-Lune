@@ -2,12 +2,38 @@
 
 use super::*;
 
-/// Moves selected elements of `vec` into `insert_slot` (`0..=len`), returning the `old -> new` index map.
+/// What a block move did to the order.
+pub(super) struct BlockMove {
+    /// `old index -> new index` of every entry.
+    pub(super) old_to_new: Vec<usize>,
+    /// Where the moved block starts in the new order.
+    block_start: usize,
+    block_len: usize,
+}
+
+impl BlockMove {
+    /// Where a slot between two entries lands: it keeps its place among the entries that did not
+    /// move, and a block dropped right at it comes after it.
+    pub(super) fn slot_after(&self, slot: usize) -> usize {
+        let block = self.block_start..self.block_start + self.block_len;
+        let kept_before = self.old_to_new[..slot.min(self.old_to_new.len())]
+            .iter()
+            .filter(|new_idx| !block.contains(new_idx))
+            .count();
+        if self.block_start < kept_before {
+            kept_before + self.block_len
+        } else {
+            kept_before
+        }
+    }
+}
+
+/// Moves selected elements of `vec` into `insert_slot` (`0..=len`) as one block.
 pub(super) fn partition_and_move<T>(
     vec: &mut Vec<T>,
     from_indices: &[usize],
     insert_slot: usize,
-) -> Option<Vec<usize>> {
+) -> Option<BlockMove> {
     let len = vec.len();
     if len == 0 || from_indices.is_empty() {
         return None;
@@ -53,16 +79,11 @@ pub(super) fn partition_and_move<T>(
     vec.extend(rest);
     vec.extend(moving);
     vec.extend(split_tail);
-    Some(old_to_new)
-}
-
-/// Where a slot between two entries lands after a block move: right behind the entry that sat
-/// before it.
-pub(super) fn slot_after_move(old_to_new: &[usize], slot: usize) -> usize {
-    old_to_new[..slot.min(old_to_new.len())]
-        .iter()
-        .max()
-        .map_or(0, |&last| last + 1)
+    Some(BlockMove {
+        old_to_new,
+        block_start: rest_before,
+        block_len: selected_count,
+    })
 }
 
 impl PlaybackQueue {
@@ -288,15 +309,16 @@ impl PlaybackQueue {
     /// Moves a set of indices as a contiguous block (preserving relative order) to `insert_slot` (`0..=len`).
     pub fn move_items(&mut self, from_indices: &[usize], insert_slot: usize) -> bool {
         let len = self.items.len();
-        let Some(old_to_new) = partition_and_move(&mut self.items, from_indices, insert_slot)
+        let Some(block_move) = partition_and_move(&mut self.items, from_indices, insert_slot)
         else {
             return false;
         };
+        let old_to_new = &block_move.old_to_new;
 
         if let Some(cur) = self.current_index {
             self.current_index = Some(old_to_new[cur]);
         } else if let Some(slot) = self.vacated_slot.filter(|_| !self.shuffle) {
-            self.vacated_slot = Some(slot_after_move(&old_to_new, slot));
+            self.vacated_slot = Some(block_move.slot_after(slot));
         }
 
         if self.shuffle {
