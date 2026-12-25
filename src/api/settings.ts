@@ -2,7 +2,9 @@
  * Typed access to the app settings stored in SQLite (`app_settings`).
  *
  * The keys are a closed union: a typo in a setting name is a compile error, not a
- * silent read or write of another key. New setting: add the key to `SETTING_KEYS`.
+ * silent read or write of another key. The backend refuses every key it does not list, so a new
+ * setting goes in three places: `SETTING_KEYS` here, `UI_SETTING_KEYS` in
+ * `src-tauri/src/commands/ui_settings.rs` and a class in `crates/storage/src/backup/setting_class.rs`.
  * Values are text (the backend stores `TEXT`); parsing stays with the caller.
  */
 import { invoke } from './ipc';
@@ -31,24 +33,17 @@ export const SETTING_KEYS = [
   'listenbrainz_token',
   'library_check_on_startup',
   'library_watch_folders',
-  'navidrome_server_url',
-  'navidrome_username',
   'parametric_eq_state',
-  'playback_session_state',
   'playback_volume',
   'preamp_auto',
   'preamp_db',
   'restore_session_on_startup',
-  'search_active_provider',
   'seek_fade_enabled',
   'stereo_widener_active',
   'stereo_widener_amount',
   'tools_auto_update',
   'update_check_enabled',
-  'update_last_checked',
   'update_skipped_version',
-  'youtube_account_label',
-  'youtube_stream_quality',
   'ytdlp_auto_play_first',
   'ytdlp_auto_queue',
   'ytdlp_default_bitrate',
@@ -58,7 +53,13 @@ export const SETTING_KEYS = [
   'ytdlp_max_concurrency',
 ] as const;
 
+/** Settings the UI may read but not write: a command of their own saves them and applies the change. */
+export const READ_ONLY_SETTING_KEYS = ['youtube_stream_quality'] as const;
+
+/** A setting the UI may read and write. */
 export type SettingKey = (typeof SETTING_KEYS)[number];
+
+export type ReadableSettingKey = SettingKey | (typeof READ_ONLY_SETTING_KEYS)[number];
 
 type StoredSettings = Record<string, string>;
 
@@ -70,7 +71,7 @@ let startupSnapshot: Promise<StoredSettings | null> | null = null;
 let snapshotExpired = false;
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 /** Values written while the snapshot is in use; it may have been read before them. */
-const writtenSinceStart = new Map<SettingKey, string>();
+const writtenSinceStart = new Map<ReadableSettingKey, string>();
 
 function expireSnapshot(): void {
   clearTimeout(expiryTimer);
@@ -98,7 +99,7 @@ async function loadSnapshot(): Promise<StoredSettings | null> {
  * Reads a setting; `null` when it has not been saved yet. While the app starts, all reads share
  * one request for the whole table; afterwards each asks the backend, which may have changed it.
  */
-export async function getSetting(key: SettingKey): Promise<string | null> {
+export async function getSetting(key: ReadableSettingKey): Promise<string | null> {
   if (!snapshotExpired) {
     if (!startupSnapshot) {
       startupSnapshot = loadSnapshot();

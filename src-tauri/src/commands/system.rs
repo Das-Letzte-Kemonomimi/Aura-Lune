@@ -1,6 +1,7 @@
 //! System, configuration, transcoding, and network import.
 
 use super::error::CommandError;
+use super::ui_settings;
 use crate::AppState;
 use audio_engine::Transcoder;
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
@@ -10,11 +11,13 @@ use std::sync::atomic::Ordering;
 use tauri::{Emitter, State};
 use tracing::{debug, info};
 
+/// One stored setting. Only the keys in `ui_settings` can be read.
 #[tauri::command]
 pub async fn get_app_setting(
     key: String,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, CommandError> {
+    ui_settings::ensure_ui_may_read(&key)?;
     state
         .db
         .get_app_setting(&key)
@@ -22,25 +25,18 @@ pub async fn get_app_setting(
         .map_err(CommandError::from)
 }
 
-/// Every stored setting at once, so the UI starts with one call instead of one per setting.
-/// Provider sign-ins that an older version left in the database are never sent.
+/// Every setting the UI may read at once, so it starts with one call instead of one per setting.
 #[tauri::command]
 pub async fn get_all_app_settings(
     state: State<'_, AppState>,
 ) -> Result<HashMap<String, String>, CommandError> {
-    Ok(without_provider_secrets(
+    Ok(ui_settings::readable_by_ui(
         state.db.list_app_settings().await?,
     ))
 }
 
-/// Drops the provider sign-ins from a set of settings.
-pub fn without_provider_secrets(mut settings: HashMap<String, String>) -> HashMap<String, String> {
-    for key in super::integrations::search::PROVIDER_SECRET_KEYS {
-        settings.remove(key);
-    }
-    settings
-}
-
+/// Saves a setting and applies it where the backend keeps a copy. Only the writable keys in
+/// `ui_settings` are accepted.
 #[tauri::command]
 pub async fn set_app_setting(
     key: String,
@@ -48,6 +44,7 @@ pub async fn set_app_setting(
     state: State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<(), CommandError> {
+    ui_settings::ensure_ui_may_write(&key)?;
     state.db.set_app_setting(&key, &value).await?;
     if key == "close_to_tray" {
         let enabled = value != "false";

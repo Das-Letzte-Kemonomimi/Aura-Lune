@@ -55,14 +55,14 @@ describe('getSetting', () => {
 
   it('asks the backend again once the app has started', async () => {
     vi.useFakeTimers();
-    const stored: Record<string, string> = { update_last_checked: '1' };
+    const stored: Record<string, string> = { youtube_stream_quality: 'best' };
     backend(stored);
-    expect(await getSetting('update_last_checked')).toBe('1');
+    expect(await getSetting('youtube_stream_quality')).toBe('best');
 
-    stored.update_last_checked = '2';
+    stored.youtube_stream_quality = 'balanced';
     vi.advanceTimersByTime(STARTUP_SNAPSHOT_MS);
 
-    expect(await getSetting('update_last_checked')).toBe('2');
+    expect(await getSetting('youtube_stream_quality')).toBe('balanced');
   });
 
   it('reads settings one by one when the snapshot fails', async () => {
