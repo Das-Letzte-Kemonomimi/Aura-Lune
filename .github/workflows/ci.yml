@@ -241,11 +241,14 @@ jobs:
           pulseaudio -D --exit-idle-time=-1 || pulseaudio --start || true
           pactl load-module module-null-sink sink_name=DummyOutput || true
 
-      # Engine and timing tests run one at a time (`serial` group in .config/nextest.toml),
-      # the rest in parallel; a test hanging for 2 min is killed and named.
+      # Tests that share the sound device or real timers run one at a time, engine tests with
+      # their own fake output four at a time (groups in .config/nextest.toml), the rest in
+      # parallel; a test hanging for 2 min is killed and named. The engine tests mostly wait for
+      # audio to play, so there are more test slots than CPUs (4) to keep the CPUs busy.
       - name: Run Rust workspace tests (cargo nextest)
         env:
           GST_DEBUG: 2
+          NEXTEST_TEST_THREADS: 6
         run: cargo nextest run --workspace --all-features --cargo-profile ci --profile ci
 
       - name: Upload JUnit test report
