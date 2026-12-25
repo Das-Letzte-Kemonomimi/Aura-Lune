@@ -10,6 +10,15 @@ import { useStableCallback } from './useStableCallback';
 const MIN_TRACK_MS = 30_000;
 /** A track counts after half of it, or after four minutes. */
 const MAX_REQUIRED_MS = 240_000;
+/** How far the previous track can play on under the name of the new one, at most. */
+const MAX_CARRIED_MS = 10_000;
+
+/** Where a track was in the last status that was really about it. */
+interface TrackPlace {
+  trackId: number;
+  positionMs: number;
+  durationMs: PlaybackStatus['duration_ms'];
+}
 
 export interface UseScrobbleTrackerOptions {
   albums: AlbumRecord[];
@@ -42,7 +51,9 @@ export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status:
   // Refs, because several statuses can arrive before React applies the new state.
   const listenbrainzSentRef = useRef<number | null>(scrobbledTrackId);
   const lastfmSentRef = useRef<number | null>(lastfmScrobbledTrackId);
-  const lastPositionMsRef = useRef<number>(0);
+  const lastPlaceRef = useRef<TrackPlace | null>(null);
+  /** Position at which the new track first showed up with the values of the one before it. */
+  const carriedFromMsRef = useRef<number | null>(null);
   useEffect(() => {
     listenbrainzSentRef.current = scrobbledTrackId;
   }, [scrobbledTrackId]);
@@ -60,17 +71,42 @@ export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status:
     setSent?.((current) => (current === trackId ? null : current));
   };
 
+  /**
+   * After a change of track the status names the new one at once, but the position and duration are
+   * those of the old one until it has faded out. They are the new track's own as soon as the
+   * duration is another one or the position goes back. A track of the same length that starts at a
+   * later place gives itself away by playing on for longer than any fade.
+   */
+  const isStillPreviousTrack = (status: PlaybackStatus, trackId: number): boolean => {
+    const last = lastPlaceRef.current;
+    const looksCarried =
+      last !== null &&
+      last.trackId !== trackId &&
+      last.durationMs === status.duration_ms &&
+      status.position_ms >= last.positionMs;
+    if (!looksCarried) {
+      carriedFromMsRef.current = null;
+      return false;
+    }
+    carriedFromMsRef.current ??= status.position_ms;
+    return status.position_ms - carriedFromMsRef.current <= MAX_CARRIED_MS;
+  };
+
   return useStableCallback(async (status: PlaybackStatus, trackId: number) => {
     const { albums, showMessage, loc } = options;
 
+    // Not the new track's own position yet. The last place stays, so its start is noticed below.
+    if (status.is_loading || isStillPreviousTrack(status, trackId)) return;
+    const lastPositionMs = lastPlaceRef.current?.positionMs ?? 0;
+    lastPlaceRef.current = { trackId, positionMs: status.position_ms, durationMs: status.duration_ms };
+
     // Back at the start of the track (a loop, or a seek): the next listen counts again.
-    if (status.position_ms < 3000 && lastPositionMsRef.current > 5000) {
+    if (status.position_ms < 3000 && lastPositionMs > 5000) {
       listenbrainzSentRef.current = null;
       lastfmSentRef.current = null;
       options.setScrobbledTrackId?.(null);
       options.setLastfmScrobbledTrackId?.(null);
     }
-    lastPositionMsRef.current = status.position_ms;
     if (!hasPlayedEnough(status)) return;
 
     const listenbrainzToken = options.listenbrainzEnabled ? options.listenbrainzToken : '';

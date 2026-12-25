@@ -2399,6 +2399,7 @@
     "subtitle": "Renommage sûr par lot basé sur les métadonnées audio",
     "noFilesToRename": "Aucun fichier à renommer.",
     "renameSuccess": "{0} fichiers renommés avec succès.",
+    "renamePartial": "{0} fichiers sur {1} renommés. Les autres ont gardé leur ancien nom.",
     "renameError": "Erreur de renommage : {0}",
     "pattern": "Modèle de nom de fichier",
     "availableTags": "Tags disponibles :",

@@ -2399,6 +2399,7 @@
     "subtitle": "基于音频元数据标签的安全批量重命名",
     "noFilesToRename": "没有需要重命名的文件。",
     "renameSuccess": "成功重命名 {0} 个文件。",
+    "renamePartial": "已重命名 {1} 个文件中的 {0} 个，其余文件保留原名。",
     "renameError": "重命名出错: {0}",
     "pattern": "文件名模板",
     "availableTags": "可用标签:",

@@ -138,7 +138,8 @@ impl CoverArtArchiveClient {
         let cached_file = covers_dir.join(format!("{file_stem}.{ext}"));
         info!(
             "Downloading cover from URL: {} to file: {:?}",
-            url, cached_file
+            domain::redact::redact_urls(url),
+            cached_file
         );
 
         let bytes = read_image_body(resp).await?;

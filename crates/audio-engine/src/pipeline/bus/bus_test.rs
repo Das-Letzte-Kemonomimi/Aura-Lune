@@ -625,3 +625,217 @@ fn a_song_that_starts_over_because_the_others_are_missing_is_a_loop() {
     );
     assert_eq!(current_id(&engine).as_deref(), Some("a"));
 }
+
+const REMOTE: &str = "auralune-provider://test/slow";
+
+/// "a" has just ended and the remote song after it still has to resolve. `meanwhile` runs while
+/// the host waits for its address.
+fn waiting_for_a_remote_song(
+    meanwhile: impl Fn(&AudioEngine) + Send + Sync + 'static,
+) -> (AudioEngine, QueueItem) {
+    let remote = queue_item("remote", REMOTE.to_string());
+    let engine = playing_deferred(vec![queue_item("a", fixture_uri()), remote.clone()]);
+    let handle: Arc<OnceLock<AudioEngine>> = Arc::default();
+    {
+        let handle = handle.clone();
+        engine.set_stream_uri_resolver(Box::new(move |_| {
+            meanwhile(handle.get().expect("engine handle"));
+            Ok(ResolvedSourceUri::from_uri(fixture_uri()))
+        }));
+    }
+    handle.set(engine.clone()).ok();
+    let ticket = end_of_track(&engine);
+    assert_eq!(
+        engine.finish_eos(ticket),
+        vec![PlayerEvent::AdvancePending(remote.clone())]
+    );
+    (engine, remote)
+}
+
+/// The song `id` is loaded and waits for Play, which it then answers at full volume.
+fn assert_paused_on(engine: &AudioEngine, id: &str) {
+    assert_eq!(current_id(engine).as_deref(), Some(id));
+    assert!(engine.current_uri().is_some(), "the song is loaded");
+    assert_eq!(engine.state(), PlaybackState::Paused);
+    assert_eq!(element_volume(engine), engine.fade_level());
+    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    assert_ne!(pipeline.current_state(), gst::State::Playing);
+
+    engine.play_with_fade(true).expect("play");
+    assert_eq!(engine.state(), PlaybackState::Playing);
+    assert_eq!(element_volume(engine), engine.fade_level());
+    wait_for("the song to play", || {
+        engine.position().is_some_and(|p| !p.is_zero())
+    });
+}
+
+#[test]
+fn a_pause_before_the_deferred_end_of_track_runs_keeps_the_next_song_paused() {
+    let engine = playing_deferred(local_queue());
+    let ticket = end_of_track(&engine);
+    engine.pause_with_fade(true).expect("pause");
+
+    assert_eq!(engine.finish_eos(ticket), vec![]);
+
+    assert_paused_on(&engine, "b");
+}
+
+#[test]
+fn a_pause_just_before_the_end_of_track_is_noticed_keeps_the_next_song_paused() {
+    let engine = playing_deferred(local_queue());
+    engine.pause_with_fade(true).expect("pause");
+    let ticket = end_of_track(&engine);
+
+    engine.finish_eos(ticket);
+
+    assert_paused_on(&engine, "b");
+}
+
+#[test]
+fn a_pause_while_the_next_local_song_loads_keeps_it_paused() {
+    let engine = playing_deferred(local_queue());
+    let ticket = end_of_track(&engine);
+
+    let source_lock = engine.source_lock.lock_safe();
+    std::thread::scope(|scope| {
+        let host = scope.spawn(|| engine.finish_eos(ticket));
+        wait_for("the load to start", || {
+            engine.loading_gen.load(Ordering::SeqCst) != 0
+        });
+        engine.pause().expect("pause");
+        drop(source_lock);
+        assert_eq!(host.join().expect("host"), vec![]);
+    });
+
+    assert_paused_on(&engine, "b");
+}
+
+#[test]
+fn a_pause_while_a_remote_song_resolves_keeps_it_paused() {
+    let (engine, remote) =
+        waiting_for_a_remote_song(|engine| engine.pause_with_fade(true).expect("pause"));
+
+    // The host still announces it: it is the current song now.
+    let loaded = engine.finish_eos_advance(remote.clone()).expect("load");
+
+    assert_eq!(loaded, Some(remote));
+    assert_paused_on(&engine, "remote");
+}
+
+#[test]
+fn a_pause_whose_fade_the_load_cuts_short_leaves_the_volume_up() {
+    let (engine, remote) = waiting_for_a_remote_song(|engine| {
+        let engine = engine.clone();
+        std::thread::spawn(move || engine.pause_with_fade(true));
+        std::thread::sleep(Duration::from_millis(12));
+    });
+
+    engine.finish_eos_advance(remote).expect("load");
+    // The fade takes 32 ms at most.
+    std::thread::sleep(Duration::from_millis(100));
+
+    assert_paused_on(&engine, "remote");
+}
+
+#[test]
+fn a_pause_whose_fade_a_joined_track_cuts_short_still_pauses() {
+    let engine = playing_deferred(local_queue());
+
+    std::thread::scope(|scope| {
+        let pausing = scope.spawn(|| engine.pause_with_fade(true));
+        std::thread::sleep(Duration::from_millis(12));
+        // What a gapless change of track does.
+        engine.source_gen.fetch_add(1, Ordering::SeqCst);
+        pausing.join().expect("pausing").expect("pause");
+    });
+
+    assert_paused_on(&engine, "a");
+}
+
+#[test]
+fn a_pause_while_a_repeated_song_loads_keeps_it_paused() {
+    let engine = playing_deferred(local_queue());
+    engine.set_loop_mode(LoopMode::Track);
+    let ticket = end_of_track(&engine);
+    engine.pause_with_fade(true).expect("pause");
+
+    assert_eq!(engine.finish_eos(ticket), vec![], "it has not started over");
+
+    assert_paused_on(&engine, "a");
+}
+
+#[test]
+fn a_pause_while_a_repeated_remote_song_resolves_keeps_it_paused() {
+    let (engine, remote) = waiting_for_a_remote_song(|engine| {
+        if engine.loop_mode() == LoopMode::Track {
+            engine.pause_with_fade(true).expect("pause");
+        }
+    });
+    engine.finish_eos_advance(remote).expect("the song plays");
+    engine.set_loop_mode(LoopMode::Track);
+    let ticket = end_of_track(&engine);
+    assert_eq!(
+        engine.finish_eos(ticket),
+        vec![PlayerEvent::ReplayPending(REMOTE.to_string())]
+    );
+
+    let repeated = engine.finish_replay(REMOTE).expect("load");
+
+    assert!(!repeated);
+    assert_paused_on(&engine, "remote");
+}
+
+#[test]
+fn a_stop_while_a_remote_song_resolves_stays_stopped() {
+    let (engine, remote) = waiting_for_a_remote_song(|engine| engine.stop().expect("stop"));
+
+    engine.finish_eos_advance(remote).expect("load");
+
+    assert_eq!(engine.state(), PlaybackState::Stopped);
+    assert_eq!(element_volume(&engine), engine.fade_level());
+    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    assert_eq!(pipeline.current_state(), gst::State::Null);
+}
+
+#[test]
+fn a_play_pressed_after_a_pause_while_a_song_resolves_plays_it() {
+    let (engine, remote) = waiting_for_a_remote_song(|engine| {
+        engine.pause_with_fade(true).expect("pause");
+        engine.play_with_fade(true).expect("play");
+    });
+
+    engine.finish_eos_advance(remote).expect("load");
+
+    assert_eq!(current_id(&engine).as_deref(), Some("remote"));
+    assert_eq!(engine.state(), PlaybackState::Playing);
+}
+
+#[test]
+fn a_song_picked_while_paused_plays_and_so_does_the_one_after_it() {
+    let engine = playing_deferred(local_queue());
+    engine.pause_with_fade(true).expect("pause");
+
+    engine.play_index(1).expect("pick");
+    assert_eq!(engine.state(), PlaybackState::Playing);
+
+    let ticket = end_of_track(&engine);
+    engine.finish_eos(ticket);
+    assert_eq!(current_id(&engine).as_deref(), Some("c"));
+    assert_eq!(engine.state(), PlaybackState::Playing);
+}
+
+#[test]
+fn a_stop_during_the_fade_of_a_pause_stays_stopped() {
+    let engine = playing_deferred(local_queue());
+
+    std::thread::scope(|scope| {
+        let pausing = scope.spawn(|| engine.pause_with_fade(true));
+        std::thread::sleep(Duration::from_millis(12));
+        engine.stop().expect("stop");
+        pausing.join().expect("pausing").expect("pause");
+    });
+
+    assert_eq!(engine.state(), PlaybackState::Stopped);
+    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    assert_eq!(pipeline.current_state(), gst::State::Null);
+}

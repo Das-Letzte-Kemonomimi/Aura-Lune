@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTranslations } from '../i18n';
 import { invokeMock } from '../test/ipcMock';
 import type { AlbumRecord, TrackRecord } from '../types/library';
@@ -36,7 +36,7 @@ function renderTracker() {
       loc: getTranslations('en'),
     });
   });
-  return (status: PlaybackStatus) => act(async () => result.current(status, 7));
+  return (status: PlaybackStatus, trackId = 7) => act(async () => result.current(status, trackId));
 }
 
 const sent = (command: string) => invokeMock.mock.calls.filter(([cmd]) => cmd === command);
@@ -79,5 +79,76 @@ describe('useScrobbleTracker', () => {
 
     expect(sent('submit_listenbrainz_listen')).toHaveLength(1);
     expect(sent('lastfm_scrobble')).toHaveLength(1);
+  });
+});
+
+describe('useScrobbleTracker at a change of track', () => {
+  const A = 1;
+  const B = 2;
+  const at = (position_ms: number, more: Partial<PlaybackStatus> = {}): PlaybackStatus => ({
+    ...DEFAULT_PLAYBACK_STATUS,
+    state: 'Playing',
+    duration_ms: 180_000,
+    position_ms,
+    ...more,
+  });
+  /** The tracks reported to each service, in order. */
+  const listens = () => {
+    const lookedUp = sent('get_library_track').map(([, args]) => (args as { trackId: number }).trackId);
+    expect(sent('submit_listenbrainz_listen')).toHaveLength(lookedUp.length);
+    expect(sent('lastfm_scrobble')).toHaveLength(lookedUp.length);
+    return lookedUp;
+  };
+
+  beforeEach(() => {
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_library_track' ? track : undefined));
+  });
+
+  // The statuses of an automatic change with a slow load, and those of a fade-out before a pick.
+  it.each([
+    ['loads', true],
+    ['waits for the fade-out of the one before', false],
+  ])('sends nothing for a track that %s until its own half', async (_, isLoading) => {
+    const report = renderTracker();
+    await report(at(179_800), A);
+    await report(at(179_850), A);
+    expect(listens()).toEqual([A]);
+
+    for (let tick = 0; tick < 6; tick++) await report(at(179_900 + tick, { is_loading: isLoading }), B);
+    await report(at(0, { state: 'Stopped', is_loading: true }), B);
+    await report(at(50), B);
+    await report(at(89_000), B);
+    expect(listens()).toEqual([A]);
+
+    await report(at(90_000), B);
+    await report(at(91_000), B);
+    await report(at(179_000), B);
+    expect(listens()).toEqual([A, B]);
+  });
+
+  it('counts a track that goes on from a bookmark past its half', async () => {
+    const report = renderTracker();
+    await report(at(100_000), A);
+    await report(at(100_020), B);
+    await report(at(3_000_000, { duration_ms: 5_000_000 }), B);
+    expect(listens()).toEqual([A, B]);
+  });
+
+  it('counts a track of the same length that goes on from a later place', async () => {
+    const report = renderTracker();
+    await report(at(100_000), A);
+    await report(at(120_000), B);
+    await report(at(125_000), B);
+    expect(listens()).toEqual([A]);
+    await report(at(131_000), B);
+    expect(listens()).toEqual([A, B]);
+  });
+
+  it('counts the old track after a pick that could not be loaded', async () => {
+    const report = renderTracker();
+    await report(at(80_000), A);
+    await report(at(80_050), B);
+    await report(at(91_000), A);
+    expect(listens()).toEqual([A]);
   });
 });

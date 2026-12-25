@@ -2399,6 +2399,7 @@
     "subtitle": "Renomeação segura a partir das tags",
     "noFilesToRename": "Nenhum arquivo precisa ser renomeado.",
     "renameSuccess": "{0} arquivos renomeados.",
+    "renamePartial": "{0} de {1} arquivos renomeados. Os demais mantiveram o nome antigo.",
     "renameError": "Erro ao renomear: {0}",
     "pattern": "Padrão do nome",
     "availableTags": "Tags disponíveis:",
