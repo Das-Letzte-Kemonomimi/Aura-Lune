@@ -353,8 +353,6 @@ export function useLibraryPlaybackActions({
   });
 
   const { handleLoadFile, handleLoadAndPlay, handlePickFiles, handleDropPaths } = useFilePlayback({
-    albums,
-    trackDirectCover,
     setFilePath,
     setActiveTrackId,
     setStatus,

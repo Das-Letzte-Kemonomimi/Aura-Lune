@@ -8,8 +8,6 @@ const PATH = '/music/first.flac';
 
 function renderFilePlayback() {
   const options = {
-    albums: [],
-    trackDirectCover: null,
     setFilePath: vi.fn(),
     setActiveTrackId: vi.fn(),
     setStatus: vi.fn(),
@@ -63,7 +61,6 @@ describe('opening a file in single mode', () => {
     await act(() => open(result.current));
 
     expect(commands().at(-1)).toBe('load_file');
-    expect(commands()).not.toContain('update_mpris_metadata');
     expect(options.handleSeek).not.toHaveBeenCalled();
     expect(options.setStatus).not.toHaveBeenCalled();
     const { fileLoaded } = options.loc.notifications;
@@ -78,14 +75,5 @@ describe('opening a file in single mode', () => {
 
     expect(options.showMessage).toHaveBeenLastCalledWith(expect.stringContaining('gone'), true);
     expect(commands().at(-1)).toBe('load_file');
-  });
-
-  it('names a file to the desktop only once it is loaded', async () => {
-    answerLoad(true);
-    const { result } = renderFilePlayback();
-    await act(() => result.current.handleLoadFile(PATH));
-
-    expect(invokeMock).toHaveBeenCalledWith('update_mpris_metadata', expect.objectContaining({ title: 'first.flac' }));
-    expect(commands().indexOf('update_mpris_metadata')).toBeGreaterThan(commands().indexOf('load_file'));
   });
 });
