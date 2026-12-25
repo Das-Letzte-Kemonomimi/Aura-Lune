@@ -28,22 +28,37 @@ fn tagged_copy(dest: &Path, title: &str) {
 }
 
 fn copy_with_tags(dest: &Path, title: &str, artist: &str, album: &str) {
+    copy_of("test_sine_440hz.opus", dest, title, artist, album, None);
+}
+
+/// Copies `fixture` to `dest` and tags it.
+fn copy_of(
+    fixture: &str,
+    dest: &Path,
+    title: &str,
+    artist: &str,
+    album: &str,
+    track_no: Option<u32>,
+) {
     use lofty::config::WriteOptions;
     use lofty::file::{AudioFile, TaggedFileExt};
     use lofty::probe::Probe;
     use lofty::tag::Accessor;
 
-    let fixture =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test_sine_440hz.opus");
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures")
+        .join(fixture);
     std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
     std::fs::copy(fixture, dest).unwrap();
     let mut tagged = Probe::open(dest).unwrap().read().unwrap();
-    let tag = tagged
-        .primary_tag_mut()
-        .expect("Opus files always carry OpusTags");
+    let tag = tagged.primary_tag_mut().expect("the fixtures are tagged");
     tag.set_title(title.to_string());
     tag.set_artist(artist.to_string());
     tag.set_album(album.to_string());
+    match track_no {
+        Some(number) => tag.set_track(number),
+        None => tag.remove_track(),
+    }
     tagged.save_to_path(dest, WriteOptions::default()).unwrap();
 }
 
@@ -130,7 +145,8 @@ impl Lib {
 
     /// A new playlist holding only `track_id`.
     async fn playlist_with(&self, track_id: i64) -> i64 {
-        let playlist = self.db.create_playlist("Mix").await.unwrap();
+        let name = format!("Mix {track_id}");
+        let playlist = self.db.create_playlist(&name).await.unwrap();
         self.db
             .add_track_to_playlist(playlist, track_id)
             .await
@@ -451,6 +467,105 @@ async fn a_renamed_file_is_not_taken_for_an_older_song_like_it() {
     assert_eq!(in_playlist.len(), 1);
     assert_eq!(in_playlist[0].path, new.display().to_string());
     assert_eq!(lib.paths().await.len(), 2);
+}
+
+/// Renames every `(old, new)` pair at once and checks that the plays and the playlist of each song
+/// went along with its own file.
+async fn assert_each_keeps_its_history(lib: &Lib, root: &Path, renames: &[(PathBuf, PathBuf)]) {
+    let mut playlists = Vec::new();
+    for (n, (old, _)) in renames.iter().enumerate() {
+        let id = lib.id_of(old).await;
+        sqlx::query("UPDATE tracks SET play_count = ?1 WHERE id = ?2;")
+            .bind(10 + n as i64)
+            .bind(id)
+            .execute(lib.db.pool())
+            .await
+            .unwrap();
+        playlists.push(lib.playlist_with(id).await);
+    }
+    let reported: Vec<&Path> = renames
+        .iter()
+        .flat_map(|(old, new)| [old.as_path(), new.as_path()])
+        .collect();
+    for (old, new) in renames {
+        std::fs::rename(old, new).unwrap();
+    }
+
+    let summary = lib.changed(&[root.to_path_buf()], &reported).await;
+
+    assert_eq!(
+        (summary.relinked, summary.missing_removed),
+        (renames.len(), 0)
+    );
+    assert_eq!(lib.paths().await.len(), renames.len());
+    for (n, (_, new)) in renames.iter().enumerate() {
+        let in_playlist = lib.db.get_playlist_tracks(playlists[n]).await.unwrap();
+        assert_eq!(in_playlist.len(), 1);
+        assert_eq!(in_playlist[0].path, new.display().to_string());
+        assert_eq!(in_playlist[0].play_count, Some(10 + n as i64));
+    }
+}
+
+#[tokio::test]
+async fn a_song_in_two_formats_renamed_at_once_keeps_both_histories() {
+    let lib = Lib::new("two_formats").await;
+    let root = lib.work.join("Music");
+    let renames = ["flac", "mp3"].map(|ext| {
+        let old = root.join(format!("01 Song.{ext}"));
+        let fixture = format!("tagged/tone.{ext}");
+        copy_of(&fixture, &old, "Song", "Artist", "Album", Some(1));
+        (old, root.join(format!("01 - Song.{ext}")))
+    });
+    lib.check(std::slice::from_ref(&root)).await;
+    assert_eq!(lib.paths().await.len(), 2);
+
+    assert_each_keeps_its_history(&lib, &root, &renames).await;
+}
+
+#[tokio::test]
+async fn songs_of_one_name_on_an_album_renamed_at_once_keep_their_histories() {
+    let lib = Lib::new("interludes").await;
+    let root = lib.work.join("Music");
+    // The new names sort the other way round, so the order of the files gives nothing away.
+    let renames = [(3, "c"), (7, "b"), (11, "a")].map(|(number, name)| {
+        let old = root.join(format!("{number:02} Interlude.opus"));
+        let fixture = "test_sine_440hz.opus";
+        copy_of(fixture, &old, "Interlude", "Artist", "Album", Some(number));
+        (old, root.join(format!("{name}.opus")))
+    });
+    lib.check(std::slice::from_ref(&root)).await;
+    assert_eq!(lib.paths().await.len(), 3);
+
+    assert_each_keeps_its_history(&lib, &root, &renames).await;
+}
+
+#[tokio::test]
+async fn a_renamed_song_without_a_new_file_of_its_own_joins_a_known_copy() {
+    let lib = Lib::new("known_copy").await;
+    let root = lib.work.join("Music");
+    let (twin, gone) = (root.join("twin.opus"), root.join("gone.opus"));
+    let (old, new) = (root.join("old.opus"), root.join("new.opus"));
+    for song in [&twin, &gone, &old] {
+        tagged_copy(song, "Song");
+    }
+    lib.check(std::slice::from_ref(&root)).await;
+    let of_old = lib.playlist_with(lib.id_of(&old).await).await;
+    let of_gone = lib.playlist_with(lib.id_of(&gone).await).await;
+
+    std::fs::rename(&old, &new).unwrap();
+    std::fs::remove_file(&gone).unwrap();
+    let summary = lib
+        .changed(std::slice::from_ref(&root), &[&old, &new, &gone])
+        .await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (2, 0));
+    let mut homes = Vec::new();
+    for playlist in [of_old, of_gone] {
+        let tracks = lib.db.get_playlist_tracks(playlist).await.unwrap();
+        homes.extend(tracks.into_iter().map(|track| track.path));
+    }
+    homes.sort();
+    assert_eq!(homes, [&new, &twin].map(|path| path.display().to_string()));
 }
 
 #[tokio::test]
