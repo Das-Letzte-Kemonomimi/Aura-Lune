@@ -168,7 +168,11 @@ impl Database {
             pool,
             sounds: Arc::default(),
         };
-        db.run_migrations().await?;
+        if let Err(e) = db.migrate_or_mend().await {
+            // The caller may put another file in its place, which Windows refuses for an open one.
+            db.close().await;
+            return Err(e);
+        }
         info!("SQLite database initialised: {}", path.display());
         Ok(db)
     }

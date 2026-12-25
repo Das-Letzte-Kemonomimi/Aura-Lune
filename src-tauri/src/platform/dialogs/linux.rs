@@ -1,6 +1,6 @@
 //! Linux native dialogs (kdialog / zenity), Dolphin/FileManager1/xdg-open, and fatal startup error dialog.
 
-use super::{DialogOutcome, dialog_outcome, zenity_filter};
+use super::{DialogOutcome, dialog_answer, dialog_outcome, zenity_filter};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::env::host_command;
 use tracing::error;
@@ -306,4 +306,46 @@ fn reap_in_background(mut child: std::process::Child) {
         .spawn(move || {
             let _ = child.wait();
         });
+}
+
+pub(super) fn ask_at_startup(question: &str, yes: &str) -> bool {
+    let zenity: (&str, &[&str]) = (
+        "zenity",
+        &[
+            "--question",
+            "--title=Aura-Lune",
+            "--no-wrap",
+            "--ok-label",
+            yes,
+            "--cancel-label=Close",
+            "--text",
+            question,
+        ],
+    );
+    let kdialog: (&str, &[&str]) = (
+        "kdialog",
+        &[
+            "--title",
+            "Aura-Lune",
+            "--yes-label",
+            yes,
+            "--no-label",
+            "Close",
+            "--warningyesno",
+            question,
+        ],
+    );
+    let programs = if is_kde_environment() {
+        [kdialog, zenity]
+    } else {
+        [zenity, kdialog]
+    };
+    for (program, args) in programs {
+        let status = host_command(program).args(args).status();
+        if let Some(answer) = dialog_answer(status.ok().and_then(|status| status.code())) {
+            return answer;
+        }
+    }
+    error!("Could not ask, as neither zenity nor kdialog works: {question}");
+    false
 }
