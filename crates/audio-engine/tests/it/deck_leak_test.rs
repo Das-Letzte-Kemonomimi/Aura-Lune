@@ -55,8 +55,8 @@ fn remember(seen: &mut Vec<glib::WeakRef<gst::Element>>, elements: Vec<gst::Elem
     }
 }
 
-#[test]
-fn many_track_changes_keep_only_the_current_and_prepared_decoders() {
+/// An engine playing into its own fakesink, its pipeline and the elements that are always there.
+fn observed_engine() -> (AudioEngine, gst::Pipeline, Vec<gst::Element>) {
     gst::init().expect("gst init");
     let sink = gst::ElementFactory::make("fakesink")
         .property("sync", true)
@@ -65,6 +65,47 @@ fn many_track_changes_keep_only_the_current_and_prepared_decoders() {
     let engine = AudioEngine::with_sink(sink.clone()).expect("engine");
     let pipeline = pipeline_of(&sink);
     let permanent = pipeline.children();
+    (engine, pipeline, permanent)
+}
+
+/// Expects the join, the current source and the prepared one in the pipeline, and nothing else
+/// of all that was `seen` still alive.
+fn assert_only_current_and_prepared(
+    pipeline: &gst::Pipeline,
+    permanent: &[gst::Element],
+    seen: &mut Vec<glib::WeakRef<gst::Element>>,
+) {
+    let live = deck_elements(pipeline, permanent);
+    remember(seen, live.clone());
+
+    let added: Vec<_> = pipeline
+        .children()
+        .into_iter()
+        .filter(|child| !permanent.contains(child))
+        .map(|child| child.name())
+        .collect();
+    assert_eq!(
+        added.len(),
+        3,
+        "expected the join, the current source and the prepared one: {added:?}"
+    );
+    let left_over: Vec<_> = seen
+        .iter()
+        .filter_map(glib::WeakRef::upgrade)
+        .filter(|element| !live.contains(element))
+        .map(|element| element.name())
+        .collect();
+    assert!(
+        left_over.is_empty(),
+        "{} of {} elements from earlier tracks are still alive: {left_over:?}",
+        left_over.len(),
+        seen.len()
+    );
+}
+
+#[test]
+fn many_track_changes_keep_only_the_current_and_prepared_decoders() {
+    let (engine, pipeline, permanent) = observed_engine();
 
     let tones = Tones::new("deck-leak");
     let items = (0..3)
@@ -92,32 +133,40 @@ fn many_track_changes_keep_only_the_current_and_prepared_decoders() {
     }
     // Lets the last overlap end and the following track get prepared.
     run_until(&engine, reached(CROSSFADE_MS + 500));
-    let live = deck_elements(&pipeline, &permanent);
-    remember(&mut seen, live.clone());
-
-    let added: Vec<_> = pipeline
-        .children()
-        .into_iter()
-        .filter(|child| !permanent.contains(child))
-        .map(|child| child.name())
-        .collect();
-    assert_eq!(
-        added.len(),
-        3,
-        "expected the join, the current source and the prepared one: {added:?}"
-    );
-    let left_over: Vec<_> = seen
-        .iter()
-        .filter_map(gstreamer::glib::WeakRef::upgrade)
-        .filter(|element| !live.contains(element))
-        .map(|element| element.name())
-        .collect();
-    assert!(
-        left_over.is_empty(),
-        "{} of {} elements from earlier tracks are still alive: {left_over:?}",
-        left_over.len(),
-        seen.len()
-    );
+    assert_only_current_and_prepared(&pipeline, &permanent, &mut seen);
     // Otherwise the checks above would have had nothing to find.
     assert!(seen.len() > CHANGES, "only {} elements seen", seen.len());
+}
+
+/// The changes above come about 40 ms into a track, before the one it replaced is retired. Here
+/// the overlaps run their course and the deck plays on.
+#[test]
+fn a_track_that_has_faded_out_is_unplugged() {
+    let (engine, pipeline, permanent) = observed_engine();
+    engine.set_crossfade_duration_ms(CROSSFADE_MS);
+    let tones = Tones::new("deck-leak-overlap");
+    let items = (0..3)
+        .map(|i| tones.item(&format!("track{i}"), 440.0, 0.2))
+        .collect();
+    play_queue(&engine, items);
+    engine.set_loop_mode(LoopMode::Queue);
+    run_until(&engine, reached(40));
+
+    let mut seen = Vec::new();
+    for by_hand in [true, false] {
+        let before = current_id(&engine);
+        if by_hand {
+            engine.play_next().expect("next");
+        }
+        // Otherwise the track runs into its own crossfade.
+        run_until(&engine, |engine| {
+            current_id(engine) != before && engine.is_overlapping()
+        });
+        remember(&mut seen, deck_elements(&pipeline, &permanent));
+
+        run_until(&engine, |engine| !engine.is_overlapping());
+        // Lets the following track get prepared.
+        run_until(&engine, reached(CROSSFADE_MS + 500));
+        assert_only_current_and_prepared(&pipeline, &permanent, &mut seen);
+    }
 }
