@@ -15,7 +15,7 @@ src-tauri/
 ├── src/
 │   ├── main.rs           # Entry point, calls lib::run()
 │   ├── lib.rs            # Builder: plugins, AppState, generate_handler![…], run events
-│   ├── setup/            # app_init, pending_maintenance, database_swap, restore, window_layout, startup_tasks, autoplay, linux_env, playback_ticker, silence_trim, tray, window_activity,
+│   ├── setup/            # app_init, pending_maintenance, database_swap, restore, window_layout, startup_tasks, autoplay, playback_ticker, silence_trim, tray, window_activity,
 │   │                     # update_checker, shutdown, fatal
 │   ├── platform/         # OS façades (mod.rs + linux.rs/windows.rs): browser, dialogs, env,
 │   │                     # fonts, health, icons, notifications, paths, secrets, updater
@@ -54,7 +54,7 @@ Tauri runs non-`async` commands on the main thread. Anything that sleeps (fades)
 
 ### Path contract
 
-Commands that write a file the UI names call `paths::ensure_writable`. Commands that read a file and return or store its content call `paths::ensure_readable(path, &[extensions])`, using `paths::AUDIO_EXTENSIONS` / `paths::IMAGE_EXTENSIONS`. Both resolve symlinks and return a `#[must_use]` `PathBuf`. **Always read or write through the returned path**, never the original string. A file to play goes through `playback::playable_or_library_source` (`PLAYABLE_EXTENSIONS`, or any library track) instead. Tag writes (`update_track_metadata`) resolve the file from `track_id` in the database, not from a UI path. Renames never replace a file of the library or of the same batch, even with overwriting allowed. Media URLs carry only database IDs or SHA-256 content hashes (never filesystem paths) and use the OS-aware `media_origin()` (`auralune-media://localhost` on Linux, `https://auralune-media.localhost` on Windows via `useHttpsScheme: true`) — never hardcode the scheme/host in code or tests. Protocol handlers validate `{sha}.{ext}` with `domain::paths::is_safe_file_token` + an extension allow-list and resolve paths through `paths::ensure_readable`.
+Commands that write a file the UI names call `paths::ensure_writable`. Commands that read a file and return or store its content call `paths::ensure_readable(path, &[extensions])`, using `paths::AUDIO_EXTENSIONS` / `paths::IMAGE_EXTENSIONS`. Both resolve symlinks and return a `#[must_use]` `PathBuf`. **Always read or write through the returned path**, never the original string. A file to play goes through `playback::playable_or_library_source` (`PLAYABLE_EXTENSIONS`: what the library reads, plus containers it can only play; or any library track) instead. Tag writes (`update_track_metadata`) resolve the file from `track_id` in the database, not from a UI path. Renames never replace a file of the library or of the same batch, even with overwriting allowed; a target that the library knows only through another link is not recognised. Media URLs carry only database IDs or SHA-256 content hashes (never filesystem paths) and use the OS-aware `media_origin()` (`auralune-media://localhost` on Linux, `https://auralune-media.localhost` on Windows via `useHttpsScheme: true`) — never hardcode the scheme/host in code or tests. Protocol handlers validate `{sha}.{ext}` with `domain::paths::is_safe_file_token` + an extension allow-list and resolve paths through `paths::ensure_readable`.
 
 ### Settings contract
 
@@ -68,6 +68,7 @@ The UI reads and writes only the keys in `commands/ui_settings.rs`, which mirror
 - Queue persistence: `persist_queue_state` only signals `AppState.queue_saver` (`QueueSaver`, one debounced writer, 300 ms). Never spawn ad-hoc save tasks.
 - Queue items not from the library get `queue::new_queue_item_id(prefix)` (time + process-wide counter). Never build IDs from a timestamp alone.
 - Tray actions, desktop media controls and the single-instance handler call the same `*_internal` functions as the commands (`play_internal`, `play_next_internal`, `load_internal`, `set_volume_internal`, …). Never duplicate the logic.
+- The file opened last wins: `load_internal` and `load_file` return `false` when another one was opened since, and only the newest load is announced to the desktop. On `false` the caller stops, without `play`, `seek` or a message, because they would reach the later file.
 - `shutdown::on_exit` stops the ticker (waiting for the in-flight tick), closes `SessionSaver` and `QueueSaver` (so no debounced write lands after the final save), saves the session, queue and master volume synchronously, then stops the engine and the control IPC.
 - Startup failures (DB, app data dir, GStreamer) go through `setup/fatal.rs` (delegates to `platform::dialogs` + exit), never `panic!`.
 
@@ -81,9 +82,9 @@ The UI reads and writes only the keys in `commands/ui_settings.rs`, which mirror
 ## Cross-Platform Boundary & Plugins
 
 - **Zero `#[cfg(target_os|unix|windows)]` in application logic** (`setup/app_init.rs`, `setup/playback_ticker.rs`, `commands/*`, `shutdown.rs`). Isolate OS code behind `platform/<area>/{mod,linux,windows}.rs` façades, pure `PathFlavor`/`TargetOs` enums, and frontend `PlatformCapabilities`.
-- **Mirror `#[cfg(...)]` gates onto re-exports and tests**: whenever an item is gated behind `#[cfg(target_os = "linux")]` or `#[cfg(unix)]`, gate its `pub use` re-export (e.g., `setup/mod.rs`) and Unix-only test imports/cases (`#![cfg(unix)]` or `#[cfg(not(windows))]`) to prevent Windows `E0432` compile failures.
+- **Mirror `#[cfg(...)]` gates onto re-exports and tests**: whenever an item is gated behind `#[cfg(target_os = "linux")]` or `#[cfg(unix)]`, gate its `pub use` re-export (e.g., `platform/env/mod.rs`) and Unix-only test imports/cases (`#![cfg(unix)]` or `#[cfg(not(windows))]`) to prevent Windows `E0432` compile failures.
 - **Windows bindings**: use the single slim workspace `windows` crate with minimal Win32/WinRT feature flags (no duplicate `windows-sys` / extra WinRT crates).
-- `platform::env` (`setup/linux_env.rs` on Linux) sets GStreamer plugin/runtime paths and WebView environment variables before the builder runs. On Windows, runtime DLLs sit beside `auralune-desktop.exe` (`./`) and `exe_dir` is prepended to `PATH`.
+- `platform::env` (`platform/env/linux.rs` on Linux) sets GStreamer plugin/runtime paths and WebView environment variables before the builder runs. On Windows, runtime DLLs sit beside `auralune-desktop.exe` (`./`) and `exe_dir` is prepended to `PATH`.
 - Plugins are registered in `lib.rs`. **The single-instance plugin is registered first**: it forwards a second launch's audio-file arguments to the running instance.
 - Icons and `.desktop` files use the `auralune` desktop identity (skipped under Flatpak).
 
