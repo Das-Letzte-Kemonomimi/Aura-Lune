@@ -840,3 +840,92 @@ async fn a_failed_scan_is_an_error_when_nothing_changed_before_it() {
         "expected a storage error, got {result:?}"
     );
 }
+
+/// A quick check during which `change` happens after the folders were walked and before any row is
+/// deleted. Also returns how often the folders were walked.
+async fn check_with_change(
+    lib: &Lib,
+    roots: &[PathBuf],
+    change: impl FnOnce() + Send + 'static,
+) -> (RefreshSummary, usize) {
+    let change = Mutex::new(Some(change));
+    let walks = Arc::new(Mutex::new(0));
+    let counter = walks.clone();
+    let summary = refresh_library(
+        &lib.scanner,
+        &lib.db,
+        roots,
+        RefreshMode::Quick,
+        None,
+        move |p| {
+            if p.phase == RefreshPhase::ReadingTags && (p.processed, p.total) == (0, 0) {
+                *counter.lock().unwrap() += 1;
+            }
+            // The last report of the file check: every row has been looked up by now.
+            if p.phase == RefreshPhase::CheckingFiles
+                && p.processed == p.total
+                && let Some(change) = change.lock().unwrap().take()
+            {
+                change();
+            }
+        },
+    )
+    .await
+    .unwrap();
+    let walks = *walks.lock().unwrap();
+    (summary, walks)
+}
+
+#[tokio::test]
+async fn a_file_that_lands_in_a_folder_already_walked_keeps_its_playlists() {
+    let lib = Lib::new("lands_late").await;
+    let root = lib.work.join("Music");
+    let (old, new) = (root.join("Unsorted/song.opus"), root.join("Artist/1.opus"));
+    tagged_copy(&root.join("Artist").join("other.opus"), "Other");
+    tagged_copy(&old, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    let playlist = lib.playlist_with(lib.id_of(&old).await).await;
+
+    // On its way from one folder to the other while the check walks them.
+    let on_its_way = lib.work.join("song.opus");
+    std::fs::rename(&old, &on_its_way).unwrap();
+    let landing = new.clone();
+    let (summary, _) = check_with_change(&lib, std::slice::from_ref(&root), move || {
+        std::fs::rename(on_its_way, landing).unwrap();
+    })
+    .await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (1, 0));
+    let in_playlist = lib.db.get_playlist_tracks(playlist).await.unwrap();
+    assert_eq!(in_playlist.len(), 1);
+    assert_eq!(in_playlist[0].path, new.display().to_string());
+    assert_eq!(lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn the_folders_are_walked_once_when_no_song_has_to_go() {
+    let lib = Lib::new("one_walk").await;
+    let root = lib.work.join("Music");
+    let (old, new) = (root.join("old.opus"), root.join("new.opus"));
+    tagged_copy(&old, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    std::fs::rename(&old, &new).unwrap();
+    let (summary, walks) = check_with_change(&lib, std::slice::from_ref(&root), || {}).await;
+
+    assert_eq!((summary.relinked, walks), (1, 1));
+}
+
+#[tokio::test]
+async fn a_second_look_counts_an_unavailable_song_once() {
+    let song = CopyUnplugged::new("second_look").await;
+    let gone = song.roots[0].join("gone.opus");
+    tagged_copy(&gone, "Gone");
+    song.lib.check(&song.roots).await;
+
+    std::fs::remove_file(&song.kept).unwrap();
+    std::fs::remove_file(&gone).unwrap();
+    let (summary, _) = song.lib.check(&song.roots).await;
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 1));
+}
