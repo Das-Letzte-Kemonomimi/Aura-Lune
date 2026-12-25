@@ -291,6 +291,37 @@ fn sanitize_redacts_keys_written_with_hyphens() {
     }
 }
 
+/// A header written as a JSON list. A list of plain words stays readable.
+#[test]
+fn sanitize_redacts_a_header_in_a_two_element_list() {
+    for (raw, expected) in [
+        (
+            r#"["X-Emby-Token", "v4lue"]"#,
+            r#"["X-Emby-Token", "[REDACTED]"]"#,
+        ),
+        (
+            r#"[["X-Api-Key","v4lue"],["Accept","audio/flac"]]"#,
+            r#"[["X-Api-Key","[REDACTED]"],["Accept","audio/flac"]]"#,
+        ),
+        (
+            "[\n  \"X-Api-Key\",\n  \"v4lue\"\n]",
+            "[\n  \"X-Api-Key\",\n  \"[REDACTED]\"\n]",
+        ),
+        // Cut off in the middle of the value.
+        (
+            r#"["X-Emby-Token", "v4l"#,
+            r#"["X-Emby-Token", "[REDACTED]"#,
+        ),
+        (
+            r#"["X-Emby-Token", "Accept", "Range"]"#,
+            r#"["X-Emby-Token", "Accept", "Range"]"#,
+        ),
+        (r#"["token", "username"]"#, r#"["token", "username"]"#),
+    ] {
+        assert_eq!(sanitize_log_text(raw), expected);
+    }
+}
+
 #[test]
 fn sanitize_redacts_camel_case_keys() {
     for (raw, expected) in [
