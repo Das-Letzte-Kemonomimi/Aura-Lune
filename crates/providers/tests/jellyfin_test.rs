@@ -234,3 +234,54 @@ async fn an_expired_session_asks_to_sign_in_again() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_stored_server_url_is_checked_before_the_token_is_sent() {
+    let server = server_replying(200, "{}").await;
+    let with_password = server.url.replace("http://", "http://user:pass@");
+    let client = JellyfinClient::new();
+    for address in ["ftp://nas", with_password.as_str()] {
+        let err = client
+            .get_json(&signed_in(address), "Items", &[])
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ProviderError::Validation(_)),
+            "{address}: {err:?}"
+        );
+    }
+    assert!(server.requests().is_empty());
+
+    // A signed-out user still hears that nothing is set up, not that the address is wrong.
+    let err = client
+        .require_configured(&JellyfinConfig::default())
+        .unwrap_err();
+    assert!(
+        matches!(&err, ProviderError::Auth(m) if m.contains("not configured")),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn lan_http_servers_keep_working() {
+    let client = JellyfinClient::new();
+    for (address, expected) in [
+        (
+            "http://192.168.1.50:8096/",
+            "http://192.168.1.50:8096/Items/x?static=true",
+        ),
+        (
+            "http://localhost:8096",
+            "http://localhost:8096/Items/x?static=true",
+        ),
+        (
+            "https://host/jellyfin/",
+            "https://host/jellyfin/Items/x?static=true",
+        ),
+    ] {
+        let url = client
+            .build_url(&signed_in(address), "Items/x", &[("static", "true")])
+            .unwrap();
+        assert_eq!(url, expected);
+    }
+}
