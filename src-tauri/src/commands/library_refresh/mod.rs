@@ -49,6 +49,32 @@ pub struct LibraryJobState {
     pub lock: tokio::sync::Mutex<()>,
     pub progress: std::sync::Mutex<LibraryRefreshProgressDto>,
     pub cancel: Arc<AtomicBool>,
+    /// A job that shows its progress has begun, and has not ended: see [`Self::begin`].
+    claimed: AtomicBool,
+}
+
+/// A library job that shows its progress, from [`LibraryJobState::begin`] until it is dropped.
+pub struct LibraryJobGuard<'a> {
+    _lock: tokio::sync::MutexGuard<'a, ()>,
+    _claim: JobClaim<'a>,
+}
+
+/// Gives the place of the running job back, however the job ends.
+struct JobClaim<'a>(&'a LibraryJobState);
+
+impl Drop for JobClaim<'_> {
+    fn drop(&mut self) {
+        let job = self.0;
+        // A job that was dropped halfway must not look as if it ran for ever.
+        let progress = job.current();
+        if progress.running {
+            job.store(&LibraryRefreshProgressDto {
+                running: false,
+                ..progress
+            });
+        }
+        job.claimed.store(false, Ordering::Release);
+    }
 }
 
 impl LibraryJobState {
@@ -62,22 +88,35 @@ impl LibraryJobState {
 
     /// Starts a job once a silent one (folder watching, regrouping after an import) has ended.
     /// Refuses while one runs that shows its progress, because that can take long.
-    pub(super) async fn begin(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, CommandError> {
-        if self.current().running {
+    ///
+    /// The place is taken before the wait, so of two requests at the same moment the second one
+    /// is refused, and not started once the first is done.
+    pub(super) async fn begin(&self) -> Result<LibraryJobGuard<'_>, CommandError> {
+        if self.current().running || self.claimed.swap(true, Ordering::AcqRel) {
             return Err(CommandError::validation(
                 "A library refresh is already running",
             ));
         }
-        Ok(self.lock.lock().await)
+        let claim = JobClaim(self);
+        // A cancel from here on is meant for this job, also while it still prepares.
+        self.cancel.store(false, Ordering::Release);
+        Ok(LibraryJobGuard {
+            _lock: self.lock.lock().await,
+            _claim: claim,
+        })
     }
 
+    /// The cancel flag for the job that starts now. A job that began with [`Self::begin`] keeps a
+    /// cancel that was asked for since then.
     pub(super) fn reset_cancel(&self) -> Arc<AtomicBool> {
-        self.cancel.store(false, Ordering::Release);
+        if !self.claimed.load(Ordering::Acquire) {
+            self.cancel.store(false, Ordering::Release);
+        }
         Arc::clone(&self.cancel)
     }
 
     pub(super) fn request_cancel(&self) -> bool {
-        let running = self.current().running;
+        let running = self.current().running || self.claimed.load(Ordering::Acquire);
         if running {
             self.cancel.store(true, Ordering::Release);
         }
@@ -365,3 +404,7 @@ async fn regroup_after_update(app: &AppHandle, state: &AppState) -> Result<bool,
         .await?;
     Ok(changed)
 }
+
+#[cfg(test)]
+#[path = "job_state_test.rs"]
+mod tests;
