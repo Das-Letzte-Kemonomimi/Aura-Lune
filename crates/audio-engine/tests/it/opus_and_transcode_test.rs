@@ -273,3 +273,49 @@ fn test_transcode_rejects_same_input_and_output_path() {
     );
     assert_eq!(fs::read(&copy_path).unwrap(), original_bytes);
 }
+
+#[test]
+fn test_an_existing_file_is_kept_and_the_conversion_gets_a_free_name() {
+    let temp = TempTestDir::new("keeps_existing");
+    let input = fixture_path("test_sine_440hz.wav");
+    let wanted = temp.child("song.wav");
+    fs::write(&wanted, b"another recording").unwrap();
+
+    let second = Transcoder::transcode(&input, &wanted, ExportFormat::Wav).expect("first export");
+    let third = Transcoder::transcode(&input, &wanted, ExportFormat::Wav).expect("second export");
+
+    assert_eq!(fs::read(&wanted).unwrap(), b"another recording");
+    assert_eq!(second, temp.child("song (2).wav"));
+    assert_eq!(third, temp.child("song (3).wav"));
+    assert!(fs::metadata(&second).unwrap().len() > 44);
+    assert!(fs::metadata(&third).unwrap().len() > 44);
+    assert_eq!(
+        fs::read_dir(wanted.parent().unwrap()).unwrap().count(),
+        3,
+        "no temporary file is left"
+    );
+}
+
+#[test]
+fn test_a_free_name_is_used_as_it_is() {
+    let temp = TempTestDir::new("free_name");
+    let input = fixture_path("test_sine_440hz.wav");
+    let wanted = temp.child("song.wav");
+
+    let written = Transcoder::transcode(&input, &wanted, ExportFormat::Wav).expect("export");
+
+    assert_eq!(written, wanted);
+}
+
+#[test]
+fn test_a_failed_conversion_leaves_no_file_behind() {
+    let temp = TempTestDir::new("failed_export");
+    let input = temp.child("broken.wav");
+    fs::write(&input, b"not audio").unwrap();
+    let wanted = temp.child("song.opus");
+
+    Transcoder::transcode(&input, &wanted, ExportFormat::Opus { bitrate_kbps: 128 })
+        .expect_err("a broken source cannot be converted");
+
+    assert_eq!(fs::read_dir(input.parent().unwrap()).unwrap().count(), 1);
+}

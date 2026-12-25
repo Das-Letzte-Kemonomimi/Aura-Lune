@@ -648,7 +648,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `set_full_speed_in_background` | sync | 1 | Keeps the visuals at full speed while another window has the focus. |
 | `set_mini_player_mode` | sync | 1 | Turns the main window into the floating mini player and back. |
 | `show_desktop_notification` | async | 2 | — |
-| `transcode_file` | async | 1 | — |
+| `transcode_file` | async | 1 | Converts a file and returns where the result was saved. |
 
 ### `src-tauri/src/commands/system_icons.rs`
 

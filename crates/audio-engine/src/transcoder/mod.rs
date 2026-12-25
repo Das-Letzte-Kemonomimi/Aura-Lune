@@ -2,10 +2,11 @@
 //!
 //! SAFETY RULE:
 //! The input file is ALWAYS read-only. The app never modifies
-//! or deletes the source file.
+//! or deletes the source file, and an export never replaces a file that already exists.
 
 mod effects;
 mod encoder;
+mod output;
 mod run;
 
 use crate::error::AudioEngineError;
@@ -15,7 +16,7 @@ use encoder::link_encoder;
 use gst::prelude::*;
 use gstreamer as gst;
 use run::{run_to_end, seek_to_range};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tracing::{debug, error, info, warn};
 
 /// Audio format transcoder.
@@ -29,7 +30,7 @@ impl Transcoder {
         input_path: impl AsRef<Path>,
         output_path: impl AsRef<Path>,
         format: ExportFormat,
-    ) -> Result<(), AudioEngineError> {
+    ) -> Result<PathBuf, AudioEngineError> {
         Self::transcode_with_dsp(input_path, output_path, format, None, None)
     }
 
@@ -39,7 +40,7 @@ impl Transcoder {
         output_path: impl AsRef<Path>,
         format: ExportFormat,
         time_range: &TimeRange,
-    ) -> Result<(), AudioEngineError> {
+    ) -> Result<PathBuf, AudioEngineError> {
         Self::transcode_with_dsp(input_path, output_path, format, None, Some(time_range))
     }
 
@@ -54,7 +55,7 @@ impl Transcoder {
         format: ExportFormat,
         dsp_settings: Option<&DspExportSettings>,
         time_range: Option<&TimeRange>,
-    ) -> Result<(), AudioEngineError> {
+    ) -> Result<PathBuf, AudioEngineError> {
         Self::transcode_with_dsp_and_progress(
             input_path,
             output_path,
@@ -67,8 +68,10 @@ impl Transcoder {
 
     /// Variant that reports transcoding progress in real time (callback every ~150 ms).
     ///
-    /// The output is written to `<target>.partial` and replaces the target file only after EOS, so an
-    /// interrupted or failed export never leaves a half-written file or destroys an existing one.
+    /// The output is written to `<target>.partial` and gets its final name only after EOS, so an
+    /// interrupted or failed export never leaves a half-written file. An existing file is never
+    /// replaced: the export is then called `<name> (2)`, `<name> (3)`, … Returns the path of the
+    /// written file.
     pub fn transcode_with_dsp_and_progress<F>(
         input_path: impl AsRef<Path>,
         output_path: impl AsRef<Path>,
@@ -76,7 +79,7 @@ impl Transcoder {
         dsp_settings: Option<&DspExportSettings>,
         time_range: Option<&TimeRange>,
         progress_cb: Option<F>,
-    ) -> Result<(), AudioEngineError>
+    ) -> Result<PathBuf, AudioEngineError>
     where
         F: Fn(f64, u64, u64) + Send + 'static,
     {
@@ -101,7 +104,7 @@ impl Transcoder {
 
         let mut partial_name = output.as_os_str().to_owned();
         partial_name.push(".partial");
-        let partial = std::path::PathBuf::from(partial_name);
+        let partial = PathBuf::from(partial_name);
         let result = Self::transcode_to(
             input,
             &partial,
@@ -110,14 +113,14 @@ impl Transcoder {
             time_range,
             progress_cb,
         )
-        .and_then(|()| std::fs::rename(&partial, &output).map_err(AudioEngineError::Io));
+        .and_then(|()| output::move_to_free_name(&partial, &output).map_err(AudioEngineError::Io));
         if result.is_err() {
             let _ = std::fs::remove_file(&partial);
         }
         result
     }
 
-    fn resolve_with_ancestor(path: &Path) -> std::path::PathBuf {
+    fn resolve_with_ancestor(path: &Path) -> PathBuf {
         if let Ok(canon) = path.canonicalize() {
             return canon;
         }
