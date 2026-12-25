@@ -2399,6 +2399,7 @@
     "subtitle": "Tuta renominatio fasciculorum secundum notas metadatae",
     "noFilesToRename": "Nulli fasciculi renominandi sunt.",
     "renameSuccess": "Feliciter {0} fasciculi renominati sunt.",
+    "renamePartial": "Renominati sunt {0} ex {1} fasciculis. Ceteri nomina pristina servaverunt.",
     "renameError": "Error in renominando: {0}",
     "pattern": "Schema nominandi",
     "availableTags": "Notae praesto:",

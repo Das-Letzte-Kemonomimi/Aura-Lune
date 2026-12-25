@@ -2399,6 +2399,7 @@
     "subtitle": "Sichere Dateiumbenennung anhand von Metadaten-Tags",
     "noFilesToRename": "Keine Dateien müssen umbenannt werden.",
     "renameSuccess": "Erfolgreich {0} Dateien umbenannt.",
+    "renamePartial": "{0} von {1} Dateien umbenannt. Die übrigen haben ihren alten Namen behalten.",
     "renameError": "Fehler beim Umbenennen: {0}",
     "pattern": "Dateinamensmuster",
     "availableTags": "Verfügbare Tags:",

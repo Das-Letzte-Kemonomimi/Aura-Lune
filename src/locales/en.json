@@ -2399,6 +2399,7 @@
     "subtitle": "Safe batch renaming based on audio metadata tags",
     "noFilesToRename": "No files require renaming.",
     "renameSuccess": "Successfully renamed {0} files.",
+    "renamePartial": "Renamed {0} of {1} files. The others kept their old names.",
     "renameError": "Renaming error: {0}",
     "pattern": "Filename Pattern",
     "availableTags": "Available tags:",
