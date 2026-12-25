@@ -5,7 +5,7 @@
 //! other word, such as "live", "remix" or "karaoke", has to be on both sides.
 
 use crate::album_grouping::{UNKNOWN_ARTIST, album_title_key, is_various_artists};
-use crate::artist_credit::{artist_match_key, fold_for_match, primary_artist_name};
+use crate::artist_credit::{artist_match_key, fold_title_for_match, primary_artist_name};
 use unicode_normalization::UnicodeNormalization;
 
 /// How far apart the two lengths of one recording can be. Online lengths are whole seconds.
@@ -51,15 +51,30 @@ const VERSION_WORDS: &[&str] = &[
     "karaoke",
     "live",
     "mix",
+    "part",
+    "pt",
     "remix",
+    "remixed",
     "slowed",
     "sped",
+    "stripped",
+    "unplugged",
     "version",
 ];
 
 /// An album with such a word holds other performances of songs, under the same titles.
-const PERFORMANCE_ALBUM_WORDS: &[&str] =
-    &["live", "unplugged", "karaoke", "instrumental", "tribute"];
+const PERFORMANCE_ALBUM_WORDS: &[&str] = &[
+    "live",
+    "vivo",
+    "unplugged",
+    "karaoke",
+    "instrumental",
+    "instrumentals",
+    "acapella",
+    "acappella",
+    "cappella",
+    "tribute",
+];
 
 const BRACKETS: &[(char, char)] = &[('(', ')'), ('[', ']'), ('{', '}'), ('【', '】')];
 
@@ -86,7 +101,11 @@ fn is_noise(text: &str) -> bool {
         return false;
     };
     if is(FEATURE_WORDS, first) {
-        return words.len() > 1 && !words.iter().any(|word| is(VERSION_WORDS, word));
+        // A bracket after the guests, such as "(Ao Vivo)", says something else about the song.
+        let bracket = |c| BRACKETS.iter().any(|(open, _)| *open == c);
+        return words.len() > 1
+            && !text.contains(bracket)
+            && !words.iter().any(|word| is(VERSION_WORDS, word));
     }
     let remaster = words.iter().any(|word| word.starts_with("remaster"));
     words
@@ -163,20 +182,24 @@ pub fn strip_noise(title: &str) -> String {
 
 /// The words of `text` in order, without case, accents and punctuation.
 fn words_key(text: &str) -> String {
-    fold_for_match(text)
+    fold_title_for_match(text)
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-/// The identity of a song title. Unlike an artist's, the order of its words counts.
+/// The identity of a song or album title. Unlike an artist's, the order of its words counts.
 pub fn song_title_key(title: &str) -> String {
-    let key = words_key(&strip_noise(title));
-    // A title of symbols only, or of noise only.
-    if key.is_empty() {
+    let plain = strip_noise(title);
+    let key = words_key(&plain);
+    if !key.is_empty() {
+        key
+    } else if plain.is_empty() {
+        // A title of noise only.
         album_title_key(title)
     } else {
-        key
+        // A title of symbols only.
+        album_title_key(&plain)
     }
 }
 
@@ -199,18 +222,32 @@ fn is_no_artist(text: &str) -> bool {
         || is_play_count(text)
 }
 
+fn split_each<'a>(pieces: &[&'a str], separators: [&str; 2]) -> Vec<&'a str> {
+    separators
+        .iter()
+        .fold(pieces.to_vec(), |pieces, separator| {
+            pieces
+                .iter()
+                .flat_map(|piece| piece.split(separator))
+                .collect()
+        })
+}
+
 /// Every name the artist text of an online item may stand for: the text as a whole, its first
 /// credit and each of its pieces. Services join several artists, and other details, into one line.
 pub fn online_artists(text: &str) -> Vec<String> {
-    let mut pieces = vec![text.trim()];
-    for separator in [" • ", " · ", ", ", " & "] {
-        pieces = pieces
-            .iter()
-            .flat_map(|piece| piece.split(separator))
-            .collect();
-    }
+    const JOINS: [&str; 2] = [", ", " & "];
+    let parts = split_each(&[text.trim()], [" • ", " · "]);
+    // A name can hold a join itself, as "Tyler, The Creator" does: so also everything of a part
+    // up to each of its joins.
+    let runs = parts.iter().flat_map(|part| {
+        let ends = JOINS.iter().flat_map(|join| part.match_indices(join));
+        ends.map(|(at, _)| &part[..at]).chain([*part])
+    });
     let mut names: Vec<String> = Vec::new();
-    let all = std::iter::once(text).chain(pieces);
+    let all = std::iter::once(text)
+        .chain(runs)
+        .chain(split_each(&parts, JOINS));
     for piece in all.map(str::trim).filter(|piece| !is_no_artist(piece)) {
         for name in [piece.to_string(), primary_artist_name(piece)] {
             if !is_no_artist(&name) && !names.contains(&name) {
@@ -393,6 +430,7 @@ pub fn pick_library_song<'a>(
 #[derive(Debug, Clone)]
 pub struct WantedAlbum {
     titles: Vec<String>,
+    key: String,
     artists: Vec<String>,
 }
 
@@ -411,12 +449,27 @@ impl WantedAlbum {
             .iter()
             .filter_map(|name| artist_key(name))
             .collect();
-        Self { titles, artists }
+        Self {
+            titles,
+            key: song_title_key(title),
+            artists,
+        }
     }
 
-    /// The titles to look for, trimmed and in the lower case of SQLite.
+    /// Titles as a library may spell them, trimmed and in the lower case of SQLite, to find
+    /// albums whose artists are not sorted out yet.
     pub fn titles(&self) -> &[String] {
         &self.titles
+    }
+
+    /// The keys of the artists whose albums to look through.
+    pub fn artist_keys(&self) -> impl Iterator<Item = &str> {
+        self.artists.iter().map(String::as_str)
+    }
+
+    /// Whether a library album with this [`song_title_key`] has the online album's title.
+    pub fn is_titled(&self, key: &str) -> bool {
+        self.key == key
     }
 
     /// Whether an album of this album artist is by one of the online album's artists.

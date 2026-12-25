@@ -1189,6 +1189,47 @@ async fn a_single_download_is_recorded_under_the_id_asked_for_and_the_id_reporte
 }
 
 #[tokio::test]
+async fn a_new_file_under_a_deleted_songs_name_keeps_none_of_its_origins() {
+    let sb = TestSandbox::new("origin-reused-path");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let first = download_into(
+        &sb,
+        &db,
+        "https://music.youtube.com/watch?v=first",
+        "finish first Song opus",
+    )
+    .await;
+    let path = first.items[0].file_path.clone().unwrap();
+    let track = first.items[0].track.as_ref().unwrap().id;
+
+    // No scan sees the file go, so its row is there for the next file of this name.
+    std::fs::remove_file(&path).unwrap();
+    let second = download_into(
+        &sb,
+        &db,
+        "https://music.youtube.com/watch?v=second",
+        "finish second Song opus",
+    )
+    .await;
+    assert_eq!(second.items[0].file_path.as_deref(), Some(path.as_str()));
+    assert_eq!(second.items[0].track.as_ref().unwrap().id, track);
+    assert_eq!(origins(&db).await, [("second".to_string(), track)]);
+
+    // Nor does a file from another site, which records no video of its own.
+    std::fs::remove_file(&path).unwrap();
+    let elsewhere = download_into(
+        &sb,
+        &db,
+        "https://soundcloud.com/artist/song",
+        "mkdir -p \"_/_/_/s1/$layout\" && cp \"$fix\" \"_/_/_/s1/${layout}Song.opus\"\n\
+         printf 'AURALUNE_DONE\\ts1\\thttps://soundcloud.com/artist/song\\t\"%s/_/_/_/s1/%sSong.opus\"\\t{\"title\": \"Song\"}\\tNA\\n' \"$out_dir\" \"$layout\"",
+    )
+    .await;
+    assert_eq!(elsewhere.items[0].track.as_ref().unwrap().id, track);
+    assert_eq!(origins(&db).await, []);
+}
+
+#[tokio::test]
 async fn a_song_yt_dlp_did_not_report_is_recorded_too() {
     let sb = TestSandbox::new("origin-unreported");
     let db = Arc::new(Database::new_in_memory().await.unwrap());

@@ -51,7 +51,11 @@ async fn no_lookup_reads_a_whole_table() {
                 CANDIDATES_SQL,
                 &[r#"["artist 7"]"#, r#"["song 7"]"#][..],
             ),
-            ("albums", ALBUMS_SQL, &[r#"["album 7"]"#][..]),
+            (
+                "albums",
+                ALBUMS_SQL,
+                &[r#"["album 7"]"#, r#"["artist 7"]"#][..],
+            ),
         ] {
             let scans = full_scans(&db, sql, binds).await;
             assert!(scans.is_empty(), "{name}, analyze {analyze}: {scans:?}");

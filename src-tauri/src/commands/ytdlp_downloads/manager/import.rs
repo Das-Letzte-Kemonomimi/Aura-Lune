@@ -291,7 +291,17 @@ impl YtDlpDownloadManager {
             .get_tracks_with_album_by_paths(&lookup_paths)
             .await
             .unwrap_or_default();
-        Ok(tracks.into_values().next().map(|(t, _)| t))
+        let track = tracks.into_values().next().map(|(t, _)| t);
+        // The file is new, but its row may be that of a file which was deleted under this name.
+        if let Some(ref track) = track
+            && let Err(e) = self.db.clear_track_origins(track.id).await
+        {
+            warn!(
+                "Failed to forget the earlier origins of track {}: {e}",
+                track.id
+            );
+        }
+        Ok(track)
     }
 
     fn count_repeat(&self, job_id: &str, song: &StagedSong) {
