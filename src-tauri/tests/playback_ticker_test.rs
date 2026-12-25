@@ -5,6 +5,7 @@ use auralune_desktop::setup::playback_ticker::{
 };
 use auralune_desktop::setup::window_activity::WindowActivity;
 use domain::PlaybackState;
+use domain::listening::{EndReason, ListeningTracker};
 use domain::output_path::AudioPathInfo;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
@@ -255,4 +256,57 @@ fn a_stopped_status_that_is_loading_keeps_the_fast_tick() {
         next_interval(&sample_dto(PlaybackState::Playing, 0)),
         TICK_PLAYING
     );
+}
+
+fn queue_track(id: &str, track_id: i64) -> QueueItem {
+    QueueItem {
+        id: id.into(),
+        track_id: Some(track_id),
+        uri: format!("/music/{id}.flac"),
+        title: id.into(),
+        artist: "Test".into(),
+        album: None,
+        duration_ms: 180_000,
+    }
+}
+
+#[test]
+fn a_loading_status_is_not_sampled_as_playing() {
+    let loading = PlaybackStatusDto {
+        is_loading: true,
+        ..sample_dto(PlaybackState::Playing, 179_900)
+    };
+    assert!(!playback_sample(&loading, 0, 0, 0).playing);
+}
+
+/// The queue moves before the old source is gone, so a slow load shows the new track with the old
+/// one's state and position for a while.
+#[test]
+fn a_slow_load_adds_no_play_for_the_track_that_loads() {
+    let status = |id: &str, track_id, state, position_ms, is_loading| PlaybackStatusDto {
+        current_track: Some(queue_track(id, track_id)),
+        is_loading,
+        ..sample_dto(state, position_ms)
+    };
+    let playing = PlaybackState::Playing;
+    let mut ticks = vec![
+        status("a", 1, playing, 179_800, false),
+        status("a", 1, playing, 179_850, false),
+        status("a", 1, playing, 179_900, false),
+    ];
+    ticks.extend((0..6).map(|_| status("b", 2, playing, 179_900, true)));
+    ticks.push(status("b", 2, PlaybackState::Stopped, 0, true));
+    ticks.extend((1..=3).map(|n| status("b", 2, playing, n * 50, false)));
+
+    let mut tracker = ListeningTracker::new();
+    let ended: Vec<_> = ticks
+        .iter()
+        .enumerate()
+        .flat_map(|(n, status)| {
+            tracker.on_sample(&playback_sample(status, n as u64 * 50, 1_700_000_000, 0))
+        })
+        .map(|update| (update.track_id, update.end_reason))
+        .collect();
+
+    assert_eq!(ended, [(1, Some(EndReason::Completed))]);
 }
