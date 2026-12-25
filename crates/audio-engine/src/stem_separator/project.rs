@@ -38,7 +38,7 @@ impl StemSeparator {
         let requested = |pack: &str| {
             requested_pack_ids
                 .iter()
-                .any(|id| id == pack || id == "pack_dsp_cascade")
+                .any(|id| id == pack || id == BUILT_IN_STEM_ENGINE_ID)
         };
         let has_drum_pieces = requested("pack_drum_pieces");
         let has_vocal_harmonies = requested("pack_vocal_harmonies");

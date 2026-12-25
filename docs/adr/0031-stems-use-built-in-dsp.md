@@ -5,17 +5,17 @@
 
 ## Context
 
-The app offers HTDemucs and other separation models for download, but no code in this repository loads or runs them, and no trace of such code was found in the commit history (see also [ADR 0023](0023-in-process-sound-similarity-model.md)). Whether this is a deliberate choice or unfinished work: **rationale unknown**.
+The app offered HTDemucs and other separation models for download, but no code in this repository loads or runs them, and no trace of such code was found in the commit history (see also [ADR 0023](0023-in-process-sound-similarity-model.md)). Whether this is a deliberate choice or unfinished work: **rationale unknown**.
 
 ## Decision
 
-Every separation uses the in-house harmonic/percussive algorithm (HPSS) with filters. The selected model only labels the result.
+Every separation uses the in-house harmonic/percussive algorithm (HPSS) with filters. Models that nothing runs are not offered for download.
 
 ## Consequences
 
 - Separation works offline with nothing to download.
-- Downloading a separation model does not change the result.
-- Results are labelled with a model name that did not produce them.
+- New results are labelled with the built-in engine. Results from before this change keep the model name that they were saved with.
+- A model downloaded by an earlier version stays listed as unused until the user deletes it.
 
 ## Sources
 
