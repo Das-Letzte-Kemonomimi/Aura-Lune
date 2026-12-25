@@ -208,6 +208,12 @@ describe('safety copies', () => {
     expect(argsOf('delete_safety_copy')).toEqual({ fileName: copy.file_name });
   });
 
+  it('says that a copy is from before an update of the app', async () => {
+    answer({ list_safety_copies: [{ ...copy, reason: 'app_update' }] });
+    await renderPage();
+    expect(screen.getByText(new RegExp(t.reasons.app_update))).toBeTruthy();
+  });
+
   it('marks a damaged copy, which can only be deleted', async () => {
     const damaged = { ...copy, file_name: 'safety-1780000001.db', damaged: true };
     answer({ list_safety_copies: [damaged, copy] });

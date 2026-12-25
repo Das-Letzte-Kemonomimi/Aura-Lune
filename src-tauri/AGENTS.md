@@ -15,7 +15,7 @@ src-tauri/
 ├── src/
 │   ├── main.rs           # Entry point, calls lib::run()
 │   ├── lib.rs            # Builder: plugins, AppState, generate_handler![…], run events
-│   ├── setup/            # app_init, pending_maintenance, database_swap, restore, window_layout, startup_tasks, autoplay, playback_ticker, silence_trim, tray, window_activity,
+│   ├── setup/            # app_init, pending_maintenance, damaged_library, database_swap, restore, window_layout, startup_tasks, autoplay, playback_ticker, silence_trim, tray, window_activity,
 │   │                     # update_checker, shutdown, fatal
 │   ├── platform/         # OS façades (mod.rs + linux.rs/windows.rs): browser, dialogs, env,
 │   │                     # fonts, health, icons, notifications, paths, secrets, updater

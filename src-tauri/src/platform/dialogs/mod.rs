@@ -32,6 +32,15 @@ pub fn dialog_outcome(exit_code: Option<i32>, stdout: &str) -> DialogOutcome {
     }
 }
 
+/// The answer to a yes-or-no question of kdialog or zenity; `None` when it could not be asked.
+pub fn dialog_answer(exit_code: Option<i32>) -> Option<bool> {
+    match exit_code {
+        Some(0) => Some(true),
+        Some(1) => Some(false),
+        _ => None,
+    }
+}
+
 /// A kdialog filter (`*.a *.b|Label`) in the order zenity wants (`Label | *.a *.b`).
 pub fn zenity_filter(kdialog_filter: &str) -> String {
     match kdialog_filter.split_once('|') {
@@ -77,4 +86,10 @@ pub fn open_external_url(url: &str) -> Result<(), CommandError> {
 
 pub fn report_fatal_startup_error(message: &str) {
     imp::report_fatal_startup_error(message);
+}
+
+/// Asks a yes-or-no question before the app window exists. `false` when it could not be asked.
+/// `yes` is the label of the button that agrees, where the system lets it be named.
+pub fn ask_at_startup(question: &str, yes: &str) -> bool {
+    imp::ask_at_startup(question, yes)
 }

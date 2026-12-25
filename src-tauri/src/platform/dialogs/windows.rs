@@ -11,7 +11,9 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUn
 use windows::Win32::UI::Shell::{
     ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW, SW_SHOWNORMAL};
+use windows::Win32::UI::WindowsAndMessaging::{
+    IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW, SW_SHOWNORMAL,
+};
 use windows::core::{PCWSTR, w};
 
 fn to_wide_null(s: impl AsRef<OsStr>) -> Vec<u16> {
@@ -228,4 +230,19 @@ pub(super) fn report_fatal_startup_error(message: &str) {
             MB_OK | MB_ICONERROR,
         );
     }
+}
+
+/// A message box always has the buttons Yes and No.
+pub(super) fn ask_at_startup(question: &str, _yes: &str) -> bool {
+    let wide_text = to_wide_null(question);
+    // SAFETY: `wide_text` and literal title are NUL-terminated UTF-16 strings.
+    let answer = unsafe {
+        MessageBoxW(
+            None,
+            PCWSTR(wide_text.as_ptr()),
+            w!("Aura-Lune"),
+            MB_YESNO | MB_ICONWARNING,
+        )
+    };
+    answer == IDYES
 }
