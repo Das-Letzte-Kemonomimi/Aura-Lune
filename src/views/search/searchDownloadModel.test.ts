@@ -111,6 +111,18 @@ describe('collectionDownloadState', () => {
     expect(collectionDownloadState([job], 'OLAK5uy_abc')).toEqual({ status: 'failed', error: job.error });
   });
 
+  it('leaves the retry of a partly downloaded choice of songs to the Downloads page', () => {
+    // A retry from Search would download the whole list.
+    const partial = { url: ALBUM_URL, is_playlist: true, state: 'Completed' as const, completed_items: 1, total_items: 2 };
+
+    for (const chosen of [{ selected_indices: [1, 2] }, { max_items: 2 }]) {
+      expect(collectionDownloadState([downloadJob({ ...partial, ...chosen })], 'OLAK5uy_abc')).toEqual({ status: 'idle' });
+    }
+    const whole = downloadJob({ id: 'whole', url: ALBUM_URL, is_playlist: true, state: 'Completed', completed_items: 2, total_items: 2 });
+    const later = downloadJob({ ...partial, id: 'chosen', selected_indices: [1, 2] });
+    expect(collectionDownloadState([whole, later], 'OLAK5uy_abc')).toEqual({ status: 'done' });
+  });
+
   it('does not take the download of one track for its playlist', () => {
     const single = downloadJob({ url: 'https://music.youtube.com/watch?v=vid1&list=PL123' });
 

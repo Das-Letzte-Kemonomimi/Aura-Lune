@@ -76,6 +76,14 @@ fn download_args_ask_for_progress_and_live_through_a_failed_cover() {
     assert!(args.iter().any(|a| a == "--ignore-errors"));
     assert!(args.iter().any(|a| a == "--embed-thumbnail"));
     assert!(args.windows(2).any(|w| w == ["--print", AFTER_MOVE_PRINT]));
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--progress-template", PROGRESS_TEMPLATE])
+    );
+    // The size of the list comes with both lines, and titles as ASCII JSON.
+    assert!(PROGRESS_TEMPLATE.ends_with("\t%(info.n_entries)s"));
+    assert!(PROGRESS_TEMPLATE.contains("\t%(info.title)j\t"));
+    assert!(AFTER_MOVE_PRINT.ends_with("\t%(n_entries)s"));
     // `info.` is a prefix of the progress template only; in `--print` it gives `NA`.
     assert!(!AFTER_MOVE_PRINT.contains("info."));
 
@@ -314,14 +322,16 @@ fn parse_stdout_line_reads_progress_lines() {
 
 #[test]
 fn parse_stdout_line_reads_done_lines() {
-    let done = |filepath: &str, info: Option<YtDlpItemInfo>| {
+    let done_of = |filepath: &str, info: Option<YtDlpItemInfo>, listed_entries| {
         Some(YtDlpStdoutLine::ItemDone {
             video_id: Some("vid1".to_string()),
             source_url: Some("https://music.youtube.com/watch?v=vid1".to_string()),
             filepath: PathBuf::from(filepath),
             info,
+            listed_entries,
         })
     };
+    let done = |filepath: &str, info| done_of(filepath, info, None);
     let head = "AURALUNE_DONE\tvid1\thttps://music.youtube.com/watch?v=vid1";
 
     assert_eq!(
@@ -344,6 +354,17 @@ fn parse_stdout_line_reads_done_lines() {
     assert_eq!(
         parse_stdout_line(&format!("{head}\t/tmp/a.opus")),
         done("/tmp/a.opus", None)
+    );
+    assert_eq!(
+        parse_stdout_line(&format!("{head}\t\"/tmp/a.opus\"\t{{}}\t12")),
+        done_of(
+            "/tmp/a.opus",
+            Some(YtDlpItemInfo {
+                title: None,
+                track: None
+            }),
+            Some(12)
+        )
     );
 }
 

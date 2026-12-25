@@ -10,7 +10,7 @@ pub const DONE_PREFIX: &str = "AURALUNE_DONE\t";
 /// Text goes through `%(…)j`: JSON is plain ASCII whatever code page yt-dlp writes in. The video's
 /// fields carry an `info.` prefix here and none in `--print`.
 pub const PROGRESS_TEMPLATE: &str = "download:AURALUNE_PROGRESS\t%(info.id)s\t%(info.title)j\t%(progress._percent_str)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s\t%(info.n_entries)s";
-pub const AFTER_MOVE_PRINT: &str = "after_move:AURALUNE_DONE\t%(id)s\t%(webpage_url)s\t%(filepath)j\t%(.{track,title,artists,artist,album,album_artist,release_year,release_date,playlist_index,playlist_count,playlist_id,thumbnail,uploader})j";
+pub const AFTER_MOVE_PRINT: &str = "after_move:AURALUNE_DONE\t%(id)s\t%(webpage_url)s\t%(filepath)j\t%(.{track,title,artists,artist,album,album_artist,release_year,release_date,playlist_index,playlist_count,playlist_id,thumbnail,uploader})j\t%(n_entries)s";
 
 /// yt-dlp `--audio-format` for the codec the UI asked for. `best` ("Original", the default)
 /// copies the downloaded audio stream without re-encoding.
@@ -334,6 +334,8 @@ pub enum YtDlpStdoutLine {
         source_url: Option<String>,
         filepath: PathBuf,
         info: Option<YtDlpItemInfo>,
+        /// As in [`ParsedProgress`]: a song already on disk has this line only.
+        listed_entries: Option<usize>,
     },
 }
 
@@ -381,6 +383,10 @@ fn parse_u64_field(raw: &str) -> Option<u64> {
     }
 }
 
+fn parse_count(raw: &str) -> Option<usize> {
+    parse_u64_field(raw).map(|n| n as usize)
+}
+
 fn parse_f64_field(raw: &str) -> Option<f64> {
     let val = clean_field(raw)?.parse::<f64>().ok()?;
     if val.is_finite() && val >= 0.0 {
@@ -406,10 +412,7 @@ pub fn parse_stdout_line(line: &str) -> Option<YtDlpStdoutLine> {
             total_bytes: parse_u64_field(fields[4]),
             speed_bytes_per_sec: parse_f64_field(fields[5]),
             eta_seconds: parse_u64_field(fields[6]),
-            listed_entries: fields
-                .get(7)
-                .and_then(|raw| parse_u64_field(raw))
-                .map(|n| n as usize),
+            listed_entries: fields.get(7).and_then(|raw| parse_count(raw)),
         }));
     }
 
@@ -426,6 +429,7 @@ pub fn parse_stdout_line(line: &str) -> Option<YtDlpStdoutLine> {
             info: fields
                 .get(3)
                 .and_then(|json| serde_json::from_str(json).ok()),
+            listed_entries: fields.get(4).and_then(|raw| parse_count(raw)),
         });
     }
 

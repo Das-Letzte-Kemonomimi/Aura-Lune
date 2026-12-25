@@ -77,10 +77,11 @@ progress() {
     printf 'AURALUNE_PROGRESS\t%s\t"%s"\t%s\t%s\t200\t500.0\t1\t%s\n' "$1" "$2" "$3" "${5:-100}" "$4"
   fi
 }
-# finish ID NAME EXT: writes the file and reports it
+# finish ID NAME EXT [ENTRIES]: writes the file and reports it. A song already on disk gets
+# this line and no progress.
 finish() {
   cp "$fix" "$out_dir/$2.$3"
-  printf 'AURALUNE_DONE\t%s\thttps://music.youtube.com/watch?v=%s\t"%s/%s.%s"\t{"title": "%s"}\n' "$1" "$1" "$out_dir" "$2" "$3" "$2"
+  printf 'AURALUNE_DONE\t%s\thttps://music.youtube.com/watch?v=%s\t"%s/%s.%s"\t{"title": "%s"}\t%s\n' "$1" "$1" "$out_dir" "$2" "$3" "$2" "${4:-NA}"
 }
 wait_for() { while [ ! -e "$1" ]; do sleep 0.02; done; }
 "#;
@@ -763,6 +764,7 @@ async fn a_file_that_was_not_converted_is_not_called_finished() {
         "flac",
         "progress vid1 Broken '100.0%' NA\n\
          finish vid1 Broken webm\n\
+         echo 'ERROR: WARNING: unable to obtain file audio codec with ffprobe' >&2\n\
          echo 'ERROR: Error opening input files: Invalid data found' >&2\n\
          echo 'ERROR: Supported filetypes for thumbnail embedding are: mp3' >&2\n\
          exit 1",
@@ -776,12 +778,10 @@ async fn a_file_that_was_not_converted_is_not_called_finished() {
         finished.items[0].error.as_deref(),
         Some("Error opening input files: Invalid data found")
     );
-    assert!(
-        finished
-            .error
-            .unwrap()
-            .contains("Error opening input files")
-    );
+    let error = finished.error.unwrap();
+    assert!(error.contains("Error opening input files"), "{error}");
+    // yt-dlp only mentions ffprobe here; nothing is missing from the computer.
+    assert!(!error.contains("ffmpeg is missing"), "{error}");
 }
 
 #[tokio::test]
@@ -838,4 +838,252 @@ async fn youtube_downloads_are_not_told_to_skip_the_conversion_instead_of_ffmpeg
     let error = finished.error.unwrap();
     assert!(error.contains("ffmpeg is missing"), "{error}");
     assert!(!error.contains("Original"), "{error}");
+}
+
+/// Downloads a list with "max items" set, as the URL form can.
+async fn run_limited(sb: &TestSandbox, max_items: u32, body: &str) -> YtDlpJobDto {
+    let manager = manager_running(sb, sb.fake_ytdlp(body)).await;
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: ALBUM_URL.to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            download_playlist: Some(true),
+            max_items: Some(max_items),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    wait_until_terminal(&manager, &job.id).await
+}
+
+#[tokio::test]
+async fn a_list_that_holds_a_song_twice_is_complete_once_every_song_arrived() {
+    let sb = TestSandbox::new("twice");
+    let finished = run_to_end(
+        &sb,
+        ALBUM_URL,
+        "original",
+        "progress vidA First '100.0%' 3\n\
+         finish vidA First opus 3\n\
+         progress vidB Second '100.0%' 3\n\
+         finish vidB Second opus 3\n\
+         finish vidA First opus 3",
+    )
+    .await;
+
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!((finished.completed_items, finished.total_items), (2, 2));
+    assert_eq!(finished.error, None);
+}
+
+#[tokio::test]
+async fn a_song_that_could_not_be_extracted_is_not_missing_once_the_limit_is_reached() {
+    let sb = TestSandbox::new("limit-reached");
+    let finished = run_limited(
+        &sb,
+        2,
+        "progress vidA First '100.0%' 5\n\
+         finish vidA First opus 5\n\
+         echo 'ERROR: [youtube] gone: Video unavailable' >&2\n\
+         progress vidC Third '100.0%' 5\n\
+         finish vidC Third opus 5\n\
+         exit 101",
+    )
+    .await;
+
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!((finished.completed_items, finished.total_items), (2, 2));
+    assert_eq!(finished.error, None);
+    assert!(
+        finished.items.iter().any(
+            |i| i.external_id.as_deref() == Some("gone") && i.state == DownloadJobState::Failed
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_limit_that_was_not_reached_counts_only_what_is_short_of_it() {
+    let sb = TestSandbox::new("limit-short");
+    let finished = run_limited(
+        &sb,
+        3,
+        "progress vidA First '100.0%' 4\n\
+         finish vidA First opus 4\n\
+         echo 'ERROR: [youtube] gone: Video unavailable' >&2\n\
+         echo 'ERROR: [youtube] lost: Private video' >&2\n\
+         progress vidD Fourth '100.0%' 4\n\
+         finish vidD Fourth opus 4\n\
+         exit 1",
+    )
+    .await;
+
+    assert_eq!(
+        finished.error.as_deref(),
+        Some("1 of 3 songs could not be downloaded.")
+    );
+}
+
+#[tokio::test]
+async fn songs_already_on_disk_count_against_the_whole_list() {
+    let sb = TestSandbox::new("on-disk");
+    let go = sb.root.join("go");
+    let script = sb.fake_ytdlp(&format!(
+        "finish vidA One opus 4\n\
+         finish vidB Two opus 4\n\
+         finish vidC Three opus 4\n\
+         wait_for '{}'\n\
+         exit 1",
+        go.display()
+    ));
+    let manager = manager_running(&sb, script).await;
+    let job = enqueue_as(&sb, &manager, ALBUM_URL, "original").await;
+
+    let waiting = wait_for_job(&manager, &job.id, "three songs", |j| j.completed_items == 3).await;
+    assert_eq!((waiting.total_items, waiting.percent), (4, 75.0));
+
+    std::fs::write(&go, "").unwrap();
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(
+        finished.error.as_deref(),
+        Some("1 of 4 songs could not be downloaded.")
+    );
+}
+
+#[tokio::test]
+async fn the_percentage_does_not_fall_when_a_list_inside_a_list_starts() {
+    let sb = TestSandbox::new("nested");
+    // yt-dlp counts only the inner list it is in.
+    let script = sb.fake_ytdlp(&format!(
+        "progress vidA One '100.0%' 2\n\
+         finish vidA One opus 2\n\
+         progress vidB Two '100.0%' 2\n\
+         finish vidB Two opus 2\n\
+         wait_for '{go}1'\n\
+         progress vidC Three ' 10.0%' 4\n\
+         wait_for '{go}2'\n\
+         finish vidC Three opus 4",
+        go = sb.root.join("go").display()
+    ));
+    let manager = manager_running(&sb, script).await;
+    let job = enqueue_as(&sb, &manager, ALBUM_URL, "original").await;
+
+    let first = wait_for_job(&manager, &job.id, "the first list", |j| {
+        j.completed_items == 2
+    })
+    .await;
+    assert_eq!(first.percent, 100.0);
+
+    std::fs::write(sb.root.join("go1"), "").unwrap();
+    let second = wait_for_job(&manager, &job.id, "the second list", |j| j.items.len() == 3).await;
+    assert_eq!(second.percent, 100.0);
+    std::fs::write(sb.root.join("go2"), "").unwrap();
+    wait_until_terminal(&manager, &job.id).await;
+}
+
+#[tokio::test]
+async fn a_list_address_downloaded_with_the_switch_off_is_still_counted_as_a_list() {
+    let sb = TestSandbox::new("switch-off");
+    let go = sb.root.join("go");
+    // `--no-playlist` cannot limit an address that names only a list.
+    let script = sb.fake_ytdlp(&format!(
+        "progress vidA First '100.0%' 3\n\
+         finish vidA First opus 3\n\
+         wait_for '{}'\n\
+         progress vidB Second '100.0%' 3\n\
+         finish vidB Second opus 3\n\
+         echo 'ERROR: [youtube] vidC: Private video' >&2\n\
+         exit 1",
+        go.display()
+    ));
+    let manager = manager_running(&sb, script).await;
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: ALBUM_URL.to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            download_playlist: Some(false),
+            max_items: Some(1),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let first = wait_for_job(&manager, &job.id, "the first song", |j| {
+        j.completed_items == 1
+    })
+    .await;
+    assert!(first.is_playlist);
+    assert_eq!(first.total_items, 3);
+    assert!(first.percent < 34.0, "{}", first.percent);
+
+    std::fs::write(&go, "").unwrap();
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.items.len(), 3);
+    assert_eq!(
+        finished.error.as_deref(),
+        Some("1 of 3 songs could not be downloaded.")
+    );
+    // yt-dlp never got the limit, so a retry must not start applying it.
+    assert_eq!(finished.max_items, None);
+}
+
+/// The reason given to the unconverted song of a list whose stderr is `errors`.
+async fn reason_of_the_broken_song(tag: &str, errors: &[&str]) -> Option<String> {
+    let sb = TestSandbox::new(tag);
+    let stderr: String = errors
+        .iter()
+        .map(|line| format!("echo 'ERROR: {line}' >&2\n"))
+        .collect();
+    let finished = run_to_end(
+        &sb,
+        ALBUM_URL,
+        "original",
+        &format!(
+            "progress vidA First '100.0%' 2\n\
+             finish vidA First opus 2\n\
+             progress bad Broken '100.0%' 2\n\
+             finish bad Broken webm 2\n\
+             {stderr}exit 1"
+        ),
+    )
+    .await;
+    finished
+        .items
+        .into_iter()
+        .find(|i| i.external_id.as_deref() == Some("bad"))
+        .and_then(|i| i.error)
+}
+
+#[tokio::test]
+async fn a_failed_song_of_a_list_is_not_given_another_songs_cover_error() {
+    let reason = reason_of_the_broken_song(
+        "cover-reasons",
+        &[
+            "Error opening input files: Invalid data found",
+            "Unable to embed using ffprobe & ffmpeg; Conversion failed!",
+            "Conversion failed!",
+        ],
+    )
+    .await;
+
+    assert_eq!(
+        reason.as_deref(),
+        Some("Error opening input files: Invalid data found")
+    );
+}
+
+#[tokio::test]
+async fn a_failed_song_of_a_list_gets_no_guessed_reason() {
+    let reason = reason_of_the_broken_song(
+        "two-reasons",
+        &[
+            "Error opening input files: Invalid data found",
+            "unable to download video data: HTTP Error 403",
+        ],
+    )
+    .await;
+
+    assert_eq!(
+        reason.as_deref(),
+        Some("yt-dlp could not finish this song.")
+    );
 }

@@ -48,8 +48,8 @@ pub(super) struct StderrLog {
     tail: VecDeque<String>,
     /// The `ERROR:` lines that name a video. Kept apart, so warnings cannot push them out.
     by_video: Vec<(String, String)>,
-    /// The last `ERROR:` line that names none.
-    other: Option<String>,
+    /// The different `ERROR:` lines that name none, oldest first.
+    unnamed: Vec<String>,
 }
 
 impl StderrLog {
@@ -63,8 +63,10 @@ impl StderrLog {
                 message,
             }) => self.by_video.push((id, message)),
             // A cover that could not be embedded never costs a song, so it explains no failure.
-            Some(YtDlpError { message, .. }) if !is_cover_error(&message) => {
-                self.other = Some(message);
+            Some(YtDlpError { message, .. })
+                if !is_cover_error(&message) && !self.unnamed.contains(&message) =>
+            {
+                self.unnamed.push(message);
             }
             _ => {}
         }
@@ -82,21 +84,32 @@ impl StderrLog {
             .join(" | ")
     }
 
-    /// yt-dlp's reason for one song. A job of a single song need not know the id to own an error.
-    fn reason_for(&self, video_id: Option<&str>) -> Option<&str> {
+    /// yt-dlp's reason for one song. A job of a single song owns every error; in a list, an
+    /// error without an id is this song's only if there is no other to confuse it with.
+    fn reason_for(&self, video_id: Option<&str>, in_list: bool) -> Option<&str> {
         let named = match video_id {
             Some(id) => self.by_video.iter().rev().find(|(video, _)| video == id),
-            None => self.by_video.last(),
+            None if !in_list => self.by_video.last(),
+            None => None,
         };
-        named
-            .map(|(_, message)| message.as_str())
-            .or(self.other.as_deref())
+        if let Some((_, message)) = named {
+            return Some(message);
+        }
+        match self.unnamed.as_slice() {
+            [only] => Some(only),
+            [.., last] if !in_list => Some(last),
+            _ => None,
+        }
     }
 }
 
 fn is_cover_error(message: &str) -> bool {
     let lower = message.to_ascii_lowercase();
-    lower.contains("thumbnail") || lower.contains("mutagen")
+    lower.contains("thumbnail")
+        || lower.contains("mutagen")
+        || lower.contains("unable to embed")
+        // What embedding into an MP3 says. A failed conversion says "audio conversion failed: …".
+        || lower == "conversion failed!"
 }
 
 pub(super) struct JobRecord {
@@ -118,6 +131,8 @@ pub(super) struct JobRecord {
     pub(super) total_items: usize,
     /// yt-dlp's own count of the list, once it has reported one, capped by `max_items`.
     pub(super) listed_entries: Option<usize>,
+    /// How often the list named a song it had already delivered: one item, but counted again.
+    pub(super) repeated_items: usize,
     pub(super) items: Vec<JobItemRecord>,
     pub(super) error: Option<String>,
     pub(super) created_at_ms: u64,
@@ -162,7 +177,8 @@ impl JobRecord {
                     _ => item.percent.clamp(0.0, 100.0),
                 })
                 .sum();
-            self.percent = (sum / denom as f32).clamp(0.0, 100.0);
+            // The size of a list inside a list is only known once yt-dlp reaches it.
+            self.percent = self.percent.max((sum / denom as f32).clamp(0.0, 100.0));
         } else if let Some(first) = self.items.first() {
             self.percent = match first.state {
                 DownloadJobState::Completed => 100.0,
@@ -197,23 +213,57 @@ impl JobRecord {
 
         self.speed_bytes_per_sec = p.speed_bytes_per_sec;
         self.eta_seconds = p.eta_seconds;
-        if self.is_playlist {
-            if let Some(entries) = p.listed_entries {
-                let entries = match self.max_items {
-                    Some(max) if max > 0 => entries.min(max as usize),
-                    _ => entries,
-                };
-                self.listed_entries = Some(entries);
-                self.total_items = entries;
-            }
-            self.total_items = self.total_items.max(self.items.len());
-        }
+        self.apply_listed_entries(p.listed_entries);
         self.recompute_progress();
+    }
+
+    /// The item a `DONE` line belongs to, with the list counted as that line reports it.
+    pub(super) fn item_for_done(
+        &mut self,
+        video_id: Option<&str>,
+        title: Option<&str>,
+        listed_entries: Option<usize>,
+    ) -> usize {
+        let idx = self.find_or_insert_item(video_id, title);
+        if video_id.is_some() && self.items[idx].state == DownloadJobState::Completed {
+            self.repeated_items += 1;
+        }
+        self.apply_listed_entries(listed_entries);
+        idx
+    }
+
+    /// Takes over yt-dlp's count of the list it is going through, from either of its two lines.
+    pub(super) fn apply_listed_entries(&mut self, listed: Option<usize>) {
+        // An address that names only a list is downloaded whole even with the playlist switch off.
+        if !self.is_playlist && listed.is_some_and(|n| n > 1) {
+            self.is_playlist = true;
+            // yt-dlp got neither, so a retry must not start applying them.
+            self.max_items = None;
+            self.selected_indices.clear();
+        }
+        if !self.is_playlist {
+            return;
+        }
+        if let Some(entries) = listed {
+            self.listed_entries = Some(self.limit().map_or(entries, |max| entries.min(max)));
+        }
+        if let Some(entries) = self.listed_entries {
+            self.total_items = entries.saturating_sub(self.repeated_items);
+        }
+        self.total_items = self.total_items.max(self.items.len());
+    }
+
+    /// The "max items" of a list job, if one is set.
+    fn limit(&self) -> Option<usize> {
+        self.max_items
+            .filter(|&max| max > 0)
+            .map(|max| max as usize)
     }
 
     /// Gives the job its final state after a run, judged by its songs and not by yt-dlp's exit
     /// code. `failure` is the message of a job that got nothing.
     pub(super) fn finish_run(&mut self, log: &StderrLog, failure: String) {
+        let in_list = self.is_playlist;
         for item in &mut self.items {
             if matches!(
                 item.state,
@@ -221,8 +271,15 @@ impl JobRecord {
             ) {
                 item.state = DownloadJobState::Failed;
                 item.error = Some(
-                    log.reason_for(item.video_id.as_deref())
-                        .map_or_else(|| failure.clone(), str::to_string),
+                    log.reason_for(item.video_id.as_deref(), in_list)
+                        .map(str::to_string)
+                        .unwrap_or_else(|| {
+                            if in_list {
+                                "yt-dlp could not finish this song.".to_string()
+                            } else {
+                                failure.clone()
+                            }
+                        }),
                 );
                 item.speed_bytes_per_sec = None;
                 item.eta_seconds = None;
@@ -242,8 +299,6 @@ impl JobRecord {
                 self.items[idx].state = DownloadJobState::Failed;
                 self.items[idx].error = Some(reason.clone());
             }
-            // Without yt-dlp's count, only the songs seen can be counted.
-            self.total_items = self.listed_entries.unwrap_or(0).max(self.items.len());
         }
 
         self.completed_items = self
@@ -253,6 +308,23 @@ impl JobRecord {
             .count();
         self.speed_bytes_per_sec = None;
         self.completed_at_ms = Some(unix_millis());
+        if self.is_playlist {
+            // Without yt-dlp's count, only the songs seen can be counted.
+            let listed = self.listed_entries.unwrap_or(0);
+            let mut total = listed
+                .saturating_sub(self.repeated_items)
+                .max(self.items.len());
+            // A song that failed to extract does not use up the limit: yt-dlp takes the next one.
+            if let Some(max) = self.limit() {
+                let reached = self.completed_items + self.repeated_items >= max;
+                total = if reached {
+                    self.completed_items
+                } else {
+                    total.min(max)
+                };
+            }
+            self.total_items = total;
+        }
 
         if self.completed_items == 0 {
             self.state = DownloadJobState::Failed;

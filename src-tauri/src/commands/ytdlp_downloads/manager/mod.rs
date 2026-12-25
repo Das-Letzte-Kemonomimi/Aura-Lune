@@ -243,6 +243,7 @@ impl YtDlpDownloadManager {
             completed_items: 0,
             total_items,
             listed_entries: None,
+            repeated_items: 0,
             items: initial_items,
             error: None,
             created_at_ms: unix_millis(),

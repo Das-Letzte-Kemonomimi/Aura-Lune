@@ -22,9 +22,14 @@ export const FinishedList: React.FC<FinishedListProps> = ({
   onQueueItem,
   onOpenFolder,
 }) => {
-  const finishedItems = jobs.flatMap((job) =>
-    job.items.filter((item) => item.state === 'Completed' && item.file_path),
-  );
+  // A retry delivers the songs already on disk again: one row per file, the newest.
+  const finishedItems = [
+    ...new Map(
+      jobs
+        .flatMap((job) => job.items.filter((item) => item.state === 'Completed' && item.file_path))
+        .map((item) => [item.file_path, item]),
+    ).values(),
+  ];
 
   return (
     <Card variant="panel" padding="md" className="flex flex-col gap-4">
