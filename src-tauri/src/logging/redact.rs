@@ -1,9 +1,15 @@
 //! Removes secrets and home directory names from text that leaves the machine.
 
+const REDACTED: &str = "[REDACTED]";
+
+/// The bare value of this key runs to the end of the line, because cookies contain `; `.
+const COOKIE_KEY: &str = "cookie";
+
 const SECRET_KEYS: &[&str] = &[
     "access_token",
     "refresh_token",
     "session_key",
+    "sessionkey",
     "client_secret",
     "api_key",
     "apikey",
@@ -11,6 +17,7 @@ const SECRET_KEYS: &[&str] = &[
     "passwd",
     "secret",
     "token",
+    COOKIE_KEY,
 ];
 
 const HEADER_SECRET_NAMES: &[&str] = &["authorization", "set-cookie", "cookie"];
@@ -158,7 +165,7 @@ fn redact_bearer_tokens(input: &str) -> String {
             .map(|r| val_start + r)
             .unwrap_or(input.len());
         if val_end > val_start {
-            out.push_str("[REDACTED]");
+            out.push_str(REDACTED);
         }
         cursor = val_end;
     }
@@ -213,7 +220,7 @@ fn redact_header_on_line(line: &str, header_name: &str) -> String {
             .map(|r| val_start + r)
             .unwrap_or(line.len());
         if val_end > val_start {
-            out.push_str("[REDACTED]");
+            out.push_str(REDACTED);
         }
         cursor = val_end;
     }
@@ -222,80 +229,113 @@ fn redact_header_on_line(line: &str, header_name: &str) -> String {
 }
 
 fn redact_secret_kv_pairs(input: &str) -> String {
-    let bytes = input.as_bytes();
     let lower = input.to_ascii_lowercase();
     if lower.len() != input.len() {
         return input.to_string();
     }
+    let mut keys: Vec<(usize, &str)> = SECRET_KEYS
+        .iter()
+        .flat_map(|key| lower.match_indices(key))
+        .collect();
+    keys.sort_unstable();
+
     let mut out = String::with_capacity(input.len());
     let mut cursor = 0usize;
-
-    while cursor < input.len() {
-        let mut matched: Option<(usize, usize)> = None;
-        for key in SECRET_KEYS {
-            if let Some(rel) = lower[cursor..].find(key) {
-                let start = cursor + rel;
-                let end = start + key.len();
-                let prev_ok = start == 0
-                    || !matches!(bytes[start - 1], b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_');
-                let mut pos = end;
-                if prev_ok && pos < bytes.len() && matches!(bytes[pos], b'"' | b'\'') {
-                    pos += 1;
-                }
-                while pos < bytes.len() && bytes[pos] == b' ' {
-                    pos += 1;
-                }
-                if prev_ok && pos < bytes.len() && matches!(bytes[pos], b'=' | b':') {
-                    let candidate = (start, pos + 1);
-                    if matched.is_none_or(|best| candidate.0 < best.0) {
-                        matched = Some(candidate);
-                    }
-                }
-            }
+    for (start, key) in keys {
+        // A key inside a value that is already redacted.
+        if start < cursor || !is_key_start(input.as_bytes(), start) {
+            continue;
         }
-
-        let Some((_key_start, sep_end)) = matched else {
-            out.push_str(&input[cursor..]);
-            break;
+        let Some(after_separator) = skip_separator(input, start, start + key.len()) else {
+            continue;
         };
-
-        out.push_str(&input[cursor..sep_end]);
-        let mut val_start = sep_end;
-        while val_start < bytes.len() && bytes[val_start] == b' ' {
-            out.push(' ');
-            val_start += 1;
-        }
-        let quote = if val_start < bytes.len() && matches!(bytes[val_start], b'"' | b'\'') {
-            let q = bytes[val_start] as char;
-            out.push(q);
-            val_start += 1;
-            Some(q)
-        } else {
-            None
-        };
-        let val_end = if let Some(q) = quote {
-            input[val_start..]
-                .find(q)
-                .map(|r| val_start + r)
-                .unwrap_or(input.len())
-        } else {
-            input[val_start..]
-                .find([' ', '\t', '\n', '\r', '&', ',', '}', ']', ';', ')'])
-                .map(|r| val_start + r)
-                .unwrap_or(input.len())
-        };
+        let (val_start, val_end) = value_range(input, after_separator, key == COOKIE_KEY);
+        out.push_str(&input[cursor..val_start]);
         if val_end > val_start {
-            out.push_str("[REDACTED]");
+            out.push_str(REDACTED);
         }
         cursor = val_end;
-        if let Some(q) = quote
-            && cursor < bytes.len()
-            && bytes[cursor] as char == q
-        {
-            out.push(q);
-            cursor += 1;
+    }
+    out.push_str(&input[cursor..]);
+    out
+}
+
+/// Whether a word starts at `start`: at the start of the text, after anything but a letter or a
+/// digit (`lastfm_token`, `X-Emby-Token`), or at a capital inside camel case (`accessToken`,
+/// `APIToken`).
+fn is_key_start(bytes: &[u8], start: usize) -> bool {
+    let Some(previous) = start.checked_sub(1).map(|i| bytes[i]) else {
+        return true;
+    };
+    if !previous.is_ascii_alphanumeric() {
+        return true;
+    }
+    bytes[start].is_ascii_uppercase()
+        && (!previous.is_ascii_uppercase()
+            || bytes.get(start + 1).is_some_and(u8::is_ascii_lowercase))
+}
+
+/// Position after the separator that follows a key: `key=`, `key: `, `"key":`, or the comma of a
+/// quoted pair (`"key", "value"`). `None` when the key has no value, also for a `key::` path.
+fn skip_separator(input: &str, key_start: usize, key_end: usize) -> Option<usize> {
+    let bytes = input.as_bytes();
+    let quote = bytes
+        .get(key_end)
+        .copied()
+        .filter(|b| matches!(b, b'"' | b'\''));
+    let separator = skip_spaces(bytes, key_end + usize::from(quote.is_some()));
+    let after = separator + 1;
+    match bytes.get(separator)? {
+        b'=' => Some(after),
+        b':' if bytes.get(after) != Some(&b':') => Some(after),
+        // Only between two quoted words, so a list in a sentence stays readable.
+        b',' => {
+            let quote = quote?;
+            let word_start = input[..key_start]
+                .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+            let is_pair = word_start.as_bytes().last() == Some(&quote)
+                && bytes.get(skip_spaces(bytes, after)) == Some(&quote);
+            is_pair.then_some(after)
+        }
+        _ => None,
+    }
+}
+
+/// Range of the value after a separator, without its quotes and without a `Some(` or `(string)`
+/// in front of it. Empty when there is no value.
+fn value_range(input: &str, after_separator: usize, to_line_end: bool) -> (usize, usize) {
+    let bytes = input.as_bytes();
+    let mut start = skip_spaces(bytes, after_separator);
+    for wrapper in ["Some(", "(string)"] {
+        if input[start..].starts_with(wrapper) {
+            start = skip_spaces(bytes, start + wrapper.len());
         }
     }
+    let end_of = |from: usize, terminators: &[char]| {
+        input[from..]
+            .find(terminators)
+            .map_or(input.len(), |rel| from + rel)
+    };
 
-    out
+    if let Some(quote) = bytes.get(start).filter(|b| matches!(b, b'"' | b'\'')) {
+        return (start + 1, end_of(start + 1, &[*quote as char]));
+    }
+    if to_line_end {
+        return (start, end_of(start, &['\r', '\n']));
+    }
+    // The `]` of an earlier redaction does not end the value.
+    let search_from = if input[start..].starts_with(REDACTED) {
+        start + REDACTED.len()
+    } else {
+        start
+    };
+    let terminators = [' ', '\t', '\n', '\r', '&', ',', '}', ']', ';', ')'];
+    (start, end_of(search_from, &terminators))
+}
+
+fn skip_spaces(bytes: &[u8], from: usize) -> usize {
+    from + bytes[from.min(bytes.len())..]
+        .iter()
+        .take_while(|b| **b == b' ')
+        .count()
 }

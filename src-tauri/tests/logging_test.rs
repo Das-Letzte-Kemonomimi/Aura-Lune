@@ -182,6 +182,145 @@ fn sanitize_log_text_redacts_secrets_and_home_paths() {
 }
 
 #[test]
+fn sanitize_redacts_prefixed_setting_names() {
+    for key in [
+        "api_secret",
+        "lastfm_session_key",
+        "lastfm_custom_secret",
+        "listenbrainz_token",
+        "navidrome_password",
+        "jellyfin_access_token",
+        "youtube_session_cookie",
+    ] {
+        for (before, after) in [("=", ""), (": ", ""), (": Some(\"", "\")")] {
+            assert_eq!(
+                sanitize_log_text(&format!("saved {key}{before}v4lue{after}")),
+                format!("saved {key}{before}[REDACTED]{after}")
+            );
+        }
+        assert_eq!(
+            sanitize_log_text(&format!(r#"{{"{key}":"v4lue","status":"ok"}}"#)),
+            format!(r#"{{"{key}":"[REDACTED]","status":"ok"}}"#)
+        );
+    }
+}
+
+#[test]
+fn sanitize_redacts_emby_token_in_header_tuple_and_structure_forms() {
+    for (raw, expected) in [
+        ("X-Emby-Token: v4lue", "X-Emby-Token: [REDACTED]"),
+        (
+            r#"headers: [("X-Emby-Token", "v4lue"), ("Accept", "audio/flac")]"#,
+            r#"headers: [("X-Emby-Token", "[REDACTED]"), ("Accept", "audio/flac")]"#,
+        ),
+        (
+            "extra-headers, X-Emby-Token=(string)v4lue, retries=(int)3;",
+            "extra-headers, X-Emby-Token=(string)[REDACTED], retries=(int)3;",
+        ),
+        (
+            r#"X-Emby-Token=(string)"v4lue";"#,
+            r#"X-Emby-Token=(string)"[REDACTED]";"#,
+        ),
+    ] {
+        assert_eq!(sanitize_log_text(raw), expected);
+    }
+}
+
+#[test]
+fn sanitize_redacts_camel_case_keys() {
+    for (raw, expected) in [
+        (
+            r#"{"AccessToken":"v4lue","ServerId":"home"}"#,
+            r#"{"AccessToken":"[REDACTED]","ServerId":"home"}"#,
+        ),
+        ("accessToken: v4lue", "accessToken: [REDACTED]"),
+        ("clientSecret=v4lue", "clientSecret=[REDACTED]"),
+        ("lastfmSessionKey=v4lue", "lastfmSessionKey=[REDACTED]"),
+        ("userAPIToken=v4lue", "userAPIToken=[REDACTED]"),
+    ] {
+        assert_eq!(sanitize_log_text(raw), expected);
+    }
+}
+
+#[test]
+fn sanitize_looks_past_a_word_that_only_starts_like_a_key() {
+    for (raw, expected) in [
+        (
+            "used 3 tokens, token=v4lue",
+            "used 3 tokens, token=[REDACTED]",
+        ),
+        (
+            "auralune::access_token::store token=v4lue",
+            "auralune::access_token::store token=[REDACTED]",
+        ),
+        (
+            "no password given, password=v4lue",
+            "no password given, password=[REDACTED]",
+        ),
+    ] {
+        assert_eq!(sanitize_log_text(raw), expected);
+    }
+}
+
+#[test]
+fn sanitize_redacts_a_whole_cookie() {
+    for (raw, expected) in [
+        (
+            r#"session_cookie: Some("a=1; b=2"), status: "ok""#,
+            r#"session_cookie: Some("[REDACTED]"), status: "ok""#,
+        ),
+        (
+            "session_cookie=a=1; b=2\nstatus=ok",
+            "session_cookie=[REDACTED]\nstatus=ok",
+        ),
+        (
+            r#"("Cookie", "a=1; b=2"), status=ok"#,
+            r#"("Cookie", "[REDACTED]"), status=ok"#,
+        ),
+        (
+            "Set-Cookie: a=1; b=2\nstatus=ok",
+            "Set-Cookie: [REDACTED]\nstatus=ok",
+        ),
+    ] {
+        assert_eq!(sanitize_log_text(raw), expected);
+    }
+}
+
+#[test]
+fn sanitize_twice_changes_nothing() {
+    for raw in [
+        "Cookie: a=1; b=2",
+        "session_cookie=a=1; b=2\ntoken=v4lue&format=json",
+        r#"session_cookie: Some("a=1; b=2") password=v4lue"#,
+        r#"("X-Emby-Token", "v4lue") {"AccessToken":"v4lue"}"#,
+        "X-Emby-Token=(string)v4lue, retries=(int)3;",
+        "Authorization: Bearer v4lue\ntoken=Bearer v4lue",
+        "token: Some(v4lue)",
+    ] {
+        let once = sanitize_log_text(raw);
+        assert!(once.contains("[REDACTED]"), "{once}");
+        assert!(!once.contains("v4lue") && !once.contains("b=2"), "{once}");
+        assert!(!once.contains("]]"), "{once}");
+        assert_eq!(sanitize_log_text(&once), once);
+    }
+}
+
+#[test]
+fn sanitize_keeps_harmless_words() {
+    for text in [
+        "tokenizer: ipadic",
+        "max_tokens=4096",
+        "token_count=3",
+        "cookies_file_path=/x",
+        "auralune::access_token::store ready",
+        "a token, \"then\" a word",
+        "status=ok",
+    ] {
+        assert_eq!(sanitize_log_text(text), text);
+    }
+}
+
+#[test]
 fn clear_logs_removes_rotated_and_crash_files() {
     let dir = TempDirGuard::new("clear");
     let config = small_config();
