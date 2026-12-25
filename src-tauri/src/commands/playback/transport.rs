@@ -47,45 +47,30 @@ pub async fn enqueue_and_play_files(
 
     clear_radio_state(state);
 
-    let played = if playback_mode == "append" {
-        let state_bg = state.clone();
-        tokio::task::spawn_blocking(move || {
-            match state_bg.engine.append_and_play(new_items, 0, None) {
-                Ok(item) => item,
-                Err(e) => {
-                    tracing::warn!("enqueue_and_play_files append_and_play failed: {e}");
-                    None
-                }
-            }
-        })
-        .await
-        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
-        .ok()
-        .flatten()
-    } else {
-        let state_bg = state.clone();
-        tokio::task::spawn_blocking(
-            move || match state_bg.engine.set_queue(new_items, Some(0)) {
-                Ok(item) => item,
-                Err(e) => {
-                    tracing::warn!("enqueue_and_play_files set_queue failed: {e}");
-                    None
-                }
-            },
-        )
-        .await
-        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
-        .ok()
-        .flatten()
-    };
-
-    if played.is_none() {
-        state
-            .integrations
-            .media_controls
-            .update_playback_status(PlaybackState::Playing);
+    let append = playback_mode == "append";
+    let state_bg = state.clone();
+    let started = tokio::task::spawn_blocking(move || {
+        let played = if append {
+            state_bg.engine.append_and_play(new_items, 0, None)
+        } else {
+            state_bg.engine.set_queue(new_items, Some(0))
+        };
+        let played = played.unwrap_or_else(|e| {
+            tracing::warn!("enqueue_and_play_files failed (append: {append}): {e}");
+            None
+        });
+        if played.is_none() {
+            state_bg
+                .integrations
+                .media_controls
+                .update_playback_status(PlaybackState::Playing);
+        }
+        after_track_switch(&state_bg, played.as_ref(), true);
+    })
+    .await;
+    if let Err(e) = started {
+        tracing::warn!("enqueue_and_play_files failed: {e}");
     }
-    after_track_switch(state, played.as_ref(), true);
     let _ = app_handle.emit("queue_changed", ());
 }
 
@@ -97,15 +82,21 @@ pub async fn load_internal(state: &AppState, path: &str) -> Result<(), CommandEr
 
     clear_radio_state(state);
 
-    let queue_item = if path.starts_with("auralune-provider://") {
-        provider_queue_item(state, path)
+    let resolved = if path.starts_with("auralune-provider://") {
+        None
     } else {
         // The address as given: the library and the queue may know the file by another spelling.
-        resolve_queue_item(path, state).await
+        Some(resolve_queue_item(path, state).await)
     };
 
-    state.engine.set_active_item(queue_item.clone());
-    after_track_switch(state, Some(&queue_item), true);
+    let state_bg = state.clone();
+    let uri = path.to_string();
+    tokio::task::spawn_blocking(move || {
+        let queue_item = resolved.unwrap_or_else(|| provider_queue_item(&state_bg, &uri));
+        state_bg.engine.set_active_item(queue_item.clone());
+        after_track_switch(&state_bg, Some(&queue_item), true);
+    })
+    .await?;
     Ok(())
 }
 

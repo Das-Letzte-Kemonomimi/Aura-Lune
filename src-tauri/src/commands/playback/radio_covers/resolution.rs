@@ -13,6 +13,30 @@ async fn validate_remote_art_url(url: Option<String>) -> Option<String> {
     Some(candidate)
 }
 
+/// Shows a song on Discord from a blocking thread, as this asks the engine for its state.
+/// Returns `false` when another song has come on air meanwhile.
+async fn show_radio_song(
+    state: &AppState,
+    ctx: &ActiveRadioContext,
+    title: String,
+    artist: String,
+    art_url: Option<String>,
+) -> bool {
+    let state_bg = state.clone();
+    let (stream_id, tag_seq) = (ctx.stream_id, ctx.tag_seq);
+    let station = ctx.station_name.clone();
+    let shown = tokio::task::spawn_blocking(move || {
+        if is_radio_tag_current(&state_bg, stream_id, tag_seq) {
+            update_discord_radio_track(&state_bg, title, artist, station, art_url);
+        }
+    })
+    .await;
+    if let Err(e) = shown {
+        debug!("Could not show the radio song on Discord: {e}");
+    }
+    is_radio_tag_current(state, stream_id, tag_seq)
+}
+
 pub(super) fn spawn_radio_cover_resolution(
     state: &AppState,
     ctx: ActiveRadioContext,
@@ -98,13 +122,16 @@ pub(super) fn spawn_radio_cover_resolution(
                 ctx.station_name, artist, title
             );
             if initial_station_fetch && !artist.is_empty() && !title.is_empty() {
-                update_discord_radio_track(
+                let shown = show_radio_song(
                     &state_bg,
+                    &ctx,
                     title.clone(),
                     artist.clone(),
-                    ctx.station_name.clone(),
                     ctx.default_discord_cover_url.clone(),
                 );
+                if !shown.await {
+                    return;
+                }
                 let fallback_mpris = resolve_default_mpris_art(&state_bg, &ctx).await;
                 if is_radio_tag_current(&state_bg, ctx.stream_id, ctx.tag_seq) {
                     update_mpris_radio_track(
@@ -147,13 +174,16 @@ pub(super) fn spawn_radio_cover_resolution(
             artist
         };
 
-        update_discord_radio_track(
+        let shown = show_radio_song(
             &state_bg,
+            &ctx,
             display_title.clone(),
             display_artist.clone(),
-            ctx.station_name.clone(),
             Some(art_url.clone()),
         );
+        if !shown.await {
+            return;
+        }
         update_mpris_radio_track(
             &state_bg,
             display_title,
