@@ -9,9 +9,11 @@ const SECRET_KEYS: &[&str] = &[
     "access_token",
     "refresh_token",
     "session_key",
+    "session-key",
     "sessionkey",
     "client_secret",
     "api_key",
+    "api-key",
     "apikey",
     "password",
     "passwd",
@@ -209,12 +211,8 @@ fn redact_header_on_line(line: &str, header_name: &str) -> String {
             cursor = colon_end;
             continue;
         }
-        out.push_str(&line[cursor..colon_end]);
-        let mut val_start = colon_end;
-        while val_start < line.len() && line.as_bytes()[val_start] == b' ' {
-            out.push(' ');
-            val_start += 1;
-        }
+        let val_start = skip_white_space(line.as_bytes(), colon_end);
+        out.push_str(&line[cursor..val_start]);
         let val_end = line[val_start..]
             .find(['\r', '\n'])
             .map(|r| val_start + r)
@@ -276,25 +274,27 @@ fn is_key_start(bytes: &[u8], start: usize) -> bool {
 }
 
 /// Position after the separator that follows a key: `key=`, `key: `, `"key":`, or the comma of a
-/// quoted pair (`"key", "value"`). `None` when the key has no value, also for a `key::` path.
+/// quoted pair (`("key", "value")`). `None` when the key has no value, also for a `key::` path.
 fn skip_separator(input: &str, key_start: usize, key_end: usize) -> Option<usize> {
     let bytes = input.as_bytes();
     let quote = bytes
         .get(key_end)
         .copied()
         .filter(|b| matches!(b, b'"' | b'\''));
-    let separator = skip_spaces(bytes, key_end + usize::from(quote.is_some()));
+    let separator = skip_blanks(bytes, key_end + usize::from(quote.is_some()));
     let after = separator + 1;
     match bytes.get(separator)? {
         b'=' => Some(after),
         b':' if bytes.get(after) != Some(&b':') => Some(after),
-        // Only between two quoted words, so a list in a sentence stays readable.
+        // Only two quoted words, the first right after a `(`: a list of words stays readable.
         b',' => {
             let quote = quote?;
             let word_start = input[..key_start]
                 .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
-            let is_pair = word_start.as_bytes().last() == Some(&quote)
-                && bytes.get(skip_spaces(bytes, after)) == Some(&quote);
+            let is_pair = word_start
+                .strip_suffix(quote as char)
+                .is_some_and(|before| before.trim_end().ends_with('('))
+                && bytes.get(skip_white_space(bytes, after)) == Some(&quote);
             is_pair.then_some(after)
         }
         _ => None,
@@ -305,10 +305,10 @@ fn skip_separator(input: &str, key_start: usize, key_end: usize) -> Option<usize
 /// in front of it. Empty when there is no value.
 fn value_range(input: &str, after_separator: usize, to_line_end: bool) -> (usize, usize) {
     let bytes = input.as_bytes();
-    let mut start = skip_spaces(bytes, after_separator);
+    let mut start = skip_to_value(input, after_separator);
     for wrapper in ["Some(", "(string)"] {
         if input[start..].starts_with(wrapper) {
-            start = skip_spaces(bytes, start + wrapper.len());
+            start = skip_to_value(input, start + wrapper.len());
         }
     }
     let end_of = |from: usize, terminators: &[char]| {
@@ -333,9 +333,40 @@ fn value_range(input: &str, after_separator: usize, to_line_end: bool) -> (usize
     (start, end_of(search_from, &terminators))
 }
 
-fn skip_spaces(bytes: &[u8], from: usize) -> usize {
+/// Start of the value after `from`. On a later line only a quoted value or a `Some(` counts, as
+/// `{:#?}` prints them. Anything else there, such as `password: x` after an empty `token:`, is
+/// left to be looked at on its own.
+fn skip_to_value(input: &str, from: usize) -> usize {
+    let bytes = input.as_bytes();
+    let same_line = skip_blanks(bytes, from);
+    let next = skip_white_space(bytes, from);
+    if next == same_line || input[next..].starts_with("Some(") {
+        return next;
+    }
+    let Some(quote) = bytes.get(next).filter(|b| matches!(b, b'"' | b'\'')) else {
+        return same_line;
+    };
+    // `"password": "x"` starts with a quoted key, not with a value.
+    let is_key = input[next + 1..]
+        .find(*quote as char)
+        .is_some_and(|length| {
+            let after_word = skip_blanks(bytes, next + 1 + length + 1);
+            matches!(bytes.get(after_word), Some(b':' | b'='))
+        });
+    if is_key { same_line } else { next }
+}
+
+/// Skips spaces and tabs, but no line breaks.
+fn skip_blanks(bytes: &[u8], from: usize) -> usize {
     from + bytes[from.min(bytes.len())..]
         .iter()
-        .take_while(|b| **b == b' ')
+        .take_while(|b| matches!(b, b' ' | b'\t'))
+        .count()
+}
+
+fn skip_white_space(bytes: &[u8], from: usize) -> usize {
+    from + bytes[from.min(bytes.len())..]
+        .iter()
+        .take_while(|b| b.is_ascii_whitespace())
         .count()
 }

@@ -9,7 +9,6 @@
 //! somewhere else by the time of the request, or after a redirect.
 
 use crate::MetadataError;
-use domain::redact::redact_urls;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -72,23 +71,26 @@ fn embedded_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
     Some(Ipv4Addr::from(u32::from(high) << 16 | u32::from(low)))
 }
 
-/// Whether there are addresses and all of them are public.
-fn all_public(addrs: &[SocketAddr]) -> bool {
+/// Whether a DNS answer has addresses and all of them are public.
+pub fn all_public(addrs: &[SocketAddr]) -> bool {
     !addrs.is_empty() && addrs.iter().all(|a| is_public_ip(a.ip()))
 }
 
 /// Checks that `url` is `https://` to a public host (after DNS resolution).
 pub async fn ensure_public_https_url(url: &str) -> Result<(), MetadataError> {
-    let parsed = reqwest::Url::parse(url)
-        .map_err(|e| MetadataError::Query(redact_urls(&format!("Invalid URL {url}: {e}"))))?;
+    // The errors do not quote the address: it can hold a password, and `redact_urls` finds one
+    // only in a well-formed web address.
+    let parsed =
+        reqwest::Url::parse(url).map_err(|e| MetadataError::Query(format!("Invalid URL: {e}")))?;
     if parsed.scheme() != "https" {
-        return Err(MetadataError::Query(redact_urls(&format!(
-            "Only https addresses are allowed: {parsed}"
-        ))));
+        return Err(MetadataError::Query(format!(
+            "Only https addresses are allowed, not {}",
+            parsed.scheme()
+        )));
     }
     let host = parsed
         .host_str()
-        .ok_or_else(|| MetadataError::Query(redact_urls(&format!("No host in the URL {url}"))))?;
+        .ok_or_else(|| MetadataError::Query("No host in the URL".to_string()))?;
     let port = parsed.port_or_known_default().unwrap_or(443);
     let addrs: Vec<_> = tokio::net::lookup_host((host.trim_matches(['[', ']']), port))
         .await

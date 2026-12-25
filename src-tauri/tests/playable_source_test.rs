@@ -77,7 +77,18 @@ fn a_relative_path_resolves() {
 #[test]
 fn wma_and_webm_are_playable() {
     let dir = TestDir::new("source_extensions");
-    for name in ["song.wma", "song.webm", "song.mka", "song.mp4", "SONG.FLAC"] {
+    for name in [
+        "song.wma",
+        "song.webm",
+        "song.mka",
+        "song.mkv",
+        "song.mp4",
+        "song.oga",
+        "song.mp2",
+        "song.mpc",
+        "song.tta",
+        "SONG.FLAC",
+    ] {
         let song = file_in(dir.path(), name);
         assert_eq!(
             playable_source(&song.to_string_lossy()).unwrap(),

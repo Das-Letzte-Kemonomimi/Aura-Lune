@@ -1,6 +1,8 @@
-use metadata::net_guard::{PublicOnlyResolver, ensure_public_https_url, is_public_ip, proxy_host};
+use metadata::net_guard::{
+    PublicOnlyResolver, all_public, ensure_public_https_url, is_public_ip, proxy_host,
+};
 use reqwest::dns::Resolve;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 
 fn ip(s: &str) -> IpAddr {
     s.parse().unwrap()
@@ -48,6 +50,17 @@ fn local_and_reserved_addresses_are_rejected() {
     }
 }
 
+#[test]
+fn an_answer_with_a_private_address_or_none_at_all_is_refused() {
+    let answer = |addresses: &[&str]| -> Vec<SocketAddr> {
+        addresses.iter().map(|a| (ip(a), 443).into()).collect()
+    };
+    assert!(all_public(&answer(&["1.1.1.1", "2606:4700:4700::1111"])));
+    assert!(!all_public(&answer(&["1.1.1.1", "192.168.1.1"])));
+    assert!(!all_public(&answer(&["::1", "1.1.1.1"])));
+    assert!(!all_public(&[]));
+}
+
 #[tokio::test]
 async fn non_https_and_local_urls_are_rejected() {
     for url in [
@@ -71,6 +84,8 @@ async fn an_error_does_not_quote_the_secrets_of_the_url() {
         "http://music.example/cover?token=hunter2",
         "HTTP://music.example/cover?token=hunter2",
         "https://user:hunter2@:x/cover",
+        "HTTPS://user:hunter2@:x/cover",
+        "music.example:hunter2@/cover",
     ] {
         let error = ensure_public_https_url(url).await.unwrap_err().to_string();
         assert!(!error.contains("hunter2"), "{error}");

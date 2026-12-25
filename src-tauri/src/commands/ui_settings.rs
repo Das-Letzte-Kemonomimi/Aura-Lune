@@ -11,6 +11,9 @@ use super::error::CommandError;
 use std::collections::HashMap;
 
 /// Settings the UI may read and write (`SETTING_KEYS` in the frontend).
+///
+/// The `lastfm_*` and `listenbrainz_*` sign-ins are a deliberate exception to the rule above: the
+/// scrobbling screen reads and writes them.
 pub const UI_SETTING_KEYS: &[&str] = &[
     "album_playback_mode",
     "app_language",
