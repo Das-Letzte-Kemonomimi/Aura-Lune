@@ -18,14 +18,14 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/maintenance/mod.rs`, `src-tauri/src/commands/maintenance/repair.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts` |
 | `auralune://model-download-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/hooks/useAiModels.ts` |
 | `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
-| `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/status.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
+| `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/engine_events.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
 | `auralune://playback-progress` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-status` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://provider-auth-updated` | Backend | `src-tauri/src/commands/integrations/search/auth_browser.rs` | `src/hooks/useProvidersConfig.ts` |
 | `auralune://provider-track-meta-updated` | Backend | `src-tauri/src/commands/integrations/search/cache_meta/enrichment.rs` | `src/hooks/useQueueProviderMeta.ts`, `src/hooks/useTrackCover.ts` |
 | `auralune://sound-profile-applied` | Backend | `src-tauri/src/setup/sound_profiles.rs` | `src/components/modals/ParametricEqModal.tsx`, `src/hooks/useSoundProfiles.ts` |
 | `auralune://stem-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/components/modals/StemMixerModal.tsx` |
-| `auralune://stem-project-progress` | Backend | `src-tauri/src/commands/stems/projects/create.rs` | `src/components/modals/StemProjectStudioModal.tsx`, `src/hooks/useKaraokeVocals.ts`, `src/views/stems/StemProjectsLibraryView.tsx` |
+| `auralune://stem-project-progress` | Backend | `src-tauri/src/commands/stems/projects/create.rs` | `src/components/modals/stem-studio/useStemProjectStudio.ts`, `src/hooks/useKaraokeVocals.ts`, `src/hooks/useStemProjects.ts` |
 | `auralune://tool-install-progress` | Backend | `src-tauri/src/commands/tools/install.rs` | `src/hooks/useExternalTools.ts` |
 | `auralune://tools-updated` | Backend | `src-tauri/src/commands/tools/auto_update.rs` | `src/hooks/useToolsUpdated.ts` |
 | `auralune://update-checked` | Backend | `src-tauri/src/setup/update_checker.rs` | `src/hooks/useUpdateManager.ts` |
@@ -450,12 +450,12 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `get_status` | async | 4 | Returns the last status computed by the playback ticker (a cheap snapshot copy). |
-| `load_file` | async | 3 | — |
+| `load_file` | async | 3 | Returns `false` when another file was opened since. |
 | `pause` | async | 4 | — |
 | `play` | async | 7 | — |
 | `seek` | async | 2 | — |
 | `set_section_loop` | async | 1 | Tells the engine that an A-B loop is set on the current track, so it does not move on to the next one before the loop jumps back. |
-| `set_volume` | sync | 2 | — |
+| `set_volume` | sync | 2 | Sets the volume, over a short ramp when `smooth`. |
 | `start_visualizer` | sync | 1 | Sends the levels and spectrum of what is being heard to `frames`, up to 60 times a second while audio plays and the window is open. |
 | `stop` | async | 1 | — |
 | `stop_visualizer` | sync | 1 | Stops the frames of [`start_visualizer`] and the analyser behind them. |
@@ -464,7 +464,7 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `update_mpris_metadata` | async | 3 | — |
+| `update_mpris_metadata` | async | 2 | — |
 
 ### `src-tauri/src/commands/playback/paths.rs`
 
@@ -524,7 +524,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `add_items_to_queue` | async | 1 | Appends multiple `QueueItem`s to the queue in a single IPC call and returns the mutation ack. |
 | `add_next_to_queue` | async | 2 | — |
 | `add_to_queue` | async | 1 | — |
-| `add_uris_to_queue` | async | 4 | Adds many URI paths to the queue at once, without sequential round-trips to SQLite. |
+| `add_uris_to_queue` | async | 3 | Adds many URI paths to the queue at once, without sequential round-trips to SQLite. |
 | `cleanup_queue` | async | 1 | — |
 | `clear_queue` | async | 1 | — |
 | `extend_and_play_queue` | async | 2 | Atomically appends `items` to the end of the queue without resetting shuffle history and starts playing `offset` inside the appended slice (optionally at `start_position_ms`). |
@@ -639,16 +639,16 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `get_all_app_settings` | async | 1 | Every stored setting at once, so the UI starts with one call instead of one per setting. |
-| `get_app_setting` | async | 1 | — |
+| `get_all_app_settings` | async | 1 | Every setting the UI may read at once, so it starts with one call instead of one per setting. |
+| `get_app_setting` | async | 1 | One stored setting. |
 | `get_app_version` | sync | 1 | — |
 | `get_window_activity` | sync | 1 | How much of the main window can be seen. |
 | `reveal_main_window` | sync | 1 | — |
-| `set_app_setting` | async | 1 | — |
+| `set_app_setting` | async | 1 | Saves a setting and applies it where the backend keeps a copy. |
 | `set_full_speed_in_background` | sync | 1 | Keeps the visuals at full speed while another window has the focus. |
 | `set_mini_player_mode` | sync | 1 | Turns the main window into the floating mini player and back. |
 | `show_desktop_notification` | async | 2 | — |
-| `transcode_file` | async | 1 | — |
+| `transcode_file` | async | 1 | Converts a file and returns where the result was saved. |
 
 ### `src-tauri/src/commands/system_icons.rs`
 

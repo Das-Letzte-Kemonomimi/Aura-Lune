@@ -189,7 +189,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         <SettingRow
           compact
           title={loc.settings.fontTitle}
-          description={loc.settings.fontDesc}
           control={
             <SearchableSelect
               aria-label={loc.settings.fontTitle}
@@ -205,7 +204,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         <SettingRow
           compact
           title={loc.settings.fontSizeTitle}
-          description={loc.settings.fontSizeDesc}
           control={
             <div className="flex items-center gap-2">
               <Button
@@ -243,7 +241,6 @@ export const AppearanceSettingsView: React.FC<AppearanceSettingsViewProps> = ({
         <SettingRow
           compact
           title={loc.settings.uiScaleLayoutTitle}
-          description={loc.settings.uiScaleLayoutDesc}
           control={
             <Button variant="ghost" size="sm" onClick={onResetScale} disabled={uiScale === 1.0}>
               {loc.settings.uiScaleReset}

@@ -31,8 +31,8 @@ use providers::{
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{LazyLock, OnceLock};
 use tauri::{Emitter, Manager, State};
 use tokio::io::AsyncWriteExt;
 

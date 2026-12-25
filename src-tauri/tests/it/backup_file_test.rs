@@ -360,15 +360,19 @@ async fn a_profile_that_an_older_version_exported_still_restores() {
 /// A new setting must be sorted into `setting_class.rs`, or backups silently lack it.
 #[test]
 fn every_setting_the_interface_uses_is_classified() {
-    let source = include_str!("../../src/api/settings.ts");
-    let list = source
-        .split_once("export const SETTING_KEYS = [")
-        .and_then(|(_, rest)| rest.split_once(']'))
-        .map(|(list, _)| list)
-        .unwrap();
-    let keys: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();
-    assert!(keys.len() > 40);
-    for key in keys {
+    let source = include_str!("../../../src/api/settings.ts");
+    let keys_of = |name: &str| -> Vec<&str> {
+        source
+            .split_once(&format!("export const {name} = ["))
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .map(|(list, _)| list.split('\'').skip(1).step_by(2).collect())
+            .unwrap_or_else(|| panic!("settings.ts must export {name}"))
+    };
+    let writable = keys_of("SETTING_KEYS");
+    let read_only = keys_of("READ_ONLY_SETTING_KEYS");
+    assert!(writable.len() > 30);
+    assert!(!read_only.is_empty());
+    for key in writable.into_iter().chain(read_only) {
         assert!(setting_class(key).is_some(), "{key} has no class");
     }
 }

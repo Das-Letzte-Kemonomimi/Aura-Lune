@@ -7,53 +7,10 @@ use super::error::CommandError;
 pub use crate::platform::paths::{app_dirs, home_dir};
 use std::path::{Path, PathBuf};
 
-/// Resolves the symlinks of the nearest existing ancestor (the target file usually
-/// does not exist yet) and appends the remaining components.
-///
-/// Inspects entries with `symlink_metadata` so dangling symlinks are detected and rejected
-/// rather than treated as missing files.
+/// [`metadata::fs_util::resolve_for_write`] with an error for the UI.
 fn resolve_for_write(path: &Path) -> Result<PathBuf, CommandError> {
-    let mut existing = path;
-    let mut rest = Vec::new();
-    loop {
-        match std::fs::symlink_metadata(existing) {
-            Ok(meta) => {
-                let canonical =
-                    domain::paths::strip_verbatim_prefix(existing.canonicalize().map_err(|e| {
-                        let reason = if meta.file_type().is_symlink() {
-                            "dangling or unresolvable symlink"
-                        } else {
-                            "path cannot be resolved"
-                        };
-                        CommandError::validation(format!(
-                            "Path not allowed {}: {} ({e})",
-                            path.display(),
-                            reason
-                        ))
-                    })?);
-                let mut resolved = canonical;
-                for part in rest.into_iter().rev() {
-                    resolved.push(part);
-                }
-                return Ok(resolved);
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                match (existing.parent(), existing.file_name()) {
-                    (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
-                        rest.push(name.to_owned());
-                        existing = parent;
-                    }
-                    _ => return Ok(path.to_path_buf()),
-                }
-            }
-            Err(err) => {
-                return Err(CommandError::validation(format!(
-                    "Path not allowed {}: cannot inspect path ({err})",
-                    path.display()
-                )));
-            }
-        }
-    }
+    metadata::fs_util::resolve_for_write(path)
+        .map_err(|e| CommandError::validation(format!("Path not allowed {}: {e}", path.display())))
 }
 
 /// `dir` as given, plus where it really is. Write targets are compared after symlink
@@ -134,6 +91,9 @@ pub fn release_engine_handle_if_needed(
 }
 
 /// Checks a write target chosen by the UI (exports, rendering, downloads).
+///
+/// Refuses a name beside a single file from the Flatpak document portal: the app could write it, but
+/// it would never reach the user's folder. A temporary file that is renamed to the picked name does.
 pub fn ensure_writable(path: &Path) -> Result<PathBuf, CommandError> {
     ensure_writable_in(path, home_dir().as_deref(), &app_dirs())
 }
@@ -150,7 +110,54 @@ pub fn ensure_writable_in(
     let roots: Vec<PathBuf> = app_dirs.iter().flat_map(|d| with_resolved(d)).collect();
     let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
     domain::paths::check_write_target(&resolved, &homes, &roots)?;
+    if domain::paths::is_picked_portal_file(&resolved) && is_beside_the_picked_file(&resolved) {
+        return Err(CommandError::validation(
+            "Flatpak lets the app use only the picked file here, not another name beside it",
+        ));
+    }
     Ok(resolved)
+}
+
+/// Whether the folder of `target` holds a file, but not `target`. For a single file from the
+/// document portal this means that the user picked that other file.
+pub fn is_beside_the_picked_file(target: &Path) -> bool {
+    let holds_a_file = || {
+        let entries = target.parent().and_then(|folder| folder.read_dir().ok());
+        entries.is_some_and(|mut entries| entries.next().is_some())
+    };
+    !target.exists() && holds_a_file()
+}
+
+/// [`ensure_writable`] for a file that is saved under a numbered name when `chosen` is taken.
+/// Refuses the names where that would put the file somewhere the user does not expect.
+pub fn ensure_exportable(chosen: &Path) -> Result<PathBuf, CommandError> {
+    let resolved = ensure_writable(chosen)?;
+    if chosen.is_symlink() {
+        return Err(CommandError::validation("The target is a link"));
+    }
+    if resolved.is_dir() {
+        return Err(CommandError::validation("The target is a folder"));
+    }
+    if domain::paths::is_picked_portal_file(&resolved) && resolved.exists() {
+        return Err(CommandError::validation(
+            "The target file already exists. Choose another name.",
+        ));
+    }
+    Ok(resolved)
+}
+
+/// `written` with its folder spelled as in `chosen`, if that is the same folder. The library knows
+/// a song by the path of its folder, which can lead through a link that [`ensure_writable`]
+/// resolved.
+pub fn in_chosen_folder(chosen: &Path, written: PathBuf) -> PathBuf {
+    let folder = chosen
+        .parent()
+        .and_then(|folder| folder.canonicalize().ok())
+        .map(domain::paths::strip_verbatim_prefix);
+    match written.file_name() {
+        Some(name) if folder.as_deref() == written.parent() => chosen.with_file_name(name),
+        _ => written,
+    }
 }
 
 /// Checks a file whose contents will be read at the UI's request: it must exist,

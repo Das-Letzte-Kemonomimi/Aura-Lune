@@ -1,14 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  GRIP_GUTTER_PX,
-  TrackTableFooter,
-  TrackTableHeader,
-  TRACK_ROW_GAP_PX,
-  trackTableRowHeightPx,
-  useRowKeyboard,
-  useRowSelection,
-  useTrackTableFit,
-} from '../../../components/track-table';
+import { GRIP_GUTTER_PX, useTrackTableFit } from '../../../components/track-table/useTrackTableFit';
+import { TrackTableFooter } from '../../../components/track-table/TrackTableFooter';
+import { TrackTableHeader } from '../../../components/track-table/TrackTableHeader';
+import { TRACK_ROW_GAP_PX, trackTableRowHeightPx } from '../../../components/track-table/rowStyles';
+import { useRowKeyboard } from '../../../components/track-table/useRowKeyboard';
+import { useRowSelection } from '../../../components/track-table/useRowSelection';
 import { Button, EmptyState } from '../../../components/ui';
 import {
   ArrowDown,

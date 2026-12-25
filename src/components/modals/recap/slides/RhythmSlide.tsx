@@ -1,5 +1,5 @@
 import React from 'react';
-import { RadialClock } from '../../../charts';
+import { RadialClock } from '../../../charts/RadialClock';
 import { busiestHour, derivePersonas } from '../../../../views/stats/recapModel';
 import { personaTitle } from '../../../../views/stats/sections/personaLabels';
 import { Headline, Poster } from './Poster';

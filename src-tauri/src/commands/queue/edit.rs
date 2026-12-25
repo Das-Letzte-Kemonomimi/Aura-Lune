@@ -1,6 +1,8 @@
 //! Commands that change what is in the queue.
 
 use super::*;
+use crate::commands::library_refresh::validate_library_folder;
+use std::path::Path;
 
 #[tauri::command]
 pub async fn set_queue(
@@ -82,6 +84,72 @@ pub async fn add_to_queue(
         .await?
 }
 
+/// How far the folders of one call are searched.
+pub struct FolderLimits {
+    /// Files and folders looked at, whatever they are.
+    pub entries: usize,
+    /// Audio files found.
+    pub tracks: usize,
+}
+
+const QUEUE_FOLDER_LIMITS: FolderLimits = FolderLimits {
+    entries: 200_000,
+    tracks: 10_000,
+};
+
+/// Turns what is added to the queue into playable addresses: a folder becomes the audio files
+/// anywhere inside it, web addresses stay, and missing or other files are left out. Folders that
+/// go over `limits` together are refused, never cut short; files sent one by one have no limit.
+/// Blocking.
+pub fn expand_queue_uris(
+    uris: Vec<String>,
+    limits: &FolderLimits,
+) -> Result<Vec<String>, CommandError> {
+    let is_audio = library::LibraryScanner::is_supported_audio_extension;
+    let mut files = Vec::with_capacity(uris.len());
+    let mut entries = 0;
+    let mut tracks = 0;
+    for uri in uris {
+        let path = Path::new(&uri);
+        if !path.is_dir() {
+            let is_web = uri.starts_with("http://") || uri.starts_with("https://");
+            if is_web || (is_audio(path) && path.is_file()) {
+                files.push(uri);
+            }
+            continue;
+        }
+
+        let folder = validate_library_folder(path)
+            .map_err(|e| e.context("Cannot add this folder to the queue"))?;
+        for entry in walkdir::WalkDir::new(&folder).min_depth(1) {
+            entries += 1;
+            if entries > limits.entries {
+                return Err(folder_too_large(&folder));
+            }
+            let Ok(entry) = entry else {
+                continue;
+            };
+            let found = entry.path();
+            if !is_audio(found) || !found.is_file() {
+                continue;
+            }
+            tracks += 1;
+            if tracks > limits.tracks {
+                return Err(folder_too_large(&folder));
+            }
+            files.push(found.to_string_lossy().into_owned());
+        }
+    }
+    Ok(files)
+}
+
+fn folder_too_large(folder: &Path) -> CommandError {
+    CommandError::validation(format!(
+        "This folder holds too many files to add to the queue: {}",
+        folder.display()
+    ))
+}
+
 /// Adds many URI paths to the queue at once, without sequential round-trips
 /// to SQLite. Persisting runs once after all items are added.
 #[tauri::command]
@@ -94,33 +162,10 @@ pub async fn add_uris_to_queue(
         return Ok(0);
     }
 
-    // Expand folders recursively and collect only audio files (walking directories
-    // blocks, so it runs off the Tokio threads).
-    let resolved_files = tokio::task::spawn_blocking(move || {
-        let mut resolved_files = Vec::new();
-        for uri in uris {
-            let path = std::path::Path::new(&uri);
-            if path.is_dir() {
-                for entry in walkdir::WalkDir::new(path)
-                    .into_iter()
-                    .filter_map(|e| e.ok())
-                {
-                    let p = entry.path();
-                    if p.is_file() && library::LibraryScanner::is_supported_audio_extension(p) {
-                        resolved_files.push(p.to_string_lossy().to_string());
-                    }
-                }
-            } else if (path.is_file()
-                && library::LibraryScanner::is_supported_audio_extension(path))
-                || uri.starts_with("http://")
-                || uri.starts_with("https://")
-            {
-                resolved_files.push(uri);
-            }
-        }
-        resolved_files
-    })
-    .await?;
+    // Walking folders blocks, so it runs off the Tokio threads.
+    let resolved_files =
+        tokio::task::spawn_blocking(move || expand_queue_uris(uris, &QUEUE_FOLDER_LIMITS))
+            .await??;
 
     if resolved_files.is_empty() {
         return Ok(0);

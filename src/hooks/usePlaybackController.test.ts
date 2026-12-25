@@ -3,6 +3,7 @@ import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { usePlaybackController } from './usePlaybackController';
 import { livePlayback } from '../state/livePlayback';
+import { setHostActivity } from '../state/windowActivity';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
 import type { PlaybackQueue } from '../types/queue';
 import { getTranslations } from '../i18n';
@@ -268,37 +269,69 @@ describe('usePlaybackController', () => {
 
   it('handleSeekCommit respects seekFadeEnabled by default on progress bar release', async () => {
     const { result } = setupHook({ seekFadeEnabled: true });
+    await act(async () => {});
+    setStatus.mockClear();
     await act(async () => {
       await result.current.handleSeekCommit(42000);
     });
-    expect(setStatus).toHaveBeenCalled();
+    expect(livePlayback.getSnapshot().positionMs).toBe(42000);
+    expect(setStatus).not.toHaveBeenCalled();
     expect(mockInvoke).toHaveBeenCalledWith('seek', { positionMs: 42000, fade: true });
   });
 
   it('handleSeekCommit honors explicit fade override', async () => {
     const { result } = setupHook({ seekFadeEnabled: true });
+    await act(async () => {});
+    setStatus.mockClear();
     await act(async () => {
       await result.current.handleSeekCommit(42000, false);
     });
-    expect(setStatus).toHaveBeenCalled();
+    expect(livePlayback.getSnapshot().positionMs).toBe(42000);
+    expect(setStatus).not.toHaveBeenCalled();
     expect(mockInvoke).toHaveBeenCalledWith('seek', { positionMs: 42000, fade: false });
   });
 
-  it('handleVolumeChange updates livePlayback while dragging and commits to App when immediate', async () => {
+  it('handleVolumeChange publishes to livePlayback and never touches App state', async () => {
     const { result } = setupHook();
+    await act(async () => {});
     setStatus.mockClear();
     act(() => {
       result.current.handleVolumeChange(0.65);
     });
     expect(livePlayback.getSnapshot()).toMatchObject({ volumeReady: true, volume: 0.65 });
-    expect(setStatus).not.toHaveBeenCalled();
     // Instant mode still ramps for a few ms in the engine, so a jump never clicks.
     expect(mockInvoke).toHaveBeenCalledWith('set_volume', { volume: 0.65, smooth: true, fadeMs: 15 });
 
     act(() => {
-      result.current.handleVolumeChange(0.65, true);
+      result.current.handleVolumeChange(0.7, true);
     });
-    expect(setStatus).toHaveBeenCalledTimes(1);
+    expect(livePlayback.getSnapshot().volume).toBe(0.7);
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('smooth jump ends on the exact target without an App commit', async () => {
+    const { result } = setupHook({ instantVolume: false });
+    await act(async () => {});
+    setStatus.mockClear();
+    act(() => {
+      result.current.handleVolumeChange(0.2, true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(livePlayback.getSnapshot().volume).toBe(0.2);
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('mute after a drag restores the dragged level', async () => {
+    const { result } = setupHook();
+    await act(async () => {});
+    act(() => {
+      result.current.handleVolumeChange(0.35);
+    });
+    act(() => result.current.handleToggleMute());
+    act(() => result.current.handleToggleMute());
+    expect(mockInvoke).toHaveBeenLastCalledWith('set_volume', { volume: 0.35, smooth: true, fadeMs: 15 });
   });
 
   it('handleToggleMute mutes and restores last non-zero volume', async () => {
@@ -450,6 +483,27 @@ describe('usePlaybackController', () => {
       act(() => result.current.handleToggleMute());
       act(() => result.current.handleToggleMute());
       expect(mockInvoke).toHaveBeenLastCalledWith('set_volume', { volume: 0.3, smooth: true, fadeMs: 15 });
+    });
+
+    it('reads the status when events stop, but not while the window is hidden', async () => {
+      setupHook();
+      await act(async () => {});
+      act(() => emitStatus(playing(1_000)));
+      const reads = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'get_status').length;
+      mockInvoke.mockClear();
+
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(reads()).toBe(0);
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+      expect(reads()).toBeGreaterThan(0);
+
+      act(() => setHostActivity('hidden'));
+      mockInvoke.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(reads()).toBe(0);
+
+      await act(async () => setHostActivity('active'));
+      expect(reads()).toBe(1);
     });
 
     it('keeps the dragged position while the user is seeking', async () => {

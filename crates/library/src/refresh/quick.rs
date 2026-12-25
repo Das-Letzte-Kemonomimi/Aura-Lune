@@ -1,13 +1,15 @@
 //! The quick refresh: looks only at what changed on disk.
 
 use super::*;
-use crate::tidy_after_scan;
 
 /// How often (in rows) the file check reports progress.
 const CHECK_PROGRESS_EVERY: usize = 200;
 
 /// Fast path for `RefreshMode::Quick`: walks the stored library roots once, marks every seen
 /// track as present without extra `stat()` syscalls, and only classifies unseen rows and aliases.
+///
+/// `known_before` are the tracks from before a scan that has just run. The others are as new as
+/// those this refresh adds itself, which makes them the likeliest homes of moved files.
 pub(super) async fn refresh_quick(
     scanner: &LibraryScanner,
     db: &Database,
@@ -15,8 +17,9 @@ pub(super) async fn refresh_quick(
     backup_path: Option<&Path>,
     cancel: Option<Arc<AtomicBool>>,
     reporter: &Reporter,
-    mut summary: RefreshSummary,
+    known_before: Option<&HashSet<i64>>,
 ) -> Result<RefreshSummary, LibraryError> {
+    let mut summary = RefreshSummary::default();
     let mut scan_state = LibraryScanner::load_scan_state(db).await;
     summary.tracks_checked = scan_state.known.len();
 
@@ -59,7 +62,7 @@ pub(super) async fn refresh_quick(
         .collect();
 
     let absent = AbsentDrives::find(db, roots).await?;
-    let (statuses, promotions, dead_aliases) = {
+    let (mut statuses, promotions, dead_aliases, mut copies_away) = {
         let (roots, reporter, cancel) = (roots.to_vec(), reporter.clone(), cancel.clone());
         tokio::task::spawn_blocking(move || {
             let checker = FileChecker::new(&roots, absent);
@@ -82,6 +85,7 @@ pub(super) async fn refresh_quick(
             let mut promotions = Vec::new();
             let mut promoted: HashMap<i64, ()> = HashMap::new();
             let mut dead_aliases = Vec::new();
+            let mut copies_away = HashSet::new();
             for (alias, track_id) in &aliases {
                 match checker.classify(Path::new(alias)) {
                     MissingKind::Present => {
@@ -92,11 +96,13 @@ pub(super) async fn refresh_quick(
                             promotions.push((*track_id, alias.clone()));
                         }
                     }
-                    MissingKind::Missing => dead_aliases.push(alias.clone()),
-                    MissingKind::Unavailable => {}
+                    MissingKind::Missing => dead_aliases.push((*track_id, alias.clone())),
+                    MissingKind::Unavailable => {
+                        copies_away.insert(*track_id);
+                    }
                 }
             }
-            (statuses, promotions, dead_aliases)
+            (statuses, promotions, dead_aliases, copies_away)
         })
         .await?
     };
@@ -104,24 +110,25 @@ pub(super) async fn refresh_quick(
         summary.cancelled = true;
         return Ok(summary);
     }
+    if let Some(known) = known_before {
+        // A present row without a status is a new one.
+        statuses.retain(|id, kind| *kind != MissingKind::Present || known.contains(id));
+    }
 
     let has_missing = statuses.values().any(|k| *k == MissingKind::Missing);
-    let destructive = !promotions.is_empty() || !dead_aliases.is_empty() || has_missing;
-    if destructive {
+    // A song that only waits for the drive of its copy is missing at every check until then. It
+    // gets a backup below if it moves, or its backups would push out the ones worth keeping.
+    let may_delete = statuses
+        .iter()
+        .any(|(id, kind)| *kind == MissingKind::Missing && !copies_away.contains(id));
+    if !promotions.is_empty() || !dead_aliases.is_empty() || may_delete {
         write_backup(db, backup_path, &mut summary).await?;
     }
 
     summary.relinked += promotions.len();
     db.promote_aliases(&promotions).await?;
-    let kinds = check_again(db, roots, dead_aliases.clone()).await?;
-    let confirmed_dead: Vec<String> = dead_aliases
-        .into_iter()
-        .zip(kinds)
-        .filter_map(|(path, kind)| (kind == MissingKind::Missing).then_some(path))
-        .collect();
-    db.delete_alias_paths(&confirmed_dead).await?;
+    forget_dead_aliases(db, roots, dead_aliases, &mut copies_away).await?;
 
-    let mut statuses = statuses;
     for (track_id, _) in &promotions {
         statuses.insert(*track_id, MissingKind::Present);
     }
@@ -131,16 +138,26 @@ pub(super) async fn refresh_quick(
         .count();
 
     if has_missing {
-        let rows = Arc::new(db.list_refresh_rows().await?);
-        let statuses = Arc::new(statuses);
-        relink_missing(db, roots, &rows, &statuses, reporter, &mut summary).await?;
+        let gone = find_moved(
+            &reader,
+            roots,
+            &walk_dirs,
+            &Arc::new(statuses),
+            &copies_away,
+            &mut summary,
+        )
+        .await?;
+        if summary.cancelled {
+            return Ok(summary);
+        }
+        if !gone.moved.is_empty() && summary.backup_path.is_none() {
+            write_backup(db, backup_path, &mut summary).await?;
+        }
+        relink_missing(db, gone, reporter, &mut summary).await?;
     }
 
-    if summary.has_changes() {
-        regroup(db, reporter, &mut summary).await?;
-    }
-    report(reporter, RefreshPhase::Finishing, 0, 0);
-    tidy_after_scan(db, summary.change_count()).await?;
+    let changed = summary.change_count();
+    regroup_and_tidy(db, changed, reporter, &mut summary).await;
     info!("Library refresh (Quick) finished: {summary:?}");
     Ok(summary)
 }
@@ -149,8 +166,10 @@ pub(super) struct FileCheck {
     pub(super) statuses: HashMap<i64, MissingKind>,
     /// `(track id, alias path)`: the track's own file is gone, its merged copy takes over.
     pub(super) promotions: Vec<(i64, String)>,
-    /// Aliases whose files are gone from a mounted drive.
-    pub(super) dead_aliases: Vec<String>,
+    /// `(track id, alias path)`: aliases whose files are gone from a mounted drive.
+    pub(super) dead_aliases: Vec<(i64, String)>,
+    /// Tracks with a merged copy on an absent drive or in a folder that cannot be read.
+    pub(super) copies_away: HashSet<i64>,
     /// Folders to walk: the library folders that exist.
     pub(super) walk_dirs: Vec<PathBuf>,
     /// Files outside them, to read one by one: a song from the desktop must not bring in
@@ -192,6 +211,7 @@ pub(super) fn check_files(
     let mut promotions = Vec::new();
     let mut promoted: HashMap<i64, ()> = HashMap::new();
     let mut dead_aliases = Vec::new();
+    let mut copies_away = HashSet::new();
     for (alias, track_id) in aliases {
         match checker.classify(Path::new(alias)) {
             MissingKind::Present => {
@@ -205,8 +225,10 @@ pub(super) fn check_files(
                     }
                 }
             }
-            MissingKind::Missing => dead_aliases.push(alias.clone()),
-            MissingKind::Unavailable => {}
+            MissingKind::Missing => dead_aliases.push((*track_id, alias.clone())),
+            MissingKind::Unavailable => {
+                copies_away.insert(*track_id);
+            }
         }
     }
     report(
@@ -220,9 +242,32 @@ pub(super) fn check_files(
         statuses,
         promotions,
         dead_aliases,
+        copies_away,
         walk_dirs,
         loose_files,
     }
+}
+
+/// Forgets the merged copies that are still gone at a second look. The tracks of the others join
+/// `copies_away`.
+pub(super) async fn forget_dead_aliases(
+    db: &Database,
+    roots: &[PathBuf],
+    dead_aliases: Vec<(i64, String)>,
+    copies_away: &mut HashSet<i64>,
+) -> Result<(), LibraryError> {
+    let paths = dead_aliases.iter().map(|(_, path)| path.clone()).collect();
+    let kinds = check_again(db, roots, paths).await?;
+    let mut confirmed = Vec::new();
+    for ((track_id, path), kind) in dead_aliases.into_iter().zip(kinds) {
+        if kind == MissingKind::Missing {
+            confirmed.push(path);
+        } else {
+            copies_away.insert(track_id);
+        }
+    }
+    db.delete_alias_paths(&confirmed).await?;
+    Ok(())
 }
 
 /// Drops every folder that lies inside another one of the set (the walk is recursive).

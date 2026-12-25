@@ -7,6 +7,7 @@ use crate::scan_options::{ProgressThrottle, ScanOptions};
 use crate::tag_reader::read_track_file_cached;
 use crate::walk::{ScannedFile, WalkResult, walk_audio_files_with_cancel};
 use crate::worker_pool::{SCAN_DB_BATCH_SIZE, run_blocking_worker_pool_with_cancel};
+pub use save::SETTING_LIBRARY_SCAN_ROOTS;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};

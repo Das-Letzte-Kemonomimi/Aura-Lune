@@ -40,11 +40,17 @@ fn remove_database(path: &Path) {
     }
 }
 
+/// Whether the database is still where an interrupted swap moved it to. Opening `db_path` would
+/// create an empty one then, and the next start would take the old one for a leftover.
+pub fn old_database_waits(db_path: &Path) -> bool {
+    !db_path.is_file() && previous(db_path).is_file()
+}
+
 /// Brings the old database back if its replacement never arrived, and removes what a swap that
 /// was cut short left behind.
 pub fn finish_interrupted_swap(db_path: &Path) -> io::Result<()> {
     let old = previous(db_path);
-    if old.is_file() && !db_path.is_file() {
+    if old_database_waits(db_path) {
         warn!("Bringing back the database of an interrupted restore");
         for suffix in COMPANIONS {
             rename_if_there(&with_suffix(&old, suffix), &with_suffix(db_path, suffix))?;
@@ -79,7 +85,7 @@ async fn prepare(copy: &Path, incoming: &Path) -> Result<(), CommandError> {
 }
 
 /// Replaces the database at `db_path`, which nobody has open, with `copy`. After an error the old
-/// one is still in place.
+/// one is still in place, unless [`old_database_waits`].
 pub async fn replace_database(db_path: &Path, copy: &Path) -> Result<(), CommandError> {
     let replaced = match prepare(copy, &incoming(db_path)).await {
         Ok(()) => swap(db_path).map_err(CommandError::from),

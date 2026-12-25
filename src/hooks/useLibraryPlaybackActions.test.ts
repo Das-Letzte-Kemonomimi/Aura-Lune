@@ -341,6 +341,73 @@ describe('useLibraryPlaybackActions', () => {
     });
   });
 
+  describe('a track played without the queue', () => {
+    async function playWithBookmark(loaded: boolean) {
+      invokeMock.mockImplementation(async (cmd: string) => {
+        if (cmd === 'get_bookmark') return 12_500;
+        return cmd === 'load_file' ? loaded : null;
+      });
+      const showMessage = vi.fn();
+      const setScrobbledTrackId = vi.fn();
+      const setLastfmScrobbledTrackId = vi.fn();
+      const { result } = renderHook(() =>
+        useLibraryPlaybackActions({
+          updateTracks: vi.fn(),
+          albums: [mockAlbum1],
+          queue: mockQueue,
+          refreshQueue: vi.fn().mockResolvedValue(undefined),
+          albumPlaybackMode: 'single',
+          activeTrackId: null,
+          setActiveTrackId: vi.fn(),
+          setFilePath: vi.fn(),
+          status: mockStatus,
+          setStatus: vi.fn(),
+          trackDirectCover: null,
+          desktopNotificationsEnabled: true,
+          replaygainMode: 'Auto',
+          listenbrainzEnabled: true,
+          listenbrainzToken: 'token',
+          setScrobbledTrackId,
+          lastfmEnabled: true,
+          lastfmSessionKey: 'key',
+          lastfmCustomKey: '',
+          lastfmCustomSecret: '',
+          setLastfmScrobbledTrackId,
+          setCurrentBookmark: vi.fn(),
+          handleSeek: vi.fn().mockResolvedValue(undefined),
+          handleScanPaths: vi.fn().mockResolvedValue(undefined),
+          buildCurrentTrackQuery: () => listQuery,
+          statsModalTrack: null,
+          setStatsModalTrack: vi.fn(),
+          showMessage,
+          loc,
+        }),
+      );
+      await act(async () => {
+        await result.current.handlePlayLibraryTrack(mockTrack1);
+      });
+      const calls = invokeMock.mock.calls.map(([cmd]) => cmd);
+      return { afterLoad: calls.slice(calls.indexOf('load_file') + 1), showMessage, setScrobbledTrackId, setLastfmScrobbledTrackId };
+    }
+
+    it('resumes at its bookmark and is reported as playing', async () => {
+      const { afterLoad, showMessage } = await playWithBookmark(true);
+
+      expect(afterLoad.slice(0, 2)).toEqual(['seek', 'play']);
+      expect(afterLoad).toEqual(expect.arrayContaining(['submit_listenbrainz_playing_now', 'lastfm_update_now_playing']));
+      expect(showMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing more when another file was opened after it', async () => {
+      const { afterLoad, showMessage, setScrobbledTrackId, setLastfmScrobbledTrackId } = await playWithBookmark(false);
+
+      expect(afterLoad).toEqual([]);
+      expect(showMessage).not.toHaveBeenCalled();
+      expect(setScrobbledTrackId).not.toHaveBeenCalled();
+      expect(setLastfmScrobbledTrackId).not.toHaveBeenCalled();
+    });
+  });
+
   it('handles bookmark saving and jumping', async () => {
     const setCurrentBookmark = vi.fn();
     const handleSeek = vi.fn().mockResolvedValue(undefined);

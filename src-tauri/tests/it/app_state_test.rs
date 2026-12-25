@@ -1,4 +1,4 @@
-use auralune_desktop::commands::system::without_provider_secrets;
+use auralune_desktop::commands::ui_settings::readable_by_ui;
 use auralune_desktop::state::{ProviderRuntime, SettingsCache, run_in_turn};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -31,28 +31,38 @@ fn mirrored_settings_are_on_unless_switched_off() {
     let defaults = SettingsCache::from_settings(&HashMap::new());
     assert!(defaults.close_to_tray.load(Ordering::Relaxed));
     assert!(defaults.autoplay.load(Ordering::Relaxed));
+    assert!(defaults.auto_fetch_covers.load(Ordering::Relaxed));
     assert_eq!(*defaults.icon_style.read().unwrap(), "lineout");
 
     let saved = SettingsCache::from_settings(&HashMap::from([
         ("close_to_tray".to_string(), "false".to_string()),
+        ("auto_fetch_covers_bg".to_string(), "false".to_string()),
         ("app_icon_style".to_string(), "classic".to_string()),
     ]));
     assert!(!saved.close_to_tray.load(Ordering::Relaxed));
+    assert!(!saved.auto_fetch_covers.load(Ordering::Relaxed));
     assert!(saved.listening_history.load(Ordering::Relaxed));
     assert_eq!(*saved.icon_style.read().unwrap(), "classic");
 }
 
 #[test]
 fn the_settings_sent_to_the_ui_hold_no_provider_sign_ins() {
-    let stored = HashMap::from([
-        ("app_language".to_string(), "pl".to_string()),
-        ("jellyfin_access_token".to_string(), "old-token".to_string()),
-    ]);
+    let stored = [
+        ("app_language", "pl"),
+        ("lastfm_session_key", "scrobbling"),
+        ("youtube_stream_quality", "balanced"),
+        ("jellyfin_access_token", "old-token"),
+        ("jellyfin_server_url", "http://192.168.1.50:8096"),
+        ("library.scanRoots", "[]"),
+    ]
+    .map(|(key, value)| (key.to_string(), value.to_string()));
 
-    let sent = without_provider_secrets(stored);
+    let sent = readable_by_ui(HashMap::from(stored));
 
-    assert_eq!(sent.len(), 1);
+    assert_eq!(sent.len(), 3, "{sent:?}");
     assert_eq!(sent["app_language"], "pl");
+    assert_eq!(sent["lastfm_session_key"], "scrobbling");
+    assert_eq!(sent["youtube_stream_quality"], "balanced");
 }
 
 #[tokio::test]

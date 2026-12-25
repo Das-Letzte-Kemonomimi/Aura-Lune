@@ -1,6 +1,7 @@
 //! Shared HTTP settings for the metadata services: User-Agent, timeouts, retries
 //! on transient server errors, and request rate limiting.
 
+use crate::net_guard::{BlockedAddress, PublicOnlyResolver};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
@@ -65,13 +66,27 @@ pub fn redirect_policy() -> reqwest::redirect::Policy {
 ///
 /// Fails when TLS cannot be set up, e.g. without any trusted root certificate. There is no
 /// fallback client on purpose: it would have neither the timeouts nor the redirect guard.
+///
+/// Names may resolve to any address. Use [`build_public_client`] when the UI or a server answer
+/// chooses the URL.
 pub fn build_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
+    client_builder(timeout).build()
+}
+
+/// [`build_client`] that also refuses names resolving to a local address. IP addresses in a URL
+/// are not resolved, so [`crate::net_guard::ensure_public_https_url`] must still check it first.
+pub fn build_public_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
+    client_builder(timeout)
+        .dns_resolver(PublicOnlyResolver::from_env())
+        .build()
+}
+
+fn client_builder(timeout: Duration) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(5).min(timeout))
         .timeout(timeout)
         .redirect(redirect_policy())
-        .build()
 }
 
 /// Builds a client with the given total request timeout.
@@ -90,6 +105,11 @@ impl LazyClient {
     /// [`build_client`] on first use.
     pub fn new(timeout: Duration) -> Self {
         Self::with_builder(build_client, timeout)
+    }
+
+    /// [`build_public_client`] on first use.
+    pub fn public(timeout: Duration) -> Self {
+        Self::with_builder(build_public_client, timeout)
     }
 
     pub fn with_builder(build: ClientBuilderFn, timeout: Duration) -> Self {
@@ -137,7 +157,20 @@ pub fn retry_delay(attempt: u32, retry_after: Option<&str>) -> Duration {
     Duration::from_millis(500 * 3u64.pow(attempt.saturating_sub(1)))
 }
 
+/// Whether the request never left because [`PublicOnlyResolver`] refused the address.
+fn is_blocked_address(error: &reqwest::Error) -> bool {
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        if cause.is::<BlockedAddress>() {
+            return true;
+        }
+        source = cause.source();
+    }
+    false
+}
+
 /// Sends a request, retrying on network errors and 429/502/503/504 statuses.
+/// A refused local address is not retried: the answer would be the same.
 /// Requests with a non-clonable body (a stream) are sent only once.
 pub async fn send_with_retry(
     request: reqwest::RequestBuilder,
@@ -175,7 +208,11 @@ async fn send_attempts(
                         .and_then(|v| v.to_str().ok()),
                 )
             }
-            Err(e) if attempt < MAX_ATTEMPTS && (e.is_connect() || e.is_timeout()) => {
+            Err(e)
+                if attempt < MAX_ATTEMPTS
+                    && (e.is_connect() || e.is_timeout())
+                    && !is_blocked_address(e) =>
+            {
                 retry_delay(attempt, None)
             }
             _ => return result,

@@ -90,7 +90,7 @@ With crossfade off, the playback ticker plugs a second decoder bin into `concat`
 - The queue, position and duration move over when the sink reports the new stream (`StreamStart` bus message), not when decoding of the old one ends.
 - Until then the choice can change: a queue edit, shuffle, repeat mode or "stop after current" unplugs the prepared bin. Once the current decoder has finished, a seek restarts the pipeline at the target, because `concat` cannot go back.
 - `concat` swallows the end-of-stream between tracks, so `auralune_dsp` keeps its processors running and moves the new segment to where its output really ended (input and output time differ when tempo is not 1).
-- Remote streams, web radio and stems end the old way: the next source is loaded after end of stream.
+- Remote streams, web radio and stems end the old way: the next source is loaded after end of stream. The playback ticker only notices the end; a blocking task of the host loads the next source, so a slow disk or network does not hold up the ticker.
 
 ### Crossfade
 
@@ -146,12 +146,13 @@ The sink plays each buffer at its running time, but upstream elements process au
 ## 6. Opus support and the non-destructive transcoder
 
 - **Opus playback**: Native support for `.opus` files (OGG container) through the GStreamer pipeline, with full pitch-shift and time-stretch support.
-- **Transcoding**: A dedicated export pipeline that converts a file to Opus, FLAC or WAV. The operation always creates a new target file and never modifies the source file.
+- **Transcoding**: A dedicated export pipeline that converts a file to Opus, FLAC or WAV. The operation always creates a new target file and never modifies the source file. A file that already has the chosen name is kept: the export is then saved as `name (2)`, `name (3)`, and so on.
 
 ---
 
 ## 7. The iron rule of user file inviolability (Read-Only Policy)
 
-- **The application is 100% safe for the disk**: nowhere in the backend or UI code **is it possible to delete a physical audio file from disk**.
-- Every removal from the queue, a playlist or the library changes only the application state / the SQLite entry and leaves the files on disk untouched.
+- **No screen of the app deletes one of the user's audio files from the disk.** Of the library actions, only a rename for which the user allowed overwriting can replace one.
+- Every removal from the queue, a playlist or the library in the UI changes only the application state / the SQLite entry and leaves the files on disk untouched.
+- Renaming songs replaces a file that is in the way only when the user allows it, and never one that belongs to the library. A file that the library knows only through another link is not recognised as its own.
 

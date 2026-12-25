@@ -37,17 +37,36 @@ impl Default for HttpDownloadProvider {
 }
 
 impl HttpDownloadProvider {
+    /// For URLs of fixed hosts: AI models, tools and app updates.
     pub fn new() -> Self {
+        Self::with_builder(build_client)
+    }
+
+    /// For URLs chosen by the UI: also refuses names that resolve to a local address. The caller
+    /// checks the URL itself, because an IP address in it is not resolved.
+    pub fn for_untrusted_urls() -> Self {
+        Self::with_builder(build_public_client)
+    }
+
+    fn with_builder(build: metadata::http::ClientBuilderFn) -> Self {
+        let timeout = std::time::Duration::from_secs(3600);
         Self {
-            client: metadata::http::LazyClient::with_builder(
-                build_client,
-                std::time::Duration::from_secs(3600),
-            ),
+            client: metadata::http::LazyClient::with_builder(build, timeout),
         }
     }
 }
 
 fn build_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest::Error> {
+    client_builder(timeout).build()
+}
+
+fn build_public_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest::Error> {
+    client_builder(timeout)
+        .dns_resolver(metadata::net_guard::PublicOnlyResolver::from_env())
+        .build()
+}
+
+fn client_builder(timeout: std::time::Duration) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .user_agent(format!(
             "Auralune/{} ( legal-download-client )",
@@ -57,7 +76,6 @@ fn build_client(timeout: std::time::Duration) -> Result<reqwest::Client, reqwest
         .timeout(timeout)
         // A download URL comes from the UI or a catalog: it may not bounce to a local address.
         .redirect(metadata::http::redirect_policy())
-        .build()
 }
 
 #[async_trait::async_trait]
@@ -78,11 +96,13 @@ impl DownloadProvider for HttpDownloadProvider {
         cancel_flag: Arc<AtomicBool>,
         progress_callback: Option<Box<dyn Fn(u64, Option<u64>) + Send + Sync>>,
     ) -> Result<DownloadedFile, DownloadError> {
-        // 1. Validate the destination path against path traversal
+        // 1. Validate the destination path against path traversal. From here on only the checked
+        // path is used, with its links resolved.
         let target = destination_path.to_path_buf();
-        tokio::task::spawn_blocking(move || validate_safe_destination_path(&target))
-            .await
-            .map_err(|e| DownloadError::General(e.to_string()))??;
+        let destination_path =
+            tokio::task::spawn_blocking(move || validate_safe_destination_path(&target))
+                .await
+                .map_err(|e| DownloadError::General(e.to_string()))??;
 
         // Make sure the destination directory exists
         if let Some(parent) = destination_path.parent() {
@@ -113,7 +133,8 @@ impl DownloadProvider for HttpDownloadProvider {
         );
 
         // 3. Start the streaming download
-        let res = self.client.client()?.get(url).send().await?;
+        let request = self.client.client()?.get(url).send();
+        let res = wait_for_server(request, &cancel_flag).await??;
         if !res.status().is_success() {
             return Err(DownloadError::General(format!(
                 "Server returned HTTP error: {}",
@@ -131,31 +152,9 @@ impl DownloadProvider for HttpDownloadProvider {
         let mut downloaded_bytes: u64 = 0;
 
         let mut stream = res;
-        let mut last_data = std::time::Instant::now();
         let mut last_report: Option<std::time::Instant> = None;
         let mut reported_bytes: Option<u64> = None;
-        loop {
-            if cancel_flag.load(Ordering::Relaxed) {
-                return Err(DownloadError::Cancelled);
-            }
-            // Short per-chunk timeout: cancellation works even on a stalled connection.
-            let chunk = match tokio::time::timeout(CANCEL_POLL_INTERVAL, stream.chunk()).await {
-                Err(_) => {
-                    if last_data.elapsed() > STALL_TIMEOUT {
-                        return Err(DownloadError::General(format!(
-                            "No data for {} s, download aborted",
-                            STALL_TIMEOUT.as_secs()
-                        )));
-                    }
-                    continue;
-                }
-                Ok(chunk) => match chunk? {
-                    Some(chunk) => chunk,
-                    None => break,
-                },
-            };
-            last_data = std::time::Instant::now();
-
+        while let Some(chunk) = wait_for_server(stream.chunk(), &cancel_flag).await?? {
             file.write_all(&chunk).await?;
             hasher.update(&chunk);
             downloaded_bytes += chunk.len() as u64;
@@ -196,7 +195,7 @@ impl DownloadProvider for HttpDownloadProvider {
         }
 
         // 5. Atomically move the temp file to the destination path
-        tokio::fs::rename(&temp_path, destination_path).await?;
+        tokio::fs::rename(&temp_path, &destination_path).await?;
         temp_guard.disarm();
         info!(
             "Download finished! Saved atomically to: {:?}",
@@ -204,9 +203,33 @@ impl DownloadProvider for HttpDownloadProvider {
         );
 
         Ok(DownloadedFile {
-            path: destination_path.to_path_buf(),
+            path: destination_path,
             sha256: calculated_sha256,
         })
+    }
+}
+
+/// Waits for the server's next answer. Ends early when the download is cancelled, also on a
+/// connection that stays silent, and gives up after [`STALL_TIMEOUT`].
+async fn wait_for_server<T>(
+    answer: impl Future<Output = T>,
+    cancel_flag: &AtomicBool,
+) -> Result<T, DownloadError> {
+    let started = std::time::Instant::now();
+    tokio::pin!(answer);
+    loop {
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Err(DownloadError::Cancelled);
+        }
+        if let Ok(answer) = tokio::time::timeout(CANCEL_POLL_INTERVAL, &mut answer).await {
+            return Ok(answer);
+        }
+        if started.elapsed() > STALL_TIMEOUT {
+            return Err(DownloadError::General(format!(
+                "No data for {} s, download aborted",
+                STALL_TIMEOUT.as_secs()
+            )));
+        }
     }
 }
 

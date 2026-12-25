@@ -1,25 +1,12 @@
 import React, { useEffect } from 'react';
-import { invoke } from '../../api/ipc';
 import { getTranslations, loadLocale } from '../../i18n';
-import { useDownloadsManager, type UseDownloadsManagerOptions } from '../../hooks/useDownloadsManager';
+import { DOWNLOADS_WINDOW_ACTIONS } from '../../hooks/downloadsWindowActions';
+import { useDownloadsManager } from '../../hooks/useDownloadsManager';
 import { useLanguage } from '../../hooks/useLanguage';
 import { useThemeManager } from '../../hooks/useThemeManager';
 import { useSnapshot } from '../../state/snapshotStore';
 import { downloadJobsStore } from '../../state/volatileStores';
-import { libraryQueueItem, newQueueItemId } from '../../utils/queueItem';
 import { DownloadsView } from './DownloadsView';
-
-function playPath(path: string): void {
-  void invoke('load_file', { path }).then(() => invoke('play'));
-}
-
-const DOWNLOAD_ACTIONS: UseDownloadsManagerOptions = {
-  onPlayTrack: (track) => playPath(track.path),
-  onPlayPath: playPath,
-  onAddToQueue: (track) => void invoke('add_uris_to_queue', { uris: [track.path] }),
-  onAddTrackNext: (track) => void invoke('add_next_to_queue', { item: libraryQueueItem(track, newQueueItemId()) }),
-  onAddUriToQueue: (path) => invoke('add_uris_to_queue', { uris: [path] }),
-};
 
 const ignoreMessage = () => {};
 
@@ -45,7 +32,7 @@ export const DownloadsWindow: React.FC = () => {
     void loadThemes();
   }, [loadThemes]);
 
-  const downloads = useDownloadsManager(DOWNLOAD_ACTIONS);
+  const downloads = useDownloadsManager(DOWNLOADS_WINDOW_ACTIONS);
   const jobs = useSnapshot(downloadJobsStore);
 
   return (

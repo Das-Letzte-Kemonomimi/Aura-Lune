@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../locales/en.json';
 import type { Translations } from '../../../i18n';
@@ -147,7 +147,10 @@ describe('ProvidersPanel', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in in browser' }));
+    // `act` also runs the effect that starts listening for the focus; the text can appear before it.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in in browser' }));
+    });
     await waitFor(() => expect(screen.getByText('Waiting for Google sign-in...')).toBeTruthy());
 
     fireEvent(window, new Event('focus'));

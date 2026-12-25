@@ -6,6 +6,7 @@ pub mod error;
 pub mod jellyfin;
 pub mod model;
 pub mod provider;
+pub mod redirects;
 pub mod shared;
 pub mod subsonic;
 pub mod sync;

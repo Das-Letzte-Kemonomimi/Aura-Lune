@@ -313,8 +313,12 @@ pub async fn load_track_stems(
             id: format!("stems-track-{track_id}"),
             ..state.db.queue_item_for_track(&track).await
         };
-        state.engine.set_active_item(queue_item.clone());
-        crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
+        let state = state.inner().clone();
+        tokio::task::spawn_blocking(move || {
+            state.engine.set_active_item(queue_item.clone());
+            crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
+        })
+        .await?;
     }
     Ok(mixer_state)
 }
@@ -336,5 +340,8 @@ pub async fn set_stem_mixer_state(
 pub async fn get_stem_mixer_state(
     state: State<'_, AppState>,
 ) -> Result<StemMixerState, CommandError> {
-    Ok(state.engine.get_stem_mixer_state())
+    // In turn: a mixer opened right after a change must show it.
+    Ok(state
+        .run_in_order(|state| state.engine.get_stem_mixer_state())
+        .await?)
 }

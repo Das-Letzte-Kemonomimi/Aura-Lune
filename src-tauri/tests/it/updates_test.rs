@@ -1,7 +1,11 @@
 //! Update logic: asset choice, checksums, release comparison and throttling, plus
 //! release checks against a local HTTP server (without access to GitHub).
 
+#[cfg(target_os = "linux")]
+use auralune_desktop::commands::error::{CommandError, ErrorCode};
 use auralune_desktop::platform::TargetOs;
+#[cfg(target_os = "linux")]
+use auralune_desktop::platform::updater::finalize_install;
 use auralune_desktop::updater::check::{
     CheckContext, GhAsset, GhRelease, check_release, digest_sha256, evaluate_stable,
     is_bazzite_like, parse_sha256sums, resolve_sha256, select_asset, select_asset_for,
@@ -654,4 +658,111 @@ fn restart_prefers_the_launcher_and_falls_back_to_the_appimage() {
         Some(bin.join("auralune"))
     );
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Folder with an installed AppImage and a downloaded work file, removed at the end of the test.
+#[cfg(target_os = "linux")]
+struct UpdateDir(std::path::PathBuf);
+
+#[cfg(target_os = "linux")]
+impl UpdateDir {
+    fn new(label: &str, downloaded: &[u8]) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("auralune-finalize-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = Self(dir);
+        std::fs::write(dir.target(), "old version").unwrap();
+        std::fs::write(dir.staging(), downloaded).unwrap();
+        dir
+    }
+
+    fn target(&self) -> std::path::PathBuf {
+        self.0.join("auralune.AppImage")
+    }
+
+    fn staging(&self) -> std::path::PathBuf {
+        staging_path(&self.target())
+    }
+
+    async fn finalize(&self) -> Result<(), CommandError> {
+        finalize_install(
+            InstallKind::AppImageManaged,
+            &self.staging(),
+            &self.target(),
+        )
+        .await
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for UpdateDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn finalize_makes_the_appimage_executable_and_replaces_the_old_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = UpdateDir::new("replace", b"\x7fELF new version");
+    let mut running = std::fs::File::open(dir.target()).unwrap();
+
+    dir.finalize().await.unwrap();
+
+    assert_eq!(std::fs::read(dir.target()).unwrap(), b"\x7fELF new version");
+    let mode = std::fs::metadata(dir.target()).unwrap().permissions();
+    assert_eq!(mode.mode() & 0o777, 0o755);
+    assert!(!dir.staging().exists());
+    let mut still_open = String::new();
+    running.read_to_string(&mut still_open).unwrap();
+    assert_eq!(
+        still_open, "old version",
+        "the running app keeps the file it was started from"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn finalize_refuses_a_file_that_is_not_elf() {
+    let dir = UpdateDir::new("not-elf", b"<html></html>");
+
+    let refused = dir.finalize().await.unwrap_err();
+
+    assert_eq!(refused.code, ErrorCode::Validation);
+    assert_eq!(std::fs::read(dir.target()).unwrap(), b"old version");
+    assert_eq!(std::fs::read(dir.staging()).unwrap(), b"<html></html>");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn finalize_reports_a_missing_work_file() {
+    let dir = UpdateDir::new("missing", b"");
+    std::fs::remove_file(dir.staging()).unwrap();
+
+    let failed = dir.finalize().await.unwrap_err();
+
+    assert_eq!(failed.code, ErrorCode::Validation);
+    assert_eq!(std::fs::read(dir.target()).unwrap(), b"old version");
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn finalize_reports_a_failed_replacement() {
+    let dir = UpdateDir::new("blocked", b"\x7fELF new version");
+    // A folder with something in it cannot be replaced by a file.
+    std::fs::remove_file(dir.target()).unwrap();
+    std::fs::create_dir_all(dir.target().join("kept")).unwrap();
+
+    let failed = dir.finalize().await.unwrap_err();
+
+    assert_eq!(failed.code, ErrorCode::Io);
+    assert!(
+        failed
+            .message
+            .contains("Failed to replace the AppImage file"),
+        "{failed}"
+    );
+    assert!(dir.target().join("kept").is_dir());
 }
