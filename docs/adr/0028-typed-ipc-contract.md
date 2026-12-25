@@ -1,4 +1,4 @@
-# ADR 0021: A checked contract between frontend and backend commands
+# ADR 0028: A checked contract between frontend and backend commands
 
 - **Status**: Accepted
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

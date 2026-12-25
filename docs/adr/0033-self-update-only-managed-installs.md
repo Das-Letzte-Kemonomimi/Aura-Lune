@@ -1,4 +1,4 @@
-# ADR 0032: The app updates itself only where it owns the installation
+# ADR 0033: The app updates itself only where it owns the installation
 
 - **Status**: Accepted
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

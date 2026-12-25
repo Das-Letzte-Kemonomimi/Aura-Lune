@@ -1,4 +1,4 @@
-# ADR 0020: Our own analyser instead of the GStreamer spectrum element
+# ADR 0027: Our own analyser instead of the GStreamer spectrum element
 
 - **Status**: Accepted. Supersedes the use of the `spectrum` element in ADR 0010 and ADR 0011.
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

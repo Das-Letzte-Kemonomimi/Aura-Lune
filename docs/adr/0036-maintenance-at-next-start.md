@@ -1,4 +1,4 @@
-# ADR 0035: Run resets and restores at the next start
+# ADR 0036: Run resets and restores at the next start
 
 - **Status**: Accepted
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

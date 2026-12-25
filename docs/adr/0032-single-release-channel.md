@@ -1,4 +1,4 @@
-# ADR 0031: One release channel, published by pushing `main`
+# ADR 0032: One release channel, published by pushing `main`
 
 - **Status**: Accepted
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

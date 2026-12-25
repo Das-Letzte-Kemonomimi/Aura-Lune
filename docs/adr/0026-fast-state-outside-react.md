@@ -1,4 +1,4 @@
-# ADR 0019: Keep fast-changing state out of React state
+# ADR 0026: Keep fast-changing state out of React state
 
 - **Status**: Accepted. The Zustand and TanStack Query boxes in `docs/architecture.md` do not describe the code: neither is a dependency.
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history

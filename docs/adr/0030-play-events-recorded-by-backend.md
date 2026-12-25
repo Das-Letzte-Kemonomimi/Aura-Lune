@@ -1,4 +1,4 @@
-# ADR 0025: Record listening as play events in the backend
+# ADR 0030: Record listening as play events in the backend
 
 - **Status**: Accepted. Replaces the `listening_history` table of ADR 0011.
 - **Recorded**: 2026-12-25, in retrospect, from the code and commit history
