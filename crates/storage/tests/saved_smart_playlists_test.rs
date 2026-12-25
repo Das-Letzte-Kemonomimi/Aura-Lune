@@ -203,6 +203,12 @@ async fn preselecting_in_sql_picks_the_same_tracks_as_the_rules_alone() {
     for match_mode in [MatchMode::All, MatchMode::Any] {
         for (i, first) in rules.iter().enumerate() {
             for second in &rules[i..] {
+                // Each pair runs once, in the opposite order for `Any`: the preselection binds its
+                // values by position, so a rule has to work both before and after the others.
+                let (first, second) = match match_mode {
+                    MatchMode::All => (first, second),
+                    MatchMode::Any => (second, first),
+                };
                 let playlist = SmartRules {
                     match_mode,
                     rules: vec![first.clone(), second.clone()],
