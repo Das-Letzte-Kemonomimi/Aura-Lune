@@ -99,7 +99,8 @@ pub(super) async fn apply_cover_url_inner(
 ) -> Result<String, CommandError> {
     info!(
         "Tauri command: apply_cover_url(album_id: {}, url: '{}')",
-        album_id, cover_url
+        album_id,
+        domain::redact::redact_urls(cover_url)
     );
 
     let actual_album_id = resolve_or_create_album_id(
