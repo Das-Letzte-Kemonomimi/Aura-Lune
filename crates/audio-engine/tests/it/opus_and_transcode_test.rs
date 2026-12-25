@@ -273,3 +273,20 @@ fn test_transcode_rejects_same_input_and_output_path() {
     );
     assert_eq!(fs::read(&copy_path).unwrap(), original_bytes);
 }
+
+#[test]
+fn test_transcode_keeps_an_existing_output_file() {
+    let temp = TempTestDir::new("existing_output");
+    let input = fixture_path("test_sine_440hz.wav");
+    let output = temp.child("Song.wav");
+    fs::write(&output, "another recording").unwrap();
+
+    let result = Transcoder::transcode(&input, &output, ExportFormat::Wav);
+
+    let kept = fs::read(&output).unwrap() == b"another recording";
+    assert!(kept, "the file that was there has been replaced");
+    assert!(
+        matches!(result, Err(audio_engine::AudioEngineError::Validation(_))),
+        "expected validation error, got: {result:?}"
+    );
+}

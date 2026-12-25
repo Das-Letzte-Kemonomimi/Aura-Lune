@@ -57,6 +57,10 @@ export function buildExportFormProps({ transcode, setFilePath, onClose, ...rest 
     transcodeElapsedSeconds: transcode.transcodeElapsedSeconds,
     onMinimizeToBackground: onClose,
     onTranscode: transcode.handleTranscode,
+    exportConflict: transcode.exportConflict,
+    onDismissExportConflict: transcode.dismissExportConflict,
+    onReplaceExportTarget: transcode.handleReplaceExportTarget,
+    onKeepBothExports: transcode.handleKeepBothExports,
     lastExportedTrack: transcode.lastExportedTrack,
     onDismissLastExported: () => transcode.setLastExportedTrack(null),
   };

@@ -143,6 +143,17 @@ pub fn is_windows_reserved_name(segment: &str) -> bool {
         .any(|reserved| reserved.eq_ignore_ascii_case(stem))
 }
 
+/// `path` with a number before its extension: `Song.opus` → `Song (2).opus`.
+pub fn numbered_path(path: &Path, number: u32) -> PathBuf {
+    let mut name = path.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!(" ({number})"));
+    if let Some(extension) = path.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    path.with_file_name(name)
+}
+
 /// Checks whether `path` is an allowed write target using the current platform's rules.
 ///
 /// `homes` holds every spelling of the user's home directory: `$HOME` as set and its

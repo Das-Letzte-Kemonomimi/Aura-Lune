@@ -8,7 +8,16 @@ import { parseBoolean, usePersistedState } from './usePersistedState';
 import { findBookmarkRange } from '../utils/bookmarkRange';
 import { fmt } from '../utils/fmt';
 import { basenameOf, defaultExportPath, dirnameOf, stripFileScheme } from '../utils/exportPaths';
-import { exportFormatOf, placeholderTrack, rangeExportPath, resolveExportRange, type TranscodeFormat } from '../utils/transcodeRequest';
+import {
+  exportFormatOf,
+  placeholderTrack,
+  rangeExportPath,
+  resolveExportRange,
+  type ExportConflict,
+  type ExportRequest,
+  type ExportTarget,
+  type TranscodeFormat,
+} from '../utils/transcodeRequest';
 
 export const TRANSCODE_AUTO_ENQUEUE_STORAGE_KEY = 'auralune_transcode_auto_enqueue';
 /** Folder of the last export destination: where the next export goes when there is no source file. */
@@ -85,6 +94,11 @@ export function useTranscodeManager({
   const [lastExportedTrack, setLastExportedTrack] = useState<TrackRecord | null>(null);
   const [isPickingSource, setIsPickingSource] = useState(false);
   const [isPickingDestination, setIsPickingDestination] = useState(false);
+  /** An export that waits for the user, because a file is already at its output path. */
+  const [exportConflict, setExportConflict] = useState<ExportConflict | null>(null);
+  const isCheckingTargetRef = useRef(false);
+  /** The existing file that the system save dialog has already asked about, good for one export. */
+  const confirmedTargetRef = useRef<string | null>(null);
 
   // Listen for transcoding progress from the backend
   useTauriEvent<{ percent: number; position_ms?: number; duration_ms?: number }>(
@@ -110,6 +124,7 @@ export function useTranscodeManager({
     const justOpened = Boolean(isExportOpen) && !wasExportOpenRef.current;
     wasExportOpenRef.current = Boolean(isExportOpen);
     if (!justOpened) return;
+    setExportConflict(null);
     if (preparedByLoopEditorRef.current) {
       preparedByLoopEditorRef.current = false;
       return;
@@ -191,6 +206,13 @@ export function useTranscodeManager({
         extension: ext,
       });
       if (selected) {
+        // The save dialogs ask before they return an existing file. One that appears only later was
+        // not asked about.
+        const target = await invoke<ExportTarget>('check_export_target', {
+          inputPath: stripFileScheme(filePath),
+          outputPath: selected,
+        }).catch(() => null);
+        confirmedTargetRef.current = target?.status === 'exists' ? selected : null;
         setTranscodeOutput(selected);
         setLastExportDir(dirnameOf(selected));
       }
@@ -273,60 +295,34 @@ export function useTranscodeManager({
     }
   }, [activeTrackId, showMessage, t.notifications.noActiveTrackForMarkers, t.notifications.savedMarkersAsBookmarks, refreshTrackBookmarks, t.common.errorPrefix]);
 
-  const handleTranscode = useCallback(async () => {
-    if (isTranscoding) return;
+  const runExport = useCallback(async (request: ExportRequest, outputPath: string, allowOverwrite: boolean) => {
+    const { inputPath, format, bitrate, dspSettings, range, source } = request;
     setIsTranscoding(true);
     setTranscodeProgress({ percent: 0 });
     setTranscodeElapsedSeconds(0);
     showMessage(t.notifications.exportStartedBackground);
     try {
-      const dspSettings = transcodeApplyDsp
-        ? {
-          pitch_semitones: status.pitch_semitones ?? 0.0,
-          tempo_ratio: status.tempo_ratio ?? 1.0,
-          rate_ratio: status.rate_ratio ?? 1.0,
-          engine: status.engine || 'RubberBand',
-          reverb_level: reverbEnabled ? reverbLevel : 0.0,
-          eq_bands: status.equalizer_enabled !== false ? (status.equalizer_bands || null) : null,
-        }
-        : null;
-
-      const range = transcodeApplyRange
-        ? resolveExportRange(transcodeRangeA, transcodeRangeB, loopPointA, loopPointB)
-        : null;
-      if (range && range.endMs !== null && range.endMs <= range.startMs) {
-        showMessage(loc.settings.transcodeEndMustBeGreater, true);
-        setIsTranscoding(false);
-        return;
-      }
-
-      const cleanInput = stripFileScheme(filePath);
-      let cleanOutput = stripFileScheme(transcodeOutput);
-
-      if (range && cleanOutput.includes('_loop_')) {
-        cleanOutput = cleanOutput.replace(/_loop_\d+-(?:\d+|end)(\.[a-z0-9]+)$/i, `_loop_${range.startMs}-${range.endMs ?? 'end'}$1`);
-      }
-
       await invoke('transcode_file', {
-        inputPath: cleanInput,
-        outputPath: cleanOutput,
-        format: exportFormatOf(transcodeFormat, transcodeBitrate),
+        inputPath,
+        outputPath,
+        format: exportFormatOf(format, bitrate),
         dspSettings,
         timeRange: range && { start_ms: range.startMs, end_ms: range.endMs },
+        allowOverwrite,
       });
 
       let renderedTrack: TrackRecord | null = null;
       try {
-        await invoke('scan_paths', { paths: [cleanOutput] });
-        renderedTrack = await invoke<TrackRecord | null>('get_library_track', { trackId: null, path: cleanOutput });
+        await invoke('scan_paths', { paths: [outputPath] });
+        renderedTrack = await invoke<TrackRecord | null>('get_library_track', { trackId: null, path: outputPath });
       } catch (scanErr) {
         console.warn('Automatic indexing of the rendered file failed:', scanErr);
       }
 
       renderedTrack ??= placeholderTrack({
-        path: cleanOutput,
-        format: transcodeFormat,
-        source: currentPlayingTrack,
+        path: outputPath,
+        format,
+        source,
         range,
         speed: dspSettings ? dspSettings.tempo_ratio * dspSettings.rate_ratio : 1,
       });
@@ -337,8 +333,8 @@ export function useTranscodeManager({
         await handleAddTrackToQueue(renderedTrack);
       }
 
-      setLastExportDir(dirnameOf(cleanOutput));
-      showMessage(fmt(t.notifications.transcodeSuccessMsg, cleanOutput));
+      setLastExportDir(dirnameOf(outputPath));
+      showMessage(fmt(t.notifications.transcodeSuccessMsg, outputPath));
       await loadLibrary();
     } catch (e: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
@@ -346,6 +342,72 @@ export function useTranscodeManager({
       setIsTranscoding(false);
       setTranscodeProgress(null);
     }
+  }, [
+    showMessage,
+    handleAddTrackToQueue,
+    setLastExportDir,
+    loadLibrary,
+    t.notifications.exportStartedBackground,
+    t.notifications.transcodeSuccessMsg,
+    t.common.errorPrefix,
+  ]);
+
+  const handleTranscode = useCallback(async () => {
+    if (isTranscoding || isCheckingTargetRef.current) return;
+    const range = transcodeApplyRange
+      ? resolveExportRange(transcodeRangeA, transcodeRangeB, loopPointA, loopPointB)
+      : null;
+    if (range && range.endMs !== null && range.endMs <= range.startMs) {
+      showMessage(loc.settings.transcodeEndMustBeGreater, true);
+      return;
+    }
+
+    let outputPath = stripFileScheme(transcodeOutput);
+    if (range && outputPath.includes('_loop_')) {
+      outputPath = outputPath.replace(/_loop_\d+-(?:\d+|end)((?:_converted)?\.[a-z0-9]+)$/i, `_loop_${range.startMs}-${range.endMs ?? 'end'}$1`);
+    }
+
+    const request: ExportRequest = {
+      inputPath: stripFileScheme(filePath),
+      format: transcodeFormat,
+      bitrate: transcodeBitrate,
+      dspSettings: transcodeApplyDsp
+        ? {
+          pitch_semitones: status.pitch_semitones ?? 0.0,
+          tempo_ratio: status.tempo_ratio ?? 1.0,
+          rate_ratio: status.rate_ratio ?? 1.0,
+          engine: status.engine || 'RubberBand',
+          reverb_level: reverbEnabled ? reverbLevel : 0.0,
+          eq_bands: status.equalizer_enabled !== false ? (status.equalizer_bands || null) : null,
+        }
+        : null,
+      range,
+      source: currentPlayingTrack,
+    };
+
+    let target: ExportTarget;
+    isCheckingTargetRef.current = true;
+    try {
+      target = await invoke<ExportTarget>('check_export_target', { inputPath: request.inputPath, outputPath });
+    } catch (e: unknown) {
+      showMessage(`${t.common.errorPrefix} ${errorMessage(e)}`, true);
+      return;
+    } finally {
+      isCheckingTargetRef.current = false;
+    }
+
+    const isConfirmed = target.status === 'exists' && confirmedTargetRef.current === outputPath;
+    if (target.status !== 'free' && !isConfirmed) {
+      setExportConflict({
+        request,
+        path: outputPath,
+        freePath: target.free_path,
+        replaceable: target.status === 'exists',
+      });
+      return;
+    }
+    if (isConfirmed) confirmedTargetRef.current = null;
+    await runExport(request, outputPath, isConfirmed);
   }, [
     isTranscoding,
     showMessage,
@@ -369,13 +431,23 @@ export function useTranscodeManager({
     filePath,
     transcodeOutput,
     currentPlayingTrack,
-    handleAddTrackToQueue,
-    t.notifications.exportStartedBackground,
-    t.notifications.transcodeSuccessMsg,
     t.common.errorPrefix,
-    loadLibrary,
-    setLastExportDir,
+    runExport,
   ]);
+
+  const dismissExportConflict = useCallback(() => setExportConflict(null), []);
+
+  const handleReplaceExportTarget = useCallback(async () => {
+    if (!exportConflict?.replaceable) return;
+    setExportConflict(null);
+    await runExport(exportConflict.request, exportConflict.path, true);
+  }, [exportConflict, runExport]);
+
+  const handleKeepBothExports = useCallback(async () => {
+    if (!exportConflict) return;
+    setExportConflict(null);
+    await runExport(exportConflict.request, exportConflict.freePath, false);
+  }, [exportConflict, runExport]);
 
   return {
     transcodeOutput,
@@ -410,5 +482,9 @@ export function useTranscodeManager({
     handleExportLoopFromModal,
     handleSaveLoopAsBookmarks,
     handleTranscode,
+    exportConflict,
+    dismissExportConflict,
+    handleReplaceExportTarget,
+    handleKeepBothExports,
   };
 }
