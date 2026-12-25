@@ -18,7 +18,7 @@ The user reported a number of functional and stability issues with the Auralune 
    - Audio processing chain: `uridecodebin -> audioconvert -> audioresample -> capsfilter -> AuraluneDsp -> freeverb -> equalizer -> queue_sink -> spectrum -> audioconvert_out -> volume -> sink`.
    - Placing the `spectrum` analyser just before the audio output removes 500 ms of delay and guarantees perfect synchronisation of the visualisation at slowed tempo.
 2. **Drag & Drop Queueing**:
-   - `add_uris_to_queue` expands directories asynchronously with `walkdir`, filters audio extensions and updates the queue immediately without blocking the UI.
+   - `add_uris_to_queue` expands directories asynchronously with `walkdir`, filters audio extensions and updates the queue immediately without blocking the UI. Folders that hold more than 200 000 entries or 10 000 audio files per call are refused, never cut short.
 3. **Time Measurement and Recap**:
    - The `tracks` table gains a `total_play_time_ms` column.
    - A `listening_history` table was added, with an index on the listening timestamp.
