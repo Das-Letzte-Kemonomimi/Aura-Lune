@@ -5,6 +5,7 @@
 //! Every destructive step runs after an optional `VACUUM INTO` backup, and rows whose drive or
 //! library folder is missing (unmounted) or cannot be read are never touched.
 
+mod changed_paths;
 mod progress;
 mod quick;
 mod relink;
@@ -26,6 +27,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use storage::{Database, RefreshTrackRow, TrackMerge};
 use tracing::info;
 
+pub use changed_paths::refresh_changed_paths;
 pub use progress::*;
 use progress::{Reporter, is_cancelled, report};
 use quick::{check_files, refresh_quick};
@@ -187,8 +189,8 @@ async fn regroup(
 ) -> Result<(), LibraryError> {
     report(reporter, RefreshPhase::GroupingAlbums, 0, 0);
     let regrouped = db.reconcile_library().await?;
-    summary.albums_regrouped = regrouped.albums_regrouped;
-    summary.artists_merged = regrouped.artists_merged;
+    summary.albums_regrouped += regrouped.albums_regrouped;
+    summary.artists_merged += regrouped.artists_merged;
     Ok(())
 }
 
