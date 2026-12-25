@@ -119,6 +119,10 @@
     {
       "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
       "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
+    },
+    {
+      "en": "On Windows, songs no longer show up twice when you rename a file or folder only in upper or lower case. They keep their plays, ratings and playlists.",
+      "pl": "W systemie Windows utwory nie pojawiają się już dwa razy, gdy w nazwie pliku lub folderu zmienisz tylko wielkość liter. Zachowują odtworzenia, oceny i miejsce na playlistach."
     }
   ]
 }
