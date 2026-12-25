@@ -428,7 +428,7 @@ flowchart LR
 - **Główna architektura systemu**: [`docs/architecture.md`](docs/architecture.md)
 
 <details>
-<summary><b>Katalog decyzji architektonicznych (ADR 0001–0014)</b></summary>
+<summary><b>Katalog decyzji architektonicznych (ADR 0001–0036)</b></summary>
 
 - [ADR 0001: Integracja potoku GStreamer i silników DSP](docs/adr/0001-dsp-engine-integration.md)
 - [ADR 0002: Kodeki Bluetooth Pro Audio i bezpieczeństwo plików](docs/adr/0002-pro-audio-bluetooth-codecs-and-file-safety.md)
@@ -454,6 +454,18 @@ flowchart LR
 - [ADR 0022: Wspólny interfejs źródeł muzyki i pobierany yt-dlp](docs/adr/0022-music-provider-interface-and-managed-yt-dlp.md)
 - [ADR 0023: Model podobieństwa brzmienia w aplikacji](docs/adr/0023-in-process-sound-similarity-model.md)
 - [ADR 0024: Ręcznie pisane migracje SQLite](docs/adr/0024-hand-written-sqlite-migrations.md)
+- [ADR 0025: Tonacja i tempo przed kolejką wyjściową, pozostałe efekty za nią](docs/adr/0025-effects-after-output-queue.md)
+- [ADR 0026: Szybko zmienny stan poza stanem Reacta](docs/adr/0026-fast-state-outside-react.md)
+- [ADR 0027: Własny analizator zamiast elementu spectrum z GStreamera](docs/adr/0027-own-visualizer-analyser.md)
+- [ADR 0028: Sprawdzany kontrakt między frontendem a komendami backendu](docs/adr/0028-typed-ipc-contract.md)
+- [ADR 0029: Brakujący plik to nie usunięty plik](docs/adr/0029-missing-files-are-kept.md)
+- [ADR 0030: Zapis odsłuchów jako zdarzeń w backendzie](docs/adr/0030-play-events-recorded-by-backend.md)
+- [ADR 0031: Separacja stemów tylko wbudowanym DSP](docs/adr/0031-stems-use-built-in-dsp.md)
+- [ADR 0032: Jeden kanał wydań, publikowany przez wypchnięcie `main`](docs/adr/0032-single-release-channel.md)
+- [ADR 0033: Samodzielna aktualizacja tylko zarządzanych instalacji](docs/adr/0033-self-update-only-managed-installs.md)
+- [ADR 0034: Archiwum przenośne i Flatpak wśród pakietów dla Linuksa](docs/adr/0034-portable-archive-and-flatpak.md)
+- [ADR 0035: Wykonawcy i albumy ustalani na podstawie całej biblioteki](docs/adr/0035-library-wide-artist-grouping.md)
+- [ADR 0036: Resetowanie i przywracanie przy następnym uruchomieniu](docs/adr/0036-maintenance-at-next-start.md)
 
 </details>
 
