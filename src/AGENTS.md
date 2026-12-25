@@ -71,7 +71,7 @@ Always go through `src/api/ipc.ts`. Its `invoke` accepts only `CommandName` (the
 ### Adding a Tauri command
 
 1. Implement and register it on the Rust side (see [`src-tauri/AGENTS.md`](../src-tauri/AGENTS.md)).
-2. Run `npm run gen:commands`. `src-tauri/tests/ipc_contract_test.rs` fails if the generated file is stale or if any `invoke('…')` targets an unregistered command.
+2. Run `npm run gen:commands`. `src-tauri/tests/it/ipc_contract_test.rs` fails if the generated file is stale or if any `invoke('…')` targets an unregistered command.
 3. Call it with `invoke('command_name', { camelCaseArgs })` from `src/api/ipc` inside the relevant domain hook, not directly from presentational components.
 4. Cover the hook with a Vitest test using the shared `invokeMock`.
 

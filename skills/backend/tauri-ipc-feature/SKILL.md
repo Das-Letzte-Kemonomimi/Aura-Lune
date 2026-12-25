@@ -51,7 +51,7 @@ Run tests covering both ends of the contract. Rerun `npm run gen:commands` first
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test -p auralune-desktop --test ipc_contract_test --test command_error_test --test commands_dto_test --test security_config_test
+cargo test -p auralune-desktop --test it -- ipc_contract_test command_error_test commands_dto_test security_config_test
 npm run lint && npm run typecheck && npm test
 ```
 
