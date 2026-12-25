@@ -29,10 +29,10 @@ use std::time::Duration;
 use storage::{BackupPart, Database, RestoreMode};
 
 /// An app data directory of its own per test, removed afterwards.
-struct DataDir(PathBuf);
+pub(crate) struct DataDir(pub(crate) PathBuf);
 
 impl DataDir {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static SEQ: AtomicU64 = AtomicU64::new(1);
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
         let dir =
@@ -43,7 +43,7 @@ impl DataDir {
     }
 
     /// Starts the app as far as the database.
-    async fn start(&self) -> Database {
+    pub(crate) async fn start(&self) -> Database {
         open_database(&self.0).await.unwrap()
     }
 
@@ -56,7 +56,7 @@ impl DataDir {
     }
 
     /// The database file, or one that belongs to it by its name.
-    fn db_file(&self, suffix: &str) -> PathBuf {
+    pub(crate) fn db_file(&self, suffix: &str) -> PathBuf {
         self.0.join(format!("{DATABASE_FILE}{suffix}"))
     }
 
@@ -65,7 +65,7 @@ impl DataDir {
     }
 
     /// Writes garbage over the first page of a table or index. Nothing may have the database open.
-    async fn damage(&self, name: &str) {
+    pub(crate) async fn damage(&self, name: &str) {
         let mut conn = SqliteConnectOptions::new()
             .filename(self.db_file(""))
             .read_only(true)
@@ -135,7 +135,7 @@ impl Drop for DataDir {
     }
 }
 
-fn interface(scale: &str) -> InterfacePreferences {
+pub(crate) fn interface(scale: &str) -> InterfacePreferences {
     let mut preferences = InterfacePreferences::default();
     preferences
         .settings
@@ -143,14 +143,14 @@ fn interface(scale: &str) -> InterfacePreferences {
     preferences
 }
 
-async fn copy_now(db: &Database, dir: &Path, reason: CopyReason) -> String {
+pub(crate) async fn copy_now(db: &Database, dir: &Path, reason: CopyReason) -> String {
     make_copy(db, dir, reason, interface("1.2"), None)
         .await
         .unwrap();
     list_copies(dir)[0].file_name.clone()
 }
 
-async fn language(db: &Database) -> Option<String> {
+pub(crate) async fn language(db: &Database) -> Option<String> {
     db.get_app_setting("app_language").await.unwrap()
 }
 

@@ -175,6 +175,7 @@ impl AudioEngine {
 
         let audioconvert_sink = make_element("audioconvert", "audioconvert_sink")?;
         let dither_bits = probes::install_dither(&audioconvert_sink);
+        probes::install_gap_filler(&volume);
 
         // Crossfeed bypass wanted by the user (off by default), re-applied after every caps negotiation.
         let crossfeed_bypass = Arc::new(AtomicBool::new(true));

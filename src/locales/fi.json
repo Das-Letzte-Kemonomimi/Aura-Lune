@@ -3373,6 +3373,7 @@
       "library_refresh": "Ennen kirjaston päivitystä",
       "watched_folders": "Ennen musiikkikansioiden muutosta",
       "library_regroup": "Ennen kirjaston uudelleenryhmittelyä",
+      "app_update": "Ennen sovelluksen päivitystä",
       "repair_database": "Ennen tietokannan korjausta",
       "unknown": "Automaattinen kopio"
     }
