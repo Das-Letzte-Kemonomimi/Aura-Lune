@@ -23,10 +23,12 @@ Aura-Lune was written for Linux. Windows support needed other code for audio dev
 
 - A new system-dependent feature needs a Linux and a Windows version behind the same functions, even if one of them does nothing.
 - Some Linux features (Bluetooth codecs, sound card profiles, Waybar) are reported as unsupported on Windows.
+- On Windows, Rubber Band and SoundTouch are separate DLLs that the installer must ship, because the `vcpkg` build of Rubber Band rejects static linking.
 - The rule covers the host. Some crates still contain small checks outside such modules, for example in `library`, `downloads` and `domain`.
 - The same plan ended the rolling development builds, so only stable releases from `main` are published. The stated reason is the cost of a second update channel and build cache.
 
 ## Evidence
 
-- [`docs/developer/plans/windows-support.md`](../../docs/developer/plans/windows-support.md) (sections 1 and 2), [`src-tauri/src/platform/mod.rs`](../../src-tauri/src/platform/mod.rs), [`crates/desktop-integration/src/media_controls/mod.rs`](../../crates/desktop-integration/src/media_controls/mod.rs), [`crates/domain/src/paths.rs`](../../crates/domain/src/paths.rs), [`crates/library/src/mounts.rs`](../../crates/library/src/mounts.rs), [`src/utils/platform.ts`](../../src/utils/platform.ts), [`src-tauri/AGENTS.md`](../../src-tauri/AGENTS.md) ("Cross-Platform Boundary & Plugins")
+- [`docs/developer/plans/windows-support.md`](../../docs/developer/plans/windows-support.md) (sections 1 and 2), [`src-tauri/src/platform/mod.rs`](../../src-tauri/src/platform/mod.rs), [`crates/desktop-integration/src/media_controls/mod.rs`](../../crates/desktop-integration/src/media_controls/mod.rs), [`crates/domain/src/paths.rs`](../../crates/domain/src/paths.rs), [`crates/library/src/mounts.rs`](../../crates/library/src/mounts.rs), [`src/utils/platform.ts`](../../src/utils/platform.ts), [`skills/audio/audio-dsp-change/SKILL.md`](../../skills/audio/audio-dsp-change/SKILL.md), [`src-tauri/AGENTS.md`](../../src-tauri/AGENTS.md) ("Cross-Platform Boundary & Plugins")
 - [`a84630b4`](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/commit/a84630b4077adff53a2b874d46bf585fd7ddf70c) (2026-12-22): adds the plan, the modules and Windows support
+- [`bb3a46d0`](https://github.com/Das-Letzte-Kemonomimi/Aura-Lune/commit/bb3a46d0e1f3497366125fb95aa524f0a92d8040) (2026-12-22): links the Windows DSP libraries dynamically
