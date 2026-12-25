@@ -14,6 +14,7 @@ Reference documentation for Aura-Lune contributors and AI agents. The rules agen
 | [`tauri-commands-index.md`](tauri-commands-index.md) | Auto-generated complete index of all registered Tauri commands and events (`npm run ipc:docs`) |
 | [`frontend-architecture.md`](frontend-architecture.md) | Views, hooks, app contexts, performance principles, IPC layer, types, utils, i18n; adding a modal; changelog entries |
 | [`testing.md`](testing.md) | Test locations per crate and the 7-stage CI-parity runner |
+| [`test-debt-report.md`](test-debt-report.md) | Coverage map of 2026-12-25: untested paths by what breaks, the tests added, flaky tests and one open queue defect |
 
 ## Elsewhere in the repository
 
