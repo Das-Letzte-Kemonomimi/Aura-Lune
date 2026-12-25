@@ -278,14 +278,21 @@ fn a_title_edit_keeps_the_full_date() {
     let mut mp3 = read();
     let tag = mp3.id3v2_mut().unwrap();
     for (id, text) in [("TDRC", DATE), ("TDOR", ORIGINAL)] {
+        let id = FrameId::Valid(Cow::Borrowed(id));
+        // The fixture has a date already, and `insert` replaces only a frame with the same date.
+        let _ = tag.remove(&id);
         tag.insert(Frame::Timestamp(TimestampFrame::new(
-            FrameId::Valid(Cow::Borrowed(id)),
+            id,
             TextEncoding::UTF8,
             text.parse().unwrap(),
         )));
     }
     mp3.save_to_path(&file.0, WriteOptions::default()).unwrap();
-    let before = other_frames(read().id3v2().unwrap());
+    let saved = read();
+    let tag = saved.id3v2().unwrap();
+    let dates = tag.into_iter().filter(|f| f.id().as_str() == "TDRC");
+    assert_eq!(dates.count(), 1);
+    let before = other_frames(tag);
     file.rename_title();
     assert_eq!(shown_year(&file), Some(2019));
     assert_eq!(other_frames(read().id3v2().unwrap()), before);
