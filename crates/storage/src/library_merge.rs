@@ -4,7 +4,7 @@
 //! to the keeper, sums the counters and deletes the duplicates. Paths of merged copies that still
 //! exist become aliases, so the scanner never re-adds them and playing them counts for the keeper.
 
-use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn};
+use crate::sql_helpers::{SQLITE_IN_CHUNK, in_placeholders, prune_empty_albums_conn};
 use crate::{Database, StorageError};
 use domain::album_grouping::album_title_key;
 use domain::artist_credit::{artist_match_key, primary_artist_name};
@@ -100,7 +100,7 @@ pub struct MergeOutcome {
 const MOVABLE_TABLES: &[&str] = &["play_events", "track_bookmarks", "stem_projects"];
 
 /// Analysis caches that keep one row per track by convention (no unique constraint): the
-/// keeper's own row wins, otherwise the first duplicate's row moves over.
+/// keeper's own row wins, otherwise the rows of the duplicate analysed last move over.
 const ONE_ROW_CACHES: &[&str] = &["track_chords", "track_transcriptions", "stem_tracks"];
 
 /// Tables keyed by `track_id`: `UPDATE OR IGNORE` keeps the keeper's row on conflict.
@@ -208,10 +208,7 @@ impl Database {
             outcome.aliases_added += res.rows_affected() as usize;
         }
 
-        for album_id in touched_albums {
-            prune_empty_album_conn(conn, album_id).await?;
-        }
-        Ok(())
+        prune_empty_albums_conn(conn, &Vec::from_iter(touched_albums)).await
     }
 
     /// Moves the data of one chunk of duplicates to the keeper, folds their counters into it and
@@ -238,16 +235,20 @@ impl Database {
             .await?;
         }
         for table in ONE_ROW_CACHES {
-            for dup in dups {
-                sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "UPDATE {table} SET track_id = ?1 WHERE track_id = ?2 \
+            // Only one duplicate gives its rows: several rows for a track would count its plays
+            // more than once in the Recap.
+            bind_keeper_and_ids(
+                format!(
+                    "UPDATE {table} SET track_id = ?1 \
+                     WHERE track_id = (SELECT track_id FROM {table} \
+                         WHERE track_id IN ({dup_list}) ORDER BY id DESC LIMIT 1) \
                      AND NOT EXISTS (SELECT 1 FROM {table} WHERE track_id = ?1);"
-                )))
-                .bind(keeper_id)
-                .bind(*dup)
-                .execute(&mut *conn)
-                .await?;
-            }
+                ),
+                keeper_id,
+                dups,
+            )
+            .execute(&mut *conn)
+            .await?;
         }
         for table in KEYED_TABLES {
             bind_keeper_and_ids(

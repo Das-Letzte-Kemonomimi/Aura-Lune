@@ -84,19 +84,34 @@ impl Database {
     }
 
     /// [`Self::update_album_cover`] for many albums in one transaction, without release ids.
+    /// An album may be listed only once.
     pub async fn update_album_covers(&self, covers: &[(i64, String)]) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin().await?;
-        for (album_id, cover_path) in covers {
-            sqlx::query("UPDATE albums SET cover_path = ?1 WHERE id = ?2;")
-                .bind(cover_path)
-                .bind(album_id)
-                .execute(&mut *tx)
-                .await?;
-            sqlx::query("DELETE FROM cover_lookup_attempts WHERE album_id = ?1;")
-                .bind(album_id)
-                .execute(&mut *tx)
-                .await?;
+        if covers.is_empty() {
+            return Ok(());
         }
+        let covers = serde_json::to_string(covers)?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            r#"
+            WITH found AS (
+                SELECT json_extract(value, '$[0]') AS album_id,
+                       json_extract(value, '$[1]') AS cover_path
+                FROM json_each(?1)
+            )
+            UPDATE albums SET cover_path = found.cover_path FROM found
+            WHERE albums.id = found.album_id;
+            "#,
+        )
+        .bind(&covers)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM cover_lookup_attempts
+             WHERE album_id IN (SELECT json_extract(value, '$[0]') FROM json_each(?1));",
+        )
+        .bind(&covers)
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(())
     }

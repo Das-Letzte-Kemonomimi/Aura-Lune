@@ -2,7 +2,7 @@
 
 use super::{AlbumRow, Library, TrackRow};
 use crate::StorageError;
-use crate::sql_helpers::prune_empty_album_conn;
+use crate::sql_helpers::prune_empty_albums_conn;
 use domain::album_grouping::{
     album_dir_key, album_title_key, resolve_album_artist, split_disc_suffix,
 };
@@ -76,7 +76,8 @@ impl AlbumPlan {
         .execute(&mut *conn)
         .await?;
 
-        let mut old_rows = BTreeSet::new();
+        let mut discs: Vec<(i64, u32)> = Vec::new();
+        let mut old_rows: Vec<i64> = Vec::new();
         for write in &self.writes {
             let id = write.save_row(&mut *conn).await?;
             sqlx::query(
@@ -88,29 +89,40 @@ impl AlbumPlan {
             .bind(serde_json::to_string(&write.moved)?)
             .execute(&mut *conn)
             .await?;
-            for (track_id, disc) in &write.discs {
-                sqlx::query("UPDATE tracks SET disc_no = ?1 WHERE id = ?2;")
-                    .bind(disc)
-                    .bind(track_id)
-                    .execute(&mut *conn)
-                    .await?;
-            }
-            for source in &write.sources {
-                // Keep a cover lookup record (cooldown) when the target has none yet.
+            if !write.sources.is_empty() {
+                // Keep a cover lookup record (cooldown) when the target has none yet: that of the
+                // first source with one, in the order of `sources`.
                 sqlx::query(
-                    "UPDATE OR IGNORE cover_lookup_attempts SET album_id = ?1 WHERE album_id = ?2;",
+                    "UPDATE OR IGNORE cover_lookup_attempts SET album_id = ?1
+                     WHERE album_id = (
+                         SELECT c.album_id FROM json_each(?2) source
+                         JOIN cover_lookup_attempts c ON c.album_id = source.value
+                         ORDER BY source.key LIMIT 1
+                     );",
                 )
                 .bind(id)
-                .bind(source)
+                .bind(serde_json::to_string(&write.sources)?)
                 .execute(&mut *conn)
                 .await?;
-                old_rows.insert(*source);
             }
+            discs.extend(&write.discs);
+            old_rows.extend(&write.sources);
         }
-        for id in old_rows {
-            prune_empty_album_conn(&mut *conn, id).await?;
+        if !discs.is_empty() {
+            sqlx::query(
+                "WITH discs AS (
+                     SELECT json_extract(value, '$[0]') AS track_id,
+                            json_extract(value, '$[1]') AS disc_no
+                     FROM json_each(?1)
+                 )
+                 UPDATE tracks SET disc_no = discs.disc_no FROM discs
+                 WHERE tracks.id = discs.track_id;",
+            )
+            .bind(serde_json::to_string(&discs)?)
+            .execute(&mut *conn)
+            .await?;
         }
-        Ok(())
+        prune_empty_albums_conn(conn, &old_rows).await
     }
 }
 
