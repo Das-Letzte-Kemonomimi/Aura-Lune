@@ -7,53 +7,10 @@ use super::error::CommandError;
 pub use crate::platform::paths::{app_dirs, home_dir};
 use std::path::{Path, PathBuf};
 
-/// Resolves the symlinks of the nearest existing ancestor (the target file usually
-/// does not exist yet) and appends the remaining components.
-///
-/// Inspects entries with `symlink_metadata` so dangling symlinks are detected and rejected
-/// rather than treated as missing files.
+/// [`metadata::fs_util::resolve_for_write`] with an error for the UI.
 fn resolve_for_write(path: &Path) -> Result<PathBuf, CommandError> {
-    let mut existing = path;
-    let mut rest = Vec::new();
-    loop {
-        match std::fs::symlink_metadata(existing) {
-            Ok(meta) => {
-                let canonical =
-                    domain::paths::strip_verbatim_prefix(existing.canonicalize().map_err(|e| {
-                        let reason = if meta.file_type().is_symlink() {
-                            "dangling or unresolvable symlink"
-                        } else {
-                            "path cannot be resolved"
-                        };
-                        CommandError::validation(format!(
-                            "Path not allowed {}: {} ({e})",
-                            path.display(),
-                            reason
-                        ))
-                    })?);
-                let mut resolved = canonical;
-                for part in rest.into_iter().rev() {
-                    resolved.push(part);
-                }
-                return Ok(resolved);
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                match (existing.parent(), existing.file_name()) {
-                    (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
-                        rest.push(name.to_owned());
-                        existing = parent;
-                    }
-                    _ => return Ok(path.to_path_buf()),
-                }
-            }
-            Err(err) => {
-                return Err(CommandError::validation(format!(
-                    "Path not allowed {}: cannot inspect path ({err})",
-                    path.display()
-                )));
-            }
-        }
-    }
+    metadata::fs_util::resolve_for_write(path)
+        .map_err(|e| CommandError::validation(format!("Path not allowed {}: {e}", path.display())))
 }
 
 /// `dir` as given, plus where it really is. Write targets are compared after symlink

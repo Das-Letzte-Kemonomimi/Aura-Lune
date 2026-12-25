@@ -2443,7 +2443,7 @@
   "downloadHub": {
     "title": "Äänen lataus- ja suoratoistokeskus",
     "subtitle": "Suora ja turvallinen äänilataus varmennuksella ja jonotuksella",
-    "directUrl": "Suora äänitiedoston URL (HTTP / HTTPS)",
+    "directUrl": "Suora äänitiedoston URL (HTTPS)",
     "destinationFolder": "Kohdekansio",
     "selectFolderPlaceholder": "Valitse kansio...",
     "browse": "Selaa",

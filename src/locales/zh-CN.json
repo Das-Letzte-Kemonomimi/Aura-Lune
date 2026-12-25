@@ -2443,7 +2443,7 @@
   "downloadHub": {
     "title": "音频下载与流媒体中心",
     "subtitle": "支持校验与队列的安全直接音频下载",
-    "directUrl": "音频文件直链 URL (HTTP / HTTPS)",
+    "directUrl": "音频文件直链 URL (HTTPS)",
     "destinationFolder": "目标文件夹",
     "selectFolderPlaceholder": "选择文件夹...",
     "browse": "浏览",

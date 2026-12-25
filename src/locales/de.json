@@ -2443,7 +2443,7 @@
   "downloadHub": {
     "title": "Audio-Download & Stream Hub",
     "subtitle": "Direkter sicherer Audio-Download mit Verifizierung",
-    "directUrl": "Direkte Audio-URL (HTTP / HTTPS)",
+    "directUrl": "Direkte Audio-URL (HTTPS)",
     "destinationFolder": "Zielordner",
     "selectFolderPlaceholder": "Ordner auswählen...",
     "browse": "Durchsuchen",
