@@ -90,6 +90,10 @@
     {
       "en": "Refreshing the library no longer removes a song whose file is moved to another folder while the refresh is running.",
       "pl": "Odświeżanie biblioteki nie usuwa już utworu, którego plik trafi do innego folderu w trakcie odświeżania."
+    },
+    {
+      "en": "When your Jellyfin server sends Aura-Lune on to a different server, your sign-in is no longer passed along. If your own server has moved to a new address, enter it in Providers.",
+      "pl": "Gdy Twój serwer Jellyfin przekierowuje Aura-Lune na inny serwer, dane logowania nie są już tam przekazywane. Jeśli Twój serwer ma nowy adres, wpisz go w oknie Dostawcy."
     }
   ]
 }

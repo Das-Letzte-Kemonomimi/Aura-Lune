@@ -265,6 +265,7 @@ pub type BeforeNextHook = Box<dyn Fn(&AudioEngine) + Send + Sync>;
 pub struct ResolvedSourceUri {
     pub uri: String,
     pub user_agent: Option<String>,
+    /// Sent only to `uri` itself: with any of these set, the source follows no redirects.
     pub headers: Vec<(String, String)>,
     /// ReplayGain 2.0 track gain (dB) measured outside the stream, for sources that carry no gain
     /// tags (cached provider downloads). Applied as if the stream were tagged with it.
