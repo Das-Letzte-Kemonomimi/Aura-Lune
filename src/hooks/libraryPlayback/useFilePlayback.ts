@@ -43,7 +43,7 @@ export function useFilePlayback({
   showMessage,
   loc,
 }: Options) {
-  // Player control: load a file directly
+  // Player control: load a file directly. False when it failed, or another one was opened since.
   const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
     try {
       setFilePath(path);
@@ -54,6 +54,10 @@ export function useFilePlayback({
       const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
 
       const filename = basenameOf(path);
+      const loaded = await invoke<boolean>('load_file', { path });
+      if (loaded === false) return false;
+
+      // Only now: the name of a file that is not loaded would stay over the song that is.
       invoke('update_mpris_metadata', {
         title: matchingTrack?.title || filename,
         artist: matchingTrack?.artist || 'Local File',
@@ -63,8 +67,6 @@ export function useFilePlayback({
         trackId: matchingTrack?.id ?? null,
         albumId: matchingAlbum?.id ?? matchingTrack?.album_id ?? null,
       }).catch((e: unknown) => console.warn('Failed to update MPRIS metadata:', errorMessage(e)));
-
-      await invoke('load_file', { path });
 
       // Linux desktop notification (libnotify / D-Bus)
       if (desktopNotificationsEnabled) {
@@ -126,7 +128,7 @@ export function useFilePlayback({
           await invoke('extend_and_play_queue', { items, offset: 0 });
           await refreshQueue();
         } else {
-          await handleLoadFile(selected[0]);
+          if (!(await handleLoadFile(selected[0]))) return;
           await invoke('play');
           await refreshQueue();
         }
@@ -154,7 +156,8 @@ export function useFilePlayback({
         setFilePath(targetPath);
 
         if (albumPlaybackMode === 'single') {
-          await invoke('load_file', { path: targetPath });
+          const loaded = await invoke<boolean>('load_file', { path: targetPath });
+          if (loaded === false) return;
           await invoke('play');
         } else {
           const item: QueueItem = {

@@ -4,8 +4,10 @@ use super::*;
 use crate::setup::window_activity::WindowActivity;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
+/// Returns `false` when another file was opened since. The caller must not go on then: `play` and
+/// `seek` would reach the later file.
 #[tauri::command]
-pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<(), CommandError> {
+pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<bool, CommandError> {
     info!(
         "Tauri command: load_file('{}')",
         domain::redact::redact_urls(&path)
