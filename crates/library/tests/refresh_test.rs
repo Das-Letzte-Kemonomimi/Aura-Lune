@@ -595,7 +595,8 @@ async fn file_that_is_back_before_the_cleanup_is_kept() {
 async fn a_full_refresh_finds_a_file_that_lands_after_its_folder_was_walked() {
     let work = temp_dir("lands_late");
     let lib = work.join("lib");
-    let (old, new) = (lib.join("Unsorted/song.opus"), lib.join("Artist/1.opus"));
+    let old = lib.join("Unsorted").join("song.opus");
+    let new = lib.join("Artist").join("1.opus");
     tagged_copy(&old, "Song", "Artist", "Album");
     tagged_copy(&lib.join("Artist/other.opus"), "Other", "Artist", "Album");
     let db = Database::new_in_memory().await.unwrap();

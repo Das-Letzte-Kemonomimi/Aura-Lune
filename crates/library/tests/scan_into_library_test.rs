@@ -296,16 +296,17 @@ async fn songs_on_an_unplugged_drive_are_kept() {
         .unwrap();
 
     // One drive inside the scanned folder leaves an empty mount point, another folder is gone.
-    std::fs::rename(&drive, lib.work.join("drive")).unwrap();
+    // The new names differ in more than case: Windows would still find the old ones.
+    std::fs::rename(&drive, lib.work.join("unplugged drive")).unwrap();
     std::fs::create_dir(&drive).unwrap();
-    std::fs::rename(&lib.archive, lib.work.join("archive")).unwrap();
+    std::fs::rename(&lib.archive, lib.work.join("unplugged archive")).unwrap();
     let scan = lib.scan(&[&lib.music]).await;
 
     assert_eq!(counts(&scan), (0, 0, 0));
     assert_eq!(lib.db.count_tracks().await.unwrap(), 3);
     assert!(!lib.backup().exists());
 
-    std::fs::rename(&lib.music, lib.work.join("music")).unwrap();
+    std::fs::rename(&lib.music, lib.work.join("unplugged music")).unwrap();
     let scan = lib.scan(&[&lib.music]).await;
 
     assert_eq!(counts(&scan), (0, 0, 0));
