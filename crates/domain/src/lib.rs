@@ -29,6 +29,7 @@ pub mod playlist;
 pub mod queue;
 pub mod recap_range;
 pub mod redact;
+pub mod release_year;
 pub mod renamer;
 pub mod replaygain;
 pub mod silence;
