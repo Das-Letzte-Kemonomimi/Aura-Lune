@@ -158,6 +158,18 @@ pub fn toggle_stop_after_current(state: State<'_, AppState>) -> Result<bool, Com
     Ok(new_val)
 }
 
+/// Switches "stop after this track" on or off, for callers that know which one they want (the
+/// sleep timer). Returns the value now in force.
+#[tauri::command]
+pub fn set_stop_after_current(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<bool, CommandError> {
+    info!("Tauri command: set_stop_after_current({enabled})");
+    state.engine.set_stop_after_current(enabled);
+    Ok(enabled)
+}
+
 /// Sets a library track as active (loaded but not playing), e.g. when after the first
 /// scan the default demo track is replaced by the user's first track.
 /// Does not interrupt current playback.

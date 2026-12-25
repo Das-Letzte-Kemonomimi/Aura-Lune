@@ -146,7 +146,7 @@ The sink plays each buffer at its running time, but upstream elements process au
 ## 6. Opus support and the non-destructive transcoder
 
 - **Opus playback**: Native support for `.opus` files (OGG container) through the GStreamer pipeline, with full pitch-shift and time-stretch support.
-- **Transcoding**: A dedicated export pipeline that converts a file to Opus, FLAC or WAV. The operation always creates a new target file and never modifies the source file. A file that already has the chosen name is kept: the export is then saved as `name (2)`, `name (3)`, and so on.
+- **Transcoding**: A dedicated export pipeline that converts a file to Opus, FLAC or WAV. The operation always creates a new target file and never modifies the source file. A file that already has the chosen name is replaced only if the user agrees, and never if it is the source or belongs to the library. If a file takes the name during the export, the export is saved as `name (2)`, `name (3)`, and so on.
 
 ---
 

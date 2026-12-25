@@ -2,7 +2,7 @@
 //!
 //! SAFETY RULE:
 //! The input file is ALWAYS read-only. The app never modifies
-//! or deletes the source file, and an export never replaces a file that already exists.
+//! or deletes the source file. A file at the output path is only replaced when the caller allows it.
 
 mod effects;
 mod encoder;
@@ -62,6 +62,7 @@ impl Transcoder {
             format,
             dsp_settings,
             time_range,
+            || false,
             None::<fn(f64, u64, u64)>,
         )
     }
@@ -69,15 +70,19 @@ impl Transcoder {
     /// Variant that reports transcoding progress in real time (callback every ~150 ms).
     ///
     /// The output is written to a new `<target>.partial` and gets its final name only after EOS, so an
-    /// interrupted or failed export never leaves a half-written file. An existing file is never
-    /// replaced: the export is then called `<name> (2)`, `<name> (3)`, … Returns the path of the
-    /// written file.
+    /// interrupted or failed export never leaves a half-written file or destroys an existing one.
+    ///
+    /// `may_replace` is asked only if there is a file at the output path once the export is
+    /// finished: a long one leaves time for a file to appear or to become part of the library.
+    /// Without its consent that file is kept, and the export is called `<name> (2)`,
+    /// `<name> (3)`, … Returns the path of the written file.
     pub fn transcode_with_dsp_and_progress<F>(
         input_path: impl AsRef<Path>,
         output_path: impl AsRef<Path>,
         format: ExportFormat,
         dsp_settings: Option<&DspExportSettings>,
         time_range: Option<&TimeRange>,
+        may_replace: impl FnOnce() -> bool,
         progress_cb: Option<F>,
     ) -> Result<PathBuf, AudioEngineError>
     where
@@ -119,7 +124,9 @@ impl Transcoder {
             time_range,
             progress_cb,
         )
-        .and_then(|()| output::move_to_free_name(&partial, &output).map_err(AudioEngineError::Io));
+        .and_then(|()| {
+            output::move_into_place(&partial, &output, may_replace).map_err(AudioEngineError::Io)
+        });
         if result.is_err() {
             let _ = std::fs::remove_file(&partial);
         }

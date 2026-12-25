@@ -1,15 +1,12 @@
-//! System, configuration, transcoding, and network import.
+//! System information and settings.
 
 use super::error::CommandError;
 use super::ui_settings;
 use crate::AppState;
-use audio_engine::Transcoder;
-use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
 use domain::window::{DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE, MiniPlayerMemory, WindowLayout};
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use tauri::{Emitter, State};
+use tauri::State;
 use tracing::{debug, info};
 
 /// One stored setting. Only the keys in `ui_settings` can be read.
@@ -83,63 +80,6 @@ pub async fn set_app_setting(
         state.jobs.watched_folders_changed.notify_one();
     }
     Ok(())
-}
-
-/// Converts a file and returns where the result was saved. A file that already has the chosen name
-/// is kept; the new one then gets a number, as in `song (2).opus`.
-#[tauri::command]
-pub async fn transcode_file(
-    app_handle: tauri::AppHandle,
-    input_path: String,
-    output_path: String,
-    format: ExportFormat,
-    dsp_settings: Option<DspExportSettings>,
-    time_range: Option<TimeRange>,
-) -> Result<String, CommandError> {
-    let input_path = if input_path.starts_with("http://") || input_path.starts_with("https://") {
-        input_path
-    } else {
-        super::paths::ensure_readable_async(
-            audio_engine::uri::local_path(&input_path),
-            super::paths::AUDIO_EXTENSIONS,
-        )
-        .await?
-        .to_string_lossy()
-        .into_owned()
-    };
-    let chosen_path = PathBuf::from(&output_path);
-    let target = chosen_path.clone();
-    let output_path = tokio::task::spawn_blocking(move || super::paths::ensure_exportable(&target))
-        .await??
-        .to_string_lossy()
-        .into_owned();
-    info!(
-        "Tauri command: transcode_file('{}' -> '{}')",
-        input_path, output_path
-    );
-    let app = app_handle.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let written = Transcoder::transcode_with_dsp_and_progress(
-            &input_path,
-            &output_path,
-            format,
-            dsp_settings.as_ref(),
-            time_range.as_ref(),
-            Some(move |percent: f64, pos_ms: u64, dur_ms: u64| {
-                let _ = app.emit(
-                    "transcode_progress",
-                    serde_json::json!({
-                        "percent": percent,
-                        "position_ms": pos_ms,
-                        "duration_ms": dur_ms,
-                    }),
-                );
-            }),
-        )?;
-        let shown = super::paths::in_chosen_folder(&chosen_path, written);
-        Ok(shown.to_string_lossy().into_owned())
-    })
-    .await?
 }
 
 #[tauri::command]

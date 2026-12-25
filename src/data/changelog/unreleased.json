@@ -1,6 +1,14 @@
 {
   "added": [
     {
+      "en": "Settings now shows which safety copies are damaged, so you can see at once which ones you can go back to.",
+      "pl": "Ustawienia pokazują teraz, które kopie bezpieczeństwa są uszkodzone, więc od razu widać, do których można wrócić."
+    },
+    {
+      "en": "Aura-Lune now saves a safety copy of your library before an update changes it.",
+      "pl": "Aura-Lune zapisuje teraz kopię bezpieczeństwa biblioteki, zanim zmieni ją aktualizacja."
+    },
+    {
       "en": "Downloads started from Search now show on the song: a progress ring, a check mark when done, and a retry button if it fails. A message confirms the download was added, and the Search header shows how many are running.",
       "pl": "Pobieranie uruchomione w wyszukiwarce widać teraz przy utworze: pierścień postępu, znacznik po zakończeniu i przycisk ponowienia przy błędzie. Komunikat potwierdza dodanie do pobierania, a nagłówek wyszukiwarki pokazuje, ile pobrań trwa."
     }
@@ -101,8 +109,8 @@
       "pl": "Pauza lub zatrzymanie w trakcie wczytywania następnego utworu działa: utwór nie rusza już sam."
     },
     {
-      "en": "Converting a song no longer replaces a file that already has the same name. The converted song is now saved next to it as \"Song (2)\".",
-      "pl": "Konwersja utworu nie zastępuje już pliku o tej samej nazwie. Przekonwertowany utwór zapisuje się teraz obok niego jako „Utwór (2)”."
+      "en": "Exporting or converting a song no longer replaces a file with the same name without asking: you can replace it, keep both or cancel. Songs in your library are never replaced.",
+      "pl": "Eksport i konwersja utworu nie zastępują już bez pytania pliku o tej samej nazwie: możesz go zastąpić, zachować oba albo anulować. Utwory z biblioteki nigdy nie są zastępowane."
     },
     {
       "en": "Songs keep their plays, ratings and playlists when you rename or move their files while folder watching is off and then scan the folder. Aura-Lune now also saves a safety copy of the library before a scan moves or removes any song, and tells you how many it found again or removed.",
@@ -131,6 +139,42 @@
     {
       "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
       "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
+    },
+    {
+      "en": "On Linux, a song no longer sometimes stays silent at 0:00 after you press play. This could happen when you paused while the next song was loading, or started a paused song with the volume at zero.",
+      "pl": "W systemie Linux utwór nie zostaje już czasem bez dźwięku na 0:00 po naciśnięciu odtwarzania. Zdarzało się to po pauzie w trakcie wczytywania następnego utworu albo po wznowieniu wstrzymanego utworu przy głośności ustawionej na zero."
+    },
+    {
+      "en": "An update no longer keeps the app from starting when part of your library file is damaged. Aura-Lune repairs what it can by itself, and otherwise asks whether to go back to a safety copy.",
+      "pl": "Aktualizacja nie blokuje już uruchomienia aplikacji, gdy część pliku biblioteki jest uszkodzona. Aura-Lune sama naprawia, co się da, a w innym razie pyta, czy wrócić do kopii bezpieczeństwa."
+    },
+    {
+      "en": "On Windows, songs no longer show up twice when you rename a file or folder only in upper or lower case. They keep their plays, ratings and playlists.",
+      "pl": "W systemie Windows utwory nie pojawiają się już dwa razy, gdy w nazwie pliku lub folderu zmienisz tylko wielkość liter. Zachowują odtworzenia, oceny i miejsce na playlistach."
+    },
+    {
+      "en": "The sleep timer's \"End of Track\" option now stops exactly when the song ends, also with crossfade or repeat switched on and while the window is hidden. A timed sleep timer no longer gets louder for a moment right before it pauses, and no longer runs long while the window is in the background.",
+      "pl": "Opcja wyłącznika czasowego „Koniec utworu” zatrzymuje teraz odtwarzanie dokładnie na końcu utworu, także przy włączonym crossfade lub powtarzaniu i gdy okno jest ukryte. Wyłącznik ustawiony na czas nie robi się już na chwilę głośniejszy tuż przed pauzą i nie działa dłużej, gdy okno jest w tle."
+    },
+    {
+      "en": "Play/pause (the button, the media keys and the tray) now pauses while the next online song is still loading instead of doing nothing, and the status bar module no longer shows \"Stopped\" between two songs.",
+      "pl": "Odtwarzanie/pauza (przycisk, klawisze multimedialne i zasobnik) wstrzymuje teraz odtwarzanie także wtedy, gdy następny utwór online dopiero się wczytuje, zamiast nic nie robić, a moduł paska stanu nie pokazuje już „Zatrzymano” między dwoma utworami."
+    },
+    {
+      "en": "When the next songs in the queue cannot be played, the player no longer shows one song while another is still loaded. A song that ends at the very moment a song you picked fails to load now moves on to the next one instead of standing still.",
+      "pl": "Gdy następnych utworów z kolejki nie da się odtworzyć, odtwarzacz nie pokazuje już jednego utworu, mając wczytany inny. Utwór, który kończy się dokładnie w chwili, gdy wybrany przez Ciebie utwór nie chce się wczytać, przechodzi teraz do następnego, zamiast stać w miejscu."
+    },
+    {
+      "en": "Skipping silence now works every time a song repeats and no longer jumps out of an A-B loop near the end of a song. An A-B loop also keeps working when you switch the song to its stems.",
+      "pl": "Pomijanie ciszy działa teraz przy każdym powtórzeniu utworu i nie wyskakuje już z pętli A-B pod koniec utworu. Pętla A-B działa też dalej, gdy przełączysz utwór na jego stemy."
+    },
+    {
+      "en": "A listen that Last.fm or ListenBrainz did not accept is now sent again a little later instead of being lost.",
+      "pl": "Odsłuch, którego Last.fm lub ListenBrainz nie przyjął, jest teraz wysyłany ponownie chwilę później, zamiast przepadać."
+    },
+    {
+      "en": "Cancelling a library scan now also works while the safety copy before it is still being made, and autoplay tries again when it could not find a next song.",
+      "pl": "Anulowanie skanowania biblioteki działa teraz także wtedy, gdy przed skanowaniem dopiero powstaje kopia bezpieczeństwa, a autoodtwarzanie próbuje ponownie, gdy nie udało się znaleźć następnego utworu."
     },
     {
       "en": "In Search, going back from an album, artist or playlist returns you to the place you left instead of the top of the page, and clearing the search field no longer closes the page you have open.",

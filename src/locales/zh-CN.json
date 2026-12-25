@@ -906,6 +906,11 @@
     "transcodeSetCurrentTime": "当前位置",
     "transcodeRangeDuration": "范围时长: {0}",
     "transcodeEndMustBeGreater": "B 点必须严格大于 A 点",
+    "transcodeTargetExistsTitle": "文件已存在",
+    "transcodeTargetExists": "已存在名为“{0}”的文件。要替换它，还是保留两者并将导出文件保存为“{1}”？",
+    "transcodeTargetProtected": "“{0}”在您的音乐库中，或者就是正在导出的文件，因此不会被替换。选择保留两者，导出文件将保存为“{1}”。",
+    "transcodeReplaceFile": "替换",
+    "transcodeKeepBoth": "保留两者",
     "transcodeAutoEnqueue": "完成后自动将生成的曲目加入队列",
     "transcodeCompletedTitle": "渲染与导出完成！",
     "playRenderedNow": "立即播放",
@@ -3347,6 +3352,8 @@
     "copyRestoreConfirm": "恢复并重新启动",
     "copyDeleteTitle": "删除此安全副本？",
     "copyDeleteMessage": "之后将无法再回到 {0} 时的状态。",
+    "copyDamaged": "已损坏",
+    "copyDamagedDesc": "此副本已损坏，无法恢复到此状态。",
     "copyRestored": "已从安全副本恢复你的数据。",
     "stays": {
       "rebuild": "收藏、评分、播放记录和播放列表会保留在对应的歌曲上。",
@@ -3366,6 +3373,7 @@
       "library_refresh": "刷新音乐库前",
       "watched_folders": "更改音乐文件夹前",
       "library_regroup": "重新分组音乐库前",
+      "app_update": "更新应用之前",
       "repair_database": "修复数据库前",
       "unknown": "自动副本"
     }

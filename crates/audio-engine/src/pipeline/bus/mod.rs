@@ -21,6 +21,7 @@ impl AudioEngine {
             }
         }
 
+        self.retry_deferred_eos(&mut events);
         self.sync_next_track(&mut events);
 
         self.drive_end_fade();

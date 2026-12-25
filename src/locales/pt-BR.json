@@ -906,6 +906,11 @@
     "transcodeSetCurrentTime": "Posição atual",
     "transcodeRangeDuration": "Duração do trecho: {0}",
     "transcodeEndMustBeGreater": "O ponto B precisa ser maior que o ponto A",
+    "transcodeTargetExistsTitle": "O arquivo já existe",
+    "transcodeTargetExists": "Já existe um arquivo chamado “{0}”. Substituir ou manter os dois e salvar a exportação como “{1}”?",
+    "transcodeTargetProtected": "“{0}” está na sua biblioteca ou é o arquivo que você está exportando, por isso não será substituído. Mantenha os dois para salvar a exportação como “{1}”.",
+    "transcodeReplaceFile": "Substituir",
+    "transcodeKeepBoth": "Manter os dois",
     "transcodeAutoEnqueue": "Adicionar à fila ao concluir",
     "transcodeCompletedTitle": "Exportação concluída!",
     "playRenderedNow": "Tocar agora",
@@ -3347,6 +3352,8 @@
     "copyRestoreConfirm": "Voltar e reiniciar",
     "copyDeleteTitle": "Excluir esta cópia de segurança?",
     "copyDeleteMessage": "Não será mais possível voltar para {0}.",
+    "copyDamaged": "Danificada",
+    "copyDamagedDesc": "Esta cópia está danificada, então não é possível voltar para ela.",
     "copyRestored": "Seus dados voltaram da cópia de segurança.",
     "stays": {
       "rebuild": "Favoritas, avaliações, reproduções e playlists continuam com suas músicas.",
@@ -3366,6 +3373,7 @@
       "library_refresh": "Antes de atualizar a biblioteca",
       "watched_folders": "Antes de uma mudança nas pastas de música",
       "library_regroup": "Antes de reagrupar a biblioteca",
+      "app_update": "Antes de uma atualização do aplicativo",
       "repair_database": "Antes de reparar o banco de dados",
       "unknown": "Cópia automática"
     }

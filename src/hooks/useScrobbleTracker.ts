@@ -12,6 +12,30 @@ const MIN_TRACK_MS = 30_000;
 const MAX_REQUIRED_MS = 240_000;
 /** How far the previous track can play on under the name of the new one, at most. */
 const MAX_CARRIED_MS = 10_000;
+/** How long to wait before each new try of a listen that a service did not take. */
+const RETRY_DELAYS_MS = [15_000, 60_000, 240_000];
+
+type RetryTimers = Set<ReturnType<typeof setTimeout>>;
+
+/**
+ * Sends a listen, and sends it again later when the service did not take it. The listen keeps
+ * the time it was heard at, and is sent whatever plays by then.
+ */
+function sendWithRetry(timers: RetryTimers, what: string, send: () => Promise<unknown>, attempt = 0): void {
+  send().catch((e: unknown) => {
+    const delayMs = RETRY_DELAYS_MS[attempt];
+    if (delayMs === undefined) {
+      console.warn(`Failed to send ${what}, giving up:`, errorMessage(e));
+      return;
+    }
+    console.warn(`Failed to send ${what}, trying again in ${delayMs / 1000} s:`, errorMessage(e));
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      sendWithRetry(timers, what, send, attempt + 1);
+    }, delayMs);
+    timers.add(timer);
+  });
+}
 
 /** Where a track was in the last status that was really about it. */
 interface TrackPlace {
@@ -60,6 +84,15 @@ export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status:
   useEffect(() => {
     lastfmSentRef.current = lastfmScrobbledTrackId;
   }, [lastfmScrobbledTrackId]);
+
+  const retryTimersRef = useRef<RetryTimers>(new Set());
+  useEffect(() => {
+    const timers = retryTimersRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
 
   /** Lets the next status try again, unless another track has been marked since. */
   const unmark = (
@@ -142,33 +175,33 @@ export function useScrobbleTracker(options: UseScrobbleTrackerOptions): (status:
     const album = (albumId && albums.find((a) => a.id === albumId)?.title) || null;
 
     if (toListenbrainz) {
-      invoke('submit_listenbrainz_listen', {
-        token: listenbrainzToken,
-        artist,
-        title,
-        album,
-        durationMs: durationMs || null,
-        listenedAt,
-      })
-        .then(() => showMessage(fmt(loc.notifications.scrobbledListenbrainz, title)))
-        .catch((e: unknown) => console.warn('Failed to send the scrobble:', errorMessage(e)));
+      sendWithRetry(retryTimersRef.current, 'the ListenBrainz listen', () =>
+        invoke('submit_listenbrainz_listen', {
+          token: listenbrainzToken,
+          artist,
+          title,
+          album,
+          durationMs: durationMs || null,
+          listenedAt,
+        }).then(() => showMessage(fmt(loc.notifications.scrobbledListenbrainz, title)))
+      );
     }
 
     if (toLastfm) {
-      invoke('lastfm_scrobble', {
-        request: {
-          session_key: lastfmSessionKey,
-          artist,
-          track: title,
-          album,
-          timestamp: listenedAt,
-          duration_sec: durationMs ? Math.round(durationMs / 1000) : null,
-          api_key: lastfmCustomKey?.trim() || null,
-          api_secret: lastfmCustomSecret?.trim() || null,
-        },
-      })
-        .then(() => showMessage(fmt(loc.notifications.scrobbledLastfm, title)))
-        .catch((e: unknown) => console.warn('Failed to send the Last.fm scrobble:', errorMessage(e)));
+      sendWithRetry(retryTimersRef.current, 'the Last.fm scrobble', () =>
+        invoke('lastfm_scrobble', {
+          request: {
+            session_key: lastfmSessionKey,
+            artist,
+            track: title,
+            album,
+            timestamp: listenedAt,
+            duration_sec: durationMs ? Math.round(durationMs / 1000) : null,
+            api_key: lastfmCustomKey?.trim() || null,
+            api_secret: lastfmCustomSecret?.trim() || null,
+          },
+        }).then(() => showMessage(fmt(loc.notifications.scrobbledLastfm, title)))
+      );
     }
   });
 }

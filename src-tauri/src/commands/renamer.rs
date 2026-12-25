@@ -1,15 +1,15 @@
 use super::error::CommandError;
+use super::library_files::{LibraryFiles, is_library_file};
 use crate::AppState;
 use audio_engine::AudioEngine;
 use domain::renamer::{
     RenamePreviewItem, RenamerTrackInfo, format_pattern_for_track, resolve_renamed_path,
     validate_rename_target,
 };
-use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use storage::{Database, StorageError, TrackRecord};
+use storage::{Database, TrackRecord};
 use tauri::State;
 use tracing::warn;
 
@@ -101,69 +101,6 @@ pub async fn execute_rename_tracks(
     rename_tracks(&state.db, &state.engine, items, allow_overwrite).await
 }
 
-/// How paths are compared when a file could be replaced: without case on every system, because Linux
-/// also uses drives that ignore it (exFAT, network drives). Upper case, as those drives compare:
-/// lower case would keep the two forms of the Greek sigma apart.
-fn path_key(path: &str) -> String {
-    domain::paths::strip_verbatim_prefix_str(path)
-        .replace('\\', "/")
-        .to_uppercase()
-}
-
-/// The [`path_key`]s of the library's files, kept up to date during a batch.
-struct LibraryFiles {
-    tracks: HashMap<i64, String>,
-    merged_copies: HashSet<String>,
-}
-
-impl LibraryFiles {
-    async fn read(db: &Database) -> Result<Self, StorageError> {
-        let tracks = db.track_scan_index().await?;
-        let merged_copies = db.track_alias_paths().await?;
-        Ok(Self {
-            tracks: tracks
-                .iter()
-                .map(|(path, entry)| (entry.id, path_key(path)))
-                .collect(),
-            merged_copies: merged_copies.iter().map(|path| path_key(path)).collect(),
-        })
-    }
-
-    /// Whether one of `paths` is the file of a track other than `track_id` or a merged copy.
-    fn contain(&self, track_id: i64, paths: [&str; 2]) -> bool {
-        let keys = paths.map(path_key);
-        keys.iter().any(|key| self.merged_copies.contains(key))
-            || self
-                .tracks
-                .iter()
-                .any(|(id, key)| *id != track_id && keys.contains(key))
-    }
-}
-
-/// Whether a file belongs to a track other than `track_id` or is a merged copy of any track. The
-/// library may know it by the path as `spelled` or, with its links followed, as `resolved`.
-async fn is_library_file(
-    db: &Database,
-    files: &LibraryFiles,
-    track_id: i64,
-    spelled: &str,
-    resolved: &str,
-) -> Result<bool, StorageError> {
-    let paths = [spelled, resolved];
-    for path in paths {
-        let owner = db.get_track_by_path(path).await?;
-        if owner.is_some_and(|track| track.id != track_id) {
-            return Ok(true);
-        }
-    }
-    if !db.aliases_among(&paths).await?.is_empty() {
-        return Ok(true);
-    }
-    // Two new names may differ only in capitals where the drive tells them apart. Where it does
-    // not, the second one is found on the disk.
-    Ok(tokio::fs::try_exists(resolved).await.unwrap_or(true) && files.contain(track_id, paths))
-}
-
 /// Follows the links in `new` and makes sure that it stays in the folder of `old`.
 fn resolve_target(old: &Path, new: &Path, is_case_only: bool) -> Result<PathBuf, CommandError> {
     let folder = old
@@ -238,7 +175,7 @@ async fn rename_track(
     };
     let new_path = resolved.to_string_lossy().into_owned();
     // Asked right before the rename: an earlier one of this batch may have freed the name.
-    if is_library_file(db, files, track.id, &spelled, &new_path).await? {
+    if is_library_file(db, files, Some(track.id), &spelled, &new_path).await? {
         return Err(CommandError::validation(
             "The target file belongs to another song of the library",
         ));
@@ -280,7 +217,7 @@ pub async fn rename_tracks(
         }
         match rename_track(db, engine, &track, &target_path, allow_overwrite, &files).await {
             Ok(new_path) => {
-                files.tracks.insert(track_id, path_key(&new_path));
+                files.track_moved(track_id, &new_path);
                 renamed += 1;
             }
             Err(e) => warn!("Did not rename {} to {target_path}: {e}", track.path),

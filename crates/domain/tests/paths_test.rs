@@ -1,7 +1,7 @@
 use domain::paths::{
     PathFlavor, check_write_target_for, has_allowed_extension, is_picked_portal_file,
-    is_safe_file_token, is_windows_path, is_windows_reserved_name, strip_file_uri_str,
-    strip_verbatim_prefix, strip_verbatim_prefix_str,
+    is_safe_file_token, is_windows_path, is_windows_reserved_name, numbered_path,
+    strip_file_uri_str, strip_verbatim_prefix, strip_verbatim_prefix_str,
 };
 use domain::renamer::{resolve_renamed_path, sanitize_filename_part};
 use std::path::{Path, PathBuf};
@@ -359,5 +359,18 @@ fn test_resolve_renamed_path_rejects_windows_invalid_literals() {
             resolve_renamed_path(old, bad).is_err(),
             "{bad:?} must be rejected"
         );
+    }
+}
+
+#[test]
+fn the_number_goes_before_the_extension_only() {
+    for (path, expected) in [
+        ("/music/Song.opus", "/music/Song (2).opus"),
+        ("/music/01. Mr. X.flac", "/music/01. Mr. X (2).flac"),
+        ("/music/v1.2/track", "/music/v1.2/track (2)"),
+        ("/music/Song (2).opus", "/music/Song (2) (2).opus"),
+        ("/music/a_loop_500-end.wav", "/music/a_loop_500-end (2).wav"),
+    ] {
+        assert_eq!(numbered_path(Path::new(path), 2), PathBuf::from(expected));
     }
 }

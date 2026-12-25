@@ -19,6 +19,13 @@ describe('rangeExportPath', () => {
     expect(rangeExportPath('/music/song_loop_500-end.opus', 'Wav', { startMs: 0, endMs: 900 })).toBe('/music/song_loop_0-900.wav');
     expect(rangeExportPath('/music/song_loop_0-900.wav', 'Flac', null)).toBe('/music/song.flac');
   });
+
+  it('never names the source itself', () => {
+    expect(rangeExportPath('/music/song.flac', 'Flac', null)).toBe('/music/song_converted.flac');
+    expect(rangeExportPath('/music/song_loop_0-900.wav', 'Wav', { startMs: 0, endMs: 900 })).toBe(
+      '/music/song_loop_0-900_converted.wav',
+    );
+  });
 });
 
 describe('placeholderTrack', () => {

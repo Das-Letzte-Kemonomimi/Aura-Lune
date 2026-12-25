@@ -22,6 +22,8 @@ impl AudioEngine {
         seek_pos: Option<Duration>,
         start_playing: bool,
     ) -> Result<(), AudioEngineError> {
+        // A provider load still resolving in the background must not replace the stems.
+        self.load_generation.fetch_add(1, Ordering::SeqCst);
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
 
@@ -91,6 +93,8 @@ impl AudioEngine {
         seek_pos: Option<Duration>,
         start_playing: bool,
     ) -> Result<(), AudioEngineError> {
+        // A provider load still resolving in the background must not replace the project.
+        self.load_generation.fetch_add(1, Ordering::SeqCst);
         let _source_guard = self.source_lock.lock_safe();
         let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
 

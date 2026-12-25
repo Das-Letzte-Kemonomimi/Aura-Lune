@@ -906,6 +906,11 @@
     "transcodeSetCurrentTime": "Current Pos",
     "transcodeRangeDuration": "Range Duration: {0}",
     "transcodeEndMustBeGreater": "Point B must be strictly greater than Point A",
+    "transcodeTargetExistsTitle": "File already exists",
+    "transcodeTargetExists": "There is already a file named “{0}”. Replace it, or keep both and save the export as “{1}”?",
+    "transcodeTargetProtected": "“{0}” is in your library or is the file you are exporting, so it will not be replaced. Keep both to save the export as “{1}”.",
+    "transcodeReplaceFile": "Replace",
+    "transcodeKeepBoth": "Keep both",
     "transcodeAutoEnqueue": "Auto-add rendered track to queue on completion",
     "transcodeCompletedTitle": "Render & Export Completed!",
     "playRenderedNow": "Play Now",
@@ -3347,6 +3352,8 @@
     "copyRestoreConfirm": "Go back and restart",
     "copyDeleteTitle": "Delete this safety copy?",
     "copyDeleteMessage": "You can no longer go back to {0}.",
+    "copyDamaged": "Damaged",
+    "copyDamagedDesc": "This copy is damaged, so you cannot go back to it.",
     "copyRestored": "Your data is back from the safety copy.",
     "stays": {
       "rebuild": "Favourites, ratings, plays and playlists stay with their songs.",
@@ -3366,6 +3373,7 @@
       "library_refresh": "Before a library refresh",
       "watched_folders": "Before a change in the music folders",
       "library_regroup": "Before regrouping the library",
+      "app_update": "Before an app update",
       "repair_database": "Before repairing the database",
       "unknown": "Automatic copy"
     }

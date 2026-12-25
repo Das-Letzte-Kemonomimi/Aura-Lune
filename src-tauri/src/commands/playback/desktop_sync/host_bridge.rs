@@ -42,13 +42,7 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.play_pause();
         };
-        if state.engine.state() == PlaybackState::Playing {
-            super::super::pause_internal(state).map_err(HostBridgeError::host)?;
-            Ok(PlaybackState::Paused)
-        } else {
-            super::super::play_internal(state).map_err(HostBridgeError::host)?;
-            Ok(PlaybackState::Playing)
-        }
+        super::super::play_pause_internal(state).map_err(HostBridgeError::host)
     }
 
     fn stop(&self) -> Result<(), HostBridgeError> {

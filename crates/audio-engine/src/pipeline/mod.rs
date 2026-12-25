@@ -108,6 +108,9 @@ struct TransportState {
     end_fading: bool,
     /// Stream `concat` switched to while a track change was under way, see `complete_handover`.
     deferred_handover: Option<gst::GroupId>,
+    /// `source_gen` and `seek_seq` of a track that ended while a track change was under way, see
+    /// `retry_deferred_eos`.
+    deferred_eos: Option<(u64, u64)>,
     seek_seq: u64,
     source_gen: u64,
     crossfade_duration_ms: u64,

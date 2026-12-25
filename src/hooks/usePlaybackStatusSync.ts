@@ -34,7 +34,7 @@ export interface UsePlaybackStatusSyncOptions {
   isSeekingRef: React.RefObject<boolean>;
   isVolumeInteractingRef: React.RefObject<boolean>;
   enforceSectionLoop: (positionMs: number, state: PlaybackStatus['state']) => void;
-  followLoopTrack: (track: PlaybackStatus['current_track']) => void;
+  followLoopTrack: (status: PlaybackStatus) => void;
   /** Called with each status of a library track. */
   trackListen: (status: PlaybackStatus, trackId: number) => void;
 }
@@ -69,7 +69,7 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
       statusRef.current = { ...statusRef.current, ...res, volume };
     }
 
-    followLoopTrack(res.current_track);
+    followLoopTrack(res);
     enforceSectionLoop(res.position_ms, res.state);
 
     options.setStatus((prev) => {
