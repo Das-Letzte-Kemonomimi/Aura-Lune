@@ -166,9 +166,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
         isSearching={isSearching}
         // Results under an open page are out of sight, and so are their filters.
         hasResults={Boolean(searchResults) && !collectionOpen}
-        onSubmitSearch={() => {
+        onSubmitSearch={(query) => {
           startOver();
-          void runSearch();
+          // The picked text goes to the search itself: the field's new value is not there yet.
+          if (query !== undefined) setSearchQuery(query);
+          void runSearch(query);
         }}
         onClearSearch={clearSearch}
         onSelectProvider={(id) => {

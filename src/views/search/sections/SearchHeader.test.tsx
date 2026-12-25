@@ -72,12 +72,12 @@ describe('SearchHeader', () => {
 
   it('clears the search with Escape, and leaves an empty field alone', () => {
     const { onClearSearch } = renderHeader({ searchQuery: 'ado' });
-    fireEvent.keyDown(screen.getByRole('textbox', { name: copy.searchPlaceholder }), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('combobox', { name: copy.searchPlaceholder }), { key: 'Escape' });
     expect(onClearSearch).toHaveBeenCalledTimes(1);
 
     cleanup();
     const empty = renderHeader();
-    fireEvent.keyDown(screen.getByRole('textbox', { name: copy.searchPlaceholder }), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('combobox', { name: copy.searchPlaceholder }), { key: 'Escape' });
     expect(empty.onClearSearch).not.toHaveBeenCalled();
   });
 

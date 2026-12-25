@@ -1,13 +1,11 @@
 import React from 'react';
-import { Download, Globe, HardDrive, Search, Settings, X } from '../../../components/ui/icons';
+import { Download, Globe, HardDrive, Settings } from '../../../components/ui/icons';
 import {
   Card,
   Chip,
   IconButton,
   SegmentedControl,
-  Spinner,
   StatusDot,
-  TextField,
   type SegmentedItem,
 } from '../../../components/ui';
 import type { SearchFilterKind } from '../../../hooks/useSearchIntegrations';
@@ -15,6 +13,7 @@ import type { ProviderStatus } from '../../../types/integrations';
 import { resolveSearchCopy, type SearchCopy } from '../searchCopy';
 import type { Translations } from '../../../i18n';
 import { fmt } from '../../../utils/fmt';
+import { SearchField } from './SearchField';
 
 interface SearchHeaderProps {
   loc: Translations;
@@ -28,7 +27,8 @@ interface SearchHeaderProps {
   onFilterChange: (kind: SearchFilterKind) => void;
   isSearching: boolean;
   hasResults: boolean;
-  onSubmitSearch: () => void;
+  /** Searches what the field holds, or `query`: a row picked from its list. */
+  onSubmitSearch: (query?: string) => void;
   onClearSearch: () => void;
   onSelectProvider: (providerId: string) => void;
   onOpenProviders: () => void;
@@ -96,42 +96,17 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
 
   return (
     <Card variant="panel" padding="md" className="flex flex-col gap-3">
-      <form
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSubmitSearch();
-        }}
-        className="relative"
-      >
-        <Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-fg-muted" />
-        <TextField
-          autoFocus
-          value={searchQuery}
-          onChange={(e) => onSearchQueryChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape' || !canClear) return;
-            e.preventDefault();
-            e.stopPropagation();
-            onClearSearch();
-          }}
-          placeholder={copy.searchPlaceholder}
-          aria-label={copy.searchPlaceholder}
-          disabled={noProviders}
-          className="h-12 rounded-xl pr-12 pl-11 text-md"
-        />
-        <span className="absolute top-1/2 right-2.5 flex -translate-y-1/2 items-center">
-          {isSearching ? (
-            <Spinner size="md" label={copy.searching} className="mr-1.5" />
-          ) : (
-            canClear && (
-              <IconButton size="sm" label={copy.clearSearch} onClick={onClearSearch}>
-                <X />
-              </IconButton>
-            )
-          )}
-        </span>
-      </form>
+      <SearchField
+        copy={copy}
+        provider={activeProvider}
+        disabled={noProviders}
+        value={searchQuery}
+        onChange={onSearchQueryChange}
+        onSubmit={onSubmitSearch}
+        onClear={onClearSearch}
+        canClear={canClear}
+        isSearching={isSearching}
+      />
 
       <div className="flex flex-wrap items-center gap-2">
         {onlySource ? (

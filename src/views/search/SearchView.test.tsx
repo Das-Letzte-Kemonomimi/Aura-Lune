@@ -227,6 +227,23 @@ describe('SearchView', () => {
     expect(screen.getByRole('button', { name: 'Play: First' })).toBeTruthy();
   });
 
+  it('searches the picked row, not what the field held before it', async () => {
+    localStorage.setItem('auralune_recent_searches', JSON.stringify(['kira']));
+    render(<SearchView loc={loc} />);
+    expect(await screen.findByText('J-Pop')).toBeTruthy();
+
+    const input = screen.getByRole<HTMLInputElement>('combobox', { name: loc.searchView.searchPlaceholder });
+    fireEvent.change(input, { target: { value: 'ki' } });
+    fireEvent.click(await screen.findByRole('option', { name: /kira/ }));
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('search_query', expect.objectContaining({ query: 'kira' })),
+    );
+    expect(invokeMock).not.toHaveBeenCalledWith('search_query', expect.objectContaining({ query: 'ki' }));
+    expect(input.value).toBe('kira');
+    localStorage.clear();
+  });
+
   it('searches and plays a track', async () => {
     const refreshQueue = vi.fn().mockResolvedValue(undefined);
     render(<SearchView loc={loc} refreshQueue={refreshQueue} />);

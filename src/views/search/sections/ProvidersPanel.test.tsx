@@ -77,6 +77,32 @@ describe('ProvidersPanel', () => {
     cleanup();
   });
 
+  it('switches search suggestions off and remembers it', () => {
+    render(
+      <ProvidersPanel
+        loc={loc}
+        providers={[YT_GUEST]}
+        activeProvider={YT_GUEST}
+        isSubmitting={false}
+        authError={null}
+        onClearError={vi.fn()}
+        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
+        onSignInYouTube={vi.fn().mockResolvedValue(true)}
+        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
+        onSignOutProvider={vi.fn().mockResolvedValue(true)}
+        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const toggle = screen.getByRole<HTMLInputElement>('switch', { name: loc.searchView.suggestionsTitle });
+    expect(toggle.checked).toBe(true);
+
+    fireEvent.click(toggle);
+
+    expect(toggle.checked).toBe(false);
+    expect(localStorage.getItem('auralune_search_suggestions')).toBe('false');
+    localStorage.clear();
+  });
+
   it('opens default browser and completes sign-in cleanly via Complete sign-in button', async () => {
     const onOpenYouTubeBrowserAuth = vi.fn().mockResolvedValue(true);
     const onImportYouTubeBrowserCookies = vi.fn().mockResolvedValue(true);

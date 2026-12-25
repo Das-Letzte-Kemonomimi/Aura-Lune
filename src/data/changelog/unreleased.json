@@ -15,6 +15,10 @@
     {
       "en": "In Search, the Songs, Albums, Artists and Playlists lists now keep loading more results as you scroll, up to 500.",
       "pl": "W wyszukiwarce listy Utwory, Albumy, Wykonawcy i Playlisty wczytują teraz kolejne wyniki podczas przewijania, maksymalnie do 500."
+    },
+    {
+      "en": "The search field now offers your recent searches and suggests more as you type. The suggestions can be switched off in Providers.",
+      "pl": "Pole wyszukiwania podpowiada teraz ostatnie wyszukiwania i kolejne hasła podczas pisania. Podpowiedzi można wyłączyć w oknie dostawców."
     }
   ],
   "changed": [

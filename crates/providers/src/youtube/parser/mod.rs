@@ -3,6 +3,7 @@
 mod browse;
 mod helpers;
 mod search;
+mod suggest;
 
 pub use browse::{
     PlaylistPage, parse_category_sections, parse_collection_detail, parse_first_playlist_cover,
@@ -12,3 +13,4 @@ pub use search::{
     parse_account_name, parse_player_track_info, parse_search_continuation_token,
     parse_search_page, parse_search_response,
 };
+pub use suggest::parse_search_suggestions;

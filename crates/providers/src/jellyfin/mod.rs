@@ -13,7 +13,7 @@ use crate::model::{
     ProviderLimitation, ResolvedStream, SearchPage, encode_uri_segment,
 };
 use crate::provider::MusicProvider;
-use crate::shared::{next_offset_cursor, parse_offset_cursor};
+use crate::shared::{next_offset_cursor, parse_offset_cursor, titles_as_suggestions};
 use async_trait::async_trait;
 pub use client::{JellyfinClient, JellyfinConfig};
 use std::collections::HashMap;
@@ -168,6 +168,13 @@ impl MusicProvider for JellyfinProvider {
             items,
             next_cursor: kind.and_then(|_| next_offset_cursor(offset, rows.len(), page_size)),
         })
+    }
+
+    /// The names of the first matches: the item search is the request known to work on every
+    /// supported server.
+    async fn suggest(&self, query: &str) -> Result<Vec<String>, ProviderError> {
+        let page = self.search(query, None, 10, None).await?;
+        Ok(titles_as_suggestions(page.items))
     }
 
     async fn resolve_stream(

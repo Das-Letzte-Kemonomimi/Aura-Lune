@@ -57,6 +57,11 @@ export function browseSearchCategoryDetail(
   });
 }
 
+/** Texts to search for that complete what is being typed; none when the source offers none. */
+export function suggestSearches(providerId: string, query: string): Promise<string[]> {
+  return invoke<string[]>('search_suggest', { providerId, query });
+}
+
 export function querySearchProvider(
   providerId: string,
   query: string,

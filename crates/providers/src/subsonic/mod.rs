@@ -14,7 +14,8 @@ use crate::model::{
 };
 use crate::provider::MusicProvider;
 use crate::shared::{
-    MAX_SEARCH_OFFSET, next_offset_cursor, parse_offset_cursor, validate_self_hosted_url,
+    MAX_SEARCH_OFFSET, next_offset_cursor, parse_offset_cursor, titles_as_suggestions,
+    validate_self_hosted_url,
 };
 use async_trait::async_trait;
 pub use client::{NavidromeConfig, SubsonicClient, compute_auth_token};
@@ -238,6 +239,26 @@ impl MusicProvider for NavidromeProvider {
                     .await
             }
         }
+    }
+
+    /// Subsonic has no suggestion endpoint: a few names of each kind stand in. Playlists are left
+    /// out, because finding them means reading the whole list at every pause in typing.
+    async fn suggest(&self, query: &str) -> Result<Vec<String>, ProviderError> {
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let params = [
+            ("query", trimmed),
+            ("songCount", "4"),
+            ("albumCount", "3"),
+            ("artistCount", "3"),
+        ];
+        let body = self
+            .client
+            .get_json(&self.config, "search3.view", &params)
+            .await?;
+        Ok(titles_as_suggestions(parser::parse_search3(&body, None)?))
     }
 
     async fn resolve_stream(

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { cva, type VariantProps } from 'class-variance-authority';
 import { getDocumentZoom } from '../../utils/canvasDraw';
 import { cn } from '../../utils/cn';
+import { isComposingKey } from '../../utils/isComposingKey';
 import { Check } from './icons';
 
 // `overscroll-contain`: a long, scrolling panel never hands the wheel on to the view behind it.
@@ -132,8 +133,11 @@ export interface PopoverProps extends VariantProps<typeof panelVariants> {
   onClose: () => void;
   /** The element that opens the popover; it stays inside the outside-click boundary. */
   trigger: React.ReactNode;
-  /** Role of the panel: `menu` or `listbox` for `MenuItem` lists, `dialog` for free content. */
-  role?: 'menu' | 'listbox' | 'dialog';
+  /**
+   * Role of the panel: `menu` or `listbox` for `MenuItem` lists, `dialog` for free content. `none`
+   * for a panel whose trigger keeps the focus and names its own list (a combobox).
+   */
+  role?: 'menu' | 'listbox' | 'dialog' | 'none';
   label?: string;
   /**
    * Position the panel against the viewport instead of the trigger's box, for a trigger inside an
@@ -182,7 +186,7 @@ export function Popover({
   className,
   children,
 }: PopoverProps) {
-  const isList = role !== 'dialog';
+  const isList = role === 'menu' || role === 'listbox';
   const typeahead = useRef({ query: '', at: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -278,7 +282,8 @@ export function Popover({
       onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      // While an input method composes, Escape cancels the composition, not the panel.
+      if (e.key !== 'Escape' || isComposingKey(e)) return;
       e.stopPropagation();
       if (panelRef.current?.contains(document.activeElement)) focusTrigger();
       onClose();

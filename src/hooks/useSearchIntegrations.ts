@@ -6,6 +6,7 @@ import {
   querySearchProvider,
 } from '../api/search';
 import { useProvidersConfig } from './useProvidersConfig';
+import { useRecentSearches } from './useRecentSearches';
 import { useSearchCategories } from './useSearchCategories';
 import { useSearchPaging } from './useSearchPaging';
 import { useSearchPlayback } from './useSearchPlayback';
@@ -64,6 +65,7 @@ export function useSearchIntegrations({
   const lastAccountRef = useRef('');
   /** The query of the latest search, answered or not. */
   const askedQueryRef = useRef('');
+  const { addRecentSearch } = useRecentSearches();
 
   const {
     categories,
@@ -144,6 +146,8 @@ export function useSearchIntegrations({
         return;
       }
 
+      // A filter chip asks the same search again, which keeps its place among the recent ones.
+      if (kindOverride === undefined) addRecentSearch(q);
       const gen = ++navGenRef.current;
       const kind = targetKind === 'all' ? null : targetKind;
       askedQueryRef.current = q;
@@ -170,7 +174,7 @@ export function useSearchIntegrations({
         }
       }
     },
-    [config.activeProvider, filterKind, resetPaging, searchQuery, setResultsKind, showMessage],
+    [addRecentSearch, config.activeProvider, filterKind, resetPaging, searchQuery, setResultsKind, showMessage],
   );
 
   const changeFilterKind = useCallback(

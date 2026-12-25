@@ -28,6 +28,7 @@ import { fmt } from '../../../utils/fmt';
 import { resolveSearchCopy } from '../searchCopy';
 import { YouTubeAuthForm } from './YouTubeAuthForm';
 import { SelfHostedAuthForm } from './SelfHostedAuthForm';
+import { SearchSuggestionsCard } from './SearchSuggestionsCard';
 import { StreamCacheCard } from './StreamCacheCard';
 import { YouTubeQualityRow } from './YouTubeQualityRow';
 
@@ -302,6 +303,8 @@ export const ProvidersPanel: React.FC<ProvidersPanelProps> = ({
           );
         })}
       </div>
+
+      <SearchSuggestionsCard copy={copy} />
 
       {(onUpdateCacheSettings || onClearStreamCache) && (
         <StreamCacheCard
