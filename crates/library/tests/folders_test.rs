@@ -569,6 +569,32 @@ async fn a_renamed_song_without_a_new_file_of_its_own_joins_a_known_copy() {
 }
 
 #[tokio::test]
+async fn a_deleted_song_joins_the_new_file_of_a_renamed_song_like_it() {
+    let lib = Lib::new("one_new_file").await;
+    let root = lib.work.join("Music");
+    let (flac, mp3) = (root.join("01 Song.flac"), root.join("01 Song.mp3"));
+    for (fixture, song) in [("tagged/tone.flac", &flac), ("tagged/tone.mp3", &mp3)] {
+        copy_of(fixture, song, "Song", "Artist", "Album", Some(1));
+    }
+    lib.check(std::slice::from_ref(&root)).await;
+    let of_flac = lib.playlist_with(lib.id_of(&flac).await).await;
+    let of_mp3 = lib.playlist_with(lib.id_of(&mp3).await).await;
+
+    let new = root.join("01 - Song.flac");
+    std::fs::rename(&flac, &new).unwrap();
+    std::fs::remove_file(&mp3).unwrap();
+    let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (2, 0));
+    assert_eq!(lib.paths().await, [new.display().to_string()]);
+    for playlist in [of_flac, of_mp3] {
+        let tracks = lib.db.get_playlist_tracks(playlist).await.unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].path, new.display().to_string());
+    }
+}
+
+#[tokio::test]
 async fn a_deleted_file_is_removed_after_a_backup() {
     let lib = Lib::new("deleted").await;
     let root = lib.work.join("Music");
@@ -900,6 +926,41 @@ async fn a_file_that_lands_in_a_folder_already_walked_keeps_its_playlists() {
     assert_eq!(in_playlist.len(), 1);
     assert_eq!(in_playlist[0].path, new.display().to_string());
     assert_eq!(lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_late_file_gets_its_own_song_even_if_a_song_like_it_moved_too() {
+    let lib = Lib::new("late_twin").await;
+    let root = lib.work.join("Music");
+    let moves = ["flac", "mp3"].map(|ext| {
+        let old = root.join(format!("Unsorted/song.{ext}"));
+        let fixture = format!("tagged/tone.{ext}");
+        copy_of(&fixture, &old, "Song", "Artist", "Album", Some(1));
+        (old, root.join(format!("Artist/1.{ext}")))
+    });
+    lib.check(std::slice::from_ref(&root)).await;
+    let mut playlists = Vec::new();
+    for (old, _) in &moves {
+        playlists.push(lib.playlist_with(lib.id_of(old).await).await);
+    }
+
+    // The first has arrived before the check, the second is still on its way.
+    std::fs::create_dir_all(root.join("Artist")).unwrap();
+    std::fs::rename(&moves[0].0, &moves[0].1).unwrap();
+    let on_its_way = lib.work.join("song.mp3");
+    std::fs::rename(&moves[1].0, &on_its_way).unwrap();
+    let landing = moves[1].1.clone();
+    let (summary, _) = check_with_change(&lib, std::slice::from_ref(&root), move || {
+        std::fs::rename(on_its_way, landing).unwrap();
+    })
+    .await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (2, 0));
+    for (playlist, (_, new)) in playlists.into_iter().zip(&moves) {
+        let tracks = lib.db.get_playlist_tracks(playlist).await.unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].path, new.display().to_string());
+    }
 }
 
 #[tokio::test]
