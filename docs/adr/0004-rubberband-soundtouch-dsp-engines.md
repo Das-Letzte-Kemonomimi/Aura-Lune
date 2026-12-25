@@ -3,6 +3,7 @@
 - **Status**: Accepted
 - **Date**: 2026-10-17
 - **Authors**: Kitsune Player / Auralune Team
+- **Update (2026-12-25)**: point 2 of the decision (Variant B, `pitch` for SoundTouch) no longer applies. Since v0.2.1 (`79b1fb40`, 2026-10-24) both libraries run inside one custom GStreamer element, `AuraluneDsp` (`crates/audio-engine/src/dsp_node/`), through the adapters described below. `set_dsp_engine` (`crates/audio-engine/src/pipeline/dsp.rs`) switches the engine inside that element instead of driving `pitch` properties or rebuilding the pipeline. The transcoder moved to the same element in `430a186f` (2026-11-01). Before `79b1fb40` the playback pipeline contained only `pitch`: `set_dsp_params` drove it whichever engine was selected, so the separate Rubber Band path chosen below was not in the pipeline. Rationale for the playback change: unknown; ADR 0001 records what the history says.
 - **Context**: MVP requirement: during playback the user can change tempo, pitch and speed independently, and switch between the **SoundTouch** and **Rubber Band** engines through a controlled restart or a smooth path that preserves the playback position and state.
 
 ---

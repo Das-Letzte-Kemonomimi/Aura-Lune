@@ -36,6 +36,7 @@ packaging/archlinux/*.pkg.tar.*
 # generated symlinks, downloaded external skills, and local hook configs
 # (.agents/plugins/auralune/, .claude/settings.json) stay untracked.
 .plans
+docs/developer/plans/
 .agents/
 .claude/
 .gemini
