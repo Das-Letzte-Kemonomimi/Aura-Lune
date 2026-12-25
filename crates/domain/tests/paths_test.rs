@@ -145,9 +145,25 @@ fn test_hidden_home_entries_and_system_dirs_are_rejected() {
 
 #[test]
 fn test_files_picked_through_the_document_portal_are_writable() {
-    assert!(ok("/run/user/1000/doc/6e1c2a/playlist.m3u8"));
+    // Flatpak 1.11 and later mount the portal at `/run/flatpak/doc` and link to it from the other.
     for p in [
+        "/run/user/1000/doc/6e1c2a/playlist.m3u8",
+        "/run/flatpak/doc/6e1c2a/playlist.m3u8",
+        "/run/flatpak/doc/6e1c2a/Music/Album/playlist.m3u8",
+    ] {
+        assert!(ok(p), "{p} is a portal file");
+    }
+    for p in [
+        "/run/flatpak",
+        "/run/flatpak/doc",
+        "/run/flatpak/doc/6e1c2a",
+        "/run/flatpak/docs/6e1c2a/x",
+        "/run/flatpak/bus",
+        "/run/flatpak/app/com.auralune.player/x",
+        "/run/flatpak/1000/doc/6e1c2a/x",
+        "/run/doc/6e1c2a/x",
         "/run/user/1000/doc",
+        "/run/user/1000/doc/6e1c2a",
         "/run/user/1000/bus",
         "/run/user/1000/docs/x",
         "/run/user/kitsune/doc/6e1c2a/x",
@@ -160,7 +176,10 @@ fn test_files_picked_through_the_document_portal_are_writable() {
 fn test_a_single_picked_portal_file_is_told_from_a_picked_folder() {
     let picked = |p: &str| is_picked_portal_file(Path::new(p));
     assert!(picked("/run/user/1000/doc/6e1c2a/song.opus"));
+    assert!(picked("/run/flatpak/doc/6e1c2a/song.opus"));
     assert!(!picked("/run/user/1000/doc/6e1c2a/Music/song.opus"));
+    // As many parts as a single file has below `/run/user`.
+    assert!(!picked("/run/flatpak/doc/6e1c2a/Music/song.opus"));
     assert!(!picked("/home/kitsune/a/b/c/song.opus"));
 }
 

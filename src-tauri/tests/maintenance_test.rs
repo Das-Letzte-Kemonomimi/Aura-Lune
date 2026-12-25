@@ -17,6 +17,8 @@ use auralune_desktop::commands::maintenance::safety_copies::{
 use auralune_desktop::platform::secrets::SecretStore;
 use auralune_desktop::setup::app_init::DATABASE_FILE;
 use auralune_desktop::setup::pending_maintenance::open_database;
+use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::{ConnectOptions, Connection};
 use std::collections::BTreeSet;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -59,6 +61,34 @@ impl DataDir {
 
     fn move_db_file(&self, from: &str, to: &str) {
         std::fs::rename(self.db_file(from), self.db_file(to)).unwrap();
+    }
+
+    /// Writes garbage over the first page of a table or index. Nothing may have the database open.
+    async fn damage(&self, name: &str) {
+        let mut conn = SqliteConnectOptions::new()
+            .filename(self.db_file(""))
+            .read_only(true)
+            .connect()
+            .await
+            .unwrap();
+        let root: i64 = sqlx::query_scalar("SELECT rootpage FROM sqlite_schema WHERE name = ?1;")
+            .bind(name)
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        let page: i64 = sqlx::query_scalar("PRAGMA page_size;")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        conn.close().await.unwrap();
+
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(self.db_file(""))
+            .unwrap();
+        file.seek(SeekFrom::Start(((root - 1) * page) as u64))
+            .unwrap();
+        file.write_all(&vec![0xAB; page as usize]).unwrap();
     }
 
     /// Files of a swap that did not end.
@@ -642,25 +672,8 @@ async fn a_healthy_database_is_copied_the_normal_way() {
 async fn the_raw_copy_has_the_latest_changes() {
     let dir = DataDir::new();
     let db = dir.start().await;
-    let root: i64 =
-        sqlx::query_scalar("SELECT rootpage FROM sqlite_master WHERE name = 'sqlite_sequence';")
-            .fetch_one(db.pool())
-            .await
-            .unwrap();
-    let page: i64 = sqlx::query_scalar("PRAGMA page_size;")
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
     db.close().await;
-    // Garbage over the one table that the start does not read.
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .open(dir.db_file(""))
-        .unwrap();
-    file.seek(SeekFrom::Start(((root - 1) * page) as u64))
-        .unwrap();
-    file.write_all(&vec![0xAB; page as usize]).unwrap();
-    drop(file);
+    dir.damage("sqlite_sequence").await;
 
     let db = dir.start().await;
     db.set_app_setting("app_language", "pl").await.unwrap();
@@ -675,6 +688,56 @@ async fn the_raw_copy_has_the_latest_changes() {
 
     let copy = copy_of_damaged(&db, &dir.0).await;
     assert_eq!(language_in(&copy).await.as_deref(), Some("pl"));
+}
+
+/// What the listener can do in the settings when the app starts with a damaged table.
+#[tokio::test]
+async fn a_safety_copy_can_replace_a_library_with_a_damaged_table() {
+    for table in ["playlists", "tracks", "themes", "app_settings"] {
+        let dir = DataDir::new();
+        let db = dir.start().await;
+        db.set_app_setting("app_language", "pl").await.unwrap();
+        db.create_playlist("Mix").await.unwrap();
+        let file_name = copy_now(&db, &dir.0, CopyReason::ResetPlays).await;
+        db.close().await;
+        dir.damage(table).await;
+
+        let db = dir.start().await;
+        assert!(!db.inspect().await.damage.is_empty(), "{table}");
+        // As `repair_database` does. It cannot mend a table, and says so.
+        make_copy_of_damaged(
+            &db,
+            &dir.0,
+            CopyReason::RepairDatabase,
+            interface("1.2"),
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(db.repair().await.is_err(), "{table}");
+        assert!(!db.inspect().await.damage.is_empty(), "{table}");
+        assert_eq!(list_copies(&dir.0).len(), 2, "{table}");
+
+        // As `restore_safety_copy` does, which keeps the damaged library as well.
+        make_copy_of_damaged(
+            &db,
+            &dir.0,
+            CopyReason::RestoreCopy,
+            interface("1.2"),
+            Some(file_name.clone()),
+        )
+        .await
+        .unwrap();
+        let (db, result) = dir
+            .restart_with(db, PendingJob::RestoreCopy { file_name })
+            .await;
+        assert_eq!(result.error, None, "{table}");
+        assert!(db.inspect().await.is_ok(), "{table}");
+        assert_eq!(language(&db).await.as_deref(), Some("pl"), "{table}");
+        assert_eq!(db.list_playlists().await.unwrap().len(), 1, "{table}");
+        assert_eq!(dir.leftovers(), [""; 0], "{table}");
+        assert_eq!(list_copies(&dir.0).len(), 3, "{table}");
+    }
 }
 
 #[tokio::test]

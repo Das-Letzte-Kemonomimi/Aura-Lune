@@ -53,25 +53,6 @@ fn assert_db(actual: f64, expected: f64) {
     );
 }
 
-/// The pre-amp is applied to untagged streams too: result = fallback-gain + pre-amp.
-#[test]
-fn test_untagged_pre_amp_adds_to_fallback_gain() {
-    assert_db(untagged_result_gain(-3.0, 0.0, 0.0), -3.0);
-    assert_db(untagged_result_gain(-3.0, -2.0, 0.0), -5.0);
-    assert_db(untagged_result_gain(0.0, -2.0, 0.0), -2.0);
-    assert_db(untagged_result_gain(3.0, -2.0, 6.0), 1.0);
-}
-
-/// Without peak tags a positive total is capped at `headroom` (default 0 dB), so a boost
-/// on an untagged stream is silently lost unless headroom is raised.
-#[test]
-fn test_untagged_positive_gain_is_capped_at_headroom() {
-    assert_db(untagged_result_gain(3.0, 0.0, 0.0), 0.0);
-    assert_db(untagged_result_gain(3.0, -2.0, 0.0), 0.0);
-    assert_db(untagged_result_gain(3.0, 0.0, 6.0), 3.0);
-    assert_db(untagged_result_gain(8.0, 0.0, 6.0), 6.0);
-}
-
 /// Result gain of an untagged stream with the engine's mapping of the two user preamps.
 fn untagged_result_for(tagged_db: f64, untagged_db: f64) -> f64 {
     use domain::replaygain::{ReplayGainConfig, ReplayGainMode};

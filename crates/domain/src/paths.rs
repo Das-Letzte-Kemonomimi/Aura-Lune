@@ -416,25 +416,33 @@ fn is_hidden_entry_of(path: &Path, home: &Path) -> bool {
         .is_some_and(|first| first.starts_with('.'))
 }
 
-/// Whether `path` is inside the XDG document portal (`/run/user/<uid>/doc/…`), where a file the
-/// user picked in a dialog appears to a Flatpak app that cannot reach its real location.
+/// How many parts `path` has below the root of the XDG document portal, where a file the user
+/// picked in a dialog appears to a Flatpak app that cannot reach its real location. `None` outside
+/// the portal.
+///
+/// Apps know the root as `/run/user/<uid>/doc`. Since Flatpak 1.11 that is a link to
+/// `/run/flatpak/doc`, which is what a path with its links resolved has.
+fn depth_in_document_portal(path: &Path) -> Option<usize> {
+    if let Ok(below_root) = path.strip_prefix("/run/flatpak/doc") {
+        return Some(below_root.components().count());
+    }
+    let mut parts = path.strip_prefix("/run/user").ok()?.components();
+    let uid = parts.next()?.as_os_str().to_str()?;
+    let is_uid = uid.bytes().all(|b| b.is_ascii_digit());
+    (is_uid && parts.next()?.as_os_str() == "doc").then(|| parts.count())
+}
+
+/// Whether `path` is something the user picked through the document portal (`<root>/<id>/<name>`),
+/// or lies inside a folder picked that way.
 fn is_document_portal_file(path: &Path) -> bool {
-    let Ok(below_user) = path.strip_prefix("/run/user") else {
-        return false;
-    };
-    let mut parts = below_user.components().map(|c| c.as_os_str().to_str());
-    let is_uid = parts
-        .next()
-        .flatten()
-        .is_some_and(|uid| uid.bytes().all(|b| b.is_ascii_digit()));
-    is_uid && parts.next() == Some(Some("doc")) && parts.next().is_some()
+    depth_in_document_portal(path).is_some_and(|depth| depth >= 2)
 }
 
 /// Whether `path` is a single file that the user picked through the document portal
-/// (`/run/user/<uid>/doc/<id>/<name>`). The app may use only that name there: a file under another
-/// name never reaches the user's folder.
+/// (`<root>/<id>/<name>`; a picked folder itself looks the same). The app may use only that name
+/// there: a file under another name never reaches the user's folder.
 pub fn is_picked_portal_file(path: &Path) -> bool {
-    is_document_portal_file(path) && path.components().count() == 7
+    depth_in_document_portal(path) == Some(2)
 }
 
 /// Whether the file extension (case-insensitive) is one of `allowed`.
