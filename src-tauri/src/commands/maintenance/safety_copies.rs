@@ -13,6 +13,9 @@ use tracing::warn;
 
 const PREFIX: &str = "safety-";
 const COPIES_KEPT: usize = 5;
+/// Damaged copies are kept as well, for the case that somebody can save more from them, but the
+/// app cannot go back to one. So they have a limit of their own and never replace a good copy.
+const DAMAGED_COPIES_KEPT: usize = 2;
 
 /// What was about to happen when a copy was made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +66,9 @@ const PREFIXES: &[(&str, CopyReason)] = &[
 struct CopyDetails {
     reason: CopyReason,
     interface: InterfacePreferences,
+    /// `None` for copies of versions that did not check it.
+    #[serde(default)]
+    damaged: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -150,21 +156,62 @@ pub fn delete_copy(data_dir: &Path, file_name: &str) -> Result<(), CommandError>
     Ok(delete_files(&find_copy(data_dir, file_name)?)?)
 }
 
-/// Deletes all but the newest safety copies, never the one called `spared`.
-fn prune(data_dir: &Path, spared: Option<&str>) {
-    let old = list_copies(data_dir)
-        .into_iter()
-        .filter(|copy| copy.file_name.starts_with(PREFIX))
-        .skip(COPIES_KEPT)
-        .filter(|copy| Some(copy.file_name.as_str()) != spared);
-    for copy in old {
-        if let Err(e) = delete_files(&copies_dir(data_dir).join(&copy.file_name)) {
-            warn!(
-                "Could not delete the old safety copy {}: {e}",
-                copy.file_name
-            );
+/// The safety copies that have to make room, good and damaged ones counted apart. Never the one
+/// called `spared`. Each of `copies`, newest first, comes with whether it is known to be damaged.
+async fn copies_to_delete(
+    copies: Vec<(PathBuf, Option<bool>)>,
+    spared: Option<&str>,
+) -> Vec<PathBuf> {
+    if copies.len() <= DAMAGED_COPIES_KEPT {
+        return Vec::new();
+    }
+    let (mut good, mut damaged) = (0, 0);
+    let mut old = Vec::new();
+    for (copy, known) in copies {
+        let is_damaged = match known {
+            Some(known) => known,
+            None => Database::is_file_damaged(&copy).await,
+        };
+        let (count, limit) = if is_damaged {
+            (&mut damaged, DAMAGED_COPIES_KEPT)
+        } else {
+            (&mut good, COPIES_KEPT)
+        };
+        *count += 1;
+        let is_spared = copy.file_name().and_then(|name| name.to_str()) == spared;
+        if *count > limit && !is_spared {
+            old.push(copy);
         }
     }
+    old
+}
+
+/// Deletes the old safety copies.
+async fn prune(data_dir: &Path, spared: Option<&str>) -> Result<(), CommandError> {
+    let data_dir = data_dir.to_path_buf();
+    let copies = tokio::task::spawn_blocking(move || {
+        let dir = copies_dir(&data_dir);
+        let copies = list_copies(&data_dir).into_iter();
+        copies
+            .filter(|copy| copy.file_name.starts_with(PREFIX))
+            .map(|copy| dir.join(copy.file_name))
+            .map(|copy| {
+                let known = read_details(&copy).and_then(|details| details.damaged);
+                (copy, known)
+            })
+            .collect()
+    })
+    .await?;
+    let old = copies_to_delete(copies, spared).await;
+    tokio::task::spawn_blocking(move || {
+        for copy in old {
+            if let Err(e) = delete_files(&copy) {
+                warn!("Could not delete the old safety copy {copy:?}: {e}");
+            }
+        }
+    })
+    .await?;
+    Ok(())
 }
 
 /// Puts a finished database file in place as a new copy.
@@ -173,10 +220,12 @@ fn keep_copy(
     target: &Path,
     reason: CopyReason,
     interface: InterfacePreferences,
+    damaged: bool,
 ) -> Result<(), CommandError> {
     let details = CopyDetails {
         reason,
         interface: interface.cleaned(),
+        damaged: Some(damaged),
     };
     let json = serde_json::to_vec(&details).map_err(|e| CommandError::internal(e.to_string()))?;
     write_atomic(&details_path(target), json)?;
@@ -206,13 +255,10 @@ pub async fn make_copy(
     db.library_backup_into(staged.path()).await.map_err(|e| {
         CommandError::from(e).context("Nothing was changed: could not make a safety copy")
     })?;
-    let data_dir = data_dir.to_path_buf();
-    tokio::task::spawn_blocking(move || {
-        keep_copy(staged, &target, reason, interface)?;
-        prune(&data_dir, spared.as_deref());
-        Ok(())
-    })
-    .await?
+    // SQLite has written the file anew, so it is whole.
+    tokio::task::spawn_blocking(move || keep_copy(staged, &target, reason, interface, false))
+        .await??;
+    prune(data_dir, spared.as_deref()).await
 }
 
 /// [`make_copy`] for a database that may be damaged: keeps the file as it is when SQLite cannot
@@ -243,19 +289,15 @@ async fn keep_damaged_file(
     let target = new_target(data_dir).await?;
     // Moves the latest changes into the main file, if SQLite still can.
     let _ = db.checkpoint().await;
-    let data_dir = data_dir.to_path_buf();
-    tokio::task::spawn_blocking(move || {
-        let staged = StagedFile::beside(&target);
-        std::fs::copy(
-            data_dir.join(crate::setup::app_init::DATABASE_FILE),
-            staged.path(),
-        )
+    let database = data_dir.join(crate::setup::app_init::DATABASE_FILE);
+    let staged = StagedFile::beside(&target);
+    tokio::fs::copy(database, staged.path())
+        .await
         .map_err(|e| {
             CommandError::from(e).context("Nothing was changed: could not make a safety copy")
         })?;
-        keep_copy(staged, &target, reason, interface)?;
-        prune(&data_dir, spared.as_deref());
-        Ok(())
-    })
-    .await?
+    let damaged = Database::is_file_damaged(staged.path()).await;
+    tokio::task::spawn_blocking(move || keep_copy(staged, &target, reason, interface, damaged))
+        .await??;
+    prune(data_dir, spared.as_deref()).await
 }
