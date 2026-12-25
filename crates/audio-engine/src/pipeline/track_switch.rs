@@ -237,8 +237,13 @@ impl AudioEngine {
     }
 
     /// Loads and plays `uri` again from the start for a deferred repeat (`PlayerEvent::ReplayPending`).
-    /// Returns `Ok(false)` when a newer load superseded it while it resolved.
+    /// Returns `Ok(false)` when the listener picked something else before it started or while it
+    /// resolved.
     pub fn finish_replay(&self, uri: &str) -> Result<bool, AudioEngineError> {
+        // While a picked song fades the old one out or resolves, the address is still the old one.
+        if self.is_changing_track() || self.current_uri().as_deref() != Some(uri) {
+            return Ok(false);
+        }
         if !self.load_uri_checked(uri)? {
             return Ok(false);
         }

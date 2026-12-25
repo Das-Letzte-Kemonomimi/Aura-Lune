@@ -59,6 +59,15 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tracing::{debug, error, info, warn};
 
+/// What was playing when a track ended, so that [`AudioEngine::finish_eos`] can tell whether the
+/// listener has loaded, switched or seeked since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EosTicket {
+    load_generation: u64,
+    source_gen: u64,
+    seek_seq: u64,
+}
+
 /// Events emitted by the player bus.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerEvent {
@@ -67,6 +76,11 @@ pub enum PlayerEvent {
         new: PlaybackState,
     },
     Eos,
+    /// A track ended and nothing has changed yet: the host calls [`AudioEngine::finish_eos`] off
+    /// the ticker thread, because loading the next track can take a while.
+    EosPending(EosTicket),
+    /// The next track is remote: the host resolves it off the ticker thread, see
+    /// [`AudioEngine::finish_eos_advance`].
     AdvancePending(QueueItem),
     /// Repeat of a remote track: the host resolves it off the ticker thread, see
     /// [`AudioEngine::finish_replay`].
@@ -310,8 +324,11 @@ pub struct AudioEngine {
     dsp_change_lock: Arc<Mutex<()>>,
     /// Runs the flush resync once a burst of DSP parameter changes is over.
     dsp_resync: Arc<Debouncer>,
-    /// When true, `advance_after_eos` delegates uncached/remote `auralune-provider://` loads via `PlayerEvent::AdvancePending`.
-    defer_remote_eos: Arc<AtomicBool>,
+    /// The end of a track is handed to the host instead of handled in `poll_events`, see
+    /// [`AudioEngine::set_defer_eos`].
+    defer_eos: Arc<AtomicBool>,
+    /// A `PlayerEvent::EosPending` is out and `finish_eos` has not taken it yet.
+    eos_pending: Arc<AtomicBool>,
     /// Number of manual Next/Previous switches in progress; the end-of-track handler stands aside
     /// while it is not zero, so one track change never moves the queue twice.
     manual_switches: Arc<AtomicU32>,

@@ -2,6 +2,13 @@
 
 use super::*;
 
+/// How long a reverb switch waits for the audio thread to relink the element. When the time is up
+/// the switch still happens, as soon as the output takes audio again.
+/// Covers the longest usual buffer, a FLAC block of about 93 ms.
+const RELINK_WAIT: Duration = Duration::from_millis(250);
+/// The same while paused, when the audio thread mostly stands still.
+const RELINK_WAIT_PAUSED: Duration = Duration::from_millis(20);
+
 impl AudioEngine {
     /// Sets the reverb parameters, dynamically linking or unlinking `freeverb` between `queue_sink`
     /// and `equalizer_10bands` via an `IDLE` pad probe when enabled state changes.
@@ -146,9 +153,9 @@ impl AudioEngine {
         });
 
         let wait_limit = if pipeline.current_state() == gst::State::Paused {
-            Duration::from_millis(20)
+            RELINK_WAIT_PAUSED
         } else {
-            Duration::from_millis(1000)
+            RELINK_WAIT
         };
         let (mtx, cv) = &*done;
         let finished = mtx
