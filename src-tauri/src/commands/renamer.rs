@@ -5,7 +5,7 @@ use domain::renamer::{
     RenamePreviewItem, RenamerTrackInfo, format_pattern_for_track, resolve_renamed_path,
     validate_rename_target,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -101,13 +101,42 @@ pub async fn execute_rename_tracks(
     rename_tracks(&state.db, &state.engine, items, allow_overwrite).await
 }
 
-/// How a path is compared with others: without case where the file system ignores it.
+/// How paths are compared when a file could be replaced: without case on every system, because Linux
+/// also uses drives that ignore it (exFAT, network drives). Upper case, as those drives compare:
+/// lower case would keep the two forms of the Greek sigma apart.
 fn path_key(path: &str) -> String {
-    let path = domain::paths::strip_verbatim_prefix_str(path);
-    if crate::platform::paths::REQUIRES_HANDLE_RELEASE_BEFORE_WRITE {
-        path.replace('/', "\\").to_lowercase()
-    } else {
-        path.into_owned()
+    domain::paths::strip_verbatim_prefix_str(path)
+        .replace('\\', "/")
+        .to_uppercase()
+}
+
+/// The [`path_key`]s of the library's files, kept up to date during a batch.
+struct LibraryFiles {
+    tracks: HashMap<i64, String>,
+    merged_copies: HashSet<String>,
+}
+
+impl LibraryFiles {
+    async fn read(db: &Database) -> Result<Self, StorageError> {
+        let tracks = db.track_scan_index().await?;
+        let merged_copies = db.track_alias_paths().await?;
+        Ok(Self {
+            tracks: tracks
+                .iter()
+                .map(|(path, entry)| (entry.id, path_key(path)))
+                .collect(),
+            merged_copies: merged_copies.iter().map(|path| path_key(path)).collect(),
+        })
+    }
+
+    /// Whether one of `paths` is the file of a track other than `track_id` or a merged copy.
+    fn contain(&self, track_id: i64, paths: [&str; 2]) -> bool {
+        let keys = paths.map(path_key);
+        keys.iter().any(|key| self.merged_copies.contains(key))
+            || self
+                .tracks
+                .iter()
+                .any(|(id, key)| *id != track_id && keys.contains(key))
     }
 }
 
@@ -115,6 +144,7 @@ fn path_key(path: &str) -> String {
 /// library may know it by the path as `spelled` or, with its links followed, as `resolved`.
 async fn is_library_file(
     db: &Database,
+    files: &LibraryFiles,
     track_id: i64,
     spelled: &str,
     resolved: &str,
@@ -129,26 +159,9 @@ async fn is_library_file(
     if !db.aliases_among(&paths).await?.is_empty() {
         return Ok(true);
     }
-    // Reading more of the library is only worth it when a file could be replaced.
-    if !crate::platform::paths::REQUIRES_HANDLE_RELEASE_BEFORE_WRITE
-        || !tokio::fs::try_exists(resolved).await.unwrap_or(true)
-    {
-        return Ok(false);
-    }
-    // The library may spell the name with other capitals than the disk does.
-    let keys = paths.map(path_key);
-    for path in paths {
-        let folder = Path::new(path).parent().unwrap_or(Path::new(""));
-        let tracks = db.tracks_under(&folder.to_string_lossy()).await?;
-        if tracks
-            .iter()
-            .any(|(id, path, _)| *id != track_id && keys.contains(&path_key(path)))
-        {
-            return Ok(true);
-        }
-    }
-    let aliases = db.track_alias_paths().await?;
-    Ok(aliases.iter().any(|path| keys.contains(&path_key(path))))
+    // Two new names may differ only in capitals where the drive tells them apart. Where it does
+    // not, the second one is found on the disk.
+    Ok(tokio::fs::try_exists(resolved).await.unwrap_or(true) && files.contain(track_id, paths))
 }
 
 /// Follows the links in `new` and makes sure that it stays in the folder of `old`.
@@ -203,15 +216,14 @@ fn move_file(
     Ok(renamed?)
 }
 
-/// Renames the file of one track and returns its new path. `produced` has the [`path_key`]s of the
-/// files that this batch has renamed: overwriting is never meant for those.
+/// Renames the file of one track and returns its new path.
 async fn rename_track(
     db: &Database,
     engine: &Arc<AudioEngine>,
     track: &TrackRecord,
     target_path: &str,
     allow_overwrite: bool,
-    produced: &HashSet<String>,
+    files: &LibraryFiles,
 ) -> Result<String, CommandError> {
     let target = validate_rename_target(&track.path, target_path)?;
     if !domain::paths::has_allowed_extension(&target, super::paths::AUDIO_EXTENSIONS) {
@@ -225,13 +237,8 @@ async fn rename_track(
         tokio::task::spawn_blocking(move || resolve_target(&old, &target, is_case_only)).await??
     };
     let new_path = resolved.to_string_lossy().into_owned();
-    if produced.contains(&path_key(&new_path)) {
-        return Err(CommandError::validation(
-            "Another song of this batch has this name now",
-        ));
-    }
     // Asked right before the rename: an earlier one of this batch may have freed the name.
-    if is_library_file(db, track.id, &spelled, &new_path).await? {
+    if is_library_file(db, files, track.id, &spelled, &new_path).await? {
         return Err(CommandError::validation(
             "The target file belongs to another song of the library",
         ));
@@ -252,8 +259,8 @@ async fn rename_track(
 ///
 /// Every target path is validated again: it must be in the source file's directory, without `..`
 /// or absolute paths. With `allow_overwrite` a file that is in the way is replaced, but never one
-/// of the library or of this batch. An item that cannot be renamed is logged and does not stop the
-/// others.
+/// of the library or of this batch, also when its name has other capitals. An item that cannot be
+/// renamed is logged and does not stop the others.
 pub async fn rename_tracks(
     db: &Database,
     engine: &Arc<AudioEngine>,
@@ -262,7 +269,8 @@ pub async fn rename_tracks(
 ) -> Result<usize, CommandError> {
     let ids: Vec<i64> = items.iter().map(|(id, _)| *id).collect();
     let mut tracks = db.get_tracks_with_album_by_ids(&ids).await?;
-    let mut produced = HashSet::new();
+    let mut files = LibraryFiles::read(db).await?;
+    let mut renamed = 0;
     for (track_id, target_path) in items {
         let Some((track, _)) = tracks.remove(&track_id) else {
             continue;
@@ -270,14 +278,13 @@ pub async fn rename_tracks(
         if track.path == target_path {
             continue;
         }
-        let renamed =
-            rename_track(db, engine, &track, &target_path, allow_overwrite, &produced).await;
-        match renamed {
+        match rename_track(db, engine, &track, &target_path, allow_overwrite, &files).await {
             Ok(new_path) => {
-                produced.insert(path_key(&new_path));
+                files.tracks.insert(track_id, path_key(&new_path));
+                renamed += 1;
             }
             Err(e) => warn!("Did not rename {} to {target_path}: {e}", track.path),
         }
     }
-    Ok(produced.len())
+    Ok(renamed)
 }
