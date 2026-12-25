@@ -85,7 +85,7 @@ impl YouTubeMusicProvider {
         Self {
             config,
             innertube,
-            cover_http: ProviderHttp::new(Duration::from_secs(12), None),
+            cover_http: ProviderHttp::new_public(Duration::from_secs(12)),
             stream_cache: StreamUrlCache::new(),
             browse_cache,
             fallback_clients: RwLock::new(HashSet::new()),

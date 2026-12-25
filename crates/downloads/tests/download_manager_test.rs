@@ -297,3 +297,72 @@ async fn a_failed_job_does_not_keep_the_secrets_of_its_url() {
     assert!(!error.contains("hunter2"), "{error}");
     let _ = fs::remove_dir_all(dir);
 }
+
+#[tokio::test]
+async fn the_download_hub_refuses_a_name_that_resolves_locally() {
+    use downloads::DownloadJobState;
+    // A proxy on this computer may be named `localhost`, which allows the name.
+    let proxy_is_local = [
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ]
+    .iter()
+    .filter_map(|v| metadata::net_guard::proxy_host(&std::env::var(v).ok()?))
+    .any(|host| host == "localhost");
+    if proxy_is_local {
+        return;
+    }
+    let dir = temp_dir("local_name");
+    let dest = dir.join("x.bin");
+    let manager = downloads::DownloadManager::new();
+    let url = serve_once("200 OK", BODY).replace("127.0.0.1", "localhost");
+    let id = add_job(&manager, &url, &dest, None).await;
+    let job = wait_for_job(&manager, &id, |j| {
+        !matches!(
+            j.state,
+            DownloadJobState::Pending | DownloadJobState::Downloading
+        )
+    })
+    .await;
+    assert_eq!(job.state, DownloadJobState::Failed);
+    assert!(!dest.exists());
+    let _ = fs::remove_dir_all(dir);
+}
+
+async fn add_job(
+    manager: &downloads::DownloadManager,
+    url: &str,
+    dest: &Path,
+    expected_sha256: Option<String>,
+) -> String {
+    manager
+        .add_download_job(
+            url.to_string(),
+            dest.to_string_lossy().into_owned(),
+            expected_sha256,
+        )
+        .await
+        .unwrap()
+}
+
+/// The job as soon as `ready` accepts it.
+async fn wait_for_job(
+    manager: &downloads::DownloadManager,
+    id: &str,
+    ready: impl Fn(&downloads::DownloadJob) -> bool,
+) -> downloads::DownloadJob {
+    let started = std::time::Instant::now();
+    loop {
+        let jobs = manager.list_jobs();
+        let job = jobs.into_iter().find(|j| j.id == id).unwrap();
+        if ready(&job) {
+            return job;
+        }
+        assert!(started.elapsed().as_secs() < 10, "{job:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}

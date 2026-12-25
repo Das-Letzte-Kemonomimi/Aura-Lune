@@ -65,7 +65,7 @@ impl Default for DownloadManager {
 impl DownloadManager {
     pub fn new() -> Self {
         Self {
-            provider: Arc::new(HttpDownloadProvider::new()),
+            provider: Arc::new(HttpDownloadProvider::for_untrusted_urls()),
             jobs: Arc::default(),
             active_cancel_flags: Arc::default(),
         }
