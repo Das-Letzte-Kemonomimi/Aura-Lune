@@ -130,7 +130,6 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     lastEventAtRef.current = Date.now();
     if (!isSeekingRef.current) {
       livePlayback.publish({ positionMs });
-      statusRef.current = { ...statusRef.current, position_ms: positionMs };
     }
     enforceSectionLoop(positionMs, statusRef.current.state);
   });
