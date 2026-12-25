@@ -167,6 +167,7 @@ pub fn restore_radio_session_item(
 }
 
 /// Captures a v2 [`SavedSessionState`] snapshot from live engine and radio state.
+/// Blocking: asks the engine for its position.
 pub fn build_session_snapshot(
     engine: &AudioEngine,
     radio: Option<&ActiveRadioContext>,
@@ -301,8 +302,20 @@ impl SessionSaver {
                 if closed_bg.load(Ordering::Acquire) {
                     return;
                 }
-                let active_radio = radio.lock_safe().active.clone();
-                let snapshot = build_session_snapshot(&engine, active_radio.as_ref());
+                let engine = Arc::clone(&engine);
+                let radio = Arc::clone(&radio);
+                let snapshot = tokio::task::spawn_blocking(move || {
+                    let active_radio = radio.lock_safe().active.clone();
+                    build_session_snapshot(&engine, active_radio.as_ref())
+                })
+                .await;
+                let snapshot = match snapshot {
+                    Ok(snapshot) => snapshot,
+                    Err(e) => {
+                        warn!("Failed to read the playback session state: {e}");
+                        continue;
+                    }
+                };
                 if let Ok(json) = serde_json::to_string(&snapshot)
                     && let Err(e) = db.set_app_setting(SESSION_SETTING_KEY, &json).await
                 {

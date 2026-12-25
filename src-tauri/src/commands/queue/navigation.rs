@@ -2,6 +2,25 @@
 
 use super::*;
 
+/// The row to play when the UI asks for `index`: the queue may have changed since it was shown, so
+/// the row with `expected_id` counts, wherever it is now. `None` when that row is gone.
+pub fn queue_row_to_play(
+    items: &[QueueItem],
+    index: usize,
+    expected_id: Option<&str>,
+) -> Option<usize> {
+    let Some(expected_id) = expected_id else {
+        return Some(index);
+    };
+    // The index first: queues saved by older versions can hold the same id twice.
+    if items.get(index).is_some_and(|item| item.id == expected_id) {
+        return Some(index);
+    }
+    let found = items.iter().position(|item| item.id == expected_id)?;
+    warn!("play_queue_index: correcting index from {index} to {found} for track {expected_id}");
+    Some(found)
+}
+
 #[tauri::command]
 pub async fn play_queue_index(
     index: usize,
@@ -15,23 +34,10 @@ pub async fn play_queue_index(
             "Tauri command: play_queue_index({}, expected_id: {:?}, start_position_ms: {:?})",
             index, expected_id, start_position_ms
         );
-        let target_index = if let Some(ref target_id) = expected_id {
-            state.engine.with_queue(|q| {
-                if index < q.items.len() && q.items[index].id == *target_id {
-                    index
-                } else if let Some(found) = q.items.iter().position(|it| it.id == *target_id) {
-                    warn!(
-                        "play_queue_index: correcting index from {} to {} for track {}",
-                        index, found, target_id
-                    );
-                    found
-                } else {
-                    index
-                }
-            })
-        } else {
-            index
-        };
+        let target_index = state
+            .engine
+            .with_queue(|q| queue_row_to_play(&q.items, index, expected_id.as_deref()))
+            .ok_or_else(|| CommandError::not_found("This track is no longer in the queue"))?;
 
         let start_pos = start_position_ms
             .filter(|&ms| ms > 0)
@@ -79,7 +85,7 @@ pub fn play_previous_internal(state: &AppState) -> Result<Option<QueueItem>, Com
 
 /// Shared handling after a track switch: clears the stream tag (except for radio),
 /// syncs MPRIS and saves the session and the queue: all of it when `queue_items_changed`,
-/// otherwise only the place in it.
+/// otherwise only the place in it. Blocking: asks the engine for its state.
 pub(crate) fn after_track_switch(
     state: &AppState,
     item: Option<&QueueItem>,
@@ -161,7 +167,9 @@ pub async fn set_active_track(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     info!("Tauri command: set_active_track({})", track_id);
-    if state.engine.state() == domain::PlaybackState::Playing {
+    let engine = state.engine.clone();
+    let playback = tokio::task::spawn_blocking(move || engine.state()).await?;
+    if playback == domain::PlaybackState::Playing {
         return Ok(());
     }
     let track =
