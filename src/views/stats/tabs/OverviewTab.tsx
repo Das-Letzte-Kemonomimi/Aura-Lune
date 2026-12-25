@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { TrendChart } from '../../../components/charts';
+import { TrendChart } from '../../../components/charts/TrendChart';
 import { Badge, Card } from '../../../components/ui';
 import { ChevronDown, ChevronUp, Mic2 } from '../../../components/ui/icons';
 import { useCountUp } from '../../../hooks/useCountUp';
