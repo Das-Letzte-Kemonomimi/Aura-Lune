@@ -225,7 +225,7 @@ impl AudioEngine {
         .map_err(|_| AudioEngineError::ElementLink("Failed to link the DSP input".into()))?;
 
         // DSP -> queue_sink -> equalizer on startup (freeverb is linked on demand between
-        // queue_sink and equalizer via an IDLE pad probe, see `dsp::relink_reverb`).
+        // queue_sink and equalizer via an IDLE pad probe, see `reverb::relink_reverb`).
         //
         // The output queue sits right after `auralune_dsp`: its slack (600 ms by default,
         // raised from 80 ms in v1.0.4 against stuttering) absorbs the bursty Rubber Band /
