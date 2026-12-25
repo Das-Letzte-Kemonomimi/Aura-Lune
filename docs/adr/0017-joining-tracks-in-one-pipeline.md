@@ -5,7 +5,7 @@
 
 ## Context
 
-Gapless playback needs output that never stops between tracks. Crossfade needs two tracks decoded at once.
+The pipeline used to stop completely between tracks, which left a gap. Crossfade only faded one track out and then the next one in, without overlapping them.
 
 ## Decision
 
@@ -20,4 +20,4 @@ Each track gets its own decoder bin, and the bins join ahead of the shared effec
 ## Sources
 
 - **Files**: `crates/audio-engine/src/pipeline/deck.rs`, `gapless.rs` and `crossfade.rs` in the same folder, `docs/architecture.md` (section 3)
-- **Commits**: `c73c72c` (deadlock when a prepared track is discarded); `ee710ff` (handover and overlap fixes); Introducing commit: not in the available history (shallow clone).
+- **Commits**: `e91c0d8` (gapless through `concat`); `770fa62` (real crossfade through `audiomixer`); `c73c72c` (deadlock when a prepared track is discarded); `ee710ff` (handover and overlap fixes)

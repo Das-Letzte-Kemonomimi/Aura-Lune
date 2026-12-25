@@ -20,4 +20,4 @@ A ticker thread in the Tauri host is the only consumer of the engine bus. It adv
 ## Sources
 
 - **Files**: `src-tauri/src/setup/playback_ticker.rs`, `src-tauri/AGENTS.md` (Playback & state)
-- **Commits**: `46ba4c2` (event rate follows window visibility); Introducing commit: not in the available history (shallow clone).
+- **Commits**: `a44814b` (introduces the ticker); `ae660d0` (only the ticker drains the bus); `4ec04fb` (status events only on change); `46ba4c2` (event rate follows window visibility)

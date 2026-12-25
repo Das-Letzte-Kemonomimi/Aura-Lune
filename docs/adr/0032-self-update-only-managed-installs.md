@@ -20,4 +20,4 @@ The Rust host checks for releases and installs them only for the AppImage set up
 ## Sources
 
 - **Files**: `src-tauri/src/updater/mod.rs`, `src-tauri/src/updater/install.rs`, `src-tauri/src/setup/update_checker.rs`, `src-tauri/AGENTS.md` (Updater)
-- **Commits**: `ab9f86a` (off inside Flatpak); `a84630b` (Windows installs); `1333fe2` (Windows updates applied on quit); Introducing commit: not in the available history (shallow clone).
+- **Commits**: `8c58e8d` (in-app updates, checksum required); `ab9f86a` (off inside Flatpak); `a84630b` (Windows installs); `1333fe2` (Windows updates applied on quit)

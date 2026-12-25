@@ -5,7 +5,7 @@
 
 ## Context
 
-Rubber Band and SoundTouch produce audio in bursts, so the pipeline needs a large output queue (600 ms by default, raised from 80 ms against stuttering). Anything placed before that queue is heard only after it has drained.
+Rubber Band and SoundTouch produce audio in bursts, so the pipeline needs a large output queue (600 ms by default, raised from 80 ms against stuttering). Anything placed before that queue is heard only after it has drained: effects used to sit there, and their changes were measured to arrive 720–820 ms late.
 
 ## Decision
 
@@ -20,4 +20,4 @@ Only pitch, tempo and rate sit before the queue. Reverb, equalizers, dynamics, w
 ## Sources
 
 - **Files**: `crates/audio-engine/src/pipeline/graph.rs`, `docs/architecture.md` (section 3)
-- **Commits**: `0941018` (analyser placed after the last effect); Introducing commit: not in the available history (shallow clone).
+- **Commits**: `da27bb5` (queue raised to 600 ms); `2c97ad8` (effects moved after the queue); `0941018` (analyser placed after the last effect)

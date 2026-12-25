@@ -20,4 +20,4 @@ Migrations are numbered steps in Rust code. Each step runs in one transaction an
 ## Sources
 
 - **Files**: `crates/storage/src/schema.rs`, `crates/storage/src/schema_v1_v10.rs` and the later `schema_v*.rs` files, `crates/AGENTS.md` (Per-Crate Rules)
-- **Commits**: `97ca9fe` (v11, a typical step); `309a86b` (v10, with a backfill); Introducing commit: not in the available history (shallow clone).
+- **Commits**: `7649206` (first use of `user_version`); `97ca9fe` (v11, a typical step); `309a86b` (v10, with a backfill)

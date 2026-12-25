@@ -20,4 +20,4 @@ Position, volume, messages, countdowns and download progress live in small exter
 ## Sources
 
 - **Files**: `src/state/livePlayback.ts`, `src/state/volatileStores.ts`, `src/state/statusCommit.ts`, `package.json`
-- **Commits**: `c138e72` (moves messages, countdown and downloads into stores); Introducing commit of `livePlayback`: not in the available history (shallow clone).
+- **Commits**: `a44814b` (introduces the live store); `c138e72` (moves messages, countdown and downloads into stores)
