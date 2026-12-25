@@ -1,10 +1,13 @@
 use super::error::CommandError;
 use crate::AppState;
+use audio_engine::AudioEngine;
 use domain::renamer::{
     RenamePreviewItem, RenamerTrackInfo, format_pattern_for_track, resolve_renamed_path,
     validate_rename_target,
 };
 use std::fs;
+use std::sync::Arc;
+use storage::Database;
 use tauri::State;
 use tracing::warn;
 
@@ -81,22 +84,34 @@ pub async fn preview_rename_tracks(
 
 /// Renames files.
 ///
-/// Every target path is validated again (it must be in the source file's directory,
-/// without `..` or absolute paths). Existing files are overwritten only with
-/// `allow_overwrite = true` (the user confirmed overwriting in the preview).
-/// Returns the number of renamed files.
+/// Existing files are overwritten only with `allow_overwrite = true` (the user confirmed
+/// overwriting in the preview). Returns the number of renamed files.
 #[tauri::command]
 pub async fn execute_rename_tracks(
     items: Vec<(i64, String)>,
     allow_overwrite: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<usize, CommandError> {
-    let allow_overwrite = allow_overwrite.unwrap_or(false);
     // A library refresh running between the rename and the database update would see the old
     // file as deleted and the new one as another track.
     let _library = state.jobs.library.lock.lock().await;
+    let allow_overwrite = allow_overwrite.unwrap_or(false);
+    rename_tracks(&state.db, &state.engine, items, allow_overwrite).await
+}
+
+/// Renames the files of `(track id, target path)` items and returns how many it renamed. The
+/// caller holds the library job lock for the whole batch.
+///
+/// Every target path is validated again: it must be in the source file's directory, without `..`
+/// or absolute paths. An item that cannot be renamed is logged and does not stop the others.
+pub async fn rename_tracks(
+    db: &Database,
+    engine: &Arc<AudioEngine>,
+    items: Vec<(i64, String)>,
+    allow_overwrite: bool,
+) -> Result<usize, CommandError> {
     let ids: Vec<i64> = items.iter().map(|(id, _)| *id).collect();
-    let mut tracks = state.db.get_tracks_with_album_by_ids(&ids).await?;
+    let mut tracks = db.get_tracks_with_album_by_ids(&ids).await?;
     let mut renamed_count = 0;
     for (track_id, target_path) in items {
         let Some((track, _)) = tracks.remove(&track_id) else {
@@ -120,7 +135,7 @@ pub async fn execute_rename_tracks(
             continue;
         }
         let old_p = std::path::PathBuf::from(&track.path);
-        let engine_for_rename = state.engine.clone();
+        let engine_for_rename = engine.clone();
         let renamed =
             tokio::task::spawn_blocking(move || -> std::io::Result<Option<std::path::PathBuf>> {
                 let Some(old_parent) = old_p.parent() else {
@@ -204,7 +219,7 @@ pub async fn execute_rename_tracks(
         match renamed {
             Ok(Some(new_p)) => {
                 let new_path_str = new_p.to_string_lossy().to_string();
-                if let Err(e) = state.db.update_track_path(track_id, &new_path_str).await {
+                if let Err(e) = db.update_track_path(track_id, &new_path_str).await {
                     warn!("Failed to update the track path {}: {}", track_id, e);
                 }
                 renamed_count += 1;
