@@ -13,7 +13,7 @@ engine-headless = { max-threads = 4 }
 # These audio-engine modules play only into their own fakesink (`AudioEngine::with_sink` or the
 # `capturing_engine` harness), so they share no sound device. A module that calls
 # `AudioEngine::new` opens the real output and must stay serial. The first matching override
-# wins, so this one comes before the serial one. Keep the `profile.ci` copy below in step.
+# wins, so this one comes before the serial one.
 [[profile.default.overrides]]
 filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|spectrum_stereo_test|stem_repeat_test)::/)'
 test-group = "engine-headless"
@@ -55,11 +55,12 @@ fail-fast = false
 slow-timeout = { period = "30s", terminate-after = 4 }
 failure-output = "immediate-final"
 
-# On Windows CI every engine test stays serial: a flaky one there blocks a release.
+# The live analyser is measured against real time. A loaded Windows runner once gave it a wrong
+# peak, so there these three short tests get the machine to themselves.
 [[profile.ci.overrides]]
 platform = 'cfg(windows)'
-filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|spectrum_stereo_test|stem_repeat_test)::/)'
-test-group = "serial"
+filter = 'package(audio-engine) & test(/^spectrum_stereo_test::/)'
+threads-required = "num-test-threads"
 
 [profile.ci.junit]
 path = "junit.xml"
