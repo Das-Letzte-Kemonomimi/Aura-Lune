@@ -358,6 +358,50 @@ describe('useSearchIntegrations', () => {
     expect(result.current.searchQuery).toBe('');
   });
 
+  it('keeps an open album and its results when the field is cleared', async () => {
+    const album = {
+      id: 'alb1',
+      provider_id: 'youtube',
+      kind: 'album' as const,
+      title: 'Kyougen',
+      subtitle: 'Ado',
+      album: null,
+      duration_ms: null,
+      cover_url: null,
+      explicit: false,
+      browse_params: null,
+    };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_query') return { provider_id: 'youtube', query: 'ado', items: [album] };
+      if (cmd === 'search_get_collection') {
+        return { id: 'alb1', provider_id: 'youtube', kind: 'album', title: 'Kyougen', subtitle: 'Ado', cover_url: null, tracks: [] };
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+    act(() => result.current.setSearchQuery('ado'));
+    await act(async () => {
+      await result.current.runSearch();
+    });
+    await act(async () => {
+      await result.current.openCollection(album);
+    });
+
+    act(() => result.current.clearSearch());
+    expect(result.current.searchQuery).toBe('');
+    expect(result.current.selectedCollection?.id).toBe('alb1');
+    expect(result.current.searchResults).not.toBeNull();
+
+    // Back shows the results again, so the field says what they are for.
+    act(() => result.current.backFromCollection());
+    expect(result.current.selectedCollection).toBeNull();
+    expect(result.current.searchQuery).toBe('ado');
+  });
+
   it('caches opened category sections and forces reload on retryBrowse', async () => {
     let browseCalls = 0;
     let detailCalls = 0;

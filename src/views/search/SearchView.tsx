@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { AlertCircle, Globe } from '../../components/ui/icons';
 import { Button, Callout, Card, EmptyState, ViewPage } from '../../components/ui';
-import { useSearchIntegrations } from '../../hooks/useSearchIntegrations';
+import { useSearchIntegrations, type SearchFilterKind } from '../../hooks/useSearchIntegrations';
+import { useSearchScrollMemory } from '../../hooks/useSearchScrollMemory';
 import type { Translations } from '../../i18n';
 import { resolveSearchCopy } from './searchCopy';
 import { toMegabytes } from '../../utils/fileSizeFormat';
@@ -109,9 +110,19 @@ export const SearchView: React.FC<SearchViewProps> = ({
   };
 
   const noProviders = !isLoadingProviders && enabledProviders.length === 0;
+  const collectionOpen = Boolean(selectedCollection || isLoadingCollection);
+  const { rootRef, startOver } = useSearchScrollMemory({
+    collectionOpen,
+    resultsShown: Boolean(searchResults || isSearching),
+    categoryId: selectedCategory?.id ?? null,
+  });
+  const changeFilter = (kind: SearchFilterKind) => {
+    startOver();
+    changeFilterKind(kind);
+  };
 
   return (
-    <ViewPage>
+    <ViewPage ref={rootRef}>
       <SearchHeader
         loc={loc}
         enabledProviders={enabledProviders}
@@ -120,12 +131,19 @@ export const SearchView: React.FC<SearchViewProps> = ({
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
         filterKind={filterKind}
-        onFilterChange={changeFilterKind}
+        onFilterChange={changeFilter}
         isSearching={isSearching}
-        hasResults={Boolean(searchResults)}
-        onSubmitSearch={() => void runSearch()}
+        // Results under an open page are out of sight, and so are their filters.
+        hasResults={Boolean(searchResults) && !collectionOpen}
+        onSubmitSearch={() => {
+          startOver();
+          void runSearch();
+        }}
         onClearSearch={clearSearch}
-        onSelectProvider={(id) => void selectProvider(id)}
+        onSelectProvider={(id) => {
+          startOver();
+          void selectProvider(id);
+        }}
         onOpenProviders={openProviders}
       />
 
@@ -151,7 +169,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
             }
           />
         </Card>
-      ) : selectedCollection || isLoadingCollection ? (
+      ) : collectionOpen ? (
         <CollectionDetailView
           loc={loc}
           collection={selectedCollection}
@@ -192,7 +210,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onPlaySingle={(item) => void playItems([item], 0)}
           onQueueItems={(items, mode) => void queueItems(items, mode)}
           onOpenCollection={(item) => void openCollection(item)}
-          onShowAll={changeFilterKind}
+          onShowAll={changeFilter}
         />
       ) : selectedCategory ? (
         <CategoryDetailView

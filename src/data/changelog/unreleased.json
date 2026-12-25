@@ -118,6 +118,10 @@
     {
       "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
       "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
+    },
+    {
+      "en": "In Search, going back from an album, artist or playlist returns you to the place you left instead of the top of the page, and clearing the search field no longer closes the page you have open.",
+      "pl": "W wyszukiwarce powrót z albumu, wykonawcy lub playlisty wraca do miejsca, w którym przerwano przeglądanie, a nie na górę strony, a wyczyszczenie pola wyszukiwania nie zamyka już otwartej strony."
     }
   ]
 }
