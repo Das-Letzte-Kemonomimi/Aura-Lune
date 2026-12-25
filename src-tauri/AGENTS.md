@@ -95,14 +95,14 @@ Commands that write a file the UI names call `paths::ensure_writable`. Commands 
 | One at a time | `single_flight::SingleFlightLocks` for work that must not run twice at once per key |
 | Track switches | `commands::queue::after_track_switch` after every one: MPRIS, radio state, queue and session |
 | Events | `auralune://<kebab-name>`; the frontend subscribes with `useTauriEvent` |
-| Tests | `tests/*.rs` (integration) or `#[cfg(test)] #[path = "…_test.rs"]`, never inline modules |
+| Tests | `tests/it/*.rs` (integration; declare the file in `tests/it/main.rs`) or `#[cfg(test)] #[path = "…_test.rs"]`, never inline modules |
 
 ## Testing
 
 ```bash
 cargo test -p auralune-desktop                              # all host tests
-cargo test -p auralune-desktop --test ipc_contract_test     # invoke() ↔ generate_handler! ↔ generated TS
+cargo test -p auralune-desktop --test it -- ipc_contract_test  # invoke() ↔ generate_handler! ↔ generated TS
 cargo test -p auralune-desktop --test desktop_smoke_test -- --nocapture
 ```
 
-`tests/ipc_contract_test.rs` and `tests/command_error_test.rs` read frontend files through `CARGO_MANIFEST_DIR/../src`, so `src/` and `src-tauri/` must stay siblings at the repository root.
+`tests/it/ipc_contract_test.rs` and `tests/it/command_error_test.rs` read frontend files through `CARGO_MANIFEST_DIR/../src`, so `src/` and `src-tauri/` must stay siblings at the repository root.

@@ -360,7 +360,7 @@ async fn a_profile_that_an_older_version_exported_still_restores() {
 /// A new setting must be sorted into `setting_class.rs`, or backups silently lack it.
 #[test]
 fn every_setting_the_interface_uses_is_classified() {
-    let source = include_str!("../../src/api/settings.ts");
+    let source = include_str!("../../../src/api/settings.ts");
     let list = source
         .split_once("export const SETTING_KEYS = [")
         .and_then(|(_, rest)| rest.split_once(']'))
