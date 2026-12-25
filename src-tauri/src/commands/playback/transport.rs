@@ -47,46 +47,79 @@ pub async fn enqueue_and_play_files(
 
     clear_radio_state(state);
 
-    let played = if playback_mode == "append" {
-        let state_bg = state.clone();
-        tokio::task::spawn_blocking(move || {
-            match state_bg.engine.append_and_play(new_items, 0, None) {
-                Ok(item) => item,
-                Err(e) => {
-                    tracing::warn!("enqueue_and_play_files append_and_play failed: {e}");
-                    None
-                }
-            }
-        })
-        .await
-        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
-        .ok()
-        .flatten()
+    let append = playback_mode == "append";
+    let state_bg = state.clone();
+    let started = tokio::task::spawn_blocking(move || {
+        let played = if append {
+            state_bg.engine.append_and_play(new_items, 0, None)
+        } else {
+            state_bg.engine.set_queue(new_items, Some(0))
+        };
+        let played = played.unwrap_or_else(|e| {
+            tracing::warn!("enqueue_and_play_files failed (append: {append}): {e}");
+            None
+        });
+        if played.is_none() {
+            state_bg
+                .integrations
+                .media_controls
+                .update_playback_status(PlaybackState::Playing);
+        }
+        after_track_switch(&state_bg, played.as_ref(), true);
+    })
+    .await;
+    if let Err(e) = started {
+        tracing::warn!("enqueue_and_play_files failed: {e}");
+    }
+    let _ = app_handle.emit("queue_changed", ());
+}
+
+/// Loads a file, a stream address or a provider track without playing it, and announces it.
+pub async fn load_internal(state: &AppState, path: &str) -> Result<(), CommandError> {
+    let source = playable_or_library_source(&state.db, path).await?;
+    let state_bg = state.clone();
+    tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&source)).await??;
+
+    clear_radio_state(state);
+
+    let resolved = if path.starts_with("auralune-provider://") {
+        None
     } else {
-        let state_bg = state.clone();
-        tokio::task::spawn_blocking(
-            move || match state_bg.engine.set_queue(new_items, Some(0)) {
-                Ok(item) => item,
-                Err(e) => {
-                    tracing::warn!("enqueue_and_play_files set_queue failed: {e}");
-                    None
-                }
-            },
-        )
-        .await
-        .map_err(|e| tracing::warn!("enqueue_and_play_files failed: {e}"))
-        .ok()
-        .flatten()
+        // The address as given: the library and the queue may know the file by another spelling.
+        Some(resolve_queue_item(path, state).await)
     };
 
-    if played.is_none() {
-        state
-            .integrations
-            .media_controls
-            .update_playback_status(PlaybackState::Playing);
-    }
-    after_track_switch(state, played.as_ref(), true);
-    let _ = app_handle.emit("queue_changed", ());
+    let state_bg = state.clone();
+    let uri = path.to_string();
+    tokio::task::spawn_blocking(move || {
+        let queue_item = resolved.unwrap_or_else(|| provider_queue_item(&state_bg, &uri));
+        state_bg.engine.set_active_item(queue_item.clone());
+        after_track_switch(&state_bg, Some(&queue_item), true);
+    })
+    .await?;
+    Ok(())
+}
+
+/// The queue row that already holds a provider track, or a new one named after its address.
+fn provider_queue_item(state: &AppState, uri: &str) -> QueueItem {
+    state
+        .engine
+        .current_item()
+        .filter(|it| it.uri == uri)
+        .or_else(|| {
+            state
+                .engine
+                .with_queue(|q| q.items.iter().find(|it| it.uri == uri).cloned())
+        })
+        .unwrap_or_else(|| QueueItem {
+            id: crate::commands::queue::new_queue_item_id("provider"),
+            track_id: None,
+            uri: uri.to_string(),
+            title: uri.to_string(),
+            artist: "Streaming".to_string(),
+            album: None,
+            duration_ms: 0,
+        })
 }
 
 /// Plays audio via the audio engine and updates desktop status.
@@ -121,6 +154,25 @@ pub fn stop_internal(state: &AppState) -> Result<(), CommandError> {
     state.engine.stop()?;
     sync_desktop_playback_state(state, PlaybackState::Stopped);
     state.session_saver.request_save();
+    Ok(())
+}
+
+/// Sets the volume, at once or over `ramp`, and tells the desktop and the saved session.
+pub fn set_volume_internal(
+    state: &AppState,
+    volume: f64,
+    ramp: Option<Duration>,
+) -> Result<(), CommandError> {
+    match ramp {
+        Some(duration) => state.engine.set_volume_smooth(volume, duration)?,
+        None => state.engine.set_volume(volume)?,
+    }
+    state.integrations.mpris_volume.schedule_update(
+        &state.integrations.media_controls,
+        &state.rt,
+        volume,
+    );
+    state.session_saver.request_periodic_save();
     Ok(())
 }
 

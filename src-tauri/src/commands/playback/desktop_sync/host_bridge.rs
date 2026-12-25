@@ -119,17 +119,7 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.set_volume(volume);
         };
-        state
-            .engine
-            .set_volume(volume)
-            .map_err(HostBridgeError::from)?;
-        state.integrations.mpris_volume.schedule_update(
-            &state.integrations.media_controls,
-            &state.rt,
-            volume,
-        );
-        state.session_saver.request_periodic_save();
-        Ok(())
+        super::super::set_volume_internal(state, volume, None).map_err(HostBridgeError::host)
     }
 
     fn set_rate_ratio(&self, rate: f64) -> Result<(), HostBridgeError> {
@@ -142,22 +132,17 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
             .map_err(HostBridgeError::from)
     }
 
+    /// Loads and plays `uri`. Blocks on async work, so call it from a blocking thread only, as
+    /// the media controls do: on an async worker `block_on` panics.
     fn open_uri(&self, uri: &str) -> Result<(), HostBridgeError> {
         let Some((state, _)) = self.slot.get() else {
             return self.fallback.open_uri(uri);
         };
-        state.engine.load_uri(uri).map_err(HostBridgeError::from)?;
-        super::super::clear_radio_state(state);
-        let queue_item = state
-            .rt
-            .block_on(super::super::resolve_queue_item(uri, state));
-        state.engine.set_active_item(queue_item.clone());
         state
-            .engine
-            .play_with_fade(true)
-            .map_err(HostBridgeError::from)?;
-        crate::commands::queue::after_track_switch(state, Some(&queue_item), true);
-        Ok(())
+            .rt
+            .block_on(super::super::load_internal(state, uri))
+            .map_err(HostBridgeError::host)?;
+        super::super::play_internal(state).map_err(HostBridgeError::host)
     }
 
     fn quit(&self) {
