@@ -68,6 +68,7 @@ pub(crate) fn parse_discord_metadata_keys(
 }
 
 /// Synchronizes currently playing track metadata to MPRIS and Discord Rich Presence.
+/// Blocking: asks the engine for its state.
 pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
     let meta_seq = state.integrations.next_metadata_seq();
     let title = item.title.clone();
@@ -184,20 +185,21 @@ pub async fn update_mpris_metadata(
     if let Some(discord) = &state.integrations.discord_rpc {
         let keys = parse_discord_metadata_keys(&title, &artist, &album);
 
-        let mut current_track_id = track_id.or_else(|| {
-            state.engine.with_queue(|q| {
-                q.current_item()
-                    .filter(|i| {
-                        i.title.trim() == title.trim()
-                            || i.title.trim() == keys.effective_title.trim()
-                    })
-                    .and_then(|i| i.track_id)
-            })
-        });
+        let mut current_track_id = track_id;
+        let mut loaded_uri = None;
+        if track_id.is_none() {
+            let engine = Arc::clone(&state.engine);
+            let titles = [title.clone(), keys.effective_title.clone()];
+            (current_track_id, loaded_uri) =
+                tokio::task::spawn_blocking(move || playing_track(&engine, &titles)).await?;
+            if !state.integrations.is_latest_metadata(meta_seq) {
+                return Ok(());
+            }
+        }
         let mut resolved_album_id = album_id;
 
         if current_track_id.is_none() {
-            if let Some(uri) = state.engine.current_uri()
+            if let Some(uri) = loaded_uri
                 && let Ok(Some(rec)) = state.db.find_track_by_path_or_uri(&uri).await
             {
                 current_track_id = Some(rec.id);
@@ -257,6 +259,23 @@ pub async fn update_mpris_metadata(
     }
 
     Ok(())
+}
+
+/// The library id of the current queue row when it has one of `titles`, otherwise the address the
+/// engine has loaded. Blocking.
+fn playing_track(
+    engine: &audio_engine::AudioEngine,
+    titles: &[String; 2],
+) -> (Option<i64>, Option<String>) {
+    let track_id = engine.with_queue(|q| {
+        q.current_item()
+            .filter(|i| titles.iter().any(|title| i.title.trim() == title.trim()))
+            .and_then(|i| i.track_id)
+    });
+    if track_id.is_some() {
+        return (track_id, None);
+    }
+    (None, engine.current_uri())
 }
 
 /// Shows the engine's state and position on Discord. A stopped engine counts as playing: the

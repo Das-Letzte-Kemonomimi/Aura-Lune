@@ -79,7 +79,7 @@ pub fn play_previous_internal(state: &AppState) -> Result<Option<QueueItem>, Com
 
 /// Shared handling after a track switch: clears the stream tag (except for radio),
 /// syncs MPRIS and saves the session and the queue: all of it when `queue_items_changed`,
-/// otherwise only the place in it.
+/// otherwise only the place in it. Blocking: asks the engine for its state.
 pub(crate) fn after_track_switch(
     state: &AppState,
     item: Option<&QueueItem>,
@@ -161,7 +161,9 @@ pub async fn set_active_track(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     info!("Tauri command: set_active_track({})", track_id);
-    if state.engine.state() == domain::PlaybackState::Playing {
+    let engine = state.engine.clone();
+    let playback = tokio::task::spawn_blocking(move || engine.state()).await?;
+    if playback == domain::PlaybackState::Playing {
         return Ok(());
     }
     let track =
