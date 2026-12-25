@@ -263,7 +263,7 @@
   - `yt-dlp` and `deno` are installed with one click from GitHub (SHA-256 verified) and updated automatically every day; they are not included in the AppImage or `.deb`.
   - If a tool is missing in YouTube Music, URL import or browser sign-in, a "Set up" button leads straight to this tab.
 - [x] **Download Hub (`DownloadHubModal`)**:
-  - A download job queue for legal audio files, with checksums and resume.
+  - A download job queue for legal audio files from public `https` addresses, with checksums, progress and cancelling.
 
 ---
 
