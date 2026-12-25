@@ -75,7 +75,6 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
         <SettingRow
           compact
           title={text.check}
-          description={text.checkDesc}
           control={
             <Button size="sm" disabled={disabled || libraryFolders.length === 0} onClick={onCheckLibraryFolders}>
               <RefreshCw />
@@ -86,7 +85,6 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
         <SettingRow
           compact
           title={text.fullScan}
-          description={text.fullScanDesc}
           control={
             <Button size="sm" disabled={disabled} onClick={onFullScan}>
               {text.fullScan}
@@ -95,7 +93,6 @@ export const MusicFoldersGroup: React.FC<MusicFoldersGroupProps> = ({
         />
         <ToggleRow
           title={text.watch}
-          description={text.watchDesc}
           checked={watchLibraryFolders}
           onChange={onToggleWatchLibraryFolders}
         />
