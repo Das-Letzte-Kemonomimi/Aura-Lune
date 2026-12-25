@@ -98,6 +98,24 @@ pub fn is_windows_path(path: &str) -> bool {
     path.starts_with(r"\\")
 }
 
+/// Whether `path` is `folder` or lies inside it. On Windows the case of the names does not matter:
+/// a stored folder keeps its old spelling when it is renamed in upper or lower case only.
+pub fn is_inside(path: &Path, folder: &Path) -> bool {
+    if path.starts_with(folder) {
+        return true;
+    }
+    if !cfg!(windows) {
+        return false;
+    }
+    let upper = |part: Component<'_>| part.as_os_str().to_string_lossy().to_uppercase();
+    let mut parts = path.components();
+    folder.components().all(|wanted| {
+        parts
+            .next()
+            .is_some_and(|part| upper(part) == upper(wanted))
+    })
+}
+
 /// Strips a `file://` URI scheme (including optional `localhost` host and the leading `/` before a
 /// Windows drive letter like `file:///C:/Users/...` → `C:/Users/...`) and any Windows verbatim
 /// prefix (`\\?\`).

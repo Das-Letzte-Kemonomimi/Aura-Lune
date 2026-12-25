@@ -164,7 +164,7 @@ struct History {
 fn counts(scan: &LibraryScan) -> (usize, usize, usize) {
     (
         scan.new_or_updated(),
-        scan.refresh.relinked,
+        scan.relinked(),
         scan.refresh.missing_removed,
     )
 }
@@ -402,4 +402,153 @@ async fn a_failed_check_does_not_hide_the_new_songs() {
 
     assert_eq!(counts(&scan), (1, 0, 0));
     assert_eq!(scan.scan.errors, 1);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn names_that_differ_in_case_are_two_songs_on_linux() {
+    let lib = Lib::new("two_cases").await;
+    let (upper, lower) = (lib.music.join("Song.opus"), lib.music.join("song.opus"));
+    song(OPUS, &upper, "Song", 2);
+    lib.scan_all().await;
+    let history = lib.listen_to(&upper, 5).await;
+
+    // Even as two names of one file.
+    std::fs::hard_link(&upper, &lower).unwrap();
+    let scan = lib.scan(&[&lib.music]).await;
+
+    assert_eq!(counts(&scan), (1, 0, 0));
+    lib.assert_history_is_at(&history, &upper).await;
+    assert!(lib.track(&lower).await.is_some());
+}
+
+/// Windows finds a file under its old name after a rename that changes only the case.
+#[cfg(windows)]
+mod case_only_rename {
+    use super::*;
+    use library::{RefreshMode, refresh_changed_paths, refresh_library};
+
+    impl Lib {
+        fn roots(&self) -> [PathBuf; 2] {
+            [self.music.clone(), self.archive.clone()]
+        }
+
+        async fn id_at(&self, path: &Path) -> i64 {
+            self.track(path).await.unwrap().id
+        }
+
+        async fn assert_moved(&self, id: i64, history: &History, new: &Path, tracks: i64) {
+            self.assert_history_is_at(history, new).await;
+            assert_eq!(self.id_at(new).await, id);
+            assert_eq!(self.db.count_tracks().await.unwrap(), tracks);
+        }
+    }
+
+    #[tokio::test]
+    async fn of_a_library_folder_keeps_the_song() {
+        let lib = Lib::new("case_root").await;
+        lib.scan_all().await;
+        let old = lib.archive.join("stays too.opus");
+        let (id, history) = (lib.id_at(&old).await, lib.listen_to(&old, 5).await);
+
+        // The stored library folder keeps its old spelling.
+        let renamed = lib.work.join("archive");
+        rename(&lib.archive, &renamed);
+        let scan = lib.scan(&[&lib.archive]).await;
+
+        let new = renamed.join("stays too.opus");
+        lib.assert_moved(id, &history, &new, 2).await;
+        assert_eq!(counts(&scan), (0, 1, 0));
+
+        let again = lib.scan(&[&lib.archive]).await;
+        assert_eq!(counts(&again), (0, 0, 0));
+        lib.assert_moved(id, &history, &new, 2).await;
+
+        // While the folder is away, its songs still belong to it.
+        std::fs::rename(&renamed, lib.work.join("unplugged archive")).unwrap();
+        let away = lib.scan(&[&lib.music]).await;
+        assert_eq!(counts(&away), (0, 0, 0));
+        lib.assert_moved(id, &history, &new, 2).await;
+    }
+
+    #[tokio::test]
+    async fn of_a_subfolder_or_a_file_keeps_the_songs() {
+        let lib = Lib::new("case_inside").await;
+        let (old_dir, new_dir) = (lib.music.join("Żółć"), lib.music.join("żółć"));
+        let (old_file, new_file) = (lib.music.join("Song.opus"), lib.music.join("song.OPUS"));
+        song(OPUS, &old_dir.join("inside.opus"), "Inside", 2);
+        song(OPUS, &old_file, "Song", 3);
+        lib.scan_all().await;
+        let mut kept = Vec::new();
+        for (old, new) in [
+            (old_dir.join("inside.opus"), new_dir.join("inside.opus")),
+            (old_file.clone(), new_file.clone()),
+        ] {
+            kept.push((lib.id_at(&old).await, lib.listen_to(&old, 5).await, new));
+        }
+
+        rename(&old_dir, &new_dir);
+        rename(&old_file, &new_file);
+        let scan = lib.scan(&[&lib.music]).await;
+
+        for (id, history, new) in &kept {
+            lib.assert_moved(*id, history, new, 4).await;
+        }
+        assert_eq!(counts(&scan), (0, 2, 0));
+    }
+
+    #[tokio::test]
+    async fn seen_by_folder_watching_or_a_refresh_keeps_the_song() {
+        let lib = Lib::new("case_refresh").await;
+        let names = ["Song.opus", "song.opus", "SONG.opus", "sONG.opus"];
+        let [first, watched, quick, full] = names.map(|name| lib.music.join(name));
+        song(OPUS, &first, "Song", 2);
+        lib.scan_all().await;
+        let (id, history) = (lib.id_at(&first).await, lib.listen_to(&first, 5).await);
+
+        rename(&first, &watched);
+        let reported = vec![first, watched.clone()];
+        let summary = refresh_changed_paths(&lib.scanner, &lib.db, &lib.roots(), reported, None)
+            .await
+            .unwrap();
+        assert!(summary.has_changes());
+        lib.assert_moved(id, &history, &watched, 3).await;
+
+        let mut last = watched;
+        for (new, mode) in [(quick, RefreshMode::Quick), (full, RefreshMode::Full)] {
+            rename(&last, &new);
+            let summary = refresh_library(&lib.scanner, &lib.db, &lib.roots(), mode, None, |_| {})
+                .await
+                .unwrap();
+            assert_eq!(summary.relinked, 1, "{mode:?}");
+            lib.assert_moved(id, &history, &new, 3).await;
+            last = new;
+        }
+    }
+
+    #[tokio::test]
+    async fn of_a_merged_copy_does_not_bring_it_back() {
+        let lib = Lib::new("case_copy").await;
+        let (old, new) = (lib.music.join("Copy.opus"), lib.music.join("copy.opus"));
+        song(OPUS, &old, "Copy", 2);
+        lib.scan_all().await;
+        let keeper = lib.id_at(&lib.music.join("stays.opus")).await;
+        lib.db
+            .merge_tracks_batch(&[storage::TrackMerge {
+                keeper_id: keeper,
+                dup_ids: vec![lib.id_at(&old).await],
+                alias_paths: vec![old.display().to_string()],
+            }])
+            .await
+            .unwrap();
+
+        rename(&old, &new);
+        lib.scan(&[&lib.music]).await;
+
+        assert_eq!(lib.db.count_tracks().await.unwrap(), 2);
+        assert_eq!(
+            lib.db.list_track_aliases().await.unwrap(),
+            [(new.display().to_string(), keeper)]
+        );
+    }
 }

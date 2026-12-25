@@ -4,7 +4,7 @@
 
 use crate::commands::backup::InterfacePreferences;
 use crate::commands::error::CommandError;
-use crate::commands::library_refresh::next_backup_path;
+use crate::commands::library_refresh::{next_backup_path, prune_backups};
 use crate::fs_util::{StagedFile, write_atomic};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -16,6 +16,9 @@ const COPIES_KEPT: usize = 5;
 /// Damaged copies are kept as well, for the case that somebody can save more from them, but the
 /// app cannot go back to one. So they have a limit of their own and never replace a good copy.
 const DAMAGED_COPIES_KEPT: usize = 2;
+/// Copies from before an update of the app, which do not push out the others.
+const UPDATE_PREFIX: &str = "library-pre-update-";
+const UPDATE_COPIES_KEPT: usize = 2;
 
 /// What was about to happen when a copy was made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +39,8 @@ pub enum CopyReason {
     LibraryRefresh,
     WatchedFolders,
     LibraryRegroup,
+    /// The first start of a version that changes the database.
+    AppUpdate,
     #[serde(other)]
     Unknown,
 }
@@ -59,13 +64,16 @@ const PREFIXES: &[(&str, CopyReason)] = &[
     ("library-pre-refresh-", CopyReason::LibraryRefresh),
     ("library-pre-watch-", CopyReason::WatchedFolders),
     ("library-pre-regroup-", CopyReason::LibraryRegroup),
+    (UPDATE_PREFIX, CopyReason::AppUpdate),
 ];
 
 /// The JSON file next to a copy.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CopyDetails {
     reason: CopyReason,
-    interface: InterfacePreferences,
+    /// `None` for a copy made before the web view was there to tell.
+    #[serde(default)]
+    interface: Option<InterfacePreferences>,
     /// `None` for copies of versions that did not check it.
     #[serde(default)]
     damaged: Option<bool>,
@@ -101,7 +109,7 @@ fn write_details(copy: &Path, details: &CopyDetails) -> Result<(), CommandError>
 
 /// The preferences of the UI when `copy` was made; `None` for copies that do not have them.
 pub(crate) fn interface_of(copy: &Path) -> Option<InterfacePreferences> {
-    read_details(copy).map(|details| details.interface.cleaned())
+    Some(read_details(copy)?.interface?.cleaned())
 }
 
 /// Reads a copy's facts from its file name (`<prefix><unix seconds>[-n].db`) and its JSON file.
@@ -116,7 +124,7 @@ fn describe(path: &Path) -> Option<SafetyCopyDto> {
         .ok()
         .filter(|m| m.is_file())?;
     let details = read_details(path);
-    // Only SQLite writes the copies of the scans, never from the file as it is.
+    // Only SQLite writes the copies of scans and updates, never from the file as it is.
     let damaged = if file_name.starts_with(PREFIX) {
         details.as_ref().and_then(|details| details.damaged)
     } else {
@@ -240,12 +248,12 @@ fn keep_copy(
     staged: StagedFile,
     target: &Path,
     reason: CopyReason,
-    interface: InterfacePreferences,
+    interface: Option<InterfacePreferences>,
     damaged: bool,
 ) -> Result<(), CommandError> {
     let details = CopyDetails {
         reason,
-        interface: interface.cleaned(),
+        interface: interface.map(InterfacePreferences::cleaned),
         damaged: Some(damaged),
     };
     write_details(target, &details)?;
@@ -276,7 +284,7 @@ pub async fn make_copy(
         CommandError::from(e).context("Nothing was changed: could not make a safety copy")
     })?;
     // SQLite has written the file anew, so it is whole.
-    tokio::task::spawn_blocking(move || keep_copy(staged, &target, reason, interface, false))
+    tokio::task::spawn_blocking(move || keep_copy(staged, &target, reason, Some(interface), false))
         .await??;
     prune(data_dir, spared.as_deref()).await
 }
@@ -295,20 +303,19 @@ pub async fn make_copy_of_damaged(
         return Ok(());
     };
     warn!("{e}; keeping the database file as it is");
-    keep_damaged_file(db, data_dir, reason, interface, spared).await
+    // Moves the latest changes into the main file, if SQLite still can.
+    let _ = db.checkpoint().await;
+    keep_file(data_dir, reason, Some(interface), spared).await
 }
 
-/// Keeps the file of a database that is too damaged for [`make_copy`], as it is.
-async fn keep_damaged_file(
-    db: &Database,
+/// Keeps the database file as it is, for one that is too damaged for [`make_copy`].
+pub(crate) async fn keep_file(
     data_dir: &Path,
     reason: CopyReason,
-    interface: InterfacePreferences,
+    interface: Option<InterfacePreferences>,
     spared: Option<String>,
 ) -> Result<(), CommandError> {
     let target = new_target(data_dir).await?;
-    // Moves the latest changes into the main file, if SQLite still can.
-    let _ = db.checkpoint().await;
     let database = data_dir.join(crate::setup::app_init::DATABASE_FILE);
     let staged = StagedFile::beside(&target);
     tokio::fs::copy(database, staged.path())
@@ -320,4 +327,44 @@ async fn keep_damaged_file(
     tokio::task::spawn_blocking(move || keep_copy(staged, &target, reason, interface, damaged))
         .await??;
     prune(data_dir, spared.as_deref()).await
+}
+
+/// Keeps a copy of the library when this version is about to update it. Nobody has it open yet.
+pub(crate) async fn make_copy_before_update(data_dir: &Path) -> Result<(), CommandError> {
+    let database = data_dir.join(crate::setup::app_init::DATABASE_FILE);
+    if !Database::is_outdated(&database).await? {
+        return Ok(());
+    }
+    let dir = copies_dir(data_dir);
+    let target = {
+        let dir = dir.clone();
+        tokio::task::spawn_blocking(move || next_backup_path(&dir, UPDATE_PREFIX)).await??
+    };
+    let staged = StagedFile::beside(&target);
+    Database::copy_file(&database, staged.path()).await?;
+    tokio::task::spawn_blocking(move || {
+        staged.persist(&target)?;
+        prune_backups(&dir, UPDATE_PREFIX, UPDATE_COPIES_KEPT);
+        Ok(())
+    })
+    .await?
+}
+
+/// The newest copy that this version can go back to.
+pub(crate) async fn newest_good_copy(
+    data_dir: &Path,
+) -> Result<Option<SafetyCopyDto>, CommandError> {
+    let dir = copies_dir(data_dir);
+    let data_dir = data_dir.to_path_buf();
+    let copies = tokio::task::spawn_blocking(move || list_copies(&data_dir)).await?;
+    for copy in copies {
+        if copy.damaged == Some(true) {
+            continue;
+        }
+        match Database::check_file(&dir.join(&copy.file_name)).await {
+            Ok(()) => return Ok(Some(copy)),
+            Err(e) => warn!("Cannot go back to {}: {e}", copy.file_name),
+        }
+    }
+    Ok(None)
 }

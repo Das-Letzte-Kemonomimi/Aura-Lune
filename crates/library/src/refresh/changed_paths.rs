@@ -82,6 +82,7 @@ pub async fn refresh_changed_paths(
         Err(err) => return Err(err),
     };
     summary.tags_reread += scanned.new_or_updated_tracks;
+    summary.relinked += scanned.respelled;
     summary.errors += scanned.errors;
     if scanned.new_or_updated_tracks > 0 {
         let silent: Reporter = Arc::new(|_| {});

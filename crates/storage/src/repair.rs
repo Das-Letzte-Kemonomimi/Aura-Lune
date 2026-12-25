@@ -165,7 +165,64 @@ async fn mend(conn: &mut SqliteConnection) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// Builds the indexes and the search on new pages, in a database of this or an older version.
+/// Changes nothing when a table is damaged.
+async fn rebuild_indexes(conn: &mut SqliteConnection) -> Result<(), StorageError> {
+    // The answer is known, but SQLite also reads the query statistics now. If they are damaged,
+    // that fails once, and it must not be in the transaction.
+    has_damaged_pages(conn).await;
+    let mut tx = conn.begin_with("BEGIN IMMEDIATE").await?;
+    // Versions before the search was added get it from their migration.
+    let has_search: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'tracks_fts');",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    leave_old_index_pages(&mut tx).await?;
+    sqlx::query("REINDEX;").execute(&mut *tx).await?;
+    ensure_tables_are_whole(&mut tx).await?;
+    if has_search {
+        create_search_index(&mut tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Puts `conn` right after [`leave_old_index_pages`], before it goes back to the others: it must
+/// not keep a schema that was undone or the right to edit it.
+async fn forget_schema(conn: &mut SqliteConnection) -> Result<(), StorageError> {
+    sqlx::query("PRAGMA writable_schema = RESET;")
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 impl Database {
+    /// Brings the tables up to date. When damage stops that, builds the indexes anew and tries
+    /// once more, because the listener cannot reach the repair in the settings yet.
+    pub(crate) async fn migrate_or_mend(&self) -> Result<(), StorageError> {
+        let Err(e) = self.run_migrations().await else {
+            return Ok(());
+        };
+        if !e.is_damage() {
+            return Err(e);
+        }
+        warn!("The database is damaged: {e}; building its indexes anew");
+        let mut conn = self.pool.acquire().await?;
+        let rebuilt = rebuild_indexes(&mut conn).await;
+        forget_schema(&mut conn).await?;
+        drop(conn);
+        if let Err(reason) = rebuilt {
+            warn!("That did not help: {reason}");
+            return Err(e);
+        }
+        // Only leaves the damaged pages out of the file, which nothing refers to any more.
+        if let Err(e) = sqlx::query("VACUUM;").execute(&self.pool).await {
+            warn!("Could not write the database file afresh: {e}");
+        }
+        self.run_migrations().await
+    }
+
     async fn search_index_is_complete(&self) -> Result<bool, StorageError> {
         sqlx::query("INSERT INTO tracks_fts (tracks_fts) VALUES ('integrity-check');")
             .execute(&self.pool)
@@ -217,11 +274,7 @@ impl Database {
     pub async fn repair(&self) -> Result<(), StorageError> {
         let mut conn = self.pool.acquire().await?;
         let mended = mend(&mut conn).await;
-        // The connection goes back to the others, so it must not keep a schema that was undone or
-        // the right to edit it.
-        sqlx::query("PRAGMA writable_schema = RESET;")
-            .execute(&mut *conn)
-            .await?;
+        forget_schema(&mut conn).await?;
         drop(conn);
         mended?;
         self.reconcile_library().await?;

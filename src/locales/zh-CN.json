@@ -3373,6 +3373,7 @@
       "library_refresh": "刷新音乐库前",
       "watched_folders": "更改音乐文件夹前",
       "library_regroup": "重新分组音乐库前",
+      "app_update": "更新应用之前",
       "repair_database": "修复数据库前",
       "unknown": "自动副本"
     }
