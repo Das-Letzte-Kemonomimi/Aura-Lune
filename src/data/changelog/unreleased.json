@@ -7,6 +7,10 @@
     {
       "en": "Aura-Lune now saves a safety copy of your library before an update changes it.",
       "pl": "Aura-Lune zapisuje teraz kopię bezpieczeństwa biblioteki, zanim zmieni ją aktualizacja."
+    },
+    {
+      "en": "Downloads started from Search now show on the song: a progress ring, a check mark when done, and a retry button if it fails. A message confirms the download was added, and the Search header shows how many are running.",
+      "pl": "Pobieranie uruchomione w wyszukiwarce widać teraz przy utworze: pierścień postępu, znacznik po zakończeniu i przycisk ponowienia przy błędzie. Komunikat potwierdza dodanie do pobierania, a nagłówek wyszukiwarki pokazuje, ile pobrań trwa."
     }
   ],
   "changed": [
@@ -17,6 +21,18 @@
     {
       "en": "Settings are easier to scan: General, Appearance and Library have fewer explanations, and the two library buttons are now called \"Check for new changes\" and \"Rescan all music files\". Resetting your plays is now only under Backup & Reset.",
       "pl": "Ustawienia czyta się łatwiej: karty Ogólne, Wygląd i Biblioteka mają mniej opisów, a dwa przyciski biblioteki nazywają się teraz „Sprawdź nowe zmiany” i „Przeskanuj ponownie wszystkie pliki”. Odtworzenia zresetujesz teraz tylko na karcie „Kopia i reset”."
+    },
+    {
+      "en": "Search has a new look: one large search field, your music sources as tabs right under it, and results that start with the best match beside the songs, followed by rows of playlists, albums and artists. \"Show all\" on a row lists everything found of that kind.",
+      "pl": "Wyszukiwarka ma nowy wygląd: jedno duże pole wyszukiwania, źródła muzyki jako karty tuż pod nim, a wyniki zaczynają się od najlepszego trafienia obok utworów, pod którymi są rzędy playlist, albumów i wykonawców. „Pokaż wszystkie” przy rzędzie pokazuje wszystko, co znaleziono w danej kategorii."
+    },
+    {
+      "en": "Downloads from YouTube Music now use your sign-in, as playback does, so a Premium account can download in the quality it streams. Downloads are also faster, and a guest download that YouTube refuses is tried once more another way.",
+      "pl": "Pobieranie z YouTube Music korzysta teraz z Twojego logowania, tak jak odtwarzanie, więc konto Premium może pobierać w jakości, w której odtwarza. Pobieranie jest też szybsze, a pobranie bez logowania odrzucone przez YouTube jest ponawiane raz w inny sposób."
+    },
+    {
+      "en": "The download form and the download settings now say what a format other than Original costs: FLAC and WAV only make the file bigger, and MP3 and similar formats compress the audio a second time.",
+      "pl": "Formularz pobierania i ustawienia pobierania informują teraz, ile kosztuje format inny niż Oryginał: FLAC i WAV tylko powiększają plik, a MP3 i podobne formaty kompresują dźwięk po raz drugi."
     }
   ],
   "fixed": [
@@ -159,6 +175,10 @@
     {
       "en": "Cancelling a library scan now also works while the safety copy before it is still being made, and autoplay tries again when it could not find a next song.",
       "pl": "Anulowanie skanowania biblioteki działa teraz także wtedy, gdy przed skanowaniem dopiero powstaje kopia bezpieczeństwa, a autoodtwarzanie próbuje ponownie, gdy nie udało się znaleźć następnego utworu."
+    },
+    {
+      "en": "In Search, going back from an album, artist or playlist returns you to the place you left instead of the top of the page, and clearing the search field no longer closes the page you have open.",
+      "pl": "W wyszukiwarce powrót z albumu, wykonawcy lub playlisty wraca do miejsca, w którym przerwano przeglądanie, a nie na górę strony, a wyczyszczenie pola wyszukiwania nie zamyka już otwartej strony."
     }
   ]
 }

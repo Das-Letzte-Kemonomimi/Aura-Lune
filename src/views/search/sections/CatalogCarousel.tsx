@@ -15,6 +15,10 @@ interface CatalogCarouselProps {
   items: CatalogItem[];
   onPlayItem: (item: CatalogItem) => void;
   onOpenCollection: (item: CatalogItem) => void;
+  /** Controls at the end of the heading ("Show all"). */
+  actions?: React.ReactNode;
+  /** `false` inside a panel that already frames the row. */
+  framed?: boolean;
 }
 
 const DRAG_THRESHOLD_PX = 6;
@@ -26,6 +30,8 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
   items,
   onPlayItem,
   onOpenCollection,
+  actions,
+  framed = true,
 }) => {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
@@ -200,10 +206,10 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
 
   if (items.length === 0) return null;
 
-  return (
-    <Card variant="panel" padding="md" className="flex flex-col gap-3.5">
+  const row = (
+    <>
       {/* A row usually holds one kind, so its first item picks the heading's icon. */}
-      <CatalogSectionHeader {...CATALOG_KIND_STYLE[items[0].kind]} title={title} />
+      <CatalogSectionHeader {...CATALOG_KIND_STYLE[items[0].kind]} title={title} actions={actions} />
 
       <div className="group/slider relative">
         {scrollBounds.left && (
@@ -261,6 +267,14 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
           })}
         </div>
       </div>
+    </>
+  );
+
+  return framed ? (
+    <Card variant="panel" padding="md" className="flex flex-col gap-3.5">
+      {row}
     </Card>
+  ) : (
+    <section className="flex min-w-0 flex-col gap-3.5">{row}</section>
   );
 });

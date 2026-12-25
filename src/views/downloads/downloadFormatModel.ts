@@ -1,5 +1,6 @@
 /** The choices of a download, shared by the download form and Settings. */
 import type { Translations } from '../../i18n';
+import { fmt } from '../../utils/fmt';
 
 export function downloadFormats(loc: Translations): readonly { id: string; name: string; desc: string }[] {
   return [
@@ -11,6 +12,22 @@ export function downloadFormats(loc: Translations): readonly { id: string; name:
     { id: 'ogg', name: 'OGG', desc: loc.downloads.formatOggDesc },
     { id: 'wav', name: 'WAV', desc: loc.downloads.formatWavDesc },
   ];
+}
+
+/** Formats that store the sound without loss, and so cannot be smaller than what they are given. */
+const LOSSLESS_FORMATS = new Set(['flac', 'wav']);
+
+/**
+ * What converting a download to `format` costs, or `null` for Original, which converts nothing.
+ * Sites send audio that is already compressed: a lossless format only makes the file bigger, and
+ * another lossy one compresses the sound a second time.
+ */
+export function formatQualityNote(loc: Translations, format: string): string | null {
+  if (format === 'original') return null;
+  const chosen = downloadFormats(loc).find((f) => f.id === format);
+  if (!chosen) return null;
+  const template = LOSSLESS_FORMATS.has(format) ? loc.downloads.formatNoteLossless : loc.downloads.formatNoteReencode;
+  return fmt(template, chosen.name, loc.urlImport.formatOriginal);
 }
 
 /** Qualities of the formats that offer a choice; the others have only one. */

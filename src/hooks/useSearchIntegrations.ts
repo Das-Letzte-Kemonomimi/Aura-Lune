@@ -21,6 +21,11 @@ import type { AlbumPlaybackBehavior } from '../types/playback';
 
 export type SearchFilterKind = CatalogItemKind | 'all';
 
+/** Items asked for when every kind shares the page. */
+const OVERVIEW_LIMIT = 30;
+/** Items asked for when one kind has the page to itself (the most a provider returns at once). */
+const KIND_LIMIT = 50;
+
 export interface UseSearchIntegrationsOptions {
   enabled?: boolean;
   /** The "Playback Queue Behavior" setting. */
@@ -136,7 +141,7 @@ export function useSearchIntegrations({
           config.activeProvider.id,
           q,
           targetKind === 'all' ? null : targetKind,
-          30,
+          targetKind === 'all' ? OVERVIEW_LIMIT : KIND_LIMIT,
         );
         if (navGenRef.current !== gen) return;
         setSearchResults(res);
@@ -162,29 +167,21 @@ export function useSearchIntegrations({
     [runSearch, searchQuery, searchResults],
   );
 
+  const isPageOpen = Boolean(selectedCategory || selectedCollection || isLoadingCollection);
+
+  /**
+   * Empties the search field. On the results it also leaves them, back to browsing. An open
+   * album, artist, playlist or category stays, and so do the results it was opened from.
+   */
   const clearSearch = useCallback(() => {
-    navGenRef.current += 1;
     setSearchQuery('');
+    if (isPageOpen) return;
+    navGenRef.current += 1;
+    // The filter chips are hidden without results, so a kind left on would filter unseen.
+    setFilterKind('all');
     setSearchResults(null);
     setIsSearching(false);
-    setSelectedCategory(null);
-    setCategorySections([]);
-    setIsLoadingCategoryDetail(false);
-    setSelectedCollection(null);
-    setIsLoadingCollection(false);
-  }, []);
-
-  const goHome = useCallback(() => {
-    clearSearch();
-  }, [clearSearch]);
-
-  const canGoHome = Boolean(
-    searchResults ||
-      isSearching ||
-      selectedCategory ||
-      selectedCollection ||
-      isLoadingCollection,
-  );
+  }, [isPageOpen]);
 
   const openCategory = useCallback(
     async (category: BrowseCategory) => {
@@ -259,9 +256,11 @@ export function useSearchIntegrations({
     navGenRef.current += 1;
     setSelectedCollection(null);
     setIsLoadingCollection(false);
-  }, []);
+    // The field may have been cleared meanwhile; the results on screen again are for this query.
+    if (searchResults) setSearchQuery((current) => current || searchResults.query);
+  }, [searchResults]);
 
-  const { isStartingPlayback, playItems, queueItems } = useSearchPlayback({
+  const { startingItemId, playItems, queueItems } = useSearchPlayback({
     albumPlaybackMode,
     refreshQueue,
     refreshStatus,
@@ -295,11 +294,9 @@ export function useSearchIntegrations({
       isLoadingCategoryDetail,
       selectedCollection,
       isLoadingCollection,
-      canGoHome,
-      isStartingPlayback,
+      startingItemId,
       runSearch,
       clearSearch,
-      goHome,
       retryBrowse,
       openCategory,
       backFromCategory,
@@ -312,20 +309,18 @@ export function useSearchIntegrations({
       backFromCategory,
       backFromCollection,
       browseError,
-      canGoHome,
       categories,
       categorySections,
       changeFilterKind,
       clearSearch,
       config,
       filterKind,
-      goHome,
       isLoadingCategories,
       isLoadingCategoryCovers,
       isLoadingCategoryDetail,
       isLoadingCollection,
       isSearching,
-      isStartingPlayback,
+      startingItemId,
       openCategory,
       openCollection,
       playItems,
