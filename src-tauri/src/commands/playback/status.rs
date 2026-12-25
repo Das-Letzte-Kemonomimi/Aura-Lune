@@ -218,7 +218,12 @@ fn waybar_status(
         )
     };
 
-    let current_state = snap.state;
+    // A track that loads counts as stopped in the engine, and it is about to play.
+    let current_state = if snap.is_loading && snap.state == PlaybackState::Stopped {
+        PlaybackState::Playing
+    } else {
+        snap.state
+    };
     let (state_str, class_str) = match current_state {
         PlaybackState::Playing => ("Playing", "playing"),
         PlaybackState::Paused => ("Paused", "paused"),

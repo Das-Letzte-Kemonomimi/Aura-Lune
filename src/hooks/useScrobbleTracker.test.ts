@@ -44,6 +44,7 @@ const sent = (command: string) => invokeMock.mock.calls.filter(([cmd]) => cmd ==
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('useScrobbleTracker', () => {
@@ -79,6 +80,49 @@ describe('useScrobbleTracker', () => {
 
     expect(sent('submit_listenbrainz_listen')).toHaveLength(1);
     expect(sent('lastfm_scrobble')).toHaveLength(1);
+  });
+
+  it('sends a listen again later when the service did not take it', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let offline = true;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_library_track') return track;
+      if (cmd === 'lastfm_scrobble' && offline) throw new Error('no connection');
+      return undefined;
+    });
+    const report = renderTracker();
+
+    await report(halfway);
+    expect(sent('lastfm_scrobble')).toHaveLength(1);
+    offline = false;
+    // Another track plays by now: the listen is sent all the same, with its own time.
+    await report({ ...halfway, position_ms: 1_000 }, 8);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+
+    expect(sent('lastfm_scrobble')).toHaveLength(2);
+    expect(sent('lastfm_scrobble')[1][1]).toEqual(sent('lastfm_scrobble')[0][1]);
+    expect(sent('submit_listenbrainz_listen')).toHaveLength(1);
+  });
+
+  it('gives up on a listen that a service keeps refusing', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_library_track') return track;
+      if (cmd === 'submit_listenbrainz_listen') throw new Error('invalid token');
+      return undefined;
+    });
+    const report = renderTracker();
+
+    await report(halfway);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_600_000);
+    });
+
+    expect(sent('submit_listenbrainz_listen')).toHaveLength(4);
   });
 });
 

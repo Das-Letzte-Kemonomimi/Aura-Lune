@@ -147,8 +147,8 @@ describe('usePlaybackController', () => {
     ]);
   });
 
-  it('handlePlayPause plays when Stopped and pauses when Playing', async () => {
-    const { result, rerender } = renderHook(
+  it('handlePlayPause leaves the choice between play and pause to the player', async () => {
+    const { result } = renderHook(
       (props: Partial<Parameters<typeof usePlaybackController>[0]>) =>
         usePlaybackController({
           status: mockStatus,
@@ -169,18 +169,13 @@ describe('usePlaybackController', () => {
       { initialProps: { status: mockStatus } }
     );
 
-    // 1. Play from stopped
     await act(async () => {
       await result.current.handlePlayPause();
     });
-    expect(mockInvoke).toHaveBeenCalledWith('play');
 
-    // 2. Pause when playing (committed via status prop)
-    rerender({ status: { ...mockStatus, state: 'Playing' } });
-    await act(async () => {
-      await result.current.handlePlayPause();
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('pause');
+    expect(mockInvoke).toHaveBeenCalledWith('play_pause');
+    expect(mockInvoke).not.toHaveBeenCalledWith('play');
+    expect(mockInvoke).not.toHaveBeenCalledWith('pause');
   });
 
   it('prevents duplicate ListenBrainz scrobbles across rapid 50 ms status ticks before re-render', async () => {
@@ -575,6 +570,53 @@ describe('usePlaybackController', () => {
       expect(seeks[0][1]).toMatchObject({ positionMs: 5_000 });
     });
 
+    it('jumps back again when the first jump did not happen', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      const { result } = setupHook();
+      await act(async () => {});
+      act(() => {
+        result.current.setLoopPointA(5_000);
+        result.current.setLoopPointB(8_000);
+      });
+      const seeks = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'seek');
+
+      await act(async () => emitStatus(playing(8_100)));
+      expect(seeks()).toHaveLength(1);
+      // Playback runs on past point B: the jump was refused.
+      vi.mocked(Date.now).mockReturnValue(1_002_000);
+      await act(async () => emitStatus(playing(10_100)));
+
+      expect(seeks()).toHaveLength(2);
+      vi.mocked(Date.now).mockRestore();
+    });
+
+    it('tells the engine about the loop again when the track is played from its stems', async () => {
+      const { result } = setupHook();
+      await act(async () => {});
+      const current_track = {
+        id: 'q-1',
+        uri: '/music/a.flac',
+        track_id: 1,
+        title: 'Song',
+        artist: 'Artist',
+        album: null,
+        duration_ms: 200_000,
+      };
+      act(() => emitStatus(playing(5_000, { current_track })));
+      act(() => {
+        result.current.setLoopPointA(5_000);
+        result.current.setLoopPointB(8_000);
+      });
+      mockInvoke.mockClear();
+
+      act(() => emitStatus(playing(5_100, { current_track })));
+      expect(mockInvoke).not.toHaveBeenCalledWith('set_section_loop', expect.anything());
+      act(() => emitStatus(playing(5_200, { current_track, is_stems_active: true })));
+
+      expect(mockInvoke).toHaveBeenCalledWith('set_section_loop', { active: true });
+      expect(result.current.loopPointB).toBe(8_000);
+    });
+
     it('reports each loop restart once and leaves the jump to a listener that takes it over', async () => {
       const { result } = setupHook();
       await act(async () => {});
@@ -732,7 +774,7 @@ describe('usePlaybackController', () => {
     it.each([
       ['radio stream', 'https://stream.gensokyoradio.net/1/'],
       ['provider track', 'auralune-provider://youtube/track/abc123'],
-    ])('resumes a stopped %s via play without calling load_file', async (_kind, uri) => {
+    ])('resumes a stopped %s without calling load_file', async (_kind, uri) => {
       mockStatus = {
         ...mockStatus,
         state: 'Stopped',
@@ -754,7 +796,7 @@ describe('usePlaybackController', () => {
         await result.current.handlePlayPause();
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('play');
+      expect(mockInvoke).toHaveBeenCalledWith('play_pause');
       expect(mockInvoke).not.toHaveBeenCalledWith('load_file', expect.anything());
       expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
     });
