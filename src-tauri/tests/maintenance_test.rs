@@ -312,11 +312,21 @@ async fn a_restore_that_fails_and_cannot_be_undone_does_not_start_empty() {
     let library = std::fs::read(dir.db_file("")).unwrap();
     std::fs::create_dir(dir.db_file(".previous-shm")).unwrap();
     std::fs::write(dir.db_file("-shm"), "in the way").unwrap();
-    put_job(&dir.0, &PendingJob::RestoreCopy { file_name }).unwrap();
+    let job = PendingJob::RestoreCopy { file_name };
+    put_job(&dir.0, &job).unwrap();
 
     assert!(open_database(&dir.0).await.is_err());
     assert!(!dir.db_file("").exists());
     assert_eq!(std::fs::read(dir.db_file(".previous")).unwrap(), library);
+
+    // The next start that works tells the listener.
+    std::fs::remove_file(dir.db_file("-shm")).unwrap();
+    std::fs::remove_dir(dir.db_file(".previous-shm")).unwrap();
+    assert_eq!(language(&dir.start().await).await.as_deref(), Some("pl"));
+    let result = take_result(&dir.0).unwrap();
+    assert_eq!(result.job, job);
+    assert!(result.error.is_some());
+    assert_eq!(result.clear, []);
 }
 
 #[tokio::test]
