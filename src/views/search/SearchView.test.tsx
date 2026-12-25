@@ -151,6 +151,17 @@ describe('SearchView', () => {
       if (cmd === 'search_get_user_library') {
         return [];
       }
+      if (cmd === 'search_get_collection') {
+        return {
+          id: 'PL1',
+          provider_id: 'youtube',
+          kind: 'playlist',
+          title: 'JAPANIQUE',
+          subtitle: 'Kenshi Yonezu',
+          cover_url: null,
+          tracks: [],
+        };
+      }
       return null;
     });
   });
@@ -218,6 +229,28 @@ describe('SearchView', () => {
         providerId: 'jellyfin',
       }),
     );
+  });
+
+  it('returns to the same place in a category after a playlist is closed', async () => {
+    render(
+      <main>
+        <SearchView loc={loc} />
+      </main>,
+    );
+    const page = screen.getByRole('main');
+
+    fireEvent.click(await screen.findByText('J-Pop'));
+    await screen.findByText('Featured playlists');
+    page.scrollTop = 420;
+    fireEvent.scroll(page);
+
+    fireEvent.click(screen.getByRole('button', { name: 'JAPANIQUE' }));
+    await waitFor(() => expect(screen.queryByText('Featured playlists')).toBeNull());
+    expect(page.scrollTop).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByText('Featured playlists')).toBeTruthy();
+    expect(page.scrollTop).toBe(420);
   });
 
   it('opens ProvidersModal with Guest mode active', async () => {

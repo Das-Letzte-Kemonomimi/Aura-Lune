@@ -167,19 +167,21 @@ export function useSearchIntegrations({
     [runSearch, searchQuery, searchResults],
   );
 
+  const isPageOpen = Boolean(selectedCategory || selectedCollection || isLoadingCollection);
+
+  /**
+   * Empties the search field. On the results it also leaves them, back to browsing. An open
+   * album, artist, playlist or category stays, and so do the results it was opened from.
+   */
   const clearSearch = useCallback(() => {
-    navGenRef.current += 1;
     setSearchQuery('');
+    if (isPageOpen) return;
+    navGenRef.current += 1;
     // The filter chips are hidden without results, so a kind left on would filter unseen.
     setFilterKind('all');
     setSearchResults(null);
     setIsSearching(false);
-    setSelectedCategory(null);
-    setCategorySections([]);
-    setIsLoadingCategoryDetail(false);
-    setSelectedCollection(null);
-    setIsLoadingCollection(false);
-  }, []);
+  }, [isPageOpen]);
 
   const openCategory = useCallback(
     async (category: BrowseCategory) => {
@@ -254,7 +256,9 @@ export function useSearchIntegrations({
     navGenRef.current += 1;
     setSelectedCollection(null);
     setIsLoadingCollection(false);
-  }, []);
+    // The field may have been cleared meanwhile; the results on screen again are for this query.
+    if (searchResults) setSearchQuery((current) => current || searchResults.query);
+  }, [searchResults]);
 
   const { startingItemId, playItems, queueItems } = useSearchPlayback({
     albumPlaybackMode,

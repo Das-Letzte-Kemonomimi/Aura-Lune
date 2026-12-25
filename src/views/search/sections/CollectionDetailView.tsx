@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { ArrowLeft, Clock, Disc, Download, ListPlus, Music, Play, Shuffle, User } from '../../../components/ui/icons';
 import { errorMessage, invoke } from '../../../api/ipc';
 import { Badge, Button, Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
@@ -42,18 +42,9 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   showMessage,
 }) => {
   const copy = resolveSearchCopy(loc);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const collectionId = collection?.id;
-
-  // The page keeps its scroll offset, so opening from far down the results would land mid-list.
-  useEffect(() => {
-    const page = rootRef.current?.closest('main');
-    if (page) page.scrollTop = 0;
-  }, [collectionId]);
-
   if (isLoading || !collection) {
     return (
-      <div ref={rootRef} className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5">
         <Card variant="panel" padding="md" className="@container">
           <div className="mb-4 flex">
             <Button size="sm" onClick={onBack}>
@@ -116,7 +107,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   };
 
   return (
-    <div ref={rootRef} className="flex flex-col gap-5 motion-safe:animate-fade-in">
+    <div className="flex flex-col gap-5 motion-safe:animate-fade-in">
       <DetailHero
         size="lg"
         backdrop
