@@ -10,6 +10,7 @@ import { resolveSearchCopy } from '../searchCopy';
 import { CatalogCarousel } from './CatalogCarousel';
 import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CatalogTrackRow } from './CatalogTrackRow';
+import type { DownloadTarget } from './DownloadButton';
 import { CATALOG_KIND_STYLE } from './catalogKindStyle';
 import { TopResultCard } from './TopResultCard';
 
@@ -26,6 +27,7 @@ interface SearchResultsSectionProps {
   onPlaySingle: (item: CatalogItem) => void;
   onQueueItems: (items: CatalogItem[], mode: QueueInsertMode) => void;
   onOpenCollection: (item: CatalogItem) => void;
+  onDownload?: (target: DownloadTarget) => void;
   /** Asks for everything of one kind (switches the filter). */
   onShowAll: (kind: CatalogItemKind) => void;
 }
@@ -74,6 +76,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
   onPlaySingle,
   onQueueItems,
   onOpenCollection,
+  onDownload,
   onShowAll,
 }) => {
   const copy = resolveSearchCopy(loc);
@@ -125,6 +128,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
             // The whole list, not just the visible rows, so the queue is the same either way.
             onPlay={(index) => onPlayTrack(tracks, index)}
             onQueue={(item, mode) => onQueueItems([item], mode)}
+            onDownload={onDownload}
           />
         ))}
       </ol>

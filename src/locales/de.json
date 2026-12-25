@@ -3246,7 +3246,13 @@
     "playNext": "Als Nächstes",
     "downloadTrack": "Herunterladen",
     "downloadCollection": "Herunterladen",
-    "downloadCurrentTrack": "Titel herunterladen"
+    "downloadCurrentTrack": "Titel herunterladen",
+    "downloaded": "Heruntergeladen",
+    "downloadFailedRetry": "Download fehlgeschlagen. Erneut versuchen",
+    "addedToDownloads": "Zu den Downloads hinzugefügt",
+    "showDownloads": "Anzeigen",
+    "downloadingCount": "Lade {0} von {1}",
+    "activeCount": "Downloads: {0} laufen"
   },
   "backup": {
     "title": "Backup",

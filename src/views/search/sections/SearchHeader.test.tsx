@@ -118,6 +118,15 @@ describe('SearchHeader', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 
+  it('opens Downloads and says how many are in progress', () => {
+    const onOpenDownloads = vi.fn();
+    renderHeader({ onOpenDownloads, activeDownloads: 2 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Downloads: 2 in progress' }));
+
+    expect(onOpenDownloads).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the provider settings', () => {
     const { onOpenProviders } = renderHeader();
 

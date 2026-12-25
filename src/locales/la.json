@@ -3246,7 +3246,13 @@
     "playNext": "Proximo cane",
     "downloadTrack": "Recipe",
     "downloadCollection": "Recipe",
-    "downloadCurrentTrack": "Cantum recipe"
+    "downloadCurrentTrack": "Cantum recipe",
+    "downloaded": "Receptum",
+    "downloadFailedRetry": "Receptio defecit. Iterum tenta",
+    "addedToDownloads": "Receptis additum",
+    "showDownloads": "Ostende",
+    "downloadingCount": "Recipitur {0} ex {1}",
+    "activeCount": "Recepta: {0} in cursu"
   },
   "backup": {
     "title": "Exemplar servatum",

@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AlertCircle, Globe } from '../../components/ui/icons';
 import { Button, Callout, Card, EmptyState, ViewPage } from '../../components/ui';
+import { errorMessage, isIpcError } from '../../api/ipc';
+import { startYouTubeDownload, useActiveDownloadCount } from '../../hooks/useSearchDownloads';
 import { useSearchIntegrations, type SearchFilterKind } from '../../hooks/useSearchIntegrations';
 import { useSearchScrollMemory } from '../../hooks/useSearchScrollMemory';
+import type { ShowMessage } from '../../hooks/useToasts';
 import type { Translations } from '../../i18n';
 import { resolveSearchCopy } from './searchCopy';
 import { toMegabytes } from '../../utils/fileSizeFormat';
@@ -11,6 +14,7 @@ import { SearchHeader } from './sections/SearchHeader';
 import { BrowseCategoriesGrid } from './sections/BrowseCategoriesGrid';
 import { CategoryDetailView } from './sections/CategoryDetailView';
 import { CollectionDetailView } from './sections/CollectionDetailView';
+import type { DownloadTarget } from './sections/DownloadButton';
 import { SearchResultsSection } from './sections/SearchResultsSection';
 import { ProvidersModal } from './sections/ProvidersModal';
 
@@ -19,8 +23,10 @@ export interface SearchViewProps {
   currentPlayingUri?: string | null;
   refreshQueue?: () => Promise<void>;
   refreshStatus?: () => Promise<void>;
-  showMessage?: (msg: string, isError?: boolean) => void;
+  showMessage?: ShowMessage;
   onOpenProvidersSettings?: () => void;
+  /** Opens the Downloads tab; without it the header has no Downloads button. */
+  onOpenDownloads?: () => void;
   searchManager?: ReturnType<typeof useSearchIntegrations>;
 }
 
@@ -31,6 +37,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   refreshStatus,
   showMessage,
   onOpenProvidersSettings,
+  onOpenDownloads,
   searchManager,
 }) => {
   const copy = resolveSearchCopy(loc);
@@ -109,6 +116,27 @@ export const SearchView: React.FC<SearchViewProps> = ({
     showMessage?.(fmt(copy.clearedCacheMsg, toMegabytes(freed, 1)));
   };
 
+  const activeDownloads = useActiveDownloadCount();
+  // Ids being queued right now: a second click before the job exists must not queue it twice.
+  const queuingRef = useRef(new Set<string>());
+  const download = (target: DownloadTarget) => {
+    const queuing = queuingRef.current;
+    if (queuing.has(target.id)) return;
+    queuing.add(target.id);
+    void startYouTubeDownload(target.kind, target.id, target.title)
+      .then(
+        () => {
+          const show = onOpenDownloads && { label: loc.downloads.showDownloads, onClick: onOpenDownloads };
+          showMessage?.(loc.downloads.addedToDownloads, false, show || undefined);
+        },
+        (e: unknown) => {
+          // A missing yt-dlp is already announced, with a way to install it.
+          if (!isIpcError(e, 'tool_missing')) showMessage?.(errorMessage(e), true);
+        },
+      )
+      .finally(() => queuing.delete(target.id));
+  };
+
   const noProviders = !isLoadingProviders && enabledProviders.length === 0;
   const collectionOpen = Boolean(selectedCollection || isLoadingCollection);
   const { rootRef, startOver } = useSearchScrollMemory({
@@ -145,6 +173,8 @@ export const SearchView: React.FC<SearchViewProps> = ({
           void selectProvider(id);
         }}
         onOpenProviders={openProviders}
+        activeDownloads={activeDownloads}
+        onOpenDownloads={onOpenDownloads}
       />
 
       {activeProvider?.limitation && activeProvider.limitation.severity !== 'info' && (
@@ -190,6 +220,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
             backFromCollection();
             void retryBrowse();
           }}
+          onDownload={download}
           showMessage={showMessage}
         />
       ) : searchResults || isSearching ? (
@@ -210,6 +241,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           onPlaySingle={(item) => void playItems([item], 0)}
           onQueueItems={(items, mode) => void queueItems(items, mode)}
           onOpenCollection={(item) => void openCollection(item)}
+          onDownload={download}
           onShowAll={changeFilter}
         />
       ) : selectedCategory ? (

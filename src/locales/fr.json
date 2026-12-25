@@ -3246,7 +3246,13 @@
     "playNext": "Lire ensuite",
     "downloadTrack": "Télécharger",
     "downloadCollection": "Télécharger",
-    "downloadCurrentTrack": "Télécharger le titre"
+    "downloadCurrentTrack": "Télécharger le titre",
+    "downloaded": "Téléchargé",
+    "downloadFailedRetry": "Échec du téléchargement. Réessayer",
+    "addedToDownloads": "Ajouté aux téléchargements",
+    "showDownloads": "Afficher",
+    "downloadingCount": "Téléchargement {0} sur {1}",
+    "activeCount": "Téléchargements : {0} en cours"
   },
   "backup": {
     "title": "Sauvegarde",

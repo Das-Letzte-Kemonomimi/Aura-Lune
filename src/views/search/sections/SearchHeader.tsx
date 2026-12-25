@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, HardDrive, Search, Settings, X } from '../../../components/ui/icons';
+import { Download, Globe, HardDrive, Search, Settings, X } from '../../../components/ui/icons';
 import {
   Card,
   Chip,
@@ -14,6 +14,7 @@ import type { SearchFilterKind } from '../../../hooks/useSearchIntegrations';
 import type { ProviderStatus } from '../../../types/integrations';
 import { resolveSearchCopy, type SearchCopy } from '../searchCopy';
 import type { Translations } from '../../../i18n';
+import { fmt } from '../../../utils/fmt';
 
 interface SearchHeaderProps {
   loc: Translations;
@@ -31,6 +32,9 @@ interface SearchHeaderProps {
   onClearSearch: () => void;
   onSelectProvider: (providerId: string) => void;
   onOpenProviders: () => void;
+  /** Downloads waiting or running, shown on the Downloads button. */
+  activeDownloads?: number;
+  onOpenDownloads?: () => void;
 }
 
 function providerIcon(providerId: string) {
@@ -60,6 +64,8 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
   onClearSearch,
   onSelectProvider,
   onOpenProviders,
+  activeDownloads = 0,
+  onOpenDownloads,
 }) => {
   const copy = resolveSearchCopy(loc);
   const canClear = Boolean(searchQuery) || hasResults;
@@ -148,9 +154,30 @@ export const SearchHeader: React.FC<SearchHeaderProps> = React.memo(({
             />
           )
         )}
-        <IconButton size="toolbar" label={copy.providersTitle} onClick={onOpenProviders} className="ml-auto">
-          <Settings />
-        </IconButton>
+        <div className="ml-auto flex items-center gap-1.5">
+          {onOpenDownloads && (
+            <span className="relative flex">
+              <IconButton
+                size="toolbar"
+                label={activeDownloads > 0 ? fmt(loc.downloads.activeCount, activeDownloads) : loc.downloads.title}
+                onClick={onOpenDownloads}
+              >
+                <Download />
+              </IconButton>
+              {activeDownloads > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-pink px-1 text-2xs font-semibold text-on-accent"
+                >
+                  {activeDownloads}
+                </span>
+              )}
+            </span>
+          )}
+          <IconButton size="toolbar" label={copy.providersTitle} onClick={onOpenProviders}>
+            <Settings />
+          </IconButton>
+        </div>
       </div>
 
       {(hasResults || isSearching) && (

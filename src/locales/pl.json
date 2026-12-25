@@ -3246,7 +3246,13 @@
     "playNext": "Następny",
     "downloadTrack": "Pobierz",
     "downloadCollection": "Pobierz",
-    "downloadCurrentTrack": "Pobierz utwór"
+    "downloadCurrentTrack": "Pobierz utwór",
+    "downloaded": "Pobrano",
+    "downloadFailedRetry": "Pobieranie nie powiodło się. Spróbuj ponownie",
+    "addedToDownloads": "Dodano do pobierania",
+    "showDownloads": "Pokaż",
+    "downloadingCount": "Pobieranie {0} z {1}",
+    "activeCount": "Pobieranie: {0} w toku"
   },
   "backup": {
     "title": "Kopia zapasowa",

@@ -3246,7 +3246,13 @@
     "playNext": "Следующим",
     "downloadTrack": "Скачать",
     "downloadCollection": "Скачать",
-    "downloadCurrentTrack": "Скачать трек"
+    "downloadCurrentTrack": "Скачать трек",
+    "downloaded": "Загружено",
+    "downloadFailedRetry": "Не удалось загрузить. Повторить",
+    "addedToDownloads": "Добавлено в загрузки",
+    "showDownloads": "Показать",
+    "downloadingCount": "Загрузка {0} из {1}",
+    "activeCount": "Загрузки: {0} в процессе"
   },
   "backup": {
     "title": "Резервная копия",

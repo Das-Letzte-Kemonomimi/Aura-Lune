@@ -40,6 +40,8 @@ export interface YtDlpEnqueueRequest {
 
 export interface YtDlpJobItemDto {
   id: string;
+  /** The source's own id of the track (a YouTube video id), once yt-dlp has reported it. */
+  external_id: string | null;
   title: string;
   state: DownloadJobState;
   percent: number;

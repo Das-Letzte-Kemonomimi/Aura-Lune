@@ -1,6 +1,5 @@
 import React from 'react';
-import { Download, ListPlus, Play, Plus, Volume2 } from '../../../components/ui/icons';
-import { downloadYouTubeTrack } from '../../../api/downloads';
+import { ListPlus, Play, Plus, Volume2 } from '../../../components/ui/icons';
 import { Badge, CardOpenButton, Spinner, trackListRow } from '../../../components/ui';
 import { canSyncProvider } from '../../../hooks/useServerSync';
 import type { Translations } from '../../../i18n';
@@ -10,6 +9,7 @@ import { formatDuration } from '../../../utils/timeFormat';
 import { TrackAction, TrackCover } from '../../library/sections/trackRowParts';
 import type { SearchCopy } from '../searchCopy';
 import { catalogRowColumns } from './catalogRowColumns';
+import { TrackDownloadButton, type DownloadTarget } from './DownloadButton';
 import { ServerTrackMenu, type OpenServerPlaylist } from './ServerTrackMenu';
 
 interface CatalogTrackRowProps {
@@ -29,6 +29,8 @@ interface CatalogTrackRowProps {
   playlist?: OpenServerPlaylist;
   onPlay: (index: number) => void;
   onQueue: (track: CatalogItem, mode: QueueInsertMode) => void;
+  /** Queues the track for download; only YouTube tracks offer it. */
+  onDownload?: (target: DownloadTarget) => void;
 }
 
 /** A streaming track in a list: clicking anywhere on the row plays it. */
@@ -44,6 +46,7 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
   playlist,
   onPlay,
   onQueue,
+  onDownload,
 }) => {
   const subline = [track.subtitle, album === 'subline' ? track.album : null].filter(Boolean).join(' · ');
 
@@ -106,16 +109,8 @@ export const CatalogTrackRow: React.FC<CatalogTrackRowProps> = ({
         <TrackAction label={copy.addToQueue} tone="neutral" onClick={() => onQueue(track, 'append')}>
           <ListPlus />
         </TrackAction>
-        {track.provider_id === 'youtube' && (
-          <TrackAction
-            label={loc.downloads.downloadTrack}
-            tone="purple"
-            onClick={() => {
-              downloadYouTubeTrack(track.id, track.title);
-            }}
-          >
-            <Download />
-          </TrackAction>
+        {track.provider_id === 'youtube' && onDownload && (
+          <TrackDownloadButton loc={loc} track={{ kind: 'track', id: track.id, title: track.title }} onDownload={onDownload} />
         )}
         {canSyncProvider(track.provider_id) && <ServerTrackMenu loc={loc} track={track} index={index} playlist={playlist} />}
       </span>

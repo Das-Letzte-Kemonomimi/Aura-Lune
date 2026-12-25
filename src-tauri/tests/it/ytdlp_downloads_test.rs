@@ -125,6 +125,8 @@ async fn enqueue_downloads_indexes_and_marks_track_source() {
     assert_eq!(finished.items.len(), 1);
     assert_eq!(finished.items[0].state, DownloadJobState::Completed);
     assert_eq!(finished.items[0].format.as_deref(), Some("OPUS"));
+    // The frontend matches a search result to its download by this id.
+    assert_eq!(finished.items[0].external_id.as_deref(), Some("vid1"));
 
     let track = finished.items[0]
         .track

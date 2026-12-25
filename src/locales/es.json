@@ -3246,7 +3246,13 @@
     "playNext": "Siguiente",
     "downloadTrack": "Descargar",
     "downloadCollection": "Descargar",
-    "downloadCurrentTrack": "Descargar pista"
+    "downloadCurrentTrack": "Descargar pista",
+    "downloaded": "Descargado",
+    "downloadFailedRetry": "La descarga falló. Reintentar",
+    "addedToDownloads": "Añadido a las descargas",
+    "showDownloads": "Ver",
+    "downloadingCount": "Descargando {0} de {1}",
+    "activeCount": "Descargas: {0} en curso"
   },
   "backup": {
     "title": "Copia de seguridad",
