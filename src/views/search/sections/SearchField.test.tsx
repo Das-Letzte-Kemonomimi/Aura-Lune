@@ -161,6 +161,43 @@ describe('SearchField', () => {
     expect(suggestRequests()).toHaveLength(1);
   });
 
+  it('holds the list while a row is marked, so a late answer cannot take the row away', async () => {
+    const answers: Record<string, string[]> = { da: ['dawid podsiadlo', 'daft punk'], daw: ['dawn fm', 'dawes'] };
+    invokeMock.mockImplementation(async (cmd: string, args: { query: string }) =>
+      cmd === 'search_suggest' ? answers[args.query] : undefined,
+    );
+    const { field, type, onSubmit } = renderField();
+    await type('da');
+
+    // Marked while the old list is still up, before the answer for the longer text.
+    fireEvent.change(field, { target: { value: 'daw' } });
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    await act(() => vi.advanceTimersByTimeAsync(250));
+
+    expect(options()).toEqual(['dawid podsiadlo', 'daft punk']);
+    expect(marked()).toBe('dawid podsiadlo');
+
+    // Back on the typed text, the new answer shows.
+    fireEvent.keyDown(field, { key: 'ArrowUp' });
+    expect(options()).toEqual(['dawn fm', 'dawes']);
+
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('dawn fm');
+  });
+
+  it('drops the mark when the text changes, so Enter searches what was typed', async () => {
+    const { field, type } = renderField();
+    await type('daft');
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(marked()).toBe('daft punk');
+
+    fireEvent.change(field, { target: { value: 'daft p' } });
+
+    expect(marked()).toBeNull();
+    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(true);
+  });
+
   it('leaves Enter and the arrows to the field when no row is marked', async () => {
     const { field, type, onSubmit } = renderField();
     await type('daft');
@@ -245,11 +282,18 @@ describe('SearchField', () => {
     expect(list()).toBeNull();
 
     fireEvent.click(field);
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
     rerender(provider('jellyfin', { kind: 'signed_in', account_label: 'demo' }));
     expect(list()).toBeNull();
+
+    // The new source opens its own list, with nothing kept from the other one.
+    fireEvent.click(field);
+    expect(marked()).toBeNull();
   });
 
   it('closes when the search is cleared with its button', async () => {
+    // Without this the emptied field has no rows, and the list would go away by itself.
+    remember('ado');
     const { type, onClear } = renderField();
     await type('daft');
 

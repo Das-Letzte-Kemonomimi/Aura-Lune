@@ -6,7 +6,7 @@ import { useSearchSuggestions, useSuggestionsPreference } from '../../../hooks/u
 import type { ProviderStatus } from '../../../types/integrations';
 import { isComposingKey } from '../../../utils/isComposingKey';
 import type { SearchCopy } from '../searchCopy';
-import { suggestionRows } from '../searchSuggestModel';
+import { suggestionRows, type SuggestionRow } from '../searchSuggestModel';
 
 interface SearchFieldProps {
   copy: SearchCopy;
@@ -43,8 +43,9 @@ export function SearchField({
   const providerId = provider?.id ?? '';
   // Opened for one source: it is closed under any other.
   const [openFor, setOpenFor] = useState<string | null>(null);
-  // Held by its text, so suggestions that arrive late cannot move the mark to another row.
-  const [activeText, setActiveText] = useState<string | null>(null);
+  // The marked row, with the list it was marked in. That list holds still while the mark lasts, so
+  // suggestions that arrive late cannot move the marked row or take it away.
+  const [mark, setMark] = useState<{ rows: SuggestionRow[]; index: number } | null>(null);
   const open = !disabled && openFor === providerId;
 
   const { recentSearches, clearRecentSearches } = useRecentSearches();
@@ -54,14 +55,21 @@ export function SearchField({
     query: value,
     enabled: open && suggestionsOn && provider?.auth_status.kind !== 'signed_out',
   });
-  const rows = open ? suggestionRows(value, recentSearches, suggestions) : [];
+  const held = open ? mark : null;
+  const rows = held?.rows ?? (open ? suggestionRows(value, recentSearches, suggestions) : []);
   const shown = rows.length > 0;
-  const activeIndex = rows.findIndex((row) => row.text === activeText);
+  const activeIndex = held?.index ?? -1;
 
   const close = useCallback(() => {
     setOpenFor(null);
-    setActiveText(null);
+    setMark(null);
   }, []);
+
+  /** Opens the list, or keeps it open, with no row marked. */
+  const openList = () => {
+    setOpenFor(providerId);
+    setMark(null);
+  };
 
   const pick = (text: string) => {
     close();
@@ -85,9 +93,8 @@ export function SearchField({
       e.preventDefault();
       // The marked row steps through the list and "none" (the typed text), wrapping around.
       const positions = list.length + 1;
-      const current = open ? activeIndex : -1;
-      const next = ((current + 1 + (e.key === 'ArrowDown' ? 1 : -1) + positions) % positions) - 1;
-      setActiveText(next < 0 ? null : list[next].text);
+      const next = ((activeIndex + 1 + (e.key === 'ArrowDown' ? 1 : -1) + positions) % positions) - 1;
+      setMark(next < 0 ? null : { rows: list, index: next });
       return;
     }
     if (e.key === 'Enter' && activeIndex >= 0) {
@@ -132,10 +139,9 @@ export function SearchField({
               value={value}
               onChange={(e) => {
                 onChange(e.target.value);
-                setActiveText(null);
-                setOpenFor(providerId);
+                openList();
               }}
-              onClick={() => setOpenFor(providerId)}
+              onClick={openList}
               onKeyDown={handleKeyDown}
               role="combobox"
               aria-autocomplete="list"
