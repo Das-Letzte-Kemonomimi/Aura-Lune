@@ -60,7 +60,7 @@ impl YtDlpDownloadManager {
             app_handle: Arc::new(OnceLock::new()),
             jobs: Arc::new(Mutex::new(Vec::new())),
             max_concurrency: Arc::new(AtomicUsize::new(1)),
-            cmd_factory: Arc::new(crate::setup::ytdlp_tokio_command),
+            cmd_factory: Arc::new(crate::platform::env::ytdlp_tokio_command),
             skip_env_checks: false,
         }
     }
@@ -128,7 +128,7 @@ impl YtDlpDownloadManager {
         }
         if !self.skip_env_checks {
             metadata::net_guard::ensure_public_https_url(&clean_url).await?;
-            if !tokio::task::spawn_blocking(crate::setup::is_ytdlp_available).await? {
+            if !tokio::task::spawn_blocking(crate::platform::env::is_ytdlp_available).await? {
                 return Err(CommandError::tool_missing(format!(
                     "yt-dlp is not installed. Install it in {} to download audio from URLs.",
                     providers::youtube::TOOLS_SETTINGS_HINT

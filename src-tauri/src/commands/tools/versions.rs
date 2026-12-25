@@ -3,7 +3,7 @@
 
 use crate::commands::tools::ToolId;
 use crate::platform::TargetOs;
-use crate::setup::JsRuntimeKind;
+use crate::platform::env::JsRuntimeKind;
 use std::path::PathBuf;
 
 /// Oldest Deno that yt-dlp's YouTube challenge solver (EJS) supports.

@@ -11,7 +11,7 @@ use auralune_desktop::commands::tools::versions::{
     ytdlp_asset_name_for,
 };
 use auralune_desktop::platform::TargetOs;
-use auralune_desktop::setup::JsRuntimeKind;
+use auralune_desktop::platform::env::JsRuntimeKind;
 use std::io::Write;
 use std::path::PathBuf;
 
