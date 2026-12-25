@@ -102,6 +102,10 @@
     {
       "en": "Repairing the library database in Settings now also works when the part that makes searching and sorting fast is damaged. Your songs, playlists and plays stay as they are.",
       "pl": "Naprawa bazy danych biblioteki w Ustawieniach działa teraz także wtedy, gdy uszkodzona jest część przyspieszająca wyszukiwanie i sortowanie. Utwory, playlisty i odtworzenia zostają bez zmian."
+    },
+    {
+      "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
+      "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
     }
   ]
 }
