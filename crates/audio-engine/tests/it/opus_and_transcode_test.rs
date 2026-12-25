@@ -319,3 +319,25 @@ fn test_a_failed_conversion_leaves_no_file_behind() {
 
     assert_eq!(fs::read_dir(input.parent().unwrap()).unwrap().count(), 1);
 }
+
+#[test]
+fn test_a_file_with_the_temporary_name_is_kept() {
+    let temp = TempTestDir::new("keeps_partial");
+    let wanted = temp.child("song.wav");
+    let other = temp.child("song.wav.partial");
+    fs::write(&other, b"unfinished download").unwrap();
+    let input = fixture_path("test_sine_440hz.wav");
+
+    let reversed = TimeRange {
+        start_ms: 500,
+        end_ms: Some(200),
+    };
+    Transcoder::transcode_range(&input, &wanted, ExportFormat::Wav, &reversed)
+        .expect_err("the range ends before it starts");
+    assert_eq!(fs::read(&other).unwrap(), b"unfinished download");
+
+    let written = Transcoder::transcode(&input, &wanted, ExportFormat::Wav).expect("export");
+    assert_eq!(written, wanted);
+    assert_eq!(fs::read(&other).unwrap(), b"unfinished download");
+    assert_eq!(fs::read_dir(&temp.0).unwrap().count(), 2);
+}

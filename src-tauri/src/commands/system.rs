@@ -108,8 +108,9 @@ pub async fn transcode_file(
         .into_owned()
     };
     let chosen_path = PathBuf::from(&output_path);
-    let output_path = super::paths::ensure_writable_async(output_path)
-        .await?
+    let target = chosen_path.clone();
+    let output_path = tokio::task::spawn_blocking(move || super::paths::ensure_exportable(&target))
+        .await??
         .to_string_lossy()
         .into_owned();
     info!(

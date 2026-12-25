@@ -136,8 +136,8 @@ export function useTranscodeManager({
       return;
     }
 
-    // Opening starts a fresh export: a path typed for an earlier one is not carried over, so it
-    // cannot be overwritten by accident.
+    // Opening starts a fresh export: a path typed for an earlier one is not carried over, so the
+    // new file is not named after it.
     setTranscodeOutput(defaultExportPath(source, transcodeFormat, lastExportDir));
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs only when the dialog opens
   }, [isExportOpen]);
