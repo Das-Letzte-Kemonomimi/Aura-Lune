@@ -1,10 +1,15 @@
 //! Safety copies, and the work that is done at the next start.
 
-use auralune_desktop::commands::backup::{InterfacePreferences, create_backup_file};
+use auralune_desktop::commands::backup::{
+    InterfacePreferences, create_backup_file, prepare_restore,
+};
+use auralune_desktop::commands::error::ErrorCode;
 use auralune_desktop::commands::integrations::search::secrets::forget_sign_ins;
 use auralune_desktop::commands::maintenance::ResetTarget;
+#[cfg(unix)]
+use auralune_desktop::commands::maintenance::jobs::take_job;
 use auralune_desktop::commands::maintenance::jobs::{
-    InterfaceScope, MaintenanceResult, PendingJob, put_job, take_job, take_result,
+    InterfaceScope, MaintenanceResult, PendingJob, put_job, take_result,
 };
 use auralune_desktop::commands::maintenance::safety_copies::{
     CopyReason, delete_copy, find_copy, list_copies, make_copy, make_copy_of_damaged,
@@ -433,6 +438,90 @@ async fn settings_and_sound_of_a_backup_are_restored_at_the_start() {
         Some("9")
     );
     assert!(!dir.0.join(file_name).exists());
+}
+
+/// A backup of everything outside the data directory, which has no safety copies yet.
+async fn backup_beside(db: &Database, dir: &DataDir, elsewhere: &DataDir) -> PathBuf {
+    let file = elsewhere.0.join("mine.auralune-backup");
+    create_backup_file(
+        db,
+        dir.0.clone(),
+        file.clone(),
+        BackupPart::ALL.into_iter().collect(),
+        interface("0.9"),
+    )
+    .await
+    .unwrap();
+    file
+}
+
+fn file_names(dir: &Path) -> BTreeSet<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_restore_that_needs_a_restart_is_refused_before_anything_is_written() {
+    let (dir, elsewhere) = (DataDir::new(), DataDir::new());
+    let db = dir.start().await;
+    db.set_app_setting("bass_boost", "3").await.unwrap();
+    let backup = backup_beside(&db, &dir, &elsewhere).await;
+    let before = file_names(&dir.0);
+
+    for parts in [
+        BTreeSet::from([BackupPart::Sound]),
+        BTreeSet::from([BackupPart::Playlists, BackupPart::Settings]),
+    ] {
+        let error = prepare_restore(&db, &dir.0, backup.clone(), &parts, interface("1"), true)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Validation);
+        assert_eq!(file_names(&dir.0), before);
+    }
+
+    // Without the update the same restore is made ready.
+    let parts = BTreeSet::from([BackupPart::Sound]);
+    let staged = prepare_restore(&db, &dir.0, backup, &parts, interface("1"), false)
+        .await
+        .unwrap();
+    assert_eq!(staged.as_deref(), Some("pending-restore.auralune-backup"));
+    assert!(dir.0.join(staged.unwrap()).is_file());
+    assert_eq!(list_copies(&dir.0).len(), 1);
+}
+
+#[tokio::test]
+async fn parts_restored_live_ignore_a_waiting_update() {
+    let (dir, elsewhere) = (DataDir::new(), DataDir::new());
+    let db = dir.start().await;
+    db.create_playlist("Mix").await.unwrap();
+    let backup = backup_beside(&db, &dir, &elsewhere).await;
+
+    let parts = BTreeSet::from([BackupPart::Playlists]);
+    let staged = prepare_restore(&db, &dir.0, backup, &parts, interface("1"), true)
+        .await
+        .unwrap();
+    assert_eq!(staged, None);
+    let copies = list_copies(&dir.0);
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].reason, CopyReason::RestoreBackup);
+}
+
+#[tokio::test]
+async fn a_restore_without_a_safety_copy_leaves_no_backup_behind() {
+    let (dir, elsewhere) = (DataDir::new(), DataDir::new());
+    let db = dir.start().await;
+    db.set_app_setting("bass_boost", "3").await.unwrap();
+    let backup = backup_beside(&db, &dir, &elsewhere).await;
+    // SQLite cannot make a copy then.
+    db.close().await;
+
+    let parts = BTreeSet::from([BackupPart::Sound]);
+    let prepared = prepare_restore(&db, &dir.0, backup.clone(), &parts, interface("1"), false);
+    assert!(prepared.await.is_err());
+    assert!(!dir.0.join("pending-restore.auralune-backup").exists());
+    assert!(backup.is_file());
 }
 
 #[tokio::test]
