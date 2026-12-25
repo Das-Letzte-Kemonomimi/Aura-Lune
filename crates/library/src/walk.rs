@@ -66,7 +66,14 @@ pub(crate) fn walk_audio_files_with_cancel(
     // files without symlinked ancestors skip redundant per-file `canonicalize()` syscalls.
     let mut symlink_dirs: Vec<usize> = Vec::new();
     let mut visited_entries: usize = 0;
-    for entry in WalkDir::new(&root_canon).follow_links(true) {
+    // A download's staging folder holds unfinished files.
+    let walk = WalkDir::new(&root_canon)
+        .follow_links(true)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0 || !domain::paths::is_download_staging_name(entry.file_name())
+        });
+    for entry in walk {
         visited_entries += 1;
         if visited_entries.is_multiple_of(CANCEL_CHECK_EVERY)
             && cancel.is_some_and(|c| c.load(Ordering::Acquire))

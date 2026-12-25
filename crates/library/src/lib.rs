@@ -11,6 +11,7 @@ mod respell;
 pub mod scan_options;
 mod scan_paths;
 pub mod scanner;
+mod source_tag;
 mod tag_reader;
 mod tag_refresh;
 mod walk;
@@ -27,5 +28,6 @@ pub use refresh::{
 };
 pub use scan_options::{ScanOptions, ScanProgress, ScanProgressFn, WalkProgressFn};
 pub use scanner::{LibraryError, LibraryScanner, SETTING_LIBRARY_SCAN_ROOTS, ScanSummary};
+pub use source_tag::{SourceTag, read_source_tag};
 pub use watch::{LibraryWatch, WatchBatch, changes_settled};
 pub use worker_pool::set_worker_init_hook;

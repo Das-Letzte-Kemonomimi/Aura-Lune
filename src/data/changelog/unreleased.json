@@ -33,6 +33,10 @@
     {
       "en": "The download form and the download settings now say what a format other than Original costs: FLAC and WAV only make the file bigger, and MP3 and similar formats compress the audio a second time.",
       "pl": "Formularz pobierania i ustawienia pobierania informują teraz, ile kosztuje format inny niż Oryginał: FLAC i WAV tylko powiększają plik, a MP3 i podobne formaty kompresują dźwięk po raz drugi."
+    },
+    {
+      "en": "If you never picked a folder layout for downloads, they are now sorted into folders by album or playlist, which is what the download settings already showed.",
+      "pl": "Jeśli nigdy nie wybrano układu folderów dla pobierania, utwory trafiają teraz do folderów według albumu lub playlisty, czyli tak, jak już pokazywały to ustawienia pobierania."
     }
   ],
   "fixed": [
@@ -187,6 +191,10 @@
     {
       "en": "When some songs of an album or playlist cannot be downloaded, the app now says how many, marks them as failed and offers to try again.",
       "pl": "Gdy części utworów z albumu lub playlisty nie da się pobrać, aplikacja mówi teraz ilu, oznacza je jako nieudane i proponuje spróbować ponownie."
+    },
+    {
+      "en": "Downloading a song no longer replaces or retags a file of your own that has the same name: the download is saved beside it with a number. Downloading the same song again still updates your earlier download, and cancelling no longer removes other programs' half-finished files from that folder.",
+      "pl": "Pobranie utworu nie zastępuje już Twojego pliku o tej samej nazwie ani nie zmienia jego tagów: pobrany utwór trafia obok, z numerem w nazwie. Ponowne pobranie tego samego utworu nadal aktualizuje wcześniej pobrany plik, a anulowanie nie usuwa już z tego folderu niedokończonych plików innych programów."
     }
   ]
 }
