@@ -2443,7 +2443,7 @@
   "downloadHub": {
     "title": "Центр загрузок и потоков",
     "subtitle": "Прямая безопасная загрузка аудио с проверкой и очередью",
-    "directUrl": "Прямой URL аудиофайла (HTTP / HTTPS)",
+    "directUrl": "Прямой URL аудиофайла (HTTPS)",
     "destinationFolder": "Папка назначения",
     "selectFolderPlaceholder": "Выберите папку...",
     "browse": "Обзор",

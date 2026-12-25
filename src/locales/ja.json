@@ -2443,7 +2443,7 @@
   "downloadHub": {
     "title": "オーディオダウンロード & ストリームハブ",
     "subtitle": "整合性検証とキュー対応の安全な直接ダウンロード",
-    "directUrl": "音声ファイルの直接 URL (HTTP / HTTPS)",
+    "directUrl": "音声ファイルの直接 URL (HTTPS)",
     "destinationFolder": "保存先フォルダ",
     "selectFolderPlaceholder": "フォルダを選択...",
     "browse": "参照",
