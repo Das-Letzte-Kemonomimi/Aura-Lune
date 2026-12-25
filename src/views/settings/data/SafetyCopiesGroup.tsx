@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, ConfirmDialog, IconButton, SettingRow, SettingsGroup } from '../../../components/ui';
+import { Badge, Button, ConfirmDialog, IconButton, SettingRow, SettingsGroup } from '../../../components/ui';
 import { History, Trash2 } from '../../../components/ui/icons';
 import type { Language, Translations } from '../../../i18n';
 import type { ResetTarget, SafetyCopy } from '../../../types/maintenance';
@@ -11,7 +11,8 @@ import { resetText } from './resetText';
 export interface SafetyCopiesGroupProps {
   loc: Translations;
   language: Language;
-  copies: readonly SafetyCopy[];
+  /** `null` while they are looked for. */
+  copies: readonly SafetyCopy[] | null;
   busy: boolean;
   onRestore: (fileName: string) => Promise<boolean>;
   onDelete: (fileName: string) => Promise<boolean>;
@@ -36,21 +37,38 @@ export function SafetyCopiesGroup({ loc, language, copies, busy, onRestore, onDe
     if (await (action === 'restore' ? onRestore : onDelete)(copy.file_name)) setAsking(null);
   };
 
+  const question = ({ copy, action }: NonNullable<typeof asking>) => {
+    if (action === 'restore') return fmt(t.copyRestoreMessage, dateOf(copy));
+    return copy.damaged ? t.copyDamagedDesc : fmt(t.copyDeleteMessage, dateOf(copy));
+  };
+
   return (
     <>
       <SettingsGroup label={t.copiesTitle}>
-        <p className="px-4 py-3 text-xs text-fg-muted">{copies.length > 0 ? t.copiesDesc : t.copiesEmpty}</p>
-        {copies.map((copy) => (
+        <p className="px-4 py-3 text-xs text-fg-muted">{copies?.length === 0 ? t.copiesEmpty : t.copiesDesc}</p>
+        {copies?.map((copy) => (
           <SettingRow
             key={copy.file_name}
             compact
-            title={dateOf(copy)}
-            description={`${reasonText(copy.reason, loc)} · ${formatBytes(copy.size_bytes)}`}
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                {dateOf(copy)}
+                {copy.damaged && <Badge tone="amber">{t.copyDamaged}</Badge>}
+              </span>
+            }
+            description={
+              <>
+                {`${reasonText(copy.reason, loc)} · ${formatBytes(copy.size_bytes)}`}
+                {copy.damaged && <span className="block">{t.copyDamagedDesc}</span>}
+              </>
+            }
             control={
               <div className="flex items-center gap-2">
-                <Button disabled={busy} onClick={() => setAsking({ copy, action: 'restore' })}>
-                  <History /> {t.copyRestore}
-                </Button>
+                {!copy.damaged && (
+                  <Button disabled={busy} onClick={() => setAsking({ copy, action: 'restore' })}>
+                    <History /> {t.copyRestore}
+                  </Button>
+                )}
                 <IconButton
                   label={t.copyDelete}
                   disabled={busy}
@@ -69,7 +87,7 @@ export function SafetyCopiesGroup({ loc, language, copies, busy, onRestore, onDe
         onConfirm={() => void confirm()}
         busy={busy}
         title={asking?.action === 'restore' ? t.copyRestoreTitle : t.copyDeleteTitle}
-        message={asking && fmt(asking.action === 'restore' ? t.copyRestoreMessage : t.copyDeleteMessage, dateOf(asking.copy))}
+        message={asking && question(asking)}
         confirmLabel={asking?.action === 'restore' ? t.copyRestoreConfirm : t.copyDelete}
         cancelLabel={loc.common.cancel}
         icon={asking?.action === 'restore' ? <History /> : <Trash2 />}

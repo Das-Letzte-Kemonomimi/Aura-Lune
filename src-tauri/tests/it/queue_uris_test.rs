@@ -22,9 +22,11 @@ impl TestDir {
         ))
     }
 
-    /// Creates a file, and the folders above it.
+    /// Creates a file, and the folders above it. `name` is written with `/` on every system.
     fn file(&self, name: &str) -> String {
-        let path = self.0.join(name);
+        let path = name
+            .split('/')
+            .fold(self.0.clone(), |path, part| path.join(part));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, b"x").unwrap();
         text(&path)

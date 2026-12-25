@@ -3352,6 +3352,8 @@
     "copyRestoreConfirm": "Redi et iterum incipe",
     "copyDeleteTitle": "Hoc exemplar tutelae delere vis?",
     "copyDeleteMessage": "Non iam ad statum {0} redire poteris.",
+    "copyDamaged": "Laesum",
+    "copyDamagedDesc": "Hoc exemplar laesum est, itaque ad id redire non potes.",
     "copyRestored": "Data tua ex exemplari tutelae redierunt.",
     "stays": {
       "rebuild": "Dilecta, aestimationes, auditiones et indices apud carmina sua manent.",

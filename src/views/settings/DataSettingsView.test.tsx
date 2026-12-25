@@ -184,7 +184,7 @@ describe('repair', () => {
 });
 
 describe('safety copies', () => {
-  const copy = { file_name: 'safety-1780000000.db', reason: 'reset_plays', created_at: 1_780_000_000, size_bytes: 2048 };
+  const copy = { file_name: 'safety-1780000000.db', reason: 'reset_plays', created_at: 1_780_000_000, size_bytes: 2048, damaged: false };
 
   it('goes back to a copy after a question', async () => {
     answer({ list_safety_copies: [copy] });
@@ -206,5 +206,35 @@ describe('safety copies', () => {
     fireEvent.click(dialog.getByRole('button', { name: t.copyDelete }));
     expect(await screen.findByText(t.copiesEmpty)).toBeTruthy();
     expect(argsOf('delete_safety_copy')).toEqual({ fileName: copy.file_name });
+  });
+
+  it('marks a damaged copy, which can only be deleted', async () => {
+    const damaged = { ...copy, file_name: 'safety-1780000001.db', damaged: true };
+    answer({ list_safety_copies: [damaged, copy] });
+    await renderPage();
+    expect(screen.getAllByText(t.copyDamaged)).toHaveLength(1);
+    // Only the good one offers the way back.
+    click(t.copyRestore);
+    fireEvent.click(screen.getByRole('button', { name: t.copyRestoreConfirm }));
+    await waitFor(() => expect(argsOf('restore_safety_copy')).toMatchObject({ fileName: copy.file_name }));
+  });
+
+  it('says before deleting a damaged copy that it is of no use here', async () => {
+    answer({ list_safety_copies: [{ ...copy, damaged: true }] });
+    await renderPage();
+    click(t.copyDelete);
+    const dialog = within(screen.getByRole('dialog', { name: t.copyDeleteTitle }));
+    expect(dialog.getByText(t.copyDamagedDesc)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: t.copyDelete }));
+    await waitFor(() => expect(argsOf('delete_safety_copy')).toEqual({ fileName: copy.file_name }));
+  });
+
+  it('does not say that there are no copies while it looks for them', async () => {
+    let found: (copies: unknown[]) => void = () => {};
+    answer({ list_safety_copies: () => new Promise((resolve) => { found = resolve; }) });
+    await renderPage();
+    expect(screen.queryByText(t.copiesEmpty)).toBeNull();
+    await act(async () => found([]));
+    expect(screen.getByText(t.copiesEmpty)).toBeTruthy();
   });
 });

@@ -25,7 +25,8 @@ function partsToSave(action: ResetAction): readonly BackupPart[] {
 
 /** Resets, the library rebuild and the safety copies made before each of them. */
 export function useMaintenanceManager({ loc, showMessage, onDataChanged }: UseMaintenanceManagerOptions) {
-  const [copies, setCopies] = useState<SafetyCopy[]>([]);
+  /** `null` until they are listed, which takes a moment when old ones have to be checked first. */
+  const [copies, setCopies] = useState<SafetyCopy[] | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   /** The result of the last action, shown on the page: plain toasts are hidden in this app. */
   const [notice, setNotice] = useState<string | null>(null);

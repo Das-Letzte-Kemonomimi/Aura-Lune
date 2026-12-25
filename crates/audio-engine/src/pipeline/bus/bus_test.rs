@@ -592,6 +592,11 @@ fn a_song_that_cannot_be_loaded_again_is_not_reported_as_a_loop() {
     let engine = playing_deferred(vec![queue_item("gone", uri)]);
     engine.set_loop_mode(LoopMode::Queue);
     let ticket = end_of_track(&engine);
+    // Windows does not delete a file that the player still has open.
+    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    pipeline
+        .set_state(gst::State::Null)
+        .expect("close the file");
     std::fs::remove_file(&gone).expect("remove");
 
     let events = engine.finish_eos(ticket);
