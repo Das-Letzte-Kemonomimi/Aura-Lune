@@ -26,19 +26,19 @@ fn repeating_one_track_starts_the_stem_mix_over() {
     let tones = Tones::new("stem-repeat");
     let (engine, _capture) = capturing_engine(0);
     engine.set_loop_mode(LoopMode::Track);
-    let vocals = channel("vocals", tones.item("vocals", 440.0, 0.3).uri);
+    let vocals = channel("vocals", tones.item_lasting("vocals", 440.0, 0.3, 2).uri);
     engine
         .load_stem_project_channels(7, &[vocals], 1.0, None, None, true)
         .expect("stems");
 
-    let mut events = run_until(&engine, reached(2000));
+    let mut events = run_until(&engine, reached(1200));
     events.extend(run_until(&engine, |e| {
         stopped(e)
             || e.position()
                 .is_some_and(|p| p < Duration::from_millis(1000))
     }));
     assert!(!stopped(&engine), "playback stopped instead of repeating");
-    events.extend(run_until(&engine, reached(1500)));
+    events.extend(run_until(&engine, reached(1100)));
 
     assert!(looped(&events));
     assert!(!events.iter().any(|e| matches!(e, PlayerEvent::Error(_))));

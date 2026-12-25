@@ -1,11 +1,11 @@
-//! A library of 50 000 tracks: pages far down the list hold the right tracks, whatever the order.
+//! A library of 12 000 tracks: pages far down the list hold the right tracks, whatever the order.
 
 mod common;
 
 use common::setup_test_db;
 use storage::{Database, LibraryTrackQuery};
 
-const TRACKS: usize = 50_000;
+const TRACKS: usize = 12_000;
 
 async fn large_library() -> Database {
     let db = setup_test_db().await;

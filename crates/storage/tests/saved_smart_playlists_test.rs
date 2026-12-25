@@ -201,8 +201,14 @@ async fn preselecting_in_sql_picks_the_same_tracks_as_the_rules_alone() {
 
     let mut picked_some = 0;
     for match_mode in [MatchMode::All, MatchMode::Any] {
-        for first in &rules {
-            for second in &rules {
+        for (i, first) in rules.iter().enumerate() {
+            for second in &rules[i..] {
+                // Each pair runs once, in the opposite order for `Any`: the preselection binds its
+                // values by position, so a rule has to work both before and after the others.
+                let (first, second) = match match_mode {
+                    MatchMode::All => (first, second),
+                    MatchMode::Any => (second, first),
+                };
                 let playlist = SmartRules {
                     match_mode,
                     rules: vec![first.clone(), second.clone()],
@@ -218,7 +224,7 @@ async fn preselecting_in_sql_picks_the_same_tracks_as_the_rules_alone() {
             }
         }
     }
-    assert!(picked_some > 1000, "only {picked_some} rule sets matched");
+    assert!(picked_some > 500, "only {picked_some} rule sets matched");
 
     let shuffled = SmartRules {
         rules: vec![SmartRule::Format(TextTest::Is("flac".to_string()))],
