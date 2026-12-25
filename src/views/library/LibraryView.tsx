@@ -131,7 +131,7 @@ export interface LibraryViewProps {
   handlePlayLibraryTrack: (t: TrackRecord, contextQueue?: TrackRecord[]) => void | Promise<void>;
   handleAddTrackToQueue: (track: TrackRecord, e?: React.MouseEvent) => void;
   handleAddTrackNextToQueue: (track: TrackRecord, e?: React.MouseEvent) => void;
-  handleAddUrisToQueue?: (uris: string[]) => Promise<void>;
+  handleAddUrisToQueue: (uris: string[]) => Promise<void>;
   handlePlayAlbum: (albumTracks: TrackRecord[], startIndex?: number) => void;
   handleAddAlbumToQueue: (albumTracks: TrackRecord[]) => void | Promise<void>;
   handleToggleFavorite: (trackId: number, e?: React.MouseEvent) => void;
@@ -159,7 +159,6 @@ export interface LibraryViewProps {
   handleScanLibrary: () => Promise<void>;
   isScanning: boolean;
   scanResult: LibraryManager['scanResult'];
-  refreshQueue: () => Promise<void>;
   loadLibrary: () => Promise<void>;
   handleTriggerBackgroundCoverFetch: () => Promise<void>;
   coverSyncProgress: CoverSyncProgress;
@@ -246,11 +245,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const closePlaylistPicker = () => setForPlaylist(null);
   const queueTracks = async (list: TrackRecord[]) => {
     if (list.length === 0) return;
-    if (props.handleAddUrisToQueue) {
-      await props.handleAddUrisToQueue(list.map((track) => track.path));
-      return;
-    }
-    await props.handleAddAlbumToQueue(list);
+    await props.handleAddUrisToQueue(list.map((track) => track.path));
   };
   /** Runs an action on the whole filtered list, of which only one page is loaded. */
   const onWholeList = <T,>(read: () => Promise<T[]>, action: (list: T[]) => unknown) => async () => {

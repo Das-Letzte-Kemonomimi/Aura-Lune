@@ -4,7 +4,7 @@ import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { formatListenTime, formatTime, formatRelativeTime as formatRelativeTimeBase } from '../../utils/timeFormat';
 import { fmt } from '../../utils/fmt';
-import { Sparkline } from '../charts';
+import { Sparkline } from '../charts/Sparkline';
 import { useTrackListeningStats } from '../../hooks/useRecap';
 import { intlLocale } from '../../views/stats/statsFormat';
 import { Badge, Button, Card, ModalBody, ModalFooter, ModalHeader, ModalShell, StatTile } from '../ui';
