@@ -4,6 +4,10 @@
     {
       "en": "The window for creating a stem project no longer shows instrument packs to choose from, because the choice never changed the result. You get the same tracks as before.",
       "pl": "Okno tworzenia projektu stemów nie pokazuje już pakietów instrumentów do wyboru, bo ten wybór nigdy nie zmieniał wyniku. Dostajesz te same ścieżki co wcześniej."
+    },
+    {
+      "en": "Settings are easier to scan: General, Appearance and Library have fewer explanations, and the two library buttons are now called \"Check for new changes\" and \"Rescan all music files\". Resetting your plays is now only under Backup & Reset.",
+      "pl": "Ustawienia czyta się łatwiej: karty Ogólne, Wygląd i Biblioteka mają mniej opisów, a dwa przyciski biblioteki nazywają się teraz „Sprawdź nowe zmiany” i „Przeskanuj ponownie wszystkie pliki”. Odtworzenia zresetujesz teraz tylko na karcie „Kopia i reset”."
     }
   ],
   "fixed": [
@@ -106,6 +110,10 @@
     {
       "en": "In the Flatpak version, you can now save exports, backups and playlists to any place you choose in the file window. Before, the app refused with a message about system directories.",
       "pl": "W wersji Flatpak możesz teraz zapisywać eksporty, kopie zapasowe i playlisty w dowolnym miejscu wybranym w oknie plików. Wcześniej aplikacja odmawiała, podając komunikat o katalogach systemowych."
+    },
+    {
+      "en": "Repairing a damaged library several times no longer removes your good safety copies. Damaged copies are now counted separately.",
+      "pl": "Wielokrotna naprawa uszkodzonej biblioteki nie usuwa już dobrych kopii bezpieczeństwa. Uszkodzone kopie są teraz liczone osobno."
     }
   ]
 }
