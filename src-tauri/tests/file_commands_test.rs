@@ -42,7 +42,19 @@ impl Library {
     /// A file in the music folder that the library does not know. Its content is its name.
     fn add_file(&self, name: &str) -> PathBuf {
         let path = self.path(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, name).unwrap();
+        path
+    }
+
+    /// Another spelling of the file `name`. Where the drive tells capitals apart, a hard link
+    /// makes both names lead to the one file.
+    fn also_spelled(&self, name: &str, other: &str) -> PathBuf {
+        let path = self.path(other);
+        if !path.exists() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::hard_link(self.path(name), &path).unwrap();
+        }
         path
     }
 
@@ -361,6 +373,91 @@ async fn two_songs_swapping_names_are_both_kept() {
     lib.rename(&items, true).await;
     assert_eq!(lib.content_of(first).await, "a.flac");
     assert_eq!(lib.content_of(second).await, "b.flac");
+}
+
+/// Two spellings of one file on a drive that ignores capitals (exFAT, NTFS, many network drives).
+const SPELLINGS: [(&str, &str); 3] = [
+    ("Song.flac", "song.flac"),
+    ("Hits/01.flac", "hits/01.flac"),
+    ("ΟΔΟΣ.flac", "οδος.flac"),
+];
+
+#[tokio::test]
+async fn songs_of_one_batch_with_names_that_differ_in_capitals_never_replace_each_other() {
+    for (name, other_spelling) in SPELLINGS {
+        let lib = Library::new().await;
+        let first = lib.add_song("a.flac").await;
+        let second = lib.add_song("b.flac").await;
+        // Something is found under the second name, whether or not the drive ignores capitals.
+        lib.add_file(other_spelling);
+        let items = [(first, lib.path(name)), (second, lib.path(other_spelling))];
+
+        let items = items.each_ref().map(|(id, to)| (*id, to.as_path()));
+        assert_eq!(lib.rename(&items, true).await, 1, "{name}");
+        assert_eq!(lib.content_of(first).await, "a.flac");
+        assert_eq!(lib.content_of(second).await, "b.flac");
+    }
+}
+
+#[tokio::test]
+async fn a_library_file_is_recognised_with_other_capitals() {
+    for (name, other_spelling) in SPELLINGS {
+        let lib = Library::new().await;
+        let id = lib.add_song("a.flac").await;
+        let other = lib.add_song(name).await;
+        let target = lib.also_spelled(name, other_spelling);
+
+        assert_eq!(lib.rename(&[(id, &target)], true).await, 0, "{name}");
+        assert_eq!(lib.content_of(id).await, "a.flac");
+        assert_eq!(lib.content_of(other).await, name);
+    }
+}
+
+#[tokio::test]
+async fn a_merged_copy_is_recognised_with_other_capitals() {
+    let lib = Library::new().await;
+    let id = lib.add_song("a.flac").await;
+    let keeper = lib.add_song("b.flac").await;
+    let copy = lib.add_song("Copy.flac").await;
+    let copy_path = lib.path("Copy.flac");
+    lib.db
+        .merge_tracks(keeper, &[copy], &[text(&copy_path)])
+        .await
+        .unwrap();
+    let target = lib.also_spelled("Copy.flac", "copy.flac");
+
+    assert_eq!(lib.rename(&[(id, &target)], true).await, 0);
+    assert_eq!(lib.content_of(id).await, "a.flac");
+    assert_eq!(content(&copy_path), "Copy.flac");
+}
+
+#[tokio::test]
+async fn the_capitals_of_a_name_can_be_changed() {
+    let lib = Library::new().await;
+    let id = lib.add_song("song.flac").await;
+    let target = lib.path("Song.flac");
+
+    assert_eq!(lib.rename(&[(id, &target)], true).await, 1);
+    assert_eq!(lib.file_of(id).await, target);
+    assert_eq!(content(&target), "song.flac");
+}
+
+/// Linux drives usually tell capitals apart, so both names are free.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn new_names_that_differ_only_in_capitals_are_both_given() {
+    let lib = Library::new().await;
+    let first = lib.add_song("a.flac").await;
+    let second = lib.add_song("b.flac").await;
+    let items = [
+        (first, lib.path("Song.flac")),
+        (second, lib.path("song.flac")),
+    ];
+
+    let items = items.each_ref().map(|(id, to)| (*id, to.as_path()));
+    assert_eq!(lib.rename(&items, true).await, 2);
+    assert_eq!(content(&lib.path("Song.flac")), "a.flac");
+    assert_eq!(content(&lib.path("song.flac")), "b.flac");
 }
 
 #[tokio::test]
