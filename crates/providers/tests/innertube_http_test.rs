@@ -89,7 +89,7 @@ async fn search_server(music: (u16, String), web: (u16, String)) -> MockServer {
 }
 
 async fn found_ids(provider: &YouTubeMusicProvider) -> Vec<String> {
-    let items = provider.search("city", None, 10).await.unwrap();
+    let items = provider.search("city", None, 10, None).await.unwrap().items;
     items.into_iter().map(|item| item.id).collect()
 }
 
@@ -258,7 +258,7 @@ async fn search_results_from_youtube_music_need_no_fallback() {
 async fn the_first_search_error_is_reported_when_both_fail() {
     let server = search_server((500, "{}".into()), (400, "{}".into())).await;
     let err = provider(&server, None)
-        .search("city", None, 10)
+        .search("city", None, 10, None)
         .await
         .unwrap_err();
     assert!(
@@ -272,7 +272,7 @@ async fn the_first_search_error_is_reported_when_both_fail() {
 async fn a_signed_in_search_with_an_expired_session_is_an_auth_error() {
     let server = search_server((401, "{}".into()), (200, results("web1"))).await;
     let err = provider(&server, Some(COOKIE))
-        .search("city", None, 10)
+        .search("city", None, 10, None)
         .await
         .unwrap_err();
     assert!(matches!(err, ProviderError::Auth(_)), "{err:?}");

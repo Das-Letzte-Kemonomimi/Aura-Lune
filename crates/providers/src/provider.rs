@@ -3,7 +3,7 @@
 use crate::ProviderError;
 use crate::model::{
     BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
-    ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream,
+    ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream, SearchPage,
 };
 use async_trait::async_trait;
 use std::collections::HashMap;
@@ -39,13 +39,19 @@ pub trait MusicProvider: Send + Sync {
         None
     }
 
-    /// Searches catalog items, optionally filtered by `kind`.
+    /// Searches catalog items, optionally filtered by `kind`, one page at a time.
+    ///
+    /// Without `cursor` this is the first page. A search for one kind gives a `next_cursor` while
+    /// more may follow; passing it back with the same `query` and `kind` gives the next page. A
+    /// search for every kind (`None`) has no further pages. Pages may repeat items, and a page may
+    /// hold fewer than `limit` (or none) and still have a `next_cursor`.
     async fn search(
         &self,
         query: &str,
         kind: Option<CatalogItemKind>,
         limit: usize,
-    ) -> Result<Vec<CatalogItem>, ProviderError>;
+        cursor: Option<&str>,
+    ) -> Result<SearchPage, ProviderError>;
 
     /// Resolves a playable audio stream URL for a track item (or first playable item).
     async fn resolve_stream(

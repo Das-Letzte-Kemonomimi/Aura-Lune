@@ -63,6 +63,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
     changeFilterKind,
     searchResults,
     isSearching,
+    isLoadingMore,
+    loadMoreFailed,
+    loadMoreResults,
     categories,
     userLibrarySections,
     isLoadingCategories,
@@ -235,6 +238,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
           }
           filterKind={filterKind}
           isLoading={isSearching}
+          isLoadingMore={isLoadingMore}
+          loadMoreFailed={loadMoreFailed}
+          onLoadMore={loadMoreResults}
           currentPlayingUri={currentPlayingUri}
           startingItemId={startingItemId}
           onPlayTrack={(tracks, idx) => void playItems(tracks, idx)}

@@ -7,6 +7,7 @@ import {
 } from '../api/search';
 import { useProvidersConfig } from './useProvidersConfig';
 import { useSearchCategories } from './useSearchCategories';
+import { useSearchPaging } from './useSearchPaging';
 import { useSearchPlayback } from './useSearchPlayback';
 import type {
   BrowseCategory,
@@ -23,7 +24,7 @@ export type SearchFilterKind = CatalogItemKind | 'all';
 
 /** Items asked for when every kind shares the page. */
 const OVERVIEW_LIMIT = 30;
-/** Items asked for when one kind has the page to itself (the most a provider returns at once). */
+/** Items per page when one kind has the page to itself: a server sends this many, YouTube about 20. */
 const KIND_LIMIT = 50;
 
 export interface UseSearchIntegrationsOptions {
@@ -46,6 +47,8 @@ export function useSearchIntegrations({
   const [filterKind, setFilterKind] = useState<SearchFilterKind>('all');
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  const { isLoadingMore, loadMoreFailed, loadMoreResults, resetPaging, setResultsKind } =
+    useSearchPaging(searchResults, setSearchResults, isSearching, KIND_LIMIT);
 
   const [selectedCategory, setSelectedCategory] = useState<BrowseCategory | null>(null);
   const [categorySections, setCategorySections] = useState<BrowseSection[]>([]);
@@ -75,6 +78,7 @@ export function useSearchIntegrations({
       if (lastProviderIdRef.current !== nextId) {
         lastProviderIdRef.current = nextId;
         navGenRef.current += 1;
+        resetPaging();
         setSearchQuery('');
         setSearchResults(null);
         setIsSearching(false);
@@ -90,7 +94,7 @@ export function useSearchIntegrations({
         clearCategories();
       }
     },
-    [clearCategories, loadCategoriesFor],
+    [clearCategories, loadCategoriesFor, resetPaging],
   );
 
   const handleProviderCacheReset = useCallback((providerId: string) => {
@@ -120,6 +124,7 @@ export function useSearchIntegrations({
       const q = (queryOverride ?? searchQuery).trim();
       const targetKind = kindOverride ?? filterKind;
       if (!q) {
+        resetPaging();
         setSearchResults(null);
         return;
       }
@@ -133,6 +138,8 @@ export function useSearchIntegrations({
       }
 
       const gen = ++navGenRef.current;
+      const kind = targetKind === 'all' ? null : targetKind;
+      resetPaging();
       setIsSearching(true);
       setSelectedCategory(null);
       setSelectedCollection(null);
@@ -140,10 +147,11 @@ export function useSearchIntegrations({
         const res = await querySearchProvider(
           config.activeProvider.id,
           q,
-          targetKind === 'all' ? null : targetKind,
-          targetKind === 'all' ? OVERVIEW_LIMIT : KIND_LIMIT,
+          kind,
+          kind ? KIND_LIMIT : OVERVIEW_LIMIT,
         );
         if (navGenRef.current !== gen) return;
+        setResultsKind(kind);
         setSearchResults(res);
       } catch (e: unknown) {
         if (navGenRef.current !== gen) return;
@@ -154,7 +162,7 @@ export function useSearchIntegrations({
         }
       }
     },
-    [config.activeProvider, filterKind, searchQuery, showMessage],
+    [config.activeProvider, filterKind, resetPaging, searchQuery, setResultsKind, showMessage],
   );
 
   const changeFilterKind = useCallback(
@@ -177,11 +185,12 @@ export function useSearchIntegrations({
     setSearchQuery('');
     if (isPageOpen) return;
     navGenRef.current += 1;
+    resetPaging();
     // The filter chips are hidden without results, so a kind left on would filter unseen.
     setFilterKind('all');
     setSearchResults(null);
     setIsSearching(false);
-  }, [isPageOpen]);
+  }, [isPageOpen, resetPaging]);
 
   const openCategory = useCallback(
     async (category: BrowseCategory) => {
@@ -284,6 +293,9 @@ export function useSearchIntegrations({
       changeFilterKind,
       searchResults,
       isSearching,
+      isLoadingMore,
+      loadMoreFailed,
+      loadMoreResults,
       categories,
       userLibrarySections,
       isLoadingCategories,
@@ -320,6 +332,9 @@ export function useSearchIntegrations({
       isLoadingCategoryDetail,
       isLoadingCollection,
       isSearching,
+      isLoadingMore,
+      loadMoreFailed,
+      loadMoreResults,
       startingItemId,
       openCategory,
       openCollection,

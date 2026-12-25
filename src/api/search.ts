@@ -62,12 +62,14 @@ export function querySearchProvider(
   query: string,
   kind?: CatalogItemKind | null,
   limit?: number,
+  cursor?: string | null,
 ): Promise<SearchResults> {
   return invoke<SearchResults>('search_query', {
     providerId,
     query,
     kind: kind ?? null,
     limit: limit ?? null,
+    cursor: cursor ?? null,
   });
 }
 

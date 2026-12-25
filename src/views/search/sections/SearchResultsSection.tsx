@@ -10,6 +10,7 @@ import { resolveSearchCopy } from '../searchCopy';
 import { CatalogCarousel } from './CatalogCarousel';
 import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CatalogTrackRow } from './CatalogTrackRow';
+import { LoadMoreFooter } from './LoadMoreFooter';
 import type { DownloadTarget } from './DownloadButton';
 import { CATALOG_KIND_STYLE } from './catalogKindStyle';
 import { TopResultCard } from './TopResultCard';
@@ -20,6 +21,10 @@ interface SearchResultsSectionProps {
   /** "All" shows a preview of every kind; a kind shows everything found of it. */
   filterKind: SearchFilterKind;
   isLoading: boolean;
+  /** A further page is on its way. */
+  isLoadingMore: boolean;
+  loadMoreFailed: boolean;
+  onLoadMore: () => void;
   currentPlayingUri?: string | null;
   /** Id of the item whose playback is being prepared. */
   startingItemId?: string | null;
@@ -70,6 +75,9 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
   results,
   filterKind,
   isLoading,
+  isLoadingMore,
+  loadMoreFailed,
+  onLoadMore,
   currentPlayingUri,
   startingItemId,
   onPlayTrack,
@@ -83,7 +91,13 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
 
   if (isLoading) return <ResultsSkeleton />;
 
-  if (results.items.length === 0) {
+  const isPreview = filterKind === 'all';
+  // Only one kind has further pages; the overview leads there with "show all".
+  const moreCursor = isPreview ? null : results.next_cursor;
+  // A count is of what is loaded, not of what there is.
+  const countLabel = (count: number) => (moreCursor ? `${count}+` : count);
+
+  if (results.items.length === 0 && !moreCursor) {
     return (
       <Card variant="panel" padding="lg">
         <EmptyState
@@ -95,7 +109,6 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
     );
   }
 
-  const isPreview = filterKind === 'all';
   const tracks = results.items.filter((i) => i.kind === 'track');
   // A top result needs something beside the songs to stand out from; a plain song list has none.
   const topResult = isPreview && tracks.length > 0 && tracks.length < results.items.length ? results.items[0] : null;
@@ -112,7 +125,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
       <CatalogSectionHeader
         {...CATALOG_KIND_STYLE.track}
         title={copy.songsSection}
-        count={isPreview ? undefined : tracks.length}
+        count={isPreview ? undefined : countLabel(tracks.length)}
         actions={showAllButton('track')}
       />
       <ol className="flex flex-col gap-0.5">
@@ -175,7 +188,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
         }
         return (
           <section key={kind} className="flex min-w-0 flex-col gap-4">
-            <CatalogSectionHeader {...CATALOG_KIND_STYLE[kind]} title={copy[titleKey]} count={items.length} />
+            <CatalogSectionHeader {...CATALOG_KIND_STYLE[kind]} title={copy[titleKey]} count={countLabel(items.length)} />
             <div className={gridClass}>
               {items.map((item, idx) => (
                 <AlbumCard
@@ -194,6 +207,16 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
           </section>
         );
       })}
+
+      {moreCursor && (
+        <LoadMoreFooter
+          loc={loc}
+          cursor={moreCursor}
+          isLoading={isLoadingMore}
+          failed={loadMoreFailed}
+          onLoadMore={onLoadMore}
+        />
+      )}
     </Card>
   );
 });

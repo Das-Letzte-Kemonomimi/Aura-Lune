@@ -158,6 +158,7 @@ pub async fn search_query(
     query: String,
     kind: Option<CatalogItemKind>,
     limit: Option<usize>,
+    cursor: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<SearchResults, CommandError> {
     let trimmed = query.trim().to_string();
@@ -166,11 +167,14 @@ pub async fn search_query(
     }
     let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
-    let items = provider.search(&trimmed, kind, limit.unwrap_or(25)).await?;
+    let page = provider
+        .search(&trimmed, kind, limit.unwrap_or(25), cursor.as_deref())
+        .await?;
     Ok(SearchResults {
         provider_id: provider.id().to_string(),
         query: trimmed,
-        items,
+        items: page.items,
+        next_cursor: page.next_cursor,
     })
 }
 

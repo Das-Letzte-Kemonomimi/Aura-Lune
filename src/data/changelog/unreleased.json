@@ -11,6 +11,10 @@
     {
       "en": "Downloads started from Search now show on the song: a progress ring, a check mark when done, and a retry button if it fails. A message confirms the download was added, and the Search header shows how many are running.",
       "pl": "Pobieranie uruchomione w wyszukiwarce widać teraz przy utworze: pierścień postępu, znacznik po zakończeniu i przycisk ponowienia przy błędzie. Komunikat potwierdza dodanie do pobierania, a nagłówek wyszukiwarki pokazuje, ile pobrań trwa."
+    },
+    {
+      "en": "In Search, the Songs, Albums, Artists and Playlists lists now keep loading more results as you scroll, up to 500.",
+      "pl": "W wyszukiwarce listy Utwory, Albumy, Wykonawcy i Playlisty wczytują teraz kolejne wyniki podczas przewijania, maksymalnie do 500."
     }
   ],
   "changed": [

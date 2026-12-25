@@ -98,7 +98,11 @@ async fn jellyfin_provider_authenticates_searches_browses_and_resolves_stream() 
         ProviderAuthStatus::SignedIn { .. }
     ));
 
-    let results = provider.search("Opening", None, 10).await.unwrap();
+    let results = provider
+        .search("Opening", None, 10, None)
+        .await
+        .unwrap()
+        .items;
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].provider_id, "jellyfin");
     assert_eq!(results[0].duration_ms, Some(180_000));
