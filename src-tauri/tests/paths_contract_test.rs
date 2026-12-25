@@ -1,6 +1,6 @@
 use auralune_desktop::commands::integrations::search::secrets::write_private_file_0600;
 #[cfg(unix)]
-use auralune_desktop::commands::paths::{ensure_writable, ensure_writable_in};
+use auralune_desktop::commands::paths::{ensure_writable, ensure_writable_in, in_chosen_folder};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -82,6 +82,28 @@ fn ensure_writable_applies_home_rules_when_home_is_a_symlink() {
                 .is_err()
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_written_file_is_named_through_the_link_the_user_chose() {
+    use std::os::unix::fs::symlink;
+
+    let temp = TempDir::new("chosen_folder");
+    let base = temp.0.canonicalize().unwrap();
+    let (real, link) = (base.join("real"), base.join("link"));
+    fs::create_dir_all(&real).unwrap();
+    symlink(&real, &link).unwrap();
+
+    assert_eq!(
+        in_chosen_folder(&link.join("song.opus"), real.join("song (2).opus")),
+        link.join("song (2).opus")
+    );
+    // The chosen name was itself a link into another folder.
+    assert_eq!(
+        in_chosen_folder(&base.join("song.opus"), real.join("song.opus")),
+        real.join("song.opus")
+    );
 }
 
 #[test]

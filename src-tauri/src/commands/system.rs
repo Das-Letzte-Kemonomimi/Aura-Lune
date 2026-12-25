@@ -7,6 +7,7 @@ use audio_engine::Transcoder;
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
 use domain::window::{DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE, MiniPlayerMemory, WindowLayout};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, State};
 use tracing::{debug, info};
@@ -84,6 +85,8 @@ pub async fn set_app_setting(
     Ok(())
 }
 
+/// Converts a file and returns where the result was saved. A file that already has the chosen name
+/// is kept; the new one then gets a number, as in `song (2).opus`.
 #[tauri::command]
 pub async fn transcode_file(
     app_handle: tauri::AppHandle,
@@ -92,7 +95,7 @@ pub async fn transcode_file(
     format: ExportFormat,
     dsp_settings: Option<DspExportSettings>,
     time_range: Option<TimeRange>,
-) -> Result<(), CommandError> {
+) -> Result<String, CommandError> {
     let input_path = if input_path.starts_with("http://") || input_path.starts_with("https://") {
         input_path
     } else {
@@ -104,6 +107,7 @@ pub async fn transcode_file(
         .to_string_lossy()
         .into_owned()
     };
+    let chosen_path = PathBuf::from(&output_path);
     let output_path = super::paths::ensure_writable_async(output_path)
         .await?
         .to_string_lossy()
@@ -114,7 +118,7 @@ pub async fn transcode_file(
     );
     let app = app_handle.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        Transcoder::transcode_with_dsp_and_progress(
+        let written = Transcoder::transcode_with_dsp_and_progress(
             &input_path,
             &output_path,
             format,
@@ -130,10 +134,11 @@ pub async fn transcode_file(
                     }),
                 );
             }),
-        )
+        )?;
+        let shown = super::paths::in_chosen_folder(&chosen_path, written);
+        Ok(shown.to_string_lossy().into_owned())
     })
     .await?
-    .map_err(CommandError::from)
 }
 
 #[tauri::command]

@@ -94,6 +94,7 @@ describe('useTranscodeManager', () => {
     const rendered = makeTrack('/music/rendered.opus');
 
     invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'transcode_file') return rendered.path;
       if (cmd === 'get_library_track') return rendered;
       return undefined;
     });
@@ -114,10 +115,10 @@ describe('useTranscodeManager', () => {
     const props = createProps();
     const rendered = makeTrack('/music/rendered.opus');
 
-    let resolveTranscode!: () => void;
+    let resolveTranscode!: (savedPath: string) => void;
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === 'transcode_file') {
-        return new Promise<void>((resolve) => {
+        return new Promise<string>((resolve) => {
           resolveTranscode = resolve;
         });
       }
@@ -138,7 +139,7 @@ describe('useTranscodeManager', () => {
     });
 
     await act(async () => {
-      resolveTranscode();
+      resolveTranscode(rendered.path);
       await transcodePromise;
     });
 
@@ -149,6 +150,7 @@ describe('useTranscodeManager', () => {
     });
 
     invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'transcode_file') return rendered.path;
       if (cmd === 'get_library_track') return rendered;
       return undefined;
     });
@@ -158,6 +160,24 @@ describe('useTranscodeManager', () => {
     });
 
     expect(props.handleAddTrackToQueue).toHaveBeenCalledWith(rendered);
+  });
+
+  it('uses the name that was really saved when the chosen one was taken', async () => {
+    const props = createProps();
+    const saved = '/music/song (2).opus';
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'transcode_file' ? saved : null));
+
+    const { result } = renderHook(() => useTranscodeManager(props));
+    act(() => result.current.setTranscodeOutput('/music/song.opus'));
+    await act(async () => {
+      await result.current.handleTranscode();
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('scan_paths', { paths: [saved] });
+    expect(invokeMock).toHaveBeenCalledWith('get_library_track', { trackId: null, path: saved });
+    expect(result.current.lastExportedTrack?.path).toBe(saved);
+    expect(props.handleAddTrackToQueue).toHaveBeenCalledWith(expect.objectContaining({ path: saved }));
+    expect(props.showMessage).toHaveBeenLastCalledWith(expect.stringContaining(saved));
   });
 
   it('updates output filename correctly when format changes', () => {

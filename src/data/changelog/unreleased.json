@@ -78,6 +78,10 @@
     {
       "en": "Pressing pause or stop while the next song loads now works: the song no longer starts by itself.",
       "pl": "Pauza lub zatrzymanie w trakcie wczytywania następnego utworu działa: utwór nie rusza już sam."
+    },
+    {
+      "en": "Converting a song no longer replaces a file that already has the same name. The converted song is now saved next to it as \"Song (2)\".",
+      "pl": "Konwersja utworu nie zastępuje już pliku o tej samej nazwie. Przekonwertowany utwór zapisuje się teraz obok niego jako „Utwór (2)”."
     }
   ]
 }
