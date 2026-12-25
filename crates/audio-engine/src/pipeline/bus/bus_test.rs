@@ -272,6 +272,11 @@ fn a_deferred_end_of_track_changes_nothing_until_the_host_finishes_it() {
 #[test]
 fn a_song_picked_before_the_deferred_end_of_track_runs_wins() {
     let engine = playing_deferred(local_queue());
+    // A song ends only while it plays. The queue holds one file three times, so the pick is a
+    // jump back to its start, and a player that is still starting does not make that jump.
+    wait_for("playback", || {
+        engine.position().is_some_and(|p| !p.is_zero())
+    });
     let ticket = end_of_track(&engine);
     engine.play_index(2).expect("pick");
     let picked = engine.source_gen.load(Ordering::SeqCst);
