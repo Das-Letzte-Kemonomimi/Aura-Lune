@@ -113,6 +113,55 @@ describe('usePlaybackQueue hook', () => {
     expect(invokeMock).not.toHaveBeenCalledWith('get_queue');
   });
 
+  it('fetches the queue again when the clicked track is gone', async () => {
+    const onNotify = vi.fn();
+    const onTrackSelected = vi.fn();
+    const { result } = renderHook(() => usePlaybackQueue({ onNotify, onTrackSelected }));
+    await act(() => result.current.refreshQueue());
+    const [first, removed] = result.current.queue.items;
+    invokeMock.mockClear();
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'play_queue_index') {
+        throw { code: 'not_found', message: 'This track is no longer in the queue' };
+      }
+      if (cmd === 'get_queue') return { ...result.current.queue, items: [first], current_index: 0, items_revision: 6 };
+      return null;
+    });
+
+    let played: unknown;
+    await act(async () => {
+      played = await result.current.playQueueIndex(1, removed);
+    });
+
+    expect(played).toBeNull();
+    expect(invokeMock).toHaveBeenCalledWith('get_queue');
+    expect(result.current.queue.items.map((i) => i.id)).toEqual(['item-1']);
+    expect(result.current.queue.current_index).toBe(0);
+    expect(onTrackSelected).not.toHaveBeenCalled();
+    expect(onNotify).toHaveBeenCalledWith(
+      expect.stringContaining('This track is no longer in the queue'),
+      true,
+      undefined,
+    );
+  });
+
+  it.each(['error', 'null'])('keeps the playing row when a click ends in %s and the queue cannot be fetched', async (outcome) => {
+    const { result } = renderHook(() => usePlaybackQueue());
+    await act(() => result.current.refreshQueue());
+    invokeMock.mockClear();
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_queue' || outcome === 'error') throw { code: 'not_found', message: 'gone' };
+      return null;
+    });
+
+    await act(async () => {
+      await result.current.playQueueIndex(1);
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('get_queue');
+    expect(result.current.queue.current_index).toBe(0);
+  });
+
   it('guards against negative index playback early', async () => {
     const onTrackSelected = vi.fn();
     const { result } = renderHook(() => usePlaybackQueue({ onTrackSelected }));
