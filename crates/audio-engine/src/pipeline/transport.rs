@@ -352,10 +352,21 @@ impl AudioEngine {
 
     /// Stops playback and resets the position.
     pub fn stop(&self) -> Result<(), AudioEngineError> {
+        self.stop_source(false)
+    }
+
+    /// Stops playback and forgets the loaded track. For an automatic change of track that gave up:
+    /// the queue is on a track that could not be loaded, so the next Play has to load from the
+    /// queue, and must not start the track that ended under the name of another.
+    pub(super) fn stop_unloaded(&self) -> Result<(), AudioEngineError> {
+        self.stop_source(true)
+    }
+
+    fn stop_source(&self, unload: bool) -> Result<(), AudioEngineError> {
         self.holds.hold(PlaybackState::Stopped);
         self.bump_fade_generation();
         let _source_guard = self.source_lock.lock_safe();
-        let (pipeline, unused_reverb) = {
+        let (pipeline, unused_reverb, unloaded) = {
             let mut inner = self.inner.lock_safe();
             inner.transport.state = PlaybackState::Stopped;
             inner.transport.cached_duration = None;
@@ -367,13 +378,44 @@ impl AudioEngine {
             inner.transport.source_gen = inner.transport.source_gen.wrapping_add(1);
             self.source_gen
                 .store(inner.transport.source_gen, Ordering::SeqCst);
-            (inner.pipeline.clone(), self.unused_reverb(&inner))
+            let unloaded = unload.then(|| {
+                inner.source.current_uri = None;
+                (
+                    inner.source.deck.take(),
+                    inner.source.stem_mixer_elements.take(),
+                )
+            });
+            (inner.pipeline.clone(), self.unused_reverb(&inner), unloaded)
         };
         self.close_output(&pipeline)?;
         Self::park_reverb(unused_reverb);
-        self.rebuild_deck_unlocked()?;
-        debug!("Pipeline state changed to Stopped (Null)");
+        let Some((deck, stems)) = unloaded else {
+            self.rebuild_deck_unlocked()?;
+            debug!("Pipeline state changed to Stopped (Null)");
+            return Ok(());
+        };
+        if let Some(deck) = deck {
+            deck.remove(&pipeline);
+        }
+        if let Some(stems) = stems {
+            stems.remove(&pipeline);
+        }
+        debug!("Pipeline state changed to Stopped (Null), nothing loaded");
         Ok(())
+    }
+
+    /// Whether the listener hears something or is about to: the player plays, or it loads a track
+    /// that starts by itself. A play/pause key pauses in both cases, and the pause is kept until
+    /// the track is loaded (see [`Holds`]).
+    ///
+    /// A track the listener picked does not count while it loads: it starts whatever is pressed.
+    pub fn is_playing_or_starting(&self) -> bool {
+        if self.state() == PlaybackState::Playing {
+            return true;
+        }
+        self.manual_switches.load(Ordering::SeqCst) == 0
+            && self.loading_gen.load(Ordering::SeqCst) != 0
+            && self.holds.last().is_none()
     }
 
     /// Returns the current player state.

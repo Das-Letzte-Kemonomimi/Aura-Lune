@@ -839,3 +839,131 @@ fn a_stop_during_the_fade_of_a_pause_stays_stopped() {
     let pipeline = engine.inner.lock_safe().pipeline.clone();
     assert_eq!(pipeline.current_state(), gst::State::Null);
 }
+
+fn missing_item(id: &str) -> QueueItem {
+    let missing = std::env::temp_dir().join(format!("auralune-no-such-file-{id}.wav"));
+    queue_item(id, crate::uri::media_uri(&missing.to_string_lossy()))
+}
+
+#[test]
+fn giving_up_on_missing_songs_unloads_the_song_that_ended() {
+    let engine = playing_deferred(vec![
+        queue_item("a", fixture_uri()),
+        missing_item("m1"),
+        missing_item("m2"),
+        missing_item("m3"),
+    ]);
+
+    let ticket = end_of_track(&engine);
+    let events = engine.finish_eos(ticket);
+
+    assert_eq!(events.len(), 3, "{events:?}");
+    assert_eq!(current_id(&engine).as_deref(), Some("m3"));
+    assert_eq!(engine.state(), PlaybackState::Stopped);
+    assert_eq!(
+        engine.current_uri(),
+        None,
+        "Play must not start \"a\" under the name of \"m3\""
+    );
+    assert!(engine.play().is_err(), "Play loads the queue's song");
+}
+
+#[test]
+fn a_queue_that_ends_on_a_missing_song_unloads_the_song_that_ended() {
+    let engine = playing_deferred(vec![queue_item("a", fixture_uri()), missing_item("m1")]);
+
+    let ticket = end_of_track(&engine);
+    engine.finish_eos(ticket);
+
+    assert_eq!(current_id(&engine).as_deref(), Some("m1"));
+    assert_eq!(engine.state(), PlaybackState::Stopped);
+    assert_eq!(engine.current_uri(), None);
+}
+
+#[test]
+fn a_queue_that_ends_normally_keeps_its_last_song_loaded() {
+    let engine = playing_deferred(vec![queue_item("a", fixture_uri())]);
+
+    let ticket = end_of_track(&engine);
+    engine.finish_eos(ticket);
+
+    assert_eq!(engine.state(), PlaybackState::Stopped);
+    assert!(engine.current_uri().is_some(), "Play starts it again");
+}
+
+#[test]
+fn an_end_of_track_during_a_switch_that_failed_is_caught_up_with() {
+    let engine = playing_deferred(local_queue());
+
+    let manual_switch = engine.begin_manual_switch();
+    let mut events = Vec::new();
+    engine.handle_eos(&mut events);
+    assert_eq!(events, vec![], "the switch owns the queue");
+    // The switch loaded nothing: "a" is still the source, and it has ended.
+    drop(manual_switch);
+
+    engine.retry_deferred_eos(&mut events);
+
+    assert!(
+        matches!(events[..], [PlayerEvent::EosPending(_)]),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn an_end_of_track_during_a_switch_that_went_through_is_forgotten() {
+    let engine = playing_deferred(local_queue());
+
+    let manual_switch = engine.begin_manual_switch();
+    let mut events = Vec::new();
+    engine.handle_eos(&mut events);
+    engine.load_uri(&fixture_uri()).expect("the switch loads");
+    drop(manual_switch);
+
+    engine.retry_deferred_eos(&mut events);
+
+    assert_eq!(events, vec![]);
+    assert_eq!(current_id(&engine).as_deref(), Some("a"));
+}
+
+#[test]
+fn a_seek_after_an_end_of_track_during_a_switch_forgets_it() {
+    let engine = playing_deferred(local_queue());
+
+    let manual_switch = engine.begin_manual_switch();
+    let mut events = Vec::new();
+    engine.handle_eos(&mut events);
+    drop(manual_switch);
+    engine.seek(Duration::ZERO).expect("seek");
+
+    engine.retry_deferred_eos(&mut events);
+
+    assert_eq!(events, vec![], "the song plays again from the start");
+}
+
+#[test]
+fn a_play_pause_key_pauses_while_the_next_remote_song_resolves() {
+    let seen: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let (engine, remote) = {
+        let seen = seen.clone();
+        waiting_for_a_remote_song(move |engine| {
+            let mut seen = seen.lock_safe();
+            seen.push(engine.is_playing_or_starting());
+            engine.pause().expect("pause");
+            seen.push(engine.is_playing_or_starting());
+        })
+    };
+
+    engine.finish_eos_advance(remote).expect("load");
+
+    assert_eq!(*seen.lock_safe(), [true, false]);
+    assert_paused_on(&engine, "remote");
+}
+
+#[test]
+fn a_stopped_player_is_not_about_to_play() {
+    let engine = AudioEngine::new().expect("AudioEngine init");
+    engine.restore_queue(local_queue(), Some(0));
+
+    assert!(!engine.is_playing_or_starting());
+}
