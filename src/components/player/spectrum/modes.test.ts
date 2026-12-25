@@ -131,6 +131,22 @@ describe('new scene modes', () => {
     create.mockRestore();
   });
 
+  it('ferrofluid draws a narrow frame after a wide one like a fresh runtime does', () => {
+    const narrowFrame = (rt: VisualizerRuntime) => {
+      const curves: number[][] = [];
+      const bezierCurveTo = (...args: number[]) => void curves.push(args);
+      const recording = new Proxy(ctx, { get: (target, key) => (key === 'bezierCurveTo' ? bezierCurveTo : Reflect.get(target, key)) });
+      rt.reset();
+      MODE_DRAWERS.ferrofluid(state({ rt, ctx: recording }));
+      return curves;
+    };
+    const used = new VisualizerRuntime();
+    MODE_DRAWERS.ferrofluid(state({ rt: used, width: 1400 }));
+    const fresh = narrowFrame(new VisualizerRuntime());
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(narrowFrame(used)).toEqual(fresh);
+  });
+
   it('stereo mirror draws each channel on its own side', () => {
     const rt = new VisualizerRuntime();
     for (let i = 0; i < 30; i++) MODE_DRAWERS.mirrored(state({ rt, left: Array(32).fill(0.9), right: Array(32).fill(0.1) }));
