@@ -1,5 +1,6 @@
 use crate::TagError;
 use domain::genre::{join_genres, split_genres};
+use domain::release_year::release_year;
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
@@ -49,9 +50,7 @@ pub fn read_track_metadata(path: &str) -> Result<TrackMetadataFullDto, TagError>
     let album = tag.album().map(|s| s.to_string());
     let genre = join_genres(tag.get_strings(ItemKey::Genre));
     let composer = join_genres(tag.get_strings(ItemKey::Composer));
-    let year = tag
-        .get_string(ItemKey::Year)
-        .and_then(|s| s.parse::<u32>().ok());
+    let year = tag_year(tag);
     let track_no = tag.track();
     let track_total = tag.track_total();
     let disc_no = tag.disk();
@@ -104,6 +103,35 @@ fn write_values(tag: &mut Tag, key: ItemKey, edited: Option<&str>) {
     }
 }
 
+/// The year the editor shows. The library scan reads it by the same rule.
+fn tag_year(tag: &Tag) -> Option<u32> {
+    release_year(
+        tag.get_string(ItemKey::RecordingDate),
+        tag.get_string(ItemKey::Year),
+        tag.get_string(ItemKey::OriginalReleaseDate),
+    )
+    .map(u32::from)
+}
+
+/// Writes the year only when it was edited, because the file may hold a full date (`2019-05-03`)
+/// that the editor shows as a year. An edited year goes to the recording date: ID3v2, MP4 and
+/// RIFF tags have no field for a bare year.
+fn write_year(tag: &mut Tag, edited: Option<u32>) {
+    if edited == tag_year(tag) {
+        return;
+    }
+    tag.remove_key(ItemKey::Year);
+    tag.remove_key(ItemKey::RecordingDate);
+    if let Some(year) = edited {
+        tag.insert_text(ItemKey::RecordingDate, year.to_string());
+        return;
+    }
+    // The year that was shown came from the original date, or it would show up now.
+    if tag_year(tag).is_some() {
+        tag.remove_key(ItemKey::OriginalReleaseDate);
+    }
+}
+
 /// Writes the modified tags straight into the audio file.
 pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(), TagError> {
     let mut tagged_file = Probe::open(path)
@@ -133,13 +161,7 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
     write_values(tag, ItemKey::Genre, meta.genre.as_deref());
     write_values(tag, ItemKey::Composer, meta.composer.as_deref());
 
-    let year = meta.year.map(|year| year.to_string());
-    let current_year = tag
-        .get_string(ItemKey::Year)
-        .and_then(|text| text.parse::<u32>().ok());
-    if meta.year != current_year {
-        write_text(tag, ItemKey::Year, year.as_deref());
-    }
+    write_year(tag, meta.year);
 
     if meta.track_no != tag.track() {
         match meta.track_no {
