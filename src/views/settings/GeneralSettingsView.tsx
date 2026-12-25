@@ -3,10 +3,8 @@ import { Settings } from '../../components/ui/icons';
 import { Button, SegmentedControl, SettingRow, SettingsGroup } from '../../components/ui';
 import { LanguageSelector } from '../../components/common/LanguageSelector';
 import { type Language } from '../../i18n';
-import { requestOpenSettings } from '../../state/settingsNavigation';
 import type { AlbumPlaybackBehavior } from '../../types/player';
 import type { AudioSettingsProps } from './audio/audioSettingsProps';
-import { fmt } from '../../utils/fmt';
 import { SettingsPage } from './SettingsPage';
 import { ToggleRow } from './ToggleRow';
 
@@ -46,10 +44,10 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
   onToggleListeningHistory,
   onOpenOnboarding,
 }) => {
-  const albumModes: { id: AlbumPlaybackBehavior; label: string; short: string }[] = [
-    { id: 'replace', label: loc.settings.albumPlaybackReplace, short: loc.settings.albumModeReplace },
-    { id: 'append', label: loc.settings.albumPlaybackAppend, short: loc.settings.albumModeAppend },
-    { id: 'single', label: loc.settings.albumPlaybackSingle, short: loc.settings.albumModeSingle },
+  const albumModes: { value: AlbumPlaybackBehavior; label: string }[] = [
+    { value: 'replace', label: loc.settings.albumModeReplace },
+    { value: 'append', label: loc.settings.albumModeAppend },
+    { value: 'single', label: loc.settings.albumModeSingle },
   ];
 
   return (
@@ -65,13 +63,11 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
       <SettingsGroup label={loc.settings.group.startup}>
         <ToggleRow
           title={loc.settings.restoreSessionTitle}
-          description={loc.settings.restoreSessionDesc}
           checked={restoreSessionOnStartup}
           onChange={onToggleRestoreSessionOnStartup}
         />
         <ToggleRow
           title={loc.settings.closeToTray}
-          description={loc.settings.closeToTrayDesc}
           checked={closeToTray}
           onChange={onToggleCloseToTray}
         />
@@ -90,25 +86,17 @@ export const GeneralSettingsView: React.FC<GeneralSettingsViewProps> = ({
             <SegmentedControl
               size="sm"
               label={loc.settings.albumPlaybackTitle}
-              items={albumModes.map((m) => ({ value: m.id, label: m.short }))}
+              items={albumModes}
               value={albumPlaybackMode}
               onChange={onSetAlbumPlaybackMode}
             />
           }
-        >
-          <p className="text-xs text-fg-muted">{albumModes.find((m) => m.id === albumPlaybackMode)?.label}</p>
-        </SettingRow>
+        />
         <ToggleRow
           title={loc.settings.recapTitle}
           description={loc.settings.recapDesc}
           checked={listeningHistoryEnabled}
           onChange={onToggleListeningHistory}
-        />
-        <SettingRow
-          compact
-          title={fmt(loc.maintenance.resetTitle, loc.backup.parts.plays.title)}
-          description={loc.backup.parts.plays.desc}
-          control={<Button onClick={() => requestOpenSettings('data')}>{loc.maintenance.openPage}</Button>}
         />
         <SettingRow
           compact
