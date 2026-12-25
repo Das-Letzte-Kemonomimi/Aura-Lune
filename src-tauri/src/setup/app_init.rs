@@ -126,6 +126,7 @@ struct AppStateParts<'a> {
     rt: Arc<tokio::runtime::Runtime>,
     engine: Arc<AudioEngine>,
     db: Arc<Database>,
+    data_dir: &'a Path,
     cache_dir: &'a Path,
     integrations: MediaIntegrations,
     providers: ProviderRuntime,
@@ -138,6 +139,7 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
         rt,
         engine,
         db,
+        data_dir,
         cache_dir,
         integrations,
         providers,
@@ -156,10 +158,15 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
         sound_profiles: SoundProfiles::new(engine.clone(), db.clone()),
         queue_saver: QueueSaver::spawn(&rt, engine.clone(), db.clone()),
         session_saver: SessionSaver::spawn(&rt, engine.clone(), db.clone(), radio.clone()),
-        ytdlp_downloads: Arc::new(crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
-            db.clone(),
-            scanner.clone(),
-        )),
+        ytdlp_downloads: Arc::new(
+            crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
+                db.clone(),
+                scanner.clone(),
+            )
+            .with_youtube_cookies(
+                crate::commands::integrations::search::youtube_cookies_file(data_dir),
+            ),
+        ),
         mb: Arc::new(MusicBrainzClient::new()),
         cover_archive: Arc::new(CoverArtArchiveClient::new(cache_dir)),
         autoeq: AutoEqCatalogClient::new(cache_dir),
@@ -235,6 +242,7 @@ pub fn init_app(
         rt,
         engine: engine.clone(),
         db: Arc::new(db),
+        data_dir: &data_dir,
         cache_dir: &cache_dir,
         integrations,
         providers: ProviderRuntime::new(&settings, data_dir.clone()),

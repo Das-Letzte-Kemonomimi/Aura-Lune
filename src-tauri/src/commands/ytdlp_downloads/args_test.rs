@@ -63,6 +63,8 @@ fn build_download_args_includes_ignore_config_and_playlist_selection() {
         is_playlist: true,
         max_items: Some(10),
         selected_indices: &[1, 3, 5],
+        cookies_path: None,
+        use_fallback_client: false,
     });
     assert!(args.iter().any(|a| a == "--ignore-config"));
     assert!(args.iter().any(|a| a == "--yes-playlist"));
@@ -85,10 +87,105 @@ fn build_download_args_uses_no_playlist_for_single_track() {
         is_playlist: false,
         max_items: Some(5),
         selected_indices: &[1, 2],
+        cookies_path: None,
+        use_fallback_client: false,
     });
     assert!(args.iter().any(|a| a == "--no-playlist"));
     assert!(!args.iter().any(|a| a == "--playlist-items"));
     assert!(!args.iter().any(|a| a == "--max-downloads"));
+}
+
+fn track_spec<'a>(url: &'a str, cookies_path: Option<&'a Path>) -> DownloadArgsSpec<'a> {
+    DownloadArgsSpec {
+        url,
+        output_template: "/tmp/out/%(title)s.%(ext)s",
+        audio_fmt: "best",
+        bitrate: "0",
+        is_playlist: false,
+        max_items: None,
+        selected_indices: &[],
+        cookies_path,
+        use_fallback_client: false,
+    }
+}
+
+const TRACK_URL: &str = "https://music.youtube.com/watch?v=abc";
+
+#[test]
+fn guest_youtube_download_starts_with_the_client_playback_uses() {
+    let args = build_download_args(&track_spec(TRACK_URL, None));
+
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--extractor-args", "youtube:player_client=visionos"])
+    );
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--concurrent-fragments", "4"])
+    );
+    assert!(!args.iter().any(|a| a == "--cookies"));
+}
+
+#[test]
+fn retry_leaves_the_player_clients_to_ytdlp() {
+    let args = build_download_args(&DownloadArgsSpec {
+        use_fallback_client: true,
+        ..track_spec(TRACK_URL, None)
+    });
+
+    assert!(!args.iter().any(|a| a == "--extractor-args"));
+}
+
+#[test]
+fn playlist_download_keeps_ytdlp_clients_for_every_track() {
+    let args = build_download_args(&DownloadArgsSpec {
+        is_playlist: true,
+        ..track_spec("https://music.youtube.com/playlist?list=PL123", None)
+    });
+
+    assert!(!args.iter().any(|a| a == "--extractor-args"));
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--concurrent-fragments", "4"])
+    );
+}
+
+#[test]
+fn signed_in_youtube_download_passes_the_cookies_and_keeps_ytdlp_clients() {
+    let cookies = Path::new("/data/providers/youtube/cookies.txt");
+    let args = build_download_args(&track_spec(TRACK_URL, Some(cookies)));
+
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--cookies", "/data/providers/youtube/cookies.txt"])
+    );
+    // The first client takes no cookies; naming it would cost the formats of a paid account.
+    assert!(!args.iter().any(|a| a == "--extractor-args"));
+}
+
+#[test]
+fn download_from_another_site_never_gets_the_youtube_session() {
+    let cookies = Path::new("/data/providers/youtube/cookies.txt");
+    for url in [
+        "https://soundcloud.com/artist/track",
+        "https://youtube.com.example.org/watch?v=abc",
+        "http://music.youtube.com/watch?v=abc",
+    ] {
+        let args = build_download_args(&track_spec(url, Some(cookies)));
+        assert!(!args.iter().any(|a| a == "--cookies"), "{url}");
+        assert!(!args.iter().any(|a| a == "--extractor-args"), "{url}");
+        assert_eq!(args.last().map(String::as_str), Some(url));
+    }
+}
+
+#[test]
+fn youtube_addresses_are_recognised_by_host() {
+    assert!(is_youtube_url("https://music.youtube.com/watch?v=abc"));
+    assert!(is_youtube_url("https://www.youtube.com/playlist?list=PL1"));
+    assert!(is_youtube_url("https://youtube.com/watch?v=abc"));
+    assert!(is_youtube_url("https://youtu.be/abc"));
+    assert!(!is_youtube_url("https://notyoutube.com/watch?v=abc"));
+    assert!(!is_youtube_url("not a url"));
 }
 
 #[test]

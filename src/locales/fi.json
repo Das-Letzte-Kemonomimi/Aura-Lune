@@ -2507,7 +2507,6 @@
     "done": "Valmis",
     "errorInvalidUrl": "Anna kelvollinen URL.",
     "errorExtract": "Äänivirran purkaminen URL-osoitteesta epäonnistui: {0}",
-    "flacLosslessNotice": "FLAC-muoto koodaa häviötöntä bittitarkkaa ääntä säilyttäen koko alkuperäisen taajuusalueen.",
     "originalNotice": "Tallentaa äänen täsmälleen sellaisena kuin sivusto sen lähettää (yleensä Opus tai AAC) ilman uudelleenkoodausta: lähteen paras laatu pienimmässä tiedostossa.",
     "downloadPlaylistLabel": "Lataa koko soittolista / albumi / SoundCloud-kanava",
     "downloadPlaylistDesc": "Purkaa kaikki kappaleet kokoelman verkko-osoitteesta ja indeksoi ne kirjastoon",
@@ -3222,7 +3221,6 @@
     "selectAtLeastOne": "Valitse vähintään yksi kappale soittolistalta.",
     "formatOggDesc": "Ogg Vorbis",
     "formatWavDesc": "Pakkaamaton PCM",
-    "wavNotice": "WAV tallentaa pakkaamattoman PCM-äänen ilman häviötä (muunto vaatii ffmpeg-työkalun).",
     "autoQueueToggle": "Lisää jonoon valmistuttua",
     "autoPlayFirstToggle": "Toista ensimmäinen kappale automaattisesti",
     "queueTitle": "Latausjono",
@@ -3252,7 +3250,9 @@
     "addedToDownloads": "Lisätty latauksiin",
     "showDownloads": "Näytä",
     "downloadingCount": "Ladataan {0}/{1}",
-    "activeCount": "Lataukset: {0} käynnissä"
+    "activeCount": "Lataukset: {0} käynnissä",
+    "formatNoteLossless": "{0} ei lisää laatua. Sivustot lähettävät pakattua ääntä, joten tiedosto on moninkertaisesti suurempi ja kuulostaa samalta kuin ”{1}”.",
+    "formatNoteReencode": "Jos sivusto ei jo lähetä {0}-muotoa, muunnos pakkaa äänen toiseen kertaan ja laatu heikkenee hieman. ”{1}” säilyttää äänen sellaisenaan."
   },
   "backup": {
     "title": "Varmuuskopio",

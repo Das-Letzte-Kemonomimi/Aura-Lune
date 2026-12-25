@@ -2507,7 +2507,6 @@
     "done": "Actum",
     "errorInvalidUrl": "Rogo validum URL inscribe.",
     "errorExtract": "Fluxum soni ex URL extrahere non contigit: {0}",
-    "flacLosslessNotice": "Formatum FLAC sonum sine iactura exacte (bit-perfect) codificat, plenum spectrum retinens.",
     "originalNotice": "Sonum servat prorsus ut situs eum mittit (plerumque Opus vel AAC), sine nova codificatione: optima fontis qualitas in minimo fasciculo.",
     "downloadPlaylistLabel": "Totam indicem cantuum / album / canalem SoundCloud extrahere",
     "downloadPlaylistDesc": "Omnes modos ex nexu collectionis extrahit et in bibliotheca ordinat",
@@ -3222,7 +3221,6 @@
     "selectAtLeastOne": "Saltem unum cantum ex indice elige.",
     "formatOggDesc": "Ogg Vorbis",
     "formatWavDesc": "PCM sine compressione",
-    "wavNotice": "WAV sonum PCM sine damno servat (conversio ffmpeg requirit).",
     "autoQueueToggle": "Ad ordinem post finem adde",
     "autoPlayFirstToggle": "Primum cantum sponte cane",
     "queueTitle": "Ordo receptionum",
@@ -3252,7 +3250,9 @@
     "addedToDownloads": "Receptis additum",
     "showDownloads": "Ostende",
     "downloadingCount": "Recipitur {0} ex {1}",
-    "activeCount": "Recepta: {0} in cursu"
+    "activeCount": "Recepta: {0} in cursu",
+    "formatNoteLossless": "{0} qualitatem addere non potest. Situs sonum compressum mittunt, itaque plica multo maior fit et idem sonat ac «{1}».",
+    "formatNoteReencode": "Nisi situs iam {0} mittit, conversio sonum iterum comprimit et paulum qualitatis amittit. «{1}» eum integrum servat."
   },
   "backup": {
     "title": "Exemplar servatum",

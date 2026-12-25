@@ -209,6 +209,175 @@ async fn cancel_kills_running_process_and_cleans_part_files() {
     );
 }
 
+/// A fake yt-dlp that logs its arguments, one run per line, and downloads `out_file`. With
+/// `fail_first_client` it refuses a run that names the first player client, as YouTube sometimes does.
+fn logging_script(
+    sb: &TestSandbox,
+    log_file: &std::path::Path,
+    out_file: &std::path::Path,
+    fail_first_client: bool,
+) -> PathBuf {
+    let refusal = if fail_first_client {
+        "case \"$*\" in *player_client=visionos*)\n\
+           echo 'ERROR: [youtube] vid1: Requested format is not available' >&2\n\
+           exit 1;;\n\
+         esac\n"
+    } else {
+        ""
+    };
+    sb.write_script(
+        "fake-yt-dlp.sh",
+        &format!(
+            "#!/bin/sh\n\
+             echo \"$*\" >> '{log}'\n\
+             {refusal}\
+             cp '{fix}' '{out}'\n\
+             printf 'AURALUNE_DONE\\tvid1\\thttps://music.youtube.com/watch?v=vid1\\t{out}\\n'\n",
+            log = log_file.display(),
+            fix = fixture_opus().display(),
+            out = out_file.display(),
+        ),
+    )
+}
+
+fn logged_runs(log_file: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(log_file)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+#[tokio::test]
+async fn guest_download_retries_once_with_the_default_clients() {
+    let sb = TestSandbox::new("retry");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let log_file = sb.root.join("runs.log");
+    let script = logging_script(&sb, &log_file, &sb.dest_dir.join("Retried.opus"), true);
+
+    let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    });
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: "https://music.youtube.com/watch?v=vid1".to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!(finished.error, None);
+    assert_eq!(finished.completed_items, 1);
+
+    let runs = logged_runs(&log_file);
+    assert_eq!(runs.len(), 2, "one refused run, then one retry");
+    assert!(runs[0].contains("player_client=visionos"));
+    assert!(!runs[1].contains("--extractor-args"));
+}
+
+#[tokio::test]
+async fn failed_download_from_another_site_is_not_run_twice() {
+    let sb = TestSandbox::new("no-retry");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let log_file = sb.root.join("runs.log");
+    let script = sb.write_script(
+        "fake-yt-dlp.sh",
+        &format!(
+            "#!/bin/sh\necho \"$*\" >> '{}'\necho 'ERROR: Unable to download webpage' >&2\nexit 1\n",
+            log_file.display()
+        ),
+    );
+
+    let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    });
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: "https://soundcloud.com/artist/track".to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Failed);
+    assert!(
+        finished
+            .error
+            .unwrap()
+            .contains("Unable to download webpage")
+    );
+    assert_eq!(logged_runs(&log_file).len(), 1);
+}
+
+#[tokio::test]
+async fn signed_in_download_uses_the_youtube_session() {
+    let sb = TestSandbox::new("cookies");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let log_file = sb.root.join("runs.log");
+    let cookies = sb.root.join("cookies.txt");
+    std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
+    let script = logging_script(&sb, &log_file, &sb.dest_dir.join("Signed In.opus"), false);
+
+    let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    })
+    .with_youtube_cookies(cookies.clone());
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: "https://music.youtube.com/watch?v=vid1".to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+
+    let runs = logged_runs(&log_file);
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].contains(&format!("--cookies {}", cookies.display())));
+    assert!(!runs[0].contains("--extractor-args"));
+}
+
+#[tokio::test]
+async fn signed_out_download_passes_no_cookie_file() {
+    let sb = TestSandbox::new("signed-out");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let log_file = sb.root.join("runs.log");
+    let script = logging_script(&sb, &log_file, &sb.dest_dir.join("Guest.opus"), false);
+
+    // The sign-in keeps its cookies here, but nobody is signed in: the file does not exist.
+    let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    })
+    .with_youtube_cookies(sb.root.join("cookies.txt"));
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: "https://music.youtube.com/watch?v=vid1".to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+
+    let runs = logged_runs(&log_file);
+    assert!(!runs[0].contains("--cookies"));
+    assert!(runs[0].contains("player_client=visionos"));
+}
+
 #[tokio::test]
 async fn fifo_queue_respects_concurrency_one() {
     let sb = TestSandbox::new("fifo");

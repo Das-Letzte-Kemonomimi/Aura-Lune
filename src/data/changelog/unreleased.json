@@ -17,6 +17,14 @@
     {
       "en": "Search has a new look: one large search field, your music sources as tabs right under it, and results that start with the best match beside the songs, followed by rows of playlists, albums and artists. \"Show all\" on a row lists everything found of that kind.",
       "pl": "Wyszukiwarka ma nowy wygląd: jedno duże pole wyszukiwania, źródła muzyki jako karty tuż pod nim, a wyniki zaczynają się od najlepszego trafienia obok utworów, pod którymi są rzędy playlist, albumów i wykonawców. „Pokaż wszystkie” przy rzędzie pokazuje wszystko, co znaleziono w danej kategorii."
+    },
+    {
+      "en": "Downloads from YouTube Music now use your sign-in, as playback does, so a Premium account can download in the quality it streams. Downloads are also faster, and a guest download that YouTube refuses is tried once more another way.",
+      "pl": "Pobieranie z YouTube Music korzysta teraz z Twojego logowania, tak jak odtwarzanie, więc konto Premium może pobierać w jakości, w której odtwarza. Pobieranie jest też szybsze, a pobranie bez logowania odrzucone przez YouTube jest ponawiane raz w inny sposób."
+    },
+    {
+      "en": "The download form and the download settings now say what a format other than Original costs: FLAC and WAV only make the file bigger, and MP3 and similar formats compress the audio a second time.",
+      "pl": "Formularz pobierania i ustawienia pobierania informują teraz, ile kosztuje format inny niż Oryginał: FLAC i WAV tylko powiększają plik, a MP3 i podobne formaty kompresują dźwięk po raz drugi."
     }
   ],
   "fixed": [

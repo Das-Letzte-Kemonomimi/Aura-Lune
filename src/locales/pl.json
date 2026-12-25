@@ -2507,7 +2507,6 @@
     "done": "Gotowe",
     "errorInvalidUrl": "Wprowadź poprawny adres URL.",
     "errorExtract": "Nie udało się wyodrębnić audio z podanego adresu: {0}",
-    "flacLosslessNotice": "Format FLAC koduje dźwięk bezstratnie (bit-perfect) z zachowaniem pełnego pasma źródłowego.",
     "originalNotice": "Zapisuje dźwięk dokładnie tak, jak wysyła go serwis (zwykle Opus lub AAC), bez ponownego kodowania: najlepsza jakość, jaką ma źródło, w najmniejszym pliku.",
     "downloadPlaylistLabel": "Pobierz całą playlistę / album / kanał SoundCloud",
     "downloadPlaylistDesc": "Wyodrębnia wszystkie utwory z linku zbiorczego i kolejkuje je w bibliotece",
@@ -3222,7 +3221,6 @@
     "selectAtLeastOne": "Wybierz co najmniej jeden utwór z playlisty.",
     "formatOggDesc": "Ogg Vorbis",
     "formatWavDesc": "Nieskompresowany PCM",
-    "wavNotice": "WAV zapisuje nieskompresowane audio PCM bez strat (konwersja wymaga ffmpeg).",
     "autoQueueToggle": "Dodaj do kolejki po ukończeniu",
     "autoPlayFirstToggle": "Odtwórz pierwszy utwór automatycznie",
     "queueTitle": "Kolejka pobierania",
@@ -3252,7 +3250,9 @@
     "addedToDownloads": "Dodano do pobierania",
     "showDownloads": "Pokaż",
     "downloadingCount": "Pobieranie {0} z {1}",
-    "activeCount": "Pobieranie: {0} w toku"
+    "activeCount": "Pobieranie: {0} w toku",
+    "formatNoteLossless": "{0} nie doda jakości. Serwisy wysyłają dźwięk skompresowany, więc plik będzie kilka razy większy, a zabrzmi tak samo jak w formacie „{1}”.",
+    "formatNoteReencode": "Jeśli serwis nie wysyła już formatu {0}, konwersja kompresuje dźwięk po raz drugi i odbiera mu nieco jakości. Format „{1}” zachowuje go bez zmian."
   },
   "backup": {
     "title": "Kopia zapasowa",

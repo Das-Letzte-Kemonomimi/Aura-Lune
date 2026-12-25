@@ -2507,7 +2507,6 @@
     "done": "Done",
     "errorInvalidUrl": "Please enter a valid URL.",
     "errorExtract": "Failed to extract audio stream from URL: {0}",
-    "flacLosslessNotice": "FLAC format encodes lossless bit-perfect audio preserving all original frequency spectrum.",
     "originalNotice": "Saves the audio exactly as the site sends it (usually Opus or AAC), with no re-encoding: the best quality the source has, in the smallest file.",
     "downloadPlaylistLabel": "Download full playlist / album / SoundCloud channel",
     "downloadPlaylistDesc": "Extracts all tracks from collection URL and indexes them in library",
@@ -3222,7 +3221,6 @@
     "selectAtLeastOne": "Select at least one track from the playlist.",
     "formatOggDesc": "Ogg Vorbis",
     "formatWavDesc": "Uncompressed PCM",
-    "wavNotice": "WAV saves uncompressed PCM audio without quality loss (requires ffmpeg for conversion).",
     "autoQueueToggle": "Add to queue when finished",
     "autoPlayFirstToggle": "Play first track automatically",
     "queueTitle": "Download Queue",
@@ -3252,7 +3250,9 @@
     "addedToDownloads": "Added to downloads",
     "showDownloads": "Show",
     "downloadingCount": "Downloading {0} of {1}",
-    "activeCount": "Downloads: {0} in progress"
+    "activeCount": "Downloads: {0} in progress",
+    "formatNoteLossless": "{0} cannot add quality. Sites send compressed audio, so the file gets several times bigger and sounds the same as {1}.",
+    "formatNoteReencode": "Unless the site already sends {0}, converting compresses the audio a second time and loses a little quality. {1} keeps it as sent."
   },
   "backup": {
     "title": "Backup",

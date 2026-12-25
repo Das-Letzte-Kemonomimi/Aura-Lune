@@ -3,7 +3,13 @@ import { Button, Callout, Select, SegmentedControl, SettingRow, SettingsGroup } 
 import { FolderOpen } from '../../components/ui/icons';
 import { MAX_CONCURRENCY_CHOICES, type DownloadsManager } from '../../hooks/useDownloadsManager';
 import type { Translations } from '../../i18n';
-import { BITRATES, defaultBitrateFor, downloadFormats, folderLayouts } from '../downloads/downloadFormatModel';
+import {
+  BITRATES,
+  defaultBitrateFor,
+  downloadFormats,
+  folderLayouts,
+  formatQualityNote,
+} from '../downloads/downloadFormatModel';
 import { ToggleRow } from './ToggleRow';
 
 export type DownloadDefaults = Pick<
@@ -63,6 +69,7 @@ export const DownloadDefaultsGroup: React.FC<{ loc: Translations; downloads: Dow
       <SettingRow
         compact
         title={loc.urlImport.targetFormat}
+        description={formatQualityNote(loc, downloads.defaultFormat)}
         control={
           <Select
             aria-label={loc.urlImport.targetFormat}
