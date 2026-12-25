@@ -6,6 +6,7 @@ use crate::model::{
     BrowseSection, CatalogItem, PROVIDER_COVER_URL_PREFIX, ProviderAuthStatus, ResolvedStream,
     build_provider_cover_url,
 };
+use crate::redirects;
 use metadata::http::{
     BodyError, LazyClient, RateLimiter, read_bounded_body, send_with_retry, send_with_retry_paced,
 };
@@ -39,6 +40,8 @@ impl ProviderHttp {
     }
 
     /// Direct HTTP client bypassing system proxies (for self-hosted LAN/localhost servers).
+    /// Send its requests through [`Self::send`] or [`Self::send_once`]: the client alone does not
+    /// follow a redirect to another host.
     pub fn new_direct(timeout: Duration) -> Self {
         Self {
             client: LazyClient::with_builder(build_direct_client, timeout),
@@ -50,16 +53,13 @@ impl ProviderHttp {
         self.client.client().map_err(request_failed)
     }
 
+    /// Sends with retries. Another host the server redirects to gets no credentials.
     pub async fn send(
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, ProviderError> {
-        // Every attempt waits for its turn, not only the first one.
-        match &self.rate_limiter {
-            Some(limiter) => send_with_retry_paced(request, limiter).await,
-            None => send_with_retry(request).await,
-        }
-        .map_err(request_failed)
+        let (response, _) = self.send_and_follow(request, true).await?;
+        Ok(response)
     }
 
     /// Sends exactly once. For requests that change something: repeating one that timed out
@@ -68,10 +68,61 @@ impl ProviderHttp {
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, ProviderError> {
-        if let Some(limiter) = &self.rate_limiter {
-            limiter.wait().await;
+        let (response, _) = self.send_tracking_host(request).await?;
+        Ok(response)
+    }
+
+    /// [`Self::send_once`] that also tells whether a redirect led away from the first host.
+    pub(crate) async fn send_tracking_host(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<(reqwest::Response, bool), ProviderError> {
+        self.send_and_follow(request, false).await
+    }
+
+    async fn send_and_follow(
+        &self,
+        request: reqwest::RequestBuilder,
+        retry: bool,
+    ) -> Result<(reqwest::Response, bool), ProviderError> {
+        let sent = request.try_clone().and_then(|copy| copy.build().ok());
+        let mut response = self.dispatch(request, retry).await?;
+        let mut hosts_left = 0;
+        while let Some(target) = redirects::pending_target(&response) {
+            let Some((method, headers)) = sent.as_ref().and_then(redirects::for_other_host) else {
+                return Err(ProviderError::Network(format!(
+                    "The server redirects to another address ({}). Enter that address in Providers.",
+                    target.host_str().unwrap_or_default()
+                )));
+            };
+            if hosts_left == redirects::MAX_REDIRECTS {
+                return Err(ProviderError::Network(
+                    "HTTP request failed: too many redirects".to_string(),
+                ));
+            }
+            hosts_left += 1;
+            let onward = self.client()?.request(method, target).headers(headers);
+            response = self.dispatch(onward, retry).await?;
         }
-        request.send().await.map_err(request_failed)
+        Ok((response, hosts_left > 0))
+    }
+
+    async fn dispatch(
+        &self,
+        request: reqwest::RequestBuilder,
+        retry: bool,
+    ) -> Result<reqwest::Response, ProviderError> {
+        // Every attempt waits for its turn, not only the first one.
+        match (&self.rate_limiter, retry) {
+            (Some(limiter), true) => send_with_retry_paced(request, limiter).await,
+            (None, true) => send_with_retry(request).await,
+            (Some(limiter), false) => {
+                limiter.wait().await;
+                request.send().await
+            }
+            (None, false) => request.send().await,
+        }
+        .map_err(request_failed)
     }
 }
 
@@ -99,6 +150,7 @@ fn build_direct_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Er
         .user_agent(metadata::http::USER_AGENT)
         .connect_timeout(Duration::from_secs(5).min(timeout))
         .timeout(timeout)
+        .redirect(redirects::same_host_policy())
         .build()
 }
 

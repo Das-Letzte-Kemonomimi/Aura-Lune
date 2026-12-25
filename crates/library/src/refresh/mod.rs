@@ -9,6 +9,7 @@ mod changed_paths;
 mod progress;
 mod quick;
 mod relink;
+mod scan;
 mod tags;
 
 use crate::file_check::{FileChecker, check_again};
@@ -31,7 +32,8 @@ pub use changed_paths::refresh_changed_paths;
 pub use progress::*;
 use progress::{Reporter, is_cancelled, report};
 use quick::{check_files, forget_dead_aliases, refresh_quick};
-use relink::{merge_duplicates, relink_missing, sort_missing};
+use relink::{find_moved, merge_duplicates, relink_missing};
+pub use scan::{LibraryScan, scan_into_library};
 use tags::TagReader;
 
 /// Runs a library refresh. `roots` are the stored library folders (anchors for the
@@ -60,7 +62,7 @@ pub async fn refresh_library_with_cancel(
 ) -> Result<RefreshSummary, LibraryError> {
     let reporter: Reporter = Arc::new(progress);
     let mut summary = RefreshSummary::default();
-    let roots: Vec<PathBuf> = roots.iter().filter(|r| r.is_absolute()).cloned().collect();
+    let roots = absolute(roots);
 
     report(&reporter, RefreshPhase::Preparing, 0, 0);
     if is_cancelled(cancel.as_ref()) {
@@ -76,7 +78,7 @@ pub async fn refresh_library_with_cancel(
             backup_path.as_deref(),
             cancel,
             &reporter,
-            summary,
+            None,
         )
         .await;
     }
@@ -139,20 +141,27 @@ pub async fn refresh_library_with_cancel(
         return Ok(summary);
     }
     let statuses = Arc::new(statuses);
-    // Read after the tags: they may have changed any row.
-    let mut rows = Arc::new(db.list_refresh_rows().await?);
     if statuses.values().any(|k| *k == MissingKind::Missing) {
-        let moved_before = summary.relinked;
-        let gone = sort_missing(db, &roots, &rows, &statuses, &copies_away, &mut summary).await?;
-        relink_missing(db, gone, &reporter, &mut summary).await?;
-        if summary.relinked > moved_before || summary.missing_removed > 0 {
-            rows = Arc::new(db.list_refresh_rows().await?);
+        let gone = find_moved(
+            &reader,
+            &roots,
+            &check.walk_dirs,
+            &statuses,
+            &copies_away,
+            &mut summary,
+        )
+        .await?;
+        if summary.cancelled {
+            return Ok(summary);
         }
+        relink_missing(db, gone, &reporter, &mut summary).await?;
     }
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
     }
+    // Read after the tags and the moves: they may have changed any row.
+    let rows = Arc::new(db.list_refresh_rows().await?);
     merge_duplicates(
         db,
         &rows,
@@ -174,6 +183,10 @@ pub async fn refresh_library_with_cancel(
 
     info!("Library refresh ({mode:?}) finished: {summary:?}");
     Ok(summary)
+}
+
+fn absolute(roots: &[PathBuf]) -> Vec<PathBuf> {
+    roots.iter().filter(|r| r.is_absolute()).cloned().collect()
 }
 
 /// Brings albums and artists in line with the tags.

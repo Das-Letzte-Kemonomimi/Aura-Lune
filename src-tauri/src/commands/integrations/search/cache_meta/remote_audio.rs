@@ -1,6 +1,7 @@
 //! Downloads a remote stream into the cache.
 
 use super::*;
+use providers::ProviderHttp;
 
 const MAX_REMOTE_AUDIO_CACHE_BYTES: usize = 128 * 1024 * 1024;
 
@@ -25,18 +26,9 @@ fn extension_from_mime_or_url(mime: Option<&str>, url: &str) -> &'static str {
     }
 }
 
-fn shared_remote_http_client() -> Option<&'static reqwest::Client> {
-    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
-    CLIENT
-        .get_or_init(|| {
-            reqwest::Client::builder()
-                .no_proxy()
-                .timeout(std::time::Duration::from_secs(60))
-                .build()
-                .ok()
-        })
-        .as_ref()
-}
+/// Follows redirects, but sends the stream's headers only to the server they belong to.
+static REMOTE_HTTP: LazyLock<ProviderHttp> =
+    LazyLock::new(|| ProviderHttp::new_direct(std::time::Duration::from_secs(60)));
 
 struct PartFileCleanup(Option<PathBuf>);
 
@@ -75,12 +67,11 @@ pub(super) async fn download_remote_stream_to_cache(
         return Some(existing);
     }
 
-    let client = shared_remote_http_client()?;
-    let mut req = client.get(&stream.url);
+    let mut req = REMOTE_HTTP.client().ok()?.get(&stream.url);
     for (k, v) in &stream.headers {
         req = req.header(k.as_str(), v.as_str());
     }
-    let mut resp = req.send().await.ok()?;
+    let mut resp = REMOTE_HTTP.send_once(req).await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -184,3 +175,7 @@ pub async fn resolve_provider_audio_path(
          Check that the stream cache is turned on in Settings → Providers.",
     ))
 }
+
+#[cfg(test)]
+#[path = "remote_audio_test.rs"]
+mod tests;

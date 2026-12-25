@@ -15,10 +15,10 @@ use backups::{
 pub(super) use backups::{next_backup_path, prepare_backup, prune_old_backups};
 use library::{RefreshMode, RefreshProgress, RefreshSummary};
 pub(crate) use roots::load_scan_roots;
-pub(super) use roots::save_scan_roots;
 pub use roots::{
     SETTING_LIBRARY_SCAN_ROOTS, merge_scan_roots, remember_scan_roots, validate_library_folder,
 };
+pub(super) use roots::{save_scan_roots, scan_roots_with};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

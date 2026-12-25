@@ -45,6 +45,7 @@ mod sound_profile_test;
 mod spectrum_stereo_test;
 mod spectrum_test;
 mod stem_repeat_test;
+mod stream_headers_test;
 mod tag_preservation_test;
 mod uri_test;
 mod volume_fader_test;
