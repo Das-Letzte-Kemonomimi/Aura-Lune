@@ -10,8 +10,15 @@ function logFailure(action: Promise<unknown>): Promise<void> {
   );
 }
 
+async function loadAndPlay(path: string): Promise<void> {
+  const loaded = await invoke<boolean>('load_file', { path });
+  // Another file was opened since: `play` would reach that one.
+  if (loaded === false) return;
+  await invoke('play');
+}
+
 function playPath(path: string): void {
-  void logFailure(invoke('load_file', { path }).then(() => invoke('play')));
+  void logFailure(loadAndPlay(path));
 }
 
 /**

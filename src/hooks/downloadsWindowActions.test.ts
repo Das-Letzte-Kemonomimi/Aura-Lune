@@ -23,6 +23,13 @@ describe('the playback actions of the downloads window', () => {
     expect(commands()).toEqual(['load_file', 'play']);
   });
 
+  it('leaves a file alone that was opened after this one', async () => {
+    invokeMock.mockResolvedValueOnce(false);
+    DOWNLOADS_WINDOW_ACTIONS.onPlayPath?.('/m/a.opus');
+    await settle();
+    expect(commands()).toEqual(['load_file']);
+  });
+
   it('a failed load does not call play or reject', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     invokeMock.mockRejectedValueOnce({ code: 'io', message: 'Gone' });
