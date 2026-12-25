@@ -3,6 +3,7 @@ import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { usePlaybackController } from './usePlaybackController';
 import { livePlayback } from '../state/livePlayback';
+import { setHostActivity } from '../state/windowActivity';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
 import type { PlaybackQueue } from '../types/queue';
 import { getTranslations } from '../i18n';
@@ -482,6 +483,27 @@ describe('usePlaybackController', () => {
       act(() => result.current.handleToggleMute());
       act(() => result.current.handleToggleMute());
       expect(mockInvoke).toHaveBeenLastCalledWith('set_volume', { volume: 0.3, smooth: true, fadeMs: 15 });
+    });
+
+    it('reads the status when events stop, but not while the window is hidden', async () => {
+      setupHook();
+      await act(async () => {});
+      act(() => emitStatus(playing(1_000)));
+      const reads = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'get_status').length;
+      mockInvoke.mockClear();
+
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(reads()).toBe(0);
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+      expect(reads()).toBeGreaterThan(0);
+
+      act(() => setHostActivity('hidden'));
+      mockInvoke.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(reads()).toBe(0);
+
+      await act(async () => setHostActivity('active'));
+      expect(reads()).toBe(1);
     });
 
     it('keeps the dragged position while the user is seeking', async () => {
