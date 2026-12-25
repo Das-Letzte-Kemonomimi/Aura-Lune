@@ -154,6 +154,33 @@ async fn a_library_song_with_another_ending_is_playable() {
     assert_eq!(refused.unwrap_err().code, ErrorCode::Validation);
 }
 
+/// Media named by content hash: the library lists the file, and the user opens it by its link.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_to_a_library_song_with_another_ending_is_playable() {
+    let dir = TestDir::new("source_library_link");
+    let song = file_in(dir.path(), "a1b2c3");
+    let link = dir.path().join("song.flac");
+    std::os::unix::fs::symlink(&song, &link).unwrap();
+    let private = file_in(dir.path(), "notes.txt");
+    let private_link = dir.path().join("other.flac");
+    std::os::unix::fs::symlink(private, &private_link).unwrap();
+    let db = Database::new_in_memory().await.unwrap();
+    db.upsert_track(&library_track(&canonical(&song)))
+        .await
+        .unwrap();
+
+    let by_path = playable_or_library_source(&db, link.to_str().unwrap()).await;
+    assert_eq!(by_path.unwrap(), canonical(&song));
+
+    let uri = url::Url::from_file_path(&link).unwrap();
+    let by_uri = playable_or_library_source(&db, uri.as_str()).await;
+    assert_eq!(by_uri.unwrap(), canonical(&song));
+
+    let refused = playable_or_library_source(&db, private_link.to_str().unwrap()).await;
+    assert_eq!(refused.unwrap_err().code, ErrorCode::Validation);
+}
+
 fn library_track(path: &str) -> TrackRecord {
     TrackRecord {
         id: 0,
