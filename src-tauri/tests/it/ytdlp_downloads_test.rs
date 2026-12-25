@@ -10,7 +10,7 @@ use downloads::DownloadJobState;
 use library::LibraryScanner;
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
-use lofty::tag::ItemKey;
+use lofty::tag::{ItemKey, ItemValue, TagItem, TagType};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -69,9 +69,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -o) shift
         case "$1" in
-          '_/_/_/%(id)s/%(title)s'*) layout="";;
-          '_/_/_/%(id)s/%(playlist_title'*) layout="Downloads/";;
-          '_/_/_/%(id)s/%(artist'*) layout="Artist/Album/";;
+          '_/_/_/%(id).80B/%(title)s'*) layout="";;
+          '_/_/_/%(id).80B/%(playlist_title'*) layout="Downloads/";;
+          '_/_/_/%(id).80B/%(artist'*) layout="Artist/Album/";;
           *) echo "ERROR: unexpected output template $1" >&2; exit 2;;
         esac;;
     --audio-format) shift; fmt="$1";;
@@ -91,7 +91,7 @@ progress() {
 finish() {
   dir="_/_/_/$1/$layout"
   mkdir -p "$out_dir/$dir"
-  src="$tags/$1.opus"; [ -e "$src" ] || src="$fix"
+  src="$tags/$1.$3"; [ -e "$src" ] || src="$fix"
   cp "$src" "$out_dir/$dir$2.$3"
   printf 'AURALUNE_DONE\t%s\thttps://music.youtube.com/watch?v=%s\t"%s/%s%s.%s"\t{"title": "%s"}\t%s\n' "$1" "$1" "$out_dir" "$dir" "$2" "$3" "$2" "${4:-NA}"
 }
@@ -107,6 +107,10 @@ impl TestSandbox {
             let id = id.split_whitespace().next().unwrap();
             let address = format!("https://music.youtube.com/watch?v={id}");
             write_tagged(&fixture_opus(), &tags.join(format!("{id}.opus")), &address);
+            for ext in ["flac", "m4a", "mp3"] {
+                let tone = fixture_opus().with_file_name(format!("tagged/tone.{ext}"));
+                write_tagged(&tone, &tags.join(format!("{id}.{ext}")), &address);
+            }
         }
         self.write_script(
             "fake-yt-dlp.sh",
@@ -119,12 +123,23 @@ impl TestSandbox {
     }
 }
 
-/// Copies an Opus file and writes `address` into it where yt-dlp does.
+/// Copies an audio file and tags it as yt-dlp does: the video's description, and `address` after
+/// it in Vorbis comments or in the comment elsewhere.
 pub(crate) fn write_tagged(from: &std::path::Path, to: &std::path::Path, address: &str) {
     std::fs::copy(from, to).unwrap();
     let mut file = lofty::read_from_path(to).unwrap();
     let tag = file.primary_tag_mut().expect("the fixtures are tagged");
-    tag.insert_text(ItemKey::Description, address.to_string());
+    tag.remove_key(ItemKey::Comment);
+    tag.remove_key(ItemKey::Description);
+    let text = |text: &str| ItemValue::Text(text.to_string());
+    let video = TagItem::new(ItemKey::Description, text("Provided to YouTube by Label"));
+    // ID3 has no such field.
+    tag.push(video);
+    let key = match tag.tag_type() {
+        TagType::VorbisComments => ItemKey::Description,
+        _ => ItemKey::Comment,
+    };
+    assert!(tag.push(TagItem::new(key, text(address))));
     file.save_to_path(to, WriteOptions::default()).unwrap();
 }
 

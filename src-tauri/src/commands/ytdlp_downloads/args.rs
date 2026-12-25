@@ -164,6 +164,10 @@ pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandErro
 /// neutralise a title or id that is `..`, and each of the three that name a folder could be one.
 pub const STAGING_DEPTH: usize = 3;
 
+/// How much of a video's id names its folder: some sites make an id of the whole query of an
+/// address, which no file name can hold.
+pub const ID_BYTES: usize = 80;
+
 /// Builds the `-o` template, relative to the folder yt-dlp is started in: a path of the user's in
 /// it would have its `$NAME` and `~` expanded, and the files would end up somewhere else. Every
 /// video gets its own folder, so two songs of one title do not overwrite each other.
@@ -177,7 +181,10 @@ pub fn build_output_template(folder_structure: Option<&str>) -> String {
         }
         _ => "%(title)s.%(ext)s",
     };
-    format!("{}%(id)s/{template_rel}", "_/".repeat(STAGING_DEPTH))
+    format!(
+        "{}%(id).{ID_BYTES}B/{template_rel}",
+        "_/".repeat(STAGING_DEPTH)
+    )
 }
 
 /// Format label for an imported file: the chosen target, or with "Original" the file's own extension.

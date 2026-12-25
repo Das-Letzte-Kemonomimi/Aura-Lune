@@ -193,8 +193,8 @@
       "pl": "Gdy części utworów z albumu lub playlisty nie da się pobrać, aplikacja mówi teraz ilu, oznacza je jako nieudane i proponuje spróbować ponownie."
     },
     {
-      "en": "Downloading a song no longer replaces or retags a file of your own that has the same name: the download is saved beside it with a number. Downloading the same song again still updates your earlier download, and cancelling no longer removes other programs' half-finished files from that folder.",
-      "pl": "Pobranie utworu nie zastępuje już Twojego pliku o tej samej nazwie ani nie zmienia jego tagów: pobrany utwór trafia obok, z numerem w nazwie. Ponowne pobranie tego samego utworu nadal aktualizuje wcześniej pobrany plik, a anulowanie nie usuwa już z tego folderu niedokończonych plików innych programów."
+      "en": "Downloading a song no longer replaces or retags a file of your own that has the same name: the download is saved beside it with a number. Downloading a song you already have in that place leaves it as it is, with any tags you changed, and cancelling no longer removes other programs' half-finished files from that folder.",
+      "pl": "Pobranie utworu nie zastępuje już Twojego pliku o tej samej nazwie ani nie zmienia jego tagów: pobrany utwór trafia obok, z numerem w nazwie. Ponowne pobranie utworu, który już tam masz, zostawia go bez zmian, razem z poprawionymi przez Ciebie tagami, a anulowanie nie usuwa już z tego folderu niedokończonych plików innych programów."
     }
   ]
 }

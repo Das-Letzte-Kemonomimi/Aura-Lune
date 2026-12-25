@@ -136,10 +136,12 @@ fn normalize_bitrate_handles_suffixes_and_defaults_to_zero() {
 fn output_template_is_relative_and_starts_with_the_video_folder() {
     assert_eq!(
         build_output_template(Some("flat")),
-        "_/_/_/%(id)s/%(title)s.%(ext)s"
+        "_/_/_/%(id).80B/%(title)s.%(ext)s"
     );
-    assert!(build_output_template(Some("artist_album")).starts_with("_/_/_/%(id)s/%(artist"));
-    assert!(build_output_template(Some("playlist")).starts_with("_/_/_/%(id)s/%(playlist_title"));
+    assert!(build_output_template(Some("artist_album")).starts_with("_/_/_/%(id).80B/%(artist"));
+    assert!(
+        build_output_template(Some("playlist")).starts_with("_/_/_/%(id).80B/%(playlist_title")
+    );
 }
 
 #[test]

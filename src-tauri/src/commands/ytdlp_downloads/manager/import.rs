@@ -128,11 +128,10 @@ impl YtDlpDownloadManager {
         let id = id.unwrap_or_else(|| video_folder.to_string_lossy().into_owned());
         let key = format!("{id}\n{source_url}");
 
-        // One song at a time: another job's check for our own download needs this one's row.
+        // One song at a time: another job may be placing this very song, under the same names.
         let delivered = {
             let _placing = self.placing.lock().await;
             let placement = place(
-                &self.db,
                 &staged,
                 &delivery.dest_dir,
                 &relative,
@@ -143,6 +142,13 @@ impl YtDlpDownloadManager {
             .await;
             match placement {
                 Placement::Placed(path) => Ok(self.import(path, &source_url, None).await),
+                Placement::Kept(path) => {
+                    // The attempt's own copy, which nothing needs.
+                    if let Err(e) = tokio::fs::remove_file(&staged).await {
+                        warn!("Failed to remove {}: {e}", staged.display());
+                    }
+                    Ok(self.keep(path).await)
+                }
                 Placement::Unfinished(path) => {
                     let note = format!(
                         "This song could not be put in its place, so it was saved to {}",
@@ -180,11 +186,41 @@ impl YtDlpDownloadManager {
         }
     }
 
-    async fn index_and_mark(
-        &self,
-        filepath: &Path,
-        source_url: &str,
-    ) -> Result<Option<TrackRecord>, CommandError> {
+    /// The library track of a file that was there already. The file and its source stay as they are.
+    async fn keep(&self, path: PathBuf) -> Delivered {
+        match self.find_or_scan(&path).await {
+            Ok(track) => Delivered {
+                path,
+                track,
+                note: None,
+            },
+            Err(e) => Delivered {
+                path,
+                track: None,
+                note: Some(e.to_string()),
+            },
+        }
+    }
+
+    async fn find_or_scan(&self, path: &Path) -> Result<Option<TrackRecord>, CommandError> {
+        // Also a copy that was merged into another track, which no scan adds again.
+        if let Some(track) = self.find_track(path).await? {
+            return Ok(Some(track));
+        }
+        self.scan(path).await?;
+        self.find_track(path).await
+    }
+
+    async fn find_track(&self, path: &Path) -> Result<Option<TrackRecord>, CommandError> {
+        for spelling in library_paths(path) {
+            if let Some(track) = self.db.find_track_by_path_or_uri(&spelling).await? {
+                return Ok(Some(track));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn scan(&self, filepath: &Path) -> Result<(), CommandError> {
         if !domain::paths::has_allowed_extension(filepath, domain::paths::AUDIO_EXTENSIONS) {
             return Err(CommandError::validation(format!(
                 "The library cannot import this kind of file, so it was only saved: {}",
@@ -196,6 +232,15 @@ impl YtDlpDownloadManager {
             .scan_paths(&paths, &self.db)
             .await
             .map_err(|e| CommandError::from(e).context("Failed to index downloaded track"))?;
+        Ok(())
+    }
+
+    async fn index_and_mark(
+        &self,
+        filepath: &Path,
+        source_url: &str,
+    ) -> Result<Option<TrackRecord>, CommandError> {
+        self.scan(filepath).await?;
 
         let lookup_paths = library_paths(filepath);
         if let Err(e) = self

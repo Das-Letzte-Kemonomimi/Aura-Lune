@@ -3,7 +3,7 @@
 use super::import::{Delivery, StagedSong, staged_file};
 use super::staging::{Staging, remove_abandoned, unreported_songs};
 use super::*;
-use crate::commands::ytdlp_downloads::args::STAGING_DEPTH;
+use crate::commands::ytdlp_downloads::args::{ID_BYTES, STAGING_DEPTH};
 use std::collections::HashSet;
 
 const YTDLP_JOB_TIMEOUT: Duration = Duration::from_secs(60 * 60);
@@ -350,7 +350,8 @@ impl YtDlpDownloadManager {
                     let name = staged.video_folder.file_name()?;
                     Some(name.to_string_lossy().into_owned())
                 })
-                .filter(|id| id != "NA");
+                // A name this long may be a cut id.
+                .filter(|id| id != "NA" && id.len() < ID_BYTES - 3);
             let song = StagedSong {
                 path,
                 video_id,
