@@ -96,11 +96,13 @@ impl DownloadProvider for HttpDownloadProvider {
         cancel_flag: Arc<AtomicBool>,
         progress_callback: Option<Box<dyn Fn(u64, Option<u64>) + Send + Sync>>,
     ) -> Result<DownloadedFile, DownloadError> {
-        // 1. Validate the destination path against path traversal
+        // 1. Validate the destination path against path traversal. From here on only the checked
+        // path is used, with its links resolved.
         let target = destination_path.to_path_buf();
-        tokio::task::spawn_blocking(move || validate_safe_destination_path(&target))
-            .await
-            .map_err(|e| DownloadError::General(e.to_string()))??;
+        let destination_path =
+            tokio::task::spawn_blocking(move || validate_safe_destination_path(&target))
+                .await
+                .map_err(|e| DownloadError::General(e.to_string()))??;
 
         // Make sure the destination directory exists
         if let Some(parent) = destination_path.parent() {
@@ -214,7 +216,7 @@ impl DownloadProvider for HttpDownloadProvider {
         }
 
         // 5. Atomically move the temp file to the destination path
-        tokio::fs::rename(&temp_path, destination_path).await?;
+        tokio::fs::rename(&temp_path, &destination_path).await?;
         temp_guard.disarm();
         info!(
             "Download finished! Saved atomically to: {:?}",
@@ -222,7 +224,7 @@ impl DownloadProvider for HttpDownloadProvider {
         );
 
         Ok(DownloadedFile {
-            path: destination_path.to_path_buf(),
+            path: destination_path,
             sha256: calculated_sha256,
         })
     }

@@ -63,3 +63,45 @@ pub async fn write_atomic_async(
         .await
         .map_err(io::Error::other)?
 }
+
+/// Resolves the symlinks of the nearest existing ancestor (the target file usually
+/// does not exist yet) and appends the remaining components.
+///
+/// Inspects entries with `symlink_metadata` so dangling symlinks are detected and rejected
+/// rather than treated as missing files.
+pub fn resolve_for_write(path: &Path) -> io::Result<PathBuf> {
+    let mut existing = path;
+    let mut rest = Vec::new();
+    loop {
+        match std::fs::symlink_metadata(existing) {
+            Ok(meta) => {
+                let canonical = existing.canonicalize().map_err(|e| {
+                    let reason = if meta.file_type().is_symlink() {
+                        "dangling or unresolvable symlink"
+                    } else {
+                        "path cannot be resolved"
+                    };
+                    io::Error::new(e.kind(), format!("{reason} ({e})"))
+                })?;
+                let mut resolved = domain::paths::strip_verbatim_prefix(canonical);
+                resolved.extend(rest.into_iter().rev());
+                return Ok(resolved);
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                match (existing.parent(), existing.file_name()) {
+                    (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+                        rest.push(name);
+                        existing = parent;
+                    }
+                    _ => return Ok(path.to_path_buf()),
+                }
+            }
+            Err(err) => {
+                return Err(io::Error::new(
+                    err.kind(),
+                    format!("cannot inspect path ({err})"),
+                ));
+            }
+        }
+    }
+}
