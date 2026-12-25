@@ -21,8 +21,8 @@ pub use cover_finder::find_folder_cover;
 pub use folders::{is_folder_available, remove_folder};
 pub use mounts::SETTING_LIBRARY_MOUNT_POINTS;
 pub use refresh::{
-    RefreshMode, RefreshPhase, RefreshProgress, RefreshSummary, refresh_library,
-    refresh_library_with_cancel,
+    RefreshMode, RefreshPhase, RefreshProgress, RefreshSummary, refresh_changed_paths,
+    refresh_library, refresh_library_with_cancel,
 };
 pub use scan_options::{ScanOptions, ScanProgress, ScanProgressFn, WalkProgressFn};
 pub use scanner::{LibraryError, LibraryScanner, ScanSummary};
