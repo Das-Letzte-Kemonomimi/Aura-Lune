@@ -28,22 +28,37 @@ fn tagged_copy(dest: &Path, title: &str) {
 }
 
 fn copy_with_tags(dest: &Path, title: &str, artist: &str, album: &str) {
+    copy_of("test_sine_440hz.opus", dest, title, artist, album, None);
+}
+
+/// Copies `fixture` to `dest` and tags it.
+fn copy_of(
+    fixture: &str,
+    dest: &Path,
+    title: &str,
+    artist: &str,
+    album: &str,
+    track_no: Option<u32>,
+) {
     use lofty::config::WriteOptions;
     use lofty::file::{AudioFile, TaggedFileExt};
     use lofty::probe::Probe;
     use lofty::tag::Accessor;
 
-    let fixture =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test_sine_440hz.opus");
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures")
+        .join(fixture);
     std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
     std::fs::copy(fixture, dest).unwrap();
     let mut tagged = Probe::open(dest).unwrap().read().unwrap();
-    let tag = tagged
-        .primary_tag_mut()
-        .expect("Opus files always carry OpusTags");
+    let tag = tagged.primary_tag_mut().expect("the fixtures are tagged");
     tag.set_title(title.to_string());
     tag.set_artist(artist.to_string());
     tag.set_album(album.to_string());
+    match track_no {
+        Some(number) => tag.set_track(number),
+        None => tag.remove_track(),
+    }
     tagged.save_to_path(dest, WriteOptions::default()).unwrap();
 }
 
@@ -130,7 +145,8 @@ impl Lib {
 
     /// A new playlist holding only `track_id`.
     async fn playlist_with(&self, track_id: i64) -> i64 {
-        let playlist = self.db.create_playlist("Mix").await.unwrap();
+        let name = format!("Mix {track_id}");
+        let playlist = self.db.create_playlist(&name).await.unwrap();
         self.db
             .add_track_to_playlist(playlist, track_id)
             .await
@@ -453,6 +469,131 @@ async fn a_renamed_file_is_not_taken_for_an_older_song_like_it() {
     assert_eq!(lib.paths().await.len(), 2);
 }
 
+/// Renames every `(old, new)` pair at once and checks that the plays and the playlist of each song
+/// went along with its own file.
+async fn assert_each_keeps_its_history(lib: &Lib, root: &Path, renames: &[(PathBuf, PathBuf)]) {
+    let mut playlists = Vec::new();
+    for (n, (old, _)) in renames.iter().enumerate() {
+        let id = lib.id_of(old).await;
+        sqlx::query("UPDATE tracks SET play_count = ?1 WHERE id = ?2;")
+            .bind(10 + n as i64)
+            .bind(id)
+            .execute(lib.db.pool())
+            .await
+            .unwrap();
+        playlists.push(lib.playlist_with(id).await);
+    }
+    let reported: Vec<&Path> = renames
+        .iter()
+        .flat_map(|(old, new)| [old.as_path(), new.as_path()])
+        .collect();
+    for (old, new) in renames {
+        std::fs::rename(old, new).unwrap();
+    }
+
+    let summary = lib.changed(&[root.to_path_buf()], &reported).await;
+
+    assert_eq!(
+        (summary.relinked, summary.missing_removed),
+        (renames.len(), 0)
+    );
+    assert_eq!(lib.paths().await.len(), renames.len());
+    for (n, (_, new)) in renames.iter().enumerate() {
+        let in_playlist = lib.db.get_playlist_tracks(playlists[n]).await.unwrap();
+        assert_eq!(in_playlist.len(), 1);
+        assert_eq!(in_playlist[0].path, new.display().to_string());
+        assert_eq!(in_playlist[0].play_count, Some(10 + n as i64));
+    }
+}
+
+#[tokio::test]
+async fn a_song_in_two_formats_renamed_at_once_keeps_both_histories() {
+    let lib = Lib::new("two_formats").await;
+    let root = lib.work.join("Music");
+    let renames = ["flac", "mp3"].map(|ext| {
+        let old = root.join(format!("01 Song.{ext}"));
+        let fixture = format!("tagged/tone.{ext}");
+        copy_of(&fixture, &old, "Song", "Artist", "Album", Some(1));
+        (old, root.join(format!("01 - Song.{ext}")))
+    });
+    lib.check(std::slice::from_ref(&root)).await;
+    assert_eq!(lib.paths().await.len(), 2);
+
+    assert_each_keeps_its_history(&lib, &root, &renames).await;
+}
+
+#[tokio::test]
+async fn songs_of_one_name_on_an_album_renamed_at_once_keep_their_histories() {
+    let lib = Lib::new("interludes").await;
+    let root = lib.work.join("Music");
+    // The new names sort the other way round, so the order of the files gives nothing away.
+    let renames = [(3, "c"), (7, "b"), (11, "a")].map(|(number, name)| {
+        let old = root.join(format!("{number:02} Interlude.opus"));
+        let fixture = "test_sine_440hz.opus";
+        copy_of(fixture, &old, "Interlude", "Artist", "Album", Some(number));
+        (old, root.join(format!("{name}.opus")))
+    });
+    lib.check(std::slice::from_ref(&root)).await;
+    assert_eq!(lib.paths().await.len(), 3);
+
+    assert_each_keeps_its_history(&lib, &root, &renames).await;
+}
+
+#[tokio::test]
+async fn a_renamed_song_without_a_new_file_of_its_own_joins_a_known_copy() {
+    let lib = Lib::new("known_copy").await;
+    let root = lib.work.join("Music");
+    let (twin, gone) = (root.join("twin.opus"), root.join("gone.opus"));
+    let (old, new) = (root.join("old.opus"), root.join("new.opus"));
+    for song in [&twin, &gone, &old] {
+        tagged_copy(song, "Song");
+    }
+    lib.check(std::slice::from_ref(&root)).await;
+    let of_old = lib.playlist_with(lib.id_of(&old).await).await;
+    let of_gone = lib.playlist_with(lib.id_of(&gone).await).await;
+
+    std::fs::rename(&old, &new).unwrap();
+    std::fs::remove_file(&gone).unwrap();
+    let summary = lib
+        .changed(std::slice::from_ref(&root), &[&old, &new, &gone])
+        .await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (2, 0));
+    let mut homes = Vec::new();
+    for playlist in [of_old, of_gone] {
+        let tracks = lib.db.get_playlist_tracks(playlist).await.unwrap();
+        homes.extend(tracks.into_iter().map(|track| track.path));
+    }
+    homes.sort();
+    assert_eq!(homes, [&new, &twin].map(|path| path.display().to_string()));
+}
+
+#[tokio::test]
+async fn a_deleted_song_joins_the_new_file_of_a_renamed_song_like_it() {
+    let lib = Lib::new("one_new_file").await;
+    let root = lib.work.join("Music");
+    let (flac, mp3) = (root.join("01 Song.flac"), root.join("01 Song.mp3"));
+    for (fixture, song) in [("tagged/tone.flac", &flac), ("tagged/tone.mp3", &mp3)] {
+        copy_of(fixture, song, "Song", "Artist", "Album", Some(1));
+    }
+    lib.check(std::slice::from_ref(&root)).await;
+    let of_flac = lib.playlist_with(lib.id_of(&flac).await).await;
+    let of_mp3 = lib.playlist_with(lib.id_of(&mp3).await).await;
+
+    let new = root.join("01 - Song.flac");
+    std::fs::rename(&flac, &new).unwrap();
+    std::fs::remove_file(&mp3).unwrap();
+    let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (2, 0));
+    assert_eq!(lib.paths().await, [new.display().to_string()]);
+    for playlist in [of_flac, of_mp3] {
+        let tracks = lib.db.get_playlist_tracks(playlist).await.unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].path, new.display().to_string());
+    }
+}
+
 #[tokio::test]
 async fn a_deleted_file_is_removed_after_a_backup() {
     let lib = Lib::new("deleted").await;
@@ -724,4 +865,128 @@ async fn a_failed_scan_is_an_error_when_nothing_changed_before_it() {
         matches!(result, Err(LibraryError::Storage(_))),
         "expected a storage error, got {result:?}"
     );
+}
+
+/// A quick check during which `change` happens after the folders were walked and before any row is
+/// deleted. Also returns how often the folders were walked.
+async fn check_with_change(
+    lib: &Lib,
+    roots: &[PathBuf],
+    change: impl FnOnce() + Send + 'static,
+) -> (RefreshSummary, usize) {
+    let change = Mutex::new(Some(change));
+    let walks = Arc::new(Mutex::new(0));
+    let counter = walks.clone();
+    let summary = refresh_library(
+        &lib.scanner,
+        &lib.db,
+        roots,
+        RefreshMode::Quick,
+        None,
+        move |p| {
+            if p.phase == RefreshPhase::ReadingTags && (p.processed, p.total) == (0, 0) {
+                *counter.lock().unwrap() += 1;
+            }
+            // The last report of the file check: every row has been looked up by now.
+            if p.phase == RefreshPhase::CheckingFiles
+                && p.processed == p.total
+                && let Some(change) = change.lock().unwrap().take()
+            {
+                change();
+            }
+        },
+    )
+    .await
+    .unwrap();
+    let walks = *walks.lock().unwrap();
+    (summary, walks)
+}
+
+#[tokio::test]
+async fn a_file_that_lands_in_a_folder_already_walked_keeps_its_playlists() {
+    let lib = Lib::new("lands_late").await;
+    let root = lib.work.join("Music");
+    let (old, new) = (root.join("Unsorted/song.opus"), root.join("Artist/1.opus"));
+    tagged_copy(&root.join("Artist").join("other.opus"), "Other");
+    tagged_copy(&old, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+    let playlist = lib.playlist_with(lib.id_of(&old).await).await;
+
+    // On its way from one folder to the other while the check walks them.
+    let on_its_way = lib.work.join("song.opus");
+    std::fs::rename(&old, &on_its_way).unwrap();
+    let landing = new.clone();
+    let (summary, _) = check_with_change(&lib, std::slice::from_ref(&root), move || {
+        std::fs::rename(on_its_way, landing).unwrap();
+    })
+    .await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (1, 0));
+    let in_playlist = lib.db.get_playlist_tracks(playlist).await.unwrap();
+    assert_eq!(in_playlist.len(), 1);
+    assert_eq!(in_playlist[0].path, new.display().to_string());
+    assert_eq!(lib.paths().await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_late_file_gets_its_own_song_even_if_a_song_like_it_moved_too() {
+    let lib = Lib::new("late_twin").await;
+    let root = lib.work.join("Music");
+    let moves = ["flac", "mp3"].map(|ext| {
+        let old = root.join(format!("Unsorted/song.{ext}"));
+        let fixture = format!("tagged/tone.{ext}");
+        copy_of(&fixture, &old, "Song", "Artist", "Album", Some(1));
+        (old, root.join(format!("Artist/1.{ext}")))
+    });
+    lib.check(std::slice::from_ref(&root)).await;
+    let mut playlists = Vec::new();
+    for (old, _) in &moves {
+        playlists.push(lib.playlist_with(lib.id_of(old).await).await);
+    }
+
+    // The first has arrived before the check, the second is still on its way.
+    std::fs::create_dir_all(root.join("Artist")).unwrap();
+    std::fs::rename(&moves[0].0, &moves[0].1).unwrap();
+    let on_its_way = lib.work.join("song.mp3");
+    std::fs::rename(&moves[1].0, &on_its_way).unwrap();
+    let landing = moves[1].1.clone();
+    let (summary, _) = check_with_change(&lib, std::slice::from_ref(&root), move || {
+        std::fs::rename(on_its_way, landing).unwrap();
+    })
+    .await;
+
+    assert_eq!((summary.relinked, summary.missing_removed), (2, 0));
+    for (playlist, (_, new)) in playlists.into_iter().zip(&moves) {
+        let tracks = lib.db.get_playlist_tracks(playlist).await.unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].path, new.display().to_string());
+    }
+}
+
+#[tokio::test]
+async fn the_folders_are_walked_once_when_no_song_has_to_go() {
+    let lib = Lib::new("one_walk").await;
+    let root = lib.work.join("Music");
+    let (old, new) = (root.join("old.opus"), root.join("new.opus"));
+    tagged_copy(&old, "Song");
+    lib.check(std::slice::from_ref(&root)).await;
+
+    std::fs::rename(&old, &new).unwrap();
+    let (summary, walks) = check_with_change(&lib, std::slice::from_ref(&root), || {}).await;
+
+    assert_eq!((summary.relinked, walks), (1, 1));
+}
+
+#[tokio::test]
+async fn a_second_look_counts_an_unavailable_song_once() {
+    let song = CopyUnplugged::new("second_look").await;
+    let gone = song.roots[0].join("gone.opus");
+    tagged_copy(&gone, "Gone");
+    song.lib.check(&song.roots).await;
+
+    std::fs::remove_file(&song.kept).unwrap();
+    std::fs::remove_file(&gone).unwrap();
+    let (summary, _) = song.lib.check(&song.roots).await;
+
+    assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 1));
 }

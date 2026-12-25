@@ -13,6 +13,7 @@ impl AudioEngine {
             return;
         }
         if !self.defer_eos.load(Ordering::Relaxed) {
+            self.holds.begin_move(self.state() == PlaybackState::Paused);
             self.run_eos(events);
             return;
         }
@@ -20,6 +21,7 @@ impl AudioEngine {
             info!("End of track while the one before it is still pending; ignoring it");
             return;
         }
+        self.holds.begin_move(self.state() == PlaybackState::Paused);
         events.push(PlayerEvent::EosPending(self.eos_ticket()));
     }
 
@@ -34,7 +36,8 @@ impl AudioEngine {
 
     /// Does what the end of a track calls for (`PlayerEvent::EosPending`): stops, repeats or loads
     /// the next track. Call it off the ticker thread. Returns the events to handle, none when the
-    /// listener has loaded, switched, seeked or stopped since.
+    /// listener has loaded, switched, seeked or stopped since. After a pause the next track is
+    /// loaded all the same, and stays paused.
     pub fn finish_eos(&self, ticket: EosTicket) -> Vec<PlayerEvent> {
         // Before the load, not after it: a very short next track can end while this still runs.
         self.eos_pending.store(false, Ordering::SeqCst);
@@ -106,7 +109,7 @@ impl AudioEngine {
                 "{}: deferring the remote repeat to the background loader",
                 reason
             );
-            self.mark_stopped();
+            self.mark_waiting();
             events.push(PlayerEvent::ReplayPending(uri));
             return;
         }
@@ -125,13 +128,17 @@ impl AudioEngine {
             error!("{message}");
             self.mark_stopped();
             events.push(PlayerEvent::Error(message));
-        } else if let Err(e) = self.play() {
-            let message = redact_urls(&format!("Failed to play repeated track: {e}"));
-            error!("{message}");
-            self.mark_stopped();
-            events.push(PlayerEvent::Error(message));
-        } else {
-            events.push(PlayerEvent::TrackLooped);
+            return;
+        }
+        match self.start_after_move(Duration::ZERO) {
+            Ok(true) => events.push(PlayerEvent::TrackLooped),
+            Ok(false) => {}
+            Err(e) => {
+                let message = redact_urls(&format!("Failed to play repeated track: {e}"));
+                error!("{message}");
+                self.mark_stopped();
+                events.push(PlayerEvent::Error(message));
+            }
         }
     }
 
@@ -172,27 +179,19 @@ impl AudioEngine {
                     "Queue: deferring remote EOS transition to background loader: {}",
                     item.title
                 );
-                self.mark_stopped();
+                self.mark_waiting();
                 events.push(PlayerEvent::AdvancePending(item));
                 return;
             }
             match self.load_uri_checked(&item.uri) {
                 Ok(false) => return,
                 Ok(true) => {
-                    let (crossfade_ms, user_vol) = {
-                        let inner = self.inner.lock_safe();
-                        (inner.transport.crossfade_duration_ms, self.volume())
-                    };
-                    let started = if crossfade_ms > 0 && user_vol > 0.001 {
-                        self.play_with_fade_duration(Duration::from_millis(crossfade_ms / 2))
-                    } else {
-                        self.play()
-                    };
+                    let started = self.start_after_move(self.fade_in_after_move());
                     info!(
                         "Queue: automatic transition after EOS to track: {}",
                         item.title
                     );
-                    if started.is_ok()
+                    if matches!(started, Ok(true))
                         && ended_id.as_ref() == Some(&item.id)
                         && !self.is_load_superseded(loads_before + attempt)
                     {
@@ -225,6 +224,13 @@ impl AudioEngine {
 
     fn mark_stopped(&self) {
         self.inner.lock_safe().transport.state = PlaybackState::Stopped;
+    }
+
+    /// The host still has to resolve what plays next. A paused player keeps saying so.
+    fn mark_waiting(&self) {
+        if self.holds.held_during_move().is_none() {
+            self.mark_stopped();
+        }
     }
 
     /// Resets pipeline + `current_uri` after a fatal source/stream error while preserving the queue,

@@ -38,6 +38,68 @@ async fn present_buckets(
     .await?)
 }
 
+/// How unsure it is that `candidate` is the moved file of `missing`: the lower, the surer.
+fn doubt(missing: &DedupeFacts, candidate: &DedupeFacts) -> [bool; 3] {
+    let same_audio = missing.audio_md5.is_some() && candidate.audio_md5.is_some();
+    let same_place = missing.format.eq_ignore_ascii_case(&candidate.format)
+        && missing.disc_no == candidate.disc_no
+        && missing.track_no == candidate.track_no;
+    let same_name = !missing.file_stem.is_empty() && missing.file_stem == candidate.file_stem;
+    // A match with an MD5 on both sides has equal ones.
+    [!same_audio, !same_place, !same_name]
+}
+
+/// The new home of each missing row that has one: `missing id -> track id`. Also returns whether
+/// some of them share a new row.
+///
+/// Rows added by this rescan (no status yet) are the likeliest homes of moved files. Each takes
+/// one missing row first, or songs that are alike and moved together would share their plays.
+/// A row left without one goes to a track that was known before, and if there is none, it shares
+/// a new row: better than losing its plays and playlists.
+fn find_new_homes(
+    missing: &[(i64, DedupeFacts)],
+    buckets: &Buckets,
+    rows: &[RefreshTrackRow],
+    statuses: &HashMap<i64, MissingKind>,
+) -> (HashMap<i64, i64>, bool) {
+    let mut to_new = Vec::new();
+    let mut to_known = Vec::new();
+    for (missing_id, facts) in missing {
+        let key = (facts.title_key.clone(), facts.primary_artist_key.clone());
+        for (index, candidate) in buckets.get(&key).into_iter().flatten() {
+            if !is_relink_match(facts, candidate) {
+                continue;
+            }
+            let id = rows[*index].id;
+            let pair = (doubt(facts, candidate), *missing_id, id);
+            if statuses.contains_key(&id) {
+                to_known.push(pair);
+            } else {
+                to_new.push(pair);
+            }
+        }
+    }
+    to_new.sort_unstable();
+    to_known.sort_unstable();
+
+    let mut homes = HashMap::new();
+    let mut taken = HashSet::new();
+    for &(_, missing_id, id) in &to_new {
+        if !homes.contains_key(&missing_id) && taken.insert(id) {
+            homes.insert(missing_id, id);
+        }
+    }
+    for (_, missing_id, id) in to_known {
+        homes.entry(missing_id).or_insert(id);
+    }
+    let with_own_home = homes.len();
+    for (_, missing_id, id) in to_new {
+        homes.entry(missing_id).or_insert(id);
+    }
+    let shared = homes.len() > with_own_home;
+    (homes, shared)
+}
+
 /// Rows whose files are gone, by what is to become of them.
 #[derive(Default)]
 pub(super) struct MissingRows {
@@ -45,6 +107,15 @@ pub(super) struct MissingRows {
     pub(super) moved: Vec<TrackMerge>,
     /// `(track id, album id)`
     to_delete: Vec<(i64, Option<i64>)>,
+    /// Some of `moved` share a new track, because not each of them has a new file.
+    shared: bool,
+}
+
+impl MissingRows {
+    /// Whether a row has no file of its own yet, so that one more look at the folders may help.
+    pub(super) fn lacks_files(&self) -> bool {
+        self.shared || !self.to_delete.is_empty()
+    }
 }
 
 /// Looks for the moved files of the vanished ones. A row without one is to be deleted, unless it
@@ -78,19 +149,12 @@ pub(super) async fn sort_missing(
         return Ok(sorted);
     }
     let buckets = present_buckets(rows, statuses).await?;
+    let facts: Vec<(i64, DedupeFacts)> = missing.iter().map(|r| (r.id, r.dedupe_facts())).collect();
+    let (homes, shared) = find_new_homes(&facts, &buckets, rows, statuses);
+    sorted.shared = shared;
     for row in &missing {
-        let facts = row.dedupe_facts();
-        let key = (facts.title_key.clone(), facts.primary_artist_key.clone());
-        // Rows added by this rescan (no status yet) are the likeliest new home of a moved file.
-        let target = buckets
-            .get(&key)
-            .into_iter()
-            .flatten()
-            .filter(|(_, candidate)| is_relink_match(&facts, candidate))
-            .map(|(index, _)| rows[*index].id)
-            .min_by_key(|id| (statuses.contains_key(id), *id));
-        match target {
-            Some(keeper) => {
+        match homes.get(&row.id) {
+            Some(&keeper) => {
                 sorted.moved.push(TrackMerge {
                     keeper_id: keeper,
                     dup_ids: vec![row.id],
@@ -117,7 +181,9 @@ pub(super) async fn relink_missing(
     reporter: &Reporter,
     summary: &mut RefreshSummary,
 ) -> Result<(), LibraryError> {
-    let MissingRows { moved, to_delete } = missing;
+    let MissingRows {
+        moved, to_delete, ..
+    } = missing;
     let total = moved.len() + to_delete.len();
     if total == 0 {
         return Ok(());

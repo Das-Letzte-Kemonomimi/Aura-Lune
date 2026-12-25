@@ -130,9 +130,22 @@ pub(super) async fn refresh_quick(
         .count();
 
     if has_missing {
-        let rows = Arc::new(db.list_refresh_rows().await?);
+        let mut rows = Arc::new(db.list_refresh_rows().await?);
         let statuses = Arc::new(statuses);
-        let gone = sort_missing(db, roots, &rows, &statuses, &copies_away, &mut summary).await?;
+        let unavailable_before = summary.unavailable_kept;
+        let mut gone =
+            sort_missing(db, roots, &rows, &statuses, &copies_away, &mut summary).await?;
+        if gone.lacks_files() {
+            // A file may have moved into a folder after it was walked.
+            look_again(&reader, &walk_dirs, &mut summary).await?;
+            if is_cancelled(cancel.as_ref()) {
+                summary.cancelled = true;
+                return Ok(summary);
+            }
+            rows = Arc::new(db.list_refresh_rows().await?);
+            summary.unavailable_kept = unavailable_before;
+            gone = sort_missing(db, roots, &rows, &statuses, &copies_away, &mut summary).await?;
+        }
         if !gone.moved.is_empty() && summary.backup_path.is_none() {
             write_backup(db, backup_path, &mut summary).await?;
         }
@@ -143,6 +156,20 @@ pub(super) async fn refresh_quick(
     regroup_and_tidy(db, changed, reporter, &mut summary).await;
     info!("Library refresh (Quick) finished: {summary:?}");
     Ok(summary)
+}
+
+/// Walks the folders once more and adds the files that showed up since the first walk.
+async fn look_again(
+    reader: &TagReader<'_>,
+    walk_dirs: &[PathBuf],
+    summary: &mut RefreshSummary,
+) -> Result<(), LibraryError> {
+    let mut scan_state = LibraryScanner::load_scan_state(reader.db).await;
+    // A file that cannot be read fails in both walks, but is one error.
+    let errors_before = std::mem::take(&mut summary.errors);
+    reader.read(&mut scan_state, walk_dirs, summary).await?;
+    summary.errors = summary.errors.max(errors_before);
+    Ok(())
 }
 
 pub(super) struct FileCheck {

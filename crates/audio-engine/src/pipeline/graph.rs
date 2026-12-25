@@ -387,6 +387,7 @@ impl AudioEngine {
             dsp_resync: Arc::new(Debouncer::new("auralune-dsp-resync")),
             defer_eos: Arc::new(AtomicBool::new(false)),
             eos_pending: Arc::new(AtomicBool::new(false)),
+            holds: Arc::default(),
             manual_switches: Arc::new(AtomicU32::new(0)),
             volume_element,
             stream_volume,
