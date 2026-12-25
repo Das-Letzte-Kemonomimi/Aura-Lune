@@ -303,7 +303,8 @@ fn skip_separator(input: &str, key_start: usize, key_end: usize) -> Option<usize
                     .map(|length| skip_white_space(bytes, value + 1 + length + 1))
                     .is_some_and(|next| bytes.get(next) == Some(&b','))
             };
-            let is_header = input[before_word.len()..key_end].contains('-');
+            let word = &input[before_word.len()..key_end];
+            let is_header = word.contains('-') || word.eq_ignore_ascii_case(COOKIE_KEY);
             let is_pair =
                 bracket.ends_with('(') || bracket.ends_with('[') && is_header && !more_follow();
             is_pair.then_some(after)
