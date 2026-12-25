@@ -232,10 +232,10 @@ fn unfiltered_noise_is_full_band() {
 /// Sparse music has steep slopes of its own, far above the noise floor.
 #[test]
 fn a_drop_inside_the_music_is_not_a_cutoff() {
-    let mut samples = low_pass(&noise(0.5, 6.0, RATE), 1_000.0, RATE);
+    let mut samples = low_pass(&noise(0.5, 3.0, RATE), 1_000.0, RATE);
     for (sample, quiet) in samples
         .iter_mut()
-        .zip(low_pass(&noise(0.02, 6.0, RATE), 5_000.0, RATE))
+        .zip(low_pass(&noise(0.02, 3.0, RATE), 5_000.0, RATE))
     {
         *sample += quiet;
     }

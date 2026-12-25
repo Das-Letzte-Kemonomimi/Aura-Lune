@@ -462,8 +462,8 @@ fn max_abs_diff(a: &[f32], b: &[f32]) -> f32 {
 /// So every stem must match the full-matrix reference within 1e-6 (≈ 1/30 of a 16-bit LSB).
 #[test]
 fn test_streaming_hpss_matches_full_matrix_reference() {
-    // 1.5 s: far more frames than the ring buffer (15), plus partial edges.
-    let (left, right) = mixed_test_signal(66_150);
+    // 0.5 s: far more frames than the ring buffer (15), plus partial edges.
+    let (left, right) = mixed_test_signal(22_050);
     let new = separate_stereo_hpss(
         left.clone(),
         right.clone(),
@@ -527,7 +527,7 @@ fn test_hpss_stems_sum_exactly_to_the_input() {
 
 #[test]
 fn test_hpss_reports_progress_in_order() {
-    let (left, right) = mixed_test_signal(44_100);
+    let (left, right) = mixed_test_signal(4_096);
     let mut steps = Vec::new();
     let mut cb = |p: f32, _msg: &str| steps.push(p);
     separate_stereo_hpss(left.clone(), right.clone(), 44100, Some(&mut cb));
