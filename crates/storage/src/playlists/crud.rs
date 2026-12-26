@@ -2,11 +2,24 @@
 
 use super::*;
 use crate::sql_helpers::{ARTIST_NAME, PRIMARY_ARTIST_JOIN};
+use domain::album_grouping::UNKNOWN_ALBUM;
+use domain::playlist::TrackCoverRef;
 
 /// Covers and artists shown on a playlist card.
 const PREVIEW_COVERS: i64 = 4;
 
 const PREVIEW_ARTISTS: usize = 3;
+
+#[derive(sqlx::FromRow)]
+struct PreviewCover {
+    playlist_id: i64,
+    album_id: i64,
+    cover: String,
+    /// The song, when it belongs to no album.
+    own_cover_of: Option<i64>,
+    modified_time: i64,
+    file_size: i64,
+}
 
 impl Database {
     /// Creates a new playlist and returns its ID.
@@ -182,26 +195,34 @@ impl Database {
         .fetch_all(&self.pool)
         .await?;
 
-        // The first covers of each playlist; albums that share a cover count once.
-        let covers: Vec<(i64, i64, String)> = sqlx::query_as(
+        // The first covers of each playlist; albums that share a cover count once. Songs without
+        // an album count one by one, because each shows its own cover.
+        let covers: Vec<PreviewCover> = sqlx::query_as(
             r#"
-            WITH firsts AS (
-                SELECT pt.playlist_id, t.album_id, TRIM(a.cover_path) AS cover,
-                       MIN(pt.position) AS first
+            WITH songs AS (
+                SELECT pt.playlist_id, pt.position, t.album_id, t.modified_time, t.file_size,
+                       COALESCE(TRIM(a.cover_path), '') AS cover,
+                       CASE WHEN LOWER(TRIM(a.title)) = LOWER(?2) THEN t.id END AS own_cover_of
                 FROM playlist_tracks pt
                 JOIN tracks t ON t.id = pt.track_id
                 JOIN albums a ON a.id = t.album_id
-                WHERE TRIM(a.cover_path) != ''
-                GROUP BY pt.playlist_id, TRIM(a.cover_path)
+            ), firsts AS (
+                -- With one MIN() SQLite takes the other columns from that same row.
+                SELECT *, MIN(position) AS first
+                FROM songs
+                WHERE cover != '' OR own_cover_of IS NOT NULL
+                GROUP BY playlist_id, own_cover_of, CASE WHEN own_cover_of IS NULL THEN cover END
             ), ranked AS (
                 SELECT *, ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY first) AS rank
                 FROM firsts
             )
-            SELECT playlist_id, album_id, cover FROM ranked
+            SELECT playlist_id, album_id, cover, own_cover_of, modified_time, file_size
+            FROM ranked
             WHERE rank <= ?1 ORDER BY playlist_id, rank;
             "#,
         )
         .bind(PREVIEW_COVERS)
+        .bind(UNKNOWN_ALBUM)
         .fetch_all(&self.pool)
         .await?;
         let artists: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -232,13 +253,21 @@ impl Database {
         struct Preview {
             cover_urls: Vec<String>,
             cover_album_ids: Vec<i64>,
+            cover_tracks: Vec<Option<TrackCoverRef>>,
             artists: Vec<String>,
         }
         let mut previews: HashMap<i64, Preview> = HashMap::with_capacity(rows.len());
-        for (playlist_id, album_id, cover) in covers {
-            let preview = previews.entry(playlist_id).or_default();
-            preview.cover_album_ids.push(album_id);
-            preview.cover_urls.push(cover);
+        for cover in covers {
+            let preview = previews.entry(cover.playlist_id).or_default();
+            preview.cover_album_ids.push(cover.album_id);
+            preview.cover_urls.push(cover.cover);
+            preview
+                .cover_tracks
+                .push(cover.own_cover_of.map(|track_id| TrackCoverRef {
+                    track_id,
+                    modified_time: cover.modified_time,
+                    file_size: cover.file_size,
+                }));
         }
         for (playlist_id, artist) in artists {
             let shown = &mut previews.entry(playlist_id).or_default().artists;
@@ -276,6 +305,7 @@ impl Database {
                     total_duration_ms: r.get("total_duration_ms"),
                     cover_urls: preview.cover_urls,
                     cover_album_ids: preview.cover_album_ids,
+                    cover_tracks: preview.cover_tracks,
                     custom_cover_url,
                     preview_artists: preview.artists,
                     has_hi_res: r.get::<i64, _>("has_hi_res") != 0,

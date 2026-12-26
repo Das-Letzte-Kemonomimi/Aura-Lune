@@ -24,7 +24,7 @@ pub use range::{
 pub use response::{etag_matches, response_options};
 pub use routes::{
     MediaRoute, background_url, current_cover_url, is_valid_playlist_cover_filename,
-    parse_media_route, playlist_cover_url, radio_cover_url, track_cover_url,
+    parse_media_route, playlist_cover_url, radio_cover_url, track_cover_url, track_cover_version,
 };
 
 use crate::AppState;

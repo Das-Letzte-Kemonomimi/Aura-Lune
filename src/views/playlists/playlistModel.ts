@@ -1,6 +1,7 @@
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 import type { Playlist } from '../../types/playlist';
 import { artistsOf, type ArtistsByTrack } from '../../utils/trackArtists';
+import { trackCoverUrl } from '../../utils/trackCover';
 import { isHiRes, trackComparator, type LibrarySortField } from '../library/sections/trackModel';
 
 export type PlaylistSortField = 'updated' | 'name' | 'tracks' | 'duration' | 'created';
@@ -155,7 +156,7 @@ export function deduplicateTrackIds(tracks: readonly TrackRecord[]): number[] {
 }
 
 /**
- * Derives up to 4 deduplicated album cover URLs and matching album IDs from live playlist tracks
+ * Derives up to 4 deduplicated cover URLs and matching album IDs from live playlist tracks
  * (falling back to the playlist summary arrays when tracks are not loaded yet).
  */
 export function deriveLivePlaylistCovers(
@@ -172,15 +173,13 @@ export function deriveLivePlaylistCovers(
 
   const coverUrls: string[] = [];
   const coverAlbumIds: number[] = [];
-  const seenAlbums = new Set<number>();
   const seenUrls = new Set<string>();
 
   for (const track of tracks) {
     if (coverUrls.length >= 4) break;
-    if (track.album_id == null || seenAlbums.has(track.album_id)) continue;
-    const cover = albumsById.get(track.album_id)?.cover_path?.trim();
+    if (track.album_id == null) continue;
+    const cover = trackCoverUrl(track, albumsById.get(track.album_id))?.trim();
     if (!cover || seenUrls.has(cover)) continue;
-    seenAlbums.add(track.album_id);
     seenUrls.add(cover);
     coverUrls.push(cover);
     coverAlbumIds.push(track.album_id);

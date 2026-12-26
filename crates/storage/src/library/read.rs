@@ -6,6 +6,7 @@ use crate::sql_helpers::{
 use crate::{
     AlbumRecord, ArtistRecord, Database, DuplicateGroup, StorageError, TrackRecord, TrackScanEntry,
 };
+use domain::album_grouping::is_placeholder_album;
 use sqlx::{FromRow, Row};
 use std::collections::{HashMap, HashSet};
 
@@ -243,18 +244,22 @@ impl Database {
         track.to_queue_item(album_title)
     }
 
-    /// The file of a track and the cover of its album.
+    /// The file of a track and the cover of its album. A song without an album gets no album cover:
+    /// it would be the cover of another song.
     pub async fn get_track_cover_paths(
         &self,
         track_id: i64,
     ) -> Result<Option<(String, Option<String>)>, StorageError> {
-        let paths = sqlx::query_as(
-            "SELECT t.path, a.cover_path FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.id = ?1;",
+        let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT t.path, a.cover_path, a.title FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.id = ?1;",
         )
         .bind(track_id)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(paths)
+        Ok(row.map(|(path, cover, album)| {
+            let is_placeholder = album.is_some_and(|title| is_placeholder_album(&title));
+            (path, cover.filter(|_| !is_placeholder))
+        }))
     }
 
     /// Returns every artist.

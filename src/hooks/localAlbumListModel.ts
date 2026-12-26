@@ -45,7 +45,7 @@ export function listAlbums(
   const q = normalizeStr(search.trim());
   const list = albums.filter((album) => {
     if (albumCoverFilter === 'with-cover' && !album.cover_path) return false;
-    if (albumCoverFilter === 'missing-cover' && album.cover_path) return false;
+    if (albumCoverFilter === 'missing-cover' && (album.cover_path || album.is_placeholder)) return false;
     if (!q) return true;
     const text = searchTextOf(album);
     return text.title.includes(q) || text.artist.includes(q);

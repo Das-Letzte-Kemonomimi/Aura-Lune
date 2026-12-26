@@ -192,17 +192,19 @@ export const AlbumTile = React.memo(function AlbumTile({
               <Plus />
             </IconButton>
           </div>
-          <IconButton
-            variant="overlay"
-            size="toolbar"
-            label={loc.covers.matchCoverTitle}
-            onClick={(e) => {
-              e.stopPropagation();
-              actions.coverPicker(album);
-            }}
-          >
-            <Sparkles />
-          </IconButton>
+          {!album.is_placeholder && (
+            <IconButton
+              variant="overlay"
+              size="toolbar"
+              label={loc.covers.matchCoverTitle}
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.coverPicker(album);
+              }}
+            >
+              <Sparkles />
+            </IconButton>
+          )}
         </div>
       </AlbumCover>
 
@@ -240,9 +242,11 @@ export const AlbumTile = React.memo(function AlbumTile({
               <MenuItem icon={<Plus size={14} />} onClick={() => { setMenuOpen(false); actions.queue(album); }}>
                 {loc.library.addToQueue}
               </MenuItem>
-              <MenuItem icon={<Sparkles size={14} />} onClick={() => { setMenuOpen(false); actions.coverPicker(album); }}>
-                {loc.covers.matchCover}
-              </MenuItem>
+              {!album.is_placeholder && (
+                <MenuItem icon={<Sparkles size={14} />} onClick={() => { setMenuOpen(false); actions.coverPicker(album); }}>
+                  {loc.covers.matchCover}
+                </MenuItem>
+              )}
               <MenuItem icon={<Search size={14} />} onClick={() => { setMenuOpen(false); actions.musicBrainz(album); }}>
                 MusicBrainz
               </MenuItem>
@@ -315,9 +319,11 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
         <IconButton variant="secondary" size="sm" label={loc.library.addToQueue} onClick={() => actions.queue(album)}>
           <Plus />
         </IconButton>
-        <IconButton variant="secondary" size="sm" label={loc.covers.matchCover} title={loc.covers.matchCoverTitle} onClick={() => actions.coverPicker(album)}>
-          <Sparkles />
-        </IconButton>
+        {!album.is_placeholder && (
+          <IconButton variant="secondary" size="sm" label={loc.covers.matchCover} title={loc.covers.matchCoverTitle} onClick={() => actions.coverPicker(album)}>
+            <Sparkles />
+          </IconButton>
+        )}
         <IconButton variant="secondary" size="sm" label="MusicBrainz" onClick={() => actions.musicBrainz(album)}>
           <Search />
         </IconButton>

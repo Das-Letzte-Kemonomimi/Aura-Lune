@@ -3,6 +3,7 @@ import { Heart, Play, Plus } from '../../../components/ui/icons';
 import { useFontDelta } from '../../../hooks/useTypography';
 import { useVirtualScroll } from '../../../hooks/useVirtualScroll';
 import { cn } from '../../../utils/cn';
+import { trackCoverUrl } from '../../../utils/trackCover';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import { Card, trackTableRow } from '../../../components/ui';
 import { growRowHeight } from '../../../utils/typography';
@@ -99,7 +100,7 @@ export const ArtistTrackTable: React.FC<ArtistTrackTableProps> = ({
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-2.5">
-                      <TrackCover src={album?.cover_path} />
+                      <TrackCover src={trackCoverUrl(track, album)} />
                       <div className="min-w-0">
                         <div className={cn('truncate font-semibold', isCurrent ? 'text-accent-pink' : 'text-fg')}>{track.title}</div>
                         <div className="truncate text-xs text-fg-muted">{album?.title ?? loc.library.unknownAlbum}</div>

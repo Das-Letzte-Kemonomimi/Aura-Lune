@@ -11,6 +11,7 @@ import type { Translations } from '../i18n';
 import { formatTime } from '../utils/timeFormat';
 import { albumsById } from '../utils/albumLookup';
 import { fmt } from '../utils/fmt';
+import { trackCoverUrl } from '../utils/trackCover';
 import {
   buildPlaylistOrigins,
   buildShuffledPlaylistOrigins,
@@ -35,7 +36,6 @@ export interface UseLibraryPlaybackActionsOptions {
   setFilePath: React.Dispatch<React.SetStateAction<string>>;
   status: PlaybackStatus;
   setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
-  trackDirectCover: string | null;
   desktopNotificationsEnabled: boolean;
   replaygainMode: string;
   listenbrainzEnabled: boolean;
@@ -72,7 +72,6 @@ export function useLibraryPlaybackActions({
   setFilePath,
   status,
   setStatus,
-  trackDirectCover,
   desktopNotificationsEnabled,
   replaygainMode,
   listenbrainzEnabled,
@@ -108,7 +107,7 @@ export function useLibraryPlaybackActions({
       // 1. Update Discord RPC / MPRIS right away (0 ms), with the cover
       const albumById = albumsById(albums);
       const matchingAlbum = track.album_id != null ? albumById.get(track.album_id) : undefined;
-      const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
+      const appCover = trackCoverUrl(track, matchingAlbum);
 
       invoke('update_mpris_metadata', {
         title: track.title,

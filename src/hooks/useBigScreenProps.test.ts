@@ -199,4 +199,11 @@ describe('useBigScreenProps', () => {
     expect(result.current.isRadioStream).toBe(true);
     expect(result.current.onToggleFavorite).toBeUndefined();
   });
+
+  it('offers no album cover for a song without an album', () => {
+    const currentAlbum = { id: 4, title: 'Unknown Album', album_artist: 'X', year: null, cover_path: null, is_placeholder: true };
+    const { result } = renderHook(() => useBigScreenProps(makeOptions({ currentAlbum })));
+    expect(result.current.onMatchCover).toBeUndefined();
+    expect(result.current.onUploadCover).toBeUndefined();
+  });
 });

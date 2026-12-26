@@ -4,6 +4,7 @@ import { Button } from '../../../components/ui';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
+import { trackCoverUrl } from '../../../utils/trackCover';
 import { fmt } from '../../../utils/fmt';
 import { formatBytes } from '../../../utils/fileSizeFormat';
 import { formatListenTime, formatRelativeTime, type ListenTimeUnits, type RelativeTimeLabels } from '../../../utils/timeFormat';
@@ -112,7 +113,7 @@ function titleCell(row: LibraryCellRow, loc: Translations): React.ReactNode {
     <TrackTitleCell
       title={track.title}
       subline={subline}
-      coverSrc={album?.cover_path}
+      coverSrc={trackCoverUrl(track, album)}
       showCover={showCovers}
       compact={compact}
       isCurrent={isCurrent}

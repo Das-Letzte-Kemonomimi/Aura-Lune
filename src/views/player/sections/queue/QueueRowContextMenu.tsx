@@ -228,15 +228,17 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
       )}
       {!isRemoteItem && (
         <>
-          <MenuItem
-            icon={<ImageIcon size={14} />}
-            onClick={() => {
-              onClose();
-              onMatchCover(meta);
-            }}
-          >
-            {loc.covers.matchCoverTitle}
-          </MenuItem>
+          {!meta.album?.is_placeholder && (
+            <MenuItem
+              icon={<ImageIcon size={14} />}
+              onClick={() => {
+                onClose();
+                onMatchCover(meta);
+              }}
+            >
+              {loc.covers.matchCoverTitle}
+            </MenuItem>
+          )}
           <MenuItem
             icon={<FolderOpen size={14} />}
             onClick={() => {

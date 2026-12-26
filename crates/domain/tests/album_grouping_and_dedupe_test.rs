@@ -1,6 +1,6 @@
 use domain::album_grouping::{
-    VARIOUS_ARTISTS, album_dir_key, album_title_key, is_various_artists, primary_artist_entry,
-    resolve_album_artist, split_disc_suffix,
+    UNKNOWN_ALBUM, VARIOUS_ARTISTS, album_dir_key, album_title_key, is_placeholder_album,
+    is_various_artists, primary_artist_entry, resolve_album_artist, split_disc_suffix,
 };
 use domain::artist_credit::primary_artist_name;
 use domain::library_dedupe::{
@@ -317,4 +317,22 @@ fn test_classify_missing_guards_unmounted_drives() {
         classify_missing(Path::new("https://radio/stream"), &[], exists),
         MissingKind::Present
     );
+}
+
+#[test]
+fn only_the_unknown_album_is_a_placeholder() {
+    for title in [UNKNOWN_ALBUM, "unknown album", "  Unknown Album "] {
+        assert!(is_placeholder_album(title), "{title:?}");
+    }
+    for title in [
+        "",
+        "÷",
+        "( )",
+        "?",
+        "Unknown",
+        "Unknown Albums",
+        "The Unknown Album",
+    ] {
+        assert!(!is_placeholder_album(title), "{title:?}");
+    }
 }

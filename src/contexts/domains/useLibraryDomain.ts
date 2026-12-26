@@ -41,7 +41,6 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
     setFilePath: playback.setFilePath,
     status,
     setStatus: playback.setStatus,
-    trackDirectCover: playback.trackDirectCover,
     desktopNotificationsEnabled: preferences.desktopNotificationsEnabled,
     replaygainMode: dsp.replaygainMode,
     listenbrainzEnabled: preferences.listenbrainzEnabled,

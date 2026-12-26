@@ -130,7 +130,7 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo(({
               {loc.playlists.removeCurrent}
             </MenuItem>
           )}
-          {!isStream && (
+          {!isStream && !currentAlbum?.is_placeholder && (
             <>
               <MenuDivider />
               <MenuItem

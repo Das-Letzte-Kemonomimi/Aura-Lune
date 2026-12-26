@@ -138,7 +138,10 @@ export function useLibraryQueryState({
   });
 
   const albumsWithCoverCount = useMemo(() => albums.filter((a) => !!a.cover_path).length, [albums]);
-  const albumsWithoutCoverCount = useMemo(() => albums.length - albumsWithCoverCount, [albums, albumsWithCoverCount]);
+  const albumsWithoutCoverCount = useMemo(
+    () => albums.filter((a) => !a.cover_path && !a.is_placeholder).length,
+    [albums],
+  );
 
   const sortedAlbums = useMemo(
     () =>

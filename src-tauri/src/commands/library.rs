@@ -185,9 +185,9 @@ pub async fn get_library_albums_with_stats(
     let mut albums = state.db.list_albums_with_stats().await?;
     for entry in &mut albums {
         let album = &mut entry.album;
-        album.cover_path = state
-            .cover_versions
-            .url_opt(album.id, album.cover_path.as_deref());
+        // That cover belongs to one song, not to all the songs without an album.
+        let cover = album.cover_path.take().filter(|_| !entry.is_placeholder);
+        album.cover_path = state.cover_versions.url_opt(album.id, cover.as_deref());
     }
     Ok(albums)
 }

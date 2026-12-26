@@ -2,6 +2,14 @@
 
 use serde::{Deserialize, Serialize};
 
+/// A song that shows its own cover, because it belongs to no album.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackCoverRef {
+    pub track_id: i64,
+    pub modified_time: i64,
+    pub file_size: i64,
+}
+
 /// A playlist in the domain.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Playlist {
@@ -21,6 +29,9 @@ pub struct Playlist {
     pub cover_urls: Vec<String>,
     #[serde(default)]
     pub cover_album_ids: Vec<i64>,
+    /// For each of `cover_urls`, the song whose own cover is shown instead of the album's.
+    #[serde(skip)]
+    pub cover_tracks: Vec<Option<TrackCoverRef>>,
     #[serde(default)]
     pub custom_cover_url: Option<String>,
     #[serde(default)]

@@ -152,3 +152,14 @@ async fn a_track_falls_back_from_the_album_cover_to_its_own_audio_file() {
         ])
     );
 }
+
+#[tokio::test]
+async fn a_track_without_an_album_never_shows_the_cover_of_another_song() {
+    let db = Database::new_in_memory().await.expect("database");
+    let (_, track_id) = add_album(&db, "Unknown Album", Some("/covers/other.jpg")).await;
+
+    assert_eq!(
+        listed(track_cover_sources(&db, track_id).await),
+        Some(vec!["audio /music/Unknown Album/song.flac".to_string()])
+    );
+}
