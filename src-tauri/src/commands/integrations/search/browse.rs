@@ -45,7 +45,7 @@ pub(super) async fn record_provider_covers(state: &AppState, items: Vec<CatalogI
                     if sc.duration_ms.is_none() {
                         sc.duration_ms = item.duration_ms;
                     }
-                    if let Some(c) = effective_cover.as_deref().or(raw_cover)
+                    if let Some(c) = raw_cover
                         && sc.cover_url.is_none()
                     {
                         sc.cover_url = Some(c.to_string());

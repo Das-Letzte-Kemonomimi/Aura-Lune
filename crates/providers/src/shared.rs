@@ -3,8 +3,8 @@
 
 use crate::ProviderError;
 use crate::model::{
-    BrowseSection, CatalogItem, CatalogItemKind, PROVIDER_COVER_URL_PREFIX, ProviderAuthStatus,
-    ResolvedStream, build_provider_cover_url,
+    BrowseSection, CatalogItem, CatalogItemKind, ProviderAuthStatus, ResolvedStream,
+    build_provider_cover_url, decode_uri_segment,
 };
 use crate::redirects;
 use metadata::http::{
@@ -212,6 +212,11 @@ pub async fn read_bounded_image_response(
     Ok((bytes, mime))
 }
 
+/// Whether `url` is an address of the app's own media protocol, on any supported OS.
+pub fn is_app_media_url(url: &str) -> bool {
+    url.starts_with("auralune-media://") || url.starts_with("https://auralune-media.localhost/")
+}
+
 /// Converts a remote `https://` cover URL into a CSP-safe `auralune-media://` proxy URL
 /// so it is cached locally in `provider-covers/` and served offline by the WebView.
 pub fn proxy_cover_url_if_remote(provider_id: &str, raw_url: Option<String>) -> Option<String> {
@@ -219,16 +224,28 @@ pub fn proxy_cover_url_if_remote(provider_id: &str, raw_url: Option<String>) -> 
     if trimmed.is_empty() {
         return None;
     }
-    if trimmed.starts_with(PROVIDER_COVER_URL_PREFIX)
-        || trimmed.starts_with("auralune-media://")
-        || trimmed.starts_with("https://auralune-media.localhost/")
-    {
+    if is_app_media_url(&trimmed) {
         return Some(trimmed);
     }
     if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
         return Some(build_provider_cover_url(provider_id, &trimmed));
     }
     Some(trimmed)
+}
+
+/// The web address of a cover: `url` itself, or the one inside an app address made by
+/// [`proxy_cover_url_if_remote`]. None for an app address with only an id, which names the app's
+/// own copy: downloading a cover from there would ask the app for what it is looking for.
+pub fn original_cover_url(url: &str) -> Option<String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    if !is_app_media_url(url) {
+        return Some(url.to_string());
+    }
+    let original = decode_uri_segment(url.rsplit('/').next()?)?;
+    (original.starts_with("https://") && !is_app_media_url(&original)).then_some(original)
 }
 
 /// Proxies all remote `cover_url` entries inside catalog items through `auralune-media://`.
