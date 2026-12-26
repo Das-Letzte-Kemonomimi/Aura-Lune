@@ -11,6 +11,7 @@ mod command_error_test;
 mod commands_dto_test;
 mod damaged_library_test;
 mod downloads_command_test;
+mod dropped_files_test;
 mod export_command_test;
 mod file_and_lock_helpers_test;
 mod file_commands_test;

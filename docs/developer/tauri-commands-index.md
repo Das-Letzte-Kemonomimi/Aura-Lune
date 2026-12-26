@@ -4,7 +4,7 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 350
+- **Registered commands:** 351
 - **Command modules:** 67
 - **Events:** 24 (1 built-in Tauri)
 
@@ -343,8 +343,9 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `delete_track_record` | async | 1 | Removes a track from the library database. |
+| `describe_files` | async | 1 | The queue items of files that were just dropped, picked or opened, one per path, in order. |
 | `find_duplicate_tracks` | async | 1 | — |
-| `find_library_tracks` | async | 3 | Looks up library tracks by path or `file://` URI. |
+| `find_library_tracks` | async | 2 | Looks up library tracks by path or `file://` URI. |
 | `get_album_tracks` | async | 4 | — |
 | `get_library_albums_with_stats` | async | 1 | — |
 | `get_library_summary` | async | 1 | — |

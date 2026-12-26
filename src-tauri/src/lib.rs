@@ -231,6 +231,7 @@ pub fn run() {
             get_sample_track,
             get_app_version,
             find_library_tracks,
+            describe_files,
             find_library_track_by_file_name,
             save_bookmark,
             get_bookmark,
