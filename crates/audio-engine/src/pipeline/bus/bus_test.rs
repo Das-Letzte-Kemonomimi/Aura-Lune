@@ -835,6 +835,20 @@ fn a_song_picked_while_paused_plays_and_so_does_the_one_after_it() {
 }
 
 #[test]
+fn a_song_picked_again_before_its_pause_reached_the_output_plays() {
+    let engine = playing_deferred(local_queue());
+    wait_for("playback", || {
+        engine.position().is_some_and(|p| !p.is_zero())
+    });
+    // The player is paused, but the output still reports that it plays.
+    engine.inner.lock_safe().transport.state = PlaybackState::Paused;
+
+    engine.play_index(0).expect("pick");
+
+    assert_eq!(engine.state(), PlaybackState::Playing);
+}
+
+#[test]
 fn a_stop_during_the_fade_of_a_pause_stays_stopped() {
     let engine = playing_deferred(local_queue());
 
