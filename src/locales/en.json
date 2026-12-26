@@ -909,6 +909,8 @@
     "transcodeTargetExistsTitle": "File already exists",
     "transcodeTargetExists": "There is already a file named “{0}”. Replace it, or keep both and save the export as “{1}”?",
     "transcodeTargetProtected": "“{0}” is in your library or is the file you are exporting, so it will not be replaced. Keep both to save the export as “{1}”.",
+    "transcodeTargetExistsOnly": "There is already a file named “{0}”. Replace it?",
+    "transcodeTargetProtectedOnly": "“{0}” is in your library or is the file you are exporting, so it will not be replaced. Choose another name or folder for the export.",
     "transcodeReplaceFile": "Replace",
     "transcodeKeepBoth": "Keep both",
     "transcodeAutoEnqueue": "Auto-add rendered track to queue on completion",

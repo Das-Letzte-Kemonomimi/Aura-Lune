@@ -5,6 +5,7 @@ import { ExportModal } from './ExportModal';
 import { buildExportFormProps, type ExportModalSource } from './exportModalProps';
 import { getTranslations } from '../../i18n';
 import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
+import { fmt } from '../../utils/fmt';
 import type { ExportConflict } from '../../utils/transcodeRequest';
 
 const loc = getTranslations('en');
@@ -70,7 +71,7 @@ describe('ExportModal', () => {
   });
 
   describe('when a file is already at the output path', () => {
-    function renderConflict(replaceable: boolean) {
+    function renderConflict(replaceable: boolean, freePath: string | null = '/out/song (2).opus') {
       const actions = {
         dismissExportConflict: vi.fn(),
         handleReplaceExportTarget: vi.fn(),
@@ -78,7 +79,7 @@ describe('ExportModal', () => {
       };
       const exportConflict = {
         path: '/out/song.opus',
-        freePath: '/out/song (2).opus',
+        freePath,
         replaceable,
       } as ExportConflict;
       render(<ExportModal onClose={vi.fn()} form={makeForm(vi.fn(), { ...actions, exportConflict })} />);
@@ -101,6 +102,22 @@ describe('ExportModal', () => {
       const { dialog } = renderConflict(false);
       expect(dialog.getByRole('button', { name: loc.settings.transcodeKeepBoth })).toBeTruthy();
       expect(dialog.queryByRole('button', { name: loc.settings.transcodeReplaceFile })).toBeNull();
+    });
+
+    it('does not offer to keep both where no second name can be used', () => {
+      const { dialog } = renderConflict(true, null);
+      expect(dialog.getByText(fmt(loc.settings.transcodeTargetExistsOnly, 'song.opus'))).toBeTruthy();
+      expect(dialog.getByRole('button', { name: loc.settings.transcodeReplaceFile })).toBeTruthy();
+      expect(dialog.queryByRole('button', { name: loc.settings.transcodeKeepBoth })).toBeNull();
+    });
+
+    it('asks for another place when a song of the library is the only name that can be used', () => {
+      const { actions, dialog } = renderConflict(false, null);
+      expect(dialog.getByText(fmt(loc.settings.transcodeTargetProtectedOnly, 'song.opus'))).toBeTruthy();
+      expect(dialog.queryByRole('button', { name: loc.settings.transcodeReplaceFile })).toBeNull();
+      expect(dialog.queryByRole('button', { name: loc.settings.transcodeKeepBoth })).toBeNull();
+      fireEvent.click(dialog.getByText(loc.common.cancel));
+      expect(actions.dismissExportConflict).toHaveBeenCalledTimes(1);
     });
   });
 });

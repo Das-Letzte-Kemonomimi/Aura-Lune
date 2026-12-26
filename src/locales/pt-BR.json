@@ -909,6 +909,8 @@
     "transcodeTargetExistsTitle": "O arquivo já existe",
     "transcodeTargetExists": "Já existe um arquivo chamado “{0}”. Substituir ou manter os dois e salvar a exportação como “{1}”?",
     "transcodeTargetProtected": "“{0}” está na sua biblioteca ou é o arquivo que você está exportando, por isso não será substituído. Mantenha os dois para salvar a exportação como “{1}”.",
+    "transcodeTargetExistsOnly": "Já existe um arquivo chamado “{0}”. Substituir?",
+    "transcodeTargetProtectedOnly": "“{0}” está na sua biblioteca ou é o arquivo que você está exportando, por isso não será substituído. Escolha outro nome ou outra pasta para a exportação.",
     "transcodeReplaceFile": "Substituir",
     "transcodeKeepBoth": "Manter os dois",
     "transcodeAutoEnqueue": "Adicionar à fila ao concluir",

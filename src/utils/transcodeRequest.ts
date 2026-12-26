@@ -36,16 +36,17 @@ export interface ExportRequest {
 
 /**
  * What is at an output path (`commands::export::ExportTarget`). A `protected` file belongs to the
- * library or is the source, and is never replaced.
+ * library or is the source, and is never replaced. `free_path` is null for a file picked in the
+ * Flatpak version, where only that name can be used.
  */
-export type ExportTarget = { status: 'free' } | { status: 'exists' | 'protected'; free_path: string };
+export type ExportTarget = { status: 'free' } | { status: 'exists' | 'protected'; free_path: string | null };
 
 /** An export whose output path is taken. */
 export interface ExportConflict {
   request: ExportRequest;
   path: string;
-  /** A name next to `path` that no file has. */
-  freePath: string;
+  /** A name next to `path` that no file has; null if only `path` can be used. */
+  freePath: string | null;
   replaceable: boolean;
 }
 
