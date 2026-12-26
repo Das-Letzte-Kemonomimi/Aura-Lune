@@ -6,8 +6,6 @@ import { shouldCommitStatus } from '../state/statusCommit';
 import { stopStaleVisualizer } from '../state/visualizerFeed';
 import type { TrackListUpdater } from '../state/trackUpdates';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
-import { isProviderUri } from '../utils/providerUri';
-import { isStreamUri } from '../utils/radioStation';
 import type { QueueStatusSyncPayload } from './usePlaybackQueue';
 import { useStableCallback } from './useStableCallback';
 import { useTauriEvent } from './useTauriEvent';
@@ -105,12 +103,9 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
       lastAppliedFilePathRef.current = track.uri;
       options.setFilePath(track.uri);
     }
-    if (track.track_id) {
-      applyActiveTrackId(track.track_id);
-      options.trackListen(res, track.track_id);
-    } else if (isStreamUri(track.uri) || isProviderUri(track.uri)) {
-      applyActiveTrackId(null);
-    }
+    // Without an id of its own, the song before must not stand in for it.
+    applyActiveTrackId(track.track_id || null);
+    if (track.track_id) options.trackListen(res, track.track_id);
   });
 
   // The backend ticker records plays (even with the window hidden) and reports each new one.

@@ -128,6 +128,20 @@ describe('usePlaybackController', () => {
     );
   }
 
+  it('forgets the id of the song before when a file outside the library plays', () => {
+    setupHook();
+    const play = (track_id: number | null, uri: string) =>
+      act(() => {
+        const current_track = { id: uri, track_id, uri, title: 'Song', artist: 'Artist', album: null, duration_ms: 1000 };
+        eventHandlers.get('auralune://playback-status')?.({ payload: { ...mockStatus, state: 'Playing', current_track } });
+      });
+    play(10, '/music/known.flac');
+    expect(setActiveTrackId).toHaveBeenLastCalledWith(10);
+
+    play(null, '/downloads/outside.wma');
+    expect(setActiveTrackId).toHaveBeenLastCalledWith(null);
+  });
+
   it('patches the track row when the backend reports a recorded play', () => {
     setupHook();
     act(() => {

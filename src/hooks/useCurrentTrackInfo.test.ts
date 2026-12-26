@@ -149,6 +149,41 @@ describe('useCurrentTrackInfo', () => {
     expect(result.current.effectiveDisplayArtist).toBe('Second Artist');
   });
 
+  it('names a file outside the library by its own tags, not after the song played before', async () => {
+    const outside: PlaybackStatus = {
+      ...baseStatus,
+      current_track: {
+        id: 'file-1',
+        track_id: null,
+        uri: '/downloads/outside.flac',
+        title: 'Tagged title',
+        artist: 'Tagged artist',
+        album: null,
+        duration_ms: 0,
+      },
+    };
+    const { result } = renderHook(() =>
+      useCurrentTrackInfo({
+        isLibraryEmpty: false,
+        albums: [mockAlbum1],
+        status: outside,
+        filePath: '/downloads/outside.flac',
+        activeTrackId: 1,
+        trackDirectCover: null,
+        setTrackDirectCover: vi.fn(),
+        loc,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('update_mpris_metadata', expect.objectContaining({ title: 'Tagged title', artist: 'Tagged artist' })),
+    );
+    await act(async () => {});
+    expect(result.current.effectiveDisplayTitle).toBe('Tagged title');
+    expect(result.current.effectiveDisplayArtist).toBe('Tagged artist');
+    expect(invokeMock).not.toHaveBeenCalledWith('update_mpris_metadata', expect.objectContaining({ title: 'Test Song One' }));
+  });
+
   it('computes DSP combination and badge text for Bypass and active modes', async () => {
     const bypassStatus: PlaybackStatus = {
       ...baseStatus,

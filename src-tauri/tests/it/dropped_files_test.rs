@@ -1,7 +1,7 @@
 //! What files that are dropped, picked or opened show in the queue.
 
 use crate::session_restore_test::{dummy_track, temp_test_dir};
-use auralune_desktop::commands::library::{describe_paths, library_tracks_at};
+use auralune_desktop::commands::library::{describe_paths, library_track, library_tracks_at};
 use std::path::{Path, PathBuf};
 use storage::Database;
 
@@ -129,4 +129,23 @@ async fn a_file_address_shows_the_tags_of_its_file() {
     let items = describe_paths(&files.db, &[address]).await.unwrap();
 
     assert_eq!(items[0].title, "Old");
+}
+
+/// Now Playing asks for the playing song like this, also for rows saved in the queue without an id.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_playing_song_is_found_through_a_linked_folder() {
+    let files = Files::new("playing_link").await;
+    let song = files.tagged("real/song.flac");
+    let id = files.in_library(&song, "Library title").await;
+    let link = files.dir.join("link");
+    std::os::unix::fs::symlink(files.dir.join("real"), &link).unwrap();
+    let linked = text(&link.join("song.flac"));
+    let stranger = files.tagged("stranger.flac");
+
+    let found = library_track(&files.db, None, Some(&linked)).await.unwrap();
+    let unknown = library_track(&files.db, None, Some(&stranger)).await;
+
+    assert_eq!(found.map(|track| track.id), Some(id));
+    assert!(unknown.unwrap().is_none());
 }
