@@ -117,11 +117,13 @@ impl AudioEngine {
         let _manual_switch = self.begin_manual_switch();
         // Lock order: `inner` may be held while taking `queue`, but never the reverse.
         // Take a snapshot of the engine state first (lock released), then modify the queue.
-        let (fade_level, is_playing, volume, current_uri) = {
+        let (fade_level, is_playing, is_paused, volume, current_uri) = {
             let inner = self.inner.lock_safe();
             (
                 self.fade_level(),
                 inner.pipeline.current_state() == gst::State::Playing,
+                // Right after a pause the pipeline can still report that it plays.
+                inner.transport.state == PlaybackState::Paused,
                 inner.volume.clone(),
                 inner.source.current_uri.clone(),
             )
@@ -140,7 +142,7 @@ impl AudioEngine {
         if let Some(item) = &item {
             let target_pos = clamp_start(item, start_position).unwrap_or(Duration::ZERO);
             if is_same_track {
-                if is_playing {
+                if is_playing && !is_paused {
                     // Same track and already playing: seek to target position and keep volume nominal
                     self.seek(target_pos)?;
                     volume.set_property("volume", fade_level);

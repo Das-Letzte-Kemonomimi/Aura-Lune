@@ -215,6 +215,10 @@
     {
       "en": "In Search, a song shown as the top result now names just its artist under the title, without the word Video or Song, the number of views and the length.",
       "pl": "W wyszukiwarce utwór pokazany jako najlepsze trafienie ma teraz pod tytułem samego wykonawcę, bez słów Video czy Song, liczby wyświetleń i czasu trwania."
+    },
+    {
+      "en": "Clicking the current song in the queue right after pausing it now always plays it. Before, it sometimes stayed paused.",
+      "pl": "Kliknięcie bieżącego utworu w kolejce tuż po wstrzymaniu teraz zawsze go odtwarza. Wcześniej czasem pozostawał wstrzymany."
     }
   ]
 }
