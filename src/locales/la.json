@@ -909,6 +909,8 @@
     "transcodeTargetExistsTitle": "Fasciculus iam exstat",
     "transcodeTargetExists": "Fasciculus nomine “{0}” iam exstat. Visne eum substituere, an ambos servare et exportationem nomine “{1}” condere?",
     "transcodeTargetProtected": "“{0}” in bibliotheca tua est aut ipse fasciculus est quem exportas; ergo non substituetur. Serva ambos, ut exportatio nomine “{1}” condatur.",
+    "transcodeTargetExistsOnly": "Fasciculus nomine “{0}” iam exstat. Visne eum substituere?",
+    "transcodeTargetProtectedOnly": "“{0}” in bibliotheca tua est aut ipse fasciculus est quem exportas; ergo non substituetur. Elige aliud nomen aut alium locum exportationi.",
     "transcodeReplaceFile": "Substitue",
     "transcodeKeepBoth": "Serva ambos",
     "transcodeAutoEnqueue": "Sponte ad seriem canendi addere post redditionem",

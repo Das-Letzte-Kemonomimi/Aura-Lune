@@ -1,11 +1,13 @@
 //! Conversion of audio files to another format, also of a part of a song (A-B loop).
 
 use super::error::CommandError;
-use super::library_files::{LibraryFiles, is_library_file, path_key};
+use super::library_files::{
+    LibraryFiles, is_library_file, library_has_picked_file, looks_like_same_file, path_key,
+};
 use super::paths;
 use crate::AppState;
-use audio_engine::Transcoder;
-use domain::paths::numbered_path;
+use audio_engine::{Transcoder, WhenTaken};
+use domain::paths::{is_picked_portal_file, numbered_path};
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -28,18 +30,19 @@ pub struct ExportJob {
 }
 
 /// What is at the output path of an export (`ExportTarget` in `src/utils/transcodeRequest.ts`).
-/// `free_path` is a name next to it that no file has.
+/// `free_path` is a name next to it that no file has. There is none for a single file picked through
+/// the Flatpak document portal: a file under another name would never reach the user.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ExportTarget {
     Free,
     /// A file that may be replaced if the user agrees.
     Exists {
-        free_path: String,
+        free_path: Option<String>,
     },
     /// The source, a file of a library track or a merged copy. Never replaced.
     Protected {
-        free_path: String,
+        free_path: Option<String>,
     },
 }
 
@@ -52,6 +55,8 @@ struct TakenPath {
     source: PathBuf,
     spelled: String,
     resolved: String,
+    /// A single file picked through the document portal, which may have other paths too.
+    is_picked: bool,
 }
 
 impl TakenPath {
@@ -61,8 +66,19 @@ impl TakenPath {
         if source == path_key(&self.resolved) {
             return Ok(true);
         }
+        if self.is_picked && self.is_known_by_another_path(db).await? {
+            return Ok(true);
+        }
         let files = LibraryFiles::read(db).await?;
         Ok(is_library_file(db, &files, None, &self.spelled, &self.resolved).await?)
+    }
+
+    async fn is_known_by_another_path(&self, db: &Database) -> Result<bool, CommandError> {
+        let (source, picked) = (self.source.clone(), PathBuf::from(&self.resolved));
+        let target = picked.clone();
+        let is_source =
+            tokio::task::spawn_blocking(move || looks_like_same_file(&source, &target)).await?;
+        Ok(is_source || library_has_picked_file(db, picked).await?)
     }
 }
 
@@ -83,11 +99,13 @@ fn find_free_path(path: &Path) -> Result<PathBuf, CommandError> {
         .ok_or_else(|| CommandError::validation("No free name found next to the target file"))
 }
 
-/// Looks at the output path of an export without changing anything.
+/// Looks at the output path of an export without changing anything. `is_picked_file` is
+/// [`is_picked_portal_file`]; tests have no portal and pass their own.
 pub async fn inspect_export_target(
     db: &Database,
     input_path: &str,
     output_path: &str,
+    is_picked_file: fn(&Path) -> bool,
 ) -> Result<ExportTarget, CommandError> {
     let resolved = ensure_exportable(output_path).await?;
     if !tokio::fs::try_exists(&resolved).await? {
@@ -95,18 +113,21 @@ pub async fn inspect_export_target(
     }
     let input = audio_engine::uri::local_path(input_path);
     let output = PathBuf::from(output_path);
+    let is_picked = is_picked_file(&resolved);
     // The source may be missing or not a file: the export itself reports that.
     let (source, free_path) = tokio::task::spawn_blocking(move || {
         let source = input.canonicalize().unwrap_or(input);
-        find_free_path(&output).map(|free| (source, free))
+        let free_path = (!is_picked).then(|| find_free_path(&output)).transpose()?;
+        Ok::<_, CommandError>((source, free_path))
     })
     .await??;
     let taken = TakenPath {
         source,
         spelled: output_path.to_string(),
         resolved: resolved.to_string_lossy().into_owned(),
+        is_picked,
     };
-    let free_path = free_path.to_string_lossy().into_owned();
+    let free_path = free_path.map(|path| path.to_string_lossy().into_owned());
     if taken.is_protected(db).await? {
         return Ok(ExportTarget::Protected { free_path });
     }
@@ -118,10 +139,13 @@ pub async fn inspect_export_target(
 ///
 /// A file at the output path is only replaced with `allow_overwrite`, and never one of the library
 /// or the source: the export is then refused. If the file appears or joins the library only during
-/// the export, the finished one gets a free name instead, as in `Song (2).opus`.
+/// the export, the finished one gets a free name instead, as in `Song (2).opus`. A single file from
+/// the document portal has no other name, so the export fails then. For `is_picked_file` see
+/// [`inspect_export_target`].
 pub async fn export_audio<F>(
     db: &Database,
     job: ExportJob,
+    is_picked_file: fn(&Path) -> bool,
     progress: F,
 ) -> Result<PathBuf, CommandError>
 where
@@ -138,6 +162,7 @@ where
         source: input.clone(),
         spelled: job.output_path.clone(),
         resolved: output.to_string_lossy().into_owned(),
+        is_picked: is_picked_file(&output),
     };
     if tokio::fs::try_exists(&output).await? {
         if taken.is_protected(db).await? {
@@ -154,14 +179,19 @@ where
     let db = db.clone();
     let runtime = tokio::runtime::Handle::current();
     // The library may have taken the file in since the check above.
-    let may_replace = move || {
-        job.allow_overwrite
+    let when_taken = move || {
+        let may_replace = job.allow_overwrite
             && !runtime
                 .block_on(taken.is_protected(&db))
                 .unwrap_or_else(|e| {
                     warn!("Keeping the file at the export path, the library cannot be read: {e}");
                     true
-                })
+                });
+        match (may_replace, taken.is_picked) {
+            (true, _) => WhenTaken::Replace,
+            (false, false) => WhenTaken::AddNumber,
+            (false, true) => WhenTaken::Fail,
+        }
     };
     tokio::task::spawn_blocking(move || {
         let written = Transcoder::transcode_with_dsp_and_progress(
@@ -170,7 +200,7 @@ where
             job.format,
             job.dsp_settings.as_ref(),
             job.time_range.as_ref(),
-            may_replace,
+            when_taken,
             Some(progress),
         )?;
         Ok(paths::in_chosen_folder(
@@ -188,7 +218,7 @@ pub async fn check_export_target(
     output_path: String,
     state: State<'_, AppState>,
 ) -> Result<ExportTarget, CommandError> {
-    inspect_export_target(&state.db, &input_path, &output_path).await
+    inspect_export_target(&state.db, &input_path, &output_path, is_picked_portal_file).await
 }
 
 /// Converts a file and returns where the result was saved. An existing file at `output_path` is
@@ -212,16 +242,21 @@ pub async fn transcode_file(
         time_range,
         allow_overwrite: allow_overwrite.unwrap_or(false),
     };
-    let written = export_audio(&db, job, move |percent, position_ms, duration_ms| {
-        let _ = app_handle.emit(
-            "transcode_progress",
-            serde_json::json!({
-                "percent": percent,
-                "position_ms": position_ms,
-                "duration_ms": duration_ms,
-            }),
-        );
-    })
+    let written = export_audio(
+        &db,
+        job,
+        is_picked_portal_file,
+        move |percent, position_ms, duration_ms| {
+            let _ = app_handle.emit(
+                "transcode_progress",
+                serde_json::json!({
+                    "percent": percent,
+                    "position_ms": position_ms,
+                    "duration_ms": duration_ms,
+                }),
+            );
+        },
+    )
     .await?;
     Ok(written.to_string_lossy().into_owned())
 }

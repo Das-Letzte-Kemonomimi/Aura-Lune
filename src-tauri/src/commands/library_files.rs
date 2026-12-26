@@ -1,6 +1,8 @@
 //! Which files belong to the library, so that nothing the app writes or renames replaces them.
 
+use super::error::CommandError;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use storage::{Database, StorageError};
 
 /// How paths are compared when a file could be replaced: without case on every system, because Linux
@@ -69,4 +71,33 @@ pub async fn is_library_file(
     // Two new names may differ only in capitals where the drive tells them apart. Where it does
     // not, the second one is found on the disk.
     Ok(tokio::fs::try_exists(resolved).await.unwrap_or(true) && files.contain(except, paths))
+}
+
+/// Whether two paths lead to one file as far as the Flatpak document portal lets it be told: a file
+/// picked by itself and the same one in a picked folder have different paths and inode numbers
+/// there, but the same name, size and time to the nanosecond.
+pub fn looks_like_same_file(a: &Path, b: &Path) -> bool {
+    let name = |path: &Path| {
+        path.file_name()
+            .map(|name| path_key(&name.to_string_lossy()))
+    };
+    let state = |path: &Path| {
+        let meta = std::fs::metadata(path).ok()?;
+        Some((meta.len(), meta.modified().ok()?))
+    };
+    name(a) == name(b) && state(a).is_some_and(|found| state(b) == Some(found))
+}
+
+/// Whether the library knows `picked`, a single file from the document portal, by any path. See
+/// [`looks_like_same_file`].
+pub async fn library_has_picked_file(db: &Database, picked: PathBuf) -> Result<bool, CommandError> {
+    let tracks = db.track_scan_index().await?;
+    let merged_copies = db.track_alias_paths().await?;
+    let found = tokio::task::spawn_blocking(move || {
+        tracks
+            .keys()
+            .chain(&merged_copies)
+            .any(|path| looks_like_same_file(Path::new(path), &picked))
+    });
+    Ok(found.await?)
 }

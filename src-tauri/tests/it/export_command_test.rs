@@ -14,6 +14,8 @@ use storage::Database;
 struct Music {
     dir: PathBuf,
     db: Database,
+    /// Which targets count as single files picked through the Flatpak document portal.
+    is_picked_file: fn(&Path) -> bool,
 }
 
 impl Music {
@@ -30,7 +32,28 @@ impl Music {
         Self {
             dir: domain::paths::strip_verbatim_prefix(dir.canonicalize().unwrap()),
             db: Database::new_in_memory().await.unwrap(),
+            is_picked_file: |_| false,
         }
+    }
+
+    /// Every target is a file picked through the document portal.
+    async fn in_flatpak() -> Self {
+        let mut music = Self::new().await;
+        music.is_picked_file = |_| true;
+        music
+    }
+
+    /// Another path to the file at `path`, as the portal shows it: a file picked by itself and the
+    /// same one in a picked folder share only their name, size and time.
+    fn seen_in_a_picked_folder(&self, path: &Path) -> PathBuf {
+        let folder = self.path("Folder");
+        std::fs::create_dir_all(&folder).unwrap();
+        let twin = folder.join(path.file_name().unwrap());
+        std::fs::copy(path, &twin).unwrap();
+        let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+        let file = std::fs::File::options().write(true).open(&twin).unwrap();
+        file.set_modified(modified).unwrap();
+        twin
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -67,7 +90,7 @@ impl Music {
         time_range: Option<TimeRange>,
     ) -> Result<PathBuf, CommandError> {
         let job = self.job(output, allow_overwrite, time_range);
-        export_audio(&self.db, job, |_, _, _| {}).await
+        export_audio(&self.db, job, self.is_picked_file, |_, _, _| {}).await
     }
 
     fn job(
@@ -87,9 +110,12 @@ impl Music {
     }
 
     async fn inspect(&self, output: &Path) -> ExportTarget {
-        inspect_export_target(&self.db, &text(&self.path("Song.flac")), &text(output))
-            .await
-            .unwrap()
+        self.try_inspect(output).await.unwrap()
+    }
+
+    async fn try_inspect(&self, output: &Path) -> Result<ExportTarget, CommandError> {
+        let input = text(&self.path("Song.flac"));
+        inspect_export_target(&self.db, &input, &text(output), self.is_picked_file).await
     }
 
     /// The names in the folder, sorted: nothing temporary may be left.
@@ -234,7 +260,7 @@ async fn a_song_of_the_library_is_recognised_through_a_linked_folder() {
     assert_eq!(
         music.inspect(&output).await,
         ExportTarget::Protected {
-            free_path: text(&music.path("link/Song (2).wav"))
+            free_path: Some(text(&music.path("link/Song (2).wav")))
         }
     );
     assert!(music.export(&output, true).await.is_err());
@@ -250,8 +276,7 @@ async fn a_link_is_not_a_target() {
     std::os::unix::fs::symlink(&recording, &link).unwrap();
 
     assert!(music.export(&link, true).await.is_err());
-    let inspected =
-        inspect_export_target(&music.db, &text(&music.path("Song.flac")), &text(&link)).await;
+    let inspected = music.try_inspect(&link).await;
     assert_eq!(inspected.unwrap_err().code, ErrorCode::Validation);
     assert_eq!(content(&recording), "Other.wav");
 }
@@ -264,7 +289,7 @@ async fn an_export_gets_a_free_name_when_a_file_appears_meanwhile() {
     let job = music.job(&output, false, None);
     let newcomer = output.clone();
 
-    let written = export_audio(&music.db, job, move |_, _, _| {
+    let written = export_audio(&music.db, job, music.is_picked_file, move |_, _, _| {
         std::fs::write(&newcomer, "newcomer").unwrap();
     })
     .await
@@ -284,7 +309,7 @@ async fn a_file_that_joins_the_library_during_the_export_is_kept() {
     let (db, runtime) = (music.db.clone(), tokio::runtime::Handle::current());
     let track = track_at(&output);
 
-    let written = export_audio(&music.db, job, move |_, _, _| {
+    let written = export_audio(&music.db, job, music.is_picked_file, move |_, _, _| {
         runtime.block_on(db.upsert_track(&track)).unwrap();
     })
     .await
@@ -306,7 +331,7 @@ async fn the_source_is_never_replaced() {
     assert_eq!(
         music.inspect(&source).await,
         ExportTarget::Protected {
-            free_path: text(&music.path("Song (2).flac"))
+            free_path: Some(text(&music.path("Song (2).flac")))
         }
     );
 }
@@ -316,7 +341,7 @@ async fn a_free_name_is_proposed_for_a_taken_one() {
     let music = Music::new().await;
     let output = music.add_file("Song.wav");
     music.add_file("Song (2).wav");
-    let free_path = text(&music.path("Song (3).wav"));
+    let free_path = Some(text(&music.path("Song (3).wav")));
 
     assert_eq!(
         music.inspect(&output).await,
@@ -342,7 +367,103 @@ async fn a_folder_is_not_a_target() {
         let error = music.export(&folder, allow_overwrite).await.unwrap_err();
         assert_eq!(error.code, ErrorCode::Validation);
     }
-    let inspected =
-        inspect_export_target(&music.db, &text(&music.path("Song.flac")), &text(&folder)).await;
+    let inspected = music.try_inspect(&folder).await;
     assert_eq!(inspected.unwrap_err().code, ErrorCode::Validation);
+}
+
+#[tokio::test]
+async fn a_picked_file_is_replaced_once_the_user_agrees() {
+    let music = Music::in_flatpak().await;
+    let output = music.add_file("Song.wav");
+    // No other name beside it would reach the user.
+    assert_eq!(
+        music.inspect(&output).await,
+        ExportTarget::Exists { free_path: None }
+    );
+
+    assert!(music.export(&output, false).await.is_err());
+    assert_eq!(content(&output), "Song.wav");
+
+    let written = music.export(&output, true).await.unwrap();
+    assert_eq!(written, output);
+    assert!(is_wav(&output));
+    assert_eq!(music.names(), ["Song.flac", "Song.wav"]);
+}
+
+#[tokio::test]
+async fn a_picked_song_of_the_library_is_recognised_in_a_picked_folder() {
+    let music = Music::in_flatpak().await;
+    let output = music.add_file("Song.wav");
+    let song = music.seen_in_a_picked_folder(&output);
+    music.add_row(&song).await;
+
+    assert_eq!(
+        music.inspect(&output).await,
+        ExportTarget::Protected { free_path: None }
+    );
+    assert!(music.export(&output, true).await.is_err());
+    assert_eq!(content(&output), "Song.wav");
+}
+
+#[tokio::test]
+async fn a_picked_source_is_recognised_in_a_picked_folder() {
+    let music = Music::in_flatpak().await;
+    let output = music.seen_in_a_picked_folder(&music.path("Song.flac"));
+    let before = std::fs::read(&output).unwrap();
+
+    assert_eq!(
+        music.inspect(&output).await,
+        ExportTarget::Protected { free_path: None }
+    );
+    assert!(music.export(&output, true).await.is_err());
+    assert!(std::fs::read(&output).unwrap() == before);
+}
+
+#[tokio::test]
+async fn a_picked_file_that_shares_only_its_name_with_a_song_is_replaced() {
+    let music = Music::in_flatpak().await;
+    let output = music.add_file("Song.wav");
+    let song = music.seen_in_a_picked_folder(&output);
+    std::fs::write(&song, "another recording").unwrap();
+    music.add_row(&song).await;
+
+    music.export(&output, true).await.unwrap();
+    assert!(is_wav(&output));
+    assert_eq!(content(&song), "another recording");
+}
+
+/// A numbered name would look saved to the app and never reach the user.
+#[tokio::test]
+async fn a_picked_name_taken_during_the_export_is_an_error_and_not_a_numbered_file() {
+    let music = Music::in_flatpak().await;
+    let output = music.path("Song.wav");
+    let job = music.job(&output, false, None);
+    let newcomer = output.clone();
+
+    let result = export_audio(&music.db, job, music.is_picked_file, move |_, _, _| {
+        std::fs::write(&newcomer, "newcomer").unwrap();
+    })
+    .await;
+
+    assert!(result.is_err());
+    assert_eq!(content(&output), "newcomer");
+    assert_eq!(music.names(), ["Song.flac", "Song.wav"]);
+}
+
+#[tokio::test]
+async fn a_picked_file_that_joins_the_library_during_the_export_is_kept() {
+    let music = Music::in_flatpak().await;
+    let output = music.add_file("Song.wav");
+    let job = music.job(&output, true, None);
+    let (db, runtime) = (music.db.clone(), tokio::runtime::Handle::current());
+    let track = track_at(&output);
+
+    let result = export_audio(&music.db, job, music.is_picked_file, move |_, _, _| {
+        runtime.block_on(db.upsert_track(&track)).unwrap();
+    })
+    .await;
+
+    assert!(result.is_err());
+    assert_eq!(content(&output), "Song.wav");
+    assert_eq!(music.names(), ["Song.flac", "Song.wav"]);
 }
