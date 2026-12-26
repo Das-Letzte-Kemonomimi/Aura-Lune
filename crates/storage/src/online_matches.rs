@@ -1,7 +1,7 @@
 //! Which songs and albums of an online service are in the library: by the id a download was
 //! recorded under (`track_origins`), else by their tags ([`domain::online_match`]).
 
-use crate::{Database, StorageError};
+use crate::{Database, StorageError, TrackRecord};
 use domain::online_match::{
     LibrarySong, WantedAlbum, WantedSong, pick_library_song, song_title_key,
 };
@@ -69,6 +69,13 @@ const EXACT_SQL: &str = "
     WHERE o.provider_id = ?1 AND o.scope = ?2
       AND o.external_id IN (SELECT value FROM json_each(?3))
     ORDER BY t.id;";
+
+/// The ids alone of the tracks [`EXACT_SQL`] finds, with the same parameters.
+const ORIGIN_SQL: &str = "
+    SELECT external_id, track_id FROM track_origins
+    WHERE provider_id = ?1 AND scope = ?2
+      AND external_id IN (SELECT value FROM json_each(?3))
+    ORDER BY track_id;";
 
 /// The tracks of some artists (`?1`, match keys as JSON) or with some titles (`?2`, as JSON). The
 /// titles find fresh downloads, whose artists are not sorted out yet.
@@ -182,6 +189,50 @@ impl Database {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    /// The tracks recorded under each of `external_ids`, with their album titles, oldest first.
+    pub async fn get_tracks_by_origin(
+        &self,
+        provider_id: &str,
+        scope: &str,
+        external_ids: &[&str],
+    ) -> Result<HashMap<String, Vec<(TrackRecord, Option<String>)>>, StorageError> {
+        let origins: Vec<(String, i64)> = sqlx::query_as(ORIGIN_SQL)
+            .bind(provider_id)
+            .bind(scope)
+            .bind(json(external_ids.iter().copied())?)
+            .fetch_all(&self.pool)
+            .await?;
+        let ids: Vec<i64> = origins.iter().map(|(_, id)| *id).collect();
+        let tracks = self.get_tracks_with_album_by_ids(&ids).await?;
+        let mut found: HashMap<String, Vec<_>> = HashMap::new();
+        for (external_id, track_id) in origins {
+            if let Some(track) = tracks.get(&track_id) {
+                found.entry(external_id).or_default().push(track.clone());
+            }
+        }
+        Ok(found)
+    }
+
+    /// The ids under which one provider and scope know `track_id`.
+    pub async fn get_track_origins(
+        &self,
+        track_id: i64,
+        provider_id: &str,
+        scope: &str,
+    ) -> Result<Vec<String>, StorageError> {
+        let ids = sqlx::query_scalar(
+            "SELECT external_id FROM track_origins
+             WHERE track_id = ?1 AND provider_id = ?2 AND scope = ?3
+             ORDER BY external_id;",
+        )
+        .bind(track_id)
+        .bind(provider_id)
+        .bind(scope)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids)
     }
 
     /// What the library has of each item, in the order of `items`.

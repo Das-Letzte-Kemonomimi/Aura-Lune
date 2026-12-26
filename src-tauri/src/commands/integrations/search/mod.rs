@@ -17,7 +17,7 @@ use super::super::error::CommandError;
 use super::super::playback::clear_radio_state;
 use super::super::queue::{new_queue_item_id, persist_queue_state};
 use crate::AppState;
-use crate::commands::queue::after_track_switch;
+use crate::commands::queue::{after_track_switch, single_to_play, with_downloads};
 use async_trait::async_trait;
 use audio_engine::sync::RwLockExt;
 pub(crate) use auth::persist_verified_youtube_session;

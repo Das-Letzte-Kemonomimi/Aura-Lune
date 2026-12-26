@@ -398,6 +398,7 @@ pub fn run() {
             server_delete_playlist,
             search_play_items,
             search_queue_items,
+            get_track_catalog_uris,
             search_configure_navidrome,
             search_configure_jellyfin,
             search_sign_in_youtube,

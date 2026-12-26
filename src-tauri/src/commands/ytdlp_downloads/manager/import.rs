@@ -2,6 +2,7 @@
 
 use super::place::{Claimed, Origin, Placement, library_paths, place};
 use super::*;
+use crate::commands::queue::swap_queued_downloads;
 use crate::commands::ytdlp_downloads::args::STAGING_DEPTH;
 use domain::youtube_url::video_id;
 use std::collections::HashSet;
@@ -180,6 +181,11 @@ impl YtDlpDownloadManager {
         {
             self.record_origins(job_id, &delivery.url, youtube_id, track.id)
                 .await;
+            if let Some(queue) = &self.queue
+                && swap_queued_downloads(&self.db, &queue.engine).await
+            {
+                (queue.save)();
+            }
         }
         self.record_song(job_id, &delivery.audio_fmt, song, delivered);
     }

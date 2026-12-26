@@ -130,6 +130,7 @@ export const COMMAND_NAMES = [
   'get_thumbnail_cache_size',
   'get_track_artists',
   'get_track_bookmarks',
+  'get_track_catalog_uris',
   'get_track_cover',
   'get_track_listening_stats',
   'get_track_metadata',

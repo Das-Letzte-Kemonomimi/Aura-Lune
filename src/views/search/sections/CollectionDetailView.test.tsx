@@ -42,7 +42,7 @@ function renderCollection(extra: Partial<CollectionDetail> = {}, currentPlayingU
         ...extra,
       }}
       isLoading={false}
-      currentPlayingUri={currentPlayingUri}
+      playingUris={currentPlayingUri ? [currentPlayingUri] : []}
       {...handlers}
     />,
   );

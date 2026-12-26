@@ -30,6 +30,7 @@ mod platform_env_test;
 mod playable_source_test;
 mod playback_ticker_test;
 mod portable_updater_test;
+mod queue_downloads_test;
 mod queue_index_test;
 mod queue_item_id_test;
 mod queue_saver_test;

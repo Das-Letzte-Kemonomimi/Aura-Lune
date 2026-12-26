@@ -9,6 +9,7 @@ use super::session::{
 };
 use crate::commands::devices::AUDIO_OUTPUT_SETTING;
 use crate::commands::playback::{ActiveRadioContext, resolve_or_extract_sample_track};
+use crate::commands::queue::{find_download, with_downloads};
 use audio_engine::AudioEngine;
 use desktop_integration::{MediaControls, MediaTrackInfo};
 use domain::queue::{PlaybackQueue, QueueItem};
@@ -141,7 +142,7 @@ pub async fn restore_startup_state(
 
     if let Some(queue) = saved_queue {
         let start_index = queue.current_index.filter(|_| restore_session);
-        engine.restore_queue(queue.items, start_index);
+        engine.restore_queue(with_downloads(db, queue.items).await, start_index);
         engine.set_loop_mode(queue.loop_mode);
         engine.set_shuffle(queue.shuffle);
         if restore_session {
@@ -189,6 +190,8 @@ async fn restore_session_item(
         };
     }
 
+    let download = find_download(db, uri).await;
+    let uri = download.as_ref().map_or(uri, |item| item.uri.as_str());
     let track = db.get_track_with_album_by_path(uri).await.ok().flatten();
     select_saved_queue_row(engine, session);
 

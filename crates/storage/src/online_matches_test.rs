@@ -46,6 +46,7 @@ async fn no_lookup_reads_a_whole_table() {
         }
         for (name, sql, binds) in [
             ("exact", EXACT_SQL, &["youtube", "", r#"["video8"]"#][..]),
+            ("origin", ORIGIN_SQL, &["youtube", "", r#"["video8"]"#][..]),
             (
                 "songs",
                 CANDIDATES_SQL,

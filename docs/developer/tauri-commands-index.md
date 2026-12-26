@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 349
-- **Command modules:** 66
+- **Registered commands:** 350
+- **Command modules:** 67
 - **Events:** 24 (1 built-in Tauri)
 
 ## Events
@@ -499,7 +499,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `create_playlist_from_tracks` | async | 2 | Creates a playlist holding the given library tracks, in order. |
 | `delete_playlist` | async | 1 | — |
 | `duplicate_playlist` | async | 1 | — |
-| `list_playlists` | async | 1 | — |
+| `list_playlists` | async | 2 | — |
 | `save_queue_as_playlist` | async | 1 | — |
 | `set_playlist_cover` | async | 1 | — |
 | `set_playlist_pinned` | async | 1 | — |
@@ -525,6 +525,12 @@ Complete generated index of every registered Tauri command and event. For host a
 | `remove_track_from_playlist` | async | 1 | — |
 | `remove_tracks_from_playlist` | async | 1 | — |
 | `replace_playlist_tracks` | async | 1 | — |
+
+### `src-tauri/src/commands/queue/downloaded.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `get_track_catalog_uris` | async | 1 | The addresses under which Search lists a library track: those of the videos it was downloaded as. |
 
 ### `src-tauri/src/commands/queue/edit.rs`
 

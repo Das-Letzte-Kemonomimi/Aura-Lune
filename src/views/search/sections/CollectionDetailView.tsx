@@ -15,7 +15,8 @@ interface CollectionDetailViewProps {
   loc: Translations;
   collection: CollectionDetail | null;
   isLoading: boolean;
-  currentPlayingUri?: string | null;
+  /** The addresses of the playing song, see `usePlayingCatalogUris`. */
+  playingUris?: readonly string[];
   /** Id of the track whose playback is being prepared. */
   startingItemId?: string | null;
   onBack: () => void;
@@ -34,7 +35,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   loc,
   collection,
   isLoading,
-  currentPlayingUri,
+  playingUris,
   startingItemId,
   onBack,
   onPlayTracks,
@@ -182,7 +183,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
           loc={loc}
           collection={collection}
           tracks={playable}
-          currentPlayingUri={currentPlayingUri}
+          playingUris={playingUris}
           startingItemId={startingItemId}
           playlist={isServerPlaylist ? { id: collection.id, onChanged: changed } : undefined}
           onPlay={(index) => onPlayTracks(playable, index)}
