@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Installateur Windows (NSIS) — mise à jour auto",
     "kindWindowsPortable": "Windows Portable (.zip) — mise à jour auto",
     "kindWindowsPortableReadOnly": "Windows Portable (.zip) — lecture seule",
-    "noticeWindowsPortable": "Ce dossier portable est en lecture seule (ou aucune archive portable n'est disponible dans cette version), il ne peut donc pas se mettre à jour automatiquement. Téléchargez la nouvelle archive depuis la page de release et remplacez le dossier."
+    "noticeWindowsPortable": "Ce dossier portable est en lecture seule (ou aucune archive portable n'est disponible dans cette version), il ne peut donc pas se mettre à jour automatiquement. Téléchargez la nouvelle archive depuis la page de release et remplacez le dossier.",
+    "previousTitle": "Version précédente",
+    "previousRow": "Revenir à la version précédente",
+    "previousDesc": "Si quelque chose ne fonctionne plus depuis la dernière mise à jour.",
+    "previousNone": "Il n’y a pas de version plus ancienne à laquelle revenir.",
+    "previousButton": "Revenir…",
+    "previousConfirmTitle": "Revenir à Auralune {0} ?",
+    "previousConfirm": "Auralune télécharge cette version et la lance après un redémarrage. Votre musique, vos playlists et vos réglages restent, et une copie de sécurité de la bibliothèque est faite d’abord. Vous pouvez refaire la mise à jour à tout moment.",
+    "previousDownloading": "Téléchargement de la version {0}… {1}%",
+    "previousReady": "La version {0} est prête. Redémarrez Auralune pour y revenir."
   },
   "tools": {
     "title": "Outils externes",
@@ -3383,6 +3392,7 @@
       "watched_folders": "Avant un changement dans les dossiers de musique",
       "library_regroup": "Avant le regroupement de la bibliothèque",
       "app_update": "Avant une mise à jour de l’application",
+      "app_downgrade": "Avant le retour à une version plus ancienne",
       "repair_database": "Avant la réparation de la base de données",
       "unknown": "Copie automatique"
     }

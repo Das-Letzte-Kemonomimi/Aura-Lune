@@ -201,7 +201,7 @@ The full list is in the [feature matrix](docs/FEATURE_MATRIX.md). Details by are
   - **MPRIS v2 (D-Bus)** integration and **System Tray** controls for KDE Plasma, GNOME, hardware media keys, and bars.
   - **Waybar / Hyprland / Sway Ricing IPC**: Atomic status JSON (`$XDG_RUNTIME_DIR/auralune/auralune.json`) plus FIFO & Unix socket control channels.
   - **Discord Rich Presence**, **Last.fm & ListenBrainz** scrobbling, **Two Volume Modes** (Instant / Smooth fade), and **Portable Backup Files**.
-- **In-App Updater**: Updates for the one-line installer and both Windows versions, with a release notes preview and SHA-256 verification.
+- **In-App Updater**: Updates for the one-line installer and both Windows versions, with a release notes preview, SHA-256 verification and a way back to the previous version.
 
 </details>
 

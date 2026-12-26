@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Windows-Installer (NSIS) — Selbst-Update",
     "kindWindowsPortable": "Windows Portable (.zip) — Selbst-Update",
     "kindWindowsPortableReadOnly": "Windows Portable (.zip) — schreibgeschützt",
-    "noticeWindowsPortable": "Dieser portable Ordner ist schreibgeschützt (oder dieses Release enthält kein portables Archiv), daher ist kein Selbst-Update möglich. Lade das neue Archiv von der Release-Seite herunter und ersetze den Ordner."
+    "noticeWindowsPortable": "Dieser portable Ordner ist schreibgeschützt (oder dieses Release enthält kein portables Archiv), daher ist kein Selbst-Update möglich. Lade das neue Archiv von der Release-Seite herunter und ersetze den Ordner.",
+    "previousTitle": "Vorherige Version",
+    "previousRow": "Eine Version zurückgehen",
+    "previousDesc": "Falls seit dem letzten Update etwas nicht funktioniert.",
+    "previousNone": "Es gibt keine ältere Version, zu der du zurückkehren kannst.",
+    "previousButton": "Zurückgehen…",
+    "previousConfirmTitle": "Zu Auralune {0} zurückkehren?",
+    "previousConfirm": "Auralune lädt diese Version herunter und startet sie nach einem Neustart. Musik, Playlists und Einstellungen bleiben erhalten, und vorher wird eine Sicherheitskopie der Bibliothek angelegt. Du kannst jederzeit wieder aktualisieren.",
+    "previousDownloading": "Lade Version {0} herunter… {1}%",
+    "previousReady": "Version {0} ist bereit. Starte Auralune neu, um zu ihr zurückzukehren."
   },
   "tools": {
     "title": "Externe Tools",
@@ -3383,6 +3392,7 @@
       "watched_folders": "Vor einer Änderung in den Musikordnern",
       "library_regroup": "Vor dem Neugruppieren der Bibliothek",
       "app_update": "Vor einem App-Update",
+      "app_downgrade": "Vor der Rückkehr zu einer älteren Version",
       "repair_database": "Vor der Reparatur der Datenbank",
       "unknown": "Automatische Kopie"
     }

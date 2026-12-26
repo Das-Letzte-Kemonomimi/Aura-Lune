@@ -2,10 +2,13 @@
 
 use crate::maintenance_test::{DataDir, copy_now, language};
 use auralune_desktop::commands::maintenance::jobs::{PendingJob, take_job, take_result};
-use auralune_desktop::commands::maintenance::safety_copies::{CopyReason, list_copies};
+use auralune_desktop::commands::maintenance::safety_copies::{
+    CopyReason, list_copies, make_copy_before_downgrade,
+};
 use auralune_desktop::setup::damaged_library::{StartError, open_or_go_back};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
+use storage::schema::{OLDEST_COMPATIBLE_SCHEMA, SCHEMA_VERSION};
 
 /// Makes the next start update the closed library, which reads all songs for a new index.
 async fn make_older(dir: &DataDir) {
@@ -53,6 +56,61 @@ async fn an_update_keeps_a_copy_of_the_library_first() {
     let copies = list_copies(&dir.0);
     assert_eq!(copies.len(), 2);
     assert!(copies.iter().all(|c| c.reason == CopyReason::AppUpdate));
+}
+
+#[tokio::test]
+async fn copies_from_before_going_back_a_version_do_not_push_out_others() {
+    let dir = DataDir::new();
+    let db = dir.start().await;
+    db.set_app_setting("app_language", "de").await.unwrap();
+    let other = copy_now(&db, &dir.0, CopyReason::ResetPlays).await;
+    db.set_app_setting("app_language", "pl").await.unwrap();
+    for _ in 0..4 {
+        make_copy_before_downgrade(&db, &dir.0).await.unwrap();
+    }
+
+    let copies = list_copies(&dir.0);
+    assert_eq!(copies.len(), 3);
+    assert!(copies.iter().any(|c| c.file_name == other));
+    let mut downgrades = copies
+        .iter()
+        .filter(|c| c.reason == CopyReason::AppDowngrade);
+    let copy = dir
+        .0
+        .join("backups")
+        .join(&downgrades.next().unwrap().file_name);
+    storage::Database::check_file(&copy).await.unwrap();
+    assert_eq!(downgrades.count(), 1);
+}
+
+async fn schema_version(dir: &DataDir) -> i32 {
+    let mut conn = SqliteConnectOptions::new()
+        .filename(dir.db_file(""))
+        .connect()
+        .await
+        .unwrap();
+    let version = sqlx::query_scalar("PRAGMA user_version;")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+    version
+}
+
+#[tokio::test]
+async fn a_library_goes_back_a_version_and_is_updated_again() {
+    let dir = DataDir::new();
+    let db = dir.start().await;
+    db.set_app_setting("app_language", "pl").await.unwrap();
+    db.mark_for_older_release().await.unwrap();
+    db.close().await;
+    // The oldest release refuses to go back to copies with a higher number.
+    assert_eq!(schema_version(&dir).await, OLDEST_COMPATIBLE_SCHEMA);
+
+    let db = dir.start().await;
+    assert_eq!(language(&db).await.as_deref(), Some("pl"));
+    db.close().await;
+    assert_eq!(schema_version(&dir).await, SCHEMA_VERSION);
 }
 
 #[tokio::test]

@@ -19,6 +19,10 @@
     {
       "en": "The search field now offers your recent searches and suggests more as you type. The suggestions can be switched off in Providers.",
       "pl": "Pole wyszukiwania podpowiada teraz ostatnie wyszukiwania i kolejne hasła podczas pisania. Podpowiedzi można wyłączyć w oknie dostawców."
+    },
+    {
+      "en": "You can now go back to the previous version of Aura-Lune in Settings → Updates if an update causes trouble. Your library stays, and a safety copy of it is made first. This works for the one-line installer on Linux and for both Windows versions.",
+      "pl": "Jeśli aktualizacja sprawia kłopoty, w Ustawieniach → Aktualizacje możesz teraz wrócić do poprzedniej wersji Aura-Lune. Biblioteka zostaje, a wcześniej powstaje jej kopia bezpieczeństwa. Działa to przy instalacji jednym poleceniem na Linuksie i w obu wersjach dla Windows."
     }
   ],
   "changed": [

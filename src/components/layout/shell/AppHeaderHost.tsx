@@ -23,7 +23,9 @@ export function AppHeaderHost() {
   const props = useAppHeaderProps({
     updateAvailable: updateManager.hasUpdate,
     updateTitle: updateManager.installed
-      ? loc.updates.badgeInstalledTitle
+      ? updateManager.previousVersion
+        ? fmt(loc.updates.previousReady, updateManager.previousVersion)
+        : loc.updates.badgeInstalledTitle
       : fmt(loc.updates.badgeTitle, updateManager.info?.latest_version ?? ''),
     themeManager: { appIconStyle },
     modalManager: { isSettingsOpen, setIsSettingsOpen, setIsCommandPaletteOpen },

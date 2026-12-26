@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Windows-asennin (NSIS) — automaattipäivitys",
     "kindWindowsPortable": "Windows Portable (.zip) — automaattipäivitys",
     "kindWindowsPortableReadOnly": "Windows Portable (.zip) — vain luku",
-    "noticeWindowsPortable": "Tämä siirrettävä kansio on vain luku -tilassa (tai tässä julkaisussa ei ole siirrettävää pakettia), joten se ei voi päivittyä itse. Lataa uusi paketti julkaisusivulta ja korvaa kansio."
+    "noticeWindowsPortable": "Tämä siirrettävä kansio on vain luku -tilassa (tai tässä julkaisussa ei ole siirrettävää pakettia), joten se ei voi päivittyä itse. Lataa uusi paketti julkaisusivulta ja korvaa kansio.",
+    "previousTitle": "Edellinen versio",
+    "previousRow": "Palaa yksi versio taaksepäin",
+    "previousDesc": "Jos jokin ei ole toiminut viime päivityksen jälkeen.",
+    "previousNone": "Vanhempaa versiota, johon voisi palata, ei ole.",
+    "previousButton": "Palaa…",
+    "previousConfirmTitle": "Palataanko versioon Auralune {0}?",
+    "previousConfirm": "Auralune lataa kyseisen version ja käynnistää sen uudelleenkäynnistyksen jälkeen. Musiikki, soittolistat ja asetukset säilyvät, ja kirjastosta tehdään ensin turvakopio. Voit päivittää uudelleen milloin tahansa.",
+    "previousDownloading": "Ladataan versiota {0}… {1} %",
+    "previousReady": "Versio {0} on valmis. Palaa siihen käynnistämällä Auralune uudelleen."
   },
   "tools": {
     "title": "Ulkoiset työkalut",
@@ -3383,6 +3392,7 @@
       "watched_folders": "Ennen musiikkikansioiden muutosta",
       "library_regroup": "Ennen kirjaston uudelleenryhmittelyä",
       "app_update": "Ennen sovelluksen päivitystä",
+      "app_downgrade": "Ennen paluuta vanhempaan versioon",
       "repair_database": "Ennen tietokannan korjausta",
       "unknown": "Automaattinen kopio"
     }

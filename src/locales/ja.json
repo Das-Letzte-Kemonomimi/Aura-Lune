@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Windows インストーラー (NSIS) — 自動更新",
     "kindWindowsPortable": "Windows ポータブル版 (.zip) — 自動更新",
     "kindWindowsPortableReadOnly": "Windows ポータブル版 (.zip) — 読み取り専用",
-    "noticeWindowsPortable": "このポータブル版フォルダーは読み取り専用です（またはこのリリースにポータブルアーカイブがありません）。リリースページから新しいアーカイブをダウンロードしてフォルダーを置き換えてください。"
+    "noticeWindowsPortable": "このポータブル版フォルダーは読み取り専用です（またはこのリリースにポータブルアーカイブがありません）。リリースページから新しいアーカイブをダウンロードしてフォルダーを置き換えてください。",
+    "previousTitle": "以前のバージョン",
+    "previousRow": "1つ前のバージョンに戻す",
+    "previousDesc": "前回のアップデート以降、うまく動かないことがある場合に。",
+    "previousNone": "戻せる古いバージョンはありません。",
+    "previousButton": "戻す…",
+    "previousConfirmTitle": "Auralune {0} に戻しますか？",
+    "previousConfirm": "そのバージョンをダウンロードし、再起動後に起動します。音楽、プレイリスト、設定はそのまま残り、先にライブラリの安全コピーを作成します。いつでも再びアップデートできます。",
+    "previousDownloading": "バージョン {0} をダウンロード中… {1}%",
+    "previousReady": "バージョン {0} の準備ができました。Auralune を再起動すると戻ります。"
   },
   "tools": {
     "title": "外部ツール",
@@ -3383,6 +3392,7 @@
       "watched_folders": "音楽フォルダーの変更前",
       "library_regroup": "ライブラリの再グループ化前",
       "app_update": "アプリの更新前",
+      "app_downgrade": "古いバージョンに戻す前",
       "repair_database": "データベースの修復前",
       "unknown": "自動コピー"
     }

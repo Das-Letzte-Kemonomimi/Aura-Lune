@@ -2,9 +2,10 @@
 //! retries, protection against redirects to local addresses); the conclusions drawn from the response
 //! are in the pure functions below.
 
-use super::{CHECKSUMS_ASSET, InstallKind, UpdateAsset, UpdateInfo};
+use super::{CHECKSUMS_ASSET, InstallKind, PreviousRelease, UpdateAsset, UpdateInfo};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::TargetOs;
+use domain::version::Version;
 use metadata::http::send_with_retry;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -13,6 +14,8 @@ use serde::de::DeserializeOwned;
 const MAX_NOTES_CHARS: usize = 4000;
 /// Maximum size of the `SHA256SUMS` file.
 const MAX_CHECKSUMS_BYTES: u64 = 256 * 1024;
+/// How many of the newest releases are searched for the previous version.
+const RELEASES_SEARCHED: usize = 30;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct GhAsset {
@@ -34,6 +37,10 @@ pub struct GhRelease {
     pub target_commitish: String,
     #[serde(default)]
     pub body: Option<String>,
+    #[serde(default)]
+    pub draft: bool,
+    #[serde(default)]
+    pub prerelease: bool,
     #[serde(default)]
     pub assets: Vec<GhAsset>,
 }
@@ -346,6 +353,42 @@ pub async fn check_release(
 ) -> Result<UpdateInfo, CommandError> {
     let release: GhRelease = get_json(client, &format!("{}/releases/latest", ctx.api_base)).await?;
     evaluate_stable(&release, ctx)
+}
+
+/// The newest stable release that is older than this build, but not older than `oldest`, and has a
+/// file for this kind of installation.
+pub fn select_previous(
+    releases: &[GhRelease],
+    ctx: &CheckContext<'_>,
+    oldest: &str,
+) -> Result<Option<PreviousRelease>, CommandError> {
+    let current = Version::parse(ctx.version)?;
+    let oldest = Version::parse(oldest)?;
+    Ok(releases
+        .iter()
+        .filter(|release| !release.draft && !release.prerelease)
+        .filter_map(|release| Some((Version::parse(&release.tag_name).ok()?, release)))
+        .filter(|(version, _)| !version.is_prerelease() && *version < current && *version >= oldest)
+        .filter_map(|(version, release)| {
+            let previous = PreviousRelease {
+                version: release.tag_name.trim().trim_start_matches('v').to_string(),
+                asset: update_asset(release, ctx.install_kind, ctx.prefer_bazzite)?,
+            };
+            Some((version, previous))
+        })
+        .max_by(|(a, _), (b, _)| a.cmp(b))
+        .map(|(_, previous)| previous))
+}
+
+/// Fetches the list of releases for [`select_previous`].
+pub async fn find_previous(
+    client: &reqwest::Client,
+    ctx: &CheckContext<'_>,
+    oldest: &str,
+) -> Result<Option<PreviousRelease>, CommandError> {
+    let url = format!("{}/releases?per_page={RELEASES_SEARCHED}", ctx.api_base);
+    let releases: Vec<GhRelease> = get_json(client, &url).await?;
+    select_previous(&releases, ctx, oldest)
 }
 
 /// Determines the expected SHA-256 of the asset: the API `digest`, or `SHA256SUMS` when it is missing.

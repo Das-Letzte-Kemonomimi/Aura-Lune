@@ -466,6 +466,8 @@ pub fn run() {
             get_cached_update_info,
             check_for_update,
             install_update,
+            find_previous_version,
+            install_previous_version,
             restart_after_update,
             reveal_main_window,
             get_log_status,

@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 
 vi.mock('../changelog/changelogData', () => {
   const counts = { added: 1, changed: 0, fixed: 0 };
@@ -14,6 +14,7 @@ vi.mock('../changelog/changelogData', () => {
 
 import { UpdatesSettingsView, type UpdatesSettingsViewProps } from './UpdatesSettingsView';
 import { getTranslations } from '../../i18n';
+import { fmt } from '../../utils/fmt';
 import type { BuildInfo, UpdateInfo } from '../../types/updates';
 
 const loc = getTranslations('en');
@@ -50,12 +51,15 @@ function props(overrides: Partial<UpdatesSettingsViewProps> = {}): UpdatesSettin
     checking: false,
     installing: false,
     installed: false,
+    previousVersion: null,
     progress: null,
     error: null,
     isSkipped: false,
     autoCheckEnabled: true,
     onCheckNow: vi.fn(),
     onInstall: vi.fn(),
+    onFindPrevious: vi.fn(async () => '1.1.5'),
+    onInstallPrevious: vi.fn(),
     onRestart: vi.fn(),
     onSkip: vi.fn(),
     onToggleAutoCheck: vi.fn(),
@@ -157,6 +161,59 @@ describe('UpdatesSettingsView', () => {
     );
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25');
     expect(screen.getByRole('alert').textContent).toContain('boom');
+  });
+});
+
+describe('UpdatesSettingsView previous version', () => {
+  afterEach(cleanup);
+
+  const upToDate = { ...info, available: false, latest_version: '1.1.6' };
+  const goBack = () => screen.queryByRole('button', { name: loc.updates.previousButton });
+
+  it('names the older version and installs it only after a yes', async () => {
+    const p = props({ info: upToDate });
+    render(<UpdatesSettingsView {...p} />);
+    fireEvent.click(goBack()!);
+    const dialog = await screen.findByRole('dialog', { name: fmt(loc.updates.previousConfirmTitle, '1.1.5') });
+    expect(p.onInstallPrevious).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: loc.updates.install }));
+    expect(p.onInstallPrevious).toHaveBeenCalledWith('1.1.5');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says when there is no older version', async () => {
+    render(<UpdatesSettingsView {...props({ onFindPrevious: async () => null })} />);
+    fireEvent.click(goBack()!);
+    expect(await screen.findByText(loc.updates.previousNone)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it.each(['system', 'app_image_other', 'windows_portable_read_only', 'dev_server', 'flatpak'] as const)(
+    'is not offered for %s, which cannot replace itself',
+    (install_kind) => {
+      render(<UpdatesSettingsView {...props({ buildInfo: { ...build, install_kind } })} />);
+      expect(goBack()).toBeNull();
+    },
+  );
+
+  it('shows its own progress, not that of the offered update', () => {
+    render(
+      <UpdatesSettingsView
+        {...props({ installing: true, previousVersion: '1.1.5', progress: { downloaded: 50, total: 200 } })}
+      />,
+    );
+    expect(screen.getByRole('progressbar', { name: fmt(loc.updates.previousDownloading, '1.1.5', 25) })).toBeTruthy();
+    expect(screen.queryByText(loc.updates.installing)).toBeNull();
+  });
+
+  it('offers the restart into the older version once it is there', () => {
+    const p = props({ info: upToDate, installed: true, previousVersion: '1.1.5' });
+    render(<UpdatesSettingsView {...p} />);
+    expect(screen.getByText(fmt(loc.updates.previousReady, '1.1.5'))).toBeTruthy();
+    expect(screen.queryByText(loc.updates.installedReady)).toBeNull();
+    expect(goBack()).toBeNull();
+    fireEvent.click(screen.getByText(loc.updates.restartNow));
+    expect(p.onRestart).toHaveBeenCalled();
   });
 });
 

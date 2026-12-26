@@ -7,9 +7,9 @@ use auralune_desktop::platform::TargetOs;
 #[cfg(target_os = "linux")]
 use auralune_desktop::platform::updater::finalize_install;
 use auralune_desktop::updater::check::{
-    CheckContext, GhAsset, GhRelease, check_release, digest_sha256, evaluate_stable,
+    CheckContext, GhAsset, GhRelease, check_release, digest_sha256, evaluate_stable, find_previous,
     is_bazzite_like, parse_sha256sums, resolve_sha256, select_asset, select_asset_for,
-    select_asset_for_kind, target_os_for_install_kind,
+    select_asset_for_kind, select_previous, target_os_for_install_kind,
 };
 #[cfg(target_os = "linux")]
 use auralune_desktop::updater::install::restart_target;
@@ -17,7 +17,7 @@ use auralune_desktop::updater::install::{looks_like_appimage, staging_path, vali
 use auralune_desktop::updater::{
     CHECK_INTERVAL_SECS, InstallKind, RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS, UpdateAsset,
     background_check_due, can_self_install, checks_for_updates, retry_paused, should_check,
-    startup_check_due,
+    skips_left_version, startup_check_due,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -42,6 +42,8 @@ fn release(tag: &str, commitish: &str, assets: Vec<GhAsset>) -> GhRelease {
         html_url: "https://github.com/o/r/releases/tag/t".to_string(),
         target_commitish: commitish.to_string(),
         body: Some("notes".to_string()),
+        draft: false,
+        prerelease: false,
         assets,
     }
 }
@@ -333,6 +335,69 @@ fn stable_update_uses_semver_not_string_order() {
     assert!(evaluate_stable(&release("not-a-version", "main", vec![]), &c).is_err());
 }
 
+fn full_release(tag: &str) -> GhRelease {
+    let assets = vec![
+        asset("Auralune_amd64.AppImage"),
+        asset("Auralune_x64-setup.exe"),
+        asset("Auralune_x64-portable.zip"),
+        asset("SHA256SUMS"),
+    ];
+    release(tag, "main", assets)
+}
+
+fn previous_of(releases: &[GhRelease], version: &str, kind: InstallKind) -> Option<String> {
+    select_previous(releases, &ctx("stable", version, "x", kind), "3.2.0")
+        .unwrap()
+        .map(|previous| previous.version)
+}
+
+#[test]
+fn the_previous_version_is_the_newest_older_release() {
+    let kind = InstallKind::AppImageManaged;
+    // GitHub sorts by date: a fix for an old version may come first.
+    let releases = ["v3.2.1", "v3.10.0", "v3.9.0", "v3.3.0", "v3.2.0", "v3.1.0"].map(full_release);
+    assert_eq!(previous_of(&releases, "3.10.0", kind).unwrap(), "3.9.0");
+    assert_eq!(previous_of(&releases, "3.3.0", kind).unwrap(), "3.2.1");
+    assert_eq!(
+        previous_of(&releases, "3.10.1-dev", kind).unwrap(),
+        "3.10.0"
+    );
+    // 3.1.0 cannot work with the library of this version.
+    assert_eq!(previous_of(&releases, "3.2.0", kind), None);
+    assert_eq!(previous_of(&[], "3.3.0", kind), None);
+}
+
+#[test]
+fn drafts_test_versions_and_releases_without_a_fitting_file_are_not_offered() {
+    let mut draft = full_release("v3.2.9");
+    draft.draft = true;
+    let mut prerelease = full_release("v3.2.8");
+    prerelease.prerelease = true;
+    let releases = [
+        draft,
+        prerelease,
+        full_release("v3.2.7-rc.1"),
+        full_release("nightly"),
+        release("v3.2.6", "main", vec![asset("Auralune_amd64.AppImage")]),
+        full_release("v3.2.5"),
+    ];
+    let previous = |kind| previous_of(&releases, "3.3.0", kind);
+    assert_eq!(previous(InstallKind::AppImageManaged).unwrap(), "3.2.6");
+    assert_eq!(previous(InstallKind::WindowsNsis).unwrap(), "3.2.5");
+
+    let windows = ctx("stable", "3.3.0", "x", InstallKind::WindowsPortable);
+    let found = select_previous(&releases, &windows, "3.2.0").unwrap();
+    assert_eq!(found.unwrap().asset.name, "Auralune_x64-portable.zip");
+}
+
+#[test]
+fn going_back_skips_the_version_left_but_keeps_a_newer_skipped_one() {
+    assert!(skips_left_version("3.3.0", None));
+    assert!(skips_left_version("3.3.0", Some("")));
+    assert!(skips_left_version("3.3.0", Some("3.2.0")));
+    assert!(!skips_left_version("3.3.0", Some("3.4.0")));
+}
+
 #[test]
 fn background_checks_are_throttled_to_six_hours() {
     let now = 1_000_000;
@@ -540,6 +605,24 @@ async fn stable_channel_reads_releases_latest_only() {
     let asset = info.asset.unwrap();
     assert_eq!(asset.sha256.as_deref(), Some(SHA_A));
     assert!(asset.checksums_url.is_some());
+}
+
+#[tokio::test]
+async fn the_previous_version_comes_from_the_list_of_releases() {
+    let list = format!(
+        "[{},{}]",
+        release_json("v3.3.0", "main"),
+        release_json("v3.2.0", "main")
+    );
+    let base = serve(HashMap::from([("/releases?per_page=30", (200, "", list))]));
+    let client = metadata::http::build_client(std::time::Duration::from_secs(5)).unwrap();
+
+    let previous = find_previous(&client, &http_ctx(&base, "stable", "3.3.0", "x"), "3.2.0")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(previous.version, "3.2.0");
+    assert_eq!(previous.asset.sha256.as_deref(), Some(SHA_A));
 }
 
 #[tokio::test]

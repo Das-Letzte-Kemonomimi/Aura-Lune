@@ -1,10 +1,10 @@
 //! Checking a copy of the database before it takes the place of the current one.
 
-use crate::schema::SCHEMA_VERSION;
+use crate::schema::{OLDEST_COMPATIBLE_SCHEMA, SCHEMA_VERSION};
 use crate::{Database, StorageError};
 use domain::DomainError;
 use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{ConnectOptions, Connection, SqliteConnection};
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, SqliteConnection};
 use std::path::Path;
 
 async fn check(conn: &mut SqliteConnection) -> Result<(), StorageError> {
@@ -127,6 +127,17 @@ impl Database {
         sqlx::query("PRAGMA wal_checkpoint(TRUNCATE);")
             .execute(&self.pool)
             .await?;
+        Ok(())
+    }
+
+    /// Marks the library as one of [`crate::schema::OLDEST_COMPATIBLE_RELEASE`], which would refuse
+    /// to go back to copies of a newer one. The next start of this version updates it again.
+    pub async fn mark_for_older_release(&self) -> Result<(), StorageError> {
+        sqlx::query(AssertSqlSafe(format!(
+            "PRAGMA user_version = {OLDEST_COMPATIBLE_SCHEMA};"
+        )))
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 
