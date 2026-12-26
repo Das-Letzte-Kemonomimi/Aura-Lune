@@ -58,11 +58,11 @@ async fn add_to_album(
 
 #[tokio::test]
 async fn upgrading_records_only_addresses_that_name_one_song() {
-    let dir = std::env::temp_dir().join(format!(
-        "auralune_origins_{}_{:?}",
-        std::process::id(),
-        std::time::SystemTime::now()
-    ));
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("auralune_origins_{}_{nanos}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("library.db");
 
