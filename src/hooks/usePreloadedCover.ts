@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { isMediaProtocolUrl } from '../utils/mediaUrl';
 
 const MAX_CACHED_REMOTE_COVERS = 200;
 const REMOTE_COVER_TIMEOUT_MS = 20_000;
+/** When to ask again for a cover that failed: the network or the provider may only be slow. */
+const RETRY_DELAYS_MS = [2_000, 8_000, 30_000];
 
 const loadedCoverCache = new Set<string>();
 const inFlightCoverLoads = new Map<string, Promise<'loaded' | 'error'>>();
@@ -28,6 +31,15 @@ interface PreloadedCoverState {
 
 export function isRemoteCoverUrl(url: string | null | undefined): url is string {
   return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+}
+
+/**
+ * Whether a cover has to load over the network before it can be shown. That includes the covers
+ * of streamed songs, which the app fetches itself: their address stays the same once they are
+ * there, so an image that failed would never ask again.
+ */
+function needsPreload(url: string | null): url is string {
+  return isMediaProtocolUrl(url) ? Boolean(url?.includes('/provider-cover/')) : isRemoteCoverUrl(url);
 }
 
 /** Clears the in-memory cache of preloaded remote cover URLs (intended for tests). */
@@ -97,9 +109,9 @@ function preloadRemoteCover(url: string): Promise<'loaded' | 'error'> {
 }
 
 /**
- * Holds the currently visible cover until a newly requested remote `http(s)://` URL finishes
- * loading (and decoding), exposing `isLoading` so cover views can show a loading indicator
- * without flashing blank or switching prematurely.
+ * Holds the currently visible cover until a newly requested remote URL finishes loading (and
+ * decoding), exposing `isLoading` so cover views can show a loading indicator without flashing
+ * blank or switching prematurely. A cover that fails is asked for a few more times, silently.
  */
 export function usePreloadedCover({
   targetUrl,
@@ -109,7 +121,7 @@ export function usePreloadedCover({
   const normalizedTarget = targetUrl?.trim() ? targetUrl.trim() : null;
   const normalizedFallback = fallbackUrl?.trim() ? fallbackUrl.trim() : null;
   const normalizedContext = contextKey ?? null;
-  const isRemoteTarget = isRemoteCoverUrl(normalizedTarget);
+  const isRemoteTarget = needsPreload(normalizedTarget);
   const isCached = isRemoteTarget && loadedCoverCache.has(normalizedTarget);
 
   const [state, setState] = useState<PreloadedCoverState>(() => ({
@@ -158,25 +170,33 @@ export function usePreloadedCover({
     }
 
     let cancelled = false;
-    void preloadRemoteCover(normalizedTarget).then((outcome) => {
-      if (cancelled) return;
-      if (outcome === 'loaded') {
-        setState({
-          displayedUrl: normalizedTarget,
-          contextKey: normalizedContext,
-          failedUrl: null,
-        });
-      } else {
+    let retryTimer: number | undefined;
+    const load = (attempt: number) => {
+      void preloadRemoteCover(normalizedTarget).then((outcome) => {
+        if (cancelled) return;
+        if (outcome === 'loaded') {
+          setState({
+            displayedUrl: normalizedTarget,
+            contextKey: normalizedContext,
+            failedUrl: null,
+          });
+          return;
+        }
         setState({
           displayedUrl: normalizedFallback,
           contextKey: normalizedContext,
           failedUrl: normalizedTarget,
         });
-      }
-    });
+        if (attempt < RETRY_DELAYS_MS.length) {
+          retryTimer = window.setTimeout(() => load(attempt + 1), RETRY_DELAYS_MS[attempt]);
+        }
+      });
+    };
+    load(0);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
     };
   }, [isRemoteTarget, normalizedTarget, normalizedFallback, normalizedContext]);
 

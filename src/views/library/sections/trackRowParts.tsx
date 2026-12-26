@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Disc, Heart, MoreVertical, Star } from '../../../components/ui/icons';
 import type { TrackRecord } from '../../../types/library';
-import { Badge, IconButton, MenuItem, Popover, type ToneOrNeutral } from '../../../components/ui';
+import { Badge, CoverImage, IconButton, MenuItem, Popover, type ToneOrNeutral } from '../../../components/ui';
 import { textTones } from '../../../components/ui/tones';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
@@ -92,11 +92,14 @@ export const TrackCover = React.memo(function TrackCover({
         COVER_SIZE[size],
       )}
     >
-      {src ? (
-        <img src={src} alt="" loading="lazy" decoding="async" draggable={false} className="absolute inset-0 size-full object-cover" />
-      ) : (
-        <Disc size={size === 'sm' ? 14 : 16} className="text-fg-muted/50" aria-hidden="true" />
-      )}
+      <CoverImage
+        src={src}
+        fallback={<Disc size={size === 'sm' ? 14 : 16} className="text-fg-muted/50" aria-hidden="true" />}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="absolute inset-0 size-full object-cover"
+      />
     </div>
   );
 });

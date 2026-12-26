@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { clearPreloadedCoverCache, isRemoteCoverUrl, usePreloadedCover } from './usePreloadedCover';
+import { MEDIA_ORIGIN_UNIX, MEDIA_ORIGIN_WINDOWS } from '../utils/mediaUrl';
 
 interface FakeImageInstance {
   src: string;
@@ -177,5 +178,66 @@ describe('usePreloadedCover', () => {
     });
     expect(result.current.coverUrl).toBe('/radio-covers/gensokyo-radio.jpg');
     expect(result.current.isLoading).toBe(true);
+  });
+
+  describe('covers of streamed songs', () => {
+    const song = (id: string, origin = MEDIA_ORIGIN_UNIX) => `${origin}/provider-cover/youtube/${id}`;
+    const preload = (targetUrl: string) =>
+      renderHook(({ url }: { url: string }) => usePreloadedCover({ targetUrl: url, contextKey: url }), { initialProps: { url: targetUrl } });
+    const settle = (index: number, event: 'onload' | 'onerror') =>
+      act(async () => {
+        createdImages[index][event]?.();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([MEDIA_ORIGIN_UNIX, MEDIA_ORIGIN_WINDOWS])('waits for them on %s, but not for library covers', async (origin) => {
+      const library = `${origin}/cover/album/1?s=256&v=a`;
+      expect(preload(library).result.current).toEqual({ coverUrl: library, isLoading: false });
+      expect(createdImages).toHaveLength(0);
+
+      const { result } = preload(song('a', origin));
+      expect(result.current).toEqual({ coverUrl: null, isLoading: true });
+      await settle(0, 'onload');
+      expect(result.current).toEqual({ coverUrl: song('a', origin), isLoading: false });
+    });
+
+    it('shows a cover that becomes available after a failure', async () => {
+      const { result } = preload(song('a'));
+      await settle(0, 'onerror');
+      expect(result.current).toEqual({ coverUrl: null, isLoading: false });
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(createdImages).toHaveLength(2);
+      expect(result.current.isLoading).toBe(false);
+      await settle(1, 'onload');
+      expect(result.current).toEqual({ coverUrl: song('a'), isLoading: false });
+    });
+
+    it('gives up after three more tries', async () => {
+      preload(song('a'));
+      for (const [index, delay] of [2_000, 8_000, 30_000].entries()) {
+        await settle(index, 'onerror');
+        await act(() => vi.advanceTimersByTimeAsync(delay));
+        expect(createdImages).toHaveLength(index + 2);
+      }
+      await settle(3, 'onerror');
+      await act(() => vi.advanceTimersByTimeAsync(600_000));
+      expect(createdImages).toHaveLength(4);
+    });
+
+    it('stops trying when another song plays', async () => {
+      const { rerender } = preload(song('a'));
+      await settle(0, 'onerror');
+      rerender({ url: song('b') });
+      await settle(1, 'onload');
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(createdImages.map((image) => image.src)).toEqual([song('a'), song('b')]);
+    });
   });
 });
