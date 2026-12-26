@@ -50,6 +50,8 @@ export interface AlbumRecord {
   year: number | null;
   cover_path: string | null;
   release_mbid?: string | null;
+  /** Only collects the songs without an album tag: each song shows its own cover (`trackCoverUrl`). */
+  is_placeholder?: boolean;
 }
 
 export interface ScanSummaryDto {

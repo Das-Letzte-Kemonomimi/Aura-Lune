@@ -664,3 +664,48 @@ async fn playlist_previews_show_the_first_different_covers_and_artists() {
     let copy = db.duplicate_playlist(playlist, "Copy").await.unwrap();
     assert_eq!(db.get_playlist_tracks(copy).await.unwrap().len(), 80);
 }
+
+/// Songs without an album share one album row, but not a cover.
+#[tokio::test]
+async fn playlist_previews_show_the_own_cover_of_each_song_without_an_album() {
+    let db = setup_test_db().await;
+    let playlist = db.create_playlist("Mix").await.unwrap();
+    let mut albums = Vec::new();
+    for (title, cover) in [
+        ("Unknown Album", Some("first-song.jpg")),
+        ("Album", Some("album.jpg")),
+    ] {
+        let album = db.upsert_album(title, "Artist", None, cover, None).await;
+        albums.push(album.unwrap());
+    }
+    let mut ids = Vec::new();
+    for (number, album) in [0, 1, 1, 0, 0].into_iter().enumerate() {
+        let mut track = make_dummy_track(&format!("/m/{number}.m4a"), "Song", "Artist");
+        track.album_id = Some(albums[album]);
+        track.modified_time = 100 + number as i64;
+        track.file_size = 7;
+        ids.push(db.upsert_track(&track).await.unwrap());
+    }
+    // The same song twice counts once.
+    ids.insert(1, ids[0]);
+    db.add_tracks_to_playlist(playlist, &ids).await.unwrap();
+
+    let own = |track_id, modified_time| {
+        Some(domain::playlist::TrackCoverRef {
+            track_id,
+            modified_time,
+            file_size: 7,
+        })
+    };
+    let shown = db.list_playlists().await.unwrap().remove(0);
+    assert_eq!(
+        shown.cover_album_ids,
+        [albums[0], albums[1], albums[0], albums[0]]
+    );
+    assert_eq!(
+        shown.cover_tracks,
+        [own(ids[0], 100), None, own(ids[4], 103), own(ids[5], 104)]
+    );
+    assert_eq!(shown.cover_urls.len(), 4);
+    assert_eq!(shown.cover_urls[1], "album.jpg");
+}

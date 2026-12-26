@@ -143,4 +143,15 @@ describe('playlistModel', () => {
       { id: 3, entryIndex: 2 },
     ]);
   });
+
+  it('takes one cover per song from songs without an album', () => {
+    const albums = new Map<number, AlbumRecord>([
+      [1, { id: 1, title: 'Unknown Album', album_artist: 'X', year: null, cover_path: null, is_placeholder: true }],
+      [2, { id: 2, title: 'A2', album_artist: 'X', year: null, cover_path: '/2.jpg' }],
+    ]);
+    const songs = [[1, 1], [2, 2], [3, 1], [1, 1], [4, 1]].map(([id, album_id]) => makeTrack({ id, title: 'T', album_id }));
+    const derived = deriveLivePlaylistCovers(makePlaylist({ id: 1, name: 'Mix' }), songs, albums);
+    expect(derived.coverAlbumIds).toEqual([1, 2, 1, 1]);
+    expect(derived.coverUrls.map((url) => url.match(/track\/\d+/)?.[0] ?? url)).toEqual(['track/1', '/2.jpg', 'track/3', 'track/4']);
+  });
 });

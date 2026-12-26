@@ -152,4 +152,19 @@ describe('AlbumTile', () => {
     const badge = screen.getByText('2010, 2015');
     expect(badge.getAttribute('title')).toBe(`${loc.library.sortYear}: 2010, 2015`);
   });
+
+  it('offers no cover search for the songs without an album', () => {
+    const none = { ...album, cover_path: null, is_placeholder: true };
+    const shared = { album: none, stats, durText: '3:00', playback: null, loc, actions: makeActions() };
+    render(
+      <>
+        <AlbumTile {...shared} size="medium" />
+        <AlbumRow {...shared} />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: loc.library.moreActions }));
+    expect(screen.queryByRole('button', { name: loc.covers.matchCoverTitle })).toBeNull();
+    expect(screen.queryByRole('button', { name: loc.covers.matchCover })).toBeNull();
+    expect(screen.queryByText(loc.covers.matchCover)).toBeNull();
+  });
 });

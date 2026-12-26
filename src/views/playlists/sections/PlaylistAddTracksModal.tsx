@@ -6,6 +6,7 @@ import { useLibraryTrackSearch } from '../../../hooks/useLibraryTrackSearch';
 import type { AlbumRecord, AlbumWithStatsRecord, TrackRecord } from '../../../types/library';
 import type { Playlist } from '../../../types/playlist';
 import { fmt } from '../../../utils/fmt';
+import { trackCoverUrl } from '../../../utils/trackCover';
 import { formatAlbumDuration } from '../../../utils/timeFormat';
 import {
   Badge,
@@ -232,7 +233,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
                       onClick={(e) => e.stopPropagation()}
                       aria-label={tr.title}
                     />
-                    <TrackCover src={alb?.cover_path} size="sm" />
+                    <TrackCover src={trackCoverUrl(tr, alb)} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-sm font-semibold text-fg">{tr.title}</span>

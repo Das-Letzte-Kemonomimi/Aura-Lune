@@ -399,4 +399,26 @@ describe('useLibraryManager hook', () => {
     expect(result.current.albums).toEqual([album]);
     expect(result.current.librarySummary?.total_tracks).toBe(3);
   });
+
+  it('never gives the songs without an album a shared cover, or counts them as missing one', async () => {
+    vi.useFakeTimers();
+    eventListeners.clear();
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    act(() => {
+      result.current.setAlbums([album(1, { title: 'Unknown Album', cover_path: null, is_placeholder: true }), album(2, { cover_path: null })]);
+      result.current.setAlbumCoverFilter('missing-cover');
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.albumsWithoutCoverCount).toBe(1);
+    expect(result.current.sortedAlbums.map((a) => a.id)).toEqual([2]);
+
+    act(() => {
+      eventListeners.get('auralune://album-cover-updated')!({ payload: { album_id: 1, cover_path: '/one-song.jpg', release_mbid: null } });
+      vi.advanceTimersByTime(500);
+    });
+    expect(result.current.albums[0].cover_path).toBeNull();
+    vi.useRealTimers();
+  });
 });

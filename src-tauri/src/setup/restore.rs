@@ -356,12 +356,8 @@ pub(super) async fn announce_paused(
 
 /// The album cover of a library track, or the picture inside a local file.
 async fn local_art(db: &Database, item: &QueueItem) -> Option<String> {
-    let album_id = match item.track_id {
-        Some(id) => db.get_track_by_id(id).await.ok().flatten()?.album_id,
-        None => None,
-    };
-    let cover_path = match album_id {
-        Some(id) => db.get_album_by_id(id).await.ok().flatten()?.cover_path,
+    let cover_path = match item.track_id {
+        Some(id) => db.get_track_cover_paths(id).await.ok().flatten()?.1,
         None => None,
     };
     let uri = item.uri.clone();

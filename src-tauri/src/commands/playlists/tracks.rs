@@ -1,12 +1,26 @@
 //! The tracks of a playlist.
 
 use super::*;
+use crate::media_protocol::{track_cover_url, track_cover_version};
 
 pub(super) fn map_playlist_media_urls(covers: &CoverVersions, mut pl: Playlist) -> Playlist {
     let mut mapped_urls = Vec::with_capacity(pl.cover_urls.len());
     let mut mapped_album_ids = Vec::with_capacity(pl.cover_album_ids.len());
-    for (album_id, raw_cover_path) in pl.cover_album_ids.into_iter().zip(pl.cover_urls) {
-        if let Some(url) = covers.url_opt(album_id, Some(&raw_cover_path)) {
+    let own_covers = pl.cover_tracks.drain(..).chain(std::iter::repeat(None));
+    for ((album_id, raw_cover_path), own_cover) in pl
+        .cover_album_ids
+        .into_iter()
+        .zip(pl.cover_urls)
+        .zip(own_covers)
+    {
+        let url = match own_cover {
+            Some(song) => Some(track_cover_url(
+                song.track_id,
+                &track_cover_version(song.modified_time, song.file_size),
+            )),
+            None => covers.url_opt(album_id, Some(&raw_cover_path)),
+        };
+        if let Some(url) = url {
             mapped_album_ids.push(album_id);
             mapped_urls.push(url);
         }
@@ -159,3 +173,7 @@ pub async fn get_playlist_tracks(
         .await
         .map_err(CommandError::from)
 }
+
+#[cfg(test)]
+#[path = "tracks_test.rs"]
+mod tests;

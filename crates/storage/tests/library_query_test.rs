@@ -404,3 +404,27 @@ async fn facet_whitespace_camelot_key_sort_and_hires_threshold() {
     };
     assert_eq!(titles(&db, hires).await, ["k2a", "kam"]);
 }
+
+#[tokio::test]
+async fn the_album_of_songs_without_an_album_is_marked_as_a_placeholder() {
+    let db = storage::Database::new_in_memory().await.unwrap();
+    for title in ["Unknown Album", "÷"] {
+        db.upsert_album(title, "Artist", None, None, None)
+            .await
+            .unwrap();
+    }
+    let marked: Vec<(String, bool)> = db
+        .list_albums_with_stats()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|entry| (entry.album.title, entry.is_placeholder))
+        .collect();
+    assert_eq!(
+        marked,
+        [
+            ("Unknown Album".to_string(), true),
+            ("÷".to_string(), false)
+        ]
+    );
+}

@@ -13,6 +13,15 @@ pub const VARIOUS_ARTISTS: &str = "Various Artists";
 /// Album artist used when a group has no artist at all.
 pub const UNKNOWN_ARTIST: &str = "Unknown Artist";
 
+/// Title of the album that holds every song without an album tag.
+pub const UNKNOWN_ALBUM: &str = "Unknown Album";
+
+/// Whether this is the album of songs without an album tag. Its songs have nothing in common, so
+/// each one shows its own cover. Only the exact title counts: "÷" and "( )" are real albums.
+pub fn is_placeholder_album(title: &str) -> bool {
+    title.trim().eq_ignore_ascii_case(UNKNOWN_ALBUM)
+}
+
 /// Whether an album artist only says that there are many (`VA`, `V.A.`, `Various`).
 pub fn is_various_artists(name: &str) -> bool {
     let lower = name.nfkc().collect::<String>().to_lowercase();

@@ -39,7 +39,7 @@ fn extract_basic_album_tags(tag: Option<&lofty::tag::Tag>) -> BasicAlbumTags {
     let album_name = tag
         .and_then(|t| t.album())
         .map(|s| s.to_string())
-        .unwrap_or_else(|| "Unknown Album".to_string());
+        .unwrap_or_else(|| domain::album_grouping::UNKNOWN_ALBUM.to_string());
     // Album artist (ALBUMARTIST tag): for compilations it differs from the track artist.
     // Without the tag the album is grouped by the track artist.
     let album_artist_tag = tag

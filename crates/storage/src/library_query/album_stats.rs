@@ -1,6 +1,7 @@
 //! Albums with the totals of their tracks.
 
 use crate::{AlbumRecord, Database, StorageError};
+use domain::album_grouping::is_placeholder_album;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
@@ -16,6 +17,8 @@ pub struct AlbumWithStatsRecord {
     pub hi_res: bool,
     pub play_count: i64,
     pub heard_count: i64,
+    /// Whether this only collects the songs without an album tag.
+    pub is_placeholder: bool,
 }
 
 impl Database {
@@ -44,6 +47,7 @@ impl Database {
         Ok(rows
             .into_iter()
             .map(|r| AlbumWithStatsRecord {
+                is_placeholder: is_placeholder_album(r.get("title")),
                 album: AlbumRecord {
                     id: r.get("id"),
                     title: r.get("title"),
