@@ -3424,6 +3424,7 @@
     "redoAction": "Powtórz",
     "redoNote": "Poprawione przez ciebie akordy oraz znane tempo i tonacje zostają.",
     "redone": "Wybrane wyniki są ustalane ponownie. To może chwilę potrwać.",
+    "cacheTitle": "Pamięć podręczna",
     "caches": {
       "thumbnails": {
         "title": "Małe okładki",

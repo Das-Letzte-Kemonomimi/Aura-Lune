@@ -3424,6 +3424,7 @@
     "redoAction": "Tee uudelleen",
     "redoNote": "Korjaamasi soinnut sekä tunnetut tempot ja sävellajit säilyvät.",
     "redone": "Valitut tulokset selvitetään uudelleen. Tämä voi kestää hetken.",
+    "cacheTitle": "Välimuisti",
     "caches": {
       "thumbnails": {
         "title": "Pienet kannet",

@@ -3424,6 +3424,7 @@
     "redoAction": "Refaire",
     "redoNote": "Les accords que vous avez corrigés ainsi que les tempos et tonalités connus sont conservés.",
     "redone": "Les résultats choisis sont recalculés. Cela peut prendre un moment.",
+    "cacheTitle": "Cache",
     "caches": {
       "thumbnails": {
         "title": "Petites pochettes",

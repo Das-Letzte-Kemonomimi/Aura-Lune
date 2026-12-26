@@ -3424,6 +3424,7 @@
     "redoAction": "重做",
     "redoNote": "你更正过的和弦以及已知的速度和调性会保留。",
     "redone": "正在重新分析所选结果，可能需要一些时间。",
+    "cacheTitle": "缓存",
     "caches": {
       "thumbnails": {
         "title": "小封面",

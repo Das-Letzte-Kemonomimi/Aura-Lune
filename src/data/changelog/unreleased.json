@@ -1,6 +1,11 @@
 {
   "added": [],
-  "changed": [],
+  "changed": [
+    {
+      "en": "The buttons that clear small covers and streamed music now have their own Cache section in the Backup & Reset settings.",
+      "pl": "Przyciski czyszczące małe okładki i muzykę z sieci mają teraz własną sekcję Pamięć podręczna w ustawieniach kopii i resetowania."
+    }
+  ],
   "fixed": [
     {
       "en": "Songs without an album, such as a playlist downloaded from YouTube, each show their own cover instead of all sharing the first one. Covers of streamed songs also appear in the queue and in the player without having to switch the view.",

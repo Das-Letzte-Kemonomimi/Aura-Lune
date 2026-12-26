@@ -3,13 +3,10 @@ import { Button, Callout, SettingRow, SettingsGroup } from '../../../components/
 import { AlertTriangle, Wrench } from '../../../components/ui/icons';
 import type { RepairTools } from '../../../hooks/useRepairTools';
 import type { Translations } from '../../../i18n';
-import type { AnalysisKind, CacheKind, DatabaseReport } from '../../../types/maintenance';
-import { formatBytes } from '../../../utils/fileSizeFormat';
+import type { AnalysisKind, DatabaseReport } from '../../../types/maintenance';
 import { fmt } from '../../../utils/fmt';
 import { RedoAnalysisDialog } from './RedoAnalysisDialog';
 import { reveal } from './reveal';
-
-const CACHES: readonly CacheKind[] = ['thumbnails', 'streams'];
 
 export interface RepairGroupProps {
   loc: Translations;
@@ -78,27 +75,6 @@ export function RepairGroup({ loc, busy, tools }: RepairGroupProps) {
             onRepair={() => void tools.repairDatabase()}
           />
         )}
-        {CACHES.map((kind) => {
-          const { title, desc } = t.caches[kind];
-          const size = tools.cacheSizes[kind];
-          return (
-            <SettingRow
-              key={kind}
-              compact
-              title={title}
-              description={size === undefined ? desc : `${formatBytes(size)} · ${desc}`}
-              control={
-                <Button
-                  aria-label={fmt(t.clearLabel, title)}
-                  disabled={busy || !size}
-                  onClick={() => void tools.clearCache(kind)}
-                >
-                  {t.clearButton}
-                </Button>
-              }
-            />
-          );
-        })}
         <SettingRow
           compact
           title={t.analysisTitle}

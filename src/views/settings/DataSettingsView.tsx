@@ -6,6 +6,7 @@ import { useRepairTools } from '../../hooks/useRepairTools';
 import type { LibraryRefreshProgress } from '../../types/library';
 import { LibraryRefreshPanel } from '../library/sections/LibraryRefreshPanel';
 import { BackupGroup, type BackupGroupProps } from './data/BackupGroup';
+import { CacheGroup } from './data/CacheGroup';
 import { RepairGroup } from './data/RepairGroup';
 import { ResetGroup } from './data/ResetGroup';
 import { reveal } from './data/reveal';
@@ -42,6 +43,7 @@ export function DataSettingsView({ onDataChanged, libraryRefresh, ...shared }: D
         libraryRefreshSummary={null}
         dismissLibraryRefreshSummary={ignore}
       />
+      <CacheGroup loc={loc} busy={busy} tools={repairTools} />
       <RepairGroup loc={loc} busy={busy} tools={repairTools} />
       {maintenance.notice && (
         <Callout ref={reveal} tone="green" role="status" icon={<Check size={16} />}>{maintenance.notice}</Callout>

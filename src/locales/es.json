@@ -3424,6 +3424,7 @@
     "redoAction": "Repetir",
     "redoNote": "Se conservan los acordes que corregiste y los tempos y tonalidades conocidos.",
     "redone": "Los resultados elegidos se están calculando de nuevo. Puede tardar un rato.",
+    "cacheTitle": "Caché",
     "caches": {
       "thumbnails": {
         "title": "Portadas pequeñas",

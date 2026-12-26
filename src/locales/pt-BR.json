@@ -3424,6 +3424,7 @@
     "redoAction": "Refazer",
     "redoNote": "Os acordes que você corrigiu e os tempos e tons conhecidos permanecem.",
     "redone": "Os resultados escolhidos estão sendo calculados de novo. Isso pode demorar um pouco.",
+    "cacheTitle": "Cache",
     "caches": {
       "thumbnails": {
         "title": "Capas pequenas",
