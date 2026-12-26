@@ -3424,6 +3424,7 @@
     "redoAction": "Redo",
     "redoNote": "Chords you corrected stay, and so do known tempos and keys.",
     "redone": "The chosen results are being worked out again. This may take a while.",
+    "cacheTitle": "Cache",
     "caches": {
       "thumbnails": {
         "title": "Small covers",

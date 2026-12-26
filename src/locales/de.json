@@ -3424,6 +3424,7 @@
     "redoAction": "Wiederholen",
     "redoNote": "Von dir korrigierte Akkorde sowie bekannte Tempi und Tonarten bleiben.",
     "redone": "Die gewählten Ergebnisse werden neu ermittelt. Das kann eine Weile dauern.",
+    "cacheTitle": "Cache",
     "caches": {
       "thumbnails": {
         "title": "Kleine Cover",

@@ -169,6 +169,21 @@ describe('repair', () => {
     expect((await screen.findByRole('status')).textContent).toBe(fmt(repair.cleared, '1 KB'));
   });
 
+  it('keeps the caches in a section of their own, right above the repair tools', async () => {
+    answer({});
+    await renderPage();
+    const buttons = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+    const first = buttons.indexOf(fmt(repair.clearLabel, repair.caches.thumbnails.title));
+    expect(buttons.slice(first, first + 3)).toEqual([
+      fmt(repair.clearLabel, repair.caches.thumbnails.title),
+      fmt(repair.clearLabel, repair.caches.streams.title),
+      repair.checkLabel,
+    ]);
+    const heading = screen.getByText(repair.cacheTitle);
+    const cacheButton = screen.getByRole('button', { name: buttons[first]! });
+    expect(heading.compareDocumentPosition(cacheButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('redoes only the chosen analysis', async () => {
     answer({});
     await renderPage();
