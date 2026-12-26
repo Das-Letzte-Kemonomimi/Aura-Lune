@@ -20,7 +20,8 @@ import { ProvidersModal } from './sections/ProvidersModal';
 
 export interface SearchViewProps {
   loc: Translations;
-  currentPlayingUri?: string | null;
+  /** The addresses of the playing song, see `usePlayingCatalogUris`. */
+  playingUris?: readonly string[];
   refreshQueue?: () => Promise<void>;
   refreshStatus?: () => Promise<void>;
   showMessage?: ShowMessage;
@@ -32,7 +33,7 @@ export interface SearchViewProps {
 
 export const SearchView: React.FC<SearchViewProps> = ({
   loc,
-  currentPlayingUri,
+  playingUris,
   refreshQueue,
   refreshStatus,
   showMessage,
@@ -209,7 +210,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           loc={loc}
           collection={selectedCollection}
           isLoading={isLoadingCollection}
-          currentPlayingUri={currentPlayingUri}
+          playingUris={playingUris}
           startingItemId={startingItemId}
           onBack={backFromCollection}
           onPlayTracks={(tracks, idx, wholeList) => void playItems(tracks, idx, wholeList)}
@@ -243,7 +244,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
           isLoadingMore={isLoadingMore}
           loadMoreFailed={loadMoreFailed}
           onLoadMore={loadMoreResults}
-          currentPlayingUri={currentPlayingUri}
+          playingUris={playingUris}
           startingItemId={startingItemId}
           onPlayTrack={(tracks, idx) => void playItems(tracks, idx)}
           onPlaySingle={(item) => void playItems([item], 0)}

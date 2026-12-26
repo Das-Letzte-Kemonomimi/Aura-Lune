@@ -422,3 +422,50 @@ async fn an_album_answers_with_how_many_of_its_songs_are_there() {
         None
     );
 }
+
+#[tokio::test]
+async fn tracks_are_found_by_origin_with_the_oldest_first() {
+    let db = setup_test_db().await;
+    let first = add(&db, "/music/first.opus", "first", "Artist").await;
+    let second = add(&db, "/music/second.opus", "second", "Artist").await;
+    let other = add(&db, "/music/other.opus", "other", "Artist").await;
+    for (track, scope, id) in [
+        (second, "", "vid"),
+        (first, "", "vid"),
+        (other, "", "unasked"),
+        (other, "server", "vid"),
+    ] {
+        db.add_track_origins(track, "youtube", scope, &[id])
+            .await
+            .unwrap();
+    }
+
+    let found = db
+        .get_tracks_by_origin("youtube", "", &["vid", "unknown"])
+        .await
+        .unwrap();
+
+    assert_eq!(found.len(), 1);
+    let ids: Vec<i64> = found["vid"].iter().map(|(track, _)| track.id).collect();
+    assert_eq!(ids, [first, second]);
+}
+
+#[tokio::test]
+async fn a_track_names_every_online_item_it_came_from() {
+    let db = setup_test_db().await;
+    let track = add(&db, "/music/song.opus", "song", "Artist").await;
+    db.add_track_origins(track, "youtube", "", &["asked", "reported"])
+        .await
+        .unwrap();
+    db.add_track_origins(track, "navidrome", "server", &["42"])
+        .await
+        .unwrap();
+
+    let origins = db.get_track_origins(track, "youtube", "").await.unwrap();
+    assert_eq!(origins, ["asked", "reported"]);
+    let none = db
+        .get_track_origins(track + 1, "youtube", "")
+        .await
+        .unwrap();
+    assert!(none.is_empty());
+}

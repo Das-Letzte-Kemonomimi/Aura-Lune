@@ -92,6 +92,8 @@ pub async fn search_play_items(
     let start = start_index
         .unwrap_or(0)
         .min(queue_items.len().saturating_sub(1));
+    let streamed = queue_items.get(start).cloned();
+    let queue_items = with_downloads(&state.db, queue_items).await;
     // Upcoming items are pre-warmed by the playback ticker once this track has played a moment
     // (`maybe_prewarm_next_provider_track`), not here, where it would compete with its start.
     let state_clone = state.inner().clone();
@@ -101,8 +103,11 @@ pub async fn search_play_items(
         let active = match mode.unwrap_or_default() {
             SearchPlayMode::Replace => engine.set_queue(queue_items, Some(start))?,
             SearchPlayMode::Append => engine.append_and_play(queue_items, start, None)?,
-            SearchPlayMode::Single => match queue_items.into_iter().nth(start) {
-                Some(item) => engine.play_single(item)?,
+            SearchPlayMode::Single => match streamed.zip(queue_items.into_iter().nth(start)) {
+                Some((streamed, download)) => {
+                    let item = engine.with_queue(|q| single_to_play(q, streamed, download));
+                    engine.play_single(item)?
+                }
                 None => None,
             },
         };
@@ -127,6 +132,7 @@ pub async fn search_queue_items(
     let expanded = expand_catalog_items_for_queue(&registry, items).await?;
     let queue_items = catalog_items_to_queue_items(&expanded, &registry)?;
     record_provider_covers(&state, expanded).await;
+    let queue_items = with_downloads(&state.db, queue_items).await;
 
     let state_clone = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<QueueMutationAck, CommandError> {

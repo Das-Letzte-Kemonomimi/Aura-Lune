@@ -149,6 +149,29 @@ impl PlaybackQueue {
         changed
     }
 
+    /// Puts other items in place of those with the addresses in `by_uri`. The rows keep their ids
+    /// and places, and the one playing now stays: the engine has it loaded under its address.
+    pub fn replace_waiting_items(&mut self, by_uri: &HashMap<String, QueueItem>) -> bool {
+        let mut changed = false;
+        for (index, item) in self.items.iter_mut().enumerate() {
+            if self.current_index == Some(index) {
+                continue;
+            }
+            let Some(replacement) = by_uri.get(&item.uri) else {
+                continue;
+            };
+            *item = QueueItem {
+                id: std::mem::take(&mut item.id),
+                ..replacement.clone()
+            };
+            changed = true;
+        }
+        if changed {
+            self.bump_items_revision();
+        }
+        changed
+    }
+
     /// Appends a track to the end of the queue.
     pub fn add_item(&mut self, item: QueueItem) {
         let inserted_idx = self.items.len();

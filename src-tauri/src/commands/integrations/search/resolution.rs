@@ -2,6 +2,7 @@
 
 use super::{cache_meta, current_registry, loudness};
 use crate::AppState;
+use crate::commands::queue::{find_download, persist_queue_state, swap_queued_downloads};
 use audio_engine::sync::RwLockExt;
 use audio_engine::{AudioEngineError, ResolvedSourceUri};
 use providers::redirects::settle_stream_redirects;
@@ -80,6 +81,17 @@ pub fn resolve_provider_uri_blocking(
     let (provider_id, kind, external_id) = parse_logical_uri(logical_uri).ok_or_else(|| {
         AudioEngineError::Validation(format!("Invalid provider URI: {logical_uri}"))
     })?;
+    // Songs of the queue are swapped for their downloads before they are played. This is for one
+    // that was playing as a stream when its download finished.
+    if let Some(item) = block_on_runtime(state, find_download(&state.db, logical_uri)) {
+        tracing::info!(
+            external_id = external_id.as_str(),
+            "Playing the downloaded file of a stream"
+        );
+        return Ok(ResolvedSourceUri::from_uri(audio_engine::uri::media_uri(
+            &item.uri,
+        )));
+    }
     let provider = block_on_runtime(state, current_registry(state))
         .get(&provider_id)
         .map_err(|e| AudioEngineError::Validation(e.to_string()))?;
@@ -186,6 +198,9 @@ pub async fn prewarm_provider_uri(state: &AppState, logical_uri: &str) {
     let Ok(_turn) = PREWARM_GATE.acquire().await else {
         return;
     };
+    if swap_queued_downloads(&state.db, &state.engine).await {
+        persist_queue_state(state);
+    }
     if !still_upcoming(state, logical_uri) {
         tracing::debug!(
             provider = provider_id.as_str(),

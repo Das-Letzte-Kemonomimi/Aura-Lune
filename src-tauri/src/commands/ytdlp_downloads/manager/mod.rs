@@ -18,6 +18,7 @@ use super::args::{
 use super::{YTDLP_DOWNLOAD_ITEM_DONE_EVENT, YTDLP_DOWNLOAD_PROGRESS_EVENT};
 use crate::clock::unix_millis;
 use crate::commands::error::CommandError;
+use audio_engine::AudioEngine;
 use audio_engine::sync::LockExt;
 use downloads::DownloadJobState;
 use library::LibraryScanner;
@@ -46,6 +47,13 @@ static JOB_SEQ: AtomicU64 = AtomicU64::new(1);
 
 type CmdFactory = Arc<dyn Fn() -> tokio::process::Command + Send + Sync>;
 
+/// The queue that waiting songs are swapped in once they are downloaded.
+#[derive(Clone)]
+struct QueueLink {
+    engine: Arc<AudioEngine>,
+    save: Arc<dyn Fn() + Send + Sync>,
+}
+
 /// Manages queued and active `yt-dlp` download jobs, emitting progress/completion events.
 #[derive(Clone)]
 pub struct YtDlpDownloadManager {
@@ -60,6 +68,7 @@ pub struct YtDlpDownloadManager {
     skip_env_checks: bool,
     /// Where the YouTube sign-in keeps its cookies; the file exists only while signed in.
     youtube_cookies: Option<PathBuf>,
+    queue: Option<QueueLink>,
 }
 
 impl YtDlpDownloadManager {
@@ -74,6 +83,7 @@ impl YtDlpDownloadManager {
             cmd_factory: Arc::new(crate::platform::env::ytdlp_tokio_command),
             skip_env_checks: false,
             youtube_cookies: None,
+            queue: None,
         }
     }
 
@@ -96,6 +106,7 @@ impl YtDlpDownloadManager {
             cmd_factory: Arc::new(factory),
             skip_env_checks: true,
             youtube_cookies: None,
+            queue: None,
         }
     }
 
@@ -103,6 +114,20 @@ impl YtDlpDownloadManager {
     /// account downloads the same formats it streams.
     pub fn with_youtube_cookies(mut self, cookies_file: PathBuf) -> Self {
         self.youtube_cookies = Some(cookies_file);
+        self
+    }
+
+    /// Lets songs that wait in the queue of `engine` play from their file once they are downloaded.
+    /// `save` is called when that changed the queue.
+    pub fn with_queue(
+        mut self,
+        engine: Arc<AudioEngine>,
+        save: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        self.queue = Some(QueueLink {
+            engine,
+            save: Arc::new(save),
+        });
         self
     }
 

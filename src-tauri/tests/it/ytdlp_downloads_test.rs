@@ -1291,3 +1291,39 @@ async fn a_download_from_another_site_records_no_video() {
     assert!(finished.items[0].track.is_some());
     assert_eq!(origins(&db).await, []);
 }
+
+#[tokio::test]
+async fn a_finished_download_replaces_the_stream_that_waits_in_the_queue() {
+    let sb = TestSandbox::new("queue-swap");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let engine = Arc::new(audio_engine::AudioEngine::new().unwrap());
+    let stream = |id: &str, video: &str| domain::queue::QueueItem {
+        id: id.to_string(),
+        track_id: None,
+        uri: format!("auralune-provider://youtube/track/{video}"),
+        title: "Stream".to_string(),
+        artist: "Channel".to_string(),
+        album: None,
+        duration_ms: 1000,
+    };
+    engine.restore_queue(vec![stream("a", "playing"), stream("b", "got")], Some(0));
+    let saves = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let saved = saves.clone();
+    let script = sb.fake_ytdlp("finish got Song opus");
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    })
+    .with_queue(engine.clone(), move || {
+        saved.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    });
+
+    let url = "https://music.youtube.com/watch?v=got";
+    let job = enqueue_as(&sb, &manager, url, "original").await;
+    let finished = wait_until_terminal(&manager, &job.id).await;
+
+    let track = finished.items[0].track.as_ref().unwrap().id;
+    let ids: Vec<_> = engine.queue().items.iter().map(|i| i.track_id).collect();
+    assert_eq!(ids, [None, Some(track)]);
+    assert_eq!(saves.load(std::sync::atomic::Ordering::Relaxed), 1);
+}

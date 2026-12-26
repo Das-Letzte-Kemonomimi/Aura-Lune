@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use storage::{Database, TrackRecord};
 
-fn temp_test_dir(tag: &str) -> PathBuf {
+pub(crate) fn temp_test_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("auralune_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create temp test dir");
@@ -31,7 +31,7 @@ fn fixture_path(name: &str) -> PathBuf {
         .join(name)
 }
 
-fn dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
+pub(crate) fn dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
     TrackRecord {
         id: 0,
         path: path.to_string(),

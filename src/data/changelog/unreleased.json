@@ -5,6 +5,10 @@
     {
       "en": "Songs without an album, such as a playlist downloaded from YouTube, each show their own cover instead of all sharing the first one. Covers of streamed songs also appear in the queue and in the player without having to switch the view.",
       "pl": "Utwory bez albumu, na przykład pobrana playlista z YouTube, pokazują każdy swoją okładkę zamiast wspólnej okładki pierwszego z nich. Okładki utworów odtwarzanych z sieci pojawiają się też w kolejce i odtwarzaczu bez przełączania widoku."
+    },
+    {
+      "en": "Queued YouTube songs that you have downloaded now play from the file in your library instead of being streamed again.",
+      "pl": "Utwory z YouTube czekające w kolejce, które masz już pobrane, odtwarzają się teraz z pliku w bibliotece zamiast ponownie z internetu."
     }
   ]
 }

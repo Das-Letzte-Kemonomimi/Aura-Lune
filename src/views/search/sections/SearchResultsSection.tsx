@@ -25,7 +25,8 @@ interface SearchResultsSectionProps {
   isLoadingMore: boolean;
   loadMoreFailed: boolean;
   onLoadMore: () => void;
-  currentPlayingUri?: string | null;
+  /** The addresses of the playing song, see `usePlayingCatalogUris`. */
+  playingUris?: readonly string[];
   /** Id of the item whose playback is being prepared. */
   startingItemId?: string | null;
   onPlayTrack: (tracks: CatalogItem[], index: number) => void;
@@ -78,7 +79,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
   isLoadingMore,
   loadMoreFailed,
   onLoadMore,
-  currentPlayingUri,
+  playingUris,
   startingItemId,
   onPlayTrack,
   onPlaySingle,
@@ -136,7 +137,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
             copy={copy}
             track={track}
             index={idx}
-            isCurrent={currentPlayingUri === buildProviderTrackUri(track.provider_id, track.id)}
+            isCurrent={playingUris?.includes(buildProviderTrackUri(track.provider_id, track.id)) ?? false}
             isStarting={startingItemId === track.id}
             // The whole list, not just the visible rows, so the queue is the same either way.
             onPlay={(index) => onPlayTrack(tracks, index)}
