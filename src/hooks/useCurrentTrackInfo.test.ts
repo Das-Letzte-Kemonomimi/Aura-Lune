@@ -557,4 +557,34 @@ describe('useCurrentTrackInfo', () => {
     });
     expect(calls).toBe(2);
   });
+
+  it('shows only the own cover of a song without an album', async () => {
+    const cover = (id: number) => `auralune-media://localhost/cover/track/${id}?s=256&v=1`;
+    const none: AlbumRecord = { ...mockAlbum1, title: 'Unknown Album', cover_path: '/shared.jpg', is_placeholder: true };
+    const shown = (trackDirectCover: string | null) =>
+      renderHook(() =>
+        useCurrentTrackInfo({
+          isLibraryEmpty: false,
+          albums: [none],
+          status: {
+            ...baseStatus,
+            current_track: {
+              id: 'q', track_id: 1, uri: mockTrack1.path, title: mockTrack1.title, artist: mockTrack1.artist, album: null, duration_ms: 1,
+            },
+          },
+          filePath: mockTrack1.path,
+          activeTrackId: 1,
+          trackDirectCover,
+          setTrackDirectCover: vi.fn(),
+          loc,
+        }),
+      );
+    const own = shown(cover(1)).result;
+    await waitFor(() => expect(own.current.currentPlayingTrack?.id).toBe(1));
+    expect(own.current.currentCover).toBe(cover(1));
+
+    const previousSong = shown(cover(2)).result;
+    await waitFor(() => expect(previousSong.current.currentPlayingTrack?.id).toBe(1));
+    expect(previousSong.current.currentCover).toBeNull();
+  });
 });

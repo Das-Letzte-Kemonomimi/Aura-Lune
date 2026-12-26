@@ -166,5 +166,7 @@ describe('AlbumTile', () => {
     expect(screen.queryByRole('button', { name: loc.covers.matchCoverTitle })).toBeNull();
     expect(screen.queryByRole('button', { name: loc.covers.matchCover })).toBeNull();
     expect(screen.queryByText(loc.covers.matchCover)).toBeNull();
+    expect(screen.queryByText('MusicBrainz')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'MusicBrainz' })).toBeNull();
   });
 });

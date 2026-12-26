@@ -2,6 +2,7 @@
 
 use crate::sql_helpers::HAS_ARTIST;
 use crate::{Database, StorageError, TrackRecord};
+use domain::album_grouping::UNKNOWN_ALBUM;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
@@ -53,10 +54,13 @@ impl Database {
                    COALESCE(MIN(CASE WHEN c.own THEN a.id END), MIN(a.id)) AS cover_album_id
             FROM credits c
             JOIN tracks t ON t.id = c.track_id
+            -- The cover of the songs without an album belongs to one of them, not to the artist.
             LEFT JOIN albums a ON a.id = t.album_id AND a.cover_path <> ''
+                              AND LOWER(TRIM(a.title)) <> LOWER(?1)
             GROUP BY c.name;
             "#,
         )
+        .bind(UNKNOWN_ALBUM)
         .fetch_all(&self.pool)
         .await?;
         Ok(artists)

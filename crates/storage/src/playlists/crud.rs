@@ -8,6 +8,10 @@ use domain::playlist::TrackCoverRef;
 /// Covers and artists shown on a playlist card.
 const PREVIEW_COVERS: i64 = 4;
 
+/// Songs without an album offered for a card. Some may have no artwork, which only loading it
+/// tells, so there are more than the card shows.
+const PREVIEW_OWN_COVERS: i64 = 12;
+
 const PREVIEW_ARTISTS: usize = 3;
 
 #[derive(sqlx::FromRow)]
@@ -213,16 +217,20 @@ impl Database {
                 WHERE cover != '' OR own_cover_of IS NOT NULL
                 GROUP BY playlist_id, own_cover_of, CASE WHEN own_cover_of IS NULL THEN cover END
             ), ranked AS (
-                SELECT *, ROW_NUMBER() OVER (PARTITION BY playlist_id ORDER BY first) AS rank
+                SELECT *, ROW_NUMBER() OVER (
+                    PARTITION BY playlist_id, own_cover_of IS NULL ORDER BY first
+                ) AS rank
                 FROM firsts
             )
             SELECT playlist_id, album_id, cover, own_cover_of, modified_time, file_size
             FROM ranked
-            WHERE rank <= ?1 ORDER BY playlist_id, rank;
+            WHERE rank <= CASE WHEN own_cover_of IS NULL THEN ?1 ELSE ?3 END
+            ORDER BY playlist_id, first;
             "#,
         )
         .bind(PREVIEW_COVERS)
         .bind(UNKNOWN_ALBUM)
+        .bind(PREVIEW_OWN_COVERS)
         .fetch_all(&self.pool)
         .await?;
         let artists: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(

@@ -156,7 +156,8 @@ export function deduplicateTrackIds(tracks: readonly TrackRecord[]): number[] {
 }
 
 /**
- * Derives up to 4 deduplicated cover URLs and matching album IDs from live playlist tracks
+ * Derives the deduplicated cover URLs for a mosaic and matching album IDs from live playlist tracks:
+ * up to 4 of albums, and some more of songs without an album, which may turn out to have no artwork
  * (falling back to the playlist summary arrays when tracks are not loaded yet).
  */
 export function deriveLivePlaylistCovers(
@@ -174,12 +175,17 @@ export function deriveLivePlaylistCovers(
   const coverUrls: string[] = [];
   const coverAlbumIds: number[] = [];
   const seenUrls = new Set<string>();
+  // The same numbers as `list_playlists` in the storage crate.
+  const left = { album: 4, own: 12 };
 
   for (const track of tracks) {
-    if (coverUrls.length >= 4) break;
     if (track.album_id == null) continue;
-    const cover = trackCoverUrl(track, albumsById.get(track.album_id))?.trim();
+    const album = albumsById.get(track.album_id);
+    const kind = album?.is_placeholder ? 'own' : 'album';
+    if (left[kind] === 0) continue;
+    const cover = trackCoverUrl(track, album)?.trim();
     if (!cover || seenUrls.has(cover)) continue;
+    left[kind] -= 1;
     seenUrls.add(cover);
     coverUrls.push(cover);
     coverAlbumIds.push(track.album_id);

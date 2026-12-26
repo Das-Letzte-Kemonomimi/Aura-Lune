@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import type { AlbumRecord } from '../../types/library';
 import { cn } from '../../utils/cn';
+import { coverUrlWithSize } from '../../utils/mediaUrl';
 import { ListMusic } from '../ui/icons';
 import { resolveMosaicCovers } from './playlistCovers';
 
 export type PlaylistMosaicSize = 'sm' | 'md' | 'lg' | 'fill';
 
 export interface PlaylistMosaicCoverProps {
-  /** Deduplicated cover URLs (up to 4) derived from playlist tracks. */
+  /** Deduplicated cover URLs derived from playlist tracks; the first 4 that load are shown. */
   coverUrls?: readonly string[];
   /** Album IDs corresponding 1:1 to `coverUrls`, used for live `albumsById` freshness. */
   coverAlbumIds?: readonly number[];
@@ -53,7 +54,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
   imgClassName,
 }: PlaylistMosaicCoverProps) {
   const [failed, setFailed] = useState<ReadonlySet<string>>(NONE_FAILED);
-  const resolved = useMemo(
+  const covers = useMemo(
     () =>
       resolveMosaicCovers({
         coverUrls,
@@ -61,12 +62,13 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
         customCoverUrl,
         albumsById,
         highRes,
+        failed,
       }),
-    [coverUrls, coverAlbumIds, customCoverUrl, albumsById, highRes],
+    [coverUrls, coverAlbumIds, customCoverUrl, albumsById, highRes, failed],
   );
-  // A song without artwork has an address too, and only loading it tells.
-  const covers = resolved.filter((src) => !failed.has(src));
-  const leaveOut = (src: string) => () => setFailed((prev) => new Set(prev).add(src));
+  // A song without artwork has an address too, and only loading it tells. The small size stands for
+  // both, because `resolveMosaicCovers` enlarges a cover after choosing it.
+  const leaveOut = (src: string) => () => setFailed((prev) => new Set(prev).add(coverUrlWithSize(src, 256) ?? src));
 
   return (
     <div

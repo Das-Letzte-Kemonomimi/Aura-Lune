@@ -709,3 +709,34 @@ async fn playlist_previews_show_the_own_cover_of_each_song_without_an_album() {
     assert_eq!(shown.cover_urls.len(), 4);
     assert_eq!(shown.cover_urls[1], "album.jpg");
 }
+
+/// Only loading a cover tells whether a song has one, so there must be others to fall back to.
+#[tokio::test]
+async fn songs_without_an_album_never_push_album_covers_out_of_the_previews() {
+    let db = setup_test_db().await;
+    let playlist = db.create_playlist("Mix").await.unwrap();
+    let unknown = db.upsert_album("Unknown Album", "Artist", None, None, None);
+    let unknown = unknown.await.unwrap();
+    let mut ids = Vec::new();
+    for number in 0..20 {
+        let mut track = make_dummy_track(&format!("/m/{number}.wav"), "Song", "Artist");
+        track.album_id = Some(unknown);
+        ids.push(db.upsert_track(&track).await.unwrap());
+    }
+    for number in 0..5 {
+        let (title, cover) = (format!("Album {number}"), format!("{number}.jpg"));
+        let album = db.upsert_album(&title, "Artist", None, Some(&cover), None);
+        let mut track = make_dummy_track(&format!("/m/{title}.flac"), "Song", "Artist");
+        track.album_id = Some(album.await.unwrap());
+        ids.push(db.upsert_track(&track).await.unwrap());
+    }
+    db.add_tracks_to_playlist(playlist, &ids).await.unwrap();
+
+    let shown = db.list_playlists().await.unwrap().remove(0);
+    let own = shown.cover_tracks.iter().flatten().count();
+    assert!((4..20).contains(&own), "{own}");
+    assert_eq!(
+        shown.cover_urls[own..],
+        ["0.jpg", "1.jpg", "2.jpg", "3.jpg"]
+    );
+}

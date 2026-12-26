@@ -7,6 +7,12 @@ import { isProviderUri } from '../utils/providerUri';
 import { usePreloadedCover } from './usePreloadedCover';
 import { useTauriEvent } from './useTauriEvent';
 
+/** The library song whose own artwork an address names. */
+function trackIdOfCover(url: string | null): number | null {
+  const id = url?.match(/\/cover\/track\/(\d+)/)?.[1];
+  return id ? Number(id) : null;
+}
+
 export interface UseTrackCoverOptions {
   status: PlaybackStatus;
   filePath: string;
@@ -27,6 +33,9 @@ export function useTrackCover({
   setTrackDirectCover,
   currentRadioStation,
 }: UseTrackCoverOptions) {
+  // The songs without an album share an album, but not a cover.
+  const albumCover = currentAlbum?.is_placeholder ? null : currentAlbum?.cover_path;
+
   // Direct track cover fetching (skipped for HTTP radio streams and remote provider URIs)
   useEffect(() => {
     let isCancelled = false;
@@ -37,7 +46,7 @@ export function useTrackCover({
           activePath.startsWith('https://') ||
           isProviderUri(activePath))
     );
-    if (activePath && !currentAlbum?.cover_path && !isRemoteSource) {
+    if (activePath && !albumCover && !isRemoteSource) {
       invoke<string | null>('get_track_cover', { trackPath: activePath })
         .then((cov) => {
           if (!isCancelled) {
@@ -55,7 +64,7 @@ export function useTrackCover({
     return () => {
       isCancelled = true;
     };
-  }, [currentPlayingTrack?.path, filePath, status.current_track?.uri, currentAlbum?.cover_path, setTrackDirectCover]);
+  }, [currentPlayingTrack?.path, filePath, status.current_track?.uri, albumCover, setTrackDirectCover]);
 
   // Radio vs provider track check and current cover resolution
   const activeProviderUri = status.current_track?.uri || '';
@@ -104,11 +113,15 @@ export function useTrackCover({
     )
   );
 
+  // Until the cover of a new song is found, `trackDirectCover` is still that of the previous one.
+  const directCoverOf = trackIdOfCover(trackDirectCover);
+  const isPreviousCover = directCoverOf !== null && currentPlayingTrack !== null && directCoverOf !== currentPlayingTrack.id;
+
   const rawCover = isProviderTrack
     ? (status.provider_cover_url || activeProviderMeta?.cover_url || null)
     : isPlayingRadio
       ? (status.live_stream_cover_url || currentRadioStation?.coverUrl || null)
-      : (currentAlbum?.cover_path || trackDirectCover || null);
+      : (albumCover || (isPreviousCover ? null : trackDirectCover) || null);
 
   const { coverUrl: currentCover, isLoading: isCoverLoading } = usePreloadedCover({
     targetUrl: rawCover,
