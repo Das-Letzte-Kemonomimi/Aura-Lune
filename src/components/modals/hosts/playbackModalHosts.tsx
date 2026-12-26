@@ -181,7 +181,7 @@ export function KeyBpmModalHost() {
       isOpen
       onClose={() => setIsKeyBpmModalOpen(false)}
       currentTrackTitle={currentPlayingTrack?.title || status.current_track?.title || undefined}
-      currentTrackId={activeTrackId || status.current_track?.track_id || undefined}
+      currentTrackId={currentPlayingTrack?.id || activeTrackId || status.current_track?.track_id || undefined}
       currentTrackPath={currentPlayingTrack?.path || status.current_track?.uri || filePath || undefined}
       pitchSemitones={status.pitch_semitones ?? 0}
       tempoRatio={status.tempo_ratio ?? 1}

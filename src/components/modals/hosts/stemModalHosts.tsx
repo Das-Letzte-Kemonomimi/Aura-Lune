@@ -28,7 +28,7 @@ export function MusicAnalysisModalHost() {
     <MusicAnalysisModal
       isOpen
       onClose={() => setIsAnalysisModalOpen(false)}
-      trackId={activeTrackId || playingItem?.track_id || undefined}
+      trackId={currentPlayingTrack?.id || activeTrackId || playingItem?.track_id || undefined}
       trackPath={currentPlayingTrack?.path || playingItem?.uri || filePath || undefined}
       trackTitle={currentPlayingTrack?.title || playingItem?.title || undefined}
       trackArtist={currentPlayingTrack?.artist || playingItem?.artist || undefined}

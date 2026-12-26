@@ -210,11 +210,23 @@ pub async fn get_library_track(
     path: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Option<TrackRecord>, CommandError> {
-    state
-        .db
-        .get_library_track(track_id, path.as_deref())
-        .await
-        .map_err(CommandError::from)
+    library_track(&state.db, track_id, path.as_deref()).await
+}
+
+/// One library track, by its id or else by its path, which may lead through a linked folder.
+pub async fn library_track(
+    db: &Database,
+    track_id: Option<i64>,
+    path: Option<&str>,
+) -> Result<Option<TrackRecord>, CommandError> {
+    if let Some(track) = db.get_library_track(track_id, path).await? {
+        return Ok(Some(track));
+    }
+    let Some(path) = path.map(str::trim).filter(|path| !path.is_empty()) else {
+        return Ok(None);
+    };
+    let found = library_tracks_at(db, &[path.to_string()]).await?;
+    Ok(found.into_iter().flatten().next().map(|found| found.track))
 }
 
 /// Shuffles matching library tracks directly in SQLite and starts playback without transferring

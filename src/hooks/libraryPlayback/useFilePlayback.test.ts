@@ -123,4 +123,12 @@ describe('files from outside the library', () => {
     expect(invokeMock).toHaveBeenCalledWith('describe_files', { paths: [PATH] });
     expect(invokeMock).toHaveBeenCalledWith('set_queue', { items: [ITEM], startIndex: 0 });
   });
+
+  it.each(ways)('appends a file that was %s with the title and artist of its tags', async (_way, open) => {
+    answerLoad(true);
+    const { result } = renderFilePlayback('append');
+    await act(() => open(result.current));
+
+    expect(invokeMock).toHaveBeenCalledWith('extend_and_play_queue', { items: [ITEM], offset: 0 });
+  });
 });
