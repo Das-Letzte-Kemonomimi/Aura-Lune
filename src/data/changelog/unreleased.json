@@ -22,6 +22,10 @@
     {
       "en": "Songs you drag into the app or open from disk now show their real title and artist instead of the file name and \"Local File\", also when the folder is a link to another place.",
       "pl": "Utwory przeciągnięte do aplikacji lub otwarte z dysku pokazują prawdziwy tytuł i wykonawcę zamiast nazwy pliku i „Local File”, także gdy folder jest dowiązaniem do innego miejsca."
+    },
+    {
+      "en": "The A–Z letters beside the song list no longer run past the end of a short list.",
+      "pl": "Litery A–Z obok listy utworów nie wychodzą już poza koniec krótkiej listy."
     }
   ]
 }
