@@ -16,7 +16,8 @@ const LIST_LENGTH = 5;
 
 export interface ShareCard {
   title: string;
-  cover: string | null;
+  /** The covers to try, best first: a song without artwork has none. */
+  covers: string[];
   artists: string[];
   tracks: string[];
   minutes: string;
@@ -28,10 +29,9 @@ export interface ShareCard {
 export function buildShareCard(recap: Recap, loc: Translations, format: StatsFormat, title: string): ShareCard {
   const persona = derivePersonas(recap)[0];
   const { tops } = recap;
-  const [cover] = [...artistCovers(recap), ...storyCovers(recap)];
   return {
     title,
-    cover: cover ?? null,
+    covers: [...new Set([...artistCovers(recap), ...storyCovers(recap)])],
     artists: tops.artists.slice(0, LIST_LENGTH).map((artist) => artist.name),
     tracks: tops.tracks.slice(0, LIST_LENGTH).map((track) => track.name),
     minutes: format.number(Math.round(recap.totals.listened_ms / 60_000)),
@@ -90,6 +90,18 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
     image.onerror = () => resolve(null);
     image.src = src;
   });
+}
+
+/** The first of the covers that loads. */
+export async function firstImage(
+  covers: readonly string[],
+  load: (src: string) => Promise<HTMLImageElement | null> = loadImage,
+): Promise<HTMLImageElement | null> {
+  for (const src of covers) {
+    const image = await load(src);
+    if (image) return image;
+  }
+  return null;
 }
 
 /** Shortens `text` with an ellipsis until it fits `maxWidth`. */
@@ -195,7 +207,7 @@ export async function paintShareCard(
   width: number,
   wanted: () => boolean = () => true,
 ): Promise<HTMLImageElement | null> {
-  const [cover] = await Promise.all([card.cover ? loadImage(card.cover) : null, document.fonts?.ready]);
+  const [cover] = await Promise.all([firstImage(card.covers), document.fonts?.ready]);
   if (!wanted()) return null;
   canvas.width = width;
   canvas.height = Math.round((width * SHARE_CARD_HEIGHT) / SHARE_CARD_WIDTH);
@@ -218,7 +230,7 @@ export async function renderShareCardPng(card: ShareCard): Promise<string> {
     return canvas.toDataURL('image/png');
   } catch (e: unknown) {
     if (!(e instanceof DOMException) || e.name !== 'SecurityError' || !cover) throw e;
-    await paintShareCard(canvas, { ...card, cover: null }, SHARE_CARD_WIDTH);
+    await paintShareCard(canvas, { ...card, covers: [] }, SHARE_CARD_WIDTH);
     return canvas.toDataURL('image/png');
   }
 }

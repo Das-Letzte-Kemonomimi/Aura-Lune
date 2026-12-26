@@ -446,6 +446,44 @@ async fn an_artist_shows_the_cover_of_their_most_played_album() {
 }
 
 #[tokio::test]
+async fn songs_without_an_album_name_their_own_cover_and_not_the_shared_one() {
+    let (db, ids) = db_with_tracks(&["A", "A", "B"]).await;
+    sql(&db, "INSERT INTO albums (id, title, album_artist, cover_path) VALUES (1, 'Unknown Album', 'Various Artists', '/first-song.jpg'), (2, 'One', 'B', '/b.jpg')").await;
+    sql(&db, "UPDATE tracks SET album_id = 1").await;
+    put(&db, event(ids[0], day(2), 100_000)).await;
+    put(&db, event(ids[1], day(3), 200_000)).await;
+    put(&db, event(ids[2], day(4), 50_000)).await;
+
+    let tops = db.get_recap(&march(), 0, MARCH).await.unwrap().tops;
+    let own = |n: usize| {
+        Some(domain::playlist::TrackCoverRef {
+            track_id: ids[n],
+            modified_time: 1_700_000_001 + n as i64,
+            file_size: 25_000_000,
+        })
+    };
+    let covers = |items: &[storage::TopItemDto]| {
+        let covers = items
+            .iter()
+            .map(|i| (i.own_cover.clone(), i.cover_path.clone()));
+        covers.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        covers(&tops.tracks),
+        [(own(1), None), (own(0), None), (own(2), None)]
+    );
+    // The most played song of each artist stands for them.
+    assert_eq!(tops.artists[0].listened_ms, 300_000);
+    assert_eq!(covers(&tops.artists), [(own(1), None), (own(2), None)]);
+    assert_eq!(covers(&tops.albums), [(None, None)]);
+
+    // An album with a cover comes before a song without an album, however little it was played.
+    sql(&db, "UPDATE tracks SET album_id = 2 WHERE id = 1").await;
+    let tops = db.get_recap(&march(), 0, MARCH).await.unwrap().tops;
+    assert_eq!(covers(&tops.artists)[0], (None, Some("/b.jpg".into())));
+}
+
+#[tokio::test]
 async fn habits_cover_skips_completions_repeats_and_shuffle() {
     let (db, ids) = db_with_tracks(&["A", "B"]).await;
     let (t1, t2) = (ids[0], ids[1]);
