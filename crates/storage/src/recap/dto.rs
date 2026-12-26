@@ -2,6 +2,7 @@
 //! [`Database::get_track_listening_stats`](crate::Database::get_track_listening_stats).
 
 use crate::TrackRecord;
+use domain::playlist::TrackCoverRef;
 use serde::{Deserialize, Serialize};
 
 /// Totals for one period; used for the selected range and, for deltas, the previous one.
@@ -49,6 +50,9 @@ pub struct TopItemDto {
     pub prev_rank: Option<u32>,
     pub album_id: Option<i64>,
     pub cover_path: Option<String>,
+    /// The song whose own artwork stands in for `cover_path`: one without an album.
+    #[serde(skip)]
+    pub own_cover: Option<TrackCoverRef>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

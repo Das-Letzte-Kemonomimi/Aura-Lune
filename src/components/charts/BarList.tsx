@@ -3,6 +3,7 @@ import { useInView } from '../../hooks/useInView';
 import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import { Badge } from '../ui';
+import { CoverImage } from '../ui/CoverImage';
 import { ChevronDown, ChevronUp } from '../ui/icons';
 import { solidTones, type Tone } from '../ui/tones';
 import type { RankMovement } from '../../views/stats/recapModel';
@@ -108,12 +109,14 @@ export const BarList = React.memo(function BarList({
         const body = (
           <>
             <span className="w-5 shrink-0 text-right font-mono text-xs text-fg-muted tabular-nums">{index + 1}</span>
-            {hasCovers &&
-              (item.coverUrl ? (
-                <img src={item.coverUrl} alt="" loading="lazy" className="size-9 shrink-0 rounded-md object-cover" />
-              ) : (
-                <span className="size-9 shrink-0 rounded-md bg-white/8" aria-hidden="true" />
-              ))}
+            {hasCovers && (
+              <CoverImage
+                src={item.coverUrl}
+                loading="lazy"
+                className="size-9 shrink-0 rounded-md object-cover"
+                fallback={<span className="size-9 shrink-0 rounded-md bg-white/8" aria-hidden="true" />}
+              />
+            )}
             <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate text-ui font-semibold text-fg">

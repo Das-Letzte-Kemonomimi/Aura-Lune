@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import en from '../../../locales/en.json';
 import { createStatsFormat } from '../../../views/stats/statsFormat';
 import { listenedRecap, richRecap, topItem } from '../../../test/recapFixture';
-import { buildShareCard, shareCardFileName, shareCardText, summaryFacts } from './shareCard';
+import { buildShareCard, firstImage, shareCardFileName, shareCardText, summaryFacts } from './shareCard';
 
 const format = createStatsFormat(en, 'en');
 
@@ -19,7 +19,7 @@ describe('buildShareCard', () => {
     expect(card.tracks).toEqual(['Neon Rain', 'Quiet Hours']);
     expect(card.minutes).toBe('600');
     expect(card.genre).toBe('Synthwave');
-    expect(card.cover).toBe('cover://neon');
+    expect(card.covers).toEqual(['cover://neon']);
     expect(card.labels.brand).toBe('Auralune Recap');
   });
 
@@ -27,7 +27,17 @@ describe('buildShareCard', () => {
     const card = buildShareCard(listenedRecap(), en, format, 'Last 7 days');
     expect(card.artists).toEqual([]);
     expect(card.genre).toBeNull();
-    expect(card.cover).toBeNull();
+    expect(card.covers).toEqual([]);
+  });
+});
+
+describe('firstImage', () => {
+  it('takes the first cover that exists', async () => {
+    const image = {} as HTMLImageElement;
+    const load = vi.fn(async (src: string) => (src === 'b' ? image : null));
+    expect(await firstImage(['a', 'b', 'c'], load)).toBe(image);
+    expect(load.mock.calls).toEqual([['a'], ['b']]);
+    expect(await firstImage(['a'], load)).toBeNull();
   });
 });
 

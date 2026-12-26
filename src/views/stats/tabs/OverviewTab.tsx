@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { TrendChart } from '../../../components/charts/TrendChart';
 import { Badge, Card } from '../../../components/ui';
+import { CoverImage } from '../../../components/ui/CoverImage';
 import { ChevronDown, ChevronUp, Mic2 } from '../../../components/ui/icons';
 import { useCountUp } from '../../../hooks/useCountUp';
 import type { TopItem } from '../../../types/recap';
@@ -111,11 +112,7 @@ function TopArtist({ artist, loc, format, onOpen }: { artist: TopItem; onOpen: (
         className="group flex h-full w-full items-center gap-5 p-5 text-left @3xl:flex-col @3xl:items-stretch"
       >
         <span className="grid aspect-square w-32 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/8 text-fg-muted @3xl:w-full">
-          {artist.cover_path ? (
-            <img src={artist.cover_path} alt="" className="size-full object-cover" />
-          ) : (
-            <Mic2 size={40} aria-hidden="true" />
-          )}
+          <CoverImage src={artist.cover_path} className="size-full object-cover" fallback={<Mic2 size={40} aria-hidden="true" />} />
         </span>
         <span className="min-w-0">
           <span className="block text-ui font-semibold text-fg-muted">{loc.recapModal.topArtistLead}</span>

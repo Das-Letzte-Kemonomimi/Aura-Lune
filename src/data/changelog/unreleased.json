@@ -9,6 +9,10 @@
     {
       "en": "Queued YouTube songs that you have downloaded now play from the file in your library instead of being streamed again.",
       "pl": "Utwory z YouTube czekające w kolejce, które masz już pobrane, odtwarzają się teraz z pliku w bibliotece zamiast ponownie z internetu."
+    },
+    {
+      "en": "In Recap and Stats, songs without an album now show their own cover instead of the cover of another song.",
+      "pl": "W podsumowaniu i statystykach utwory bez albumu mają teraz własną okładkę, a nie okładkę innego utworu."
     }
   ]
 }
