@@ -13,8 +13,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use storage::{
-    AlbumWithStatsRecord, DuplicateGroup, LibrarySummary, LibraryTrackPage, LibraryTrackQuery,
-    TrackRecord,
+    AlbumWithStatsRecord, Database, DuplicateGroup, LibrarySummary, LibraryTrackPage,
+    LibraryTrackQuery, TrackRecord,
 };
 use tauri::{AppHandle, Emitter, State};
 use tracing::{info, warn};
@@ -267,9 +267,33 @@ pub async fn find_library_tracks(
     state: State<'_, AppState>,
     paths: Vec<String>,
 ) -> Result<Vec<Option<FoundTrackDto>>, CommandError> {
-    let ids = state.db.find_track_ids_by_paths_or_uris(&paths).await?;
+    library_tracks_at(&state.db, &paths).await
+}
+
+/// The library tracks of files, one entry per path, in order. A path that leads through a linked
+/// folder is found as well: the library stores where a file really is.
+pub async fn library_tracks_at(
+    db: &Database,
+    paths: &[String],
+) -> Result<Vec<Option<FoundTrackDto>>, CommandError> {
+    let mut ids = db.find_track_ids_by_paths_or_uris(paths).await?;
+    let missed: Vec<String> = paths
+        .iter()
+        .filter(|path| !ids.contains_key(*path))
+        .cloned()
+        .collect();
+    if !missed.is_empty() {
+        let resolved = tokio::task::spawn_blocking(move || real_paths(missed)).await?;
+        let real: Vec<String> = resolved.iter().map(|(_, real)| real.clone()).collect();
+        let real_ids = db.find_track_ids_by_paths_or_uris(&real).await?;
+        for (path, real) in resolved {
+            if let Some(&id) = real_ids.get(&real) {
+                ids.insert(path, id);
+            }
+        }
+    }
     let track_ids: Vec<i64> = ids.values().copied().collect();
-    let tracks = state.db.get_tracks_with_album_by_ids(&track_ids).await?;
+    let tracks = db.get_tracks_with_album_by_ids(&track_ids).await?;
     Ok(paths
         .iter()
         .map(|path| {
@@ -277,6 +301,43 @@ pub async fn find_library_tracks(
             Some(FoundTrackDto { track, album })
         })
         .collect())
+}
+
+/// Each path with the place it really leads to. Those that lead nowhere are left out.
+fn real_paths(paths: Vec<String>) -> Vec<(String, String)> {
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let real = audio_engine::uri::local_path(&path).canonicalize().ok()?;
+            let real = domain::paths::strip_verbatim_prefix(real);
+            Some((path, real.to_string_lossy().into_owned()))
+        })
+        .collect()
+}
+
+/// The queue items of files that were just dropped, picked or opened, one per path, in order.
+#[tauri::command]
+pub async fn describe_files(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<Vec<QueueItem>, CommandError> {
+    describe_paths(&state.db, &paths).await
+}
+
+/// What each file becomes in the queue: its library song, or else what its tags say.
+pub async fn describe_paths(
+    db: &Database,
+    paths: &[String],
+) -> Result<Vec<QueueItem>, CommandError> {
+    let found = library_tracks_at(db, paths).await?;
+    let mut items = Vec::with_capacity(paths.len());
+    for (path, found) in paths.iter().zip(found) {
+        items.push(match found {
+            Some(FoundTrackDto { track, album }) => super::queue::library_queue_item(&track, album),
+            None => super::playback::queue_item_from_tags(path).await,
+        });
+    }
+    Ok(items)
 }
 
 /// Runs the one-shot startup tag refresh for tracks scanned before `CURRENT_TAG_VERSION` (e.g. genres).

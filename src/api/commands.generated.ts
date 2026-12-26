@@ -54,6 +54,7 @@ export const COMMAND_NAMES = [
   'delete_theme',
   'delete_track_bookmark',
   'delete_track_record',
+  'describe_files',
   'describe_playlist',
   'detect_track_chords',
   'detect_track_key_bpm',

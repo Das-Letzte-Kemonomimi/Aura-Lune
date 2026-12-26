@@ -46,7 +46,7 @@ pub async fn enqueue_and_play_files(
             Some((track, album)) => {
                 crate::commands::queue::library_queue_item(track, album.clone())
             }
-            None => resolve_queue_item(file, state).await,
+            None => resolve_queue_item(file, &state.db).await,
         });
     }
 
@@ -139,7 +139,7 @@ pub async fn load_internal(state: &AppState, path: &str) -> Result<bool, Command
             return None;
         }
         // The address as given: the library and the queue may know the file by another spelling.
-        Some(resolve_queue_item(path, state).await)
+        Some(resolve_queue_item(path, &state.db).await)
     };
     let (engine, state_bg, uri) = (state.engine.clone(), state.clone(), path.to_string());
     let announce = move |item: Option<QueueItem>| {
