@@ -1,4 +1,4 @@
-# FEATURE_MATRIX.md — Register and matrix of current Auralune features (v3.2.0)
+# FEATURE_MATRIX.md — Register and matrix of current Auralune features (v3.3.0)
 
 > **MANDATORY INSTRUCTIONS FOR EVERY AGENT AND DEVELOPER:**
 > 1. **ALWAYS READ THIS FILE before proposing new features, planning the roadmap or refactoring**, so you never suggest or duplicate features that already exist in the code.

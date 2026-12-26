@@ -9,7 +9,7 @@ set -euo pipefail
 
 # Latest release at the time of writing. Rewritten by packaging/bump-version.sh, and used only when
 # the newest version cannot be looked up.
-VERSION="3.2.0"
+VERSION="3.3.0"
 
 REPO="Das-Letzte-Kemonomimi/Aura-Lune"
 RELEASES="https://github.com/${REPO}/releases"
