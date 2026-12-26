@@ -51,6 +51,24 @@ pub(crate) const HAS_ARTIST: &str = "(t.id IN (SELECT ta.track_id FROM artists a
      OR (TRIM(t.artist) = ? AND NOT EXISTS (SELECT 1 FROM track_artists ta \
      WHERE ta.track_id = t.id AND ta.role = 'primary')))";
 
+/// Deletes those of the albums that have no tracks left.
+pub(crate) async fn prune_empty_albums_conn(
+    conn: &mut SqliteConnection,
+    album_ids: &[i64],
+) -> Result<(), StorageError> {
+    if album_ids.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "DELETE FROM albums WHERE albums.id IN (SELECT value FROM json_each(?1))
+         AND NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.album_id = albums.id);",
+    )
+    .bind(serde_json::to_string(album_ids)?)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Deletes an album that has no tracks left.
 pub(crate) async fn prune_empty_album_conn(
     conn: &mut SqliteConnection,

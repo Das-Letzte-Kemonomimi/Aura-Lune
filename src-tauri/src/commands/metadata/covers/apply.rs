@@ -70,11 +70,20 @@ pub(super) async fn finalize_applied_album_cover(
         warn!("Failed to forget the Discord cover lookups of album #{album_id}: {e}");
     }
 
-    if let Some(url) = remote_url {
-        sync_cover_to_discord_cache(state, Some(album_id), artist, album_title, url);
-    } else {
-        clear_discord_cover_cache(state, Some(album_id), artist, album_title);
-    }
+    // Both ask the engine what is playing, which can wait for its lock.
+    let state_bg = state.clone();
+    let [remote_url, artist, album_title] =
+        [remote_url, artist, album_title].map(|text| text.map(str::to_string));
+    tokio::task::spawn_blocking(move || {
+        let (artist, album_title) = (artist.as_deref(), album_title.as_deref());
+        match remote_url {
+            Some(url) => {
+                sync_cover_to_discord_cache(&state_bg, Some(album_id), artist, album_title, &url);
+            }
+            None => clear_discord_cover_cache(&state_bg, Some(album_id), artist, album_title),
+        }
+    })
+    .await?;
 
     state.cover_versions.bump(album_id);
     Ok(state.cover_versions.url(album_id, &path_str))
@@ -90,7 +99,8 @@ pub(super) async fn apply_cover_url_inner(
 ) -> Result<String, CommandError> {
     info!(
         "Tauri command: apply_cover_url(album_id: {}, url: '{}')",
-        album_id, cover_url
+        album_id,
+        domain::redact::redact_urls(cover_url)
     );
 
     let actual_album_id = resolve_or_create_album_id(

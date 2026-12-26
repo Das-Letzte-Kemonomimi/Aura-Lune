@@ -199,3 +199,41 @@ async fn a_folder_that_could_not_be_watched_is_tried_again() {
     assert!(signalled(&mut rx, ARRIVES).await);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_downloads_staging_folder_is_no_change_of_the_library() {
+    let staging = "/music/.auralune-download-0123456789abcdef-ytdlp-1";
+    let file = format!("{staging}/1/id/Song.opus");
+    for (kind, path) in [
+        (EventKind::Create(CreateKind::Folder), staging),
+        (EventKind::Create(CreateKind::File), file.as_str()),
+        (EventKind::Modify(ModifyKind::Name(RenameMode::From)), &file),
+        (EventKind::Remove(RemoveKind::Folder), staging),
+    ] {
+        assert_eq!(classify_event(&event(kind, path)), None, "{kind:?} {path}");
+    }
+
+    // A finished song moved out of it is one.
+    let moved = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+        .add_path(PathBuf::from(&file))
+        .add_path(PathBuf::from("/music/Song.opus"));
+    assert_eq!(
+        classify_event(&moved),
+        Some(WatchBatch::Paths(vec![PathBuf::from("/music/Song.opus")]))
+    );
+}
+
+#[tokio::test]
+async fn a_running_download_in_a_watched_folder_is_not_signalled() {
+    let root = temp_dir("staging");
+    let (tx, mut rx) = mpsc::channel(16);
+    let mut watch = LibraryWatch::new(tx);
+    watch.update(std::slice::from_ref(&root));
+
+    let staging = root.join(".auralune-download-0123456789abcdef-ytdlp-1");
+    write(&staging.join("1/id/Song.opus"));
+    assert!(!signalled(&mut rx, SILENCE).await);
+    std::fs::remove_dir_all(&staging).unwrap();
+    assert!(!signalled(&mut rx, SILENCE).await);
+    let _ = std::fs::remove_dir_all(&root);
+}

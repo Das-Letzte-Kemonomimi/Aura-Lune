@@ -198,10 +198,19 @@ fn classify_event(event: &Event) -> Option<WatchBatch> {
     if event.need_rescan() {
         return Some(WatchBatch::FullRescan);
     }
+    // What a running download does in its staging folder is not a change of the library.
+    let paths: Vec<&PathBuf> = event
+        .paths
+        .iter()
+        .filter(|path| !domain::paths::is_in_download_staging(path))
+        .collect();
+    if paths.is_empty() && !event.paths.is_empty() {
+        return None;
+    }
     let audio_paths = || -> Vec<PathBuf> {
-        event
-            .paths
+        paths
             .iter()
+            .copied()
             .filter(|path| LibraryScanner::is_supported_audio_extension(path))
             .cloned()
             .collect()
@@ -212,13 +221,13 @@ fn classify_event(event: &Event) -> Option<WatchBatch> {
         }
         // A renamed folder arrives as a plain rename, and its old path is already gone.
         EventKind::Modify(ModifyKind::Name(_)) => {
-            let paths = audio_paths();
-            if paths.len() == event.paths.len() && !paths.is_empty() {
-                Some(WatchBatch::Paths(paths))
-            } else if event.paths.iter().any(|path| !path.is_file()) {
+            let audio = audio_paths();
+            if audio.len() == paths.len() && !audio.is_empty() {
+                Some(WatchBatch::Paths(audio))
+            } else if paths.iter().any(|path| !path.is_file()) {
                 Some(WatchBatch::FullRescan)
-            } else if !paths.is_empty() {
-                Some(WatchBatch::Paths(paths))
+            } else if !audio.is_empty() {
+                Some(WatchBatch::Paths(audio))
             } else {
                 None
             }

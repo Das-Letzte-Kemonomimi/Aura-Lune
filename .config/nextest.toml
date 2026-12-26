@@ -13,9 +13,9 @@ engine-headless = { max-threads = 4 }
 # These audio-engine modules play only into their own fakesink (`AudioEngine::with_sink` or the
 # `capturing_engine` harness), so they share no sound device. A module that calls
 # `AudioEngine::new` opens the real output and must stay serial. The first matching override
-# wins, so this one comes before the serial one. Keep the `profile.ci` copy below in step.
+# wins, so this one comes before the serial one.
 [[profile.default.overrides]]
-filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|spectrum_stereo_test|stem_repeat_test)::/)'
+filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|spectrum_stereo_test|stem_repeat_test|stream_headers_test)::/)'
 test-group = "engine-headless"
 
 # The longest tests start first, so none of them is left running alone at the end.
@@ -29,10 +29,10 @@ priority = 50
 filter = 'package(audio-engine) & !test(/^(device_and_model_manager_test|dsp_resync_test|file_report_test|metadata_editor_test|tag_preservation_test|private_dir_test|rt_cell_test|rt_helpers_test|self_test_test|silence_detection_test|sound_clip_test|sound_models_test|analyser_levels_test|spectrum_test|uri_test|fft|hpss|stem_separator|sync)::/)'
 test-group = "serial"
 
-# The desktop crates run in parallel except for the test binaries that build an engine
-# or wait on real timers. Add a new one of those here.
+# The desktop crates run in parallel except for the test modules (or binaries) that build an
+# engine or wait on real timers. Add a new one of those here.
 [[profile.default.overrides]]
-filter = 'package(auralune-desktop) & binary(/^(desktop_smoke|queue_saver|saver_close|session_restore|sound_profiles|ytdlp_downloads)_test$/)'
+filter = 'package(auralune-desktop) & (binary(=desktop_smoke_test) | test(/^(file_commands|queue_saver|saver_close|session_restore|sound_profiles|ytdlp_downloads)_test::/))'
 test-group = "serial"
 
 [[profile.default.overrides]]
@@ -55,10 +55,12 @@ fail-fast = false
 slow-timeout = { period = "30s", terminate-after = 4 }
 failure-output = "immediate-final"
 
-# The small CI runners keep every engine test serial: a flaky one there blocks a release.
+# The live analyser is measured against real time. A loaded Windows runner once gave it a wrong
+# peak, so there these three short tests get the machine to themselves.
 [[profile.ci.overrides]]
-filter = 'package(audio-engine) & test(/^(audio_path_test|crossfade_test|deck_leak_test|early_seek_test|gapless_test|replaygain_off_test|spectrum_stereo_test|stem_repeat_test)::/)'
-test-group = "serial"
+platform = 'cfg(windows)'
+filter = 'package(audio-engine) & test(/^spectrum_stereo_test::/)'
+threads-required = "num-test-threads"
 
 [profile.ci.junit]
 path = "junit.xml"

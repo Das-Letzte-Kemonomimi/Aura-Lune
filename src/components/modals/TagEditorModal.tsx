@@ -399,8 +399,8 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
               <TextField
                 id={`${formId}-year`}
                 type="number"
-                min={1900}
-                max={2099}
+                min={1000}
+                max={9999}
                 value={year}
                 onChange={(e) => setYear(e.target.value)}
                 placeholder="2024"

@@ -84,14 +84,23 @@ fn count_good(candidates: &[CoverCandidateDto]) -> usize {
 #[derive(Clone)]
 pub struct CoverArtArchiveClient {
     pub(crate) http: http::LazyClient,
+    /// For URLs that the UI or a store's answer chose.
+    pub(crate) chosen_url_http: http::LazyClient,
     pub(crate) cache_dir: PathBuf,
     deezer_base_url: String,
     itunes_base_url: String,
     search_cache: Arc<Mutex<HashMap<String, SearchCacheEntry>>>,
     in_flight_searches: Arc<std::sync::Mutex<HashMap<String, watch::Sender<bool>>>>,
-    answered: Arc<AtomicU64>,
+    requests: Arc<RequestCounts>,
     /// Set on a handle from [`CoverArtArchiveClient::counting_own_answers`].
-    own_answers: Option<Arc<AtomicU64>>,
+    own_requests: Option<Arc<RequestCounts>>,
+}
+
+/// Requests to the cover stores, and how many of them were answered.
+#[derive(Default)]
+struct RequestCounts {
+    sent: AtomicU64,
+    answered: AtomicU64,
 }
 
 struct InFlightSearchGuard {
@@ -124,17 +133,18 @@ impl CoverArtArchiveClient {
         deezer_base_url: impl Into<String>,
         itunes_base_url: impl Into<String>,
     ) -> Self {
-        let http = http::LazyClient::new(Duration::from_secs(15));
+        let timeout = Duration::from_secs(15);
 
         Self {
-            http,
+            http: http::LazyClient::new(timeout),
+            chosen_url_http: http::LazyClient::public(timeout),
             cache_dir: cache_dir.as_ref().to_path_buf(),
             deezer_base_url: deezer_base_url.into().trim_end_matches('/').to_string(),
             itunes_base_url: itunes_base_url.into().trim_end_matches('/').to_string(),
             search_cache: Arc::new(Mutex::new(HashMap::new())),
             in_flight_searches: Arc::new(std::sync::Mutex::new(HashMap::new())),
-            answered: Arc::default(),
-            own_answers: None,
+            requests: Arc::default(),
+            own_requests: None,
         }
     }
 
@@ -159,11 +169,11 @@ impl CoverArtArchiveClient {
             .await
     }
 
-    /// A handle to the same client, caches included, that counts its own answered requests, so
-    /// that searches running at the same time do not count for each other.
+    /// A handle to the same client, caches included, that counts its own requests, so that
+    /// searches running at the same time do not count for each other.
     pub fn counting_own_answers(&self) -> Self {
         Self {
-            own_answers: Some(Arc::default()),
+            own_requests: Some(Arc::default()),
             ..self.clone()
         }
     }
@@ -172,16 +182,32 @@ impl CoverArtArchiveClient {
     /// after [`Self::counting_own_answers`]. A search that found nothing and left this unchanged
     /// never reached a store, so it says nothing about whether a cover exists.
     pub fn answered_requests(&self) -> u64 {
-        self.own_answers
-            .as_ref()
-            .unwrap_or(&self.answered)
-            .load(Ordering::Relaxed)
+        self.request_counts().answered.load(Ordering::Relaxed)
+    }
+
+    /// How many requests went out to the cover stores so far, answered or not: also those that
+    /// timed out or were refused. Counted like [`Self::answered_requests`]; the retries of a
+    /// request count with it, and MusicBrainz, which paces itself, not at all.
+    pub fn sent_requests(&self) -> u64 {
+        self.request_counts().sent.load(Ordering::Relaxed)
+    }
+
+    fn request_counts(&self) -> &RequestCounts {
+        self.own_requests.as_ref().unwrap_or(&self.requests)
     }
 
     fn note_answer(&self) {
-        self.answered.fetch_add(1, Ordering::Relaxed);
-        if let Some(own) = &self.own_answers {
-            own.fetch_add(1, Ordering::Relaxed);
+        self.requests.answered.fetch_add(1, Ordering::Relaxed);
+        if let Some(own) = &self.own_requests {
+            own.answered.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Call it right before a request is sent.
+    pub(crate) fn note_sent(&self) {
+        self.requests.sent.fetch_add(1, Ordering::Relaxed);
+        if let Some(own) = &self.own_requests {
+            own.sent.fetch_add(1, Ordering::Relaxed);
         }
     }
 

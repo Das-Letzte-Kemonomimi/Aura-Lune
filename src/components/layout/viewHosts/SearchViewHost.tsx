@@ -6,6 +6,7 @@ import {
   usePlaybackState,
   usePreferencesActions,
   usePreferencesState,
+  useShellActions,
 } from '../../../contexts/appContexts';
 import { SearchView } from '../../../views/search/SearchView';
 
@@ -18,6 +19,8 @@ export function SearchViewHost() {
   const { searchManager } = useLibraryState();
   const { openSettings } = useModalActions();
   const openProvidersSettings = useCallback(() => openSettings('providers'), [openSettings]);
+  const { setActiveTab } = useShellActions();
+  const openDownloads = useCallback(() => setActiveTab('downloads'), [setActiveTab]);
 
   return (
     <SearchView
@@ -27,6 +30,7 @@ export function SearchViewHost() {
       refreshStatus={refreshStatus}
       showMessage={showMessage}
       onOpenProvidersSettings={openProvidersSettings}
+      onOpenDownloads={openDownloads}
       searchManager={searchManager}
     />
   );

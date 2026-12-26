@@ -82,10 +82,10 @@ pub struct StemProject {
     pub active_mix_name: Option<String>,
 }
 
-/// Information about a model pack to download in the Model Manager.
+/// A separation engine offered for stem projects.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ModelPackInfo {
-    pub id: String, // e.g. "pack_core_4stem", "pack_extended_6stem"
+    pub id: String, // e.g. "pack_dsp_cascade"
     pub name: String,
     pub description: String,
     pub category: String, // "Base", "Vocals", "Drums", "Instruments"

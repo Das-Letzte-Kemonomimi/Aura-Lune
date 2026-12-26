@@ -72,11 +72,7 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
                     // Dispatched via spawn_blocking because micro-fades sleep briefly off the GTK thread.
                     let state = app.state::<AppState>().inner().clone();
                     state.rt.clone().spawn_blocking(move || {
-                        let result = if state.engine.state() == domain::PlaybackState::Playing {
-                            crate::commands::playback::pause_internal(&state)
-                        } else {
-                            crate::commands::playback::play_internal(&state)
-                        };
+                        let result = crate::commands::playback::play_pause_internal(&state);
                         if let Err(e) = result {
                             tracing::warn!("Tray: play/pause failed: {}", e);
                         }

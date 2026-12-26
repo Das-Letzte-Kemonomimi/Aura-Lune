@@ -4,41 +4,15 @@ use super::*;
 use crate::setup::window_activity::WindowActivity;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
+/// Returns `false` when another file was opened since. The caller must not go on then: `play` and
+/// `seek` would reach the later file.
 #[tauri::command]
-pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<(), CommandError> {
-    info!("Tauri command: load_file('{path}')");
-    let state_bg = state.inner().clone();
-    let path_bg = path.clone();
-    tokio::task::spawn_blocking(move || state_bg.engine.load_uri(&path_bg)).await??;
-
-    clear_radio_state(&state);
-
-    let queue_item = if path.starts_with("auralune-provider://") {
-        state
-            .engine
-            .current_item()
-            .filter(|it| it.uri == path)
-            .or_else(|| {
-                state
-                    .engine
-                    .with_queue(|q| q.items.iter().find(|it| it.uri == path).cloned())
-            })
-            .unwrap_or_else(|| QueueItem {
-                id: crate::commands::queue::new_queue_item_id("provider"),
-                track_id: None,
-                uri: path.clone(),
-                title: path.clone(),
-                artist: "Streaming".to_string(),
-                album: None,
-                duration_ms: 0,
-            })
-    } else {
-        resolve_queue_item(&path, &state).await
-    };
-
-    state.engine.set_active_item(queue_item.clone());
-    after_track_switch(&state, Some(&queue_item), true);
-    Ok(())
+pub async fn load_file(path: String, state: State<'_, AppState>) -> Result<bool, CommandError> {
+    info!(
+        "Tauri command: load_file('{}')",
+        domain::redact::redact_urls(&path)
+    );
+    load_internal(&state, &path).await
 }
 
 #[tauri::command]
@@ -53,6 +27,13 @@ pub async fn pause(state: State<'_, AppState>) -> Result<(), CommandError> {
     let state = state.inner().clone();
     tokio::task::spawn_blocking(move || -> Result<(), CommandError> { pause_internal(&state) })
         .await?
+}
+
+/// Plays or pauses, as the play/pause key of a keyboard does. Returns the state it asked for.
+#[tauri::command]
+pub async fn play_pause(state: State<'_, AppState>) -> Result<PlaybackState, CommandError> {
+    let state = state.inner().clone();
+    tokio::task::spawn_blocking(move || play_pause_internal(&state)).await?
 }
 
 #[tauri::command]
@@ -87,6 +68,9 @@ pub async fn set_section_loop(
     Ok(())
 }
 
+/// Sets the volume, over a short ramp when `smooth`. Not `async`, so that the many changes of a fast
+/// drag keep their order. It cannot hold up the main thread: it takes no pipeline lock, only
+/// atomics, the fader's short mutex and one element property.
 #[tauri::command]
 pub fn set_volume(
     volume: f64,
@@ -94,20 +78,10 @@ pub fn set_volume(
     fade_ms: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let is_smooth = smooth.unwrap_or(false);
-    if is_smooth {
-        let duration = Duration::from_millis(fade_ms.unwrap_or(90));
-        state.engine.set_volume_smooth(volume, duration)?;
-    } else {
-        state.engine.set_volume(volume)?;
-    }
-    state.integrations.mpris_volume.schedule_update(
-        &state.integrations.media_controls,
-        &state.rt,
-        volume,
-    );
-    state.session_saver.request_periodic_save();
-    Ok(())
+    let ramp = smooth
+        .unwrap_or(false)
+        .then(|| Duration::from_millis(fade_ms.unwrap_or(90)));
+    set_volume_internal(&state, volume, ramp)
 }
 
 /// Sends the levels and spectrum of what is being heard to `frames`, up to 60 times a second while audio

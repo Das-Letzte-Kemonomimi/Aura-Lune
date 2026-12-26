@@ -148,3 +148,21 @@ describe('Popover', () => {
     });
   });
 });
+
+describe('a Popover without a role of its own', () => {
+  it('leaves focus with its trigger and still closes on Escape', () => {
+    const onClose = vi.fn();
+    render(
+      <Popover role="none" open onClose={onClose} trigger={<input aria-label="Query" autoFocus />}>
+        <MenuItem option>row</MenuItem>
+      </Popover>,
+    );
+    const field = screen.getByRole('textbox', { name: 'Query' });
+    expect(document.activeElement).toBe(field);
+
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

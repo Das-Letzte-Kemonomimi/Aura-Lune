@@ -15,10 +15,10 @@ use backups::{
 pub(super) use backups::{next_backup_path, prepare_backup, prune_old_backups};
 use library::{RefreshMode, RefreshProgress, RefreshSummary};
 pub(crate) use roots::load_scan_roots;
-pub(super) use roots::save_scan_roots;
 pub use roots::{
     SETTING_LIBRARY_SCAN_ROOTS, merge_scan_roots, remember_scan_roots, validate_library_folder,
 };
+pub(super) use roots::{save_scan_roots, scan_roots_with};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -49,6 +49,32 @@ pub struct LibraryJobState {
     pub lock: tokio::sync::Mutex<()>,
     pub progress: std::sync::Mutex<LibraryRefreshProgressDto>,
     pub cancel: Arc<AtomicBool>,
+    /// A job that shows its progress has begun, and has not ended: see [`Self::begin`].
+    claimed: AtomicBool,
+}
+
+/// A library job that shows its progress, from [`LibraryJobState::begin`] until it is dropped.
+pub struct LibraryJobGuard<'a> {
+    _lock: tokio::sync::MutexGuard<'a, ()>,
+    _claim: JobClaim<'a>,
+}
+
+/// Gives the place of the running job back, however the job ends.
+struct JobClaim<'a>(&'a LibraryJobState);
+
+impl Drop for JobClaim<'_> {
+    fn drop(&mut self) {
+        let job = self.0;
+        // A job that was dropped halfway must not look as if it ran for ever.
+        let progress = job.current();
+        if progress.running {
+            job.store(&LibraryRefreshProgressDto {
+                running: false,
+                ..progress
+            });
+        }
+        job.claimed.store(false, Ordering::Release);
+    }
 }
 
 impl LibraryJobState {
@@ -62,22 +88,35 @@ impl LibraryJobState {
 
     /// Starts a job once a silent one (folder watching, regrouping after an import) has ended.
     /// Refuses while one runs that shows its progress, because that can take long.
-    pub(super) async fn begin(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, CommandError> {
-        if self.current().running {
+    ///
+    /// The place is taken before the wait, so of two requests at the same moment the second one
+    /// is refused, and not started once the first is done.
+    pub(super) async fn begin(&self) -> Result<LibraryJobGuard<'_>, CommandError> {
+        if self.current().running || self.claimed.swap(true, Ordering::AcqRel) {
             return Err(CommandError::validation(
                 "A library refresh is already running",
             ));
         }
-        Ok(self.lock.lock().await)
+        let claim = JobClaim(self);
+        // A cancel from here on is meant for this job, also while it still prepares.
+        self.cancel.store(false, Ordering::Release);
+        Ok(LibraryJobGuard {
+            _lock: self.lock.lock().await,
+            _claim: claim,
+        })
     }
 
+    /// The cancel flag for the job that starts now. A job that began with [`Self::begin`] keeps a
+    /// cancel that was asked for since then.
     pub(super) fn reset_cancel(&self) -> Arc<AtomicBool> {
-        self.cancel.store(false, Ordering::Release);
+        if !self.claimed.load(Ordering::Acquire) {
+            self.cancel.store(false, Ordering::Release);
+        }
         Arc::clone(&self.cancel)
     }
 
     pub(super) fn request_cancel(&self) -> bool {
-        let running = self.current().running;
+        let running = self.current().running || self.claimed.load(Ordering::Acquire);
         if running {
             self.cancel.store(true, Ordering::Release);
         }
@@ -207,8 +246,9 @@ pub(super) async fn run_refresh_backed_up(
     Ok(summary)
 }
 
-/// Surgical handler behind folder watching: scans only the reported audio files that exist on
-/// disk and removes vanished ones, avoiding a full 50k-track directory walk.
+/// The answer of folder watching to single audio files: reads those that are there, and runs a
+/// quick refresh only if a known one is gone, so an edited file needs no walk of the library.
+/// Waits for a running library job.
 pub(crate) async fn run_watched_paths(
     paths: Vec<PathBuf>,
     app: &AppHandle,
@@ -218,55 +258,18 @@ pub(crate) async fn run_watched_paths(
         return Ok(());
     }
     let _guard = state.jobs.library.lock.lock().await;
-    let mut existing: Vec<PathBuf> = Vec::new();
-    let mut vanished: Vec<String> = Vec::new();
-    let checked = tokio::task::spawn_blocking(move || {
-        let mut ex = Vec::new();
-        let mut va = Vec::new();
-        for p in paths {
-            match p.try_exists() {
-                Ok(true) if p.is_file() => ex.push(p),
-                Ok(false) => {
-                    va.push(p.display().to_string());
-                }
-                _ => {}
-            }
-        }
-        (ex, va)
-    })
-    .await?;
-    existing.extend(checked.0);
-    vanished.extend(checked.1);
-
-    let mut changed = 0usize;
-    if !existing.is_empty() {
-        let summary = state
-            .scanner
-            .scan_paths_with_options(&existing, &state.db, &library::ScanOptions::default())
-            .await?;
-        changed += summary.new_or_updated_tracks;
-    }
-
-    if !vanished.is_empty() {
-        let ids_by_path = state.db.find_track_ids_by_paths_or_uris(&vanished).await?;
-        if !ids_by_path.is_empty() {
-            let ids: Vec<i64> = ids_by_path.values().copied().collect();
-            let with_albums = state.db.get_tracks_with_album_by_ids(&ids).await?;
-            let to_delete: Vec<(i64, Option<i64>)> = with_albums
-                .values()
-                .map(|(t, _)| (t.id, t.album_id))
-                .collect();
-            let removed = state.db.delete_tracks_by_ids(&to_delete).await?;
-            changed += removed;
-        }
-    }
-
-    if changed > 0 {
-        regroup_library_locked(state).await;
-        restore_waiting_songs(&state.db).await;
-        state.jobs.cover_sync.notify.notify_one();
-        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, changed);
-    }
+    let roots = load_scan_roots(&state.db).await;
+    let backup = new_backup_path(app, WATCH_BACKUP_PREFIX).await?;
+    let result = library::refresh_changed_paths(
+        &state.scanner,
+        &state.db,
+        &roots,
+        paths,
+        Some(backup.clone()),
+    )
+    .await;
+    prune_backups_in_parent(&backup, WATCH_BACKUP_PREFIX).await?;
+    announce_watched_changes(&result?, app, state).await;
     Ok(())
 }
 
@@ -289,14 +292,20 @@ pub(crate) async fn check_watched_folders(
     )
     .await;
     prune_backups_in_parent(&backup, WATCH_BACKUP_PREFIX).await?;
-    let summary = result?;
-    if summary.has_changes() {
-        restore_waiting_songs(&state.db).await;
-        state.jobs.cover_sync.notify.notify_one();
-        // The UI reloads on any count above zero, removals included.
-        let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
-    }
+    announce_watched_changes(&result?, app, state).await;
     Ok(())
+}
+
+/// Tells the app what folder watching changed, if anything. The caller holds
+/// `jobs.library.lock`.
+async fn announce_watched_changes(summary: &RefreshSummary, app: &AppHandle, state: &AppState) {
+    if !summary.has_changes() {
+        return;
+    }
+    restore_waiting_songs(&state.db).await;
+    state.jobs.cover_sync.notify.notify_one();
+    // The UI reloads on any count above zero, removals included.
+    let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, summary.change_count());
 }
 
 #[tauri::command]
@@ -395,3 +404,7 @@ async fn regroup_after_update(app: &AppHandle, state: &AppState) -> Result<bool,
         .await?;
     Ok(changed)
 }
+
+#[cfg(test)]
+#[path = "job_state_test.rs"]
+mod tests;

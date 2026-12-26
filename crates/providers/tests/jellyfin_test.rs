@@ -1,4 +1,8 @@
-use providers::jellyfin::{JellyfinConfig, JellyfinProvider};
+mod common;
+
+use common::{MockServer, Reply};
+use providers::ProviderError;
+use providers::jellyfin::{JellyfinClient, JellyfinConfig, JellyfinProvider};
 use providers::model::{CatalogItemKind, ProviderAuthStatus};
 use providers::provider::MusicProvider;
 use serde_json::json;
@@ -94,7 +98,11 @@ async fn jellyfin_provider_authenticates_searches_browses_and_resolves_stream() 
         ProviderAuthStatus::SignedIn { .. }
     ));
 
-    let results = provider.search("Opening", None, 10).await.unwrap();
+    let results = provider
+        .search("Opening", None, 10, None)
+        .await
+        .unwrap()
+        .items;
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].provider_id, "jellyfin");
     assert_eq!(results[0].duration_ms, Some(180_000));
@@ -132,4 +140,152 @@ async fn jellyfin_provider_authenticates_searches_browses_and_resolves_stream() 
     assert_eq!(detail.tracks.len(), 1);
 
     handle.abort();
+}
+
+async fn server_replying(status: u16, body: &'static str) -> MockServer {
+    MockServer::start(move |_| Reply::new(status, body)).await
+}
+
+async fn sign_in(server_url: &str) -> Result<(String, String), ProviderError> {
+    JellyfinProvider::authenticate(server_url, "alice", "secret").await
+}
+
+fn signed_in(server_url: &str) -> JellyfinConfig {
+    JellyfinConfig {
+        server_url: server_url.to_string(),
+        username: "alice".to_string(),
+        user_id: "user-42".to_string(),
+        access_token: "jf-token-123".to_string(),
+    }
+}
+
+#[tokio::test]
+async fn sign_in_refuses_empty_credentials_without_a_request() {
+    let server = server_replying(200, "{}").await;
+    for (user, password) in [("", "secret"), ("   ", "secret"), ("alice", "")] {
+        let err = JellyfinProvider::authenticate(&server.url, user, password)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ProviderError::Validation(_)), "{err:?}");
+    }
+    assert!(server.requests().is_empty());
+}
+
+#[tokio::test]
+async fn sign_in_refuses_an_invalid_address() {
+    for address in ["", "not a url", "ftp://nas", "http://user:pass@host"] {
+        let err = sign_in(address).await.unwrap_err();
+        assert!(
+            matches!(err, ProviderError::Validation(_)),
+            "{address}: {err:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn rejected_credentials_are_an_auth_error() {
+    for status in [401, 403] {
+        let server = server_replying(status, "{}").await;
+        let err = sign_in(&server.url).await.unwrap_err();
+        assert!(matches!(err, ProviderError::Auth(_)), "{status}: {err:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_failing_server_is_a_network_error() {
+    let server = server_replying(500, "{}").await;
+    let err = sign_in(&server.url).await.unwrap_err();
+    assert!(matches!(err, ProviderError::Network(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_reply_that_is_not_json_is_a_network_error() {
+    let server = server_replying(200, "<html>a proxy login page</html>").await;
+    let err = sign_in(&server.url).await.unwrap_err();
+    assert!(matches!(err, ProviderError::Network(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_sign_in_reply_without_token_or_user_is_an_auth_error() {
+    for body in [
+        r#"{"User":{"Id":"user-42"}}"#,
+        r#"{"AccessToken":" ","User":{"Id":"user-42"}}"#,
+        r#"{"AccessToken":"jf-token-123"}"#,
+        r#"{"AccessToken":"jf-token-123","User":{"Id":""}}"#,
+    ] {
+        let server = server_replying(200, body).await;
+        let err = sign_in(&server.url).await.unwrap_err();
+        assert!(matches!(err, ProviderError::Auth(_)), "{body}: {err:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_expired_session_asks_to_sign_in_again() {
+    let client = JellyfinClient::new();
+    for status in [401, 403] {
+        let server = server_replying(status, "{}").await;
+        let config = signed_in(&server.url);
+        let read = client.get_json(&config, "Items", &[]).await.unwrap_err();
+        let write = client
+            .send_write(&config, reqwest::Method::POST, "Playlists", &[], None)
+            .await
+            .unwrap_err();
+        for err in [read, write] {
+            assert!(
+                matches!(&err, ProviderError::Auth(m) if m.contains("Sign in again")),
+                "{status}: {err:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_stored_server_url_is_checked_before_the_token_is_sent() {
+    let server = server_replying(200, "{}").await;
+    let with_password = server.url.replace("http://", "http://user:pass@");
+    let client = JellyfinClient::new();
+    for address in ["ftp://nas", with_password.as_str()] {
+        let err = client
+            .get_json(&signed_in(address), "Items", &[])
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ProviderError::Validation(_)),
+            "{address}: {err:?}"
+        );
+    }
+    assert!(server.requests().is_empty());
+
+    // A signed-out user still hears that nothing is set up, not that the address is wrong.
+    let err = client
+        .require_configured(&JellyfinConfig::default())
+        .unwrap_err();
+    assert!(
+        matches!(&err, ProviderError::Auth(m) if m.contains("not configured")),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn lan_http_servers_keep_working() {
+    let client = JellyfinClient::new();
+    for (address, expected) in [
+        (
+            "http://192.168.1.50:8096/",
+            "http://192.168.1.50:8096/Items/x?static=true",
+        ),
+        (
+            "http://localhost:8096",
+            "http://localhost:8096/Items/x?static=true",
+        ),
+        (
+            "https://host/jellyfin/",
+            "https://host/jellyfin/Items/x?static=true",
+        ),
+    ] {
+        let url = client
+            .build_url(&signed_in(address), "Items/x", &[("static", "true")])
+            .unwrap();
+        assert_eq!(url, expected);
+    }
 }

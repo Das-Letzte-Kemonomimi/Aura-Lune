@@ -9,7 +9,7 @@ pub mod versions;
 
 use crate::AppState;
 use crate::commands::error::CommandError;
-use crate::setup::YtDlpLaunch;
+use crate::platform::env::YtDlpLaunch;
 use audio_engine::sync::RwLockExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -118,7 +118,7 @@ fn update_available(tool: ToolId) -> bool {
 /// Runs `<binary> --version` with a timeout and returns its version token.
 pub fn probe_version_sync(path: &Path) -> Option<String> {
     use std::process::Stdio;
-    let mut child = crate::setup::host_command(path)
+    let mut child = crate::platform::env::host_command(path)
         .arg("--version")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -148,7 +148,7 @@ pub fn probe_version_sync(path: &Path) -> Option<String> {
 }
 
 fn executable(path: PathBuf) -> Option<PathBuf> {
-    crate::setup::is_executable_file(&path).then_some(path)
+    crate::platform::env::is_executable_file(&path).then_some(path)
 }
 
 fn tool_status(
@@ -182,12 +182,13 @@ fn tool_status(
 /// Probes managed and system tools, stores the yt-dlp launch configuration (executable + JS
 /// runtime) and the YouTube limitation, and returns the status. Blocking: call from `spawn_blocking`.
 pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
-    let host_path = crate::setup::host_path_without_appdir();
+    let host_path = crate::platform::env::host_path_without_appdir();
     let on_path = |names: &[&str]| {
-        crate::setup::find_executable_path_in_path(host_path.as_deref(), names).map(|(_, p)| p)
+        crate::platform::env::find_executable_path_in_path(host_path.as_deref(), names)
+            .map(|(_, p)| p)
     };
 
-    let managed_ytdlp = executable(crate::setup::managed_ytdlp_path_in(data_dir));
+    let managed_ytdlp = executable(crate::platform::env::managed_ytdlp_path_in(data_dir));
     let ytdlp_path = managed_ytdlp
         .clone()
         .or_else(|| on_path(&[ToolId::YtDlp.executable_name()]));
@@ -197,7 +198,8 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
         version: probe_version_sync(&path),
         path,
     };
-    let managed_deno = executable(crate::setup::managed_deno_path_in(data_dir)).map(deno_candidate);
+    let managed_deno =
+        executable(crate::platform::env::managed_deno_path_in(data_dir)).map(deno_candidate);
     let system_deno = on_path(&[ToolId::Deno.executable_name()]).map(deno_candidate);
     let system_node = on_path(&["node", "nodejs"]);
     let js_runtime = choose_js_runtime(
@@ -206,7 +208,7 @@ pub fn refresh_tools_sync(data_dir: &Path) -> ExternalToolsStatus {
         system_node.as_ref(),
     );
 
-    crate::setup::set_ytdlp_launch(YtDlpLaunch {
+    crate::platform::env::set_ytdlp_launch(YtDlpLaunch {
         executable: ytdlp_path.clone(),
         js_runtime: js_runtime.clone(),
         version: ytdlp_version.clone(),

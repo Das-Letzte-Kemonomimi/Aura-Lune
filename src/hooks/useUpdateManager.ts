@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
-import type { BuildInfo, UpdateInfo, UpdateProgress } from '../types/updates';
+import type { BuildInfo, PreviousRelease, UpdateInfo, UpdateProgress } from '../types/updates';
 import { setMediaOrigin } from '../utils/mediaUrl';
 import { setPlatformCapabilities } from '../utils/platform';
 import { useTauriEvent } from './useTauriEvent';
@@ -20,6 +20,8 @@ export function useUpdateManager() {
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState(false);
+  /** The older version that is being installed or waits for a restart; `null` for an update. */
+  const [previousVersion, setPreviousVersion] = useState<string | null>(null);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [skippedVersion, setSkippedVersion] = useState<string | null>(null);
@@ -66,17 +68,41 @@ export function useUpdateManager() {
     }
   }, []);
 
-  const install = useCallback(async () => {
+  const installRunning = useRef(false);
+  const runInstall = useCallback(async (older: string | null, start: () => Promise<void>) => {
+    if (installRunning.current) return;
+    installRunning.current = true;
     setInstalling(true);
+    setPreviousVersion(older);
     setProgress(null);
     setError(null);
     try {
-      await invoke<void>('install_update');
+      await start();
       setInstalled(true);
     } catch (e: unknown) {
+      setPreviousVersion(null);
       setError(errorMessage(e));
     } finally {
+      installRunning.current = false;
       setInstalling(false);
+    }
+  }, []);
+
+  const install = useCallback(() => runInstall(null, () => invoke<void>('install_update')), [runInstall]);
+
+  const installPrevious = useCallback(
+    (version: string) => runInstall(version, () => invoke<void>('install_previous_version', { version })),
+    [runInstall],
+  );
+
+  /** The version to go back to, `null` when there is none and `undefined` after an error. */
+  const findPrevious = useCallback(async () => {
+    setError(null);
+    try {
+      return (await invoke<PreviousRelease | null>('find_previous_version'))?.version ?? null;
+    } catch (e: unknown) {
+      setError(errorMessage(e));
+      return undefined;
     }
   }, []);
 
@@ -119,6 +145,7 @@ export function useUpdateManager() {
     checking,
     installing,
     installed,
+    previousVersion,
     progress,
     error,
     isSkipped,
@@ -126,6 +153,8 @@ export function useUpdateManager() {
     autoCheckEnabled,
     checkNow,
     install,
+    findPrevious,
+    installPrevious,
     restart,
     skip,
     setAutoCheck,

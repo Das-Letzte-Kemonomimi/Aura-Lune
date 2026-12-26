@@ -201,7 +201,7 @@ pub async fn search_import_youtube_browser_cookies(
         tokio::task::spawn_blocking(move || create_private_temp_cookie_path(&data_dir)).await??;
     let temp_path = temp_guard.0.clone();
 
-    let mut cmd = crate::setup::ytdlp_tokio_command();
+    let mut cmd = crate::platform::env::ytdlp_tokio_command();
     cmd.args([
         "--ignore-config",
         "--cookies-from-browser",

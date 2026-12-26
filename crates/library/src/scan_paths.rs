@@ -1,5 +1,6 @@
 //! Scanning an explicit list of files and folders (drag and drop, the file picker, URL imports).
 
+use crate::respell::adopt_new_spellings;
 use crate::scan_options::{ProgressThrottle, ScanOptions};
 use crate::walk::{ScannedFile, unix_seconds};
 use crate::{LibraryError, LibraryScanner, ScanSummary};
@@ -97,6 +98,20 @@ impl LibraryScanner {
                 .scan_directory_with_state(dir, db, &mut state, options)
                 .await?;
             summary.add(&scanned);
+        }
+
+        if cfg!(windows) && !files.is_empty() && !options.is_cancelled() {
+            // Read again: the folders above may have added tracks.
+            let known = db.track_scan_index().await?;
+            let aliases = db.list_track_aliases().await?;
+            let respelled = adopt_new_spellings(
+                db,
+                &files,
+                known.iter().map(|(path, e)| (path.as_str(), e.id)),
+                aliases.iter().map(|(path, _)| path.as_str()),
+            )
+            .await?;
+            summary.respelled += respelled.len();
         }
 
         // A merged duplicate copy is never added back as its own track.

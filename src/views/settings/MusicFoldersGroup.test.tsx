@@ -54,8 +54,8 @@ describe('MusicFoldersGroup', () => {
   it('adds, checks and scans through the buttons', () => {
     const props = renderGroup();
     fireEvent.click(screen.getByRole('button', { name: 'Add folder' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Check for changes' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Full scan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check for new changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rescan all music files' }));
     expect(props.onAddLibraryFolder).toHaveBeenCalledTimes(1);
     expect(props.onCheckLibraryFolders).toHaveBeenCalledTimes(1);
     expect(props.onFullScan).toHaveBeenCalledTimes(1);
@@ -71,6 +71,6 @@ describe('MusicFoldersGroup', () => {
     renderGroup({ libraryRefresh: { running: true, phase: 'reading-tags', processed: 5, total: 10 } });
     expect(screen.getByRole('progressbar')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add folder' })).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'Full scan' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Rescan all music files' })).toHaveProperty('disabled', true);
   });
 });

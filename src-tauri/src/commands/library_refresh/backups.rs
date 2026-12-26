@@ -1,6 +1,7 @@
 //! Copies of the database taken before a step that removes or regroups tracks.
 
 use super::*;
+use crate::commands::maintenance::jobs::{JOB_FILE, PendingJob};
 
 /// Pre-refresh database copies kept in `<app data>/backups/`.
 const BACKUPS_KEPT: usize = 3;
@@ -58,7 +59,17 @@ pub(in crate::commands) fn next_backup_path(
     Ok(candidate)
 }
 
-/// Keeps the `keep` newest backups named `prefix…` in `dir` and deletes the older ones.
+/// The copy in `backups_dir` that a restore will take at the next start. The job stays in place.
+fn copy_to_restore(backups_dir: &Path) -> Option<PathBuf> {
+    let json = std::fs::read(backups_dir.parent()?.join(JOB_FILE)).ok()?;
+    match serde_json::from_slice(&json) {
+        Ok(PendingJob::RestoreCopy { file_name }) => Some(backups_dir.join(file_name)),
+        _ => None,
+    }
+}
+
+/// Keeps the `keep` newest backups named `prefix…` in `dir` and deletes the older ones, except
+/// for one that a restore is waiting for.
 pub fn prune_backups(dir: &Path, prefix: &str, keep: usize) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -69,7 +80,11 @@ pub fn prune_backups(dir: &Path, prefix: &str, keep: usize) {
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     backups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let to_restore = copy_to_restore(dir);
     for (_, path) in backups.into_iter().skip(keep) {
+        if to_restore.as_ref() == Some(&path) {
+            continue;
+        }
         if let Err(err) = std::fs::remove_file(&path) {
             warn!("Could not delete old backup {}: {err}", path.display());
         }

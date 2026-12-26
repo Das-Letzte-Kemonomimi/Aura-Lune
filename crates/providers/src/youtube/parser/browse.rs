@@ -1,6 +1,6 @@
 use super::helpers::{
-    PROVIDER_ID, largest_thumbnail, parse_responsive_item, parse_two_row_item, runs_text,
-    text_or_simple, upscale_art_url,
+    PROVIDER_ID, find_renderer, largest_thumbnail, parse_responsive_item, parse_two_row_item,
+    runs_text, text_or_simple, upscale_art_url,
 };
 use crate::model::{BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail};
 use serde_json::Value;
@@ -308,18 +308,6 @@ fn continuation_token(entries: &Value) -> Option<String> {
         .pointer("/continuationItemRenderer/continuationEndpoint/continuationCommand/token")
         .and_then(Value::as_str)
         .map(str::to_string)
-}
-
-/// First object stored under any of `keys`, at any depth.
-fn find_renderer<'a>(node: &'a Value, keys: &[&str]) -> Option<&'a Value> {
-    match node {
-        Value::Object(map) => keys
-            .iter()
-            .find_map(|key| map.get(*key))
-            .or_else(|| map.values().find_map(|child| find_renderer(child, keys))),
-        Value::Array(arr) => arr.iter().find_map(|child| find_renderer(child, keys)),
-        _ => None,
-    }
 }
 
 fn collect_responsive_tracks(

@@ -19,6 +19,8 @@ pub struct YtDlpEnqueueRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct YtDlpJobItemDto {
     pub id: String,
+    /// The source's own id of the track (a YouTube video id), once yt-dlp has reported it.
+    pub external_id: Option<String>,
     pub title: String,
     pub state: DownloadJobState,
     pub percent: f32,
@@ -42,6 +44,9 @@ pub struct YtDlpJobDto {
     pub bitrate: String,
     pub folder_structure: String,
     pub is_playlist: bool,
+    /// The limit and the chosen songs of a list job, so that a retry asks for the same ones.
+    pub max_items: Option<u32>,
+    pub selected_indices: Vec<usize>,
     pub state: DownloadJobState,
     pub percent: f32,
     pub speed_bytes_per_sec: Option<f64>,

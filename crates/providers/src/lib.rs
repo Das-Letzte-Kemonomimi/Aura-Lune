@@ -6,6 +6,7 @@ pub mod error;
 pub mod jellyfin;
 pub mod model;
 pub mod provider;
+pub mod redirects;
 pub mod shared;
 pub mod subsonic;
 pub mod sync;
@@ -17,8 +18,8 @@ pub use model::{
     BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     LimitationSeverity, PROVIDER_COVER_URL_PREFIX, PROVIDER_URI_SCHEME, ProviderAuthKind,
     ProviderAuthStatus, ProviderCacheStats, ProviderCapabilities, ProviderLimitation,
-    ProviderStatus, ProviderTrackMeta, ResolvedStream, SearchResults, build_logical_uri,
-    build_provider_cover_url, decode_uri_segment, encode_uri_segment,
+    ProviderStatus, ProviderTrackMeta, ResolvedStream, SearchPage, SearchResults,
+    build_logical_uri, build_provider_cover_url, decode_uri_segment, encode_uri_segment,
     format_provider_quality_label, parse_logical_uri,
 };
 pub use provider::MusicProvider;

@@ -10,9 +10,10 @@ use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
     BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     LimitationSeverity, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
-    ProviderLimitation, ResolvedStream, encode_uri_segment,
+    ProviderLimitation, ResolvedStream, SearchPage, encode_uri_segment,
 };
 use crate::provider::MusicProvider;
+use crate::shared::{next_offset_cursor, parse_offset_cursor, titles_as_suggestions};
 use async_trait::async_trait;
 pub use client::{JellyfinClient, JellyfinConfig};
 use std::collections::HashMap;
@@ -63,6 +64,10 @@ impl JellyfinProvider {
 
 #[async_trait]
 impl MusicProvider for JellyfinProvider {
+    fn origin_scope(&self) -> String {
+        crate::shared::server_origin_scope(self.id(), &self.config.server_url)
+    }
+
     fn id(&self) -> &'static str {
         "jellyfin"
     }
@@ -117,10 +122,12 @@ impl MusicProvider for JellyfinProvider {
         query: &str,
         kind: Option<CatalogItemKind>,
         limit: usize,
-    ) -> Result<Vec<CatalogItem>, ProviderError> {
+        cursor: Option<&str>,
+    ) -> Result<SearchPage, ProviderError> {
+        let offset = parse_offset_cursor(kind, cursor)?;
         let trimmed = query.trim();
         if trimmed.is_empty() {
-            return Ok(Vec::new());
+            return Ok(SearchPage::default());
         }
         self.client.require_configured(&self.config)?;
         let include_types = match kind {
@@ -130,7 +137,11 @@ impl MusicProvider for JellyfinProvider {
             Some(CatalogItemKind::Playlist) => "Playlist",
             None => "Audio,MusicAlbum,MusicArtist,Playlist",
         };
-        let limit_str = limit.clamp(1, 50).to_string();
+        let page_size = limit.clamp(1, 50);
+        let start_index = offset.to_string();
+        // Jellyfin 12 only looks at `Limit * 3` matches before it applies `StartIndex`, so the limit
+        // grows with the offset, and the answer is cut to the page here.
+        let limit_str = (offset + page_size).to_string();
         let uid = encode_uri_segment(self.config.user_id.trim());
         let path = format!("Users/{uid}/Items");
         let body = self
@@ -143,16 +154,31 @@ impl MusicProvider for JellyfinProvider {
                     ("Recursive", "true"),
                     ("IncludeItemTypes", include_types),
                     ("Fields", "PrimaryImageAspectRatio"),
+                    ("StartIndex", &start_index),
                     ("Limit", &limit_str),
                 ],
             )
             .await?;
-        let mut items = parser::parse_items_array(&body);
+        let rows = parser::item_rows(&body);
+        let mut items: Vec<CatalogItem> = rows
+            .iter()
+            .take(page_size)
+            .filter_map(parser::parse_item)
+            .collect();
         if let Some(target_kind) = kind {
             items.retain(|item| item.kind == target_kind);
         }
-        items.truncate(limit);
-        Ok(items)
+        Ok(SearchPage {
+            items,
+            next_cursor: kind.and_then(|_| next_offset_cursor(offset, rows.len(), page_size)),
+        })
+    }
+
+    /// The names of the first matches: the item search is the request known to work on every
+    /// supported server.
+    async fn suggest(&self, query: &str) -> Result<Vec<String>, ProviderError> {
+        let page = self.search(query, None, 10, None).await?;
+        Ok(titles_as_suggestions(page.items))
     }
 
     async fn resolve_stream(

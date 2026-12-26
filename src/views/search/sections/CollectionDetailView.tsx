@@ -1,6 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { ArrowLeft, Clock, Disc, Download, ListPlus, Music, Play, Shuffle, User } from '../../../components/ui/icons';
-import { errorMessage, invoke } from '../../../api/ipc';
+import React from 'react';
+import { ArrowLeft, Clock, Disc, ListPlus, Music, Play, Shuffle, User } from '../../../components/ui/icons';
 import { Badge, Button, Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
 import type { CatalogItem, CollectionDetail, QueueInsertMode } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
@@ -9,6 +8,7 @@ import { formatListenTime } from '../../../utils/timeFormat';
 import { fmt } from '../../../utils/fmt';
 import { catalogKindLabel, resolveSearchCopy } from '../searchCopy';
 import { CollectionTrackList } from './CollectionTrackList';
+import { CollectionDownloadButton, type DownloadTarget } from './DownloadButton';
 import { ServerPlaylistActions } from './ServerPlaylistActions';
 
 interface CollectionDetailViewProps {
@@ -16,6 +16,8 @@ interface CollectionDetailViewProps {
   collection: CollectionDetail | null;
   isLoading: boolean;
   currentPlayingUri?: string | null;
+  /** Id of the track whose playback is being prepared. */
+  startingItemId?: string | null;
   onBack: () => void;
   /** `wholeList` marks Play all and Shuffle, as opposed to playing one track of the list. */
   onPlayTracks: (tracks: CatalogItem[], startIndex?: number, wholeList?: boolean) => void;
@@ -23,6 +25,8 @@ interface CollectionDetailViewProps {
   /** A server playlist was renamed or lost a track: load it again. */
   onPlaylistChanged?: () => void;
   onPlaylistDeleted?: () => void;
+  /** Queues a track, or the whole album or playlist, for download. */
+  onDownload?: (target: DownloadTarget) => void;
   showMessage?: (msg: string, isError?: boolean) => void;
 }
 
@@ -31,26 +35,19 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   collection,
   isLoading,
   currentPlayingUri,
+  startingItemId,
   onBack,
   onPlayTracks,
   onQueueTracks,
   onPlaylistChanged,
   onPlaylistDeleted,
+  onDownload,
   showMessage,
 }) => {
   const copy = resolveSearchCopy(loc);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const collectionId = collection?.id;
-
-  // The page keeps its scroll offset, so opening from far down the results would land mid-list.
-  useEffect(() => {
-    const page = rootRef.current?.closest('main');
-    if (page) page.scrollTop = 0;
-  }, [collectionId]);
-
   if (isLoading || !collection) {
     return (
-      <div ref={rootRef} className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5">
         <Card variant="panel" padding="md" className="@container">
           <div className="mb-4 flex">
             <Button size="sm" onClick={onBack}>
@@ -80,23 +77,11 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   const playable = collection.tracks.filter((t) => t.kind === 'track');
   const isArtist = collection.kind === 'artist';
   const isServerPlaylist = collection.kind === 'playlist' && canSyncProvider(collection.provider_id);
-  const canDownloadYouTubeCollection =
-    collection.provider_id === 'youtube' &&
-    (collection.kind === 'album' || collection.kind === 'playlist');
+  const downloadKind =
+    collection.provider_id === 'youtube' && (collection.kind === 'album' || collection.kind === 'playlist')
+      ? collection.kind
+      : null;
   const changed = () => onPlaylistChanged?.();
-
-  const handleDownloadCollection = () => {
-    void invoke('ytdlp_enqueue_provider_items', {
-      request: {
-        provider_id: 'youtube',
-        kind: collection.kind,
-        external_id: collection.id,
-        title: collection.title,
-      },
-    }).catch((e: unknown) => {
-      showMessage?.(errorMessage(e), true);
-    });
-  };
   // A total that skips unknown lengths would be wrong, so it shows only when every track has one.
   const totalMs = playable.every((t) => t.duration_ms)
     ? playable.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0)
@@ -113,7 +98,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   };
 
   return (
-    <div ref={rootRef} className="flex flex-col gap-5 motion-safe:animate-fade-in">
+    <div className="flex flex-col gap-5 motion-safe:animate-fade-in">
       <DetailHero
         size="lg"
         backdrop
@@ -168,11 +153,12 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
                 </Button>
               </>
             )}
-            {canDownloadYouTubeCollection && (
-              <Button variant="secondary" onClick={handleDownloadCollection}>
-                <Download />
-                {loc.downloads.downloadCollection}
-              </Button>
+            {downloadKind && onDownload && (
+              <CollectionDownloadButton
+                loc={loc}
+                collection={{ kind: downloadKind, id: collection.id, title: collection.title }}
+                onDownload={onDownload}
+              />
             )}
             {isServerPlaylist && (
               <ServerPlaylistActions
@@ -197,9 +183,11 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
           collection={collection}
           tracks={playable}
           currentPlayingUri={currentPlayingUri}
+          startingItemId={startingItemId}
           playlist={isServerPlaylist ? { id: collection.id, onChanged: changed } : undefined}
           onPlay={(index) => onPlayTracks(playable, index)}
           onQueue={(track, mode) => onQueueTracks([track], mode)}
+          onDownload={onDownload}
         />
       )}
     </div>

@@ -16,6 +16,25 @@ fn test_destination_policy_follows_a_symlinked_home() {
     let real_home = base.join("var_home");
     let home = base.join("home");
     symlink(&real_home, &home).unwrap();
+    for folder in [
+        ".ssh",
+        ".big-disk/models",
+        ".big-disk/cache",
+        "Music",
+        ".local/share/auralune",
+        ".cache",
+    ] {
+        fs::create_dir_all(real_home.join(folder)).unwrap();
+    }
+    let app_dir = real_home.join(".local/share/auralune");
+    symlink(real_home.join(".ssh"), real_home.join("Music/evil")).unwrap();
+    symlink(real_home.join(".ssh"), app_dir.join("other")).unwrap();
+    symlink(real_home.join(".big-disk/models"), app_dir.join("models")).unwrap();
+    symlink(
+        real_home.join(".big-disk/cache"),
+        real_home.join(".cache/auralune"),
+    )
+    .unwrap();
     // SAFETY: this is the only test in the binary and it starts no threads.
     unsafe {
         std::env::set_var("HOME", &home);
@@ -29,6 +48,18 @@ fn test_destination_policy_follows_a_symlinked_home() {
         assert!(allowed(".local/share/auralune/models/htdemucs_v4.onnx"));
         assert!(!allowed(".bashrc"));
         assert!(!allowed(".config/autostart/x.desktop"));
+
+        // Links on the way to the target: only the app's own folder, its `models` and its `bin`
+        // may lead to a place that is otherwise closed.
+        assert!(!allowed("Music/evil/authorized_keys"));
+        assert!(!allowed(".local/share/auralune/other/authorized_keys"));
+        assert!(allowed(".local/share/auralune/models/new/voice.onnx"));
+        assert!(allowed(".cache/auralune/stems/x.wav"));
+
+        assert_eq!(
+            validate_safe_destination_path(&spelling.join("Music/x.flac")).unwrap(),
+            real_home.join("Music/x.flac")
+        );
     }
 
     let _ = fs::remove_dir_all(base);

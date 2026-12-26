@@ -17,6 +17,8 @@ import { fmt } from '../../utils/fmt';
 import { ToggleSwitch } from '../../components/common/ToggleSwitch';
 import { MarkdownText } from '../../components/common/MarkdownText';
 import { cn } from '../../utils/cn';
+import { downloadPercent } from './downloadPercent';
+import { PreviousVersionGroup } from './PreviousVersionGroup';
 import { SettingsPage } from './SettingsPage';
 
 /** Loaded with this page only: the release notes of every version come with it. */
@@ -30,12 +32,16 @@ export interface UpdatesSettingsViewProps {
   checking: boolean;
   installing: boolean;
   installed: boolean;
+  /** The older version that is being installed or waits for a restart. */
+  previousVersion: string | null;
   progress: UpdateProgress | null;
   error: string | null;
   isSkipped: boolean;
   autoCheckEnabled: boolean;
   onCheckNow: () => void;
   onInstall: () => void;
+  onFindPrevious: () => Promise<string | null | undefined>;
+  onInstallPrevious: (version: string) => void;
   onRestart: () => void;
   onSkip: () => void;
   onToggleAutoCheck: (enabled: boolean) => void;
@@ -60,6 +66,11 @@ function kindLabel(loc: Translations, kind: InstallKind): string {
     case 'flatpak':
       return loc.updates.kindFlatpak;
   }
+}
+
+/** The installations that update themselves can also go back a version. */
+function canGoBack(kind: InstallKind): boolean {
+  return kind === 'app_image_managed' || kind === 'windows_nsis' || kind === 'windows_portable';
 }
 
 function notice(loc: Translations, kind: InstallKind): string | null {
@@ -89,12 +100,15 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
   checking,
   installing,
   installed,
+  previousVersion,
   progress,
   error,
   isSkipped,
   autoCheckEnabled,
   onCheckNow,
   onInstall,
+  onFindPrevious,
+  onInstallPrevious,
   onRestart,
   onSkip,
   onToggleAutoCheck,
@@ -106,10 +120,9 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
   const installKind = buildInfo?.install_kind ?? info?.install_kind ?? 'system';
   // Flatpak delivers updates itself, so there is nothing to check or switch on here.
   const managedByFlatpak = installKind === 'flatpak';
-  const percent =
-    progress?.total && progress.total > 0
-      ? Math.min(100, Math.floor((progress.downloaded / progress.total) * 100))
-      : 0;
+  const percent = downloadPercent(progress);
+  const wentBack = installed && previousVersion !== null;
+  const installedTitle = wentBack ? t.previousTitle : t.badgeInstalledTitle;
   const lastChecked = info?.checked_at
     ? new Date(info.checked_at * 1000).toLocaleString(language)
     : t.never;
@@ -177,10 +190,10 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
           <div className="flex flex-wrap items-center gap-2.5">
             <Badge tone="green" className="tracking-wider uppercase">
               <StatusDot tone="green" className="motion-safe:animate-update-dot" />
-              {installed ? t.badgeInstalledTitle : t.available}
+              {installed ? installedTitle : t.available}
             </Badge>
-            <span className="font-mono font-bold">{info?.latest_version}</span>
-            {info?.release_notes && (
+            <span className="font-mono font-bold">{wentBack ? previousVersion : info?.latest_version}</span>
+            {info?.release_notes && !wentBack && (
               <Button
                 size="sm"
                 aria-expanded={notesExpanded}
@@ -192,18 +205,22 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
               </Button>
             )}
           </div>
-          {notesExpanded && info?.release_notes && (
+          {notesExpanded && info?.release_notes && !wentBack && (
             <div className="max-h-65 overflow-y-auto">
               <MarkdownText source={info.release_notes} onOpenLink={openLink} />
             </div>
           )}
-          {installing && (
+          {installing && !previousVersion && (
             <div>
               <div className="mb-1 text-ui">{fmt(t.downloading, percent)}</div>
               <ProgressBar value={percent} label={fmt(t.downloading, percent)} />
             </div>
           )}
-          {installed && <div className="font-semibold text-accent-green">{t.installedReady}</div>}
+          {installed && (
+            <div className="font-semibold text-accent-green">
+              {wentBack ? fmt(t.previousReady, previousVersion) : t.installedReady}
+            </div>
+          )}
           {!installed && installNotice && <div className="text-ui leading-normal text-fg-secondary">{installNotice}</div>}
           <div className="flex flex-wrap gap-2.5">
             {installed ? (
@@ -213,11 +230,11 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
             ) : (
               info?.can_install && (
                 <Button variant="primary" onClick={onInstall} disabled={installing}>
-                  <Download /> {installing ? t.installing : t.install}
+                  <Download /> {installing && !previousVersion ? t.installing : t.install}
                 </Button>
               )
             )}
-            {info?.release_url && (
+            {info?.release_url && !wentBack && (
               <Button onClick={() => info.release_url && openLink(info.release_url)}>
                 <ExternalLink /> {t.openRelease}
               </Button>
@@ -230,6 +247,17 @@ export const UpdatesSettingsView: React.FC<UpdatesSettingsViewProps> = ({
           </div>
           {isSkipped && !installed && <div className="text-xs text-fg-muted">{t.skipped}</div>}
         </Card>
+      )}
+
+      {canGoBack(installKind) && !installed && (
+        <PreviousVersionGroup
+          loc={loc}
+          installingVersion={installing ? previousVersion : null}
+          progress={progress}
+          disabled={checking || installing}
+          onFind={onFindPrevious}
+          onInstall={onInstallPrevious}
+        />
       )}
 
       {(error || linkError) && (

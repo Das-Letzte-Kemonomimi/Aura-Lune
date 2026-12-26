@@ -10,10 +10,13 @@ use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
     BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     LimitationSeverity, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
-    ProviderLimitation, ResolvedStream,
+    ProviderLimitation, ResolvedStream, SearchPage,
 };
 use crate::provider::MusicProvider;
-use crate::shared::validate_self_hosted_url;
+use crate::shared::{
+    MAX_SEARCH_OFFSET, next_offset_cursor, parse_offset_cursor, titles_as_suggestions,
+    validate_self_hosted_url,
+};
 use async_trait::async_trait;
 pub use client::{NavidromeConfig, SubsonicClient, compute_auth_token};
 use std::collections::HashMap;
@@ -62,10 +65,112 @@ impl NavidromeProvider {
         parser::unwrap_subsonic_response(&body)?;
         Ok(())
     }
+
+    /// The first songs, albums, artists and playlists of `query`, together at most `limit`.
+    async fn search_every_kind(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<SearchPage, ProviderError> {
+        let count = limit.to_string();
+        // One after the other a slow server would double the wait.
+        let catalogue = async {
+            let counts = [
+                ("query", query),
+                ("songCount", &count),
+                ("albumCount", &count),
+                ("artistCount", &count),
+            ];
+            let body = self
+                .client
+                .get_json(&self.config, "search3.view", &counts)
+                .await?;
+            parser::parse_search3(&body, None)
+        };
+        // The other kinds are still worth showing when the playlists cannot be read.
+        let playlists = async { self.matching_playlists(query).await.unwrap_or_default() };
+        let (catalogue, playlists) = tokio::join!(catalogue, playlists);
+        let mut items = catalogue?;
+        items.extend(playlists);
+        items.truncate(limit);
+        Ok(SearchPage {
+            items,
+            next_cursor: None,
+        })
+    }
+
+    /// One page of songs, albums or artists.
+    async fn search_catalogue(
+        &self,
+        query: &str,
+        kind: CatalogItemKind,
+        offset: usize,
+        page_size: usize,
+    ) -> Result<SearchPage, ProviderError> {
+        let (row, count_key, offset_key) = match kind {
+            CatalogItemKind::Track => ("song", "songCount", "songOffset"),
+            CatalogItemKind::Album => ("album", "albumCount", "albumOffset"),
+            CatalogItemKind::Artist => ("artist", "artistCount", "artistOffset"),
+            CatalogItemKind::Playlist => return Ok(SearchPage::default()),
+        };
+        let size = page_size.to_string();
+        let start = offset.to_string();
+        // A count of 0 returns nothing of that kind.
+        let count = |key: &str| if key == count_key { size.as_str() } else { "0" };
+        let params = [
+            ("query", query),
+            ("songCount", count("songCount")),
+            ("albumCount", count("albumCount")),
+            ("artistCount", count("artistCount")),
+            (offset_key, start.as_str()),
+        ];
+        let body = self
+            .client
+            .get_json(&self.config, "search3.view", &params)
+            .await?;
+        let mut items = parser::parse_search3(&body, Some(kind))?;
+        items.truncate(page_size);
+        let raw_count = parser::search3_row_count(&body, row);
+        Ok(SearchPage {
+            items,
+            next_cursor: next_offset_cursor(offset, raw_count, page_size),
+        })
+    }
+
+    /// One page of the playlists whose name matches. The server has no playlist search, so each
+    /// page reads the whole list; a failure is an error, or a page would look like the end.
+    async fn search_playlists(
+        &self,
+        query: &str,
+        offset: usize,
+        page_size: usize,
+    ) -> Result<SearchPage, ProviderError> {
+        let matches = self.matching_playlists(query).await?;
+        // Every match is at hand, so unlike the server's pages a full last one has no successor.
+        let end = offset + page_size;
+        let next_cursor =
+            (end < matches.len() && end <= MAX_SEARCH_OFFSET).then(|| end.to_string());
+        Ok(SearchPage {
+            items: matches.into_iter().skip(offset).take(page_size).collect(),
+            next_cursor,
+        })
+    }
+
+    async fn matching_playlists(&self, query: &str) -> Result<Vec<CatalogItem>, ProviderError> {
+        let body = self
+            .client
+            .get_json(&self.config, "getPlaylists.view", &[])
+            .await?;
+        parser::parse_playlists_filtered(&body, &query.to_ascii_lowercase(), usize::MAX)
+    }
 }
 
 #[async_trait]
 impl MusicProvider for NavidromeProvider {
+    fn origin_scope(&self) -> String {
+        crate::shared::server_origin_scope(self.id(), &self.config.server_url)
+    }
+
     fn id(&self) -> &'static str {
         "navidrome"
     }
@@ -120,48 +225,44 @@ impl MusicProvider for NavidromeProvider {
         query: &str,
         kind: Option<CatalogItemKind>,
         limit: usize,
-    ) -> Result<Vec<CatalogItem>, ProviderError> {
+        cursor: Option<&str>,
+    ) -> Result<SearchPage, ProviderError> {
+        let offset = parse_offset_cursor(kind, cursor)?;
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return Ok(SearchPage::default());
+        }
+        let page_size = limit.clamp(1, 50);
+        match kind {
+            None => self.search_every_kind(trimmed, page_size).await,
+            Some(CatalogItemKind::Playlist) => {
+                self.search_playlists(trimmed, offset, page_size).await
+            }
+            Some(kind) => {
+                self.search_catalogue(trimmed, kind, offset, page_size)
+                    .await
+            }
+        }
+    }
+
+    /// Subsonic has no suggestion endpoint: a few names of each kind stand in. Playlists are left
+    /// out, because finding them means reading the whole list at every pause in typing.
+    async fn suggest(&self, query: &str) -> Result<Vec<String>, ProviderError> {
         let trimmed = query.trim();
         if trimmed.is_empty() {
             return Ok(Vec::new());
         }
-        let limit_str = limit.clamp(1, 50).to_string();
-        // One after the other a slow server would double the wait.
-        let catalogue = async {
-            if kind == Some(CatalogItemKind::Playlist) {
-                return Ok(Vec::new());
-            }
-            let counts = [
-                ("query", trimmed),
-                ("songCount", &limit_str),
-                ("albumCount", &limit_str),
-                ("artistCount", &limit_str),
-            ];
-            let body = self
-                .client
-                .get_json(&self.config, "search3.view", &counts)
-                .await?;
-            parser::parse_search3(&body, kind)
-        };
-        let playlists = async {
-            if !matches!(kind, None | Some(CatalogItemKind::Playlist)) {
-                return Vec::new();
-            }
-            let Ok(body) = self
-                .client
-                .get_json(&self.config, "getPlaylists.view", &[])
-                .await
-            else {
-                return Vec::new();
-            };
-            let wanted = trimmed.to_ascii_lowercase();
-            parser::parse_playlists_filtered(&body, &wanted, limit).unwrap_or_default()
-        };
-        let (catalogue, playlists) = tokio::join!(catalogue, playlists);
-        let mut results = catalogue?;
-        results.extend(playlists);
-        results.truncate(limit);
-        Ok(results)
+        let params = [
+            ("query", trimmed),
+            ("songCount", "4"),
+            ("albumCount", "3"),
+            ("artistCount", "3"),
+        ];
+        let body = self
+            .client
+            .get_json(&self.config, "search3.view", &params)
+            .await?;
+        Ok(titles_as_suggestions(parser::parse_search3(&body, None)?))
     }
 
     async fn resolve_stream(

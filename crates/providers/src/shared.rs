@@ -3,17 +3,20 @@
 
 use crate::ProviderError;
 use crate::model::{
-    BrowseSection, CatalogItem, PROVIDER_COVER_URL_PREFIX, ProviderAuthStatus, ResolvedStream,
-    build_provider_cover_url,
+    BrowseSection, CatalogItem, CatalogItemKind, PROVIDER_COVER_URL_PREFIX, ProviderAuthStatus,
+    ResolvedStream, build_provider_cover_url,
 };
+use crate::redirects;
 use metadata::http::{
     BodyError, LazyClient, RateLimiter, read_bounded_body, send_with_retry, send_with_retry_paced,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MAX_CACHE_ENTRIES: usize = 512;
+/// Most search suggestions one source offers.
+pub const MAX_SUGGESTIONS: usize = 8;
 
 /// Shared HTTP transport with uniform User-Agent, retries, and optional rate limiting.
 #[derive(Debug)]
@@ -30,7 +33,17 @@ impl ProviderHttp {
         }
     }
 
+    /// For URLs chosen by the UI or a server answer: names must resolve to public addresses.
+    pub fn new_public(timeout: Duration) -> Self {
+        Self {
+            client: LazyClient::public(timeout),
+            rate_limiter: None,
+        }
+    }
+
     /// Direct HTTP client bypassing system proxies (for self-hosted LAN/localhost servers).
+    /// Send its requests through [`Self::send`] or [`Self::send_once`]: the client alone does not
+    /// follow a redirect to another host.
     pub fn new_direct(timeout: Duration) -> Self {
         Self {
             client: LazyClient::with_builder(build_direct_client, timeout),
@@ -42,16 +55,13 @@ impl ProviderHttp {
         self.client.client().map_err(request_failed)
     }
 
+    /// Sends with retries. Another host the server redirects to gets no credentials.
     pub async fn send(
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, ProviderError> {
-        // Every attempt waits for its turn, not only the first one.
-        match &self.rate_limiter {
-            Some(limiter) => send_with_retry_paced(request, limiter).await,
-            None => send_with_retry(request).await,
-        }
-        .map_err(request_failed)
+        let (response, _) = self.send_and_follow(request, true).await?;
+        Ok(response)
     }
 
     /// Sends exactly once. For requests that change something: repeating one that timed out
@@ -60,10 +70,61 @@ impl ProviderHttp {
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, ProviderError> {
-        if let Some(limiter) = &self.rate_limiter {
-            limiter.wait().await;
+        let (response, _) = self.send_tracking_host(request).await?;
+        Ok(response)
+    }
+
+    /// [`Self::send_once`] that also tells whether a redirect led away from the first host.
+    pub(crate) async fn send_tracking_host(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<(reqwest::Response, bool), ProviderError> {
+        self.send_and_follow(request, false).await
+    }
+
+    async fn send_and_follow(
+        &self,
+        request: reqwest::RequestBuilder,
+        retry: bool,
+    ) -> Result<(reqwest::Response, bool), ProviderError> {
+        let sent = request.try_clone().and_then(|copy| copy.build().ok());
+        let mut response = self.dispatch(request, retry).await?;
+        let mut hosts_left = 0;
+        while let Some(target) = redirects::pending_target(&response) {
+            let Some((method, headers)) = sent.as_ref().and_then(redirects::for_other_host) else {
+                return Err(ProviderError::Network(format!(
+                    "The server redirects to another address ({}). Enter that address in Providers.",
+                    target.host_str().unwrap_or_default()
+                )));
+            };
+            if hosts_left == redirects::MAX_REDIRECTS {
+                return Err(ProviderError::Network(
+                    "HTTP request failed: too many redirects".to_string(),
+                ));
+            }
+            hosts_left += 1;
+            let onward = self.client()?.request(method, target).headers(headers);
+            response = self.dispatch(onward, retry).await?;
         }
-        request.send().await.map_err(request_failed)
+        Ok((response, hosts_left > 0))
+    }
+
+    async fn dispatch(
+        &self,
+        request: reqwest::RequestBuilder,
+        retry: bool,
+    ) -> Result<reqwest::Response, ProviderError> {
+        // Every attempt waits for its turn, not only the first one.
+        match (&self.rate_limiter, retry) {
+            (Some(limiter), true) => send_with_retry_paced(request, limiter).await,
+            (None, true) => send_with_retry(request).await,
+            (Some(limiter), false) => {
+                limiter.wait().await;
+                request.send().await
+            }
+            (None, false) => request.send().await,
+        }
+        .map_err(request_failed)
     }
 }
 
@@ -91,6 +152,7 @@ fn build_direct_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Er
         .user_agent(metadata::http::USER_AGENT)
         .connect_timeout(Duration::from_secs(5).min(timeout))
         .timeout(timeout)
+        .redirect(redirects::same_host_policy())
         .build()
 }
 
@@ -175,6 +237,60 @@ pub fn proxy_catalog_item_covers(provider_id: &str, items: &mut [CatalogItem]) {
         let proxied = proxy_cover_url_if_remote(provider_id, item.cover_url.take());
         item.cover_url = proxied;
     }
+}
+
+/// Search suggestions for a source without its own: the names it found, artists and albums first
+/// because they lead to the most.
+pub fn titles_as_suggestions(mut items: Vec<CatalogItem>) -> Vec<String> {
+    items.sort_by_key(|item| match item.kind {
+        CatalogItemKind::Artist => 0,
+        CatalogItemKind::Album => 1,
+        CatalogItemKind::Playlist => 2,
+        CatalogItemKind::Track => 3,
+    });
+    let mut seen = HashSet::new();
+    items
+        .into_iter()
+        .map(|item| item.title.trim().to_string())
+        .filter(|title| !title.is_empty() && seen.insert(title.to_lowercase()))
+        .take(MAX_SUGGESTIONS)
+        .collect()
+}
+
+/// The furthest row a search cursor of a self-hosted server may point at.
+pub(crate) const MAX_SEARCH_OFFSET: usize = 10_000;
+
+pub(crate) fn invalid_search_cursor() -> ProviderError {
+    ProviderError::Validation("Invalid search page cursor.".to_string())
+}
+
+/// The row a search for one kind starts at: the digits of [`next_offset_cursor`], or 0 without a
+/// cursor. A search for every kind has no further pages, so it takes none.
+pub(crate) fn parse_offset_cursor(
+    kind: Option<CatalogItemKind>,
+    cursor: Option<&str>,
+) -> Result<usize, ProviderError> {
+    let Some(cursor) = cursor else {
+        return Ok(0);
+    };
+    cursor
+        .bytes()
+        .all(|byte| byte.is_ascii_digit())
+        .then(|| cursor.parse::<usize>().ok())
+        .flatten()
+        .filter(|offset| kind.is_some() && *offset <= MAX_SEARCH_OFFSET)
+        .ok_or_else(invalid_search_cursor)
+}
+
+/// The cursor after a page. `raw_count` counts the rows the server sent, also those that could not
+/// be read: a full page means more may follow.
+pub(crate) fn next_offset_cursor(
+    offset: usize,
+    raw_count: usize,
+    page_size: usize,
+) -> Option<String> {
+    let next = offset + page_size;
+    (raw_count >= page_size && next <= MAX_SEARCH_OFFSET).then(|| next.to_string())
 }
 
 /// Proxies all remote `cover_url` entries inside browse sections through `auralune-media://`.
@@ -294,6 +410,14 @@ pub fn validate_self_hosted_url(raw: &str) -> Result<String, ProviderError> {
         ));
     }
     Ok(parsed.to_string().trim_end_matches('/').to_string())
+}
+
+/// [`crate::MusicProvider::origin_scope`] of a self-hosted server: a hash of the provider and the
+/// server's address in one spelling. It is stored with downloads, so it must not change.
+pub(crate) fn server_origin_scope(provider_id: &str, server_url: &str) -> String {
+    let address = validate_self_hosted_url(server_url)
+        .unwrap_or_else(|_| server_url.trim().trim_end_matches('/').to_string());
+    crate::browse_cache::compute_scope_hash(&[provider_id, &address])
 }
 
 /// Parses `"MM:SS"` or `"HH:MM:SS"` into milliseconds.

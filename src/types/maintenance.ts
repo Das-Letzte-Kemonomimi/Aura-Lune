@@ -16,6 +16,8 @@ export type SafetyCopyReason =
   | 'library_refresh'
   | 'watched_folders'
   | 'library_regroup'
+  | 'app_update'
+  | 'app_downgrade'
   | 'unknown';
 
 export interface SafetyCopy {
@@ -24,6 +26,8 @@ export interface SafetyCopy {
   /** Unix seconds. */
   created_at: number;
   size_bytes: number;
+  /** The app cannot go back to a damaged copy. */
+  damaged: boolean;
 }
 
 /** What a check of the database found. */

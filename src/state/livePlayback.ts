@@ -3,8 +3,9 @@
  *
  * The backend sends the position ~20×/s while playing. If every frame went into `useState` in `AppProviders`, the whole
  * app would render 20×/s. Instead:
- * - `App` gets the status only on meaningful changes (state, track, volume, DSP…) and
- *   with the position refreshed at most once a second (enough for bookmarks, session saving etc.),
+ * - `App` gets the status only on meaningful changes (state, track, DSP…). The position and
+ *   volume in it are as old as that change, so read them from here,
+ * - seeking and volume gestures publish here and never touch the `App` state,
  * - components drawing progress subscribe to this store through `useLivePositionMs`, and only they
  *   render. The visualizers have their own feed (`visualizerFeed.ts`).
  */

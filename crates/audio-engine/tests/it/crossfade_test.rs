@@ -90,7 +90,7 @@ fn the_queue_position_and_duration_move_over_as_the_overlap_starts() {
     );
     // The position of the new track keeps running through and past the overlap.
     run_until(&engine, reached(1500));
-    run_until(&engine, stopped);
+    engine.stop().expect("stop");
 }
 
 #[test]
@@ -199,12 +199,13 @@ fn skipping_during_an_overlap_moves_on_to_the_third_track() {
     engine.play_next().expect("next");
     engine.play_next().expect("next again");
     capture.lock().unwrap().clear();
-    run_until(&engine, stopped);
+    run_until(&engine, reached(1800));
 
     let audio = timeline(&capture);
     assert_eq!(current_id(&engine).as_deref(), Some("third"));
     assert_level(&audio, FIRST_HZ, 0.5, 0.0);
     assert_level(&audio, THIRD_HZ, 1.5, LEVEL);
+    engine.stop().expect("stop");
 }
 
 #[test]
@@ -507,7 +508,9 @@ fn outside_an_overlap_the_mixer_passes_samples_through_untouched() {
         let (engine, capture) = capturing_engine(crossfade_ms);
         limiter_off(&engine);
         play_queue(&engine, items.clone());
-        run_until(&engine, stopped);
+        // Past the compared range below.
+        run_until(&engine, reached(2200));
+        engine.stop().expect("stop");
         timeline(&capture)
     };
 
@@ -555,7 +558,8 @@ fn turning_crossfade_off_during_the_plain_fade_out_restores_the_volume() {
     run_until(&engine, reached(1600));
 
     engine.set_crossfade_duration_ms(0);
-    run_until(&engine, stopped);
+    run_until(&engine, on_track("second"));
+    engine.stop().expect("stop");
 
     let audio = timeline(&capture);
     assert_level(&audio, FIRST_HZ, 2.8, LEVEL);
@@ -629,6 +633,6 @@ fn a_loop_section_reaching_into_the_crossfade_stays_on_its_track() {
 
     engine.set_section_loop(false);
     assert!(!engine.has_section_loop());
-    run_until(&engine, stopped);
-    assert_eq!(current_id(&engine).as_deref(), Some("second"));
+    run_until(&engine, on_track("second"));
+    engine.stop().expect("stop");
 }

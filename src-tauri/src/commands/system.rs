@@ -1,20 +1,21 @@
-//! System, configuration, transcoding, and network import.
+//! System information and settings.
 
 use super::error::CommandError;
+use super::ui_settings;
 use crate::AppState;
-use audio_engine::Transcoder;
-use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
 use domain::window::{DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE, MiniPlayerMemory, WindowLayout};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use tauri::{Emitter, State};
+use tauri::State;
 use tracing::{debug, info};
 
+/// One stored setting. Only the keys in `ui_settings` can be read.
 #[tauri::command]
 pub async fn get_app_setting(
     key: String,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, CommandError> {
+    ui_settings::ensure_ui_may_read(&key)?;
     state
         .db
         .get_app_setting(&key)
@@ -22,25 +23,18 @@ pub async fn get_app_setting(
         .map_err(CommandError::from)
 }
 
-/// Every stored setting at once, so the UI starts with one call instead of one per setting.
-/// Provider sign-ins that an older version left in the database are never sent.
+/// Every setting the UI may read at once, so it starts with one call instead of one per setting.
 #[tauri::command]
 pub async fn get_all_app_settings(
     state: State<'_, AppState>,
 ) -> Result<HashMap<String, String>, CommandError> {
-    Ok(without_provider_secrets(
+    Ok(ui_settings::readable_by_ui(
         state.db.list_app_settings().await?,
     ))
 }
 
-/// Drops the provider sign-ins from a set of settings.
-pub fn without_provider_secrets(mut settings: HashMap<String, String>) -> HashMap<String, String> {
-    for key in super::integrations::search::PROVIDER_SECRET_KEYS {
-        settings.remove(key);
-    }
-    settings
-}
-
+/// Saves a setting and applies it where the backend keeps a copy. Only the writable keys in
+/// `ui_settings` are accepted.
 #[tauri::command]
 pub async fn set_app_setting(
     key: String,
@@ -48,6 +42,7 @@ pub async fn set_app_setting(
     state: State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<(), CommandError> {
+    ui_settings::ensure_ui_may_write(&key)?;
     state.db.set_app_setting(&key, &value).await?;
     if key == "close_to_tray" {
         let enabled = value != "false";
@@ -71,10 +66,16 @@ pub async fn set_app_setting(
             .settings
             .autoplay
             .store(value != "false", std::sync::atomic::Ordering::Relaxed);
-    } else if key == crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG
-        && value != "false"
-    {
-        state.jobs.cover_sync.notify.notify_one();
+    } else if key == crate::setup::background_covers::SETTING_AUTO_FETCH_COVERS_BG {
+        let enabled = value != "false";
+        // Stored first: the worker reads it as soon as it wakes.
+        state
+            .settings
+            .auto_fetch_covers
+            .store(enabled, std::sync::atomic::Ordering::Relaxed);
+        if enabled {
+            state.jobs.cover_sync.notify.notify_one();
+        }
     } else if key == crate::setup::library_watcher::WATCH_FOLDERS_SETTING {
         state.jobs.watched_folders_changed.notify_one();
     }
@@ -82,60 +83,8 @@ pub async fn set_app_setting(
 }
 
 #[tauri::command]
-pub async fn transcode_file(
-    app_handle: tauri::AppHandle,
-    input_path: String,
-    output_path: String,
-    format: ExportFormat,
-    dsp_settings: Option<DspExportSettings>,
-    time_range: Option<TimeRange>,
-) -> Result<(), CommandError> {
-    let input_path = if input_path.starts_with("http://") || input_path.starts_with("https://") {
-        input_path
-    } else {
-        super::paths::ensure_readable_async(
-            audio_engine::uri::local_path(&input_path),
-            super::paths::AUDIO_EXTENSIONS,
-        )
-        .await?
-        .to_string_lossy()
-        .into_owned()
-    };
-    let output_path = super::paths::ensure_writable_async(output_path)
-        .await?
-        .to_string_lossy()
-        .into_owned();
-    info!(
-        "Tauri command: transcode_file('{}' -> '{}')",
-        input_path, output_path
-    );
-    let app = app_handle.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        Transcoder::transcode_with_dsp_and_progress(
-            &input_path,
-            &output_path,
-            format,
-            dsp_settings.as_ref(),
-            time_range.as_ref(),
-            Some(move |percent: f64, pos_ms: u64, dur_ms: u64| {
-                let _ = app.emit(
-                    "transcode_progress",
-                    serde_json::json!({
-                        "percent": percent,
-                        "position_ms": pos_ms,
-                        "duration_ms": dur_ms,
-                    }),
-                );
-            }),
-        )
-    })
-    .await?
-    .map_err(CommandError::from)
-}
-
-#[tauri::command]
-pub fn get_app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+pub fn get_app_version() -> Result<String, CommandError> {
+    Ok(env!("CARGO_PKG_VERSION").to_string())
 }
 
 #[tauri::command]
@@ -182,8 +131,8 @@ pub fn reveal_main_window(
 #[tauri::command]
 pub fn get_window_activity(
     state: State<'_, AppState>,
-) -> crate::setup::window_activity::WindowActivity {
-    state.window_activity.current()
+) -> Result<crate::setup::window_activity::WindowActivity, CommandError> {
+    Ok(state.window_activity.current())
 }
 
 /// Keeps the visuals at full speed while another window has the focus. The big screen asks for

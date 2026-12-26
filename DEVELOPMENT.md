@@ -539,9 +539,9 @@ After running `npm run tauri build`, the distribution artifacts are placed in th
 ```
 target/release/bundle/
 ├── appimage/
-│   └── Auralune_3.2.0_amd64.AppImage
+│   └── Auralune_3.3.0_amd64.AppImage
 └── deb/
-    └── auralune_3.2.0_amd64.deb
+    └── auralune_3.3.0_amd64.deb
 ```
 
 To test the generated AppImage:
@@ -605,7 +605,7 @@ The updater (Settings → Updates, `src-tauri/src/updater/`) decides everything 
 - **Install kind** on Linux comes from `APPIMAGE` and the build profile. Self-update works only when the AppImage sits directly in `~/.local/share/auralune/` and is writable; an AppImage anywhere else gets a notice. With `APPIMAGE` unset, a release build is `system` and a debug build is `dev_server`. Exporting `APPIMAGE=~/.local/share/auralune/auralune.AppImage` for `npm run tauri dev` exercises the managed UI path, but do not press Install there: it would overwrite your real AppImage.
 - **Throttling**: the last check time and result live in the `update_last_checked` / `update_last_result` settings; a non-forced check within 6 h returns the cached result. **Check now** always forces a request.
 - **Checksums**: releases must ship `SHA256SUMS` (or an asset `digest` from the API). The installer refuses to proceed without either.
-- Rust tests: `cargo test -p auralune-desktop --test updates_test --test install_identity_test` (a local HTTP server stands in for GitHub); `cargo test -p domain --test version_test`. Vitest: `useUpdateManager.test.ts`, `UpdatesSettingsView.test.tsx`.
+- Rust tests: `cargo test -p auralune-desktop --test it -- updates_test install_identity_test` (a local HTTP server stands in for GitHub); `cargo test -p domain --test version_test`. Vitest: `useUpdateManager.test.ts`, `UpdatesSettingsView.test.tsx`.
 
 ---
 
@@ -634,7 +634,7 @@ The pipeline runs these quality jobs concurrently (on `ubuntu-24.04`, except `wi
 3. **`rust-test` (Rust Tests)**:
    - Same toolchain, system libraries (plus PulseAudio) and stub bundle; installs `cargo-nextest`.
    - Starts a headless audio daemon (`pulseaudio -D` with `module-null-sink`) for real pipeline execution.
-   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: engine and timing tests run one at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
+   - Runs `cargo nextest run --workspace --all-features --cargo-profile ci --profile ci`: tests that share the sound device or real timers run one at a time, engine tests with their own fake output four at a time, the rest in parallel, a test hung for 2 minutes is killed (see [`.config/nextest.toml`](.config/nextest.toml)), and a JUnit report is uploaded.
 
 4. **`windows-check` (Windows Clippy & Tests)**: runs Clippy and the workspace tests on `windows-latest` (x86_64-msvc). It is informational: a failure does not block a release.
 

@@ -129,8 +129,7 @@ pub(crate) async fn provider_by_id(
 /// The providers, once startup has read their sign-ins. Ask for it before
 /// [`current_enabled_providers`] and [`current_active_provider_id`], which do not wait.
 pub(crate) async fn current_registry(state: &AppState) -> Arc<ProviderRegistry> {
-    state.providers.wait_ready().await;
-    Arc::clone(&state.providers.registry.read_safe())
+    state.providers.ready_registry().await
 }
 
 pub(super) fn current_active_provider_id(state: &AppState) -> String {

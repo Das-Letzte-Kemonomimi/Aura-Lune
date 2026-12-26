@@ -7,7 +7,10 @@ pub async fn save_dsp_preset(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<i64, CommandError> {
-    let dsp = state.engine.dsp_params();
+    // In turn: a preset saved right after moving a slider must hold the new value.
+    let dsp = state
+        .run_in_order(|state| state.engine.dsp_params())
+        .await?;
     let engine_str = dsp.engine.as_str();
 
     state

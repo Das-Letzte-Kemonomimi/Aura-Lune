@@ -1,7 +1,7 @@
 //! Downloads of legal audio sources.
 //!
 //! Safety rules:
-//! - Downloads only from legal, open and direct audio sources (direct HTTP/HTTPS, Creative Commons, Archive.org, legal podcasts/streams).
+//! - Downloads only from legal, open and direct audio sources (direct HTTPS, Creative Commons, Archive.org, legal podcasts/streams).
 //! - No circumvention of DRM, paywalls or restrictions.
 //! - Every destination path is normalised and protected against path traversal (../).
 //! - Downloads go to a temporary file (`.auralune_tmp_*`), which is moved atomically (`fs::rename`) only after successful verification.

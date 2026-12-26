@@ -90,6 +90,8 @@ export interface SearchResults {
   provider_id: string;
   query: string;
   items: CatalogItem[];
+  /** Asks for the next page; absent when nothing follows. */
+  next_cursor?: string | null;
 }
 
 export interface CollectionDetail {

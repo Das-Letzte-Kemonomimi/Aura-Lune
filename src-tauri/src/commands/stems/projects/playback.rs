@@ -56,8 +56,12 @@ pub async fn load_stem_project(
             artist: project.artist,
             ..track.to_queue_item(Some(project.album))
         };
-        state.engine.set_active_item(queue_item.clone());
-        crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
+        let state = state.inner().clone();
+        tokio::task::spawn_blocking(move || {
+            state.engine.set_active_item(queue_item.clone());
+            crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
+        })
+        .await?;
     }
     Ok(())
 }
@@ -66,23 +70,38 @@ pub async fn load_stem_project(
 #[tauri::command]
 pub async fn restore_original_track(state: State<'_, AppState>) -> Result<(), CommandError> {
     let engine = state.engine.clone();
-    tokio::task::spawn_blocking(move || engine.restore_original_track()).await??;
+    let current = tokio::task::spawn_blocking(move || {
+        engine.restore_original_track()?;
+        Ok::<_, CommandError>(engine.current_item())
+    })
+    .await??;
 
-    if let Some(mut item) = state.engine.current_item() {
-        if let Some(tid) = item.track_id
-            && let Ok(Some(track)) = state.db.get_track_by_id(tid).await
-        {
-            let restored = state.db.queue_item_for_track(&track).await;
-            state.engine.update_item_metadata_by_uri(
-                &item.uri,
-                Some(&restored.title),
-                Some(&restored.artist),
-                restored.album.as_deref(),
-                (restored.duration_ms > 0).then_some(restored.duration_ms),
-            );
-            item = state.engine.current_item().unwrap_or(restored);
-        }
-        crate::commands::playback::sync_mpris_from_queue_item(&item, &state);
+    if let Some(item) = current {
+        let restored = match item.track_id {
+            Some(tid) => match state.db.get_track_by_id(tid).await {
+                Ok(Some(track)) => Some(state.db.queue_item_for_track(&track).await),
+                _ => None,
+            },
+            None => None,
+        };
+        let state = state.inner().clone();
+        tokio::task::spawn_blocking(move || {
+            let shown = match restored {
+                Some(restored) => {
+                    state.engine.update_item_metadata_by_uri(
+                        &item.uri,
+                        Some(&restored.title),
+                        Some(&restored.artist),
+                        restored.album.as_deref(),
+                        (restored.duration_ms > 0).then_some(restored.duration_ms),
+                    );
+                    state.engine.current_item().unwrap_or(restored)
+                }
+                None => item,
+            };
+            crate::commands::playback::sync_mpris_from_queue_item(&shown, &state);
+        })
+        .await?;
     }
     state.session_saver.request_save();
     Ok(())
@@ -117,11 +136,12 @@ pub struct StemProjectLiveMix {
 pub async fn get_stem_project_live_mix(
     state: State<'_, AppState>,
 ) -> Result<Option<StemProjectLiveMix>, CommandError> {
-    Ok(state
-        .engine
-        .stem_project_mix()
-        .map(|(channels, master_volume)| StemProjectLiveMix {
-            channels,
-            master_volume,
-        }))
+    // In turn: a mixer opened right after a change must show it.
+    let mix = state
+        .run_in_order(|state| state.engine.stem_project_mix())
+        .await?;
+    Ok(mix.map(|(channels, master_volume)| StemProjectLiveMix {
+        channels,
+        master_volume,
+    }))
 }

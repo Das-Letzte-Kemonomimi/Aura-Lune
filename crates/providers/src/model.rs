@@ -144,6 +144,16 @@ pub struct SearchResults {
     pub provider_id: String,
     pub query: String,
     pub items: Vec<CatalogItem>,
+    /// Asks for the next page of a search for one kind; `None` when nothing follows.
+    pub next_cursor: Option<String>,
+}
+
+/// One page of a search, as a provider returns it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchPage {
+    pub items: Vec<CatalogItem>,
+    /// Opaque to the caller: pass it back to the same search to get the page after this one.
+    pub next_cursor: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

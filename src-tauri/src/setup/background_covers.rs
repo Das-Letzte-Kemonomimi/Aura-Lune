@@ -9,9 +9,10 @@ use crate::AppState;
 use crate::clock::unix_secs;
 use crate::commands::metadata::sync_cover_to_discord_cache;
 use audio_engine::sync::LockExt;
+use metadata::CoverArtArchiveClient;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 use tracing::{debug, info, warn};
 
@@ -25,7 +26,11 @@ pub const COVER_SYNC_PROGRESS_EVENT: &str = "auralune://cover-sync-progress";
 pub const SETTING_AUTO_FETCH_COVERS_BG: &str = "auto_fetch_covers_bg";
 
 const STARTUP_DELAY: Duration = Duration::from_secs(4);
+/// Pause after an album that sent a request, so that a long pass does not flood the stores.
 const INTER_ALBUM_DELAY: Duration = Duration::from_millis(150);
+/// Shortest time between two progress events of a pass. Albums that need no request take next to
+/// no time, and every event makes the UI render.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 const RETRY_NOT_FOUND_SECS: i64 = 7 * 24 * 60 * 60;
 const RETRY_ERROR_SECS: i64 = 60 * 60;
 
@@ -67,15 +72,35 @@ impl Drop for ActiveWorkerGuard<'_> {
     }
 }
 
+/// Holds back progress events that follow the last one too closely.
+#[derive(Default)]
+struct ProgressPace {
+    last_sent: Option<Instant>,
+}
+
+impl ProgressPace {
+    /// Whether to send an event now. The caller sends it when told so.
+    fn is_due(&mut self, now: Instant) -> bool {
+        let due = self
+            .last_sent
+            .is_none_or(|last| now.duration_since(last) >= PROGRESS_INTERVAL);
+        if due {
+            self.last_sent = Some(now);
+        }
+        due
+    }
+}
+
 pub fn current_cover_sync_progress(state: &AppState) -> CoverSyncProgress {
     state.jobs.cover_sync.progress.lock_safe().clone()
 }
 
+fn store_cover_sync_progress(state: &AppState, progress: CoverSyncProgress) {
+    *state.jobs.cover_sync.progress.lock_safe() = progress;
+}
+
 fn publish_cover_sync_progress(app: &AppHandle, state: &AppState, progress: CoverSyncProgress) {
-    {
-        let mut guard = state.jobs.cover_sync.progress.lock_safe();
-        *guard = progress.clone();
-    }
+    store_cover_sync_progress(state, progress.clone());
     let _ = app.emit(COVER_SYNC_PROGRESS_EVENT, progress);
 }
 
@@ -139,15 +164,8 @@ pub async fn try_dispatch_background_cover_sync(
     }
 }
 
-async fn is_background_fetch_enabled(state: &AppState) -> bool {
-    state
-        .db
-        .get_app_setting(SETTING_AUTO_FETCH_COVERS_BG)
-        .await
-        .ok()
-        .flatten()
-        .map(|v| v != "false")
-        .unwrap_or(true)
+fn is_background_fetch_enabled(state: &AppState) -> bool {
+    state.settings.auto_fetch_covers.load(Ordering::Relaxed)
 }
 
 /// Starts the background cover worker loop inside `state.rt`. Called once from `app_init`.
@@ -168,7 +186,7 @@ pub fn spawn_background_cover_worker(app: AppHandle) {
                 .cover_sync
                 .force_run
                 .swap(false, Ordering::AcqRel);
-            if forced || is_background_fetch_enabled(&state).await {
+            if forced || is_background_fetch_enabled(&state) {
                 let claimed = forced
                     || state
                         .jobs
@@ -209,37 +227,39 @@ async fn run_pending_cover_pass(app: &AppHandle, state: &AppState, forced: bool)
         return;
     }
 
+    // Counts only the requests of this pass, not those of a search in the UI.
+    let stores = state.cover_archive.counting_own_answers();
     let total = album_ids.len();
     let mut processed = 0usize;
-    publish_cover_sync_progress(
-        app,
-        state,
-        CoverSyncProgress {
+    let mut pace = ProgressPace::default();
+    let mut report = |processed: usize| {
+        let progress = CoverSyncProgress {
             running: true,
             processed,
             total,
-        },
-    );
+        };
+        if pace.is_due(Instant::now()) {
+            publish_cover_sync_progress(app, state, progress);
+        } else {
+            store_cover_sync_progress(state, progress);
+        }
+    };
+    report(processed);
 
     debug!("Background cover worker: inspecting {total} albums lacking covers");
     for album_id in album_ids {
-        if !forced && !is_background_fetch_enabled(state).await {
+        if !forced && !is_background_fetch_enabled(state) {
             break;
         }
+        let sent_before = stores.sent_requests();
         if let Ok(Some(item)) = state.db.get_album_cover_context(album_id).await {
-            process_one_album(app, state, item).await;
+            process_one_album(app, state, &stores, item).await;
         }
         processed += 1;
-        publish_cover_sync_progress(
-            app,
-            state,
-            CoverSyncProgress {
-                running: true,
-                processed,
-                total,
-            },
-        );
-        tokio::time::sleep(INTER_ALBUM_DELAY).await;
+        report(processed);
+        if processed < total && stores.sent_requests() != sent_before {
+            tokio::time::sleep(INTER_ALBUM_DELAY).await;
+        }
     }
 
     publish_cover_sync_progress(
@@ -256,6 +276,7 @@ async fn run_pending_cover_pass(app: &AppHandle, state: &AppState, forced: bool)
 async fn process_one_album(
     app: &AppHandle,
     state: &AppState,
+    stores: &CoverArtArchiveClient,
     item: storage::AlbumCoverLookupContext,
 ) {
     let ctx = crate::commands::metadata::album_lookup_context_from_storage(&item);
@@ -269,7 +290,7 @@ async fn process_one_album(
         .as_deref()
         .map(str::trim)
         .filter(|m| !m.is_empty())
-        && let Ok(path) = state.cover_archive.fetch_and_cache_cover(mbid).await
+        && let Ok(path) = stores.fetch_and_cache_cover(mbid).await
     {
         let public_url = format!("https://coverartarchive.org/release/{mbid}/front-500");
         persist_and_emit(
@@ -285,8 +306,7 @@ async fn process_one_album(
     }
 
     // 2. Otherwise require high-confidence metadata match (`>= BACKGROUND_AUTO_ACCEPT_SCORE`).
-    let Some(cand) = state
-        .cover_archive
+    let Some(cand) = stores
         .find_high_confidence_cover(&album.title, &album.album_artist, &ctx, Some(&state.mb))
         .await
     else {
@@ -303,8 +323,7 @@ async fn process_one_album(
         return;
     };
 
-    match state
-        .cover_archive
+    match stores
         .download_cover_from_url(&cand.full_url, &format!("album_{}", album.id))
         .await
     {
@@ -362,13 +381,18 @@ async fn persist_and_emit(
             .db
             .set_album_remote_cover_url(album_id, Some(&url))
             .await;
-        sync_cover_to_discord_cache(
-            state,
-            Some(album_id),
-            Some(&album.album_artist),
-            Some(&album.title),
-            &url,
+        // It asks the engine and writes to Discord's socket, so it stays off the async threads.
+        let (state, artist, title) = (
+            state.clone(),
+            album.album_artist.clone(),
+            album.title.clone(),
         );
+        let synced = tokio::task::spawn_blocking(move || {
+            sync_cover_to_discord_cache(&state, Some(album_id), Some(&artist), Some(&title), &url);
+        });
+        if let Err(e) = synced.await {
+            warn!("Failed to pass the cover of album #{album_id} to Discord: {e}");
+        }
     }
 
     if let Some(cover_path) = state.cover_versions.url_opt(album_id, Some(&path_str)) {
@@ -386,3 +410,7 @@ async fn persist_and_emit(
         );
     }
 }
+
+#[cfg(test)]
+#[path = "background_covers_test.rs"]
+mod tests;

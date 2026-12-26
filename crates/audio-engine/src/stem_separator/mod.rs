@@ -15,7 +15,9 @@ mod project;
 use crate::analysis::decode_stereo_for_stems;
 use crate::error::AudioEngineError;
 use crate::hpss::separate_stereo_hpss;
-use crate::model_manager::{cached_file_sha256, get_stem_projects_cache_dir, get_stems_cache_dir};
+use crate::model_manager::{
+    BUILT_IN_STEM_ENGINE_ID, cached_file_sha256, get_stem_projects_cache_dir, get_stems_cache_dir,
+};
 use crate::wav::{sync_file, write_wav_file_stereo_unsynced};
 pub use crate::wav::{write_wav_file, write_wav_file_stereo};
 use Stage::{Hpf, Lpf};
@@ -43,7 +45,6 @@ impl StemSeparator {
     pub fn separate_track(
         input_path: impl AsRef<Path>,
         track_id: i64,
-        model_id: &str,
         mut progress_cb: Option<ProgressCallback>,
     ) -> Result<StemSeparationData, AudioEngineError> {
         let input_path = input_path.as_ref();
@@ -64,7 +65,7 @@ impl StemSeparator {
         let result = StemSeparationData {
             track_id,
             file_hash,
-            model_name: model_id.to_string(),
+            model_name: BUILT_IN_STEM_ENGINE_ID.to_string(),
             stems_dir: stems_dir.to_string_lossy().to_string(),
             vocals_path: vocals_path.to_string_lossy().to_string(),
             drums_path: drums_path.to_string_lossy().to_string(),

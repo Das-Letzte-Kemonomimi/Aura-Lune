@@ -1,6 +1,6 @@
 //! The shuffled order of the queue and how it follows changes.
 
-use super::mutate::{partition_and_move, slot_after_move};
+use super::mutate::partition_and_move;
 use super::*;
 
 /// Returns a new shuffle seed: the system clock mixed with a call counter
@@ -223,13 +223,13 @@ impl PlaybackQueue {
         if !self.shuffle || self.shuffle_order.len() != self.items.len() {
             return false;
         }
-        let Some(old_to_new) =
+        let Some(block_move) =
             partition_and_move(&mut self.shuffle_order, from_positions, insert_slot)
         else {
             return false;
         };
         if let Some(slot) = self.vacated_slot {
-            self.vacated_slot = Some(slot_after_move(&old_to_new, slot));
+            self.vacated_slot = Some(block_move.slot_after(slot));
         }
         self.align_shuffle_cursor();
         self.bump_items_revision();

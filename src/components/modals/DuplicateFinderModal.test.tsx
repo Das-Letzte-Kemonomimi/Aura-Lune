@@ -91,7 +91,6 @@ describe('DuplicateFinderModal', () => {
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith('delete_track_record', {
         trackId: 1,
-        deleteFile: false,
       });
     });
   });
