@@ -54,4 +54,4 @@ pub use pipeline::{
 };
 pub use self_test::{test_dsp_engine, test_processor};
 pub use stem_separator::{StemSeparator, write_wav_file, write_wav_file_stereo};
-pub use transcoder::Transcoder;
+pub use transcoder::{Transcoder, WhenTaken};

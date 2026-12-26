@@ -909,6 +909,8 @@
     "transcodeTargetExistsTitle": "Plik już istnieje",
     "transcodeTargetExists": "Istnieje już plik „{0}”. Zastąpić go czy zachować oba i zapisać eksport jako „{1}”?",
     "transcodeTargetProtected": "Plik „{0}” jest w Twojej bibliotece albo to właśnie jego eksportujesz, więc nie zostanie zastąpiony. Zachowaj oba, aby zapisać eksport jako „{1}”.",
+    "transcodeTargetExistsOnly": "Istnieje już plik „{0}”. Zastąpić go?",
+    "transcodeTargetProtectedOnly": "Plik „{0}” jest w Twojej bibliotece albo to właśnie jego eksportujesz, więc nie zostanie zastąpiony. Wybierz dla eksportu inną nazwę lub inny folder.",
     "transcodeReplaceFile": "Zastąp",
     "transcodeKeepBoth": "Zachowaj oba",
     "transcodeAutoEnqueue": "Automatycznie dodaj wyrenderowany utwór do kolejki",

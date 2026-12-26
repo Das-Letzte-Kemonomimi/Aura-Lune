@@ -15,6 +15,7 @@ use effects::link_effects;
 use encoder::link_encoder;
 use gst::prelude::*;
 use gstreamer as gst;
+pub use output::WhenTaken;
 use run::{run_to_end, seek_to_range};
 use std::path::{Path, PathBuf};
 use tracing::{debug, error, info, warn};
@@ -62,7 +63,7 @@ impl Transcoder {
             format,
             dsp_settings,
             time_range,
-            || false,
+            || WhenTaken::AddNumber,
             None::<fn(f64, u64, u64)>,
         )
     }
@@ -72,17 +73,16 @@ impl Transcoder {
     /// The output is written to a new `<target>.partial` and gets its final name only after EOS, so an
     /// interrupted or failed export never leaves a half-written file or destroys an existing one.
     ///
-    /// `may_replace` is asked only if there is a file at the output path once the export is
-    /// finished: a long one leaves time for a file to appear or to become part of the library.
-    /// Without its consent that file is kept, and the export is called `<name> (2)`,
-    /// `<name> (3)`, … Returns the path of the written file.
+    /// `when_taken` is asked only if there is a file at the output path once the export is finished:
+    /// a long one leaves time for a file to appear or to become part of the library. Returns the
+    /// path of the written file, which has a number after [`WhenTaken::AddNumber`].
     pub fn transcode_with_dsp_and_progress<F>(
         input_path: impl AsRef<Path>,
         output_path: impl AsRef<Path>,
         format: ExportFormat,
         dsp_settings: Option<&DspExportSettings>,
         time_range: Option<&TimeRange>,
-        may_replace: impl FnOnce() -> bool,
+        when_taken: impl FnOnce() -> WhenTaken,
         progress_cb: Option<F>,
     ) -> Result<PathBuf, AudioEngineError>
     where
@@ -125,7 +125,7 @@ impl Transcoder {
             progress_cb,
         )
         .and_then(|()| {
-            output::move_into_place(&partial, &output, may_replace).map_err(AudioEngineError::Io)
+            output::move_into_place(&partial, &output, when_taken).map_err(AudioEngineError::Io)
         });
         if result.is_err() {
             let _ = std::fs::remove_file(&partial);

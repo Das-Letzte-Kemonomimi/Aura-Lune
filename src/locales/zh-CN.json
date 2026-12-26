@@ -909,6 +909,8 @@
     "transcodeTargetExistsTitle": "文件已存在",
     "transcodeTargetExists": "已存在名为“{0}”的文件。要替换它，还是保留两者并将导出文件保存为“{1}”？",
     "transcodeTargetProtected": "“{0}”在您的音乐库中，或者就是正在导出的文件，因此不会被替换。选择保留两者，导出文件将保存为“{1}”。",
+    "transcodeTargetExistsOnly": "已存在名为“{0}”的文件。要替换它吗？",
+    "transcodeTargetProtectedOnly": "“{0}”在您的音乐库中，或者就是正在导出的文件，因此不会被替换。请为导出文件选择其他名称或文件夹。",
     "transcodeReplaceFile": "替换",
     "transcodeKeepBoth": "保留两者",
     "transcodeAutoEnqueue": "完成后自动将生成的曲目加入队列",
