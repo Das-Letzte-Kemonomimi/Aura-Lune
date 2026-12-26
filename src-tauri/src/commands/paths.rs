@@ -138,11 +138,6 @@ pub fn ensure_exportable(chosen: &Path) -> Result<PathBuf, CommandError> {
     if resolved.is_dir() {
         return Err(CommandError::validation("The target is a folder"));
     }
-    if domain::paths::is_picked_portal_file(&resolved) && resolved.exists() {
-        return Err(CommandError::validation(
-            "The target file already exists. Choose another name.",
-        ));
-    }
     Ok(resolved)
 }
 

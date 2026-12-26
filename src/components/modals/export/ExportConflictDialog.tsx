@@ -14,6 +14,14 @@ export interface ExportConflictDialogProps {
   onKeepBoth: () => void;
 }
 
+function conflictMessage({ settings }: Translations, { path, freePath, replaceable }: ExportConflict): string {
+  const name = basenameOf(path);
+  if (freePath === null) {
+    return fmt(replaceable ? settings.transcodeTargetExistsOnly : settings.transcodeTargetProtectedOnly, name);
+  }
+  return fmt(replaceable ? settings.transcodeTargetExists : settings.transcodeTargetProtected, name, basenameOf(freePath));
+}
+
 /** Asks what to do about a file at the output path. One that must be kept can only be kept. */
 export const ExportConflictDialog: React.FC<ExportConflictDialogProps> = ({
   loc,
@@ -23,7 +31,6 @@ export const ExportConflictDialog: React.FC<ExportConflictDialogProps> = ({
   onKeepBoth,
 }) => {
   const titleId = useId();
-  const message = conflict.replaceable ? loc.settings.transcodeTargetExists : loc.settings.transcodeTargetProtected;
   return (
     <ModalShell onClose={onClose} layer="tool" size="sm" labelledBy={titleId}>
       <ModalHeader
@@ -35,9 +42,7 @@ export const ExportConflictDialog: React.FC<ExportConflictDialogProps> = ({
         closeLabel={loc.common.cancel}
       />
       <ModalBody>
-        <p className="text-ui wrap-anywhere text-fg-secondary">
-          {fmt(message, basenameOf(conflict.path), basenameOf(conflict.freePath))}
-        </p>
+        <p className="text-ui wrap-anywhere text-fg-secondary">{conflictMessage(loc, conflict)}</p>
       </ModalBody>
       <ModalFooter>
         <Button onClick={onClose}>{loc.common.cancel}</Button>
@@ -46,9 +51,11 @@ export const ExportConflictDialog: React.FC<ExportConflictDialogProps> = ({
             {loc.settings.transcodeReplaceFile}
           </Button>
         )}
-        <Button variant="primary" onClick={onKeepBoth}>
-          {loc.settings.transcodeKeepBoth}
-        </Button>
+        {conflict.freePath !== null && (
+          <Button variant="primary" onClick={onKeepBoth}>
+            {loc.settings.transcodeKeepBoth}
+          </Button>
+        )}
       </ModalFooter>
     </ModalShell>
   );

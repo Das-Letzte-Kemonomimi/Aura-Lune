@@ -445,7 +445,7 @@ export function useTranscodeManager({
   }, [exportConflict, runExport]);
 
   const handleKeepBothExports = useCallback(async () => {
-    if (!exportConflict) return;
+    if (!exportConflict?.freePath) return;
     setExportConflict(null);
     await runExport(exportConflict.request, exportConflict.freePath, false);
   }, [exportConflict, runExport]);

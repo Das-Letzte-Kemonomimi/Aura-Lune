@@ -299,6 +299,18 @@ describe('useTranscodeManager', () => {
       expect(callsOf('transcode_file')).toEqual([]);
     });
 
+    it('offers no second name where only the picked one can be used', async () => {
+      answerCommands({ check_export_target: { status: 'exists', free_path: null } });
+      const { result } = await startExport();
+
+      expect(result.current.exportConflict).toMatchObject({ replaceable: true, freePath: null });
+      await act(() => result.current.handleKeepBothExports());
+      expect(callsOf('transcode_file')).toEqual([]);
+
+      await act(() => result.current.handleReplaceExportTarget());
+      expect(callsOf('transcode_file')).toMatchObject([{ outputPath: '/path/to/audio.opus', allowOverwrite: true }]);
+    });
+
     it('asks about the file of a loop export too, under the name of the current range', async () => {
       answerCommands(exists);
       const { result } = renderHook(() => useTranscodeManager(createProps()));

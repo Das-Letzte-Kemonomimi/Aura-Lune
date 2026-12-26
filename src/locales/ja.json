@@ -909,6 +909,8 @@
     "transcodeTargetExistsTitle": "ファイルが既に存在します",
     "transcodeTargetExists": "「{0}」という名前のファイルが既にあります。置き換えますか？それとも両方を残し、エクスポートを「{1}」として保存しますか？",
     "transcodeTargetProtected": "「{0}」はライブラリ内の曲、またはエクスポート元のファイルのため、置き換えられません。両方を残すと、エクスポートは「{1}」として保存されます。",
+    "transcodeTargetExistsOnly": "「{0}」という名前のファイルが既にあります。置き換えますか？",
+    "transcodeTargetProtectedOnly": "「{0}」はライブラリ内の曲、またはエクスポート元のファイルのため、置き換えられません。エクスポートには別の名前またはフォルダーを選んでください。",
     "transcodeReplaceFile": "置き換える",
     "transcodeKeepBoth": "両方を残す",
     "transcodeAutoEnqueue": "完了後に変換済みトラックを自動でキューに追加",

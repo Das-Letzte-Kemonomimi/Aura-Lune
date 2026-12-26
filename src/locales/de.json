@@ -909,6 +909,8 @@
     "transcodeTargetExistsTitle": "Datei existiert bereits",
     "transcodeTargetExists": "Es gibt bereits eine Datei namens „{0}“. Ersetzen oder beide behalten und den Export als „{1}“ speichern?",
     "transcodeTargetProtected": "„{0}“ ist in deiner Bibliothek oder ist die Datei, die du exportierst, und wird daher nicht ersetzt. Behalte beide, um den Export als „{1}“ zu speichern.",
+    "transcodeTargetExistsOnly": "Es gibt bereits eine Datei namens „{0}“. Ersetzen?",
+    "transcodeTargetProtectedOnly": "„{0}“ ist in deiner Bibliothek oder ist die Datei, die du exportierst, und wird daher nicht ersetzt. Wähle für den Export einen anderen Namen oder Ordner.",
     "transcodeReplaceFile": "Ersetzen",
     "transcodeKeepBoth": "Beide behalten",
     "transcodeAutoEnqueue": "Gerenderten Titel nach Fertigstellung automatisch zur Warteschlange hinzufügen",
