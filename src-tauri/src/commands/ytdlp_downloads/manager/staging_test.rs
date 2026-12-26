@@ -1,14 +1,31 @@
 use super::*;
 
+/// Dates a file or a folder. Windows needs the right to change attributes for that, which a
+/// read-only handle lacks, and opens a folder only with the backup flag.
+fn set_modified(path: &Path, time: SystemTime) {
+    let mut options = File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        options
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    #[cfg(not(windows))]
+    options.read(true);
+    options.open(path).unwrap().set_modified(time).unwrap();
+}
+
 #[test]
 fn a_locked_folder_is_left_alone_however_old_it_is() {
     let dest = std::env::temp_dir().join(format!("auralune-staging-{}", random_id()));
     let running = Staging::create(&dest, "ytdlp-1").unwrap();
     let root = running.root.clone();
     let then = SystemTime::now() - 2 * ABANDONED_AFTER;
-    let age = |path: &Path| File::open(path).unwrap().set_modified(then).unwrap();
-    age(&root.join(LOCK_FILE));
-    age(&root);
+    set_modified(&root.join(LOCK_FILE), then);
+    set_modified(&root, then);
 
     remove_abandoned(&dest);
     assert!(root.exists());
