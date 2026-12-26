@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Windows Installer (NSIS) — self-updating",
     "kindWindowsPortable": "Windows Portable (.zip) — self-updating",
     "kindWindowsPortableReadOnly": "Windows Portable (.zip) — read-only",
-    "noticeWindowsPortable": "This portable folder is read-only (or no portable archive is available in this release), so it cannot update itself. Download the new archive from the release page and replace the folder."
+    "noticeWindowsPortable": "This portable folder is read-only (or no portable archive is available in this release), so it cannot update itself. Download the new archive from the release page and replace the folder.",
+    "previousTitle": "Previous version",
+    "previousRow": "Go back one version",
+    "previousDesc": "If something does not work since the last update.",
+    "previousNone": "There is no older version you can go back to.",
+    "previousButton": "Go back…",
+    "previousConfirmTitle": "Go back to Auralune {0}?",
+    "previousConfirm": "Auralune downloads that version and starts it after a restart. Your music, playlists and settings stay, and a safety copy of your library is made first. You can update again at any time.",
+    "previousDownloading": "Downloading version {0}… {1}%",
+    "previousReady": "Version {0} is ready. Restart Auralune to go back to it."
   },
   "tools": {
     "title": "External tools",
@@ -3383,6 +3392,7 @@
       "watched_folders": "Before a change in the music folders",
       "library_regroup": "Before regrouping the library",
       "app_update": "Before an app update",
+      "app_downgrade": "Before going back to an older version",
       "repair_database": "Before repairing the database",
       "unknown": "Automatic copy"
     }

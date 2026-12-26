@@ -19,6 +19,8 @@ const DAMAGED_COPIES_KEPT: usize = 2;
 /// Copies from before an update of the app, which do not push out the others.
 const UPDATE_PREFIX: &str = "library-pre-update-";
 const UPDATE_COPIES_KEPT: usize = 2;
+/// Copies from before going back to an older version of the app, with a limit of their own too.
+const DOWNGRADE_PREFIX: &str = "library-pre-downgrade-";
 
 /// What was about to happen when a copy was made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +43,8 @@ pub enum CopyReason {
     LibraryRegroup,
     /// The first start of a version that changes the database.
     AppUpdate,
+    /// Going back to the previous version of the app.
+    AppDowngrade,
     #[serde(other)]
     Unknown,
 }
@@ -65,6 +69,7 @@ const PREFIXES: &[(&str, CopyReason)] = &[
     ("library-pre-watch-", CopyReason::WatchedFolders),
     ("library-pre-regroup-", CopyReason::LibraryRegroup),
     (UPDATE_PREFIX, CopyReason::AppUpdate),
+    (DOWNGRADE_PREFIX, CopyReason::AppDowngrade),
 ];
 
 /// The JSON file next to a copy.
@@ -345,6 +350,28 @@ pub(crate) async fn make_copy_before_update(data_dir: &Path) -> Result<(), Comma
     tokio::task::spawn_blocking(move || {
         staged.persist(&target)?;
         prune_backups(&dir, UPDATE_PREFIX, UPDATE_COPIES_KEPT);
+        Ok(())
+    })
+    .await?
+}
+
+/// Keeps a copy of the library before an older version of the app gets it.
+pub async fn make_copy_before_downgrade(
+    db: &Database,
+    data_dir: &Path,
+) -> Result<(), CommandError> {
+    let dir = copies_dir(data_dir);
+    let target = {
+        let dir = dir.clone();
+        tokio::task::spawn_blocking(move || next_backup_path(&dir, DOWNGRADE_PREFIX)).await??
+    };
+    let staged = StagedFile::beside(&target);
+    db.library_backup_into(staged.path()).await.map_err(|e| {
+        CommandError::from(e).context("Nothing was changed: could not make a safety copy")
+    })?;
+    tokio::task::spawn_blocking(move || {
+        staged.persist(&target)?;
+        prune_backups(&dir, DOWNGRADE_PREFIX, UPDATE_COPIES_KEPT);
         Ok(())
     })
     .await?

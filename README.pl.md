@@ -202,7 +202,7 @@ Pełna lista jest w [macierzy funkcji](docs/FEATURE_MATRIX.md) (po angielsku). S
   - **MPRIS v2 (D-Bus)** i ikona w **zasobniku systemowym** (KDE Plasma, GNOME, klawisze multimedialne).
   - **Waybar / Hyprland / Sway IPC**: atomowy status JSON (`$XDG_RUNTIME_DIR/auralune/auralune.json`) oraz kanały sterowania FIFO i Unix socket.
   - **Discord Rich Presence**, scrobbling **Last.fm i ListenBrainz**, **dwa tryby regulacji głośności** (Natychmiastowy / Płynny) oraz **kopia zapasowa profilu**.
-- **Aktualizacje w aplikacji**: dla instalatora jednym poleceniem i obu wersji dla Windows, z podglądem zmian i weryfikacją sumy SHA-256.
+- **Aktualizacje w aplikacji**: dla instalatora jednym poleceniem i obu wersji dla Windows, z podglądem zmian, weryfikacją sumy SHA-256 i możliwością powrotu do poprzedniej wersji.
 
 </details>
 

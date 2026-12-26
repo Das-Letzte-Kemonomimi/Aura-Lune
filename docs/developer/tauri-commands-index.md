@@ -4,7 +4,7 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 347
+- **Registered commands:** 349
 - **Command modules:** 66
 - **Events:** 24 (1 built-in Tauri)
 
@@ -692,8 +692,10 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `check_for_update` | async | 1 | — |
+| `find_previous_version` | async | 2 | The release before this one, if this installation can go back to it. |
 | `get_build_info` | async | 1 | Version, commit, channel and installation kind of the running app. |
 | `get_cached_update_info` | async | 1 | The last saved check result (no network), to show the badge right after start-up. |
+| `install_previous_version` | async | 1 | Installs the release before this one, like an update. |
 | `install_update` | async | 1 | Downloads, verifies (SHA-256) and replaces/stages the update for self-updating installations. |
 | `restart_after_update` | async | 1 | Quits the app the normal way (queue and volume saved in `RunEvent::Exit`) and starts the new version or update helper. |
 

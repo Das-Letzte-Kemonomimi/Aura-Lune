@@ -77,6 +77,7 @@ The UI reads and writes only the keys in `commands/ui_settings.rs`, which mirror
 - All GitHub traffic runs in Rust. The WebView CSP blocks it, and `tests/it/security_config_test.rs` must keep passing: never loosen `connect-src`.
 - **Single stable release track**: all update checks compare `releases/latest` with the running version via `domain::version::is_newer`.
 - Only https asset URLs on `github.com` / `*.githubusercontent.com`. A SHA-256 (the asset `digest` or a `SHA256SUMS` line) is required, otherwise `install_update` refuses with `validation`. On Linux AppImage, the download is verified, ELF-checked, `chmod 755`'d and atomically renamed over `$APPIMAGE`; Windows installs handle NSIS/Portable via `platform::updater`.
+- **Going back a version** (`find_previous_version`, `install_previous_version`): the newest older stable release, but none before `storage::schema::OLDEST_COMPATIBLE_RELEASE`. It makes a safety copy first, then uses the download, checksum and restart of an update.
 - Self-install applies only to managed install kinds (`app_image_managed`, etc.); other install kinds get a notice. The background check (`setup/update_checker.rs`) only emits `auralune://update-checked` (every result, also "up to date"); nothing downloads without the user.
 
 ## Cross-Platform Boundary & Plugins

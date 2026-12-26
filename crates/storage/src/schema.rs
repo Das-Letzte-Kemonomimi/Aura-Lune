@@ -6,6 +6,14 @@ use tracing::warn;
 /// The newest `PRAGMA user_version`, the one [`Database::run_migrations`] ends with.
 pub const SCHEMA_VERSION: i32 = 30;
 
+/// The oldest release that still works with a library of [`SCHEMA_VERSION`]. The app offers to go
+/// back to the previous release only from this one on. Raise it to the release being prepared when a
+/// migration changes something that older releases read or write; a new table or index does not.
+pub const OLDEST_COMPATIBLE_RELEASE: &str = "3.2.0";
+/// The `PRAGMA user_version` that release ends with. The migrations after it run again when somebody
+/// goes back a version and then updates, so they must be safe to repeat.
+pub const OLDEST_COMPATIBLE_SCHEMA: i32 = 29;
+
 /// Copies `listening_history` into `play_events` (v10, and once more in v22 before the drop).
 /// `INSERT OR IGNORE` on the unique `play_key` skips rows that were already copied.
 pub(crate) const COPY_LISTENING_HISTORY_SQL: &str = r#"

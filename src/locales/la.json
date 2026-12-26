@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Installer Windows (NSIS) — se renovans",
     "kindWindowsPortable": "Windows Portable (.zip) — se renovans",
     "kindWindowsPortableReadOnly": "Windows Portable (.zip) — lectio sola",
-    "noticeWindowsPortable": "Hoc directorium portabile solum legi potest (aut archivum portabile in hac editione deest), itaque se ipsum renovare non potest. Novum archivum ex pagina editionis detrahe et directorium substitue."
+    "noticeWindowsPortable": "Hoc directorium portabile solum legi potest (aut archivum portabile in hac editione deest), itaque se ipsum renovare non potest. Novum archivum ex pagina editionis detrahe et directorium substitue.",
+    "previousTitle": "Versio prior",
+    "previousRow": "Ad priorem versionem redi",
+    "previousDesc": "Si quid post novissimam renovationem non operatur.",
+    "previousNone": "Nulla versio vetustior est ad quam redire possis.",
+    "previousButton": "Redi…",
+    "previousConfirmTitle": "Redire ad Auralune {0}?",
+    "previousConfirm": "Auralune eam versionem implebit et, cum iterum inceperis, aperiet. Musica, indices et optiones manent, et prius exemplar tutelae bibliothecae fit. Quandocumque vis, iterum renovare potes.",
+    "previousDownloading": "Versio {0} impletur… {1}%",
+    "previousReady": "Versio {0} parata est. Auralune iterum incipe ut ad eam redeas."
   },
   "tools": {
     "title": "Instrumenta externa",
@@ -3383,6 +3392,7 @@
       "watched_folders": "Ante plicas musicas mutatas",
       "library_regroup": "Ante bibliothecam denuo digestam",
       "app_update": "Ante applicationis renovationem",
+      "app_downgrade": "Ante reditum ad versionem vetustiorem",
       "repair_database": "Ante repositorium reparatum",
       "unknown": "Exemplar sponte factum"
     }

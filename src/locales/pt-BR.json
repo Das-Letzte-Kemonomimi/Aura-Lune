@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Instalador do Windows (NSIS) — autoatualização",
     "kindWindowsPortable": "Windows Portátil (.zip) — autoatualização",
     "kindWindowsPortableReadOnly": "Windows Portátil (.zip) — somente leitura",
-    "noticeWindowsPortable": "Esta pasta portátil é somente leitura (ou não há arquivo portátil neste lançamento), então não pode se atualizar sozinha. Baixe o novo arquivo na página de lançamentos e substitua a pasta."
+    "noticeWindowsPortable": "Esta pasta portátil é somente leitura (ou não há arquivo portátil neste lançamento), então não pode se atualizar sozinha. Baixe o novo arquivo na página de lançamentos e substitua a pasta.",
+    "previousTitle": "Versão anterior",
+    "previousRow": "Voltar uma versão",
+    "previousDesc": "Se algo não funciona desde a última atualização.",
+    "previousNone": "Não há uma versão mais antiga para a qual voltar.",
+    "previousButton": "Voltar…",
+    "previousConfirmTitle": "Voltar para o Auralune {0}?",
+    "previousConfirm": "O Auralune baixa essa versão e a abre depois de reiniciar. Suas músicas, playlists e configurações continuam, e antes é feita uma cópia de segurança da biblioteca. Você pode atualizar de novo quando quiser.",
+    "previousDownloading": "Baixando a versão {0}… {1}%",
+    "previousReady": "A versão {0} está pronta. Reinicie o Auralune para voltar a ela."
   },
   "tools": {
     "title": "Ferramentas externas",
@@ -3383,6 +3392,7 @@
       "watched_folders": "Antes de uma mudança nas pastas de música",
       "library_regroup": "Antes de reagrupar a biblioteca",
       "app_update": "Antes de uma atualização do aplicativo",
+      "app_downgrade": "Antes de voltar para uma versão mais antiga",
       "repair_database": "Antes de reparar o banco de dados",
       "unknown": "Cópia automática"
     }

@@ -136,6 +136,9 @@
   - Backup files with parts to choose from (settings, sound, themes, playlists, favourites, plays); they work on another computer and never hold sign-ins.
   - Resets per part, a library rebuild that keeps favourites, ratings, plays and playlists, and a safety copy before every change.
   - Database check and repair, clearing caches, redoing song analysis.
+- [x] **Updates (Settings → Updates)**:
+  - Installs updates itself for the `install.sh` AppImage and both Windows versions, verified with SHA-256.
+  - Goes back to the previous version, after a safety copy of the library.
 - [x] **Fast incremental scanning**:
   - Detects changes by path, size and mtime; hashes are computed only on modification.
 - [x] **Live folder watching (inotify)**:

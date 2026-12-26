@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Windows 安装包 (NSIS) — 自动更新",
     "kindWindowsPortable": "Windows 便携版 (.zip) — 自动更新",
     "kindWindowsPortableReadOnly": "Windows 便携版 (.zip) — 只读",
-    "noticeWindowsPortable": "此便携版文件夹为只读（或此版本没有提供便携版压缩包），无法自动更新。请从发布页面下载新压缩包并替换文件夹。"
+    "noticeWindowsPortable": "此便携版文件夹为只读（或此版本没有提供便携版压缩包），无法自动更新。请从发布页面下载新压缩包并替换文件夹。",
+    "previousTitle": "上一个版本",
+    "previousRow": "回到上一个版本",
+    "previousDesc": "如果上次更新后有功能不正常。",
+    "previousNone": "没有可以回到的旧版本。",
+    "previousButton": "回到旧版…",
+    "previousConfirmTitle": "回到 Auralune {0}？",
+    "previousConfirm": "Auralune 会下载该版本，并在重启后启动它。您的音乐、播放列表和设置都会保留，并会先为音乐库创建安全副本。您可以随时再次更新。",
+    "previousDownloading": "正在下载版本 {0}… {1}%",
+    "previousReady": "版本 {0} 已就绪。重启 Auralune 即可回到该版本。"
   },
   "tools": {
     "title": "外部工具",
@@ -3383,6 +3392,7 @@
       "watched_folders": "更改音乐文件夹前",
       "library_regroup": "重新分组音乐库前",
       "app_update": "更新应用之前",
+      "app_downgrade": "回到旧版本之前",
       "repair_database": "修复数据库前",
       "unknown": "自动副本"
     }

@@ -2891,7 +2891,16 @@
     "kindWindowsNsis": "Instalator Windows (NSIS) — autoaktualizacja",
     "kindWindowsPortable": "Wersja przenośna Windows (.zip) — autoaktualizacja",
     "kindWindowsPortableReadOnly": "Wersja przenośna Windows (.zip) — tylko do odczytu",
-    "noticeWindowsPortable": "Ten folder wersji przenośnej jest tylko do odczytu (lub w tym wydaniu brakuje archiwum przenośnego), więc nie może się sam zaktualizować. Pobierz nowe archiwum ze strony wydania i zastąp folder."
+    "noticeWindowsPortable": "Ten folder wersji przenośnej jest tylko do odczytu (lub w tym wydaniu brakuje archiwum przenośnego), więc nie może się sam zaktualizować. Pobierz nowe archiwum ze strony wydania i zastąp folder.",
+    "previousTitle": "Poprzednia wersja",
+    "previousRow": "Wróć o jedną wersję",
+    "previousDesc": "Jeśli od ostatniej aktualizacji coś nie działa.",
+    "previousNone": "Nie ma starszej wersji, do której można wrócić.",
+    "previousButton": "Wróć…",
+    "previousConfirmTitle": "Wrócić do Auralune {0}?",
+    "previousConfirm": "Auralune pobierze tę wersję i uruchomi ją po ponownym starcie. Muzyka, playlisty i ustawienia zostaną, a wcześniej powstanie kopia bezpieczeństwa biblioteki. W każdej chwili możesz znów zaktualizować program.",
+    "previousDownloading": "Pobieranie wersji {0}… {1}%",
+    "previousReady": "Wersja {0} jest gotowa. Uruchom Auralune ponownie, aby do niej wrócić."
   },
   "tools": {
     "title": "Narzędzia zewnętrzne",
@@ -3383,6 +3392,7 @@
       "watched_folders": "Przed zmianą w folderach z muzyką",
       "library_regroup": "Przed ponownym grupowaniem biblioteki",
       "app_update": "Przed aktualizacją aplikacji",
+      "app_downgrade": "Przed powrotem do starszej wersji",
       "repair_database": "Przed naprawą bazy danych",
       "unknown": "Kopia automatyczna"
     }
