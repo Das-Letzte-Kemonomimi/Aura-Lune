@@ -309,3 +309,26 @@ async fn a_whole_list_has_the_order_of_its_pages() {
         assert_same_order(&db, without_copies).await;
     }
 }
+
+#[tokio::test]
+async fn an_artist_never_gets_the_picture_of_the_songs_without_an_album() {
+    let db = setup_test_db().await;
+    let mut albums = Vec::new();
+    for title in ["Unknown Album", "Real"] {
+        let album = db.upsert_album(title, "Aiko", None, Some("/c.jpg"), None);
+        albums.push(album.await.unwrap());
+    }
+    add(&db, "a", "Aiko", |t| t.album_id = Some(albums[0])).await;
+    add(&db, "b", "Aiko", |t| t.album_id = Some(albums[1])).await;
+    add(&db, "c", "Yui", |t| t.album_id = Some(albums[0])).await;
+
+    let covers: BTreeMap<String, Option<i64>> = db
+        .list_library_artists()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|artist| (artist.name, artist.cover_album_id))
+        .collect();
+    assert_eq!(covers["Aiko"], Some(albums[1]));
+    assert_eq!(covers["Yui"], None);
+}

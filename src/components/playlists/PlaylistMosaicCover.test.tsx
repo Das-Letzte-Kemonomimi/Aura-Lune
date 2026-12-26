@@ -77,4 +77,27 @@ describe('PlaylistMosaicCover', () => {
     fireEvent.error(container.querySelector('img')!);
     expect(frame.getAttribute('data-cover-count')).toBe('0');
   });
+
+  it('fills the place of a cover that cannot load with the next one', () => {
+    const { container } = render(<PlaylistMosaicCover coverUrls={['/c1.jpg', '/c2.jpg', '/c3.jpg', '/c4.jpg', '/c5.jpg']} />);
+    fireEvent.error(container.querySelector('img[src="/c2.jpg"]')!);
+    expect([...container.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual(['/c1.jpg', '/c3.jpg', '/c4.jpg', '/c5.jpg']);
+  });
+
+  it('shows the last cover left in high resolution, and the icon when that fails too', () => {
+    const url = (id: number, size: number) => `auralune-media://localhost/cover/track/${id}?s=${size}&v=1`;
+    const { container } = render(<PlaylistMosaicCover coverUrls={[url(1, 256), url(2, 256)]} highRes />);
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(url(2, 768));
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('never shows one shared cover for the songs without an album', () => {
+    const none: AlbumRecord = { id: 1, title: 'Unknown Album', album_artist: 'X', year: null, cover_path: '/shared.jpg', is_placeholder: true };
+    const { container } = render(
+      <PlaylistMosaicCover coverUrls={['/own1.jpg', '/own2.jpg']} coverAlbumIds={[1, 1]} albumsById={new Map([[1, none]])} />,
+    );
+    expect([...container.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual(['/own1.jpg', '/own2.jpg']);
+  });
 });

@@ -247,9 +247,11 @@ export const AlbumTile = React.memo(function AlbumTile({
                   {loc.covers.matchCover}
                 </MenuItem>
               )}
-              <MenuItem icon={<Search size={14} />} onClick={() => { setMenuOpen(false); actions.musicBrainz(album); }}>
-                MusicBrainz
-              </MenuItem>
+              {!album.is_placeholder && (
+                <MenuItem icon={<Search size={14} />} onClick={() => { setMenuOpen(false); actions.musicBrainz(album); }}>
+                  MusicBrainz
+                </MenuItem>
+              )}
             </Popover>
           </div>
         </div>
@@ -324,9 +326,11 @@ export const AlbumRow = React.memo(function AlbumRow({ album, stats, durText, pl
             <Sparkles />
           </IconButton>
         )}
-        <IconButton variant="secondary" size="sm" label="MusicBrainz" onClick={() => actions.musicBrainz(album)}>
-          <Search />
-        </IconButton>
+        {!album.is_placeholder && (
+          <IconButton variant="secondary" size="sm" label="MusicBrainz" onClick={() => actions.musicBrainz(album)}>
+            <Search />
+          </IconButton>
+        )}
       </div>
     </Card>
   );

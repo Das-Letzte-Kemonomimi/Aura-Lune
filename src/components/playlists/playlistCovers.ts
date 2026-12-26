@@ -7,6 +7,8 @@ export interface ResolveMosaicCoversInput {
   customCoverUrl?: string | null;
   albumsById?: ReadonlyMap<number, AlbumRecord>;
   highRes?: boolean;
+  /** Addresses that could not be loaded. The next covers take their place. */
+  failed?: ReadonlySet<string>;
 }
 
 /**
@@ -19,8 +21,9 @@ export function resolveMosaicCovers({
   customCoverUrl,
   albumsById,
   highRes = false,
+  failed,
 }: ResolveMosaicCoversInput): string[] {
-  if (customCoverUrl && customCoverUrl.trim().length > 0) {
+  if (customCoverUrl && customCoverUrl.trim().length > 0 && !failed?.has(customCoverUrl)) {
     const resolved = highRes ? coverUrlWithSize(customCoverUrl, 768) ?? customCoverUrl : customCoverUrl;
     return [resolved];
   }
@@ -31,9 +34,10 @@ export function resolveMosaicCovers({
 
   for (let i = 0; i < count && resolved.length < 4; i++) {
     const albumId = coverAlbumIds[i];
-    const liveCover = albumId !== undefined ? albumsById?.get(albumId)?.cover_path : undefined;
+    const album = albumId !== undefined ? albumsById?.get(albumId) : undefined;
+    const liveCover = album?.is_placeholder ? undefined : album?.cover_path;
     const candidate = (liveCover && liveCover.trim()) || coverUrls[i]?.trim();
-    if (!candidate || seen.has(candidate)) continue;
+    if (!candidate || seen.has(candidate) || failed?.has(candidate)) continue;
     seen.add(candidate);
     resolved.push(candidate);
   }
