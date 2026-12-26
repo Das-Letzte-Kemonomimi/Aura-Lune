@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { AlbumRecord } from '../../types/library';
 import { cn } from '../../utils/cn';
 import { ListMusic } from '../ui/icons';
@@ -36,6 +36,8 @@ const EMPTY_ICON_CLASSES: Record<PlaylistMosaicSize, string> = {
   fill: 'size-1/2 max-h-11 max-w-11',
 };
 
+const NONE_FAILED: ReadonlySet<string> = new Set();
+
 /**
  * Signature square artwork frame displaying custom cover or an adaptive 0 / 1 / 2 / 3 / 4-cover
  * collage of songs in the playlist.
@@ -50,7 +52,8 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
   className,
   imgClassName,
 }: PlaylistMosaicCoverProps) {
-  const covers = useMemo(
+  const [failed, setFailed] = useState<ReadonlySet<string>>(NONE_FAILED);
+  const resolved = useMemo(
     () =>
       resolveMosaicCovers({
         coverUrls,
@@ -61,6 +64,9 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
       }),
     [coverUrls, coverAlbumIds, customCoverUrl, albumsById, highRes],
   );
+  // A song without artwork has an address too, and only loading it tells.
+  const covers = resolved.filter((src) => !failed.has(src));
+  const leaveOut = (src: string) => () => setFailed((prev) => new Set(prev).add(src));
 
   return (
     <div
@@ -79,6 +85,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
       ) : covers.length === 1 ? (
         <img
           src={covers[0]}
+          onError={leaveOut(covers[0])}
           alt=""
           loading="lazy"
           decoding="async"
@@ -91,6 +98,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
             <img
               key={`${idx}-${src}`}
               src={src}
+              onError={leaveOut(src)}
               alt=""
               loading="lazy"
               decoding="async"
@@ -103,6 +111,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
         <div className="grid size-full grid-cols-2 grid-rows-2 gap-px bg-black/40">
           <img
             src={covers[0]}
+            onError={leaveOut(covers[0])}
             alt=""
             loading="lazy"
             decoding="async"
@@ -111,6 +120,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
           />
           <img
             src={covers[1]}
+            onError={leaveOut(covers[1])}
             alt=""
             loading="lazy"
             decoding="async"
@@ -119,6 +129,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
           />
           <img
             src={covers[2]}
+            onError={leaveOut(covers[2])}
             alt=""
             loading="lazy"
             decoding="async"
@@ -132,6 +143,7 @@ export const PlaylistMosaicCover = React.memo(function PlaylistMosaicCover({
             <img
               key={`${idx}-${src}`}
               src={src}
+              onError={leaveOut(src)}
               alt=""
               loading="lazy"
               decoding="async"

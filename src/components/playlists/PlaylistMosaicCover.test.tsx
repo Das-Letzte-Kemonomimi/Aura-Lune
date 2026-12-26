@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { PlaylistMosaicCover } from './PlaylistMosaicCover';
 import type { AlbumRecord } from '../../types/library';
 
@@ -66,5 +66,15 @@ describe('PlaylistMosaicCover', () => {
     );
     const imgs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
     expect(imgs).toEqual(['/live-shared.jpg', '/live-c.jpg']);
+  });
+
+  it('leaves out covers that cannot load', () => {
+    const { container } = render(<PlaylistMosaicCover coverUrls={['/c1.jpg', '/c2.jpg']} />);
+    const frame = container.querySelector('[data-testid="playlist-mosaic-frame"]')!;
+    fireEvent.error(container.querySelector('img[src="/c1.jpg"]')!);
+    expect(frame.getAttribute('data-cover-count')).toBe('1');
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('/c2.jpg');
+    fireEvent.error(container.querySelector('img')!);
+    expect(frame.getAttribute('data-cover-count')).toBe('0');
   });
 });
