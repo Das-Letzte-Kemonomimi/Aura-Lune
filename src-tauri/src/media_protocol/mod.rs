@@ -59,7 +59,7 @@ pub const fn media_origin() -> &'static str {
 
 /// Whether `url` uses the app's custom media protocol on any supported OS.
 pub fn is_media_url(url: &str) -> bool {
-    url.starts_with("auralune-media://") || url.starts_with("https://auralune-media.localhost/")
+    providers::shared::is_app_media_url(url)
 }
 
 static APP_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();

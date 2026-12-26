@@ -836,3 +836,31 @@ fn an_origin_scope_names_the_server_and_not_the_account() {
     let youtube = YouTubeMusicProvider::new(YouTubeConfig::default());
     assert_eq!(youtube.origin_scope(), "");
 }
+
+#[test]
+fn original_cover_url_unwraps_app_addresses_of_every_system() {
+    use providers::shared::original_cover_url;
+
+    let real = "https://i.ytimg.com/vi/abc/hq720.jpg?sqp=x&rs=y";
+    assert_eq!(original_cover_url(real).as_deref(), Some(real));
+    assert_eq!(original_cover_url("  "), None);
+    for origin in [
+        "auralune-media://localhost",
+        "https://auralune-media.localhost",
+    ] {
+        let wrapped = format!(
+            "{origin}/provider-cover/youtube/{}",
+            providers::encode_uri_segment(real)
+        );
+        assert_eq!(original_cover_url(&wrapped).as_deref(), Some(real));
+        // Only an id: it names the app's own copy, so there is no original in it.
+        let own = format!("{origin}/provider-cover/youtube/abc");
+        assert_eq!(original_cover_url(&own), None);
+        // An app address inside an app address is no original either.
+        let nested = format!(
+            "{origin}/provider-cover/youtube/{}",
+            providers::encode_uri_segment(&own)
+        );
+        assert_eq!(original_cover_url(&nested), None);
+    }
+}
