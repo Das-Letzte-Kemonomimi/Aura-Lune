@@ -174,7 +174,7 @@ export function useSleepTimer({
         latest.showMessage(latest.loc.notifications.sleepTimerPaused);
         // The volume comes back only once playback has paused: restored earlier, the last
         // moment of music would jump from the faded level to full.
-        invoke('pause')
+        void invoke('pause')
           .catch((e: unknown) => console.warn('Sleep timer failed to pause:', errorMessage(e)))
           .then(() => restorePreFadeVolume(preFadeVolumeRef));
         return;
