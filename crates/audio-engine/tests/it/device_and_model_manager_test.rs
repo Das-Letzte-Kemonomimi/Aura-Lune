@@ -306,3 +306,17 @@ fn the_lyrics_dictionary_is_built_for_the_lindera_in_use() {
     assert!(url.contains(&format!("/v{version}/")), "{url}");
     assert!(dictionary.file_path.ends_with(&version.replace('.', "_")));
 }
+
+/// Retired models stay in the catalogue so that old downloads can be deleted, but nobody is
+/// offered one that is not on disk.
+#[test]
+fn a_retired_model_is_listed_only_while_a_copy_is_on_disk() {
+    let catalog = audio_engine::get_default_model_catalog();
+    let listed = audio_engine::list_available_models();
+    for model in &catalog {
+        let is_listed = listed.iter().any(|m| m.id == model.id);
+        let expected = model.download_url.is_some() || audio_engine::is_installed(model);
+        assert_eq!(is_listed, expected, "{}", model.id);
+    }
+    assert!(catalog.iter().any(|model| model.download_url.is_none()));
+}

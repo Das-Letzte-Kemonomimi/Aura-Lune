@@ -1,4 +1,7 @@
-use downloads::{DownloadProvider, HttpDownloadProvider, validate_safe_destination_path};
+use downloads::{
+    DownloadJob, DownloadJobState, DownloadManager, DownloadProvider, HttpDownloadProvider,
+    validate_safe_destination_path,
+};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -241,7 +244,6 @@ async fn progress_reports_are_spaced_out_and_end_with_the_full_size() {
 
 #[tokio::test]
 async fn finished_jobs_are_listed_in_order_up_to_a_limit() {
-    use downloads::{DownloadJobState, DownloadManager};
     let manager = DownloadManager::new();
     let mut ids = Vec::new();
     // Refused before any request is made, so the jobs end at once.
@@ -268,7 +270,6 @@ async fn finished_jobs_are_listed_in_order_up_to_a_limit() {
 
 #[tokio::test]
 async fn a_failed_job_does_not_keep_the_secrets_of_its_url() {
-    use downloads::{DownloadJobState, DownloadManager};
     let dir = temp_dir("redacted_error");
     let manager = DownloadManager::new();
     // Nothing listens on the discard port, so the request fails with an error that quotes the URL.
@@ -295,5 +296,259 @@ async fn a_failed_job_does_not_keep_the_secrets_of_its_url() {
     }
     let error = error.expect("the job fails");
     assert!(!error.contains("hunter2"), "{error}");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn the_download_hub_refuses_a_name_that_resolves_locally() {
+    // A proxy on this computer may be named `localhost`, which allows the name.
+    let proxy_is_local = [
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ]
+    .iter()
+    .filter_map(|v| metadata::net_guard::proxy_host(&std::env::var(v).ok()?))
+    .any(|host| host == "localhost");
+    if proxy_is_local {
+        return;
+    }
+    let dir = temp_dir("local_name");
+    let dest = dir.join("x.bin");
+    let manager = DownloadManager::new();
+    let url = serve_once("200 OK", BODY).replace("127.0.0.1", "localhost");
+    let id = add_job(&manager, &url, &dest, None).await;
+    let job = wait_for_end(&manager, &id).await;
+    assert_eq!(job.state, DownloadJobState::Failed);
+    assert!(!dest.exists());
+    let _ = fs::remove_dir_all(dir);
+}
+
+async fn add_job(
+    manager: &DownloadManager,
+    url: &str,
+    dest: &Path,
+    expected_sha256: Option<String>,
+) -> String {
+    manager
+        .add_download_job(
+            url.to_string(),
+            dest.to_string_lossy().into_owned(),
+            expected_sha256,
+        )
+        .await
+        .unwrap()
+}
+
+async fn wait_for_end(manager: &DownloadManager, id: &str) -> DownloadJob {
+    wait_for_job(manager, id, |j| {
+        !matches!(
+            j.state,
+            DownloadJobState::Pending | DownloadJobState::Downloading
+        )
+    })
+    .await
+}
+
+/// The job as soon as `ready` accepts it.
+async fn wait_for_job(
+    manager: &DownloadManager,
+    id: &str,
+    ready: impl Fn(&DownloadJob) -> bool,
+) -> DownloadJob {
+    let started = std::time::Instant::now();
+    loop {
+        let jobs = manager.list_jobs();
+        let job = jobs.into_iter().find(|j| j.id == id).unwrap();
+        if ready(&job) {
+            return job;
+        }
+        assert!(started.elapsed().as_secs() < 10, "{job:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_link_into_a_system_directory_is_refused() {
+    let dir = temp_dir("system_link");
+    std::os::unix::fs::symlink("/etc", dir.join("link")).unwrap();
+    for target in ["link/x.flac", "link/new/x.flac"] {
+        let checked = validate_safe_destination_path(&dir.join(target));
+        assert!(checked.is_err(), "{checked:?}");
+    }
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_as_the_target_file_is_replaced_not_followed() {
+    let dir = temp_dir("file_link");
+    let other = dir.join("other.bin");
+    fs::write(&other, b"untouched").unwrap();
+    let dest = dir.join("model.bin");
+    std::os::unix::fs::symlink(&other, &dest).unwrap();
+    download_to(&dest).await;
+    assert_eq!(fs::read(&other).unwrap(), b"untouched");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_dangling_link_as_the_target_file_can_be_replaced() {
+    let dir = temp_dir("dangling_link");
+    let missing = dir.join("missing.bin");
+    let dest = dir.join("model.bin");
+    std::os::unix::fs::symlink(&missing, &dest).unwrap();
+    download_to(&dest).await;
+    assert!(!missing.exists());
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// Downloads [`BODY`] and checks that `dest` is now a file with it, not a link.
+#[cfg(unix)]
+async fn download_to(dest: &Path) {
+    HttpDownloadProvider::new()
+        .download(
+            &serve_once("200 OK", BODY),
+            dest,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(fs::symlink_metadata(dest).unwrap().is_file());
+    assert_eq!(fs::read(dest).unwrap(), BODY);
+}
+
+/// Announces [`BODY`], sends its first half, and the rest once the sender says so. Dropping the
+/// sender closes the connection.
+fn serve_first_half() -> (String, std::sync::mpsc::Sender<()>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/model.bin", listener.local_addr().unwrap());
+    let (finish, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 2048]);
+        let (first, rest) = BODY.split_at(BODY.len() / 2);
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", BODY.len());
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(first);
+        if finished.recv().is_ok() {
+            let _ = stream.write_all(rest);
+        }
+    });
+    (url, finish)
+}
+
+#[tokio::test]
+async fn a_finished_download_is_listed_as_completed() {
+    let dir = temp_dir("completed");
+    let dest = dir.join("model.bin");
+    let manager = DownloadManager::new();
+    let url = serve_once("200 OK", BODY);
+    let id = add_job(&manager, &url, &dest, Some(body_sha())).await;
+    let job = wait_for_end(&manager, &id).await;
+    assert_eq!(job.state, DownloadJobState::Completed, "{job:?}");
+    assert_eq!(job.actual_sha256, Some(body_sha()));
+    assert_eq!(job.downloaded_bytes, BODY.len() as u64);
+    assert_eq!(job.total_bytes, Some(BODY.len() as u64));
+    assert!(job.completed_at.is_some());
+    assert_eq!(job.error, None);
+    assert_eq!(fs::read(&dest).unwrap(), BODY);
+    assert!(!manager.cancel_download(&id), "it has already ended");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn cancelling_a_running_download_ends_it_and_leaves_no_files() {
+    let dir = temp_dir("cancel_running");
+    let dest = dir.join("model.bin");
+    let manager = DownloadManager::new();
+    let (url, _finish) = serve_first_half();
+    let id = add_job(&manager, &url, &dest, None).await;
+    wait_for_job(&manager, &id, |j| j.downloaded_bytes > 0).await;
+    assert!(manager.cancel_download(&id));
+    let job = wait_for_end(&manager, &id).await;
+    assert_eq!(job.state, DownloadJobState::Cancelled);
+    assert_eq!((job.error, job.completed_at), (None, None));
+    assert!(!dest.exists());
+    assert!(leftovers(&dir).is_empty());
+    assert!(!manager.cancel_download(&id));
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_download_can_be_cancelled_before_the_server_answers() {
+    let dir = temp_dir("cancel_silent");
+    let dest = dir.join("model.bin");
+    // Connections are accepted by the system, and nobody ever answers them.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/model.bin", listener.local_addr().unwrap());
+    let manager = DownloadManager::new();
+    let id = add_job(&manager, &url, &dest, None).await;
+    let waiting = tokio::task::spawn_blocking(move || listener.accept().unwrap());
+    let _connection = waiting.await.unwrap();
+    assert!(manager.cancel_download(&id));
+    let job = wait_for_end(&manager, &id).await;
+    assert_eq!(job.state, DownloadJobState::Cancelled);
+    assert!(!dest.exists());
+    assert!(leftovers(&dir).is_empty());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn cancelling_an_unknown_job_does_nothing() {
+    let dir = temp_dir("cancel_unknown");
+    let manager = DownloadManager::new();
+    let (url, _finish) = serve_first_half();
+    let id = add_job(&manager, &url, &dir.join("model.bin"), None).await;
+    wait_for_job(&manager, &id, |j| j.downloaded_bytes > 0).await;
+    assert!(!manager.cancel_download("dl_unknown"));
+    let jobs = manager.list_jobs();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].state, DownloadJobState::Downloading);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_wrong_checksum_is_listed_as_failed() {
+    let dir = temp_dir("sha_job");
+    let dest = dir.join("model.bin");
+    let manager = DownloadManager::new();
+    let url = serve_once("200 OK", BODY);
+    let id = add_job(&manager, &url, &dest, Some("0".repeat(64))).await;
+    let job = wait_for_end(&manager, &id).await;
+    assert_eq!(job.state, DownloadJobState::Failed);
+    assert!(job.error.unwrap().contains("checksum"));
+    assert_eq!(job.completed_at, None);
+    assert!(!dest.exists());
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn cancelling_one_download_leaves_the_others_running() {
+    let dir = temp_dir("cancel_one");
+    let manager = DownloadManager::new();
+    let (url, _finish) = serve_first_half();
+    let cancelled = add_job(&manager, &url, &dir.join("a.bin"), None).await;
+    let (url, finish) = serve_first_half();
+    let kept = add_job(&manager, &url, &dir.join("b.bin"), None).await;
+    for id in [&cancelled, &kept] {
+        wait_for_job(&manager, id, |j| j.downloaded_bytes > 0).await;
+    }
+    assert!(manager.cancel_download(&cancelled));
+    let job = wait_for_end(&manager, &cancelled).await;
+    assert_eq!(job.state, DownloadJobState::Cancelled);
+
+    finish.send(()).unwrap();
+    let job = wait_for_end(&manager, &kept).await;
+    assert_eq!(job.state, DownloadJobState::Completed, "{job:?}");
+    assert_eq!(fs::read(dir.join("b.bin")).unwrap(), BODY);
     let _ = fs::remove_dir_all(dir);
 }

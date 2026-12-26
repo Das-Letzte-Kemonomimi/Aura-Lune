@@ -4,8 +4,8 @@ import { Badge, IconTile } from '../../../components/ui';
 interface CatalogSectionHeaderProps {
   icon: React.ReactNode;
   title: string;
-  /** Number of items in the section, shown as a pill. */
-  count?: number;
+  /** Number of items in the section, shown as a pill; "54+" while more follow. */
+  count?: number | string;
   actions?: React.ReactNode;
 }
 

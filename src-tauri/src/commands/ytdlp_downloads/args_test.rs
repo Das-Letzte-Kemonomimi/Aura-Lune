@@ -16,14 +16,111 @@ fn audio_format_maps_supported_codecs_and_defaults_to_best() {
 }
 
 #[test]
-fn needs_ffmpeg_only_when_transcoding() {
-    assert!(!needs_ffmpeg("best"));
-    assert!(needs_ffmpeg("flac"));
-    assert!(needs_ffmpeg("mp3"));
-    assert!(needs_ffmpeg("opus"));
-    assert!(needs_ffmpeg("m4a"));
-    assert!(needs_ffmpeg("wav"));
-    assert!(needs_ffmpeg("vorbis"));
+fn needs_ffmpeg_when_transcoding_and_for_anything_from_youtube() {
+    let elsewhere = "https://soundcloud.com/artist/track";
+    assert!(!needs_ffmpeg("best", elsewhere));
+    for format in ["flac", "mp3", "opus", "m4a", "wav", "vorbis"] {
+        assert!(needs_ffmpeg(format, elsewhere), "{format}");
+    }
+    // YouTube's audio comes in WebM, which even "Original" has to repackage.
+    assert!(needs_ffmpeg("best", TRACK_URL));
+}
+
+#[test]
+fn ffmpeg_advice_offers_original_only_where_it_would_work() {
+    let elsewhere = "https://soundcloud.com/artist/track";
+    assert!(ffmpeg_missing_message("mp3", elsewhere).contains("choose Original"));
+    for format in ["best", "mp3"] {
+        let message = ffmpeg_missing_message(format, TRACK_URL);
+        assert!(message.contains("ffmpeg"), "{message}");
+        assert!(!message.contains("Original"), "{message}");
+    }
+}
+
+#[test]
+fn every_audio_format_accepts_only_its_own_extension() {
+    let cases = [
+        (Some("flac"), "flac"),
+        (Some("mp3"), "mp3"),
+        (Some("opus"), "opus"),
+        (Some("m4a"), "m4a"),
+        (Some("wav"), "wav"),
+        (Some("vorbis"), "ogg"),
+    ];
+    for (requested, extension) in cases {
+        let format = ytdlp_audio_format(requested);
+        let own = PathBuf::from(format!("/music/Song.{extension}"));
+        assert!(is_expected_output(format, &own), "{format}");
+        assert!(
+            !is_expected_output(format, Path::new("/music/Song.webm")),
+            "{format}"
+        );
+    }
+
+    let original = ytdlp_audio_format(None);
+    for name in [
+        "a.opus", "a.M4A", "a.mp3", "a.flac", "a.aiff", "a.mka", "a.wma",
+    ] {
+        assert!(is_expected_output(original, Path::new(name)), "{name}");
+    }
+    assert!(!is_expected_output(original, Path::new("a.webm")));
+    assert!(!is_expected_output(original, Path::new("a")));
+}
+
+#[test]
+fn download_args_ask_for_progress_and_live_through_a_failed_cover() {
+    let args = build_download_args(&track_spec(TRACK_URL, None));
+
+    // `--print` makes yt-dlp quiet, which would drop the progress lines.
+    assert!(args.iter().any(|a| a == "--progress"));
+    assert!(args.iter().any(|a| a == "--ignore-errors"));
+    assert!(args.iter().any(|a| a == "--embed-thumbnail"));
+    assert!(args.windows(2).any(|w| w == ["--print", AFTER_MOVE_PRINT]));
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--progress-template", PROGRESS_TEMPLATE])
+    );
+    // The size of the list comes with both lines, and titles as ASCII JSON.
+    assert!(PROGRESS_TEMPLATE.ends_with("\t%(info.n_entries)s"));
+    assert!(PROGRESS_TEMPLATE.contains("\t%(info.title)j\t"));
+    assert!(AFTER_MOVE_PRINT.ends_with("\t%(n_entries)s"));
+    // `info.` is a prefix of the progress template only; in `--print` it gives `NA`.
+    assert!(!AFTER_MOVE_PRINT.contains("info."));
+
+    // yt-dlp cannot put a cover into a WAV file and reports that as an error every time.
+    let wav = build_download_args(&DownloadArgsSpec {
+        audio_fmt: "wav",
+        ..track_spec(TRACK_URL, None)
+    });
+    assert!(!wav.iter().any(|a| a == "--embed-thumbnail"));
+}
+
+#[test]
+fn error_lines_name_their_video_when_yt_dlp_does() {
+    let error = |video_id: Option<&str>, message: &str| {
+        Some(YtDlpError {
+            video_id: video_id.map(str::to_string),
+            message: message.to_string(),
+        })
+    };
+    assert_eq!(
+        parse_error_line("ERROR: [youtube] abc-_1: Video unavailable"),
+        error(Some("abc-_1"), "Video unavailable")
+    );
+    // An error about the list itself, one without a video and a post-processing failure.
+    assert_eq!(
+        parse_error_line("ERROR: [youtube:tab] PL1: Unable to download"),
+        error(None, "[youtube:tab] PL1: Unable to download")
+    );
+    assert_eq!(
+        parse_error_line("ERROR: [download] Got error: HTTP Error 403"),
+        error(None, "[download] Got error: HTTP Error 403")
+    );
+    assert_eq!(
+        parse_error_line("ERROR: module mutagen was not found."),
+        error(None, "module mutagen was not found.")
+    );
+    assert_eq!(parse_error_line("WARNING: [youtube] abc: slow"), None);
 }
 
 #[test]
@@ -36,21 +133,22 @@ fn normalize_bitrate_handles_suffixes_and_defaults_to_zero() {
 }
 
 #[test]
-fn output_template_escapes_percent_in_directory_and_formats_layouts() {
-    let dir = Path::new("/home/user/100%Music");
-    let prefix = format!("/home/user/100%%Music{}", std::path::MAIN_SEPARATOR);
+fn output_template_is_relative_and_starts_with_the_video_folder() {
     assert_eq!(
-        build_output_template(dir, Some("flat")),
-        format!("{prefix}%(title)s.%(ext)s")
+        build_output_template(Some("flat")),
+        "_/_/_/%(id).80B/%(title)s.%(ext)s"
     );
+    assert!(build_output_template(Some("artist_album")).starts_with("_/_/_/%(id).80B/%(artist"));
     assert!(
-        build_output_template(dir, Some("artist_album"))
-            .starts_with(format!("{prefix}%(artist").as_str())
+        build_output_template(Some("playlist")).starts_with("_/_/_/%(id).80B/%(playlist_title")
     );
-    assert!(
-        build_output_template(dir, Some("playlist"))
-            .starts_with(format!("{prefix}%(playlist_title").as_str())
-    );
+}
+
+#[test]
+fn an_unset_layout_is_the_one_the_downloads_form_shows() {
+    assert_eq!(normalize_folder_structure(None), "playlist");
+    assert_eq!(normalize_folder_structure(Some("")), "playlist");
+    assert_eq!(normalize_folder_structure(Some(" Flat ")), "flat");
 }
 
 #[test]
@@ -63,6 +161,8 @@ fn build_download_args_includes_ignore_config_and_playlist_selection() {
         is_playlist: true,
         max_items: Some(10),
         selected_indices: &[1, 3, 5],
+        cookies_path: None,
+        use_fallback_client: false,
     });
     assert!(args.iter().any(|a| a == "--ignore-config"));
     assert!(args.iter().any(|a| a == "--yes-playlist"));
@@ -85,25 +185,121 @@ fn build_download_args_uses_no_playlist_for_single_track() {
         is_playlist: false,
         max_items: Some(5),
         selected_indices: &[1, 2],
+        cookies_path: None,
+        use_fallback_client: false,
     });
     assert!(args.iter().any(|a| a == "--no-playlist"));
     assert!(!args.iter().any(|a| a == "--playlist-items"));
     assert!(!args.iter().any(|a| a == "--max-downloads"));
 }
 
+fn track_spec<'a>(url: &'a str, cookies_path: Option<&'a Path>) -> DownloadArgsSpec<'a> {
+    DownloadArgsSpec {
+        url,
+        output_template: "/tmp/out/%(title)s.%(ext)s",
+        audio_fmt: "best",
+        bitrate: "0",
+        is_playlist: false,
+        max_items: None,
+        selected_indices: &[],
+        cookies_path,
+        use_fallback_client: false,
+    }
+}
+
+const TRACK_URL: &str = "https://music.youtube.com/watch?v=abc";
+
 #[test]
-fn parse_stdout_line_parses_progress_and_done_lines() {
-    let line = "AURALUNE_PROGRESS\tvid1\tSong Title\t 45.2%\t1048576\t2319850\t524288.5\t3";
+fn guest_youtube_download_starts_with_the_client_playback_uses() {
+    let args = build_download_args(&track_spec(TRACK_URL, None));
+
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--extractor-args", "youtube:player_client=visionos"])
+    );
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--concurrent-fragments", "4"])
+    );
+    assert!(!args.iter().any(|a| a == "--cookies"));
+}
+
+#[test]
+fn retry_leaves_the_player_clients_to_ytdlp() {
+    let args = build_download_args(&DownloadArgsSpec {
+        use_fallback_client: true,
+        ..track_spec(TRACK_URL, None)
+    });
+
+    assert!(!args.iter().any(|a| a == "--extractor-args"));
+}
+
+#[test]
+fn playlist_download_keeps_ytdlp_clients_for_every_track() {
+    let args = build_download_args(&DownloadArgsSpec {
+        is_playlist: true,
+        ..track_spec("https://music.youtube.com/playlist?list=PL123", None)
+    });
+
+    assert!(!args.iter().any(|a| a == "--extractor-args"));
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--concurrent-fragments", "4"])
+    );
+}
+
+#[test]
+fn signed_in_youtube_download_passes_the_cookies_and_keeps_ytdlp_clients() {
+    let cookies = Path::new("/data/providers/youtube/cookies.txt");
+    let args = build_download_args(&track_spec(TRACK_URL, Some(cookies)));
+
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--cookies", "/data/providers/youtube/cookies.txt"])
+    );
+    // The first client takes no cookies; naming it would cost the formats of a paid account.
+    assert!(!args.iter().any(|a| a == "--extractor-args"));
+}
+
+#[test]
+fn download_from_another_site_never_gets_the_youtube_session() {
+    let cookies = Path::new("/data/providers/youtube/cookies.txt");
+    for url in [
+        "https://soundcloud.com/artist/track",
+        "https://youtube.com.example.org/watch?v=abc",
+        "http://music.youtube.com/watch?v=abc",
+    ] {
+        let args = build_download_args(&track_spec(url, Some(cookies)));
+        assert!(!args.iter().any(|a| a == "--cookies"), "{url}");
+        assert!(!args.iter().any(|a| a == "--extractor-args"), "{url}");
+        assert_eq!(args.last().map(String::as_str), Some(url));
+    }
+}
+
+#[test]
+fn youtube_addresses_are_recognised_by_host() {
+    assert!(is_youtube_url("https://music.youtube.com/watch?v=abc"));
+    assert!(is_youtube_url("https://www.youtube.com/playlist?list=PL1"));
+    assert!(is_youtube_url("https://youtube.com/watch?v=abc"));
+    assert!(is_youtube_url("https://youtu.be/abc"));
+    assert!(!is_youtube_url("https://notyoutube.com/watch?v=abc"));
+    assert!(!is_youtube_url("not a url"));
+}
+
+#[test]
+fn parse_stdout_line_reads_progress_lines() {
+    let line = "AURALUNE_PROGRESS\tvid1\t\"Za\\u017c\\u00f3\\u0142\\u0107\"\t 45.2%\t1048576\t2319850\t524288.5\t3\t12";
     assert_eq!(
         parse_stdout_line(line),
         Some(YtDlpStdoutLine::Progress(ParsedProgress {
             video_id: Some("vid1".to_string()),
-            title: Some("Song Title".to_string()),
+            title: Some("Zażółć".to_string()),
             percent: Some(45.2),
             downloaded_bytes: Some(1_048_576),
             total_bytes: Some(2_319_850),
             speed_bytes_per_sec: Some(524_288.5),
             eta_seconds: Some(3),
+            listed_entries: Some(12),
         }))
     );
 
@@ -118,21 +314,59 @@ fn parse_stdout_line_parses_progress_and_done_lines() {
             total_bytes: None,
             speed_bytes_per_sec: None,
             eta_seconds: None,
+            listed_entries: None,
         }))
     );
 
-    let done_line =
-        "AURALUNE_DONE\tvid1\thttps://music.youtube.com/watch?v=vid1\t/tmp/Song Title.opus";
-    assert_eq!(
-        parse_stdout_line(done_line),
+    assert_eq!(parse_stdout_line("[download] Destination: foo.opus"), None);
+}
+
+#[test]
+fn parse_stdout_line_reads_done_lines() {
+    let done_of = |filepath: &str, info: Option<YtDlpItemInfo>, listed_entries| {
         Some(YtDlpStdoutLine::ItemDone {
             video_id: Some("vid1".to_string()),
             source_url: Some("https://music.youtube.com/watch?v=vid1".to_string()),
-            filepath: PathBuf::from("/tmp/Song Title.opus"),
+            filepath: PathBuf::from(filepath),
+            info,
+            listed_entries,
         })
-    );
+    };
+    let done = |filepath: &str, info| done_of(filepath, info, None);
+    let head = "AURALUNE_DONE\tvid1\thttps://music.youtube.com/watch?v=vid1";
 
-    assert_eq!(parse_stdout_line("[download] Destination: foo.opus"), None);
+    assert_eq!(
+        parse_stdout_line(&format!(
+            "{head}\t\"/tmp/caf\\u00e9.opus\"\t{{\"title\": \"caf\\u00e9\", \"track\": \"Coffee\", \"playlist_index\": 1}}"
+        )),
+        done(
+            "/tmp/café.opus",
+            Some(YtDlpItemInfo {
+                title: Some("café".to_string()),
+                track: Some("Coffee".to_string()),
+            })
+        )
+    );
+    // Extra details are optional: without them, or with bad ones, the song still counts.
+    assert_eq!(
+        parse_stdout_line(&format!("{head}\t\"/tmp/a.opus\"\t{{broken")),
+        done("/tmp/a.opus", None)
+    );
+    assert_eq!(
+        parse_stdout_line(&format!("{head}\t/tmp/a.opus")),
+        done("/tmp/a.opus", None)
+    );
+    assert_eq!(
+        parse_stdout_line(&format!("{head}\t\"/tmp/a.opus\"\t{{}}\t12")),
+        done_of(
+            "/tmp/a.opus",
+            Some(YtDlpItemInfo {
+                title: None,
+                track: None
+            }),
+            Some(12)
+        )
+    );
 }
 
 #[test]

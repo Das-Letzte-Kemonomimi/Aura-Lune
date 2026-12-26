@@ -31,6 +31,7 @@ pub const UPDATE_PROGRESS_EVENT: &str = "auralune://update-progress";
 pub const SETTING_ENABLED: &str = "update_check_enabled";
 pub const SETTING_LAST_CHECKED: &str = "update_last_checked";
 pub const SETTING_LAST_RESULT: &str = "update_last_result";
+pub const SETTING_SKIPPED: &str = "update_skipped_version";
 
 /// Minimum interval between non-forced checks.
 pub const CHECK_INTERVAL_SECS: u64 = 6 * 60 * 60;
@@ -295,6 +296,20 @@ pub struct UpdateInfo {
     pub can_install: bool,
     /// Unix time (s) of the check.
     pub checked_at: u64,
+}
+
+/// The release before the running one, which the app can go back to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PreviousRelease {
+    pub version: String,
+    #[serde(skip)]
+    pub asset: UpdateAsset,
+}
+
+/// Whether going back from `current` should skip it, so that the older version does not announce it
+/// as an update right away. A newer version that was skipped before stays the skipped one.
+pub fn skips_left_version(current: &str, skipped: Option<&str>) -> bool {
+    !skipped.is_some_and(|skipped| domain::version::is_newer(skipped, current).unwrap_or(false))
 }
 
 impl UpdateInfo {

@@ -294,6 +294,48 @@ fn is_japanese_letter(c: char) -> bool {
         | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3134F}')
 }
 
+/// The vowel and tone signs of the Indic and Southeast Asian scripts. Unlike accents, they make
+/// another word.
+fn is_vowel_sign(c: char) -> bool {
+    matches!(c, '\u{0900}'..='\u{109F}' | '\u{1780}'..='\u{17FF}') && is_combining_mark(c)
+}
+
+/// A name without what spelling varies in: NFKC and lowercase, diacritics and macrons stripped,
+/// punctuation turned into spaces, and no spaces in a text of Japanese letters only.
+fn fold_for_match(text: &str) -> String {
+    fold_keeping(text, |_| false)
+}
+
+/// [`fold_for_match`] for a title, which also keeps the vowel signs. Artist keys are stored, so
+/// theirs stays as it is.
+pub(crate) fn fold_title_for_match(text: &str) -> String {
+    fold_keeping(text, is_vowel_sign)
+}
+
+fn fold_keeping(text: &str, is_sign: fn(char) -> bool) -> String {
+    let folded: String = text.nfkc().collect::<String>().to_lowercase();
+    let plain: String = folded
+        .nfd()
+        .filter(|c| is_voicing_mark(*c) || is_sign(*c) || !is_combining_mark(*c))
+        .nfc()
+        .collect();
+    let japanese = plain
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .all(is_japanese_letter);
+    plain
+        .chars()
+        .filter(|c| !(japanese && c.is_whitespace()))
+        .map(|c| {
+            if c.is_alphanumeric() || is_sign(c) {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect()
+}
+
 /// A spelling-insensitive identity key for one artist name.
 ///
 /// NFKC + casefold, diacritics and macrons stripped, punctuation turned into spaces, romaji long
@@ -301,26 +343,13 @@ fn is_japanese_letter(c: char) -> bool {
 /// `Tenmon & Eiichirou Yanagi` ≡ `TENMON & Eiichiro Yanagi`. Spaces inside a Japanese name do not
 /// count (`岡部 啓一` ≡ `岡部啓一`). A name of symbols only (`!!!`) is its own key.
 pub fn artist_match_key(name: &str) -> String {
-    let folded: String = name.nfkc().collect::<String>().to_lowercase();
-    let plain: String = folded
-        .nfd()
-        .filter(|c| is_voicing_mark(*c) || !is_combining_mark(*c))
-        .nfc()
-        .collect();
-    let japanese = plain
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .all(is_japanese_letter);
-    let separated: String = plain
-        .chars()
-        .filter(|c| !(japanese && c.is_whitespace()))
-        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
-        .collect();
+    let separated = fold_for_match(name);
     let mut tokens: Vec<String> = separated
         .split_whitespace()
         .map(collapse_long_vowels)
         .collect();
     if tokens.is_empty() {
+        let folded: String = name.nfkc().collect::<String>().to_lowercase();
         return folded.split_whitespace().collect::<Vec<_>>().join(" ");
     }
     tokens.sort_unstable();

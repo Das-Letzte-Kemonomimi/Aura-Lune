@@ -34,7 +34,7 @@ pub struct YtDlpRequest<'a> {
     pub quality: StreamQuality,
 }
 
-/// Host hook so `src-tauri` can spawn `yt-dlp` via `setup::ytdlp_tokio_command` (AppImage-safe).
+/// Host hook so `src-tauri` can spawn `yt-dlp` via `platform::env::ytdlp_tokio_command` (AppImage-safe).
 #[async_trait]
 pub trait YtDlpRunner: Send + Sync {
     async fn resolve_audio_stream(

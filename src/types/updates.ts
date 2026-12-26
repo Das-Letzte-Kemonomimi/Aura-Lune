@@ -48,6 +48,11 @@ export interface UpdateInfo {
   checked_at: number;
 }
 
+/** The release before the running one (`find_previous_version`). */
+export interface PreviousRelease {
+  version: string;
+}
+
 export interface UpdateProgress {
   downloaded: number;
   total: number | null;

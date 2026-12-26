@@ -1,4 +1,4 @@
-# FEATURE_MATRIX.md — Register and matrix of current Auralune features (v3.2.0)
+# FEATURE_MATRIX.md — Register and matrix of current Auralune features (v3.3.0)
 
 > **MANDATORY INSTRUCTIONS FOR EVERY AGENT AND DEVELOPER:**
 > 1. **ALWAYS READ THIS FILE before proposing new features, planning the roadmap or refactoring**, so you never suggest or duplicate features that already exist in the code.
@@ -136,6 +136,9 @@
   - Backup files with parts to choose from (settings, sound, themes, playlists, favourites, plays); they work on another computer and never hold sign-ins.
   - Resets per part, a library rebuild that keeps favourites, ratings, plays and playlists, and a safety copy before every change.
   - Database check and repair, clearing caches, redoing song analysis.
+- [x] **Updates (Settings → Updates)**:
+  - Installs updates itself for the `install.sh` AppImage and both Windows versions, verified with SHA-256.
+  - Goes back to the previous version, after a safety copy of the library.
 - [x] **Fast incremental scanning**:
   - Detects changes by path, size and mtime; hashes are computed only on modification.
 - [x] **Live folder watching (inotify)**:
@@ -253,6 +256,7 @@
   - Export to **Ogg Opus** (with a choice of bitrate, 64–320 kbps), **FLAC** (Lossless), **WAV PCM**.
   - Option to burn in the active DSP effects (e.g. rendering a finished *Nightcore* or *Slowed + Reverb* version).
   - Option to trim to a chosen time range (A-B points / crop, with support for commas and milliseconds).
+  - Asks before replacing an existing file or keeps both under a free name; songs of the library are never replaced.
 - [x] **Asynchronous Background Export with a Floating HUD**:
   - Polls transcoding progress every 150 ms and emits `transcode_progress`.
   - A floating HUD indicator (`Floating Background Export Badge`) in the bottom right corner of the app with a progress bar, percentages, a stopwatch and a details button – the UI never freezes.
@@ -263,7 +267,7 @@
   - `yt-dlp` and `deno` are installed with one click from GitHub (SHA-256 verified) and updated automatically every day; they are not included in the AppImage or `.deb`.
   - If a tool is missing in YouTube Music, URL import or browser sign-in, a "Set up" button leads straight to this tab.
 - [x] **Download Hub (`DownloadHubModal`)**:
-  - A download job queue for legal audio files, with checksums and resume.
+  - A download job queue for legal audio files from public `https` addresses, with checksums, progress and cancelling.
 
 ---
 
@@ -360,7 +364,7 @@
   - Export of the transcription to a clean Standard MIDI File (SMF Type 0/1, `.mid`) that keeps the BPM tempo map, and to a JSON file.
 - [x] **Stem Separation & Stem Mixer**:
   - Splits a track into 4 stems: vocals (*Vocals*), drums (*Drums*), bass (*Bass*) and the instrumental background (*Other*).
-  - Dual separation engine: an advanced native algorithm combining STFT Harmonic-Percussive Source Separation (HPSS) with stereo panorama decomposition (Center/Side) in full 44.1 kHz stereo with mathematically perfect reconstruction ($\sum \text{stems} = \text{original}$), and an optional HTDemucs v4 AI model (ONNX / Demucs CLI) with 1-click download in the Model Manager.
+  - Built-in separation engine: a native algorithm combining STFT Harmonic-Percussive Source Separation (HPSS) with stereo panorama decomposition (Center/Side) in full 44.1 kHz stereo with mathematically perfect reconstruction ($\sum \text{stems} = \text{original}$). No AI model is involved (ADR 0031).
   - On-disk stem cache under `~/.cache/auralune/stems/`, indexed by file hash and analyser version (prevents repeated processing).
   - Sample-accurate stem mixer (Stem Mixer) based on the native GStreamer `audiomixer`, connected to the DSP processors (Rubber Band / SoundTouch, EQ, Limiter).
   - Solo and Mute modes, smooth volume sliders for every stem, 1-click Karaoke (vocals muted) and Minus-One (chosen instrument muted) modes.
@@ -372,6 +376,7 @@
   - Mix presets (Karaoke, Acapella, Drums Only, Rhythm Section, Instrumental, Practice Guitar), saving and switching named mixes in SQLite.
   - Export of the mixed track to FLAC/WAV and of the complete project as a packed `.zip` archive.
 - [x] **AI Model Manager (Model Manager)**:
+  - Lists only what the app uses. A separation or Basic Pitch model downloaded by an earlier version is marked as unused and can be deleted.
   - Full control over AI model weights without unnecessary telemetry: downloads happen only at the user's explicit request.
   - Integrity verification of downloaded models with SHA-256 checksums.
   - Automatic detection of graphics processors (NVIDIA CUDA, AMD ROCm, Vulkan) and readiness to run in CPU mode.

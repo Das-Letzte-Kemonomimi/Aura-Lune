@@ -180,6 +180,14 @@ pub fn parse_search3(
     Ok(items)
 }
 
+/// How many rows of `name` a `search3` answer holds, readable or not.
+pub fn search3_row_count(body: &Value, name: &str) -> usize {
+    body.pointer("/subsonic-response/searchResult3")
+        .and_then(|res| res.get(name))
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len)
+}
+
 pub fn parse_playlists_filtered(
     body: &Value,
     query_lower: &str,

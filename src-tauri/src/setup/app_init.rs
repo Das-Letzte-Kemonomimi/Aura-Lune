@@ -3,6 +3,7 @@
 //! Runs on the main thread before the window shows, so only what the first screen needs happens
 //! here. Everything else belongs to `startup_tasks`.
 
+use super::damaged_library::{StartError, open_or_go_back, question};
 use super::restore::{apply_startup_audio_settings, restore_startup_state};
 use super::startup_tasks::spawn_startup_tasks;
 use crate::AppState;
@@ -70,9 +71,17 @@ fn init_storage_and_paths(
     crate::media_cache::init_thumbnail_cache_dir(cache_dir.join("thumbs"));
     record_screen_size(app);
 
-    let opened = rt.block_on(super::pending_maintenance::open_database(&data_dir));
+    let opened = rt.block_on(open_or_go_back(&data_dir, |copy| {
+        crate::platform::dialogs::ask_at_startup(&question(copy), "Go back")
+    }));
     let db = match opened {
         Ok(db) => db,
+        // An error here would make Tauri panic, but closing is what the listener has just chosen.
+        Err(e @ StartError::Declined) => {
+            info!("{e}");
+            crate::logging::flush();
+            std::process::exit(0);
+        }
         Err(e) => {
             let db_path = data_dir.join(DATABASE_FILE);
             let msg = format!("Failed to open the database {}: {e}", db_path.display());
@@ -126,6 +135,7 @@ struct AppStateParts<'a> {
     rt: Arc<tokio::runtime::Runtime>,
     engine: Arc<AudioEngine>,
     db: Arc<Database>,
+    data_dir: &'a Path,
     cache_dir: &'a Path,
     integrations: MediaIntegrations,
     providers: ProviderRuntime,
@@ -138,6 +148,7 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
         rt,
         engine,
         db,
+        data_dir,
         cache_dir,
         integrations,
         providers,
@@ -156,10 +167,15 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
         sound_profiles: SoundProfiles::new(engine.clone(), db.clone()),
         queue_saver: QueueSaver::spawn(&rt, engine.clone(), db.clone()),
         session_saver: SessionSaver::spawn(&rt, engine.clone(), db.clone(), radio.clone()),
-        ytdlp_downloads: Arc::new(crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
-            db.clone(),
-            scanner.clone(),
-        )),
+        ytdlp_downloads: Arc::new(
+            crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
+                db.clone(),
+                scanner.clone(),
+            )
+            .with_youtube_cookies(
+                crate::commands::integrations::search::youtube_cookies_file(data_dir),
+            ),
+        ),
         mb: Arc::new(MusicBrainzClient::new()),
         cover_archive: Arc::new(CoverArtArchiveClient::new(cache_dir)),
         autoeq: AutoEqCatalogClient::new(cache_dir),
@@ -206,7 +222,7 @@ pub fn init_app(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let init_started = std::time::Instant::now();
     let (data_dir, cache_dir, db) = init_storage_and_paths(app, &rt)?;
-    engine.set_defer_remote_eos(true);
+    engine.set_defer_eos(true);
 
     let (saved_queue, settings) =
         rt.block_on(async { tokio::join!(db.load_queue_state(), db.list_app_settings()) });
@@ -227,7 +243,7 @@ pub fn init_app(
         saved_queue,
         saved_volume,
     ));
-    crate::setup::set_app_data_dir(data_dir.clone());
+    crate::platform::env::set_app_data_dir(data_dir.clone());
 
     let host_bridge = Arc::new(HostPlaybackBridge::new(engine.clone()));
     let integrations = start_integrations(app, &rt, &engine, &host_bridge, &settings);
@@ -235,6 +251,7 @@ pub fn init_app(
         rt,
         engine: engine.clone(),
         db: Arc::new(db),
+        data_dir: &data_dir,
         cache_dir: &cache_dir,
         integrations,
         providers: ProviderRuntime::new(&settings, data_dir.clone()),

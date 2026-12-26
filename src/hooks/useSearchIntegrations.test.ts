@@ -54,6 +54,34 @@ describe('useSearchIntegrations', () => {
     invokeMock.mockReset();
   });
 
+  it('remembers what was searched for, but not a filter chip or a search it could not send', async () => {
+    localStorage.clear();
+    let active = YT_GUEST;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [active, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_query') return { provider_id: 'youtube', query: 'ado', items: [] };
+      return null;
+    });
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+    const recents = () => JSON.parse(localStorage.getItem('auralune_recent_searches') ?? '[]') as string[];
+
+    await act(() => result.current.runSearch('  ado '));
+    await act(() => result.current.runSearch('kira'));
+    expect(recents()).toEqual(['kira', 'ado']);
+
+    // A chip asks the search on screen again; its place among the recent ones stays.
+    await act(() => result.current.runSearch('ado', 'track'));
+    expect(recents()).toEqual(['kira', 'ado']);
+
+    active = { ...YT_GUEST, auth_status: { kind: 'signed_out' } };
+    await act(() => result.current.refreshProviders());
+    await act(() => result.current.runSearch('zutomayo'));
+    expect(recents()).toEqual(['kira', 'ado']);
+    localStorage.clear();
+  });
+
   it('loads providers with YouTube guest active and fetches browse categories', async () => {
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
@@ -310,7 +338,7 @@ describe('useSearchIntegrations', () => {
     expect(result.current.activeProvider?.id).toBe('navidrome');
   });
 
-  it('returns to home browse state via goHome after search', async () => {
+  it('returns to the browse page when the search is cleared', async () => {
     invokeMock.mockImplementation(async (cmd: string) => {
       if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
       if (cmd === 'search_browse_categories') return [];
@@ -339,20 +367,67 @@ describe('useSearchIntegrations', () => {
 
     const { result } = renderHook(() => useSearchIntegrations({}));
     await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
-    expect(result.current.canGoHome).toBe(false);
 
     await act(async () => {
       await result.current.runSearch('ado');
     });
-    expect(result.current.canGoHome).toBe(true);
     expect(result.current.searchResults).not.toBeNull();
+    await act(async () => {
+      result.current.changeFilterKind('track');
+    });
+    expect(result.current.filterKind).toBe('track');
 
     act(() => {
-      result.current.goHome();
+      result.current.clearSearch();
     });
-    expect(result.current.canGoHome).toBe(false);
     expect(result.current.searchResults).toBeNull();
+    // The chips are hidden now, so a kind left on would filter the next search unseen.
+    expect(result.current.filterKind).toBe('all');
     expect(result.current.searchQuery).toBe('');
+  });
+
+  it('keeps an open album and its results when the field is cleared', async () => {
+    const album = {
+      id: 'alb1',
+      provider_id: 'youtube',
+      kind: 'album' as const,
+      title: 'Kyougen',
+      subtitle: 'Ado',
+      album: null,
+      duration_ms: null,
+      cover_url: null,
+      explicit: false,
+      browse_params: null,
+    };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, NAVIDROME_OUT];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_query') return { provider_id: 'youtube', query: 'ado', items: [album] };
+      if (cmd === 'search_get_collection') {
+        return { id: 'alb1', provider_id: 'youtube', kind: 'album', title: 'Kyougen', subtitle: 'Ado', cover_url: null, tracks: [] };
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+    act(() => result.current.setSearchQuery('ado'));
+    await act(async () => {
+      await result.current.runSearch();
+    });
+    await act(async () => {
+      await result.current.openCollection(album);
+    });
+
+    act(() => result.current.clearSearch());
+    expect(result.current.searchQuery).toBe('');
+    expect(result.current.selectedCollection?.id).toBe('alb1');
+    expect(result.current.searchResults).not.toBeNull();
+
+    // Back shows the results again, so the field says what they are for.
+    act(() => result.current.backFromCollection());
+    expect(result.current.selectedCollection).toBeNull();
+    expect(result.current.searchQuery).toBe('ado');
   });
 
   it('caches opened category sections and forces reload on retryBrowse', async () => {

@@ -1,0 +1,242 @@
+//! Moves a staged song into the destination. An existing file is never replaced: a song that is
+//! there already stays as it is, and any other taken name gets a number.
+
+use super::is_youtube_url;
+use super::staging::random_id;
+use domain::paths::numbered_path;
+use domain::youtube_url::video_id;
+use library::read_source_tag;
+use std::collections::HashMap;
+use std::fs::OpenOptions;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tracing::warn;
+
+/// Where a song goes when it cannot be put in its place. The app never cleans it.
+pub(super) const UNFINISHED_DIR: &str = "Auralune unfinished downloads";
+
+/// How far apart two downloads of one item can be in length.
+const SAME_LENGTH: Duration = Duration::from_secs(3);
+
+/// How many numbered names are tried before giving up.
+const MAX_NAMES: u32 = 10_000;
+
+/// What makes an existing download the same item as the one being placed.
+pub(super) struct Origin<'a> {
+    /// The video, for a song from YouTube.
+    pub(super) youtube_id: Option<&'a str>,
+    /// The song's own page, for any other site.
+    pub(super) page_url: Option<&'a str>,
+}
+
+impl Origin<'_> {
+    /// Whether `address`, which an earlier download wrote into its file, is this item.
+    pub(super) fn matches(&self, address: &str) -> bool {
+        if is_youtube_url(address) {
+            return self.youtube_id.is_some() && video_id(address) == self.youtube_id;
+        }
+        self.page_url == Some(address)
+    }
+}
+
+/// The names that hold a song of this job, each with that song: a list can name one video twice,
+/// and on some sites two videos share a page.
+pub(super) type Claimed = HashMap<PathBuf, String>;
+
+/// Where a staged song ended up.
+pub(super) enum Placement {
+    /// In its place, or under a numbered name beside it.
+    Placed(PathBuf),
+    /// There already: the file of this name stays, and the staged copy is not needed.
+    Kept(PathBuf),
+    /// In [`UNFINISHED_DIR`].
+    Unfinished(PathBuf),
+    /// Still in staging, which therefore has to stay.
+    Stuck(io::Error),
+}
+
+/// Whether the file at `path` already is what `staged` holds: the same item in the same quality. It
+/// may be the user's own copy, or one they have edited since: either way it stays as it is.
+async fn is_same_item(path: &Path, staged: &Path, origin: &Origin<'_>) -> bool {
+    if !tokio::fs::symlink_metadata(path)
+        .await
+        .is_ok_and(|meta| meta.is_file())
+    {
+        return false;
+    }
+    let (old, new) = (path.to_path_buf(), staged.to_path_buf());
+    let tags = tokio::task::spawn_blocking(move || (read_source_tag(&old), read_source_tag(&new)));
+    let Ok((Some(old), Some(new))) = tags.await else {
+        return false;
+    };
+    old.addresses.iter().any(|address| origin.matches(address))
+        // Two items can share a page, but hardly a length too.
+        && old.duration.abs_diff(new.duration) <= SAME_LENGTH
+        // A clearly different bitrate is another quality, which the user asked for.
+        && old.bitrate.abs_diff(new.bitrate) <= old.bitrate.max(new.bitrate) / 10
+}
+
+/// The spellings the library may know `path` by.
+pub(super) fn library_paths(path: &Path) -> Vec<String> {
+    let canonical = domain::paths::strip_verbatim_prefix(
+        path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
+    )
+    .to_string_lossy()
+    .into_owned();
+    let raw = path.to_string_lossy().into_owned();
+    if canonical == raw {
+        vec![canonical]
+    } else {
+        vec![canonical, raw]
+    }
+}
+
+/// Copies `staged` over `target` through a temporary file beside it: for a folder of the
+/// destination that is on another drive, which a rename cannot reach.
+fn copy_over(staged: &Path, target: &Path) -> io::Result<()> {
+    let temp = target.with_file_name(format!(".auralune_tmp_{:016x}.part", random_id()));
+    let copied = (|| {
+        let mut from = std::fs::File::open(staged)?;
+        let mut to = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        io::copy(&mut from, &mut to)?;
+        // The staged file is removed next.
+        to.sync_all()?;
+        drop(to);
+        std::fs::rename(&temp, target)
+    })();
+    if copied.is_err() {
+        let _ = std::fs::remove_file(&temp);
+        return copied;
+    }
+    if let Err(e) = std::fs::remove_file(staged) {
+        warn!("Failed to remove {}: {e}", staged.display());
+    }
+    Ok(())
+}
+
+/// Moves `staged` over `target`, the empty file that claimed the name.
+fn move_over(staged: &Path, target: &Path) -> io::Result<()> {
+    match std::fs::rename(staged, target) {
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => copy_over(staged, target),
+        moved => moved,
+    }
+}
+
+/// Moves `staged` to `target` only if nothing has that name: an empty file claims it first.
+pub(super) fn move_to_unused(staged: &Path, target: &Path) -> io::Result<()> {
+    // `create_new` also refuses a link, even one that points nowhere.
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)?;
+    move_over(staged, target).inspect_err(|_| {
+        // Only the empty file made above: a network drive can report an error after the move.
+        if std::fs::metadata(target).is_ok_and(|meta| meta.len() == 0) {
+            let _ = std::fs::remove_file(target);
+        }
+    })
+}
+
+/// `wanted`, then `name (2).ext` and so on.
+fn names(wanted: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    std::iter::once(wanted.to_path_buf())
+        .chain((2..=MAX_NAMES).map(|number| numbered_path(wanted, number)))
+}
+
+/// Moves `staged` to the first free name. Blocking.
+pub(super) fn move_to_free_name(staged: &Path, wanted: &Path) -> io::Result<PathBuf> {
+    if let Some(parent) = wanted.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    for name in names(wanted) {
+        match move_to_unused(staged, &name) {
+            Ok(()) => return Ok(name),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// Goes through the names for `staged`: moves it to the first free one, unless a name before that
+/// holds the song already.
+async fn move_into_place(
+    staged: &Path,
+    wanted: &Path,
+    origin: &Origin<'_>,
+    claimed: &Claimed,
+    song: &str,
+) -> io::Result<Placement> {
+    if let Some(parent) = wanted.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    for name in names(wanted) {
+        if tokio::fs::symlink_metadata(&name).await.is_err() {
+            let (from, to) = (staged.to_path_buf(), name.clone());
+            match tokio::task::spawn_blocking(move || move_to_unused(&from, &to)).await? {
+                Ok(()) => return Ok(Placement::Placed(name)),
+                // Taken in the meantime.
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let held = match claimed.get(&name) {
+            Some(holder) => holder == song,
+            None => is_same_item(&name, staged, origin).await,
+        };
+        if held {
+            return Ok(Placement::Kept(name));
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// Puts `staged` at `relative` inside `dest_dir`. A song that cannot be put there is tried once
+/// more under a free name, then goes to [`UNFINISHED_DIR`], so that it is never lost.
+pub(super) async fn place(
+    staged: &Path,
+    dest_dir: &Path,
+    relative: &Path,
+    origin: &Origin<'_>,
+    claimed: &mut Claimed,
+    song: &str,
+) -> Placement {
+    let wanted = dest_dir.join(relative);
+    let placement = match move_into_place(staged, &wanted, origin, claimed, song).await {
+        Ok(placement) => placement,
+        Err(e) => {
+            warn!("Cannot move a download to {}: {e}", wanted.display());
+            let staged = staged.to_path_buf();
+            let spare = wanted
+                .file_name()
+                .map(|name| dest_dir.join(UNFINISHED_DIR).join(name));
+            tokio::task::spawn_blocking(move || {
+                if let Ok(path) = move_to_free_name(&staged, &wanted) {
+                    return Placement::Placed(path);
+                }
+                let Some(spare) = spare else {
+                    return Placement::Stuck(io::ErrorKind::InvalidInput.into());
+                };
+                match move_to_free_name(&staged, &spare) {
+                    Ok(path) => Placement::Unfinished(path),
+                    Err(e) => Placement::Stuck(e),
+                }
+            })
+            .await
+            .unwrap_or_else(|e| Placement::Stuck(io::Error::other(e)))
+        }
+    };
+    // A kept file too: another song of this job must not take it for its own.
+    if let Placement::Placed(path) | Placement::Kept(path) = &placement {
+        claimed.insert(path.clone(), song.to_string());
+    }
+    placement
+}
+
+#[cfg(test)]
+#[path = "place_test.rs"]
+mod tests;

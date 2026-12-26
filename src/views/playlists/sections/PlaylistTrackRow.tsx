@@ -1,5 +1,5 @@
 import React from 'react';
-import { TrackTableRow } from '../../../components/track-table';
+import { TrackTableRow } from '../../../components/track-table/TrackTableRow';
 import { Heart, Plus, Trash2 } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import type { AlbumRecord, TrackRecord } from '../../../types/library';

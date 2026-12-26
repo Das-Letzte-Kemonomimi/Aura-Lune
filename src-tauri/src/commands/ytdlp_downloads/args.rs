@@ -1,14 +1,16 @@
 //! Argument builders, path/format helpers, and stdout parsers for `yt-dlp` downloads.
 
 use crate::commands::error::CommandError;
+use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 pub const PROGRESS_PREFIX: &str = "AURALUNE_PROGRESS\t";
 pub const DONE_PREFIX: &str = "AURALUNE_DONE\t";
 
-pub const PROGRESS_TEMPLATE: &str = "download:AURALUNE_PROGRESS\t%(info.id)s\t%(info.title)s\t%(progress._percent_str)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s";
-pub const AFTER_MOVE_PRINT: &str =
-    "after_move:AURALUNE_DONE\t%(info.id)s\t%(info.webpage_url)s\t%(filepath)s";
+/// Text goes through `%(…)j`: JSON is plain ASCII whatever code page yt-dlp writes in. The video's
+/// fields carry an `info.` prefix here and none in `--print`.
+pub const PROGRESS_TEMPLATE: &str = "download:AURALUNE_PROGRESS\t%(info.id)s\t%(info.title)j\t%(progress._percent_str)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s\t%(info.n_entries)s";
+pub const AFTER_MOVE_PRINT: &str = "after_move:AURALUNE_DONE\t%(id)s\t%(webpage_url)s\t%(filepath)j\t%(.{track,title,artists,artist,album,album_artist,release_year,release_date,playlist_index,playlist_count,playlist_id,thumbnail,uploader})j\t%(n_entries)s";
 
 /// yt-dlp `--audio-format` for the codec the UI asked for. `best` ("Original", the default)
 /// copies the downloaded audio stream without re-encoding.
@@ -24,15 +26,42 @@ pub fn ytdlp_audio_format(requested: Option<&str>) -> &'static str {
     }
 }
 
-/// Whether the chosen yt-dlp `--audio-format` requires `ffmpeg` for transcoding.
-pub fn needs_ffmpeg(audio_fmt: &str) -> bool {
-    audio_fmt != "best"
+/// Whether downloading `url` in this yt-dlp `--audio-format` requires `ffmpeg`: to convert, and for
+/// YouTube even with "Original", because its audio comes in WebM.
+pub fn needs_ffmpeg(audio_fmt: &str, url: &str) -> bool {
+    audio_fmt != "best" || is_youtube_url(url)
+}
+
+/// What to tell someone who has no `ffmpeg`. "Original" is offered only where it works without.
+pub fn ffmpeg_missing_message(audio_fmt: &str, url: &str) -> String {
+    if is_youtube_url(url) {
+        return "Downloading audio from YouTube requires ffmpeg. Install ffmpeg from your system package manager.".to_string();
+    }
+    format!(
+        "Converting audio to {} requires ffmpeg. Install ffmpeg from your system package manager, or choose Original (no conversion).",
+        audio_fmt.to_uppercase()
+    )
+}
+
+/// Whether `path` is what the chosen format should have produced. With `--ignore-errors` a failed
+/// conversion still reports a file: the one that was never converted.
+pub fn is_expected_output(audio_fmt: &str, path: &Path) -> bool {
+    let wanted = match audio_fmt {
+        // "Original" leaves these as they come, although the library cannot import the last two.
+        "best" => {
+            return domain::paths::has_allowed_extension(path, domain::paths::AUDIO_EXTENSIONS)
+                || domain::paths::has_allowed_extension(path, &["mka", "wma"]);
+        }
+        "vorbis" => "ogg",
+        other => other,
+    };
+    domain::paths::has_allowed_extension(path, &[wanted])
 }
 
 /// Returns whether `ffmpeg` is available on the host `PATH` (outside AppImage `APPDIR`).
 pub fn is_ffmpeg_available() -> bool {
-    let host_path = crate::setup::host_path_without_appdir();
-    crate::setup::find_executable_path_in_path(host_path.as_deref(), &["ffmpeg"]).is_some()
+    let host_path = crate::platform::env::host_path_without_appdir();
+    crate::platform::env::find_executable_path_in_path(host_path.as_deref(), &["ffmpeg"]).is_some()
 }
 
 /// Normalizes a requested bitrate string for `--audio-quality`.
@@ -48,15 +77,16 @@ pub fn normalize_bitrate(bitrate: Option<&str>) -> &'static str {
     }
 }
 
-/// Normalizes the folder layout mode (`"flat"`, `"artist_album"`, `"playlist"`).
+/// Normalizes the folder layout mode (`"flat"`, `"artist_album"`, `"playlist"`). Unset is
+/// `"playlist"`, which is what the Downloads form shows then.
 pub fn normalize_folder_structure(folder_structure: Option<&str>) -> &'static str {
     match folder_structure
         .map(|s| s.trim().to_ascii_lowercase())
         .as_deref()
     {
         Some("artist_album") => "artist_album",
-        Some("playlist") => "playlist",
-        _ => "flat",
+        Some("flat") => "flat",
+        _ => "playlist",
     }
 }
 
@@ -100,6 +130,21 @@ pub fn youtube_provider_item_url(
     }
 }
 
+/// Whether `url` is a YouTube or YouTube Music address. Only such a download may carry the
+/// YouTube sign-in cookies and the player-client choice.
+pub fn is_youtube_url(raw: &str) -> bool {
+    let Ok(url) = url::Url::parse(raw.trim()) else {
+        return false;
+    };
+    if url.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    host == "youtube.com" || host.ends_with(".youtube.com") || host == "youtu.be"
+}
+
 /// Resolves and validates the target download directory.
 pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandError> {
     if let Some(raw) = target_dir {
@@ -115,8 +160,18 @@ pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandErro
     crate::commands::paths::ensure_writable(&default_dir)
 }
 
-/// Builds the `-o` template inside `dest_dir`, escaping `%` characters in `dest_dir`.
-pub fn build_output_template(dest_dir: &Path, folder_structure: Option<&str>) -> String {
+/// How many folders lie between the folder yt-dlp is started in and a video's own. yt-dlp does not
+/// neutralise a title or id that is `..`, and each of the three that name a folder could be one.
+pub const STAGING_DEPTH: usize = 3;
+
+/// How much of a video's id names its folder: some sites make an id of the whole query of an
+/// address, which no file name can hold.
+pub const ID_BYTES: usize = 80;
+
+/// Builds the `-o` template, relative to the folder yt-dlp is started in: a path of the user's in
+/// it would have its `$NAME` and `~` expanded, and the files would end up somewhere else. Every
+/// video gets its own folder, so two songs of one title do not overwrite each other.
+pub fn build_output_template(folder_structure: Option<&str>) -> String {
     let template_rel = match normalize_folder_structure(folder_structure) {
         "artist_album" => {
             "%(artist,uploader,channel|Unknown Artist)s/%(album,playlist_title|Singles)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s"
@@ -126,9 +181,10 @@ pub fn build_output_template(dest_dir: &Path, folder_structure: Option<&str>) ->
         }
         _ => "%(title)s.%(ext)s",
     };
-    // yt-dlp treats `%` inside directory paths as template placeholders, so escape as `%%`.
-    let escaped_dir = dest_dir.to_string_lossy().replace('%', "%%");
-    format!("{escaped_dir}{}{template_rel}", std::path::MAIN_SEPARATOR)
+    format!(
+        "{}%(id).{ID_BYTES}B/{template_rel}",
+        "_/".repeat(STAGING_DEPTH)
+    )
 }
 
 /// Format label for an imported file: the chosen target, or with "Original" the file's own extension.
@@ -151,6 +207,36 @@ pub struct DownloadArgsSpec<'a> {
     pub is_playlist: bool,
     pub max_items: Option<u32>,
     pub selected_indices: &'a [usize],
+    /// The YouTube sign-in cookie file, if the user is signed in. Used only for a YouTube URL.
+    pub cookies_path: Option<&'a Path>,
+    /// `true` for the retry with yt-dlp's default player clients.
+    pub use_fallback_client: bool,
+}
+
+impl<'a> DownloadArgsSpec<'a> {
+    /// The cookie file this run passes to yt-dlp: none for any site but YouTube, so a download
+    /// from elsewhere never sees the YouTube session and cannot write into its file.
+    pub fn cookies(&self) -> Option<&'a Path> {
+        self.cookies_path.filter(|_| is_youtube_url(self.url))
+    }
+
+    /// `--extractor-args` value for this run, or `None` for yt-dlp's default player clients.
+    ///
+    /// A guest download of one track starts with the client playback uses, which skips the
+    /// pre-roll wait; if that run fails, the caller runs it again with the defaults.
+    ///
+    /// A signed-in download keeps yt-dlp's defaults: `visionos` takes no cookies, so yt-dlp (read
+    /// in 2026.12.12) drops it when signed in and is left with `web_music` alone, while its own
+    /// signed-in defaults are the clients that list the formats of a Premium account.
+    ///
+    /// A playlist keeps them too: one run downloads all its tracks, so a track the first client
+    /// cannot serve ("Made for kids" videos) would be skipped with no second run to fetch it.
+    pub fn player_client_args(&self) -> Option<String> {
+        if self.is_playlist || self.cookies().is_some() || !is_youtube_url(self.url) {
+            return None;
+        }
+        providers::youtube::player_client_extractor_args(self.use_fallback_client)
+    }
 }
 
 /// Builds the full `yt-dlp` argument vector for downloading audio with machine-readable progress.
@@ -159,9 +245,24 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
         // Never load the user's yt-dlp config: it could redirect output outside `dest_dir`.
         "--ignore-config".to_string(),
         "--newline".to_string(),
+        // `--print` below makes yt-dlp quiet, which would drop the progress lines.
+        "--progress".to_string(),
+        // A cover that cannot be embedded, or one bad song of a list, must not end the run.
+        "--ignore-errors".to_string(),
         "--progress-template".to_string(),
         PROGRESS_TEMPLATE.to_string(),
+        // As playback does: YouTube audio comes in fragments, one at a time is several times slower.
+        "--concurrent-fragments".to_string(),
+        "4".to_string(),
     ];
+    if let Some(extractor_args) = spec.player_client_args() {
+        args.push("--extractor-args".to_string());
+        args.push(extractor_args);
+    }
+    if let Some(cookies) = spec.cookies() {
+        args.push("--cookies".to_string());
+        args.push(cookies.to_string_lossy().into_owned());
+    }
 
     if spec.is_playlist {
         args.push("--yes-playlist".to_string());
@@ -199,7 +300,12 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
         spec.audio_fmt.to_string(),
         "--audio-quality".to_string(),
         spec.bitrate.to_string(),
-        "--embed-thumbnail".to_string(),
+    ]);
+    // yt-dlp cannot put a cover into a WAV file and reports that as an error every time.
+    if spec.audio_fmt != "wav" {
+        args.push("--embed-thumbnail".to_string());
+    }
+    args.extend([
         "--add-metadata".to_string(),
         "-o".to_string(),
         spec.output_template.to_string(),
@@ -221,6 +327,15 @@ pub struct ParsedProgress {
     pub total_bytes: Option<u64>,
     pub speed_bytes_per_sec: Option<f64>,
     pub eta_seconds: Option<u64>,
+    /// How many songs of an album or playlist this run is going through.
+    pub listed_entries: Option<usize>,
+}
+
+/// The details of a finished song this app reads from the JSON of [`AFTER_MOVE_PRINT`].
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct YtDlpItemInfo {
+    pub title: Option<String>,
+    pub track: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -230,7 +345,16 @@ pub enum YtDlpStdoutLine {
         video_id: Option<String>,
         source_url: Option<String>,
         filepath: PathBuf,
+        info: Option<YtDlpItemInfo>,
+        /// As in [`ParsedProgress`]: a song already on disk has this line only.
+        listed_entries: Option<usize>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct YtDlpError {
+    pub video_id: Option<String>,
+    pub message: String,
 }
 
 fn clean_field(raw: &str) -> Option<&str> {
@@ -240,6 +364,12 @@ fn clean_field(raw: &str) -> Option<&str> {
     } else {
         Some(trimmed)
     }
+}
+
+/// A field printed with `%(…)j`, or the text as it stands.
+fn text_field(raw: &str) -> Option<String> {
+    let raw = clean_field(raw)?;
+    serde_json::from_str::<Option<String>>(raw).unwrap_or_else(|_| Some(raw.to_string()))
 }
 
 fn parse_percent(raw: &str) -> Option<f32> {
@@ -265,6 +395,10 @@ fn parse_u64_field(raw: &str) -> Option<u64> {
     }
 }
 
+fn parse_count(raw: &str) -> Option<usize> {
+    parse_u64_field(raw).map(|n| n as usize)
+}
+
 fn parse_f64_field(raw: &str) -> Option<f64> {
     let val = clean_field(raw)?.parse::<f64>().ok()?;
     if val.is_finite() && val >= 0.0 {
@@ -284,12 +418,13 @@ pub fn parse_stdout_line(line: &str) -> Option<YtDlpStdoutLine> {
         }
         return Some(YtDlpStdoutLine::Progress(ParsedProgress {
             video_id: clean_field(fields[0]).map(str::to_string),
-            title: clean_field(fields[1]).map(str::to_string),
+            title: text_field(fields[1]),
             percent: parse_percent(fields[2]),
             downloaded_bytes: parse_u64_field(fields[3]),
             total_bytes: parse_u64_field(fields[4]),
             speed_bytes_per_sec: parse_f64_field(fields[5]),
             eta_seconds: parse_u64_field(fields[6]),
+            listed_entries: fields.get(7).and_then(|raw| parse_count(raw)),
         }));
     }
 
@@ -298,15 +433,40 @@ pub fn parse_stdout_line(line: &str) -> Option<YtDlpStdoutLine> {
         if fields.len() < 3 {
             return None;
         }
-        let path_str = clean_field(fields[2])?;
+        let filepath = text_field(fields[2])?;
         return Some(YtDlpStdoutLine::ItemDone {
             video_id: clean_field(fields[0]).map(str::to_string),
             source_url: clean_field(fields[1]).map(str::to_string),
-            filepath: PathBuf::from(path_str),
+            filepath: PathBuf::from(filepath),
+            info: fields
+                .get(3)
+                .and_then(|json| serde_json::from_str(json).ok()),
+            listed_entries: fields.get(4).and_then(|raw| parse_count(raw)),
         });
     }
 
     None
+}
+
+/// Parses an `ERROR:` line of yt-dlp's stderr. It names a video as `[extractor] id: …`; errors about
+/// a whole list (`[youtube:tab]`), a transfer (`[download]`) or a conversion name none.
+pub fn parse_error_line(line: &str) -> Option<YtDlpError> {
+    let message = line.trim().strip_prefix("ERROR: ")?;
+    let named = message.strip_prefix('[').and_then(|rest| {
+        let (extractor, rest) = rest.split_once("] ")?;
+        let (id, reason) = rest.split_once(": ")?;
+        (!extractor.contains(':') && !id.contains(char::is_whitespace)).then_some((id, reason))
+    });
+    Some(match named {
+        Some((id, reason)) => YtDlpError {
+            video_id: Some(id.to_string()),
+            message: reason.to_string(),
+        },
+        None => YtDlpError {
+            video_id: None,
+            message: message.to_string(),
+        },
+    })
 }
 
 #[cfg(test)]

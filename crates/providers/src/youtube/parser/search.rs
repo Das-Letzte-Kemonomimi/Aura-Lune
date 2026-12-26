@@ -1,9 +1,11 @@
 use super::helpers::{
-    PROVIDER_ID, detect_kind_from_browse_id, largest_thumbnail, normalize_playlist_id,
-    parse_responsive_item, runs_text, text_or_simple, upscale_art_url,
+    PROVIDER_ID, detect_kind_from_browse_id, find_renderer, largest_thumbnail,
+    normalize_playlist_id, parse_responsive_item, runs_text, split_subtitle_runs, text_or_simple,
+    text_runs, upscale_art_url,
 };
-use crate::model::{CatalogItem, CatalogItemKind};
+use crate::model::{CatalogItem, CatalogItemKind, SearchPage};
 use crate::shared::parse_duration_text_ms;
+use domain::online_match::is_play_count;
 use serde_json::Value;
 
 /// Parses `WEB_REMIX` search results, falling back to `WEB` renderers if present.
@@ -11,6 +13,33 @@ pub fn parse_search_response(body: &Value, limit: usize) -> Vec<CatalogItem> {
     let mut items = Vec::new();
     collect_search_items(body, &mut items, limit);
     items
+}
+
+/// The token for the rest of a search under one kind, read from the shelf of its first page.
+pub fn parse_search_continuation_token(body: &Value) -> Option<String> {
+    find_renderer(body, &["musicShelfRenderer"]).and_then(shelf_token)
+}
+
+/// Parses the response to a search token: only the continued shelf counts.
+pub fn parse_search_page(body: &Value) -> SearchPage {
+    let Some(shelf) = find_renderer(body, &["musicShelfContinuation"]) else {
+        return SearchPage::default();
+    };
+    let mut items = Vec::new();
+    if let Some(contents) = shelf.get("contents") {
+        collect_search_items(contents, &mut items, usize::MAX);
+    }
+    SearchPage {
+        items,
+        next_cursor: shelf_token(shelf),
+    }
+}
+
+fn shelf_token(shelf: &Value) -> Option<String> {
+    shelf
+        .pointer("/continuations/0/nextContinuationData/continuation")
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 fn parse_card_shelf(r: &Value) -> Option<CatalogItem> {
@@ -30,14 +59,20 @@ fn parse_card_shelf(r: &Value) -> Option<CatalogItem> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
+        // As in a row of the list, but without the number of views, which is not an artist.
+        let mut line = r
+            .get("subtitle")
+            .map(|text| split_subtitle_runs(&text_runs(text)))
+            .unwrap_or_default();
+        line.artists.retain(|name| !is_play_count(name));
         return Some(CatalogItem {
             id: vid.to_string(),
             provider_id: PROVIDER_ID.to_string(),
             kind: CatalogItemKind::Track,
             title,
-            subtitle,
-            album: None,
-            duration_ms: None,
+            subtitle: (!line.artists.is_empty()).then(|| line.artists.join(", ")),
+            album: line.album,
+            duration_ms: line.duration_ms,
             cover_url,
             explicit: false,
             browse_params: None,

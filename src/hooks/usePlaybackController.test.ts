@@ -3,6 +3,7 @@ import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { usePlaybackController } from './usePlaybackController';
 import { livePlayback } from '../state/livePlayback';
+import { setHostActivity } from '../state/windowActivity';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
 import type { PlaybackQueue } from '../types/queue';
 import { getTranslations } from '../i18n';
@@ -146,8 +147,8 @@ describe('usePlaybackController', () => {
     ]);
   });
 
-  it('handlePlayPause plays when Stopped and pauses when Playing', async () => {
-    const { result, rerender } = renderHook(
+  it('handlePlayPause leaves the choice between play and pause to the player', async () => {
+    const { result } = renderHook(
       (props: Partial<Parameters<typeof usePlaybackController>[0]>) =>
         usePlaybackController({
           status: mockStatus,
@@ -168,18 +169,13 @@ describe('usePlaybackController', () => {
       { initialProps: { status: mockStatus } }
     );
 
-    // 1. Play from stopped
     await act(async () => {
       await result.current.handlePlayPause();
     });
-    expect(mockInvoke).toHaveBeenCalledWith('play');
 
-    // 2. Pause when playing (committed via status prop)
-    rerender({ status: { ...mockStatus, state: 'Playing' } });
-    await act(async () => {
-      await result.current.handlePlayPause();
-    });
-    expect(mockInvoke).toHaveBeenCalledWith('pause');
+    expect(mockInvoke).toHaveBeenCalledWith('play_pause');
+    expect(mockInvoke).not.toHaveBeenCalledWith('play');
+    expect(mockInvoke).not.toHaveBeenCalledWith('pause');
   });
 
   it('prevents duplicate ListenBrainz scrobbles across rapid 50 ms status ticks before re-render', async () => {
@@ -268,37 +264,69 @@ describe('usePlaybackController', () => {
 
   it('handleSeekCommit respects seekFadeEnabled by default on progress bar release', async () => {
     const { result } = setupHook({ seekFadeEnabled: true });
+    await act(async () => {});
+    setStatus.mockClear();
     await act(async () => {
       await result.current.handleSeekCommit(42000);
     });
-    expect(setStatus).toHaveBeenCalled();
+    expect(livePlayback.getSnapshot().positionMs).toBe(42000);
+    expect(setStatus).not.toHaveBeenCalled();
     expect(mockInvoke).toHaveBeenCalledWith('seek', { positionMs: 42000, fade: true });
   });
 
   it('handleSeekCommit honors explicit fade override', async () => {
     const { result } = setupHook({ seekFadeEnabled: true });
+    await act(async () => {});
+    setStatus.mockClear();
     await act(async () => {
       await result.current.handleSeekCommit(42000, false);
     });
-    expect(setStatus).toHaveBeenCalled();
+    expect(livePlayback.getSnapshot().positionMs).toBe(42000);
+    expect(setStatus).not.toHaveBeenCalled();
     expect(mockInvoke).toHaveBeenCalledWith('seek', { positionMs: 42000, fade: false });
   });
 
-  it('handleVolumeChange updates livePlayback while dragging and commits to App when immediate', async () => {
+  it('handleVolumeChange publishes to livePlayback and never touches App state', async () => {
     const { result } = setupHook();
+    await act(async () => {});
     setStatus.mockClear();
     act(() => {
       result.current.handleVolumeChange(0.65);
     });
     expect(livePlayback.getSnapshot()).toMatchObject({ volumeReady: true, volume: 0.65 });
-    expect(setStatus).not.toHaveBeenCalled();
     // Instant mode still ramps for a few ms in the engine, so a jump never clicks.
     expect(mockInvoke).toHaveBeenCalledWith('set_volume', { volume: 0.65, smooth: true, fadeMs: 15 });
 
     act(() => {
-      result.current.handleVolumeChange(0.65, true);
+      result.current.handleVolumeChange(0.7, true);
     });
-    expect(setStatus).toHaveBeenCalledTimes(1);
+    expect(livePlayback.getSnapshot().volume).toBe(0.7);
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('smooth jump ends on the exact target without an App commit', async () => {
+    const { result } = setupHook({ instantVolume: false });
+    await act(async () => {});
+    setStatus.mockClear();
+    act(() => {
+      result.current.handleVolumeChange(0.2, true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(livePlayback.getSnapshot().volume).toBe(0.2);
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it('mute after a drag restores the dragged level', async () => {
+    const { result } = setupHook();
+    await act(async () => {});
+    act(() => {
+      result.current.handleVolumeChange(0.35);
+    });
+    act(() => result.current.handleToggleMute());
+    act(() => result.current.handleToggleMute());
+    expect(mockInvoke).toHaveBeenLastCalledWith('set_volume', { volume: 0.35, smooth: true, fadeMs: 15 });
   });
 
   it('handleToggleMute mutes and restores last non-zero volume', async () => {
@@ -452,6 +480,27 @@ describe('usePlaybackController', () => {
       expect(mockInvoke).toHaveBeenLastCalledWith('set_volume', { volume: 0.3, smooth: true, fadeMs: 15 });
     });
 
+    it('reads the status when events stop, but not while the window is hidden', async () => {
+      setupHook();
+      await act(async () => {});
+      act(() => emitStatus(playing(1_000)));
+      const reads = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'get_status').length;
+      mockInvoke.mockClear();
+
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(reads()).toBe(0);
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+      expect(reads()).toBeGreaterThan(0);
+
+      act(() => setHostActivity('hidden'));
+      mockInvoke.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(reads()).toBe(0);
+
+      await act(async () => setHostActivity('active'));
+      expect(reads()).toBe(1);
+    });
+
     it('keeps the dragged position while the user is seeking', async () => {
       const { result } = setupHook();
       await act(async () => {});
@@ -519,6 +568,53 @@ describe('usePlaybackController', () => {
       const seeks = mockInvoke.mock.calls.filter(([cmd]) => cmd === 'seek');
       expect(seeks).toHaveLength(1);
       expect(seeks[0][1]).toMatchObject({ positionMs: 5_000 });
+    });
+
+    it('jumps back again when the first jump did not happen', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      const { result } = setupHook();
+      await act(async () => {});
+      act(() => {
+        result.current.setLoopPointA(5_000);
+        result.current.setLoopPointB(8_000);
+      });
+      const seeks = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'seek');
+
+      await act(async () => emitStatus(playing(8_100)));
+      expect(seeks()).toHaveLength(1);
+      // Playback runs on past point B: the jump was refused.
+      vi.mocked(Date.now).mockReturnValue(1_002_000);
+      await act(async () => emitStatus(playing(10_100)));
+
+      expect(seeks()).toHaveLength(2);
+      vi.mocked(Date.now).mockRestore();
+    });
+
+    it('tells the engine about the loop again when the track is played from its stems', async () => {
+      const { result } = setupHook();
+      await act(async () => {});
+      const current_track = {
+        id: 'q-1',
+        uri: '/music/a.flac',
+        track_id: 1,
+        title: 'Song',
+        artist: 'Artist',
+        album: null,
+        duration_ms: 200_000,
+      };
+      act(() => emitStatus(playing(5_000, { current_track })));
+      act(() => {
+        result.current.setLoopPointA(5_000);
+        result.current.setLoopPointB(8_000);
+      });
+      mockInvoke.mockClear();
+
+      act(() => emitStatus(playing(5_100, { current_track })));
+      expect(mockInvoke).not.toHaveBeenCalledWith('set_section_loop', expect.anything());
+      act(() => emitStatus(playing(5_200, { current_track, is_stems_active: true })));
+
+      expect(mockInvoke).toHaveBeenCalledWith('set_section_loop', { active: true });
+      expect(result.current.loopPointB).toBe(8_000);
     });
 
     it('reports each loop restart once and leaves the jump to a listener that takes it over', async () => {
@@ -678,7 +774,7 @@ describe('usePlaybackController', () => {
     it.each([
       ['radio stream', 'https://stream.gensokyoradio.net/1/'],
       ['provider track', 'auralune-provider://youtube/track/abc123'],
-    ])('resumes a stopped %s via play without calling load_file', async (_kind, uri) => {
+    ])('resumes a stopped %s without calling load_file', async (_kind, uri) => {
       mockStatus = {
         ...mockStatus,
         state: 'Stopped',
@@ -700,7 +796,7 @@ describe('usePlaybackController', () => {
         await result.current.handlePlayPause();
       });
 
-      expect(mockInvoke).toHaveBeenCalledWith('play');
+      expect(mockInvoke).toHaveBeenCalledWith('play_pause');
       expect(mockInvoke).not.toHaveBeenCalledWith('load_file', expect.anything());
       expect(mockInvoke).not.toHaveBeenCalledWith('seek', expect.anything());
     });

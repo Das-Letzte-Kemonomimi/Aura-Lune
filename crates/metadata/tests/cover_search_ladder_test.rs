@@ -4,6 +4,10 @@ use tokio::net::TcpListener;
 
 /// Serves JSON bodies chosen from the request line until the test ends.
 async fn spawn_mock(respond: fn(&str) -> String) -> String {
+    spawn_mock_with_status("200 OK", respond).await
+}
+
+async fn spawn_mock_with_status(status: &'static str, respond: fn(&str) -> String) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -20,7 +24,7 @@ async fn spawn_mock(respond: fn(&str) -> String) -> String {
                 let _ = stream
                     .write_all(
                         format!(
-                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                             body.len()
                         )
                         .as_bytes(),
@@ -366,13 +370,15 @@ async fn a_single_by_another_artist_is_not_taken() {
     );
 }
 
+/// An address where nothing listens.
+async fn unreachable_store() -> String {
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    format!("http://{}", closed.local_addr().unwrap())
+}
+
 #[tokio::test]
 async fn only_answering_stores_count_as_a_response() {
-    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let unreachable = format!("http://{}", closed.local_addr().unwrap());
-    drop(closed);
-
-    let offline = client(&unreachable, "offline");
+    let offline = client(&unreachable_store().await, "offline");
     offline.search_cover_candidates("Album", "Artist").await;
     assert_eq!(offline.answered_requests(), 0);
 
@@ -380,4 +386,49 @@ async fn only_answering_stores_count_as_a_response() {
     let online = client(&base_url, "online");
     online.search_cover_candidates("Album", "Artist").await;
     assert!(online.answered_requests() > 0);
+}
+
+#[tokio::test]
+async fn requests_without_an_answer_still_count_as_sent() {
+    let offline = client(&unreachable_store().await, "sent_offline");
+    offline.search_cover_candidates("Album", "Artist").await;
+    assert_eq!(offline.answered_requests(), 0);
+    assert!(offline.sent_requests() > 0);
+
+    let limiting =
+        spawn_mock_with_status("429 Too Many Requests", unrelated_album_for_everything).await;
+    let limited = client(&limiting, "sent_limited");
+    limited.search_cover_candidates("Album", "Artist").await;
+    assert_eq!(limited.answered_requests(), 0);
+    assert!(limited.sent_requests() > 0);
+}
+
+#[tokio::test]
+async fn a_cached_search_sends_nothing() {
+    let base_url = spawn_mock(unrelated_album_for_everything).await;
+    let client = client(&base_url, "sent_cached");
+    let first = client.search_cover_candidates("Album", "Artist").await;
+    let sent = client.sent_requests();
+    assert!(sent > 0);
+
+    let second = client.search_cover_candidates("Album", "Artist").await;
+
+    assert_eq!(second, first);
+    assert_eq!(client.sent_requests(), sent);
+}
+
+#[tokio::test]
+async fn own_sent_requests_do_not_include_other_handles() {
+    let base_url = spawn_mock(unrelated_album_for_everything).await;
+    let shared = client(&base_url, "sent_own");
+    let own = shared.counting_own_answers();
+
+    shared.search_cover_candidates("Album", "Artist").await;
+    let sent_by_shared = shared.sent_requests();
+    assert!(sent_by_shared > 0);
+    assert_eq!(own.sent_requests(), 0);
+
+    own.search_cover_candidates("Another Album", "Artist").await;
+    assert!(own.sent_requests() > 0);
+    assert_eq!(shared.sent_requests(), sent_by_shared + own.sent_requests());
 }

@@ -6,7 +6,9 @@ import {
   querySearchProvider,
 } from '../api/search';
 import { useProvidersConfig } from './useProvidersConfig';
+import { useRecentSearches } from './useRecentSearches';
 import { useSearchCategories } from './useSearchCategories';
+import { useSearchPaging } from './useSearchPaging';
 import { useSearchPlayback } from './useSearchPlayback';
 import type {
   BrowseCategory,
@@ -20,6 +22,11 @@ import type {
 import type { AlbumPlaybackBehavior } from '../types/playback';
 
 export type SearchFilterKind = CatalogItemKind | 'all';
+
+/** Items asked for when every kind shares the page. */
+const OVERVIEW_LIMIT = 30;
+/** Items per page when one kind has the page to itself: a server sends this many, YouTube about 20. */
+const KIND_LIMIT = 50;
 
 export interface UseSearchIntegrationsOptions {
   enabled?: boolean;
@@ -41,6 +48,8 @@ export function useSearchIntegrations({
   const [filterKind, setFilterKind] = useState<SearchFilterKind>('all');
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  const { isLoadingMore, loadMoreFailed, loadMoreResults, resetPaging, setResultsKind } =
+    useSearchPaging(searchResults, setSearchResults, isSearching, KIND_LIMIT);
 
   const [selectedCategory, setSelectedCategory] = useState<BrowseCategory | null>(null);
   const [categorySections, setCategorySections] = useState<BrowseSection[]>([]);
@@ -52,6 +61,11 @@ export function useSearchIntegrations({
   const categorySectionsCacheRef = useRef<Record<string, BrowseSection[]>>({});
   const navGenRef = useRef(0);
   const lastProviderIdRef = useRef<string>('');
+  /** How the provider is signed in. A list and its next page belong to one account. */
+  const lastAccountRef = useRef('');
+  /** The query of the latest search, answered or not. */
+  const askedQueryRef = useRef('');
+  const { addRecentSearch } = useRecentSearches();
 
   const {
     categories,
@@ -67,9 +81,13 @@ export function useSearchIntegrations({
   const handleActiveProviderChanged = useCallback(
     (active: ProviderStatus | null, forceReload = false) => {
       const nextId = active?.id ?? '';
-      if (lastProviderIdRef.current !== nextId) {
+      // A server or account changed under the same id starts over like another provider.
+      const account = JSON.stringify(active?.auth_status ?? null);
+      if (lastProviderIdRef.current !== nextId || lastAccountRef.current !== account) {
         lastProviderIdRef.current = nextId;
+        lastAccountRef.current = account;
         navGenRef.current += 1;
+        resetPaging();
         setSearchQuery('');
         setSearchResults(null);
         setIsSearching(false);
@@ -85,7 +103,7 @@ export function useSearchIntegrations({
         clearCategories();
       }
     },
-    [clearCategories, loadCategoriesFor],
+    [clearCategories, loadCategoriesFor, resetPaging],
   );
 
   const handleProviderCacheReset = useCallback((providerId: string) => {
@@ -115,6 +133,7 @@ export function useSearchIntegrations({
       const q = (queryOverride ?? searchQuery).trim();
       const targetKind = kindOverride ?? filterKind;
       if (!q) {
+        resetPaging();
         setSearchResults(null);
         return;
       }
@@ -127,7 +146,12 @@ export function useSearchIntegrations({
         return;
       }
 
+      // A filter chip asks the same search again, which keeps its place among the recent ones.
+      if (kindOverride === undefined) addRecentSearch(q);
       const gen = ++navGenRef.current;
+      const kind = targetKind === 'all' ? null : targetKind;
+      askedQueryRef.current = q;
+      resetPaging();
       setIsSearching(true);
       setSelectedCategory(null);
       setSelectedCollection(null);
@@ -135,10 +159,11 @@ export function useSearchIntegrations({
         const res = await querySearchProvider(
           config.activeProvider.id,
           q,
-          targetKind === 'all' ? null : targetKind,
-          30,
+          kind,
+          kind ? KIND_LIMIT : OVERVIEW_LIMIT,
         );
         if (navGenRef.current !== gen) return;
+        setResultsKind(kind);
         setSearchResults(res);
       } catch (e: unknown) {
         if (navGenRef.current !== gen) return;
@@ -149,42 +174,37 @@ export function useSearchIntegrations({
         }
       }
     },
-    [config.activeProvider, filterKind, searchQuery, showMessage],
+    [addRecentSearch, config.activeProvider, filterKind, resetPaging, searchQuery, setResultsKind, showMessage],
   );
 
   const changeFilterKind = useCallback(
     (next: SearchFilterKind) => {
       setFilterKind(next);
-      if (searchQuery.trim() && searchResults) {
-        void runSearch(searchQuery, next);
+      // A running search has no results yet, and the field may have been erased by hand.
+      const q = searchQuery.trim() || askedQueryRef.current;
+      if (q && (searchResults || isSearching)) {
+        void runSearch(q, next);
       }
     },
-    [runSearch, searchQuery, searchResults],
+    [isSearching, runSearch, searchQuery, searchResults],
   );
 
+  const isPageOpen = Boolean(selectedCategory || selectedCollection || isLoadingCollection);
+
+  /**
+   * Empties the search field. On the results it also leaves them, back to browsing. An open
+   * album, artist, playlist or category stays, and so do the results it was opened from.
+   */
   const clearSearch = useCallback(() => {
-    navGenRef.current += 1;
     setSearchQuery('');
+    if (isPageOpen) return;
+    navGenRef.current += 1;
+    resetPaging();
+    // The filter chips are hidden without results, so a kind left on would filter unseen.
+    setFilterKind('all');
     setSearchResults(null);
     setIsSearching(false);
-    setSelectedCategory(null);
-    setCategorySections([]);
-    setIsLoadingCategoryDetail(false);
-    setSelectedCollection(null);
-    setIsLoadingCollection(false);
-  }, []);
-
-  const goHome = useCallback(() => {
-    clearSearch();
-  }, [clearSearch]);
-
-  const canGoHome = Boolean(
-    searchResults ||
-      isSearching ||
-      selectedCategory ||
-      selectedCollection ||
-      isLoadingCollection,
-  );
+  }, [isPageOpen, resetPaging]);
 
   const openCategory = useCallback(
     async (category: BrowseCategory) => {
@@ -259,9 +279,11 @@ export function useSearchIntegrations({
     navGenRef.current += 1;
     setSelectedCollection(null);
     setIsLoadingCollection(false);
-  }, []);
+    // The field may have been cleared meanwhile; the results on screen again are for this query.
+    if (searchResults) setSearchQuery((current) => current || searchResults.query);
+  }, [searchResults]);
 
-  const { isStartingPlayback, playItems, queueItems } = useSearchPlayback({
+  const { startingItemId, playItems, queueItems } = useSearchPlayback({
     albumPlaybackMode,
     refreshQueue,
     refreshStatus,
@@ -285,6 +307,9 @@ export function useSearchIntegrations({
       changeFilterKind,
       searchResults,
       isSearching,
+      isLoadingMore,
+      loadMoreFailed,
+      loadMoreResults,
       categories,
       userLibrarySections,
       isLoadingCategories,
@@ -295,11 +320,9 @@ export function useSearchIntegrations({
       isLoadingCategoryDetail,
       selectedCollection,
       isLoadingCollection,
-      canGoHome,
-      isStartingPlayback,
+      startingItemId,
       runSearch,
       clearSearch,
-      goHome,
       retryBrowse,
       openCategory,
       backFromCategory,
@@ -312,20 +335,21 @@ export function useSearchIntegrations({
       backFromCategory,
       backFromCollection,
       browseError,
-      canGoHome,
       categories,
       categorySections,
       changeFilterKind,
       clearSearch,
       config,
       filterKind,
-      goHome,
       isLoadingCategories,
       isLoadingCategoryCovers,
       isLoadingCategoryDetail,
       isLoadingCollection,
       isSearching,
-      isStartingPlayback,
+      isLoadingMore,
+      loadMoreFailed,
+      loadMoreResults,
+      startingItemId,
       openCategory,
       openCollection,
       playItems,

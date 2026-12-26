@@ -106,7 +106,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
       loc,
     }),
   );
-  const sleepTimer = useSleepTimer({ statusRef: controller.statusRef, filePath, showMessage, loc });
+  const sleepTimer = useSleepTimer({ statusRef: controller.statusRef, showMessage, loc });
   const transcode = useShallowMemo(
     useTranscodeManager({
       filePath,

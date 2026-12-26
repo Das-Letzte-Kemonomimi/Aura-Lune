@@ -10,9 +10,9 @@ impl YtDlpRunner for HostYtDlpRunner {
         &self,
         request: &YtDlpRequest<'_>,
     ) -> Result<ResolvedStream, ProviderError> {
-        let mut cmd = crate::setup::ytdlp_tokio_command();
+        let mut cmd = crate::platform::env::ytdlp_tokio_command();
         if resolution::is_background_resolve() {
-            crate::setup::lower_child_priority(&mut cmd);
+            crate::platform::env::lower_child_priority(&mut cmd);
         }
         run_ytdlp_command(cmd, request).await
     }
@@ -28,11 +28,11 @@ pub fn youtube_cookies_file(data_dir: &Path) -> PathBuf {
 /// What YouTube cannot do with the external tools found now (`yt-dlp`, a JS runtime). Looks at
 /// files, so not for the async threads.
 pub(super) fn youtube_tool_limitation() -> Option<ProviderLimitation> {
-    let launch = crate::setup::current_ytdlp_launch();
+    let launch = crate::platform::env::current_ytdlp_launch();
     let has_ytdlp = launch
         .executable
         .as_deref()
-        .is_some_and(crate::setup::is_executable_file);
+        .is_some_and(crate::platform::env::is_executable_file);
     detect_ytdlp_tool_limitation(has_ytdlp, launch.js_runtime.is_some())
 }
 

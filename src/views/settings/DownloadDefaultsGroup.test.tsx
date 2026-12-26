@@ -84,6 +84,18 @@ describe('DownloadDefaultsGroup', () => {
     expect(quality()?.textContent).toContain('160 kbps');
   });
 
+  it('says in both places what a format other than Original costs', () => {
+    render(<Both />);
+    const settings = within(screen.getByTestId('settings'));
+    const form = within(screen.getByTestId('form'));
+    expect(form.getByText(loc.urlImport.originalNotice)).toBeTruthy();
+
+    fireEvent.click(form.getByRole('button', { name: /^FLAC/ }));
+
+    expect(form.getByText(/FLAC cannot add quality/)).toBeTruthy();
+    expect(settings.getByText(/FLAC cannot add quality/)).toBeTruthy();
+  });
+
   it('shows an error of the folder picker, but not one left by the download form', () => {
     render(<Both enqueueError="No space left" />);
     const settings = within(screen.getByTestId('settings'));

@@ -125,6 +125,56 @@ describe('useUpdateManager', () => {
     expect(invokeMock).toHaveBeenCalledWith('restart_after_update');
   });
 
+  it('goes back to the previous version, and forgets it when that fails', async () => {
+    mockBackend();
+    const { result } = renderHook(() => useUpdateManager());
+    await waitFor(() => expect(result.current.buildInfo).not.toBeNull());
+
+    invokeMock.mockResolvedValueOnce({ version: '2.6.0' });
+    await act(async () => expect(await result.current.findPrevious()).toBe('2.6.0'));
+    expect(invokeMock).toHaveBeenCalledWith('find_previous_version');
+
+    invokeMock.mockRejectedValueOnce(new Error('offline'));
+    await act(() => result.current.installPrevious('2.6.0'));
+    expect(invokeMock).toHaveBeenCalledWith('install_previous_version', { version: '2.6.0' });
+    expect(result.current.error).toContain('offline');
+    expect(result.current.previousVersion).toBeNull();
+    expect(result.current.installed).toBe(false);
+
+    await act(() => result.current.installPrevious('2.6.0'));
+    expect(result.current.previousVersion).toBe('2.6.0');
+    expect(result.current.installed).toBe(true);
+  });
+
+  it('runs one installation at a time', async () => {
+    mockBackend();
+    const { result } = renderHook(() => useUpdateManager());
+    await waitFor(() => expect(result.current.buildInfo).not.toBeNull());
+
+    let finish = () => {};
+    invokeMock.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    act(() => void result.current.install());
+    await act(() => result.current.installPrevious('2.6.0'));
+    expect(invokeMock).not.toHaveBeenCalledWith('install_previous_version', { version: '2.6.0' });
+    expect(result.current.installing).toBe(true);
+    expect(result.current.previousVersion).toBeNull();
+
+    await act(async () => finish());
+    expect(result.current.installed).toBe(true);
+  });
+
+  it('tells a missing older version from a failed search', async () => {
+    mockBackend();
+    const { result } = renderHook(() => useUpdateManager());
+    await waitFor(() => expect(result.current.buildInfo).not.toBeNull());
+
+    invokeMock.mockResolvedValueOnce(null);
+    await act(async () => expect(await result.current.findPrevious()).toBeNull());
+    invokeMock.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => expect(await result.current.findPrevious()).toBeUndefined());
+    expect(result.current.error).toContain('offline');
+  });
+
   it('persists the automatic check toggle', async () => {
     mockBackend({ update_check_enabled: 'false' });
     const { result } = renderHook(() => useUpdateManager());

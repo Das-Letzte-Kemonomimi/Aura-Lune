@@ -33,7 +33,7 @@ pub struct ModelDownloadProgressPayload {
     pub status: String,
 }
 
-/// Returns a list of installed and available AI stem separation models.
+/// Returns a list of installed and available AI models.
 #[tauri::command]
 pub async fn list_ai_models() -> Result<Vec<AiModelInfo>, CommandError> {
     Ok(tokio::task::spawn_blocking(list_available_models).await?)
@@ -184,24 +184,21 @@ pub async fn download_ai_model(
     Ok(())
 }
 
-/// Returns a list of available model pack configurations.
+/// Returns a list of separation engines for stem projects.
 #[tauri::command]
 pub async fn list_model_packs() -> Result<Vec<ModelPackInfo>, CommandError> {
     Ok(tokio::task::spawn_blocking(list_available_model_packs).await?)
 }
 
-/// Starts 4-stem separation (vocals, drums, bass, other) using an AI model.
+/// Starts 4-stem separation (vocals, drums, bass, other) with the built-in engine.
 #[tauri::command]
 pub async fn start_stem_separation(
     path: String,
     track_id: i64,
-    model_id: Option<String>,
     app_handle: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<StemSeparationData, CommandError> {
-    let m_id = model_id.unwrap_or_else(|| "htdemucs_v4".to_string());
     let path_clone = path.clone();
-    let m_id_clone = m_id.clone();
     let app_handle_clone = app_handle.clone();
 
     let separation = tokio::task::spawn_blocking(move || {
@@ -212,7 +209,6 @@ pub async fn start_stem_separation(
         StemSeparator::separate_track(
             &resolved,
             track_id,
-            &m_id_clone,
             Some(Box::new(move |progress, message| {
                 let _ = app_handle_clone.emit(
                     "auralune://stem-progress",
@@ -317,8 +313,12 @@ pub async fn load_track_stems(
             id: format!("stems-track-{track_id}"),
             ..state.db.queue_item_for_track(&track).await
         };
-        state.engine.set_active_item(queue_item.clone());
-        crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
+        let state = state.inner().clone();
+        tokio::task::spawn_blocking(move || {
+            state.engine.set_active_item(queue_item.clone());
+            crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
+        })
+        .await?;
     }
     Ok(mixer_state)
 }
@@ -340,5 +340,8 @@ pub async fn set_stem_mixer_state(
 pub async fn get_stem_mixer_state(
     state: State<'_, AppState>,
 ) -> Result<StemMixerState, CommandError> {
-    Ok(state.engine.get_stem_mixer_state())
+    // In turn: a mixer opened right after a change must show it.
+    Ok(state
+        .run_in_order(|state| state.engine.get_stem_mixer_state())
+        .await?)
 }

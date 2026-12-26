@@ -6,8 +6,10 @@ mod config;
 pub mod innertube;
 pub mod paging;
 pub mod parser;
+pub use parser::PROVIDER_ID;
 pub mod quality;
 mod streams;
+mod suggest;
 pub mod ytdlp;
 mod ytdlp_meta;
 
@@ -16,11 +18,11 @@ use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
     BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream,
-    encode_uri_segment,
+    SearchPage, encode_uri_segment,
 };
 use crate::provider::MusicProvider;
 use crate::shared::{
-    ProviderHttp, StreamUrlCache, now_epoch_ms, proxy_browse_section_covers,
+    ProviderHttp, StreamUrlCache, invalid_search_cursor, now_epoch_ms, proxy_browse_section_covers,
     proxy_catalog_item_covers, proxy_cover_url_if_remote, read_bounded_image_response,
 };
 use async_trait::async_trait;
@@ -85,7 +87,7 @@ impl YouTubeMusicProvider {
         Self {
             config,
             innertube,
-            cover_http: ProviderHttp::new(Duration::from_secs(12), None),
+            cover_http: ProviderHttp::new_public(Duration::from_secs(12)),
             stream_cache: StreamUrlCache::new(),
             browse_cache,
             fallback_clients: RwLock::new(HashSet::new()),
@@ -103,6 +105,20 @@ impl YouTubeMusicProvider {
                 self.remember_cover_url(&item.id, url);
             }
         }
+    }
+
+    /// What every page of search results goes through before it leaves the provider.
+    fn prepare_search_page(
+        &self,
+        mut page: SearchPage,
+        kind: Option<CatalogItemKind>,
+    ) -> SearchPage {
+        if let Some(target_kind) = kind {
+            page.items.retain(|item| item.kind == target_kind);
+        }
+        self.record_items_covers(&page.items);
+        proxy_catalog_item_covers("youtube", &mut page.items);
+        page
     }
 
     /// The only way into `known_cover_urls`, so the map never grows past its limit: when it is
@@ -161,6 +177,15 @@ impl YouTubeMusicProvider {
     }
 }
 
+/// Whether a cursor looks like a token YouTube Music issues. It comes back from the UI.
+fn is_search_token(cursor: &str) -> bool {
+    !cursor.is_empty()
+        && cursor.len() <= 8192
+        && cursor
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_%=.".contains(&byte))
+}
+
 fn search_filter_params(kind: Option<CatalogItemKind>) -> Option<&'static str> {
     match kind {
         None => None,
@@ -174,7 +199,7 @@ fn search_filter_params(kind: Option<CatalogItemKind>) -> Option<&'static str> {
 #[async_trait]
 impl MusicProvider for YouTubeMusicProvider {
     fn id(&self) -> &'static str {
-        "youtube"
+        PROVIDER_ID
     }
 
     fn display_name(&self) -> &'static str {
@@ -223,12 +248,29 @@ impl MusicProvider for YouTubeMusicProvider {
         query: &str,
         kind: Option<CatalogItemKind>,
         limit: usize,
-    ) -> Result<Vec<CatalogItem>, ProviderError> {
+        cursor: Option<&str>,
+    ) -> Result<SearchPage, ProviderError> {
+        if cursor.is_some_and(|token| kind.is_none() || !is_search_token(token)) {
+            return Err(invalid_search_cursor());
+        }
         let trimmed = query.trim();
         if trimmed.is_empty() {
-            return Ok(Vec::new());
+            return Ok(SearchPage::default());
         }
         let limit = limit.clamp(1, 50);
+        if let Some(token) = cursor {
+            // No fallback here: it would add first-page results of another site to the list.
+            let body = self
+                .innertube
+                .post_ytm(
+                    "search",
+                    json!({ "continuation": token }),
+                    self.cookie_opt(),
+                )
+                .await?;
+            let page = parser::parse_search_page(&body);
+            return Ok(self.prepare_search_page(page, kind));
+        }
         let mut payload = json!({ "query": trimmed });
         if let Some(params) = search_filter_params(kind) {
             payload["params"] = serde_json::Value::String(params.to_string());
@@ -238,19 +280,29 @@ impl MusicProvider for YouTubeMusicProvider {
             .innertube
             .post_ytm("search", payload, self.cookie_opt())
             .await;
-        let mut items = match &ytm_res {
-            Ok(body) => parser::parse_search_response(body, limit),
+        // Under one kind the whole page is kept: the next one starts after it.
+        let page_limit = if kind.is_some() { usize::MAX } else { limit };
+        let mut page = match &ytm_res {
+            Ok(body) => SearchPage {
+                items: parser::parse_search_response(body, page_limit),
+                next_cursor: kind.and_then(|_| parser::parse_search_continuation_token(body)),
+            },
             Err(err @ ProviderError::Auth(_)) => return Err(ProviderError::Auth(err.to_string())),
-            Err(_) => Vec::new(),
+            Err(_) => SearchPage::default(),
         };
 
-        if items.is_empty() {
+        if page.items.is_empty() {
             match self
                 .innertube
                 .post_web_search(trimmed, self.cookie_opt())
                 .await
             {
-                Ok(web_body) => items = parser::parse_search_response(&web_body, limit),
+                Ok(web_body) => {
+                    page = SearchPage {
+                        items: parser::parse_search_response(&web_body, limit),
+                        next_cursor: None,
+                    };
+                }
                 Err(web_err) => {
                     ytm_res?;
                     return Err(web_err);
@@ -258,13 +310,11 @@ impl MusicProvider for YouTubeMusicProvider {
             }
         }
 
-        if let Some(target_kind) = kind {
-            items.retain(|i| i.kind == target_kind);
-        }
-        items.truncate(limit);
-        self.record_items_covers(&items);
-        proxy_catalog_item_covers("youtube", &mut items);
-        Ok(items)
+        Ok(self.prepare_search_page(page, kind))
+    }
+
+    async fn suggest(&self, query: &str) -> Result<Vec<String>, ProviderError> {
+        self.load_suggestions(query).await
     }
 
     async fn resolve_stream(

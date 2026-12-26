@@ -1,16 +1,14 @@
 use super::PlaybackStatusDto;
+use super::engine_events::handle_player_event;
 use crate::AppState;
-use crate::commands::queue::after_track_switch;
-use crate::setup::playback_ticker::PLAYBACK_ERROR_EVENT;
+use audio_engine::EngineStatusSnapshot;
 use audio_engine::sync::{LockExt, RwLockExt};
-use audio_engine::{EngineStatusSnapshot, PlayerEvent};
 use domain::PlaybackState;
 use domain::queue::QueueItem;
 use domain::silence::SilenceTrimmingConfig;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
-use tauri::Emitter;
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 
 /// Whether the current source is a live stream (internet radio).
 /// Finite remote tracks from search providers (`auralune-provider://` / `provider-*`) are NOT live streams.
@@ -28,14 +26,6 @@ pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Opt
     } else {
         false
     }
-}
-
-/// Tells Discord and OS media controls that the current track started over (Repeat).
-fn notify_track_looped(state: &AppState) {
-    if let Some(discord) = &state.integrations.discord_rpc {
-        discord.track_looped();
-    }
-    state.integrations.media_controls.emit_seeked(0);
 }
 
 /// How often the desktop bar status is refreshed.
@@ -134,77 +124,14 @@ pub struct Tick {
 }
 
 /// One playback ticker tick: the **only** place that drains the engine bus
-/// (`poll_events`: EOS → next track, loop, tags), detects position jumps back
+/// (`poll_events`: end of track, loop, tags; see `engine_events`), detects position jumps back
 /// and writes the Waybar status. Called only by `setup::playback_ticker`; commands
 /// read [`snapshot_status`] or the buffered `AppState.last_status`.
 pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<String>) -> Tick {
     let mut pending_tags: Vec<String> = Vec::new();
 
     for event in state.engine.poll_events() {
-        match event {
-            PlayerEvent::TrackLooped => {
-                info!("get_status: received PlayerEvent::TrackLooped (track looped / Repeat)");
-                notify_track_looped(state);
-            }
-            PlayerEvent::ReplayPending(uri) => {
-                // A remote repeat resolves over the network: never on the ticker thread.
-                let st = state.clone();
-                state
-                    .rt
-                    .spawn_blocking(move || match st.engine.finish_replay(&uri) {
-                        Ok(true) => notify_track_looped(&st),
-                        Ok(false) => {}
-                        Err(e) => {
-                            let message = format!("Failed to repeat the remote track: {e}");
-                            error!("{message}");
-                            let code = crate::commands::error::CommandError::from(e).code;
-                            if let Some(app) = st.providers.events.get() {
-                                let _ = app.emit(
-                                    PLAYBACK_ERROR_EVENT,
-                                    serde_json::json!({ "message": message, "code": code }),
-                                );
-                            }
-                        }
-                    });
-            }
-            PlayerEvent::Tag(tag) => {
-                pending_tags.push(tag);
-            }
-            PlayerEvent::AdvancePending(item) => {
-                let st = state.clone();
-                state
-                    .rt
-                    .spawn_blocking(move || match st.engine.finish_eos_advance(item) {
-                        Ok(Some(played)) => {
-                            after_track_switch(&st, Some(&played), false);
-                        }
-                        Ok(None) => {}
-                        Err(e) => {
-                            let message = format!("Failed to advance to next remote track: {e}");
-                            error!("{message}");
-                            // The code lets the UI offer a fix (e.g. open Settings → External tools).
-                            let code = crate::commands::error::CommandError::from(e).code;
-                            if let Some(app) = st.providers.events.get() {
-                                let _ = app.emit(
-                                    PLAYBACK_ERROR_EVENT,
-                                    serde_json::json!({ "message": message, "code": code }),
-                                );
-                            }
-                        }
-                    });
-            }
-            PlayerEvent::Error(message) => {
-                error!("Playback error: {message}");
-                if (message.contains("403") || message.contains("Forbidden"))
-                    && let Some(item) = state.engine.current_item()
-                    && item.uri.starts_with("auralune-provider://")
-                {
-                    crate::commands::integrations::invalidate_provider_stream(state, &item.uri);
-                }
-                errors.push(message);
-            }
-            _ => {}
-        }
+        handle_player_event(state, event, &mut pending_tags, errors);
     }
 
     let snap = state.engine.status_snapshot();
@@ -291,7 +218,12 @@ fn waybar_status(
         )
     };
 
-    let current_state = snap.state;
+    // A track that loads counts as stopped in the engine, and it is about to play.
+    let current_state = if snap.is_loading && snap.state == PlaybackState::Stopped {
+        PlaybackState::Playing
+    } else {
+        snap.state
+    };
     let (state_str, class_str) = match current_state {
         PlaybackState::Playing => ("Playing", "playing"),
         PlaybackState::Paused => ("Paused", "paused"),

@@ -13,12 +13,13 @@ export interface UseSearchPlaybackOptions {
 
 /** Plays and queues what a search provider lists. */
 export function useSearchPlayback({ albumPlaybackMode, refreshQueue, refreshStatus, showMessage }: UseSearchPlaybackOptions) {
-  const [isStartingPlayback, setIsStartingPlayback] = useState(false);
+  // The item whose stream is being prepared, so its row can say so.
+  const [startingItemId, setStartingItemId] = useState<string | null>(null);
 
   const playItems = useCallback(
     async (items: CatalogItem[], startIndex = 0, wholeList = false) => {
       if (items.length === 0) return;
-      setIsStartingPlayback(true);
+      setStartingItemId(items[startIndex]?.id ?? items[0].id);
       // "Single track" is about picking one song. Play all, Shuffle and album or playlist cards
       // ask for a list, so they queue it: playing only its first song would be useless.
       const isList = wholeList || items[startIndex]?.kind !== 'track';
@@ -29,7 +30,7 @@ export function useSearchPlayback({ albumPlaybackMode, refreshQueue, refreshStat
       } catch (e: unknown) {
         showMessage?.(errorMessage(e), true);
       } finally {
-        setIsStartingPlayback(false);
+        setStartingItemId(null);
       }
     },
     [albumPlaybackMode, refreshQueue, refreshStatus, showMessage],
@@ -48,5 +49,5 @@ export function useSearchPlayback({ albumPlaybackMode, refreshQueue, refreshStat
     [refreshQueue, showMessage],
   );
 
-  return { isStartingPlayback, playItems, queueItems };
+  return { startingItemId, playItems, queueItems };
 }

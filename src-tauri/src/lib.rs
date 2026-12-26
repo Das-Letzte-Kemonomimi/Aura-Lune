@@ -37,6 +37,7 @@ pub use commands::dialogs::*;
 pub use commands::discovery::*;
 pub use commands::downloads::*;
 pub use commands::dsp::*;
+pub use commands::export::*;
 pub use commands::fonts::*;
 pub use commands::health::*;
 pub use commands::integrations::*;
@@ -131,6 +132,7 @@ pub fn run() {
             load_file,
             play,
             pause,
+            play_pause,
             stop,
             seek,
             set_section_loop,
@@ -188,6 +190,7 @@ pub fn run() {
             get_app_setting,
             get_all_app_settings,
             set_app_setting,
+            check_export_target,
             transcode_file,
             scan_library,
             scan_paths,
@@ -276,6 +279,7 @@ pub fn run() {
             set_shuffle,
             set_active_track,
             toggle_stop_after_current,
+            set_stop_after_current,
             ytdlp_probe_url,
             ytdlp_enqueue,
             ytdlp_enqueue_provider_items,
@@ -381,6 +385,7 @@ pub fn run() {
             search_set_youtube_quality,
             search_get_queue_provider_meta,
             search_query,
+            search_suggest,
             search_get_collection,
             server_track_state,
             server_set_favorite,
@@ -461,6 +466,8 @@ pub fn run() {
             get_cached_update_info,
             check_for_update,
             install_update,
+            find_previous_version,
+            install_previous_version,
             restart_after_update,
             reveal_main_window,
             get_log_status,

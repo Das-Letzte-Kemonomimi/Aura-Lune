@@ -98,6 +98,24 @@ pub fn is_windows_path(path: &str) -> bool {
     path.starts_with(r"\\")
 }
 
+/// Whether `path` is `folder` or lies inside it. On Windows the case of the names does not matter:
+/// a stored folder keeps its old spelling when it is renamed in upper or lower case only.
+pub fn is_inside(path: &Path, folder: &Path) -> bool {
+    if path.starts_with(folder) {
+        return true;
+    }
+    if !cfg!(windows) {
+        return false;
+    }
+    let upper = |part: Component<'_>| part.as_os_str().to_string_lossy().to_uppercase();
+    let mut parts = path.components();
+    folder.components().all(|wanted| {
+        parts
+            .next()
+            .is_some_and(|part| upper(part) == upper(wanted))
+    })
+}
+
 /// Strips a `file://` URI scheme (including optional `localhost` host and the leading `/` before a
 /// Windows drive letter like `file:///C:/Users/...` → `C:/Users/...`) and any Windows verbatim
 /// prefix (`\\?\`).
@@ -141,6 +159,17 @@ pub fn is_windows_reserved_name(segment: &str) -> bool {
     WINDOWS_RESERVED_NAMES
         .iter()
         .any(|reserved| reserved.eq_ignore_ascii_case(stem))
+}
+
+/// `path` with a number before its extension: `Song.opus` → `Song (2).opus`.
+pub fn numbered_path(path: &Path, number: u32) -> PathBuf {
+    let mut name = path.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!(" ({number})"));
+    if let Some(extension) = path.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    path.with_file_name(name)
 }
 
 /// Checks whether `path` is an allowed write target using the current platform's rules.
@@ -405,18 +434,33 @@ fn is_hidden_entry_of(path: &Path, home: &Path) -> bool {
         .is_some_and(|first| first.starts_with('.'))
 }
 
-/// Whether `path` is inside the XDG document portal (`/run/user/<uid>/doc/…`), where a file the
-/// user picked in a dialog appears to a Flatpak app that cannot reach its real location.
+/// How many parts `path` has below the root of the XDG document portal, where a file the user
+/// picked in a dialog appears to a Flatpak app that cannot reach its real location. `None` outside
+/// the portal.
+///
+/// Apps know the root as `/run/user/<uid>/doc`. Since Flatpak 1.11 that is a link to
+/// `/run/flatpak/doc`, which is what a path with its links resolved has.
+fn depth_in_document_portal(path: &Path) -> Option<usize> {
+    if let Ok(below_root) = path.strip_prefix("/run/flatpak/doc") {
+        return Some(below_root.components().count());
+    }
+    let mut parts = path.strip_prefix("/run/user").ok()?.components();
+    let uid = parts.next()?.as_os_str().to_str()?;
+    let is_uid = uid.bytes().all(|b| b.is_ascii_digit());
+    (is_uid && parts.next()?.as_os_str() == "doc").then(|| parts.count())
+}
+
+/// Whether `path` is something the user picked through the document portal (`<root>/<id>/<name>`),
+/// or lies inside a folder picked that way.
 fn is_document_portal_file(path: &Path) -> bool {
-    let Ok(below_user) = path.strip_prefix("/run/user") else {
-        return false;
-    };
-    let mut parts = below_user.components().map(|c| c.as_os_str().to_str());
-    let is_uid = parts
-        .next()
-        .flatten()
-        .is_some_and(|uid| uid.bytes().all(|b| b.is_ascii_digit()));
-    is_uid && parts.next() == Some(Some("doc")) && parts.next().is_some()
+    depth_in_document_portal(path).is_some_and(|depth| depth >= 2)
+}
+
+/// Whether `path` is a single file that the user picked through the document portal
+/// (`<root>/<id>/<name>`; a picked folder itself looks the same). The app may use only that name
+/// there: a file under another name never reaches the user's folder.
+pub fn is_picked_portal_file(path: &Path) -> bool {
+    depth_in_document_portal(path) == Some(2)
 }
 
 /// Whether the file extension (case-insensitive) is one of `allowed`.
@@ -444,6 +488,21 @@ fn invalid(path: &Path, reason: &str) -> DomainError {
 pub const AUDIO_EXTENSIONS: &[&str] = &[
     "flac", "mp3", "ogg", "opus", "wav", "m4a", "aac", "alac", "aiff", "aif", "wv", "ape",
 ];
+
+/// Start of the name of the private folder a running download writes into, inside its destination.
+/// The library and the queue skip such folders: what is in them is not finished.
+pub const DOWNLOAD_STAGING_PREFIX: &str = ".auralune-download-";
+
+/// Whether a folder of this name is a download's staging folder.
+pub fn is_download_staging_name(name: &std::ffi::OsStr) -> bool {
+    name.to_string_lossy().starts_with(DOWNLOAD_STAGING_PREFIX)
+}
+
+/// Whether `path` is a staging folder or lies inside one.
+pub fn is_in_download_staging(path: &Path) -> bool {
+    path.components()
+        .any(|part| is_download_staging_name(part.as_os_str()))
+}
 
 /// Additional container/playlist extensions accepted by drop and CLI playback arguments.
 pub const PLAYBACK_DROP_EXTENSIONS: &[&str] = &["wave", "wma", "m3u", "m3u8", "cue"];

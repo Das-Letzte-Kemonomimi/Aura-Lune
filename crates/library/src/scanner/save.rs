@@ -1,6 +1,12 @@
 //! What a scan writes: parsed tracks, recovered covers and the removal of vanished files.
 
 use super::*;
+use crate::file_check::check_again;
+use domain::library_dedupe::MissingKind;
+
+/// App setting: JSON array of the library folders the user scanned (canonical, no nested
+/// duplicates).
+pub const SETTING_LIBRARY_SCAN_ROOTS: &str = "library.scanRoots";
 
 impl LibraryScanner {
     pub(super) async fn recover_covers(
@@ -128,8 +134,8 @@ impl LibraryScanner {
     }
 
     /// Deletes rows under `root_str` whose files were not seen. A row whose merged copy is still
-    /// there gets that copy as its path instead, so its plays survive. Rows on an absent drive
-    /// stay.
+    /// there, in this folder or in another one, gets that copy as its path instead, so its plays
+    /// survive. Rows on an absent drive stay, and so do rows with a merged copy on one.
     pub(super) async fn remove_stale(
         db: &Database,
         state: &ScanState,
@@ -160,6 +166,19 @@ impl LibraryScanner {
                 stale.push((entry.id, entry.album_id));
             }
         }
+        let copies = Self::copies_elsewhere(db, state, root_str, &stale).await?;
+        stale.retain(|(id, _)| !copies.contains_key(id));
+        for (track_id, copy) in copies {
+            match copy {
+                CopyElsewhere::Present(path) => {
+                    info!("Track {track_id} now plays from its merged copy {path}");
+                    promotions.push((track_id, path));
+                }
+                CopyElsewhere::Unavailable => {
+                    info!("Kept missing track {track_id}: its merged copy cannot be reached now");
+                }
+            }
+        }
         db.promote_aliases(&promotions).await?;
         let removed = db.delete_tracks_by_ids(&stale).await?;
         if removed > 0 {
@@ -167,4 +186,66 @@ impl LibraryScanner {
         }
         Ok(removed)
     }
+
+    /// What became of the merged copies of the `stale` rows. The walk did not see these copies,
+    /// so nearly all of them are outside the scanned folder. A row without an entry has no copy
+    /// left.
+    async fn copies_elsewhere(
+        db: &Database,
+        state: &ScanState,
+        root_str: &str,
+        stale: &[(i64, Option<i64>)],
+    ) -> Result<HashMap<i64, CopyElsewhere>, LibraryError> {
+        let ids: HashSet<i64> = stale.iter().map(|(id, _)| *id).collect();
+        let mut copies: Vec<(i64, String)> = state
+            .aliases
+            .iter()
+            .filter(|(_, id)| ids.contains(id))
+            .map(|(path, id)| (*id, path.clone()))
+            .collect();
+        if copies.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // The same copy every time when there are several.
+        copies.sort();
+        let mut roots = stored_library_folders(db).await?;
+        roots.push(PathBuf::from(root_str));
+        let paths = copies.iter().map(|(_, path)| path.clone()).collect();
+        let kinds = check_again(db, &roots, paths).await?;
+
+        let mut found: HashMap<i64, CopyElsewhere> = HashMap::new();
+        for ((id, path), kind) in copies.into_iter().zip(kinds) {
+            match kind {
+                MissingKind::Present => {
+                    if !matches!(found.get(&id), Some(CopyElsewhere::Present(_))) {
+                        found.insert(id, CopyElsewhere::Present(path));
+                    }
+                }
+                MissingKind::Unavailable => {
+                    found.entry(id).or_insert(CopyElsewhere::Unavailable);
+                }
+                MissingKind::Missing => {}
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// A merged copy that the walk did not see and that is not known to be gone.
+enum CopyElsewhere {
+    Present(String),
+    /// On a drive that is not there, or in a folder that cannot be read.
+    Unavailable,
+}
+
+async fn stored_library_folders(db: &Database) -> Result<Vec<PathBuf>, LibraryError> {
+    let stored: Vec<String> = db
+        .get_app_setting(SETTING_LIBRARY_SCAN_ROOTS)
+        .await?
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    Ok(stored
+        .into_iter()
+        .map(|folder| domain::paths::strip_verbatim_prefix(PathBuf::from(folder)))
+        .collect())
 }

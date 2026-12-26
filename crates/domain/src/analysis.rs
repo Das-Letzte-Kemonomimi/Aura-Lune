@@ -132,13 +132,14 @@ impl AiTaskType {
 /// Information about an AI model registered in the model manager.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AiModelInfo {
-    pub id: String,   // unique identifier, e.g. "htdemucs_v4", "basic_pitch"
-    pub name: String, // readable name, e.g. "HTDemucs v4 (4-Stem Studio)"
+    pub id: String,   // unique identifier, e.g. "clap_sound"
+    pub name: String, // readable name, e.g. "CLAP Music (Sounds Like This)"
     pub task_type: AiTaskType,
     pub file_path: String,
     pub file_size: u64,
     pub sha256: String,
     pub license: String, // np. "MIT", "Apache-2.0"
+    /// `None` for a retired model, which can only be deleted.
     pub download_url: Option<String>,
     pub is_installed: bool,
     pub description: String,

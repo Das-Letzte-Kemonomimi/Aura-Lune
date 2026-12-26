@@ -117,11 +117,13 @@ impl AudioEngine {
         let _manual_switch = self.begin_manual_switch();
         // Lock order: `inner` may be held while taking `queue`, but never the reverse.
         // Take a snapshot of the engine state first (lock released), then modify the queue.
-        let (fade_level, is_playing, volume, current_uri) = {
+        let (fade_level, is_playing, is_paused, volume, current_uri) = {
             let inner = self.inner.lock_safe();
             (
                 self.fade_level(),
                 inner.pipeline.current_state() == gst::State::Playing,
+                // Right after a pause the pipeline can still report that it plays.
+                inner.transport.state == PlaybackState::Paused,
                 inner.volume.clone(),
                 inner.source.current_uri.clone(),
             )
@@ -140,7 +142,7 @@ impl AudioEngine {
         if let Some(item) = &item {
             let target_pos = clamp_start(item, start_position).unwrap_or(Duration::ZERO);
             if is_same_track {
-                if is_playing {
+                if is_playing && !is_paused {
                     // Same track and already playing: seek to target position and keep volume nominal
                     self.seek(target_pos)?;
                     volume.set_property("volume", fade_level);
@@ -173,6 +175,7 @@ impl AudioEngine {
 
     /// Loads and starts an item emitted by `PlayerEvent::AdvancePending` outside `poll_events`,
     /// retrying up to 2 additional queue items on error. Returns `Ok(None)` if superseded.
+    /// After a pause or stop pressed meanwhile the item is loaded but not started.
     pub fn finish_eos_advance(
         &self,
         initial_item: QueueItem,
@@ -185,21 +188,14 @@ impl AudioEngine {
         let mut candidate = Some(initial_item);
         for attempt in 0..3 {
             let Some(item) = candidate.take() else {
-                let _ = self.stop();
+                // The queue ran out on a track that failed to load.
+                let _ = self.stop_unloaded();
                 return Ok(None);
             };
             match self.load_uri_checked(&item.uri) {
                 Ok(false) => return Ok(None), // Superseded by another load
                 Ok(true) => {
-                    let (crossfade_ms, user_vol) = {
-                        let inner = self.inner.lock_safe();
-                        (inner.transport.crossfade_duration_ms, self.volume())
-                    };
-                    if crossfade_ms > 0 && user_vol > 0.001 {
-                        self.play_with_fade_duration(Duration::from_millis(crossfade_ms / 2))?;
-                    } else {
-                        self.play()?;
-                    }
+                    self.start_after_move(self.fade_in_after_move())?;
                     info!(
                         "Queue: completed deferred EOS transition to track: {}",
                         item.title
@@ -225,25 +221,29 @@ impl AudioEngine {
                         return Ok(None);
                     }
                     if attempt == 2 {
-                        let _ = self.stop();
+                        let _ = self.stop_unloaded();
                         return Err(err);
                     }
                     candidate = self.queue.lock_safe().next().cloned();
                 }
             }
         }
-        let _ = self.stop();
+        let _ = self.stop_unloaded();
         Ok(None)
     }
 
     /// Loads and plays `uri` again from the start for a deferred repeat (`PlayerEvent::ReplayPending`).
-    /// Returns `Ok(false)` when a newer load superseded it while it resolved.
+    /// Returns `Ok(false)` when the listener picked something else before it started or while it
+    /// resolved, or paused or stopped meanwhile.
     pub fn finish_replay(&self, uri: &str) -> Result<bool, AudioEngineError> {
+        // While a picked song fades the old one out or resolves, the address is still the old one.
+        if self.is_changing_track() || self.current_uri().as_deref() != Some(uri) {
+            return Ok(false);
+        }
         if !self.load_uri_checked(uri)? {
             return Ok(false);
         }
-        self.play()?;
-        Ok(true)
+        self.start_after_move(Duration::ZERO)
     }
 
     fn is_current_queue_item(&self, id: &str) -> bool {
@@ -256,6 +256,7 @@ impl AudioEngine {
     /// Marks a track change the user asked for as running until the guard drops: the end-of-track
     /// handler and the gapless handover leave the queue alone meanwhile.
     pub(crate) fn begin_manual_switch(&self) -> ManualSwitchGuard {
+        self.holds.lift();
         self.manual_switches.fetch_add(1, Ordering::SeqCst);
         ManualSwitchGuard {
             counter: self.manual_switches.clone(),

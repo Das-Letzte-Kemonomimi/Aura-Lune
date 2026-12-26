@@ -5,6 +5,7 @@ import { getToolsStatus } from '../api/tools';
 import { toolsStatusStore } from '../state/settingsData';
 import { useSnapshot } from '../state/snapshotStore';
 import { downloadJobsStore } from '../state/volatileStores';
+import { deliveredByEarlierTry } from '../utils/downloadJobs';
 import type {
   YtDlpEnqueueRequest,
   YtDlpItemDoneEvent,
@@ -200,6 +201,10 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
     if (!payload?.item) return;
     onLibraryUpdated?.();
 
+    // A retry reports the songs it already has again; they were played or queued the first time.
+    const path = payload.item.file_path;
+    if (path && deliveredByEarlierTry(downloadJobsStore.get(), payload.job_id, path)) return;
+
     const shouldPlayFirst =
       autoPlayFirstRef.current && !playedFirstJobsRef.current.has(payload.job_id);
     if (shouldPlayFirst) {
@@ -303,6 +308,8 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
         format: job.format === 'best' ? 'original' : job.format === 'vorbis' ? 'ogg' : job.format,
         bitrate: job.bitrate === '0' ? '0' : `${job.bitrate}k`,
         download_playlist: job.is_playlist,
+        max_items: job.max_items,
+        selected_indices: job.selected_indices,
         folder_structure: job.folder_structure,
       });
     },

@@ -7,9 +7,11 @@ pub mod flac_md5;
 pub mod folders;
 mod mounts;
 pub mod refresh;
+mod respell;
 pub mod scan_options;
 mod scan_paths;
 pub mod scanner;
+mod source_tag;
 mod tag_reader;
 mod tag_refresh;
 mod walk;
@@ -21,10 +23,11 @@ pub use cover_finder::find_folder_cover;
 pub use folders::{is_folder_available, remove_folder};
 pub use mounts::SETTING_LIBRARY_MOUNT_POINTS;
 pub use refresh::{
-    RefreshMode, RefreshPhase, RefreshProgress, RefreshSummary, refresh_library,
-    refresh_library_with_cancel,
+    LibraryScan, RefreshMode, RefreshPhase, RefreshProgress, RefreshSummary, refresh_changed_paths,
+    refresh_library, refresh_library_with_cancel, scan_into_library,
 };
 pub use scan_options::{ScanOptions, ScanProgress, ScanProgressFn, WalkProgressFn};
-pub use scanner::{LibraryError, LibraryScanner, ScanSummary};
+pub use scanner::{LibraryError, LibraryScanner, SETTING_LIBRARY_SCAN_ROOTS, ScanSummary};
+pub use source_tag::{SourceTag, read_source_tag};
 pub use watch::{LibraryWatch, WatchBatch, changes_settled};
 pub use worker_pool::set_worker_init_hook;

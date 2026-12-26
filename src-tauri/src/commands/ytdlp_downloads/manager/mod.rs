@@ -2,13 +2,18 @@
 
 mod dto;
 mod files;
+mod import;
 mod job;
+mod place;
 mod runner;
+mod staging;
 
 use super::args::{
-    DownloadArgsSpec, ParsedProgress, YtDlpStdoutLine, build_download_args, build_output_template,
-    imported_format_label, is_ffmpeg_available, needs_ffmpeg, normalize_bitrate,
-    normalize_folder_structure, parse_stdout_line, resolve_dest_dir, ytdlp_audio_format,
+    DownloadArgsSpec, ParsedProgress, YtDlpError, YtDlpStdoutLine, build_download_args,
+    build_output_template, ffmpeg_missing_message, imported_format_label, is_expected_output,
+    is_ffmpeg_available, is_youtube_url, needs_ffmpeg, normalize_bitrate,
+    normalize_folder_structure, parse_error_line, parse_stdout_line, resolve_dest_dir,
+    ytdlp_audio_format,
 };
 use super::{YTDLP_DOWNLOAD_ITEM_DONE_EVENT, YTDLP_DOWNLOAD_PROGRESS_EVENT};
 use crate::clock::unix_millis;
@@ -17,11 +22,12 @@ use audio_engine::sync::LockExt;
 use downloads::DownloadJobState;
 use library::LibraryScanner;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 use storage::{Database, TrackRecord};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -29,8 +35,8 @@ use tokio::sync::watch;
 use tracing::{error, info, warn};
 
 pub use dto::*;
-use files::{cleanup_part_files, discover_recent_audio, format_failure_message};
-use job::{JobItemRecord, JobRecord};
+use files::format_failure_message;
+use job::{JobItemRecord, JobRecord, StderrLog};
 
 const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -48,8 +54,12 @@ pub struct YtDlpDownloadManager {
     app_handle: Arc<OnceLock<AppHandle>>,
     jobs: Arc<Mutex<Vec<JobRecord>>>,
     max_concurrency: Arc<AtomicUsize>,
+    /// Held while a finished song is put in place and indexed.
+    placing: Arc<tokio::sync::Mutex<()>>,
     cmd_factory: CmdFactory,
     skip_env_checks: bool,
+    /// Where the YouTube sign-in keeps its cookies; the file exists only while signed in.
+    youtube_cookies: Option<PathBuf>,
 }
 
 impl YtDlpDownloadManager {
@@ -60,8 +70,10 @@ impl YtDlpDownloadManager {
             app_handle: Arc::new(OnceLock::new()),
             jobs: Arc::new(Mutex::new(Vec::new())),
             max_concurrency: Arc::new(AtomicUsize::new(1)),
-            cmd_factory: Arc::new(crate::setup::ytdlp_tokio_command),
+            placing: Arc::new(tokio::sync::Mutex::new(())),
+            cmd_factory: Arc::new(crate::platform::env::ytdlp_tokio_command),
             skip_env_checks: false,
+            youtube_cookies: None,
         }
     }
 
@@ -80,9 +92,18 @@ impl YtDlpDownloadManager {
             app_handle: Arc::new(OnceLock::new()),
             jobs: Arc::new(Mutex::new(Vec::new())),
             max_concurrency: Arc::new(AtomicUsize::new(1)),
+            placing: Arc::new(tokio::sync::Mutex::new(())),
             cmd_factory: Arc::new(factory),
             skip_env_checks: true,
+            youtube_cookies: None,
         }
+    }
+
+    /// Lets YouTube downloads use the sign-in in `cookies_file`, as playback does, so a signed-in
+    /// account downloads the same formats it streams.
+    pub fn with_youtube_cookies(mut self, cookies_file: PathBuf) -> Self {
+        self.youtube_cookies = Some(cookies_file);
+        self
     }
 
     pub fn set_app_handle(&self, handle: AppHandle) {
@@ -128,7 +149,7 @@ impl YtDlpDownloadManager {
         }
         if !self.skip_env_checks {
             metadata::net_guard::ensure_public_https_url(&clean_url).await?;
-            if !tokio::task::spawn_blocking(crate::setup::is_ytdlp_available).await? {
+            if !tokio::task::spawn_blocking(crate::platform::env::is_ytdlp_available).await? {
                 return Err(CommandError::tool_missing(format!(
                     "yt-dlp is not installed. Install it in {} to download audio from URLs.",
                     providers::youtube::TOOLS_SETTINGS_HINT
@@ -138,12 +159,11 @@ impl YtDlpDownloadManager {
 
         let audio_fmt = ytdlp_audio_format(req.format.as_deref()).to_string();
         if !self.skip_env_checks
-            && needs_ffmpeg(&audio_fmt)
+            && needs_ffmpeg(&audio_fmt, &clean_url)
             && !tokio::task::spawn_blocking(is_ffmpeg_available).await?
         {
-            return Err(CommandError::tool_missing(format!(
-                "Converting audio to {} requires ffmpeg. Install ffmpeg from your system package manager, or choose Original (no conversion).",
-                audio_fmt.to_uppercase()
+            return Err(CommandError::tool_missing(ffmpeg_missing_message(
+                &audio_fmt, &clean_url,
             )));
         }
 
@@ -229,6 +249,8 @@ impl YtDlpDownloadManager {
             eta_seconds: None,
             completed_items: 0,
             total_items,
+            listed_entries: None,
+            repeated_items: 0,
             items: initial_items,
             error: None,
             created_at_ms: unix_millis(),

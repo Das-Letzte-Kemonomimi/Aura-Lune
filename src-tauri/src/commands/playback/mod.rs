@@ -1,6 +1,7 @@
 mod commands;
 mod desktop_sync;
 mod dto;
+mod engine_events;
 mod paths;
 mod radio;
 mod radio_covers;
@@ -19,6 +20,7 @@ use domain::output_path::AudioPathInfo;
 use domain::queue::{LoopMode, QueueItem};
 use domain::replaygain::ReplayGainConfig;
 use dsp_api::{DspCapabilities, DspEngine};
+pub(crate) use engine_events::track_loop_count;
 pub use radio::*;
 pub use radio_covers::*;
 use serde::{Deserialize, Serialize};

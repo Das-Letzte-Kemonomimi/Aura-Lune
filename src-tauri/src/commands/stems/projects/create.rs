@@ -63,7 +63,7 @@ pub async fn create_stem_project(
         status: StemProjectStatus::Queued,
         progress: 0.0,
         model_name: if requested_packs.is_empty() {
-            "pack_dsp_cascade".to_string()
+            audio_engine::BUILT_IN_STEM_ENGINE_ID.to_string()
         } else {
             requested_packs.join(", ")
         },

@@ -138,9 +138,10 @@ async fn navidrome_provider_pings_and_searches_local_mock_server() {
     ));
     provider.verify_connection().await.unwrap();
     let items = provider
-        .search("mock", Some(CatalogItemKind::Track), 10)
+        .search("mock", Some(CatalogItemKind::Track), 10, None)
         .await
-        .unwrap();
+        .unwrap()
+        .items;
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].title, "Mock Song");
     let stream = provider

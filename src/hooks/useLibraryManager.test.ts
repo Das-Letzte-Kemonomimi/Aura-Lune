@@ -175,7 +175,7 @@ describe('useLibraryManager hook', () => {
   it('handleScanPaths reports the scan and respects skipAutoActivate', async () => {
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'scan_paths') {
-        return { total_files_found: 1, new_or_updated_tracks: 1, skipped_unchanged: 0, errors: 0 };
+        return { total_files_found: 1, new_or_updated_tracks: 1, skipped_unchanged: 0, relinked: 0, removed: 0, errors: 0 };
       }
       if (cmd === 'get_library_summary') return { total_tracks: 1, total_albums: 0, total_duration_ms: 1000 };
       if (cmd === 'query_library_tracks') return pageOf([track(1)]);
@@ -215,7 +215,7 @@ describe('useLibraryManager hook', () => {
     const showMessage = vi.fn();
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'scan_paths') {
-        return { total_files_found: 10, new_or_updated_tracks: 0, skipped_unchanged: 0, errors: 10 };
+        return { total_files_found: 10, new_or_updated_tracks: 0, skipped_unchanged: 0, relinked: 0, removed: 0, errors: 10 };
       }
       return null;
     });
@@ -385,7 +385,7 @@ describe('useLibraryManager hook', () => {
   it('handleScanPaths keeps album totals', async () => {
     const album = { id: 1, title: 'A', album_artist: 'B', year: null, cover_path: null, track_count: 3, duration_ms: 9, min_year: 2001 };
     mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === 'scan_paths') return { total_files_found: 1, new_or_updated_tracks: 1, skipped_unchanged: 0, errors: 0 };
+      if (cmd === 'scan_paths') return { total_files_found: 1, new_or_updated_tracks: 1, skipped_unchanged: 0, relinked: 0, removed: 0, errors: 0 };
       if (cmd === 'get_library_summary') return { total_tracks: 3, total_albums: 1, total_duration_ms: 9 };
       if (cmd === 'get_library_albums_with_stats') return [album];
       return null;

@@ -54,13 +54,8 @@ export function usePlaybackController(options: UsePlaybackControllerOptions) {
   }, [status]);
 
   const bookmarks = useTrackBookmarks(activeTrackId);
-  const { isVolumeInteractingRef, ...volume } = useVolumeController({ statusRef, setStatus, instantVolume, showMessage, loc });
-  const { isSeekingRef, enforceSectionLoop, followLoopTrack, ...seekAndLoop } = useSeekAndLoop({
-    setStatus,
-    seekFadeEnabled,
-    showMessage,
-    loc,
-  });
+  const { isVolumeInteractingRef, ...volume } = useVolumeController({ statusRef, instantVolume, showMessage, loc });
+  const { isSeekingRef, enforceSectionLoop, followLoopTrack, ...seekAndLoop } = useSeekAndLoop({ seekFadeEnabled, showMessage, loc });
   const trackListen = useScrobbleTracker(options);
   const { refreshStatus } = usePlaybackStatusSync({
     statusRef,
@@ -79,11 +74,9 @@ export function usePlaybackController(options: UsePlaybackControllerOptions) {
 
   const handlePlayPause = useCallback(async () => {
     try {
-      if (statusRef.current.state === 'Playing') {
-        await invoke('pause');
-      } else {
-        await invoke('play');
-      }
+      // The player decides: it knows when the next song is still on its way, and the status
+      // here can be a moment old.
+      await invoke('play_pause');
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
     }

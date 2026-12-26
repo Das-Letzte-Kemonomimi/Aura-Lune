@@ -11,13 +11,15 @@ use super::error::CommandError;
 use super::integrations::search::secrets::forget_sign_ins;
 use super::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use super::library_refresh::{regroup_library_locked, run_refresh_backed_up};
+use super::updates::is_update_waiting;
 use crate::AppState;
 use crate::platform::secrets::default_secret_store;
 use crate::setup::playback_ticker::drop_open_play;
 use jobs::{MaintenanceResult, PendingJob, put_job, take_result};
 use library::{RefreshMode, RefreshSummary};
 use safety_copies::{
-    CopyReason, SafetyCopyDto, delete_copy, find_copy, list_copies, make_copy, make_copy_of_damaged,
+    CopyReason, SafetyCopyDto, delete_copy, find_copy, list_checked_copies, make_copy,
+    make_copy_of_damaged,
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -63,8 +65,8 @@ pub(super) fn needs_restart(part: BackupPart) -> bool {
 }
 
 /// Fails while an update waits: a restart would install it instead of doing the job.
-fn ensure_can_restart() -> Result<(), CommandError> {
-    if !super::updates::is_update_waiting() {
+pub(super) fn ensure_can_restart(update_waiting: bool) -> Result<(), CommandError> {
+    if !update_waiting {
         return Ok(());
     }
     Err(CommandError::validation(
@@ -78,7 +80,8 @@ pub(super) async fn restart_for(
     data_dir: &Path,
     job: PendingJob,
 ) -> Result<(), CommandError> {
-    ensure_can_restart()?;
+    // Again: an update may have been downloaded since the caller checked.
+    ensure_can_restart(is_update_waiting())?;
     let data_dir = data_dir.to_path_buf();
     tokio::task::spawn_blocking(move || put_job(&data_dir, &job)).await??;
     info!("Restarting for maintenance");
@@ -98,7 +101,7 @@ pub async fn reset_data(
     let data_dir = app.path().app_data_dir()?;
     let part = target.part().filter(|part| !needs_restart(*part));
     if part.is_none() {
-        ensure_can_restart()?;
+        ensure_can_restart(is_update_waiting())?;
     }
     let _guard = state.jobs.library.begin().await?;
     let reason = target
@@ -172,7 +175,7 @@ pub async fn rebuild_library(
 #[tauri::command]
 pub async fn list_safety_copies(app: AppHandle) -> Result<Vec<SafetyCopyDto>, CommandError> {
     let data_dir = app.path().app_data_dir()?;
-    Ok(tokio::task::spawn_blocking(move || list_copies(&data_dir)).await?)
+    list_checked_copies(&data_dir).await
 }
 
 #[tauri::command]
@@ -192,6 +195,7 @@ pub async fn restore_safety_copy(
 ) -> Result<(), CommandError> {
     info!("Tauri command: restore_safety_copy({file_name:?})");
     let data_dir = app.path().app_data_dir()?;
+    ensure_can_restart(is_update_waiting())?;
     let _guard = state.jobs.library.begin().await?;
     let copy = {
         let (data_dir, file_name) = (data_dir.clone(), file_name.clone());

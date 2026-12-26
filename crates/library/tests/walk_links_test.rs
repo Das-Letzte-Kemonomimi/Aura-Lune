@@ -134,3 +134,18 @@ async fn an_unreadable_folder_keeps_its_tracks() {
         assert_eq!(stored_paths(&db).await.len(), 2);
     }
 }
+
+#[tokio::test]
+async fn a_downloads_staging_folder_is_not_scanned() {
+    let temp = TempDir::new("walk_staging");
+    let root = temp.0.join("library");
+    let kept = add_track(&root, "kept.opus");
+    let staging = root.join(".auralune-download-0123456789abcdef-ytdlp-1");
+    add_track(&staging.join("1/id"), "unfinished.opus");
+
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(temp.0.join("cache"));
+    scanner.scan_directory(&root, &db).await.unwrap();
+
+    assert_eq!(stored_paths(&db).await, [kept]);
+}

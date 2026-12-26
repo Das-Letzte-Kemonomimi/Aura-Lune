@@ -61,6 +61,7 @@ async fn test_cover_art_archive_cache_hit() {
 
     assert_eq!(path, fake_cover);
     assert!(path.exists());
+    assert_eq!(client.sent_requests(), 0);
 
     let _ = tokio::fs::remove_dir_all(&temp_dir).await;
 }

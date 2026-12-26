@@ -20,6 +20,14 @@ async fn first_found<T>(
     }
 }
 
+/// Whether both URLs have the same scheme, host and port.
+fn has_same_origin(a: &str, b: &str) -> bool {
+    match (reqwest::Url::parse(a), reqwest::Url::parse(b)) {
+        (Ok(a), Ok(b)) => a.origin() == b.origin(),
+        _ => false,
+    }
+}
+
 impl CoverArtArchiveClient {
     pub(super) async fn query_deezer(
         &self,
@@ -146,14 +154,15 @@ impl CoverArtArchiveClient {
             return mb.release_matches_sample_tracks(mbid, sample_tracks).await;
         }
         let tracklist_url = cand.tracklist_url.as_deref()?;
-        if !tracklist_url.starts_with(&self.deezer_base_url)
-            && net_guard::ensure_public_https_url(tracklist_url)
+        let json = if has_same_origin(tracklist_url, &self.deezer_base_url) {
+            self.get_json(tracklist_url).await?
+        } else {
+            net_guard::ensure_public_https_url(tracklist_url)
                 .await
-                .is_err()
-        {
-            return None;
-        }
-        let json = self.get_json(tracklist_url).await?;
+                .ok()?;
+            self.get_json_with(&self.chosen_url_http, tracklist_url)
+                .await?
+        };
         let data = json.get("data")?.as_array()?;
         let wanted: HashSet<String> = sample_tracks
             .iter()
@@ -335,13 +344,16 @@ impl CoverArtArchiveClient {
 
     /// GET with the fast interactive search timeout; `None` on any failure.
     pub(super) async fn get_json(&self, url: &str) -> Option<serde_json::Value> {
-        let resp = tokio::time::timeout(
-            FAST_SEARCH_TIMEOUT,
-            self.http.client().ok()?.get(url).send(),
-        )
-        .await
-        .ok()?
-        .ok()?;
+        self.get_json_with(&self.http, url).await
+    }
+
+    async fn get_json_with(&self, http: &http::LazyClient, url: &str) -> Option<serde_json::Value> {
+        let request = http.client().ok()?.get(url);
+        self.note_sent();
+        let resp = tokio::time::timeout(FAST_SEARCH_TIMEOUT, request.send())
+            .await
+            .ok()?
+            .ok()?;
         if !resp.status().is_success() {
             return None;
         }

@@ -35,14 +35,14 @@ pub async fn probe_url(url: &str) -> Result<YtDlpProbeResultDto, CommandError> {
     }
     metadata::net_guard::ensure_public_https_url(clean_url).await?;
 
-    if !crate::setup::is_ytdlp_available() {
+    if !crate::platform::env::is_ytdlp_available() {
         return Err(CommandError::tool_missing(format!(
             "yt-dlp is not installed. Install it in {} to download audio from URLs.",
             providers::youtube::TOOLS_SETTINGS_HINT
         )));
     }
 
-    probe_url_with_command(crate::setup::ytdlp_tokio_command(), clean_url).await
+    probe_url_with_command(crate::platform::env::ytdlp_tokio_command(), clean_url).await
 }
 
 /// Runs `--flat-playlist -J` with a pre-built `Command` (used directly in tests with a fake binary).
@@ -57,7 +57,7 @@ pub async fn probe_url_with_command(
         .arg("--")
         .arg(url)
         .kill_on_drop(true);
-    crate::setup::lower_child_priority(&mut cmd);
+    crate::platform::env::lower_child_priority(&mut cmd);
 
     let output = tokio::time::timeout(PROBE_TIMEOUT, cmd.output())
         .await

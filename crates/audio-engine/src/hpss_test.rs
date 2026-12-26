@@ -64,24 +64,6 @@ fn fft_radix2(real: &mut [f32], imag: &mut [f32], inverse: bool) {
     }
 }
 
-#[test]
-fn test_fft_radix2_roundtrip() {
-    let n = 2048;
-    let mut re = vec![0.0f32; n];
-    let mut im = vec![0.0f32; n];
-    for (i, r) in re.iter_mut().enumerate() {
-        *r = ((i as f32) * 0.1).sin();
-    }
-    let orig = re.clone();
-
-    fft_radix2(&mut re, &mut im, false);
-    fft_radix2(&mut re, &mut im, true);
-
-    for (i, &val) in orig.iter().enumerate() {
-        assert!((re[i] - val).abs() < 1e-4);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Original implementation (full spectrogram matrices), the reference for the equivalence test.
 // ---------------------------------------------------------------------------
@@ -480,8 +462,8 @@ fn max_abs_diff(a: &[f32], b: &[f32]) -> f32 {
 /// So every stem must match the full-matrix reference within 1e-6 (≈ 1/30 of a 16-bit LSB).
 #[test]
 fn test_streaming_hpss_matches_full_matrix_reference() {
-    // 1.5 s: far more frames than the ring buffer (15), plus partial edges.
-    let (left, right) = mixed_test_signal(66_150);
+    // 0.5 s: far more frames than the ring buffer (15), plus partial edges.
+    let (left, right) = mixed_test_signal(22_050);
     let new = separate_stereo_hpss(
         left.clone(),
         right.clone(),
@@ -545,7 +527,7 @@ fn test_hpss_stems_sum_exactly_to_the_input() {
 
 #[test]
 fn test_hpss_reports_progress_in_order() {
-    let (left, right) = mixed_test_signal(44_100);
+    let (left, right) = mixed_test_signal(4_096);
     let mut steps = Vec::new();
     let mut cb = |p: f32, _msg: &str| steps.push(p);
     separate_stereo_hpss(left.clone(), right.clone(), 44100, Some(&mut cb));

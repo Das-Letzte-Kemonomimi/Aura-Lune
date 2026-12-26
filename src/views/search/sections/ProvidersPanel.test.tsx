@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../locales/en.json';
 import type { Translations } from '../../../i18n';
@@ -77,6 +77,32 @@ describe('ProvidersPanel', () => {
     cleanup();
   });
 
+  it('switches search suggestions off and remembers it', () => {
+    render(
+      <ProvidersPanel
+        loc={loc}
+        providers={[YT_GUEST]}
+        activeProvider={YT_GUEST}
+        isSubmitting={false}
+        authError={null}
+        onClearError={vi.fn()}
+        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
+        onSignInYouTube={vi.fn().mockResolvedValue(true)}
+        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
+        onSignOutProvider={vi.fn().mockResolvedValue(true)}
+        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const toggle = screen.getByRole<HTMLInputElement>('switch', { name: loc.searchView.suggestionsTitle });
+    expect(toggle.checked).toBe(true);
+
+    fireEvent.click(toggle);
+
+    expect(toggle.checked).toBe(false);
+    expect(localStorage.getItem('auralune_search_suggestions')).toBe('false');
+    localStorage.clear();
+  });
+
   it('opens default browser and completes sign-in cleanly via Complete sign-in button', async () => {
     const onOpenYouTubeBrowserAuth = vi.fn().mockResolvedValue(true);
     const onImportYouTubeBrowserCookies = vi.fn().mockResolvedValue(true);
@@ -147,7 +173,10 @@ describe('ProvidersPanel', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in in browser' }));
+    // `act` also runs the effect that starts listening for the focus; the text can appear before it.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in in browser' }));
+    });
     await waitFor(() => expect(screen.getByText('Waiting for Google sign-in...')).toBeTruthy());
 
     fireEvent(window, new Event('focus'));

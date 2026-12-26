@@ -3,10 +3,12 @@ mod types;
 
 use crate::cover_finder::{ScanContext, find_folder_cover_cached};
 use crate::mounts::AbsentDrives;
+use crate::respell::{Respelling, adopt_new_spellings};
 use crate::scan_options::{ProgressThrottle, ScanOptions};
 use crate::tag_reader::read_track_file_cached;
 use crate::walk::{ScannedFile, WalkResult, walk_audio_files_with_cancel};
 use crate::worker_pool::{SCAN_DB_BATCH_SIZE, run_blocking_worker_pool_with_cancel};
+pub use save::SETTING_LIBRARY_SCAN_ROOTS;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -130,6 +132,16 @@ impl LibraryScanner {
         let absent = AbsentDrives::find(db, std::slice::from_ref(&walk.root_canon)).await?;
         summary.total_files_found += walk.unreadable_paths.len();
         summary.errors += walk.unreadable_paths.len() + walk.walk_errors;
+
+        let respelled = adopt_new_spellings(
+            db,
+            &walk.files,
+            state.known.iter().map(|(path, e)| (path.as_str(), e.id)),
+            state.aliases.keys().map(String::as_str),
+        )
+        .await?;
+        summary.respelled = respelled.len();
+        state.respell(respelled);
 
         for u_path in &walk.unreadable_paths {
             if let Some(entry) = state.known.get_mut(u_path) {

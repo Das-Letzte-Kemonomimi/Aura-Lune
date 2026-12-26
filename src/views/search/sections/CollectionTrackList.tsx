@@ -8,6 +8,7 @@ import { buildProviderTrackUri } from '../../../utils/providerUri';
 import { resolveSearchCopy } from '../searchCopy';
 import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CatalogTrackRow } from './CatalogTrackRow';
+import type { DownloadTarget } from './DownloadButton';
 import type { OpenServerPlaylist } from './ServerTrackMenu';
 import { CATALOG_KIND_STYLE } from './catalogKindStyle';
 import { catalogRowColumns } from './catalogRowColumns';
@@ -17,9 +18,11 @@ interface CollectionTrackListProps {
   collection: CollectionDetail;
   tracks: CatalogItem[];
   currentPlayingUri?: string | null;
+  startingItemId?: string | null;
   playlist?: OpenServerPlaylist;
   onPlay: (index: number) => void;
   onQueue: (track: CatalogItem, mode: QueueInsertMode) => void;
+  onDownload?: (target: DownloadTarget) => void;
 }
 
 /** The tracks of an album, playlist or artist page, under column headings. */
@@ -28,9 +31,11 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
   collection,
   tracks,
   currentPlayingUri,
+  startingItemId,
   playlist,
   onPlay,
   onQueue,
+  onDownload,
 }) => {
   const copy = resolveSearchCopy(loc);
   // On an album page the artwork and the album name would repeat on every row.
@@ -59,10 +64,12 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
               track={track}
               index={idx}
               isCurrent={currentPlayingUri === buildProviderTrackUri(track.provider_id, track.id)}
+              isStarting={startingItemId === track.id}
               showCover={!isAlbum}
               album={showAlbum ? 'column' : 'hidden'}
               onPlay={onPlay}
               onQueue={onQueue}
+              onDownload={onDownload}
             />
           ))}
         </ol>

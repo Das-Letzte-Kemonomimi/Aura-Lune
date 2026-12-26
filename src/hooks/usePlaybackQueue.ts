@@ -66,15 +66,28 @@ export function usePlaybackQueue(props: UsePlaybackQueueProps = {}) {
           shuffle_cursor: nextCursor,
         };
       });
+      // The row did not play: show the playing one again, and drop rows that are gone.
+      const revert = async () => {
+        commitQueue((prev) => ({
+          ...prev,
+          current_index: prevIdx,
+          shuffle_cursor: prevCursor,
+        }));
+        await refreshQueue();
+      };
       try {
         const item = await invoke<QueueItem | null>('play_queue_index', {
           index: targetIndex,
           expectedId: expectedItem?.id ?? null,
         });
-        if (item && expectedItem && item.id !== expectedItem.id) {
+        if (!item) {
+          await revert();
+          return null;
+        }
+        if (expectedItem && item.id !== expectedItem.id) {
           await refreshQueue();
         }
-        if (item && onTrackSelectedRef.current) {
+        if (onTrackSelectedRef.current) {
           onTrackSelectedRef.current({
             uri: item.uri,
             trackId: item.track_id,
@@ -83,11 +96,7 @@ export function usePlaybackQueue(props: UsePlaybackQueueProps = {}) {
         }
         return item;
       } catch (e: unknown) {
-        commitQueue((prev) => ({
-          ...prev,
-          current_index: prevIdx,
-          shuffle_cursor: prevCursor,
-        }));
+        await revert();
         notify(fmt(tRef.current.notifications.queuePlayError, errorMessage(e)), true);
         return null;
       }
