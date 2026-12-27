@@ -172,14 +172,25 @@ impl PlaybackQueue {
         changed
     }
 
+    /// Gives a queue without a cursor one, after items were added: the first item becomes current.
+    /// While something outside the queue plays, that stays current and the first item is next.
+    fn place_cursor(&mut self) {
+        if self.is_playing_something() {
+            return;
+        }
+        if self.active_stream.is_some() {
+            self.vacated_slot = Some(0);
+        } else {
+            self.current_index = Some(0);
+        }
+    }
+
     /// Appends a track to the end of the queue.
     pub fn add_item(&mut self, item: QueueItem) {
         let inserted_idx = self.items.len();
         self.cleared_by_user = false;
         self.items.push(item);
-        if self.current_index.is_none() && self.vacated_slot.is_none() {
-            self.current_index = Some(0);
-        }
+        self.place_cursor();
         self.bump_items_revision();
         self.insert_into_shuffle_order(inserted_idx, false);
     }
@@ -192,9 +203,7 @@ impl PlaybackQueue {
             return;
         }
         self.cleared_by_user = false;
-        if self.current_index.is_none() && self.vacated_slot.is_none() {
-            self.current_index = Some(0);
-        }
+        self.place_cursor();
         self.bump_items_revision();
         self.rebuild_shuffle_order();
     }
@@ -204,9 +213,7 @@ impl PlaybackQueue {
         let prev_len = self.items.len();
         self.cleared_by_user = false;
         self.items.extend(items);
-        if self.current_index.is_none() && self.vacated_slot.is_none() {
-            self.current_index = Some(0);
-        }
+        self.place_cursor();
         self.bump_items_revision();
         self.append_to_shuffle_order(prev_len);
     }
@@ -230,6 +237,9 @@ impl PlaybackQueue {
 
     /// Inserts a track right after the one playing now ("Play next").
     pub fn add_next(&mut self, item: QueueItem) {
+        if !self.items.is_empty() {
+            self.place_cursor();
+        }
         match self.current_index {
             Some(idx) => {
                 let insert_pos = idx + 1;
