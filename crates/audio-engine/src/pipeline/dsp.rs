@@ -174,11 +174,14 @@ impl AudioEngine {
             return Ok(());
         }
 
-        let is_active_playback = {
+        let (is_active_playback, pipeline) = {
             let inner = self.inner.lock_safe();
-            inner.transport.state == PlaybackState::Playing
-                || inner.transport.state == PlaybackState::Paused
+            let is_active = inner.transport.state == PlaybackState::Playing
+                || inner.transport.state == PlaybackState::Paused;
+            (is_active, inner.pipeline.clone())
         };
+        // Live radio cannot: the failed seek would be kept and mute the next Play.
+        let can_seek = is_active_playback && self.can_seek(&pipeline);
 
         // Compute the current position in the source track before switching engines
         let current_pos = self.position().unwrap_or(Duration::ZERO);
@@ -237,7 +240,7 @@ impl AudioEngine {
             Self::query_raw_sink_position(&inner).unwrap_or(inner.transport.base_sink_pts);
         inner.dsp_params = target_params;
         inner.cached_capabilities = caps.clone();
-        if entering_from_bypass {
+        if entering_from_bypass || (is_active_playback && !can_seek) {
             inner.transport.base_media_pos = rebase_media;
             inner.transport.base_sink_pts = rebase_sink;
         } else {
@@ -251,7 +254,7 @@ impl AudioEngine {
         // That flushes desynchronised samples buffered in the queues and makes sure
         // the new engine (or the clean Bypass stream) starts at exactly the same second
         // with perfectly aligned GStreamer PTS timestamps (no flanging or stutter).
-        if is_active_playback
+        if can_seek
             && !entering_from_bypass
             && let Err(e) = self.seek(current_pos)
         {
@@ -288,7 +291,7 @@ impl AudioEngine {
         let (engine, source_gen) = (self.clone(), self.inner.lock_safe().transport.source_gen);
         self.dsp_resync
             .schedule(crate::dsp_resync::DSP_RESYNC_DEBOUNCE, move || {
-                {
+                let pipeline = {
                     // Stopped or switched track meanwhile: a seek would only store a stale target.
                     let inner = engine.inner.lock_safe();
                     if inner.transport.state != PlaybackState::Playing
@@ -296,6 +299,11 @@ impl AudioEngine {
                     {
                         return;
                     }
+                    inner.pipeline.clone()
+                };
+                // Live radio: the failed seek would be kept and mute the next Play.
+                if !engine.can_seek(&pipeline) {
+                    return;
                 }
                 let Some(position) = engine.position() else {
                     return;

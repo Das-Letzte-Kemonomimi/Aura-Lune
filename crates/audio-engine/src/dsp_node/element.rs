@@ -286,12 +286,13 @@ impl AuraluneDspImpl {
                     AudioFormat::new(rate as u32, channels as u32).ok()
                 });
                 if let Some(format) = format {
+                    Self::finish_joined_track(shared, format);
                     Self::prepare_for_format(shared, format);
                 }
                 shared.srcpad.push_event(event)
             }
             EventView::Segment(seg) => {
-                let rebased = {
+                let replacement = {
                     let mut state = shared.state.lock_safe();
                     let position = match seg.segment().position() {
                         gst::GenericFormattedValue::Time(Some(t)) => t.nseconds(),
@@ -303,7 +304,7 @@ impl AuraluneDspImpl {
                         .downcast_ref::<gst::ClockTime>()
                         .and_then(|segment| state.begin_segment(segment))
                 };
-                match rebased {
+                match replacement {
                     Some(segment) => shared.srcpad.push_event(
                         gst::event::Segment::builder(&segment)
                             .seqnum(event.seqnum())
@@ -314,27 +315,28 @@ impl AuraluneDspImpl {
             }
             EventView::Eos(..) => {
                 // Drain what is left in the processor (EOS is not a hot path, so a Vec is fine).
-                let mut tail = Vec::new();
-                {
-                    let mut state = shared.state.lock_safe();
-                    let state = &mut *state;
-                    let mut out_buffer = std::mem::take(&mut state.out_buffer);
-                    out_buffer.clear();
-                    if let Some(processor) = state.processors.get_mut(state.params.engine) {
-                        let _ = processor.drain(&mut out_buffer);
-                    }
-                    state.fifo.extend(out_buffer.iter());
-                    state.out_buffer = out_buffer;
-                    while let Some(block) = state.take_block(4096, None) {
-                        tail.push(block);
-                    }
-                }
+                let tail = shared.state.lock_safe().drain_blocks();
                 for block in tail {
                     let _ = shared.srcpad.push(block);
                 }
                 shared.srcpad.push_event(event)
             }
             _ => shared.srcpad.push_event(event),
+        }
+    }
+
+    /// A track that joins with another format gets new processors. The old ones still hold the end
+    /// of the track before it, which goes out first, in its own format.
+    fn finish_joined_track(shared: &Shared, format: AudioFormat) {
+        let tail = {
+            let mut state = shared.state.lock_safe();
+            if !state.joining || state.format.is_none_or(|old| old == format) {
+                return;
+            }
+            state.drain_blocks()
+        };
+        for block in tail {
+            let _ = shared.srcpad.push(block);
         }
     }
 
