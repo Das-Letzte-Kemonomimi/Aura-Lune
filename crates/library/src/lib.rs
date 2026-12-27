@@ -29,5 +29,7 @@ pub use refresh::{
 pub use scan_options::{ScanOptions, ScanProgress, ScanProgressFn, WalkProgressFn};
 pub use scanner::{LibraryError, LibraryScanner, SETTING_LIBRARY_SCAN_ROOTS, ScanSummary};
 pub use source_tag::{SourceTag, read_source_tag};
-pub use watch::{LibraryWatch, WatchBatch, changes_settled};
+pub use watch::{
+    ChangeReceiver, ChangeSender, LibraryWatch, WatchBatch, change_queue, changes_settled,
+};
 pub use worker_pool::set_worker_init_hook;

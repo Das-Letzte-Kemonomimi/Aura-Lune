@@ -9,8 +9,11 @@ use notify::event::{AccessKind, AccessMode, CreateKind, ModifyKind, RemoveKind};
 use notify::{Config, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::mpsc;
+use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::{Instant, timeout};
 use tracing::{info, warn};
 
@@ -26,6 +29,39 @@ pub enum WatchBatch {
     Paths(Vec<PathBuf>),
     /// A folder change or watcher overflow that warrants checking the whole library.
     FullRescan,
+}
+
+/// A queue for changes. Those that find it full are not lost: the next batch then asks for a check
+/// of the whole library.
+pub fn change_queue(capacity: usize) -> (ChangeSender, ChangeReceiver) {
+    let (tx, rx) = mpsc::channel(capacity);
+    let overflowed = Arc::new(AtomicBool::new(false));
+    (
+        ChangeSender {
+            tx,
+            overflowed: Arc::clone(&overflowed),
+        },
+        ChangeReceiver { rx, overflowed },
+    )
+}
+
+#[derive(Clone)]
+pub struct ChangeSender {
+    tx: mpsc::Sender<WatchBatch>,
+    overflowed: Arc<AtomicBool>,
+}
+
+impl ChangeSender {
+    fn send(&self, batch: WatchBatch) {
+        if let Err(TrySendError::Full(_)) = self.tx.try_send(batch) {
+            self.overflowed.store(true, Ordering::Release);
+        }
+    }
+}
+
+pub struct ChangeReceiver {
+    rx: mpsc::Receiver<WatchBatch>,
+    overflowed: Arc<AtomicBool>,
 }
 
 /// A folder as it is mounted now. A drive unplugged and plugged back in gets another identity.
@@ -76,7 +112,7 @@ fn reachable_folders(roots: &[PathBuf], mounted: &[PathBuf]) -> Vec<Folder> {
 
 /// Keeps a recursive watch on whichever library folders are there.
 pub struct LibraryWatch {
-    changes: mpsc::Sender<WatchBatch>,
+    changes: ChangeSender,
     folders: Vec<Folder>,
     watcher: Option<RecommendedWatcher>,
     updated_before: bool,
@@ -87,7 +123,7 @@ pub struct LibraryWatch {
 
 impl LibraryWatch {
     /// Signals on `changes` when music may have been added, changed, moved or removed.
-    pub fn new(changes: mpsc::Sender<WatchBatch>) -> Self {
+    pub fn new(changes: ChangeSender) -> Self {
         Self {
             changes,
             folders: Vec::new(),
@@ -126,7 +162,7 @@ impl LibraryWatch {
         self.folders = folders;
         self.watch_unwatched();
         if appeared {
-            let _ = self.changes.try_send(WatchBatch::FullRescan);
+            self.changes.send(WatchBatch::FullRescan);
         }
     }
 
@@ -141,7 +177,7 @@ impl LibraryWatch {
         self.updates_since_try = 0;
         // Nobody saw what happened in a folder while it was not watched.
         if self.watch_unwatched() {
-            let _ = self.changes.try_send(WatchBatch::FullRescan);
+            self.changes.send(WatchBatch::FullRescan);
         }
     }
 
@@ -180,7 +216,7 @@ impl LibraryWatch {
         let handler = move |event: notify::Result<Event>| match event {
             Ok(event) => {
                 if let Some(batch) = classify_event(&event) {
-                    let _ = changes.try_send(batch);
+                    changes.send(batch);
                 }
             }
             Err(e) => warn!("Folder watcher error: {e}"),
@@ -198,11 +234,15 @@ fn classify_event(event: &Event) -> Option<WatchBatch> {
     if event.need_rescan() {
         return Some(WatchBatch::FullRescan);
     }
-    // What a running download does in its staging folder is not a change of the library.
+    // What a running download does in its staging folder is not a change of the library, nor is the
+    // copy that a tag edit writes before it takes the place of the song.
     let paths: Vec<&PathBuf> = event
         .paths
         .iter()
-        .filter(|path| !domain::paths::is_in_download_staging(path))
+        .filter(|path| {
+            !domain::paths::is_in_download_staging(path)
+                && !domain::paths::is_tag_staging_file(path)
+        })
         .collect();
     if paths.is_empty() && !event.paths.is_empty() {
         return None;
@@ -251,11 +291,11 @@ fn is_library_change(event: &Event) -> bool {
 /// Waits for a change, then coalesces events until none follow for `quiet`. A steady stream of
 /// them (a large copy) is cut off after `max_wait`. Returns `None` once every sender is gone.
 pub async fn changes_settled(
-    changes: &mut mpsc::Receiver<WatchBatch>,
+    changes: &mut ChangeReceiver,
     quiet: Duration,
     max_wait: Duration,
 ) -> Option<WatchBatch> {
-    let first = changes.recv().await?;
+    let first = changes.rx.recv().await?;
     let mut full_rescan = matches!(first, WatchBatch::FullRescan);
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut ordered: Vec<PathBuf> = Vec::new();
@@ -276,7 +316,7 @@ pub async fn changes_settled(
         if left.is_zero() {
             break;
         }
-        match timeout(quiet.min(left), changes.recv()).await {
+        match timeout(quiet.min(left), changes.rx.recv()).await {
             Ok(Some(WatchBatch::FullRescan)) => {
                 full_rescan = true;
             }
@@ -296,7 +336,8 @@ pub async fn changes_settled(
         }
     }
 
-    if full_rescan || ordered.is_empty() {
+    let overflowed = changes.overflowed.swap(false, Ordering::AcqRel);
+    if full_rescan || overflowed || ordered.is_empty() {
         Some(WatchBatch::FullRescan)
     } else {
         Some(WatchBatch::Paths(ordered))
