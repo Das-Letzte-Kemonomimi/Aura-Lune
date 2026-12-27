@@ -739,3 +739,49 @@ async fn deleting_tracks_prunes_only_the_albums_left_empty() {
     let titles: Vec<&str> = albums.iter().map(|album| album.title.as_str()).collect();
     assert_eq!(titles, ["Kept"]);
 }
+
+#[tokio::test]
+async fn a_percent_escape_in_a_file_name_is_part_of_the_name() {
+    let db = setup_test_db().await;
+    let escaped = make_dummy_track("/music/My%20Song.mp3", "Escaped", "A");
+    let spaced = make_dummy_track("/music/My Song.mp3", "Spaced", "A");
+    let spaced_id = db.upsert_track(&spaced).await.unwrap();
+    let escaped_id = db.upsert_track(&escaped).await.unwrap();
+
+    for (query, expected) in [
+        ("/music/My%20Song.mp3", escaped_id),
+        ("/music/My Song.mp3", spaced_id),
+        ("file:///music/My%20Song.mp3", spaced_id),
+        ("file:///music/My%2520Song.mp3", escaped_id),
+    ] {
+        let found = db.find_track_by_path_or_uri(query).await.unwrap();
+        assert_eq!(found.map(|t| t.id), Some(expected), "{query}");
+    }
+}
+
+#[tokio::test]
+async fn a_song_whose_album_is_cleared_leaves_the_album() {
+    let db = setup_test_db().await;
+    let track = make_dummy_track("/music/test.flac", "Song", "Artist");
+    let id = db.upsert_track(&track).await.unwrap();
+    let mut edit = TrackMetadataUpdate {
+        title: "Song",
+        artist: "Artist",
+        album_artist: None,
+        track_no: None,
+        disc_no: None,
+        album_title: Some("Album"),
+        year: None,
+        genre: None,
+        composer: None,
+    };
+    db.update_track_metadata(id, &edit).await.unwrap();
+    edit.album_title = None;
+    db.update_track_metadata(id, &edit).await.unwrap();
+
+    let albums: Vec<String> = sqlx::query_scalar("SELECT title FROM albums;")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(albums, [domain::album_grouping::UNKNOWN_ALBUM]);
+}

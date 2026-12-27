@@ -335,3 +335,29 @@ fn an_exported_playlist_reads_back_as_the_same_songs() {
 
     assert_eq!(read_back.entries, songs);
 }
+
+#[test]
+fn a_song_whose_name_starts_with_a_hash_survives_a_relative_export() {
+    let songs = [entry("/music/#1 Crush.mp3"), entry("/music/#Mixes/a.mp3")];
+    let text = M3uPlaylist::export_to_m3u8("Mix", &songs, Some(Path::new("/music")), true);
+
+    assert_eq!(
+        paths(&text, Some("/music")),
+        ["/music/#1 Crush.mp3", "/music/#Mixes/a.mp3"]
+    );
+}
+
+#[test]
+fn a_byte_order_mark_is_not_part_of_the_first_line() {
+    assert_eq!(paths("\u{feff}#EXTM3U\n/a.mp3\n", None), ["/a.mp3"]);
+    assert_eq!(paths("\u{feff}/a.mp3\n", None), ["/a.mp3"]);
+}
+
+#[test]
+fn a_windows_song_outside_the_folder_with_letters_of_several_bytes_is_exported() {
+    let song = r"C:\Users\Zoé\a.mp3";
+    // The folder is as long as the song's path up to the middle of the é.
+    let folder = r"C:\Users\Ala";
+
+    assert_eq!(exported_paths(&[entry(song)], Some(folder), true), [song]);
+}

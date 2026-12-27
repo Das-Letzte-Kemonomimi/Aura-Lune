@@ -44,6 +44,8 @@ impl M3uPlaylist {
         let mut pending_duration: Option<i64> = None;
         let mut pending_artist: Option<String> = None;
         let mut pending_title: Option<String> = None;
+        // Some Windows programs start the file with a byte order mark.
+        let content = content.strip_prefix('\u{feff}').unwrap_or(content);
 
         for raw_line in content.lines() {
             let line = raw_line.trim();
@@ -195,6 +197,14 @@ fn normalize_path(path: &Path) -> String {
     }
 }
 
+/// A relative path as a playlist line: one that starts with `#` would be read as a comment.
+fn not_a_comment(relative: &str) -> String {
+    if relative.starts_with('#') {
+        return format!("./{relative}");
+    }
+    relative.to_string()
+}
+
 /// Computes the path of `target_path` relative to `base_dir`.
 fn compute_relative_path(target_path: &str, base_dir: &Path) -> String {
     // If the target is a remote URI (http:// or https://), leave it unchanged.
@@ -210,18 +220,17 @@ fn compute_relative_path(target_path: &str, base_dir: &Path) -> String {
         let target_norm = clean_path.replace('/', "\\");
         let base_norm = base_clean.replace('/', "\\");
         let base_trimmed = base_norm.trim_end_matches('\\');
-        if target_norm.len() > base_trimmed.len()
-            && target_norm[..base_trimmed.len()].eq_ignore_ascii_case(base_trimmed)
+        if crate::paths::starts_with_ignore_ascii_case(&target_norm, base_trimmed)
             && target_norm.as_bytes().get(base_trimmed.len()) == Some(&b'\\')
         {
-            return target_norm[base_trimmed.len() + 1..].to_string();
+            return not_a_comment(&target_norm[base_trimmed.len() + 1..]);
         }
         return clean_path.into_owned();
     }
 
     let target = Path::new(clean_path.as_ref());
     if let Ok(rel) = target.strip_prefix(base_dir) {
-        rel.to_string_lossy().to_string()
+        not_a_comment(&rel.to_string_lossy())
     } else {
         clean_path.into_owned()
     }
