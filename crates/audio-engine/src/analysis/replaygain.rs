@@ -159,14 +159,12 @@ pub fn analyze_track_replaygain(
     })
 }
 
-/// Writes the computed ReplayGain tags (track gain and track peak) straight into the audio file.
+/// Writes the computed ReplayGain tags (track gain and track peak) to the audio file.
 pub fn write_replaygain_tags_to_file(
     path: &str,
     gain: f64,
     peak: f64,
 ) -> Result<(), AnalysisError> {
-    use lofty::config::WriteOptions;
-    use lofty::file::AudioFile;
     use lofty::probe::Probe;
     use lofty::tag::{ItemKey, ItemValue, TagItem};
 
@@ -197,8 +195,6 @@ pub fn write_replaygain_tags_to_file(
         ItemValue::Text(format!("{peak:.6}")),
     ));
 
-    tagged_file
-        .save_to_path(path, WriteOptions::default())
-        .map_err(|e| AnalysisError::Tags(format!("Failed to write tags to {path}: {e}")))?;
-    Ok(())
+    crate::tag_file::save_tags(&tagged_file, std::path::Path::new(path))
+        .map_err(|e| AnalysisError::Tags(format!("Failed to write tags to {path}: {e}")))
 }

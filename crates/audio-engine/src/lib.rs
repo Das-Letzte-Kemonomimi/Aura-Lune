@@ -21,6 +21,7 @@ pub mod sound_models;
 pub mod spectrum;
 pub mod stem_separator;
 pub mod sync;
+mod tag_file;
 pub mod transcoder;
 pub mod uri;
 mod wav;
