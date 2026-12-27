@@ -30,6 +30,26 @@
     {
       "en": "When the songs of an album have different pictures inside their files, each song now shows its own picture in lists, playlists, the queue, Now Playing and Recap. The album itself keeps one cover.",
       "pl": "Gdy utwory z jednego albumu mają w plikach różne obrazki, każdy utwór pokazuje teraz własny na listach, w playlistach, w kolejce, w widoku Teraz odtwarzane i w podsumowaniu. Sam album zachowuje jedną okładkę."
+    },
+    {
+      "en": "Songs in folders whose names use letters such as ż or Japanese characters no longer stop albums and artists from being grouped, and playlists that contain them can be exported again.",
+      "pl": "Utwory w folderach, których nazwy zawierają litery takie jak ż lub znaki japońskie, nie blokują już grupowania albumów i wykonawców, a playlisty z nimi znów da się wyeksportować."
+    },
+    {
+      "en": "Saving tags or ReplayGain values is safer: the song is replaced only once the new version is completely written, so a crash or a full disk no longer damages it.",
+      "pl": "Zapisywanie tagów i wartości ReplayGain jest bezpieczniejsze: plik zostaje podmieniony dopiero po zapisaniu całej nowej wersji, więc awaria lub pełny dysk już go nie uszkodzą."
+    },
+    {
+      "en": "Stopping a library refresh halfway no longer leaves compilations split into several albums, and folder watching no longer misses songs when many files are copied at once.",
+      "pl": "Przerwanie odświeżania biblioteki w połowie nie zostawia już składanek podzielonych na kilka albumów, a obserwowanie folderów nie pomija utworów, gdy kopiujesz wiele plików naraz."
+    },
+    {
+      "en": "The tag editor can no longer save an empty form over a file it could not read, clearing the album now also takes the song out of it in the library, and the file renamer always uses the pattern you see.",
+      "pl": "Edytor tagów nie zapisze już pustego formularza w pliku, którego nie udało się odczytać, usunięcie nazwy albumu usuwa też utwór z tego albumu w bibliotece, a zmiana nazw plików zawsze używa widocznego wzorca."
+    },
+    {
+      "en": "Playlist files now also work with songs whose names start with # or contain signs like %20, and with playlists saved by some Windows programs.",
+      "pl": "Pliki playlist działają teraz także z utworami, których nazwy zaczynają się od # lub zawierają znaki takie jak %20, oraz z playlistami zapisanymi przez niektóre programy dla Windows."
     }
   ]
 }
