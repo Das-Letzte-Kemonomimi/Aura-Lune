@@ -43,7 +43,9 @@ describe('QueueRowContextMenu', () => {
         loc={loc}
         target={makeTarget('auralune-provider://youtube/track/abc123')}
         totalCount={1}
-        currentIndex={0}
+        position={0}
+        isCurrent
+        isAlreadyNext={false}
         onClose={vi.fn()}
         onPlayIndex={vi.fn()}
         onPlayNext={vi.fn()}
@@ -68,7 +70,9 @@ describe('QueueRowContextMenu', () => {
         loc={loc}
         target={makeTarget('file:///music/test.flac')}
         totalCount={1}
-        currentIndex={0}
+        position={0}
+        isCurrent
+        isAlreadyNext={false}
         onClose={vi.fn()}
         onPlayIndex={vi.fn()}
         onPlayNext={vi.fn()}
@@ -94,7 +98,9 @@ describe('QueueRowContextMenu', () => {
         loc={loc}
         target={target}
         totalCount={1}
-        currentIndex={0}
+        position={0}
+        isCurrent
+        isAlreadyNext={false}
         onClose={vi.fn()}
         onPlayIndex={vi.fn()}
         onPlayNext={vi.fn()}

@@ -11,6 +11,8 @@ import {
   computeQueueDurationStats,
   computeRangeSelection,
   resolveDisplayIndices,
+  findDisplayedRow,
+  followQueueRow,
 } from './queueModel';
 
 function makeItems(n: number): QueueItem[] {
@@ -151,5 +153,26 @@ describe('queueModel', () => {
     const searchIndex = buildQueueSearchIndex(items);
     const filtered = resolveDisplayIndices(items, searchIndex, 'song 49999', 'queue', 0, false, [], 0);
     expect(filtered).toEqual([49_999]);
+  });
+});
+
+describe('remembered queue rows', () => {
+  const list = (...ids: string[]) =>
+    ids.map((id) => ({ id, track_id: null, uri: 'x', title: '', artist: '', album: null, duration_ms: 0 }));
+
+  it('finds a row in display order and prefers the nearest of equal ids', () => {
+    const items = list('a', 'b', 'c', 'a');
+    expect(findDisplayedRow({ id: 'b', displayIdx: 0 }, items, [2, 3, 1])).toBe(2);
+    expect(findDisplayedRow({ id: 'a', displayIdx: 2 }, items, null)).toBe(3);
+    expect(findDisplayedRow({ id: 'a', displayIdx: 99 }, items, null)).toBe(3);
+    expect(findDisplayedRow({ id: 'x', displayIdx: 1 }, items, null)).toBe(-1);
+  });
+
+  it('takes the nearest row when the item is gone, and keeps the row while the list is empty', () => {
+    const row = { id: 'c', displayIdx: 2 };
+    expect(followQueueRow(row, list('a', 'b', 'c'), null)).toBe(row);
+    expect(followQueueRow(row, list('a', 'b', 'd', 'e'), null)).toEqual({ id: 'd', displayIdx: 2 });
+    expect(followQueueRow(row, list('a', 'b'), null)).toEqual({ id: 'b', displayIdx: 1 });
+    expect(followQueueRow(row, [], null)).toBe(row);
   });
 });

@@ -51,7 +51,6 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo((pro
     formatTime,
     handleClearQueue,
     handleCycleLoopMode,
-    handleMoveQueueItem,
     handleOpenAlbumInLibrary,
     handleOpenContainingFolder,
     handleOpenCoverPicker,
@@ -273,11 +272,11 @@ export const PlayerQueuePanel: React.FC<PlayerQueuePanelProps> = React.memo((pro
         loc={loc}
         target={ctrl.menuTarget}
         totalCount={queue.items.length}
-        currentIndex={queue.current_index}
+        {...ctrl.menuPlacement}
         onClose={() => ctrl.setMenuTarget(null)}
         onPlayIndex={(idx, item) => handlePlayQueueIndex(idx, item)}
         onPlayNext={ctrl.handlePlayNextSingle}
-        onMoveItem={(from, to) => void handleMoveQueueItem(from, to)}
+        onMoveItem={ctrl.handleMoveInPlayOrder}
         onOpenAlbum={(meta) => {
           if (meta.album) handleOpenAlbumInLibrary(meta.album);
         }}

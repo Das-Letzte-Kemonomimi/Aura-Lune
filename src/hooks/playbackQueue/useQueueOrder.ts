@@ -16,7 +16,9 @@ import { isAck, type QueueMirror } from './useQueueMirror';
 export function useQueueOrder({
   queueRef,
   tRef,
-  pendingMutationsRef,
+  beginEdit,
+  endEdit,
+  revertEdit,
   notify,
   commitQueue,
   refreshQueue,
@@ -31,19 +33,19 @@ export function useQueueOrder({
       if (fromIdx >= snapshot.items.length || toIdx >= snapshot.items.length) return;
 
       const optimistic = applyOptimisticMoveItem(snapshot, fromIdx, toIdx);
-      pendingMutationsRef.current += 1;
+      beginEdit();
       commitQueue(optimistic);
       try {
         const ack = await invoke<QueueMutationAck>('reorder_queue', { fromIdx, toIdx });
         applyAck(ack, optimistic.items.length);
       } catch (err: unknown) {
-        commitQueue(snapshot);
+        revertEdit(snapshot);
         notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef],
+    [commitQueue, applyAck, notify, beginEdit, endEdit, revertEdit, queueRef, tRef],
   );
 
   const moveQueueItems = useCallback(
@@ -53,19 +55,19 @@ export function useQueueOrder({
       const optimistic = applyOptimisticMoveItems(snapshot, fromIndices, insertSlot);
       if (optimistic === snapshot) return;
 
-      pendingMutationsRef.current += 1;
+      beginEdit();
       commitQueue(optimistic);
       try {
         const ack = await invoke<QueueMutationAck>('move_queue_items', { fromIndices, insertSlot });
         applyAck(ack, optimistic.items.length);
       } catch (err: unknown) {
-        commitQueue(snapshot);
+        revertEdit(snapshot);
         notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef],
+    [commitQueue, applyAck, notify, beginEdit, endEdit, revertEdit, queueRef, tRef],
   );
 
   const moveShuffleItems = useCallback(
@@ -75,24 +77,24 @@ export function useQueueOrder({
       const optimistic = applyOptimisticMoveShuffleItems(snapshot, fromPositions, insertSlot);
       if (optimistic === snapshot) return;
 
-      pendingMutationsRef.current += 1;
+      beginEdit();
       commitQueue(optimistic);
       try {
         const ack = await invoke<QueueMutationAck>('move_shuffle_items', { fromPositions, insertSlot });
         applyAck(ack, optimistic.items.length);
       } catch (err: unknown) {
-        commitQueue(snapshot);
+        revertEdit(snapshot);
         notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [commitQueue, applyAck, notify, pendingMutationsRef, queueRef, tRef],
+    [commitQueue, applyAck, notify, beginEdit, endEdit, revertEdit, queueRef, tRef],
   );
 
   const cleanupQueue = useCallback(
     async (action: QueueCleanupAction) => {
-      pendingMutationsRef.current += 1;
+      beginEdit();
       try {
         const ack = await invoke<QueueMutationAck>('cleanup_queue', { action });
         await refreshQueue();
@@ -102,10 +104,10 @@ export function useQueueOrder({
       } catch (err: unknown) {
         notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [refreshQueue, commitQueue, notify, pendingMutationsRef, tRef],
+    [refreshQueue, commitQueue, notify, beginEdit, endEdit, tRef],
   );
 
   return {
