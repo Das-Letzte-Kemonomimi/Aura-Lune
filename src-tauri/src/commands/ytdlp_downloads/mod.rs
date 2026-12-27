@@ -4,6 +4,7 @@ pub mod args;
 mod cover;
 pub mod manager;
 pub mod probe;
+pub mod release_covers;
 mod tags;
 
 pub use manager::{
@@ -11,6 +12,7 @@ pub use manager::{
     YtDlpProgressEvent,
 };
 pub use probe::{YtDlpProbeEntryDto, YtDlpProbeResultDto};
+pub use release_covers::*;
 
 use super::error::CommandError;
 use crate::AppState;

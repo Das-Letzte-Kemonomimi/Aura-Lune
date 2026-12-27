@@ -6,7 +6,7 @@ import { LibraryHeader, type LibraryHeaderProps } from './LibraryHeader';
 function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderProps {
   return {
     loc: getTranslations('en'),
-    librarySummary: { total_tracks: 0, total_albums: 0, total_duration_ms: 0 },
+    librarySummary: { total_tracks: 0, total_albums: 0, total_duration_ms: 0, youtube_songs_without_album: 0 },
     albums: [],
     albumsWithoutCoverCount: 0,
     coverSyncProgress: { running: false, processed: 0, total: 0 },
@@ -19,6 +19,7 @@ function buildProps(overrides: Partial<LibraryHeaderProps> = {}): LibraryHeaderP
     isScanFolderOpen: false,
     libraryRefresh: { running: false, phase: '', processed: 0, total: 0 },
     startLibraryRefresh: vi.fn(async () => {}),
+    updateDownloadCovers: vi.fn(async () => {}),
     handleTriggerBackgroundCoverFetch: vi.fn(async () => {}),
     setIsDuplicateFinderOpen: vi.fn(),
     setIsFileRenamerOpen: vi.fn(),
@@ -100,6 +101,27 @@ describe('LibraryHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Refresh library' }));
     expect(startLibraryRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the covers of YouTube songs only after a confirmation', () => {
+    const updateDownloadCovers = vi.fn(async () => {});
+    const librarySummary = { total_tracks: 9, total_albums: 1, total_duration_ms: 0, youtube_songs_without_album: 4 };
+    render(<LibraryHeader {...buildProps({ updateDownloadCovers, librarySummary })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Update YouTube Covers' }));
+    expect(updateDownloadCovers).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog').textContent).toContain('Songs to check: 4');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update covers' }));
+    expect(updateDownloadCovers).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: /Update YouTube covers/ })).toBeNull();
+  });
+
+  it('offers no cover update without songs from YouTube', () => {
+    render(<LibraryHeader {...buildProps()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Update YouTube Covers' })).toBeNull();
   });
 
   it('acts on the filtered list', () => {

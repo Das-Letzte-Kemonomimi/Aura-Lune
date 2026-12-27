@@ -509,6 +509,7 @@
       "relinking": "Finding moved files",
       "merging-duplicates": "Merging duplicates",
       "grouping-albums": "Grouping albums",
+      "release-covers": "Finding release covers",
       "finishing": "Finishing up"
     },
     "refreshSummaryTitle": "Library refreshed, songs checked: {0}",
@@ -669,6 +670,18 @@
     "colAdded": "Added",
     "unknownAlbum": "Unknown album",
     "moreActions": "More actions",
+    "releaseCovers": {
+      "menu": "Update YouTube Covers",
+      "confirmTitle": "Update YouTube covers?",
+      "confirmMessage": "Auralune looks for the release cover of each song on Apple Music and Deezer. A cover it finds replaces the picture inside the file, and this cannot be undone. Songs without a match and songs on a real album stay as they are. Songs to check: {0}",
+      "confirm": "Update covers",
+      "updated": "Covers updated: {0}",
+      "unchanged": "Already up to date: {0}",
+      "notFound": "No match found: {0}",
+      "failed": "Could not be updated: {0}",
+      "unanswered": "Not checked because the stores did not answer: {0}",
+      "cancelled": "Stopped"
+    },
     "syncMissingCovers": "Sync Missing Covers",
     "syncingMissingCovers": "Syncing Covers...",
     "syncMissingCoversTooltip": "Fetch missing album covers in the background for high-confidence metadata matches",

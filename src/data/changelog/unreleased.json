@@ -1,5 +1,19 @@
 {
-  "added": [],
+  "added": [
+    {
+      "en": "Songs downloaded from YouTube now get the cover of their release when Apple Music or Deezer has it, instead of a cropped video picture.",
+      "pl": "Utwory pobrane z YouTube dostają teraz okładkę swojego wydania, jeśli mają ją Apple Music lub Deezer, zamiast przyciętego obrazu z filmu."
+    },
+    {
+      "en": "The Library menu can update the covers of YouTube songs you downloaded earlier.",
+      "pl": "Menu biblioteki pozwala zaktualizować okładki wcześniej pobranych utworów z YouTube."
+    }
+  ],
   "changed": [],
-  "fixed": []
+  "fixed": [
+    {
+      "en": "Discord now shows the release cover of YouTube songs, or the picture of the video when there is none, instead of the Auralune logo.",
+      "pl": "Discord pokazuje teraz okładkę wydania utworów z YouTube, a gdy jej nie ma, obraz z filmu zamiast logo Auralune."
+    }
+  ]
 }

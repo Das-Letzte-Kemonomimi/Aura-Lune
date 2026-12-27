@@ -33,6 +33,16 @@ fn push_discord_track_cover(state: &AppState, art_url: Option<String>) {
     discord.update_playback_status(state.engine.state(), pos, dur);
 }
 
+/// Shows `url` on Discord if the library song `track_id` is the current one.
+pub(crate) fn show_song_cover_on_discord(state: &AppState, track_id: i64, url: &str) {
+    let current = state
+        .engine
+        .with_queue(|q| q.current_item().and_then(|item| item.track_id));
+    if current == Some(track_id) {
+        push_discord_track_cover(state, Some(url.to_string()));
+    }
+}
+
 fn is_current_discord_album(
     state: &AppState,
     album_id: Option<i64>,

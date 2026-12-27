@@ -37,7 +37,7 @@ function setup({ completed = true, library }: { completed?: boolean; library?: A
       modals={{ onboardingCompleted: completed, completeOnboarding: actions.completeOnboarding }}
       dsp={{ outputs: null, refreshOutputs: actions.refreshOutputs }}
       library={{
-        librarySummary: { total_tracks: 0, total_albums: 0, total_duration_ms: 0 },
+        librarySummary: { total_tracks: 0, total_albums: 0, total_duration_ms: 0, youtube_songs_without_album: 0 },
         libraryFolders: [],
         libraryFoldersBusy: false,
         libraryFoldersError: null,

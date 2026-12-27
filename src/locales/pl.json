@@ -509,6 +509,7 @@
       "relinking": "Szukanie przeniesionych plików",
       "merging-duplicates": "Scalanie duplikatów",
       "grouping-albums": "Grupowanie albumów",
+      "release-covers": "Szukanie okładek wydań",
       "finishing": "Kończenie"
     },
     "refreshSummaryTitle": "Biblioteka odświeżona, sprawdzone utwory: {0}",
@@ -669,6 +670,18 @@
     "colAdded": "Dodano",
     "unknownAlbum": "Nieznany album",
     "moreActions": "Więcej akcji",
+    "releaseCovers": {
+      "menu": "Zaktualizuj okładki z YouTube",
+      "confirmTitle": "Zaktualizować okładki z YouTube?",
+      "confirmMessage": "Auralune poszuka okładki wydania każdego utworu w Apple Music i Deezerze. Znaleziona okładka zastąpi obraz w pliku i nie można tego cofnąć. Utwory bez dopasowania i utwory z prawdziwych albumów pozostaną bez zmian. Utwory do sprawdzenia: {0}",
+      "confirm": "Zaktualizuj okładki",
+      "updated": "Zaktualizowane okładki: {0}",
+      "unchanged": "Już aktualne: {0}",
+      "notFound": "Brak dopasowania: {0}",
+      "failed": "Nie udało się zaktualizować: {0}",
+      "unanswered": "Niesprawdzone, bo sklepy nie odpowiedziały: {0}",
+      "cancelled": "Zatrzymano"
+    },
     "syncMissingCovers": "Synchronizuj brakujące okładki",
     "syncingMissingCovers": "Synchronizacja okładek...",
     "syncMissingCoversTooltip": "Pobieraj brakujące okładki albumów w tle dla pewnych dopasowań metadanych",

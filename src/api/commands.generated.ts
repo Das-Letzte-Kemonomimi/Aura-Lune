@@ -339,6 +339,7 @@ export const COMMAND_NAMES = [
   'transcode_file',
   'trigger_background_cover_fetch',
   'unmerge_artist',
+  'update_download_covers',
   'update_mpris_metadata',
   'update_playlist_details',
   'update_theme_background',
