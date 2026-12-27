@@ -3,6 +3,7 @@
 use super::{DialogOutcome, dialog_answer, dialog_outcome, zenity_filter};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::env::host_command;
+use crate::platform::paths;
 use tracing::error;
 
 const AUDIO_FILTER_GLOBS: &str =
@@ -101,9 +102,9 @@ pub(super) fn pick_files() -> Result<Vec<String>, CommandError> {
 }
 
 pub(super) fn pick_image_file() -> Result<Option<String>, CommandError> {
-    let pictures = std::env::var("HOME")
-        .map(|h| format!("{h}/Pictures"))
-        .unwrap_or_else(|_| ".".to_string());
+    let pictures = paths::default_pictures_dir()
+        .or_else(paths::home_dir)
+        .map_or_else(|| ".".to_string(), |dir| dir.to_string_lossy().into_owned());
     let kdialog_filter =
         format!("{BG_FILTER_GLOBS}|Wallpapers and animated video (*.png, *.jpg, *.mp4, *.webm)");
     let zenity_filter =

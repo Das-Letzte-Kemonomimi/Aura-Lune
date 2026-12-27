@@ -1,6 +1,6 @@
 //! Windows user directories (`USERPROFILE`, `LOCALAPPDATA`/`APPDATA`, Known Folders).
 
-use super::{APP_DIR_NAME, APP_IDENTIFIER};
+use super::{APP_DIR_NAME, APP_IDENTIFIER, SONG_DOWNLOADS_DIR_NAME};
 use std::path::PathBuf;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{
@@ -47,6 +47,10 @@ fn known_folder(id: &GUID) -> Option<PathBuf> {
 
 pub(super) fn default_music_dir() -> Option<PathBuf> {
     known_folder(&FOLDERID_Music).or_else(|| home_dir().map(|h| h.join("Music")))
+}
+
+pub(super) fn song_downloads_dir() -> Option<PathBuf> {
+    default_music_dir().map(|music| music.join(SONG_DOWNLOADS_DIR_NAME))
 }
 
 pub(super) fn default_downloads_dir() -> Option<PathBuf> {

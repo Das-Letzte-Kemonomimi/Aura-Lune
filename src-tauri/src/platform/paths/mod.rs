@@ -16,6 +16,8 @@ use windows as imp;
 pub(super) const APP_IDENTIFIER: &str = "com.auralune.player";
 /// Directory the audio engine uses for AI models and the stem cache.
 pub(super) const APP_DIR_NAME: &str = "auralune";
+/// Folder for downloaded songs inside the music folder.
+pub(super) const SONG_DOWNLOADS_DIR_NAME: &str = "Auralune";
 
 /// Whether GStreamer holds an exclusive/sharing-locked handle on the open audio file that must be
 /// released (`State::Null`) before modifying tags or renaming the file.
@@ -31,6 +33,11 @@ pub fn app_dirs() -> Vec<PathBuf> {
 
 pub fn default_music_dir() -> Option<PathBuf> {
     imp::default_music_dir()
+}
+
+/// Where downloaded songs go when the user chose no folder.
+pub fn song_downloads_dir() -> Option<PathBuf> {
+    imp::song_downloads_dir()
 }
 
 pub fn default_downloads_dir() -> Option<PathBuf> {

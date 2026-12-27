@@ -154,9 +154,8 @@ pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandErro
         }
     }
 
-    let default_music = crate::platform::paths::default_music_dir()
-        .unwrap_or_else(|| PathBuf::from(".").join("Music"));
-    let default_dir = default_music.join("Auralune");
+    let default_dir = crate::platform::paths::song_downloads_dir()
+        .unwrap_or_else(|| PathBuf::from("./Music/Auralune"));
     crate::commands::paths::ensure_writable(&default_dir)
 }
 
