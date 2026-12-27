@@ -39,6 +39,7 @@ export function useLibraryDomain({ activeTab, preferences, modals, library, play
     activeTrackId: playback.activeTrackId,
     setActiveTrackId: playback.setActiveTrackId,
     setFilePath: playback.setFilePath,
+    restoreActiveTrack: playback.restoreActiveTrack,
     status,
     setStatus: playback.setStatus,
     desktopNotificationsEnabled: preferences.desktopNotificationsEnabled,

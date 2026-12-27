@@ -74,7 +74,7 @@ export interface PlaylistsViewProps {
   onShowTrackStats: (track: TrackRecord) => void;
   onCreatePlaylistWithTracks: (name: string, trackIds: number[]) => Promise<void>;
   smartPlaylists?: SmartPlaylistsApi;
-  onAddTracksToPlaylist: (playlistId: number, trackIds: number[]) => Promise<void>;
+  onAddTracksToPlaylist: (playlistId: number, trackIds: number[]) => Promise<boolean>;
   onRemoveTrackFromPlaylist: (
     playlistId: number,
     entryIndex: number,

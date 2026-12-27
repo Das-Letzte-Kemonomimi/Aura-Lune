@@ -98,7 +98,7 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
     onSetTrackRating: vi.fn(),
     onShowTrackStats: vi.fn(),
     onCreatePlaylistWithTracks: vi.fn().mockResolvedValue(undefined),
-    onAddTracksToPlaylist: vi.fn().mockResolvedValue(undefined),
+    onAddTracksToPlaylist: vi.fn().mockResolvedValue(true),
     onRemoveTrackFromPlaylist: vi.fn(),
     onRemoveTracksFromPlaylist: vi.fn().mockResolvedValue(undefined),
     onMovePlaylistTracks: vi.fn().mockResolvedValue(undefined),
@@ -278,6 +278,49 @@ describe('PlaylistsView', () => {
     fireEvent.click(within(dialog).getByText('Second Pick'));
     fireEvent.click(within(dialog).getByRole('button', { name: /Add 2 tracks/i }));
     await waitFor(() => expect(props.onAddTracksToPlaylist).toHaveBeenCalledWith(1, [12, 13]));
+  });
+
+  it('keeps the Add songs dialog and the picks when adding fails', async () => {
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === 'query_library_tracks' ? { tracks: [makeTrack(12, 'Library Only', 3)], total: 1 } : undefined,
+    );
+    const onAddTracksToPlaylist = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    render(<PlaylistsView {...openNight({ onAddTracksToPlaylist })} />);
+    fireEvent.click(screen.getByRole('button', { name: loc.playlists.addTracks }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(await within(dialog).findByText('Library Only'));
+    const confirm = () => within(screen.getByRole('dialog')).getByRole('button', { name: /Add 1 track/i });
+    fireEvent.click(confirm());
+    await waitFor(() => expect(onAddTracksToPlaylist).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((confirm() as HTMLButtonElement).disabled).toBe(false));
+
+    fireEvent.click(confirm());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onAddTracksToPlaylist).toHaveBeenLastCalledWith(1, [12]);
+  });
+
+  it('keeps typed playlist details when the cover changes, and starts from the saved ones when opened again', async () => {
+    const props = openNight();
+    const { rerender } = render(<PlaylistsView {...props} />);
+    const openEditor = () => {
+      openPlaylistMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: loc.playlists.editDetails }));
+    };
+    const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+    openEditor();
+    fireEvent.change(field(loc.playlists.nameLabel), { target: { value: 'Typed name' } });
+    fireEvent.change(field(loc.playlists.descriptionLabel), { target: { value: 'Typed text' } });
+
+    const playlists = props.playlists.map((pl) => ({ ...pl, custom_cover_url: '/new-cover.jpg' }));
+    rerender(<PlaylistsView {...props} playlists={playlists} />);
+    expect(field(loc.playlists.nameLabel).value).toBe('Typed name');
+    expect(field(loc.playlists.descriptionLabel).value).toBe('Typed text');
+    expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toContain('/new-cover.jpg');
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: loc.common.cancel }));
+    openEditor();
+    expect(field(loc.playlists.nameLabel).value).toBe('Pinned Night');
+    expect(field(loc.playlists.descriptionLabel).value).toBe('Midnight vibes');
   });
 
   it('adds a whole album through the Add songs dialog', async () => {

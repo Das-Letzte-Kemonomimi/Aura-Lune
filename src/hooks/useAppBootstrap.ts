@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
-import { setSetting } from '../api/settings';
 import { type Language } from '../i18n';
 import { useTauriEvent } from './useTauriEvent';
 import type { AlbumPlaybackBehavior } from '../types/playback';
 import { primeSettingsData } from '../state/primeSettingsData';
+import { saveAlbumPlaybackMode } from './albumPlaybackModeSetting';
 
 import { loadInitialSettings } from './bootstrap/loadInitialSettings';
 import { useFileDrop } from './bootstrap/useFileDrop';
@@ -235,11 +235,7 @@ export function useAppBootstrap({
       })
       .catch((e: unknown) => console.warn('Failed to fetch app version:', errorMessage(e)));
 
-    if (albumPlaybackMode) {
-      setSetting('album_playback_mode', albumPlaybackMode).catch((e: unknown) =>
-        console.warn('Failed to sync album_playback_mode:', errorMessage(e))
-      );
-    }
+    if (albumPlaybackMode) saveAlbumPlaybackMode(albumPlaybackMode);
 
     return () => {
       disposed = true;

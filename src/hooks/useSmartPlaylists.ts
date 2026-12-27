@@ -27,6 +27,9 @@ export function useSmartPlaylists({ filter, onSelect, showMessage, loc }: UseSma
   const [playlists, setPlaylists] = useState<SmartPlaylist[]>([]);
   const [draft, setDraft] = useState<SmartDraft | null>(null);
 
+  /** Grows with each save, so that the open playlist is read again with its new rules. */
+  const [revision, setRevision] = useState(0);
+
   const refresh = useCallback(async () => {
     try {
       setPlaylists((await invoke<SmartPlaylist[]>('list_smart_playlists')) ?? []);
@@ -62,6 +65,7 @@ export function useSmartPlaylists({ filter, onSelect, showMessage, loc }: UseSma
       try {
         const savedId = await invoke<number>('save_smart_playlist', { id, name, rules });
         await refresh();
+        setRevision((prev) => prev + 1);
         onSelect(savedId);
         setDraft(null);
         showMessage(fmt(loc.smartPlaylists.savedMsg, name.trim()));
@@ -90,8 +94,8 @@ export function useSmartPlaylists({ filter, onSelect, showMessage, loc }: UseSma
   );
 
   return useMemo(
-    () => ({ playlists, active, draft, setDraft, openNew, openActive, close, countMatches, save, remove }),
-    [playlists, active, draft, openNew, openActive, close, countMatches, save, remove],
+    () => ({ playlists, active, revision, draft, setDraft, openNew, openActive, close, countMatches, save, remove }),
+    [playlists, active, revision, draft, openNew, openActive, close, countMatches, save, remove],
   );
 }
 

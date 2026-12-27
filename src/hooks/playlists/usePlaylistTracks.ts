@@ -62,37 +62,42 @@ export function usePlaylistTracks({
   queueOriginsRef,
   setPlaylistTracks,
 }: Options) {
+  /** Shows added songs. They are saved by then, so a failed read is not a failed add. */
+  const showAddedTracks = useCallback(async (playlistId: number) => {
+    if (selectedPlaylistIdRef.current !== playlistId) return;
+    try {
+      await reloadPlaylistTracks(playlistId);
+    } catch (e: unknown) {
+      console.warn('Failed to reload the open playlist:', errorMessage(e));
+    }
+  }, [reloadPlaylistTracks, selectedPlaylistIdRef]);
+
   const handleAddTrackToPlaylist = useCallback(async (playlistId: number, trackId: number) => {
     try {
       await invoke('add_track_to_playlist', { playlistId, trackId });
       closeAddToPlaylist?.();
       await refreshPlaylists();
-      if (selectedPlaylistIdRef.current === playlistId) {
-        const reqId = ++playlistTracksRequestRef.current;
-        const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
-        if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
-          setPlaylistTracks(tr);
-        }
-      }
+      await showAddedTracks(playlistId);
       showMessage(t.notifications.addedToPlaylistMsg);
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [closeAddToPlaylist, showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists, setPlaylistTracks, selectedPlaylistIdRef, playlistTracksRequestRef]);
+  }, [closeAddToPlaylist, showMessage, t.notifications.addedToPlaylistMsg, t.common.errorPrefix, refreshPlaylists, showAddedTracks]);
 
-  const handleAddTracksToPlaylist = useCallback(async (playlistId: number, trackIds: number[]) => {
-    if (trackIds.length === 0) return;
+  /** Resolves to `false` when the songs were not added. */
+  const handleAddTracksToPlaylist = useCallback(async (playlistId: number, trackIds: number[]): Promise<boolean> => {
+    if (trackIds.length === 0) return true;
     try {
       await invoke<number>('add_tracks_to_playlist', { playlistId, trackIds });
-      if (selectedPlaylistIdRef.current === playlistId) {
-        await reloadPlaylistTracks(playlistId);
-      }
+      await showAddedTracks(playlistId);
       await refreshPlaylists();
       showMessage(fmt(loc.notifications.addedTracksToPlaylistMsg, String(trackIds.length)));
+      return true;
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
+      return false;
     }
-  }, [loc.notifications.addedTracksToPlaylistMsg, refreshPlaylists, reloadPlaylistTracks, showMessage, t.common.errorPrefix, selectedPlaylistIdRef]);
+  }, [loc.notifications.addedTracksToPlaylistMsg, refreshPlaylists, showAddedTracks, showMessage, t.common.errorPrefix]);
 
   const handleRemoveTracksFromPlaylist = useCallback(async (playlistId: number, entryIndices: number[]) => {
     if (entryIndices.length === 0) return;

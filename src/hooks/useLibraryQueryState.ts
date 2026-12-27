@@ -159,6 +159,7 @@ export function useLibraryQueryState({
   /** Changes whenever the set of listed tracks does; the order and the page do not count. */
   const libraryFilterKey = JSON.stringify([
     smartPlaylistFilter,
+    smartPlaylists.revision,
     libraryFormatFilter,
     deferredSearch,
     hideDuplicates,

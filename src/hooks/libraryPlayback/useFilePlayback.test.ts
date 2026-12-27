@@ -18,7 +18,9 @@ const ITEM: QueueItem = {
 };
 
 function renderFilePlayback(albumPlaybackMode: 'single' | 'replace' | 'append' = 'single') {
+  const takeBack = vi.fn().mockResolvedValue(undefined);
   const options = {
+    beginStart: () => takeBack,
     setFilePath: vi.fn(),
     setActiveTrackId: vi.fn(),
     setStatus: vi.fn(),
@@ -31,7 +33,7 @@ function renderFilePlayback(albumPlaybackMode: 'single' | 'replace' | 'append' =
     loc: getTranslations('en'),
   };
   const { result } = renderHook(() => useFilePlayback(options));
-  return { result, options };
+  return { result, options, takeBack };
 }
 
 const commands = () => invokeMock.mock.calls.map(([command]) => command);
@@ -78,6 +80,15 @@ describe('opening a file in single mode', () => {
     const { fileLoaded } = options.loc.notifications;
     expect(options.showMessage).not.toHaveBeenCalledWith(fileLoaded.replace('{0}', PATH));
     expect(options.showMessage).not.toHaveBeenCalledWith(expect.anything(), true);
+  });
+
+  it.each(ways)('gives the active track back when a file that was %s is refused or fails', async (_way, open) => {
+    for (const answer of [false, new Error('gone')]) {
+      answerLoad(answer);
+      const { result, takeBack } = renderFilePlayback();
+      await act(() => open(result.current));
+      expect(takeBack).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('asks to load a file before its tags are read, so that a slow one cannot overtake a later one', async () => {

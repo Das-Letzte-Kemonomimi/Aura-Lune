@@ -205,6 +205,46 @@ describe('usePlaylistManager', () => {
     expect(result.current.isPlaylistTracksLoading).toBe(false);
   });
 
+  it('finishes loading a playlist that gets a song while it opens', async () => {
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    const answers: ((list: TrackRecord[]) => void)[] = [];
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'get_playlist_tracks' ? new Promise((resolve) => answers.push(resolve)) : Promise.resolve([playlist]),
+    );
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+    await act(async () => void result.current.handleOpenPlaylist(playlist));
+    await act(async () => void result.current.handleAddTrackToPlaylist(1, 5));
+    expect(answers).toHaveLength(2);
+    await act(async () => answers.forEach((answer) => answer([{ id: 5 } as TrackRecord])));
+    expect(result.current.playlistTracks).toHaveLength(1);
+    expect(result.current.isPlaylistTracksLoading).toBe(false);
+  });
+
+  it('says whether songs were added, also when they cannot be shown afterwards', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    let failing = '';
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === failing) throw new Error('database is locked');
+      return cmd === 'list_playlists' ? [playlist] : [];
+    });
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+    await act(async () => result.current.handleOpenPlaylist(playlist));
+    const add = async () => {
+      let added: boolean | undefined;
+      await act(async () => {
+        added = await result.current.handleAddTracksToPlaylist(1, [5, 6]);
+      });
+      return added;
+    };
+
+    failing = 'add_tracks_to_playlist';
+    expect(await add()).toBe(false);
+    failing = 'get_playlist_tracks';
+    expect(await add()).toBe(true);
+    warn.mockRestore();
+  });
+
   it('does not reload a playlist that is already open', async () => {
     invokeMock.mockImplementation((cmd: string) => Promise.resolve(cmd === 'list_playlists' ? [] : []));
     const { result } = renderHook(() => usePlaylistManager(defaultProps));

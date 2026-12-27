@@ -92,6 +92,7 @@ describe('useLibraryPlaybackActions', () => {
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue,
+        restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
         albumPlaybackMode: 'replace',
         activeTrackId: null,
         setActiveTrackId,
@@ -143,6 +144,7 @@ describe('useLibraryPlaybackActions', () => {
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue,
+        restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
         albumPlaybackMode: 'append',
         activeTrackId: null,
         setActiveTrackId: vi.fn(),
@@ -190,6 +192,7 @@ describe('useLibraryPlaybackActions', () => {
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue: vi.fn().mockResolvedValue(undefined),
+        restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
         albumPlaybackMode: 'append',
         activeTrackId: 9,
         setActiveTrackId: vi.fn(),
@@ -236,6 +239,7 @@ describe('useLibraryPlaybackActions', () => {
           albums: [mockAlbum1],
           queue: mockQueue,
           refreshQueue: vi.fn().mockResolvedValue(undefined),
+          restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
           albumPlaybackMode,
           onPlaylistQueued,
           activeTrackId: null,
@@ -352,6 +356,7 @@ describe('useLibraryPlaybackActions', () => {
           albums: [mockAlbum1],
           queue: mockQueue,
           refreshQueue: vi.fn().mockResolvedValue(undefined),
+          restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
           albumPlaybackMode: 'single',
           activeTrackId: null,
           setActiveTrackId: vi.fn(),
@@ -403,6 +408,103 @@ describe('useLibraryPlaybackActions', () => {
     });
   });
 
+  describe('a song that does not start', () => {
+    const second: TrackRecord = { ...mockTrack1, id: 2, title: 'Track Two', path: '/music/track2.flac' };
+
+    function renderStart(albumPlaybackMode: 'replace' | 'append' | 'single') {
+      const isWantedAtRestore: boolean[] = [];
+      const restoreActiveTrack = vi.fn(async (isWanted: () => boolean) => {
+        isWantedAtRestore.push(isWanted());
+      });
+      const { result } = renderHook(() =>
+        useLibraryPlaybackActions({
+          updateTracks: vi.fn(),
+          albums: [mockAlbum1],
+          queue: mockQueue,
+          refreshQueue: vi.fn().mockResolvedValue(undefined),
+          restoreActiveTrack,
+          albumPlaybackMode,
+          activeTrackId: 9,
+          setActiveTrackId: vi.fn(),
+          setFilePath: vi.fn(),
+          status: mockStatus,
+          setStatus: vi.fn(),
+          desktopNotificationsEnabled: false,
+          replaygainMode: 'Off',
+          listenbrainzEnabled: false,
+          listenbrainzToken: '',
+          setScrobbledTrackId: vi.fn(),
+          lastfmEnabled: false,
+          lastfmSessionKey: '',
+          lastfmCustomKey: '',
+          lastfmCustomSecret: '',
+          setLastfmScrobbledTrackId: vi.fn(),
+          setCurrentBookmark: vi.fn(),
+          handleSeek: vi.fn().mockResolvedValue(undefined),
+          handleScanPaths: vi.fn().mockResolvedValue(true),
+          buildCurrentTrackQuery: () => listQuery,
+          statsModalTrack: null,
+          setStatsModalTrack: vi.fn(),
+          showMessage: vi.fn(),
+          loc,
+        }),
+      );
+      return { result, restoreActiveTrack, isWantedAtRestore };
+    }
+
+    it.each([
+      ['replace', 'set_queue'],
+      ['append', 'extend_and_play_queue'],
+      ['single', 'load_file'],
+    ] as const)('gives the active track back to the engine in %s mode', async (mode, command) => {
+      invokeMock.mockImplementation(async (cmd: string) => {
+        if (cmd === command) throw new Error('missing file');
+        return null;
+      });
+      const { result, isWantedAtRestore } = renderStart(mode);
+      await act(async () => {
+        await result.current.handlePlayLibraryTrack(mockTrack1);
+      });
+      expect(isWantedAtRestore).toEqual([true]);
+    });
+
+    it('gives the active track back when the host refused the load', async () => {
+      invokeMock.mockImplementation(async (cmd: string) => (cmd === 'load_file' ? false : null));
+      const { result, isWantedAtRestore } = renderStart('single');
+      await act(async () => {
+        await result.current.handlePlayLibraryTrack(mockTrack1);
+      });
+      expect(isWantedAtRestore).toEqual([true]);
+    });
+
+    it.each([
+      ['a library song', (actions: ReturnType<typeof useLibraryPlaybackActions>) => actions.handlePlayLibraryTrack(second)],
+      ['a file', (actions: ReturnType<typeof useLibraryPlaybackActions>) => actions.handleLoadFile(second.path)],
+    ])('leaves %s alone that was started meanwhile', async (_name, startSecond) => {
+      vi.useFakeTimers();
+      try {
+        let failFirst: (e: Error) => void = () => {};
+        invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+          if (cmd !== 'load_file') return Promise.resolve(null);
+          if ((args as { path: string }).path === second.path) return Promise.resolve(true);
+          return new Promise((_resolve, reject) => { failFirst = reject; });
+        });
+        const { result, restoreActiveTrack } = renderStart('single');
+        await act(async () => {
+          const first = result.current.handlePlayLibraryTrack(mockTrack1);
+          // A slow load blocks other clicks for four seconds only.
+          await vi.advanceTimersByTimeAsync(4_000);
+          await startSecond(result.current);
+          failFirst(new Error('missing file'));
+          await first;
+        });
+        expect(restoreActiveTrack).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it('handles bookmark saving and jumping', async () => {
     const setCurrentBookmark = vi.fn();
     const handleSeek = vi.fn().mockResolvedValue(undefined);
@@ -414,6 +516,7 @@ describe('useLibraryPlaybackActions', () => {
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue: vi.fn().mockResolvedValue(undefined),
+        restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
         albumPlaybackMode: 'replace',
         activeTrackId: 1,
         setActiveTrackId: vi.fn(),
@@ -469,6 +572,7 @@ describe('useLibraryPlaybackActions', () => {
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue: vi.fn().mockResolvedValue(undefined),
+        restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
         albumPlaybackMode: 'replace',
         activeTrackId: null,
         setActiveTrackId: vi.fn(),
@@ -515,6 +619,7 @@ describe('useLibraryPlaybackActions', () => {
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue: vi.fn().mockResolvedValue(undefined),
+        restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
         albumPlaybackMode: 'replace',
         activeTrackId: null,
         setActiveTrackId: vi.fn(),
@@ -567,6 +672,7 @@ describe('useLibraryPlaybackActions', () => {
         albums: [mockAlbum1],
         queue: mockQueue,
         refreshQueue: vi.fn().mockResolvedValue(undefined),
+        restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
         albumPlaybackMode: 'replace',
         activeTrackId: null,
         setActiveTrackId: vi.fn(),
@@ -657,6 +763,7 @@ describe('useLibraryPlaybackActions', () => {
         albums: [],
         queue: mockQueue,
         refreshQueue,
+        restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
         albumPlaybackMode: 'replace',
         activeTrackId: 1,
         setActiveTrackId,
@@ -707,6 +814,7 @@ describe('useLibraryPlaybackActions', () => {
           albums: [mockAlbum1],
           queue: mockQueue,
           refreshQueue: vi.fn().mockResolvedValue(undefined),
+          restoreActiveTrack: vi.fn().mockResolvedValue(undefined),
           albumPlaybackMode: 'replace',
           activeTrackId: null,
           setActiveTrackId: vi.fn(),
