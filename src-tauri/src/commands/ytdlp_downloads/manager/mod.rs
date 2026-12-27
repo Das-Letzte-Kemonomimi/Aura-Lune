@@ -22,6 +22,7 @@ use audio_engine::AudioEngine;
 use audio_engine::sync::LockExt;
 use downloads::DownloadJobState;
 use library::LibraryScanner;
+use metadata::CoverArtArchiveClient;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -69,6 +70,8 @@ pub struct YtDlpDownloadManager {
     /// Where the YouTube sign-in keeps its cookies. Each run gets a copy.
     youtube_cookies: Option<PathBuf>,
     queue: Option<QueueLink>,
+    /// Where YouTube songs get the covers of their releases from.
+    cover_stores: Option<Arc<CoverArtArchiveClient>>,
 }
 
 impl YtDlpDownloadManager {
@@ -84,6 +87,7 @@ impl YtDlpDownloadManager {
             skip_env_checks: false,
             youtube_cookies: None,
             queue: None,
+            cover_stores: None,
         }
     }
 
@@ -107,6 +111,7 @@ impl YtDlpDownloadManager {
             skip_env_checks: true,
             youtube_cookies: None,
             queue: None,
+            cover_stores: None,
         }
     }
 
@@ -128,6 +133,12 @@ impl YtDlpDownloadManager {
             engine,
             save: Arc::new(save),
         });
+        self
+    }
+
+    /// Gives YouTube songs the covers of their releases, as far as `stores` has them.
+    pub fn with_cover_stores(mut self, stores: Arc<CoverArtArchiveClient>) -> Self {
+        self.cover_stores = Some(stores);
         self
     }
 

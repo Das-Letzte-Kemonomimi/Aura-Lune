@@ -1,11 +1,13 @@
-//! The cover of a downloaded song: the square album art where there is one, otherwise the middle of
-//! the video's picture.
+//! The cover of a downloaded song: the square album art where there is one, then the cover of its
+//! release in a store, otherwise the middle of the video's picture.
 
 use super::args::YtDlpItemInfo;
+use audio_engine::DownloadTags;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, GenericImageView, ImageFormat, ImageReader};
 use metadata::http::LazyClient;
+use metadata::{CoverArtArchiveClient, ReleaseCover};
 use providers::youtube::parser::square_art_url;
 use std::io::Cursor;
 use std::sync::Arc;
@@ -26,7 +28,11 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// For all attempts of one song. The next song has to wait for them.
 const COVER_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// After this many songs in a row without an answer, the rest of the job goes without covers.
+/// For the search in the stores, so that there is time left for the picture of the video.
+const STORE_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// After this many songs in a row without an answer, the rest of the job goes without covers, or
+/// without asking the stores.
 const MAX_FAILED_SONGS: u32 = 3;
 
 /// Gets covers for the songs of one job. The songs of an album share one, so the last is kept.
@@ -34,16 +40,24 @@ pub(super) struct CoverFetcher {
     http: LazyClient,
     last: Option<(String, Arc<Vec<u8>>)>,
     failed_songs: u32,
+    /// Finds the covers of releases. Without it only the site's own pictures are used.
+    stores: Option<Arc<CoverArtArchiveClient>>,
+    unanswered_songs: u32,
     /// Turns true when the job is cancelled, which must not wait for a cover.
     cancelled: watch::Receiver<bool>,
 }
 
 impl CoverFetcher {
-    pub(super) fn new(cancelled: watch::Receiver<bool>) -> Self {
+    pub(super) fn new(
+        cancelled: watch::Receiver<bool>,
+        stores: Option<Arc<CoverArtArchiveClient>>,
+    ) -> Self {
         Self {
             http: LazyClient::public(REQUEST_TIMEOUT),
             last: None,
             failed_songs: 0,
+            stores,
+            unanswered_songs: 0,
             cancelled,
         }
     }
@@ -53,17 +67,22 @@ impl CoverFetcher {
         self.failed_songs = MAX_FAILED_SONGS;
     }
 
-    /// A square JPEG or PNG, or nothing: a song never fails for its cover.
-    pub(super) async fn cover(&mut self, info: &YtDlpItemInfo) -> Option<Arc<Vec<u8>>> {
-        let urls = cover_urls(info);
-        if urls.is_empty() || self.failed_songs >= MAX_FAILED_SONGS {
+    /// A square JPEG or PNG, or nothing: a song never fails for its cover. `song` holds the names
+    /// of a song from YouTube, to look its release up in the stores.
+    pub(super) async fn cover(
+        &mut self,
+        info: &YtDlpItemInfo,
+        song: Option<&DownloadTags>,
+    ) -> Option<Arc<Vec<u8>>> {
+        if self.failed_songs >= MAX_FAILED_SONGS {
             return None;
         }
+        let has_picture = album_art_url(info).or_else(|| picture_url(info)).is_some();
         let mut cancelled = self.cancelled.clone();
         let cover = tokio::select! {
             biased;
             Ok(_) = cancelled.wait_for(|cancelled| *cancelled) => return None,
-            cover = tokio::time::timeout(COVER_TIMEOUT, self.first_of(urls)) => {
+            cover = tokio::time::timeout(COVER_TIMEOUT, self.best(info, song)) => {
                 cover.unwrap_or_else(|_| {
                     warn!("Getting the cover of a download took too long");
                     None
@@ -72,58 +91,110 @@ impl CoverFetcher {
         };
         if cover.is_some() {
             self.failed_songs = 0;
-        } else {
+        } else if has_picture {
             self.failed_songs += 1;
         }
         cover
     }
 
-    async fn first_of(&mut self, urls: Vec<String>) -> Option<Arc<Vec<u8>>> {
-        for url in urls {
-            if let Some((last, cover)) = &self.last
-                && *last == url
-            {
-                return Some(Arc::clone(cover));
-            }
-            let bytes = match metadata::cover_io::fetch_public_image(&self.http, &url).await {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    warn!("Failed to get the cover of a download: {e}");
-                    continue;
-                }
-            };
-            let framed = is_framed(&url);
-            let square = tokio::task::spawn_blocking(move || square_cover(bytes, framed)).await;
-            match square {
-                Ok(Ok(cover)) => {
-                    let cover = Arc::new(cover);
-                    self.last = Some((url, Arc::clone(&cover)));
-                    return Some(cover);
-                }
-                Ok(Err(e)) => warn!("The cover of a download cannot be used: {e}"),
-                Err(e) => warn!("Preparing the cover of a download failed: {e}"),
-            }
+    async fn best(
+        &mut self,
+        info: &YtDlpItemInfo,
+        song: Option<&DownloadTags>,
+    ) -> Option<Arc<Vec<u8>>> {
+        if let Some(url) = album_art_url(info)
+            && let Some(cover) = self.fetch(url).await
+        {
+            return Some(cover);
         }
-        None
+        if let Some(song) = song
+            && let Some(url) = self.release_cover_url(info, song).await
+            && let Some(cover) = self.fetch(url).await
+        {
+            return Some(cover);
+        }
+        self.fetch(picture_url(info)?).await
+    }
+
+    async fn release_cover_url(
+        &mut self,
+        info: &YtDlpItemInfo,
+        song: &DownloadTags,
+    ) -> Option<String> {
+        if self.unanswered_songs >= MAX_FAILED_SONGS {
+            return None;
+        }
+        let stores = self.stores.as_ref()?;
+        let title = song.title.as_deref()?;
+        // A value that is no length becomes 0, with which nothing is found.
+        let duration_ms = (info.duration? * 1000.0) as u64;
+        let artists = song.artists.join(" / ");
+        let search = stores.find_release_cover(title, &artists, duration_ms);
+        let found = tokio::time::timeout(STORE_TIMEOUT, search)
+            .await
+            .unwrap_or(ReleaseCover::Unanswered);
+        if found == ReleaseCover::Unanswered {
+            self.unanswered_songs += 1;
+        } else {
+            self.unanswered_songs = 0;
+        }
+        match found {
+            ReleaseCover::Found { full_url, .. } => Some(full_url),
+            ReleaseCover::NotFound | ReleaseCover::Unanswered => None,
+        }
+    }
+
+    async fn fetch(&mut self, url: String) -> Option<Arc<Vec<u8>>> {
+        if let Some((last, cover)) = &self.last
+            && *last == url
+        {
+            return Some(Arc::clone(cover));
+        }
+        let cover = Arc::new(fetch_square_cover(&self.http, &url).await?);
+        self.last = Some((url, Arc::clone(&cover)));
+        Some(cover)
     }
 }
 
-/// The pictures to try, the best first.
-fn cover_urls(info: &YtDlpItemInfo) -> Vec<String> {
-    let art = info
-        .thumbnails
+/// The picture at `url` as a square JPEG or PNG.
+pub(super) async fn fetch_square_cover(http: &LazyClient, url: &str) -> Option<Vec<u8>> {
+    let bytes = match metadata::cover_io::fetch_public_image(http, url).await {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            warn!("Failed to get the cover of a download: {e}");
+            return None;
+        }
+    };
+    let framed = is_framed(url);
+    match tokio::task::spawn_blocking(move || square_cover(bytes, framed)).await {
+        Ok(Ok(cover)) => Some(cover),
+        Ok(Err(e)) => {
+            warn!("The cover of a download cannot be used: {e}");
+            None
+        }
+        Err(e) => {
+            warn!("Preparing the cover of a download failed: {e}");
+            None
+        }
+    }
+}
+
+/// The square art YouTube Music has for the song: the cover of its release.
+fn album_art_url(info: &YtDlpItemInfo) -> Option<String> {
+    info.thumbnails
         .iter()
         .flatten()
-        .find_map(|picture| square_art_url(&picture.url, MAX_SIDE));
+        .find_map(|picture| square_art_url(&picture.url, MAX_SIDE))
+}
+
+/// The picture of the video, or whatever the site shows for the song.
+fn picture_url(info: &YtDlpItemInfo) -> Option<String> {
     // Only https addresses are fetched, and hosts that still name http ones serve both.
-    let picture = info
-        .thumbnail
-        .as_deref()
-        .map(|url| match url.strip_prefix("http://") {
-            Some(rest) => format!("https://{rest}"),
-            None => url.to_string(),
-        });
-    art.into_iter().chain(picture).collect()
+    let url = info.thumbnail.as_deref()?;
+    Some(match url.strip_prefix("http://") {
+        Some(rest) => format!("https://{rest}"),
+        None => url.to_string(),
+    })
 }
 
 /// Whether YouTube may have put black bars above and below the picture, to make it 4:3.
