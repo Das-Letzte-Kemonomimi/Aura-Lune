@@ -32,8 +32,9 @@ impl StemSeparator {
         let uri = crate::uri::media_uri(&input_path.to_string_lossy());
         // No fallback to a mono decode with a short timeout: a truncated result would end up
         // in the stem cache permanently.
-        let (left, right, sample_rate) = decode_stereo_for_stems(&uri, 360.0)
-            .map_err(|e| AudioEngineError::Pipeline(format!("Decoding failed: {e}")))?;
+        let (left, right, sample_rate) =
+            decode_stereo_for_stems(&uri, STEM_LIMIT_MS as f64 / 1000.0)
+                .map_err(|e| AudioEngineError::Pipeline(format!("Decoding failed: {e}")))?;
 
         let requested = |pack: &str| {
             requested_pack_ids

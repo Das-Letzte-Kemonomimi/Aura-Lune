@@ -64,17 +64,21 @@ export function MusicAnalysisModalHost() {
 /** The mixer of a stem project. */
 export function StemStudioModalHost() {
   const { language } = usePreferencesState();
-  const { status } = usePlaybackState();
+  const { status, currentPlayingTrack } = usePlaybackState();
   const { handlePlayPause, handleSeek } = usePlaybackActions();
   const { activeStemProjectId } = useModalState();
   const { setIsStemStudioOpen } = useModalActions();
   if (!activeStemProjectId) return null;
+  // A library file opened by its path plays without an id; the library record has it.
+  const playingTrackId = status.current_track ? (status.current_track.track_id ?? currentPlayingTrack?.id) : null;
 
   return (
     <StemProjectStudioModal
       isOpen
       onClose={() => setIsStemStudioOpen(false)}
       projectId={activeStemProjectId}
+      playingTrackId={playingTrackId}
+      playingProjectId={status.is_stems_active ? status.active_stem_project_id : null}
       currentTimeMs={currentPositionMs(status.position_ms)}
       durationMs={status.duration_ms ?? undefined}
       isPlaying={status.state === 'Playing'}

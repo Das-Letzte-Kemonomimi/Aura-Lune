@@ -4,6 +4,7 @@ import { StemStudioWorkspace } from './stem-studio/StemStudioWorkspace';
 import { applyStemPreset } from './stem-studio/stemPresets';
 import { StemStudioTransport } from './stem-studio/StemStudioTransport';
 import { StemStudioHeader } from './stem-studio/StemStudioHeader';
+import { StemLimitNotice } from './stem-studio/StemLimitNotice';
 import { useStemProjectStudio } from './stem-studio/useStemProjectStudio';
 import { Button, Callout, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
 
@@ -12,6 +13,9 @@ export interface StemProjectStudioModalProps {
   onClose: () => void;
   projectId: number | null;
   currentTimeMs?: number;
+  /** The library track and the stem project that are playing: whose position `currentTimeMs` is. */
+  playingTrackId?: number | null;
+  playingProjectId?: number | null;
   durationMs?: number;
   isPlaying?: boolean;
   onPlayPause?: () => void;
@@ -28,6 +32,8 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     onClose,
     projectId,
     currentTimeMs: currentTimeMsProp = 0,
+    playingTrackId = null,
+    playingProjectId = null,
     durationMs = 180000,
     isPlaying = false,
     onPlayPause,
@@ -54,7 +60,15 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
     saveMix,
     loadMix: handleLoadMix,
     exportZip: handleExportZip,
-  } = useStemProjectStudio({ projectId, isOpen, isPlaying, currentTimeMs: currentTimeMsProp, loc });
+  } = useStemProjectStudio({
+    projectId,
+    isOpen,
+    isPlaying,
+    currentTimeMs: currentTimeMsProp,
+    playingTrackId,
+    playingProjectId,
+    loc,
+  });
   const [hoveredChannelId, setHoveredChannelId] = useState<string | null>(null);
   const saveMixTitleId = useId();
   const [newMixName, setNewMixName] = useState<string>('');
@@ -183,6 +197,14 @@ export const StemProjectStudioModal: React.FC<StemProjectStudioModalProps> = (pr
       >
         {/* 1. TOP TOOLBAR (STUDIO HEADER) */}
         <StemStudioHeader {...props} project={project} loc={loc} channels={channels} handleSwitchToOriginal={handleSwitchToOriginal} t={t} isOriginalMode={isOriginalMode} handleSwitchToStems={handleSwitchToStems} handleReturnToOriginalAndClose={handleReturnToOriginalAndClose} activeMixName={activeMixName} mixes={mixes} handleLoadMix={handleLoadMix} handleResetAllToUnity={handleResetAllToUnity} setIsSavingMix={setIsSavingMix} handleExportZip={handleExportZip} handleClose={handleClose} />
+
+        <StemLimitNotice
+          trackId={project?.track_id}
+          projectId={project?.id}
+          separated={project?.status === 'ready'}
+          className="mb-2.5 py-2 text-sm"
+          t={t}
+        />
 
         {exportNotice && (
           <Callout tone="green" className="mb-2.5 py-2 text-sm text-accent-green">

@@ -123,6 +123,7 @@ export const COMMAND_NAMES = [
   'get_sound_analysis_status',
   'get_sound_profiles',
   'get_status',
+  'get_stem_limit',
   'get_stem_mixer_state',
   'get_stem_project',
   'get_stem_project_live_mix',

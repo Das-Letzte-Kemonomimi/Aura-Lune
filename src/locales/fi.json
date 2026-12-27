@@ -2616,7 +2616,8 @@
     "errSaveMix": "Virhe tallennettaessa miksausta: {0}",
     "errExportZip": "Virhe ZIP-viennissä: {0}",
     "creatingZip": "Luodaan ZIP-arkistoa...",
-    "exportedZipTo": "Projekti viety kohteeseen: {0}"
+    "exportedZipTo": "Projekti viety kohteeseen: {0}",
+    "limitNotice": "Stemmit kattavat vain kappaleen ensimmäiset {0} minuuttia. Loppuosaa ei erotella, joten stemmit päättyvät siihen."
   },
   "analogLoFi": {
     "title": "Analog Lo-Fi FX Studio",

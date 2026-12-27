@@ -2616,7 +2616,8 @@
     "errSaveMix": "保存混音出错: {0}",
     "errExportZip": "导出 ZIP 出错: {0}",
     "creatingZip": "正在创建 ZIP 压缩包...",
-    "exportedZipTo": "工程已导出至: {0}"
+    "exportedZipTo": "工程已导出至: {0}",
+    "limitNotice": "分轨仅包含这首歌的前 {0} 分钟。其余部分不会分离，因此分轨会在那里结束。"
   },
   "analogLoFi": {
     "title": "模拟 Lo-Fi 音效工作室",

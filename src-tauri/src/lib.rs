@@ -448,6 +448,7 @@ pub fn run() {
             get_track_waveform_detail,
             start_stem_separation,
             get_track_stems,
+            get_stem_limit,
             load_track_stems,
             set_stem_mixer_state,
             get_stem_mixer_state,
