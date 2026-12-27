@@ -22,10 +22,14 @@ type Options = Pick<
   | 'handleScanPaths'
   | 'showMessage'
   | 'loc'
->;
+> & {
+  /** Marks the start of a song and returns what to call when it failed or was refused. */
+  beginStart: () => () => Promise<void>;
+};
 
 /** Plays files that were opened, picked or dropped, whether or not they are in the library. */
 export function useFilePlayback({
+  beginStart,
   setFilePath,
   setActiveTrackId,
   setStatus,
@@ -40,6 +44,7 @@ export function useFilePlayback({
   // Player control: load a file directly. False when it failed, or another one was opened since.
   // The host names the file to the desktop controls itself, and only if it is still the last one.
   const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
+    const takeBack = beginStart();
     try {
       setFilePath(path);
       // Not awaited before the load: the host decides by the order of the loads which file is the
@@ -49,7 +54,10 @@ export function useFilePlayback({
         return [];
       });
       const loaded = await invoke<boolean>('load_file', { path });
-      if (loaded === false) return false;
+      if (loaded === false) {
+        await takeBack();
+        return false;
+      }
       const [item] = await described;
       setActiveTrackId(item?.track_id ?? null);
 
@@ -66,6 +74,7 @@ export function useFilePlayback({
       return true;
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      await takeBack();
       return false;
     }
   });
@@ -116,17 +125,22 @@ export function useFilePlayback({
     const isSingleAudio = Boolean(
       singlePath && /\.(flac|mp3|ogg|wav|m4a|aac|opus|alac|aiff|ape|wma)$/i.test(singlePath),
     );
+    let takeBack: (() => Promise<void>) | undefined;
     try {
       await handleScanPaths(paths, { skipAutoActivate: isSingleAudio });
       if (singlePath && isSingleAudio) {
         const [item] = await describeFiles([singlePath]);
         if (!item) return;
+        takeBack = beginStart();
         setActiveTrackId(item.track_id ?? null);
         setFilePath(item.uri);
 
         if (albumPlaybackMode === 'single') {
           const loaded = await invoke<boolean>('load_file', { path: item.uri });
-          if (loaded === false) return;
+          if (loaded === false) {
+            await takeBack();
+            return;
+          }
           await invoke('play');
         } else {
           if (albumPlaybackMode === 'append') {
@@ -143,6 +157,7 @@ export function useFilePlayback({
       }
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      await takeBack?.();
     }
   });
 

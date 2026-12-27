@@ -57,7 +57,7 @@ export function usePlaybackController(options: UsePlaybackControllerOptions) {
   const { isVolumeInteractingRef, ...volume } = useVolumeController({ statusRef, instantVolume, showMessage, loc });
   const { isSeekingRef, enforceSectionLoop, followLoopTrack, ...seekAndLoop } = useSeekAndLoop({ seekFadeEnabled, showMessage, loc });
   const trackListen = useScrobbleTracker(options);
-  const { refreshStatus } = usePlaybackStatusSync({
+  const { refreshStatus, restoreActiveTrack } = usePlaybackStatusSync({
     statusRef,
     setStatus,
     setFilePath,
@@ -184,6 +184,7 @@ export function usePlaybackController(options: UsePlaybackControllerOptions) {
     ...seekAndLoop,
     statusRef,
     refreshStatus,
+    restoreActiveTrack,
     handlePlayPause,
     handleStop,
     handleNext,

@@ -45,7 +45,8 @@ export interface PlaylistAddTracksModalProps {
   loc: Translations;
   formatTime: (ms: number) => string;
   onClose: () => void;
-  onAddTracks: (playlistId: number, trackIds: number[]) => Promise<void>;
+  /** Resolves to `false` when nothing was added; the listener has been told why. */
+  onAddTracks: (playlistId: number, trackIds: number[]) => Promise<boolean>;
 }
 
 /** Multi-select Library picker modal (by track or by album) to populate a playlist quickly. */
@@ -127,8 +128,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
     try {
       const ids = await loadIds();
       if (ids.length === 0) return;
-      await onAddTracks(playlist.id, ids);
-      onClose();
+      if (await onAddTracks(playlist.id, ids)) onClose();
     } catch (e: unknown) {
       setAddError(errorMessage(e));
     } finally {

@@ -377,6 +377,28 @@ describe('useLibraryManager hook', () => {
     expect(lastPageQuery()).toMatchObject({ smart_playlist_id: 4, smart_filter: null, sort_field: 'default', sort_order: 'asc' });
   });
 
+  it('reads the open smart playlist again from its first page after its rules were saved', async () => {
+    const rules = { match_mode: 'all' as const, rules: [], sort: null, limit: null };
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'save_smart_playlist') return 4;
+      if (cmd === 'list_smart_playlists') return [{ id: 4, name: 'Best', rules }];
+      if (cmd === 'query_library_tracks') return { ...pageOf([track(1)]), total: 300 };
+      return null;
+    });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await act(async () => result.current.selectSmartPlaylist(4));
+    await act(async () => result.current.setTrackPageNumber(2));
+    const queries = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'query_library_tracks').length;
+    const before = queries();
+
+    await act(async () => {
+      await result.current.smartPlaylists.save(4, 'Best', rules);
+    });
+
+    expect(queries()).toBe(before + 1);
+    expect(lastPageQuery()).toMatchObject({ smart_playlist_id: 4, page: 1, include_letter_offsets: true });
+  });
+
   it('reads artists, list ids and the place of a track from the database', async () => {
     const artist = { name: 'Aiko', track_count: 3, guest_count: 0, album_count: 1, play_count: 0, duration_ms: 9, cover_album_id: null };
     mockInvoke.mockImplementation(async (cmd: string) => {

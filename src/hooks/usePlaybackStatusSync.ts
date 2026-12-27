@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import { currentVolume, livePlayback } from '../state/livePlayback';
 import { clearRecapCache } from '../state/recapCache';
 import { shouldCommitStatus } from '../state/statusCommit';
@@ -148,6 +148,26 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     }
   }, [applyStatus]);
 
+  /**
+   * After a song failed to start: takes the id and path back from the engine, also when it still
+   * plays the song that was applied last. Does nothing once `isWanted` says no.
+   */
+  const restoreActiveTrack = useStableCallback(async (isWanted: () => boolean) => {
+    try {
+      const res = await invoke<PlaybackStatus | null>('get_status');
+      if (!res || !isWanted()) return;
+      lastAppliedFilePathRef.current = null;
+      lastAppliedActiveTrackIdRef.current = undefined;
+      if (!res.current_track) {
+        options.setFilePath('');
+        options.setActiveTrackId(null);
+      }
+      applyStatus(res);
+    } catch (e: unknown) {
+      console.warn('Failed to read the playing song:', errorMessage(e));
+    }
+  });
+
   // Start-up: the first status is fetched right away, also when the app starts hidden in the tray.
   useEffect(() => {
     let cancelled = false;
@@ -170,5 +190,5 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     if (Date.now() - lastEventAtRef.current > EVENTS_STOPPED_MS) void refreshStatus();
   }, 1000);
 
-  return { refreshStatus };
+  return { refreshStatus, restoreActiveTrack };
 }
