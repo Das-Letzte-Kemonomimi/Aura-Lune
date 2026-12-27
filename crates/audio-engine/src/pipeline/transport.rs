@@ -356,15 +356,23 @@ impl AudioEngine {
         });
         let source_changed = self.source_gen.load(Ordering::SeqCst) != start_source_gen;
         // The listener has picked another song, or pressed Play or Stop since.
-        if source_changed && self.holds.last() != Some(PlaybackState::Paused) {
+        if self.holds.last() != Some(PlaybackState::Paused) {
+            return Ok(());
+        }
+        // The next track is loading, and stays paused when that is done.
+        if source_changed && self.is_changing_track() {
+            self.holds.hold(PlaybackState::Paused);
+            return Ok(());
+        }
+
+        let _source_guard = self.source_lock.lock_safe();
+        // Re-check after acquiring `source_lock`: `stop()` sets `Stopped` before taking the lock
+        // and `play()` lifts the hold.
+        if self.holds.last() != Some(PlaybackState::Paused) {
             return Ok(());
         }
         // Again, for a track that ended during the fade.
         self.holds.hold(PlaybackState::Paused);
-        // The next track is loading, and stays paused when that is done.
-        if source_changed && self.is_changing_track() {
-            return Ok(());
-        }
 
         pipeline.set_state(gst::State::Paused)?;
         {
