@@ -154,6 +154,7 @@ impl Database {
         let normalized_genre = genre.and_then(|g| domain::genre::join_genres([g]));
         let normalized_composer = composer.and_then(|c| domain::genre::join_genres([c]));
 
+        // Leaves `tag_version` alone: the rest of an outdated row still has to be read from the file.
         sqlx::query(
             r#"
             UPDATE tracks
@@ -166,9 +167,8 @@ impl Database {
                 disc_no = ?6,
                 genre = ?7,
                 year = ?8,
-                tag_version = MAX(tag_version, ?9),
-                composer = ?10
-            WHERE id = ?11;
+                composer = ?9
+            WHERE id = ?10;
             "#,
         )
         .bind(title)
@@ -179,7 +179,6 @@ impl Database {
         .bind(disc_no)
         .bind(normalized_genre)
         .bind(year)
-        .bind(crate::CURRENT_TAG_VERSION)
         .bind(normalized_composer)
         .bind(track_id)
         .execute(&mut *tx)

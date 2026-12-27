@@ -593,6 +593,35 @@ describe('useCurrentTrackInfo', () => {
     expect(calls).toBe(2);
   });
 
+  it('shows the own picture of a song at once when those of its album differ, and a new one after a change', async () => {
+    let track = { ...mockTrack1, cover_hash: 'a' };
+    const albums: AlbumRecord[] = [{ ...mockAlbum1, cover_path: '/shared.jpg', mixed_covers: true }];
+    invokeMock.mockImplementation(async (command) => (command === 'get_library_track' ? track : null));
+    const status = {
+      ...baseStatus,
+      current_track: { id: 'q', track_id: 1, uri: mockTrack1.path, title: mockTrack1.title, artist: mockTrack1.artist, album: null, duration_ms: 1 },
+    };
+    const { result, rerender } = renderHook(
+      (libraryVersion: number) =>
+        useCurrentTrackInfo({
+          isLibraryEmpty: false, albums, status, filePath: mockTrack1.path, activeTrackId: 1,
+          // Still that of the previous song.
+          trackDirectCover: 'auralune-media://localhost/cover/track/2?s=256&v=1',
+          setTrackDirectCover: vi.fn(), loc, libraryVersion,
+        }),
+      { initialProps: 1 },
+    );
+    await waitFor(() => expect(result.current.currentPlayingTrack?.id).toBe(1));
+    const first = result.current.currentCover;
+    expect(first).toContain('/cover/track/1?');
+
+    track = { ...track, cover_hash: 'b', modified_time: track.modified_time + 1 };
+    rerender(2);
+    await waitFor(() => expect(result.current.currentPlayingTrack?.cover_hash).toBe('b'));
+    expect(result.current.currentCover).toContain('/cover/track/1?');
+    expect(result.current.currentCover).not.toBe(first);
+  });
+
   it('shows only the own cover of a song without an album', async () => {
     const cover = (id: number) => `auralune-media://localhost/cover/track/${id}?s=256&v=1`;
     const none: AlbumRecord = { ...mockAlbum1, title: 'Unknown Album', cover_path: '/shared.jpg', is_placeholder: true };

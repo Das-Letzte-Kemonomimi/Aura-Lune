@@ -228,5 +228,6 @@ fn library_track(path: &str) -> TrackRecord {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }

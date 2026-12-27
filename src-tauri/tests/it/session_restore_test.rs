@@ -67,6 +67,7 @@ pub(crate) fn dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord 
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }
 

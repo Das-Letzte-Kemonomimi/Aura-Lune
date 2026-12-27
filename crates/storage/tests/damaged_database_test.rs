@@ -285,7 +285,7 @@ async fn only_a_damaged_file_is_called_damaged() {
     assert!(!Database::is_file_damaged(&dir.0.join("missing.db")).await);
 }
 
-/// Takes `library` back to how version 3.1.0 left it, before migrations 27 to 30.
+/// Takes `library` back to how version 3.1.0 left it, before migrations 27 to 31.
 async fn make_older(library: &Path) {
     let mut conn = SqliteConnectOptions::new()
         .filename(library)
@@ -296,6 +296,8 @@ async fn make_older(library: &Path) {
         "DROP TABLE artist_aliases;
          DROP TABLE pending_restores;
          DROP TABLE track_origins;
+         DROP INDEX idx_tracks_album_cover_hash;
+         ALTER TABLE tracks DROP COLUMN cover_hash;
          DROP INDEX idx_tracks_album_stats;
          DROP INDEX idx_tracks_album_order;
          DROP INDEX idx_tracks_bpm;

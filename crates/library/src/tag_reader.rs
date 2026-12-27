@@ -1,6 +1,6 @@
 //! Blocking lofty tag extraction and cached cover resolution for a single audio file.
 
-use crate::cover_finder::{ScanContext, resolve_cover_art_cached};
+use crate::cover_finder::{EmbeddedCover, ScanContext, resolve_cover_art_cached};
 use crate::flac_md5::read_flac_audio_md5;
 use crate::scanner::LibraryError;
 use domain::genre::join_genres;
@@ -76,8 +76,6 @@ pub(crate) fn read_track_file_cached(
     scan_root: Option<&Path>,
     ctx: &ScanContext,
 ) -> Result<ScannedTrack, LibraryError> {
-    let parent = file_path.parent();
-    let skip_cover = ctx.should_skip_embedded_cover(parent);
     let mut file = BufReader::new(File::open(file_path)?);
     // Read from the same open file, before the tags.
     let audio_md5 = if domain::paths::has_allowed_extension(file_path, &["flac"]) {
@@ -91,28 +89,16 @@ pub(crate) fn read_track_file_cached(
         Some(file_type) => Probe::with_file_type(file, file_type),
         None => Probe::new(file),
     };
-    let mut tagged_file = probe
-        .options(ParseOptions::new().read_cover_art(!skip_cover))
+    let tagged_file = probe
+        .options(ParseOptions::new().read_cover_art(true))
         .read()?;
 
-    let mut tag_ref = tagged_file
+    let tag = tagged_file
         .primary_tag()
         .or_else(|| tagged_file.first_tag());
-    let mut basic = extract_basic_album_tags(tag_ref);
-
-    ctx.record_dir_album(parent, &basic.album_name, &basic.album_artist);
-    let mut already_has_cover = ctx.has_album_cover(&basic.album_name, &basic.album_artist);
-    if skip_cover && !already_has_cover {
-        ctx.mark_dir_mixed(parent);
-        tagged_file = Probe::open(file_path)?
-            .options(ParseOptions::new().read_cover_art(true))
-            .read()?;
-        tag_ref = tagged_file
-            .primary_tag()
-            .or_else(|| tagged_file.first_tag());
-        basic = extract_basic_album_tags(tag_ref);
-        already_has_cover = ctx.has_album_cover(&basic.album_name, &basic.album_artist);
-    }
+    let basic = extract_basic_album_tags(tag);
+    // Read for every song, also when the album has a cover: the songs of one may differ.
+    let embedded = EmbeddedCover::of(tag);
 
     let properties = tagged_file.properties();
     let duration_ms = properties.duration().as_millis() as i64;
@@ -126,7 +112,6 @@ pub(crate) fn read_track_file_cached(
         .unwrap_or("AUDIO")
         .to_uppercase();
 
-    let tag = tag_ref;
     let title = tag
         .as_ref()
         .and_then(|t| t.title())
@@ -151,10 +136,11 @@ pub(crate) fn read_track_file_cached(
         .and_then(|t| join_genres(t.get_strings(ItemKey::Composer)));
 
     // Cover detection: 1. embedded, 2. folder / ancestor root (skipped when album already has art).
-    let cover_path = if already_has_cover {
+    let cover_path = if ctx.has_album_cover(&basic.album_name, &basic.album_artist) {
         None
     } else {
-        let resolved = resolve_cover_art_cached(cache_dir, file_path, tag, scan_root, ctx);
+        let resolved =
+            resolve_cover_art_cached(cache_dir, file_path, embedded.as_ref(), scan_root, ctx);
         if resolved.is_some() {
             ctx.mark_album_cover(basic.album_name.clone(), basic.album_artist.clone());
         }
@@ -238,6 +224,7 @@ pub(crate) fn read_track_file_cached(
         composer,
         source: None,
         source_url: None,
+        cover_hash: embedded.map(|cover| cover.short_hash()),
     };
 
     Ok(ScannedTrack {

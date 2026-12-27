@@ -68,6 +68,7 @@ mod schema_v27;
 mod schema_v28;
 mod schema_v29;
 mod schema_v30;
+mod schema_v31;
 pub mod settings;
 pub mod smart_playlists;
 pub mod sound_profiles;

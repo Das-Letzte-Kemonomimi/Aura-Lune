@@ -58,6 +58,7 @@ fn track(n: i64, artist: &str) -> TrackRecord {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }
 
@@ -946,4 +947,37 @@ async fn novelty_and_milestones_match_their_definitions_on_a_long_history() {
             "{range:?}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_top_song_shows_its_own_picture_when_its_album_has_several() {
+    let (db, ids) = db_with_tracks(&["A", "A", "A"]).await;
+    sql(&db, "INSERT INTO albums (id, title, album_artist, cover_path) VALUES (1, 'Mixed', 'A', '/a.jpg')").await;
+    sql(&db, "UPDATE tracks SET album_id = 1").await;
+    sql(&db, "UPDATE tracks SET cover_hash = 'h' || id WHERE id < 3").await;
+    for (n, id) in ids.iter().enumerate() {
+        put(
+            &db,
+            event(*id, day(2 + n as i64), 300_000 - n as i64 * 100_000),
+        )
+        .await;
+    }
+
+    let tops = db.get_recap(&march(), 0, MARCH).await.unwrap().tops;
+    let covers = |items: &[storage::TopItemDto]| {
+        let covers = items.iter().map(|i| {
+            (
+                i.own_cover.as_ref().map(|own| own.track_id),
+                i.cover_path.clone(),
+            )
+        });
+        covers.collect::<Vec<_>>()
+    };
+    let album = (None, Some("/a.jpg".to_string()));
+    assert_eq!(
+        covers(&tops.tracks),
+        [(Some(ids[0]), None), (Some(ids[1]), None), album.clone()]
+    );
+    assert_eq!(covers(&tops.artists), std::slice::from_ref(&album));
+    assert_eq!(covers(&tops.albums), [album]);
 }

@@ -1,5 +1,6 @@
 import type { AlbumRecord } from '../../types/library';
 import { coverUrlWithSize } from '../../utils/mediaUrl';
+import { isOwnCoverUrl } from '../../utils/trackCover';
 
 export interface ResolveMosaicCoversInput {
   coverUrls?: readonly string[];
@@ -35,7 +36,7 @@ export function resolveMosaicCovers({
   for (let i = 0; i < count && resolved.length < 4; i++) {
     const albumId = coverAlbumIds[i];
     const album = albumId !== undefined ? albumsById?.get(albumId) : undefined;
-    const liveCover = album?.is_placeholder ? undefined : album?.cover_path;
+    const liveCover = album?.is_placeholder || isOwnCoverUrl(coverUrls[i]) ? undefined : album?.cover_path;
     const candidate = (liveCover && liveCover.trim()) || coverUrls[i]?.trim();
     if (!candidate || seen.has(candidate) || failed?.has(candidate)) continue;
     seen.add(candidate);

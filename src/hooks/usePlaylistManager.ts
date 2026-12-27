@@ -32,6 +32,8 @@ export interface UsePlaylistManagerProps {
   setActiveTrackId?: (id: number | null) => void;
   /** Closes the "add to playlist" dialog once the songs are in. */
   closeAddToPlaylist?: () => void;
+  /** Goes up each time the library was loaded: songs and covers may have changed. */
+  libraryVersion?: number;
 }
 
 export function usePlaylistManager({
@@ -42,6 +44,7 @@ export function usePlaylistManager({
   setTrackDirectCover,
   setActiveTrackId,
   closeAddToPlaylist,
+  libraryVersion = 0,
 }: UsePlaylistManagerProps) {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
@@ -79,7 +82,8 @@ export function usePlaylistManager({
     setPlaylistTracks([]);
   }, []);
 
-  const refreshPlaylists = useCallback(async () => {
+  /** Reads the list of playlists again. `null` when that failed. */
+  const refreshPlaylists = useCallback(async (): Promise<Playlist[] | null> => {
     try {
       const list = await invoke<Playlist[]>('list_playlists');
       setPlaylists(list);
@@ -93,7 +97,7 @@ export function usePlaylistManager({
       return list;
     } catch (e: unknown) {
       console.warn('Failed to fetch playlists:', errorMessage(e));
-      return [];
+      return null;
     }
   }, []);
 
@@ -113,17 +117,22 @@ export function usePlaylistManager({
 
   const reloadPlaylistTracks = useCallback(async (playlistId: number) => {
     const reqId = ++playlistTracksRequestRef.current;
-    const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
-    if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
-      setPlaylistTracks(tr);
+    try {
+      const tr = await invoke<TrackRecord[]>('get_playlist_tracks', { playlistId });
+      if (playlistTracksRequestRef.current === reqId && selectedPlaylistIdRef.current === playlistId) {
+        setPlaylistTracks(tr);
+      }
+    } finally {
+      // Also ends the loading of a playlist that this request overtook.
+      if (playlistTracksRequestRef.current === reqId) setIsPlaylistTracksLoading(false);
     }
   }, []);
 
-  /** After a restored backup: loads the list and the open playlist again, or closes one that is gone. */
+  /** After a restored backup or a change of the library: loads the list and the open playlist again, or closes one that is gone. */
   const reloadPlaylists = useCallback(async () => {
     const list = await refreshPlaylists();
     const openId = selectedPlaylistIdRef.current;
-    if (openId === null) return;
+    if (openId === null || list === null) return;
     if (!list.some((pl) => pl.id === openId)) {
       closePlaylist();
       return;
@@ -134,6 +143,10 @@ export function usePlaylistManager({
       console.warn('Failed to reload the open playlist:', errorMessage(e));
     }
   }, [closePlaylist, refreshPlaylists, reloadPlaylistTracks]);
+
+  useEffect(() => {
+    if (libraryVersion > 0) void reloadPlaylists();
+  }, [libraryVersion, reloadPlaylists]);
 
   const handleOpenPlaylist = useCallback(async (pl: Playlist) => {
     // Clicking the playlist that is already open must not reload it.

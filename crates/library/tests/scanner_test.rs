@@ -745,3 +745,89 @@ async fn test_scan_and_tag_refresh_read_every_composer_field() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);
 }
+
+/// The picture of every song is told apart, also once its album has a cover.
+#[tokio::test]
+async fn test_scan_and_refresh_tell_the_embedded_pictures_apart() {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::picture::{MimeType, Picture, PictureType};
+    use lofty::probe::Probe;
+    use lofty::tag::Accessor;
+
+    let dir = temp_dir("picture_hash");
+    let cache = temp_dir("picture_hash_cache");
+    let pictures: [(&str, Option<&[u8]>); 4] = [
+        ("1.opus", Some(b"fake-jpeg-one")),
+        ("2.opus", Some(b"fake-jpeg-two")),
+        ("3.opus", Some(b"fake-jpeg-one")),
+        ("4.opus", None),
+    ];
+    for (name, picture) in pictures {
+        let path = dir.join(name);
+        std::fs::copy(fixture("test_sine_440hz.opus"), &path).unwrap();
+        let mut file = Probe::open(&path).unwrap().read().unwrap();
+        let tag = file.primary_tag_mut().unwrap();
+        tag.set_artist("Artist".to_string());
+        tag.set_album("Album".to_string());
+        tag.set_title(name.to_string());
+        if let Some(bytes) = picture {
+            tag.push_picture(
+                Picture::unchecked(bytes.to_vec())
+                    .pic_type(PictureType::CoverFront)
+                    .mime_type(MimeType::Jpeg)
+                    .build(),
+            );
+        }
+        file.save_to_path(&path, WriteOptions::default()).unwrap();
+    }
+
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    scanner.scan_directory(&dir, &db).await.unwrap();
+    let hashes = async || {
+        let mut tracks = db.list_tracks().await.unwrap();
+        tracks.sort_by(|a, b| a.title.cmp(&b.title));
+        let hashes = tracks.into_iter().map(|track| track.cover_hash);
+        hashes.collect::<Vec<_>>()
+    };
+    let scanned = hashes().await;
+    assert!(scanned[0].is_some());
+    assert!(scanned[1].is_some());
+    assert_ne!(scanned[0], scanned[1]);
+    assert_eq!(scanned[0], scanned[2]);
+    assert_eq!(scanned[3], None);
+
+    // A library indexed before the pictures were told apart catches up without a rescan.
+    sqlx::query("UPDATE tracks SET cover_hash = NULL, tag_version = 4;")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(scanner.refresh_outdated_tags(&db).await.unwrap(), 4);
+    assert_eq!(hashes().await, scanned);
+
+    // Editing the tags of a row that still waits for this does not cancel it.
+    sqlx::query("UPDATE tracks SET cover_hash = NULL, tag_version = 4 WHERE title = '1.opus';")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let id = db.list_tracks().await.unwrap();
+    let id = id.iter().find(|track| track.title == "1.opus").unwrap().id;
+    let update = storage::TrackMetadataUpdate {
+        title: "1.opus",
+        artist: "Artist",
+        album_artist: None,
+        track_no: None,
+        disc_no: None,
+        album_title: None,
+        year: None,
+        genre: None,
+        composer: None,
+    };
+    db.update_track_metadata(id, &update).await.unwrap();
+    assert_eq!(scanner.refresh_outdated_tags(&db).await.unwrap(), 1);
+    assert_eq!(hashes().await, scanned);
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&cache);
+}

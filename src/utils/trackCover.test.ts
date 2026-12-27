@@ -19,4 +19,12 @@ describe('trackCoverUrl', () => {
     expect(url).toBe(`${getMediaOrigin()}/cover/track/7?s=256&v=100-5`);
     expect(trackCoverUrl({ ...track, modified_time: 101 }, none)).not.toBe(url);
   });
+
+  it('uses the own picture of a song only when those of its album differ', () => {
+    const mixed = { ...album, mixed_covers: true };
+    const own = `${getMediaOrigin()}/cover/track/7?s=256&v=100-5`;
+    expect(trackCoverUrl({ ...track, cover_hash: 'a' }, mixed)).toBe(own);
+    expect(trackCoverUrl(track, mixed)).toBe('/album.jpg');
+    expect(trackCoverUrl({ ...track, cover_hash: 'a' }, album)).toBe('/album.jpg');
+  });
 });

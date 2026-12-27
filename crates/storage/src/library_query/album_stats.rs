@@ -1,5 +1,6 @@
 //! Albums with the totals of their tracks.
 
+use crate::sql_helpers::MIXED_COVERS_SQL;
 use crate::{AlbumRecord, Database, StorageError};
 use domain::album_grouping::is_placeholder_album;
 use serde::{Deserialize, Serialize};
@@ -19,12 +20,14 @@ pub struct AlbumWithStatsRecord {
     pub heard_count: i64,
     /// Whether this only collects the songs without an album tag.
     pub is_placeholder: bool,
+    /// Whether its songs have different embedded pictures, so that each one shows its own.
+    pub mixed_covers: bool,
 }
 
 impl Database {
     /// Lists every album with SQLite-aggregated track stats in a single query.
     pub async fn list_albums_with_stats(&self) -> Result<Vec<AlbumWithStatsRecord>, StorageError> {
-        let rows = sqlx::query(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             r#"
             SELECT
                 a.id, a.title, a.album_artist, a.year, a.cover_path, a.release_mbid, a.remote_cover_url,
@@ -34,13 +37,14 @@ impl Database {
                 COALESCE(MAX(t.format), '') AS format,
                 MAX(CASE WHEN COALESCE(t.bit_depth, 0) >= 24 OR COALESCE(t.sample_rate, 0) >= 88200 THEN 1 ELSE 0 END) AS hi_res,
                 COALESCE(SUM(COALESCE(t.play_count, 0)), 0) AS play_count,
-                SUM(CASE WHEN COALESCE(t.play_count, 0) > 0 THEN 1 ELSE 0 END) AS heard_count
+                SUM(CASE WHEN COALESCE(t.play_count, 0) > 0 THEN 1 ELSE 0 END) AS heard_count,
+                {MIXED_COVERS_SQL} AS mixed_covers
             FROM albums a
             LEFT JOIN tracks t ON t.album_id = a.id
             GROUP BY a.id
             ORDER BY a.album_artist COLLATE NOCASE, a.year, a.title COLLATE NOCASE;
-            "#,
-        )
+            "#
+        )))
         .fetch_all(&self.pool)
         .await?;
 
@@ -48,6 +52,7 @@ impl Database {
             .into_iter()
             .map(|r| AlbumWithStatsRecord {
                 is_placeholder: is_placeholder_album(r.get("title")),
+                mixed_covers: r.get("mixed_covers"),
                 album: AlbumRecord {
                     id: r.get("id"),
                     title: r.get("title"),

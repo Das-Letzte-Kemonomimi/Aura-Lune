@@ -1,5 +1,6 @@
-//! Re-reads lightweight tag metadata for rows written by an older scanner.
+//! Re-reads tag metadata for rows written by an older scanner.
 
+use crate::cover_finder::EmbeddedCover;
 use crate::tag_reader::extract_track_year;
 use crate::worker_pool::{SCAN_DB_BATCH_SIZE, run_blocking_worker_pool};
 use crate::{LibraryError, LibraryScanner};
@@ -14,7 +15,7 @@ use tokio::sync::mpsc;
 use tracing::info;
 
 impl LibraryScanner {
-    /// Re-reads lightweight tag metadata (genre, year, composer) for existing library rows whose
+    /// Re-reads tag metadata (genre, year, composer, picture) for existing library rows whose
     /// `tag_version` predates [`CURRENT_TAG_VERSION`], without requiring a manual folder rescan.
     pub async fn refresh_outdated_tags(&self, db: &Database) -> Result<usize, LibraryError> {
         let pending = db
@@ -25,7 +26,7 @@ impl LibraryScanner {
         }
 
         info!(
-            "Refreshing outdated tag metadata (genre, year, composer) for {} existing library tracks",
+            "Refreshing outdated tag metadata (genre, year, composer, picture) for {} existing library tracks",
             pending.len()
         );
 
@@ -39,7 +40,7 @@ impl LibraryScanner {
                     return None;
                 }
                 let opts = ParseOptions::new()
-                    .read_cover_art(false)
+                    .read_cover_art(true)
                     .read_properties(false);
                 let probe = Probe::open(path).ok()?;
                 let tagged_file = probe.options(opts).read().ok()?;
@@ -51,6 +52,7 @@ impl LibraryScanner {
                     genre: tag.and_then(|t| join_genres(t.get_strings(ItemKey::Genre))),
                     year: extract_track_year(tag),
                     composer: tag.and_then(|t| join_genres(t.get_strings(ItemKey::Composer))),
+                    cover_hash: EmbeddedCover::of(tag).map(|cover| cover.short_hash()),
                     tag_version: CURRENT_TAG_VERSION,
                 })
             },

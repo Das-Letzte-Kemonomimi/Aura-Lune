@@ -123,7 +123,7 @@ async fn upgrading_records_only_addresses_that_name_one_song() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(version, 30);
+    assert_eq!(version, storage::schema::SCHEMA_VERSION);
     let origins: Vec<(String, String, String, i64)> = sqlx::query_as(
         "SELECT provider_id, scope, external_id, track_id FROM track_origins ORDER BY external_id;",
     )
