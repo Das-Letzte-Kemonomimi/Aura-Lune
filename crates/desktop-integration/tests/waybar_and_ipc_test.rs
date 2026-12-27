@@ -130,3 +130,25 @@ fn test_control_ipc_command_parsing() {
     let resp = ControlIpcServer::execute_command(&engine, "unknown_cmd_xyz");
     assert!(resp.starts_with("ERR: UNKNOWN_COMMAND"));
 }
+
+#[test]
+fn mute_gives_back_the_volume_it_took() {
+    let engine = std::sync::Arc::new(audio_engine::AudioEngine::new().expect("AudioEngine init"));
+    engine.set_volume(0.3).expect("volume");
+
+    assert_eq!(
+        ControlIpcServer::execute_command(&engine, "mute"),
+        "OK: MUTED"
+    );
+    assert_eq!(engine.volume(), 0.0);
+    assert_eq!(
+        ControlIpcServer::execute_command(&engine, "mute"),
+        "OK: UNMUTED"
+    );
+    assert!((engine.volume() - 0.3).abs() < 1e-6);
+
+    // Turned down by hand: there is no level to give back, and full volume would be a shock.
+    engine.set_volume(0.0).expect("volume");
+    ControlIpcServer::execute_command(&engine, "mute");
+    assert!((engine.volume() - 0.5).abs() < 1e-6);
+}

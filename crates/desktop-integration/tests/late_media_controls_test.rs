@@ -48,6 +48,7 @@ fn the_backend_gets_the_newest_state_sent_while_it_was_connecting() {
     let controls = LateMediaControls::default();
     assert!(controls.is_active());
     controls.update_track(track("First"));
+    controls.emit_seeked(3);
     controls.update_track(track("Second"));
     controls.update_playback_status(PlaybackState::Paused);
     controls.emit_seeked(5);
@@ -55,7 +56,7 @@ fn the_backend_gets_the_newest_state_sent_while_it_was_connecting() {
     let backend = Arc::new(Recorder::default());
     controls.attach(backend.clone());
 
-    assert_eq!(backend.calls(), ["track Second", "state Paused"]);
+    assert_eq!(backend.calls(), ["track Second", "state Paused", "seek 5"]);
     assert!(!controls.is_active(), "the backend answers once attached");
     assert_eq!(controls.backend_name(), "Recorder");
 }
@@ -71,4 +72,17 @@ fn updates_go_straight_to_an_attached_backend() {
     controls.emit_seeked(1200);
 
     assert_eq!(backend.calls(), ["volume 0.5", "seek 1200"]);
+}
+
+#[test]
+fn a_seek_in_the_song_before_is_not_kept_for_the_next_one() {
+    let controls = LateMediaControls::default();
+    controls.update_track(track("First"));
+    controls.emit_seeked(5);
+    controls.update_track(track("Second"));
+
+    let backend = Arc::new(Recorder::default());
+    controls.attach(backend.clone());
+
+    assert_eq!(backend.calls(), ["track Second"]);
 }

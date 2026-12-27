@@ -126,10 +126,12 @@ async fn prepare_first_track(state: AppState, restored: Option<QueueItem>, data_
         return;
     }
     let radio = state.radio.lock_safe().active.clone();
+    let position = state.engine.position().unwrap_or_default();
     announce_paused(
         &state.db,
         state.integrations.media_controls.as_ref(),
         item,
+        position.as_millis() as u64,
         radio.as_ref(),
     )
     .await;
