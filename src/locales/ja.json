@@ -2616,7 +2616,8 @@
     "errSaveMix": "ミックス保存エラー: {0}",
     "errExportZip": "ZIP 書き出しエラー: {0}",
     "creatingZip": "ZIP アーカイブを作成中...",
-    "exportedZipTo": "プロジェクトを書き出しました: {0}"
+    "exportedZipTo": "プロジェクトを書き出しました: {0}",
+    "limitNotice": "ステムに含まれるのは、この曲の最初の{0}分だけです。残りは分離されないため、ステムはそこで終わります。"
   },
   "analogLoFi": {
     "title": "アナログ Lo-Fi FX スタジオ",

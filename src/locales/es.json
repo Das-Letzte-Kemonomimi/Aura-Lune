@@ -2616,7 +2616,8 @@
     "errSaveMix": "Error al guardar la mezcla: {0}",
     "errExportZip": "Error al exportar el ZIP: {0}",
     "creatingZip": "Creando el archivo ZIP...",
-    "exportedZipTo": "Proyecto exportado a: {0}"
+    "exportedZipTo": "Proyecto exportado a: {0}",
+    "limitNotice": "Los stems cubren solo los primeros {0} minutos de esta canción. El resto no se separa, así que terminan ahí."
   },
   "analogLoFi": {
     "title": "Estudio de efectos analógicos Lo-Fi",

@@ -2616,7 +2616,8 @@
     "errSaveMix": "Erreur enregistrement mix : {0}",
     "errExportZip": "Erreur export ZIP : {0}",
     "creatingZip": "Création de l'archive ZIP...",
-    "exportedZipTo": "Projet exporté vers : {0}"
+    "exportedZipTo": "Projet exporté vers : {0}",
+    "limitNotice": "Les stems ne couvrent que les {0} premières minutes de ce morceau. Le reste n’est pas séparé : ils s’arrêtent donc là."
   },
   "analogLoFi": {
     "title": "Studio FX Lo-Fi Analogique",

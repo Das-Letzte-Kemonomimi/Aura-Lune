@@ -25,7 +25,9 @@ use domain::analysis::StemSeparationData;
 use domain::{StemChannel, StemQualityTier, default_stem_color, default_stem_label};
 use std::f64::consts::PI;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tracing::{debug, info};
 
 use filters::{Filters, Stage};
@@ -34,6 +36,46 @@ pub type ProgressCallback = Box<dyn FnMut(f32, &str) + Send>;
 
 /// A stereo signal (left, right).
 type Stereo = (Vec<f32>, Vec<f32>);
+
+/// Separation reads only the beginning of a track, because every buffer of a longer one would
+/// have to fit in memory.
+pub const STEM_LIMIT_MS: u64 = 360_000;
+
+/// Tagged and decoded lengths differ a little, and a tail this short is not worth a warning.
+const STEM_LIMIT_TOLERANCE_MS: u64 = 1_000;
+
+/// Where the stems of a track stop, or `None` when they cover all of it.
+///
+/// A track of unknown length (0) is judged by one of its finished stems, if there is one.
+/// Blocking: may read the header of `stem_file`.
+pub fn stem_limit_ms(track_duration_ms: i64, stem_file: Option<&Path>) -> Option<u64> {
+    let is_cut = match u64::try_from(track_duration_ms) {
+        Ok(ms) if ms > 0 => ms > STEM_LIMIT_MS + STEM_LIMIT_TOLERANCE_MS,
+        _ => stem_file
+            .and_then(stem_file_duration_ms)
+            .is_some_and(|ms| ms >= STEM_LIMIT_MS),
+    };
+    is_cut.then_some(STEM_LIMIT_MS)
+}
+
+/// Where stems start when the track is at `position`: from the beginning once it is past their end,
+/// because a seek beyond the stem files would end playback at once.
+pub fn stem_start_position(position: Duration) -> Duration {
+    if position >= Duration::from_millis(STEM_LIMIT_MS) {
+        return Duration::ZERO;
+    }
+    position
+}
+
+/// The length of a WAV file with the 44-byte header our own writer makes.
+fn stem_file_duration_ms(path: &Path) -> Option<u64> {
+    let mut header = [0u8; 44];
+    fs::File::open(path).ok()?.read_exact(&mut header).ok()?;
+    let field = |at: usize| header[at..].first_chunk().map(|b| u32::from_le_bytes(*b));
+    let byte_rate = u64::from(field(28)?);
+    let data_len = u64::from(field(40)?);
+    (data_len * 1000).checked_div(byte_rate)
+}
 
 pub struct StemSeparator;
 
@@ -86,7 +128,7 @@ impl StemSeparator {
             return Ok(result);
         }
 
-        // 2. Decode up to 360 seconds of input in full 44.1 kHz stereo
+        // 2. Decode up to `STEM_LIMIT_MS` of input in full 44.1 kHz stereo
         if let Some(ref mut cb) = progress_cb {
             cb(0.10, "Decoding the source track (stereo 44.1 kHz)...");
         }
@@ -94,8 +136,9 @@ impl StemSeparator {
         let uri = crate::uri::media_uri(&input_path.to_string_lossy());
         // No fallback to a mono decode with a short timeout: a truncated result would end up
         // in the stem cache permanently.
-        let (left, right, sample_rate) = decode_stereo_for_stems(&uri, 360.0)
-            .map_err(|e| AudioEngineError::Pipeline(format!("Decoding failed: {e}")))?;
+        let (left, right, sample_rate) =
+            decode_stereo_for_stems(&uri, STEM_LIMIT_MS as f64 / 1000.0)
+                .map_err(|e| AudioEngineError::Pipeline(format!("Decoding failed: {e}")))?;
 
         if let Some(ref mut cb) = progress_cb {
             cb(0.30, "Spectral HPSS and stereo panorama separation...");
