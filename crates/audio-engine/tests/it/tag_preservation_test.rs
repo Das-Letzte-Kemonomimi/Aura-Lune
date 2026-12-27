@@ -304,3 +304,93 @@ fn a_title_edit_keeps_the_full_date() {
     let dates: Vec<_> = after.ilst().unwrap().get(&day).unwrap().data().collect();
     assert_eq!(dates, [&AtomData::UTF8(DATE.to_string())]);
 }
+
+/// Files in the folder of the copy that a tag edit left behind.
+#[cfg(unix)]
+fn staged_leftovers(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .filter(|entry| domain::paths::is_tag_staging_file(&entry.path()))
+        .count()
+}
+
+#[cfg(unix)]
+fn own_folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("auralune_{name}_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[cfg(unix)]
+fn change_title(path: &Path) {
+    let path = path.to_str().unwrap();
+    let mut meta = read_track_metadata(path).unwrap();
+    meta.title = "New".to_string();
+    write_track_metadata(path, &meta).unwrap();
+    assert_eq!(read_track_metadata(path).unwrap().title, "New");
+}
+
+/// The song is replaced by a finished copy, never emptied and written again.
+#[cfg(unix)]
+#[test]
+fn a_tag_edit_replaces_the_file_and_keeps_its_permissions_and_link() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+
+    let dir = own_folder("tag_swap");
+    for name in ["tone.m4a", "tone.opus", "tone.mp3", "tone.flac"] {
+        let song = dir.join(name);
+        fs::copy(fixture(name), &song).unwrap();
+        fs::set_permissions(&song, fs::Permissions::from_mode(0o640)).unwrap();
+        let link = dir.join(format!("link-{name}"));
+        symlink(&song, &link).unwrap();
+        // Open while the tags are saved: a reader keeps the whole old file.
+        let old = File::open(&song).unwrap();
+        let old_size = old.metadata().unwrap().len();
+
+        change_title(&link);
+
+        let new = fs::metadata(&song).unwrap();
+        assert_ne!(new.ino(), old.metadata().unwrap().ino(), "{name}");
+        assert_eq!(old.metadata().unwrap().len(), old_size, "{name}");
+        assert_eq!(new.permissions().mode() & 0o777, 0o640, "{name}");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink(), "{name}");
+    }
+    assert_eq!(staged_leftovers(&dir), 0);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_tag_edit_reaches_every_hard_link_of_a_song() {
+    let dir = own_folder("tag_hard_link");
+    let (song, other) = (dir.join("a.m4a"), dir.join("b.m4a"));
+    fs::copy(fixture("tone.m4a"), &song).unwrap();
+    fs::hard_link(&song, &other).unwrap();
+
+    change_title(&song);
+
+    let title = read_track_metadata(other.to_str().unwrap()).unwrap().title;
+    assert_eq!(title, "New");
+    assert_eq!(staged_leftovers(&dir), 0);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Dolphin keeps its star rating there.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_tag_edit_keeps_the_extended_attributes() {
+    let dir = own_folder("tag_xattr");
+    let song = dir.join("a.m4a");
+    fs::copy(fixture("tone.m4a"), &song).unwrap();
+    if xattr::set(&song, "user.baloo.rating", b"8").is_err() {
+        return; // This file system has none.
+    }
+
+    change_title(&song);
+
+    let rating = xattr::get(&song, "user.baloo.rating").unwrap();
+    assert_eq!(rating.as_deref(), Some(b"8".as_slice()));
+    fs::remove_dir_all(&dir).unwrap();
+}
