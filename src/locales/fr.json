@@ -1779,7 +1779,8 @@
     "soundProfileLoaded": "Réglages audio de {0} chargés",
     "soundProfileShared": "Retour à vos réglages audio habituels",
     "scanBackground": "Analyse de la bibliothèque",
-    "cueFilesAdded": "Fichiers audio du CUE ajoutés à la file : {0}"
+    "cueFilesAdded": "Fichiers audio du CUE ajoutés à la file : {0}",
+    "openLinkError": "Impossible d’ouvrir le lien dans le navigateur : {0}"
   },
   "desktopOverlay": {
     "title": "Paroles sur le bureau",

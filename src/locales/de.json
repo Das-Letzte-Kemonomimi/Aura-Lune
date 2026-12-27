@@ -1779,7 +1779,8 @@
     "soundProfileLoaded": "Klangeinstellungen für {0} geladen",
     "soundProfileShared": "Zurück zu deinen üblichen Klangeinstellungen",
     "scanBackground": "Bibliothek wird gescannt",
-    "cueFilesAdded": "Audiodateien aus CUE zur Warteschlange hinzugefügt: {0}"
+    "cueFilesAdded": "Audiodateien aus CUE zur Warteschlange hinzugefügt: {0}",
+    "openLinkError": "Der Link konnte nicht im Browser geöffnet werden: {0}"
   },
   "desktopOverlay": {
     "title": "Desktop Songtext-Widget",

@@ -1779,7 +1779,8 @@
     "soundProfileLoaded": "Optiones soni pro {0} restitutae",
     "soundProfileShared": "Ad solitas soni optiones reditum est",
     "scanBackground": "Bibliothecam scrutor",
-    "cueFilesAdded": "Fasciculi soni e CUE ad seriem additi: {0}"
+    "cueFilesAdded": "Fasciculi soni e CUE ad seriem additi: {0}",
+    "openLinkError": "Nexus in navigatro aperiri non potuit: {0}"
   },
   "desktopOverlay": {
     "title": "Instrumentum versuum fluctuans",

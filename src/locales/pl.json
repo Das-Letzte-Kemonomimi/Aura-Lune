@@ -1779,7 +1779,8 @@
     "soundProfileLoaded": "Wczytano ustawienia dźwięku: {0}",
     "soundProfileShared": "Przywrócono zwykłe ustawienia dźwięku",
     "scanBackground": "Skanowanie biblioteki",
-    "cueFilesAdded": "Dodano do kolejki pliki audio z CUE: {0}"
+    "cueFilesAdded": "Dodano do kolejki pliki audio z CUE: {0}",
+    "openLinkError": "Nie udało się otworzyć linku w przeglądarce: {0}"
   },
   "desktopOverlay": {
     "title": "Pływający widżet tekstu",

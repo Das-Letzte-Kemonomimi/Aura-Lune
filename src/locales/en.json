@@ -1779,7 +1779,8 @@
     "soundProfileLoaded": "Sound settings for {0} loaded",
     "soundProfileShared": "Back to your usual sound settings",
     "scanBackground": "Scanning Library",
-    "cueFilesAdded": "Added audio files from CUE to queue: {0}"
+    "cueFilesAdded": "Added audio files from CUE to queue: {0}",
+    "openLinkError": "Could not open the link in your browser: {0}"
   },
   "desktopOverlay": {
     "title": "Desktop Lyrics Overlay",
