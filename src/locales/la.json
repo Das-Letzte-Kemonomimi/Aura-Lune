@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "Saltus: +5 s ({0})",
     "soundProfileLoaded": "Optiones soni pro {0} restitutae",
     "soundProfileShared": "Ad solitas soni optiones reditum est",
-    "scanBackground": "Bibliothecam scrutor"
+    "scanBackground": "Bibliothecam scrutor",
+    "cueFilesAdded": "Fasciculi soni e CUE ad seriem additi: {0}"
   },
   "desktopOverlay": {
     "title": "Instrumentum versuum fluctuans",

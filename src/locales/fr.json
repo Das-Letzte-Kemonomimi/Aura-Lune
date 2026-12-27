@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "Avance : +5 s ({0})",
     "soundProfileLoaded": "Réglages audio de {0} chargés",
     "soundProfileShared": "Retour à vos réglages audio habituels",
-    "scanBackground": "Analyse de la bibliothèque"
+    "scanBackground": "Analyse de la bibliothèque",
+    "cueFilesAdded": "Fichiers audio du CUE ajoutés à la file : {0}"
   },
   "desktopOverlay": {
     "title": "Paroles sur le bureau",

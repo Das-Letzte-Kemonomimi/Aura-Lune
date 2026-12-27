@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "Перемотка: +5 с ({0})",
     "soundProfileLoaded": "Загружены настройки звука: {0}",
     "soundProfileShared": "Вернулись обычные настройки звука",
-    "scanBackground": "Сканирование библиотеки"
+    "scanBackground": "Сканирование библиотеки",
+    "cueFilesAdded": "Аудиофайлов из CUE добавлено в очередь: {0}"
   },
   "desktopOverlay": {
     "title": "Текст на рабочем столе",

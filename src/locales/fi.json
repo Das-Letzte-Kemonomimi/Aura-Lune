@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "Siirto: +5 s ({0})",
     "soundProfileLoaded": "Laitteen {0} ääniasetukset ladattu",
     "soundProfileShared": "Tavalliset ääniasetukset palautettu",
-    "scanBackground": "Kirjastoa skannataan"
+    "scanBackground": "Kirjastoa skannataan",
+    "cueFilesAdded": "CUE:n äänitiedostoja lisätty jonoon: {0}"
   },
   "desktopOverlay": {
     "title": "Työpöydän sanoitusleiju",

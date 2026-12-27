@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "快进：+5 秒（{0}）",
     "soundProfileLoaded": "已载入 {0} 的音效设置",
     "soundProfileShared": "已恢复常用音效设置",
-    "scanBackground": "正在扫描音乐库"
+    "scanBackground": "正在扫描音乐库",
+    "cueFilesAdded": "已从 CUE 添加 {0} 个音频文件到队列"
   },
   "desktopOverlay": {
     "title": "桌面悬浮歌词",

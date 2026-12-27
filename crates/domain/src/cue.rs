@@ -7,6 +7,9 @@ pub struct CueTrack {
     pub number: u32,
     pub title: String,
     pub performer: Option<String>,
+    /// The `FILE` this track plays from, as the sheet names it.
+    pub audio_file: String,
+    /// Offsets count from the start of `audio_file`.
     pub start_offset_ms: u64,
     pub end_offset_ms: Option<u64>,
     pub duration_ms: Option<u64>,
@@ -15,6 +18,7 @@ pub struct CueTrack {
 /// A whole CUE sheet (.cue).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CueSheet {
+    /// The last `FILE` of the sheet. Sheets with several files name one on each track.
     pub file_path: String,
     pub album_title: Option<String>,
     pub album_artist: Option<String>,
@@ -37,6 +41,7 @@ impl CueSheet {
         let mut current_title: Option<String> = None;
         let mut current_performer: Option<String> = None;
         let mut current_start_ms: Option<u64> = None;
+        let mut current_file = String::new();
 
         for line in content.lines() {
             let trimmed = line.trim();
@@ -85,6 +90,7 @@ impl CueSheet {
                             .take()
                             .unwrap_or_else(|| format!("Track {num:02}")),
                         performer: current_performer.take().or_else(|| album_artist.clone()),
+                        audio_file: std::mem::take(&mut current_file),
                         start_offset_ms: start_ms,
                         end_offset_ms: None,
                         duration_ms: None,
@@ -103,6 +109,8 @@ impl CueSheet {
                     && let Some(ms) = parse_cue_timestamp(time_str)
                 {
                     current_start_ms = Some(ms);
+                    // The gap (INDEX 00) can sit at the end of the previous file.
+                    current_file.clone_from(&audio_file);
                 }
             }
         }
@@ -115,6 +123,7 @@ impl CueSheet {
                     .take()
                     .unwrap_or_else(|| format!("Track {num:02}")),
                 performer: current_performer.take().or_else(|| album_artist.clone()),
+                audio_file: current_file,
                 start_offset_ms: start_ms,
                 end_offset_ms: None,
                 duration_ms: None,
@@ -127,9 +136,16 @@ impl CueSheet {
             ));
         }
 
-        // Compute the duration of the inner tracks (next track's start minus the current start)
+        // Some sheets name their file after the tracks
+        for track in &mut tracks {
+            if track.audio_file.is_empty() {
+                track.audio_file.clone_from(&audio_file);
+            }
+        }
+
+        // Compute the duration of the inner tracks (next track's start in the same file minus the current start)
         for i in 0..tracks.len() {
-            if i + 1 < tracks.len() {
+            if i + 1 < tracks.len() && tracks[i + 1].audio_file == tracks[i].audio_file {
                 let next_start = tracks[i + 1].start_offset_ms;
                 let cur_start = tracks[i].start_offset_ms;
                 if next_start >= cur_start {

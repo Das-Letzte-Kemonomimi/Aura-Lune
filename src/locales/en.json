@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "Seek: +5s ({0})",
     "soundProfileLoaded": "Sound settings for {0} loaded",
     "soundProfileShared": "Back to your usual sound settings",
-    "scanBackground": "Scanning Library"
+    "scanBackground": "Scanning Library",
+    "cueFilesAdded": "Added audio files from CUE to queue: {0}"
   },
   "desktopOverlay": {
     "title": "Desktop Lyrics Overlay",

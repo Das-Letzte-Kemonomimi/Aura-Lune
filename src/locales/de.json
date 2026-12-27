@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "Spulen: +5 s ({0})",
     "soundProfileLoaded": "Klangeinstellungen für {0} geladen",
     "soundProfileShared": "Zurück zu deinen üblichen Klangeinstellungen",
-    "scanBackground": "Bibliothek wird gescannt"
+    "scanBackground": "Bibliothek wird gescannt",
+    "cueFilesAdded": "Audiodateien aus CUE zur Warteschlange hinzugefügt: {0}"
   },
   "desktopOverlay": {
     "title": "Desktop Songtext-Widget",
