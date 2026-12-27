@@ -84,6 +84,7 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
 
   const autoQueueRef = useRef(autoQueue);
   const autoPlayFirstRef = useRef(autoPlayFirst);
+  const probeRequestRef = useRef(0);
   const playedFirstJobsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -256,21 +257,27 @@ export function useDownloadsManager(options: UseDownloadsManagerOptions = {}) {
   const probeUrl = useCallback(async (url: string): Promise<YtDlpProbeResultDto | null> => {
     const clean = url.trim();
     if (!clean) return null;
+    const request = ++probeRequestRef.current;
+    const isCurrent = () => request === probeRequestRef.current;
     setIsProbing(true);
     setProbeError(null);
     try {
       const result = await invoke<YtDlpProbeResultDto>('ytdlp_probe_url', { url: clean });
+      if (!isCurrent()) return null;
       setProbeResult(result);
       return result;
     } catch (e: unknown) {
-      setProbeError(errorMessage(e));
+      if (isCurrent()) setProbeError(errorMessage(e));
       return null;
     } finally {
-      setIsProbing(false);
+      if (isCurrent()) setIsProbing(false);
     }
   }, []);
 
+  /** Forgets the checked link, and the answer of a check that is still running. */
   const clearProbe = useCallback(() => {
+    probeRequestRef.current += 1;
+    setIsProbing(false);
     setProbeResult(null);
     setProbeError(null);
   }, []);

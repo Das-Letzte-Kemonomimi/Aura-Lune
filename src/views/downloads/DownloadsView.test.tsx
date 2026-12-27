@@ -152,6 +152,60 @@ describe('DownloadsView', () => {
     );
   });
 
+  describe('with a preview of another link', () => {
+    const oldLink = 'https://music.youtube.com/playlist?list=OLD';
+    const newLink = 'https://music.youtube.com/watch?v=new';
+    const probeResult: YtDlpProbeResultDto = {
+      url: oldLink,
+      title: 'Old Playlist',
+      uploader: null,
+      is_playlist: true,
+      entries: [
+        { index: 1, id: 't1', title: 'Opening', uploader: null, duration_sec: 90, url: null, thumbnail: null },
+        { index: 2, id: 't2', title: 'Ending', uploader: null, duration_sec: 120, url: null, thumbnail: null },
+      ],
+    };
+    const untouchedJob = { url: newLink, title: null, download_playlist: false, selected_indices: null };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('starts afresh when a new link is pasted', async () => {
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: async () => newLink } });
+      const manager = createMockManager({ probeResult });
+      render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
+      const urlInput = screen.getByLabelText<HTMLInputElement>(loc.urlImport.urlLabel);
+      fireEvent.change(urlInput, { target: { value: oldLink } });
+      fireEvent.click(screen.getByRole('checkbox', { name: /Ending/ }));
+      vi.mocked(manager.clearProbe).mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: loc.urlImport.paste }));
+      await waitFor(() => expect(urlInput.value).toBe(newLink));
+      expect(manager.clearProbe).toHaveBeenCalled();
+      expect(screen.queryByText('Old Playlist')).toBeNull();
+
+      fireEvent.submit(urlInput.closest('form')!);
+      await waitFor(() => expect(manager.enqueue).toHaveBeenCalledWith(expect.objectContaining(untouchedJob)));
+    });
+
+    it('does not use a preview left over from before the form was opened', async () => {
+      const manager = createMockManager({ probeResult });
+      render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
+      expect(screen.queryByText('Old Playlist')).toBeNull();
+
+      const urlInput = screen.getByLabelText(loc.urlImport.urlLabel);
+      fireEvent.change(urlInput, { target: { value: newLink } });
+      fireEvent.submit(urlInput.closest('form')!);
+      await waitFor(() => expect(manager.enqueue).toHaveBeenCalledWith(expect.objectContaining(untouchedJob)));
+    });
+
+    it('gives up a running check when the link is edited', () => {
+      const manager = createMockManager({ isProbing: true });
+      render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
+      fireEvent.change(screen.getByLabelText(loc.urlImport.urlLabel), { target: { value: newLink } });
+      expect(manager.clearProbe).toHaveBeenCalled();
+    });
+  });
+
   it('triggers cancel, retry, clear, and finished-track play/queue actions', () => {
     const activeJob = makeJob({
       id: 'ytdlp-active',

@@ -1779,7 +1779,8 @@
     "soundProfileLoaded": "{0} のサウンド設定を読み込みました",
     "soundProfileShared": "通常のサウンド設定に戻りました",
     "scanBackground": "ライブラリをスキャン中",
-    "cueFilesAdded": "CUE から {0} 個のオーディオファイルをキューに追加しました"
+    "cueFilesAdded": "CUE から {0} 個のオーディオファイルをキューに追加しました",
+    "openLinkError": "ブラウザーでリンクを開けませんでした: {0}"
   },
   "desktopOverlay": {
     "title": "デスクトップ歌詞オーバーレイ",

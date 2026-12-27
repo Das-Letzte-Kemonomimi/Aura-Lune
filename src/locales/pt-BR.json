@@ -1779,7 +1779,8 @@
     "soundProfileLoaded": "Ajustes de som de {0} carregados",
     "soundProfileShared": "De volta aos seus ajustes de som habituais",
     "scanBackground": "Escaneando biblioteca",
-    "cueFilesAdded": "Arquivos de áudio do CUE adicionados à fila: {0}"
+    "cueFilesAdded": "Arquivos de áudio do CUE adicionados à fila: {0}",
+    "openLinkError": "Não foi possível abrir o link no navegador: {0}"
   },
   "desktopOverlay": {
     "title": "Letra flutuante",

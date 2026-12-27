@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AboutSettingsView } from './AboutSettingsView';
 import { getTranslations } from '../../i18n';
+import { invokeMock } from '../../test/ipcMock';
+import { fmt } from '../../utils/fmt';
 
 vi.mock('../../types/diagnostics', () => ({
   getLogStatus: () =>
@@ -24,7 +26,7 @@ vi.mock('../../types/diagnostics', () => ({
 
 const loc = getTranslations('en');
 
-const renderAbout = (onOpenHealthCheck = vi.fn()) =>
+const renderAbout = (onOpenHealthCheck = vi.fn(), showMessage = vi.fn()) =>
   render(
     <AboutSettingsView
       appIconStyle="classic"
@@ -33,6 +35,7 @@ const renderAbout = (onOpenHealthCheck = vi.fn()) =>
       language="en"
       loc={loc}
       onOpenHealthCheck={onOpenHealthCheck}
+      showMessage={showMessage}
     />,
   );
 
@@ -44,5 +47,17 @@ describe('AboutSettingsView', () => {
     renderAbout(onOpenHealthCheck);
     fireEvent.click(screen.getByRole('button', { name: loc.healthCheck.title }));
     expect(onOpenHealthCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when a link does not open', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'open_external_url') throw new Error('no browser');
+    });
+    const showMessage = vi.fn();
+    renderAbout(vi.fn(), showMessage);
+    fireEvent.click(screen.getByRole('button', { name: loc.settings.aboutBandcampBtn }));
+    await waitFor(() =>
+      expect(showMessage).toHaveBeenCalledWith(fmt(loc.notifications.openLinkError, 'no browser'), true),
+    );
   });
 });

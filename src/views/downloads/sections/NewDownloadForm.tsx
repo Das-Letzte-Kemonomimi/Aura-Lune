@@ -98,16 +98,28 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
 }) => {
   const id = useId();
   const [url, setUrl] = useState('');
-  const [downloadPlaylist, setDownloadPlaylist] = useState(false);
+  const [playlistToggle, setPlaylistToggle] = useState(false);
+  const [probedPlaylist, setProbedPlaylist] = useState(false);
   const [maxItems, setMaxItems] = useState(0);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [localError, setLocalError] = useState<string | null>(null);
 
+  // A check counts only for the link it was made for, and so do the choices made in its preview.
+  const probe = probeResult?.url === url.trim() ? probeResult : null;
+  const downloadPlaylist = probe ? probedPlaylist : playlistToggle;
+  const setDownloadPlaylist = probe ? setProbedPlaylist : setPlaylistToggle;
+
   useEffect(() => {
-    if (!probeResult) return;
-    setDownloadPlaylist(probeResult.is_playlist);
-    setSelectedIndices(new Set(probeResult.entries.map((entry) => entry.index)));
-  }, [probeResult]);
+    if (!probe) return;
+    setProbedPlaylist(probe.is_playlist);
+    setSelectedIndices(new Set(probe.entries.map((entry) => entry.index)));
+  }, [probe]);
+
+  const changeUrl = (next: string) => {
+    setUrl(next);
+    setLocalError(null);
+    if (next.trim() !== url.trim()) onClearProbe();
+  };
 
   const formats = downloadFormats(loc);
 
@@ -123,8 +135,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
     try {
       const text = await navigator.clipboard.readText();
       if (text && (text.startsWith('http://') || text.startsWith('https://'))) {
-        setUrl(text.trim());
-        setLocalError(null);
+        changeUrl(text.trim());
       }
     } catch {
       // Ignore clipboard access errors
@@ -157,22 +168,22 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
       setLocalError(loc.urlImport.errorInvalidUrl);
       return;
     }
-    if (probeResult?.is_playlist && downloadPlaylist && selectedIndices.size === 0) {
+    if (probe?.is_playlist && downloadPlaylist && selectedIndices.size === 0) {
       setLocalError(loc.downloads.selectAtLeastOne);
       return;
     }
     setLocalError(null);
 
     const chosenIndices =
-      probeResult?.is_playlist &&
+      probe?.is_playlist &&
       downloadPlaylist &&
-      selectedIndices.size < probeResult.entries.length
+      selectedIndices.size < probe.entries.length
         ? [...selectedIndices].sort((a, b) => a - b)
         : null;
 
     const job = await onEnqueue({
       url: clean,
-      title: probeResult?.title ?? null,
+      title: probe?.title ?? null,
       target_dir: defaultDir.trim() || null,
       format: defaultFormat,
       bitrate: defaultBitrate,
@@ -200,12 +211,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
             <TextField
               id={`${id}-url`}
               value={url}
-              onChange={(e) => {
-                setUrl(e.target.value);
-                if (probeResult && e.target.value.trim() !== probeResult.url) {
-                  onClearProbe();
-                }
-              }}
+              onChange={(e) => changeUrl(e.target.value)}
               placeholder={loc.urlImport.urlPlaceholder}
               disabled={isEnqueuing}
               aria-describedby={`${id}-url-hint`}
@@ -230,22 +236,22 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
         </div>
 
         {/* Probe preview */}
-        {probeResult && (
+        {probe && (
           <Card variant="inset" padding="sm" className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold text-fg">{probeResult.title}</div>
+                <div className="truncate text-sm font-semibold text-fg">{probe.title}</div>
                 <div className="text-xs text-fg-muted">
-                  {probeResult.is_playlist
-                    ? fmt(loc.downloads.playlistEntriesSummary, String(selectedIndices.size), String(probeResult.entries.length))
-                    : probeResult.uploader ?? loc.downloads.singleTrackDetected}
+                  {probe.is_playlist
+                    ? fmt(loc.downloads.playlistEntriesSummary, String(selectedIndices.size), String(probe.entries.length))
+                    : probe.uploader ?? loc.downloads.singleTrackDetected}
                 </div>
               </div>
-              {probeResult.is_playlist && probeResult.entries.length > 0 && (
+              {probe.is_playlist && probe.entries.length > 0 && (
                 <div className="flex items-center gap-1.5">
                   <Button
                     size="sm"
-                    onClick={() => setSelectedIndices(new Set(probeResult.entries.map((entry) => entry.index)))}
+                    onClick={() => setSelectedIndices(new Set(probe.entries.map((entry) => entry.index)))}
                   >
                     {loc.downloads.selectAll}
                   </Button>
@@ -256,9 +262,9 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({
               )}
             </div>
 
-            {probeResult.is_playlist && probeResult.entries.length > 0 && (
+            {probe.is_playlist && probe.entries.length > 0 && (
               <div className="max-h-52 space-y-1 overflow-y-auto pr-1">
-                {probeResult.entries.map((entry) => (
+                {probe.entries.map((entry) => (
                   <Checkbox
                     key={entry.index}
                     checked={selectedIndices.has(entry.index)}

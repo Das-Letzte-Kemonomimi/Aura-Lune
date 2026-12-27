@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
+import { errorMessage, invoke, openExternalUrl } from '../api/ipc';
 import { getSetting, setSetting } from '../api/settings';
 import type { Translations } from '../i18n';
 import { fmt } from '../utils/fmt';
@@ -200,15 +200,20 @@ export function useScrobblerManager({
       const res = await invoke<{ token: string; auth_url: string }>('lastfm_get_auth_url', {
         apiKey: lastfmCustomKey.trim() || null,
       });
+      try {
+        await openExternalUrl(res.auth_url);
+      } catch (e: unknown) {
+        setLastfmStatusMsg(fmt(loc.notifications.openLinkError, errorMessage(e)));
+        return;
+      }
       setLastfmPendingToken(res.token);
-      window.open(res.auth_url, '_blank');
       setLastfmStatusMsg(loc.settings.lastfmAuthWaiting);
     } catch (err: unknown) {
       setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}`);
     } finally {
       setLastfmTesting(false);
     }
-  }, [lastfmCustomKey, loc.settings.lastfmAuthWaiting, loc.settings.lastfmInvalidSession]);
+  }, [lastfmCustomKey, loc.notifications.openLinkError, loc.settings.lastfmAuthWaiting, loc.settings.lastfmInvalidSession]);
 
   const handleConfirmLastfmAuth = useCallback(async () => {
     if (!lastfmPendingToken) return;
