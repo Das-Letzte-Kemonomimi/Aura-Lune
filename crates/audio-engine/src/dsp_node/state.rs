@@ -12,6 +12,8 @@ use tracing::{debug, warn};
 /// Maximum number of output blocks pushed from one `chain` call.
 /// The rest stays in the FIFO for the next call (or the drain at EOS).
 pub(super) const MAX_BLOCKS_PER_CHAIN: usize = 16;
+/// Block size (frames) for what is left at the end of a stream.
+const DRAIN_BLOCK_FRAMES: usize = 4096;
 /// Minimum block size passed to the processors in `prepare`.
 const MIN_PREPARE_BLOCK: usize = 2048;
 /// Assumed maximum input buffer size (frames) when reserving memory.
@@ -302,28 +304,47 @@ impl DspNodeState {
         self.output_end_ns = None;
     }
 
-    /// Takes the segment of the input. After a gapless join with an engine running, returns a
-    /// replacement that starts where the processed output really ended: `concat` counts input
-    /// time, which differs from output time whenever the tempo or rate is not 1.
+    /// Everything the active processor and the FIFO still hold, for the end of a stream.
+    /// Allocates: only for events that end a stream, never for each buffer.
+    pub(super) fn drain_blocks(&mut self) -> Vec<gst::Buffer> {
+        let mut out_buffer = std::mem::take(&mut self.out_buffer);
+        out_buffer.clear();
+        if let Some(processor) = self.processors.get_mut(self.params.engine) {
+            let _ = processor.drain(&mut out_buffer);
+        }
+        self.fifo.extend(out_buffer.iter());
+        self.out_buffer = out_buffer;
+        std::iter::from_fn(|| self.take_block(DRAIN_BLOCK_FRAMES, None)).collect()
+    }
+
+    /// Takes the segment of the input and returns the one to send on, `None` to keep it.
+    ///
+    /// The output has no stop: MP4 and Opus state where their audio ends, and slowed audio runs
+    /// past that. This holds in Bypass too, because an engine may be switched on later in the same
+    /// segment. The decoder has already cut its output to the stop.
+    ///
+    /// After a gapless join with an engine running, the output starts where the processed audio
+    /// really ended: `concat` counts input time, which differs from output time whenever the tempo
+    /// or rate is not 1.
     pub(super) fn begin_segment(
         &mut self,
         segment: &gst::FormattedSegment<gst::ClockTime>,
     ) -> Option<gst::FormattedSegment<gst::ClockTime>> {
         let nanos = |time: Option<gst::ClockTime>| time.map_or(0, |t| t.nseconds());
         let joining = std::mem::take(&mut self.joining);
-        let rebased = match (&self.segment, self.output_end_ns) {
-            (Some(previous), Some(end)) if joining && self.params.engine != DspEngine::Bypass => {
-                let ended_at = nanos(previous.base()) + end.saturating_sub(nanos(previous.start()));
-                let mut next = segment.clone();
-                next.set_base(gst::ClockTime::from_nseconds(ended_at));
-                next.set_stop(gst::ClockTime::NONE);
-                Some(next)
-            }
-            _ => None,
-        };
-        self.segment = Some(rebased.clone().unwrap_or_else(|| segment.clone()));
+        let mut next = segment.clone();
+        next.set_stop(gst::ClockTime::NONE);
+        if let (Some(previous), Some(end)) = (&self.segment, self.output_end_ns)
+            && joining
+            && self.params.engine != DspEngine::Bypass
+        {
+            let ended_at = nanos(previous.base()) + end.saturating_sub(nanos(previous.start()));
+            next.set_base(gst::ClockTime::from_nseconds(ended_at));
+        }
         self.output_end_ns = None;
-        rebased
+        let is_changed = next.stop() != segment.stop() || next.base() != segment.base();
+        self.segment = Some(next.clone());
+        is_changed.then_some(next)
     }
 
     /// Pops up to `max_frames` frames from the FIFO as one `gst::Buffer` with correct PTS/offsets.

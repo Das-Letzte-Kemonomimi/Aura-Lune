@@ -193,7 +193,9 @@ impl AudioEngine {
                 "Restoring the original track: {} (position: {:?}, was_playing: {})",
                 uri, pos, was_playing
             );
-            self.load_uri(&uri)?;
+            if !self.load_uri_checked(&uri)? {
+                return Ok(());
+            }
             if !pos.is_zero() {
                 let _ = self.seek(pos);
             }

@@ -991,3 +991,23 @@ fn a_stopped_player_is_not_about_to_play() {
 
     assert!(!engine.is_playing_or_starting());
 }
+
+#[test]
+fn a_track_that_ended_during_a_load_that_fails_still_moves_on() {
+    let engine = playing_deferred(local_queue());
+    let ticket = end_of_track(&engine);
+
+    // Another song was being looked up when the host got to the end of this one.
+    engine.loading_gen.store(1, Ordering::SeqCst);
+    assert_eq!(engine.finish_eos(ticket), vec![]);
+    assert_eq!(current_id(&engine).as_deref(), Some("a"));
+    engine.loading_gen.store(0, Ordering::SeqCst);
+
+    let mut events = Vec::new();
+    engine.retry_deferred_eos(&mut events);
+    let Some(PlayerEvent::EosPending(ticket)) = events.pop() else {
+        panic!("the end of the track was lost: {events:?}");
+    };
+    engine.finish_eos(ticket);
+    assert_eq!(current_id(&engine).as_deref(), Some("b"));
+}

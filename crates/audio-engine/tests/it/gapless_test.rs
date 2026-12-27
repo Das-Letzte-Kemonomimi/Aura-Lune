@@ -9,6 +9,8 @@ use domain::dynamics::DynamicsState;
 use domain::queue::LoopMode;
 use domain::replaygain::{ReplayGainConfig, ReplayGainMode};
 use dsp_api::{DspEngine, DspParams};
+use gstreamer as gst;
+use gstreamer::prelude::*;
 use std::time::Duration;
 
 /// The two tracks differ in loudness, which tells them apart in the capture.
@@ -405,4 +407,116 @@ fn a_file_the_processing_chain_has_to_resample_is_not_called_bit_perfect() {
     run_until(&engine, reached(500));
     assert!(!resampled(&engine));
     engine.stop().expect("stop");
+}
+
+/// MP4 and Opus files say where their audio ends; that is not where the slowed audio ends.
+#[test]
+fn slowed_playback_of_a_file_that_states_its_end_is_not_cut_off() {
+    const FIXTURE_SECS: f32 = 0.3;
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
+    for name in ["tagged/tone.m4a", "tagged/tone.opus"] {
+        let (engine, capture) = capturing_engine(0);
+        engine
+            .set_dsp_params(DspParams::new(DspEngine::SoundTouch, 0.0, 0.5, 1.0).expect("params"))
+            .expect("tempo");
+        let file = fixtures.join(name);
+        engine
+            .load_uri(file.to_str().expect("utf-8 path"))
+            .expect("load");
+        engine.play().expect("play");
+
+        run_until(&engine, stopped);
+
+        assert_length(&timeline(&capture), FIXTURE_SECS / 0.5);
+    }
+}
+
+/// Slowed to half speed, a track must keep its end when the next one has another sample rate.
+fn assert_rate_change_keeps_the_end(engine_kind: DspEngine) {
+    let tones = Tones::new(&format!("rate-change-{engine_kind:?}"));
+    let (engine, capture) = capturing_engine(0);
+    engine
+        .set_dsp_params(DspParams::new(engine_kind, 0.0, 0.5, 1.0).expect("params"))
+        .expect("tempo");
+    play_queue(
+        &engine,
+        vec![
+            tones.item("first", 440.0, FIRST_AMPLITUDE),
+            tones.item_at_rate("second", 660.0, SECOND_AMPLITUDE, 48_000),
+        ],
+    );
+
+    run_until(&engine, stopped);
+
+    let audio = timeline(&capture);
+    let got = audio.len() as f32 / RATE as f32;
+    let expected = 2.0 * TRACK_SECS as f32 / 0.5;
+    assert!(
+        (got - expected).abs() < 0.03,
+        "expected {expected} s of audio, got {got:.3} s"
+    );
+    // SoundTouch fades into a few ms of silence when it hands out its last samples.
+    let edge = RATE as usize / 2;
+    let silence = longest_silence(&audio[edge..audio.len() - edge]);
+    assert!(silence < RATE as usize / 40, "{silence} silent samples");
+}
+
+#[test]
+fn soundtouch_keeps_the_end_of_a_track_before_another_sample_rate() {
+    assert_rate_change_keeps_the_end(DspEngine::SoundTouch);
+}
+
+#[test]
+fn rubberband_keeps_the_end_of_a_track_before_another_sample_rate() {
+    assert_rate_change_keeps_the_end(DspEngine::RubberBand);
+}
+
+#[test]
+fn a_file_with_two_audio_streams_plays_the_first() {
+    let tones = Tones::new("two-streams");
+    let mut item = tones.item("two", 440.0, FIRST_AMPLITUDE);
+    item.uri = item.uri.replace(".wav", ".mkv");
+    let tone = |hz| {
+        format!(
+            "audiotestsrc num-buffers=100 volume=0.4 freq={hz} ! audio/x-raw,format=S16LE,rate={RATE},channels=2 ! mux."
+        )
+    };
+    let (engine, capture) = capturing_engine(0);
+    let writer = gst::parse::launch(&format!(
+        "matroskamux name=mux ! filesink name=out {} {}",
+        tone(440),
+        tone(880)
+    ))
+    .expect("writer")
+    .downcast::<gst::Bin>()
+    .expect("bin");
+    let out = writer.by_name("out").expect("filesink");
+    out.set_property("location", &item.uri);
+    writer.set_state(gst::State::Playing).expect("write");
+    let done = writer.bus().expect("bus").timed_pop_filtered(
+        gst::ClockTime::from_seconds(10),
+        &[gst::MessageType::Eos, gst::MessageType::Error],
+    );
+    writer.set_state(gst::State::Null).expect("stop writing");
+    assert!(matches!(
+        done.expect("written").view(),
+        gst::MessageView::Eos(..)
+    ));
+
+    // Twice: a decoder that starts over brings new streams.
+    for _ in 0..2 {
+        capture.lock().unwrap().clear();
+        engine.load_uri(&item.uri).expect("load");
+        engine.play().expect("play");
+        run_until(&engine, reached(800));
+        engine.stop().expect("stop");
+        engine.play().expect("play again");
+        capture.lock().unwrap().clear();
+        run_until(&engine, reached(1500));
+        engine.stop().expect("stop");
+
+        let audio = timeline(&capture);
+        assert!(tone_level(&audio, 440.0, 0.7) > 0.2);
+        assert!(tone_level(&audio, 880.0, 0.7) < 0.05);
+    }
 }

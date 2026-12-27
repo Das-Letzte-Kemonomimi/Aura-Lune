@@ -85,3 +85,17 @@ fn switching_the_engine_applies_the_current_parameters() {
     let stretch = soundtouch_stretch(&mut state);
     assert!((stretch - 2.0).abs() < 0.3, "stretched {stretch} times");
 }
+
+#[test]
+fn the_output_segment_stays_open_in_bypass_too() {
+    gst::init().unwrap();
+    let mut state = all_prepared(DspParams::default());
+    let mut segment = gst::FormattedSegment::<gst::ClockTime>::new();
+    segment.set_start(gst::ClockTime::from_mseconds(20));
+    segment.set_stop(gst::ClockTime::from_mseconds(320));
+
+    let open = state.begin_segment(&segment).expect("a replacement");
+
+    assert_eq!(open.start(), Some(gst::ClockTime::from_mseconds(20)));
+    assert_eq!(open.stop(), None);
+}
