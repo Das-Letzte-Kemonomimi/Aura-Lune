@@ -15,6 +15,8 @@ export interface CueTrackDto {
   number: number;
   title: string;
   performer: string | null;
+  /** The file this track plays from, as the sheet names it. */
+  audio_file: string;
   start_offset_ms: number;
   end_offset_ms: number | null;
   duration_ms: number | null;
@@ -32,8 +34,8 @@ export interface CueSheetDto {
 interface CueSheetModalProps {
   currentLang?: Language;
   onClose: () => void;
-  onPlayCueTrack: (audioFile: string, track: CueTrackDto) => void;
-  onAddCueTracksToQueue: (audioFile: string, tracks: CueTrackDto[]) => void;
+  onPlayCueTrack: (track: CueTrackDto) => void;
+  onAddCueTracksToQueue: (sheet: CueSheetDto) => void;
 }
 
 export const CueSheetModal: React.FC<CueSheetModalProps> = ({
@@ -61,13 +63,21 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
         cueContent,
       });
       setParsedSheet(sheet);
-      if (sheet.file_path) {
-        setAudioTargetOverride(sheet.file_path);
+      const firstFile = sheet.tracks[0]?.audio_file;
+      if (firstFile) {
+        setAudioTargetOverride(firstFile);
       }
     } catch (err: unknown) {
       setError(errorMessage(err) || loc.cueSheet.parseError);
     }
   };
+
+  const fileCount = new Set(parsedSheet?.tracks.map((track) => track.audio_file)).size;
+  const hasSeveralFiles = fileCount > 1;
+  const hasSharedFile = parsedSheet !== null && fileCount < parsedSheet.tracks.length;
+  // The typed file name can only stand for the one file of the sheet.
+  const withChosenFile = (track: CueTrackDto): CueTrackDto =>
+    hasSeveralFiles ? track : { ...track, audio_file: audioTargetOverride };
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="lg" labelledBy={titleId}>
@@ -108,16 +118,18 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
                 {parsedSheet.album_artist} {parsedSheet.date ? `(${parsedSheet.date})` : ''} •{' '}
                 {fmt(loc.cueSheet.tracksCount, String(parsedSheet.tracks.length))}
               </p>
-              <label className="mt-2 flex items-center gap-1.5 text-ui text-fg-secondary">
-                <span>{loc.cueSheet.audioFileLabel}</span>
-                <TextField
-                  size="sm"
-                  value={audioTargetOverride}
-                  onChange={(e) => setAudioTargetOverride(e.target.value)}
-                  placeholder="album.flac"
-                  className="w-65"
-                />
-              </label>
+              {!hasSeveralFiles && (
+                <label className="mt-2 flex items-center gap-1.5 text-ui text-fg-secondary">
+                  <span>{loc.cueSheet.audioFileLabel}</span>
+                  <TextField
+                    size="sm"
+                    value={audioTargetOverride}
+                    onChange={(e) => setAudioTargetOverride(e.target.value)}
+                    placeholder="album.flac"
+                    className="w-65"
+                  />
+                </label>
+              )}
             </Callout>
 
             {/* Tracks list */}
@@ -131,6 +143,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
                     <div>
                       <div className="text-sm font-semibold text-fg">{track.title}</div>
                       {track.performer && <div className="text-xs text-fg-secondary">{track.performer}</div>}
+                      {hasSeveralFiles && <div className="text-xs text-fg-muted">{track.audio_file}</div>}
                     </div>
                   </div>
 
@@ -142,7 +155,7 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
                     <IconButton
                       size="sm"
                       label={loc.cueSheet.playFromIndexTooltip}
-                      onClick={() => onPlayCueTrack(audioTargetOverride, track)}
+                      onClick={() => onPlayCueTrack(withChosenFile(track))}
                     >
                       <Play />
                     </IconButton>
@@ -168,12 +181,12 @@ export const CueSheetModal: React.FC<CueSheetModalProps> = ({
           <Button
             variant="primary"
             onClick={() => {
-              onAddCueTracksToQueue(audioTargetOverride, parsedSheet.tracks);
+              onAddCueTracksToQueue({ ...parsedSheet, tracks: parsedSheet.tracks.map(withChosenFile) });
               onClose();
             }}
           >
             <ListPlus />
-            {loc.cueSheet.addAllToQueue}
+            {hasSharedFile ? loc.library.addAlbumToQueue : loc.cueSheet.addAllToQueue}
           </Button>
         </ModalFooter>
       )}

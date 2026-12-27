@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "Przewijanie: +5 s ({0})",
     "soundProfileLoaded": "Wczytano ustawienia dźwięku: {0}",
     "soundProfileShared": "Przywrócono zwykłe ustawienia dźwięku",
-    "scanBackground": "Skanowanie biblioteki"
+    "scanBackground": "Skanowanie biblioteki",
+    "cueFilesAdded": "Dodano do kolejki pliki audio z CUE: {0}"
   },
   "desktopOverlay": {
     "title": "Pływający widżet tekstu",

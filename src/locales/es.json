@@ -1778,7 +1778,8 @@
     "seekForwardMsg": "Avance: +5 s ({0})",
     "soundProfileLoaded": "Ajustes de sonido de {0} cargados",
     "soundProfileShared": "De vuelta a tus ajustes de sonido habituales",
-    "scanBackground": "Escaneando biblioteca"
+    "scanBackground": "Escaneando biblioteca",
+    "cueFilesAdded": "Archivos de audio del CUE añadidos a la cola: {0}"
   },
   "desktopOverlay": {
     "title": "Letra flotante",

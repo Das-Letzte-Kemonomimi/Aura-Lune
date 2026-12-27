@@ -177,3 +177,70 @@ fn test_m3u_export_relative_windows_file_uri() {
     assert!(exported.contains("Album\\01.flac\n"), "got:\n{exported}");
     assert!(exported.contains("02.mp3\n"), "got:\n{exported}");
 }
+
+#[test]
+fn test_cue_with_one_file_per_track_keeps_each_file() {
+    let sheet = CueSheet::parse(
+        r#"FILE "01.flac" WAVE
+  TRACK 01 AUDIO
+    INDEX 01 00:00:00
+FILE "02.flac" WAVE
+  TRACK 02 AUDIO
+    INDEX 01 00:00:00
+"#,
+    )
+    .expect("CUE should parse");
+
+    let files: Vec<&str> = sheet.tracks.iter().map(|t| t.audio_file.as_str()).collect();
+    assert_eq!(files, ["01.flac", "02.flac"]);
+    assert_eq!(sheet.tracks[0].duration_ms, None);
+    assert_eq!(sheet.tracks[0].end_offset_ms, None);
+}
+
+#[test]
+fn test_cue_lengths_stay_within_one_file() {
+    let sheet = CueSheet::parse(
+        r#"FILE "side-a.flac" WAVE
+  TRACK 01 AUDIO
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    INDEX 01 03:00:00
+FILE "side-b.flac" WAVE
+  TRACK 03 AUDIO
+    INDEX 01 04:00:00
+"#,
+    )
+    .expect("CUE should parse");
+
+    let lengths: Vec<Option<u64>> = sheet.tracks.iter().map(|t| t.duration_ms).collect();
+    assert_eq!(lengths, [Some(180_000), None, None]);
+    assert_eq!(sheet.tracks[1].end_offset_ms, None);
+}
+
+#[test]
+fn test_cue_gap_in_the_previous_file_does_not_move_the_track_there() {
+    let sheet = CueSheet::parse(
+        r#"FILE "01.flac" WAVE
+  TRACK 01 AUDIO
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    INDEX 00 03:58:00
+FILE "02.flac" WAVE
+    INDEX 01 00:00:00
+"#,
+    )
+    .expect("CUE should parse");
+
+    assert_eq!(sheet.tracks[1].audio_file, "02.flac");
+    assert_eq!(sheet.tracks[1].start_offset_ms, 0);
+}
+
+#[test]
+fn test_cue_with_the_file_line_after_the_tracks_still_names_the_file() {
+    let sheet = CueSheet::parse(
+        "TRACK 01 AUDIO\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nINDEX 01 01:00:00\nFILE \"album.flac\" WAVE\n",
+    )
+    .expect("CUE should parse");
+
+    assert!(sheet.tracks.iter().all(|t| t.audio_file == "album.flac"));
+}
