@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
 import { CoverArtPickerModal } from './CoverArtPickerModal';
 
@@ -115,6 +115,31 @@ describe('CoverArtPickerModal', () => {
     rerender(picker(100, 'Kept 0'));
     await screen.findByRole('heading', { name: 'Kept 0' });
     expect(invokeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that a cover could not be applied or uploaded while results are listed', async () => {
+    let failing = true;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'search_cover_candidates') return [candidate('Found cover')];
+      if (command === 'pick_image_file') return '/pictures/cover.png';
+      if (failing) throw new Error('disk full');
+      return new Promise(() => {});
+    });
+    render(picker(200, 'Errors'));
+    await screen.findByText('Found cover');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from disk' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('disk full');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Cover' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((await screen.findByRole('alert')).textContent).toContain('disk full');
+    expect(screen.getAllByText(/disk full/)).toHaveLength(1);
+    expect(screen.getByText('Found cover')).toBeTruthy();
+
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('shows the relaxed-search hint when no candidates are returned', async () => {
