@@ -87,7 +87,7 @@ pub async fn search_play_items(
     let registry = current_registry(&state).await;
     let expanded = expand_catalog_items_for_queue(&registry, items).await?;
     let queue_items = catalog_items_to_queue_items(&expanded, &registry)?;
-    record_provider_covers(&state, expanded).await;
+    record_provider_covers(&state, &registry, expanded).await;
 
     let start = start_index
         .unwrap_or(0)
@@ -131,7 +131,7 @@ pub async fn search_queue_items(
     let registry = current_registry(&state).await;
     let expanded = expand_catalog_items_for_queue(&registry, items).await?;
     let queue_items = catalog_items_to_queue_items(&expanded, &registry)?;
-    record_provider_covers(&state, expanded).await;
+    record_provider_covers(&state, &registry, expanded).await;
     let queue_items = with_downloads(&state.db, queue_items).await;
 
     let state_clone = state.inner().clone();

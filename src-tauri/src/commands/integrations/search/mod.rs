@@ -12,6 +12,7 @@ pub mod resolution;
 mod runtime;
 pub mod secrets;
 pub mod server_sync;
+pub mod youtube_cookies;
 
 use super::super::error::CommandError;
 use super::super::playback::clear_radio_state;
@@ -30,11 +31,9 @@ pub use cache_meta::{
     search_get_cache_stats, search_get_queue_provider_meta, search_update_cache_settings,
 };
 use domain::queue::{QueueItem, QueueMutationAck};
-use providers::youtube::{
-    StreamQuality, YtDlpRequest, YtDlpRunner, detect_ytdlp_tool_limitation, run_ytdlp_command,
-};
+use providers::youtube::{StreamQuality, YtDlpRequest, YtDlpRunner, detect_ytdlp_tool_limitation};
 use providers::{
-    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    BrowseCategory, BrowsePage, CatalogItem, CatalogItemKind, CollectionDetail,
     DEFAULT_PROVIDER_ID, JellyfinConfig, NavidromeConfig, ProviderError, ProviderLimitation,
     ProviderRegistry, ProviderStatus, ResolvedStream, SearchResults, YouTubeConfig,
     build_logical_uri,
@@ -84,6 +83,10 @@ pub const JELLYFIN_USER_KEY: &str = "jellyfin_username";
 pub const JELLYFIN_USER_ID_KEY: &str = "jellyfin_user_id";
 
 pub const JELLYFIN_TOKEN_KEY: &str = "jellyfin_access_token";
+
+/// The id this installation signs in to Jellyfin with. Never leaves the computer: two computers
+/// with one id sign each other out. Missing until the first sign-in that made one.
+pub const JELLYFIN_DEVICE_ID_KEY: &str = "jellyfin_device_id";
 
 pub const PROVIDER_SECRET_KEYS: [&str; 3] =
     [YOUTUBE_COOKIE_KEY, NAVIDROME_PASS_KEY, JELLYFIN_TOKEN_KEY];

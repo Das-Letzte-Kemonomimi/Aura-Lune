@@ -16,6 +16,9 @@ pub struct JellyfinConfig {
     pub username: String,
     pub user_id: String,
     pub access_token: String,
+    /// The id this installation signed in with. Empty for a sign-in from before each one had its own.
+    #[serde(default)]
+    pub device_id: String,
 }
 
 impl JellyfinConfig {
@@ -26,15 +29,22 @@ impl JellyfinConfig {
     }
 }
 
-pub fn build_media_browser_header(token: Option<&str>) -> String {
-    const BASE: &str = concat!(
-        r#"MediaBrowser Client="Auralune", Device="Desktop", DeviceId="auralune-desktop", Version=""#,
-        env!("CARGO_PKG_VERSION"),
-        r#"""#
+/// Every installation used this id once; a token from then goes on with it.
+const SHARED_DEVICE_ID: &str = "auralune-desktop";
+
+/// A sign-in ends the user's earlier session with the same `device_id` on the server.
+pub fn build_media_browser_header(device_id: &str, token: Option<&str>) -> String {
+    const VERSION: &str = env!("CARGO_PKG_VERSION");
+    let device_id = match device_id.trim() {
+        "" => SHARED_DEVICE_ID,
+        id => id,
+    };
+    let base = format!(
+        r#"MediaBrowser Client="Auralune", Device="Desktop", DeviceId="{device_id}", Version="{VERSION}""#
     );
     match token.map(str::trim).filter(|t| !t.is_empty()) {
-        Some(t) => format!(r#"{BASE}, Token="{t}""#),
-        None => BASE.to_string(),
+        Some(t) => format!(r#"{base}, Token="{t}""#),
+        None => base,
     }
 }
 
@@ -95,6 +105,7 @@ impl JellyfinClient {
         server_url: &str,
         username: &str,
         password: &str,
+        device_id: &str,
     ) -> Result<(String, String), ProviderError> {
         let base = validate_self_hosted_url(server_url)?;
         let user = username.trim();
@@ -108,7 +119,7 @@ impl JellyfinClient {
             .http
             .client()?
             .post(url)
-            .header(AUTHORIZATION, build_media_browser_header(None))
+            .header(AUTHORIZATION, build_media_browser_header(device_id, None))
             .header(CONTENT_TYPE, "application/json")
             .json(&json!({ "Username": user, "Pw": password }));
         let resp = self.http.send(req).await?;
@@ -165,7 +176,7 @@ impl JellyfinClient {
             .get(url)
             .header(
                 AUTHORIZATION,
-                build_media_browser_header(Some(&config.access_token)),
+                build_media_browser_header(&config.device_id, Some(&config.access_token)),
             )
             .header("X-Emby-Token", config.access_token.trim());
         let resp = self.http.send(req).await?;
@@ -194,7 +205,7 @@ impl JellyfinClient {
             .request(method, url)
             .header(
                 AUTHORIZATION,
-                build_media_browser_header(Some(&config.access_token)),
+                build_media_browser_header(&config.device_id, Some(&config.access_token)),
             )
             .header("X-Emby-Token", config.access_token.trim());
         if let Some(body) = body {
@@ -217,7 +228,7 @@ impl JellyfinClient {
             .get(url)
             .header(
                 AUTHORIZATION,
-                build_media_browser_header(Some(&config.access_token)),
+                build_media_browser_header(&config.device_id, Some(&config.access_token)),
             )
             .header("X-Emby-Token", config.access_token.trim());
         let resp = self.http.send(req).await?;

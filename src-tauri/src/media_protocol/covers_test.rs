@@ -17,8 +17,13 @@ impl CachedCover {
     }
 
     fn get(&self, if_none_match: Option<&str>, head_only: bool) -> Response<Vec<u8>> {
-        serve_cover_file(&self.0.join("cover.png"), if_none_match, head_only)
-            .expect("the cover exists")
+        serve_cover_file(
+            &self.0.join("cover.png"),
+            CACHE_CONTROL_IMMUTABLE,
+            if_none_match,
+            head_only,
+        )
+        .expect("the cover exists")
     }
 }
 
@@ -30,6 +35,20 @@ impl Drop for CachedCover {
 
 fn header_of(response: &Response<Vec<u8>>, name: header::HeaderName) -> &str {
     response.headers()[name].to_str().unwrap()
+}
+
+#[test]
+fn only_covers_of_a_server_are_asked_for_again() {
+    let route = |provider_id: &str| MediaRoute::ProviderCover {
+        provider_id: provider_id.to_string(),
+        cover_id: "1234".to_string(),
+    };
+    assert_eq!(cover_cache_control(&route("navidrome")), "no-cache");
+    assert_eq!(cover_cache_control(&route("jellyfin")), "no-cache");
+    assert_eq!(
+        cover_cache_control(&route("youtube")),
+        CACHE_CONTROL_IMMUTABLE
+    );
 }
 
 #[test]

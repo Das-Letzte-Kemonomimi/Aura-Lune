@@ -95,11 +95,11 @@ export function useSearchCategories(activeProviderIdRef: RefObject<string>) {
       return;
     }
     try {
-      const sections = await getSearchUserLibrary(provider.id);
+      const page = await getSearchUserLibrary(provider.id);
       if (userLibGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
-      const list = Array.isArray(sections) ? sections : [];
-      userLibraryCacheRef.current[provider.id] = list;
-      setUserLibrarySections(list);
+      const sections = page?.sections ?? [];
+      if (page?.is_complete) userLibraryCacheRef.current[provider.id] = sections;
+      setUserLibrarySections(sections);
     } catch {
       if (userLibGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
       setUserLibrarySections([]);

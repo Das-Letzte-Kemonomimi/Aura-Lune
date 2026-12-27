@@ -1,6 +1,8 @@
-//! The stream cache follows redirects without giving the server's token to another host.
+//! The stream cache follows redirects without giving the server's token to another host, and keeps
+//! no song of a server that is no longer connected.
 
 use super::*;
+use providers::{JellyfinConfig, JellyfinProvider, ProviderRegistry};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -41,17 +43,41 @@ fn redirect(to: &str) -> String {
     )
 }
 
-async fn download(test: &str, port: u16) -> Option<Vec<u8>> {
+/// The app's providers with only Jellyfin, at `server_url`.
+fn jellyfin_at(server_url: &str) -> Arc<ProviderRegistry> {
+    let mut registry = ProviderRegistry::new();
+    registry.register(Arc::new(JellyfinProvider::new(JellyfinConfig {
+        server_url: server_url.to_string(),
+        ..Default::default()
+    })));
+    Arc::new(registry)
+}
+
+fn providers_in(test: &str) -> ProviderRuntime {
     let dir = std::env::temp_dir().join(format!("auralune_{test}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let providers = ProviderRuntime::new(&HashMap::new(), dir);
+    *providers.registry.write_safe() = jellyfin_at("http://192.0.2.1");
+    providers
+}
+
+async fn download(test: &str, port: u16) -> Option<Vec<u8>> {
+    let providers = providers_in(test);
+    let bytes = download_with(&providers, test, port).await;
+    let _ = std::fs::remove_dir_all(&providers.data_dir);
+    bytes
+}
+
+async fn download_with(providers: &ProviderRuntime, test: &str, port: u16) -> Option<Vec<u8>> {
+    let server = ServerScope::current(providers, "jellyfin").unwrap();
     let stream = ResolvedStream {
         url: format!("http://127.0.0.1:{port}/music/Audio/tr-1/stream?static=true"),
         headers: vec![("X-Emby-Token".to_string(), TOKEN.to_string())],
         ..Default::default()
     };
-    let path = download_remote_stream_to_cache(&dir, "jellyfin", test, &stream, 1024 * 1024).await;
-    let bytes = path.map(|path| std::fs::read(path).unwrap());
-    let _ = std::fs::remove_dir_all(&dir);
-    bytes
+    let path =
+        download_remote_stream_to_cache(providers, &server, test, &stream, 1024 * 1024).await;
+    path.map(|path| std::fs::read(path).unwrap())
 }
 
 #[tokio::test]
@@ -85,4 +111,20 @@ async fn a_redirect_on_the_same_host_keeps_the_token() {
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 2);
     assert!(seen[1].contains(TOKEN), "{seen:?}");
+}
+
+#[tokio::test]
+async fn a_song_that_arrives_after_a_change_of_the_server_is_not_kept() {
+    let providers = Arc::new(providers_in("moved_on"));
+    let switched = Arc::clone(&providers);
+    let (server, _) = serve(move |head| {
+        *switched.registry.write_safe() = jellyfin_at("http://192.0.2.2");
+        audio(head)
+    });
+
+    assert_eq!(download_with(&providers, "moved_on", server).await, None);
+
+    let left = std::fs::read_dir(remote_audio_cache_dir(&providers.data_dir)).unwrap();
+    assert_eq!(left.count(), 0);
+    let _ = std::fs::remove_dir_all(&providers.data_dir);
 }

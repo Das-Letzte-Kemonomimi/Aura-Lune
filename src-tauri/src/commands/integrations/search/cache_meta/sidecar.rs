@@ -81,6 +81,10 @@ pub fn read_provider_waveform_sidecar(
 }
 
 pub fn write_provider_waveform_sidecar(audio_path: &Path, data: &TrackWaveformData) {
+    // The song was removed while it was analysed; its place may go to one of another server.
+    if !audio_path.is_file() {
+        return;
+    }
     if let Some(path) = waveform_sidecar_path(audio_path)
         && let Ok(json) = serde_json::to_string(data)
     {
