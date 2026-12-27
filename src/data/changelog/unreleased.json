@@ -14,6 +14,18 @@
     {
       "en": "Discord now shows the release cover of YouTube songs, or the picture of the video when there is none, instead of the Auralune logo.",
       "pl": "Discord pokazuje teraz okładkę wydania utworów z YouTube, a gdy jej nie ma, obraz z filmu zamiast logo Auralune."
+    },
+    {
+      "en": "Fixed audio effects, parametric EQ saving, and track exports so invalid settings, closing the EQ dialog quickly, or failed range exports no longer corrupt audio, drop edits, or leave temporary files behind.",
+      "pl": "Poprawiono efekty dźwiękowe, zapis korektora parametrycznego i eksport utworów, dzięki czemu błędne wartości, szybkie zamknięcie okna korektora ani nieudany eksport fragmentu nie psują dźwięku, nie gubią zmian ani nie zostawiają plików tymczasowych."
+    },
+    {
+      "en": "Fixed playback, radio switching, and system media controls so rapid track changes, startup preload, seeking while dragging, and playlist removals stay in sync.",
+      "pl": "Poprawiono odtwarzanie, przełączanie radia i systemowe sterowanie multimediami, aby szybkie zmiany utworów, wczytywanie przy starcie, przewijanie oraz usuwanie z playlist pozostawały spójne."
+    },
+    {
+      "en": "Fixed Windows library cleanup and folder cover matching with mixed-case paths, and prevented self-hosted server connections from following HTTPS-to-HTTP downgrades.",
+      "pl": "Poprawiono porządkowanie biblioteki i wykrywanie okładek folderów w systemie Windows przy różnej wielkości liter w ścieżkach oraz zablokowano przekierowania z HTTPS na HTTP na własnych serwerach."
     }
   ]
 }

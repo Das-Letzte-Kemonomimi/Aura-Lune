@@ -32,10 +32,13 @@ impl Player {
         announce: impl FnOnce() + Send + 'static,
     ) -> Outcome {
         let (loaded, announced) = (self.loaded.clone(), self.announced.clone());
-        let load = move |()| {
+        let load = move |(), still_latest: Box<dyn Fn() -> bool + Send + Sync>| {
             load()?;
+            if !still_latest() {
+                return Ok(false);
+            }
             loaded.lock_safe().push(name);
-            Ok(())
+            Ok(true)
         };
         let announce = move |()| {
             announce();
@@ -216,4 +219,16 @@ async fn a_file_overtaken_while_it_waits_for_its_announcement_stays_silent() {
 
     assert_eq!((first, second, third), (Ok(true), Ok(false), Ok(true)));
     assert_eq!(player.announced(), ["first", "third"]);
+}
+
+#[test]
+fn radio_stream_url_rejects_local_files_and_non_http_schemes() {
+    use super::super::radio::validate_radio_stream_url;
+
+    assert!(validate_radio_stream_url("https://stream.example.com/live").is_ok());
+    assert!(validate_radio_stream_url("  http://radio.example.com:8000/stream  ").is_ok());
+    assert!(validate_radio_stream_url("file:///etc/passwd").is_err());
+    assert!(validate_radio_stream_url("/etc/passwd").is_err());
+    assert!(validate_radio_stream_url("ftp://example.com/stream").is_err());
+    assert!(validate_radio_stream_url("").is_err());
 }

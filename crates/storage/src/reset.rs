@@ -124,7 +124,7 @@ impl AnalysisKind {
             Self::TempoKey => &["DELETE FROM tempo_key_attempts;"],
             Self::Harmony => &[
                 "DELETE FROM track_transcriptions;",
-                "DELETE FROM track_chords WHERE COALESCE(user_overrides_json, '') = '';",
+                "DELETE FROM track_chords WHERE TRIM(COALESCE(user_overrides_json, '')) IN ('', '[]', '{}');",
             ],
             Self::Sound => &["DELETE FROM track_embeddings;"],
         }

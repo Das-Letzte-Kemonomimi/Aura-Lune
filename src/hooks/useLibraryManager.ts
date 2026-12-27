@@ -26,6 +26,7 @@ export interface UseLibraryManagerOptions {
 /** The music library: its contents, what the Library tab lists, covers and scanning. */
 export function useLibraryManager({
   mainContentRef,
+  status,
   setStatus,
   setFilePath,
   setActiveTrackId,
@@ -34,6 +35,7 @@ export function useLibraryManager({
   isLibraryActive = true,
 }: UseLibraryManagerOptions) {
   const { setTrackPage, setLibrarySummary, libraryVersion, lastSelfReloadAtRef, ...data } = useLibraryData({
+    status,
     setStatus,
     setFilePath,
     setActiveTrackId,

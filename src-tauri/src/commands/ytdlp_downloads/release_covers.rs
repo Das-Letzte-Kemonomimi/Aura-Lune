@@ -91,7 +91,13 @@ pub async fn update_download_covers(
                 async move { look_up(stores, http, &song).await }
             },
             |done, total| emitter.publish_phase(PHASE, done, total),
-            |track_id, url| show_song_cover_on_discord(&state, track_id, url),
+            |track_id, url| {
+                let state = state.inner().clone();
+                let url = url.to_string();
+                drop(tokio::task::spawn_blocking(move || {
+                    show_song_cover_on_discord(&state, track_id, &url);
+                }));
+            },
         )
         .await;
     emitter.finish();

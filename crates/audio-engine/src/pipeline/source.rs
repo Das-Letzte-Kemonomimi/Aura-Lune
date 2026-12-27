@@ -30,6 +30,16 @@ impl AudioEngine {
     /// Loads `uri_or_path` unless a newer `load_uri*` call superseded it while resolving
     /// a remote `auralune-provider://` stream. Returns `true` when loaded, `false` if superseded.
     pub(crate) fn load_uri_checked(&self, uri_or_path: &str) -> Result<bool, AudioEngineError> {
+        self.load_uri_if(uri_or_path, || true)
+    }
+
+    /// Loads `uri_or_path` unless a newer load superseded it either inside the engine or
+    /// according to the caller's `still_latest` predicate (checked while holding `source_lock`).
+    pub fn load_uri_if(
+        &self,
+        uri_or_path: &str,
+        still_latest: impl Fn() -> bool,
+    ) -> Result<bool, AudioEngineError> {
         let req_gen = self.load_generation.fetch_add(1, Ordering::SeqCst) + 1;
         let is_provider_uri = uri_or_path.starts_with("auralune-provider://");
         self.loading_gen.store(req_gen, Ordering::SeqCst);
@@ -57,7 +67,7 @@ impl AudioEngine {
         };
         let _source_guard = self.source_lock.lock_safe();
 
-        if self.load_generation.load(Ordering::SeqCst) != req_gen {
+        if !still_latest() || self.load_generation.load(Ordering::SeqCst) != req_gen {
             info!(
                 "Skipping superseded source load for URI: {}",
                 domain::redact::redact_urls(&stored_uri)
@@ -158,7 +168,7 @@ impl AudioEngine {
         &self,
     ) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
         self.bump_fade_generation();
-        let (pipeline, queue_in, dsp, sink, old_deck, old_stems) = {
+        let (pipeline, queue_in, dsp, sink, old_deck, old_stems, unused_reverb) = {
             let mut inner = self.inner.lock_safe();
             inner.transport.cached_duration = None;
             inner.source.current_uri = None;
@@ -171,6 +181,7 @@ impl AudioEngine {
             inner.transport.source_gen = inner.transport.source_gen.wrapping_add(1);
             self.source_gen
                 .store(inner.transport.source_gen, Ordering::SeqCst);
+            let unused_reverb = self.unused_reverb(&inner);
             (
                 inner.pipeline.clone(),
                 inner.queue_in.clone(),
@@ -178,10 +189,12 @@ impl AudioEngine {
                 inner.sink.clone(),
                 inner.source.deck.take(),
                 inner.source.stem_mixer_elements.take(),
+                unused_reverb,
             )
         };
 
         let _ = self.close_output(&pipeline);
+        Self::park_reverb(unused_reverb);
         dsp.reset();
         self.apply_output_target(&sink);
 

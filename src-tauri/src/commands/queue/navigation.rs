@@ -191,14 +191,19 @@ pub async fn set_active_track(
     let item = state.db.queue_item_for_track(&track).await;
     let state_bg = state.inner().clone();
     let uri = track.path;
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
+    let applied = tokio::task::spawn_blocking(move || -> Result<bool, CommandError> {
+        if state_bg.engine.state() == domain::PlaybackState::Playing {
+            return Ok(false);
+        }
         crate::commands::playback::clear_radio_state(&state_bg);
         state_bg.engine.set_active_item(item);
         state_bg.engine.load_uri(&uri)?;
-        Ok(())
+        Ok(true)
     })
     .await??;
-    persist_queue_state(&state);
-    state.session_saver.request_save();
+    if applied {
+        persist_queue_state(&state);
+        state.session_saver.request_save();
+    }
     Ok(())
 }

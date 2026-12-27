@@ -63,7 +63,17 @@ impl AuraluneDsp {
             let Some((format, block_size, mut prep_params)) = need_prep else {
                 break;
             };
+            let limits = target_engine.limits();
             prep_params.engine = target_engine;
+            prep_params.pitch_semitones = prep_params
+                .pitch_semitones
+                .clamp(limits.min_pitch_semitones, limits.max_pitch_semitones);
+            prep_params.tempo_ratio = prep_params
+                .tempo_ratio
+                .clamp(limits.min_tempo_ratio, limits.max_tempo_ratio);
+            prep_params.rate_ratio = prep_params
+                .rate_ratio
+                .clamp(dsp_api::MIN_RATE_RATIO, dsp_api::MAX_RATE_RATIO);
             info!(
                 "AuraluneDsp: preparing {:?} engine on switch for {} Hz, {} channels (block_size: {})",
                 target_engine, format.sample_rate, format.channels, block_size
