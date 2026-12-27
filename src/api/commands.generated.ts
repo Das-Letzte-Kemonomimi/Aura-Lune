@@ -279,7 +279,6 @@ export const COMMAND_NAMES = [
   'set_audio_buffer_duration_ms',
   'set_audio_output',
   'set_bass_boost',
-  'set_bluetooth_codec',
   'set_card_profile',
   'set_crossfade_duration',
   'set_crossfeed_config',

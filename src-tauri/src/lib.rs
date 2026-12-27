@@ -182,7 +182,6 @@ pub fn run() {
             get_sound_profiles,
             remember_sound_profile,
             forget_sound_profile,
-            set_bluetooth_codec,
             enable_pro_audio,
             disable_pro_audio,
             set_card_profile,

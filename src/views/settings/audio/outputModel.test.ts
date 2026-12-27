@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { AudioOutputs, AudioSink } from '../../../types/audioDevices';
-import { bitDepthLabel, currentSink, isChoiceMissing, routedThrough, sampleRateLabel } from './outputModel';
+import type { AudioCardProfile, AudioOutputs, AudioSink } from '../../../types/audioDevices';
+import { bitDepthLabel, codecChoices, currentSink, isChoiceMissing, routedThrough, sampleRateLabel } from './outputModel';
 
 const sink = (name: string, kind: AudioSink['kind']): AudioSink => ({
   name,
@@ -50,5 +50,29 @@ describe('outputModel', () => {
     expect(bitDepthLabel(null)).toBeNull();
     expect(sampleRateLabel(44100)).toBe('44.1 kHz');
     expect(sampleRateLabel(null)).toBeNull();
+  });
+});
+
+describe('codecChoices', () => {
+  const profile = (name: string, codec: AudioCardProfile['bluetooth_codec']): AudioCardProfile => ({
+    name,
+    description: name,
+    available: true,
+    is_pro_audio: false,
+    bluetooth_codec: codec,
+  });
+
+  it('gives every codec profile a label of its own', () => {
+    const choices = codecChoices([
+      profile('off', null),
+      profile('a2dp-sink', 'Aac'),
+      profile('a2dp-sink-aptx_ll', { Other: 'aptX-LL' }),
+      profile('a2dp-sink-aptx_ll_duplex', { Other: 'aptX-LL' }),
+    ]);
+    expect(choices).toEqual([
+      { profile: 'a2dp-sink', label: 'AAC' },
+      { profile: 'a2dp-sink-aptx_ll', label: 'aptX-LL (a2dp-sink-aptx_ll)' },
+      { profile: 'a2dp-sink-aptx_ll_duplex', label: 'aptX-LL (a2dp-sink-aptx_ll_duplex)' },
+    ]);
   });
 });

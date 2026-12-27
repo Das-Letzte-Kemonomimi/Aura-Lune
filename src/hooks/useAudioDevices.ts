@@ -77,10 +77,10 @@ export function useAudioDevices({ showMessage, loc }: UseAudioDevicesOptions) {
     }
   }, [loc.common.errorPrefix, loc.notifications.cardProfileActivated, refreshDevices, showMessage]);
 
-  const handleSetBluetoothCodec = useCallback(async (cardName: string, codec: string) => {
+  const handleSetBluetoothCodec = useCallback(async (cardName: string, profile: string, codecLabel: string) => {
     try {
-      await invoke('set_bluetooth_codec', { cardName, codec });
-      showMessage(fmt(loc.notifications.bluetoothCodecChanged, codec));
+      await invoke('set_card_profile', { cardName, profile });
+      showMessage(fmt(loc.notifications.bluetoothCodecChanged, codecLabel));
       await refreshDevices();
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
