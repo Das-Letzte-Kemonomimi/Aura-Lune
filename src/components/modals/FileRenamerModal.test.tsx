@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTranslations } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
@@ -60,5 +60,29 @@ describe('FileRenamerModal', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe(fmt(loc.renamePartial, 0, 3));
     expect(onRenamedSuccess).not.toHaveBeenCalled();
+  });
+
+  it('waits for the names of a changed pattern before it renames', async () => {
+    invokeMock.mockResolvedValue(previews);
+    render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} currentLang="en" />);
+    const renameButton = await screen.findByRole<HTMLButtonElement>('button', { name: fmt(loc.renameBtn, 3) });
+    expect(renameButton.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: loc.presetArtistTitle }));
+    expect(renameButton.disabled).toBe(true);
+
+    await waitFor(() => expect(renameButton.disabled).toBe(false));
+  });
+
+  it('does not rename by the old names when the new ones could not be worked out', async () => {
+    invokeMock.mockResolvedValue(previews);
+    render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} currentLang="en" />);
+    await screen.findByRole('button', { name: fmt(loc.renameBtn, 3) });
+
+    invokeMock.mockRejectedValue(new Error('bad pattern'));
+    fireEvent.click(screen.getByRole('button', { name: loc.presetArtistTitle }));
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: fmt(loc.renameBtn, 0) }).disabled).toBe(true);
   });
 });
