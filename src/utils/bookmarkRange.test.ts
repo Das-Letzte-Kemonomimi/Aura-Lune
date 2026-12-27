@@ -14,6 +14,15 @@ describe('findBookmarkRange', () => {
     expect(names('Verse', 'Chorus', 'Bridge')).toEqual(['Verse', 'Chorus']);
   });
 
+  it('ends at the first bookmark after a named start', () => {
+    expect(names('Verse', 'Start', 'Solo', 'Outro')).toEqual(['Start', 'Solo']);
+  });
+
+  it('takes the first two when nothing follows the named start', () => {
+    expect(names('Intro', 'Start')).toEqual(['Intro', 'Start']);
+    expect(names('Intro', 'Verse', 'Start')).toEqual(['Intro', 'Verse']);
+  });
+
   it('finds nothing with fewer than two bookmarks', () => {
     expect(findBookmarkRange(bookmarks('Start'))).toBeNull();
   });

@@ -157,6 +157,15 @@ export function useTranscodeManager({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs only when the dialog opens
   }, [isExportOpen]);
 
+  /** The switch in the form. Fields that are both still empty take the active loop, so it can be seen. */
+  const handleApplyRangeChange = useCallback((apply: boolean) => {
+    setTranscodeApplyRange(apply);
+    if (!apply || transcodeRangeA.trim() || transcodeRangeB.trim()) return;
+    if (loopPointA === null && loopPointB === null) return;
+    setTranscodeRangeA(loopPointA !== null ? formatTimeMs(loopPointA) : '0:00.000');
+    setTranscodeRangeB(loopPointB !== null ? formatTimeMs(loopPointB) : '');
+  }, [transcodeRangeA, transcodeRangeB, loopPointA, loopPointB]);
+
   const updateTranscodeOutputFilename = useCallback(
     (
       sourcePath?: string,
@@ -168,11 +177,11 @@ export function useTranscodeManager({
       const curSource = sourcePath || filePath;
       if (!curSource) return;
       const range = (applyRange ?? transcodeApplyRange)
-        ? resolveExportRange(rangeAVal ?? transcodeRangeA, rangeBVal ?? transcodeRangeB, loopPointA, loopPointB)
+        ? resolveExportRange(rangeAVal ?? transcodeRangeA, rangeBVal ?? transcodeRangeB)
         : null;
       setTranscodeOutput(rangeExportPath(curSource, format || transcodeFormat, range));
     },
-    [filePath, transcodeFormat, transcodeApplyRange, transcodeRangeA, transcodeRangeB, loopPointA, loopPointB]
+    [filePath, transcodeFormat, transcodeApplyRange, transcodeRangeA, transcodeRangeB]
   );
 
   const handlePickTranscodeSource = useCallback(async () => {
@@ -356,7 +365,7 @@ export function useTranscodeManager({
   const handleTranscode = useCallback(async () => {
     if (isTranscoding || isCheckingTargetRef.current) return;
     const range = transcodeApplyRange
-      ? resolveExportRange(transcodeRangeA, transcodeRangeB, loopPointA, loopPointB)
+      ? resolveExportRange(transcodeRangeA, transcodeRangeB)
       : null;
     if (range && range.endMs !== null && range.endMs <= range.startMs) {
       showMessage(loc.settings.transcodeEndMustBeGreater, true);
@@ -425,9 +434,7 @@ export function useTranscodeManager({
     reverbLevel,
     transcodeApplyRange,
     transcodeRangeA,
-    loopPointA,
     transcodeRangeB,
-    loopPointB,
     loc.settings.transcodeEndMustBeGreater,
     filePath,
     transcodeOutput,
@@ -460,7 +467,7 @@ export function useTranscodeManager({
     transcodeApplyDsp,
     setTranscodeApplyDsp,
     transcodeApplyRange,
-    setTranscodeApplyRange,
+    setTranscodeApplyRange: handleApplyRangeChange,
     transcodeRangeA,
     setTranscodeRangeA,
     transcodeRangeB,

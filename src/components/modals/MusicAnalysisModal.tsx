@@ -70,6 +70,8 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
   const titleId = useId();
   const displayTitle = trackTitle || t.player.track;
   const displayArtist = trackArtist || t.player.artist;
+  // A new track starts these views afresh, so a late result of the last one cannot land in them.
+  const trackKey = trackId ?? trackPath;
   const [activeTab, setActiveTab] = useState<AnalysisTab>(
     initialTab
   );
@@ -129,6 +131,7 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
         <React.Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner /></div>}>
           {activeTab === 'chords' && (
             <ChordTimelineView
+              key={trackKey}
               trackId={trackId}
               trackPath={trackPath}
               trackTitle={displayTitle}
@@ -160,6 +163,7 @@ export const MusicAnalysisModal: React.FC<MusicAnalysisModalProps> = ({
 
           {activeTab === 'stems' && (
             <StemMixerModal
+              key={trackKey}
               isOpen={true}
               onClose={onClose}
               trackId={trackId}
