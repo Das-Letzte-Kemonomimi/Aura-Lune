@@ -1,5 +1,6 @@
 import { useAudioMasteringEffects } from '../../hooks/useAudioMasteringEffects';
 import { useAudioSettings } from '../../hooks/useAudioSettings';
+import { useSignatureProfiles } from '../../hooks/libraryPlayback/useSignatureProfiles';
 import { useBitPerfectReset } from '../../hooks/useBitPerfectReset';
 import { useDspManager } from '../../hooks/useDspManager';
 import type { useLibraryManager } from '../../hooks/useLibraryManager';
@@ -30,8 +31,18 @@ export function useDspDomain({ player, preferences, library }: UseDspDomainOptio
   });
   const effects = useAudioMasteringEffects({ status, setStatus, showMessage, loc });
   const { handleResetBitPerfect, handleTurnOffStage } = useBitPerfectReset({ status, setStatus, showMessage, loc, dsp, effects, audio });
+  const { handleApplySignatureProfile } = useSignatureProfiles({
+    engine: status.engine,
+    setStatus,
+    persistDspSettings: dsp.persistDspSettings,
+    applyLimiter: effects.applyLimiter,
+    applyStereoWidener: effects.applyStereoWidener,
+    applyCrossfeed: audio.applyCrossfeed,
+    showMessage,
+    loc,
+  });
 
-  return joinManagers([audio, dsp, soundProfiles, effects, { handleResetBitPerfect, handleTurnOffStage }]);
+  return joinManagers([audio, dsp, soundProfiles, effects, { handleApplySignatureProfile }, { handleResetBitPerfect, handleTurnOffStage }]);
 }
 
 export type DspDomain = ReturnType<typeof useDspDomain>;
