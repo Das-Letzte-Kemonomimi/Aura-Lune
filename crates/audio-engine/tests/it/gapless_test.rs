@@ -416,6 +416,14 @@ fn slowed_playback_of_a_file_that_states_its_end_is_not_cut_off() {
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
     for name in ["tagged/tone.m4a", "tagged/tone.opus"] {
         let (engine, capture) = capturing_engine(0);
+        // GStreamer's base and good plugins, all that CI has on Linux, cannot decode AAC.
+        let has_aac = ["avdec_aac", "faad", "fdkaacdec", "mfaacdec"]
+            .iter()
+            .any(|decoder| gst::ElementFactory::find(decoder).is_some());
+        if name.ends_with(".m4a") && !has_aac {
+            eprintln!("skipped {name}: no AAC decoder");
+            continue;
+        }
         engine
             .set_dsp_params(DspParams::new(DspEngine::SoundTouch, 0.0, 0.5, 1.0).expect("params"))
             .expect("tempo");

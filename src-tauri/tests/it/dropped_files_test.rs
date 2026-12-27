@@ -1,7 +1,9 @@
 //! What files that are dropped, picked or opened show in the queue.
 
 use crate::session_restore_test::{dummy_track, temp_test_dir};
-use auralune_desktop::commands::library::{describe_paths, library_track, library_tracks_at};
+use auralune_desktop::commands::library::describe_paths;
+#[cfg(unix)]
+use auralune_desktop::commands::library::{library_track, library_tracks_at};
 use std::path::{Path, PathBuf};
 use storage::Database;
 
