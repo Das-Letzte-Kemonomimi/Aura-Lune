@@ -362,6 +362,9 @@ pub struct AudioEngine {
     reverb_target: Arc<AtomicBool>,
     /// Prevents stacking multiple deferred `IDLE` probes if `reverb` toggles while paused.
     reverb_probe_pending: Arc<AtomicBool>,
+    /// Set by a deferred `IDLE` probe when it unlinks `freeverb` after `relink_reverb` timed out;
+    /// `poll_events` parks `freeverb` on the control plane.
+    reverb_park_pending: Arc<AtomicBool>,
     /// Measures the audio being heard for the visualizers and level meters.
     analyser: Arc<Analyser>,
 }

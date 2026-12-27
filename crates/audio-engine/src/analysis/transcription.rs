@@ -232,7 +232,7 @@ pub fn export_transcription_to_midi(notes: &[DetectedNote], bpm: f64) -> Vec<u8>
             let duration_ticks = (note.duration_ms as f64 * safe_bpm * ppq as f64 / 60000.0)
                 .round()
                 .max(1.0) as u32;
-            let off_ticks = onset_ticks + duration_ticks;
+            let off_ticks = onset_ticks.saturating_add(duration_ticks);
 
             // Note On (0x90)
             track_events.push((
@@ -299,7 +299,7 @@ pub fn export_transcription_to_midi(notes: &[DetectedNote], bpm: f64) -> Vec<u8>
 }
 
 fn write_midi_vlq(mut value: u32, out: &mut Vec<u8>) {
-    let mut buf = [0u8; 4];
+    let mut buf = [0u8; 5];
     let mut count = 0;
     buf[count] = (value & 0x7F) as u8;
     value >>= 7;

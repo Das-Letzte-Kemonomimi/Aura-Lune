@@ -130,7 +130,11 @@ pub(super) fn build_stereo_widener() -> Result<(gst::Element, WidenerControl), A
             };
             let config = widener_cfg_clone.load_rt();
             // The stereo widener only processes a 2-channel stereo stream.
-            if !config.enabled || config.width <= 0.0 || channels.load(Ordering::Relaxed) != 2 {
+            if !config.enabled
+                || !config.width.is_finite()
+                || config.width <= 0.0
+                || channels.load(Ordering::Relaxed) != 2
+            {
                 return gst::PadProbeReturn::Ok;
             }
             let buffer_mut = buffer.make_mut();

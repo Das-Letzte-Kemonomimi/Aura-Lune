@@ -559,16 +559,24 @@ fn send_server_play(state: &AppState, play: ServerPlay) {
 /// Ends the open play event as `interrupted` and writes it synchronously. Called from
 /// `shutdown::on_exit` after [`stop_playback_ticker`], the same way the queue is saved.
 pub fn flush_listening_on_exit(state: &AppState) {
+    PLAY_RESETS.fetch_add(1, Ordering::Relaxed);
     let (wall_secs, _) = wall_clock();
     let updates = LISTENING
         .lock_safe()
         .flush_all(EndReason::Interrupted, wall_secs);
-    for update in updates {
-        if let Err(e) = state
-            .rt
-            .block_on(state.db.upsert_play_event(&PlayEventUpsert::from(&update)))
-        {
-            warn!("Failed to save the play event on quit: {}", e);
-        }
+    if updates.is_empty() {
+        return;
     }
+    state.rt.block_on(async {
+        let _write_guard = PLAY_WRITES.lock().await;
+        for update in updates {
+            if let Err(e) = state
+                .db
+                .upsert_play_event(&PlayEventUpsert::from(&update))
+                .await
+            {
+                warn!("Failed to save the play event on quit: {}", e);
+            }
+        }
+    });
 }

@@ -124,6 +124,10 @@ export function useRecapSoundtrack({ enabled, trackId, paused }: RecapSoundtrack
     const channel = channelRef.current;
     if (!enabled || !channel) return;
     if (paused) {
+      if (channel.fade !== null) {
+        cancelAnimationFrame(channel.fade);
+        channel.fade = null;
+      }
       channel.audio.pause();
       return;
     }
