@@ -154,6 +154,66 @@
     {
       "en": "On Linux, the app now finds music, download and picture folders with translated names, such as Muzyka.",
       "pl": "W systemie Linux aplikacja znajduje teraz foldery muzyki, pobranych plików i obrazów o przetłumaczonych nazwach, takich jak Muzyka."
+    },
+    {
+      "en": "In the queue, Enter and Delete now act on the button you are on instead of playing or removing a song.",
+      "pl": "W kolejce Enter i Delete działają teraz na wybrany przycisk, zamiast odtwarzać lub usuwać utwór."
+    },
+    {
+      "en": "With shuffle on, the move options and Play next in the menu of a song in the queue now follow the order you see.",
+      "pl": "Przy włączonym losowaniu opcje przenoszenia i „Odtwórz jako następny” w menu utworu w kolejce działają teraz według widocznej kolejności."
+    },
+    {
+      "en": "Dragging, selecting and removing songs in the queue now stays on the right song when the next one starts or the queue is still loading.",
+      "pl": "Przeciąganie, zaznaczanie i usuwanie utworów w kolejce dotyczy teraz właściwego utworu także wtedy, gdy zaczyna się następny lub kolejka dopiero się wczytuje."
+    },
+    {
+      "en": "When a song cannot be played, the library again marks the song that is really playing, and bookmarks go to that song.",
+      "pl": "Gdy utworu nie da się odtworzyć, biblioteka znów zaznacza utwór, który naprawdę gra, i to do niego trafiają zakładki."
+    },
+    {
+      "en": "Changing how new songs join the queue now also applies right away to files opened from the file manager.",
+      "pl": "Zmiana sposobu dodawania utworów do kolejki od razu działa także dla plików otwieranych z menedżera plików."
+    },
+    {
+      "en": "Playlists: changing the cover keeps the name and description you typed, and the Add songs window keeps your selection when adding fails.",
+      "pl": "Playlisty: zmiana okładki nie kasuje wpisanej nazwy i opisu, a okno dodawania utworów zachowuje wybór, gdy dodanie się nie uda."
+    },
+    {
+      "en": "Saving new rules for an open smart playlist shows its new songs right away.",
+      "pl": "Po zapisaniu nowych reguł otwartej inteligentnej playlisty od razu widać jej nowe utwory."
+    },
+    {
+      "en": "Search no longer gets stuck on a loading page when you start a new search while an album or playlist is opening, and it no longer shows pages of the service or account you switched from.",
+      "pl": "Wyszukiwarka nie zatrzymuje się już na ekranie ładowania, gdy zaczniesz nowe wyszukiwanie w trakcie otwierania albumu lub playlisty, i nie pokazuje stron poprzedniego serwisu ani konta."
+    },
+    {
+      "en": "The cover picker now tells you when a cover could not be applied or uploaded.",
+      "pl": "Okno wyboru okładki informuje teraz, gdy okładki nie udało się ustawić lub wgrać."
+    },
+    {
+      "en": "The floating lyrics always stay within reach when the window gets smaller, and return to their place when it is large again.",
+      "pl": "Pływające okno z tekstem piosenki pozostaje w zasięgu po zmniejszeniu okna aplikacji i wraca na swoje miejsce po jego powiększeniu."
+    },
+    {
+      "en": "The suggested backup file name now uses your local date.",
+      "pl": "Proponowana nazwa pliku kopii zapasowej zawiera teraz datę lokalną."
+    },
+    {
+      "en": "The A–Z strip next to the song list now jumps to the right place when some titles or artists start with a number or symbol.",
+      "pl": "Pasek A–Z obok listy utworów przenosi teraz we właściwe miejsce, także gdy część tytułów lub wykonawców zaczyna się od cyfry lub symbolu."
+    },
+    {
+      "en": "Bluetooth headphones on Linux: the codec list now names each codec correctly, and you can really switch to SBC.",
+      "pl": "Słuchawki Bluetooth w systemie Linux: lista kodeków poprawnie nazywa każdy kodek i można faktycznie przełączyć się na SBC."
+    },
+    {
+      "en": "\"Show in folder\" now also works on simple Linux desktops, and save dialogs suggest a valid file name for playlists such as \"AC/DC\".",
+      "pl": "„Pokaż w folderze” działa teraz także w prostych środowiskach Linuksa, a okna zapisu proponują poprawną nazwę pliku dla playlist takich jak „AC/DC”."
+    },
+    {
+      "en": "On Windows, clicking the tray icon now brings back a minimized window instead of hiding it.",
+      "pl": "W systemie Windows kliknięcie ikony w zasobniku przywraca teraz zminimalizowane okno, zamiast je ukrywać."
     }
   ]
 }
