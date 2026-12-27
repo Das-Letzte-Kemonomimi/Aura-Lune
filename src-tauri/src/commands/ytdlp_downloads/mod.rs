@@ -1,8 +1,10 @@
 //! Tauri commands and background queue manager for `yt-dlp` audio downloads.
 
 pub mod args;
+mod cover;
 pub mod manager;
 pub mod probe;
+mod tags;
 
 pub use manager::{
     YtDlpDownloadManager, YtDlpEnqueueRequest, YtDlpItemDoneEvent, YtDlpJobDto, YtDlpJobItemDto,

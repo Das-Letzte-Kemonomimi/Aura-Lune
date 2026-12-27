@@ -1392,3 +1392,71 @@ async fn a_finished_download_replaces_the_stream_that_waits_in_the_queue() {
     assert_eq!(ids, [None, Some(track)]);
     assert_eq!(saves.load(std::sync::atomic::Ordering::Relaxed), 1);
 }
+
+#[tokio::test]
+async fn album_songs_get_their_tags_and_stay_one_album() {
+    let sb = TestSandbox::new("album-tags");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    // As yt-dlp reports them. The numbers in the list are the place on the album.
+    let song = |id: &str, index: u32, artists: &str| {
+        format!(
+            r#"mkdir -p "$out_dir/_/_/_/{id}/Album"
+cp "$fix" "$out_dir/_/_/_/{id}/Album/{id}.opus"
+printf 'AURALUNE_DONE\t{id}\thttps://www.youtube.com/watch?v={id}\t"%s"\t%s\t3\n' "$out_dir/_/_/_/{id}/Album/{id}.opus" '{{"title":"{id}","track":"Song {id}","artists":[{artists}],"album":"Record","release_date":"20130520","playlist_index":{index},"playlist_count":13,"playlist_id":"OLAK5uy_x"}}'
+"#
+        )
+    };
+    let body = [
+        song("one", 2, r#""Band""#),
+        song("two", 7, r#""Band","Guest""#),
+        song("three", 8, r#""Band","Guest","Other""#),
+    ]
+    .concat();
+
+    let job = download_into(
+        &sb,
+        &db,
+        "https://music.youtube.com/playlist?list=OLAK5uy_x",
+        &body,
+    )
+    .await;
+
+    assert_eq!(job.state, DownloadJobState::Completed);
+    let mut songs: Vec<_> = job
+        .items
+        .iter()
+        .map(|item| item.track.as_ref().unwrap())
+        .map(|t| (t.title.as_str(), t.artist.as_str(), t.track_no, t.year))
+        .collect();
+    songs.sort_by_key(|song| song.2);
+    assert_eq!(
+        songs,
+        [
+            ("Song one", "Band", Some(2), Some(2013)),
+            ("Song two", "Band; Guest", Some(7), Some(2013)),
+            ("Song three", "Band; Guest; Other", Some(8), Some(2013)),
+        ]
+    );
+    let albums = db.list_albums().await.unwrap();
+    let albums: Vec<_> = albums
+        .iter()
+        .map(|a| (a.title.as_str(), a.album_artist.as_str()))
+        .collect();
+    assert_eq!(albums, [("Record", "Band")]);
+
+    // A repeat finds the tagged songs and adds no copies.
+    let again = download_into(
+        &sb,
+        &db,
+        "https://music.youtube.com/playlist?list=OLAK5uy_x",
+        &body,
+    )
+    .await;
+    assert_eq!(again.completed_items, 3);
+    assert_eq!(
+        std::fs::read_dir(sb.dest_dir.join("Album"))
+            .unwrap()
+            .count(),
+        3
+    );
+}
