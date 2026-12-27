@@ -4,6 +4,7 @@ use crate::sql_helpers::{
     SQLITE_IN_CHUNK, in_placeholders, prune_empty_album_conn, prune_empty_albums_conn,
 };
 use crate::{Database, StorageError, TrackMetadataUpdate};
+use domain::album_grouping::UNKNOWN_ALBUM;
 use std::collections::HashSet;
 
 impl Database {
@@ -143,13 +144,11 @@ impl Database {
                 .await?
                 .flatten();
 
-        let mut album_id = None;
-        if let Some(al_title) = album_title {
-            let al_artist = album_artist.unwrap_or(artist);
-            let id =
-                Self::upsert_album_conn(&mut tx, al_title, al_artist, year, None, None).await?;
-            album_id = Some(id);
-        }
+        // Without an album the song goes where a scan puts an untagged file.
+        let al_title = album_title.unwrap_or(UNKNOWN_ALBUM);
+        let al_artist = album_artist.unwrap_or(artist);
+        let album_id =
+            Self::upsert_album_conn(&mut tx, al_title, al_artist, year, None, None).await?;
 
         let normalized_genre = genre.and_then(|g| domain::genre::join_genres([g]));
         let normalized_composer = composer.and_then(|c| domain::genre::join_genres([c]));
@@ -162,7 +161,7 @@ impl Database {
                 artist = ?2,
                 album_artist = ?3,
                 album_artist_tag = NULLIF(TRIM(?3), ''),
-                album_id = COALESCE(?4, album_id),
+                album_id = ?4,
                 track_no = ?5,
                 disc_no = ?6,
                 genre = ?7,
@@ -184,8 +183,8 @@ impl Database {
         .execute(&mut *tx)
         .await?;
 
-        if let (Some(old_aid), Some(new_aid)) = (old_album_id, album_id)
-            && old_aid != new_aid
+        if let Some(old_aid) = old_album_id
+            && old_aid != album_id
         {
             prune_empty_album_conn(&mut tx, old_aid).await?;
         }

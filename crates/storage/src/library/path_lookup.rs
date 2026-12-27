@@ -8,35 +8,40 @@ use sqlx::Row;
 use std::collections::{HashMap, HashSet};
 
 impl Database {
-    fn strip_file_scheme(s: &str) -> std::borrow::Cow<'_, str> {
-        let stripped = domain::paths::strip_file_uri_str(s);
-        if stripped.contains('%')
-            && let Some(decoded) = domain::percent::decode(&stripped)
-        {
-            return std::borrow::Cow::Owned(
-                domain::paths::strip_verbatim_prefix_str(&decoded).into_owned(),
-            );
-        }
-        stripped
-    }
-
+    /// Every spelling a stored path may have, the most likely one first. In a `file://` URI `%20`
+    /// means a space; in a plain path it is more likely part of the name.
     fn path_candidates(raw: &str) -> Vec<String> {
-        let clean = Self::strip_file_scheme(raw);
-        let mut out = Vec::with_capacity(4);
+        let as_written = domain::paths::strip_file_uri_str(raw).into_owned();
+        let decoded = as_written
+            .contains('%')
+            .then(|| domain::percent::decode(&as_written))
+            .flatten()
+            .map(|path| domain::paths::strip_verbatim_prefix_str(&path).into_owned());
+        let readings = if domain::paths::has_file_scheme(raw) {
+            [decoded, Some(as_written)]
+        } else {
+            [Some(as_written), decoded]
+        };
+
+        let mut out: Vec<String> = Vec::with_capacity(8);
         let mut push_unique = |s: String| {
             if !out.contains(&s) {
                 out.push(s);
             }
         };
-        push_unique(clean.to_string());
-        if domain::paths::is_windows_path(&clean) {
-            let back = clean.replace('/', "\\");
-            let fwd = clean.replace('\\', "/");
-            push_unique(back);
-            push_unique(fwd.clone());
-            push_unique(format!("file:///{fwd}"));
-        } else {
-            push_unique(format!("file://{clean}"));
+        for path in readings.into_iter().flatten() {
+            if domain::paths::is_windows_path(&path) {
+                let back = path.replace('/', "\\");
+                let fwd = path.replace('\\', "/");
+                push_unique(path);
+                push_unique(back);
+                push_unique(fwd.clone());
+                push_unique(format!("file:///{fwd}"));
+            } else {
+                let uri = format!("file://{path}");
+                push_unique(path);
+                push_unique(uri);
+            }
         }
         out
     }
@@ -161,29 +166,15 @@ impl Database {
         &self,
         path_or_uri: &str,
     ) -> Result<Option<TrackRecord>, StorageError> {
-        let candidates = Self::path_candidates(path_or_uri);
-        let placeholders = in_placeholders(candidates.len());
-
-        let track_sql = format!("SELECT * FROM tracks WHERE path IN ({placeholders}) LIMIT 1;");
-        let mut query = sqlx::query_as::<_, TrackRecord>(sqlx::AssertSqlSafe(track_sql));
-        for c in &candidates {
-            query = query.bind(c);
+        // The bulk lookup knows which spelling goes first, and that a merged duplicate copy stands
+        // for the track it was merged into.
+        let found = self
+            .find_track_ids_by_paths_or_uris(&[path_or_uri.to_string()])
+            .await?;
+        match found.get(path_or_uri) {
+            Some(&id) => self.get_track_by_id(id).await,
+            None => Ok(None),
         }
-        let res = query.fetch_optional(&self.pool).await?;
-        if res.is_some() {
-            return Ok(res);
-        }
-
-        // A merged duplicate copy resolves to the track it was merged into.
-        let alias_sql = format!(
-            "SELECT t.* FROM track_path_aliases al JOIN tracks t ON t.id = al.track_id WHERE al.path IN ({placeholders}) LIMIT 1;"
-        );
-        let mut alias_query = sqlx::query_as::<_, TrackRecord>(sqlx::AssertSqlSafe(alias_sql));
-        for c in &candidates {
-            alias_query = alias_query.bind(c);
-        }
-        let aliased = alias_query.fetch_optional(&self.pool).await?;
-        Ok(aliased)
     }
 
     /// Finds the track whose path is `name` or ends with it: a bare file name or a relative path.

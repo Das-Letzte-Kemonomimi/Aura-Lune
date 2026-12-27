@@ -374,3 +374,17 @@ fn the_number_goes_before_the_extension_only() {
         assert_eq!(numbered_path(Path::new(path), 2), PathBuf::from(expected));
     }
 }
+
+#[test]
+fn a_path_with_letters_of_several_bytes_near_its_start_is_left_alone() {
+    for path in [
+        "/mnt/音楽/a.flac",
+        "/home/żaneta/a.flac",
+        r"D:\音楽\a.flac",
+        "音",
+    ] {
+        assert_eq!(strip_file_uri_str(path), path);
+    }
+    assert_eq!(strip_file_uri_str("file:///音楽/a.flac"), "/音楽/a.flac");
+    assert_eq!(strip_file_uri_str("file://localhosó/a"), "localhosó/a");
+}
