@@ -50,6 +50,30 @@
     {
       "en": "Playlist files now also work with songs whose names start with # or contain signs like %20, and with playlists saved by some Windows programs.",
       "pl": "Pliki playlist działają teraz także z utworami, których nazwy zaczynają się od # lub zawierają znaki takie jak %20, oraz z playlistami zapisanymi przez niektóre programy dla Windows."
+    },
+    {
+      "en": "Songs added to the queue while a radio station, a single file or the last song of a cleared queue plays now wait their turn instead of being skipped.",
+      "pl": "Utwory dodane do kolejki, gdy gra stacja radiowa, pojedynczy plik albo ostatni utwór z wyczyszczonej kolejki, czekają teraz na swoją kolej i nie są pomijane."
+    },
+    {
+      "en": "Slowed-down M4A and Opus songs now play to their end, and the end of a song is no longer cut when the next one has a different sample rate.",
+      "pl": "Zwolnione utwory M4A i Opus grają teraz do końca, a końcówka utworu nie jest już ucinana, gdy następny ma inną częstotliwość próbkowania."
+    },
+    {
+      "en": "After a restart, a streamed song that fails to load at first keeps its saved position, and pressing Pause while it loads now works.",
+      "pl": "Po ponownym uruchomieniu utwór ze streamingu, którego nie udało się od razu wczytać, zachowuje zapisane miejsce, a pauza wciśnięta podczas wczytywania działa."
+    },
+    {
+      "en": "Desktop media controls and Discord now show when the queue has finished, and on Linux the desktop's own seek bar and its button to open the player work.",
+      "pl": "Systemowe sterowanie multimediami i Discord pokazują teraz, że kolejka się skończyła, a w Linuksie działają też systemowy pasek przewijania i przycisk otwierający odtwarzacz."
+    },
+    {
+      "en": "The mute keyboard shortcut now brings back the previous volume instead of jumping to full volume.",
+      "pl": "Skrót klawiszowy wyciszenia przywraca teraz poprzednią głośność, zamiast ustawiać ją na maksimum."
+    },
+    {
+      "en": "Discord no longer shows the length of the previous song for a radio station, and it now shows songs whose title or artist is a single character.",
+      "pl": "Discord nie pokazuje już przy stacji radiowej długości poprzedniego utworu i wyświetla utwory, których tytuł lub wykonawca to jeden znak."
     }
   ]
 }
