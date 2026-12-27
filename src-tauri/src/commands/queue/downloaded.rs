@@ -12,7 +12,8 @@ use storage::{Database, TrackRecord};
 /// How long a drive may take to say whether the downloaded files are there.
 const FILE_CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 
-fn video_id_of(uri: &str) -> Option<String> {
+/// The video a queue address of a YouTube song names.
+pub(crate) fn video_id_of(uri: &str) -> Option<String> {
     let (provider_id, kind, video_id) = parse_logical_uri(uri)?;
     (provider_id == PROVIDER_ID && kind == CatalogItemKind::Track).then_some(video_id)
 }

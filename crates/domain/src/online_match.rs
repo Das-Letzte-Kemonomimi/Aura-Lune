@@ -248,7 +248,7 @@ pub fn strip_noise(title: &str) -> String {
 }
 
 /// The words of `text` in order, without case, accents and punctuation.
-fn words_key(text: &str) -> String {
+pub(crate) fn words_key(text: &str) -> String {
     fold_title_for_match(text)
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -326,7 +326,7 @@ pub fn online_artists(text: &str) -> Vec<String> {
 }
 
 /// The identity of an artist who can be matched: none for unknown and various artists.
-fn artist_key(name: &str) -> Option<String> {
+pub(crate) fn artist_key(name: &str) -> Option<String> {
     let key = artist_match_key(name);
     let named = !key.is_empty()
         && !is_various_artists(name)

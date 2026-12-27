@@ -27,6 +27,9 @@ pub(super) struct CoverSearch {
     pub(super) album: String,
     pub(super) cache_key: String,
     pub(super) track_id: Option<i64>,
+    pub(super) duration_ms: u64,
+    /// Whether the song was uploaded to YouTube, where titles hold more than the song's name.
+    pub(super) is_youtube: bool,
 }
 
 impl CoverSearch {
@@ -69,14 +72,16 @@ async fn resolve_cover_lookup(db: &storage::Database, search: &CoverSearch) -> C
     let Ok(Some(ctx)) = db.get_album_cover_context(album_id).await else {
         return lookup;
     };
+    // All songs without an album share this row. Nothing about it is true for one of them.
+    if metadata::cover_query::is_unknown_album(&ctx.album.title) {
+        return lookup;
+    }
     lookup.context = crate::commands::metadata::album_lookup_context_from_storage(&ctx);
     lookup.release_mbid = ctx.release_mbid;
     let album = ctx.album;
     lookup.album_id = Some(album.id);
     lookup.remote_cover_url = album.remote_cover_url.filter(|u| is_web_url(u));
-    if !metadata::cover_query::is_unknown_album(&album.title) {
-        lookup.album = album.title;
-    }
+    lookup.album = album.title;
     if !metadata::cover_query::is_neutral_artist(&album.album_artist) {
         lookup.artist = album.album_artist;
     }
@@ -94,6 +99,9 @@ enum Found {
     Approximate(String),
 }
 
+/// Nothing was found, but not every store answered.
+struct Unanswered;
+
 fn public_url(candidate: metadata::CoverCandidateDto) -> Option<String> {
     let url = if candidate.thumbnail_url.is_empty() {
         candidate.full_url
@@ -109,11 +117,11 @@ async fn search_stores(
     sources: &CoverSources<'_>,
     lookup: &CoverLookup,
     search: &CoverSearch,
-) -> Option<Found> {
+) -> Result<Option<Found>, Unanswered> {
     if let Some(mbid) = &lookup.release_mbid
         && let Some(url) = sources.stores.release_front_url(mbid).await
     {
-        return Some(Found::Album(url));
+        return Ok(Some(Found::Album(url)));
     }
     let album = sources
         .stores
@@ -126,28 +134,49 @@ async fn search_stores(
         )
         .await;
     if let Some(url) = album.and_then(public_url) {
-        return Some(Found::Album(url));
+        return Ok(Some(Found::Album(url)));
     }
-    let song = sources
-        .stores
-        .find_song_cover(&search.artist, &search.title)
-        .await;
-    if let Some(url) = song.and_then(public_url) {
-        return Some(Found::Song(url));
+    let mut nothing = Ok(None);
+    if search.is_youtube {
+        let release =
+            sources
+                .stores
+                .find_release_cover(&search.title, &search.artist, search.duration_ms);
+        match release.await {
+            metadata::ReleaseCover::Found { thumbnail_url, .. } => {
+                return Ok(Some(Found::Song(thumbnail_url)));
+            }
+            metadata::ReleaseCover::NotFound => {}
+            metadata::ReleaseCover::Unanswered => nothing = Err(Unanswered),
+        }
+    } else {
+        let song = sources
+            .stores
+            .find_song_cover(&search.artist, &search.title)
+            .await;
+        if let Some(url) = song.and_then(public_url) {
+            return Ok(Some(Found::Song(url)));
+        }
+    }
+    if metadata::cover_query::is_unknown_album(&lookup.album) {
+        return nothing;
     }
     // The closest match asks the same stores again.
     if sources.stores.went_unanswered() {
-        return None;
+        return nothing;
     }
     let closest = sources
         .stores
         .find_closest_cover_for_album(&lookup.album, &lookup.artist, &lookup.context, sources.mb)
-        .await?;
+        .await;
+    let Some(closest) = closest else {
+        return nothing;
+    };
     info!(
         "Discord cover for '{}': approximate match '{}'",
         lookup.album, closest.title
     );
-    public_url(closest).map(Found::Approximate)
+    Ok(public_url(closest).map(Found::Approximate))
 }
 
 /// Whether the album is named after the song, so that the song's cover is the album's.
@@ -259,14 +288,15 @@ pub(super) async fn find_discord_cover(
     if let Some(url) = cache_saved_album_cover(&sources, album_id, key).await {
         return Some(url);
     }
-    let Some(found) = found else {
+    let unanswered = found.is_err();
+    let Some(found) = found.ok().flatten() else {
         info!("Discord cover for '{}': none found", lookup.album);
         sources
             .cache
             .write_safe()
             .remember_miss(song_key.clone(), album_id);
         // Offline is not "no cover": only a store that answered can say so.
-        if stores.answered_requests() > 0 {
+        if !unanswered && stores.answered_requests() > 0 {
             save_lookup(sources.db, &song_key, album_id, None, SAVED_MISS_TTL_SECS).await;
         }
         return None;
