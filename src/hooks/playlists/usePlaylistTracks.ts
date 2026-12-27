@@ -39,7 +39,7 @@ function applyPlaylistMove<T>(items: readonly T[], fromIndices: readonly number[
 interface Options extends Pick<UsePlaylistManagerProps, 'loc' | 't' | 'showMessage' | 'closeAddToPlaylist'> {
   selectedPlaylistIdRef: React.RefObject<number | null>;
   setQueueOrigins: React.Dispatch<React.SetStateAction<PlaylistOrigins>>;
-  refreshPlaylists: () => Promise<Playlist[]>;
+  refreshPlaylists: () => Promise<Playlist[] | null>;
   reloadPlaylistTracks: (playlistId: number) => Promise<void>;
   playlistTracksRef: React.RefObject<TrackRecord[]>;
   playlistTracksRequestRef: React.RefObject<number>;
@@ -141,11 +141,14 @@ export function usePlaylistTracks({
     const prevTracks = playlistTracksRef.current;
     const totalLen = prevTracks.length;
     if (selectedPlaylistIdRef.current === playlistId && totalLen > 0) {
+      // Songs still being read have the old order.
+      playlistTracksRequestRef.current += 1;
       setPlaylistTracks(applyPlaylistMove(prevTracks, fromIndices, insertSlot));
     }
     try {
       await invoke('move_playlist_tracks', { playlistId, fromIndices, insertSlot });
       setQueueOrigins((prev) => withPlaylistReordered(prev, playlistId, fromIndices, insertSlot, totalLen));
+      if (selectedPlaylistIdRef.current === playlistId) await reloadPlaylistTracks(playlistId);
       await refreshPlaylists();
     } catch (err: unknown) {
       if (selectedPlaylistIdRef.current === playlistId) {
@@ -153,7 +156,7 @@ export function usePlaylistTracks({
       }
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [refreshPlaylists, setQueueOrigins, showMessage, t.common.errorPrefix, playlistTracksRef, setPlaylistTracks, selectedPlaylistIdRef]);
+  }, [refreshPlaylists, reloadPlaylistTracks, setQueueOrigins, showMessage, t.common.errorPrefix, playlistTracksRef, playlistTracksRequestRef, setPlaylistTracks, selectedPlaylistIdRef]);
 
   const handleReplacePlaylistTracks = useCallback(async (
     playlistId: number,

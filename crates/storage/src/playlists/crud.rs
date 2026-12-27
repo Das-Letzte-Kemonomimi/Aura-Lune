@@ -1,8 +1,7 @@
 //! Creating, listing, changing and deleting playlists.
 
 use super::*;
-use crate::sql_helpers::{ARTIST_NAME, PRIMARY_ARTIST_JOIN};
-use domain::album_grouping::UNKNOWN_ALBUM;
+use crate::sql_helpers::{ARTIST_NAME, PRIMARY_ARTIST_JOIN, own_cover_sql};
 use domain::playlist::TrackCoverRef;
 
 /// Covers and artists shown on a playlist card.
@@ -19,7 +18,7 @@ struct PreviewCover {
     playlist_id: i64,
     album_id: i64,
     cover: String,
-    /// The song, when it belongs to no album.
+    /// The song, when it shows its own cover.
     own_cover_of: Option<i64>,
     modified_time: i64,
     file_size: i64,
@@ -199,14 +198,15 @@ impl Database {
         .fetch_all(&self.pool)
         .await?;
 
-        // The first covers of each playlist; albums that share a cover count once. Songs without
-        // an album count one by one, because each shows its own cover.
-        let covers: Vec<PreviewCover> = sqlx::query_as(
+        // The first covers of each playlist; albums that share a cover count once. Songs that
+        // show their own cover count one by one, unless they have the same picture.
+        let own_cover = own_cover_sql();
+        let covers: Vec<PreviewCover> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             r#"
             WITH songs AS (
-                SELECT pt.playlist_id, pt.position, t.album_id, t.modified_time, t.file_size,
+                SELECT pt.playlist_id, pt.position, t.album_id, t.cover_hash, t.modified_time, t.file_size,
                        COALESCE(TRIM(a.cover_path), '') AS cover,
-                       CASE WHEN LOWER(TRIM(a.title)) = LOWER(?2) THEN t.id END AS own_cover_of
+                       CASE WHEN {own_cover} THEN t.id END AS own_cover_of
                 FROM playlist_tracks pt
                 JOIN tracks t ON t.id = pt.track_id
                 JOIN albums a ON a.id = t.album_id
@@ -215,7 +215,8 @@ impl Database {
                 SELECT *, MIN(position) AS first
                 FROM songs
                 WHERE cover != '' OR own_cover_of IS NOT NULL
-                GROUP BY playlist_id, own_cover_of, CASE WHEN own_cover_of IS NULL THEN cover END
+                GROUP BY playlist_id, own_cover_of IS NULL,
+                         CASE WHEN own_cover_of IS NULL THEN cover ELSE COALESCE(cover_hash, own_cover_of) END
             ), ranked AS (
                 SELECT *, ROW_NUMBER() OVER (
                     PARTITION BY playlist_id, own_cover_of IS NULL ORDER BY first
@@ -224,12 +225,11 @@ impl Database {
             )
             SELECT playlist_id, album_id, cover, own_cover_of, modified_time, file_size
             FROM ranked
-            WHERE rank <= CASE WHEN own_cover_of IS NULL THEN ?1 ELSE ?3 END
+            WHERE rank <= CASE WHEN own_cover_of IS NULL THEN ?1 ELSE ?2 END
             ORDER BY playlist_id, first;
-            "#,
-        )
+            "#
+        )))
         .bind(PREVIEW_COVERS)
-        .bind(UNKNOWN_ALBUM)
         .bind(PREVIEW_OWN_COVERS)
         .fetch_all(&self.pool)
         .await?;

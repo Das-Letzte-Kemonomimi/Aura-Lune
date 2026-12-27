@@ -327,6 +327,25 @@ describe('useLibraryManager hook', () => {
     expect(result.current.albums).toEqual(refreshedAlbums);
   });
 
+  it('still reloads when the tags were read again right after the library was loaded', async () => {
+    vi.useFakeTimers();
+    try {
+      const albumLoads = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'get_library_albums_with_stats').length;
+      const { result } = renderHook(() => useLibraryManager(defaultProps));
+      await act(async () => result.current.loadLibrary());
+      const before = albumLoads();
+      const refreshed = eventListeners.get('auralune://library-tags-refreshed');
+      await act(async () => {
+        refreshed?.({ payload: 4 });
+        refreshed?.({ payload: 1 });
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(albumLoads()).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the totals and the A–Z positions while turning pages', async () => {
     const listed = { ...pageOf([track(1)]), total: 300, library_total: 900, letter_offsets: [['A', 0]] as [string, number][] };
     let total = 300;

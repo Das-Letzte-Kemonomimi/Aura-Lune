@@ -113,6 +113,7 @@ async fn test_duplicate_tracks_detection_and_path_update() {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     };
     let mut track2 = track1.clone();
     track2.path = "/music/sparkle_copy.mp3".to_string();
@@ -616,6 +617,7 @@ async fn re_read_tags_are_saved_in_one_batch() {
                 genre: None,
                 year: Some(2001),
                 composer: Some("Yojiro \"Noda\"; Żółć".into()),
+                cover_hash: Some("abc".into()),
                 tag_version: 3,
             },
             RefreshedTags {
@@ -623,6 +625,7 @@ async fn re_read_tags_are_saved_in_one_batch() {
                 genre: Some("J-Rock".into()),
                 year: Some(2016),
                 composer: None,
+                cover_hash: None,
                 tag_version: 3,
             },
             RefreshedTags {
@@ -642,6 +645,7 @@ async fn re_read_tags_are_saved_in_one_batch() {
         first_track.composer.as_deref(),
         Some("Yojiro \"Noda\"; Żółć")
     );
+    assert_eq!(first_track.cover_hash.as_deref(), Some("abc"));
     assert_eq!(first_track.tag_version, Some(9), "never goes down");
     let second_track = db.get_track_by_id(second).await.unwrap().unwrap();
     assert_eq!(second_track.genre.as_deref(), Some("J-Rock"));

@@ -3,7 +3,7 @@
 use super::dto::{RecapTopsDto, TopItemDto};
 use super::genres::{GENRE_SQL, ranked_genres};
 use crate::StorageError;
-use crate::sql_helpers::{ARTIST_NAME, PRIMARY_ARTIST_JOIN};
+use crate::sql_helpers::{ARTIST_NAME, PRIMARY_ARTIST_JOIN, own_cover_sql};
 use domain::album_grouping::UNKNOWN_ALBUM;
 use domain::playlist::TrackCoverRef;
 use domain::recap_range::ResolvedRange;
@@ -28,17 +28,21 @@ impl Kind {
     ///
     /// The cover of the album that holds the songs without one belongs to whichever song was
     /// scanned first. It is left out, and `own_cover_of` names a song that shows its own artwork.
+    /// A top song also does when the pictures in its album differ; an artist shows the album cover.
     fn sql(self) -> String {
         let no_album = format!("LOWER(TRIM(COALESCE(a.title, ''))) = LOWER('{UNKNOWN_ALBUM}')");
         let cover_path =
             format!("CASE WHEN {no_album} THEN NULL ELSE NULLIF(a.cover_path, '') END");
         let own_cover_of = format!("CASE WHEN {no_album} THEN t.id END");
         match self {
-            Kind::Track => format!(
-                r#"
+            Kind::Track => {
+                let own_cover = own_cover_sql();
+                format!(
+                    r#"
                 SELECT t.id AS key, t.title AS name, t.artist AS subtitle, t.id AS id,
-                       t.album_id AS album_id, {cover_path} AS cover_path,
-                       {own_cover_of} AS own_cover_of, t.modified_time, t.file_size,
+                       t.album_id AS album_id,
+                       CASE WHEN {own_cover} THEN NULL ELSE NULLIF(a.cover_path, '') END AS cover_path,
+                       CASE WHEN {own_cover} THEN t.id END AS own_cover_of, t.modified_time, t.file_size,
                        COALESCE(SUM(e.counted), 0) AS plays, SUM(e.listened_ms) AS ms
                 FROM play_events e
                 JOIN tracks t ON t.id = e.track_id
@@ -46,7 +50,8 @@ impl Kind {
                 WHERE e.started_at >= ?1 AND e.started_at < ?2
                 GROUP BY t.id
                 "#
-            ),
+                )
+            }
             Kind::Artist => {
                 format!(
                     r#"

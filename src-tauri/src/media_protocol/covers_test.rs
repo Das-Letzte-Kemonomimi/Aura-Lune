@@ -163,3 +163,26 @@ async fn a_track_without_an_album_never_shows_the_cover_of_another_song() {
         Some(vec!["audio /music/Unknown Album/song.flac".to_string()])
     );
 }
+
+#[tokio::test]
+async fn a_track_whose_picture_differs_from_the_others_shows_its_own_file() {
+    let db = Database::new_in_memory().await.expect("database");
+    let (album_id, track_id) = add_album(&db, "Album", Some("/covers/1.jpg")).await;
+    let mut other = db.get_track_by_id(track_id).await.unwrap().unwrap();
+    other.path = "/music/Album/other.flac".to_string();
+    other.album_id = Some(album_id);
+    let other_id = db.upsert_track(&other).await.unwrap();
+    for (id, hash) in [(track_id, "a"), (other_id, "b")] {
+        sqlx::query("UPDATE tracks SET cover_hash = ?1 WHERE id = ?2;")
+            .bind(hash)
+            .bind(id)
+            .execute(db.pool())
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(
+        listed(track_cover_sources(&db, other_id).await),
+        Some(vec!["audio /music/Album/other.flac".to_string()])
+    );
+}

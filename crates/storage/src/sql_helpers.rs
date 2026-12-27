@@ -1,6 +1,7 @@
 //! Pieces of SQL and row mapping that several modules share.
 
 use crate::{StorageError, TrackRecord};
+use domain::album_grouping::UNKNOWN_ALBUM;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{FromRow, Row, SqliteConnection};
 
@@ -81,4 +82,19 @@ pub(crate) async fn prune_empty_album_conn(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// Whether the songs of album `a` have different embedded pictures. The index on
+/// `(album_id, cover_hash)` answers both halves with one step each.
+pub(crate) const MIXED_COVERS_SQL: &str = "COALESCE(\
+     (SELECT MIN(cover_hash) FROM tracks WHERE album_id = a.id) \
+     <> (SELECT MAX(cover_hash) FROM tracks WHERE album_id = a.id), 0)";
+
+/// Whether song `t` shows its own cover instead of that of its album `a`: it has no album, or its
+/// album has different pictures and it has one. `trackCoverUrl` in the UI follows the same rule.
+pub(crate) fn own_cover_sql() -> String {
+    format!(
+        "(LOWER(TRIM(COALESCE(a.title, ''))) = LOWER('{UNKNOWN_ALBUM}') \
+         OR (t.cover_hash IS NOT NULL AND {MIXED_COVERS_SQL}))"
+    )
 }

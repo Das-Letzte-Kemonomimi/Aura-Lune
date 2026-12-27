@@ -1,7 +1,7 @@
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 import type { Playlist } from '../../types/playlist';
 import { artistsOf, type ArtistsByTrack } from '../../utils/trackArtists';
-import { trackCoverUrl } from '../../utils/trackCover';
+import { showsOwnCover, trackCoverUrl } from '../../utils/trackCover';
 import { isHiRes, trackComparator, type LibrarySortField } from '../library/sections/trackModel';
 
 export type PlaylistSortField = 'updated' | 'name' | 'tracks' | 'duration' | 'created';
@@ -174,19 +174,23 @@ export function deriveLivePlaylistCovers(
 
   const coverUrls: string[] = [];
   const coverAlbumIds: number[] = [];
-  const seenUrls = new Set<string>();
+  // Addresses of album covers, and the pictures of songs that show their own.
+  const seen = new Set<string>();
   // The same numbers as `list_playlists` in the storage crate.
   const left = { album: 4, own: 12 };
 
   for (const track of tracks) {
     if (track.album_id == null) continue;
     const album = albumsById.get(track.album_id);
-    const kind = album?.is_placeholder ? 'own' : 'album';
+    const showsOwn = showsOwnCover(track, album);
+    const kind = showsOwn ? 'own' : 'album';
     if (left[kind] === 0) continue;
     const cover = trackCoverUrl(track, album)?.trim();
-    if (!cover || seenUrls.has(cover)) continue;
+    if (!cover) continue;
+    const picture = (showsOwn && track.cover_hash) || cover;
+    if (seen.has(picture)) continue;
     left[kind] -= 1;
-    seenUrls.add(cover);
+    seen.add(picture);
     coverUrls.push(cover);
     coverAlbumIds.push(track.album_id);
   }

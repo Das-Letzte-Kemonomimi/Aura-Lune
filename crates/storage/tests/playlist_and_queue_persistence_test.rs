@@ -1,3 +1,5 @@
+mod common;
+
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 use storage::{Database, TrackRecord};
 
@@ -37,6 +39,7 @@ fn make_dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }
 
@@ -739,4 +742,27 @@ async fn songs_without_an_album_never_push_album_covers_out_of_the_previews() {
         shown.cover_urls[own..],
         ["0.jpg", "1.jpg", "2.jpg", "3.jpg"]
     );
+}
+
+#[tokio::test]
+async fn playlist_previews_show_the_different_pictures_of_one_album() {
+    let db = setup_test_db().await;
+    let playlist = db.create_playlist("Mix").await.unwrap();
+    // The third song has the picture of the first, which counts once.
+    let hashes = [Some("a"), Some("b"), Some("a"), None];
+    let (mixed, songs) = common::add_album_with_pictures(&db, "Mixed", &hashes).await;
+    let same = [Some("a"), Some("a")];
+    let (uniform, others) = common::add_album_with_pictures(&db, "Uniform", &same).await;
+    let ids = [songs.clone(), others].concat();
+    db.add_tracks_to_playlist(playlist, &ids).await.unwrap();
+
+    let shown = db.list_playlists().await.unwrap().remove(0);
+    assert_eq!(shown.cover_album_ids, [mixed, mixed, mixed, uniform]);
+    let own: Vec<Option<i64>> = shown
+        .cover_tracks
+        .iter()
+        .map(|cover| cover.as_ref().map(|cover| cover.track_id))
+        .collect();
+    assert_eq!(own, [Some(songs[0]), Some(songs[1]), None, None]);
+    assert_eq!(shown.cover_urls[2..], ["/Mixed.jpg", "/Uniform.jpg"]);
 }

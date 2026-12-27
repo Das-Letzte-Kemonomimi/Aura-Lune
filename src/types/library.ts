@@ -41,6 +41,8 @@ export interface TrackRecord {
   source?: string | null;
   /** Source URL recorded when the track was downloaded. */
   source_url?: string | null;
+  /** Tells the embedded picture apart from those of other songs; empty when there is none. */
+  cover_hash?: string | null;
 }
 
 export interface AlbumRecord {
@@ -52,6 +54,8 @@ export interface AlbumRecord {
   release_mbid?: string | null;
   /** Only collects the songs without an album tag: each song shows its own cover (`trackCoverUrl`). */
   is_placeholder?: boolean;
+  /** Its songs have different embedded pictures: each one shows its own (`trackCoverUrl`). */
+  mixed_covers?: boolean;
 }
 
 export interface ScanSummaryDto {

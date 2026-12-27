@@ -45,6 +45,7 @@ pub fn make_dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }
 
@@ -109,4 +110,27 @@ pub async fn fill_library(db: &Database) {
     db.set_app_setting("active_theme_id", "sakura-blossom")
         .await
         .unwrap();
+}
+
+/// Adds the album `title` with the cover `/<title>.jpg` and one song per picture hash.
+#[allow(dead_code)]
+pub async fn add_album_with_pictures(
+    db: &Database,
+    title: &str,
+    hashes: &[Option<&str>],
+) -> (i64, Vec<i64>) {
+    let cover = format!("/{title}.jpg");
+    let album = db.upsert_album(title, "Artist", None, Some(&cover), None);
+    let album = album.await.unwrap();
+    let mut ids = Vec::new();
+    for (number, hash) in hashes.iter().enumerate() {
+        let mut track = make_dummy_track(&format!("/m/{title}/{number}.flac"), "Song", "Artist");
+        track.album_id = Some(album);
+        track.modified_time = 100 + number as i64;
+        track.file_size = 7;
+        track.tag_version = Some(storage::CURRENT_TAG_VERSION);
+        track.cover_hash = hash.map(str::to_string);
+        ids.push(db.upsert_track(&track).await.unwrap());
+    }
+    (album, ids)
 }

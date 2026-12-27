@@ -17,7 +17,6 @@ pub(crate) struct ScanContext {
     dir_direct_covers: RwLock<HashMap<PathBuf, Option<PathBuf>>>,
     /// Nested map `title -> album_artist -> has_cover` for allocation-free O(1) lookups.
     album_has_cover: RwLock<HashMap<String, HashMap<String, bool>>>,
-    dir_album_hint: RwLock<HashMap<PathBuf, Option<(String, String)>>>,
 }
 
 impl ScanContext {
@@ -32,7 +31,6 @@ impl ScanContext {
         Self {
             dir_direct_covers: RwLock::new(HashMap::new()),
             album_has_cover: RwLock::new(nested),
-            dir_album_hint: RwLock::new(HashMap::new()),
         }
     }
 
@@ -47,49 +45,6 @@ impl ScanContext {
     pub(crate) fn mark_album_cover(&self, title: String, album_artist: String) {
         if let Ok(mut map) = self.album_has_cover.write() {
             map.entry(title).or_default().insert(album_artist, true);
-        }
-    }
-
-    pub(crate) fn should_skip_embedded_cover(&self, parent: Option<&Path>) -> bool {
-        let Some(dir) = parent else {
-            return false;
-        };
-        let hint = self
-            .dir_album_hint
-            .read()
-            .ok()
-            .and_then(|map| map.get(dir).cloned().flatten());
-        let Some((title, album_artist)) = hint else {
-            return false;
-        };
-        self.has_album_cover(&title, &album_artist)
-    }
-
-    pub(crate) fn mark_dir_mixed(&self, parent: Option<&Path>) {
-        if let Some(dir) = parent
-            && let Ok(mut map) = self.dir_album_hint.write()
-        {
-            map.insert(dir.to_path_buf(), None);
-        }
-    }
-
-    pub(crate) fn record_dir_album(&self, parent: Option<&Path>, title: &str, album_artist: &str) {
-        let Some(dir) = parent else {
-            return;
-        };
-        if let Ok(mut map) = self.dir_album_hint.write() {
-            match map.get(dir) {
-                None => {
-                    map.insert(
-                        dir.to_path_buf(),
-                        Some((title.to_string(), album_artist.to_string())),
-                    );
-                }
-                Some(Some((prev_t, prev_a))) if prev_t != title || prev_a != album_artist => {
-                    map.insert(dir.to_path_buf(), None);
-                }
-                _ => {}
-            }
         }
     }
 }
@@ -234,21 +189,40 @@ pub fn find_folder_cover(track_dir: &Path, stop_at: Option<&Path>) -> Option<Pat
     find_folder_cover_with(track_dir, canon_root.as_deref(), find_cover_in_dir)
 }
 
-/// Looks for embedded artwork in tags, or a cover image in the track's directory/ancestor root.
+/// The first picture in the tags, and the SHA-256 of its bytes in hex.
+pub(crate) struct EmbeddedCover<'a> {
+    data: &'a [u8],
+    sha256: String,
+}
+
+impl<'a> EmbeddedCover<'a> {
+    pub(crate) fn of(tag: Option<&'a lofty::tag::Tag>) -> Option<Self> {
+        let data = tag?.pictures().first()?.data();
+        Some(Self {
+            data,
+            sha256: hex::encode(Sha256::digest(data)),
+        })
+    }
+
+    /// The value of `tracks.cover_hash`: enough of the hash to tell pictures apart.
+    pub(crate) fn short_hash(&self) -> String {
+        self.sha256[..16].to_string()
+    }
+}
+
+/// Saves the embedded artwork, or looks for a cover image in the track's directory/ancestor root.
 pub(crate) fn resolve_cover_art_cached(
     cache_dir: &Path,
     file_path: &Path,
-    tag: Option<&lofty::tag::Tag>,
+    embedded: Option<&EmbeddedCover<'_>>,
     scan_root: Option<&Path>,
     ctx: &ScanContext,
 ) -> Option<String> {
-    if let Some(tag) = tag
-        && let Some(pic) = tag.pictures().first()
+    if let Some(EmbeddedCover {
+        data,
+        sha256: hash_str,
+    }) = embedded
     {
-        let data = pic.data();
-        let mut hasher = Sha256::new();
-        hasher.update(data);
-        let hash_str = hex::encode(hasher.finalize());
         let covers_dir = cache_dir.join("covers");
         let target_path = covers_dir.join(format!("{hash_str}.jpg"));
 

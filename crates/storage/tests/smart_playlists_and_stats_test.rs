@@ -43,6 +43,7 @@ fn make_test_track(
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }
 

@@ -45,14 +45,14 @@ pub async fn get_track_cover(
     state: State<'_, AppState>,
 ) -> Result<Option<String>, CommandError> {
     if let Some(track) = state.db.find_track_by_path_or_uri(&track_path).await? {
+        let paths = state.db.get_track_cover_paths(track.id).await?;
         if let Some(album_id) = track.album_id
-            && let Some(album) = state.db.get_album_by_id(album_id).await?
-            && !domain::album_grouping::is_placeholder_album(&album.title)
+            && let Some((_, album_cover)) = paths
+            && let Some(url) = state
+                .cover_versions
+                .url_opt(album_id, album_cover.as_deref())
         {
-            let cover = album.cover_path.as_deref();
-            if let Some(url) = state.cover_versions.url_opt(album.id, cover) {
-                return Ok(Some(url));
-            }
+            return Ok(Some(url));
         }
 
         let track_id = track.id;

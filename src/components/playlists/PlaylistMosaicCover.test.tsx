@@ -93,6 +93,15 @@ describe('PlaylistMosaicCover', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
+  it('keeps the own covers of songs from an album with different pictures', () => {
+    const own = 'auralune-media://localhost/cover/track/1?s=256&v=1';
+    const mixed: AlbumRecord = { id: 1, title: 'Mixed', album_artist: 'X', year: null, cover_path: '/new.jpg', mixed_covers: true };
+    const { container } = render(
+      <PlaylistMosaicCover coverUrls={[own, '/old.jpg']} coverAlbumIds={[1, 1]} albumsById={new Map([[1, mixed]])} />,
+    );
+    expect([...container.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual([own, '/new.jpg']);
+  });
+
   it('never shows one shared cover for the songs without an album', () => {
     const none: AlbumRecord = { id: 1, title: 'Unknown Album', album_artist: 'X', year: null, cover_path: '/shared.jpg', is_placeholder: true };
     const { container } = render(

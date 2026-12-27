@@ -26,6 +26,10 @@
     {
       "en": "The A–Z letters beside the song list no longer run past the end of a short list.",
       "pl": "Litery A–Z obok listy utworów nie wychodzą już poza koniec krótkiej listy."
+    },
+    {
+      "en": "When the songs of an album have different pictures inside their files, each song now shows its own picture in lists, playlists, the queue, Now Playing and Recap. The album itself keeps one cover.",
+      "pl": "Gdy utwory z jednego albumu mają w plikach różne obrazki, każdy utwór pokazuje teraz własny na listach, w playlistach, w kolejce, w widoku Teraz odtwarzane i w podsumowaniu. Sam album zachowuje jedną okładkę."
     }
   ]
 }

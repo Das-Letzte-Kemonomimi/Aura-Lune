@@ -428,3 +428,57 @@ async fn the_album_of_songs_without_an_album_is_marked_as_a_placeholder() {
         ]
     );
 }
+
+#[tokio::test]
+async fn an_album_has_mixed_covers_only_when_its_pictures_differ() {
+    let db = storage::Database::new_in_memory().await.unwrap();
+    for (title, hashes) in [
+        ("Different", [Some("a"), Some("b"), None]),
+        ("Partly", [Some("a"), None, None]),
+        ("Same", [Some("a"), Some("a"), Some("a")]),
+        ("Without", [None, None, None]),
+    ] {
+        common::add_album_with_pictures(&db, title, &hashes).await;
+    }
+    let mixed: Vec<(String, bool)> = db
+        .list_albums_with_stats()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|entry| (entry.album.title, entry.mixed_covers))
+        .collect();
+    let expected = [
+        ("Different", true),
+        ("Partly", false),
+        ("Same", false),
+        ("Without", false),
+    ];
+    assert_eq!(
+        mixed,
+        expected.map(|(title, is_mixed)| (title.to_string(), is_mixed))
+    );
+}
+
+/// In an album with different pictures a song shows its own, and one without any that of the album.
+#[tokio::test]
+async fn a_song_uses_the_album_cover_unless_its_picture_differs() {
+    let db = storage::Database::new_in_memory().await.unwrap();
+    for (title, hashes, uses_album) in [
+        (
+            "Different",
+            [Some("a"), Some("b"), None],
+            [false, false, true],
+        ),
+        ("Same", [Some("a"), Some("a"), None], [true, true, true]),
+    ] {
+        let (_, ids) = common::add_album_with_pictures(&db, title, &hashes).await;
+        for (id, uses_album) in ids.into_iter().zip(uses_album) {
+            let (_, cover) = db.get_track_cover_paths(id).await.unwrap().unwrap();
+            assert_eq!(
+                cover,
+                uses_album.then(|| format!("/{title}.jpg")),
+                "{title} {id}"
+            );
+        }
+    }
+}

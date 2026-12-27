@@ -60,6 +60,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
     setTrackDirectCover: player.setTrackDirectCover,
     setActiveTrackId: player.setActiveTrackId,
     closeAddToPlaylist: modals.closeAddToPlaylist,
+    libraryVersion: libraryManager.libraryVersion,
   });
   const dsp = useDspDomain({ player, preferences, library: libraryManager });
   const playback = usePlaybackDomain({ player, preferences, modals, library: libraryManager, playlists, dsp });

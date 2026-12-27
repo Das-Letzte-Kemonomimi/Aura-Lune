@@ -15,6 +15,9 @@ export interface UseLibraryScannerOptions {
   loc: Translations;
 }
 
+/** Changes that arrive this soon after a load share one more load. */
+const SELF_RELOAD_QUIET_MS = 1500;
+
 /** Brings files into the library: scans, the music folders and the refresh. */
 export function useLibraryScanner({ loadLibrary, lastSelfReloadAtRef, showMessage, loc }: UseLibraryScannerOptions) {
   const [isScanFolderOpen, setIsScanFolderOpen] = useState(false);
@@ -26,10 +29,24 @@ export function useLibraryScanner({ loadLibrary, lastSelfReloadAtRef, showMessag
   useEffect(() => {
     isScanningRef.current = isScanning;
   }, [isScanning]);
+  const lateReloadRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (lateReloadRef.current !== null) clearTimeout(lateReloadRef.current);
+  }, []);
   useTauriEvent<number>('auralune://library-tags-refreshed', (updated) => {
-    if (updated > 0 && !isScanningRef.current && Date.now() - lastSelfReloadAtRef.current > 1500) {
+    if (updated <= 0 || isScanningRef.current) return;
+    const refreshedAt = Date.now();
+    const wait = lastSelfReloadAtRef.current + SELF_RELOAD_QUIET_MS - refreshedAt;
+    if (wait < 0) {
       void loadLibrary();
+      return;
     }
+    // The last load may have read the albums just before this change: load once more, later.
+    if (lateReloadRef.current !== null) clearTimeout(lateReloadRef.current);
+    lateReloadRef.current = setTimeout(() => {
+      lateReloadRef.current = null;
+      if (lastSelfReloadAtRef.current <= refreshedAt) void loadLibrary();
+    }, wait);
   });
 
   /** Adds files or folders to the library. `false` means nothing was scanned. */
