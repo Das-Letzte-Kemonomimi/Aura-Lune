@@ -323,11 +323,12 @@ pub(super) async fn offer_demo_track(
     Some(item)
 }
 
-/// Shows the restored track, paused, in the media controls of the system.
+/// Shows the restored track, paused at `position_ms`, in the media controls of the system.
 pub(super) async fn announce_paused(
     db: &Database,
     controls: &dyn MediaControls,
     item: QueueItem,
+    position_ms: u64,
     radio: Option<&ActiveRadioContext>,
 ) {
     if !controls.is_active() {
@@ -355,6 +356,9 @@ pub(super) async fn announce_paused(
         art_url,
     });
     controls.update_playback_status(PlaybackState::Paused);
+    if position_ms > 0 {
+        controls.emit_seeked(position_ms);
+    }
 }
 
 /// The album cover of a library track, or the picture inside a local file.

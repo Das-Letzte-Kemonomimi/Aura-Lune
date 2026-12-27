@@ -9,7 +9,7 @@
 //! 2. remembers it as the snapshot returned by the `get_status` command,
 //! 3. emits [`PLAYBACK_STATUS_EVENT`] when something changed, else the small
 //!    [`PLAYBACK_PROGRESS_EVENT`],
-//! 4. syncs MPRIS after an automatic track change,
+//! 4. syncs MPRIS after an automatic track change, and tells the desktop when playback ends,
 //! 5. records play events (listening time, skips, play counts) through the pure
 //!    [`ListeningTracker`] and persists them idempotently,
 //! 6. applies silence trimming at the start and end of a track (when enabled),
@@ -17,7 +17,8 @@
 
 use crate::AppState;
 use crate::commands::playback::{
-    PlaybackProgressDto, PlaybackStatusDto, TickState, sync_mpris_from_queue_item, tick_status,
+    PlaybackProgressDto, PlaybackStatusDto, TickState, sync_desktop_playback_state,
+    sync_mpris_from_queue_item, tick_status,
 };
 use crate::setup::autoplay::AutoplayFiller;
 use crate::setup::server_plays::{ServerPlay, ServerPlayWatch};
@@ -136,6 +137,37 @@ pub fn choose_emit(
     Emit::Nothing
 }
 
+/// Notices when playback ended by itself, such as after the last track of the queue. Buttons and
+/// media keys tell the desktop themselves; nobody else does it here.
+#[derive(Debug, Default)]
+pub struct EndWatcher {
+    has_played: bool,
+    stopped_ticks: u8,
+}
+
+impl EndWatcher {
+    /// Between two tracks the player counts as stopped for a moment, so one tick is not enough.
+    const TICKS: u8 = 2;
+
+    /// `true` once for each time playback ended. A track restored at startup has not played.
+    pub fn has_ended(&mut self, status: &PlaybackStatusDto) -> bool {
+        if status.state != PlaybackState::Stopped || status.is_loading {
+            self.has_played |= status.state != PlaybackState::Stopped;
+            self.stopped_ticks = 0;
+            return false;
+        }
+        if !self.has_played {
+            return false;
+        }
+        self.stopped_ticks += 1;
+        if self.stopped_ticks < Self::TICKS {
+            return false;
+        }
+        *self = Self::default();
+        true
+    }
+}
+
 /// Ticker stop flag and the lock of the running tick: [`stop_playback_ticker`] waits until
 /// the current tick ends, so after it returns the ticker no longer writes the Waybar status.
 static STOP_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -171,6 +203,7 @@ fn run(app: AppHandle) {
 
     let started = Instant::now();
     let mut track_watch = TrackChangeWatcher::default();
+    let mut end_watch = EndWatcher::default();
     let mut trimmer = SilenceTrimmer::default();
     let mut autoplay = AutoplayFiller::default();
     let mut prewarmer = Prewarmer::default();
@@ -248,6 +281,10 @@ fn run(app: AppHandle) {
             state.session_saver.request_periodic_save();
         }
         last_playback_state = Some(status.state);
+        // Asked again, because Play may have been pressed since this tick read the state.
+        if end_watch.has_ended(status) && state.engine.state() == PlaybackState::Stopped {
+            sync_desktop_playback_state(&state, PlaybackState::Stopped);
+        }
 
         let outro_ms = outro_ms(
             track_duration_ms(status),

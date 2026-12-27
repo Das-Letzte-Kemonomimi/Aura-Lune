@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -140,6 +141,12 @@ pub fn cleanup_waybar_status() {
     imp::cleanup_waybar_status();
 }
 
+/// Volume when `mute` was used without a known level before it: heard, but never a shock.
+const UNMUTE_FALLBACK_VOLUME: f64 = 0.5;
+
+/// The volume `mute` took away, as `f64` bits; zero when there is none to give back.
+static VOLUME_BEFORE_MUTE: AtomicU64 = AtomicU64::new(0);
+
 /// Runs a text command routed through `bridge`.
 pub fn execute_command_with_bridge(
     engine: &Arc<AudioEngine>,
@@ -190,10 +197,17 @@ pub fn execute_command_with_bridge(
         "mute" | "toggle_mute" => {
             let curr = engine.volume();
             if curr > 0.001 {
+                VOLUME_BEFORE_MUTE.store(curr.to_bits(), Ordering::Relaxed);
                 let _ = bridge.set_volume(0.0);
                 "OK: MUTED"
             } else {
-                let _ = bridge.set_volume(1.0);
+                let before = f64::from_bits(VOLUME_BEFORE_MUTE.swap(0, Ordering::Relaxed));
+                let restored = if before > 0.001 {
+                    before
+                } else {
+                    UNMUTE_FALLBACK_VOLUME
+                };
+                let _ = bridge.set_volume(restored);
                 "OK: UNMUTED"
             }
         }

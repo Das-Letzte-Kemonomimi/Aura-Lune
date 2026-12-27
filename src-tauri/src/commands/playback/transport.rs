@@ -189,6 +189,12 @@ fn provider_queue_item(state: &AppState, uri: &str) -> QueueItem {
 pub fn play_internal(state: &AppState) -> Result<(), CommandError> {
     let was_stopped = state.engine.state() == PlaybackState::Stopped;
     state.engine.play_with_fade(true)?;
+    if state.engine.state() != PlaybackState::Playing {
+        // Pause or Stop was pressed while the track loaded, or another one was opened. Whoever did
+        // that tells the desktop.
+        state.session_saver.request_save();
+        return Ok(());
+    }
     if was_stopped {
         // Read apart from the `if let`, which would hold the lock through its body.
         let radio = state.radio.lock_safe().active.clone();

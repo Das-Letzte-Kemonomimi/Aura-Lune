@@ -70,18 +70,7 @@ impl MprisController {
         handler: &AuraluneMprisHandler,
         info: MediaTrackInfo,
     ) {
-        let mut builder = Metadata::builder()
-            .title(&info.title)
-            .artist([&info.artist])
-            .album(&info.album)
-            .length(Time::from_millis(info.duration_ms as i64));
-
-        if let Some(art) = &info.art_url {
-            builder = builder.art_url(art);
-        }
-
-        let metadata = builder.build();
-        handler.set_track_info(info);
+        let metadata = handler.show_track(info);
 
         if let Err(e) = server
             .properties_changed([Property::Metadata(metadata)])

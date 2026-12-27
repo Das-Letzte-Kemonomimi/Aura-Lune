@@ -143,6 +143,18 @@ impl desktop_integration::PlaybackHostBridge for HostPlaybackBridge {
         super::super::play_internal(state).map_err(HostBridgeError::host)
     }
 
+    fn raise(&self) {
+        let Some((_, app_handle)) = self.slot.get() else {
+            return;
+        };
+        let app = app_handle.clone();
+        let shown =
+            app_handle.run_on_main_thread(move || crate::setup::tray::show_main_window(&app));
+        if let Err(e) = shown {
+            tracing::warn!("Could not show the window: {e}");
+        }
+    }
+
     fn quit(&self) {
         let Some((_, app_handle)) = self.slot.get() else {
             self.fallback.quit();

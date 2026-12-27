@@ -7,7 +7,48 @@ use super::*;
 pub struct AuraluneMprisHandler {
     engine: Arc<AudioEngine>,
     bridge: Arc<dyn PlaybackHostBridge>,
-    current_track: Arc<Mutex<Option<MediaTrackInfo>>>,
+    current_track: Arc<Mutex<ShownTrack>>,
+}
+
+/// The song shown to the desktop.
+#[derive(Default)]
+struct ShownTrack {
+    info: Option<MediaTrackInfo>,
+    /// Rises with every other song. Clients name the song they mean when they set a position.
+    number: u64,
+}
+
+impl ShownTrack {
+    fn show(&mut self, info: MediaTrackInfo) -> Metadata {
+        let is_same = self
+            .info
+            .as_ref()
+            .is_some_and(|old| old.is_same_song(&info));
+        if !is_same {
+            self.number += 1;
+        }
+        let metadata = track_metadata(&info, self.number);
+        self.info = Some(info);
+        metadata
+    }
+}
+
+/// `mpris:trackid` of a song.
+fn track_id(number: u64) -> TrackId {
+    TrackId::try_from(format!("/org/auralune/track/{number}")).unwrap_or(TrackId::NO_TRACK)
+}
+
+fn track_metadata(info: &MediaTrackInfo, number: u64) -> Metadata {
+    let mut builder = Metadata::builder()
+        .trackid(track_id(number))
+        .title(&info.title)
+        .artist([&info.artist])
+        .album(&info.album)
+        .length(Time::from_millis(info.duration_ms as i64));
+    if let Some(art) = &info.art_url {
+        builder = builder.art_url(art);
+    }
+    builder.build()
 }
 
 impl AuraluneMprisHandler {
@@ -20,22 +61,30 @@ impl AuraluneMprisHandler {
         Self {
             engine,
             bridge,
-            current_track: Arc::new(Mutex::new(None)),
+            current_track: Arc::default(),
         }
     }
 
     pub fn set_track_info(&self, info: MediaTrackInfo) {
-        let mut cur = self
-            .current_track
+        self.show_track(info);
+    }
+
+    /// Makes `info` the shown song and returns what the desktop is told about it.
+    pub(super) fn show_track(&self, info: MediaTrackInfo) -> Metadata {
+        self.shown().show(info)
+    }
+
+    fn shown(&self) -> std::sync::MutexGuard<'_, ShownTrack> {
+        self.current_track
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *cur = Some(info);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
 impl RootInterface for AuraluneMprisHandler {
     async fn raise(&self) -> fdo::Result<()> {
         info!("MPRIS D-Bus: Raise()");
+        self.on_bridge(|b| b.raise()).await;
         Ok(())
     }
 
@@ -169,7 +218,12 @@ impl PlayerInterface for AuraluneMprisHandler {
         Ok(())
     }
 
-    async fn set_position(&self, _track_id: TrackId, position: Time) -> fdo::Result<()> {
+    async fn set_position(&self, requested: TrackId, position: Time) -> fdo::Result<()> {
+        // MPRIS: a request about a song that is no longer the current one is stale.
+        if requested != track_id(self.shown().number) {
+            debug!("MPRIS D-Bus: SetPosition for another song ignored");
+            return Ok(());
+        }
         let pos_ms = position.as_millis().max(0) as u64;
         info!("MPRIS D-Bus: SetPosition({pos_ms} ms)");
         self.on_bridge(move |b| b.seek_to(pos_ms)).await;
@@ -234,22 +288,13 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 
     async fn metadata(&self) -> fdo::Result<Metadata> {
-        let track = self
-            .current_track
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        if let Some(track) = track {
-            let mut builder = Metadata::builder()
-                .title(&track.title)
-                .artist([&track.artist])
-                .album(&track.album)
-                .length(Time::from_millis(track.duration_ms as i64));
-
-            if let Some(art) = &track.art_url {
-                builder = builder.art_url(art);
-            }
-            return Ok(builder.build());
+        let shown = {
+            let shown = self.shown();
+            let number = shown.number;
+            shown.info.as_ref().map(|info| track_metadata(info, number))
+        };
+        if let Some(metadata) = shown {
+            return Ok(metadata);
         }
 
         let (queue_item, engine_duration_ms) = self
@@ -268,6 +313,7 @@ impl PlayerInterface for AuraluneMprisHandler {
                 .album
                 .unwrap_or_else(|| "Auralune Library".to_string());
             let meta = Metadata::builder()
+                .trackid(track_id(0))
                 .title(&queue_item.title)
                 .artist([&queue_item.artist])
                 .album(&album_str)
@@ -276,6 +322,7 @@ impl PlayerInterface for AuraluneMprisHandler {
             Ok(meta)
         } else {
             let meta = Metadata::builder()
+                .trackid(TrackId::NO_TRACK)
                 .title("Auralune Player")
                 .artist(["Kitsune"])
                 .length(Time::from_millis(engine_duration_ms))
@@ -359,3 +406,7 @@ fn is_openable_uri(uri: &str) -> bool {
     resolved.is_file()
         && domain::paths::has_allowed_extension(&resolved, domain::paths::AUDIO_EXTENSIONS)
 }
+
+#[cfg(test)]
+#[path = "handler_test.rs"]
+mod tests;
