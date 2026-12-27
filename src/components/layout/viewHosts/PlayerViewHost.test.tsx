@@ -54,7 +54,7 @@ describe('PlayerViewHost', () => {
         modals={{ setIsOnboardingOpen }}
         playback={{ status: playing(item) }}
         library={{
-          librarySummary: { total_tracks: totalTracks, total_albums: 0, total_duration_ms: 0 },
+          librarySummary: { total_tracks: totalTracks, total_albums: 0, total_duration_ms: 0, youtube_songs_without_album: 0 },
           libraryRefresh: { running: false, phase: '', processed: 0, total: 0 },
           handlePickFolder,
         }}

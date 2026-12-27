@@ -509,6 +509,7 @@
       "relinking": "Fasciculi translati quaeruntur",
       "merging-duplicates": "Duplicata coniunguntur",
       "grouping-albums": "Albae disponuntur",
+      "release-covers": "Tegumenta editionum quaeruntur",
       "finishing": "Perficitur"
     },
     "refreshSummaryTitle": "Bibliotheca renovata, cantus inspecti: {0}",
@@ -669,6 +670,18 @@
     "colAdded": "Additum",
     "unknownAlbum": "Album ignotum",
     "moreActions": "Plura facta",
+    "releaseCovers": {
+      "menu": "Renova tegumenta YouTube",
+      "confirmTitle": "Renovare tegumenta YouTube?",
+      "confirmMessage": "Auralune tegumentum editionis cuiusque carminis apud Apple Music et Deezer quaerit. Tegumentum inventum imaginem in fasciculo substituit, neque hoc revocari potest. Carmina sine pari et carmina in veris albis manent ut sunt. Carmina inspicienda: {0}",
+      "confirm": "Renova tegumenta",
+      "updated": "Tegumenta renovata: {0}",
+      "unchanged": "Iam recentia: {0}",
+      "notFound": "Nihil par inventum: {0}",
+      "failed": "Renovari non potuerunt: {0}",
+      "unanswered": "Non inspecta, quia tabernae non responderunt: {0}",
+      "cancelled": "Intermissum"
+    },
     "syncMissingCovers": "Quaere tegumenta absentia",
     "syncingMissingCovers": "Tegumenta quaeruntur...",
     "syncMissingCoversTooltip": "Tegumenta albumorum absentia in curriculo cape cum indicia certissime congruunt",

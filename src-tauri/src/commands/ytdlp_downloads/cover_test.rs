@@ -262,3 +262,28 @@ async fn cancelling_does_not_wait_for_the_stores() {
     assert!(cover.is_none());
     assert_eq!(covers.unanswered_songs, 0);
 }
+
+/// A picture with a soft pattern, as a JPEG of `quality`.
+fn patterned(side: u32, tint: u8, quality: u8) -> Vec<u8> {
+    let picture = image::RgbImage::from_fn(side, side, |x, y| {
+        image::Rgb([(x * 255 / side) as u8, (y * 255 / side) as u8, tint])
+    });
+    let mut jpeg = Vec::new();
+    DynamicImage::ImageRgb8(picture)
+        .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, quality))
+        .unwrap();
+    jpeg
+}
+
+#[test]
+fn a_cover_that_was_encoded_anew_is_the_same_picture() {
+    let cover = patterned(300, 40, 92);
+    let encoded_anew = patterned(300, 40, 80);
+    assert_ne!(cover, encoded_anew);
+
+    assert!(shows_the_same(&cover, &encoded_anew));
+    assert!(!shows_the_same(&cover, &patterned(300, 90, 92)));
+    // A larger one is worth having.
+    assert!(!shows_the_same(&cover, &patterned(600, 40, 92)));
+    assert!(!shows_the_same(b"no picture", &cover));
+}

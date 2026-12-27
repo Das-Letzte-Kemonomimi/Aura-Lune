@@ -486,3 +486,31 @@ async fn a_download_is_known_by_the_address_it_came_from() {
         Some("m-bvW4pKT68")
     );
 }
+
+#[tokio::test]
+async fn a_cover_put_into_a_file_during_a_search_is_kept() {
+    let (asked, answer) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let store = spawn_waiting_store(asked.clone(), answer.clone(), None).await;
+    let fixture = Fixture::with_stores_at(&store, "embedded").await;
+    let title = "No Such Song In A Race";
+    let (track_id, _) = fixture.add_track("Unknown Album", title).await;
+    let wanted = youtube_search(title, track_id);
+    let url = "https://example.com/embedded.jpg";
+
+    let search = find_discord_cover(fixture.sources(), &wanted);
+    let embed = async {
+        asked.notified().await;
+        let remember = remember_song_cover(&fixture.db, &fixture.cache, title, "amazarashi", url);
+        tokio::join!(remember, async { answer.notify_one() });
+    };
+    tokio::join!(search, embed);
+
+    assert_eq!(
+        find_discord_cover(fixture.sources(), &wanted)
+            .await
+            .as_deref(),
+        Some(url)
+    );
+    let saved = fixture.db.discord_cover_lookup(&wanted.song_key()).await;
+    assert_eq!(saved.unwrap().flatten().as_deref(), Some(url));
+}

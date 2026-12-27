@@ -29,7 +29,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const COVER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// For the search in the stores, so that there is time left for the picture of the video.
-const STORE_TIMEOUT: Duration = Duration::from_secs(8);
+pub(super) const STORE_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// After this many songs in a row without an answer, the rest of the job goes without covers, or
 /// without asking the stores.
@@ -53,7 +53,7 @@ impl CoverFetcher {
         stores: Option<Arc<CoverArtArchiveClient>>,
     ) -> Self {
         Self {
-            http: LazyClient::public(REQUEST_TIMEOUT),
+            http: cover_http(),
             last: None,
             failed_songs: 0,
             stores,
@@ -156,6 +156,11 @@ impl CoverFetcher {
     }
 }
 
+/// The client for [`fetch_square_cover`].
+pub(super) fn cover_http() -> LazyClient {
+    LazyClient::public(REQUEST_TIMEOUT)
+}
+
 /// The picture at `url` as a square JPEG or PNG.
 pub(super) async fn fetch_square_cover(http: &LazyClient, url: &str) -> Option<Vec<u8>> {
     let bytes = match metadata::cover_io::fetch_public_image(http, url).await {
@@ -208,10 +213,7 @@ fn is_framed(url: &str) -> bool {
 /// The middle of the picture as a square. One that is fine already stays as it came. Blocking.
 fn square_cover(bytes: Vec<u8>, framed: bool) -> image::ImageResult<Vec<u8>> {
     let mut reader = ImageReader::new(Cursor::new(bytes.as_slice())).with_guessed_format()?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_SOURCE_SIDE);
-    limits.max_image_height = Some(MAX_SOURCE_SIDE);
-    reader.limits(limits);
+    reader.limits(source_limits());
     let embeddable = matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png));
     let picture = reader.decode()?;
 
@@ -234,6 +236,53 @@ fn square_cover(bytes: Vec<u8>, framed: bool) -> image::ImageResult<Vec<u8>> {
     DynamicImage::ImageRgb8(square.into_rgb8())
         .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY))?;
     Ok(jpeg)
+}
+
+/// Whether `old` shows what `new` shows, and is not smaller. Apple encodes a cover anew from time
+/// to time, so equal pictures need not have equal bytes. Blocking.
+pub(super) fn shows_the_same(old: &[u8], new: &[u8]) -> bool {
+    /// The side both are shrunk to, which hides the traces of JPEG.
+    const SIDE: u32 = 32;
+    /// The mean difference per colour value, out of 255.
+    const MAX_DIFFERENCE: u64 = 4;
+
+    if old == new {
+        return true;
+    }
+    let (Some(old), Some(new)) = (decode(old), decode(new)) else {
+        return false;
+    };
+    if old.width() < new.width() || old.height() < new.height() {
+        return false;
+    }
+    let shrink = |picture: DynamicImage| {
+        picture
+            .resize_exact(SIDE, SIDE, FilterType::Triangle)
+            .into_rgb8()
+            .into_raw()
+    };
+    let (old, new) = (shrink(old), shrink(new));
+    let difference: u64 = old
+        .iter()
+        .zip(&new)
+        .map(|(a, b)| u64::from(a.abs_diff(*b)))
+        .sum();
+    difference <= MAX_DIFFERENCE * old.len() as u64
+}
+
+fn decode(bytes: &[u8]) -> Option<DynamicImage> {
+    let mut reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(source_limits());
+    reader.decode().ok()
+}
+
+fn source_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_SOURCE_SIDE);
+    limits.max_image_height = Some(MAX_SOURCE_SIDE);
+    limits
 }
 
 #[cfg(test)]

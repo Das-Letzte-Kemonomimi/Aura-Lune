@@ -509,6 +509,7 @@
       "relinking": "Verschobene Dateien suchen",
       "merging-duplicates": "Duplikate zusammenführen",
       "grouping-albums": "Alben gruppieren",
+      "release-covers": "Veröffentlichungscover suchen",
       "finishing": "Abschluss"
     },
     "refreshSummaryTitle": "Bibliothek aktualisiert, geprüfte Titel: {0}",
@@ -669,6 +670,18 @@
     "colAdded": "Hinzugefügt",
     "unknownAlbum": "Unbekanntes Album",
     "moreActions": "Weitere Aktionen",
+    "releaseCovers": {
+      "menu": "YouTube-Cover aktualisieren",
+      "confirmTitle": "YouTube-Cover aktualisieren?",
+      "confirmMessage": "Auralune sucht für jeden Titel das Cover der Veröffentlichung bei Apple Music und Deezer. Ein gefundenes Cover ersetzt das Bild in der Datei. Das lässt sich nicht rückgängig machen. Titel ohne Treffer und Titel aus echten Alben bleiben unverändert. Zu prüfende Titel: {0}",
+      "confirm": "Cover aktualisieren",
+      "updated": "Aktualisierte Cover: {0}",
+      "unchanged": "Bereits aktuell: {0}",
+      "notFound": "Kein Treffer: {0}",
+      "failed": "Nicht aktualisierbar: {0}",
+      "unanswered": "Nicht geprüft, weil die Stores nicht geantwortet haben: {0}",
+      "cancelled": "Abgebrochen"
+    },
     "syncMissingCovers": "Fehlende Cover abrufen",
     "syncingMissingCovers": "Cover werden synchronisiert...",
     "syncMissingCoversTooltip": "Fehlende Albumcover im Hintergrund bei eindeutigen Metadaten-Treffern laden",

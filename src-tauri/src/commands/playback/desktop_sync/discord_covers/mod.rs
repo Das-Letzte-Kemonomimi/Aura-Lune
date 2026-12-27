@@ -9,6 +9,7 @@ use crate::single_flight::SingleFlightLocks;
 pub use cache::DiscordCoverCache;
 use cache::album_cache_key;
 use desktop_integration::{DiscordRpcController, DiscordTrackInfo};
+pub(crate) use search::remember_song_cover;
 use search::{CoverSearch, CoverSources, find_discord_cover};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{LazyLock, RwLock};

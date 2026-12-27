@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type { Translations } from '../i18n';
-import type { LibraryRefreshProgress, LibraryRefreshSummary } from '../types/library';
+import type { LibraryRefreshProgress, LibraryRefreshSummary, ReleaseCoverSummary } from '../types/library';
 import { useTauriEvent } from './useTauriEvent';
 
 export const LIBRARY_REFRESH_PROGRESS_EVENT = 'auralune://library-refresh-progress';
@@ -22,6 +22,7 @@ export interface UseLibraryRefreshOptions {
 export function useLibraryRefresh({ loadLibrary, showMessage, loc }: UseLibraryRefreshOptions) {
   const [libraryRefresh, setLibraryRefresh] = useState<LibraryRefreshProgress>(IDLE);
   const [libraryRefreshSummary, setLibraryRefreshSummary] = useState<LibraryRefreshSummary | null>(null);
+  const [releaseCoverSummary, setReleaseCoverSummary] = useState<ReleaseCoverSummary | null>(null);
   const startingRef = useRef(false);
 
   useTauriEvent<LibraryRefreshProgress>(LIBRARY_REFRESH_PROGRESS_EVENT, (progress) => {
@@ -44,6 +45,7 @@ export function useLibraryRefresh({ loadLibrary, showMessage, loc }: UseLibraryR
     if (startingRef.current || libraryRefresh.running) return;
     startingRef.current = true;
     setLibraryRefreshSummary(null);
+    setReleaseCoverSummary(null);
     setLibraryRefresh({ running: true, phase: 'preparing', processed: 0, total: 0 });
     try {
       const summary = await invoke<LibraryRefreshSummary>('refresh_library');
@@ -75,6 +77,27 @@ export function useLibraryRefresh({ loadLibrary, showMessage, loc }: UseLibraryR
     [loadLibrary],
   );
 
+  /**
+   * Puts release covers into the YouTube downloads and keeps the summary until it is dismissed.
+   * The backend's event reloads the library.
+   */
+  const updateDownloadCovers = useCallback(async () => {
+    if (startingRef.current || libraryRefresh.running) return;
+    startingRef.current = true;
+    setLibraryRefreshSummary(null);
+    setReleaseCoverSummary(null);
+    setLibraryRefresh({ running: true, phase: 'release-covers', processed: 0, total: 0 });
+    try {
+      setReleaseCoverSummary(await invoke<ReleaseCoverSummary>('update_download_covers'));
+    } catch (e: unknown) {
+      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+    } finally {
+      setLibraryRefresh((prev) => ({ ...prev, running: false }));
+      startingRef.current = false;
+    }
+  }, [libraryRefresh.running, loc.common.errorPrefix, showMessage]);
+
+  const dismissReleaseCoverSummary = useCallback(() => setReleaseCoverSummary(null), []);
   const dismissLibraryRefreshSummary = useCallback(() => setLibraryRefreshSummary(null), []);
 
   const cancelLibraryJob = useCallback(async () => {
@@ -88,8 +111,11 @@ export function useLibraryRefresh({ loadLibrary, showMessage, loc }: UseLibraryR
   return {
     libraryRefresh,
     libraryRefreshSummary,
+    releaseCoverSummary,
+    dismissReleaseCoverSummary,
     startLibraryRefresh,
     startLibraryCheck,
+    updateDownloadCovers,
     cancelLibraryJob,
     dismissLibraryRefreshSummary,
   };

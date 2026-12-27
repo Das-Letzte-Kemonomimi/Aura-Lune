@@ -1,6 +1,9 @@
 //! Narrow reads over the whole library: figures and slim rows instead of full track records.
 
-use crate::{Database, LibraryComposition, LibraryFormatCount, MixCandidate, StorageError};
+use crate::{
+    Database, LibraryComposition, LibraryFormatCount, MixCandidate, StorageError, TrackRecord,
+};
+use domain::youtube_url::video_id;
 use sqlx::Row;
 
 impl Database {
@@ -28,6 +31,26 @@ impl Database {
             });
         }
         Ok(composition)
+    }
+
+    /// Lists the songs that were downloaded from YouTube and belong to no real album.
+    pub async fn youtube_songs_without_album(&self) -> Result<Vec<TrackRecord>, StorageError> {
+        let downloads = sqlx::query_as::<_, TrackRecord>(
+            r#"
+            SELECT t.*
+            FROM tracks t
+            LEFT JOIN albums a ON a.id = t.album_id
+            WHERE t.source = 'ytdlp'
+              AND t.source_url IS NOT NULL
+              AND (a.id IS NULL OR TRIM(a.title) = 'Unknown Album' COLLATE NOCASE)
+            ORDER BY t.artist, t.title, t.id;
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let is_from_youtube =
+            |song: &TrackRecord| song.source_url.as_deref().and_then(video_id).is_some();
+        Ok(downloads.into_iter().filter(is_from_youtube).collect())
     }
 
     /// Lists the tracks harmonic mixing can rank: those with a known tempo or key.

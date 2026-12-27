@@ -16,6 +16,7 @@ import { broadcastTrackUpdate, type TrackListUpdater } from '../state/trackUpdat
 export const SAMPLE_TRACK_ID = 'default-sample-track-skrzydla-biale';
 
 const EMPTY_SUMMARY: LibrarySummary = {
+  youtube_songs_without_album: 0,
   total_tracks: 0,
   total_albums: 0,
   total_duration_ms: 0,

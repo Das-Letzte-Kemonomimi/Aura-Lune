@@ -509,6 +509,7 @@
       "relinking": "Buscando archivos movidos",
       "merging-duplicates": "Fusionando duplicados",
       "grouping-albums": "Agrupando álbumes",
+      "release-covers": "Buscando carátulas de los lanzamientos",
       "finishing": "Finalizando"
     },
     "refreshSummaryTitle": "Biblioteca actualizada, canciones revisadas: {0}",
@@ -669,6 +670,18 @@
     "colAdded": "Añadida",
     "unknownAlbum": "Álbum desconocido",
     "moreActions": "Más acciones",
+    "releaseCovers": {
+      "menu": "Actualizar carátulas de YouTube",
+      "confirmTitle": "¿Actualizar carátulas de YouTube?",
+      "confirmMessage": "Auralune busca la carátula del lanzamiento de cada canción en Apple Music y Deezer. La carátula encontrada reemplaza la imagen del archivo y no se puede deshacer. Las canciones sin coincidencia y las de álbumes reales no cambian. Canciones por comprobar: {0}",
+      "confirm": "Actualizar carátulas",
+      "updated": "Carátulas actualizadas: {0}",
+      "unchanged": "Ya estaban al día: {0}",
+      "notFound": "Sin coincidencia: {0}",
+      "failed": "No se pudieron actualizar: {0}",
+      "unanswered": "Sin comprobar porque las tiendas no respondieron: {0}",
+      "cancelled": "Detenido"
+    },
     "syncMissingCovers": "Completar carátulas",
     "syncingMissingCovers": "Descargando carátulas...",
     "syncMissingCoversTooltip": "Buscar en segundo plano las carátulas que faltan cuando los metadatos coinciden con alta fiabilidad",

@@ -201,6 +201,24 @@ async fn save_lookup(
     }
 }
 
+/// Keeps the public address of a cover that was found for one song without an album.
+///
+/// Waits for a search that runs for the song, so that its outcome cannot replace this cover.
+pub(crate) async fn remember_song_cover(
+    db: &storage::Database,
+    cache: &RwLock<DiscordCoverCache>,
+    title: &str,
+    artist: &str,
+    url: &str,
+) {
+    let keys = parse_discord_metadata_keys(title, artist, "");
+    let song_key = keys.song_key();
+    let flight = LOOKUP_LOCKS.get(keys.cache_key.as_str());
+    let _turn = flight.lock().await;
+    cache.write_safe().insert_for_album(&song_key, None, url);
+    save_lookup(db, &song_key, None, Some(url), SAVED_COVER_TTL_SECS).await;
+}
+
 /// The cover saved with the album by now, also put in the memory cache. A search takes seconds,
 /// and a cover may have been picked for the album meanwhile: it wins over what the search found.
 async fn cache_saved_album_cover(
