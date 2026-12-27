@@ -38,6 +38,9 @@ impl Songs {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("music")).unwrap();
+        // Expand Windows 8.3 short paths (e.g. RUNNER~1) and strip `\\?\` so paths match what the
+        // library scanner stores in SQLite.
+        let dir = domain::paths::strip_verbatim_prefix(dir.canonicalize().unwrap());
         Self {
             db: Database::new_in_memory().await.unwrap(),
             scanner: LibraryScanner::new(dir.join("cache")),
