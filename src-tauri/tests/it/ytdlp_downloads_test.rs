@@ -2,6 +2,9 @@
 
 #![cfg(unix)]
 
+use auralune_desktop::commands::integrations::{
+    YOUTUBE_COOKIE_KEY, build_provider_registry, youtube_cookies_file,
+};
 use auralune_desktop::commands::ytdlp_downloads::probe::probe_url_with_command;
 use auralune_desktop::commands::ytdlp_downloads::{
     YtDlpDownloadManager, YtDlpEnqueueRequest, YtDlpJobDto,
@@ -11,6 +14,7 @@ use library::LibraryScanner;
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::tag::{ItemKey, ItemValue, TagItem, TagType};
+use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -389,14 +393,69 @@ async fn failed_download_from_another_site_is_not_run_twice() {
     assert_eq!(logged_runs(&log_file).len(), 1);
 }
 
+/// Loads the providers as signed in and returns the cookie file.
+fn sign_in_to_youtube(data_dir: &std::path::Path) -> PathBuf {
+    let cookie = (
+        YOUTUBE_COOKIE_KEY.to_string(),
+        "SAPISID=first; SID=s1".to_string(),
+    );
+    build_provider_registry(&HashMap::from([cookie]), data_dir);
+    youtube_cookies_file(data_dir)
+}
+
+/// yt-dlp writes its cookies when it ends, here after the sign-out.
+#[tokio::test]
+async fn a_running_download_cannot_undo_a_sign_out() {
+    let sb = TestSandbox::new("sign-out-during-run");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let cookies = sign_in_to_youtube(&sb.root);
+    let (started, signed_out) = (sb.root.join("started"), sb.root.join("signed-out"));
+    let script = sb.fake_ytdlp(&format!(
+        "jar=$(echo \"$all\" | sed 's/.*--cookies \\([^ ]*\\).*/\\1/')\n\
+         echo > '{started}'\n\
+         wait_for '{signed_out}'\n\
+         finish vid1 Song opus\n\
+         printf '.youtube.com\\tTRUE\\t/\\tTRUE\\t2147483647\\tSAPISID\\tsecond\\n' > \"$jar\"",
+        started = started.display(),
+        signed_out = signed_out.display(),
+    ));
+    let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    })
+    .with_youtube_cookies(cookies.clone());
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: "https://music.youtube.com/watch?v=vid1".to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !started.exists() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "yt-dlp never started"
+        );
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    build_provider_registry(&HashMap::new(), &sb.root);
+    std::fs::write(&signed_out, "").unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert!(!cookies.exists());
+}
+
 #[tokio::test]
 async fn signed_in_download_uses_the_youtube_session() {
     let sb = TestSandbox::new("cookies");
     let db = Arc::new(Database::new_in_memory().await.unwrap());
     let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
     let log_file = sb.root.join("runs.log");
-    let cookies = sb.root.join("cookies.txt");
-    std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
+    let cookies = sign_in_to_youtube(&sb.root);
     let script = logging_script(&sb, &log_file, "Signed In", false);
 
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
@@ -417,7 +476,11 @@ async fn signed_in_download_uses_the_youtube_session() {
 
     let runs = logged_runs(&log_file);
     assert_eq!(runs.len(), 1);
-    assert!(runs[0].contains(&format!("--cookies {}", cookies.display())));
+    // A copy: yt-dlp writes to the file it is given when it ends.
+    assert!(runs[0].contains("--cookies "));
+    assert!(!runs[0].contains(&format!("--cookies {}", cookies.display())));
+    let copies = cookies.with_file_name("yt-dlp-runs");
+    assert_eq!(std::fs::read_dir(copies).unwrap().count(), 0);
     assert!(!runs[0].contains("--extractor-args"));
 }
 
@@ -429,11 +492,13 @@ async fn signed_out_download_passes_no_cookie_file() {
     let log_file = sb.root.join("runs.log");
     let script = logging_script(&sb, &log_file, "Guest", false);
 
-    // The sign-in keeps its cookies here, but nobody is signed in: the file does not exist.
+    // Left behind by an earlier sign-in; nobody is signed in now.
+    let cookies = sb.root.join("cookies.txt");
+    std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
         tokio::process::Command::new(&script)
     })
-    .with_youtube_cookies(sb.root.join("cookies.txt"));
+    .with_youtube_cookies(cookies);
     let job = manager
         .enqueue(YtDlpEnqueueRequest {
             url: "https://music.youtube.com/watch?v=vid1".to_string(),

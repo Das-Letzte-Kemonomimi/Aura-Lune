@@ -43,6 +43,7 @@ mod search_integrations_test;
 mod security_config_test;
 mod server_plays_test;
 mod session_restore_test;
+mod sign_in_test;
 mod sound_discovery_test;
 mod sound_profiles_test;
 mod theme_file_test;

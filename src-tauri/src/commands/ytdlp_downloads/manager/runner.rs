@@ -3,6 +3,7 @@
 use super::import::{Delivery, StagedSong, staged_file};
 use super::staging::{Staging, remove_abandoned, unreported_songs};
 use super::*;
+use crate::commands::integrations::search::youtube_cookies::CookieCopy;
 use crate::commands::ytdlp_downloads::args::{ID_BYTES, STAGING_DEPTH};
 use std::collections::HashSet;
 
@@ -116,11 +117,12 @@ impl YtDlpDownloadManager {
         }
     }
 
-    /// The YouTube sign-in cookie file, if there is one to pass along.
-    async fn signed_in_cookies(&self) -> Option<PathBuf> {
-        let path = self.youtube_cookies.as_ref()?;
-        tokio::fs::metadata(path).await.ok()?;
-        Some(path.clone())
+    /// This run's own copy of the YouTube sign-in cookies, while somebody is signed in.
+    async fn copy_cookies(&self, url: &str) -> Option<CookieCopy> {
+        if !is_youtube_url(url) {
+            return None;
+        }
+        CookieCopy::of(self.youtube_cookies.as_ref()?).await
     }
 
     /// Runs yt-dlp once, in a folder of its own inside `staging`. The second attempt is the one with
@@ -161,7 +163,7 @@ impl YtDlpDownloadManager {
         let audio_fmt = delivery.audio_fmt.clone();
 
         let output_template = build_output_template(Some(&folder_structure));
-        let cookies = self.signed_in_cookies().await;
+        let cookies = self.copy_cookies(&url).await;
         let use_fallback_client = attempt > 1;
         let spec = DownloadArgsSpec {
             url: &url,
@@ -171,7 +173,7 @@ impl YtDlpDownloadManager {
             is_playlist,
             max_items,
             selected_indices: &selected_indices,
-            cookies_path: cookies.as_deref(),
+            cookies_path: cookies.as_ref().map(CookieCopy::path),
             use_fallback_client,
         };
         // Only a run that named a player client has another set of clients left to try.
@@ -289,6 +291,13 @@ impl YtDlpDownloadManager {
         let status = child.wait().await;
         if let Some(t) = stderr_task {
             let _ = t.await;
+        }
+
+        // One that was killed may have left its cookies half written.
+        if let Some(cookies) = cookies
+            && status.as_ref().is_ok_and(|s| s.code().is_some())
+        {
+            cookies.keep_refreshed().await;
         }
 
         // Re-check cancel in case cancel raced with process exit.

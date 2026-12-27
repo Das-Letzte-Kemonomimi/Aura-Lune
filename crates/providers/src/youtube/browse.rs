@@ -97,10 +97,10 @@ impl YouTubeMusicProvider {
         &self,
         category_id: &str,
         params: Option<&str>,
-    ) -> Result<Vec<BrowseSection>, ProviderError> {
+    ) -> Result<BrowsePage, ProviderError> {
         let cache_key = params.unwrap_or(category_id);
         if let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key) {
-            return Ok(cached);
+            return Ok(BrowsePage::complete(cached));
         }
         let body = self
             .innertube
@@ -120,7 +120,7 @@ impl YouTubeMusicProvider {
         proxy_browse_section_covers("youtube", &mut sections);
         self.browse_cache
             .save_category_sections(cache_key, &sections);
-        Ok(sections)
+        Ok(BrowsePage::complete(sections))
     }
 
     pub(super) async fn load_collection_tracks(
@@ -146,12 +146,12 @@ impl YouTubeMusicProvider {
         Ok(detail)
     }
 
-    pub(super) async fn load_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
+    pub(super) async fn load_user_library(&self) -> Result<BrowsePage, ProviderError> {
         let Some(cookie) = self.cookie_opt() else {
-            return Ok(Vec::new());
+            return Ok(BrowsePage::complete(Vec::new()));
         };
         if let Some(cached) = self.browse_cache.load_fresh_user_library() {
-            return Ok(cached);
+            return Ok(BrowsePage::complete(cached));
         }
         let landing = self
             .innertube
@@ -190,6 +190,6 @@ impl YouTubeMusicProvider {
         }
         proxy_browse_section_covers("youtube", &mut sections);
         self.browse_cache.save_user_library(&sections);
-        Ok(sections)
+        Ok(BrowsePage::complete(sections))
     }
 }

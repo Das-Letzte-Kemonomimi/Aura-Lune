@@ -139,6 +139,23 @@ pub struct BrowseSection {
     pub items: Vec<CatalogItem>,
 }
 
+/// The sections of a category or of the user's library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowsePage {
+    pub sections: Vec<BrowseSection>,
+    /// `false` when one of the requests for it failed: show it, but do not keep it.
+    pub is_complete: bool,
+}
+
+impl BrowsePage {
+    pub fn complete(sections: Vec<BrowseSection>) -> Self {
+        Self {
+            sections,
+            is_complete: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchResults {
     pub provider_id: String,

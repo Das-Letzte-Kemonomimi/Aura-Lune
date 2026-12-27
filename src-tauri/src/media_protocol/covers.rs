@@ -3,7 +3,8 @@
 use super::provider_covers::resolve_provider_cover_path;
 use super::range::content_type_for_path;
 use super::response::{
-    ALLOW_ANY_ORIGIN, CACHE_CONTROL_IMMUTABLE, cache_file_etag, etag_matches, response_304,
+    ALLOW_ANY_ORIGIN, CACHE_CONTROL_IMMUTABLE, CACHE_CONTROL_SERVER_COVER, cache_file_etag,
+    etag_matches, response_304,
 };
 use super::routes::MediaRoute;
 use super::{
@@ -74,9 +75,22 @@ pub fn engine_local_track_path(engine: &audio_engine::AudioEngine) -> Option<Pat
     Some(audio_engine::uri::local_path(&raw_uri))
 }
 
+/// How long the WebView may keep the cover of `route` without asking again.
+pub(super) fn cover_cache_control(route: &MediaRoute) -> &'static str {
+    match route {
+        MediaRoute::ProviderCover { provider_id, .. }
+            if provider_id != providers::youtube::PROVIDER_ID =>
+        {
+            CACHE_CONTROL_SERVER_COVER
+        }
+        _ => CACHE_CONTROL_IMMUTABLE,
+    }
+}
+
 /// Answers with a cover from one of the app's caches.
 pub(super) fn serve_cover_file(
     path: &Path,
+    cache_control: &str,
     if_none_match: Option<&str>,
     head_only: bool,
 ) -> Option<Response<Vec<u8>>> {
@@ -84,7 +98,7 @@ pub(super) fn serve_cover_file(
     let len = file.metadata().ok()?.len();
     let etag = cache_file_etag(path, len);
     if etag_matches(if_none_match, &etag) {
-        return Some(response_304(&etag, CACHE_CONTROL_IMMUTABLE));
+        return Some(response_304(&etag, cache_control));
     }
     let mut body = Vec::new();
     if !head_only {
@@ -94,7 +108,7 @@ pub(super) fn serve_cover_file(
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type_for_path(path))
-        .header(header::CACHE_CONTROL, CACHE_CONTROL_IMMUTABLE)
+        .header(header::CACHE_CONTROL, cache_control)
         .header(header::ETAG, etag)
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
         .header(header::CONTENT_LENGTH, len.to_string())

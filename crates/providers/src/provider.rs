@@ -2,8 +2,8 @@
 
 use crate::ProviderError;
 use crate::model::{
-    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
-    ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream, SearchPage,
+    BrowseCategory, BrowsePage, CatalogItem, CatalogItemKind, CollectionDetail, ProviderAuthStatus,
+    ProviderCapabilities, ProviderLimitation, ResolvedStream, SearchPage,
 };
 use async_trait::async_trait;
 use std::collections::HashMap;
@@ -95,7 +95,7 @@ pub trait MusicProvider: Send + Sync {
         &self,
         _category_id: &str,
         _params: Option<&str>,
-    ) -> Result<Vec<BrowseSection>, ProviderError> {
+    ) -> Result<BrowsePage, ProviderError> {
         Err(ProviderError::Unsupported(format!(
             "{} does not support category drill-down",
             self.display_name()
@@ -133,8 +133,8 @@ pub trait MusicProvider: Send + Sync {
     }
 
     /// Fetches signed-in user library shelves (personal playlists, favorites, liked tracks).
-    async fn get_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
-        Ok(Vec::new())
+    async fn get_user_library(&self) -> Result<BrowsePage, ProviderError> {
+        Ok(BrowsePage::complete(Vec::new()))
     }
 
     /// Clears any local disk/memory stream caches owned by this provider, returning bytes freed.

@@ -6,6 +6,7 @@ mod enrichment;
 mod policy;
 mod probe;
 mod remote_audio;
+mod server_scope;
 mod sidecar;
 
 use super::{current_registry, reload_registry_from_db};
@@ -42,6 +43,7 @@ pub use policy::*;
 pub use probe::*;
 use remote_audio::download_remote_stream_to_cache;
 pub use remote_audio::*;
+pub use server_scope::*;
 pub use sidecar::*;
 
 pub const PROVIDER_TRACK_META_UPDATED_EVENT: &str = "auralune://provider-track-meta-updated";
@@ -69,8 +71,13 @@ pub fn effective_provider_cover_url(
         .map(str::to_string)
 }
 
+/// The name of a cached file of a self-hosted provider, by which its files are found again.
+pub fn server_file_name(provider_id: &str, key: &str) -> String {
+    format!("{provider_id}_{key}")
+}
+
 fn remote_cache_key(provider_id: &str, external_id: &str) -> String {
-    format!("{provider_id}_{}", sanitize_cache_id(external_id))
+    server_file_name(provider_id, &sanitize_cache_id(external_id))
 }
 
 fn sidecar_dir_and_key(data_dir: &Path, provider_id: &str, external_id: &str) -> (PathBuf, String) {

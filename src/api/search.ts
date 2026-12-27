@@ -3,7 +3,7 @@ import { getSetting } from './settings';
 import type { AlbumPlaybackBehavior } from '../types/playback';
 import type {
   BrowseCategory,
-  BrowseSection,
+  BrowsePage,
   CatalogItem,
   CatalogItemKind,
   CollectionDetail,
@@ -49,8 +49,8 @@ export function browseSearchCategoryDetail(
   providerId: string,
   categoryId: string,
   params?: string | null,
-): Promise<BrowseSection[]> {
-  return invoke<BrowseSection[]>('search_browse_category_detail', {
+): Promise<BrowsePage> {
+  return invoke<BrowsePage>('search_browse_category_detail', {
     providerId,
     categoryId,
     params: params ?? null,
@@ -147,8 +147,8 @@ export function importYouTubeBrowserCookies(): Promise<ProviderStatus> {
   return invoke<ProviderStatus>('search_import_youtube_browser_cookies');
 }
 
-export function getSearchUserLibrary(providerId: string): Promise<BrowseSection[]> {
-  return invoke<BrowseSection[]>('search_get_user_library', { providerId });
+export function getSearchUserLibrary(providerId: string): Promise<BrowsePage> {
+  return invoke<BrowsePage>('search_get_user_library', { providerId });
 }
 
 export function clearSearchStreamCache(): Promise<number> {

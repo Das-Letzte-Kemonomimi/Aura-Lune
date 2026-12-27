@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 const PROVIDER_ID: &str = "fake";
+const JPEG: &[u8] = b"\xFF\xD8\xFFcover";
 
 /// Counts the cover downloads, and how many of them ran at once.
 #[derive(Default)]
@@ -153,7 +154,7 @@ impl Drop for Fixture {
 #[tokio::test]
 async fn requests_for_one_cover_download_it_once() {
     let fixture = Fixture::new("once");
-    fixture.provider.offer(b"cover", "image/jpeg");
+    fixture.provider.offer(JPEG, "image/jpeg");
 
     let (first, second, third, fourth) = tokio::join!(
         fixture.cover("once"),
@@ -164,7 +165,7 @@ async fn requests_for_one_cover_download_it_once() {
 
     assert_eq!([&second, &third, &fourth], [&first; 3]);
     let path = first.expect("the cover is stored");
-    assert_eq!(fs::read(path).unwrap(), b"cover");
+    assert_eq!(fs::read(path).unwrap(), JPEG);
     assert_eq!(fixture.provider.fetches(), 1);
 }
 
@@ -174,7 +175,7 @@ async fn a_failed_download_is_tried_again_by_the_next_request() {
     assert_eq!(fixture.cover("retry").await, None);
     assert!(fixture.stored().is_empty());
 
-    fixture.provider.offer(b"cover", "image/jpeg");
+    fixture.provider.offer(JPEG, "image/jpeg");
 
     assert!(fixture.cover("retry").await.is_some());
     assert_eq!(fixture.provider.fetches(), 2);
@@ -183,7 +184,7 @@ async fn a_failed_download_is_tried_again_by_the_next_request() {
 #[tokio::test]
 async fn a_stored_cover_does_not_wait_for_the_providers() {
     let fixture = Fixture::new("not-ready");
-    fixture.provider.offer(b"cover", "image/jpeg");
+    fixture.provider.offer(JPEG, "image/jpeg");
     let stored = fixture.cover("not-ready").await;
     assert!(stored.is_some());
 
@@ -217,6 +218,9 @@ async fn the_mime_type_picks_the_extension() {
     assert_eq!(cover_extension("image/png"), "png");
     assert_eq!(cover_extension("image/webp"), "webp");
     assert_eq!(cover_extension("image/gif"), "gif");
+    assert_eq!(cover_extension("image/avif"), "avif");
+    assert_eq!(cover_extension("image/bmp"), "bmp");
+    assert_eq!(cover_extension("image/svg+xml"), "svg");
 
     let fixture = Fixture::new("mime");
     fixture
@@ -267,4 +271,40 @@ fn storing_a_cover_trims_the_oldest_but_keeps_the_new_one() {
     let large = store_cover(&dir, "large", "image/jpeg", &[1; 30], 20, &trim_every_time);
     assert_eq!(large, Some(dir.join("large.jpg")));
     assert_eq!(fixture.stored(), ["large.jpg"]);
+}
+
+#[tokio::test]
+async fn a_stored_error_message_is_replaced_by_the_cover() {
+    let fixture = Fixture::new("broken");
+    fixture.provider.offer(b"<svg></svg>", "image/svg+xml");
+    let stem = cover_file_stem(PROVIDER_ID, "broken");
+    let broken = fixture.folder().join(format!("{stem}.jpg"));
+    fs::create_dir_all(fixture.folder()).unwrap();
+    fs::write(&broken, br#"{"subsonic-response":{"status":"failed"}}"#).unwrap();
+
+    let cover = fixture.cover("broken").await;
+
+    assert_eq!(cover, Some(fixture.folder().join(format!("{stem}.svg"))));
+    assert!(!broken.exists());
+    // From now on it is found.
+    assert_eq!(fixture.cover("broken").await, cover);
+    assert_eq!(fixture.provider.fetches(), 1);
+}
+
+#[tokio::test]
+async fn a_stored_error_message_goes_even_when_there_is_no_cover() {
+    let fixture = Fixture::new("broken-gone");
+    let stem = cover_file_stem(PROVIDER_ID, "broken-gone");
+    fs::create_dir_all(fixture.folder()).unwrap();
+    fs::write(fixture.folder().join(format!("{stem}.jpg")), b"{}").unwrap();
+
+    assert_eq!(fixture.cover("broken-gone").await, None);
+    assert!(fixture.stored().is_empty());
+}
+
+#[test]
+fn stored_youtube_covers_keep_their_names() {
+    let hash = format!("{:016x}", fnv64("youtube:abc"));
+    assert_eq!(cover_file_stem("youtube", "abc"), hash);
+    assert!(cover_file_stem("navidrome", "abc").starts_with("navidrome_"));
 }

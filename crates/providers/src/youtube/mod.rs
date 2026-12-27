@@ -16,9 +16,9 @@ mod ytdlp_meta;
 use crate::ProviderError;
 use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
-    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
-    ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream,
-    SearchPage, encode_uri_segment,
+    BrowseCategory, BrowsePage, CatalogItem, CatalogItemKind, CollectionDetail, ProviderAuthKind,
+    ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream, SearchPage,
+    encode_uri_segment,
 };
 use crate::provider::MusicProvider;
 use crate::shared::{
@@ -416,7 +416,7 @@ impl MusicProvider for YouTubeMusicProvider {
         &self,
         category_id: &str,
         params: Option<&str>,
-    ) -> Result<Vec<BrowseSection>, ProviderError> {
+    ) -> Result<BrowsePage, ProviderError> {
         self.load_category_items(category_id, params).await
     }
 
@@ -450,7 +450,7 @@ impl MusicProvider for YouTubeMusicProvider {
         Err(failure)
     }
 
-    async fn get_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
+    async fn get_user_library(&self) -> Result<BrowsePage, ProviderError> {
         self.load_user_library().await
     }
 

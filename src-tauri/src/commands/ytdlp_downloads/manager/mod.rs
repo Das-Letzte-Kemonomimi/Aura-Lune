@@ -66,7 +66,7 @@ pub struct YtDlpDownloadManager {
     placing: Arc<tokio::sync::Mutex<()>>,
     cmd_factory: CmdFactory,
     skip_env_checks: bool,
-    /// Where the YouTube sign-in keeps its cookies; the file exists only while signed in.
+    /// Where the YouTube sign-in keeps its cookies. Each run gets a copy.
     youtube_cookies: Option<PathBuf>,
     queue: Option<QueueLink>,
 }

@@ -42,6 +42,22 @@ fn emit_meta_updated(state: &AppState, meta: &ProviderTrackMeta) {
     }
 }
 
+/// Remembers the details of a track and shows them in the queue and the player.
+fn publish_track_meta(state: &AppState, meta: &ProviderTrackMeta) {
+    store_provider_track_meta(state, meta.clone());
+    let updated_queue = state.engine.update_item_metadata_by_uri(
+        &meta.uri,
+        meta.title.as_deref(),
+        meta.artist.as_deref(),
+        meta.album.as_deref(),
+        meta.duration_ms,
+    );
+    if updated_queue {
+        persist_queue_state(state);
+    }
+    emit_meta_updated(state, meta);
+}
+
 /// Asynchronously fetches rich track info, caches cover/audio if enabled, probes audio format,
 /// updates live `PlaybackQueue` item fields, and notifies the frontend.
 ///
@@ -52,6 +68,11 @@ pub fn spawn_async_track_enrichment(
     logical_uri: String,
     resolved: Option<ResolvedStream>,
 ) {
+    let Some((provider_id, kind, external_id)) = parse_logical_uri(&logical_uri) else {
+        return;
+    };
+    // `resolved` leads to this server, also if another one is connected when its turn comes.
+    let asked_server = ServerScope::current(&state.providers, &provider_id);
     let rt = state.rt.clone();
     rt.spawn(async move {
         let mut queue_turn = None;
@@ -63,13 +84,14 @@ pub fn spawn_async_track_enrichment(
         }
         let _running = RUNNING_URIS.get(&logical_uri).lock_owned().await;
 
-        let Some((provider_id, kind, external_id)) = parse_logical_uri(&logical_uri) else {
-            return;
-        };
         let registry = current_registry(&state).await;
         let Ok(provider) = registry.get(&provider_id) else {
             return;
         };
+        let server = ServerScope::of(provider.as_ref());
+        if asked_server.is_some_and(|asked| asked != server) {
+            return;
+        }
 
         let mut meta = load_cached_track_meta(&state, &logical_uri, resolved.clone())
             .await
@@ -108,14 +130,23 @@ pub fn spawn_async_track_enrichment(
         // For self-hosted HTTP providers (Navidrome / Jellyfin), optionally cache audio locally in background
         // so repeat plays, offline replay, format probing, and smooth waveforms work seamlessly.
         let (cache_enabled, max_mb) = live_cache_policy(&state);
-        if provider_id != "youtube"
-            && let Some(ref stream) = resolved
-            && !meta.is_cached
-            && cache_enabled
-            && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
+        let to_download = resolved.as_ref().filter(|stream| {
+            provider_id != "youtube"
+                && !meta.is_cached
+                && cache_enabled
+                && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
+        });
+        if needs_info && to_download.is_some() {
+            // The download may take minutes; the details do not wait for it.
+            let Some(_held) = server.hold(&state.providers).await else {
+                return;
+            };
+            publish_track_meta(&state, &meta);
+        }
+        if let Some(stream) = to_download
             && let Some(cached_path) = download_remote_stream_to_cache(
-                &state.providers.data_dir,
-                &provider_id,
+                &state.providers,
+                &server,
                 &external_id,
                 stream,
                 max_bytes_for_mb(max_mb),
@@ -148,6 +179,9 @@ pub fn spawn_async_track_enrichment(
             }
         }
 
+        let Some(_held) = server.hold(&state.providers).await else {
+            return;
+        };
         // Persist sidecar metadata for all providers when caching is enabled
         if cache_enabled {
             let data_dir = state.providers.data_dir.clone();
@@ -185,18 +219,7 @@ pub fn spawn_async_track_enrichment(
             .await;
         }
 
-        store_provider_track_meta(&state, meta.clone());
-        let updated_queue = state.engine.update_item_metadata_by_uri(
-            &logical_uri,
-            meta.title.as_deref(),
-            meta.artist.as_deref(),
-            meta.album.as_deref(),
-            meta.duration_ms,
-        );
-        if updated_queue {
-            persist_queue_state(&state);
-        }
-        emit_meta_updated(&state, &meta);
+        publish_track_meta(&state, &meta);
         drop(queue_turn);
     });
 }

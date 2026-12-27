@@ -86,6 +86,12 @@ export interface BrowseSection {
   items: CatalogItem[];
 }
 
+export interface BrowsePage {
+  sections: BrowseSection[];
+  /** False when a part of the page could not be loaded: show it, but ask again next time. */
+  is_complete: boolean;
+}
+
 export interface SearchResults {
   provider_id: string;
   query: string;

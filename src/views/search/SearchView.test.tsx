@@ -106,7 +106,7 @@ describe('SearchView', () => {
         };
       }
       if (cmd === 'search_browse_category_detail') {
-        return [
+        const sections = [
           {
             id: 'sec-1',
             title: 'Featured playlists',
@@ -126,6 +126,7 @@ describe('SearchView', () => {
             ],
           },
         ];
+        return { sections, is_complete: true };
       }
       if (cmd === 'search_query') {
         return {
@@ -151,7 +152,7 @@ describe('SearchView', () => {
         return { ...PROVIDERS[2], is_active: true };
       }
       if (cmd === 'search_get_user_library') {
-        return [];
+        return { sections: [], is_complete: true };
       }
       if (cmd === 'search_get_collection') {
         return {

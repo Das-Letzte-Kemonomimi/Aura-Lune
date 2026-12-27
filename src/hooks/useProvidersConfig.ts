@@ -395,7 +395,8 @@ export function useProvidersConfig({
       }
     }
     if (yt && yt.auth_status.kind === 'signed_in') {
-      await signOutProvider('youtube');
+      // Selecting would clear the error, and the listener would think they are a guest.
+      if (!(await signOutProvider('youtube'))) return;
     }
     await selectProvider('youtube');
   }, [providers, selectProvider, signOutProvider, toggleProviderEnabled]);

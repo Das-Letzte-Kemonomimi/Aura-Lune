@@ -221,15 +221,15 @@ export function useSearchIntegrations({
       setCategorySections([]);
       setIsLoadingCategoryDetail(true);
       try {
-        const sections = await browseSearchCategoryDetail(
+        const page = await browseSearchCategoryDetail(
           category.provider_id,
           category.id,
           category.params,
         );
         if (navGenRef.current !== gen) return;
-        const list = Array.isArray(sections) ? sections : [];
-        categorySectionsCacheRef.current[cacheKey] = list;
-        setCategorySections(list);
+        const sections = page?.sections ?? [];
+        if (page?.is_complete) categorySectionsCacheRef.current[cacheKey] = sections;
+        setCategorySections(sections);
       } catch (e: unknown) {
         if (navGenRef.current !== gen) return;
         showMessage?.(errorMessage(e), true);

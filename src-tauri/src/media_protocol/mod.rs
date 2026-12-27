@@ -31,7 +31,7 @@ use crate::AppState;
 use crate::commands::paths::IMAGE_EXTENSIONS;
 use crate::media_cache::{run_wallpaper_job, screen_size, with_thumbnail};
 use crate::platform::TargetOs;
-use covers::{cover_sources, serve_cover_file};
+use covers::{cover_cache_control, cover_sources, serve_cover_file};
 use provider_covers::fetch_uncached_provider_cover;
 use response::{response_404, response_405, response_bytes_with_cache};
 use std::path::{Path, PathBuf};
@@ -245,8 +245,10 @@ pub fn handle_request<R: Runtime>(
                 }
             }
             ref cover_route => {
-                let read =
-                    move |path: &Path| serve_cover_file(path, if_none_match.as_deref(), head_only);
+                let cache_control = cover_cache_control(cover_route);
+                let read = move |path: &Path| {
+                    serve_cover_file(path, cache_control, if_none_match.as_deref(), head_only)
+                };
                 let served = match cover_route {
                     MediaRoute::AlbumCover { size, .. }
                     | MediaRoute::TrackCover { size, .. }

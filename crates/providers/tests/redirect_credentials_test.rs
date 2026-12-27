@@ -18,6 +18,7 @@ fn config(server_url: &str) -> JellyfinConfig {
         username: "alice".to_string(),
         user_id: "user-42".to_string(),
         access_token: TOKEN.to_string(),
+        ..Default::default()
     }
 }
 
@@ -49,7 +50,7 @@ async fn a_redirect_to_another_host_does_not_carry_the_token() {
 
 #[tokio::test]
 async fn a_cover_on_another_host_is_fetched_without_the_token() {
-    let other = MockServer::start(|_| Reply::ok("image")).await;
+    let other = MockServer::start(|_| Reply::ok("GIF89a image")).await;
     let server = redirecting_to(307, other.url_on_other_host()).await;
 
     let (bytes, _) = JellyfinClient::new()
@@ -57,7 +58,7 @@ async fn a_cover_on_another_host_is_fetched_without_the_token() {
         .await
         .unwrap();
 
-    assert_eq!(bytes, b"image");
+    assert_eq!(bytes, b"GIF89a image");
     assert_one_request_without(&other.requests(), TOKEN);
 }
 
@@ -158,7 +159,7 @@ async fn the_password_is_not_sent_on_to_another_host() {
     let server = redirecting_to(308, other.url_on_other_host()).await;
 
     let error = JellyfinClient::new()
-        .authenticate_by_name(&server.url, "alice", "pass-456")
+        .authenticate_by_name(&server.url, "alice", "pass-456", "device-1")
         .await
         .unwrap_err();
 

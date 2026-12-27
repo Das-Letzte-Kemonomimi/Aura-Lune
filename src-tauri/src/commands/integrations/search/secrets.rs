@@ -8,14 +8,23 @@ use crate::commands::error::CommandError;
 use crate::fs_util::StagedFile;
 use crate::platform::secrets::{SecretStore, default_secret_store, open_private_file_create_new};
 use audio_engine::sync::LockExt;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tracing::warn;
 
-static FALLBACK_SECRETS_LOCK: Mutex<()> = Mutex::new(());
+/// Held for the whole of a read, write or removal, so that moving a secret from the private file
+/// into the keyring cannot undo a sign-in or a sign-out made meanwhile.
+static SECRETS_LOCK: Mutex<()> = Mutex::new(());
+
+/// Data folders whose keyring refused to take over a secret. Each further try could open another
+/// password prompt, so the next one waits for the next start or a sign-in the keyring accepts.
+static KEYRING_REFUSED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+const KEYRING_KEPT_SIGN_IN: &str =
+    "Your sign-ins could not be removed from the system keyring. Unlock it, then try again.";
 
 pub fn private_secrets_file(data_dir: &Path) -> PathBuf {
     data_dir.join("providers").join(".secrets.json")
@@ -72,6 +81,14 @@ fn write_fallback_map(path: &Path, map: &HashMap<String, String>) -> Result<(), 
     )
 }
 
+fn remove_from_fallback(path: &Path, key: &str) -> Result<(), CommandError> {
+    let mut map = read_fallback_map(path);
+    if map.remove(key).is_none() {
+        return Ok(());
+    }
+    write_fallback_map(path, &map)
+}
+
 /// Stores a provider secret in OS keyring when available, falling back to private storage.
 pub async fn store_provider_secret(
     data_dir: &Path,
@@ -98,21 +115,31 @@ pub fn store_provider_secret_with_store(
     key: &str,
     value: &str,
 ) -> Result<(), CommandError> {
+    let _guard = SECRETS_LOCK.lock_safe();
+    store_secret_locked(store, data_dir, key, value)
+}
+
+/// [`store_provider_secret_with_store`] for a caller that holds [`SECRETS_LOCK`].
+fn store_secret_locked(
+    store: &dyn SecretStore,
+    data_dir: &Path,
+    key: &str,
+    value: &str,
+) -> Result<(), CommandError> {
     let fallback_path = private_secrets_file(data_dir);
-    let stored_in_keyring = store.set(key, value);
-    let _guard = FALLBACK_SECRETS_LOCK.lock_safe();
-    let mut map = read_fallback_map(&fallback_path);
-    if stored_in_keyring {
-        if map.remove(key).is_some() {
-            let _ = write_fallback_map(&fallback_path, &map);
-        }
-        return Ok(());
+    if store.set(key, value) {
+        KEYRING_REFUSED.lock_safe().remove(data_dir);
+        // An entry left behind would win over the keyring at the next load.
+        return remove_from_fallback(&fallback_path, key);
     }
+    KEYRING_REFUSED.lock_safe().insert(data_dir.to_path_buf());
+    let mut map = read_fallback_map(&fallback_path);
     map.insert(key.to_string(), value.to_string());
     write_fallback_map(&fallback_path, &map)
 }
 
-/// Removes a provider secret from OS keyring and private fallback storage.
+/// Removes a provider secret from OS keyring and private fallback storage. When the keyring keeps
+/// it, nothing is removed and the sign-in stays as it was.
 pub async fn delete_provider_secret(data_dir: &Path, key: &str) -> Result<(), CommandError> {
     let dir = data_dir.to_path_buf();
     let k = key.to_string();
@@ -128,14 +155,11 @@ pub fn delete_provider_secret_with_store(
     data_dir: &Path,
     key: &str,
 ) -> Result<(), CommandError> {
-    store.delete(key);
-    let fallback_path = private_secrets_file(data_dir);
-    let _guard = FALLBACK_SECRETS_LOCK.lock_safe();
-    let mut map = read_fallback_map(&fallback_path);
-    if map.remove(key).is_some() {
-        write_fallback_map(&fallback_path, &map)?;
+    let _guard = SECRETS_LOCK.lock_safe();
+    if !store.delete(key) {
+        return Err(CommandError::validation(KEYRING_KEPT_SIGN_IN));
     }
-    Ok(())
+    remove_from_fallback(&private_secrets_file(data_dir), key)
 }
 
 /// Removes every sign-in of the providers from the OS credential store. A locked keyring answers
@@ -154,9 +178,7 @@ pub async fn forget_sign_ins(
         Err(_) => false,
     };
     if !gone {
-        return Err(CommandError::validation(
-            "Your sign-ins could not be removed from the system keyring. Unlock it, then try again.",
-        ));
+        return Err(CommandError::validation(KEYRING_KEPT_SIGN_IN));
     }
     Ok(())
 }
@@ -167,16 +189,30 @@ pub fn forget_sign_in_files(data_dir: &Path) {
     let caches = ["youtube", "navidrome", "jellyfin"]
         .iter()
         .map(|id| providers::browse_cache::browse_cache_file(&cache_dir, id));
-    let files = [
-        private_secrets_file(data_dir),
-        super::registry::youtube_cookies_file(data_dir),
-    ];
+    let cookies = super::registry::youtube_cookies_file(data_dir);
+    super::youtube_cookies::remove_leftover_copies(&cookies);
+    let files = [private_secrets_file(data_dir), cookies];
     for file in files.into_iter().chain(caches) {
         if let Err(e) = std::fs::remove_file(&file)
             && e.kind() != std::io::ErrorKind::NotFound
         {
             warn!("Could not remove {}: {e}", file.display());
         }
+    }
+}
+
+/// Moves a secret from the private file into the keyring. It stays in the file when the keyring
+/// refuses. The caller holds [`SECRETS_LOCK`].
+fn move_to_keyring_locked(store: &dyn SecretStore, data_dir: &Path, key: &str, secret: &str) {
+    if KEYRING_REFUSED.lock_safe().contains(data_dir) {
+        return;
+    }
+    if !store.set(key, secret) {
+        KEYRING_REFUSED.lock_safe().insert(data_dir.to_path_buf());
+        return;
+    }
+    if let Err(e) = remove_from_fallback(&private_secrets_file(data_dir), key) {
+        warn!("Could not remove provider secret '{key}' from the private file: {e}");
     }
 }
 
@@ -221,19 +257,19 @@ pub async fn hydrate_and_migrate_provider_secrets_with_store(
     let dir = data_dir.to_path_buf();
     let resolved_res = tokio::task::spawn_blocking(move || {
         let mut out = HashMap::new();
-        let fallback_map = {
-            let _guard = FALLBACK_SECRETS_LOCK
-                .lock_safe();
-            read_fallback_map(&private_secrets_file(&dir))
-        };
+        let _guard = SECRETS_LOCK.lock_safe();
+        let fallback_path = private_secrets_file(&dir);
+        let fallback_map = read_fallback_map(&fallback_path);
         let keys: Vec<&str> = keys_owned.iter().map(String::as_str).collect();
         let mut stored = store.get_many(&keys);
         let mut scrub_keys = Vec::new();
         for key in keys_owned {
-            if let Some(secret) = stored
-                .remove(&key)
-                .or_else(|| fallback_map.get(&key).cloned())
-            {
+            // A secret the keyring takes leaves the file, so one that is there is the newer one.
+            let newer = fallback_map.get(&key).cloned();
+            if let Some(ref secret) = newer {
+                move_to_keyring_locked(store, &dir, &key, secret);
+            }
+            if let Some(secret) = newer.or_else(|| stored.remove(&key)) {
                 out.insert(key.clone(), secret);
                 if legacy_values.contains_key(&key) {
                     scrub_keys.push(key);
@@ -241,7 +277,7 @@ pub async fn hydrate_and_migrate_provider_secrets_with_store(
                 continue;
             }
             if let Some(legacy) = legacy_values.get(&key) {
-                if store_provider_secret_with_store(store, &dir, &key, legacy).is_ok() {
+                if store_secret_locked(store, &dir, &key, legacy).is_ok() {
                     scrub_keys.push(key.clone());
                 } else {
                     warn!("Could not migrate provider secret '{key}' to keyring/private storage; keeping legacy SQLite value");

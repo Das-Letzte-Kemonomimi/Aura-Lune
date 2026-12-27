@@ -84,6 +84,7 @@ const MACHINE: &[&str] = &[
     "audio_buffer_ms",
     "audio_output_device",
     "dsp_block_size",
+    "jellyfin_device_id",
     "library.groupingRulesVersion",
     "library.mountPoints",
     "library.scanRoots",

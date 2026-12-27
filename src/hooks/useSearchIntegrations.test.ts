@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, renderHook, act, waitFor } from '@testing-library/react';
 import { invokeMock } from '../test/ipcMock';
+import { useSearchCategories } from './useSearchCategories';
 import { useSearchIntegrations } from './useSearchIntegrations';
 import type { ProviderStatus } from '../types/integrations';
 
@@ -451,7 +452,7 @@ describe('useSearchIntegrations', () => {
       }
       if (cmd === 'search_browse_category_detail') {
         detailCalls += 1;
-        return [{ id: 'sec-1', title: 'Featured', items: [] }];
+        return { sections: [{ id: 'sec-1', title: 'Featured', items: [] }], is_complete: true };
       }
       return null;
     });
@@ -474,5 +475,49 @@ describe('useSearchIntegrations', () => {
       await result.current.retryBrowse();
     });
     expect(browseCalls).toBe(2);
+  });
+
+  it('asks again for a page and a library that could only be loaded in part', async () => {
+    const answers: Record<string, number> = { search_browse_category_detail: 0, search_get_user_library: 0 };
+    const section = (id: string) => ({ id, title: id, items: [] });
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') {
+        return [{ ...YT_GUEST, auth_status: { kind: 'signed_in', label: 'Ada' } }];
+      }
+      if (cmd === 'search_browse_categories') {
+        return [{ id: 'rock', provider_id: 'youtube', title: 'Rock', params: null, cover_url: null }];
+      }
+      if (cmd in answers) {
+        answers[cmd] += 1;
+        return answers[cmd] === 1
+          ? { sections: [section('albums')], is_complete: false }
+          : { sections: [section('albums'), section('songs')], is_complete: true };
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.categories).toHaveLength(1));
+    const category = result.current.categories[0];
+    const open = () => act(() => result.current.openCategory(category));
+
+    await open();
+    expect(result.current.categorySections).toHaveLength(1);
+    await open();
+    expect(result.current.categorySections).toHaveLength(2);
+    await open();
+    expect(answers.search_browse_category_detail).toBe(2);
+
+    const provider = result.current.providers[0];
+    const loader = renderHook(() => useSearchCategories({ current: provider.id }));
+    const library = () => loader.result.current.userLibrarySections;
+    answers.search_get_user_library = 0;
+
+    await act(() => loader.result.current.loadCategoriesFor(provider));
+    await waitFor(() => expect(library()).toHaveLength(1));
+    await act(() => loader.result.current.loadCategoriesFor(provider));
+    await waitFor(() => expect(library()).toHaveLength(2));
+    await act(() => loader.result.current.loadCategoriesFor(provider));
+    expect(answers.search_get_user_library).toBe(2);
   });
 });

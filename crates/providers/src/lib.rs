@@ -15,7 +15,7 @@ pub mod youtube;
 pub use error::ProviderError;
 pub use jellyfin::{JellyfinConfig, JellyfinProvider};
 pub use model::{
-    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    BrowseCategory, BrowsePage, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     LimitationSeverity, PROVIDER_COVER_URL_PREFIX, PROVIDER_URI_SCHEME, ProviderAuthKind,
     ProviderAuthStatus, ProviderCacheStats, ProviderCapabilities, ProviderLimitation,
     ProviderStatus, ProviderTrackMeta, ResolvedStream, SearchPage, SearchResults,

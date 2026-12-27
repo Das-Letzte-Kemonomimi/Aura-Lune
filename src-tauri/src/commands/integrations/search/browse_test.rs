@@ -127,3 +127,57 @@ async fn a_failing_source_is_an_error() {
         Err(ProviderError::Network(_))
     ));
 }
+
+fn listed(
+    provider_id: &str,
+    title: &str,
+    artist: Option<&str>,
+    album: Option<&str>,
+) -> CatalogItem {
+    CatalogItem {
+        id: "1234".to_string(),
+        provider_id: provider_id.to_string(),
+        kind: CatalogItemKind::Track,
+        title: title.to_string(),
+        subtitle: artist.map(str::to_string),
+        album: album.map(str::to_string),
+        duration_ms: None,
+        cover_url: None,
+        explicit: false,
+        browse_params: None,
+    }
+}
+
+/// Title, artist and album after `item` was listed for a track stored as "Old" by "Someone".
+fn names_after(item: &CatalogItem) -> [Option<String>; 3] {
+    let mut title = Some("Old".to_string());
+    let mut artist = Some("Someone".to_string());
+    let mut album = None;
+    take_listed_names(item, &mut title, &mut artist, &mut album);
+    [title, artist, album]
+}
+
+#[test]
+fn names_corrected_on_the_server_replace_the_stored_ones() {
+    let some = |name: &str| Some(name.to_string());
+    for provider_id in ["navidrome", "jellyfin"] {
+        let item = listed(provider_id, "New", Some("Band"), Some("Album"));
+        assert_eq!(
+            names_after(&item),
+            [some("New"), some("Band"), some("Album")]
+        );
+        // A listing without a name says nothing about it.
+        let item = listed(provider_id, " ", None, Some(""));
+        assert_eq!(names_after(&item), [some("Old"), some("Someone"), None]);
+    }
+}
+
+#[test]
+fn a_youtube_listing_only_fills_gaps() {
+    let some = |name: &str| Some(name.to_string());
+    let item = listed("youtube", "New", Some("Band"), Some("Album"));
+    assert_eq!(
+        names_after(&item),
+        [some("Old"), some("Someone"), some("Album")]
+    );
+}

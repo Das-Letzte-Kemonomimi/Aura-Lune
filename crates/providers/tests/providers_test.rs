@@ -825,6 +825,7 @@ fn an_origin_scope_names_the_server_and_not_the_account() {
             username: "anna".to_string(),
             user_id: user_id.to_string(),
             access_token: access_token.to_string(),
+            ..Default::default()
         })
         .origin_scope()
     };
