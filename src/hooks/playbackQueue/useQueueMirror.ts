@@ -58,8 +58,12 @@ export function useQueueMirror({ onNotify, onTrackSelected, albums, loc, onPlayl
     onPlaylistSavedRef.current = onPlaylistSaved;
   }, [queue, albums, t, onTrackSelected, onPlaylistSaved]);
 
-  // Tracks in-flight optimistic mutations so concurrent status ticks don't trigger stale refetches.
-  const pendingMutationsRef = useRef(0);
+  // Edits still waiting for the backend, so concurrent status ticks don't trigger stale refetches.
+  const pendingEditsRef = useRef(0);
+  // Edits started so far. A reply to a request sent before the latest one shows the queue without it.
+  const editCountRef = useRef(0);
+  // The rows may differ from the backend's even when the revisions match.
+  const needsReloadRef = useRef(false);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
 
   const notify = useCallback(
@@ -85,9 +89,18 @@ export function useQueueMirror({ onNotify, onTrackSelected, albums, loc, onPlayl
     }
     const promise = (async () => {
       try {
-        const q = await invoke<PlaybackQueue>('get_queue');
-        if (q) {
-          commitQueue(q);
+        // Goes round again only when the user edited the queue while a request was on its way.
+        for (;;) {
+          const editsBefore = editCountRef.current;
+          const q = await invoke<PlaybackQueue>('get_queue');
+          if (editCountRef.current === editsBefore) {
+            needsReloadRef.current = false;
+            if (q) commitQueue(q);
+            return;
+          }
+          needsReloadRef.current = true;
+          // The last pending edit asks again when it is done.
+          if (pendingEditsRef.current > 0) return;
         }
       } catch (e: unknown) {
         console.warn('Failed to fetch the queue:', errorMessage(e));
@@ -99,10 +112,36 @@ export function useQueueMirror({ onNotify, onTrackSelected, albums, loc, onPlayl
     return promise;
   }, [commitQueue]);
 
+  /** Marks the start of an edit; every call needs an `endEdit`. */
+  const beginEdit = useCallback(() => {
+    pendingEditsRef.current += 1;
+    editCountRef.current += 1;
+  }, []);
+
+  const endEdit = useCallback(() => {
+    pendingEditsRef.current = Math.max(0, pendingEditsRef.current - 1);
+    if (pendingEditsRef.current === 0 && needsReloadRef.current) void refreshQueue();
+  }, [refreshQueue]);
+
+  /** Takes back a failed edit. The rows from before it may be out of date by now, so they are loaded again. */
+  const revertEdit = useCallback(
+    (snapshot: PlaybackQueue) => {
+      commitQueue(snapshot);
+      needsReloadRef.current = true;
+    },
+    [commitQueue],
+  );
+
   const refreshShuffleOrder = useCallback(async (): Promise<void> => {
     try {
+      const editsBefore = editCountRef.current;
       const dto = await invoke<QueueShuffleOrderDto>('get_queue_shuffle_order');
       if (!dto) return;
+      if (editCountRef.current !== editsBefore) {
+        needsReloadRef.current = true;
+        if (pendingEditsRef.current === 0) await refreshQueue();
+        return;
+      }
       if (
         queueRef.current.items_revision !== undefined &&
         dto.items_revision !== queueRef.current.items_revision
@@ -123,14 +162,14 @@ export function useQueueMirror({ onNotify, onTrackSelected, albums, loc, onPlayl
 
   const syncQueueFromStatus = useCallback(
     (payload: QueueStatusSyncPayload) => {
-      if (pendingMutationsRef.current > 0) return;
+      if (pendingEditsRef.current > 0) return;
       const cur = queueRef.current;
 
       const revChanged =
         payload.itemsRevision !== undefined &&
         payload.itemsRevision !== (cur.items_revision ?? 0);
 
-      if (revChanged) {
+      if (revChanged || needsReloadRef.current) {
         void refreshQueue();
         return;
       }
@@ -191,7 +230,9 @@ export function useQueueMirror({ onNotify, onTrackSelected, albums, loc, onPlayl
     tRef,
     onTrackSelectedRef,
     onPlaylistSavedRef,
-    pendingMutationsRef,
+    beginEdit,
+    endEdit,
+    revertEdit,
     notify,
     commitQueue,
     refreshQueue,

@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import type { useQueueVirtualScroll } from '../../../../hooks/useQueueVirtualScroll';
 import type { PlayerQueuePanelProps } from '../PlayerQueuePanel';
+import type { QueueRowRef } from './queueModel';
 
 interface QueueSelectionOptions
   extends Pick<
@@ -11,7 +12,7 @@ interface QueueSelectionOptions
   queueRef: React.RefObject<PlayerQueuePanelProps['queue']>;
   validSelectedIds: Set<string>;
   setSelectedIds: (ids: Set<string>) => void;
-  selectionAnchorRef: React.RefObject<number | null>;
+  selectionAnchorRef: React.RefObject<QueueRowRef | null>;
   handleClearSelection: () => void;
 }
 

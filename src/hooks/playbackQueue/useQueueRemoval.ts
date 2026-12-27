@@ -18,7 +18,9 @@ const UNDO_WINDOW_MS = 6000;
 export function useQueueRemoval({
   queueRef,
   tRef,
-  pendingMutationsRef,
+  beginEdit,
+  endEdit,
+  revertEdit,
   notify,
   commitQueue,
   refreshQueue,
@@ -31,17 +33,17 @@ export function useQueueRemoval({
         notify(tRef.current.queue.undoUnavailable, true);
         return;
       }
-      pendingMutationsRef.current += 1;
+      beginEdit();
       try {
         await invoke<QueueMutationAck>('restore_queue_items', { items: snapshot });
         await refreshQueue();
       } catch (e: unknown) {
         notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(e)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [notify, refreshQueue, queueRef, tRef, pendingMutationsRef],
+    [notify, refreshQueue, queueRef, tRef, beginEdit, endEdit],
   );
 
   /** A message about a removal, with an Undo button while the rows are still known. */
@@ -66,20 +68,20 @@ export function useQueueRemoval({
       if (!id) return;
       const snapshot = queueRef.current;
       const optimistic = applyOptimisticRemoveIds(snapshot, new Set([id]));
-      pendingMutationsRef.current += 1;
+      beginEdit();
       commitQueue(optimistic);
       try {
         const ack = await invoke<QueueMutationAck>('remove_from_queue', { id });
         applyAck(ack, optimistic.items.length);
         notifyRemoval(tRef.current.notifications.trackRemovedFromQueue, snapshot, ack.items_revision);
       } catch (err: unknown) {
-        commitQueue(snapshot);
+        revertEdit(snapshot);
         notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(err)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, pendingMutationsRef],
+    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, beginEdit, endEdit, revertEdit],
   );
 
   const removeQueueItems = useCallback(
@@ -91,7 +93,7 @@ export function useQueueRemoval({
       const removedCount = snapshot.items.length - optimistic.items.length;
       if (removedCount === 0) return;
 
-      pendingMutationsRef.current += 1;
+      beginEdit();
       commitQueue(optimistic);
       try {
         const ack = await invoke<QueueMutationAck>('remove_queue_items', { ids });
@@ -104,18 +106,18 @@ export function useQueueRemoval({
           ack.items_revision,
         );
       } catch (err: unknown) {
-        commitQueue(snapshot);
+        revertEdit(snapshot);
         notify(fmt(tRef.current.notifications.queueRemoveError, errorMessage(err)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, pendingMutationsRef],
+    [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, beginEdit, endEdit, revertEdit],
   );
 
   const clearQueue = useCallback(async () => {
     const snapshot = queueRef.current;
-    pendingMutationsRef.current += 1;
+    beginEdit();
     commitQueue((prev) => ({
       ...prev,
       items: [],
@@ -128,12 +130,12 @@ export function useQueueRemoval({
       applyAck(ack, 0);
       notifyRemoval(tRef.current.notifications.queueCleared, snapshot, ack.items_revision);
     } catch (e: unknown) {
-      commitQueue(snapshot);
+      revertEdit(snapshot);
       notify(fmt(tRef.current.notifications.queueClearError, errorMessage(e)), true);
     } finally {
-      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      endEdit();
     }
-  }, [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, pendingMutationsRef]);
+  }, [commitQueue, applyAck, notify, notifyRemoval, queueRef, tRef, beginEdit, endEdit, revertEdit]);
 
   return {
     removeFromQueue,

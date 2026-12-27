@@ -38,11 +38,15 @@ export interface QueueRowContextMenuProps {
   loc: Translations;
   target: QueueRowMenuTarget | null;
   totalCount: number;
-  currentIndex: number | null;
+  /** Place of the row in the play order: the shuffled one while shuffle is on. */
+  position: number;
+  isCurrent: boolean;
+  isAlreadyNext: boolean;
   onClose: () => void;
   onPlayIndex: (idx: number, item: QueueItem) => void;
   onPlayNext: (idx: number) => void;
-  onMoveItem: (fromIdx: number, toIdx: number) => void;
+  /** Moves the row between two places of the play order. */
+  onMoveItem: (fromPos: number, toPos: number) => void;
   onOpenAlbum: (meta: QueueTrackMeta) => void;
   onOpenStats: (meta: QueueTrackMeta) => void;
   onAddToPlaylist: (meta: QueueTrackMeta) => void;
@@ -55,7 +59,9 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
   loc,
   target,
   totalCount,
-  currentIndex,
+  position,
+  isCurrent,
+  isAlreadyNext,
   onClose,
   onPlayIndex,
   onPlayNext,
@@ -77,8 +83,6 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
   if (!target) return null;
 
   const { item, originalIdx, meta, anchorRect } = target;
-  const isCurrent = originalIdx === currentIndex;
-  const isAlreadyNext = currentIndex !== null && originalIdx === currentIndex + 1;
   const isRemoteItem = isProviderUri(item.uri) || isStreamUri(item.uri);
   const parsedProvider = parseProviderUri(item.uri);
   const isYouTubeTrack = parsedProvider?.providerId === 'youtube';
@@ -123,40 +127,40 @@ export const QueueRowContextMenu: React.FC<QueueRowContextMenuProps> = ({
 
       <MenuItem
         icon={<ChevronUp size={14} />}
-        disabled={originalIdx <= 0}
+        disabled={position <= 0}
         onClick={() => {
           onClose();
-          onMoveItem(originalIdx, originalIdx - 1);
+          onMoveItem(position, position - 1);
         }}
       >
         {loc.queue.moveUp}
       </MenuItem>
       <MenuItem
         icon={<ChevronDown size={14} />}
-        disabled={originalIdx >= totalCount - 1}
+        disabled={position >= totalCount - 1}
         onClick={() => {
           onClose();
-          onMoveItem(originalIdx, originalIdx + 1);
+          onMoveItem(position, position + 1);
         }}
       >
         {loc.queue.moveDown}
       </MenuItem>
       <MenuItem
         icon={<ArrowUp size={14} />}
-        disabled={originalIdx <= 0}
+        disabled={position <= 0}
         onClick={() => {
           onClose();
-          onMoveItem(originalIdx, 0);
+          onMoveItem(position, 0);
         }}
       >
         {loc.queue.moveToTop}
       </MenuItem>
       <MenuItem
         icon={<ArrowDown size={14} />}
-        disabled={originalIdx >= totalCount - 1}
+        disabled={position >= totalCount - 1}
         onClick={() => {
           onClose();
-          onMoveItem(originalIdx, totalCount - 1);
+          onMoveItem(position, totalCount - 1);
         }}
       >
         {loc.queue.moveToBottom}
