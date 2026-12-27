@@ -91,9 +91,9 @@ pub struct CoverArtArchiveClient {
     itunes_base_url: String,
     search_cache: Arc<Mutex<HashMap<String, SearchCacheEntry>>>,
     in_flight_searches: Arc<std::sync::Mutex<HashMap<String, watch::Sender<bool>>>>,
-    requests: Arc<RequestCounts>,
-    /// Set on a handle from [`CoverArtArchiveClient::counting_own_answers`].
-    own_requests: Option<Arc<RequestCounts>>,
+    /// The counts of all requests, then one more for each
+    /// [`CoverArtArchiveClient::counting_own_answers`] that led to this handle.
+    requests: Vec<Arc<RequestCounts>>,
 }
 
 /// Requests to the cover stores, and how many of them were answered.
@@ -143,8 +143,7 @@ impl CoverArtArchiveClient {
             itunes_base_url: itunes_base_url.into().trim_end_matches('/').to_string(),
             search_cache: Arc::new(Mutex::new(HashMap::new())),
             in_flight_searches: Arc::new(std::sync::Mutex::new(HashMap::new())),
-            requests: Arc::default(),
-            own_requests: None,
+            requests: vec![Arc::default()],
         }
     }
 
@@ -170,12 +169,11 @@ impl CoverArtArchiveClient {
     }
 
     /// A handle to the same client, caches included, that counts its own requests, so that
-    /// searches running at the same time do not count for each other.
+    /// searches running at the same time do not count for each other. They count for this handle too.
     pub fn counting_own_answers(&self) -> Self {
-        Self {
-            own_requests: Some(Arc::default()),
-            ..self.clone()
-        }
+        let mut handle = self.clone();
+        handle.requests.push(Arc::default());
+        handle
     }
 
     /// How many store requests were answered so far: all of them, or only those of this handle
@@ -183,6 +181,11 @@ impl CoverArtArchiveClient {
     /// never reached a store, so it says nothing about whether a cover exists.
     pub fn answered_requests(&self) -> u64 {
         self.request_counts().answered.load(Ordering::Relaxed)
+    }
+
+    /// Whether requests went out and not one was answered, as happens without a network.
+    pub fn went_unanswered(&self) -> bool {
+        self.sent_requests() > 0 && self.answered_requests() == 0
     }
 
     /// How many requests went out to the cover stores so far, answered or not: also those that
@@ -193,21 +196,27 @@ impl CoverArtArchiveClient {
     }
 
     fn request_counts(&self) -> &RequestCounts {
-        self.own_requests.as_ref().unwrap_or(&self.requests)
+        &self.requests[self.requests.len() - 1]
     }
 
     fn note_answer(&self) {
-        self.requests.answered.fetch_add(1, Ordering::Relaxed);
-        if let Some(own) = &self.own_requests {
-            own.answered.fetch_add(1, Ordering::Relaxed);
+        for counts in &self.requests {
+            counts.answered.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Notes the answer to a request for one image. "Not found" is an answer too, while a refusal
+    /// or a server error says nothing about the image.
+    pub(crate) fn note_image_answer(&self, status: reqwest::StatusCode) {
+        if status.is_success() || status == reqwest::StatusCode::NOT_FOUND {
+            self.note_answer();
         }
     }
 
     /// Call it right before a request is sent.
     pub(crate) fn note_sent(&self) {
-        self.requests.sent.fetch_add(1, Ordering::Relaxed);
-        if let Some(own) = &self.own_requests {
-            own.sent.fetch_add(1, Ordering::Relaxed);
+        for counts in &self.requests {
+            counts.sent.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -318,6 +327,7 @@ impl CoverArtArchiveClient {
             }
         };
 
+        let search = self.counting_own_answers();
         let mut candidates: Vec<CoverCandidateDto> = Vec::new();
         let mut seen_urls = HashSet::new();
         let mut add = |found: Vec<CoverCandidateDto>, candidates: &mut Vec<CoverCandidateDto>| {
@@ -340,7 +350,7 @@ impl CoverArtArchiveClient {
 
         // Run strict rung 1 concurrently across Deezer & iTunes first.
         if let Some(first_rung) = ladder.first() {
-            add(self.query_ladder_rung(first_rung).await, &mut candidates);
+            add(search.query_ladder_rung(first_rung).await, &mut candidates);
         }
 
         let strong_top = candidates
@@ -351,7 +361,7 @@ impl CoverArtArchiveClient {
                 let mut extra = Vec::new();
                 let mut good = 0;
                 for query in ladder.iter().skip(1).take(MAX_LADDER_RUNGS - 1) {
-                    let found = self.query_ladder_rung(query).await;
+                    let found = search.query_ladder_rung(query).await;
                     good += found
                         .iter()
                         .filter(|cand| {
@@ -376,7 +386,8 @@ impl CoverArtArchiveClient {
 
             let mb_fut = async {
                 if let Some(mb) = mb {
-                    self.query_musicbrainz_covers_with_context(mb, album, artist, ctx)
+                    search
+                        .query_musicbrainz_covers_with_context(mb, album, artist, ctx)
                         .await
                 } else {
                     Vec::new()
@@ -389,7 +400,10 @@ impl CoverArtArchiveClient {
         }
 
         candidates.sort_by_key(|c| std::cmp::Reverse(c.match_score));
-        self.write_search_cache(cache_key, candidates.clone()).await;
+        // Without an answer nothing is known, so the next search asks the stores again.
+        if !search.went_unanswered() {
+            self.write_search_cache(cache_key, candidates.clone()).await;
+        }
         candidates
     }
 

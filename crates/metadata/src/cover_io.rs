@@ -88,6 +88,7 @@ impl CoverArtArchiveClient {
         let request = self.http.client()?.get(&url);
         self.note_sent();
         let resp = send_with_retry(request).await?;
+        self.note_image_answer(resp.status());
 
         if !resp.status().is_success() {
             warn!(
@@ -122,6 +123,7 @@ impl CoverArtArchiveClient {
         let request = self.chosen_url_http.client()?.get(url);
         self.note_sent();
         let resp = send_with_retry(request).await?;
+        self.note_image_answer(resp.status());
 
         if !resp.status().is_success() {
             return Err(MetadataError::Query(format!(

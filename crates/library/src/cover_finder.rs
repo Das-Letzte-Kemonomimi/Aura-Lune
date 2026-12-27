@@ -1,5 +1,7 @@
 //! Folder cover art discovery, ancestor-walk caching and embedded cover extraction.
 
+use lofty::picture::{Picture, PictureType};
+use lofty::tag::Tag;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
@@ -189,15 +191,21 @@ pub fn find_folder_cover(track_dir: &Path, stop_at: Option<&Path>) -> Option<Pat
     find_folder_cover_with(track_dir, canon_root.as_deref(), find_cover_in_dir)
 }
 
-/// The first picture in the tags, and the SHA-256 of its bytes in hex.
+/// The picture that stands for the song: the front cover, or else the first one in the tags.
+pub fn cover_picture(tag: &Tag) -> Option<&Picture> {
+    tag.get_picture_type(PictureType::CoverFront)
+        .or_else(|| tag.pictures().first())
+}
+
+/// The cover in the tags, and the SHA-256 of its bytes in hex.
 pub(crate) struct EmbeddedCover<'a> {
     data: &'a [u8],
     sha256: String,
 }
 
 impl<'a> EmbeddedCover<'a> {
-    pub(crate) fn of(tag: Option<&'a lofty::tag::Tag>) -> Option<Self> {
-        let data = tag?.pictures().first()?.data();
+    pub(crate) fn of(tag: Option<&'a Tag>) -> Option<Self> {
+        let data = cover_picture(tag?)?.data();
         Some(Self {
             data,
             sha256: hex::encode(Sha256::digest(data)),

@@ -831,3 +831,56 @@ async fn test_scan_and_refresh_tell_the_embedded_pictures_apart() {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&cache);
 }
+
+/// Some taggers write the back cover, the artist or an icon before the front cover.
+#[tokio::test]
+async fn test_scan_takes_the_front_cover_among_several_pictures() {
+    use lofty::config::WriteOptions;
+    use lofty::file::{AudioFile, TaggedFileExt};
+    use lofty::picture::{MimeType, Picture, PictureType};
+    use lofty::probe::Probe;
+    use lofty::tag::Accessor;
+
+    let dir = temp_dir("front_cover");
+    let cache = temp_dir("front_cover_cache");
+    let back = (PictureType::CoverBack, b"fake-jpeg-back".as_slice());
+    let artist = (PictureType::Artist, b"fake-jpeg-artist".as_slice());
+    let front = (PictureType::CoverFront, b"fake-jpeg-front".as_slice());
+    let files = [
+        ("Back first", vec![back, front], front.1),
+        ("No front", vec![artist, back], artist.1),
+    ];
+    for (album, pictures, _) in &files {
+        let path = dir.join(format!("{album}.opus"));
+        std::fs::copy(fixture("test_sine_440hz.opus"), &path).unwrap();
+        let mut file = Probe::open(&path).unwrap().read().unwrap();
+        let tag = file.primary_tag_mut().unwrap();
+        tag.set_artist("Artist".to_string());
+        tag.set_album(album.to_string());
+        for (kind, bytes) in pictures {
+            tag.push_picture(
+                Picture::unchecked(bytes.to_vec())
+                    .pic_type(*kind)
+                    .mime_type(MimeType::Jpeg)
+                    .build(),
+            );
+        }
+        file.save_to_path(&path, WriteOptions::default()).unwrap();
+    }
+
+    let db = Database::new_in_memory().await.unwrap();
+    LibraryScanner::new(&cache)
+        .scan_directory(&dir, &db)
+        .await
+        .unwrap();
+
+    let albums = db.list_albums().await.unwrap();
+    for (title, _, expected) in files {
+        let album = albums.iter().find(|album| album.title == title).unwrap();
+        let cover = std::fs::read(album.cover_path.as_ref().unwrap()).unwrap();
+        assert_eq!(cover, expected, "{title}");
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&cache);
+}

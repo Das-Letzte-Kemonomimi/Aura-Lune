@@ -19,7 +19,7 @@ mod watch;
 mod worker_pool;
 
 pub use after_scan::tidy_after_scan;
-pub use cover_finder::find_folder_cover;
+pub use cover_finder::{cover_picture, find_folder_cover};
 pub use folders::{is_folder_available, remove_folder};
 pub use mounts::SETTING_LIBRARY_MOUNT_POINTS;
 pub use refresh::{
