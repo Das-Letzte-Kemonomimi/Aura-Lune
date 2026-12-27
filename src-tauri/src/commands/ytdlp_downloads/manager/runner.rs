@@ -85,7 +85,7 @@ impl YtDlpDownloadManager {
             audio_fmt,
             attempt_dir: PathBuf::new(),
             claimed: Default::default(),
-            covers: CoverFetcher::new(cancel_rx.clone()),
+            covers: CoverFetcher::new(cancel_rx.clone(), self.cover_stores.clone()),
             reported: HashSet::new(),
             lock_file: staging.lock_file(),
             keep_staging: false,

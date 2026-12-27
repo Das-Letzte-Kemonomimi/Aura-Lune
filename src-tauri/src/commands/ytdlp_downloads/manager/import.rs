@@ -94,7 +94,10 @@ async fn write_tags(
         return;
     }
     let mut tags = download_tags(info, from_youtube, address);
-    tags.cover = covers.cover(info).await.map(|cover| cover.to_vec());
+    tags.cover = covers
+        .cover(info, from_youtube.then_some(&tags))
+        .await
+        .map(|cover| cover.to_vec());
     let path = staged.to_path_buf();
     let written =
         tokio::task::spawn_blocking(move || audio_engine::write_download_tags(&path, &tags)).await;

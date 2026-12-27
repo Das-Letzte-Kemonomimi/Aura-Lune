@@ -10,7 +10,7 @@ pub const DONE_PREFIX: &str = "AURALUNE_DONE\t";
 /// Text goes through `%(…)j`: JSON is plain ASCII whatever code page yt-dlp writes in. The video's
 /// fields carry an `info.` prefix here and none in `--print`.
 pub const PROGRESS_TEMPLATE: &str = "download:AURALUNE_PROGRESS\t%(info.id)s\t%(info.title)j\t%(progress._percent_str)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s\t%(info.n_entries)s";
-pub const AFTER_MOVE_PRINT: &str = "after_move:AURALUNE_DONE\t%(id)s\t%(webpage_url)s\t%(filepath)j\t%(.{track,title,artists,artist,album,album_artist,release_year,release_date,track_number,disc_number,playlist_index,playlist_count,playlist_id,playlist_title,thumbnail,thumbnails,uploader,channel})j\t%(n_entries)s";
+pub const AFTER_MOVE_PRINT: &str = "after_move:AURALUNE_DONE\t%(id)s\t%(webpage_url)s\t%(filepath)j\t%(.{track,title,artists,artist,album,album_artist,release_year,release_date,track_number,disc_number,playlist_index,playlist_count,playlist_id,playlist_title,thumbnail,thumbnails,uploader,channel,duration})j\t%(n_entries)s";
 
 /// yt-dlp `--audio-format` for the codec the UI asked for. `best` ("Original", the default)
 /// copies the downloaded audio stream without re-encoding.
@@ -371,6 +371,9 @@ pub struct YtDlpItemInfo {
     pub uploader: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub channel: Option<String>,
+    /// In seconds.
+    #[serde(deserialize_with = "lenient")]
+    pub duration: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
