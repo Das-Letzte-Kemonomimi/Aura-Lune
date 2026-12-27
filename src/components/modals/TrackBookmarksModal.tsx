@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useId } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
 import { Bookmark, Plus, Trash2, Edit2, Play, Check, X, Clock, Scissors } from '../ui/icons';
-import { formatTimeMs } from '../../utils/timeFormat';
+import { formatTimeMs, parseTimeToMs } from '../../utils/timeFormat';
 import { type Language, getTranslations } from '../../i18n';
 import { type TrackBookmarkDto } from '../../types/player';
 import { currentPositionMs } from '../../state/livePlayback';
@@ -76,24 +76,11 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   const handleAddBookmark = async () => {
     const name =
       newBookmarkName.trim() || fmt(loc.trackBookmarks.defaultMarkerName, String(bookmarks.length + 1));
-    let posMs = playingMs();
-
-    const rawTime = newBookmarkTime.trim();
-    if (rawTime.endsWith('ms')) {
-      const parsed = parseInt(rawTime.slice(0, -2), 10);
-      if (!isNaN(parsed) && parsed >= 0) posMs = parsed;
-    } else if (rawTime.includes(':')) {
-      const parts = rawTime.split(':');
-      if (parts.length === 2) {
-        const mins = parseInt(parts[0], 10);
-        const secs = parseFloat(parts[1]);
-        if (!isNaN(mins) && !isNaN(secs)) {
-          posMs = Math.round((mins * 60 + secs) * 1000);
-        }
-      }
-    } else {
-      const parsed = parseInt(rawTime, 10);
-      if (!isNaN(parsed) && parsed >= 0) posMs = parsed;
+    const typedTime = newBookmarkTime.trim();
+    let posMs = typedTime ? parseTimeToMs(typedTime) : playingMs();
+    if (posMs === null) {
+      setError(loc.player.invalidTimeFormat);
+      return;
     }
 
     if (durationMs && posMs > durationMs) {

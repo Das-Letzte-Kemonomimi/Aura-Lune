@@ -56,16 +56,11 @@ export function exportFormatOf(format: TranscodeFormat, bitrateKbps: number): Ex
   return { Wav: null };
 }
 
-/** The typed range; an empty or unreadable field falls back to the loop point. */
-export function resolveExportRange(
-  typedA: string,
-  typedB: string,
-  loopPointA: number | null,
-  loopPointB: number | null,
-): ExportRange {
+/** The typed range, as the form shows it: without A it starts, and without B it ends, with the track. */
+export function resolveExportRange(typedA: string, typedB: string): ExportRange {
   return {
-    startMs: parseTimeToMs(typedA) ?? loopPointA ?? 0,
-    endMs: parseTimeToMs(typedB) ?? loopPointB,
+    startMs: parseTimeToMs(typedA) ?? 0,
+    endMs: parseTimeToMs(typedB),
   };
 }
 
