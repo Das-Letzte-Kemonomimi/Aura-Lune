@@ -1,7 +1,7 @@
 use super::error::CommandError;
 use crate::AppState;
 use audio_engine::DeviceManager;
-use domain::device::{AudioCard, AudioSink, BluetoothCodec};
+use domain::device::{AudioCard, AudioSink};
 use serde::Serialize;
 use tauri::State;
 
@@ -77,18 +77,6 @@ pub async fn set_audio_output(
 pub async fn list_devices() -> Result<Vec<AudioCard>, CommandError> {
     tokio::task::spawn_blocking(move || -> Result<Vec<AudioCard>, CommandError> {
         DeviceManager::list_cards().map_err(CommandError::from)
-    })
-    .await?
-}
-
-/// Sets Bluetooth audio codec (LDAC, aptX HD, AAC, SBC).
-#[tauri::command]
-pub async fn set_bluetooth_codec(
-    card_name: String,
-    codec: BluetoothCodec,
-) -> Result<(), CommandError> {
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        DeviceManager::set_bluetooth_codec(&card_name, &codec).map_err(CommandError::from)
     })
     .await?
 }

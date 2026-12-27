@@ -80,5 +80,5 @@ export interface AudioSettingsProps {
   onDisableProAudio: (cardName: string) => void;
   onEnableProAudio: (cardName: string) => void;
   onSetCardProfile: (cardName: string, profileName: string) => void;
-  onSetBluetoothCodec: (cardName: string, codec: string) => void;
+  onSetBluetoothCodec: (cardName: string, profileName: string, codecLabel: string) => void;
 }

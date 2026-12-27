@@ -482,3 +482,73 @@ async fn a_song_uses_the_album_cover_unless_its_picture_differs() {
         }
     }
 }
+
+/// Every bucket of the A–Z rail has to point at its first row in the list as it is shown.
+#[tokio::test]
+async fn letter_offsets_follow_the_order_of_the_list() {
+    let db = setup_test_db().await;
+    let names = [
+        "2Pac",
+        "50 Cent",
+        "(G)I-DLE",
+        "",
+        " Leading Space",
+        "_underscore",
+        "Aimer",
+        "abba",
+        "Banks",
+        "beck",
+        "zebra",
+        "Zutomayo",
+        "~tilde",
+        "Édith",
+        "Łona",
+        "ヨルシカ",
+        "Кино",
+    ];
+    for (i, name) in names.iter().enumerate() {
+        let track = make_dummy_track(&format!("/m/{i}.flac"), name, name);
+        let id = db.upsert_track(&track).await.unwrap();
+        if i % 2 == 0 {
+            db.toggle_favorite(id).await.unwrap();
+        }
+    }
+
+    for field in ["title", "artist", "default"] {
+        for order in ["asc", "desc"] {
+            for smart_filter in [None, Some("favorites".to_string())] {
+                let page = db
+                    .query_library_tracks(&LibraryTrackQuery {
+                        sort_field: field.to_string(),
+                        sort_order: order.to_string(),
+                        smart_filter,
+                        page: 1,
+                        page_size: 100,
+                        include_letter_offsets: true,
+                        ..Default::default()
+                    })
+                    .await
+                    .unwrap();
+                let mut expected: Vec<(String, u64)> = Vec::new();
+                for (row, track) in page.tracks.iter().enumerate() {
+                    let name = if field == "title" {
+                        &track.title
+                    } else {
+                        &track.artist
+                    };
+                    let bucket = match name.chars().next() {
+                        Some(first) if first.is_ascii_alphabetic() => {
+                            first.to_ascii_uppercase().to_string()
+                        }
+                        _ => "#".to_string(),
+                    };
+                    if !expected.iter().any(|(seen, _)| *seen == bucket) {
+                        expected.push((bucket, row as u64));
+                    }
+                }
+                assert!(expected.len() > 2);
+                assert_eq!(page.letter_offsets, expected, "{field} {order}");
+            }
+        }
+    }
+}

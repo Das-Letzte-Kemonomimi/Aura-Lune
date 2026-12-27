@@ -19,9 +19,9 @@ Card #766
 	Name: bluez_card.78_44_05_D6_DF_61
 	Active Profile: a2dp-sink-sbc_xq
 	Profiles:
-		a2dp-sink: SBC (sinks: 1, sources: 0, priority: 131, available: yes)
-		a2dp-sink-sbc_xq: SBC-XQ (sinks: 1, sources: 0, priority: 130, available: yes)
-		a2dp-sink-ldac: Sony LDAC (sinks: 1, sources: 0, priority: 140, available: yes)
+		a2dp-sink: High Fidelity Playback (A2DP Sink, codec LDAC) (sinks: 1, sources: 0, priority: 140, available: yes)
+		a2dp-sink-sbc_xq: High Fidelity Playback (A2DP Sink, codec SBC-XQ) (sinks: 1, sources: 0, priority: 131, available: yes)
+		a2dp-sink-sbc: High Fidelity Playback (A2DP Sink, codec SBC) (sinks: 1, sources: 0, priority: 130, available: yes)
 	Ports:
 		headset-output: Słuchawki
 "#;
@@ -35,10 +35,20 @@ Card #766
 
     let bt = &cards[1];
     assert!(bt.is_bluetooth);
-    let codecs = bt.available_bluetooth_codecs();
-    assert!(codecs.contains(&BluetoothCodec::Sbc));
-    assert!(codecs.contains(&BluetoothCodec::SbcXq));
-    assert!(codecs.contains(&BluetoothCodec::Ldac));
+    // PipeWire gives the plain name to the best codec and names it only in the description.
+    let codecs: Vec<_> = bt
+        .profiles
+        .iter()
+        .map(|p| (p.name.as_str(), p.bluetooth_codec.clone()))
+        .collect();
+    assert_eq!(
+        codecs,
+        [
+            ("a2dp-sink", Some(BluetoothCodec::Ldac)),
+            ("a2dp-sink-sbc_xq", Some(BluetoothCodec::SbcXq)),
+            ("a2dp-sink-sbc", Some(BluetoothCodec::Sbc)),
+        ]
+    );
 }
 
 #[test]
