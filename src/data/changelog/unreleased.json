@@ -74,6 +74,38 @@
     {
       "en": "Discord no longer shows the length of the previous song for a radio station, and it now shows songs whose title or artist is a single character.",
       "pl": "Discord nie pokazuje już przy stacji radiowej długości poprzedniego utworu i wyświetla utwory, których tytuł lub wykonawca to jeden znak."
+    },
+    {
+      "en": "When the next song starts, chords, stems, key and tempo from the previous song no longer stay on screen or get saved to the wrong song.",
+      "pl": "Gdy zaczyna się następny utwór, akordy, stemy, tonacja i tempo poprzedniego nie zostają już na ekranie i nie zapisują się przy niewłaściwym utworze."
+    },
+    {
+      "en": "Bookmark times such as 1:02:03 are now saved at the right place, and text that is not a time shows an error.",
+      "pl": "Czas zakładki w postaci 1:02:03 zapisuje się teraz we właściwym miejscu, a tekst, który nie jest czasem, pokazuje błąd."
+    },
+    {
+      "en": "Exporting with an empty end point now runs to the end of the song even while an A-B loop is on, and saved bookmarks no longer fill in the same point as start and end.",
+      "pl": "Eksport z pustym punktem końcowym trwa teraz do końca utworu nawet przy włączonej pętli A-B, a zapisane zakładki nie wstawiają już tego samego punktu jako początku i końca."
+    },
+    {
+      "en": "The stem mixer and the stem studio now tell you when stems cover only the first 6 minutes of a longer song.",
+      "pl": "Mikser stemów i studio stemów informują teraz, gdy stemy obejmują tylko pierwsze 6 minut dłuższego utworu."
+    },
+    {
+      "en": "The stem studio keeps your faders after saving a mix or switching back from the original, starts a project from the beginning when another song was playing, and shows why a separation failed.",
+      "pl": "Studio stemów zachowuje ustawienie suwaków po zapisaniu miksu i po powrocie z oryginału, zaczyna projekt od początku, gdy grał inny utwór, i pokazuje, dlaczego rozdzielanie się nie powiodło."
+    },
+    {
+      "en": "CUE sheets with a separate file for each song now play the right song, and adding a sheet to the queue no longer repeats the whole album for every track.",
+      "pl": "Arkusze CUE z osobnym plikiem dla każdego utworu odtwarzają teraz właściwy utwór, a dodanie arkusza do kolejki nie powtarza już całego albumu dla każdej pozycji."
+    },
+    {
+      "en": "Signature sound profiles and Dynamics Studio now move the limiter, stereo widener and crossfeed switches to match what you hear, and these choices are kept after a restart.",
+      "pl": "Firmowe profile brzmienia i Studio Dynamiki przestawiają teraz przełączniki limitera, poszerzania stereo i crossfeedu zgodnie z tym, co słychać, a te ustawienia zostają po ponownym uruchomieniu."
+    },
+    {
+      "en": "The compressor and saturator keep their settings after a restart, and remembered sound settings now include pitch and tempo set by presets, vibes and signature profiles.",
+      "pl": "Kompresor i saturator zachowują ustawienia po ponownym uruchomieniu, a zapamiętywane ustawienia dźwięku obejmują teraz także tonację i tempo z presetów, klimatów i firmowych profili."
     }
   ]
 }
