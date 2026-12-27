@@ -32,6 +32,8 @@ pub struct LibrarySummary {
     pub total_tracks: u64,
     pub total_albums: u64,
     pub total_duration_ms: i64,
+    /// See [`Database::youtube_songs_without_album`].
+    pub youtube_songs_without_album: u64,
 }
 
 /// Filter, sort, and pagination parameters for [`Database::query_library_tracks`].
@@ -124,7 +126,9 @@ impl Database {
         )
         .fetch_one(&self.pool)
         .await?;
+        let youtube_songs_without_album = self.youtube_songs_without_album().await?.len() as u64;
         Ok(LibrarySummary {
+            youtube_songs_without_album,
             total_tracks: total_tracks.max(0) as u64,
             total_albums: total_albums.max(0) as u64,
             total_duration_ms: total_duration_ms.max(0),

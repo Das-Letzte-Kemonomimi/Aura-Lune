@@ -107,6 +107,7 @@ export {
   IconPencil as Edit2,
   IconPencil as Edit3,
   IconPhoto as Image,
+  IconPhotoDown as ImageDown,
   IconPiano as Piano,
   IconPin as Pin,
   IconPinnedOff as PinOff,

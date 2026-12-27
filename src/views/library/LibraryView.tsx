@@ -17,6 +17,7 @@ import type {
   FacetSelection,
   LibraryRefreshProgress,
   LibraryRefreshSummary,
+  ReleaseCoverSummary,
   LibrarySummary,
   LibraryTrackPage,
   LibraryTrackQuery,
@@ -29,6 +30,7 @@ import { LibraryScanPanel } from './sections/LibraryScanPanel';
 import { LibraryLoadError } from './sections/LibraryLoadError';
 import { LibraryHeader } from './sections/LibraryHeader';
 import { LibraryRefreshPanel } from './sections/LibraryRefreshPanel';
+import { ReleaseCoversSummary } from './sections/ReleaseCoversSummary';
 import { Card, ViewPage } from '../../components/ui';
 import { LibraryContentSkeleton } from '../../components/layout/skeletons/LibraryViewSkeleton';
 
@@ -165,6 +167,9 @@ export interface LibraryViewProps {
   libraryRefresh: LibraryRefreshProgress;
   libraryRefreshSummary: LibraryRefreshSummary | null;
   startLibraryRefresh: () => Promise<void>;
+  updateDownloadCovers: () => Promise<void>;
+  releaseCoverSummary: ReleaseCoverSummary | null;
+  dismissReleaseCoverSummary: () => void;
   cancelLibraryJob?: () => Promise<void>;
   dismissLibraryRefreshSummary: () => void;
   librarySummary: LibrarySummary;
@@ -282,6 +287,9 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
 
         {/* Refresh library progress, then its summary */}
         <LibraryRefreshPanel {...props} />
+        {!props.libraryRefresh.running && props.releaseCoverSummary && (
+          <ReleaseCoversSummary summary={props.releaseCoverSummary} onDismiss={props.dismissReleaseCoverSummary} loc={loc} />
+        )}
 
         {/* Folder path to scan, opened from the header menu */}
         {isScanFolderOpen && <LibraryScanPanel {...props} />}

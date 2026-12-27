@@ -134,19 +134,21 @@ fn find_folder_cover_with(
     }
 
     if let Some(root) = canon_root {
-        let mut current = if track_dir.starts_with(root) {
+        let mut current = if domain::paths::is_inside(track_dir, root) {
             track_dir.to_path_buf()
         } else {
-            track_dir
-                .canonicalize()
-                .unwrap_or_else(|_| track_dir.to_path_buf())
+            domain::paths::strip_verbatim_prefix(
+                track_dir
+                    .canonicalize()
+                    .unwrap_or_else(|_| track_dir.to_path_buf()),
+            )
         };
 
-        while current != root && current.starts_with(root) {
+        while current != root && domain::paths::is_inside(&current, root) {
             let Some(parent) = current.parent() else {
                 break;
             };
-            if !parent.starts_with(root) {
+            if !domain::paths::is_inside(parent, root) {
                 break;
             }
             if let Some(hit) = check_dir(parent) {

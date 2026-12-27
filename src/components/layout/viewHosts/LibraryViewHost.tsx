@@ -145,6 +145,9 @@ export function LibraryViewHost() {
       libraryRefresh={library.libraryRefresh}
       libraryRefreshSummary={library.libraryRefreshSummary}
       startLibraryRefresh={libraryActions.startLibraryRefresh}
+      updateDownloadCovers={libraryActions.updateDownloadCovers}
+      releaseCoverSummary={library.releaseCoverSummary}
+      dismissReleaseCoverSummary={libraryActions.dismissReleaseCoverSummary}
       cancelLibraryJob={libraryActions.cancelLibraryJob}
       dismissLibraryRefreshSummary={libraryActions.dismissLibraryRefreshSummary}
       librarySummary={library.librarySummary}

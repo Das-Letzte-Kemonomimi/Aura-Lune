@@ -273,9 +273,14 @@ pub(super) async fn forget_dead_aliases(
 
 /// Drops every folder that lies inside another one of the set (the walk is recursive).
 fn collapse_dirs(dirs: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+    let mut sorted: Vec<PathBuf> = dirs
+        .into_iter()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .collect();
+    sorted.sort_by_key(|dir| dir.components().count());
     let mut out: Vec<PathBuf> = Vec::new();
-    for dir in dirs {
-        if dir.as_os_str().is_empty() || out.iter().any(|kept| dir.starts_with(kept)) {
+    for dir in sorted {
+        if out.iter().any(|kept| domain::paths::is_inside(&dir, kept)) {
             continue;
         }
         out.push(dir);

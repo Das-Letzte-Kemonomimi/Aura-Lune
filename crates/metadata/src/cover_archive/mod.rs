@@ -2,7 +2,10 @@
 
 mod best;
 mod musicbrainz;
+mod release;
 mod stores;
+
+pub use release::ReleaseCover;
 
 use crate::cover_io::ensure_safe_token;
 use crate::cover_query::{

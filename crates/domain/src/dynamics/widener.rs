@@ -21,16 +21,18 @@ impl Default for StereoWidenerConfig {
 
 impl StereoWidenerConfig {
     pub fn new(enabled: bool, width: f32) -> Self {
-        Self {
-            enabled,
-            width: width.clamp(0.0, 1.0),
-        }
+        let width = if width.is_finite() {
+            width.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        Self { enabled, width }
     }
 
     /// Processes a stereo frame (left and right channel) in a mid-side (M/S) matrix.
     #[inline(always)]
     pub fn process_frame(&self, left: f32, right: f32) -> (f32, f32) {
-        if !self.enabled || self.width <= 0.0 {
+        if !self.enabled || !self.width.is_finite() || self.width <= 0.0 {
             return (left, right);
         }
 
@@ -51,7 +53,7 @@ impl StereoWidenerConfig {
 
     /// [`Self::process_frame`] over interleaved stereo samples; a trailing half frame is left alone.
     pub fn process_stereo_in_place(&self, samples: &mut [f32]) {
-        if !self.enabled || self.width <= 0.0 {
+        if !self.enabled || !self.width.is_finite() || self.width <= 0.0 {
             return;
         }
         // Halved here instead of per frame, see `process_frame` for the gains.

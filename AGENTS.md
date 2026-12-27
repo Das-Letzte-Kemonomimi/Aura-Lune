@@ -80,7 +80,7 @@ If a check cannot run in your environment, say which one and why.
 
 ## Security
 
-- **User audio files are read-only**, except for explicit tag edits and renames, which resolve the file from the database by `track_id`.
+- **User audio files are read-only**, except for explicit tag edits, renames and the "Update YouTube Covers" action (it replaces only the embedded picture), which resolve the file from the database by `track_id`.
 - **Network traffic belongs in Rust.** Never loosen the CSP in `src-tauri/tauri.conf.json` to make calls from the WebView.
 - **Paths and URLs from the UI are untrusted.** Validate them with the helpers described in the `src-tauri/` and `crates/` guides before any read, write or request.
 - **Secrets**: never commit tokens or API keys (Last.fm, ListenBrainz, AcoustID, `RELEASE_TOKEN`).

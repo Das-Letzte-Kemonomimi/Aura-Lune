@@ -22,13 +22,21 @@ impl AudioEngine {
     ) {
         let _reverb_guard = self.reverb_switch_lock.lock_safe();
 
+        let clamp01 = |v: f64, fallback: f64| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                fallback
+            }
+        };
+
         let relink_targets = {
             let mut inner = self.inner.lock_safe();
             inner.effects.reverb_enabled = enabled;
-            inner.effects.reverb_room_size = room_size.clamp(0.0, 1.0);
-            inner.effects.reverb_damping = damping.clamp(0.0, 1.0);
-            inner.effects.reverb_width = width.clamp(0.0, 1.0);
-            inner.effects.reverb_level = level.clamp(0.0, 1.0);
+            inner.effects.reverb_room_size = clamp01(room_size, 0.5);
+            inner.effects.reverb_damping = clamp01(damping, 0.2);
+            inner.effects.reverb_width = clamp01(width, 1.0);
+            inner.effects.reverb_level = clamp01(level, 0.0);
             self.reverb_target.store(enabled, Ordering::Release);
 
             if let Some(ref fv) = inner.freeverb {
@@ -92,6 +100,19 @@ impl AudioEngine {
         }
     }
 
+    /// Parks an unlinked `freeverb` after a deferred `IDLE` probe unlinked it off-thread.
+    pub(super) fn park_pending_reverb(&self) {
+        if !self.reverb_park_pending.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        let _reverb_guard = self.reverb_switch_lock.lock_safe();
+        let unused = {
+            let inner = self.inner.lock_safe();
+            self.unused_reverb(&inner)
+        };
+        Self::park_reverb(unused);
+    }
+
     fn relink_reverb(
         &self,
         pipeline: gst::Pipeline,
@@ -102,6 +123,7 @@ impl AudioEngine {
     ) {
         // Ensure `freeverb` matches the pipeline state before linking it in.
         if enable {
+            self.reverb_park_pending.store(false, Ordering::Release);
             fv.set_locked_state(false);
             let _ = fv.sync_state_with_parent();
         }
@@ -109,6 +131,9 @@ impl AudioEngine {
         // If a deferred probe from a paused state is already armed, updating `reverb_target`
         // (done above) is sufficient; avoid stacking redundant `IDLE` probes.
         if self.reverb_probe_pending.swap(true, Ordering::AcqRel) {
+            if !enable {
+                self.reverb_park_pending.store(true, Ordering::Release);
+            }
             return;
         }
 
@@ -119,6 +144,7 @@ impl AudioEngine {
 
         let target = Arc::clone(&self.reverb_target);
         let pending = Arc::clone(&self.reverb_probe_pending);
+        let park_pending = Arc::clone(&self.reverb_park_pending);
         let done = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
         let done_probe = Arc::clone(&done);
         let fv_probe = fv.clone();
@@ -142,6 +168,9 @@ impl AudioEngine {
                 if upstream_probe.link(&eq_probe).is_err() {
                     warn!("Failed to relink the output queue directly to equalizer after unlinking freeverb");
                 }
+                park_pending.store(true, Ordering::Release);
+            } else if !want {
+                park_pending.store(true, Ordering::Release);
             }
             pending.store(false, Ordering::Release);
             let (mtx, cv) = &*done_probe;
@@ -166,6 +195,7 @@ impl AudioEngine {
 
         // Transition `freeverb` back to `Null` outside the streaming thread once unlinked.
         if finished && !enable && !Self::is_fv_linked(&upstream, &fv) {
+            self.reverb_park_pending.store(false, Ordering::Release);
             fv.set_locked_state(true);
             let _ = fv.set_state(gst::State::Null);
         }

@@ -212,7 +212,11 @@ impl AudioEngine {
 
     /// Sets the stereo widening amount in the 0.0 - 1.0 range.
     pub fn set_stereo_widener_amount(&self, amount: f64) {
-        let clamped = amount.clamp(0.0, 1.0) as f32;
+        let clamped = if amount.is_finite() {
+            amount.clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
         let inner = self.inner.lock_safe();
         inner
             .stereo_widener_config

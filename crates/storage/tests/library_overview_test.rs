@@ -81,3 +81,46 @@ async fn mix_candidates_need_a_tempo_or_a_key() {
     assert_eq!(candidates[0].bpm, Some(128.0));
     assert_eq!(candidates[0].initial_key.as_deref(), Some("Am"));
 }
+
+#[tokio::test]
+async fn youtube_songs_without_an_album_are_counted() {
+    let db = setup_test_db().await;
+    let placeholder = db
+        .upsert_album("Unknown Album", "Unknown Artist", None, None, None)
+        .await
+        .unwrap();
+    let real = db
+        .upsert_album("Real Album", "Artist", None, None, None)
+        .await
+        .unwrap();
+    let video = "https://www.youtube.com/watch?v=m-bvW4pKT68";
+    let songs = [
+        ("wanted", Some(placeholder), Some(video)),
+        ("no album row", None, Some(video)),
+        ("real album", Some(real), Some(video)),
+        (
+            "other site",
+            Some(placeholder),
+            Some("https://soundcloud.com/a/b"),
+        ),
+        ("local", Some(placeholder), None),
+    ];
+    for (title, album_id, address) in songs {
+        let path = format!("/music/{title}.flac");
+        let mut track = make_dummy_track(&path, title, "Artist");
+        track.album_id = album_id;
+        db.upsert_track(&track).await.unwrap();
+        if address.is_some() {
+            db.mark_tracks_source(&[path], "ytdlp", address)
+                .await
+                .unwrap();
+        }
+    }
+
+    let found = db.youtube_songs_without_album().await.unwrap();
+
+    let titles: Vec<&str> = found.iter().map(|song| song.title.as_str()).collect();
+    assert_eq!(titles, ["no album row", "wanted"]);
+    let summary = db.library_summary().await.unwrap();
+    assert_eq!(summary.youtube_songs_without_album, 2);
+}

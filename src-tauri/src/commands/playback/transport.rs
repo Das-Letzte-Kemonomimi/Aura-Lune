@@ -65,10 +65,11 @@ pub async fn enqueue_and_play_files(
             None
         });
         if played.is_none() {
+            let current = state_bg.engine.state();
             state_bg
                 .integrations
                 .media_controls
-                .update_playback_status(PlaybackState::Playing);
+                .update_playback_status(current);
         }
         after_track_switch(&state_bg, played.as_ref(), true);
     })
@@ -82,22 +83,26 @@ pub async fn enqueue_and_play_files(
 /// Lets the file opened last win. Files are checked before they are loaded, and on a sleeping disk
 /// that takes longer than opening another file.
 #[derive(Default)]
-struct LoadOrder {
+pub(super) struct LoadOrder {
     /// Number of the newest load.
     newest: AtomicU64,
     /// Held while a load is announced, so that an older one cannot be announced after a newer one.
     announcing: Mutex<()>,
 }
 
+pub(super) static LOAD_ORDER: LazyLock<LoadOrder> = LazyLock::new(LoadOrder::default);
+
 impl LoadOrder {
     /// Runs the steps of one load. Once a newer load has begun, this one stops before its next step
     /// and returns `false`, also when a step failed.
     ///
     /// The newer one decides alone: when it fails, this one is not taken up again.
-    async fn run<S: Send + 'static, I: Send + 'static>(
+    pub(super) async fn run<S: Send + 'static, I: Send + 'static>(
         &'static self,
         check: impl Future<Output = Result<S, CommandError>>,
-        load: impl FnOnce(S) -> Result<(), CommandError> + Send + 'static,
+        load: impl FnOnce(S, Box<dyn Fn() -> bool + Send + Sync>) -> Result<bool, CommandError>
+        + Send
+        + 'static,
         describe: impl Future<Output = I>,
         announce: impl FnOnce(I) + Send + 'static,
     ) -> Result<bool, CommandError> {
@@ -109,13 +114,22 @@ impl LoadOrder {
             return Ok(false);
         }
         let source = checked?;
-        // Checked again on its own thread, because that may have to be waited for.
-        let loading = move || if overtaken() { Ok(()) } else { load(source) };
+        // Checked again on its own thread and inside the engine under `source_lock`.
+        let still_latest: Box<dyn Fn() -> bool + Send + Sync> = Box::new(move || !overtaken());
+        let loading = move || {
+            if overtaken() {
+                Ok(false)
+            } else {
+                load(source, still_latest)
+            }
+        };
         let loaded = tokio::task::spawn_blocking(loading).await;
         if overtaken() {
             return Ok(false);
         }
-        loaded??;
+        if !loaded?? {
+            return Ok(false);
+        }
 
         let item = describe.await;
         let announced = tokio::task::spawn_blocking(move || {
@@ -133,7 +147,6 @@ impl LoadOrder {
 /// Loads a file, a stream address or a provider track without playing it, and announces it.
 /// Returns `false` when another one was opened since: the caller must not play then.
 pub async fn load_internal(state: &AppState, path: &str) -> Result<bool, CommandError> {
-    static ORDER: LazyLock<LoadOrder> = LazyLock::new(LoadOrder::default);
     let describe = async {
         if path.starts_with("auralune-provider://") {
             return None;
@@ -149,10 +162,10 @@ pub async fn load_internal(state: &AppState, path: &str) -> Result<bool, Command
         after_track_switch(&state_bg, Some(&queue_item), true);
     };
 
-    let loaded = ORDER
+    let loaded = LOAD_ORDER
         .run(
             playable_or_library_source(&state.db, path),
-            move |source: String| Ok(engine.load_uri(&source)?),
+            move |source: String, still_latest| Ok(engine.load_uri_if(&source, still_latest)?),
             describe,
             announce,
         )

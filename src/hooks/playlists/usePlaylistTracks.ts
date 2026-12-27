@@ -216,7 +216,9 @@ export function usePlaylistTracks({
       const forgotten = originsAtPlaylistEntry(queueOriginsRef.current, playlistId, entryIndex);
       await invoke('remove_track_from_playlist', { playlistId, entryIndex, trackId });
       setQueueOrigins((prev) => withoutPlaylistEntry(prev, playlistId, entryIndex));
-      await reloadPlaylistTracks(playlistId);
+      if (selectedPlaylistIdRef.current === playlistId) {
+        await reloadPlaylistTracks(playlistId);
+      }
       await refreshPlaylists();
       showMessage(t.notifications.removedFromPlaylistMsg, false, {
         label: t.queue.undo,
@@ -226,7 +228,9 @@ export function usePlaylistTracks({
             try {
               await invoke('insert_track_into_playlist', { playlistId, entryIndex, trackId });
               setQueueOrigins((prev) => withPlaylistEntryRestored(prev, playlistId, entryIndex, forgotten));
-              await reloadPlaylistTracks(playlistId);
+              if (selectedPlaylistIdRef.current === playlistId) {
+                await reloadPlaylistTracks(playlistId);
+              }
               await refreshPlaylists();
             } catch (err: unknown) {
               showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
@@ -237,7 +241,7 @@ export function usePlaylistTracks({
     } catch (err: unknown) {
       showMessage(`${t.common.errorPrefix} ${errorMessage(err)}`, true);
     }
-  }, [setQueueOrigins, showMessage, t.notifications.removedFromPlaylistMsg, t.queue.undo, t.common.errorPrefix, refreshPlaylists, reloadPlaylistTracks, queueOriginsRef]);
+  }, [setQueueOrigins, showMessage, t.notifications.removedFromPlaylistMsg, t.queue.undo, t.common.errorPrefix, refreshPlaylists, reloadPlaylistTracks, queueOriginsRef, selectedPlaylistIdRef]);
 
   return {
     handleAddTrackToPlaylist,

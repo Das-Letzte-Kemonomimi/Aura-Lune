@@ -87,6 +87,7 @@ fn download_args_ask_for_progress_and_live_through_a_failed_song() {
     assert!(AFTER_MOVE_PRINT.ends_with("\t%(n_entries)s"));
     // `info.` is a prefix of the progress template only; in `--print` it gives `NA`.
     assert!(!AFTER_MOVE_PRINT.contains("info."));
+    assert!(AFTER_MOVE_PRINT.contains(",duration}"));
 }
 
 #[test]
@@ -334,7 +335,7 @@ fn parse_stdout_line_reads_done_lines() {
 
     assert_eq!(
         parse_stdout_line(&format!(
-            "{head}\t\"/tmp/caf\\u00e9.opus\"\t{{\"title\": \"caf\\u00e9\", \"track\": \"Coffee\", \"playlist_index\": 1}}"
+            "{head}\t\"/tmp/caf\\u00e9.opus\"\t{{\"title\": \"caf\\u00e9\", \"track\": \"Coffee\", \"playlist_index\": 1, \"duration\": 157.4}}"
         )),
         done(
             "/tmp/café.opus",
@@ -342,6 +343,7 @@ fn parse_stdout_line_reads_done_lines() {
                 title: Some("café".to_string()),
                 track: Some("Coffee".to_string()),
                 playlist_index: Some(1),
+                duration: Some(157.4),
                 ..YtDlpItemInfo::default()
             })
         )

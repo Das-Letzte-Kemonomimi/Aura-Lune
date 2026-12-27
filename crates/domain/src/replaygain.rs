@@ -88,12 +88,18 @@ impl ReplayGainConfig {
     /// `pre-amp = tagged`, `fallback-gain = untagged - tagged`, `headroom = max(0, untagged)`,
     /// which makes an untagged file get exactly the untagged preamp, boosts included.
     pub fn rgvolume_params(&self) -> RgVolumeParams {
-        let tagged = self
-            .pre_amp_db
-            .clamp(TAGGED_PREAMP_MIN_DB, TAGGED_PREAMP_MAX_DB);
-        let untagged = self
-            .fallback_gain_db
-            .clamp(UNTAGGED_PREAMP_MIN_DB, UNTAGGED_PREAMP_MAX_DB);
+        let tagged = if self.pre_amp_db.is_finite() {
+            self.pre_amp_db
+                .clamp(TAGGED_PREAMP_MIN_DB, TAGGED_PREAMP_MAX_DB)
+        } else {
+            0.0
+        };
+        let untagged = if self.fallback_gain_db.is_finite() {
+            self.fallback_gain_db
+                .clamp(UNTAGGED_PREAMP_MIN_DB, UNTAGGED_PREAMP_MAX_DB)
+        } else {
+            0.0
+        };
         RgVolumeParams {
             pre_amp_db: tagged,
             fallback_gain_db: untagged - tagged,

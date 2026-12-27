@@ -84,9 +84,14 @@ pub(super) fn link_effects(
     let mut last_elem = dsp_elem.upcast::<gst::Element>();
 
     // Freeverb
-    if dsp.reverb_level > 0.001
+    let reverb_level = if dsp.reverb_level.is_finite() {
+        dsp.reverb_level.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if reverb_level > 0.001
         && let Ok(freeverb) = gst::ElementFactory::make("freeverb")
-            .property("level", dsp.reverb_level)
+            .property("level", reverb_level)
             .property("room-size", 0.5f32)
             .property("damping", 0.2f32)
             .property("width", 1.0f32)
@@ -103,7 +108,11 @@ pub(super) fn link_effects(
     {
         for (i, &gain) in bands.iter().take(10).enumerate() {
             let prop = format!("band{i}");
-            let clamped = gain.clamp(-24.0, 12.0);
+            let clamped = if gain.is_finite() {
+                gain.clamp(-24.0, 12.0)
+            } else {
+                0.0
+            };
             eq.set_property(&prop, clamped);
         }
         pipeline.add(&eq)?;

@@ -509,6 +509,7 @@
       "relinking": "Localizando arquivos movidos",
       "merging-duplicates": "Unindo duplicadas",
       "grouping-albums": "Agrupando álbuns",
+      "release-covers": "Buscando capas dos lançamentos",
       "finishing": "Finalizando"
     },
     "refreshSummaryTitle": "Biblioteca atualizada, músicas verificadas: {0}",
@@ -669,6 +670,18 @@
     "colAdded": "Adicionada",
     "unknownAlbum": "Álbum desconhecido",
     "moreActions": "Mais ações",
+    "releaseCovers": {
+      "menu": "Atualizar capas do YouTube",
+      "confirmTitle": "Atualizar capas do YouTube?",
+      "confirmMessage": "O Auralune procura a capa do lançamento de cada música no Apple Music e no Deezer. A capa encontrada substitui a imagem dentro do arquivo, e isso não pode ser desfeito. Músicas sem correspondência e músicas de álbuns reais ficam como estão. Músicas a verificar: {0}",
+      "confirm": "Atualizar capas",
+      "updated": "Capas atualizadas: {0}",
+      "unchanged": "Já atualizadas: {0}",
+      "notFound": "Sem correspondência: {0}",
+      "failed": "Não foi possível atualizar: {0}",
+      "unanswered": "Não verificadas porque as lojas não responderam: {0}",
+      "cancelled": "Interrompido"
+    },
     "syncMissingCovers": "Completar capas",
     "syncingMissingCovers": "Baixando capas...",
     "syncMissingCoversTooltip": "Buscar em segundo plano as capas ausentes quando os metadados combinam com alta confiança",
