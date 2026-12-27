@@ -2,6 +2,7 @@
 
 mod cache;
 mod search;
+mod youtube;
 
 use super::*;
 use crate::single_flight::SingleFlightLocks;
@@ -13,6 +14,14 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, Instant};
 use tracing::warn;
+use youtube::YoutubeSong;
+
+/// Where the playing song comes from.
+pub(super) struct SongSource {
+    pub(super) track_id: Option<i64>,
+    /// Its address in the queue.
+    pub(super) uri: Option<String>,
+}
 
 pub(super) fn lookup_discord_cached_art(
     state: &AppState,
@@ -48,23 +57,18 @@ pub(super) fn show_with_cover_search(
     discord: &Arc<DiscordRpcController>,
     shown: DiscordTrackInfo,
     keys: ParsedMetadataKeys,
-    track_id: Option<i64>,
+    source: SongSource,
 ) {
     let nothing_to_search = keys.effective_artist.trim().is_empty()
         && keys.effective_title.trim().is_empty()
         && shown.album.trim().is_empty();
-    let missed = state
-        .integrations
-        .discord_covers
-        .write_safe()
-        .recently_missed(&keys.song_key());
-    if nothing_to_search || missed || !discord.get_status().enabled {
+    if nothing_to_search || !discord.get_status().enabled {
         discord.update_track(shown);
         return;
     }
     discord.update_track_awaiting_cover(shown.clone());
 
-    let search = CoverSearch {
+    let mut search = CoverSearch {
         title: keys.effective_title,
         artist: keys.effective_artist,
         album: if keys.is_generic_album {
@@ -73,18 +77,32 @@ pub(super) fn show_with_cover_search(
             shown.album.clone()
         },
         cache_key: keys.cache_key,
-        track_id,
+        track_id: source.track_id,
+        duration_ms: shown.duration_ms,
+        is_youtube: false,
     };
     let discord = discord.clone();
     let state_bg = state.clone();
     state.rt.spawn(async move {
+        let youtube = YoutubeSong::of(&state_bg, &source).await;
+        search.is_youtube = youtube.is_some();
+        // A stream of YouTube Music comes with the cover of its release.
+        if source.track_id.is_none()
+            && let Some(art) = youtube.as_ref().and_then(|song| song.square_art.clone())
+        {
+            discord.resolve_cover(shown, Some(art));
+            return;
+        }
         let sources = CoverSources {
             db: &state_bg.db,
             stores: &state_bg.cover_archive,
             mb: Some(&state_bg.mb),
             cache: &state_bg.integrations.discord_covers,
         };
-        let art_url = find_discord_cover(sources, &search).await;
+        // The picture of the video is not saved, so that a cover found later replaces it.
+        let art_url = find_discord_cover(sources, &search)
+            .await
+            .or_else(|| youtube.map(YoutubeSong::into_picture));
         discord.resolve_cover(shown, art_url);
     });
 }

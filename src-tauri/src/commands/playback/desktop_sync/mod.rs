@@ -13,7 +13,7 @@ use tauri::State;
 use tracing::info;
 
 pub use discord_covers::*;
-use discord_covers::{lookup_discord_cached_art, show_with_cover_search};
+use discord_covers::{SongSource, lookup_discord_cached_art, show_with_cover_search};
 pub use host_bridge::*;
 use mpris::ParsedMetadataKeys;
 pub(crate) use mpris::parse_discord_metadata_keys;

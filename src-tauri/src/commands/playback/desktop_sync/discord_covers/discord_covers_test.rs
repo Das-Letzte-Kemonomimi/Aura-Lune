@@ -8,7 +8,9 @@ use tokio::sync::Notify;
 const SINGLE: &str = "https://cdn.example/single/300x300bb.jpg";
 
 fn store_response(request: &str) -> String {
-    let body = if request.contains("entity=album") && request.contains("amazarashi") {
+    let body = if request.contains("country=JP") && request.contains("%E3%82%A2") {
+        r#"{"results":[{"trackName":"アンチノミー","artistName":"amazarashi","collectionName":"アンチノミー - Single","trackTimeMillis":300500,"artworkUrl100":"https://cdn.example/single/100x100bb.jpg"}]}"#
+    } else if request.contains("entity=album") && request.contains("amazarashi") {
         r#"{"results":[{"collectionName":"アンチノミー - Single","artistName":"amazarashi","artworkUrl100":"https://cdn.example/single/100x100bb.jpg"}]}"#
     } else if request.contains("/search?") {
         r#"{"results":[]}"#
@@ -161,6 +163,23 @@ fn search(album: &str, title: &str, track_id: i64) -> CoverSearch {
         album: album.to_string(),
         cache_key: format!("amazarashi---{}", album.to_lowercase()),
         track_id: Some(track_id),
+        duration_ms: 300_000,
+        is_youtube: false,
+    }
+}
+
+/// A download without an album, as the player names it.
+fn youtube_search(title: &str, track_id: i64) -> CoverSearch {
+    let keys = parse_discord_metadata_keys(title, "amazarashi", "Unknown Album");
+    assert!(keys.is_generic_album);
+    CoverSearch {
+        title: keys.effective_title,
+        artist: keys.effective_artist,
+        album: String::new(),
+        cache_key: keys.cache_key,
+        track_id: Some(track_id),
+        duration_ms: 300_000,
+        is_youtube: true,
     }
 }
 
@@ -396,5 +415,74 @@ fn changing_a_cover_drops_the_albums_entries_under_every_artist() {
     assert_eq!(
         cache.get("amazarashi---other"),
         Some("https://example.com/other.jpg")
+    );
+}
+
+#[tokio::test]
+async fn songs_from_youtube_without_an_album_share_no_cover() {
+    let fixture = Fixture::with_stores_at(&spawn_store().await, "youtube").await;
+    let title = "アンチノミー feat. 重音テト";
+    let (known, shared) = fixture.add_track("Unknown Album", title).await;
+    let (unknown, also_shared) = fixture.add_track("Unknown Album", "No Such Song").await;
+    assert_eq!(shared, also_shared);
+
+    let found = find_discord_cover(fixture.sources(), &youtube_search(title, known)).await;
+    let other = youtube_search("No Such Song", unknown);
+    let nothing = find_discord_cover(fixture.sources(), &other).await;
+
+    assert_eq!(found.as_deref(), Some(SINGLE));
+    assert_eq!(nothing, None);
+    assert_eq!(fixture.saved_album_url(shared).await, None);
+    let saved = fixture.db.discord_cover_lookup(&other.song_key()).await;
+    assert_eq!(saved.unwrap(), Some(None));
+}
+
+#[tokio::test]
+async fn the_cover_of_the_shared_album_row_is_not_shown() {
+    let fixture = Fixture::with_stores_at(&spawn_store().await, "placeholder").await;
+    let (track_id, album_id) = fixture.add_track("Unknown Album", "No Such Song").await;
+    fixture
+        .db
+        .set_album_remote_cover_url(album_id, Some("https://example.com/other-song.jpg"))
+        .await
+        .unwrap();
+
+    let wanted = youtube_search("No Such Song", track_id);
+    assert_eq!(find_discord_cover(fixture.sources(), &wanted).await, None);
+}
+
+#[tokio::test]
+async fn a_store_that_stays_silent_leaves_no_saved_miss() {
+    let (asked, answer) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    answer.notify_one();
+    let store = spawn_waiting_store(asked, answer, Some("/search/track")).await;
+    let fixture = Fixture::with_stores_at(&store, "silent").await;
+    let (track_id, _) = fixture.add_track("Unknown Album", "No Such Song").await;
+    let wanted = youtube_search("No Such Song", track_id);
+
+    assert_eq!(find_discord_cover(fixture.sources(), &wanted).await, None);
+
+    assert!(fixture.stores.answered_requests() > 0);
+    let saved = fixture.db.discord_cover_lookup(&wanted.song_key()).await;
+    assert_eq!(saved.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_download_is_known_by_the_address_it_came_from() {
+    let fixture = Fixture::with_stores_at("http://127.0.0.1:9", "origin").await;
+    let (track_id, _) = fixture.add_track("Unknown Album", "Song").await;
+    let path = ["/music/Unknown Album/Song.flac".to_string()];
+    let mark = |address: &'static str| fixture.db.mark_tracks_source(&path, "ytdlp", Some(address));
+
+    mark("https://soundcloud.com/a/b").await.unwrap();
+    assert_eq!(youtube::downloaded_video(&fixture.db, track_id).await, None);
+    mark("https://www.youtube.com/watch?v=m-bvW4pKT68")
+        .await
+        .unwrap();
+    assert_eq!(
+        youtube::downloaded_video(&fixture.db, track_id)
+            .await
+            .as_deref(),
+        Some("m-bvW4pKT68")
     );
 }
