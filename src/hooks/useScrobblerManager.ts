@@ -243,14 +243,22 @@ export function useScrobblerManager({
     setLastfmUsername(null);
     setLastfmPendingToken(null);
     setLastfmStatusMsg(null);
-    await setSetting('lastfm_session_key', '');
-    await setSetting('lastfm_username', '');
-    showMessage(loc.notifications.lastfmDisconnected);
+    try {
+      await setSetting('lastfm_session_key', '');
+      await setSetting('lastfm_username', '');
+      showMessage(loc.notifications.lastfmDisconnected);
+    } catch (e: unknown) {
+      console.warn('Error clearing Last.fm session:', errorMessage(e));
+    }
   }, [loc.notifications.lastfmDisconnected, showMessage]);
 
   const handleManualLastfmSessionKeyChange = useCallback(async (key: string) => {
     setLastfmSessionKey(key);
-    await setSetting('lastfm_session_key', key);
+    try {
+      await setSetting('lastfm_session_key', key);
+    } catch (e: unknown) {
+      console.warn('Error saving lastfm_session_key:', errorMessage(e));
+    }
   }, []);
 
   const handleValidateLastfmSession = useCallback(async () => {
@@ -290,8 +298,12 @@ export function useScrobblerManager({
   const handleSaveLastfmCustomKeys = useCallback(async (key: string, secret: string) => {
     setLastfmCustomKey(key);
     setLastfmCustomSecret(secret);
-    await setSetting('lastfm_custom_key', key);
-    await setSetting('lastfm_custom_secret', secret);
+    try {
+      await setSetting('lastfm_custom_key', key);
+      await setSetting('lastfm_custom_secret', secret);
+    } catch (e: unknown) {
+      console.warn('Error saving Last.fm custom keys:', errorMessage(e));
+    }
   }, []);
 
   return {

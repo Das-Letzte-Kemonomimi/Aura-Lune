@@ -8,6 +8,7 @@ import {
   FolderOpen,
   FolderPlus,
   Globe,
+  ImageDown,
   Image as ImageIcon,
   ListPlus,
   MoreHorizontal,
@@ -17,7 +18,7 @@ import {
   Save,
   Shuffle,
 } from '../../../components/ui/icons';
-import { Badge, Button, MenuDivider, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
+import { Badge, Button, ConfirmDialog, MenuDivider, MenuItem, PageHeader, Popover, Spinner } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
 import type { LibraryViewProps } from '../LibraryView';
@@ -37,6 +38,7 @@ export type LibraryHeaderProps = Pick<
   | 'isScanFolderOpen'
   | 'libraryRefresh'
   | 'startLibraryRefresh'
+  | 'updateDownloadCovers'
   | 'handleTriggerBackgroundCoverFetch'
   | 'setIsDuplicateFinderOpen'
   | 'setIsFileRenamerOpen'
@@ -71,8 +73,10 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   setShowDownloadHub,
   startLibraryRefresh,
   totalDurationText,
+  updateDownloadCovers,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmingCovers, setConfirmingCovers] = useState(false);
   const closeMenu = () => setMenuOpen(false);
   /** A menu entry: closes the menu, then acts. */
   const choose = (action: () => unknown) => () => {
@@ -82,6 +86,7 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
   const isSyncingCovers = coverSyncProgress.running;
   const isRefreshing = libraryRefresh.running;
   const refreshPercent = libraryRefresh.total > 0 ? Math.round((libraryRefresh.processed / libraryRefresh.total) * 100) : 0;
+  const youtubeSongs = librarySummary.youtube_songs_without_album;
   const totals = [
     fmt(loc.library.artistTracksCount, String(librarySummary.total_tracks)),
     fmt(loc.library.artistAlbumsCount, String(albums.length)),
@@ -163,10 +168,30 @@ export const LibraryHeader: React.FC<LibraryHeaderProps> = ({
                 ) : null}
               </span>
             </MenuItem>
+            {youtubeSongs > 0 && (
+              <MenuItem disabled={isRefreshing} icon={<ImageDown size={15} />} onClick={choose(() => setConfirmingCovers(true))}>
+                {loc.library.releaseCovers.menu}
+              </MenuItem>
+            )}
             <MenuItem icon={<Copy size={15} />} onClick={choose(() => setIsDuplicateFinderOpen(true))}>{loc.library.duplicateFinder}</MenuItem>
             <MenuItem icon={<FileEdit size={15} />} onClick={choose(() => setIsFileRenamerOpen(true))}>{loc.library.fileRenamer}</MenuItem>
             <MenuItem icon={<FileCode size={15} />} onClick={choose(() => setIsCueModalOpen(true))}>{loc.library.cueSheetBtn}</MenuItem>
           </Popover>
+          <ConfirmDialog
+            open={confirmingCovers}
+            onClose={() => setConfirmingCovers(false)}
+            onConfirm={() => {
+              setConfirmingCovers(false);
+              void updateDownloadCovers();
+            }}
+            title={loc.library.releaseCovers.confirmTitle}
+            message={fmt(loc.library.releaseCovers.confirmMessage, String(youtubeSongs))}
+            confirmLabel={loc.library.releaseCovers.confirm}
+            cancelLabel={loc.common.cancel}
+            icon={<ImageDown />}
+            tone="purple"
+            confirmVariant="primary"
+          />
         </>
       }
     />

@@ -10,7 +10,7 @@ import {
   applyOptimisticMoveItems,
   applyOptimisticMoveShuffleItems,
 } from '../../views/player/sections/queue/queueModel';
-import { isAck, type QueueMirror } from './useQueueMirror';
+import type { QueueMirror } from './useQueueMirror';
 
 /** Reorders and cleans up the queue. */
 export function useQueueOrder({
@@ -96,18 +96,15 @@ export function useQueueOrder({
     async (action: QueueCleanupAction) => {
       beginEdit();
       try {
-        const ack = await invoke<QueueMutationAck>('cleanup_queue', { action });
+        await invoke<QueueMutationAck>('cleanup_queue', { action });
         await refreshQueue();
-        if (isAck(ack)) {
-          commitQueue((prev) => ({ ...prev, items_revision: ack.items_revision }));
-        }
       } catch (err: unknown) {
         notify(fmt(tRef.current.notifications.queueReorderError, errorMessage(err)), true);
       } finally {
         endEdit();
       }
     },
-    [refreshQueue, commitQueue, notify, beginEdit, endEdit, tRef],
+    [refreshQueue, notify, beginEdit, endEdit, tRef],
   );
 
   return {

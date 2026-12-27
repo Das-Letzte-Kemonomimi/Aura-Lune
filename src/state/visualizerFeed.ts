@@ -107,7 +107,10 @@ function sync(): void {
     stream = started;
     startVisualizer((bytes) => {
       if (stream === started) receiveVisualizerFrame(bytes);
-    }).catch(reportFailure);
+    }).catch((e: unknown) => {
+      if (stream === started) stream = null;
+      reportFailure(e);
+    });
   } else {
     stream = null;
     // A frozen picture keeps its levels, in case a resized canvas has to draw it again.

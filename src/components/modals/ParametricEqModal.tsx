@@ -66,17 +66,6 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
     latestStateRef.current = state;
   }, [state]);
 
-  useEffect(() => {
-    return () => {
-      if (throttleTimeoutRef.current !== null) {
-        clearTimeout(throttleTimeoutRef.current);
-      }
-      if (copiedExportTimerRef.current !== null) {
-        clearTimeout(copiedExportTimerRef.current);
-      }
-    };
-  }, []);
-
   const peqSaverRef = useRef(createPeqSaver());
 
   const sendToBackend = (st: ParametricEqStateDto) => {
@@ -85,6 +74,24 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
       console.error('Failed to save the PEQ state:', errorMessage(e))
     );
   };
+
+  useEffect(() => {
+    const saver = peqSaverRef.current;
+    return () => {
+      if (throttleTimeoutRef.current !== null) {
+        clearTimeout(throttleTimeoutRef.current);
+        throttleTimeoutRef.current = null;
+        saver.schedule(latestStateRef.current);
+        invoke('set_parametric_eq_state', { eqState: latestStateRef.current }).catch((e: unknown) =>
+          console.error('Failed to save the PEQ state:', errorMessage(e))
+        );
+      }
+      saver.flush();
+      if (copiedExportTimerRef.current !== null) {
+        clearTimeout(copiedExportTimerRef.current);
+      }
+    };
+  }, []);
 
   const applyStateToBackend = (newState: ParametricEqStateDto, immediate = false) => {
     setState(newState);
@@ -114,9 +121,11 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
   // Fetch the current PEQ state and presets from the backend
   useEffect(() => {
     if (!isOpen) return;
+    let cancelled = false;
 
     invoke<ParametricEqStateDto>('get_parametric_eq_state')
       .then((s) => {
+        if (cancelled) return;
         if (s && s.bands && s.bands.length > 0) {
           const normState: ParametricEqStateDto = {
             ...s,
@@ -147,10 +156,13 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
           sendToBackend(defaultState);
         }
       })
-      .catch((e: unknown) => console.error('Failed to fetch the PEQ state:', errorMessage(e)));
+      .catch((e: unknown) => {
+        if (!cancelled) console.error('Failed to fetch the PEQ state:', errorMessage(e));
+      });
 
     invoke<ParametricEqPresetDto[]>('get_parametric_eq_presets')
       .then((p) => {
+        if (cancelled) return;
         const normPresets = (p || []).map((preset) => ({
           ...preset,
           state: {
@@ -163,7 +175,13 @@ export const ParametricEqModal: React.FC<ParametricEqModalProps> = (props) => {
         }));
         setPresets(normPresets);
       })
-      .catch((e: unknown) => console.error('Failed to fetch the PEQ presets:', errorMessage(e)));
+      .catch((e: unknown) => {
+        if (!cancelled) console.error('Failed to fetch the PEQ presets:', errorMessage(e));
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, reloadCount]);
 
   // Enable / bypass toggle

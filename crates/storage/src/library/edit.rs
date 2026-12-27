@@ -105,6 +105,7 @@ impl Database {
         let touched_albums: HashSet<i64> = entries.iter().filter_map(|(_, aid)| *aid).collect();
 
         let mut tx = self.pool.begin().await?;
+        let mut removed = 0usize;
         for chunk in stale_ids.chunks(SQLITE_IN_CHUNK) {
             let placeholders = in_placeholders(chunk.len());
             let sql = format!("DELETE FROM tracks WHERE id IN ({placeholders});");
@@ -112,11 +113,11 @@ impl Database {
             for id in chunk {
                 query = query.bind(id);
             }
-            query.execute(&mut *tx).await?;
+            removed += query.execute(&mut *tx).await?.rows_affected() as usize;
         }
         prune_empty_albums_conn(&mut tx, &Vec::from_iter(touched_albums)).await?;
         tx.commit().await?;
-        Ok(stale_ids.len())
+        Ok(removed)
     }
 
     /// Updates a track's metadata in the SQLite database.

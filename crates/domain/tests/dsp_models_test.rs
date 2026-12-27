@@ -225,6 +225,20 @@ fn test_stereo_widener_processing() {
         width: 0.5,
     };
     assert_eq!(disabled.process_frame(0.7, -0.3), (0.7, -0.3));
+
+    // Non-finite widths must never poison the audio stream with NaN.
+    let nan_constructed = StereoWidenerConfig::new(true, f32::NAN);
+    assert_eq!(nan_constructed.width, 0.0);
+    assert_eq!(nan_constructed.process_frame(0.5, -0.25), (0.5, -0.25));
+
+    let raw_nan = StereoWidenerConfig {
+        enabled: true,
+        width: f32::NAN,
+    };
+    assert_eq!(raw_nan.process_frame(0.5, -0.25), (0.5, -0.25));
+    let mut samples = [0.5f32, -0.25, 0.2, 0.8];
+    raw_nan.process_stereo_in_place(&mut samples);
+    assert_eq!(samples, [0.5, -0.25, 0.2, 0.8]);
 }
 
 #[test]

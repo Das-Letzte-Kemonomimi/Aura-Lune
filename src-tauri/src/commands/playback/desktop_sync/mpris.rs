@@ -26,7 +26,7 @@ pub(crate) fn parse_discord_metadata_keys(
     artist: &str,
     album: &str,
 ) -> ParsedMetadataKeys {
-    let is_generic_album = album.trim().is_empty()
+    let is_generic_album = metadata::cover_query::is_unknown_album(album)
         || album == "Auralune Player"
         || album == "Auralune Library"
         || album == "Live Stream"
@@ -147,7 +147,11 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
         if shown.art_url.is_some() {
             discord.update_track(shown);
         } else {
-            show_with_cover_search(state, discord, shown, keys, item.track_id);
+            let source = SongSource {
+                track_id: item.track_id,
+                uri: Some(item.uri.clone()),
+            };
+            show_with_cover_search(state, discord, shown, keys, source);
         }
     }
 }
@@ -191,10 +195,11 @@ pub async fn update_mpris_metadata(
 
         let mut current_track_id = track_id;
         let mut loaded_uri = None;
+        let mut queue_uri = None;
         if track_id.is_none() {
             let engine = Arc::clone(&state.engine);
             let titles = [title.clone(), keys.effective_title.clone()];
-            (current_track_id, loaded_uri) =
+            (current_track_id, queue_uri, loaded_uri) =
                 tokio::task::spawn_blocking(move || playing_track(&engine, &titles)).await?;
             if !state.integrations.is_latest_metadata(meta_seq) {
                 return Ok(());
@@ -203,8 +208,8 @@ pub async fn update_mpris_metadata(
         let mut resolved_album_id = album_id;
 
         if current_track_id.is_none() {
-            if let Some(uri) = loaded_uri
-                && let Ok(Some(rec)) = state.db.find_track_by_path_or_uri(&uri).await
+            if let Some(uri) = &loaded_uri
+                && let Ok(Some(rec)) = state.db.find_track_by_path_or_uri(uri).await
             {
                 current_track_id = Some(rec.id);
                 if resolved_album_id.is_none() {
@@ -216,6 +221,10 @@ pub async fn update_mpris_metadata(
             && let Ok(Some(rec)) = state.db.get_track_by_id(tid).await
         {
             resolved_album_id = rec.album_id;
+        }
+        // Songs without an album share one album row, but no cover.
+        if metadata::cover_query::is_unknown_album(&album) {
+            resolved_album_id = None;
         }
 
         let mut effective_discord_art = match &normalized_art {
@@ -233,6 +242,7 @@ pub async fn update_mpris_metadata(
         if effective_discord_art.is_none()
             && let Some(aid) = resolved_album_id
             && let Ok(Some(alb)) = state.db.get_album_by_id(aid).await
+            && !metadata::cover_query::is_unknown_album(&alb.title)
             && let Some(remote_url) = alb
                 .remote_cover_url
                 .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
@@ -255,7 +265,11 @@ pub async fn update_mpris_metadata(
         if shown.art_url.is_some() {
             discord.update_track(shown);
         } else {
-            show_with_cover_search(&state, discord, shown, keys, current_track_id);
+            let source = SongSource {
+                track_id: current_track_id,
+                uri: queue_uri.or(loaded_uri),
+            };
+            show_with_cover_search(&state, discord, shown, keys, source);
         }
 
         let state = state.inner().clone();
@@ -265,21 +279,22 @@ pub async fn update_mpris_metadata(
     Ok(())
 }
 
-/// The library id of the current queue row when it has one of `titles`, otherwise the address the
-/// engine has loaded. Blocking.
+/// The library id of the current queue row when it has one of `titles`. Otherwise the address of
+/// that row and the one the engine has loaded, which for a stream may be another. Blocking.
 fn playing_track(
     engine: &audio_engine::AudioEngine,
     titles: &[String; 2],
-) -> (Option<i64>, Option<String>) {
-    let track_id = engine.with_queue(|q| {
+) -> (Option<i64>, Option<String>, Option<String>) {
+    let row = engine.with_queue(|q| {
         q.current_item()
             .filter(|i| titles.iter().any(|title| i.title.trim() == title.trim()))
-            .and_then(|i| i.track_id)
+            .map(|i| (i.track_id, i.uri.clone()))
     });
-    if track_id.is_some() {
-        return (track_id, None);
+    let (track_id, queue_uri) = row.unzip();
+    if let Some(Some(track_id)) = track_id {
+        return (Some(track_id), None, None);
     }
-    (None, engine.current_uri())
+    (None, queue_uri, engine.current_uri())
 }
 
 /// Shows the engine's state and position on Discord. A stopped engine counts as playing: the

@@ -11,7 +11,7 @@ use crate::commands::devices::AUDIO_OUTPUT_SETTING;
 use crate::commands::playback::{ActiveRadioContext, resolve_or_extract_sample_track};
 use crate::commands::queue::{find_download, with_downloads};
 use audio_engine::AudioEngine;
-use desktop_integration::{MediaControls, MediaTrackInfo};
+use desktop_integration::MediaTrackInfo;
 use domain::queue::{PlaybackQueue, QueueItem};
 use domain::{ParametricEqState, PlaybackState};
 use dsp_api::{DspEngine, DspParams};
@@ -346,12 +346,13 @@ pub(super) async fn offer_demo_track(
 
 /// Shows the restored track, paused at `position_ms`, in the media controls of the system.
 pub(super) async fn announce_paused(
-    db: &Database,
-    controls: &dyn MediaControls,
+    state: &crate::AppState,
+    meta_seq: u64,
     item: QueueItem,
     position_ms: u64,
     radio: Option<&ActiveRadioContext>,
 ) {
+    let controls = state.integrations.media_controls.as_ref();
     if !controls.is_active() {
         return;
     }
@@ -367,8 +368,22 @@ pub(super) async fn announce_paused(
         .map(str::to_string);
     let art_url = match radio_art {
         Some(url) => Some(url),
-        None => local_art(db, &item).await,
+        None => local_art(&state.db, &item).await,
     };
+    if !state.integrations.is_latest_metadata(meta_seq) {
+        return;
+    }
+    let engine = Arc::clone(&state.engine);
+    let item_id = item.id.clone();
+    let still_paused = tokio::task::spawn_blocking(move || {
+        engine.current_item().map(|now| now.id).as_ref() == Some(&item_id)
+            && engine.state() != PlaybackState::Playing
+    })
+    .await
+    .unwrap_or(false);
+    if !still_paused || !state.integrations.is_latest_metadata(meta_seq) {
+        return;
+    }
     controls.update_track(MediaTrackInfo {
         title: item.title,
         artist: item.artist,

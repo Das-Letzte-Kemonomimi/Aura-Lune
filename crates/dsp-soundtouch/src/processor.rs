@@ -102,7 +102,8 @@ impl AudioProcessor for SoundTouchProcessor {
 
         self.handle = Some(handle);
         self.format = Some(format);
-        self.out_buffer = vec![0.0f32; max_block_frames * format.channels as usize * 4];
+        let safe_block = max_block_frames.max(1024);
+        self.out_buffer = vec![0.0f32; safe_block * format.channels as usize * 4];
 
         // Apply the initial parameters
         self.set_params(self.params)?;

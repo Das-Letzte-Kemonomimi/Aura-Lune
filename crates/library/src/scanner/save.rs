@@ -143,18 +143,15 @@ impl LibraryScanner {
         seen_aliases: &HashMap<i64, String>,
         absent: &AbsentDrives,
     ) -> Result<usize, LibraryError> {
-        let sep = if root_str.contains('\\') {
-            '\\'
-        } else if root_str.contains('/') {
-            '/'
-        } else {
-            std::path::MAIN_SEPARATOR
-        };
-        let prefix = format!("{}{sep}", root_str.trim_end_matches(['/', '\\']));
+        let root_path = Path::new(root_str);
         let mut stale: Vec<(i64, Option<i64>)> = Vec::new();
         let mut promotions: Vec<(i64, String)> = Vec::new();
         for (path, entry) in &state.known {
-            if entry.visited || !path.starts_with(&prefix) {
+            let entry_path = Path::new(path);
+            if entry.visited
+                || entry_path == root_path
+                || !domain::paths::is_inside(entry_path, root_path)
+            {
                 continue;
             }
             if let Some(alias) = seen_aliases.get(&entry.id) {

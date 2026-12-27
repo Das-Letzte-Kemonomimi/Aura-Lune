@@ -52,9 +52,11 @@ export function useSeekAndLoop({ seekFadeEnabled, showMessage, loc }: UseSeekAnd
 
   /** Position before the first preview of a drag, null while nothing is dragged. */
   const previewStartRef = useRef<number | null>(null);
+  const seekSeqRef = useRef(0);
 
   const handleSeekPreview = useCallback(
     (val: number) => {
+      seekSeqRef.current += 1;
       previewStartRef.current ??= livePlayback.getSnapshot().positionMs;
       isSeekingRef.current = true;
       clearReleaseTimer();
@@ -66,13 +68,16 @@ export function useSeekAndLoop({ seekFadeEnabled, showMessage, loc }: UseSeekAnd
   /** Gives a drag up: back to the playing position, which the engine updates from here on. */
   const handleSeekCancel = useCallback(() => {
     if (previewStartRef.current === null) return;
+    seekSeqRef.current += 1;
+    clearReleaseTimer();
     livePlayback.publish({ positionMs: previewStartRef.current });
     previewStartRef.current = null;
     isSeekingRef.current = false;
-  }, []);
+  }, [clearReleaseTimer]);
 
   const handleSeekCommit = useCallback(
     async (target: number, fade?: boolean) => {
+      const seq = ++seekSeqRef.current;
       previewStartRef.current = null;
       // While an A-B loop is active, seeks outside [A, B) snap to A.
       const { a: loopA, b: loopB } = loopPointsRef.current;
@@ -85,10 +90,13 @@ export function useSeekAndLoop({ seekFadeEnabled, showMessage, loc }: UseSeekAnd
       } catch (e: unknown) {
         showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       } finally {
-        releaseTimerRef.current = setTimeout(() => {
-          isSeekingRef.current = false;
-          releaseTimerRef.current = null;
-        }, SEEK_RELEASE_MS);
+        if (seq === seekSeqRef.current) {
+          clearReleaseTimer();
+          releaseTimerRef.current = setTimeout(() => {
+            isSeekingRef.current = false;
+            releaseTimerRef.current = null;
+          }, SEEK_RELEASE_MS);
+        }
       }
     },
     [clearReleaseTimer, showMessage, loc, seekFadeEnabled],

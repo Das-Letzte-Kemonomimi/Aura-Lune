@@ -23,6 +23,7 @@ export const BackgroundScanBadge: React.FC<BackgroundScanBadgeProps> = ({
 
   const { phase, processed, total } = libraryRefresh;
   const phaseLabel = phase ? loc.library.refreshPhases[phase] : loc.library.refreshPhases.preparing;
+  const title = phase === 'release-covers' ? loc.library.releaseCovers.menu : loc.notifications.scanBackground;
   const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : null;
 
   return (
@@ -36,7 +37,7 @@ export const BackgroundScanBadge: React.FC<BackgroundScanBadgeProps> = ({
       </div>
       <div className="min-w-0 flex-1">
         <div className="mb-0.5 flex items-center justify-between gap-2">
-          <span className="truncate text-ui font-bold text-fg">{loc.notifications.scanBackground}</span>
+          <span className="truncate text-ui font-bold text-fg">{title}</span>
           <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-fg">
             {percent !== null ? `${percent}%` : processed > 0 ? String(processed) : ''}
           </span>

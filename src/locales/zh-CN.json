@@ -509,6 +509,7 @@
       "relinking": "查找移动的文件",
       "merging-duplicates": "合并重复项",
       "grouping-albums": "整理专辑",
+      "release-covers": "正在查找发行封面",
       "finishing": "即将完成"
     },
     "refreshSummaryTitle": "音乐库已刷新，已检查曲目: {0}",
@@ -669,6 +670,18 @@
     "colAdded": "添加时间",
     "unknownAlbum": "未知专辑",
     "moreActions": "更多操作",
+    "releaseCovers": {
+      "menu": "更新 YouTube 封面",
+      "confirmTitle": "更新 YouTube 封面？",
+      "confirmMessage": "Auralune 会在 Apple Music 和 Deezer 上查找每首歌曲的发行封面。找到的封面会替换文件中的图片，且无法撤销。没有匹配结果的歌曲和属于真实专辑的歌曲保持不变。待检查歌曲：{0}",
+      "confirm": "更新封面",
+      "updated": "已更新封面：{0}",
+      "unchanged": "已是最新：{0}",
+      "notFound": "未找到匹配：{0}",
+      "failed": "无法更新：{0}",
+      "unanswered": "商店未响应，未检查：{0}",
+      "cancelled": "已停止"
+    },
     "syncMissingCovers": "同步缺失封面",
     "syncingMissingCovers": "正在同步封面...",
     "syncMissingCoversTooltip": "在后台为高匹配度专辑自动获取缺失的封面",

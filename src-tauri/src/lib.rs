@@ -286,6 +286,7 @@ pub fn run() {
             ytdlp_cancel,
             ytdlp_list_jobs,
             ytdlp_clear_finished,
+            update_download_covers,
             open_downloads_window,
             create_playlist,
             update_playlist_details,

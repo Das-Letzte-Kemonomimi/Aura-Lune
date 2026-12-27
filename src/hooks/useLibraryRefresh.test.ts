@@ -140,4 +140,19 @@ describe('useLibraryRefresh', () => {
     expect(result.current.libraryRefreshSummary).toBeNull();
     expect(result.current.libraryRefresh.running).toBe(false);
   });
+
+  it('keeps the outcome of the cover update until dismissed and leaves the reload to the event', async () => {
+    const { result, loadLibrary } = setup();
+    const covers = { checked: 7, updated: 5, unchanged: 0, not_found: 2, failed: 0, unanswered: 0, cancelled: false };
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'update_download_covers' ? covers : undefined));
+
+    await act(() => result.current.updateDownloadCovers());
+
+    expect(result.current.releaseCoverSummary).toEqual(covers);
+    expect(loadLibrary).not.toHaveBeenCalled();
+    expect(result.current.libraryRefresh.running).toBe(false);
+
+    act(() => result.current.dismissReleaseCoverSummary());
+    expect(result.current.releaseCoverSummary).toBeNull();
+  });
 });

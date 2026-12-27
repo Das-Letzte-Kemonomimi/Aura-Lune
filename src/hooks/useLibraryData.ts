@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../api/ipc';
 import type {
   AlbumRecord,
@@ -16,19 +16,25 @@ import { broadcastTrackUpdate, type TrackListUpdater } from '../state/trackUpdat
 export const SAMPLE_TRACK_ID = 'default-sample-track-skrzydla-biale';
 
 const EMPTY_SUMMARY: LibrarySummary = {
+  youtube_songs_without_album: 0,
   total_tracks: 0,
   total_albums: 0,
   total_duration_ms: 0,
 };
 
 export interface UseLibraryDataOptions {
+  status?: PlaybackStatus;
   setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
   setFilePath: (path: string) => void;
   setActiveTrackId: (id: number | null) => void;
 }
 
 /** What the library holds: albums, totals and the page of tracks on screen. The whole track list stays in the database. */
-export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: UseLibraryDataOptions) {
+export function useLibraryData({ status, setStatus, setFilePath, setActiveTrackId }: UseLibraryDataOptions) {
+  const statusRef = useRef<PlaybackStatus | undefined>(status);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
   const [albums, setAlbums] = useState<Array<AlbumRecord | AlbumWithStatsRecord>>([]);
   const [librarySummary, setLibrarySummary] = useState<LibrarySummary>(EMPTY_SUMMARY);
   const [trackPage, setTrackPage] = useState<LibraryTrackPage | null>(null);
@@ -50,33 +56,38 @@ export function useLibraryData({ setStatus, setFilePath, setActiveTrackId }: Use
   }, [albums]);
 
   const activateFirstTrack = useCallback((first: TrackRecord) => {
+    const current = statusRef.current;
+    const isSampleTrack = current && !current.current_track?.track_id && (
+      current.current_track?.id === SAMPLE_TRACK_ID ||
+      current.current_track?.title === 'Skrzydła Białe'
+    );
+    if (!isSampleTrack || current.state === 'Playing') return;
+
+    setActiveTrackId(first.id);
+    setFilePath(first.path);
+    invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
+      console.warn('Failed to set active track:', errorMessage(e))
+    );
     setStatus((prev) => {
-      const isSampleTrack = !prev.current_track?.track_id && (
+      const stillSample = !prev.current_track?.track_id && (
         prev.current_track?.id === SAMPLE_TRACK_ID ||
         prev.current_track?.title === 'Skrzydła Białe'
       );
-      if (isSampleTrack && prev.state !== 'Playing') {
-        setActiveTrackId(first.id);
-        setFilePath(first.path);
-        invoke('set_active_track', { trackId: first.id }).catch((e: unknown) =>
-          console.warn('Failed to set active track:', errorMessage(e))
-        );
-        return {
-          ...prev,
-          position_ms: 0,
+      if (!stillSample || prev.state === 'Playing') return prev;
+      return {
+        ...prev,
+        position_ms: 0,
+        duration_ms: first.duration_ms,
+        current_track: {
+          id: `track-${first.id}`,
+          uri: first.path,
+          track_id: first.id,
+          title: first.title,
+          artist: first.artist,
+          album: null,
           duration_ms: first.duration_ms,
-          current_track: {
-            id: `track-${first.id}`,
-            uri: first.path,
-            track_id: first.id,
-            title: first.title,
-            artist: first.artist,
-            album: null,
-            duration_ms: first.duration_ms,
-          },
-        };
-      }
-      return prev;
+        },
+      };
     });
   }, [setActiveTrackId, setFilePath, setStatus]);
 

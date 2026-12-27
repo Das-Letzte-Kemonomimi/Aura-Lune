@@ -509,6 +509,7 @@
       "relinking": "Recherche des fichiers déplacés",
       "merging-duplicates": "Fusion des doublons",
       "grouping-albums": "Regroupement des albums",
+      "release-covers": "Recherche des pochettes des sorties",
       "finishing": "Finalisation"
     },
     "refreshSummaryTitle": "Bibliothèque actualisée, morceaux vérifiés : {0}",
@@ -669,6 +670,18 @@
     "colAdded": "Ajouté",
     "unknownAlbum": "Album inconnu",
     "moreActions": "Plus d'actions",
+    "releaseCovers": {
+      "menu": "Actualiser les pochettes YouTube",
+      "confirmTitle": "Actualiser les pochettes YouTube ?",
+      "confirmMessage": "Auralune cherche la pochette de la sortie de chaque titre sur Apple Music et Deezer. Une pochette trouvée remplace l’image dans le fichier, et cette action est irréversible. Les titres sans correspondance et ceux de vrais albums restent inchangés. Titres à vérifier : {0}",
+      "confirm": "Actualiser les pochettes",
+      "updated": "Pochettes actualisées : {0}",
+      "unchanged": "Déjà à jour : {0}",
+      "notFound": "Sans correspondance : {0}",
+      "failed": "Échecs : {0}",
+      "unanswered": "Non vérifiés, car les boutiques n’ont pas répondu : {0}",
+      "cancelled": "Arrêté"
+    },
     "syncMissingCovers": "Sync. pochettes",
     "syncingMissingCovers": "Synchro pochettes...",
     "syncMissingCoversTooltip": "Récupérer les pochettes manquantes en arrière-plan pour les correspondances fiables",

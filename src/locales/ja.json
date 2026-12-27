@@ -509,6 +509,7 @@
       "relinking": "移動ファイルを検索中",
       "merging-duplicates": "重複を統合中",
       "grouping-albums": "アルバム整理中",
+      "release-covers": "リリースのカバーを検索中",
       "finishing": "仕上げ中"
     },
     "refreshSummaryTitle": "ライブラリを更新しました（確認曲数: {0}）",
@@ -669,6 +670,18 @@
     "colAdded": "追加日",
     "unknownAlbum": "不明なアルバム",
     "moreActions": "その他の操作",
+    "releaseCovers": {
+      "menu": "YouTubeのカバーを更新",
+      "confirmTitle": "YouTubeのカバーを更新しますか？",
+      "confirmMessage": "各曲のリリースカバーをApple MusicとDeezerで検索します。見つかったカバーはファイル内の画像を置き換え、元に戻すことはできません。一致しない曲と実際のアルバムの曲は変更されません。確認する曲数: {0}",
+      "confirm": "カバーを更新",
+      "updated": "更新したカバー: {0}",
+      "unchanged": "すでに最新: {0}",
+      "notFound": "一致なし: {0}",
+      "failed": "更新できませんでした: {0}",
+      "unanswered": "ストアが応答せず未確認: {0}",
+      "cancelled": "停止しました"
+    },
     "syncMissingCovers": "欠損カバー同期",
     "syncingMissingCovers": "カバー同期中...",
     "syncMissingCoversTooltip": "一致精度の高いアルバムの不足カバーをバックグラウンドで取得",

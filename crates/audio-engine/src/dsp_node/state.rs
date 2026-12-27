@@ -273,7 +273,20 @@ impl DspNodeState {
 
     pub(super) fn set_engine(&mut self, engine: DspEngine) {
         let old_engine = self.params.engine;
+        let limits = engine.limits();
         self.params.engine = engine;
+        self.params.pitch_semitones = self
+            .params
+            .pitch_semitones
+            .clamp(limits.min_pitch_semitones, limits.max_pitch_semitones);
+        self.params.tempo_ratio = self
+            .params
+            .tempo_ratio
+            .clamp(limits.min_tempo_ratio, limits.max_tempo_ratio);
+        self.params.rate_ratio = self
+            .params
+            .rate_ratio
+            .clamp(dsp_api::MIN_RATE_RATIO, dsp_api::MAX_RATE_RATIO);
         if old_engine != engine {
             self.apply_params_to_engine();
             self.on_engine_changed(old_engine, engine);
@@ -368,8 +381,12 @@ impl DspNodeState {
         let next_offset = cur_offset + frames as u64;
 
         let base_pts = self.current_pts.or(fallback_pts).unwrap_or(0);
-        let frame_pts_ns = base_pts + (cur_offset * 1_000_000_000) / sample_rate;
-        let next_pts_ns = base_pts + (next_offset * 1_000_000_000) / sample_rate;
+        let offset_to_ns = |offset: u64| -> u64 {
+            ((u128::from(offset) * 1_000_000_000) / u128::from(sample_rate))
+                .min(u128::from(u64::MAX)) as u64
+        };
+        let frame_pts_ns = base_pts.saturating_add(offset_to_ns(cur_offset));
+        let next_pts_ns = base_pts.saturating_add(offset_to_ns(next_offset));
 
         let mut out = gst::Buffer::with_size(samples * size_of::<f32>()).ok()?;
         {

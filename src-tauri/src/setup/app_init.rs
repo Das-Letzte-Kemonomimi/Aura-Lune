@@ -165,6 +165,7 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
 
     let queue_saver = QueueSaver::spawn(&rt, engine.clone(), db.clone());
     let download_saver = queue_saver.clone();
+    let cover_archive = Arc::new(CoverArtArchiveClient::new(cache_dir));
 
     AppState::new(AppStateInner {
         sound_profiles: SoundProfiles::new(engine.clone(), db.clone()),
@@ -178,10 +179,11 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
             .with_youtube_cookies(crate::commands::integrations::search::youtube_cookies_file(
                 data_dir,
             ))
-            .with_queue(engine.clone(), move || download_saver.request_save()),
+            .with_queue(engine.clone(), move || download_saver.request_save())
+            .with_cover_stores(cover_archive.clone()),
         ),
         mb: Arc::new(MusicBrainzClient::new()),
-        cover_archive: Arc::new(CoverArtArchiveClient::new(cache_dir)),
+        cover_archive,
         autoeq: AutoEqCatalogClient::new(cache_dir),
         listenbrainz: ListenBrainzClient::new(),
         lastfm: LastFmClient::new(),

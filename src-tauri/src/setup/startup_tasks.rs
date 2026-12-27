@@ -113,28 +113,37 @@ async fn prepare_first_track(state: AppState, restored: Option<QueueItem>, data_
         None => offer_demo_track(&state.db, &state.engine, &data_dir).await,
     };
     let engine = Arc::clone(&state.engine);
-    match tokio::task::spawn_blocking(move || engine.preload_current()).await {
-        Ok(Ok(_)) => {}
-        Ok(Err(e)) => tracing::warn!("Failed to load the restored track: {e}"),
-        Err(e) => tracing::warn!("The task loading the restored track failed: {e}"),
+    let expected_id = item.as_ref().map(|it| it.id.clone());
+    let preload_snapshot = tokio::task::spawn_blocking(move || {
+        let preload_res = engine.preload_current();
+        let still_expected = expected_id
+            .as_ref()
+            .is_some_and(|id| engine.current_item().map(|now| now.id).as_ref() == Some(id));
+        let playback_state = engine.state();
+        let position_ms = engine.position().unwrap_or_default().as_millis() as u64;
+        (preload_res, still_expected, playback_state, position_ms)
+    })
+    .await;
+    let (preload_res, still_expected, playback_state, position_ms) = match preload_snapshot {
+        Ok(snapshot) => snapshot,
+        Err(e) => {
+            tracing::warn!("The task loading the restored track failed: {e}");
+            return;
+        }
+    };
+    if let Err(e) = preload_res {
+        tracing::warn!("Failed to load the restored track: {e}");
     }
     let Some(item) = item else {
         return;
     };
-    // The listener may have moved on while the track was loading.
-    if state.engine.current_item().map(|now| now.id).as_ref() != Some(&item.id) {
+    // The listener may have moved on or started playback while the track was loading.
+    if !still_expected || playback_state == domain::PlaybackState::Playing {
         return;
     }
     let radio = state.radio.lock_safe().active.clone();
-    let position = state.engine.position().unwrap_or_default();
-    announce_paused(
-        &state.db,
-        state.integrations.media_controls.as_ref(),
-        item,
-        position.as_millis() as u64,
-        radio.as_ref(),
-    )
-    .await;
+    let meta_seq = state.integrations.next_metadata_seq();
+    announce_paused(&state, meta_seq, item, position_ms, radio.as_ref()).await;
 }
 
 /// Moves wallpapers that old versions stored inside the theme rows into files.

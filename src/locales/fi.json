@@ -509,6 +509,7 @@
       "relinking": "Etsitään siirrettyjä tiedostoja",
       "merging-duplicates": "Yhdistetään kaksoiskappaleita",
       "grouping-albums": "Ryhmitellään albumeja",
+      "release-covers": "Etsitään julkaisujen kansikuvia",
       "finishing": "Viimeistellään"
     },
     "refreshSummaryTitle": "Kirjasto päivitetty, tarkistettuja kappaleita: {0}",
@@ -669,6 +670,18 @@
     "colAdded": "Lisätty",
     "unknownAlbum": "Tuntematon albumi",
     "moreActions": "Lisää toimintoja",
+    "releaseCovers": {
+      "menu": "Päivitä YouTube-kansikuvat",
+      "confirmTitle": "Päivitetäänkö YouTube-kansikuvat?",
+      "confirmMessage": "Auralune etsii jokaisen kappaleen julkaisun kansikuvan Apple Musicista ja Deezeristä. Löytynyt kansikuva korvaa tiedostossa olevan kuvan, eikä tätä voi kumota. Kappaleet, joille ei löydy osumaa, ja oikeiden albumien kappaleet säilyvät ennallaan. Tarkistettavia kappaleita: {0}",
+      "confirm": "Päivitä kansikuvat",
+      "updated": "Päivitettyjä kansikuvia: {0}",
+      "unchanged": "Jo ajan tasalla: {0}",
+      "notFound": "Ei osumaa: {0}",
+      "failed": "Päivitys epäonnistui: {0}",
+      "unanswered": "Tarkistamatta, koska kaupat eivät vastanneet: {0}",
+      "cancelled": "Pysäytetty"
+    },
     "syncMissingCovers": "Hae puuttuvat kansikuvat",
     "syncingMissingCovers": "Synkronoidaan kansikuvia...",
     "syncMissingCoversTooltip": "Hae puuttuvat albumien kansikuvat taustalla, kun metatiedot täsmäävät varmasti",

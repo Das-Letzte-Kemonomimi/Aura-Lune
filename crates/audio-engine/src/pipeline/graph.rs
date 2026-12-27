@@ -403,6 +403,7 @@ impl AudioEngine {
             reverb_switch_lock: Arc::new(Mutex::new(())),
             reverb_target: Arc::new(AtomicBool::new(false)),
             reverb_probe_pending: Arc::new(AtomicBool::new(false)),
+            reverb_park_pending: Arc::new(AtomicBool::new(false)),
             analyser: Arc::new(analyser),
         })
     }

@@ -40,10 +40,10 @@ pub(crate) fn same_host_policy() -> reqwest::redirect::Policy {
         if attempt.previous().len() > MAX_REDIRECTS {
             return attempt.error("too many redirects");
         }
-        let stays = attempt
-            .previous()
-            .last()
-            .is_some_and(|from| is_same_host(from, attempt.url()));
+        let stays = attempt.previous().last().is_some_and(|from| {
+            let is_downgrade = from.scheme() == "https" && attempt.url().scheme() == "http";
+            !is_downgrade && is_same_host(from, attempt.url())
+        });
         if stays {
             attempt.follow()
         } else {

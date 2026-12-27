@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Layers, Mic, Disc, Radio, Sliders, Sparkles, Play, RotateCcw } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import type { StemSeparationData, StemMixerState } from '../../types/analysis';
@@ -85,17 +85,34 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
     }
   });
 
+  const currentTrackIdRef = useRef<number | undefined>(trackId);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    currentTrackIdRef.current = trackId;
+  }, [trackId]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   // Check whether stems already exist for the track
   useEffect(() => {
-    if (!isOpen || !trackId) return;
+    if (!isOpen) return;
+    setStems(null);
+    setLoading(false);
+    setProgressVal(0);
+    setProgressMsg('');
+    setError(null);
+    if (!trackId) return;
 
     let isMounted = true;
     const fetchStems = async () => {
-      setError(null);
       try {
         const cached = await invoke<StemSeparationData | null>('get_track_stems', { trackId });
-        if (cached && isMounted) {
-          setStems(cached);
+        if (isMounted) {
+          setStems(cached ?? null);
         }
 
         const curMixer = await invoke<StemMixerState>('get_stem_mixer_state');
@@ -117,6 +134,7 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
 
   const handleStartSeparation = async () => {
     if (!trackId || !trackPath) return;
+    const targetTrackId = trackId;
     setLoading(true);
     setError(null);
     setProgressVal(0.05);
@@ -125,15 +143,19 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
     try {
       const res = await invoke<StemSeparationData>('start_stem_separation', {
         path: trackPath,
-        trackId,
+        trackId: targetTrackId,
       });
+      if (!isMountedRef.current || currentTrackIdRef.current !== targetTrackId) return;
       setStems(res);
       setProgressVal(1.0);
       setProgressMsg(t.stems.separationSuccess);
     } catch (err: unknown) {
+      if (!isMountedRef.current || currentTrackIdRef.current !== targetTrackId) return;
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (isMountedRef.current && currentTrackIdRef.current === targetTrackId) {
+        setLoading(false);
+      }
     }
   };
 

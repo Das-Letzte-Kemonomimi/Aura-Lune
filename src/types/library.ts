@@ -74,6 +74,8 @@ export interface LibrarySummary {
   total_tracks: number;
   total_albums: number;
   total_duration_ms: number;
+  /** Songs downloaded from YouTube that belong to no real album. */
+  youtube_songs_without_album: number;
 }
 
 export interface LibraryTrackQuery {
@@ -203,7 +205,7 @@ export interface CoverSyncDispatchResult {
   progress: CoverSyncProgress;
 }
 
-/** Steps of a library refresh, in order (`auralune://library-refresh-progress`). */
+/** Steps of a library refresh, in order, and `release-covers` for the update of covers (`auralune://library-refresh-progress`). */
 export type LibraryRefreshPhase =
   | 'preparing'
   | 'walking'
@@ -212,6 +214,7 @@ export type LibraryRefreshPhase =
   | 'relinking'
   | 'merging-duplicates'
   | 'grouping-albums'
+  | 'release-covers'
   | 'finishing';
 
 export interface LibraryRefreshProgress {
@@ -220,6 +223,19 @@ export interface LibraryRefreshProgress {
   phase: LibraryRefreshPhase | '';
   processed: number;
   total: number;
+}
+
+/** What `update_download_covers` did, in songs. */
+export interface ReleaseCoverSummary {
+  /** Songs with an answer from the stores. */
+  checked: number;
+  updated: number;
+  unchanged: number;
+  not_found: number;
+  failed: number;
+  /** Left out because the stores did not answer. */
+  unanswered: number;
+  cancelled: boolean;
 }
 
 /** What `refresh_library` or `check_library_folders` changed. */

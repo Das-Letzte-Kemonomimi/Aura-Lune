@@ -191,6 +191,13 @@ impl Transcoder {
         );
 
         let pipeline = gst::Pipeline::with_name("auralune-transcoder-pipeline");
+        struct PipelineGuard(gst::Pipeline);
+        impl Drop for PipelineGuard {
+            fn drop(&mut self) {
+                let _ = self.0.set_state(gst::State::Null);
+            }
+        }
+        let _pipeline_guard = PipelineGuard(pipeline.clone());
 
         let filesrc = gst::ElementFactory::make("filesrc")
             .property("location", input.to_str().unwrap_or_default())
