@@ -370,6 +370,24 @@ async fn a_single_by_another_artist_is_not_taken() {
     );
 }
 
+/// Answers every search but those for "Lost", whose connections it closes.
+async fn spawn_mock_refusing_lost() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).await.unwrap_or(0);
+            if String::from_utf8_lossy(&buf[..n]).contains("Lost") {
+                continue;
+            }
+            let answer = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"data\":[]}";
+            let _ = stream.write_all(answer.as_bytes()).await;
+        }
+    });
+    base_url
+}
+
 /// An address where nothing listens.
 async fn unreachable_store() -> String {
     let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -431,4 +449,44 @@ async fn own_sent_requests_do_not_include_other_handles() {
     own.search_cover_candidates("Another Album", "Artist").await;
     assert!(own.sent_requests() > 0);
     assert_eq!(shared.sent_requests(), sent_by_shared + own.sent_requests());
+}
+
+#[tokio::test]
+async fn a_search_that_no_store_answered_is_not_cached() {
+    let offline = client(&unreachable_store().await, "uncached_offline");
+    offline.search_cover_candidates("Album", "Artist").await;
+    let sent = offline.sent_requests();
+
+    offline.search_cover_candidates("Album", "Artist").await;
+
+    assert!(offline.sent_requests() > sent, "the stores are asked again");
+}
+
+#[tokio::test]
+async fn an_answered_search_does_not_vouch_for_the_next_one() {
+    let base_url = spawn_mock_refusing_lost().await;
+    let client = client(&base_url, "uncached_after_answer");
+    client.search_cover_candidates("Found", "Artist").await;
+    assert!(client.answered_requests() > 0);
+
+    client.search_cover_candidates("Lost", "Artist").await;
+    let sent = client.sent_requests();
+    client.search_cover_candidates("Lost", "Artist").await;
+
+    assert!(client.sent_requests() > sent, "the stores are asked again");
+}
+
+#[tokio::test]
+async fn a_handle_made_from_a_handle_counts_for_both() {
+    let base_url = spawn_mock(unrelated_album_for_everything).await;
+    let shared = client(&base_url, "nested_handles");
+    let pass = shared.counting_own_answers();
+    let album = pass.counting_own_answers();
+
+    album.search_cover_candidates("Album", "Artist").await;
+
+    assert!(album.sent_requests() > 0);
+    assert_eq!(pass.sent_requests(), album.sent_requests());
+    assert_eq!(shared.sent_requests(), album.sent_requests());
+    assert_eq!(pass.counting_own_answers().sent_requests(), 0);
 }

@@ -135,6 +135,10 @@ async fn search_stores(
     if let Some(url) = song.and_then(public_url) {
         return Some(Found::Song(url));
     }
+    // The closest match asks the same stores again.
+    if sources.stores.went_unanswered() {
+        return None;
+    }
     let closest = sources
         .stores
         .find_closest_cover_for_album(&lookup.album, &lookup.artist, &lookup.context, sources.mb)
