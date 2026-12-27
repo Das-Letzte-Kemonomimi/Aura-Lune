@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tracing::info;
 
+#[cfg(test)]
+#[path = "scrobbling_test.rs"]
+mod tests;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LastFmAuthUrlResult {
     pub token: String,
@@ -54,6 +58,12 @@ pub async fn submit_listenbrainz_playing_now(
         .map_err(CommandError::from)
 }
 
+/// When a song was heard, in Unix seconds: now unless a time that is not in the future is given.
+fn listen_time(listened_at: Option<u64>, now: u64) -> u64 {
+    listened_at.map_or(now, |heard_at| heard_at.min(now))
+}
+
+/// Records a finished play. A repeated try passes the same `listened_at` (Unix seconds) again.
 #[tauri::command]
 pub async fn submit_listenbrainz_listen(
     token: String,
@@ -61,13 +71,21 @@ pub async fn submit_listenbrainz_listen(
     title: String,
     album: Option<String>,
     duration_ms: Option<u64>,
+    listened_at: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let now = crate::clock::since_epoch().as_secs();
+    let listened_at = listen_time(listened_at, crate::clock::since_epoch().as_secs());
 
     state
         .listenbrainz
-        .submit_listen(&token, &artist, &title, album.as_deref(), now, duration_ms)
+        .submit_listen(
+            &token,
+            &artist,
+            &title,
+            album.as_deref(),
+            listened_at,
+            duration_ms,
+        )
         .await
         .map_err(CommandError::from)
 }

@@ -13,6 +13,7 @@ mod crossfeed_bypass_test;
 mod deck_leak_test;
 mod decode_and_waveform_test;
 mod device_and_model_manager_test;
+mod download_tags_test;
 mod dsp_boundary_and_concurrency_test;
 mod dsp_node_test;
 mod dsp_resync_test;

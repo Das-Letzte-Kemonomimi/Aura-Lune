@@ -167,6 +167,7 @@ fn track_at(path: &Path) -> TrackRecord {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }
 

@@ -19,6 +19,7 @@ import { fmt } from '../../../utils/fmt';
 import { formatAlbumDuration } from '../../../utils/timeFormat';
 import type { LibraryViewProps } from '../LibraryView';
 import { AlphaJumpRail } from './AlphaJumpRail';
+import { RAIL_HEIGHT_PX, railFits } from './alphaIndexModel';
 import { LibraryBulkActions } from './LibraryBulkActions';
 import { createLibraryCellEnv, type LibraryCellEnv } from './libraryColumnCells';
 import type { LibraryColumnId } from './libraryColumnsModel';
@@ -142,13 +143,13 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
     () => (isAlphabetical ? new Map<string, number>(trackPage.letter_offsets) : null),
     [isAlphabetical, trackPage.letter_offsets],
   );
-  const hasRail = letterIndex !== null && letterIndex.size > 0;
 
   const localTable = useLibraryTableConfig();
   const table = propTable ?? localTable;
   const { cfg } = table;
   const { rowsRef, rowHeight, headingHeight, visibleItems, topSpacerHeight, bottomSpacerHeight, scrollToRow, focusRowAt } =
     useLibraryVirtualRows({ trackCount: pageTracks.length, groups, compact: cfg.compact, groupCovers: groupBy === 'album' });
+  const hasRail = letterIndex !== null && letterIndex.size > 0 && railFits(total, rowHeight + TRACK_ROW_GAP_PX);
 
   // The row can sit on another page: switch to it first, then scroll it into view.
   const [pendingJump, setPendingJump] = useState<{ index: number; key: string } | null>(null);
@@ -329,7 +330,14 @@ export const LibraryTracksView: React.FC<LibraryTracksViewProps> = (props) => {
             onResize={table.resize}
             onMove={table.move}
           />
-          <div role="rowgroup" ref={rowsRef} {...rowGroupProps} className="flex flex-col gap-0.5 pt-1.5">
+          <div
+            role="rowgroup"
+            ref={rowsRef}
+            {...rowGroupProps}
+            // A short last page keeps room for the letters.
+            style={{ minHeight: hasRail ? RAIL_HEIGHT_PX : undefined }}
+            className="flex flex-col gap-0.5 pt-1.5"
+          >
             {topSpacerHeight > 0 && <div aria-hidden="true" style={{ height: topSpacerHeight - TRACK_ROW_GAP_PX }} />}
             {visibleItems.map((item) =>
               item.kind === 'track' ? renderRow(pageTracks[item.position], item.position) : renderHeading(item.group, item.position, item.key),

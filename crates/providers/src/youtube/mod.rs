@@ -16,14 +16,15 @@ mod ytdlp_meta;
 use crate::ProviderError;
 use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
-    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
-    ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream,
-    SearchPage, encode_uri_segment,
+    BrowseCategory, BrowsePage, CatalogItem, CatalogItemKind, CollectionDetail, ProviderAuthKind,
+    ProviderAuthStatus, ProviderCapabilities, ProviderLimitation, ResolvedStream, SearchPage,
+    encode_uri_segment,
 };
 use crate::provider::MusicProvider;
 use crate::shared::{
-    ProviderHttp, StreamUrlCache, invalid_search_cursor, now_epoch_ms, proxy_browse_section_covers,
-    proxy_catalog_item_covers, proxy_cover_url_if_remote, read_bounded_image_response,
+    ProviderHttp, StreamUrlCache, invalid_search_cursor, now_epoch_ms, original_cover_url,
+    proxy_browse_section_covers, proxy_catalog_item_covers, proxy_cover_url_if_remote,
+    read_bounded_image_response,
 };
 use async_trait::async_trait;
 pub use cache::{
@@ -125,6 +126,9 @@ impl YouTubeMusicProvider {
     /// full, half of it goes before a new id is added.
     fn remember_cover_url(&self, id: &str, url: &str) {
         const MAX_KNOWN_COVER_URLS: usize = 2048;
+        let Some(url) = original_cover_url(url) else {
+            return;
+        };
         let Ok(mut map) = self.known_cover_urls.write() else {
             return;
         };
@@ -134,7 +138,52 @@ impl YouTubeMusicProvider {
                 map.remove(&k);
             }
         }
-        map.insert(id.to_string(), url.to_string());
+        map.insert(id.to_string(), url);
+    }
+
+    /// Where the cover of `cover_id` can be downloaded from, best first.
+    async fn cover_candidates(&self, cover_id: &str) -> Vec<String> {
+        if cover_id.starts_with("https://") {
+            return vec![cover_id.to_string()];
+        }
+        let remembered = self
+            .known_cover_urls
+            .read()
+            .ok()
+            .and_then(|known| known.get(cover_id).cloned());
+        let known = match remembered {
+            Some(url) => Some(url),
+            None => match self.effective_cache_dir().await {
+                Ok(dir) => read_sidecar(&dir, cover_id).await.and_then(|s| s.cover_url),
+                Err(_) => None,
+            },
+        };
+        let known = match known {
+            Some(url) => Some(url),
+            None => self
+                .get_track_info(CatalogItemKind::Track, cover_id)
+                .await
+                .ok()
+                .and_then(|item| item.cover_url),
+        };
+        let video_id = sanitize_cache_id(cover_id);
+        // Every video has the last one, but it is 4:3 with black bars.
+        let thumbnails = ["maxresdefault", "hqdefault"]
+            .map(|name| format!("https://i.ytimg.com/vi/{video_id}/{name}.jpg"));
+        let mut candidates: Vec<String> = known.into_iter().chain(thumbnails).collect();
+        candidates.dedup();
+        candidates
+    }
+
+    async fn download_cover(&self, url: &str) -> Result<(Vec<u8>, String), ProviderError> {
+        ensure_public_https_url(url).await.map_err(|e| {
+            ProviderError::Validation(format!("Invalid YouTube cover image URL: {e}"))
+        })?;
+        let resp = self
+            .cover_http
+            .send(self.cover_http.client()?.get(url))
+            .await?;
+        read_bounded_image_response(resp, "YouTube").await
     }
 
     /// The configured stream cache directory. There is no fallback under `/tmp`: a shared,
@@ -367,7 +416,7 @@ impl MusicProvider for YouTubeMusicProvider {
         &self,
         category_id: &str,
         params: Option<&str>,
-    ) -> Result<Vec<BrowseSection>, ProviderError> {
+    ) -> Result<BrowsePage, ProviderError> {
         self.load_category_items(category_id, params).await
     }
 
@@ -389,48 +438,19 @@ impl MusicProvider for YouTubeMusicProvider {
     }
 
     async fn fetch_cover_bytes(&self, cover_id: &str) -> Result<(Vec<u8>, String), ProviderError> {
-        let trimmed = cover_id.trim();
-        let target_url = if trimmed.starts_with("https://") {
-            trimmed.to_string()
-        } else {
-            let mem_hit = self
-                .known_cover_urls
-                .read()
-                .ok()
-                .and_then(|m| m.get(trimmed).cloned());
-            let known = match mem_hit {
-                Some(url) => Some(url),
-                None => match self.effective_cache_dir().await {
-                    Ok(dir) => read_sidecar(&dir, trimmed).await.and_then(|s| s.cover_url),
-                    Err(_) => None,
-                },
-            };
-            let info_hit = if let Some(url) = known {
-                Some(url)
-            } else {
-                self.get_track_info(CatalogItemKind::Track, trimmed)
-                    .await
-                    .ok()
-                    .and_then(|i| i.cover_url)
-            };
-            info_hit.unwrap_or_else(|| {
-                format!(
-                    "https://i.ytimg.com/vi/{}/hqdefault.jpg",
-                    sanitize_cache_id(trimmed)
-                )
-            })
-        };
-        ensure_public_https_url(&target_url).await.map_err(|e| {
-            ProviderError::Validation(format!("Invalid YouTube cover image URL: {e}"))
-        })?;
-        let resp = self
-            .cover_http
-            .send(self.cover_http.client()?.get(&target_url))
-            .await?;
-        read_bounded_image_response(resp, "YouTube").await
+        let mut failure = ProviderError::NotFound("This song has no cover.".to_string());
+        for url in self.cover_candidates(cover_id.trim()).await {
+            match self.download_cover(&url).await {
+                Ok(cover) => return Ok(cover),
+                // The others are on the same servers, so they would only take as long to fail.
+                Err(e @ ProviderError::Network(_)) => return Err(e),
+                Err(e) => failure = e,
+            }
+        }
+        Err(failure)
     }
 
-    async fn get_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
+    async fn get_user_library(&self) -> Result<BrowsePage, ProviderError> {
         self.load_user_library().await
     }
 

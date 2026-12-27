@@ -127,10 +127,14 @@ fn capped_range(range_header: Option<&str>, total_len: u64, max_len: u64) -> Opt
 }
 
 pub(super) fn content_type_for_path(path: &Path) -> &'static str {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .and_then(media_mime_for_ext)
-        .unwrap_or("image/jpeg")
+    let ext = path.extension().and_then(|e| e.to_str());
+    match ext {
+        // Only covers of the providers come in these.
+        Some("svg") => "image/svg+xml",
+        Some("avif") => "image/avif",
+        Some("bmp") => "image/bmp",
+        _ => ext.and_then(media_mime_for_ext).unwrap_or("image/jpeg"),
+    }
 }
 
 fn audio_mime_for_path(path: &Path) -> &'static str {

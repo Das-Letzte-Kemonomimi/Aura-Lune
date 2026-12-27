@@ -128,6 +128,57 @@ describe('usePlaybackController', () => {
     );
   }
 
+  it('forgets the id of the song before when a file outside the library plays', () => {
+    setupHook();
+    const play = (track_id: number | null, uri: string) =>
+      act(() => {
+        const current_track = { id: uri, track_id, uri, title: 'Song', artist: 'Artist', album: null, duration_ms: 1000 };
+        eventHandlers.get('auralune://playback-status')?.({ payload: { ...mockStatus, state: 'Playing', current_track } });
+      });
+    play(10, '/music/known.flac');
+    expect(setActiveTrackId).toHaveBeenLastCalledWith(10);
+
+    play(null, '/downloads/outside.wma');
+    expect(setActiveTrackId).toHaveBeenLastCalledWith(null);
+  });
+
+  describe('after a song failed to start', () => {
+    const song = (track_id: number | null, uri: string) =>
+      ({ id: uri, track_id, uri, title: 'Song', artist: 'Artist', album: null, duration_ms: 1000 });
+
+    it('takes back the song that still plays, although its status was applied before', async () => {
+      const { result } = setupHook();
+      mockStatus = { ...mockStatus, state: 'Playing', current_track: song(10, '/music/a.flac') };
+      act(() => emitStatus(mockStatus));
+      setActiveTrackId.mockClear();
+      setFilePath.mockClear();
+
+      // The status events of the old song must not end a slow load.
+      act(() => emitStatus(mockStatus));
+      expect(setActiveTrackId).not.toHaveBeenCalled();
+
+      await act(() => result.current.restoreActiveTrack(() => true));
+      expect(setActiveTrackId).toHaveBeenLastCalledWith(10);
+      expect(setFilePath).toHaveBeenLastCalledWith('/music/a.flac');
+    });
+
+    it('shows no song when nothing is loaded', async () => {
+      const { result } = setupHook();
+      await act(() => result.current.restoreActiveTrack(() => true));
+      expect(setActiveTrackId).toHaveBeenLastCalledWith(null);
+      expect(setFilePath).toHaveBeenLastCalledWith('');
+    });
+
+    it('changes nothing when another song was started while the status was read', async () => {
+      const { result } = setupHook();
+      mockStatus = { ...mockStatus, state: 'Playing', current_track: song(10, '/music/a.flac') };
+      act(() => emitStatus(mockStatus));
+      setActiveTrackId.mockClear();
+      await act(() => result.current.restoreActiveTrack(() => false));
+      expect(setActiveTrackId).not.toHaveBeenCalled();
+    });
+  });
+
   it('patches the track row when the backend reports a recorded play', () => {
     setupHook();
     act(() => {

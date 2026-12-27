@@ -165,6 +165,48 @@ export function resolveDisplayIndices(
   return out;
 }
 
+/** A remembered row: its queue item, and where it was shown last. */
+export interface QueueRowRef {
+  id: string;
+  displayIdx: number;
+}
+
+/**
+ * Where the row is shown now, or -1. Searches outwards from its last place, so a row that did not
+ * move costs one comparison, and of two rows with the same id the nearest one wins.
+ */
+export function findDisplayedRow(
+  row: QueueRowRef,
+  items: readonly QueueItem[],
+  displayIndices: readonly number[] | null,
+): number {
+  const count = displayIndices ? displayIndices.length : items.length;
+  if (count === 0) return -1;
+  const idAt = (d: number) => items[displayIndices ? displayIndices[d] : d]?.id;
+  const start = Math.max(0, Math.min(count - 1, row.displayIdx));
+  for (let up = start, down = start + 1; up >= 0 || down < count; up -= 1, down += 1) {
+    if (up >= 0 && idAt(up) === row.id) return up;
+    if (down < count && idAt(down) === row.id) return down;
+  }
+  return -1;
+}
+
+/** The remembered row in the current list; when its item is gone, the row now nearest to its place. */
+export function followQueueRow<T extends QueueRowRef | null>(
+  row: T,
+  items: readonly QueueItem[],
+  displayIndices: readonly number[] | null,
+): T | QueueRowRef {
+  const count = displayIndices ? displayIndices.length : items.length;
+  if (row === null || count === 0) return row;
+  const found = findDisplayedRow(row, items, displayIndices);
+  if (found === row.displayIdx) return row;
+  if (found >= 0) return { id: row.id, displayIdx: found };
+  const displayIdx = Math.max(0, Math.min(count - 1, row.displayIdx));
+  const item = items[displayIndices ? displayIndices[displayIdx] : displayIdx];
+  return item ? { id: item.id, displayIdx } : row;
+}
+
 /** Computes an inclusive range selection across visible display order (works across virtualized rows). */
 export function computeRangeSelection(
   baseSelection: ReadonlySet<string>,

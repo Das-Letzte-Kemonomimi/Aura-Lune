@@ -68,14 +68,6 @@ impl DeviceManager {
         imp::set_card_profile(card_name, profile_name)
     }
 
-    /// Switches the Bluetooth codec profile on the given Bluetooth card.
-    pub fn set_bluetooth_codec(
-        card_name: &str,
-        codec: &BluetoothCodec,
-    ) -> Result<(), AudioEngineError> {
-        Self::set_card_profile(card_name, codec.to_profile_name())
-    }
-
     /// Enables Pro Audio mode (the pro-audio profile) on the given sound card.
     pub fn enable_pro_audio(card_name: &str) -> Result<(), AudioEngineError> {
         Self::set_card_profile(card_name, "pro-audio")
@@ -207,7 +199,7 @@ impl DeviceManager {
                             rest.rsplit_once(" (sinks:").unwrap_or((rest, ""));
 
                         let is_pro_audio = prof_name == "pro-audio";
-                        let bluetooth_codec = BluetoothCodec::from_profile_name(&prof_name);
+                        let bluetooth_codec = BluetoothCodec::from_profile(&prof_name, description);
                         let available = !meta.contains("available: no");
 
                         profiles.push(AudioCardProfile {

@@ -138,7 +138,10 @@ export function useLibraryQueryState({
   });
 
   const albumsWithCoverCount = useMemo(() => albums.filter((a) => !!a.cover_path).length, [albums]);
-  const albumsWithoutCoverCount = useMemo(() => albums.length - albumsWithCoverCount, [albums, albumsWithCoverCount]);
+  const albumsWithoutCoverCount = useMemo(
+    () => albums.filter((a) => !a.cover_path && !a.is_placeholder).length,
+    [albums],
+  );
 
   const sortedAlbums = useMemo(
     () =>
@@ -156,6 +159,7 @@ export function useLibraryQueryState({
   /** Changes whenever the set of listed tracks does; the order and the page do not count. */
   const libraryFilterKey = JSON.stringify([
     smartPlaylistFilter,
+    smartPlaylists.revision,
     libraryFormatFilter,
     deferredSearch,
     hideDuplicates,

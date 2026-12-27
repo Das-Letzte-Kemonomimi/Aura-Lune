@@ -338,3 +338,58 @@ fn analysis_capabilities_use_the_names_the_frontend_reads() {
         serde_json::json!({ "gpu_available": true, "acceleration_provider": "CUDA", "models": [] })
     );
 }
+
+#[test]
+fn the_profile_description_names_the_codec() {
+    let other = |name: &str| Some(BluetoothCodec::Other(name.to_string()));
+    let sink = |codec: &str| format!("High Fidelity Playback (A2DP Sink, codec {codec})");
+    for (name, description, codec) in [
+        // PipeWire: the best codec has the plain name.
+        ("a2dp-sink", sink("LDAC"), Some(BluetoothCodec::Ldac)),
+        ("a2dp-sink", sink("AAC"), Some(BluetoothCodec::Aac)),
+        ("a2dp-sink-sbc", sink("SBC"), Some(BluetoothCodec::Sbc)),
+        (
+            "a2dp-sink-sbc_xq",
+            sink("SBC-XQ"),
+            Some(BluetoothCodec::SbcXq),
+        ),
+        (
+            "a2dp-sink-aptx_hd",
+            sink("aptX HD"),
+            Some(BluetoothCodec::AptxHd),
+        ),
+        ("a2dp-sink-aptx_ll", sink("aptX-LL"), other("aptX-LL")),
+        ("a2dp-sink", sink("NEW 2"), other("NEW 2")),
+        // Other languages.
+        (
+            "a2dp-sink",
+            "Korkealaatuinen toisto (A2DP-kohde, LDAC-koodekki)".to_string(),
+            Some(BluetoothCodec::Ldac),
+        ),
+        // PulseAudio does not name the codec.
+        (
+            "a2dp_sink",
+            "High Fidelity Playback (A2DP Sink)".to_string(),
+            Some(BluetoothCodec::Sbc),
+        ),
+        ("a2dp-sink-aac", String::new(), Some(BluetoothCodec::Aac)),
+        // Not for music, although its codec is called mSBC.
+        (
+            "headset-head-unit-msbc",
+            "Headset Head Unit (HSP/HFP, codec mSBC)".to_string(),
+            None,
+        ),
+        (
+            "a2dp-auto-prefer-quality",
+            "Auto: Prefer Quality (A2DP)".to_string(),
+            None,
+        ),
+        ("off", "Off".to_string(), None),
+    ] {
+        assert_eq!(
+            BluetoothCodec::from_profile(name, &description),
+            codec,
+            "{name}: {description}"
+        );
+    }
+}

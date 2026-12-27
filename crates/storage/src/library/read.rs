@@ -1,7 +1,8 @@
 //! Lists, counts and single records.
 
 use crate::sql_helpers::{
-    SELECT_TRACK_WITH_ALBUM, SQLITE_IN_CHUNK, in_placeholders, track_with_album_from_row,
+    SELECT_TRACK_WITH_ALBUM, SQLITE_IN_CHUNK, in_placeholders, own_cover_sql,
+    track_with_album_from_row,
 };
 use crate::{
     AlbumRecord, ArtistRecord, Database, DuplicateGroup, StorageError, TrackRecord, TrackScanEntry,
@@ -243,18 +244,20 @@ impl Database {
         track.to_queue_item(album_title)
     }
 
-    /// The file of a track and the cover of its album.
+    /// The file of a track and the cover of its album, left out when the song shows its own cover.
     pub async fn get_track_cover_paths(
         &self,
         track_id: i64,
     ) -> Result<Option<(String, Option<String>)>, StorageError> {
-        let paths = sqlx::query_as(
-            "SELECT t.path, a.cover_path FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.id = ?1;",
-        )
+        let own_cover = own_cover_sql();
+        let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT t.path, CASE WHEN {own_cover} THEN NULL ELSE a.cover_path END \
+             FROM tracks t LEFT JOIN albums a ON a.id = t.album_id WHERE t.id = ?1;"
+        )))
         .bind(track_id)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(paths)
+        Ok(row)
     }
 
     /// Returns every artist.

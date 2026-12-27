@@ -91,11 +91,9 @@ impl AudioEngine {
         (inner.pipeline.clone(), inner.sink.clone())
     }
 
-    /// Reconnects the sink by restarting the pipeline in the same play state, at the same position
-    /// or at `seek_to`. Callers must hold `self.source_lock`.
     /// Whether what is loaded can seek. A track is asked directly: a mixer answers "no" whatever
     /// feeds it.
-    fn can_seek(&self, pipeline: &gst::Pipeline) -> bool {
+    pub(super) fn can_seek(&self, pipeline: &gst::Pipeline) -> bool {
         if let Some(deck) = &self.inner.lock_safe().source.deck {
             return deck.current.is_seekable();
         }
@@ -103,6 +101,8 @@ impl AudioEngine {
         pipeline.query(&mut seeking) && seeking.result().0
     }
 
+    /// Reconnects the sink by restarting the pipeline in the same play state, at the same position
+    /// or at `seek_to`. Callers must hold `self.source_lock`.
     pub(super) fn restart_output_unlocked(
         &self,
         pipeline: &gst::Pipeline,

@@ -38,6 +38,13 @@ describe('useAppPreferences', () => {
     });
   });
 
+  it('tells the backend at once how opened files join the queue', async () => {
+    const { result } = renderHook(() => useAppPreferences({ showMessage, loc }));
+    await act(async () => result.current.setAlbumPlaybackMode('append'));
+    expect(result.current.albumPlaybackMode).toBe('append');
+    expect(invokeMock).toHaveBeenCalledWith('set_app_setting', { key: 'album_playback_mode', value: 'append' });
+  });
+
   it('persists the listening history toggle via IPC', () => {
     const { result } = renderHook(() => useAppPreferences({ showMessage, loc }));
 

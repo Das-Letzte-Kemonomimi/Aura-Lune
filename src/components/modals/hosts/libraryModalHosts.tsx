@@ -12,7 +12,9 @@ import {
 import { errorMessage, invoke } from '../../../api/ipc';
 import type { TrackRecord } from '../../../types/library';
 import type { QueueItem } from '../../../types/queue';
+import { basenameOf } from '../../../utils/exportPaths';
 import { fmt } from '../../../utils/fmt';
+import type { CueSheetDto, CueTrackDto } from '../CueSheetModal';
 
 const CoverArtPickerModal = React.lazy(() => import('../CoverArtPickerModal').then((m) => ({ default: m.CoverArtPickerModal })));
 const TrackStatsModal = React.lazy(() => import('../TrackStatsModal').then((m) => ({ default: m.TrackStatsModal })));
@@ -124,6 +126,22 @@ export function TagEditorModalHost() {
   );
 }
 
+/** The tracks of a sheet by the file they play from, in sheet order. */
+function groupByAudioFile(tracks: CueTrackDto[]): [string, CueTrackDto[]][] {
+  const files = new Map<string, CueTrackDto[]>();
+  for (const track of tracks) {
+    files.set(track.audio_file, [...(files.get(track.audio_file) ?? []), track]);
+  }
+  return [...files];
+}
+
+/** The queue title of a file that holds several tracks of a sheet. */
+function sharedFileTitle(sheet: CueSheetDto, audioFile: string, isOnlyFile: boolean): string {
+  const fileName = basenameOf(audioFile);
+  if (!sheet.album_title) return fileName || sheet.tracks[0].title;
+  return isOnlyFile ? sheet.album_title : `${sheet.album_title} (${fileName})`;
+}
+
 /** Opens a `.cue` sheet and plays or queues its tracks. */
 export function CueSheetModalHost() {
   const { language, loc } = usePreferencesState();
@@ -143,24 +161,40 @@ export function CueSheetModalHost() {
     <CueSheetModal
       currentLang={language}
       onClose={() => setIsCueModalOpen(false)}
-      onPlayCueTrack={async (audioFile, cueTrack) => {
-        const track = await findTrack(audioFile);
-        void handleLoadAndPlay(track?.path ?? audioFile, cueTrack.start_offset_ms);
+      onPlayCueTrack={async (cueTrack) => {
+        const track = await findTrack(cueTrack.audio_file);
+        void handleLoadAndPlay(track?.path ?? cueTrack.audio_file, cueTrack.start_offset_ms);
         showMessage(fmt(loc.notifications.cuePlaybackStarted, cueTrack.title, String(cueTrack.number)));
       }}
-      onAddCueTracksToQueue={async (audioFile, cueTracks) => {
-        const track = await findTrack(audioFile);
-        const album = track?.album_id ? albums.find((a) => a.id === track.album_id) : null;
-        const items: QueueItem[] = cueTracks.map((ct) => ({
-          id: `cue-${ct.number}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-          track_id: track?.id ?? null,
-          uri: track?.path ?? audioFile,
-          title: ct.title,
-          artist: ct.performer || track?.artist || 'Unknown',
-          album: album?.title || null,
-          duration_ms: ct.duration_ms || 180000,
-        }));
-        await addItemsToQueue(items, fmt(loc.notifications.cueTracksAdded, String(cueTracks.length)));
+      onAddCueTracksToQueue={async (sheet) => {
+        const files = groupByAudioFile(sheet.tracks);
+        // The queue plays whole files, so a file is queued once, however many tracks it holds.
+        const items = await Promise.all(
+          files.map(async ([audioFile, cueTracks]): Promise<QueueItem> => {
+            const track = await findTrack(audioFile);
+            const album = track?.album_id ? albums.find((a) => a.id === track.album_id) : null;
+            const [first] = cueTracks;
+            const isShared = cueTracks.length > 1;
+            const artist = isShared ? sheet.album_artist || track?.artist || first.performer : first.performer || track?.artist;
+            return {
+              id: `cue-${first.number}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+              track_id: track?.id ?? null,
+              uri: track?.path ?? audioFile,
+              title: isShared ? sharedFileTitle(sheet, audioFile, files.length === 1) : first.title,
+              artist: artist || 'Unknown',
+              album: album?.title || null,
+              duration_ms: track?.duration_ms || 0,
+            };
+          }),
+        );
+        const message =
+          items.length === 1
+            ? fmt(loc.notifications.addedToQueueEndMsg, items[0].title)
+            : fmt(
+                items.length < sheet.tracks.length ? loc.notifications.cueFilesAdded : loc.notifications.cueTracksAdded,
+                String(items.length),
+              );
+        await addItemsToQueue(items, message);
       }}
     />
   );

@@ -261,3 +261,29 @@ async fn a_held_track_does_not_take_over_the_previous_ones_start_time() {
     );
     running.abort();
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_station_does_not_keep_the_length_of_the_song_before() {
+    let (commands, mut discord, running) = running_worker();
+    let update = |track| DiscordRpcCommand::UpdateTrack {
+        track,
+        awaiting_cover: false,
+    };
+    assert!(commands.send(update(track("Song"))).is_ok());
+    let song = next_activity(&mut discord, Duration::from_secs(5))
+        .await
+        .expect("the song");
+    assert!(song["timestamps"]["end"].is_number());
+
+    let station = DiscordTrackInfo {
+        duration_ms: 0,
+        ..track("Station")
+    };
+    assert!(commands.send(update(station)).is_ok());
+    let station = next_activity(&mut discord, Duration::from_secs(5))
+        .await
+        .expect("the station");
+    assert!(station["timestamps"]["start"].is_number());
+    assert!(station["timestamps"]["end"].is_null());
+    running.abort();
+}

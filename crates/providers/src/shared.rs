@@ -3,8 +3,8 @@
 
 use crate::ProviderError;
 use crate::model::{
-    BrowseSection, CatalogItem, CatalogItemKind, PROVIDER_COVER_URL_PREFIX, ProviderAuthStatus,
-    ResolvedStream, build_provider_cover_url,
+    BrowsePage, BrowseSection, CatalogItem, CatalogItemKind, ProviderAuthStatus, ResolvedStream,
+    build_provider_cover_url, decode_uri_segment,
 };
 use crate::redirects;
 use metadata::http::{
@@ -47,6 +47,15 @@ impl ProviderHttp {
     pub fn new_direct(timeout: Duration) -> Self {
         Self {
             client: LazyClient::with_builder(build_direct_client, timeout),
+            rate_limiter: None,
+        }
+    }
+
+    /// [`Self::new_direct`] for whole files. A slow link may take long over one, so only the
+    /// silence between two pieces is limited.
+    pub fn new_direct_download(read_timeout: Duration) -> Self {
+        Self {
+            client: LazyClient::with_builder(build_direct_download_client, read_timeout),
             rate_limiter: None,
         }
     }
@@ -147,13 +156,21 @@ pub fn server_auth_status(
 }
 
 fn build_direct_client(timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
+    direct_client_builder(timeout).timeout(timeout).build()
+}
+
+fn build_direct_download_client(read_timeout: Duration) -> Result<reqwest::Client, reqwest::Error> {
+    direct_client_builder(read_timeout)
+        .read_timeout(read_timeout)
+        .build()
+}
+
+fn direct_client_builder(timeout: Duration) -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .no_proxy()
         .user_agent(metadata::http::USER_AGENT)
         .connect_timeout(Duration::from_secs(5).min(timeout))
-        .timeout(timeout)
         .redirect(redirects::same_host_policy())
-        .build()
 }
 
 fn request_failed(e: reqwest::Error) -> ProviderError {
@@ -172,8 +189,63 @@ pub fn is_file_inside_dir(dir: &std::path::Path, path: &std::path::Path) -> bool
     path.is_file() && path.starts_with(dir)
 }
 
-/// Normalizes a `Content-Type` header (`image/png; charset=utf-8` -> `image/png`) and streams
-/// the image payload bounded by `metadata::MAX_COVER_BYTES`.
+/// How many leading bytes [`image_mime`] needs at most. Only an SVG with a long preamble comes
+/// close.
+pub const IMAGE_HEAD_BYTES: usize = 4096;
+
+/// The MIME type of an image, told by its first bytes. `None` for anything that is no image, such
+/// as an error message.
+pub fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    let head = &bytes[..bytes.len().min(IMAGE_HEAD_BYTES)];
+    if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg");
+    }
+    if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
+        return Some("image/gif");
+    }
+    if head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WEBP") {
+        return Some("image/webp");
+    }
+    // The four bytes after the file size are reserved.
+    if head.starts_with(b"BM") && head.get(6..10) == Some(&[0; 4]) {
+        return Some("image/bmp");
+    }
+    if is_avif(head) {
+        return Some("image/avif");
+    }
+    is_svg(head).then_some("image/svg+xml")
+}
+
+/// Whether one of the brands in the leading `ftyp` box is AVIF.
+fn is_avif(head: &[u8]) -> bool {
+    let Some((size, rest)) = head.split_first_chunk::<4>() else {
+        return false;
+    };
+    let brands_end = (u32::from_be_bytes(*size) as usize).min(head.len());
+    rest.starts_with(b"ftyp")
+        && head
+            .get(8..brands_end)
+            .is_some_and(|brands| brands.chunks(4).any(|b| b == b"avif" || b == b"avis"))
+}
+
+/// Whether the first element of a markup file is `<svg>`. Error pages are markup too.
+fn is_svg(head: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(head);
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    if !text.starts_with('<') {
+        return false;
+    }
+    text.split('<')
+        .find(|tag| tag.starts_with(|c: char| c.is_ascii_alphabetic()))
+        .and_then(|tag| tag.strip_prefix("svg"))
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_whitespace() || c == '>'))
+}
+
+/// Reads a cover of at most `metadata::MAX_COVER_BYTES` and tells its MIME type. The bytes decide
+/// what it is: servers send images as `application/octet-stream`, and errors with HTTP 200.
 pub async fn read_bounded_image_response(
     resp: reqwest::Response,
     label: &str,
@@ -189,16 +261,6 @@ pub async fn read_bounded_image_response(
             "{label} cover returned HTTP {status}"
         )));
     }
-    let mime = resp
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("image/jpeg")
-        .split(';')
-        .next()
-        .unwrap_or("image/jpeg")
-        .trim()
-        .to_ascii_lowercase();
     let bytes = read_bounded_body(resp, metadata::MAX_COVER_BYTES)
         .await
         .map_err(|e| match e {
@@ -209,7 +271,14 @@ pub async fn read_bounded_image_response(
                 "Failed reading {label} cover bytes: {e}"
             ))),
         })?;
-    Ok((bytes, mime))
+    let mime = image_mime(&bytes)
+        .ok_or_else(|| ProviderError::NotFound(format!("{label} sent no image as the cover")))?;
+    Ok((bytes, mime.to_string()))
+}
+
+/// Whether `url` is an address of the app's own media protocol, on any supported OS.
+pub fn is_app_media_url(url: &str) -> bool {
+    url.starts_with("auralune-media://") || url.starts_with("https://auralune-media.localhost/")
 }
 
 /// Converts a remote `https://` cover URL into a CSP-safe `auralune-media://` proxy URL
@@ -219,16 +288,28 @@ pub fn proxy_cover_url_if_remote(provider_id: &str, raw_url: Option<String>) -> 
     if trimmed.is_empty() {
         return None;
     }
-    if trimmed.starts_with(PROVIDER_COVER_URL_PREFIX)
-        || trimmed.starts_with("auralune-media://")
-        || trimmed.starts_with("https://auralune-media.localhost/")
-    {
+    if is_app_media_url(&trimmed) {
         return Some(trimmed);
     }
     if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
         return Some(build_provider_cover_url(provider_id, &trimmed));
     }
     Some(trimmed)
+}
+
+/// The web address of a cover: `url` itself, or the one inside an app address made by
+/// [`proxy_cover_url_if_remote`]. None for an app address with only an id, which names the app's
+/// own copy: downloading a cover from there would ask the app for what it is looking for.
+pub fn original_cover_url(url: &str) -> Option<String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    if !is_app_media_url(url) {
+        return Some(url.to_string());
+    }
+    let original = decode_uri_segment(url.rsplit('/').next()?)?;
+    (original.starts_with("https://") && !is_app_media_url(&original)).then_some(original)
 }
 
 /// Proxies all remote `cover_url` entries inside catalog items through `auralune-media://`.
@@ -255,6 +336,61 @@ pub fn titles_as_suggestions(mut items: Vec<CatalogItem>) -> Vec<String> {
         .filter(|title| !title.is_empty() && seen.insert(title.to_lowercase()))
         .take(MAX_SUGGESTIONS)
         .collect()
+}
+
+/// Cuts the results of a search for every kind down to `limit`: songs, albums, artists, then
+/// playlists. Every kind has places of its own, so that many songs do not push out the artist.
+/// Places a kind leaves empty go to the others.
+pub fn share_overview(items: Vec<CatalogItem>, limit: usize) -> Vec<CatalogItem> {
+    let mut groups: [Vec<CatalogItem>; 4] = Default::default();
+    for item in items {
+        let group = match item.kind {
+            CatalogItemKind::Track => 0,
+            CatalogItemKind::Album => 1,
+            CatalogItemKind::Artist => 2,
+            CatalogItemKind::Playlist => 3,
+        };
+        groups[group].push(item);
+    }
+    // Of 30 places, the songs get the 13 that are left.
+    let [albums, artists, playlists] = [8, 5, 4].map(|places| limit * places / 30);
+    let reserved = [
+        limit - albums - artists - playlists,
+        albums,
+        artists,
+        playlists,
+    ];
+    let mut taken: [usize; 4] = std::array::from_fn(|i| groups[i].len().min(reserved[i]));
+    let mut free = limit - taken.iter().sum::<usize>();
+    for (taken, group) in taken.iter_mut().zip(&groups) {
+        let extra = (group.len() - *taken).min(free);
+        *taken += extra;
+        free -= extra;
+    }
+    groups
+        .into_iter()
+        .zip(taken)
+        .flat_map(|(group, count)| group.into_iter().take(count))
+        .collect()
+}
+
+/// Joins the sections of a page that takes several requests. An error when none was answered.
+pub(crate) fn join_sections(
+    parts: [Result<Vec<BrowseSection>, ProviderError>; 2],
+) -> Result<BrowsePage, ProviderError> {
+    let (mut sections, is_complete) = match parts {
+        [Ok(mut first), Ok(second)] => {
+            first.extend(second);
+            (first, true)
+        }
+        [Ok(one), Err(_)] | [Err(_), Ok(one)] => (one, false),
+        [Err(error), Err(_)] => return Err(error),
+    };
+    sections.retain(|s| !s.items.is_empty());
+    Ok(BrowsePage {
+        sections,
+        is_complete,
+    })
 }
 
 /// The furthest row a search cursor of a self-hosted server may point at.

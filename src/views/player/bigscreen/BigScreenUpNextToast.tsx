@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { CoverImage } from '../../../components/ui';
 import { Music, SkipForward } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import { useLiveSelector } from '../../../state/livePlayback';
@@ -55,11 +56,12 @@ export const BigScreenUpNextToast: React.FC<BigScreenUpNextToastProps> = React.m
       className="absolute right-0 bottom-3 z-20 flex max-w-88 cursor-pointer items-center gap-3 rounded-2xl border border-line-accent bg-ink/95 px-3 py-2 text-left shadow-modal transition-colors hover:border-accent-cyan/50 motion-safe:animate-fade-in"
     >
       <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-cover-placeholder">
-        {thumb ? (
-          <img src={thumb} alt="" decoding="async" className="size-full object-cover" />
-        ) : (
-          <Music size={15} className="text-fg-muted" />
-        )}
+        <CoverImage
+          src={thumb}
+          fallback={<Music size={15} className="text-fg-muted" />}
+          decoding="async"
+          className="size-full object-cover"
+        />
       </div>
 
       <div className="min-w-0 flex-1">

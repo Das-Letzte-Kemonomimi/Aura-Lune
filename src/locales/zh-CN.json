@@ -1778,7 +1778,9 @@
     "seekForwardMsg": "快进：+5 秒（{0}）",
     "soundProfileLoaded": "已载入 {0} 的音效设置",
     "soundProfileShared": "已恢复常用音效设置",
-    "scanBackground": "正在扫描音乐库"
+    "scanBackground": "正在扫描音乐库",
+    "cueFilesAdded": "已从 CUE 添加 {0} 个音频文件到队列",
+    "openLinkError": "无法在浏览器中打开链接：{0}"
   },
   "desktopOverlay": {
     "title": "桌面悬浮歌词",
@@ -2615,7 +2617,8 @@
     "errSaveMix": "保存混音出错: {0}",
     "errExportZip": "导出 ZIP 出错: {0}",
     "creatingZip": "正在创建 ZIP 压缩包...",
-    "exportedZipTo": "工程已导出至: {0}"
+    "exportedZipTo": "工程已导出至: {0}",
+    "limitNotice": "分轨仅包含这首歌的前 {0} 分钟。其余部分不会分离，因此分轨会在那里结束。"
   },
   "analogLoFi": {
     "title": "模拟 Lo-Fi 音效工作室",
@@ -3424,6 +3427,7 @@
     "redoAction": "重做",
     "redoNote": "你更正过的和弦以及已知的速度和调性会保留。",
     "redone": "正在重新分析所选结果，可能需要一些时间。",
+    "cacheTitle": "缓存",
     "caches": {
       "thumbnails": {
         "title": "小封面",

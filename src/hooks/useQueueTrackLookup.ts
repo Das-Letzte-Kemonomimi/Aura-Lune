@@ -7,28 +7,22 @@ import { isProviderUri } from '../utils/providerUri';
 import { isStreamUri } from '../utils/radioStation';
 import { buildQueueTrackLookup, type QueueTrackLookup } from '../views/player/queueTrackMeta';
 
-interface QueueTracks {
-  tracks: TrackRecord[];
-  /** Queue items without a track id: the library track each uri belongs to. */
-  idByUri: ReadonlyArray<readonly [uri: string, trackId: number]>;
-}
+/** Queue items without a track id: the library track each uri belongs to. */
+type TracksByUri = ReadonlyArray<readonly [uri: string, track: TrackRecord]>;
 
-const NO_TRACKS: QueueTracks = { tracks: [], idByUri: [] };
+const NO_TRACKS: TrackRecord[] = [];
+const NO_URIS: TracksByUri = [];
 const NO_ALBUMS: AlbumRecord[] = [];
 
-async function fetchQueueTracks(trackIds: number[], uris: string[]): Promise<QueueTracks> {
-  const [byId, byUri] = await Promise.all([
-    trackIds.length > 0 ? invoke<TrackRecord[] | null>('get_library_tracks_by_ids', { trackIds }) : null,
-    uris.length > 0 ? invoke<Array<FoundTrack | null> | null>('find_library_tracks', { paths: uris }) : null,
-  ]);
-  const tracks = [...(byId ?? [])];
-  const idByUri: Array<readonly [string, number]> = [];
-  byUri?.forEach((found, index) => {
-    if (!found) return;
-    tracks.push(found.track);
-    idByUri.push([uris[index], found.track.id]);
-  });
-  return { tracks, idByUri };
+async function fetchById(trackIds: number[]): Promise<TrackRecord[]> {
+  if (trackIds.length === 0) return NO_TRACKS;
+  return (await invoke<TrackRecord[] | null>('get_library_tracks_by_ids', { trackIds })) ?? NO_TRACKS;
+}
+
+async function fetchByUri(uris: string[]): Promise<TracksByUri> {
+  if (uris.length === 0) return NO_URIS;
+  const found = await invoke<Array<FoundTrack | null> | null>('find_library_tracks', { paths: uris });
+  return (found ?? []).flatMap((entry, index) => (entry ? [[uris[index], entry.track] as const] : []));
 }
 
 /**
@@ -41,7 +35,8 @@ export function useQueueTrackLookup(
   albums: AlbumRecord[],
   enabled = true,
 ): QueueTrackLookup {
-  const [queueTracks, setQueueTracks] = useState<QueueTracks>(NO_TRACKS);
+  const [tracksById, setTracksById] = useState(NO_TRACKS);
+  const [tracksByUri, setTracksByUri] = useState(NO_URIS);
 
   // A key of the set, so that reordering the queue or moving to the next track fetches nothing.
   const requestKey = useMemo(() => {
@@ -58,32 +53,40 @@ export function useQueueTrackLookup(
 
   useEffect(() => {
     const [trackIds, uris] = JSON.parse(requestKey) as [number[], string[]];
-    if (trackIds.length === 0 && uris.length === 0) {
-      setQueueTracks(NO_TRACKS);
-      return;
-    }
     let cancelled = false;
-    fetchQueueTracks(trackIds, uris)
+    const warn = (e: unknown) => console.warn('Failed to load the queued tracks:', errorMessage(e));
+    // Each on its own: looking for a file on a stalled drive must not hold back the other songs.
+    fetchById(trackIds)
       .then((fetched) => {
-        if (!cancelled) setQueueTracks(fetched);
+        if (!cancelled) setTracksById(fetched);
       })
-      .catch((e: unknown) => console.warn('Failed to load the queued tracks:', errorMessage(e)));
+      .catch(warn);
+    fetchByUri(uris)
+      .then((fetched) => {
+        if (!cancelled) setTracksByUri(fetched);
+      })
+      .catch(warn);
     return () => {
       cancelled = true;
     };
   }, [requestKey, albums]);
 
   useEffect(
-    () => subscribeTrackUpdates((updater) => setQueueTracks((prev) => ({ ...prev, tracks: updater(prev.tracks) }))),
+    () =>
+      subscribeTrackUpdates((updater) => {
+        setTracksById(updater);
+        setTracksByUri((prev) => {
+          const tracks = new Map(updater(prev.map(([, track]) => track)).map((track) => [track.id, track]));
+          return prev.map(([uri, track]) => [uri, tracks.get(track.id) ?? track] as const);
+        });
+      }),
     [],
   );
 
   return useMemo(() => {
-    const lookup = buildQueueTrackLookup(queueTracks.tracks, enabled ? albums : NO_ALBUMS);
-    for (const [uri, trackId] of queueTracks.idByUri) {
-      const track = lookup.trackById.get(trackId);
-      if (track) lookup.trackByPath.set(uri, track);
-    }
+    const tracks = [...tracksById, ...tracksByUri.map(([, track]) => track)];
+    const lookup = buildQueueTrackLookup(tracks, enabled ? albums : NO_ALBUMS);
+    for (const [uri, track] of tracksByUri) lookup.trackByPath.set(uri, track);
     return lookup;
-  }, [enabled, queueTracks, albums]);
+  }, [enabled, tracksById, tracksByUri, albums]);
 }

@@ -31,6 +31,13 @@ pub struct MediaTrackInfo {
     pub art_url: Option<String>,
 }
 
+impl MediaTrackInfo {
+    /// Whether `other` describes the same song. A cover or length found later does not change it.
+    fn is_same_song(&self, other: &Self) -> bool {
+        self.title == other.title && self.artist == other.artist && self.album == other.album
+    }
+}
+
 /// Compatibility alias for existing callers.
 pub type MprisTrackInfo = MediaTrackInfo;
 

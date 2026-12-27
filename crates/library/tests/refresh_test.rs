@@ -1,8 +1,9 @@
 use library::{
     LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, SETTING_LIBRARY_MOUNT_POINTS,
-    SETTING_LIBRARY_SCAN_ROOTS, refresh_library,
+    SETTING_LIBRARY_SCAN_ROOTS, refresh_library, refresh_library_with_cancel,
 };
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use storage::Database;
 
@@ -662,4 +663,42 @@ async fn song_outside_the_folders_is_reread_without_its_neighbours() {
     titles.sort();
     assert_eq!(titles, ["Real Title", "Song"]);
     let _ = std::fs::remove_dir_all(&work);
+}
+
+#[tokio::test]
+async fn a_stopped_refresh_still_groups_what_it_has_read() {
+    let lib = temp_dir("stopped");
+    let cache = temp_dir("stopped_cache");
+    for (file, artist) in [("1.opus", "Ann"), ("2.opus", "Bob"), ("3.opus", "Cid")] {
+        tagged_copy(&lib.join("Mix").join(file), file, artist, "Mix");
+    }
+    let db = Database::new_in_memory().await.unwrap();
+    let scanner = LibraryScanner::new(&cache);
+    let stop = Arc::new(AtomicBool::new(false));
+
+    let stopper = stop.clone();
+    let summary = refresh_library_with_cancel(
+        &scanner,
+        &db,
+        std::slice::from_ref(&lib),
+        RefreshMode::Full,
+        None,
+        Some(stop),
+        move |p| {
+            if p.phase == RefreshPhase::ReadingTags && p.total > 0 && p.processed == p.total {
+                stopper.store(true, Ordering::Release);
+            }
+        },
+    )
+    .await
+    .unwrap();
+
+    assert!(summary.cancelled && summary.has_changes(), "{summary:?}");
+    let albums: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM albums;")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(albums, 1, "one compilation, not one album per artist");
+    let _ = std::fs::remove_dir_all(&lib);
+    let _ = std::fs::remove_dir_all(&cache);
 }

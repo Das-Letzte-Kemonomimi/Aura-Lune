@@ -3,9 +3,14 @@
 use super::error::CommandError;
 use crate::AppState;
 use crate::clock::unix_secs;
+use crate::media_protocol::{CoverVersions, track_cover_url, track_cover_version};
 use domain::recap_range::{self, RecapRange};
-use storage::{RecapDto, TrackListeningStatsDto};
+use storage::{RecapDto, TopItemDto, TrackListeningStatsDto};
 use tauri::State;
+
+#[cfg(test)]
+#[path = "recap_test.rs"]
+mod tests;
 
 /// A UTC offset beyond +-14 h cannot be real; it would only come from a broken caller.
 fn validate_offset(utc_offset_min: i32) -> Result<(), CommandError> {
@@ -15,6 +20,15 @@ fn validate_offset(utc_offset_min: i32) -> Result<(), CommandError> {
     Err(CommandError::validation(format!(
         "invalid UTC offset: {utc_offset_min} minutes"
     )))
+}
+
+/// The address of an item's cover: a song's own artwork, or that of its album.
+fn cover_url(covers: &CoverVersions, item: &TopItemDto) -> Option<String> {
+    if let Some(song) = &item.own_cover {
+        let version = track_cover_version(song.modified_time, song.file_size);
+        return Some(track_cover_url(song.track_id, &version));
+    }
+    covers.url_opt(item.album_id?, item.cover_path.as_deref())
 }
 
 /// The recap for a range, with the previous period for comparison. Top-list `cover_path`s are
@@ -42,11 +56,7 @@ pub async fn get_recap(
         .chain(&mut tops.albums)
         .chain(&mut tops.genres)
     {
-        item.cover_path = item.album_id.and_then(|album_id| {
-            state
-                .cover_versions
-                .url_opt(album_id, item.cover_path.as_deref())
-        });
+        item.cover_path = cover_url(&state.cover_versions, item);
     }
     Ok(recap)
 }

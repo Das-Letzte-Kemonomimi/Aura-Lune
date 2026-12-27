@@ -149,6 +149,41 @@ describe('useCurrentTrackInfo', () => {
     expect(result.current.effectiveDisplayArtist).toBe('Second Artist');
   });
 
+  it('names a file outside the library by its own tags, not after the song played before', async () => {
+    const outside: PlaybackStatus = {
+      ...baseStatus,
+      current_track: {
+        id: 'file-1',
+        track_id: null,
+        uri: '/downloads/outside.flac',
+        title: 'Tagged title',
+        artist: 'Tagged artist',
+        album: null,
+        duration_ms: 0,
+      },
+    };
+    const { result } = renderHook(() =>
+      useCurrentTrackInfo({
+        isLibraryEmpty: false,
+        albums: [mockAlbum1],
+        status: outside,
+        filePath: '/downloads/outside.flac',
+        activeTrackId: 1,
+        trackDirectCover: null,
+        setTrackDirectCover: vi.fn(),
+        loc,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('update_mpris_metadata', expect.objectContaining({ title: 'Tagged title', artist: 'Tagged artist' })),
+    );
+    await act(async () => {});
+    expect(result.current.effectiveDisplayTitle).toBe('Tagged title');
+    expect(result.current.effectiveDisplayArtist).toBe('Tagged artist');
+    expect(invokeMock).not.toHaveBeenCalledWith('update_mpris_metadata', expect.objectContaining({ title: 'Test Song One' }));
+  });
+
   it('computes DSP combination and badge text for Bypass and active modes', async () => {
     const bypassStatus: PlaybackStatus = {
       ...baseStatus,
@@ -556,5 +591,64 @@ describe('useCurrentTrackInfo', () => {
       expect(result.current.currentPlayingTrack?.title).toBe('After Edit');
     });
     expect(calls).toBe(2);
+  });
+
+  it('shows the own picture of a song at once when those of its album differ, and a new one after a change', async () => {
+    let track = { ...mockTrack1, cover_hash: 'a' };
+    const albums: AlbumRecord[] = [{ ...mockAlbum1, cover_path: '/shared.jpg', mixed_covers: true }];
+    invokeMock.mockImplementation(async (command) => (command === 'get_library_track' ? track : null));
+    const status = {
+      ...baseStatus,
+      current_track: { id: 'q', track_id: 1, uri: mockTrack1.path, title: mockTrack1.title, artist: mockTrack1.artist, album: null, duration_ms: 1 },
+    };
+    const { result, rerender } = renderHook(
+      (libraryVersion: number) =>
+        useCurrentTrackInfo({
+          isLibraryEmpty: false, albums, status, filePath: mockTrack1.path, activeTrackId: 1,
+          // Still that of the previous song.
+          trackDirectCover: 'auralune-media://localhost/cover/track/2?s=256&v=1',
+          setTrackDirectCover: vi.fn(), loc, libraryVersion,
+        }),
+      { initialProps: 1 },
+    );
+    await waitFor(() => expect(result.current.currentPlayingTrack?.id).toBe(1));
+    const first = result.current.currentCover;
+    expect(first).toContain('/cover/track/1?');
+
+    track = { ...track, cover_hash: 'b', modified_time: track.modified_time + 1 };
+    rerender(2);
+    await waitFor(() => expect(result.current.currentPlayingTrack?.cover_hash).toBe('b'));
+    expect(result.current.currentCover).toContain('/cover/track/1?');
+    expect(result.current.currentCover).not.toBe(first);
+  });
+
+  it('shows only the own cover of a song without an album', async () => {
+    const cover = (id: number) => `auralune-media://localhost/cover/track/${id}?s=256&v=1`;
+    const none: AlbumRecord = { ...mockAlbum1, title: 'Unknown Album', cover_path: '/shared.jpg', is_placeholder: true };
+    const shown = (trackDirectCover: string | null) =>
+      renderHook(() =>
+        useCurrentTrackInfo({
+          isLibraryEmpty: false,
+          albums: [none],
+          status: {
+            ...baseStatus,
+            current_track: {
+              id: 'q', track_id: 1, uri: mockTrack1.path, title: mockTrack1.title, artist: mockTrack1.artist, album: null, duration_ms: 1,
+            },
+          },
+          filePath: mockTrack1.path,
+          activeTrackId: 1,
+          trackDirectCover,
+          setTrackDirectCover: vi.fn(),
+          loc,
+        }),
+      );
+    const own = shown(cover(1)).result;
+    await waitFor(() => expect(own.current.currentPlayingTrack?.id).toBe(1));
+    expect(own.current.currentCover).toBe(cover(1));
+
+    const previousSong = shown(cover(2)).result;
+    await waitFor(() => expect(previousSong.current.currentPlayingTrack?.id).toBe(1));
+    expect(previousSong.current.currentCover).toBeNull();
   });
 });

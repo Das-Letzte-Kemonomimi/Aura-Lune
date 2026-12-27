@@ -3,13 +3,13 @@ import type { TrackRecord } from '../types/player';
 import { placeholderTrack, rangeExportPath, resolveExportRange } from './transcodeRequest';
 
 describe('resolveExportRange', () => {
-  it('prefers what was typed over the loop points', () => {
-    expect(resolveExportRange('0:10.000', '0:20.000', 1_000, 2_000)).toEqual({ startMs: 10_000, endMs: 20_000 });
+  it('reads the typed points', () => {
+    expect(resolveExportRange('0:10.000', '0:20.000')).toEqual({ startMs: 10_000, endMs: 20_000 });
   });
 
-  it('falls back to the loop points, then to the whole track', () => {
-    expect(resolveExportRange('', '', 1_000, 2_000)).toEqual({ startMs: 1_000, endMs: 2_000 });
-    expect(resolveExportRange('', '', null, null)).toEqual({ startMs: 0, endMs: null });
+  it('takes an empty field as the start or the end of the track', () => {
+    expect(resolveExportRange('', '0:20.000')).toEqual({ startMs: 0, endMs: 20_000 });
+    expect(resolveExportRange('0:10.000', '')).toEqual({ startMs: 10_000, endMs: null });
   });
 });
 

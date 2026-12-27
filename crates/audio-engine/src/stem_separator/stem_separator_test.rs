@@ -73,3 +73,39 @@ fn in_place_sums_follow_the_original_expressions() {
     reverse_subtract_in_place(&mut rev, &a);
     assert_eq!(rev.0, a.0.iter().map(|s| s - 0.25).collect::<Vec<_>>());
 }
+
+#[test]
+fn only_a_track_clearly_longer_than_the_limit_is_reported_as_cut() {
+    let limit = STEM_LIMIT_MS as i64;
+    assert_eq!(stem_limit_ms(limit - 1, None), None);
+    assert_eq!(stem_limit_ms(limit + 200, None), None);
+    assert_eq!(stem_limit_ms(limit + 5_000, None), Some(STEM_LIMIT_MS));
+}
+
+#[test]
+fn a_track_of_unknown_length_is_judged_by_its_finished_stem() {
+    let dir = std::env::temp_dir().join(format!("auralune-stem-limit-{}", std::process::id()));
+    let write = |name: &str, seconds: u64| {
+        let path = dir.join(name);
+        let samples = vec![0.0; seconds as usize * 100];
+        write_wav_file_stereo(&path, &samples, &samples, 100).unwrap();
+        path
+    };
+    let full = write("full.wav", STEM_LIMIT_MS / 1000);
+    let short = write("short.wav", STEM_LIMIT_MS / 1000 - 1);
+
+    assert_eq!(stem_limit_ms(0, None), None);
+    assert_eq!(stem_limit_ms(0, Some(&short)), None);
+    assert_eq!(stem_limit_ms(0, Some(&full)), Some(STEM_LIMIT_MS));
+    assert_eq!(stem_limit_ms(0, Some(&dir.join("missing.wav"))), None);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn stems_start_from_the_beginning_when_the_track_is_past_their_end() {
+    let limit = Duration::from_millis(STEM_LIMIT_MS);
+    let inside = limit - Duration::from_millis(1);
+    assert_eq!(stem_start_position(inside), inside);
+    assert_eq!(stem_start_position(limit), Duration::ZERO);
+    assert_eq!(stem_start_position(limit * 2), Duration::ZERO);
+}

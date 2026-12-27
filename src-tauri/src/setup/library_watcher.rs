@@ -3,11 +3,10 @@
 
 use crate::AppState;
 use crate::commands::library_refresh::{check_watched_folders, load_scan_roots, run_watched_paths};
-use library::{LibraryWatch, WatchBatch, changes_settled};
+use library::{LibraryWatch, WatchBatch, change_queue, changes_settled};
 use std::time::Duration;
 use storage::Database;
 use tauri::{AppHandle, Manager};
-use tokio::sync::mpsc;
 use tracing::warn;
 
 /// App setting: `"false"` turns watching off.
@@ -30,7 +29,7 @@ async fn watching_enabled(db: &Database) -> bool {
 
 pub fn spawn_library_watcher(app: AppHandle) {
     let state = app.state::<AppState>().inner().clone();
-    let (changes_tx, mut changes_rx) = mpsc::channel(64);
+    let (changes_tx, mut changes_rx) = change_queue(64);
 
     let rearm = state.clone();
     state.rt.spawn(async move {

@@ -113,6 +113,7 @@ async fn test_duplicate_tracks_detection_and_path_update() {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     };
     let mut track2 = track1.clone();
     track2.path = "/music/sparkle_copy.mp3".to_string();
@@ -616,6 +617,7 @@ async fn re_read_tags_are_saved_in_one_batch() {
                 genre: None,
                 year: Some(2001),
                 composer: Some("Yojiro \"Noda\"; Żółć".into()),
+                cover_hash: Some("abc".into()),
                 tag_version: 3,
             },
             RefreshedTags {
@@ -623,6 +625,7 @@ async fn re_read_tags_are_saved_in_one_batch() {
                 genre: Some("J-Rock".into()),
                 year: Some(2016),
                 composer: None,
+                cover_hash: None,
                 tag_version: 3,
             },
             RefreshedTags {
@@ -642,6 +645,7 @@ async fn re_read_tags_are_saved_in_one_batch() {
         first_track.composer.as_deref(),
         Some("Yojiro \"Noda\"; Żółć")
     );
+    assert_eq!(first_track.cover_hash.as_deref(), Some("abc"));
     assert_eq!(first_track.tag_version, Some(9), "never goes down");
     let second_track = db.get_track_by_id(second).await.unwrap().unwrap();
     assert_eq!(second_track.genre.as_deref(), Some("J-Rock"));
@@ -734,4 +738,50 @@ async fn deleting_tracks_prunes_only_the_albums_left_empty() {
     let albums = db.list_albums().await.unwrap();
     let titles: Vec<&str> = albums.iter().map(|album| album.title.as_str()).collect();
     assert_eq!(titles, ["Kept"]);
+}
+
+#[tokio::test]
+async fn a_percent_escape_in_a_file_name_is_part_of_the_name() {
+    let db = setup_test_db().await;
+    let escaped = make_dummy_track("/music/My%20Song.mp3", "Escaped", "A");
+    let spaced = make_dummy_track("/music/My Song.mp3", "Spaced", "A");
+    let spaced_id = db.upsert_track(&spaced).await.unwrap();
+    let escaped_id = db.upsert_track(&escaped).await.unwrap();
+
+    for (query, expected) in [
+        ("/music/My%20Song.mp3", escaped_id),
+        ("/music/My Song.mp3", spaced_id),
+        ("file:///music/My%20Song.mp3", spaced_id),
+        ("file:///music/My%2520Song.mp3", escaped_id),
+    ] {
+        let found = db.find_track_by_path_or_uri(query).await.unwrap();
+        assert_eq!(found.map(|t| t.id), Some(expected), "{query}");
+    }
+}
+
+#[tokio::test]
+async fn a_song_whose_album_is_cleared_leaves_the_album() {
+    let db = setup_test_db().await;
+    let track = make_dummy_track("/music/test.flac", "Song", "Artist");
+    let id = db.upsert_track(&track).await.unwrap();
+    let mut edit = TrackMetadataUpdate {
+        title: "Song",
+        artist: "Artist",
+        album_artist: None,
+        track_no: None,
+        disc_no: None,
+        album_title: Some("Album"),
+        year: None,
+        genre: None,
+        composer: None,
+    };
+    db.update_track_metadata(id, &edit).await.unwrap();
+    edit.album_title = None;
+    db.update_track_metadata(id, &edit).await.unwrap();
+
+    let albums: Vec<String> = sqlx::query_scalar("SELECT title FROM albums;")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(albums, [domain::album_grouping::UNKNOWN_ALBUM]);
 }

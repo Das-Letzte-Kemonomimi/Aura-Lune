@@ -17,7 +17,8 @@ interface CollectionTrackListProps {
   loc: Translations;
   collection: CollectionDetail;
   tracks: CatalogItem[];
-  currentPlayingUri?: string | null;
+  /** The addresses of the playing song, see `usePlayingCatalogUris`. */
+  playingUris?: readonly string[];
   startingItemId?: string | null;
   playlist?: OpenServerPlaylist;
   onPlay: (index: number) => void;
@@ -30,7 +31,7 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
   loc,
   collection,
   tracks,
-  currentPlayingUri,
+  playingUris,
   startingItemId,
   playlist,
   onPlay,
@@ -63,7 +64,7 @@ export const CollectionTrackList: React.FC<CollectionTrackListProps> = ({
               playlist={playlist}
               track={track}
               index={idx}
-              isCurrent={currentPlayingUri === buildProviderTrackUri(track.provider_id, track.id)}
+              isCurrent={playingUris?.includes(buildProviderTrackUri(track.provider_id, track.id)) ?? false}
               isStarting={startingItemId === track.id}
               showCover={!isAlbum}
               album={showAlbum ? 'column' : 'hidden'}

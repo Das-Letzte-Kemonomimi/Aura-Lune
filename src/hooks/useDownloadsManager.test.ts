@@ -125,6 +125,53 @@ describe('useDownloadsManager', () => {
     });
   });
 
+  describe('when the link changes during a check', () => {
+    const answers = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+    const answerFor = (url: string): YtDlpProbeResultDto => ({
+      url,
+      title: `Title of ${url}`,
+      uploader: null,
+      is_playlist: false,
+      entries: [],
+    });
+
+    beforeEach(() => {
+      answers.clear();
+      invokeMock.mockImplementation((cmd: string, args?: { url: string }) => {
+        if (cmd !== 'ytdlp_probe_url') return Promise.resolve(null);
+        return new Promise((resolve, reject) => answers.set(args!.url, { resolve, reject }));
+      });
+    });
+
+    it('ignores the late answer and stays busy until the newest check ends', async () => {
+      const { result } = renderHook(() => useDownloadsManager());
+      act(() => void result.current.probeUrl('https://a.test'));
+      act(() => void result.current.probeUrl('https://b.test'));
+
+      await act(async () => answers.get('https://a.test')!.resolve(answerFor('https://a.test')));
+      expect(result.current.probeResult).toBeNull();
+      expect(result.current.isProbing).toBe(true);
+
+      await act(async () => answers.get('https://b.test')!.resolve(answerFor('https://b.test')));
+      expect(result.current.probeResult?.url).toBe('https://b.test');
+      expect(result.current.isProbing).toBe(false);
+    });
+
+    it('is free at once after clearing and drops a late result or error', async () => {
+      const { result } = renderHook(() => useDownloadsManager());
+      act(() => void result.current.probeUrl('https://a.test'));
+      act(() => result.current.clearProbe());
+      expect(result.current.isProbing).toBe(false);
+      await act(async () => answers.get('https://a.test')!.reject(new Error('gone')));
+      expect(result.current.probeError).toBeNull();
+
+      act(() => void result.current.probeUrl('https://b.test'));
+      act(() => result.current.clearProbe());
+      await act(async () => answers.get('https://b.test')!.resolve(answerFor('https://b.test')));
+      expect(result.current.probeResult).toBeNull();
+    });
+  });
+
   it('probes URLs, enqueues, cancels, and reduces progress events', async () => {
     const { result } = renderHook(() => useDownloadsManager());
     await waitFor(() => expect(result.current.defaultDir).toBe('/home/user/Music/Auralune'));

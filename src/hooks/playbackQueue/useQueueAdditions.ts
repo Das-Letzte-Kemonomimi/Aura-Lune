@@ -15,7 +15,9 @@ export function useQueueAdditions({
   queueRef,
   albumsRef,
   tRef,
-  pendingMutationsRef,
+  beginEdit,
+  endEdit,
+  revertEdit,
   notify,
   commitQueue,
   refreshQueue,
@@ -26,7 +28,7 @@ export function useQueueAdditions({
     async (item: QueueItem) => {
       const snapshot = queueRef.current;
       const nextItems = [...snapshot.items, item];
-      pendingMutationsRef.current += 1;
+      beginEdit();
       commitQueue((prev) => ({
         ...prev,
         items: nextItems,
@@ -41,13 +43,13 @@ export function useQueueAdditions({
         }
         notify(fmt(tRef.current.notifications.addedToQueueEndMsg, item.title));
       } catch (err: unknown) {
-        commitQueue(snapshot);
+        revertEdit(snapshot);
         notify(fmt(tRef.current.notifications.queueAddError, errorMessage(err)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify, tRef, pendingMutationsRef, queueRef],
+    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify, tRef, beginEdit, endEdit, revertEdit, queueRef],
   );
 
   const enqueueNextItem = useCallback(
@@ -56,7 +58,7 @@ export function useQueueAdditions({
       const insertAt = snapshot.current_index !== null ? snapshot.current_index + 1 : snapshot.items.length;
       const nextItems = snapshot.items.slice();
       nextItems.splice(insertAt, 0, item);
-      pendingMutationsRef.current += 1;
+      beginEdit();
       commitQueue((prev) => ({
         ...prev,
         items: nextItems,
@@ -76,13 +78,13 @@ export function useQueueAdditions({
           notify(successMessage);
         }
       } catch (err: unknown) {
-        commitQueue(snapshot);
+        revertEdit(snapshot);
         notify(fmt(tRef.current.notifications.queueAddNextError, errorMessage(err)), true);
       } finally {
-        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        endEdit();
       }
     },
-    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify, tRef, pendingMutationsRef, queueRef],
+    [commitQueue, applyAck, refreshQueue, refreshShuffleOrder, notify, tRef, beginEdit, endEdit, revertEdit, queueRef],
   );
 
   const addNextToQueue = useCallback(

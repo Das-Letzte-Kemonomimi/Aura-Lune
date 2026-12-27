@@ -30,37 +30,52 @@ pub enum BluetoothCodec {
 }
 
 impl BluetoothCodec {
-    /// Recognises the codec from the PipeWire / PulseAudio profile name.
-    pub fn from_profile_name(profile: &str) -> Option<Self> {
-        let p = profile.to_lowercase();
-        if p.contains("ldac") {
-            Some(Self::Ldac)
-        } else if p.contains("aptx_hd") || p.contains("aptx-hd") {
-            Some(Self::AptxHd)
-        } else if p.contains("aptx") {
-            Some(Self::Aptx)
-        } else if p.contains("aac") {
-            Some(Self::Aac)
-        } else if p.contains("sbc_xq") || p.contains("sbc-xq") {
-            Some(Self::SbcXq)
-        } else if p.contains("sbc") || p == "a2dp-sink" || p == "a2dp_sink" {
-            Some(Self::Sbc)
-        } else {
-            None
+    /// Recognises the codec of a Bluetooth card profile.
+    ///
+    /// PipeWire gives the plain name `a2dp-sink` to the best codec the headphones support, whichever
+    /// that is, and names the codec only in the description. The name alone is the fallback.
+    pub fn from_profile(name: &str, description: &str) -> Option<Self> {
+        if !is_a2dp(name) {
+            return None;
         }
+        Self::named_in(description)
+            .or_else(|| unknown_codec(description))
+            .or_else(|| Self::from_profile_name(name))
     }
 
-    /// Returns the PipeWire profile identifier for this codec.
-    pub fn to_profile_name(&self) -> &'static str {
-        match self {
-            Self::Ldac => "a2dp-sink-ldac",
-            Self::AptxHd => "a2dp-sink-aptx_hd",
-            Self::Aptx => "a2dp-sink-aptx",
-            Self::Aac => "a2dp-sink-aac",
-            Self::SbcXq => "a2dp-sink-sbc_xq",
-            Self::Sbc => "a2dp-sink",
-            Self::Other(_) => "a2dp-sink",
+    /// Recognises the codec from the PipeWire / PulseAudio profile name.
+    pub fn from_profile_name(profile: &str) -> Option<Self> {
+        if !is_a2dp(profile) {
+            return None;
         }
+        let plain_sink = ["a2dp-sink", "a2dp_sink"]
+            .iter()
+            .any(|name| profile.eq_ignore_ascii_case(name));
+        Self::named_in(profile).or(plain_sink.then_some(Self::Sbc))
+    }
+
+    /// The codec whose name occurs in `text`. Descriptions are translated, codec names are not.
+    fn named_in(text: &str) -> Option<Self> {
+        let other = |name: &str| Self::Other(name.to_string());
+        let text = text.to_lowercase().replace(['_', ' '], "-");
+        // Names that contain another one come first.
+        [
+            ("ldac", Self::Ldac),
+            ("aptx-hd", Self::AptxHd),
+            ("aptx-ll", other("aptX-LL")),
+            ("aptx", Self::Aptx),
+            ("aac-eld", other("AAC-ELD")),
+            ("aac", Self::Aac),
+            ("faststream", other("FastStream")),
+            ("lc3plus", other("LC3plus HR")),
+            ("opus-05", other("Opus 05")),
+            ("opus", other("Opus")),
+            ("sbc-xq", Self::SbcXq),
+            ("sbc", Self::Sbc),
+        ]
+        .into_iter()
+        .find(|(name, _)| text.contains(name))
+        .map(|(_, codec)| codec)
     }
 
     /// Readable codec name for display in the UI.
@@ -75,6 +90,18 @@ impl BluetoothCodec {
             Self::Other(_) => "Other codec",
         }
     }
+}
+
+/// Whether a card profile is for music. Headset profiles have codecs of their own (mSBC, CVSD).
+fn is_a2dp(profile_name: &str) -> bool {
+    profile_name.to_lowercase().starts_with("a2dp")
+}
+
+/// A codec this app does not know, from an English description: `… (A2DP Sink, codec NEW)`.
+fn unknown_codec(description: &str) -> Option<BluetoothCodec> {
+    let (_, name) = description.rsplit_once("codec ")?;
+    let name = name.trim_end_matches(')').trim();
+    (!name.is_empty()).then(|| BluetoothCodec::Other(name.to_string()))
 }
 
 /// What an output device is, for its icon and short description.
@@ -142,13 +169,5 @@ impl AudioCard {
         playable()
             .find(|p| p.name.contains("stereo"))
             .or_else(|| playable().next())
-    }
-
-    /// Returns the list of Bluetooth codecs available for this card.
-    pub fn available_bluetooth_codecs(&self) -> Vec<BluetoothCodec> {
-        self.profiles
-            .iter()
-            .filter_map(|p| p.bluetooth_codec.clone())
-            .collect()
     }
 }

@@ -263,6 +263,7 @@ async fn jellyfin() -> (JellyfinProvider, Log) {
         username: "alice".to_string(),
         user_id: "user-42".to_string(),
         access_token: "token".to_string(),
+        ..Default::default()
     });
     (provider, log)
 }
@@ -396,6 +397,7 @@ async fn jellyfin_forgets_the_library_after_favorites_but_not_after_plays() {
         username: "alice".to_string(),
         user_id: "user-42".to_string(),
         access_token: "token".to_string(),
+        ..Default::default()
     };
     let provider = JellyfinProvider::with_browse_cache(config, None, true);
     let sync = provider.server_sync().unwrap();

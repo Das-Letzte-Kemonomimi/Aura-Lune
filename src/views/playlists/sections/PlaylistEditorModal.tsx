@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Copy, Edit2, Image, ListMusic, Pin, Plus, RotateCcw } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import type { AlbumRecord } from '../../../types/library';
@@ -34,8 +34,25 @@ export interface PlaylistEditorModalProps {
   onClearCover: (playlistId: number) => Promise<void>;
 }
 
+type PlaylistEditorFormProps = PlaylistEditorModalProps & { mode: PlaylistEditorMode };
+
 /** Unified dialog to create, edit details, manage custom cover / pin, or duplicate a playlist. */
-export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({
+export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({ mode, ...props }) => {
+  if (!mode) return null;
+  // `mode` is a new object after each cover change: only another task or playlist starts over.
+  const key = mode.kind === 'create' ? mode.kind : `${mode.kind}:${mode.playlist.id}`;
+  return <PlaylistEditorForm key={key} mode={mode} {...props} />;
+};
+
+function initialFields(mode: PlaylistEditorMode, loc: Translations) {
+  if (mode.kind === 'create') return { name: '', description: '', pinned: false };
+  const { playlist } = mode;
+  const description = playlist.description ?? '';
+  if (mode.kind === 'edit') return { name: playlist.name, description, pinned: Boolean(playlist.pinned) };
+  return { name: fmt(loc.playlists.duplicateDefaultName, playlist.name), description, pinned: false };
+}
+
+const PlaylistEditorForm: React.FC<PlaylistEditorFormProps> = ({
   mode,
   albumsById,
   loc,
@@ -50,29 +67,11 @@ export const PlaylistEditorModal: React.FC<PlaylistEditorModalProps> = ({
   const nameId = useId();
   const descId = useId();
 
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [pinned, setPinned] = useState(false);
+  const [initial] = useState(() => initialFields(mode, loc));
+  const [name, setName] = useState(initial.name);
+  const [description, setDescription] = useState(initial.description);
+  const [pinned, setPinned] = useState(initial.pinned);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!mode) return;
-    if (mode.kind === 'create') {
-      setName('');
-      setDescription('');
-      setPinned(false);
-    } else if (mode.kind === 'edit') {
-      setName(mode.playlist.name);
-      setDescription(mode.playlist.description ?? '');
-      setPinned(Boolean(mode.playlist.pinned));
-    } else {
-      setName(fmt(loc.playlists.duplicateDefaultName, mode.playlist.name));
-      setDescription(mode.playlist.description ?? '');
-      setPinned(false);
-    }
-  }, [mode, loc.playlists.duplicateDefaultName]);
-
-  if (!mode) return null;
 
   const isDuplicate = mode.kind === 'duplicate';
   const isEdit = mode.kind === 'edit';

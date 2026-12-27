@@ -61,11 +61,19 @@ export function useSearchIntegrations({
   const categorySectionsCacheRef = useRef<Record<string, BrowseSection[]>>({});
   const navGenRef = useRef(0);
   const lastProviderIdRef = useRef<string>('');
-  /** How the provider is signed in. A list and its next page belong to one account. */
-  const lastAccountRef = useRef('');
+  /** How each provider was signed in when last shown. Its lists and their next pages belong to that account. */
+  const accountsRef = useRef<Record<string, string>>({});
   /** The query of the latest search, answered or not. */
   const askedQueryRef = useRef('');
   const { addRecentSearch } = useRecentSearches();
+
+  /** Starts a move to another page. What was still loading is dropped, so its loading state ends here. */
+  const startNavigation = useCallback(() => {
+    setIsSearching(false);
+    setIsLoadingCategoryDetail(false);
+    setIsLoadingCollection(false);
+    return ++navGenRef.current;
+  }, []);
 
   const {
     categories,
@@ -77,34 +85,6 @@ export function useSearchIntegrations({
     clearCategories,
     forgetCategories,
   } = useSearchCategories(lastProviderIdRef);
-
-  const handleActiveProviderChanged = useCallback(
-    (active: ProviderStatus | null, forceReload = false) => {
-      const nextId = active?.id ?? '';
-      // A server or account changed under the same id starts over like another provider.
-      const account = JSON.stringify(active?.auth_status ?? null);
-      if (lastProviderIdRef.current !== nextId || lastAccountRef.current !== account) {
-        lastProviderIdRef.current = nextId;
-        lastAccountRef.current = account;
-        navGenRef.current += 1;
-        resetPaging();
-        setSearchQuery('');
-        setSearchResults(null);
-        setIsSearching(false);
-        setSelectedCategory(null);
-        setCategorySections([]);
-        setIsLoadingCategoryDetail(false);
-        setSelectedCollection(null);
-        setIsLoadingCollection(false);
-      }
-      if (active) {
-        void loadCategoriesFor(active, forceReload);
-      } else {
-        clearCategories();
-      }
-    },
-    [clearCategories, loadCategoriesFor, resetPaging],
-  );
 
   const handleProviderCacheReset = useCallback((providerId: string) => {
     if (providerId === '__all__') {
@@ -120,6 +100,34 @@ export function useSearchIntegrations({
       }
     }
   }, [forgetCategories]);
+
+  const handleActiveProviderChanged = useCallback(
+    (active: ProviderStatus | null, forceReload = false) => {
+      const nextId = active?.id ?? '';
+      // A server or account changed under the same id starts over like another provider.
+      const account = JSON.stringify(active?.auth_status ?? null);
+      const accountBefore = accountsRef.current[nextId];
+      if (accountBefore !== undefined && accountBefore !== account) handleProviderCacheReset(nextId);
+      if (lastProviderIdRef.current !== nextId || accountBefore !== account) {
+        lastProviderIdRef.current = nextId;
+        accountsRef.current[nextId] = account;
+        startNavigation();
+        resetPaging();
+        setSearchQuery('');
+        setSearchResults(null);
+        setSelectedCategory(null);
+        setCategorySections([]);
+        setSelectedCollection(null);
+        clearCategories();
+      }
+      if (active) {
+        void loadCategoriesFor(active, forceReload);
+      } else {
+        clearCategories();
+      }
+    },
+    [clearCategories, handleProviderCacheReset, loadCategoriesFor, resetPaging, startNavigation],
+  );
 
   const config = useProvidersConfig({
     enabled,
@@ -148,7 +156,7 @@ export function useSearchIntegrations({
 
       // A filter chip asks the same search again, which keeps its place among the recent ones.
       if (kindOverride === undefined) addRecentSearch(q);
-      const gen = ++navGenRef.current;
+      const gen = startNavigation();
       const kind = targetKind === 'all' ? null : targetKind;
       askedQueryRef.current = q;
       resetPaging();
@@ -174,7 +182,7 @@ export function useSearchIntegrations({
         }
       }
     },
-    [addRecentSearch, config.activeProvider, filterKind, resetPaging, searchQuery, setResultsKind, showMessage],
+    [addRecentSearch, config.activeProvider, filterKind, resetPaging, searchQuery, setResultsKind, showMessage, startNavigation],
   );
 
   const changeFilterKind = useCallback(
@@ -198,38 +206,36 @@ export function useSearchIntegrations({
   const clearSearch = useCallback(() => {
     setSearchQuery('');
     if (isPageOpen) return;
-    navGenRef.current += 1;
+    startNavigation();
     resetPaging();
     // The filter chips are hidden without results, so a kind left on would filter unseen.
     setFilterKind('all');
     setSearchResults(null);
-    setIsSearching(false);
-  }, [isPageOpen, resetPaging]);
+  }, [isPageOpen, resetPaging, startNavigation]);
 
   const openCategory = useCallback(
     async (category: BrowseCategory) => {
-      const gen = ++navGenRef.current;
+      const gen = startNavigation();
       const cacheKey = `${category.provider_id}:${category.id}:${category.params ?? ''}`;
       setSelectedCategory(category);
       setSelectedCollection(null);
       const cached = categorySectionsCacheRef.current[cacheKey];
       if (cached) {
         setCategorySections(cached);
-        setIsLoadingCategoryDetail(false);
         return;
       }
       setCategorySections([]);
       setIsLoadingCategoryDetail(true);
       try {
-        const sections = await browseSearchCategoryDetail(
+        const page = await browseSearchCategoryDetail(
           category.provider_id,
           category.id,
           category.params,
         );
         if (navGenRef.current !== gen) return;
-        const list = Array.isArray(sections) ? sections : [];
-        categorySectionsCacheRef.current[cacheKey] = list;
-        setCategorySections(list);
+        const sections = page?.sections ?? [];
+        if (page?.is_complete) categorySectionsCacheRef.current[cacheKey] = sections;
+        setCategorySections(sections);
       } catch (e: unknown) {
         if (navGenRef.current !== gen) return;
         showMessage?.(errorMessage(e), true);
@@ -239,20 +245,19 @@ export function useSearchIntegrations({
         }
       }
     },
-    [showMessage],
+    [showMessage, startNavigation],
   );
 
   const backFromCategory = useCallback(() => {
-    navGenRef.current += 1;
+    startNavigation();
     setSelectedCategory(null);
     setCategorySections([]);
-    setIsLoadingCategoryDetail(false);
-  }, []);
+  }, [startNavigation]);
 
   const openCollection = useCallback(
     async (item: CatalogItem) => {
       if (item.kind === 'track') return;
-      const gen = ++navGenRef.current;
+      const gen = startNavigation();
       setIsLoadingCollection(true);
       try {
         const detail = await getSearchCollection(
@@ -272,16 +277,15 @@ export function useSearchIntegrations({
         }
       }
     },
-    [showMessage],
+    [showMessage, startNavigation],
   );
 
   const backFromCollection = useCallback(() => {
-    navGenRef.current += 1;
+    startNavigation();
     setSelectedCollection(null);
-    setIsLoadingCollection(false);
     // The field may have been cleared meanwhile; the results on screen again are for this query.
     if (searchResults) setSearchQuery((current) => current || searchResults.query);
-  }, [searchResults]);
+  }, [searchResults, startNavigation]);
 
   const { startingItemId, playItems, queueItems } = useSearchPlayback({
     albumPlaybackMode,

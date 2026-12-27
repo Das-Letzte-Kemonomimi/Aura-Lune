@@ -44,6 +44,7 @@ fn library_track() -> storage::TrackRecord {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }
 

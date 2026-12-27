@@ -116,7 +116,74 @@ fn is_noise(text: &str) -> bool {
             .any(|word| is(NOISE_WORDS, word) && !is(WEAK_NOISE_WORDS, word))
 }
 
+/// Whether the inside of a bracket only says what kind of video this is, such as "Official Video"
+/// or "4K Remaster". Guests and "2011 Remaster" say something about the song and are none of that.
+fn is_video_label(text: &str) -> bool {
+    const PICTURE_WORDS: &[&str] = &["video", "visualizer", "visualiser", "mv", "hd", "hq", "4k"];
+    let words = words(text);
+    let has = |list: &[&str]| words.iter().any(|word| list.contains(&word.as_str()));
+    is_noise(text)
+        && !words
+            .first()
+            .is_some_and(|word| FEATURE_WORDS.contains(&word.as_str()))
+        && (has(PICTURE_WORDS) || !words.iter().any(|word| word.starts_with("remaster")))
+}
+
+/// The artist and the title of an online video that is not filed as a song. Its title usually names
+/// both, as in "Artist - Song (Official Video)", while `uploader` may be a label or a fan. Without
+/// such a title there is no artist here, and the uploader is the best guess left.
+pub fn video_song(title: &str, uploader: Option<&str>) -> (Option<String>, String) {
+    let tidy = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut clean = tidy(&drop_blocks(title, is_video_label));
+    while let Some((head, tail)) = split_at_dash(&clean, true)
+        && is_video_label(tail)
+        && !head.trim().is_empty()
+    {
+        clean = head.trim().to_string();
+    }
+    if clean.is_empty() {
+        return (None, title.trim().to_string());
+    }
+    let Some((head, tail)) = split_at_dash(&clean, false) else {
+        return (None, clean);
+    };
+    let (head, tail) = (head.trim(), tail.trim());
+    // "03 - Song" is a number, not an artist.
+    if head.is_empty() || tail.is_empty() || head.bytes().all(|b| b.is_ascii_digit()) {
+        return (None, clean);
+    }
+    // "Song - Live at Wembley" and "Song - 2011 Remaster" name no artist either.
+    let tail_words = words(tail);
+    let is_version = is_noise(tail)
+        || tail_words
+            .first()
+            .is_some_and(|word| VERSION_WORDS.contains(&word.as_str()))
+        || tail_words
+            .last()
+            .is_some_and(|word| VERSION_WORDS.contains(&word.as_str()));
+    let by_uploader =
+        |name: &str| uploader.is_some_and(|who| artist_match_key(who) == artist_match_key(name));
+    if by_uploader(tail) && !by_uploader(head) {
+        return (Some(tail.to_string()), head.to_string());
+    }
+    if is_version && !by_uploader(head) {
+        return (None, clean);
+    }
+    (Some(head.to_string()), tail.to_string())
+}
+
+/// The channel name without what YouTube adds to the channels it makes for artists.
+pub fn channel_artist(channel: &str) -> &str {
+    let name = channel.trim();
+    name.strip_suffix(" - Topic").unwrap_or(name).trim()
+}
+
 fn drop_noise_blocks(text: &str) -> String {
+    drop_blocks(text, is_noise)
+}
+
+/// `text` without the brackets whose inside is `unwanted`.
+fn drop_blocks(text: &str, unwanted: fn(&str) -> bool) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut rest = text;
     while let Some((start, open, close)) = rest.char_indices().find_map(|(at, c)| {
@@ -140,7 +207,7 @@ fn drop_noise_blocks(text: &str) -> String {
             continue;
         };
         let after = end + close.len_utf8();
-        if is_noise(&rest[inner..end]) {
+        if unwanted(&rest[inner..end]) {
             kept.push_str(&rest[..start]);
             kept.push(' ');
         } else {

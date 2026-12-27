@@ -10,7 +10,34 @@ const SUGGEST_TIMEOUT: Duration = Duration::from_secs(4);
 /// Anything longer was pasted, not typed, and needs no completing.
 const MAX_SUGGEST_QUERY_CHARS: usize = 200;
 
-pub(super) async fn record_provider_covers(state: &AppState, items: Vec<CatalogItem>) {
+/// Puts the names of a listed item into the stored details of the same track. A server lists
+/// what is right now, also a title that was corrected since it was stored. YouTube lists some songs
+/// under worse names than their own page, so there they only fill gaps.
+fn take_listed_names(
+    item: &CatalogItem,
+    title: &mut Option<String>,
+    artist: &mut Option<String>,
+    album: &mut Option<String>,
+) {
+    let is_server = item.provider_id != providers::youtube::PROVIDER_ID;
+    let take = |stored: &mut Option<String>, listed: Option<&str>| {
+        let listed = listed.map(str::trim).filter(|name| !name.is_empty());
+        if listed.is_some() && (is_server || stored.is_none()) {
+            *stored = listed.map(str::to_string);
+        }
+    };
+    take(title, Some(&item.title));
+    take(artist, item.subtitle.as_deref());
+    take(album, item.album.as_deref());
+}
+
+/// Stores the details of items that `asked` listed.
+pub(super) async fn record_provider_covers(
+    state: &AppState,
+    asked: &ProviderRegistry,
+    items: Vec<CatalogItem>,
+) {
+    let (_held, items) = cache_meta::hold_for_items(&state.providers, asked, items).await;
     let cache_enabled = state
         .providers
         .cache_enabled
@@ -33,19 +60,11 @@ pub(super) async fn record_provider_covers(state: &AppState, items: Vec<CatalogI
             );
             if cache_enabled && item.kind == CatalogItemKind::Track {
                 cache_meta::update_any_sidecar_meta(&data_dir, &item.provider_id, &item.id, |sc| {
-                    if sc.title.is_none() && !item.title.trim().is_empty() {
-                        sc.title = Some(item.title.clone());
-                    }
-                    if sc.artist.is_none() {
-                        sc.artist = item.subtitle.clone();
-                    }
-                    if sc.album.is_none() {
-                        sc.album = item.album.clone();
-                    }
+                    take_listed_names(item, &mut sc.title, &mut sc.artist, &mut sc.album);
                     if sc.duration_ms.is_none() {
                         sc.duration_ms = item.duration_ms;
                     }
-                    if let Some(c) = effective_cover.as_deref().or(raw_cover)
+                    if let Some(c) = raw_cover
                         && sc.cover_url.is_none()
                     {
                         sc.cover_url = Some(c.to_string());
@@ -54,15 +73,7 @@ pub(super) async fn record_provider_covers(state: &AppState, items: Vec<CatalogI
             }
             let meta = cache_meta::build_cached_track_meta(&st, &logical_uri, None)
                 .map(|mut m| {
-                    if m.title.is_none() {
-                        m.title = Some(item.title.clone());
-                    }
-                    if m.artist.is_none() {
-                        m.artist = item.subtitle.clone();
-                    }
-                    if m.album.is_none() {
-                        m.album = item.album.clone();
-                    }
+                    take_listed_names(item, &mut m.title, &mut m.artist, &mut m.album);
                     if m.duration_ms.is_none() {
                         m.duration_ms = item.duration_ms;
                     }
@@ -120,7 +131,7 @@ pub async fn search_browse_category_detail(
     category_id: String,
     params: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<BrowseSection>, CommandError> {
+) -> Result<BrowsePage, CommandError> {
     let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
     Ok(provider
@@ -132,7 +143,7 @@ pub async fn search_browse_category_detail(
 pub async fn search_get_user_library(
     provider_id: String,
     state: State<'_, AppState>,
-) -> Result<Vec<BrowseSection>, CommandError> {
+) -> Result<BrowsePage, CommandError> {
     let registry = current_registry(&state).await;
     let provider = registry.get(&provider_id)?;
     Ok(provider.get_user_library().await?)

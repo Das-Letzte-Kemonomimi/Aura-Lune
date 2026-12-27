@@ -2,6 +2,7 @@ pub mod analyser;
 pub mod analysis;
 mod debounce;
 pub mod device;
+mod download_tags;
 pub mod dsp_node;
 pub mod dsp_resync;
 pub mod error;
@@ -21,6 +22,7 @@ pub mod sound_models;
 pub mod spectrum;
 pub mod stem_separator;
 pub mod sync;
+mod tag_file;
 pub mod transcoder;
 pub mod uri;
 mod wav;
@@ -40,6 +42,7 @@ pub use analysis::{
     midi_pitch_to_name, parse_chord_symbol, viterbi_smooth_chords, write_replaygain_tags_to_file,
 };
 pub use device::DeviceManager;
+pub use download_tags::{DownloadTags, write_download_tags};
 pub use error::{AnalysisError, AudioEngineError, TagError};
 pub use metadata_editor::{TrackMetadataFullDto, read_track_metadata, write_track_metadata};
 pub use model_manager::{

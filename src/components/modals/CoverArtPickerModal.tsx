@@ -3,7 +3,7 @@ import { errorMessage, invoke } from '../../api/ipc';
 import { Search, Image as ImageIcon, Check, Sparkles, Upload, FolderOpen } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Card, EmptyState, ModalHeader, ModalShell, SectionHeader, Spinner, TextField } from '../ui';
+import { Badge, Button, Callout, Card, EmptyState, ModalHeader, ModalShell, SectionHeader, Spinner, TextField } from '../ui';
 
 import type { CoverCandidate } from '../../types/library';
 import {
@@ -111,6 +111,7 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
 
   const handleApply = async (candidate: CoverCandidate) => {
     setIsApplying(candidate.full_url);
+    setErrorMsg(null);
     try {
       const coverDataUri = await invoke<string>('apply_cover_url', {
         albumId,
@@ -281,6 +282,13 @@ export const CoverArtPickerModal: React.FC<CoverArtPickerModalProps> = ({
           {t.covers.searchBtn}
         </Button>
       </form>
+
+      {/* Outside the scrolling list, so it is seen from any place in it. Without results the empty state says it. */}
+      {errorMsg && (isSearching || candidates.length > 0) && (
+        <Callout tone="danger" className="mx-6 mt-4 shrink-0">
+          {errorMsg}
+        </Callout>
+      )}
 
       <div className="min-h-80 flex-1 overflow-y-auto p-6">
         {isSearching && (

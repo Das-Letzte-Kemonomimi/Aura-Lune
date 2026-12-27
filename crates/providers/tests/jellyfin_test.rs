@@ -81,7 +81,7 @@ async fn spawn_mock_jellyfin_server() -> (String, tokio::task::JoinHandle<()>) {
 #[tokio::test]
 async fn jellyfin_provider_authenticates_searches_browses_and_resolves_stream() {
     let (base_url, handle) = spawn_mock_jellyfin_server().await;
-    let (user_id, token) = JellyfinProvider::authenticate(&base_url, "alice", "secret")
+    let (user_id, token) = JellyfinProvider::authenticate(&base_url, "alice", "secret", "device-1")
         .await
         .unwrap();
     assert_eq!(user_id, "user-42");
@@ -92,6 +92,7 @@ async fn jellyfin_provider_authenticates_searches_browses_and_resolves_stream() 
         username: "alice".to_string(),
         user_id,
         access_token: token,
+        device_id: "device-1".to_string(),
     });
     assert!(matches!(
         provider.auth_status(),
@@ -147,7 +148,7 @@ async fn server_replying(status: u16, body: &'static str) -> MockServer {
 }
 
 async fn sign_in(server_url: &str) -> Result<(String, String), ProviderError> {
-    JellyfinProvider::authenticate(server_url, "alice", "secret").await
+    JellyfinProvider::authenticate(server_url, "alice", "secret", "device-1").await
 }
 
 fn signed_in(server_url: &str) -> JellyfinConfig {
@@ -156,6 +157,7 @@ fn signed_in(server_url: &str) -> JellyfinConfig {
         username: "alice".to_string(),
         user_id: "user-42".to_string(),
         access_token: "jf-token-123".to_string(),
+        device_id: String::new(),
     }
 }
 
@@ -163,7 +165,7 @@ fn signed_in(server_url: &str) -> JellyfinConfig {
 async fn sign_in_refuses_empty_credentials_without_a_request() {
     let server = server_replying(200, "{}").await;
     for (user, password) in [("", "secret"), ("   ", "secret"), ("alice", "")] {
-        let err = JellyfinProvider::authenticate(&server.url, user, password)
+        let err = JellyfinProvider::authenticate(&server.url, user, password, "device-1")
             .await
             .unwrap_err();
         assert!(matches!(err, ProviderError::Validation(_)), "{err:?}");
@@ -287,5 +289,24 @@ fn lan_http_servers_keep_working() {
             .build_url(&signed_in(address), "Items/x", &[("static", "true")])
             .unwrap();
         assert_eq!(url, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_token_keeps_the_device_id_it_was_made_with() {
+    let server = server_replying(200, "{}").await;
+    let client = JellyfinClient::new();
+    let older = signed_in(&server.url);
+    let newer = JellyfinConfig {
+        device_id: "auralune-1234".to_string(),
+        ..older.clone()
+    };
+    for config in [older, newer] {
+        client.get_json(&config, "Items", &[]).await.unwrap();
+    }
+    let requests = server.requests();
+    for (request, id) in requests.iter().zip(["auralune-desktop", "auralune-1234"]) {
+        let sent = request.header("authorization").unwrap();
+        assert!(sent.contains(&format!(r#"DeviceId="{id}""#)), "{sent}");
     }
 }

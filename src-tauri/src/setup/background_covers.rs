@@ -34,6 +34,9 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 const RETRY_NOT_FOUND_SECS: i64 = 7 * 24 * 60 * 60;
 const RETRY_ERROR_SECS: i64 = 60 * 60;
 
+/// Albums in a row that no store answered about, after which an unforced pass gives up.
+const MAX_UNANSWERED_ALBUMS: usize = 3;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverSyncProgress {
     pub running: bool,
@@ -89,6 +92,35 @@ impl ProgressPace {
         }
         due
     }
+}
+
+/// Notices during a pass that the stores cannot be reached.
+#[derive(Default)]
+struct UnansweredAlbums {
+    in_a_row: usize,
+}
+
+impl UnansweredAlbums {
+    /// Takes in the requests made for one album. True once there is no point in going on.
+    fn note(&mut self, stores: &CoverArtArchiveClient) -> bool {
+        if stores.went_unanswered() {
+            self.in_a_row += 1;
+        } else if stores.sent_requests() > 0 {
+            self.in_a_row = 0;
+        }
+        self.in_a_row >= MAX_UNANSWERED_ALBUMS
+    }
+}
+
+/// How to record an album without a cover. `stores` counts only the requests made for it.
+fn miss_status(stores: &CoverArtArchiveClient, title: &str, artist: &str) -> &'static str {
+    if stores.went_unanswered() {
+        return "error";
+    }
+    if metadata::cover_query::is_ambiguity_prone(title, artist) {
+        return "ambiguous";
+    }
+    "not_found"
 }
 
 pub fn current_cover_sync_progress(state: &AppState) -> CoverSyncProgress {
@@ -227,11 +259,10 @@ async fn run_pending_cover_pass(app: &AppHandle, state: &AppState, forced: bool)
         return;
     }
 
-    // Counts only the requests of this pass, not those of a search in the UI.
-    let stores = state.cover_archive.counting_own_answers();
     let total = album_ids.len();
     let mut processed = 0usize;
     let mut pace = ProgressPace::default();
+    let mut unanswered = UnansweredAlbums::default();
     let mut report = |processed: usize| {
         let progress = CoverSyncProgress {
             running: true,
@@ -251,13 +282,18 @@ async fn run_pending_cover_pass(app: &AppHandle, state: &AppState, forced: bool)
         if !forced && !is_background_fetch_enabled(state) {
             break;
         }
-        let sent_before = stores.sent_requests();
+        // Counts only the requests for this album, not those of a search in the UI.
+        let stores = state.cover_archive.counting_own_answers();
         if let Ok(Some(item)) = state.db.get_album_cover_context(album_id).await {
             process_one_album(app, state, &stores, item).await;
         }
         processed += 1;
         report(processed);
-        if processed < total && stores.sent_requests() != sent_before {
+        if unanswered.note(&stores) && !forced {
+            info!("Background cover pass stopped: the cover stores do not answer");
+            break;
+        }
+        if processed < total && stores.sent_requests() > 0 {
             tokio::time::sleep(INTER_ALBUM_DELAY).await;
         }
     }
@@ -310,12 +346,7 @@ async fn process_one_album(
         .find_high_confidence_cover(&album.title, &album.album_artist, &ctx, Some(&state.mb))
         .await
     else {
-        let status = if metadata::cover_query::is_ambiguity_prone(&album.title, &album.album_artist)
-        {
-            "ambiguous"
-        } else {
-            "not_found"
-        };
+        let status = miss_status(stores, &album.title, &album.album_artist);
         let _ = state
             .db
             .record_cover_lookup_attempt(album.id, status, now, None)

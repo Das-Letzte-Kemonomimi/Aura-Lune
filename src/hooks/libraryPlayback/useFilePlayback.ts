@@ -1,15 +1,13 @@
 import { errorMessage, invoke } from '../../api/ipc';
 import { useStableCallback } from '../useStableCallback';
 import type { PlaybackStatus } from '../../types/player';
-import type { FoundTrack } from '../../types/library';
 import type { QueueItem } from '../../types/queue';
-import { basenameOf } from '../../utils/exportPaths';
 import { fmt } from '../../utils/fmt';
 import type { UseLibraryPlaybackActionsOptions } from '../useLibraryPlaybackActions';
 
-/** The library tracks of files that were just added, one entry per path (`null`: not in the library). */
-async function findLibraryTracks(paths: string[]): Promise<Array<FoundTrack | null>> {
-  return (await invoke<Array<FoundTrack | null> | null>('find_library_tracks', { paths })) ?? [];
+/** The queue items of files, one per path: the library song, or what the tags of the file say. */
+async function describeFiles(paths: string[]): Promise<QueueItem[]> {
+  return (await invoke<QueueItem[] | null>('describe_files', { paths })) ?? [];
 }
 
 type Options = Pick<
@@ -24,10 +22,14 @@ type Options = Pick<
   | 'handleScanPaths'
   | 'showMessage'
   | 'loc'
->;
+> & {
+  /** Marks the start of a song and returns what to call when it failed or was refused. */
+  beginStart: () => () => Promise<void>;
+};
 
 /** Plays files that were opened, picked or dropped, whether or not they are in the library. */
 export function useFilePlayback({
+  beginStart,
   setFilePath,
   setActiveTrackId,
   setStatus,
@@ -42,21 +44,28 @@ export function useFilePlayback({
   // Player control: load a file directly. False when it failed, or another one was opened since.
   // The host names the file to the desktop controls itself, and only if it is still the last one.
   const handleLoadFile = useStableCallback(async (path: string): Promise<boolean> => {
+    const takeBack = beginStart();
     try {
       setFilePath(path);
-      const [found] = await findLibraryTracks([path]);
-      const matchingTrack = found?.track;
-      setActiveTrackId(matchingTrack ? matchingTrack.id : null);
-
-      const filename = basenameOf(path);
+      // Not awaited before the load: the host decides by the order of the loads which file is the
+      // last one, and reading a file on a slow disk can take seconds.
+      const described = describeFiles([path]).catch((e: unknown): QueueItem[] => {
+        console.warn('Failed to describe the file:', errorMessage(e));
+        return [];
+      });
       const loaded = await invoke<boolean>('load_file', { path });
-      if (loaded === false) return false;
+      if (loaded === false) {
+        await takeBack();
+        return false;
+      }
+      const [item] = await described;
+      setActiveTrackId(item?.track_id ?? null);
 
       // Linux desktop notification (libnotify / D-Bus)
-      if (desktopNotificationsEnabled) {
+      if (desktopNotificationsEnabled && item) {
         invoke('show_desktop_notification', {
-          title: matchingTrack?.title || filename,
-          body: matchingTrack?.artist || 'Local File',
+          title: item.title,
+          body: item.artist,
           icon: null,
         }).catch((e: unknown) => console.warn('Failed to show desktop notification:', errorMessage(e)));
       }
@@ -65,6 +74,7 @@ export function useFilePlayback({
       return true;
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      await takeBack();
       return false;
     }
   });
@@ -90,21 +100,7 @@ export function useFilePlayback({
         showMessage(fmt(loc.notifications.filesSelectedDolphin, String(selected.length)));
         await handleScanPaths(selected);
 
-        const found = await findLibraryTracks(selected);
-        const items: QueueItem[] = selected.map((filePath, idx) => {
-          const matchingTrack = found[idx]?.track;
-          const fname = basenameOf(filePath);
-          return {
-            id: `picked-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
-            track_id: matchingTrack?.id ?? null,
-            uri: filePath,
-            title: matchingTrack?.title || fname,
-            artist: matchingTrack?.artist || 'Local File',
-            album: found[idx]?.album || null,
-            duration_ms: matchingTrack?.duration_ms || 0,
-          };
-        });
-
+        const items = await describeFiles(selected);
         if (albumPlaybackMode === 'replace') {
           await invoke('set_queue', { items, startIndex: 0 });
           await refreshQueue();
@@ -129,30 +125,24 @@ export function useFilePlayback({
     const isSingleAudio = Boolean(
       singlePath && /\.(flac|mp3|ogg|wav|m4a|aac|opus|alac|aiff|ape|wma)$/i.test(singlePath),
     );
+    let takeBack: (() => Promise<void>) | undefined;
     try {
       await handleScanPaths(paths, { skipAutoActivate: isSingleAudio });
       if (singlePath && isSingleAudio) {
-        const [found] = await findLibraryTracks([singlePath]);
-        const matchedTrack = found?.track;
-        const targetPath = matchedTrack?.path ?? singlePath;
-        const fname = basenameOf(targetPath);
-        setActiveTrackId(matchedTrack?.id ?? null);
-        setFilePath(targetPath);
+        const [item] = await describeFiles([singlePath]);
+        if (!item) return;
+        takeBack = beginStart();
+        setActiveTrackId(item.track_id ?? null);
+        setFilePath(item.uri);
 
         if (albumPlaybackMode === 'single') {
-          const loaded = await invoke<boolean>('load_file', { path: targetPath });
-          if (loaded === false) return;
+          const loaded = await invoke<boolean>('load_file', { path: item.uri });
+          if (loaded === false) {
+            await takeBack();
+            return;
+          }
           await invoke('play');
         } else {
-          const item: QueueItem = {
-            id: `drop-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            track_id: matchedTrack?.id ?? null,
-            uri: targetPath,
-            title: matchedTrack?.title || fname,
-            artist: matchedTrack?.artist || 'Local File',
-            album: found?.album || null,
-            duration_ms: matchedTrack?.duration_ms || 0,
-          };
           if (albumPlaybackMode === 'append') {
             await invoke('extend_and_play_queue', { items: [item], offset: 0 });
           } else {
@@ -167,6 +157,7 @@ export function useFilePlayback({
       }
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      await takeBack?.();
     }
   });
 

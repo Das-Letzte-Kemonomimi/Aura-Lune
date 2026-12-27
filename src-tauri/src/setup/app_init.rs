@@ -163,18 +163,22 @@ fn build_app_state(parts: AppStateParts<'_>) -> AppState {
     library::set_worker_init_hook(crate::platform::env::lower_current_thread_priority);
     let scanner = Arc::new(LibraryScanner::new(cache_dir));
 
+    let queue_saver = QueueSaver::spawn(&rt, engine.clone(), db.clone());
+    let download_saver = queue_saver.clone();
+
     AppState::new(AppStateInner {
         sound_profiles: SoundProfiles::new(engine.clone(), db.clone()),
-        queue_saver: QueueSaver::spawn(&rt, engine.clone(), db.clone()),
+        queue_saver,
         session_saver: SessionSaver::spawn(&rt, engine.clone(), db.clone(), radio.clone()),
         ytdlp_downloads: Arc::new(
             crate::commands::ytdlp_downloads::YtDlpDownloadManager::new(
                 db.clone(),
                 scanner.clone(),
             )
-            .with_youtube_cookies(
-                crate::commands::integrations::search::youtube_cookies_file(data_dir),
-            ),
+            .with_youtube_cookies(crate::commands::integrations::search::youtube_cookies_file(
+                data_dir,
+            ))
+            .with_queue(engine.clone(), move || download_saver.request_save()),
         ),
         mb: Arc::new(MusicBrainzClient::new()),
         cover_archive: Arc::new(CoverArtArchiveClient::new(cache_dir)),

@@ -1,7 +1,6 @@
 import {
   useDspActions,
   useDspState,
-  useLibraryActions,
   useModalActions,
   usePlaybackState,
   usePreferencesActions,
@@ -17,7 +16,6 @@ export function DspStudioViewHost() {
   const dsp = useDspState();
   const dspActions = useDspActions();
   const playback = usePlaybackState();
-  const libraryActions = useLibraryActions();
 
   return (
     <DspStudioView
@@ -67,7 +65,7 @@ export function DspStudioViewHost() {
       handleUpdateReverb={dspActions.handleUpdateReverb}
       handleLoadPreset={dspActions.handleLoadPreset}
       handleSavePreset={dspActions.handleSavePreset}
-      handleApplySignatureProfile={libraryActions.handleApplySignatureProfile}
+      handleApplySignatureProfile={dspActions.handleApplySignatureProfile}
       handleToggleEqAutoStartup={dspActions.handleToggleEqAutoStartup}
       handleApplyEqPreset={dspActions.handleApplyEqPreset}
       handleResetEq={dspActions.handleResetEq}

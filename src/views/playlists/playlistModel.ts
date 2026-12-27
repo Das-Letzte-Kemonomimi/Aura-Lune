@@ -1,6 +1,7 @@
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 import type { Playlist } from '../../types/playlist';
 import { artistsOf, type ArtistsByTrack } from '../../utils/trackArtists';
+import { showsOwnCover, trackCoverUrl } from '../../utils/trackCover';
 import { isHiRes, trackComparator, type LibrarySortField } from '../library/sections/trackModel';
 
 export type PlaylistSortField = 'updated' | 'name' | 'tracks' | 'duration' | 'created';
@@ -155,7 +156,8 @@ export function deduplicateTrackIds(tracks: readonly TrackRecord[]): number[] {
 }
 
 /**
- * Derives up to 4 deduplicated album cover URLs and matching album IDs from live playlist tracks
+ * Derives the deduplicated cover URLs for a mosaic and matching album IDs from live playlist tracks:
+ * up to 4 of albums, and some more of songs without an album, which may turn out to have no artwork
  * (falling back to the playlist summary arrays when tracks are not loaded yet).
  */
 export function deriveLivePlaylistCovers(
@@ -172,16 +174,23 @@ export function deriveLivePlaylistCovers(
 
   const coverUrls: string[] = [];
   const coverAlbumIds: number[] = [];
-  const seenAlbums = new Set<number>();
-  const seenUrls = new Set<string>();
+  // Addresses of album covers, and the pictures of songs that show their own.
+  const seen = new Set<string>();
+  // The same numbers as `list_playlists` in the storage crate.
+  const left = { album: 4, own: 12 };
 
   for (const track of tracks) {
-    if (coverUrls.length >= 4) break;
-    if (track.album_id == null || seenAlbums.has(track.album_id)) continue;
-    const cover = albumsById.get(track.album_id)?.cover_path?.trim();
-    if (!cover || seenUrls.has(cover)) continue;
-    seenAlbums.add(track.album_id);
-    seenUrls.add(cover);
+    if (track.album_id == null) continue;
+    const album = albumsById.get(track.album_id);
+    const showsOwn = showsOwnCover(track, album);
+    const kind = showsOwn ? 'own' : 'album';
+    if (left[kind] === 0) continue;
+    const cover = trackCoverUrl(track, album)?.trim();
+    if (!cover) continue;
+    const picture = (showsOwn && track.cover_hash) || cover;
+    if (seen.has(picture)) continue;
+    left[kind] -= 1;
+    seen.add(picture);
     coverUrls.push(cover);
     coverAlbumIds.push(track.album_id);
   }

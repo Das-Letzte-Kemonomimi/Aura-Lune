@@ -146,6 +146,7 @@ async fn add(db: &Database, name: &str, artist: &str) -> i64 {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     })
     .await
     .unwrap()

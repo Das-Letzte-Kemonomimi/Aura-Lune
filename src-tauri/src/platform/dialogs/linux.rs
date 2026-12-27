@@ -1,8 +1,10 @@
 //! Linux native dialogs (kdialog / zenity), Dolphin/FileManager1/xdg-open, and fatal startup error dialog.
 
-use super::{DialogOutcome, dialog_answer, dialog_outcome, zenity_filter};
+use super::{DialogOutcome, dialog_answer, dialog_outcome, show_items_args, zenity_filter};
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::env::host_command;
+use crate::platform::paths;
+use std::process::Stdio;
 use tracing::error;
 
 const AUDIO_FILTER_GLOBS: &str =
@@ -101,9 +103,9 @@ pub(super) fn pick_files() -> Result<Vec<String>, CommandError> {
 }
 
 pub(super) fn pick_image_file() -> Result<Option<String>, CommandError> {
-    let pictures = std::env::var("HOME")
-        .map(|h| format!("{h}/Pictures"))
-        .unwrap_or_else(|_| ".".to_string());
+    let pictures = paths::default_pictures_dir()
+        .or_else(paths::home_dir)
+        .map_or_else(|| ".".to_string(), |dir| dir.to_string_lossy().into_owned());
     let kdialog_filter =
         format!("{BG_FILTER_GLOBS}|Wallpapers and animated video (*.png, *.jpg, *.mp4, *.webm)");
     let zenity_filter =
@@ -227,19 +229,12 @@ pub(super) fn open_containing_folder(file_path: &str) -> Result<String, CommandE
     // 2. Standard DBus: org.freedesktop.FileManager1.ShowItems (Dolphin, Nautilus, Nemo, Thunar)
     if abs_path.exists() && !abs_path.is_dir() {
         let uri = audio_engine::uri::media_uri(&abs_path.to_string_lossy());
-        if let Ok(mut child) = host_command("dbus-send")
-            .args([
-                "--session",
-                "--dest=org.freedesktop.FileManager1",
-                "--type=method_call",
-                "/org/freedesktop/FileManager1",
-                "org.freedesktop.FileManager1.ShowItems",
-                &format!("array:string:{uri}"),
-                "string:\"\"",
-            ])
-            .spawn()
-            && let Ok(status) = child.wait()
-            && status.success()
+        if host_command("dbus-send")
+            .args(show_items_args(&uri))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
         {
             return Ok(target_dir.to_string_lossy().to_string());
         }

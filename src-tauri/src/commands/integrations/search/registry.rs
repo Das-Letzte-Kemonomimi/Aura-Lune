@@ -14,7 +14,7 @@ impl YtDlpRunner for HostYtDlpRunner {
         if resolution::is_background_resolve() {
             crate::platform::env::lower_child_priority(&mut cmd);
         }
-        run_ytdlp_command(cmd, request).await
+        youtube_cookies::run_with_cookie_copy(cmd, request).await
     }
 }
 
@@ -61,10 +61,11 @@ pub fn build_provider_registry_with_innertube(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
     let cookies_path = youtube_cookies_file(data_dir);
-    if let Some(ref raw_cookie) = cookie
-        && !cookies_path.exists()
-    {
-        let _ = auth::write_private_cookie_file(&cookies_path, raw_cookie);
+    // The label goes with the sign-out. While it is there, the cookie is missing only because the
+    // keyring could not be read.
+    match cookie {
+        Some(ref raw_cookie) => youtube_cookies::activate(&cookies_path, raw_cookie),
+        None => youtube_cookies::deactivate(&cookies_path, account_label.is_some()),
     }
 
     let (cache_enabled, cache_max_mb) = cache_meta::parse_cache_policy(settings);
@@ -106,6 +107,10 @@ pub fn build_provider_registry_with_innertube(
             .unwrap_or_default(),
         access_token: settings
             .get(JELLYFIN_TOKEN_KEY)
+            .cloned()
+            .unwrap_or_default(),
+        device_id: settings
+            .get(JELLYFIN_DEVICE_ID_KEY)
             .cloned()
             .unwrap_or_default(),
     };

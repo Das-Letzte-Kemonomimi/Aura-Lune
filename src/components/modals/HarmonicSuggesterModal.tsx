@@ -65,6 +65,8 @@ const baseTrackOption = (track: HarmonicTrack): SelectOption<number> => ({
   label: `${track.title} — ${track.artist} ${track.bpm ? `(${track.bpm.toFixed(0)} BPM)` : ''}`,
 });
 
+const trackKeyOf = (track: HarmonicTrack) => `${track.id ?? ''}:${track.uri ?? ''}`;
+
 export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
   isOpen,
   onClose,
@@ -99,6 +101,12 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     }
     return libraryTracks[0] || null;
   }, [currentTrack, selectedTrackId, libraryTracks]);
+
+  /** The base track on screen, for an analysis that ends after it changed. */
+  const shownTrackKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    shownTrackKeyRef.current = effectiveCurrentTrack && trackKeyOf(effectiveCurrentTrack);
+  }, [effectiveCurrentTrack]);
 
   // Sync with localStorage (e.g. if KeyBpmModal analysed this track before)
   useEffect(() => {
@@ -175,8 +183,10 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
       });
       if (res) {
         const keyToUse = res.camelot || res.key_name;
-        setAnalyzedCurrentKey(keyToUse);
-        setAnalyzedCurrentBpm(res.bpm);
+        if (shownTrackKeyRef.current === trackKeyOf(effectiveCurrentTrack)) {
+          setAnalyzedCurrentKey(keyToUse);
+          setAnalyzedCurrentBpm(res.bpm);
+        }
         if (effectiveCurrentTrack.id) {
           onTrackKeyBpmUpdated?.(effectiveCurrentTrack.id, res.bpm, keyToUse);
         }
@@ -198,7 +208,7 @@ export const HarmonicSuggesterModal: React.FC<HarmonicSuggesterModalProps> = ({
     }
     if (!effectiveCurrentTrack || isAnalyzingCurrent) return;
     if (currentCamelot && effectiveBpm) return;
-    const trackKey = `${effectiveCurrentTrack.id ?? ''}:${effectiveCurrentTrack.uri ?? ''}`;
+    const trackKey = trackKeyOf(effectiveCurrentTrack);
     if (attemptedAutoAnalysisRef.current.has(trackKey)) return;
     attemptedAutoAnalysisRef.current.add(trackKey);
     void handleAnalyzeCurrent();

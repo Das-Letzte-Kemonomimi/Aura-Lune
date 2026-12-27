@@ -137,6 +137,114 @@ describe('usePlaylistManager', () => {
     expect(result.current.playlistTracks).toEqual([]);
   });
 
+  it('reads the playlists and the open one again when the library was loaded again', async () => {
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    let tracks = [{ id: 5 } as TrackRecord];
+    invokeMock.mockImplementation((cmd: string) =>
+      Promise.resolve(cmd === 'list_playlists' ? [playlist] : cmd === 'get_playlist_tracks' ? tracks : null),
+    );
+    const { result, rerender } = renderHook((libraryVersion: number) => usePlaylistManager({ ...defaultProps, libraryVersion }), { initialProps: 1 });
+    await act(() => result.current.handleOpenPlaylist(playlist));
+
+    tracks = [{ id: 5, cover_hash: 'a' } as TrackRecord];
+    await act(async () => rerender(2));
+    expect(result.current.playlistTracks).toEqual(tracks);
+  });
+
+  it('keeps a new order when songs that were read before it arrive late', async () => {
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    const [one, two] = [{ id: 1 } as TrackRecord, { id: 2 } as TrackRecord];
+    let stored = [one, two];
+    let late: (() => void) | null = null;
+    let isSlow = false;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'list_playlists') return Promise.resolve([playlist]);
+      if (cmd === 'move_playlist_tracks') stored = [two, one];
+      if (cmd !== 'get_playlist_tracks') return Promise.resolve(null);
+      const read = stored;
+      if (!isSlow) return Promise.resolve(read);
+      isSlow = false;
+      return new Promise((resolve) => { late = () => resolve(read); });
+    });
+    const { result, rerender } = renderHook((libraryVersion: number) => usePlaylistManager({ ...defaultProps, libraryVersion }), { initialProps: 0 });
+    await act(() => result.current.handleOpenPlaylist(playlist));
+    isSlow = true;
+    await act(async () => rerender(1));
+    await act(() => result.current.handleMovePlaylistTracks(1, [0], 2));
+    await act(async () => late?.());
+    expect(late).not.toBeNull();
+    expect(result.current.playlistTracks).toEqual([two, one]);
+  });
+
+  it('keeps the open playlist when the list cannot be read', async () => {
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    let isBroken = false;
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'list_playlists' ? (isBroken ? Promise.reject(new Error('busy')) : Promise.resolve([playlist])) : Promise.resolve([]),
+    );
+    const { result, rerender } = renderHook((libraryVersion: number) => usePlaylistManager({ ...defaultProps, libraryVersion }), { initialProps: 0 });
+    await act(() => result.current.handleOpenPlaylist(playlist));
+    isBroken = true;
+    await act(async () => rerender(1));
+    expect(result.current.selectedPlaylist?.id).toBe(1);
+  });
+
+  it('finishes loading a playlist that is read again while it opens', async () => {
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    const tracks = [{ id: 5 } as TrackRecord];
+    const answers: ((list: TrackRecord[]) => void)[] = [];
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'get_playlist_tracks' ? new Promise((resolve) => answers.push(resolve)) : Promise.resolve([playlist]),
+    );
+    const { result, rerender } = renderHook((libraryVersion: number) => usePlaylistManager({ ...defaultProps, libraryVersion }), { initialProps: 0 });
+    await act(async () => void result.current.handleOpenPlaylist(playlist));
+    await act(async () => rerender(1));
+    expect(answers).toHaveLength(2);
+    await act(async () => answers.forEach((answer) => answer(tracks)));
+    expect(result.current.playlistTracks).toEqual(tracks);
+    expect(result.current.isPlaylistTracksLoading).toBe(false);
+  });
+
+  it('finishes loading a playlist that gets a song while it opens', async () => {
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    const answers: ((list: TrackRecord[]) => void)[] = [];
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'get_playlist_tracks' ? new Promise((resolve) => answers.push(resolve)) : Promise.resolve([playlist]),
+    );
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+    await act(async () => void result.current.handleOpenPlaylist(playlist));
+    await act(async () => void result.current.handleAddTrackToPlaylist(1, 5));
+    expect(answers).toHaveLength(2);
+    await act(async () => answers.forEach((answer) => answer([{ id: 5 } as TrackRecord])));
+    expect(result.current.playlistTracks).toHaveLength(1);
+    expect(result.current.isPlaylistTracksLoading).toBe(false);
+  });
+
+  it('says whether songs were added, also when they cannot be shown afterwards', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const playlist = { id: 1, name: 'Mix' } as Playlist;
+    let failing = '';
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === failing) throw new Error('database is locked');
+      return cmd === 'list_playlists' ? [playlist] : [];
+    });
+    const { result } = renderHook(() => usePlaylistManager(defaultProps));
+    await act(async () => result.current.handleOpenPlaylist(playlist));
+    const add = async () => {
+      let added: boolean | undefined;
+      await act(async () => {
+        added = await result.current.handleAddTracksToPlaylist(1, [5, 6]);
+      });
+      return added;
+    };
+
+    failing = 'add_tracks_to_playlist';
+    expect(await add()).toBe(false);
+    failing = 'get_playlist_tracks';
+    expect(await add()).toBe(true);
+    warn.mockRestore();
+  });
+
   it('does not reload a playlist that is already open', async () => {
     invokeMock.mockImplementation((cmd: string) => Promise.resolve(cmd === 'list_playlists' ? [] : []));
     const { result } = renderHook(() => usePlaylistManager(defaultProps));
@@ -170,6 +278,7 @@ describe('usePlaylistManager', () => {
           [2, 12],
         ]);
       }
+      if (cmd === 'move_playlist_tracks') currentTracks = [trB, trA, trC];
       if (cmd === 'replace_playlist_tracks') {
         const ids = (args?.trackIds as number[]) ?? [];
         currentTracks = ids.map((id) => ({ id, title: String(id) } as TrackRecord));

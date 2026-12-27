@@ -109,7 +109,9 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
                 {
                     let app = tray.app_handle();
                     if let Some(window) = app.get_webview_window("main") {
-                        if window.is_visible().unwrap_or(false) {
+                        let visible = window.is_visible().unwrap_or(false);
+                        let minimized = window.is_minimized().unwrap_or(false);
+                        if click_hides_window(visible, minimized) {
                             let _ = window.hide();
                             let state = app.state::<AppState>();
                             window_activity::update(app, |signals| signals.in_tray = true);
@@ -124,6 +126,12 @@ fn create_tray_icon(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Er
     }
 
     Ok(())
+}
+
+/// Whether a click on the tray icon hides the window; otherwise it brings the window back.
+/// Windows still reports a minimized window as visible.
+fn click_hides_window(visible: bool, minimized: bool) -> bool {
+    visible && !minimized
 }
 
 /// Brings the main window to the front, also from the tray or the taskbar.
@@ -223,3 +231,7 @@ pub fn setup_tray_and_window_events(app: &tauri::App) -> Result<(), Box<dyn std:
 
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tray_test.rs"]
+mod tests;

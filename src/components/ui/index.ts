@@ -13,6 +13,7 @@ export {
   type SettingRowProps,
 } from './Card';
 export { StatTile, type StatTileDelta, type StatTileProps } from './StatTile';
+export { CoverImage, type CoverImageProps } from './CoverImage';
 export { Checkbox, type CheckboxProps } from './Checkbox';
 export { Chip, OptionCard, type ChipProps, type OptionCardProps } from './Chip';
 export {

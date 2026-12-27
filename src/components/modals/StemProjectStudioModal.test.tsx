@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { StemProjectStudioModal } from './StemProjectStudioModal';
-import { loadLocale } from '../../i18n';
+import { getTranslations, loadLocale } from '../../i18n';
+import { invokeMock } from '../../test/ipcMock';
+import { fmt } from '../../utils/fmt';
 
 describe('StemProjectStudioModal seek slider', () => {
   afterEach(() => {
@@ -40,5 +42,21 @@ describe('StemProjectStudioModal seek slider', () => {
     render(<StemProjectStudioModal {...defaultProps} currentLang="pl" />);
 
     expect(screen.getByRole('slider', { name: 'Pozycja projektu' })).toBeTruthy();
+  });
+});
+
+describe('StemProjectStudioModal with a long song', () => {
+  afterEach(cleanup);
+
+  it('says where the stems of the project stop', async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'get_stem_project') return { id: 4, track_id: 9, title: 'Long', status: 'ready', channels: [] };
+      if (command === 'get_stem_project_mixes') return [];
+      return command === 'get_stem_limit' ? 360_000 : undefined;
+    });
+    render(<StemProjectStudioModal isOpen onClose={() => {}} projectId={4} />);
+
+    expect(await screen.findByText(fmt(getTranslations('en').stems.limitNotice, '6'))).toBeTruthy();
+    expect(invokeMock).toHaveBeenCalledWith('get_stem_limit', { trackId: 9, projectId: 4 });
   });
 });

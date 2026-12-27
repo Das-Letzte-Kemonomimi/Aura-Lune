@@ -16,12 +16,17 @@ import {
 } from '../ui';
 import { CompressorCurve, SaturatorCurve } from './dynamics/DynamicsCurves';
 import type { CompressorConfig, DynamicsPreset, DynamicsState, SaturatorConfig, SaturatorMode } from '../../types/dynamics';
+import { applyDynamicsState, flushDynamicsSave } from '../../utils/dynamicsPersistence';
 import { presetDescription, presetLabel } from '../../utils/dspPresetLabels';
 
 interface DynamicsStudioModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentLang?: Language;
+  /** The saved limiter switch, also shown in the DSP view. */
+  limiterEnabled: boolean;
+  /** Sets and saves that switch. Rejects when that fails. */
+  applyLimiter: (enabled: boolean) => Promise<void>;
 }
 
 const RATIO_PRESETS = [1.5, 2, 3, 4, 8, 20] as const;
@@ -51,6 +56,8 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
   isOpen,
   onClose,
   currentLang = 'pl',
+  limiterEnabled,
+  applyLimiter,
 }) => {
   const loc = getTranslations(currentLang);
   const t = loc;
@@ -81,13 +88,17 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
       });
   }, [isOpen]);
 
+  // Closing the dialog saves the last change at once.
+  useEffect(() => () => void flushDynamicsSave(), []);
+
   // Apply the state to the audio engine in real time
   const applyState = async (newState: DynamicsState) => {
     setState(newState);
     try {
-      await invoke('set_dynamics_state', { dynamicsState: newState });
+      await applyDynamicsState(newState);
+      if (newState.limiter.enabled !== limiterEnabled) await applyLimiter(newState.limiter.enabled);
     } catch (err: unknown) {
-      console.error('set_dynamics_state failed:', errorMessage(err));
+      console.error('Failed to apply the dynamics:', errorMessage(err));
     }
   };
 

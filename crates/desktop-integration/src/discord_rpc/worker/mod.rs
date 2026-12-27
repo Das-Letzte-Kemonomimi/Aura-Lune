@@ -225,7 +225,8 @@ impl DiscordRpcWorker {
                                 flush_deadline = None;
                             }
                             let track_changed = self.current_track.as_ref() != Some(&track);
-                            if track.duration_ms > 0 {
+                            // A station has no length, and must not keep that of the last song.
+                            if new_track || track.duration_ms > 0 {
                                 self.current_duration_ms = track.duration_ms;
                             }
                             self.current_track = Some(track);

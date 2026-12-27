@@ -17,6 +17,16 @@ fn truncate_str(s: &str, max_chars: usize) -> String {
     }
 }
 
+/// Discord refuses texts shorter than two characters, and the whole activity with them.
+fn activity_text(s: &str) -> String {
+    let text = truncate_str(s.trim(), 128);
+    if text.chars().count() < 2 {
+        // A blank that is not trimmed away like a space.
+        return text + "\u{2800}";
+    }
+    text
+}
+
 /// Builds the activity structure (Activity Type 2: Listening) for Discord RPC.
 ///
 /// Discord Rich Presence rules for Activity Type 2 (Listening):
@@ -39,19 +49,19 @@ pub fn build_activity_payload(
     let details = if track.title.trim().is_empty() {
         "Unknown Track".to_string()
     } else {
-        truncate_str(&track.title, 128)
+        activity_text(&track.title)
     };
 
     // Line 2: artist (only the artist, without repeating the album)
     let state = if !track.artist.trim().is_empty() {
-        truncate_str(&track.artist, 128)
+        activity_text(&track.artist)
     } else {
         "Auralune".to_string()
     };
 
     // Line 3: album (and the cover tooltip)
     let large_text = if !track.album.trim().is_empty() {
-        truncate_str(&track.album, 128)
+        activity_text(&track.album)
     } else {
         "Auralune Player".to_string()
     };

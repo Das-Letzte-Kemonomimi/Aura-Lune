@@ -17,11 +17,23 @@ export interface UseStemProjectStudioOptions {
   isOpen: boolean;
   isPlaying: boolean;
   currentTimeMs: number;
+  /** The library track that is playing. */
+  playingTrackId: number | null;
+  /** The stem project that is playing. */
+  playingProjectId: number | null;
   loc: Translations;
 }
 
 /** The data, engine sync and export of one opened stem project. */
-export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTimeMs, loc }: UseStemProjectStudioOptions) {
+export function useStemProjectStudio({
+  projectId,
+  isOpen,
+  isPlaying,
+  currentTimeMs,
+  playingTrackId,
+  playingProjectId,
+  loc,
+}: UseStemProjectStudioOptions) {
   const [project, setProject] = useState<StemProject | null>(null);
   const [channels, setChannels] = useState<StemChannel[]>([]);
   const [masterVolume, setMasterVolume] = useState<number>(1.0);
@@ -32,6 +44,7 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
   const [isOriginalMode, setIsOriginalMode] = useState<boolean>(false);
   const autoLoadedProjectIdRef = useRef<number | null>(null);
   const channelsRef = useRef<StemChannel[]>(channels);
+  const masterVolumeRef = useRef(masterVolume);
   const isMountedRef = useRef(true);
   const fetchSeqRef = useRef(0);
   const exportNoticeTimerRef = useRef<number | null>(null);
@@ -39,6 +52,10 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
   useEffect(() => {
     channelsRef.current = channels;
   }, [channels]);
+
+  useEffect(() => {
+    masterVolumeRef.current = masterVolume;
+  }, [masterVolume]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -99,9 +116,10 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
       if (payload.project_id !== projectId) return;
       if (payload.status === 'ready') {
         void fetchProjectData();
-      } else {
-        setProject((prev) => (prev ? { ...prev, progress: payload.progress } : null));
+        return;
       }
+      setProject((prev) => (prev ? { ...prev, status: payload.status, progress: payload.progress } : null));
+      if (payload.status === 'failed') setError(payload.message);
     },
     isOpen && !!projectId,
   );
@@ -121,6 +139,11 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
     []
   );
 
+  const projectTrackId = project?.id === projectId ? project?.track_id : undefined;
+  const isProjectSongPlaying =
+    (projectId !== null && playingProjectId === projectId) ||
+    (projectTrackId !== undefined && playingTrackId === projectTrackId);
+
   // Switch to the stem mix in real time
   const switchToStems = useCallback(
     async (startPlaying?: boolean) => {
@@ -129,15 +152,18 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
         await invoke('load_stem_project', {
           projectId,
           masterVolume,
-          seekPositionMs: currentPositionMs(currentTimeMs),
+          // The position of another song means nothing here. Not null: the host would use its own position then.
+          seekPositionMs: isProjectSongPlaying ? currentPositionMs(currentTimeMs) : 0,
           startPlaying: startPlaying ?? isPlaying,
         });
         setIsOriginalMode(false);
+        // The host loads the channels as they were created, not as they are mixed on screen.
+        await applyMixToEngine(channelsRef.current, masterVolumeRef.current);
       } catch (err: unknown) {
         setError(fmt(loc.stems.errLoadStems, errorMessage(err)));
       }
     },
-    [projectId, masterVolume, currentTimeMs, isPlaying, loc]
+    [projectId, masterVolume, currentTimeMs, isPlaying, isProjectSongPlaying, applyMixToEngine, loc]
   );
 
   // Switch to the original track in real time (A/B)
@@ -186,6 +212,18 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
     [applyMixToEngine],
   );
 
+  // Only the list: the stored project has the channels as they were created, not as they are mixed now
+  const reloadMixes = async (targetProjectId: number) => {
+    const seq = fetchSeqRef.current;
+    const isCurrent = () => isMountedRef.current && fetchSeqRef.current === seq;
+    try {
+      const saved = await invoke<StemProjectMix[]>('get_stem_project_mixes', { projectId: targetProjectId });
+      if (isCurrent()) setMixes(saved);
+    } catch (err: unknown) {
+      if (isCurrent()) setError(errorMessage(err));
+    }
+  };
+
   // Save the mix as a preset. Resolves `false` when nothing was saved.
   const saveMix = async (name: string) => {
     if (!projectId || !name.trim()) return false;
@@ -211,7 +249,8 @@ export function useStemProjectStudio({ projectId, isOpen, isPlaying, currentTime
 
       await invoke('save_stem_project_mix', { mix: mixPayload });
       setActiveMixName(name.trim());
-      void fetchProjectData();
+      setError(null);
+      void reloadMixes(projectId);
       return true;
     } catch (err: unknown) {
       setError(fmt(loc.stems.errSaveMix, errorMessage(err)));

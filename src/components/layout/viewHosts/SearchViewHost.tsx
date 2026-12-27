@@ -8,6 +8,7 @@ import {
   usePreferencesState,
   useShellActions,
 } from '../../../contexts/appContexts';
+import { usePlayingCatalogUris } from '../../../hooks/usePlayingCatalogUris';
 import { SearchView } from '../../../views/search/SearchView';
 
 /** Search in the streaming services and servers. */
@@ -15,6 +16,7 @@ export function SearchViewHost() {
   const { loc } = usePreferencesState();
   const { showMessage } = usePreferencesActions();
   const { status } = usePlaybackState();
+  const playingUris = usePlayingCatalogUris(status.current_track);
   const { refreshQueue, refreshStatus } = usePlaybackActions();
   const { searchManager } = useLibraryState();
   const { openSettings } = useModalActions();
@@ -25,7 +27,7 @@ export function SearchViewHost() {
   return (
     <SearchView
       loc={loc}
-      currentPlayingUri={status.current_track?.uri ?? null}
+      playingUris={playingUris}
       refreshQueue={refreshQueue}
       refreshStatus={refreshStatus}
       showMessage={showMessage}

@@ -229,6 +229,18 @@ describe('LibraryTracksView', () => {
     expect(fetchListedTracks).toHaveBeenCalledWith({ group_key: 'Band' });
   });
 
+  it('offers the letters only when the whole list is taller than they are', () => {
+    const letters = () => screen.queryByRole('navigation', { name: loc.library.alphaJumpLabel });
+    const page = (total: number): LibraryTrackPage => ({ ...pageOf(tracks, total), letter_offsets: [['A', 0]] });
+
+    renderView({ trackPage: page(3) });
+    expect(letters()).toBeNull();
+    cleanup();
+    // The last page of a long list is short, and the letters still lead to the other pages.
+    renderView({ trackPage: { ...page(203), page: 3 }, trackPageNumber: 3 });
+    expect(letters()).toBeTruthy();
+  });
+
   it('moves a column with Alt and an arrow key', () => {
     renderView();
     fireEvent.keyDown(screen.getByRole('button', { name: loc.library.sortArtist }), { key: 'ArrowRight', altKey: true });

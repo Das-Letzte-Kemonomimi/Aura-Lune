@@ -1778,7 +1778,9 @@
     "seekForwardMsg": "Avance : +5 s ({0})",
     "soundProfileLoaded": "Réglages audio de {0} chargés",
     "soundProfileShared": "Retour à vos réglages audio habituels",
-    "scanBackground": "Analyse de la bibliothèque"
+    "scanBackground": "Analyse de la bibliothèque",
+    "cueFilesAdded": "Fichiers audio du CUE ajoutés à la file : {0}",
+    "openLinkError": "Impossible d’ouvrir le lien dans le navigateur : {0}"
   },
   "desktopOverlay": {
     "title": "Paroles sur le bureau",
@@ -2615,7 +2617,8 @@
     "errSaveMix": "Erreur enregistrement mix : {0}",
     "errExportZip": "Erreur export ZIP : {0}",
     "creatingZip": "Création de l'archive ZIP...",
-    "exportedZipTo": "Projet exporté vers : {0}"
+    "exportedZipTo": "Projet exporté vers : {0}",
+    "limitNotice": "Les stems ne couvrent que les {0} premières minutes de ce morceau. Le reste n’est pas séparé : ils s’arrêtent donc là."
   },
   "analogLoFi": {
     "title": "Studio FX Lo-Fi Analogique",
@@ -3424,6 +3427,7 @@
     "redoAction": "Refaire",
     "redoNote": "Les accords que vous avez corrigés ainsi que les tempos et tonalités connus sont conservés.",
     "redone": "Les résultats choisis sont recalculés. Cela peut prendre un moment.",
+    "cacheTitle": "Cache",
     "caches": {
       "thumbnails": {
         "title": "Petites pochettes",

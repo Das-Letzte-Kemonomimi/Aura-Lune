@@ -13,9 +13,15 @@ export interface UseBackupManagerOptions {
   onRestored: () => Promise<unknown>;
 }
 
+/** The listener's own day, `YYYY-MM-DD`: `toISOString()` would give the UTC one. */
+function localDay(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
 /** Asks where to save a backup of `parts` and writes it; `null` when the listener cancels. */
 export async function saveBackup(parts: readonly BackupPart[]): Promise<CreatedBackup | null> {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = localDay(new Date());
   const destination = await invoke<string | null>('pick_save_destination', {
     defaultName: `aura-lune-${day}.auralune-backup`,
     extension: 'auralune-backup',

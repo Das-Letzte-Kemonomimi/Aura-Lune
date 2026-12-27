@@ -5,7 +5,8 @@ import type { BrowseCategory, BrowseSection, ProviderStatus } from '../types/int
 
 /**
  * The start page of a search provider: its categories with their covers, and the signed-in user's library.
- * Both are cached per provider. `activeProviderIdRef` drops answers for a provider that is no longer shown.
+ * Both are cached per provider. Only the latest load may write; `activeProviderIdRef` also drops answers
+ * for a provider that is no longer shown.
  */
 export function useSearchCategories(activeProviderIdRef: RefObject<string>) {
   const [categories, setCategories] = useState<BrowseCategory[]>([]);
@@ -16,6 +17,7 @@ export function useSearchCategories(activeProviderIdRef: RefObject<string>) {
 
   const categoriesCacheRef = useRef<Record<string, BrowseCategory[]>>({});
   const userLibraryCacheRef = useRef<Record<string, BrowseSection[]>>({});
+  const categoriesGenRef = useRef(0);
   const coversFetchGenRef = useRef(0);
   const userLibGenRef = useRef(0);
 
@@ -95,11 +97,11 @@ export function useSearchCategories(activeProviderIdRef: RefObject<string>) {
       return;
     }
     try {
-      const sections = await getSearchUserLibrary(provider.id);
+      const page = await getSearchUserLibrary(provider.id);
       if (userLibGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
-      const list = Array.isArray(sections) ? sections : [];
-      userLibraryCacheRef.current[provider.id] = list;
-      setUserLibrarySections(list);
+      const sections = page?.sections ?? [];
+      if (page?.is_complete) userLibraryCacheRef.current[provider.id] = sections;
+      setUserLibrarySections(sections);
     } catch {
       if (userLibGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
       setUserLibrarySections([]);
@@ -108,9 +110,13 @@ export function useSearchCategories(activeProviderIdRef: RefObject<string>) {
 
   const loadCategoriesFor = useCallback(
     async (provider: ProviderStatus, force = false) => {
+      const gen = ++categoriesGenRef.current;
       void loadUserLibraryFor(provider, force);
+      // An overtaken load no longer ends the loading state itself.
+      setIsLoadingCategories(false);
       if (!provider.capabilities.supports_browse) {
         setCategories([]);
+        setBrowseError(null);
         return;
       }
       if (provider.auth_status.kind === 'signed_out') {
@@ -129,24 +135,30 @@ export function useSearchCategories(activeProviderIdRef: RefObject<string>) {
       setBrowseError(null);
       try {
         const rawList = await browseSearchCategories(provider.id);
-        if (activeProviderIdRef.current !== provider.id) return;
+        if (categoriesGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
         const list = Array.isArray(rawList) ? rawList : [];
         categoriesCacheRef.current[provider.id] = list;
         setCategories(list);
         enrichCategoryCovers(provider.id, list);
       } catch (e: unknown) {
-        if (activeProviderIdRef.current !== provider.id) return;
+        if (categoriesGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
         const msg = errorMessage(e);
         setBrowseError(msg);
         setCategories([]);
       } finally {
-        setIsLoadingCategories(false);
+        if (categoriesGenRef.current === gen) setIsLoadingCategories(false);
       }
     },
     [activeProviderIdRef, enrichCategoryCovers, loadUserLibraryFor],
   );
 
+  /** Empties the page and drops every load that is still running. */
   const clearCategories = useCallback(() => {
+    categoriesGenRef.current += 1;
+    coversFetchGenRef.current += 1;
+    userLibGenRef.current += 1;
+    setIsLoadingCategories(false);
+    setIsLoadingCategoryCovers(false);
     setCategories([]);
     setUserLibrarySections([]);
     setBrowseError(null);

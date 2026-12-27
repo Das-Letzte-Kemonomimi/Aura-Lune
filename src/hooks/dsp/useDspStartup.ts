@@ -7,6 +7,8 @@ import { dspSettingsOf, type DspSettings } from '../../utils/practiceMode';
 import { fmt } from '../../utils/fmt';
 import type { UseDspManagerOptions } from '../useDspManager';
 
+export type PersistDspSettings = (engine: DspSettings['engine'], pitch: number, tempo: number, rate: number) => void;
+
 /** Saves the DSP parameters restored at app start-up (the `dsp_saved_settings` setting). */
 function saveDspStartupSettings({ engine, pitchSemitones, tempoRatio, rateRatio }: DspSettings) {
   return setSetting(
@@ -70,7 +72,7 @@ export function useDspStartup({ status, showMessage, loc }: Omit<UseDspManagerOp
   );
 
   // Persist DSP settings debounced
-  const persistDspSettings = useCallback((engine: DspSettings['engine'], pitch: number, tempo: number, rate: number) => {
+  const persistDspSettings = useCallback<PersistDspSettings>((engine, pitch, tempo, rate) => {
     if (!dspAutoStartupRef.current) return;
     const own = ownDsp({ engine, pitchSemitones: pitch, tempoRatio: tempo, rateRatio: rate });
     if (dspSaveTimeoutRef.current) {

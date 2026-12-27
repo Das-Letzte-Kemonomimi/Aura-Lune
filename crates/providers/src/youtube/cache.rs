@@ -1,5 +1,6 @@
 //! On-disk LRU stream audio + metadata sidecar cache for YouTube Music.
 
+use crate::shared::original_cover_url;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -133,10 +134,14 @@ pub fn sidecar_meta_path(cache_dir: &Path, safe_id: &str) -> PathBuf {
     cache_dir.join(format!("{safe_id}.meta.json"))
 }
 
+/// The details stored next to a YouTube track. Older versions could save the app's own address as
+/// its cover, which is dropped here.
 pub fn read_sidecar_meta(cache_dir: &Path, video_id: &str) -> Option<CachedProviderSidecar> {
     let path = sidecar_meta_path(cache_dir, &sanitize_cache_id(video_id));
     let raw = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str::<CachedProviderSidecar>(&raw).ok()
+    let mut sidecar = serde_json::from_str::<CachedProviderSidecar>(&raw).ok()?;
+    sidecar.cover_url = sidecar.cover_url.as_deref().and_then(original_cover_url);
+    Some(sidecar)
 }
 
 pub fn write_sidecar_meta(cache_dir: &Path, video_id: &str, meta: &CachedProviderSidecar) {

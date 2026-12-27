@@ -24,7 +24,7 @@ export function useDspManager({
   const [isDspQuickMenuOpen, setIsDspQuickMenuOpen] = useState<boolean>(false);
 
   const { persistDspSettings, ...startup } = useDspStartup({ status, showMessage, loc });
-  const presets = useDspPresets({ status, setStatus, showMessage, loc });
+  const presets = useDspPresets({ status, setStatus, showMessage, loc, persistDspSettings });
   const { setProfilePreamp, ...preamp } = useDspPreamp({ status, setStatus });
   const equalizer = useDspEqualizer({
     status,
@@ -47,6 +47,7 @@ export function useDspManager({
   return {
     ...equalizer,
     ...startup,
+    persistDspSettings,
     isDspQuickMenuOpen,
     setIsDspQuickMenuOpen,
     ...presets,

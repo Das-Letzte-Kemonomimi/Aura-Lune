@@ -193,7 +193,7 @@ fn run_smtc_worker(
 fn init_smtc_session(
     hwnd_raw: isize,
     rx: &mpsc::Receiver<SmtcOp>,
-    _engine: Arc<AudioEngine>,
+    engine: Arc<AudioEngine>,
     bridge: Arc<dyn PlaybackHostBridge>,
     active: &Arc<AtomicBool>,
 ) -> windows::core::Result<()> {
@@ -250,11 +250,17 @@ fn init_smtc_session(
 
     let mut current_duration_ms: u64 = 0;
     let mut last_art: Option<LocalArt> = None;
+    let mut shown: Option<MediaTrackInfo> = None;
     while let Ok(op) = rx.recv() {
         match op {
             SmtcOp::Track(info) => {
                 current_duration_ms = info.duration_ms;
-                let _ = apply_track(&smtc, &info, &mut last_art);
+                // A cover or length found later must not send the position back to the start.
+                let is_same = shown.as_ref().is_some_and(|old| old.is_same_song(&info));
+                let position = is_same.then(|| engine.position()).flatten();
+                let position_ms = position.map_or(0, |position| position.as_millis() as u64);
+                let _ = apply_track(&smtc, &info, position_ms, &mut last_art);
+                shown = Some(info);
             }
             SmtcOp::PlaybackStatus(state) => {
                 let status = match state {
@@ -280,6 +286,7 @@ fn init_smtc_session(
 fn apply_track(
     smtc: &SystemMediaTransportControls,
     info: &MediaTrackInfo,
+    position_ms: u64,
     last_art: &mut Option<LocalArt>,
 ) -> windows::core::Result<()> {
     let updater = smtc.DisplayUpdater()?;
@@ -295,7 +302,7 @@ fn apply_track(
         .and_then(|url| load_thumbnail(url, last_art));
     let _ = updater.SetThumbnail(thumbnail.as_ref());
     updater.Update()?;
-    apply_timeline(smtc, 0, info.duration_ms)
+    apply_timeline(smtc, position_ms, info.duration_ms)
 }
 
 /// The cover file opened last. Tracks of one album share it, and opening waits for the system.

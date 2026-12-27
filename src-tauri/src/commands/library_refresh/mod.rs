@@ -236,7 +236,8 @@ pub(super) async fn run_refresh_backed_up(
 
     let summary = result.map_err(|e| CommandError::from(e).context("Library refresh failed"))?;
     let restored = restore_waiting_songs(&state.db).await;
-    if restored > 0 || !summary.cancelled && (mode == RefreshMode::Full || summary.has_changes()) {
+    // A stopped refresh keeps what it has read so far.
+    if restored > 0 || summary.has_changes() || (!summary.cancelled && mode == RefreshMode::Full) {
         state.jobs.cover_sync.notify.notify_one();
         let _ = app.emit(
             LIBRARY_TAGS_REFRESHED_EVENT,
@@ -366,6 +367,13 @@ pub async fn regroup_library(state: &AppState) {
         debug!("Library regrouping skipped: a library job is running");
         return;
     };
+    regroup_library_locked(state).await;
+}
+
+/// Regroups albums and artists once no other library job runs. For songs such a job may not have
+/// seen, so that its own regrouping does not cover them.
+pub async fn regroup_library_in_turn(state: &AppState) {
+    let _guard = state.jobs.library.lock.lock().await;
     regroup_library_locked(state).await;
 }
 

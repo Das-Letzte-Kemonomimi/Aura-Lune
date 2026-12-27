@@ -3,7 +3,8 @@ export interface AudioCardProfile {
   description: string;
   available: boolean;
   is_pro_audio: boolean;
-  bluetooth_codec: string | null;
+  /** `Other` carries the name of a codec without a variant of its own. */
+  bluetooth_codec: string | { Other: string } | null;
 }
 
 export interface AudioCard {

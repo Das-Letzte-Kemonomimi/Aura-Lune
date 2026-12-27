@@ -1,7 +1,7 @@
 use auralune_desktop::commands::playback::PlaybackStatusDto;
 use auralune_desktop::setup::playback_ticker::{
-    EMIT_BACKGROUND, EMIT_KEEPALIVE, Emit, EmitPace, SinceEmit, TICK_IDLE, TICK_PLAYING,
-    choose_emit, emit_pace, next_interval, playback_sample,
+    EMIT_BACKGROUND, EMIT_KEEPALIVE, Emit, EmitPace, EndWatcher, SinceEmit, TICK_IDLE,
+    TICK_PLAYING, choose_emit, emit_pace, next_interval, playback_sample,
 };
 use auralune_desktop::setup::window_activity::WindowActivity;
 use domain::PlaybackState;
@@ -309,4 +309,31 @@ fn a_slow_load_adds_no_play_for_the_track_that_loads() {
         .collect();
 
     assert_eq!(ended, [(1, Some(EndReason::Completed))]);
+}
+
+#[test]
+fn the_end_of_playback_is_noticed_once() {
+    let playing = sample_dto(PlaybackState::Playing, 5_000);
+    let stopped = sample_dto(PlaybackState::Stopped, 0);
+    let mut watch = EndWatcher::default();
+
+    assert!(!watch.has_ended(&playing));
+    assert!(!watch.has_ended(&stopped), "may be the gap between tracks");
+    assert!(watch.has_ended(&stopped));
+    assert!(!watch.has_ended(&stopped));
+}
+
+#[test]
+fn loading_and_a_restored_track_are_not_the_end_of_playback() {
+    let stopped = sample_dto(PlaybackState::Stopped, 0);
+    let loading = PlaybackStatusDto {
+        is_loading: true,
+        ..stopped.clone()
+    };
+    let mut watch = EndWatcher::default();
+    assert!((0..5).all(|_| !watch.has_ended(&stopped)), "never played");
+
+    watch.has_ended(&sample_dto(PlaybackState::Playing, 5_000));
+    let ticks = [&stopped, &loading, &loading, &stopped];
+    assert!(ticks.iter().all(|status| !watch.has_ended(status)));
 }

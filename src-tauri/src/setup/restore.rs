@@ -9,6 +9,7 @@ use super::session::{
 };
 use crate::commands::devices::AUDIO_OUTPUT_SETTING;
 use crate::commands::playback::{ActiveRadioContext, resolve_or_extract_sample_track};
+use crate::commands::queue::{find_download, with_downloads};
 use audio_engine::AudioEngine;
 use desktop_integration::{MediaControls, MediaTrackInfo};
 use domain::queue::{PlaybackQueue, QueueItem};
@@ -26,8 +27,8 @@ pub const VOLUME_SETTING_KEY: &str = "playback_volume";
 /// Backend setting that enables/disables restoring the previous playback session on startup.
 pub const RESTORE_SESSION_SETTING: &str = "restore_session_on_startup";
 
-/// Applies the saved sound settings. Returns the saved volume.
-pub(super) fn apply_startup_audio_settings(
+/// Applies the saved sound settings. Returns the saved volume. Public for integration tests.
+pub fn apply_startup_audio_settings(
     engine: &AudioEngine,
     settings: &HashMap<String, String>,
 ) -> Option<f64> {
@@ -48,6 +49,10 @@ pub(super) fn apply_startup_audio_settings(
             ),
             Err(e) => tracing::warn!("Failed to restore the parametric EQ: {e}"),
         }
+    }
+
+    if let Some(json) = settings.get(domain::dynamics::DYNAMICS_SETTING_KEY) {
+        restore_dynamics(engine, json);
     }
 
     if settings.get("dsp_restore_on_startup").map(String::as_str) == Some("true") {
@@ -119,6 +124,23 @@ pub(super) fn apply_startup_audio_settings(
     saved_volume
 }
 
+fn restore_dynamics(engine: &AudioEngine, json: &str) {
+    let saved = match engine.get_dynamics_state().with_saved_json(json) {
+        Ok(saved) => saved,
+        Err(e) => {
+            tracing::warn!("Ignored the unreadable saved dynamics settings: {e}");
+            return;
+        }
+    };
+    match engine.set_dynamics_state(&saved) {
+        Ok(()) => info!(
+            "Restored the saved dynamics (compressor={}, saturator={})",
+            saved.compressor.enabled, saved.saturator.enabled
+        ),
+        Err(e) => tracing::warn!("Failed to restore the dynamics: {e}"),
+    }
+}
+
 /// What the last session left on screen.
 #[derive(Default)]
 pub struct RestoredSession {
@@ -141,7 +163,7 @@ pub async fn restore_startup_state(
 
     if let Some(queue) = saved_queue {
         let start_index = queue.current_index.filter(|_| restore_session);
-        engine.restore_queue(queue.items, start_index);
+        engine.restore_queue(with_downloads(db, queue.items).await, start_index);
         engine.set_loop_mode(queue.loop_mode);
         engine.set_shuffle(queue.shuffle);
         if restore_session {
@@ -189,6 +211,8 @@ async fn restore_session_item(
         };
     }
 
+    let download = find_download(db, uri).await;
+    let uri = download.as_ref().map_or(uri, |item| item.uri.as_str());
     let track = db.get_track_with_album_by_path(uri).await.ok().flatten();
     select_saved_queue_row(engine, session);
 
@@ -320,11 +344,12 @@ pub(super) async fn offer_demo_track(
     Some(item)
 }
 
-/// Shows the restored track, paused, in the media controls of the system.
+/// Shows the restored track, paused at `position_ms`, in the media controls of the system.
 pub(super) async fn announce_paused(
     db: &Database,
     controls: &dyn MediaControls,
     item: QueueItem,
+    position_ms: u64,
     radio: Option<&ActiveRadioContext>,
 ) {
     if !controls.is_active() {
@@ -352,16 +377,15 @@ pub(super) async fn announce_paused(
         art_url,
     });
     controls.update_playback_status(PlaybackState::Paused);
+    if position_ms > 0 {
+        controls.emit_seeked(position_ms);
+    }
 }
 
 /// The album cover of a library track, or the picture inside a local file.
 async fn local_art(db: &Database, item: &QueueItem) -> Option<String> {
-    let album_id = match item.track_id {
-        Some(id) => db.get_track_by_id(id).await.ok().flatten()?.album_id,
-        None => None,
-    };
-    let cover_path = match album_id {
-        Some(id) => db.get_album_by_id(id).await.ok().flatten()?.cover_path,
+    let cover_path = match item.track_id {
+        Some(id) => db.get_track_cover_paths(id).await.ok().flatten()?.1,
         None => None,
     };
     let uri = item.uri.clone();

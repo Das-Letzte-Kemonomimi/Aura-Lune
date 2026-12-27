@@ -128,15 +128,17 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
         coverUrl={selectedAlbumDetail.cover_path}
         fallbackIcon={<Disc />}
         coverOverlay={
-          <IconButton
-            variant="overlay"
-            size="sm"
-            label={loc.covers.matchCover}
-            onClick={() => handleOpenCoverPicker(selectedAlbumDetail)}
-            className="absolute right-1.5 bottom-1.5"
-          >
-            <Sparkles />
-          </IconButton>
+          !selectedAlbumDetail.is_placeholder && (
+            <IconButton
+              variant="overlay"
+              size="sm"
+              label={loc.covers.matchCover}
+              onClick={() => handleOpenCoverPicker(selectedAlbumDetail)}
+              className="absolute right-1.5 bottom-1.5"
+            >
+              <Sparkles />
+            </IconButton>
+          )
         }
         eyebrow={
           <>
@@ -200,15 +202,17 @@ export const LibraryAlbumDetail: React.FC<LibraryAlbumDetailProps> = ({
                 </IconButton>
               }
             >
-              <MenuItem
-                icon={<Sparkles size={15} />}
-                onClick={() => {
-                  setMoreOpen(false);
-                  handleOpenCoverPicker(selectedAlbumDetail);
-                }}
-              >
-                {loc.covers.matchCover}
-              </MenuItem>
+              {!selectedAlbumDetail.is_placeholder && (
+                <MenuItem
+                  icon={<Sparkles size={15} />}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    handleOpenCoverPicker(selectedAlbumDetail);
+                  }}
+                >
+                  {loc.covers.matchCover}
+                </MenuItem>
+              )}
               {!empty && (
                 <MenuItem
                   icon={<FolderOpen size={15} />}

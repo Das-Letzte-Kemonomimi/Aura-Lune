@@ -1,4 +1,4 @@
-import type { AudioOutputs, AudioSink } from '../../../types/audioDevices';
+import type { AudioCardProfile, AudioOutputs, AudioSink } from '../../../types/audioDevices';
 
 export function findSink({ outputs }: AudioOutputs, name: string | null): AudioSink | undefined {
   return outputs.find((sink) => sink.name === name);
@@ -35,4 +35,25 @@ export function bitDepthLabel(format: string | null): string | null {
 
 export function sampleRateLabel(hz: number | null): string | null {
   return hz ? `${hz / 1000} kHz` : null;
+}
+
+const CODEC_LABELS: Record<string, string> = {
+  Ldac: 'Sony LDAC (High-Res 990 kbps)',
+  AptxHd: 'aptX HD',
+  Aptx: 'aptX',
+  Aac: 'AAC',
+  SbcXq: 'SBC-XQ (High Quality)',
+  Sbc: 'SBC',
+};
+
+/** The card profiles that stand for a Bluetooth codec. No two of them share a label. */
+export function codecChoices(profiles: readonly AudioCardProfile[]): Array<{ profile: string; label: string }> {
+  const choices = profiles.flatMap(({ name, bluetooth_codec: codec }) => {
+    if (!codec) return [];
+    return [{ profile: name, label: typeof codec === 'string' ? (CODEC_LABELS[codec] ?? codec) : codec.Other }];
+  });
+  return choices.map((choice) => {
+    const shared = choices.some((other) => other !== choice && other.label === choice.label);
+    return shared ? { ...choice, label: `${choice.label} (${choice.profile})` } : choice;
+  });
 }

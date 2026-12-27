@@ -46,9 +46,10 @@ impl Database {
                 path, title, artist, album_artist, album_id, disc_no, track_no,
                 duration_ms, format, sample_rate, channels, bit_depth, file_size, modified_time,
                 bpm, initial_key, replaygain_track_gain, replaygain_track_peak, added_at,
-                genre, tag_version, album_artist_tag, is_compilation, audio_md5, year, composer
+                genre, tag_version, album_artist_tag, is_compilation, audio_md5, year, composer,
+                cover_hash
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+                CAST(strftime('%s', 'now') AS INTEGER), ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
             ON CONFLICT(path) DO UPDATE SET
                 title = excluded.title,
                 artist = excluded.artist,
@@ -80,7 +81,8 @@ impl Database {
                     ELSE excluded.audio_md5
                 END,
                 year = CASE WHEN excluded.tag_version > 0 THEN excluded.year ELSE COALESCE(excluded.year, tracks.year) END,
-                composer = CASE WHEN excluded.tag_version > 0 THEN excluded.composer ELSE COALESCE(excluded.composer, tracks.composer) END
+                composer = CASE WHEN excluded.tag_version > 0 THEN excluded.composer ELSE COALESCE(excluded.composer, tracks.composer) END,
+                cover_hash = CASE WHEN excluded.tag_version > 0 THEN excluded.cover_hash ELSE tracks.cover_hash END
             RETURNING id;
             "#,
         )
@@ -109,6 +111,7 @@ impl Database {
         .bind(&track.audio_md5)
         .bind(track.year)
         .bind(&track.composer)
+        .bind(&track.cover_hash)
         .fetch_one(conn)
         .await?;
 
@@ -204,6 +207,7 @@ impl Database {
                     tags.year,
                     &tags.composer,
                     tags.tag_version,
+                    &tags.cover_hash,
                 )
             })
             .collect();
@@ -215,13 +219,15 @@ impl Database {
                        json_extract(value, '$[1]') AS genre,
                        json_extract(value, '$[2]') AS year,
                        json_extract(value, '$[3]') AS composer,
-                       json_extract(value, '$[4]') AS tag_version
+                       json_extract(value, '$[4]') AS tag_version,
+                       json_extract(value, '$[5]') AS cover_hash
                 FROM json_each(?1)
             )
             UPDATE tracks
             SET genre = read.genre,
                 year = read.year,
                 composer = read.composer,
+                cover_hash = read.cover_hash,
                 tag_version = MAX(tracks.tag_version, read.tag_version)
             FROM read
             WHERE tracks.id = read.track_id;

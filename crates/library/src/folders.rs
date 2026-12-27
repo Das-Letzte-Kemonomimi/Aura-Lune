@@ -25,8 +25,7 @@ fn is_path_under_root(path: &str, root: &Path) -> bool {
         let p_norm = clean_path.replace('/', "\\");
         let r_norm = clean_root.replace('/', "\\");
         let r_trimmed = r_norm.trim_end_matches('\\');
-        return p_norm.len() >= r_trimmed.len()
-            && p_norm[..r_trimmed.len()].eq_ignore_ascii_case(r_trimmed)
+        return domain::paths::starts_with_ignore_ascii_case(&p_norm, r_trimmed)
             && (p_norm.len() == r_trimmed.len()
                 || p_norm.as_bytes().get(r_trimmed.len()) == Some(&b'\\'));
     }

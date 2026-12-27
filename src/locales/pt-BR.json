@@ -1778,7 +1778,9 @@
     "seekForwardMsg": "Avançar: +5 s ({0})",
     "soundProfileLoaded": "Ajustes de som de {0} carregados",
     "soundProfileShared": "De volta aos seus ajustes de som habituais",
-    "scanBackground": "Escaneando biblioteca"
+    "scanBackground": "Escaneando biblioteca",
+    "cueFilesAdded": "Arquivos de áudio do CUE adicionados à fila: {0}",
+    "openLinkError": "Não foi possível abrir o link no navegador: {0}"
   },
   "desktopOverlay": {
     "title": "Letra flutuante",
@@ -2615,7 +2617,8 @@
     "errSaveMix": "Erro ao salvar o mix: {0}",
     "errExportZip": "Erro ao exportar o ZIP: {0}",
     "creatingZip": "Criando o arquivo ZIP...",
-    "exportedZipTo": "Projeto exportado para: {0}"
+    "exportedZipTo": "Projeto exportado para: {0}",
+    "limitNotice": "Os stems cobrem só os primeiros {0} minutos desta música. O restante não é separado, então eles terminam ali."
   },
   "analogLoFi": {
     "title": "Estúdio de efeitos analógicos Lo-Fi",
@@ -3424,6 +3427,7 @@
     "redoAction": "Refazer",
     "redoNote": "Os acordes que você corrigiu e os tempos e tons conhecidos permanecem.",
     "redone": "Os resultados escolhidos estão sendo calculados de novo. Isso pode demorar um pouco.",
+    "cacheTitle": "Cache",
     "caches": {
       "thumbnails": {
         "title": "Capas pequenas",

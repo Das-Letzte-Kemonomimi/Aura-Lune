@@ -61,9 +61,9 @@ async fn every_part_survives_a_move_to_a_library_with_other_folders() {
 #[tokio::test]
 async fn sign_ins_and_unknown_settings_stay_out() {
     let db = full_library().await;
-    db.set_app_setting("brand_new_token", "secret")
-        .await
-        .unwrap();
+    for key in ["brand_new_token", "jellyfin_device_id"] {
+        db.set_app_setting(key, "secret").await.unwrap();
+    }
     let backup = backup_of(&db, &BackupPart::ALL).await;
     let settings = backup.settings.clone().unwrap();
     assert_eq!(settings.keys().collect::<Vec<_>>(), ["app_language"]);

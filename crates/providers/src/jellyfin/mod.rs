@@ -8,14 +8,17 @@ mod sync;
 use crate::ProviderError;
 use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
-    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    BrowseCategory, BrowsePage, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     LimitationSeverity, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
     ProviderLimitation, ResolvedStream, SearchPage, encode_uri_segment,
 };
 use crate::provider::MusicProvider;
-use crate::shared::{next_offset_cursor, parse_offset_cursor, titles_as_suggestions};
+use crate::shared::{
+    join_sections, next_offset_cursor, parse_offset_cursor, share_overview, titles_as_suggestions,
+};
 use async_trait::async_trait;
 pub use client::{JellyfinClient, JellyfinConfig};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -54,11 +57,104 @@ impl JellyfinProvider {
         server_url: &str,
         username: &str,
         password: &str,
+        device_id: &str,
     ) -> Result<(String, String), ProviderError> {
         let client = JellyfinClient::new();
         client
-            .authenticate_by_name(server_url, username, password)
+            .authenticate_by_name(server_url, username, password, device_id)
             .await
+    }
+
+    /// The matches of `query` among the `include_types`, from row `offset` on. May give more than
+    /// one page.
+    async fn search_items(
+        &self,
+        query: &str,
+        include_types: &str,
+        offset: usize,
+        page_size: usize,
+    ) -> Result<Value, ProviderError> {
+        let start_index = offset.to_string();
+        // Jellyfin 12 only looks at `Limit * 3` matches before it applies `StartIndex`, so the limit
+        // grows with the offset, and the caller cuts the answer to the page.
+        let limit = (offset + page_size).to_string();
+        let uid = encode_uri_segment(self.config.user_id.trim());
+        let params = [
+            ("SearchTerm", query),
+            ("Recursive", "true"),
+            ("IncludeItemTypes", include_types),
+            ("Fields", "PrimaryImageAspectRatio"),
+            ("StartIndex", &start_index),
+            ("Limit", &limit),
+        ];
+        self.client
+            .get_json(&self.config, &format!("Users/{uid}/Items"), &params)
+            .await
+    }
+
+    /// The first songs, albums, artists and playlists of `query`, together at most `limit`. Each
+    /// kind is asked for on its own: in one list the songs would leave no room for the others.
+    async fn search_every_kind(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<SearchPage, ProviderError> {
+        let (songs, albums, artists, playlists) = tokio::join!(
+            self.search_page(query, CatalogItemKind::Track, 0, limit),
+            self.search_page(query, CatalogItemKind::Album, 0, limit),
+            self.search_page(query, CatalogItemKind::Artist, 0, limit),
+            self.search_page(query, CatalogItemKind::Playlist, 0, limit),
+        );
+        let answers = [songs, albums, artists, playlists];
+        let mut items = Vec::new();
+        let mut failure = None;
+        let mut any_read = false;
+        for answer in answers {
+            match answer {
+                Ok(page) => {
+                    any_read = true;
+                    items.extend(page.items);
+                }
+                Err(error) => failure = failure.or(Some(error)),
+            }
+        }
+        // The other kinds are still worth showing when one cannot be read.
+        if let Some(error) = failure.filter(|_| !any_read) {
+            return Err(error);
+        }
+        Ok(SearchPage {
+            items: share_overview(items, limit),
+            next_cursor: None,
+        })
+    }
+
+    /// One page of one kind.
+    async fn search_page(
+        &self,
+        query: &str,
+        kind: CatalogItemKind,
+        offset: usize,
+        page_size: usize,
+    ) -> Result<SearchPage, ProviderError> {
+        let include_types = match kind {
+            CatalogItemKind::Track => "Audio",
+            CatalogItemKind::Album => "MusicAlbum",
+            CatalogItemKind::Artist => "MusicArtist",
+            CatalogItemKind::Playlist => "Playlist",
+        };
+        let body = self
+            .search_items(query, include_types, offset, page_size)
+            .await?;
+        let rows = parser::item_rows(&body);
+        Ok(SearchPage {
+            items: rows
+                .iter()
+                .take(page_size)
+                .filter_map(parser::parse_item)
+                .filter(|item| item.kind == kind)
+                .collect(),
+            next_cursor: next_offset_cursor(offset, rows.len(), page_size),
+        })
     }
 }
 
@@ -130,55 +226,27 @@ impl MusicProvider for JellyfinProvider {
             return Ok(SearchPage::default());
         }
         self.client.require_configured(&self.config)?;
-        let include_types = match kind {
-            Some(CatalogItemKind::Track) => "Audio",
-            Some(CatalogItemKind::Album) => "MusicAlbum",
-            Some(CatalogItemKind::Artist) => "MusicArtist",
-            Some(CatalogItemKind::Playlist) => "Playlist",
-            None => "Audio,MusicAlbum,MusicArtist,Playlist",
-        };
         let page_size = limit.clamp(1, 50);
-        let start_index = offset.to_string();
-        // Jellyfin 12 only looks at `Limit * 3` matches before it applies `StartIndex`, so the limit
-        // grows with the offset, and the answer is cut to the page here.
-        let limit_str = (offset + page_size).to_string();
-        let uid = encode_uri_segment(self.config.user_id.trim());
-        let path = format!("Users/{uid}/Items");
-        let body = self
-            .client
-            .get_json(
-                &self.config,
-                &path,
-                &[
-                    ("SearchTerm", trimmed),
-                    ("Recursive", "true"),
-                    ("IncludeItemTypes", include_types),
-                    ("Fields", "PrimaryImageAspectRatio"),
-                    ("StartIndex", &start_index),
-                    ("Limit", &limit_str),
-                ],
-            )
-            .await?;
-        let rows = parser::item_rows(&body);
-        let mut items: Vec<CatalogItem> = rows
-            .iter()
-            .take(page_size)
-            .filter_map(parser::parse_item)
-            .collect();
-        if let Some(target_kind) = kind {
-            items.retain(|item| item.kind == target_kind);
+        match kind {
+            None => self.search_every_kind(trimmed, page_size).await,
+            Some(kind) => self.search_page(trimmed, kind, offset, page_size).await,
         }
-        Ok(SearchPage {
-            items,
-            next_cursor: kind.and_then(|_| next_offset_cursor(offset, rows.len(), page_size)),
-        })
     }
 
     /// The names of the first matches: the item search is the request known to work on every
     /// supported server.
     async fn suggest(&self, query: &str) -> Result<Vec<String>, ProviderError> {
-        let page = self.search(query, None, 10, None).await?;
-        Ok(titles_as_suggestions(page.items))
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.client.require_configured(&self.config)?;
+        let body = self
+            .search_items(trimmed, "Audio,MusicAlbum,MusicArtist,Playlist", 0, 10)
+            .await?;
+        let mut items = parser::parse_items_array(&body);
+        items.truncate(10);
+        Ok(titles_as_suggestions(items))
     }
 
     async fn resolve_stream(
@@ -280,7 +348,7 @@ impl MusicProvider for JellyfinProvider {
         &self,
         category_id: &str,
         params: Option<&str>,
-    ) -> Result<Vec<BrowseSection>, ProviderError> {
+    ) -> Result<BrowsePage, ProviderError> {
         self.load_category_items(category_id, params).await
     }
 
@@ -294,7 +362,7 @@ impl MusicProvider for JellyfinProvider {
             .await
     }
 
-    async fn get_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
+    async fn get_user_library(&self) -> Result<BrowsePage, ProviderError> {
         self.load_user_library().await
     }
 

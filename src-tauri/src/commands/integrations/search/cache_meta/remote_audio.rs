@@ -1,9 +1,14 @@
 //! Downloads a remote stream into the cache.
 
 use super::*;
+use crate::state::ProviderRuntime;
 use providers::ProviderHttp;
+use std::time::Duration;
 
 const MAX_REMOTE_AUDIO_CACHE_BYTES: usize = 128 * 1024 * 1024;
+
+/// Longest silence of the server. The whole download may take as long as the link needs.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// One download at a time per remote track.
 static DOWNLOAD_LOCKS: LazyLock<SingleFlightLocks<String>> =
@@ -28,7 +33,7 @@ fn extension_from_mime_or_url(mime: Option<&str>, url: &str) -> &'static str {
 
 /// Follows redirects, but sends the stream's headers only to the server they belong to.
 static REMOTE_HTTP: LazyLock<ProviderHttp> =
-    LazyLock::new(|| ProviderHttp::new_direct(std::time::Duration::from_secs(60)));
+    LazyLock::new(|| ProviderHttp::new_direct_download(READ_TIMEOUT));
 
 struct PartFileCleanup(Option<PathBuf>);
 
@@ -40,9 +45,10 @@ impl Drop for PartFileCleanup {
     }
 }
 
+/// Saves the `stream` of a song on `server`. Gives up when the app moves on to another server.
 pub(super) async fn download_remote_stream_to_cache(
-    data_dir: &Path,
-    provider_id: &str,
+    providers: &ProviderRuntime,
+    server: &ServerScope,
     external_id: &str,
     stream: &ResolvedStream,
     max_bytes: u64,
@@ -50,7 +56,7 @@ pub(super) async fn download_remote_stream_to_cache(
     if max_bytes == 0 {
         return None;
     }
-    let dir = remote_audio_cache_dir(data_dir);
+    let dir = remote_audio_cache_dir(&providers.data_dir);
     tokio::fs::create_dir_all(&dir).await.ok()?;
     {
         let sweep_dir = dir.clone();
@@ -59,9 +65,12 @@ pub(super) async fn download_remote_stream_to_cache(
         })
         .await;
     }
-    let key = remote_cache_key(provider_id, external_id);
+    let key = remote_cache_key(server.provider_id(), external_id);
     let key_lock = DOWNLOAD_LOCKS.get(&key);
     let _singleflight = key_lock.lock().await;
+    if !server.is_current(providers) {
+        return None;
+    }
 
     if let Some(existing) = use_cached_audio(dir.clone(), key.clone()).await {
         return Some(existing);
@@ -102,6 +111,9 @@ pub(super) async fn download_remote_stream_to_cache(
     let mut file = tokio::fs::File::create(&part_path).await.ok()?;
     let mut written = 0_usize;
     while let Some(chunk) = resp.chunk().await.ok()? {
+        if !server.is_current(providers) {
+            return None;
+        }
         let next_total = written.checked_add(chunk.len())?;
         if next_total > MAX_REMOTE_AUDIO_CACHE_BYTES {
             return None;
@@ -115,7 +127,10 @@ pub(super) async fn download_remote_stream_to_cache(
     file.flush().await.ok()?;
     drop(file);
 
-    tokio::fs::rename(&part_path, &target).await.ok()?;
+    {
+        let _held = server.hold(providers).await?;
+        tokio::fs::rename(&part_path, &target).await.ok()?;
+    }
     part_cleanup.0 = None;
 
     let prune_dir = dir.clone();
@@ -142,6 +157,7 @@ pub async fn resolve_provider_audio_path(
     }
     let registry = current_registry(state).await;
     let provider = registry.get(&provider_id)?;
+    let server = ServerScope::of(provider.as_ref());
     let stream = provider.resolve_stream(kind, &external_id).await?;
     if let Some(local) = stream.local_path.as_deref() {
         let path = PathBuf::from(local);
@@ -160,8 +176,8 @@ pub async fn resolve_provider_audio_path(
     if enabled
         && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
         && let Some(path) = download_remote_stream_to_cache(
-            &state.providers.data_dir,
-            &provider_id,
+            &state.providers,
+            &server,
             &external_id,
             &stream,
             max_bytes_for_mb(max_mb),

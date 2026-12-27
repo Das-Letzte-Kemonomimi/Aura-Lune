@@ -1,6 +1,14 @@
 /** Letters shown in the jump rail; `#` collects digits, symbols and non-Latin scripts. */
 export const JUMP_LETTERS: readonly string[] = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
 
+/** Height (px) of the jump rail: each letter is `h-4.5` in `AlphaJumpRail`. */
+export const RAIL_HEIGHT_PX = JUMP_LETTERS.length * 18;
+
+/** Whether a list of `total` rows, on all its pages together, is at least as tall as the rail. */
+export function railFits(total: number, rowPitchPx: number): boolean {
+  return total * rowPitchPx >= RAIL_HEIGHT_PX;
+}
+
 /** Letters that do not decompose into a base letter plus a combining mark. */
 const FOLDED: Record<string, string> = { Ł: 'L', Ø: 'O', Đ: 'D', Ħ: 'H', Ð: 'D', Þ: 'T', Æ: 'A', Œ: 'O' };
 

@@ -2,6 +2,9 @@
 
 #![cfg(unix)]
 
+use auralune_desktop::commands::integrations::{
+    YOUTUBE_COOKIE_KEY, build_provider_registry, youtube_cookies_file,
+};
 use auralune_desktop::commands::ytdlp_downloads::probe::probe_url_with_command;
 use auralune_desktop::commands::ytdlp_downloads::{
     YtDlpDownloadManager, YtDlpEnqueueRequest, YtDlpJobDto,
@@ -11,6 +14,7 @@ use library::LibraryScanner;
 use lofty::config::WriteOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::tag::{ItemKey, ItemValue, TagItem, TagType};
+use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -389,14 +393,69 @@ async fn failed_download_from_another_site_is_not_run_twice() {
     assert_eq!(logged_runs(&log_file).len(), 1);
 }
 
+/// Loads the providers as signed in and returns the cookie file.
+fn sign_in_to_youtube(data_dir: &std::path::Path) -> PathBuf {
+    let cookie = (
+        YOUTUBE_COOKIE_KEY.to_string(),
+        "SAPISID=first; SID=s1".to_string(),
+    );
+    build_provider_registry(&HashMap::from([cookie]), data_dir);
+    youtube_cookies_file(data_dir)
+}
+
+/// yt-dlp writes its cookies when it ends, here after the sign-out.
+#[tokio::test]
+async fn a_running_download_cannot_undo_a_sign_out() {
+    let sb = TestSandbox::new("sign-out-during-run");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let cookies = sign_in_to_youtube(&sb.root);
+    let (started, signed_out) = (sb.root.join("started"), sb.root.join("signed-out"));
+    let script = sb.fake_ytdlp(&format!(
+        "jar=$(echo \"$all\" | sed 's/.*--cookies \\([^ ]*\\).*/\\1/')\n\
+         echo > '{started}'\n\
+         wait_for '{signed_out}'\n\
+         finish vid1 Song opus\n\
+         printf '.youtube.com\\tTRUE\\t/\\tTRUE\\t2147483647\\tSAPISID\\tsecond\\n' > \"$jar\"",
+        started = started.display(),
+        signed_out = signed_out.display(),
+    ));
+    let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    })
+    .with_youtube_cookies(cookies.clone());
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: "https://music.youtube.com/watch?v=vid1".to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !started.exists() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "yt-dlp never started"
+        );
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    build_provider_registry(&HashMap::new(), &sb.root);
+    std::fs::write(&signed_out, "").unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert!(!cookies.exists());
+}
+
 #[tokio::test]
 async fn signed_in_download_uses_the_youtube_session() {
     let sb = TestSandbox::new("cookies");
     let db = Arc::new(Database::new_in_memory().await.unwrap());
     let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
     let log_file = sb.root.join("runs.log");
-    let cookies = sb.root.join("cookies.txt");
-    std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
+    let cookies = sign_in_to_youtube(&sb.root);
     let script = logging_script(&sb, &log_file, "Signed In", false);
 
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
@@ -417,7 +476,11 @@ async fn signed_in_download_uses_the_youtube_session() {
 
     let runs = logged_runs(&log_file);
     assert_eq!(runs.len(), 1);
-    assert!(runs[0].contains(&format!("--cookies {}", cookies.display())));
+    // A copy: yt-dlp writes to the file it is given when it ends.
+    assert!(runs[0].contains("--cookies "));
+    assert!(!runs[0].contains(&format!("--cookies {}", cookies.display())));
+    let copies = cookies.with_file_name("yt-dlp-runs");
+    assert_eq!(std::fs::read_dir(copies).unwrap().count(), 0);
     assert!(!runs[0].contains("--extractor-args"));
 }
 
@@ -429,11 +492,13 @@ async fn signed_out_download_passes_no_cookie_file() {
     let log_file = sb.root.join("runs.log");
     let script = logging_script(&sb, &log_file, "Guest", false);
 
-    // The sign-in keeps its cookies here, but nobody is signed in: the file does not exist.
+    // Left behind by an earlier sign-in; nobody is signed in now.
+    let cookies = sb.root.join("cookies.txt");
+    std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
     let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
         tokio::process::Command::new(&script)
     })
-    .with_youtube_cookies(sb.root.join("cookies.txt"));
+    .with_youtube_cookies(cookies);
     let job = manager
         .enqueue(YtDlpEnqueueRequest {
             url: "https://music.youtube.com/watch?v=vid1".to_string(),
@@ -1290,4 +1355,108 @@ async fn a_download_from_another_site_records_no_video() {
 
     assert!(finished.items[0].track.is_some());
     assert_eq!(origins(&db).await, []);
+}
+
+#[tokio::test]
+async fn a_finished_download_replaces_the_stream_that_waits_in_the_queue() {
+    let sb = TestSandbox::new("queue-swap");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    let engine = Arc::new(audio_engine::AudioEngine::new().unwrap());
+    let stream = |id: &str, video: &str| domain::queue::QueueItem {
+        id: id.to_string(),
+        track_id: None,
+        uri: format!("auralune-provider://youtube/track/{video}"),
+        title: "Stream".to_string(),
+        artist: "Channel".to_string(),
+        album: None,
+        duration_ms: 1000,
+    };
+    engine.restore_queue(vec![stream("a", "playing"), stream("b", "got")], Some(0));
+    let saves = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let saved = saves.clone();
+    let script = sb.fake_ytdlp("finish got Song opus");
+    let scanner = Arc::new(LibraryScanner::new(sb.cache_dir.clone()));
+    let manager = YtDlpDownloadManager::with_command_factory(db, scanner, move || {
+        tokio::process::Command::new(&script)
+    })
+    .with_queue(engine.clone(), move || {
+        saved.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    });
+
+    let url = "https://music.youtube.com/watch?v=got";
+    let job = enqueue_as(&sb, &manager, url, "original").await;
+    let finished = wait_until_terminal(&manager, &job.id).await;
+
+    let track = finished.items[0].track.as_ref().unwrap().id;
+    let ids: Vec<_> = engine.queue().items.iter().map(|i| i.track_id).collect();
+    assert_eq!(ids, [None, Some(track)]);
+    assert_eq!(saves.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn album_songs_get_their_tags_and_stay_one_album() {
+    let sb = TestSandbox::new("album-tags");
+    let db = Arc::new(Database::new_in_memory().await.unwrap());
+    // As yt-dlp reports them. The numbers in the list are the place on the album.
+    let song = |id: &str, index: u32, artists: &str| {
+        format!(
+            r#"mkdir -p "$out_dir/_/_/_/{id}/Album"
+cp "$fix" "$out_dir/_/_/_/{id}/Album/{id}.opus"
+printf 'AURALUNE_DONE\t{id}\thttps://www.youtube.com/watch?v={id}\t"%s"\t%s\t3\n' "$out_dir/_/_/_/{id}/Album/{id}.opus" '{{"title":"{id}","track":"Song {id}","artists":[{artists}],"album":"Record","release_date":"20130520","playlist_index":{index},"playlist_count":13,"playlist_id":"OLAK5uy_x"}}'
+"#
+        )
+    };
+    let body = [
+        song("one", 2, r#""Band""#),
+        song("two", 7, r#""Band","Guest""#),
+        song("three", 8, r#""Band","Guest","Other""#),
+    ]
+    .concat();
+
+    let job = download_into(
+        &sb,
+        &db,
+        "https://music.youtube.com/playlist?list=OLAK5uy_x",
+        &body,
+    )
+    .await;
+
+    assert_eq!(job.state, DownloadJobState::Completed);
+    let mut songs: Vec<_> = job
+        .items
+        .iter()
+        .map(|item| item.track.as_ref().unwrap())
+        .map(|t| (t.title.as_str(), t.artist.as_str(), t.track_no, t.year))
+        .collect();
+    songs.sort_by_key(|song| song.2);
+    assert_eq!(
+        songs,
+        [
+            ("Song one", "Band", Some(2), Some(2013)),
+            ("Song two", "Band; Guest", Some(7), Some(2013)),
+            ("Song three", "Band; Guest; Other", Some(8), Some(2013)),
+        ]
+    );
+    let albums = db.list_albums().await.unwrap();
+    let albums: Vec<_> = albums
+        .iter()
+        .map(|a| (a.title.as_str(), a.album_artist.as_str()))
+        .collect();
+    assert_eq!(albums, [("Record", "Band")]);
+
+    // A repeat finds the tagged songs and adds no copies.
+    let again = download_into(
+        &sb,
+        &db,
+        "https://music.youtube.com/playlist?list=OLAK5uy_x",
+        &body,
+    )
+    .await;
+    assert_eq!(again.completed_items, 3);
+    assert_eq!(
+        std::fs::read_dir(sb.dest_dir.join("Album"))
+            .unwrap()
+            .count(),
+        3
+    );
 }
