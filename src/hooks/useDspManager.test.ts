@@ -1,7 +1,7 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useDspManager } from './useDspManager';
-import type { PlaybackStatus } from '../types/playback';
+import type { DspPresetRecord, PlaybackStatus } from '../types/playback';
 import { getTranslations } from '../i18n';
 import { invokeMock as mockInvoke } from '../test/ipcMock';
 import { fmt } from '../utils/fmt';
@@ -221,6 +221,72 @@ describe('useDspManager', () => {
         value: JSON.stringify({ engine: 'RubberBand', pitch_semitones: 2, tempo_ratio: 1, rate_ratio: 1 }),
       }),
     );
+  });
+
+  describe('remembers the sound for the next start', () => {
+    const saves = () => mockInvoke.mock.calls.filter(([cmd, args]) =>
+      cmd === 'set_app_setting' && (args as { key?: string }).key === 'dsp_saved_settings');
+
+    async function setupRemembering(remember: 'true' | 'false', profileFails = false) {
+      vi.useFakeTimers();
+      mockInvoke.mockImplementation(async (cmd: string, args?: { key?: string }) => {
+        if (cmd === 'get_app_setting') return args?.key === 'dsp_restore_on_startup' ? remember : null;
+        if (cmd === 'list_dsp_presets' || cmd === 'get_equalizer_presets') return [];
+        if (cmd === 'load_dsp_preset') {
+          return { ...mockStatus, engine: 'SoundTouch', pitch_semitones: 3, tempo_ratio: 1.1, rate_ratio: 0.9 };
+        }
+        if (cmd === 'apply_dsp_profile' && profileFails) throw new Error('engine down');
+        return null;
+      });
+      const hook = setupHook();
+      await act(async () => {});
+      return hook;
+    }
+
+    async function settle(run: () => Promise<unknown>) {
+      await act(async () => {
+        await run();
+      });
+      await act(() => vi.advanceTimersByTimeAsync(300));
+    }
+
+    const saved = (engine: string, pitch: number, tempo: number, rate: number) => [
+      'set_app_setting',
+      {
+        key: 'dsp_saved_settings',
+        value: JSON.stringify({ engine, pitch_semitones: pitch, tempo_ratio: tempo, rate_ratio: rate }),
+      },
+    ];
+
+    afterEach(() => vi.useRealTimers());
+
+    it('saves a loaded preset', async () => {
+      const { result } = await setupRemembering('true');
+      const preset = { id: 1, name: 'Mine', engine: 'SoundTouch', pitch_semitones: 3, tempo_ratio: 1.1, rate_ratio: 0.9 };
+      await settle(() => result.current.handleLoadPreset(preset as DspPresetRecord));
+      expect(saves()).toEqual([saved('SoundTouch', 3, 1.1, 0.9)]);
+    });
+
+    it('saves a vibe, and the plain sound after switching it off', async () => {
+      mockStatus.engine = 'Bypass';
+      const { result } = await setupRemembering('true');
+      await settle(() => result.current.handleApplyDspVibe('slowed'));
+      expect(saves()).toEqual([saved('RubberBand', -2, 0.85, 1)]);
+      await settle(() => result.current.handleApplyDspVibe('slowed'));
+      expect(saves()[1]).toEqual(saved('Bypass', 0, 1, 1));
+    });
+
+    it('does not save a vibe that could not be applied', async () => {
+      const { result } = await setupRemembering('true', true);
+      await settle(() => result.current.handleApplyDspVibe('slowed'));
+      expect(saves()).toEqual([]);
+    });
+
+    it('saves nothing while the option is off', async () => {
+      const { result } = await setupRemembering('false');
+      await settle(() => result.current.handleApplyDspVibe('slowed'));
+      expect(saves()).toEqual([]);
+    });
   });
 
   describe('preamp', () => {

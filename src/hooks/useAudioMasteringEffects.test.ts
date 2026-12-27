@@ -109,6 +109,27 @@ describe('useAudioMasteringEffects', () => {
     expect(showMessage).toHaveBeenCalledWith(loc.notifications.limiterOff);
   });
 
+  it.each([
+    ['set_limiter_enabled', 'handleToggleLimiter', false, 'limiterEnabled'],
+    ['set_stereo_widener', 'handleToggleStereoWidener', true, 'stereoWidenerActive'],
+    ['set_stereo_widener', 'handleStereoWidenerAmountChange', 0.5, 'stereoWidenerActive'],
+  ] as const)('a failed %s leaves the switch of %s unchanged', async (command, handler, value, shown) => {
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === command) throw new Error('engine down');
+      return null;
+    });
+    const { result } = renderHook(() =>
+      useAudioMasteringEffects({ status: baseStatus, setStatus: vi.fn(), showMessage: vi.fn(), loc })
+    );
+    const before = result.current[shown];
+
+    await act(async () => {
+      await (result.current[handler] as (v: typeof value) => Promise<unknown>)(value);
+    });
+
+    expect(result.current[shown]).toBe(before);
+  });
+
   it('applies bass boost through its own stage and never touches the EQ', async () => {
     const setStatus = vi.fn();
     const { result } = renderHook(() =>

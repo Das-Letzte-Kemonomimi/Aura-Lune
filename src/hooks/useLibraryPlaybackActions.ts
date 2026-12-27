@@ -20,7 +20,6 @@ import {
 } from '../utils/playlistOrigins';
 import { useBookmarkActions } from './libraryPlayback/useBookmarkActions';
 import { useFilePlayback } from './libraryPlayback/useFilePlayback';
-import { useSignatureProfiles } from './libraryPlayback/useSignatureProfiles';
 import { useTrackActions } from './libraryPlayback/useTrackActions';
 
 export interface UseLibraryPlaybackActionsOptions {
@@ -363,12 +362,6 @@ export function useLibraryPlaybackActions({
     showMessage,
     loc,
   });
-  const { handleApplySignatureProfile } = useSignatureProfiles({
-    engine: status.engine,
-    setStatus,
-    showMessage,
-    loc,
-  });
   const { handleSaveBookmark, handleDeleteBookmark, handleJumpToBookmark } = useBookmarkActions({
     activeTrackId,
     status,
@@ -394,7 +387,6 @@ export function useLibraryPlaybackActions({
     handlePlayAlbum,
     handleAddAlbumToQueue,
     handleShuffleAll,
-    handleApplySignatureProfile,
     handleSaveBookmark,
     handleDeleteBookmark,
     handleJumpToBookmark,

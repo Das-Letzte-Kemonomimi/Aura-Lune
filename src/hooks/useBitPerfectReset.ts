@@ -4,6 +4,7 @@ import type { Translations } from '../i18n';
 import type { DynamicsState } from '../types/dynamics';
 import type { PlaybackStatus, ProcessingStage } from '../types/playback';
 import type { ParametricEqStateDto } from '../utils/parametricEqMath';
+import { applyDynamicsState, flushDynamicsSave } from '../utils/dynamicsPersistence';
 import { savePeqState } from '../utils/peqPersistence';
 import { isOutputConversion } from '../utils/bitPerfect';
 import { useStableCallback } from './useStableCallback';
@@ -80,13 +81,12 @@ export function useBitPerfectReset({
     if (active.has('bass_boost')) results.push(await effects.handleBassBoostChange(0));
     if (active.has('compressor') || active.has('saturator')) {
       const dynamics = await invoke<DynamicsState>('get_dynamics_state');
-      await invoke('set_dynamics_state', {
-        dynamicsState: {
-          ...dynamics,
-          ...(active.has('compressor') && { compressor: { ...dynamics.compressor, enabled: false } }),
-          ...(active.has('saturator') && { saturator: { ...dynamics.saturator, enabled: false } }),
-        },
+      await applyDynamicsState({
+        ...dynamics,
+        ...(active.has('compressor') && { compressor: { ...dynamics.compressor, enabled: false } }),
+        ...(active.has('saturator') && { saturator: { ...dynamics.saturator, enabled: false } }),
       });
+      await flushDynamicsSave();
     }
     if (active.has('stereo_widener')) results.push(await effects.handleToggleStereoWidener(false));
     if (active.has('crossfeed')) results.push(await audio.handleSetCrossfeed(false, audio.crossfeedPreset));

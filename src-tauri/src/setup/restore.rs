@@ -27,8 +27,8 @@ pub const VOLUME_SETTING_KEY: &str = "playback_volume";
 /// Backend setting that enables/disables restoring the previous playback session on startup.
 pub const RESTORE_SESSION_SETTING: &str = "restore_session_on_startup";
 
-/// Applies the saved sound settings. Returns the saved volume.
-pub(super) fn apply_startup_audio_settings(
+/// Applies the saved sound settings. Returns the saved volume. Public for integration tests.
+pub fn apply_startup_audio_settings(
     engine: &AudioEngine,
     settings: &HashMap<String, String>,
 ) -> Option<f64> {
@@ -49,6 +49,10 @@ pub(super) fn apply_startup_audio_settings(
             ),
             Err(e) => tracing::warn!("Failed to restore the parametric EQ: {e}"),
         }
+    }
+
+    if let Some(json) = settings.get(domain::dynamics::DYNAMICS_SETTING_KEY) {
+        restore_dynamics(engine, json);
     }
 
     if settings.get("dsp_restore_on_startup").map(String::as_str) == Some("true") {
@@ -118,6 +122,23 @@ pub(super) fn apply_startup_audio_settings(
         info!("Restored the saved volume: {:.2}", clamped);
     }
     saved_volume
+}
+
+fn restore_dynamics(engine: &AudioEngine, json: &str) {
+    let saved = match engine.get_dynamics_state().with_saved_json(json) {
+        Ok(saved) => saved,
+        Err(e) => {
+            tracing::warn!("Ignored the unreadable saved dynamics settings: {e}");
+            return;
+        }
+    };
+    match engine.set_dynamics_state(&saved) {
+        Ok(()) => info!(
+            "Restored the saved dynamics (compressor={}, saturator={})",
+            saved.compressor.enabled, saved.saturator.enabled
+        ),
+        Err(e) => tracing::warn!("Failed to restore the dynamics: {e}"),
+    }
 }
 
 /// What the last session left on screen.

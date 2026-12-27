@@ -386,6 +386,30 @@ fn test_parametric_eq_corrupt_saved_state_is_rejected() {
 }
 
 #[test]
+fn saved_dynamics_are_clamped_and_leave_the_limiter_alone() {
+    use domain::dynamics::{DynamicsState, SaturatorMode};
+    let mut current = DynamicsState::default();
+    current.limiter.enabled = false;
+
+    let json = r#"{"compressor":{"enabled":true,"threshold_db":-24.0,"ratio":99.0,"soft_knee":false,"makeup_gain_db":2.0},
+        "saturator":{"enabled":true,"mode":"TapeSaturation","drive":0.0,"warmth":0.3,"mix":5.0},
+        "limiter":{"enabled":true,"ceiling_db":-0.2}}"#;
+    let restored = current.with_saved_json(json).unwrap();
+
+    assert!(restored.compressor.enabled && !restored.compressor.soft_knee);
+    assert_eq!(restored.compressor.threshold_db, -24.0);
+    assert_eq!(restored.compressor.ratio, 20.0);
+    assert_eq!(restored.saturator.mode, SaturatorMode::TapeSaturation);
+    assert_eq!(restored.saturator.drive, 1.0);
+    assert_eq!(restored.saturator.mix, 1.0);
+    assert_eq!(restored.limiter, current.limiter);
+
+    for broken in ["not json", "{}", r#"{"compressor":null,"saturator":null}"#] {
+        assert!(current.with_saved_json(broken).is_err());
+    }
+}
+
+#[test]
 fn test_dsp_models_sanitize_non_finite_inputs() {
     use domain::dynamics::{CompressorConfig, SaturatorConfig, SaturatorMode};
     use domain::equalizer::{EqualizerState, combined_preamp_db};

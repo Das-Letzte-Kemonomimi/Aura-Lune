@@ -49,11 +49,17 @@ export function useAudioMasteringEffects({
     return write;
   });
 
-  const handleToggleLimiter = useStableCallback(async (enabled: boolean) => {
+  /** Sets and saves the limiter without a message. Rejects when that fails. */
+  const applyLimiter = useStableCallback(async (enabled: boolean) => {
+    await invoke('set_limiter_enabled', { enabled });
+    // Only now: the switch must never claim protection that the engine refused.
     setLimiterEnabled(enabled);
+    await setSetting('limiter_enabled', enabled ? 'true' : 'false');
+  });
+
+  const handleToggleLimiter = useStableCallback(async (enabled: boolean) => {
     try {
-      await invoke('set_limiter_enabled', { enabled });
-      await setSetting('limiter_enabled', enabled ? 'true' : 'false');
+      await applyLimiter(enabled);
       showMessage(
         enabled
           ? loc.notifications.limiterOn
@@ -91,11 +97,20 @@ export function useAudioMasteringEffects({
     }
   });
 
-  const handleToggleStereoWidener = useStableCallback(async (active: boolean) => {
+  /** Sets and saves the stereo widener without a message. Rejects when that fails. */
+  const applyStereoWidener = useStableCallback(async (active: boolean, amount?: number) => {
+    await invoke('set_stereo_widener', { active, amount: amount ?? stereoWidenerAmount });
     setStereoWidenerActive(active);
+    if (amount !== undefined) {
+      setStereoWidenerAmount(amount);
+      await setSetting('stereo_widener_amount', amount.toString());
+    }
+    await setSetting('stereo_widener_active', active ? 'true' : 'false');
+  });
+
+  const handleToggleStereoWidener = useStableCallback(async (active: boolean) => {
     try {
-      await invoke('set_stereo_widener', { active, amount: stereoWidenerAmount });
-      await setSetting('stereo_widener_active', active ? 'true' : 'false');
+      await applyStereoWidener(active);
       showMessage(
         active
           ? fmt(loc.notifications.stereoWidenerOn, Math.round(stereoWidenerAmount * 100).toString())
@@ -111,9 +126,9 @@ export function useAudioMasteringEffects({
   const handleStereoWidenerAmountChange = useStableCallback(async (amt: number) => {
     const clamped = Math.max(0, Math.min(1, amt));
     setStereoWidenerAmount(clamped);
-    setStereoWidenerActive(true);
     try {
       await invoke('set_stereo_widener', { active: true, amount: clamped });
+      setStereoWidenerActive(true);
       await setSetting('stereo_widener_amount', clamped.toString());
       await setSetting('stereo_widener_active', 'true');
     } catch (e: unknown) {
@@ -138,5 +153,7 @@ export function useAudioMasteringEffects({
     handleToggleStereoWidener,
     handleStereoWidenerAmountChange,
     handleToggleLimiter,
+    applyLimiter,
+    applyStereoWidener,
   };
 }

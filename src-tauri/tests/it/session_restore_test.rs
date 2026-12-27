@@ -1,7 +1,8 @@
 use audio_engine::AudioEngine;
 use auralune_desktop::commands::playback::status_duration_ms;
 use auralune_desktop::setup::restore::{
-    RESTORE_SESSION_SETTING, restore_startup_state, resume_position_ms,
+    RESTORE_SESSION_SETTING, apply_startup_audio_settings, restore_startup_state,
+    resume_position_ms,
 };
 use auralune_desktop::setup::session::{
     SESSION_SETTING_KEY, SavedSessionState, build_session_snapshot, is_demo_session_state,
@@ -475,4 +476,30 @@ fn restored_track_reports_its_length_before_the_first_play() {
 
     let _ = engine.stop();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_saved_compressor_and_saturator_are_restored_at_startup() {
+    gst::init().expect("gst init");
+    let engine = AudioEngine::new().expect("engine init");
+    engine.set_limiter_enabled(false);
+    let restore = |json: &str| {
+        let settings = HashMap::from([("dynamics_state".to_string(), json.to_string())]);
+        apply_startup_audio_settings(&engine, &settings);
+        engine.get_dynamics_state()
+    };
+
+    let restored = restore(
+        r#"{"compressor":{"enabled":true,"threshold_db":-30.0,"ratio":4.0,"soft_knee":true,"makeup_gain_db":1.0},
+            "saturator":{"enabled":true,"mode":"Overdrive","drive":2.0,"warmth":0.5,"mix":0.5}}"#,
+    );
+    assert!(restored.compressor.enabled && restored.saturator.enabled);
+    assert_eq!(restored.compressor.threshold_db, -30.0);
+    assert!(!restored.limiter.enabled, "the limiter has its own setting");
+
+    assert_eq!(
+        restore("broken"),
+        restored,
+        "an unreadable value changes nothing"
+    );
 }
