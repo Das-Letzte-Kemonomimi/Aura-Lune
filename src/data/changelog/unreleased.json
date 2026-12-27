@@ -214,6 +214,18 @@
     {
       "en": "On Windows, clicking the tray icon now brings back a minimized window instead of hiding it.",
       "pl": "W systemie Windows kliknięcie ikony w zasobniku przywraca teraz zminimalizowane okno, zamiast je ukrywać."
+    },
+    {
+      "en": "Songs downloaded from YouTube now always get a cover: the square album cover where there is one, otherwise a square picture of the video.",
+      "pl": "Utwory pobrane z YouTube zawsze dostają okładkę: kwadratową okładkę albumu, jeśli istnieje, a w innym razie kwadratowy kadr z filmu."
+    },
+    {
+      "en": "Songs downloaded from YouTube now carry the right details: every artist, the release year instead of the upload date, the track number on albums, and clean titles without \"Official Video\".",
+      "pl": "Utwory pobrane z YouTube mają teraz właściwe dane: wszystkich wykonawców, rok wydania zamiast daty przesłania, numer utworu na albumie i czyste tytuły bez „Official Video”."
+    },
+    {
+      "en": "A downloaded album with guest artists now shows up as one album right away instead of being split into several.",
+      "pl": "Pobrany album z gościnnymi wykonawcami od razu pojawia się jako jeden album, zamiast dzielić się na kilka."
     }
   ]
 }
