@@ -61,10 +61,32 @@ pub async fn refresh_library_with_cancel(
     progress: impl Fn(RefreshProgress) + Send + Sync + 'static,
 ) -> Result<RefreshSummary, LibraryError> {
     let reporter: Reporter = Arc::new(progress);
+    let result = run_refresh(scanner, db, roots, mode, backup_path, cancel, &reporter).await;
+    // Songs read before the stop or the failure sit in provisional albums without artist credits,
+    // and a later quick check would find nothing to do.
+    let unfinished = match &result {
+        Ok(summary) => summary.cancelled && summary.has_changes(),
+        Err(_) => true,
+    };
+    if unfinished && let Err(err) = db.reconcile_library().await {
+        warn!("Library regrouping failed: {err}");
+    }
+    result
+}
+
+async fn run_refresh(
+    scanner: &LibraryScanner,
+    db: &Database,
+    roots: &[PathBuf],
+    mode: RefreshMode,
+    backup_path: Option<PathBuf>,
+    cancel: Option<Arc<AtomicBool>>,
+    reporter: &Reporter,
+) -> Result<RefreshSummary, LibraryError> {
     let mut summary = RefreshSummary::default();
     let roots = absolute(roots);
 
-    report(&reporter, RefreshPhase::Preparing, 0, 0);
+    report(reporter, RefreshPhase::Preparing, 0, 0);
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
         return Ok(summary);
@@ -77,7 +99,7 @@ pub async fn refresh_library_with_cancel(
             &roots,
             backup_path.as_deref(),
             cancel,
-            &reporter,
+            reporter,
             None,
         )
         .await;
@@ -130,7 +152,7 @@ pub async fn refresh_library_with_cancel(
         db,
         mode,
         cancel: cancel.clone(),
-        reporter: &reporter,
+        reporter,
     };
     reader
         .read(&mut scan_state, &check.walk_dirs, &mut summary)
@@ -154,7 +176,7 @@ pub async fn refresh_library_with_cancel(
         if summary.cancelled {
             return Ok(summary);
         }
-        relink_missing(db, gone, &reporter, &mut summary).await?;
+        relink_missing(db, gone, reporter, &mut summary).await?;
     }
     if is_cancelled(cancel.as_ref()) {
         summary.cancelled = true;
@@ -167,7 +189,7 @@ pub async fn refresh_library_with_cancel(
         &rows,
         &statuses,
         cancel.as_deref(),
-        &reporter,
+        reporter,
         &mut summary,
     )
     .await?;
@@ -176,8 +198,8 @@ pub async fn refresh_library_with_cancel(
         return Ok(summary);
     }
 
-    regroup(db, &reporter, &mut summary).await?;
-    report(&reporter, RefreshPhase::Finishing, 0, 0);
+    regroup(db, reporter, &mut summary).await?;
+    report(reporter, RefreshPhase::Finishing, 0, 0);
     db.optimize().await?;
     db.optimize_search_index().await?;
 
