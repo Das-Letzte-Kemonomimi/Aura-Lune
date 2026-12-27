@@ -370,6 +370,13 @@ pub async fn regroup_library(state: &AppState) {
     regroup_library_locked(state).await;
 }
 
+/// Regroups albums and artists once no other library job runs. For songs such a job may not have
+/// seen, so that its own regrouping does not cover them.
+pub async fn regroup_library_in_turn(state: &AppState) {
+    let _guard = state.jobs.library.lock.lock().await;
+    regroup_library_locked(state).await;
+}
+
 /// Regroups a library that an older version grouped, once per [`GROUPING_RULES_VERSION`]. A copy
 /// of the database is kept first; without one the library is left alone until the next start.
 pub(crate) async fn run_startup_regrouping(app: &AppHandle, state: &AppState) {

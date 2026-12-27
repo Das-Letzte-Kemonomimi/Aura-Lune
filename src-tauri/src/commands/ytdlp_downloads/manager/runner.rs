@@ -5,6 +5,7 @@ use super::staging::{Staging, remove_abandoned, unreported_songs};
 use super::*;
 use crate::commands::integrations::search::youtube_cookies::CookieCopy;
 use crate::commands::ytdlp_downloads::args::{ID_BYTES, STAGING_DEPTH};
+use crate::commands::ytdlp_downloads::cover::CoverFetcher;
 use std::collections::HashSet;
 
 const YTDLP_JOB_TIMEOUT: Duration = Duration::from_secs(60 * 60);
@@ -41,7 +42,10 @@ fn done_song(line: Option<YtDlpStdoutLine>) -> Option<StagedSong> {
         path: filepath,
         video_id,
         page_url: source_url,
-        title: info.and_then(|i| i.track.or(i.title)),
+        title: info
+            .as_ref()
+            .and_then(|i| i.track.clone().or_else(|| i.title.clone())),
+        info,
         listed_entries,
     })
 }
@@ -81,9 +85,11 @@ impl YtDlpDownloadManager {
             audio_fmt,
             attempt_dir: PathBuf::new(),
             claimed: Default::default(),
+            covers: CoverFetcher::new(cancel_rx.clone()),
             reported: HashSet::new(),
             lock_file: staging.lock_file(),
             keep_staging: false,
+            library_grew: false,
         };
 
         let mut outcome = self
@@ -94,6 +100,10 @@ impl YtDlpDownloadManager {
             outcome = self
                 .run_attempt(&job_id, &mut cancel_rx, &staging, &mut delivery, 2)
                 .await;
+        }
+
+        if delivery.library_grew {
+            self.regroup_library().await;
         }
 
         // Before the job reads as ended, so that nothing of it is left by then.
@@ -278,6 +288,7 @@ impl YtDlpDownloadManager {
                     finished.extend(done_song(line));
                 }
             }
+            delivery.covers.stop();
             for song in finished {
                 self.take_song(job_id, delivery, song).await;
             }
@@ -366,6 +377,7 @@ impl YtDlpDownloadManager {
                 video_id,
                 page_url: None,
                 title: None,
+                info: None,
                 listed_entries: None,
             };
             self.take_song(job_id, delivery, song).await;

@@ -59,11 +59,13 @@ pub(super) fn largest_thumbnail(val: &Value) -> Option<String> {
 /// Asks Google's image host for a larger rendition of square artwork. Lists come with 120 px
 /// thumbnails, which look soft on a card. Any other URL is returned unchanged.
 pub(super) fn upscale_art_url(url: String) -> String {
-    larger_art_url(&url).unwrap_or(url)
+    square_art_url(&url, LARGE_ART_PX).unwrap_or(url)
 }
 
-/// The size sits at the end of the URL as `=w120-h120`, possibly followed by more flags.
-fn larger_art_url(url: &str) -> Option<String> {
+/// The address of the same square artwork with sides of `px`. None if it is not square artwork of
+/// Google's image host, or not smaller than that. The size sits at the end of the URL as
+/// `=w120-h120`, possibly followed by more flags.
+pub fn square_art_url(url: &str, px: u32) -> Option<String> {
     let host = url.strip_prefix("https://")?.split('/').next()?;
     if !(host.ends_with(".googleusercontent.com") || host.ends_with(".ggpht.com")) {
         return None;
@@ -76,8 +78,7 @@ fn larger_art_url(url: &str) -> Option<String> {
     let (height, flags) = rest.split_at(digits);
     let width: u32 = width.parse().ok()?;
     let height: u32 = height.parse().ok()?;
-    (width == height && width < LARGE_ART_PX)
-        .then(|| format!("{base}=w{LARGE_ART_PX}-h{LARGE_ART_PX}{flags}"))
+    (width == height && width < px).then(|| format!("{base}=w{px}-h{px}{flags}"))
 }
 
 pub(super) fn responsive_thumb(item: &Value) -> Option<String> {
