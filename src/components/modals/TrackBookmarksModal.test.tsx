@@ -80,3 +80,41 @@ describe('TrackBookmarksModal delete all', () => {
     );
   });
 });
+
+describe('TrackBookmarksModal time field', () => {
+  const add = async (time: string) => {
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_track_bookmarks' ? bookmarks : undefined));
+    render(
+      <TrackBookmarksModal
+        trackId={7}
+        trackTitle="Song"
+        currentPositionMs={5000}
+        durationMs={7_200_000}
+        onSeek={vi.fn()}
+        onClose={vi.fn()}
+        currentLang="en"
+      />,
+    );
+    await screen.findByText('Intro');
+    fireEvent.change(screen.getByLabelText(loc.trackBookmarks.timePlaceholder), { target: { value: time } });
+    fireEvent.click(screen.getByRole('button', { name: loc.trackBookmarks.addBookmark }));
+  };
+
+  it.each([
+    ['1:02:03', 3_723_000],
+    ['1:24', 84_000],
+    ['90', 90],
+    ['', 5000],
+  ])('saves "%s" at %i ms', async (time, positionMs) => {
+    await add(time);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('add_track_bookmark', { trackId: 7, name: 'Point 3', positionMs }),
+    );
+  });
+
+  it('reports a time it cannot read and saves nothing', async () => {
+    await add('soon');
+    expect(await screen.findByText(loc.player.invalidTimeFormat)).toBeTruthy();
+    expect(invokeMock).not.toHaveBeenCalledWith('add_track_bookmark', expect.anything());
+  });
+});

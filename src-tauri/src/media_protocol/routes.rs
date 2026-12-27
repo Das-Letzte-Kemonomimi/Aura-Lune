@@ -11,6 +11,12 @@ pub fn track_cover_url(track_id: i64, version: &str) -> String {
     )
 }
 
+/// The version of a library track's own artwork: it changes when the file does, because answers
+/// are cached for a year. `src/utils/trackCover.ts` builds the same one.
+pub fn track_cover_version(modified_time: i64, file_size: i64) -> String {
+    format!("{modified_time}-{file_size}")
+}
+
 /// Builds a media URL for the audio engine's currently loaded non-library track artwork.
 pub fn current_cover_url(version: &str) -> String {
     format!(

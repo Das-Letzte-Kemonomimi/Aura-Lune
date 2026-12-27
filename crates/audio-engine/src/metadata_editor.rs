@@ -1,11 +1,12 @@
 use crate::TagError;
+use crate::tag_file::save_tags;
 use domain::genre::{join_genres, split_genres};
 use domain::release_year::release_year;
-use lofty::config::WriteOptions;
-use lofty::file::{AudioFile, TaggedFile, TaggedFileExt};
+use lofty::file::{TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey, ItemValue, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 /// DTO for reading and writing a track's full audio tags.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -177,7 +178,7 @@ fn can_save_year(file: &TaggedFile, kind: TagType) -> bool {
         && ItemKey::supported_keys(kind).contains(&ItemKey::RecordingDate)
 }
 
-/// Writes the modified tags straight into the audio file.
+/// Writes the modified tags to the audio file.
 pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(), TagError> {
     let mut tagged_file = Probe::open(path)
         .map_err(|e| TagError::Open {
@@ -205,12 +206,8 @@ pub fn write_track_metadata(path: &str, meta: &TrackMetadataFullDto) -> Result<(
         }
     }
 
-    tagged_file
-        .save_to_path(path, WriteOptions::default())
-        .map_err(|e| TagError::Write {
-            path: path.to_string(),
-            message: e.to_string(),
-        })?;
-
-    Ok(())
+    save_tags(&tagged_file, Path::new(path)).map_err(|e| TagError::Write {
+        path: path.to_string(),
+        message: e.to_string(),
+    })
 }

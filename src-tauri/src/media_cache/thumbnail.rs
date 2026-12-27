@@ -8,6 +8,10 @@ const THUMBNAIL_CACHE_BUDGET_BYTES: u64 = 384 * 1024 * 1024;
 /// A used thumbnail is marked again only when the last mark is older than this.
 const THUMBNAIL_TOUCH_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// Part of the name of a song's thumbnail. Raise it when another picture of the tags is taken, so
+/// that thumbnails of the old one are made again; the unused files go with the disk budget.
+pub(super) const SONG_COVER_RULE: u32 = 1;
+
 static THUMBNAIL_PRUNE: PruneGate = PruneGate::new(200, Duration::from_secs(600));
 
 static THUMBNAIL_DISK_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -204,7 +208,7 @@ pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
         && let Some(pic) = tagged_file
             .primary_tag()
             .or_else(|| tagged_file.first_tag())
-            .and_then(|tag| tag.pictures().first())
+            .and_then(library::cover_picture)
         && let Some(jpeg) = thumbnail_jpeg_bytes(pic.data(), edge)
     {
         if let Some(dp) = disk_path {

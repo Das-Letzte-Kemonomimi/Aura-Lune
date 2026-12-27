@@ -26,6 +26,7 @@ pub const UI_SETTING_KEYS: &[&str] = &[
     "dsp_default_engine",
     "dsp_restore_on_startup",
     "dsp_saved_settings",
+    "dynamics_state",
     "eq_enabled_on_startup",
     "lastfm_custom_key",
     "lastfm_custom_secret",

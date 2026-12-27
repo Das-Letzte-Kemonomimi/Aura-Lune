@@ -1,6 +1,8 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, renderHook, act, waitFor } from '@testing-library/react';
 import { invokeMock } from '../test/ipcMock';
+import { PROVIDERS_CHANGED_EVENT } from './useProvidersConfig';
+import { useSearchCategories } from './useSearchCategories';
 import { useSearchIntegrations } from './useSearchIntegrations';
 import type { ProviderStatus } from '../types/integrations';
 
@@ -430,6 +432,165 @@ describe('useSearchIntegrations', () => {
     expect(result.current.searchQuery).toBe('ado');
   });
 
+  /** An answer the test gives when it wants to. */
+  function pending<T>() {
+    let resolve: (value: T) => void = () => {};
+    const promise = new Promise<T>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  const ALBUM = {
+    id: 'alb1',
+    provider_id: 'youtube',
+    kind: 'album' as const,
+    title: 'Kyougen',
+    subtitle: 'Ado',
+    album: null,
+    duration_ms: null,
+    cover_url: null,
+    explicit: false,
+    browse_params: null,
+  };
+  const category = (providerId: string, id: string) => ({
+    id,
+    provider_id: providerId,
+    title: id,
+    params: null,
+    cover_url: 'https://img.example/cover.jpg',
+    section: null,
+    accent_color: null,
+  });
+
+  it('shows the page asked for last when an album is still loading', async () => {
+    const collection = pending<unknown>();
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_query') return { provider_id: 'youtube', query: 'ado', items: [ALBUM] };
+      if (cmd === 'search_get_collection') return collection.promise;
+      if (cmd === 'search_browse_category_detail') return { sections: [], is_complete: true };
+      return null;
+    });
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+
+    act(() => void result.current.openCollection(ALBUM));
+    expect(result.current.isLoadingCollection).toBe(true);
+    await act(() => result.current.runSearch('ado'));
+    expect(result.current.isLoadingCollection).toBe(false);
+    expect(result.current.searchResults).not.toBeNull();
+
+    act(() => void result.current.openCollection(ALBUM));
+    await act(() => result.current.openCategory(category('youtube', 'rock')));
+    expect(result.current.isLoadingCollection).toBe(false);
+
+    // The late album does not open over the page.
+    await act(async () => collection.resolve({ ...ALBUM, tracks: [] }));
+    expect(result.current.selectedCollection).toBeNull();
+  });
+
+  it('ends a search or category page that an opened album overtakes', async () => {
+    const never = new Promise(() => {});
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST];
+      if (cmd === 'search_browse_categories') return [];
+      if (cmd === 'search_query' || cmd === 'search_browse_category_detail') return never;
+      if (cmd === 'search_get_collection') return { ...ALBUM, tracks: [] };
+      return null;
+    });
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.isLoadingProviders).toBe(false));
+
+    act(() => void result.current.runSearch('ado'));
+    expect(result.current.isSearching).toBe(true);
+    await act(() => result.current.openCollection(ALBUM));
+    expect(result.current.isSearching).toBe(false);
+
+    act(() => void result.current.openCategory(category('youtube', 'rock')));
+    expect(result.current.isLoadingCategoryDetail).toBe(true);
+    act(() => void result.current.runSearch('ado'));
+    expect(result.current.isLoadingCategoryDetail).toBe(false);
+    act(() => void result.current.openCategory(category('youtube', 'rock')));
+    expect(result.current.isSearching).toBe(false);
+    await act(() => result.current.openCollection(ALBUM));
+    expect(result.current.isLoadingCategoryDetail).toBe(false);
+  });
+
+  it('keeps the browse page of one provider apart from another that answers late', async () => {
+    const server: ProviderStatus = {
+      ...NAVIDROME_OUT,
+      is_enabled: true,
+      auth_status: { kind: 'signed_in', account_label: 'Ada' },
+    };
+    const slow: Record<string, ReturnType<typeof pending<unknown>>> = {
+      youtube: pending(),
+      navidrome: pending(),
+    };
+    const asked: string[] = [];
+    invokeMock.mockImplementation(async (cmd: string, args?: { providerId: string }) => {
+      if (cmd === 'search_providers_list') return [YT_GUEST, server];
+      if (cmd === 'search_set_active_provider') {
+        return { ...(args?.providerId === 'youtube' ? YT_GUEST : server), is_active: true };
+      }
+      if (cmd === 'search_browse_categories') {
+        asked.push(args!.providerId);
+        return slow[args!.providerId].promise;
+      }
+      if (cmd === 'search_get_user_library') return { sections: [], is_complete: true };
+      return null;
+    });
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(asked).toEqual(['youtube']));
+
+    await act(() => result.current.selectProvider('navidrome'));
+    expect(asked).toEqual(['youtube', 'navidrome']);
+    await act(async () => slow.youtube.resolve([category('youtube', 'late')]));
+    expect(result.current.isLoadingCategories).toBe(true);
+    expect(result.current.categories).toEqual([]);
+
+    await act(async () => slow.navidrome.resolve([category('navidrome', 'rock')]));
+    expect(result.current.isLoadingCategories).toBe(false);
+    expect(result.current.categories.map((c) => c.id)).toEqual(['rock']);
+
+    // A switch empties the page at once, not when the next provider answers.
+    slow.youtube = pending();
+    await act(() => result.current.selectProvider('youtube'));
+    expect(result.current.categories).toEqual([]);
+    expect(result.current.isLoadingCategories).toBe(true);
+  });
+
+  it('stops the loading state when the next browse page needs no request', async () => {
+    const slow = pending<unknown>();
+    invokeMock.mockImplementation(async (cmd: string, args?: { providerId: string }) => {
+      if (cmd !== 'search_browse_categories') return null;
+      return args?.providerId === 'youtube' ? [category('youtube', 'rock')] : slow.promise;
+    });
+    const server: ProviderStatus = { ...NAVIDROME_OUT, auth_status: { kind: 'signed_in', account_label: 'Ada' } };
+    const shown = { current: 'youtube' };
+    const { result } = renderHook(() => useSearchCategories(shown));
+    const load = (provider: ProviderStatus) => {
+      shown.current = provider.id;
+      return result.current.loadCategoriesFor(provider);
+    };
+    await act(() => load(YT_GUEST));
+
+    const withoutBrowse = { ...YT_GUEST, capabilities: { ...YT_GUEST.capabilities, supports_browse: false } };
+    for (const next of [YT_GUEST, withoutBrowse, { ...YT_GUEST, auth_status: { kind: 'signed_out' as const } }]) {
+      act(() => void load(server));
+      expect(result.current.isLoadingCategories).toBe(true);
+      await act(() => load(next));
+      expect(result.current.isLoadingCategories).toBe(false);
+    }
+
+    act(() => void load(server));
+    act(() => result.current.clearCategories());
+    expect(result.current.isLoadingCategories).toBe(false);
+    await act(async () => slow.resolve([category('navidrome', 'late')]));
+    expect(result.current.categories).toEqual([]);
+  });
+
   it('caches opened category sections and forces reload on retryBrowse', async () => {
     let browseCalls = 0;
     let detailCalls = 0;
@@ -451,7 +612,7 @@ describe('useSearchIntegrations', () => {
       }
       if (cmd === 'search_browse_category_detail') {
         detailCalls += 1;
-        return [{ id: 'sec-1', title: 'Featured', items: [] }];
+        return { sections: [{ id: 'sec-1', title: 'Featured', items: [] }], is_complete: true };
       }
       return null;
     });
@@ -474,5 +635,79 @@ describe('useSearchIntegrations', () => {
       await result.current.retryBrowse();
     });
     expect(browseCalls).toBe(2);
+  });
+
+  it('asks again for a page and a library that could only be loaded in part', async () => {
+    const answers: Record<string, number> = { search_browse_category_detail: 0, search_get_user_library: 0 };
+    const section = (id: string) => ({ id, title: id, items: [] });
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') {
+        return [{ ...YT_GUEST, auth_status: { kind: 'signed_in', label: 'Ada' } }];
+      }
+      if (cmd === 'search_browse_categories') {
+        return [{ id: 'rock', provider_id: 'youtube', title: 'Rock', params: null, cover_url: null }];
+      }
+      if (cmd in answers) {
+        answers[cmd] += 1;
+        return answers[cmd] === 1
+          ? { sections: [section('albums')], is_complete: false }
+          : { sections: [section('albums'), section('songs')], is_complete: true };
+      }
+      return null;
+    });
+
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.categories).toHaveLength(1));
+    const category = result.current.categories[0];
+    const open = () => act(() => result.current.openCategory(category));
+
+    await open();
+    expect(result.current.categorySections).toHaveLength(1);
+    await open();
+    expect(result.current.categorySections).toHaveLength(2);
+    await open();
+    expect(answers.search_browse_category_detail).toBe(2);
+
+    const provider = result.current.providers[0];
+    const loader = renderHook(() => useSearchCategories({ current: provider.id }));
+    const library = () => loader.result.current.userLibrarySections;
+    answers.search_get_user_library = 0;
+
+    await act(() => loader.result.current.loadCategoriesFor(provider));
+    await waitFor(() => expect(library()).toHaveLength(1));
+    await act(() => loader.result.current.loadCategoriesFor(provider));
+    await waitFor(() => expect(library()).toHaveLength(2));
+    await act(() => loader.result.current.loadCategoriesFor(provider));
+    expect(answers.search_get_user_library).toBe(2);
+  });
+
+  it('does not show the pages of another account of the same provider', async () => {
+    let account = 'ado @ one.local';
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') {
+        return [{ ...YT_GUEST, auth_status: { kind: 'signed_in', account_label: account } }];
+      }
+      if (cmd === 'search_browse_categories') {
+        return [{ id: 'rock', provider_id: 'youtube', title: account, params: null, cover_url: null }];
+      }
+      if (cmd === 'search_browse_category_detail' || cmd === 'search_get_user_library') {
+        return { sections: [{ id: 's', title: account, items: [] }], is_complete: true };
+      }
+      return null;
+    });
+    const { result } = renderHook(() => useSearchIntegrations({}));
+    await waitFor(() => expect(result.current.userLibrarySections[0]?.title).toBe('ado @ one.local'));
+    await act(() => result.current.openCategory(result.current.categories[0]));
+
+    // Settings has its own copy of the providers and reports a change with an event.
+    account = 'ado @ two.local';
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT, { detail: 0 }));
+    });
+
+    await waitFor(() => expect(result.current.userLibrarySections[0]?.title).toBe('ado @ two.local'));
+    expect(result.current.categories[0].title).toBe('ado @ two.local');
+    await act(() => result.current.openCategory(result.current.categories[0]));
+    expect(result.current.categorySections[0].title).toBe('ado @ two.local');
   });
 });

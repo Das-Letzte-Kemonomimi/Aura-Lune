@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// Stands in for a backend that is still connecting (the D-Bus session bus can take a while).
 ///
-/// Until [`attach`](Self::attach) it keeps the newest track, state and volume, and hands them to
-/// the backend then. Seeks are dropped: nothing can show them yet.
+/// Until [`attach`](Self::attach) it keeps the newest track, state, volume and position, and hands
+/// them to the backend then.
 #[derive(Default)]
 pub struct LateMediaControls {
     backend: OnceLock<Arc<dyn MediaControls>>,
@@ -19,6 +19,8 @@ struct Pending {
     track: Option<MediaTrackInfo>,
     state: Option<PlaybackState>,
     volume: Option<f64>,
+    /// The last seek in `track`, such as the place where a restored song resumes.
+    position_ms: Option<u64>,
 }
 
 impl LateMediaControls {
@@ -38,6 +40,9 @@ impl LateMediaControls {
         }
         if let Some(volume) = kept.volume {
             backend.update_volume(volume);
+        }
+        if let Some(position_ms) = kept.position_ms {
+            backend.emit_seeked(position_ms);
         }
         let _ = self.backend.set(backend);
     }
@@ -65,7 +70,17 @@ impl MediaControls for LateMediaControls {
                     backend.update_track(info);
                 }
             },
-            |pending| pending.track = info.take(),
+            |pending| {
+                let info = info.take();
+                let is_same = match (&pending.track, &info) {
+                    (Some(old), Some(new)) => old.is_same_song(new),
+                    _ => false,
+                };
+                if !is_same {
+                    pending.position_ms = None;
+                }
+                pending.track = info;
+            },
         );
     }
 
@@ -84,7 +99,10 @@ impl MediaControls for LateMediaControls {
     }
 
     fn emit_seeked(&self, position_ms: u64) {
-        self.deliver(|backend| backend.emit_seeked(position_ms), |_| {});
+        self.deliver(
+            |backend| backend.emit_seeked(position_ms),
+            |pending| pending.position_ms = Some(position_ms),
+        );
     }
 
     /// `true` while connecting: what is sent then is kept for the backend.

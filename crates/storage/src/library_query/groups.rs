@@ -64,6 +64,11 @@ impl Database {
         Ok(groups)
     }
 
+    /// The first row of every A–Z bucket, in list order. `#` holds everything that does not start
+    /// with a plain letter, on either side of A–Z.
+    ///
+    /// `col` leads the order of the page, so the rows of one first character are always together
+    /// and counting them is enough. The value is not trimmed, as the list does not trim it either.
     pub(super) async fn compute_letter_offsets(
         &self,
         q: &LibraryTrackQuery,
@@ -72,39 +77,31 @@ impl Database {
         now_secs: i64,
     ) -> Result<Vec<(String, u64)>, StorageError> {
         let (filter_sql, args) = where_sql(q, scope, now_secs);
-        let dir_desc = q.sort_order.eq_ignore_ascii_case("desc");
+        let dir = if q.sort_order.eq_ignore_ascii_case("desc") {
+            "DESC"
+        } else {
+            "ASC"
+        };
         let sql = format!(
-            "SELECT CASE WHEN UPPER(SUBSTR(TRIM(COALESCE({col}, '')), 1, 1)) BETWEEN 'A' AND 'Z' \
-             THEN UPPER(SUBSTR(TRIM(COALESCE({col}, '')), 1, 1)) ELSE '#' END AS bucket, \
-             COUNT(*) AS cnt \
+            "SELECT UPPER(SUBSTR({col}, 1, 1)) AS first_char, COUNT(*) \
              {} {filter_sql} \
-             GROUP BY bucket;",
+             GROUP BY SUBSTR({col}, 1, 1) COLLATE NOCASE \
+             ORDER BY SUBSTR({col}, 1, 1) COLLATE NOCASE {dir};",
             from_sql(&[&filter_sql])
         );
-        let rows = sqlx::query_with(sqlx::AssertSqlSafe(sql), args)
+        let rows: Vec<(Option<String>, i64)> = sqlx::query_as_with(sqlx::AssertSqlSafe(sql), args)
             .fetch_all(&self.pool)
             .await?;
-        let mut buckets: Vec<(String, u64)> = rows
-            .into_iter()
-            .map(|r| {
-                let bucket: String = r.get("bucket");
-                let cnt: i64 = r.get("cnt");
-                (bucket, cnt.max(0) as u64)
-            })
-            .collect();
-        buckets.sort_by(|a, b| {
-            let ord = u8::from(a.0 == "#")
-                .cmp(&u8::from(b.0 == "#"))
-                .then_with(|| a.0.cmp(&b.0));
-            if dir_desc { ord.reverse() } else { ord }
-        });
         let mut offset = 0u64;
-        let mut out = Vec::with_capacity(buckets.len());
-        for (bucket, cnt) in buckets {
-            if cnt > 0 {
+        let mut out: Vec<(String, u64)> = Vec::new();
+        for (first_char, count) in rows {
+            let bucket = first_char
+                .filter(|c| c.starts_with(|c: char| c.is_ascii_uppercase()))
+                .unwrap_or_else(|| "#".to_string());
+            if !out.iter().any(|(seen, _)| *seen == bucket) {
                 out.push((bucket, offset));
-                offset += cnt;
             }
+            offset += count.max(0) as u64;
         }
         Ok(out)
     }

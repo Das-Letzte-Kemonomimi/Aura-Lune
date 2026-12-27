@@ -94,6 +94,22 @@ describe('useProvidersConfig', () => {
     expect(result.current.activeProvider?.id).toBe('youtube');
   });
 
+  it('keeps the error when the sign-out for guest mode is refused', async () => {
+    const signedIn: ProviderStatus = { ...YT_GUEST, auth_status: { kind: 'signed_in', account_label: 'Ada' } };
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'search_providers_list') return [signedIn];
+      if (cmd === 'search_provider_sign_out') throw new Error('Unlock the keyring');
+      if (cmd === 'search_set_active_provider') return signedIn;
+      return null;
+    });
+    const { result } = renderHook(() => useProvidersConfig());
+    await waitFor(() => expect(result.current.providers).toHaveLength(1));
+
+    await act(() => result.current.switchToGuestMode());
+
+    expect(result.current.authError).toContain('Unlock the keyring');
+  });
+
   it('loads the tools status and refreshes it when External tools changes something', async () => {
     let current = toolsStatus('system', 'system');
     invokeMock.mockImplementation(async (cmd: string) => {

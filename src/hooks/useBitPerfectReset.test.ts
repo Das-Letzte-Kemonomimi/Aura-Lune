@@ -74,6 +74,10 @@ describe('useBitPerfectReset', () => {
         limiter: { enabled: true, ceiling_db: -0.2 },
       },
     });
+    expect(invokeMock).toHaveBeenCalledWith('set_app_setting', {
+      key: 'dynamics_state',
+      value: JSON.stringify({ compressor: { enabled: false, ratio: 3 }, saturator: { enabled: false, drive: 2 } }),
+    });
   });
 
   it('turns crossfade off, so the next change of track is not mixed', async () => {

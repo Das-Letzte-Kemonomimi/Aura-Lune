@@ -2,7 +2,7 @@
 
 use super::*;
 use domain::queue::{QueueCleanupAction, QueueMutationAck};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 impl AudioEngine {
     /// Runs `f` on a borrowed reference to the queue without cloning it.
@@ -77,6 +77,12 @@ impl AudioEngine {
     ) -> bool {
         let mut q = self.queue.lock_safe();
         q.update_item_metadata_by_uri(uri, title, artist, album, duration_ms)
+    }
+
+    /// Puts other items in place of the waiting ones with the addresses in `by_uri`, see
+    /// [`PlaybackQueue::replace_waiting_items`].
+    pub fn replace_waiting_items(&self, by_uri: &HashMap<String, QueueItem>) -> bool {
+        self.queue.lock_safe().replace_waiting_items(by_uri)
     }
 
     /// Sets or adds the current active track to the queue.

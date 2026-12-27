@@ -4,7 +4,7 @@ use crate::{Database, StorageError};
 use tracing::warn;
 
 /// The newest `PRAGMA user_version`, the one [`Database::run_migrations`] ends with.
-pub const SCHEMA_VERSION: i32 = 30;
+pub const SCHEMA_VERSION: i32 = 31;
 
 /// The oldest release that still works with a library of [`SCHEMA_VERSION`]. The app offers to go
 /// back to the previous release only from this one on. Raise it to the release being prepared when a
@@ -384,6 +384,9 @@ impl Database {
         }
         if user_version < 30 {
             self.migrate_v30().await?;
+        }
+        if user_version < 31 {
+            self.migrate_v31().await?;
         }
 
         // The tables are in place, so the library can be used. What follows is not worth stopping

@@ -413,3 +413,166 @@ describe('usePlaybackQueue undo', () => {
     expect(notices.at(-1)?.action).toBeUndefined();
   });
 });
+
+describe('usePlaybackQueue reloads that overlap an edit', () => {
+  const row = (id: string) => ({ id, track_id: null, uri: id, title: id, artist: '', album: null, duration_ms: 1 });
+  /** The backend: rows and revision as of now, and get_queue replies that wait for `release`. */
+  let backend: { ids: string[]; revision: number };
+  let waiting: (() => void)[];
+  let hold: boolean;
+  let holdEdit: Promise<void> | null;
+  let failEdit: boolean;
+  let reloads: number;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    backend = { ids: ['a', 'b', 'c'], revision: 1 };
+    waiting = [];
+    hold = false;
+    holdEdit = null;
+    failEdit = false;
+    reloads = 0;
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === 'get_queue') {
+        reloads += 1;
+        const reply = {
+          items: backend.ids.map(row),
+          current_index: 0,
+          loop_mode: 'None',
+          shuffle: false,
+          shuffle_order: [],
+          shuffle_cursor: 0,
+          items_revision: backend.revision,
+        };
+        if (hold) await new Promise<void>((resolve) => waiting.push(resolve));
+        return reply;
+      }
+      if (cmd !== 'reorder_queue') return null;
+      if (failEdit) {
+        await holdEdit;
+        throw new Error('refused');
+      }
+      const { fromIdx, toIdx } = args as { fromIdx: number; toIdx: number };
+      const [moved] = backend.ids.splice(fromIdx, 1);
+      backend.ids.splice(toIdx, 0, moved);
+      backend.revision += 1;
+      const ack = { items_revision: backend.revision, current_index: 0, shuffle_cursor: 0, item_count: backend.ids.length };
+      await holdEdit;
+      return ack;
+    });
+  });
+
+  async function setup() {
+    const hook = renderHook(() => usePlaybackQueue());
+    await act(() => hook.result.current.refreshQueue());
+    reloads = 0;
+    return { ...hook, ids: () => hook.result.current.queue.items.map((i) => i.id) };
+  }
+
+  it('drops the older reply when it arrives while the edit is pending, and reloads after the edit', async () => {
+    const { result, ids } = await setup();
+    let finishEdit = () => {};
+    holdEdit = new Promise((resolve) => (finishEdit = resolve));
+    hold = true;
+    act(() => void result.current.refreshQueue());
+    act(() => void result.current.moveQueueItem(2, 0));
+    hold = false;
+    await act(async () => waiting[0]());
+    expect(ids()).toEqual(['c', 'a', 'b']);
+    expect(reloads).toBe(1);
+
+    await act(async () => finishEdit());
+    expect(ids()).toEqual(['c', 'a', 'b']);
+    expect(reloads).toBe(2);
+  });
+
+  it('drops the older reply when it arrives after the edit was confirmed, and reloads once', async () => {
+    const { result, ids } = await setup();
+    hold = true;
+    act(() => void result.current.refreshQueue());
+    await act(() => result.current.moveQueueItem(2, 0));
+    hold = false;
+    await act(async () => waiting[0]());
+    expect(ids()).toEqual(['c', 'a', 'b']);
+    expect(result.current.queue.items_revision).toBe(2);
+    expect(reloads).toBe(2);
+  });
+
+  it('still shows rows added by the reload when the overlapping edit fails', async () => {
+    const { result, ids } = await setup();
+    backend = { ids: ['a', 'b', 'c', 'd'], revision: 2 };
+    failEdit = true;
+    hold = true;
+    act(() => void result.current.refreshQueue());
+    await act(async () => {
+      const edit = result.current.moveQueueItem(2, 0);
+      hold = false;
+      waiting[0]();
+      await edit;
+    });
+    expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('does not lose a reload that arrived before the edit failed', async () => {
+    const { result, ids } = await setup();
+    let finishEdit = () => {};
+    holdEdit = new Promise((resolve) => (finishEdit = resolve));
+    failEdit = true;
+    act(() => void result.current.moveQueueItem(2, 0));
+    backend = { ids: ['a', 'b', 'c', 'd'], revision: 2 };
+    await act(() => result.current.refreshQueue());
+    await act(async () => finishEdit());
+    expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('asks again on the next status when the reload after an edit failed', async () => {
+    const { result, ids } = await setup();
+    hold = true;
+    act(() => void result.current.refreshQueue());
+    await act(() => result.current.moveQueueItem(2, 0));
+    const working = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async () => {
+      throw new Error('busy');
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await act(async () => waiting[0]());
+    warn.mockRestore();
+
+    hold = false;
+    invokeMock.mockImplementation(working);
+    backend.ids = ['c', 'b', 'a'];
+    await act(async () => result.current.syncQueueFromStatus({ itemsRevision: 2 }));
+    expect(ids()).toEqual(['c', 'b', 'a']);
+  });
+
+  it('does not put an older shuffle order over a newer move', async () => {
+    const { result } = await setup();
+    act(() =>
+      result.current.setQueue((prev) => ({ ...prev, shuffle: true, shuffle_order: [0, 1, 2], items_revision: 1 })),
+    );
+    let sendOrder = () => {};
+    const working = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === 'get_queue_shuffle_order') {
+        await new Promise<void>((resolve) => (sendOrder = resolve));
+        return { shuffle_order: [0, 1, 2], shuffle_cursor: 0, items_revision: 1 };
+      }
+      if (cmd === 'move_shuffle_items') {
+        return { items_revision: 2, current_index: 0, shuffle_cursor: 0, item_count: 3 };
+      }
+      if (cmd === 'get_queue') {
+        const queue = (await working(cmd, args)) as object;
+        return { ...queue, shuffle: true, shuffle_order: [0, 2, 1], items_revision: 2 };
+      }
+      return working(cmd, args);
+    });
+    act(() => void result.current.refreshShuffleOrder());
+    let move: Promise<void> | undefined;
+    act(() => void (move = result.current.moveShuffleItems([2], 1)));
+    await act(async () => {
+      sendOrder();
+      await move;
+    });
+    expect(result.current.queue.shuffle_order).toEqual([0, 2, 1]);
+  });
+});

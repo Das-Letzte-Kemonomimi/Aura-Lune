@@ -1,6 +1,7 @@
 //! Native file dialogs, file manager reveal, external URL launch, and fatal error reporting façade.
 
 use crate::commands::error::CommandError;
+use domain::renamer::sanitize_filename_part;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -49,6 +50,36 @@ pub fn zenity_filter(kdialog_filter: &str) -> String {
     }
 }
 
+/// `default_name` as a file name every system accepts. The extension stays even for a long name.
+pub fn suggested_file_name(default_name: &str, extension: &str) -> String {
+    let suffix = format!(".{extension}");
+    let (stem, suffix) = match default_name.strip_suffix(&suffix) {
+        Some(stem) => (stem, suffix.as_str()),
+        None => (default_name, ""),
+    };
+    format!("{}{suffix}", sanitize_filename_part(stem))
+}
+
+/// The `dbus-send` arguments that ask the file manager to show the file at `uri`.
+///
+/// Only with `--print-reply` does `dbus-send` fail when no file manager offers the service, which it
+/// reports at once. The timeout leaves a file manager time to start.
+pub fn show_items_args(uri: &str) -> Vec<String> {
+    // An array ends its items at a comma, and file URIs may hold one as it is.
+    let uri = uri.replace(',', "%2C");
+    vec![
+        "--session".to_string(),
+        "--print-reply".to_string(),
+        "--reply-timeout=5000".to_string(),
+        "--dest=org.freedesktop.FileManager1".to_string(),
+        "--type=method_call".to_string(),
+        "/org/freedesktop/FileManager1".to_string(),
+        "org.freedesktop.FileManager1.ShowItems".to_string(),
+        format!("array:string:{uri}"),
+        "string:".to_string(),
+    ]
+}
+
 pub fn pick_folder() -> Result<Option<String>, CommandError> {
     imp::pick_folder()
 }
@@ -69,7 +100,7 @@ pub fn pick_save_destination(
     default_name: &str,
     extension: &str,
 ) -> Result<Option<String>, CommandError> {
-    imp::pick_save_destination(default_name, extension)
+    imp::pick_save_destination(&suggested_file_name(default_name, extension), extension)
 }
 
 pub fn pick_custom_file(title: &str, filter: &str) -> Result<Option<String>, CommandError> {
@@ -93,3 +124,7 @@ pub fn report_fatal_startup_error(message: &str) {
 pub fn ask_at_startup(question: &str, yes: &str) -> bool {
     imp::ask_at_startup(question, yes)
 }
+
+#[cfg(test)]
+#[path = "dialogs_test.rs"]
+mod tests;

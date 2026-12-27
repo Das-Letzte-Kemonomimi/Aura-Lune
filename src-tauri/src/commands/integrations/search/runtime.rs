@@ -4,7 +4,7 @@
 use super::{
     PROVIDER_SECRET_KEYS, SEARCH_ACTIVE_PROVIDER_KEY, build_provider_registry_with_innertube,
     cache_meta, pick_effective_active_provider, resolve_enabled_providers, secrets,
-    youtube_tool_limitation,
+    youtube_cookies, youtube_cookies_file, youtube_tool_limitation,
 };
 use crate::AppState;
 use crate::commands::error::CommandError;
@@ -20,9 +20,21 @@ use std::time::Duration;
 /// answers only once the listener has typed its password.
 const KEYRING_PATIENCE: Duration = Duration::from_secs(4);
 
+/// Held while the sign-ins are read and the registry is built from them. A sign-out takes it too,
+/// so that no reload brings back what it read before.
+static RELOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub(super) async fn pause_reloads() -> tokio::sync::MutexGuard<'static, ()> {
+    RELOAD_LOCK.lock().await
+}
+
 /// Reads the sign-ins, builds the providers and lets the waiting requests through; then looks at
 /// the external tools. Run once, in the background: the keyring and the tools are slow.
 pub(crate) async fn start_providers(state: AppState, settings: HashMap<String, String>) {
+    // Before the first yt-dlp run that could use the sign-in.
+    let cookies = youtube_cookies_file(&state.providers.data_dir);
+    let _ = tokio::task::spawn_blocking(move || youtube_cookies::remove_leftover_copies(&cookies))
+        .await;
     {
         // A sign-in that arrives meanwhile has to be applied after this, not before.
         let _settings_guard = state.providers.settings_lock.lock().await;
@@ -99,6 +111,7 @@ pub(crate) async fn reload_registry_from_db(
 ) -> Result<(), CommandError> {
     // The registry of the startup would otherwise replace this newer one.
     state.providers.wait_ready().await;
+    let _reloading = pause_reloads().await;
     let mut settings = state.db.list_app_settings().await?;
     secrets::hydrate_and_migrate_provider_secrets(
         &state.db,
@@ -115,7 +128,9 @@ pub(crate) async fn reload_registry_from_db(
     providers
         .cache_max_mb
         .store(cache_max_mb, Ordering::Relaxed);
-    *providers.registry.write_safe() = build_registry(state, &settings, data_dir).await?;
+    let registry = build_registry(state, &settings, data_dir).await?;
+    let before = std::mem::replace(&mut *providers.registry.write_safe(), registry);
+    cache_meta::forget_replaced_servers(providers, &before).await;
     Ok(())
 }
 

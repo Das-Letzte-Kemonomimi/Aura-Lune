@@ -75,3 +75,26 @@ fn test_build_activity_payload_truncates_long_strings() {
     assert!(details.len() <= 135);
     assert!(details.ends_with('…'));
 }
+
+/// Discord refuses the whole activity when one of its texts has a single character.
+#[test]
+fn one_character_names_are_long_enough_for_discord() {
+    let track = DiscordTrackInfo {
+        title: "U".to_string(),
+        artist: "愛".to_string(),
+        album: "4".to_string(),
+        duration_ms: 1_000,
+        art_url: None,
+    };
+    let activity = build_activity_payload(&track, PlaybackState::Playing, 0, 1_000, 1_000);
+
+    for (text, name) in [
+        (&activity["details"], "U"),
+        (&activity["state"], "愛"),
+        (&activity["assets"]["large_text"], "4"),
+    ] {
+        let text = text.as_str().expect("a text");
+        assert!(text.starts_with(name));
+        assert_eq!(text.chars().count(), 2);
+    }
+}

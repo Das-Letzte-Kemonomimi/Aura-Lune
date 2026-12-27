@@ -22,7 +22,9 @@ use tokio::task::JoinError;
 
 pub use slots::*;
 pub use thumbnail::*;
-use thumbnail::{known_folder_cover, mark_used, thumbnail_disk_path, write_thumbnail_atomically};
+use thumbnail::{
+    SONG_COVER_RULE, known_folder_cover, mark_used, thumbnail_disk_path, write_thumbnail_atomically,
+};
 pub use wallpaper::*;
 
 /// Maximum size of a local cover file served to the UI.
@@ -130,7 +132,8 @@ fn locate_audio(audio_path: &Path, edge: u32) -> Option<Located> {
     if let Some(cover) = known_folder_cover(&source, &meta) {
         return locate_image(&cover, edge);
     }
-    let thumbnail = thumbnail_disk_path(&source, &[edge], meta.len(), meta.modified().ok()?);
+    let key = [edge, SONG_COVER_RULE];
+    let thumbnail = thumbnail_disk_path(&source, &key, meta.len(), meta.modified().ok()?);
     Some(Located { source, thumbnail })
 }
 

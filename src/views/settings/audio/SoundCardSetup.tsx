@@ -3,18 +3,12 @@ import { Check, ChevronDown, ChevronRight, X } from '../../../components/ui/icon
 import { Button, Chip, Select, SettingRow, SettingsGroup } from '../../../components/ui';
 import type { AudioCard } from '../../../types/audioDevices';
 import type { AudioSettingsProps } from './audioSettingsProps';
+import { codecChoices } from './outputModel';
 
 export type SoundCardSetupProps = Pick<
   AudioSettingsProps,
   'cards' | 'loc' | 'onDisableProAudio' | 'onEnableProAudio' | 'onSetCardProfile' | 'onSetBluetoothCodec'
 >;
-
-const codecLabel = (codec: string) => {
-  if (codec === 'Ldac') return 'Sony LDAC (High-Res 990 kbps)';
-  if (codec === 'AptxHd') return 'aptX HD';
-  if (codec === 'SbcXq') return 'SBC-XQ (High Quality)';
-  return codec;
-};
 
 type CardSectionProps = Omit<SoundCardSetupProps, 'cards'> & { card: AudioCard };
 
@@ -32,7 +26,7 @@ const CardSection: React.FC<CardSectionProps> = ({
   const active = card.profiles.find((p) => p.name === card.active_profile);
   // The active profile stays selectable even when the system reports it as unavailable.
   const profiles = card.profiles.filter((p) => (p.available && !p.bluetooth_codec) || p === active);
-  const codecProfiles = card.is_bluetooth ? card.profiles.filter((p) => p.bluetooth_codec) : [];
+  const codecs = card.is_bluetooth ? codecChoices(card.profiles) : [];
   const proAudioReady = card.profiles.some((p) => p.is_pro_audio);
   const proAudioOn = card.active_profile === 'pro-audio';
 
@@ -87,17 +81,17 @@ const CardSection: React.FC<CardSectionProps> = ({
             />
           )}
 
-          {codecProfiles.length > 0 && (
+          {codecs.length > 0 && (
             <SettingRow compact title={loc.settings.bluetoothCodecSelect}>
               <div className="flex flex-wrap gap-1.5">
-                {codecProfiles.map((p) => (
+                {codecs.map(({ profile, label }) => (
                   <Chip
-                    key={p.name}
+                    key={profile}
                     size="xs"
-                    pressed={card.active_profile === p.name}
-                    onClick={() => onSetBluetoothCodec(card.name, p.bluetooth_codec ?? '')}
+                    pressed={card.active_profile === profile}
+                    onClick={() => onSetBluetoothCodec(card.name, profile, label)}
                   >
-                    {codecLabel(p.bluetooth_codec ?? '')}
+                    {label}
                   </Chip>
                 ))}
               </div>

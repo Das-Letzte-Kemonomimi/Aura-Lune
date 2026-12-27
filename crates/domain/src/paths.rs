@@ -116,15 +116,26 @@ pub fn is_inside(path: &Path, folder: &Path) -> bool {
     })
 }
 
+/// Whether `text` starts with `prefix`, whatever the case of its ASCII letters. Safe for any text:
+/// slicing by the length of the prefix panics when that lands inside a character.
+pub fn starts_with_ignore_ascii_case(text: &str, prefix: &str) -> bool {
+    text.get(..prefix.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+}
+
+/// Whether `raw` is a `file://` URI rather than a plain path.
+pub fn has_file_scheme(raw: &str) -> bool {
+    starts_with_ignore_ascii_case(raw, "file://")
+}
+
 /// Strips a `file://` URI scheme (including optional `localhost` host and the leading `/` before a
 /// Windows drive letter like `file:///C:/Users/...` → `C:/Users/...`) and any Windows verbatim
 /// prefix (`\\?\`).
 pub fn strip_file_uri_str(raw: &str) -> Cow<'_, str> {
-    let rest = if raw.len() >= 7 && raw[..7].eq_ignore_ascii_case("file://") {
+    let rest = if has_file_scheme(raw) {
         let after_scheme = &raw[7..];
-        let after_host = if after_scheme.len() >= 10
-            && after_scheme[..9].eq_ignore_ascii_case("localhost")
-            && after_scheme.as_bytes()[9] == b'/'
+        let after_host = if starts_with_ignore_ascii_case(after_scheme, "localhost")
+            && after_scheme.as_bytes().get(9) == Some(&b'/')
         {
             &after_scheme[9..]
         } else {
@@ -502,6 +513,20 @@ pub fn is_download_staging_name(name: &std::ffi::OsStr) -> bool {
 pub fn is_in_download_staging(path: &Path) -> bool {
     path.components()
         .any(|part| is_download_staging_name(part.as_os_str()))
+}
+
+const TAG_STAGING_PREFIX: &str = ".auralune-tags-";
+
+/// Name of the copy that takes a song's place once its new tags are written. Short, because the
+/// name of the song may already be as long as the file system allows.
+pub fn tag_staging_name(process: u32, sequence: u64) -> String {
+    format!("{TAG_STAGING_PREFIX}{process}-{sequence}.tmp")
+}
+
+/// Whether `path` is a copy named by [`tag_staging_name`].
+pub fn is_tag_staging_file(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with(TAG_STAGING_PREFIX))
 }
 
 /// Additional container/playlist extensions accepted by drop and CLI playback arguments.

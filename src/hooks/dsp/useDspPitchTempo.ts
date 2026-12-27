@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
-import { type DspSettings } from '../../utils/practiceMode';
 import type { DspEngineType, PlaybackStatus } from '../../types/playback';
 import { fmt } from '../../utils/fmt';
 import { useStableCallback } from '../useStableCallback';
 import type { useDspPresets } from './useDspPresets';
+import type { PersistDspSettings } from './useDspStartup';
 import type { UseDspManagerOptions } from '../useDspManager';
 
 interface DspPitchTempoOptions extends UseDspManagerOptions {
-  persistDspSettings: (engine: DspSettings['engine'], pitch: number, tempo: number, rate: number) => void;
+  persistDspSettings: PersistDspSettings;
   setActiveDspVibe: ReturnType<typeof useDspPresets>['setActiveDspVibe'];
 }
 

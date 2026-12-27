@@ -23,6 +23,15 @@ export interface TrackMinimalDto {
   path: string;
 }
 
+/** The new names, and what they were worked out from. */
+interface RenamePreview {
+  pattern: string;
+  tracks: TrackMinimalDto[];
+  items: RenamePreviewItemDto[];
+}
+
+const NO_ITEMS: RenamePreviewItemDto[] = [];
+
 interface FileRenamerModalProps {
   tracks: TrackMinimalDto[];
   onClose: () => void;
@@ -45,12 +54,15 @@ export function FileRenamerModal({
   ];
   const titleId = useId();
   const [pattern, setPattern] = useState('%track% - %artist% - %title%');
-  const [previews, setPreviews] = useState<RenamePreviewItemDto[]>([]);
+  const [preview, setPreview] = useState<RenamePreview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ renamed: number; sent: number } | null>(null);
   const [confirmOverwriteOpen, setConfirmOverwriteOpen] = useState(false);
+  const previews = preview?.items ?? NO_ITEMS;
+  // While the user types, the table still shows the names of the previous pattern.
+  const isPreviewCurrent = preview !== null && preview.pattern === pattern && preview.tracks === tracks;
   const previewSeqRef = useRef(0);
   const isMountedRef = useRef(true);
 
@@ -62,8 +74,12 @@ export function FileRenamerModal({
   }, []);
 
   const updatePreview = useCallback(async (currentPattern: string) => {
-    if (!currentPattern.trim() || tracks.length === 0) return;
     const seq = ++previewSeqRef.current;
+    if (!currentPattern.trim() || tracks.length === 0) {
+      setPreview(null);
+      setIsLoading(false);
+      return;
+    }
     try {
       setIsLoading(true);
       setError(null);
@@ -73,10 +89,11 @@ export function FileRenamerModal({
         trackIds,
       });
       if (!isMountedRef.current || previewSeqRef.current !== seq) return;
-      setPreviews(res);
+      setPreview({ pattern: currentPattern, tracks, items: res });
     } catch (err: unknown) {
       if (!isMountedRef.current || previewSeqRef.current !== seq) return;
       console.error('Rename preview failed:', errorMessage(err));
+      setPreview(null);
       setError(errorMessage(err));
     } finally {
       if (isMountedRef.current && previewSeqRef.current === seq) {
@@ -282,7 +299,7 @@ export function FileRenamerModal({
 
       <ModalFooter className="justify-between">
         <Button onClick={onClose}>{loc.common.cancel}</Button>
-        <Button variant="primary" onClick={handleExecuteRename} disabled={isExecuting || previews.length === 0}>
+        <Button variant="primary" onClick={handleExecuteRename} disabled={isExecuting || !isPreviewCurrent || previews.length === 0}>
           <CheckCircle2 />
           {isExecuting
             ? loc.fileRenamer.renamingProgress

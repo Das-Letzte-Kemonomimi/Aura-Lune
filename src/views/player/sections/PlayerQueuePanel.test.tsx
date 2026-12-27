@@ -294,4 +294,194 @@ describe('PlayerQueuePanel', () => {
     fireEvent.keyDown(handle, { key: 'ArrowLeft' });
     expect(JSON.parse(localStorage.getItem('auralune_queue_table') ?? '{}').widths).toEqual({ artist: 188 });
   });
+
+  describe('keyboard', () => {
+    const row = (title: string) => screen.getByText(title).closest<HTMLElement>('[role="option"]')!;
+
+    it('leaves keys pressed on a button to that button', () => {
+      const props = makeProps();
+      render(<PlayerQueuePanel {...props} />);
+      fireEvent.click(row('Beta Song'));
+      vi.mocked(props.handlePlayQueueIndex).mockClear();
+
+      const buttons = [
+        screen.getByRole('button', { name: props.loc.queue.clear }),
+        within(row('Gamma Song')).getByRole('button', { name: props.loc.queue.playNext }),
+      ];
+      for (const button of buttons) {
+        for (const key of ['Enter', 'Delete', 'Backspace', 'ArrowDown']) {
+          // fireEvent returns false when the key's own action was prevented.
+          expect(fireEvent.keyDown(button, { key })).toBe(true);
+        }
+      }
+      expect(props.handlePlayQueueIndex).not.toHaveBeenCalled();
+      expect(props.handleRemoveFromQueue).not.toHaveBeenCalled();
+    });
+
+    it('does not remove a row with Delete inside the row menu', () => {
+      const props = makeProps();
+      const { container } = render(<PlayerQueuePanel {...props} />);
+      fireEvent.click(row('Beta Song'));
+      fireEvent.click(container.querySelector('[data-queue-menu-trigger="q-3"]')!);
+      fireEvent.keyDown(screen.getByRole('menuitem', { name: props.loc.queue.moveUp }), { key: 'Delete' });
+      expect(props.handleRemoveFromQueue).not.toHaveBeenCalled();
+    });
+
+    it('plays and removes the focused row, and jumps to the playing song from a button', () => {
+      const props = makeProps();
+      render(<PlayerQueuePanel {...props} />);
+      fireEvent.click(row('Beta Song'));
+      vi.mocked(props.handlePlayQueueIndex).mockClear();
+
+      fireEvent.keyDown(row('Beta Song'), { key: 'Enter' });
+      expect(props.handlePlayQueueIndex).toHaveBeenCalledWith(1, props.queue.items[1]);
+      fireEvent.keyDown(row('Beta Song'), { key: 'Delete' });
+      expect(props.handleRemoveFromQueue).toHaveBeenCalledWith('q-2');
+
+      fireEvent.keyDown(screen.getByRole('button', { name: props.loc.queue.clear }), { key: 'j' });
+      fireEvent.keyDown(row('Alpha Song'), { key: 'Delete' });
+      expect(props.handleRemoveFromQueue).toHaveBeenLastCalledWith('q-1');
+    });
+
+    it('moves the focus from a button in the list to the playing song on J', () => {
+      const props = makeProps();
+      render(<PlayerQueuePanel {...props} />);
+      const button = within(row('Beta Song')).getAllByRole('button')[0];
+      button.focus();
+      expect(document.activeElement).toBe(button);
+
+      fireEvent.keyDown(button, { key: 'j' });
+
+      expect(document.activeElement).toBe(row('Alpha Song'));
+    });
+
+    it('keeps the focus on the clicked song when the queue advances', () => {
+      const props = makeProps();
+      const { rerender } = render(<PlayerQueuePanel {...props} />);
+      fireEvent.click(screen.getByRole('tab', { name: props.loc.queue.viewUpNext }));
+      fireEvent.click(row('Beta Song'));
+
+      rerender(<PlayerQueuePanel {...props} queue={{ ...props.queue, current_index: 1 }} />);
+      fireEvent.keyDown(row('Beta Song'), { key: 'Delete' });
+      expect(props.handleRemoveFromQueue).toHaveBeenCalledWith('q-2');
+    });
+
+    it('leaves the browser focus on a button in the list when the queue advances', () => {
+      const props = makeProps();
+      const { rerender } = render(<PlayerQueuePanel {...props} />);
+      fireEvent.click(screen.getByRole('tab', { name: props.loc.queue.viewUpNext }));
+      fireEvent.click(row('Beta Song'));
+      const button = within(row('Gamma Song')).getByRole('button', { name: props.loc.queue.playNext });
+      button.focus();
+
+      rerender(<PlayerQueuePanel {...props} queue={{ ...props.queue, current_index: 1 }} />);
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('starts a range from the song selected first after the queue advances', () => {
+      const base = makeProps();
+      const items = [...base.queue.items, { ...base.queue.items[0], id: 'q-4', title: 'Delta Song' }];
+      const props = makeProps({ queue: { ...base.queue, items } });
+      const { rerender } = render(<PlayerQueuePanel {...props} />);
+      fireEvent.click(screen.getByRole('tab', { name: props.loc.queue.viewUpNext }));
+      fireEvent.click(row('Beta Song'), { ctrlKey: true });
+
+      rerender(<PlayerQueuePanel {...props} queue={{ ...props.queue, current_index: 1 }} />);
+      fireEvent.click(row('Gamma Song'), { shiftKey: true });
+      const selected = screen.getAllByRole('option', { selected: true }).map((el) => el.getAttribute('data-queue-row-idx'));
+      expect(selected).toEqual(['0', '1']);
+    });
+
+    it('walks down the list when Delete is pressed again and again', () => {
+      const props = makeProps();
+      const { rerender } = render(<PlayerQueuePanel {...props} />);
+      fireEvent.click(row('Alpha Song'));
+      const list = () => screen.getByRole('listbox', { name: props.loc.queue.title });
+      let items = props.queue.items;
+      for (const id of ['q-1', 'q-2', 'q-3']) {
+        fireEvent.keyDown(list(), { key: 'Delete' });
+        expect(props.handleRemoveFromQueue).toHaveBeenLastCalledWith(id);
+        items = items.filter((item) => item.id !== id);
+        rerender(<PlayerQueuePanel {...props} queue={{ ...props.queue, items, current_index: null }} />);
+      }
+    });
+
+    it('moves the same row on with repeated Alt+Down', () => {
+      const props = makeProps();
+      const { rerender } = render(<PlayerQueuePanel {...props} />);
+      fireEvent.click(row('Alpha Song'));
+      fireEvent.keyDown(row('Alpha Song'), { key: 'ArrowDown', altKey: true });
+      expect(props.handleMoveQueueItem).toHaveBeenLastCalledWith(0, 1);
+      const [a, b, c] = props.queue.items;
+      rerender(<PlayerQueuePanel {...props} queue={{ ...props.queue, items: [b, a, c], current_index: 1 }} />);
+      fireEvent.keyDown(row('Alpha Song'), { key: 'ArrowDown', altKey: true });
+      expect(props.handleMoveQueueItem).toHaveBeenLastCalledWith(1, 2);
+    });
+  });
+
+  describe('row menu under shuffle', () => {
+    // Shown order: Gamma, Delta, Alpha, Beta (the second copy of Alpha's file is Delta).
+    const shuffled = () => {
+      const base = makeProps().queue;
+      return makeProps({
+        queue: {
+          ...base,
+          items: [...base.items, { ...base.items[0], id: 'q-4', title: 'Delta Song' }],
+          current_index: 3,
+          shuffle: true,
+          shuffle_order: [2, 3, 0, 1],
+          shuffle_cursor: 1,
+        },
+      });
+    };
+    const openMenu = (id: string) =>
+      fireEvent.click(document.querySelector(`[data-queue-menu-trigger="${id}"]`)!);
+    const item = (name: string) => screen.getByRole<HTMLButtonElement>('menuitem', { name });
+
+    for (const view of ['queue', 'upNext'] as const) {
+      it(`moves the row within the shown order (${view} view)`, () => {
+        const props = shuffled();
+        const { queue: t } = props.loc;
+        render(<PlayerQueuePanel {...props} />);
+        if (view === 'upNext') fireEvent.click(screen.getByRole('tab', { name: t.viewUpNext }));
+
+        for (const [name, slot] of [
+          [t.moveUp, 1],
+          [t.moveDown, 4],
+          [t.moveToTop, 0],
+          [t.moveToBottom, 4],
+        ] as const) {
+          openMenu('q-1');
+          fireEvent.click(item(name));
+          expect(props.handleMoveShuffleItems).toHaveBeenLastCalledWith([2], slot);
+        }
+        expect(props.handleMoveQueueItem).not.toHaveBeenCalled();
+      });
+    }
+
+    it('disables moves at the ends of the shown order, and Play next only for the next song', () => {
+      const props = shuffled();
+      const { queue: t } = props.loc;
+      render(<PlayerQueuePanel {...props} />);
+      const disabled = (id: string) => {
+        openMenu(id);
+        return [t.moveUp, t.moveDown, t.playNext].map((name) => item(name).disabled);
+      };
+      expect(disabled('q-3')).toEqual([true, false, false]);
+      expect(disabled('q-4')).toEqual([false, false, true]);
+      expect(disabled('q-1')).toEqual([false, false, true]);
+      expect(disabled('q-2')).toEqual([false, true, false]);
+    });
+  });
+
+  it('drags the picked-up song even when the queue advances during the drag', () => {
+    const props = makeProps();
+    const { rerender } = render(<PlayerQueuePanel {...props} />);
+    fireEvent.click(screen.getByRole('tab', { name: props.loc.queue.viewUpNext }));
+    fireEvent.pointerDown(screen.getAllByTitle(props.loc.queue.dragHandle)[1], { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 0, clientY: 5000 });
+    rerender(<PlayerQueuePanel {...props} queue={{ ...props.queue, current_index: 1 }} />);
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(props.handleMoveQueueItem).toHaveBeenCalledWith(1, 2);
+  });
 });

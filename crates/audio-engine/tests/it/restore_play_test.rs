@@ -1,7 +1,9 @@
 use crate::common::{Tones, capturing_engine, reached, run_until, stopped};
-use audio_engine::AudioEngine;
+use audio_engine::{AudioEngine, AudioEngineError, ResolvedSourceUri};
 use domain::QueueItem;
 use dsp_api::{DspEngine, DspParams};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 #[test]
@@ -224,4 +226,78 @@ fn restoring_the_original_track_keeps_its_place_under_a_tempo_change() {
         after.abs_diff(before) < Duration::from_millis(100),
         "moved from {before:?} to {after:?}"
     );
+}
+
+const REMOTE: &str = "auralune-provider://test/restored";
+const RESUME_AT: Duration = Duration::from_millis(400);
+
+/// A restored remote song whose first lookup runs `during_lookup` and then answers.
+fn restored_remote_song(
+    during_lookup: impl Fn(&AudioEngine) -> Result<(), AudioEngineError> + Send + Sync + 'static,
+) -> AudioEngine {
+    let (engine, _capture) = capturing_engine(0);
+    let handle: Arc<OnceLock<AudioEngine>> = Arc::default();
+    let resolving = Arc::clone(&handle);
+    engine.set_stream_uri_resolver(Box::new(move |_| {
+        during_lookup(resolving.get().expect("engine handle"))?;
+        Ok(ResolvedSourceUri::from_uri(audio_engine::uri::media_uri(
+            &sine_item("remote").uri,
+        )))
+    }));
+    handle.set(engine.clone()).ok();
+    engine.set_active_item(QueueItem {
+        uri: REMOTE.to_string(),
+        ..sine_item("remote")
+    });
+    engine.seek(RESUME_AT).expect("seek while idle");
+    engine
+}
+
+#[test]
+fn a_song_opened_during_the_first_lookup_starts_at_its_beginning() {
+    let engine = restored_remote_song(|engine| {
+        engine.load_uri(&sine_item("picked").uri)?;
+        Ok(())
+    });
+
+    engine.play().expect("play");
+
+    assert_ne!(engine.current_uri().as_deref(), Some(REMOTE));
+    assert_eq!(engine.position(), Some(Duration::ZERO));
+}
+
+#[test]
+fn a_failed_first_lookup_keeps_the_restored_position() {
+    let attempts = AtomicUsize::new(0);
+    let engine = restored_remote_song(move |_| {
+        if attempts.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(AudioEngineError::Validation("offline".into()));
+        }
+        Ok(())
+    });
+
+    assert!(engine.play().is_err());
+    assert_eq!(engine.position(), Some(RESUME_AT));
+
+    engine.play().expect("the second try");
+    assert!(engine.position().is_some_and(|p| p >= RESUME_AT));
+}
+
+#[test]
+fn a_pause_during_the_first_lookup_keeps_the_song_paused_at_its_place() {
+    let pressed = AtomicUsize::new(0);
+    let engine = restored_remote_song(move |engine| {
+        if pressed.fetch_add(1, Ordering::SeqCst) == 0 {
+            engine.pause()?;
+        }
+        Ok(())
+    });
+
+    engine.play().expect("play");
+    assert_eq!(engine.state(), domain::PlaybackState::Paused);
+    assert_eq!(engine.position(), Some(RESUME_AT));
+
+    engine.play().expect("resume");
+    assert_eq!(engine.state(), domain::PlaybackState::Playing);
+    assert!(engine.position().is_some_and(|p| p >= RESUME_AT));
 }

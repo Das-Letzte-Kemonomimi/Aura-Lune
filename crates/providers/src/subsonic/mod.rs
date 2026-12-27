@@ -8,14 +8,14 @@ mod sync;
 use crate::ProviderError;
 use crate::browse_cache::{ProviderBrowseCache, compute_scope_hash};
 use crate::model::{
-    BrowseCategory, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
+    BrowseCategory, BrowsePage, BrowseSection, CatalogItem, CatalogItemKind, CollectionDetail,
     LimitationSeverity, ProviderAuthKind, ProviderAuthStatus, ProviderCapabilities,
     ProviderLimitation, ResolvedStream, SearchPage,
 };
 use crate::provider::MusicProvider;
 use crate::shared::{
-    MAX_SEARCH_OFFSET, next_offset_cursor, parse_offset_cursor, titles_as_suggestions,
-    validate_self_hosted_url,
+    MAX_SEARCH_OFFSET, join_sections, next_offset_cursor, parse_offset_cursor, share_overview,
+    titles_as_suggestions, validate_self_hosted_url,
 };
 use async_trait::async_trait;
 pub use client::{NavidromeConfig, SubsonicClient, compute_auth_token};
@@ -92,9 +92,8 @@ impl NavidromeProvider {
         let (catalogue, playlists) = tokio::join!(catalogue, playlists);
         let mut items = catalogue?;
         items.extend(playlists);
-        items.truncate(limit);
         Ok(SearchPage {
-            items,
+            items: share_overview(items, limit),
             next_cursor: None,
         })
     }
@@ -370,7 +369,7 @@ impl MusicProvider for NavidromeProvider {
         &self,
         category_id: &str,
         params: Option<&str>,
-    ) -> Result<Vec<BrowseSection>, ProviderError> {
+    ) -> Result<BrowsePage, ProviderError> {
         self.load_category_items(category_id, params).await
     }
 
@@ -394,7 +393,7 @@ impl MusicProvider for NavidromeProvider {
             .await
     }
 
-    async fn get_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
+    async fn get_user_library(&self) -> Result<BrowsePage, ProviderError> {
         self.load_user_library().await
     }
 

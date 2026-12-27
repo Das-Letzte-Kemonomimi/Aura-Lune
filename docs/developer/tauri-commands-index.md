@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 349
-- **Command modules:** 66
+- **Registered commands:** 351
+- **Command modules:** 67
 - **Events:** 24 (1 built-in Tauri)
 
 ## Events
@@ -120,7 +120,6 @@ Complete generated index of every registered Tauri command and event. For host a
 | `list_audio_outputs` | async | 1 | Lists the output devices playback can be sent to. |
 | `list_devices` | async | 1 | Lists all audio cards and endpoints detected on the host system via PipeWire / ALSA. |
 | `set_audio_output` | async | 1 | Plays Aura-Lune through the given device (`None` = system default) and remembers the choice. |
-| `set_bluetooth_codec` | async | 1 | Sets Bluetooth audio codec (LDAC, aptX HD, AAC, SBC). |
 | `set_card_profile` | async | 1 | Alias for set_device_profile. |
 
 ### `src-tauri/src/commands/diagnostics.rs`
@@ -171,7 +170,7 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `get_dynamics_presets` | sync | 1 | — |
 | `get_dynamics_state` | async | 2 | — |
-| `set_dynamics_state` | async | 2 | — |
+| `set_dynamics_state` | async | 1 | — |
 
 ### `src-tauri/src/commands/dsp/equalizer.rs`
 
@@ -202,16 +201,16 @@ Complete generated index of every registered Tauri command and event. For host a
 | `set_audio_buffer_duration_ms` | async | 1 | — |
 | `set_bass_boost` | async | 2 | Sets Bass Boost (dB, 0 = off). |
 | `set_crossfade_duration` | async | 2 | — |
-| `set_crossfeed_config` | async | 3 | — |
+| `set_crossfeed_config` | async | 2 | — |
 | `set_dsp_block_size` | async | 1 | — |
 | `set_dsp_engine` | async | 1 | — |
 | `set_dsp_params` | async | 3 | — |
-| `set_limiter_enabled` | async | 3 | — |
+| `set_limiter_enabled` | async | 2 | — |
 | `set_pitch` | async | 1 | — |
 | `set_rate` | async | 1 | — |
 | `set_reverb_params` | async | 1 | — |
 | `set_silence_trimming_config` | async | 1 | — |
-| `set_stereo_widener` | async | 3 | — |
+| `set_stereo_widener` | async | 2 | — |
 | `set_tempo` | async | 2 | — |
 
 ### `src-tauri/src/commands/dsp/presets.rs`
@@ -267,7 +266,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `lastfm_scrobble` | async | 1 | — |
 | `lastfm_update_now_playing` | async | 1 | — |
 | `lastfm_validate_session` | async | 1 | — |
-| `submit_listenbrainz_listen` | async | 1 | — |
+| `submit_listenbrainz_listen` | async | 1 | Records a finished play. |
 | `submit_listenbrainz_playing_now` | async | 1 | — |
 | `validate_listenbrainz_token` | async | 1 | — |
 
@@ -343,8 +342,9 @@ Complete generated index of every registered Tauri command and event. For host a
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
 | `delete_track_record` | async | 1 | Removes a track from the library database. |
+| `describe_files` | async | 1 | The queue items of files that were just dropped, picked or opened, one per path, in order. |
 | `find_duplicate_tracks` | async | 1 | — |
-| `find_library_tracks` | async | 3 | Looks up library tracks by path or `file://` URI. |
+| `find_library_tracks` | async | 2 | Looks up library tracks by path or `file://` URI. |
 | `get_album_tracks` | async | 4 | — |
 | `get_library_albums_with_stats` | async | 1 | — |
 | `get_library_summary` | async | 1 | — |
@@ -499,7 +499,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `create_playlist_from_tracks` | async | 2 | Creates a playlist holding the given library tracks, in order. |
 | `delete_playlist` | async | 1 | — |
 | `duplicate_playlist` | async | 1 | — |
-| `list_playlists` | async | 1 | — |
+| `list_playlists` | async | 2 | — |
 | `save_queue_as_playlist` | async | 1 | — |
 | `set_playlist_cover` | async | 1 | — |
 | `set_playlist_pinned` | async | 1 | — |
@@ -519,12 +519,18 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `add_track_to_playlist` | async | 1 | — |
 | `add_tracks_to_playlist` | async | 1 | — |
-| `get_playlist_tracks` | async | 3 | — |
+| `get_playlist_tracks` | async | 2 | — |
 | `insert_track_into_playlist` | async | 1 | Puts a removed entry back at `entry_index` (undo for `remove_track_from_playlist`). |
 | `move_playlist_tracks` | async | 2 | — |
 | `remove_track_from_playlist` | async | 1 | — |
 | `remove_tracks_from_playlist` | async | 1 | — |
 | `replace_playlist_tracks` | async | 1 | — |
+
+### `src-tauri/src/commands/queue/downloaded.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `get_track_catalog_uris` | async | 1 | The addresses under which Search lists a library track: those of the videos it was downloaded as. |
 
 ### `src-tauri/src/commands/queue/edit.rs`
 
@@ -605,6 +611,7 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `delete_ai_model` | async | 1 | Deletes a downloaded AI model file from disk. |
 | `download_ai_model` | async | 1 | Downloads an AI model, verifying the checksum of every file. |
+| `get_stem_limit` | async | 1 | Returns where the stems of a track stop (ms), or null when they cover all of it. |
 | `get_stem_mixer_state` | async | 2 | Returns current stem mixer volume levels and channel routing. |
 | `get_track_stems` | async | 2 | Retrieves cached stem separation tracks for a track ID. |
 | `list_ai_models` | async | 1 | Returns a list of installed and available AI models. |

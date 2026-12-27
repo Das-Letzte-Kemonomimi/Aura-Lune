@@ -10,7 +10,7 @@ pub const DONE_PREFIX: &str = "AURALUNE_DONE\t";
 /// Text goes through `%(…)j`: JSON is plain ASCII whatever code page yt-dlp writes in. The video's
 /// fields carry an `info.` prefix here and none in `--print`.
 pub const PROGRESS_TEMPLATE: &str = "download:AURALUNE_PROGRESS\t%(info.id)s\t%(info.title)j\t%(progress._percent_str)s\t%(progress.downloaded_bytes)s\t%(progress.total_bytes,progress.total_bytes_estimate)s\t%(progress.speed)s\t%(progress.eta)s\t%(info.n_entries)s";
-pub const AFTER_MOVE_PRINT: &str = "after_move:AURALUNE_DONE\t%(id)s\t%(webpage_url)s\t%(filepath)j\t%(.{track,title,artists,artist,album,album_artist,release_year,release_date,playlist_index,playlist_count,playlist_id,thumbnail,uploader})j\t%(n_entries)s";
+pub const AFTER_MOVE_PRINT: &str = "after_move:AURALUNE_DONE\t%(id)s\t%(webpage_url)s\t%(filepath)j\t%(.{track,title,artists,artist,album,album_artist,release_year,release_date,track_number,disc_number,playlist_index,playlist_count,playlist_id,playlist_title,thumbnail,thumbnails,uploader,channel})j\t%(n_entries)s";
 
 /// yt-dlp `--audio-format` for the codec the UI asked for. `best` ("Original", the default)
 /// copies the downloaded audio stream without re-encoding.
@@ -154,9 +154,8 @@ pub fn resolve_dest_dir(target_dir: Option<&str>) -> Result<PathBuf, CommandErro
         }
     }
 
-    let default_music = crate::platform::paths::default_music_dir()
-        .unwrap_or_else(|| PathBuf::from(".").join("Music"));
-    let default_dir = default_music.join("Auralune");
+    let default_dir = crate::platform::paths::song_downloads_dir()
+        .unwrap_or_else(|| PathBuf::from("./Music/Auralune"));
     crate::commands::paths::ensure_writable(&default_dir)
 }
 
@@ -174,7 +173,7 @@ pub const ID_BYTES: usize = 80;
 pub fn build_output_template(folder_structure: Option<&str>) -> String {
     let template_rel = match normalize_folder_structure(folder_structure) {
         "artist_album" => {
-            "%(artist,uploader,channel|Unknown Artist)s/%(album,playlist_title|Singles)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s"
+            "%(album_artist,artists.0,artist,uploader,channel|Unknown Artist)s/%(album,playlist_title|Singles)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s"
         }
         "playlist" => {
             "%(playlist_title,album,uploader,channel|Downloads)s/%(playlist_index&{:02d} - |)s%(title)s.%(ext)s"
@@ -247,7 +246,7 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
         "--newline".to_string(),
         // `--print` below makes yt-dlp quiet, which would drop the progress lines.
         "--progress".to_string(),
-        // A cover that cannot be embedded, or one bad song of a list, must not end the run.
+        // One bad song of a list must not end the run.
         "--ignore-errors".to_string(),
         "--progress-template".to_string(),
         PROGRESS_TEMPLATE.to_string(),
@@ -301,10 +300,8 @@ pub fn build_download_args(spec: &DownloadArgsSpec<'_>) -> Vec<String> {
         "--audio-quality".to_string(),
         spec.bitrate.to_string(),
     ]);
-    // yt-dlp cannot put a cover into a WAV file and reports that as an error every time.
-    if spec.audio_fmt != "wav" {
-        args.push("--embed-thumbnail".to_string());
-    }
+    // The app embeds the cover and writes the final tags: see `super::tags`. What yt-dlp writes is
+    // left where that is not possible.
     args.extend([
         "--add-metadata".to_string(),
         "-o".to_string(),
@@ -331,11 +328,63 @@ pub struct ParsedProgress {
     pub listed_entries: Option<usize>,
 }
 
-/// The details of a finished song this app reads from the JSON of [`AFTER_MOVE_PRINT`].
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+/// The details of a finished song this app reads from the JSON of [`AFTER_MOVE_PRINT`]. A value of
+/// an unexpected kind counts as missing: every site fills these in its own way.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
 pub struct YtDlpItemInfo {
+    #[serde(deserialize_with = "lenient")]
     pub title: Option<String>,
+    /// The name of the song, where the site knows that it is one.
+    #[serde(deserialize_with = "lenient")]
     pub track: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub artists: Option<Vec<String>>,
+    #[serde(deserialize_with = "lenient")]
+    pub artist: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub album: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub album_artist: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub release_year: Option<u32>,
+    /// `YYYYMMDD`.
+    #[serde(deserialize_with = "lenient")]
+    pub release_date: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub track_number: Option<u32>,
+    #[serde(deserialize_with = "lenient")]
+    pub disc_number: Option<u32>,
+    #[serde(deserialize_with = "lenient")]
+    pub playlist_index: Option<u32>,
+    #[serde(deserialize_with = "lenient")]
+    pub playlist_count: Option<u32>,
+    #[serde(deserialize_with = "lenient")]
+    pub playlist_id: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub playlist_title: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub thumbnail: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub thumbnails: Option<Vec<YtDlpThumbnail>>,
+    #[serde(deserialize_with = "lenient")]
+    pub uploader: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub channel: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct YtDlpThumbnail {
+    pub url: String,
+}
+
+fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -345,7 +394,7 @@ pub enum YtDlpStdoutLine {
         video_id: Option<String>,
         source_url: Option<String>,
         filepath: PathBuf,
-        info: Option<YtDlpItemInfo>,
+        info: Option<Box<YtDlpItemInfo>>,
         /// As in [`ParsedProgress`]: a song already on disk has this line only.
         listed_entries: Option<usize>,
     },

@@ -318,6 +318,7 @@ async fn jellyfin_suggests_the_names_of_its_first_matches() {
         user_id: "u1".to_string(),
         access_token: "token".to_string(),
         username: "alice".to_string(),
+        ..Default::default()
     });
 
     let texts = provider.suggest("d").await.unwrap();

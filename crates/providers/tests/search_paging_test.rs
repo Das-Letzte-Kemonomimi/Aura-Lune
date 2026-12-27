@@ -482,6 +482,7 @@ fn jellyfin(server: &MockServer) -> JellyfinProvider {
         username: "alice".to_string(),
         user_id: "user-42".to_string(),
         access_token: "jf-token-123".to_string(),
+        ..Default::default()
     })
 }
 

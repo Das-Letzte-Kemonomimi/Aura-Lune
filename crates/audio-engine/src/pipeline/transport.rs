@@ -108,14 +108,10 @@ impl AudioEngine {
             }
         };
 
-        if let Some(uri) = uri_to_load {
-            self.load_uri(&uri)?;
-            if let Some(pos) = deferred_seek {
-                let mut inner = self.inner.lock_safe();
-                inner.transport.pending_seek = Some(pos);
-                inner.transport.base_media_pos = pos;
-                inner.transport.base_sink_pts = pos;
-            }
+        if let Some(uri) = uri_to_load
+            && !self.load_for_playback(&uri, deferred_seek)?
+        {
+            return Ok(None);
         }
 
         let (pipeline, pending_seek, start_source_gen) = {
@@ -175,6 +171,40 @@ impl AudioEngine {
             target_vol,
             deferred_seek: inner.transport.deferred_seek_muted,
         }))
+    }
+
+    /// Loads `uri` for a Play that found nothing loaded, to start at `resume_at`. `false` when it
+    /// must not start: another song was opened meanwhile, or Pause or Stop was pressed.
+    fn load_for_playback(
+        &self,
+        uri: &str,
+        resume_at: Option<Duration>,
+    ) -> Result<bool, AudioEngineError> {
+        let own_load = self.load_generation.load(Ordering::SeqCst) + 1;
+        let loaded = self.load_uri_checked(uri);
+        let mut inner = self.inner.lock_safe();
+        if matches!(loaded, Ok(false)) || self.load_generation.load(Ordering::SeqCst) != own_load {
+            info!("Play gives way to a song opened while it was loading");
+            return Ok(false);
+        }
+        let held = self.holds.last();
+        // Also after a failure: the next Play tries again from the same place. Stop forgets it.
+        if let Some(pos) = resume_at
+            && held != Some(PlaybackState::Stopped)
+        {
+            inner.transport.pending_seek = Some(pos);
+            inner.transport.base_media_pos = pos;
+            inner.transport.base_sink_pts = pos;
+        }
+        loaded?;
+        let Some(held) = held else {
+            return Ok(true);
+        };
+        inner.transport.state = held;
+        // The load may have cut short the fade-out of the pause.
+        inner.volume.set_property("volume", self.fade_level());
+        info!("The track is loaded but not started: the player is {held:?}");
+        Ok(false)
     }
 
     /// Starts or resumes playback.

@@ -4,9 +4,14 @@ import type { PlaybackStatus, DspPresetRecord } from '../../types/playback';
 import { DSP_ENGINE_NAMES, isDspEngine } from '../../utils/dspEngines';
 import { fmt } from '../../utils/fmt';
 import type { UseDspManagerOptions } from '../useDspManager';
+import type { PersistDspSettings } from './useDspStartup';
+
+interface DspPresetsOptions extends UseDspManagerOptions {
+  persistDspSettings: PersistDspSettings;
+}
 
 /** Saved DSP presets and the one-click vibes. */
-export function useDspPresets({ status, setStatus, showMessage, loc }: UseDspManagerOptions) {
+export function useDspPresets({ status, setStatus, showMessage, loc, persistDspSettings }: DspPresetsOptions) {
   const [presets, setPresets] = useState<DspPresetRecord[]>([]);
   const [newPresetName, setNewPresetName] = useState('');
   const [activeDspVibe, setActiveDspVibe] = useState<'nightcore' | 'slowed' | 'vocal' | 'bass' | 'flat' | null>(null);
@@ -45,13 +50,14 @@ export function useDspPresets({ status, setStatus, showMessage, loc }: UseDspMan
       try {
         const res = await invoke<PlaybackStatus>('load_dsp_preset', { preset });
         setStatus(res);
+        persistDspSettings(res.engine, res.pitch_semitones, res.tempo_ratio, res.rate_ratio);
         const engine = isDspEngine(preset.engine) ? DSP_ENGINE_NAMES[preset.engine] : preset.engine;
         showMessage(fmt(loc.notifications.dspPresetLoadedMsg, preset.name, engine));
       } catch (e: unknown) {
         showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
-    [setStatus, showMessage, loc]
+    [persistDspSettings, setStatus, showMessage, loc]
   );
 
   // DSP Vibes
@@ -78,6 +84,7 @@ export function useDspPresets({ status, setStatus, showMessage, loc }: UseDspMan
             equalizerBands: flatBands,
             equalizerEnabled: false,
           });
+          persistDspSettings('Bypass', 0, 1, 1);
           showMessage(loc.notifications.dspVibeBypass);
           return;
         }
@@ -121,6 +128,7 @@ export function useDspPresets({ status, setStatus, showMessage, loc }: UseDspMan
           msg = loc.notifications.dspPresetFlat;
         }
 
+        const switchesEngineOn = vibe !== 'flat' && status.engine === 'Bypass';
         setStatus((prev) => ({
           ...prev,
           tempo_ratio: targetTempo,
@@ -134,7 +142,7 @@ export function useDspPresets({ status, setStatus, showMessage, loc }: UseDspMan
         // One IPC call instead of six in a row; the UI changes right away (optimistically),
         // and the backend ticker confirms the real state anyway.
         await invoke('apply_dsp_profile', {
-          engine: vibe !== 'flat' && status.engine === 'Bypass' ? 'RubberBand' : null,
+          engine: switchesEngineOn ? 'RubberBand' : null,
           tempoRatio: targetTempo,
           pitchSemitones: targetPitch,
           rateRatio: targetRate,
@@ -142,12 +150,13 @@ export function useDspPresets({ status, setStatus, showMessage, loc }: UseDspMan
           equalizerEnabled: true,
         });
 
+        persistDspSettings(switchesEngineOn ? 'RubberBand' : status.engine, targetPitch, targetTempo, targetRate);
         showMessage(msg);
       } catch (e: unknown) {
         showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       }
     },
-    [activeDspVibe, status.engine, setStatus, showMessage, loc]
+    [activeDspVibe, status.engine, persistDspSettings, setStatus, showMessage, loc]
   );
 
   return {

@@ -1,13 +1,11 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { invoke } from '../api/ipc';
+import { errorMessage, invoke } from '../api/ipc';
 import { currentVolume, livePlayback } from '../state/livePlayback';
 import { clearRecapCache } from '../state/recapCache';
 import { shouldCommitStatus } from '../state/statusCommit';
 import { stopStaleVisualizer } from '../state/visualizerFeed';
 import type { TrackListUpdater } from '../state/trackUpdates';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
-import { isProviderUri } from '../utils/providerUri';
-import { isStreamUri } from '../utils/radioStation';
 import type { QueueStatusSyncPayload } from './usePlaybackQueue';
 import { useStableCallback } from './useStableCallback';
 import { useTauriEvent } from './useTauriEvent';
@@ -105,12 +103,9 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
       lastAppliedFilePathRef.current = track.uri;
       options.setFilePath(track.uri);
     }
-    if (track.track_id) {
-      applyActiveTrackId(track.track_id);
-      options.trackListen(res, track.track_id);
-    } else if (isStreamUri(track.uri) || isProviderUri(track.uri)) {
-      applyActiveTrackId(null);
-    }
+    // Without an id of its own, the song before must not stand in for it.
+    applyActiveTrackId(track.track_id || null);
+    if (track.track_id) options.trackListen(res, track.track_id);
   });
 
   // The backend ticker records plays (even with the window hidden) and reports each new one.
@@ -153,6 +148,26 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     }
   }, [applyStatus]);
 
+  /**
+   * After a song failed to start: takes the id and path back from the engine, also when it still
+   * plays the song that was applied last. Does nothing once `isWanted` says no.
+   */
+  const restoreActiveTrack = useStableCallback(async (isWanted: () => boolean) => {
+    try {
+      const res = await invoke<PlaybackStatus | null>('get_status');
+      if (!res || !isWanted()) return;
+      lastAppliedFilePathRef.current = null;
+      lastAppliedActiveTrackIdRef.current = undefined;
+      if (!res.current_track) {
+        options.setFilePath('');
+        options.setActiveTrackId(null);
+      }
+      applyStatus(res);
+    } catch (e: unknown) {
+      console.warn('Failed to read the playing song:', errorMessage(e));
+    }
+  });
+
   // Start-up: the first status is fetched right away, also when the app starts hidden in the tray.
   useEffect(() => {
     let cancelled = false;
@@ -175,5 +190,5 @@ export function usePlaybackStatusSync(options: UsePlaybackStatusSyncOptions) {
     if (Date.now() - lastEventAtRef.current > EVENTS_STOPPED_MS) void refreshStatus();
   }, 1000);
 
-  return { refreshStatus };
+  return { refreshStatus, restoreActiveTrack };
 }

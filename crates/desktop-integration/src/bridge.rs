@@ -43,6 +43,8 @@ pub trait PlaybackHostBridge: Send + Sync {
     fn set_volume(&self, volume: f64) -> Result<(), HostBridgeError>;
     fn set_rate_ratio(&self, rate: f64) -> Result<(), HostBridgeError>;
     fn open_uri(&self, uri: &str) -> Result<(), HostBridgeError>;
+    /// Brings the player's window to the front. Without a host there is none.
+    fn raise(&self) {}
     fn quit(&self);
 }
 

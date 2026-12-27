@@ -20,6 +20,7 @@ import {
   RangeSlider,
   type Tone,
 } from '../ui';
+import { StemLimitNotice } from './stem-studio/StemLimitNotice';
 import { iconTileTones, textTones } from '../ui/tones';
 
 export interface StemMixerModalProps {
@@ -259,6 +260,8 @@ export const StemMixerModal: React.FC<StemMixerModalProps> = ({
           {error}
         </Callout>
       )}
+
+      <StemLimitNotice trackId={trackId} separated={!!stems} t={t} />
 
       {!stems ? (
         /* No stems yet: offer the separation */

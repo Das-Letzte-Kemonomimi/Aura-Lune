@@ -3,7 +3,7 @@
 use crate::cover_archive::CoverArtArchiveClient;
 use crate::error::MetadataError;
 use crate::fs_util::{StagedFile, write_atomic_async};
-use crate::http::{BodyError, read_bounded_body, send_with_retry};
+use crate::http::{BodyError, LazyClient, read_bounded_body, send_with_retry};
 use crate::net_guard;
 use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};
@@ -70,6 +70,20 @@ async fn read_image_body(resp: reqwest::Response) -> Result<Vec<u8>, MetadataErr
         })
 }
 
+/// The bytes of the picture at `url`, which may come from anywhere: `http` has to be a
+/// [`LazyClient::public`].
+pub async fn fetch_public_image(http: &LazyClient, url: &str) -> Result<Vec<u8>, MetadataError> {
+    net_guard::ensure_public_https_url(url).await?;
+    let resp = send_with_retry(http.client()?.get(url)).await?;
+    if !resp.status().is_success() {
+        return Err(MetadataError::Query(format!(
+            "Server returned HTTP status {} while downloading the picture",
+            resp.status()
+        )));
+    }
+    read_image_body(resp).await
+}
+
 impl CoverArtArchiveClient {
     /// Downloads the cover (500px front thumbnail) for the given MBID and stores it in the cache.
     /// If the cover is already cached, returns the existing path immediately.
@@ -88,6 +102,7 @@ impl CoverArtArchiveClient {
         let request = self.http.client()?.get(&url);
         self.note_sent();
         let resp = send_with_retry(request).await?;
+        self.note_image_answer(resp.status());
 
         if !resp.status().is_success() {
             warn!(
@@ -122,6 +137,7 @@ impl CoverArtArchiveClient {
         let request = self.chosen_url_http.client()?.get(url);
         self.note_sent();
         let resp = send_with_retry(request).await?;
+        self.note_image_answer(resp.status());
 
         if !resp.status().is_success() {
             return Err(MetadataError::Query(format!(

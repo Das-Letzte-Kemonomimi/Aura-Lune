@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { buildLetterIndex, letterFor } from './alphaIndexModel';
+import { buildLetterIndex, letterFor, RAIL_HEIGHT_PX, railFits } from './alphaIndexModel';
 
 describe('letterFor', () => {
   it('uppercases and strips diacritics', () => {
@@ -39,5 +39,19 @@ describe('buildLetterIndex', () => {
     expect(index.get('Z')).toBe(0);
     expect(index.get('Y')).toBe(1);
     expect(index.get('A')).toBe(3);
+  });
+});
+
+describe('railFits', () => {
+  it('needs a list at least as tall as the letters', () => {
+    const rowPitch = RAIL_HEIGHT_PX / 10;
+    expect(railFits(2, rowPitch)).toBe(false);
+    expect(railFits(9, rowPitch)).toBe(false);
+    expect(railFits(10, rowPitch)).toBe(true);
+  });
+
+  it('needs more rows when they are compact', () => {
+    expect(railFits(12, 46)).toBe(true);
+    expect(railFits(12, 34)).toBe(false);
   });
 });

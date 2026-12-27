@@ -1,6 +1,16 @@
 //! Categories, collections and the user's library.
 
 use super::*;
+use serde_json::Value;
+
+/// The items of an answer as one section.
+fn section(id: &str, title: &str, body: &Value) -> Vec<BrowseSection> {
+    vec![BrowseSection {
+        id: id.to_string(),
+        title: title.to_string(),
+        items: parser::parse_items_array(body),
+    }]
+}
 
 impl JellyfinProvider {
     pub(super) async fn load_category_covers(
@@ -97,18 +107,18 @@ impl JellyfinProvider {
         &self,
         category_id: &str,
         params: Option<&str>,
-    ) -> Result<Vec<BrowseSection>, ProviderError> {
+    ) -> Result<BrowsePage, ProviderError> {
         self.client.require_configured(&self.config)?;
         let cache_key = params.unwrap_or(category_id);
         let is_random = category_id == "__shelf:random";
         if !is_random
             && let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key)
         {
-            return Ok(cached);
+            return Ok(BrowsePage::complete(cached));
         }
         let uid = encode_uri_segment(self.config.user_id.trim());
         let items_path = format!("Users/{uid}/Items");
-        let sections = match category_id {
+        let page = match category_id {
             "__shelf:latest" => {
                 let body = self
                     .client
@@ -124,11 +134,7 @@ impl JellyfinProvider {
                         ],
                     )
                     .await?;
-                vec![BrowseSection {
-                    id: "latest-albums".to_string(),
-                    title: "Albums".to_string(),
-                    items: parser::parse_items_array(&body),
-                }]
+                BrowsePage::complete(section("latest-albums", "Albums", &body))
             }
             "__shelf:favorites" => {
                 let (songs_res, albums_res) = tokio::join!(
@@ -153,28 +159,10 @@ impl JellyfinProvider {
                         ],
                     ),
                 );
-                let mut out = Vec::new();
-                if let Ok(b) = songs_res {
-                    let items = parser::parse_items_array(&b);
-                    if !items.is_empty() {
-                        out.push(BrowseSection {
-                            id: "fav-songs".to_string(),
-                            title: "Songs".to_string(),
-                            items,
-                        });
-                    }
-                }
-                if let Ok(b) = albums_res {
-                    let items = parser::parse_items_array(&b);
-                    if !items.is_empty() {
-                        out.push(BrowseSection {
-                            id: "fav-albums".to_string(),
-                            title: "Albums".to_string(),
-                            items,
-                        });
-                    }
-                }
-                out
+                join_sections([
+                    songs_res.map(|body| section("fav-songs", "Songs", &body)),
+                    albums_res.map(|body| section("fav-albums", "Albums", &body)),
+                ])?
             }
             "__shelf:random" => {
                 let body = self
@@ -190,11 +178,7 @@ impl JellyfinProvider {
                         ],
                     )
                     .await?;
-                vec![BrowseSection {
-                    id: "random-songs".to_string(),
-                    title: "Songs".to_string(),
-                    items: parser::parse_items_array(&body),
-                }]
+                BrowsePage::complete(section("random-songs", "Songs", &body))
             }
             _ => {
                 let genre = params
@@ -218,35 +202,17 @@ impl JellyfinProvider {
                     self.client
                         .get_json(&self.config, &items_path, &album_params),
                 );
-                let mut out = Vec::new();
-                if let Ok(b) = albums_res {
-                    let items = parser::parse_items_array(&b);
-                    if !items.is_empty() {
-                        out.push(BrowseSection {
-                            id: "genre-albums".to_string(),
-                            title: "Albums".to_string(),
-                            items,
-                        });
-                    }
-                }
-                if let Ok(b) = songs_res {
-                    let items = parser::parse_items_array(&b);
-                    if !items.is_empty() {
-                        out.push(BrowseSection {
-                            id: "genre-songs".to_string(),
-                            title: "Songs".to_string(),
-                            items,
-                        });
-                    }
-                }
-                out
+                join_sections([
+                    albums_res.map(|body| section("genre-albums", "Albums", &body)),
+                    songs_res.map(|body| section("genre-songs", "Songs", &body)),
+                ])?
             }
         };
-        if !is_random {
+        if !is_random && page.is_complete {
             self.browse_cache
-                .save_category_sections(cache_key, &sections);
+                .save_category_sections(cache_key, &page.sections);
         }
-        Ok(sections)
+        Ok(page)
     }
 
     pub(super) async fn load_collection_tracks(
@@ -317,12 +283,12 @@ impl JellyfinProvider {
         }
     }
 
-    pub(super) async fn load_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
+    pub(super) async fn load_user_library(&self) -> Result<BrowsePage, ProviderError> {
         if !self.config.is_configured() {
-            return Ok(Vec::new());
+            return Ok(BrowsePage::complete(Vec::new()));
         }
         if let Some(cached) = self.browse_cache.load_fresh_user_library() {
-            return Ok(cached);
+            return Ok(BrowsePage::complete(cached));
         }
         let uid = encode_uri_segment(self.config.user_id.trim());
         let items_path = format!("Users/{uid}/Items");
@@ -347,33 +313,13 @@ impl JellyfinProvider {
                 ],
             ),
         );
-        let mut sections = Vec::new();
-        match (pl_res, fav_res) {
-            (Err(err), Err(_)) => return Err(err),
-            (pl, fav) => {
-                if let Ok(b) = pl {
-                    let items = parser::parse_items_array(&b);
-                    if !items.is_empty() {
-                        sections.push(BrowseSection {
-                            id: "jellyfin-user-playlists".to_string(),
-                            title: "Your Playlists".to_string(),
-                            items,
-                        });
-                    }
-                }
-                if let Ok(b) = fav {
-                    let items = parser::parse_items_array(&b);
-                    if !items.is_empty() {
-                        sections.push(BrowseSection {
-                            id: "jellyfin-user-favorites".to_string(),
-                            title: "Favorites".to_string(),
-                            items,
-                        });
-                    }
-                }
-            }
+        let page = join_sections([
+            pl_res.map(|body| section("jellyfin-user-playlists", "Your Playlists", &body)),
+            fav_res.map(|body| section("jellyfin-user-favorites", "Favorites", &body)),
+        ])?;
+        if page.is_complete {
+            self.browse_cache.save_user_library(&page.sections);
         }
-        self.browse_cache.save_user_library(&sections);
-        Ok(sections)
+        Ok(page)
     }
 }

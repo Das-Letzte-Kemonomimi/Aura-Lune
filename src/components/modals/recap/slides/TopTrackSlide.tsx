@@ -2,7 +2,7 @@ import React from 'react';
 import { Button } from '../../../ui';
 import { Play } from '../../../ui/icons';
 import { fmt } from '../../../../utils/fmt';
-import { CoverArt, Headline, Poster } from './Poster';
+import { CoverPoster, Headline } from './Poster';
 import type { SlideProps } from './slideProps';
 
 export interface TopTrackSlideProps extends SlideProps {
@@ -17,7 +17,7 @@ export const TopTrackSlide = React.memo(function TopTrackSlide({ recap, loc, for
   const repeat = recap.habits.on_repeat;
 
   return (
-    <Poster lead={loc.recapModal.topTrackLead} art={cover && <CoverArt covers={[cover]} />}>
+    <CoverPoster lead={loc.recapModal.topTrackLead} covers={cover ? [cover] : []}>
       <Headline text={top.name} />
       {top.subtitle && <p className="text-2xl font-bold">{top.subtitle}</p>}
       <div className="text-xl font-bold">
@@ -31,6 +31,6 @@ export const TopTrackSlide = React.memo(function TopTrackSlide({ recap, loc, for
           <Play fill="currentColor" /> {loc.recapModal.playAgain}
         </Button>
       )}
-    </Poster>
+    </CoverPoster>
   );
 });

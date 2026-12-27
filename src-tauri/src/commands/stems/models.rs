@@ -3,6 +3,7 @@
 use super::super::error::CommandError;
 use crate::AppState;
 use audio_engine::lyrics_dictionary::LYRICS_DICTIONARY_ID;
+use audio_engine::stem_separator::{stem_limit_ms, stem_start_position};
 use audio_engine::{
     AudioEngine, StemSeparator, list_available_model_packs, list_available_models,
     remove_model_file,
@@ -13,7 +14,7 @@ use domain::{
 };
 use downloads::DownloadProvider;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{Emitter, State};
 
@@ -248,6 +249,36 @@ pub async fn get_track_stems(
         .map_err(CommandError::from)
 }
 
+/// Returns where the stems of a track stop (ms), or null when they cover all of it. Answers before
+/// a separation too; `project_id` names the stem project whose files are meant.
+#[tauri::command]
+pub async fn get_stem_limit(
+    track_id: i64,
+    project_id: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<Option<u64>, CommandError> {
+    let track = state.db.get_track_by_id(track_id).await?;
+    let duration_ms = track.map_or(0, |track| track.duration_ms);
+    let stem_file = match project_id {
+        _ if duration_ms > 0 => None,
+        Some(id) => state
+            .db
+            .get_stem_project(id)
+            .await?
+            .and_then(|project| project.channels.into_iter().next())
+            .map(|channel| channel.file_path),
+        None => state
+            .db
+            .get_stem_tracks(track_id)
+            .await?
+            .map(|stems| stems.other_path),
+    };
+    Ok(tokio::task::spawn_blocking(move || {
+        stem_limit_ms(duration_ms, stem_file.as_deref().map(Path::new))
+    })
+    .await?)
+}
+
 /// Where stems start in place of the original track: what the caller asked for, else as it plays now.
 pub(super) struct StemStart {
     pub(super) original_uri: Option<String>,
@@ -269,7 +300,8 @@ impl StemStart {
                 .or_else(|| engine.current_item().map(|item| item.uri)),
             position: seek_position_ms
                 .map(Duration::from_millis)
-                .or_else(|| engine.position()),
+                .or_else(|| engine.position())
+                .map(stem_start_position),
             playing: start_playing.unwrap_or_else(|| engine.state() == PlaybackState::Playing),
         }
     }

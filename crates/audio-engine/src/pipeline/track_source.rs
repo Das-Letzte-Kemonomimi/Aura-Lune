@@ -377,13 +377,18 @@ fn build_decoder(spec: &SourceSpec) -> Result<gst::Element, AudioEngineError> {
     Ok(decoder)
 }
 
-/// Connects the decoder's audio stream. A decoder that starts over
-/// adds its pad again, which then takes the place of the old one.
+/// Connects the decoder's audio stream, the first one of a file that has several. A decoder that
+/// starts over adds its pad again, which then takes the place of the old one.
 fn link_audio_pad(pad: &gst::Pad, sink: &gst::Pad) {
     if !crate::pads::is_audio_pad(pad) {
         return;
     }
     if let Some(peer) = sink.peer() {
+        // Pads are deactivated when their decoder stops, so this one is still in use.
+        if peer.is_active() {
+            debug!("Ignoring another audio stream of the same file");
+            return;
+        }
         let _ = peer.unlink(sink);
     }
     match pad.link(sink) {

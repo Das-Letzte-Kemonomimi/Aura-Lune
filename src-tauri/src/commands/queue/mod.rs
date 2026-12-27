@@ -1,3 +1,4 @@
+mod downloaded;
 mod edit;
 mod navigation;
 mod saver;
@@ -9,6 +10,7 @@ use std::collections::HashSet;
 use tauri::State;
 use tracing::{info, warn};
 
+pub use downloaded::*;
 pub use edit::*;
 pub(crate) use navigation::after_track_switch;
 pub use navigation::*;

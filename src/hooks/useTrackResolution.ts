@@ -18,7 +18,8 @@ export function useTrackResolution({ albums, status, filePath, activeTrackId, li
   // The library track that is playing, or else the selected one; none for radio and streams
   const [libraryTrack, setLibraryTrack] = useState<TrackRecord | null>(null);
 
-  const trackId = status.current_track?.track_id ?? activeTrackId ?? null;
+  // A playing file without an id is looked up by its path: the selected id may be an earlier song's.
+  const trackId = (status.current_track ? status.current_track.track_id : activeTrackId) ?? null;
   const trackUri = status.current_track?.uri || filePath || '';
   useEffect(() => {
     const isRemote = isProviderUri(trackUri) || trackUri.startsWith('http://') || trackUri.startsWith('https://');

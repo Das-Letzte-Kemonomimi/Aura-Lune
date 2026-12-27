@@ -2,7 +2,10 @@
 
 use super::place::{Claimed, Origin, Placement, library_paths, place};
 use super::*;
-use crate::commands::ytdlp_downloads::args::STAGING_DEPTH;
+use crate::commands::queue::swap_queued_downloads;
+use crate::commands::ytdlp_downloads::args::{STAGING_DEPTH, YtDlpItemInfo};
+use crate::commands::ytdlp_downloads::cover::CoverFetcher;
+use crate::commands::ytdlp_downloads::tags::download_tags;
 use domain::youtube_url::video_id;
 use std::collections::HashSet;
 
@@ -14,12 +17,15 @@ pub(super) struct Delivery {
     /// The folder the current run of yt-dlp was started in.
     pub(super) attempt_dir: PathBuf,
     pub(super) claimed: Claimed,
+    pub(super) covers: CoverFetcher,
     /// What the `DONE` lines of the current run named: see [`StagedFile::video_folder`].
     pub(super) reported: HashSet<PathBuf>,
     /// Removed as soon as a song cannot be moved out of staging, which then stays for good.
     pub(super) lock_file: PathBuf,
     /// A song could not be moved out of staging.
     pub(super) keep_staging: bool,
+    /// The library has a song it did not have before.
+    pub(super) library_grew: bool,
 }
 
 /// One file, as far as yt-dlp described it. The staging sweep knows only the file.
@@ -28,6 +34,7 @@ pub(super) struct StagedSong {
     pub(super) video_id: Option<String>,
     pub(super) page_url: Option<String>,
     pub(super) title: Option<String>,
+    pub(super) info: Option<Box<YtDlpItemInfo>>,
     pub(super) listed_entries: Option<usize>,
 }
 
@@ -72,6 +79,30 @@ pub(super) fn staged_file(attempt_dir: &Path, file: &Path) -> Option<StagedFile>
             relative: PathBuf::from(name),
         }
     })
+}
+
+/// Gives a staged song its tags and cover. When that fails, it keeps those yt-dlp wrote.
+async fn write_tags(
+    staged: &Path,
+    info: &YtDlpItemInfo,
+    from_youtube: bool,
+    address: &str,
+    covers: &mut CoverFetcher,
+) {
+    // Not every kind of file that is kept has tags to write.
+    if !domain::paths::has_allowed_extension(staged, domain::paths::AUDIO_EXTENSIONS) {
+        return;
+    }
+    let mut tags = download_tags(info, from_youtube, address);
+    tags.cover = covers.cover(info).await.map(|cover| cover.to_vec());
+    let path = staged.to_path_buf();
+    let written =
+        tokio::task::spawn_blocking(move || audio_engine::write_download_tags(&path, &tags)).await;
+    match written {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => warn!("Failed to tag the download {}: {e}", staged.display()),
+        Err(e) => warn!("Tagging the download {} failed: {e}", staged.display()),
+    }
 }
 
 impl YtDlpDownloadManager {
@@ -129,6 +160,19 @@ impl YtDlpDownloadManager {
         let id = id.unwrap_or_else(|| video_folder.to_string_lossy().into_owned());
         let key = format!("{id}\n{source_url}");
 
+        // Before the song leaves staging, so that a repeat compares like with like and the library
+        // reads the final tags.
+        if let Some(info) = &song.info {
+            write_tags(
+                &staged,
+                info,
+                from_youtube,
+                &source_url,
+                &mut delivery.covers,
+            )
+            .await;
+        }
+
         // One song at a time: another job may be placing this very song, under the same names.
         let delivered = {
             let _placing = self.placing.lock().await;
@@ -142,7 +186,10 @@ impl YtDlpDownloadManager {
             )
             .await;
             match placement {
-                Placement::Placed(path) => Ok(self.import(path, &source_url, None).await),
+                Placement::Placed(path) => {
+                    delivery.library_grew = true;
+                    Ok(self.import(path, &source_url, None).await)
+                }
                 Placement::Kept(path) => {
                     // The attempt's own copy, which nothing needs.
                     if let Err(e) = tokio::fs::remove_file(&staged).await {
@@ -155,6 +202,7 @@ impl YtDlpDownloadManager {
                         "This song could not be put in its place, so it was saved to {}",
                         path.display()
                     );
+                    delivery.library_grew = true;
                     Ok(self.import(path, &source_url, Some(note)).await)
                 }
                 Placement::Stuck(e) => {
@@ -180,8 +228,35 @@ impl YtDlpDownloadManager {
         {
             self.record_origins(job_id, &delivery.url, youtube_id, track.id)
                 .await;
+            if let Some(queue) = &self.queue
+                && swap_queued_downloads(&self.db, &queue.engine).await
+            {
+                (queue.save)();
+            }
         }
         self.record_song(job_id, &delivery.audio_fmt, song, delivered);
+    }
+
+    /// Joins the songs of an album that came in one by one: each scan saw only its own song, and
+    /// one with guests looks like another album until then.
+    pub(super) async fn regroup_library(&self) {
+        let Some(app) = self.app_handle.get().cloned() else {
+            if let Err(e) = self.db.reconcile_library().await {
+                warn!("Library regrouping failed: {e}");
+            }
+            return;
+        };
+        // A library refresh can hold this up for minutes, and the job is done without it.
+        tokio::spawn(async move {
+            crate::commands::library_refresh::regroup_library_in_turn(
+                &app.state::<crate::AppState>(),
+            )
+            .await;
+            let _ = app.emit(
+                crate::commands::library::LIBRARY_TAGS_REFRESHED_EVENT,
+                1usize,
+            );
+        });
     }
 
     /// Remembers which video a library track is, so that Search can tell that it is there. For a

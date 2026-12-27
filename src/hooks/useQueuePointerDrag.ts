@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { QueueItem } from '../types/queue';
 import { getDocumentZoom } from '../utils/canvasDraw';
+import { findDisplayedRow } from '../views/player/sections/queue/queueModel';
 
 export interface UseQueuePointerDragOptions {
   enabled: boolean;
@@ -17,6 +18,21 @@ export interface UseQueuePointerDragOptions {
 const DRAG_THRESHOLD_PX = 5;
 const EDGE_SCROLL_ZONE_PX = 44;
 const MAX_SCROLL_STEP_PX = 18;
+
+/** Display positions of the rows with these ids, top to bottom. */
+function displayedRows(
+  ids: ReadonlySet<string>,
+  items: readonly QueueItem[],
+  displayIndices: readonly number[] | null,
+): number[] {
+  const rows: number[] = [];
+  const count = displayIndices ? displayIndices.length : items.length;
+  for (let d = 0; d < count; d += 1) {
+    const item = items[displayIndices ? displayIndices[d] : d];
+    if (item && ids.has(item.id)) rows.push(d);
+  }
+  return rows;
+}
 
 export function useQueuePointerDrag({
   enabled,
@@ -48,8 +64,9 @@ export function useQueuePointerDrag({
     startY: number;
     lastClientX: number;
     lastClientY: number;
+    itemId: string;
     fromIdx: number;
-    fromIndices: number[];
+    rowCount: number;
     draggedIdSet: Set<string>;
     activated: boolean;
     insertSlot: number;
@@ -62,6 +79,8 @@ export function useQueuePointerDrag({
   const latestPropsRef = useRef({
     enabled,
     rowStride,
+    items,
+    displayIndices,
     displayCount,
     onMoveSingle,
     onMoveBatch,
@@ -70,11 +89,13 @@ export function useQueuePointerDrag({
     latestPropsRef.current = {
       enabled,
       rowStride,
+      items,
+      displayIndices,
       displayCount,
       onMoveSingle,
       onMoveBatch,
     };
-  }, [enabled, rowStride, displayCount, onMoveSingle, onMoveBatch]);
+  }, [enabled, rowStride, items, displayIndices, displayCount, onMoveSingle, onMoveBatch]);
 
   const updateDropSlotFromPointer = useCallback(
     (clientX: number, clientY: number) => {
@@ -137,27 +158,31 @@ export function useQueuePointerDrag({
   const finishSession = useCallback(
     (commit: boolean) => {
       const s = sessionRef.current;
+      // The list may have changed since the pointer last moved.
+      if (commit && s?.activated) updateDropSlotFromPointer(s.lastClientX, s.lastClientY);
       sessionRef.current = null;
       stopAutoScroll();
       setDragState({ active: false, count: 0, draggedIdSet: new Set() });
 
-      if (!commit || !s || !s.activated || !latestPropsRef.current.enabled) return;
+      const latest = latestPropsRef.current;
+      if (!commit || !s || !s.activated || !latest.enabled) return;
 
-      const { fromIndices, fromIdx, insertSlot } = s;
-      const { onMoveSingle: moveSingle, onMoveBatch: moveBatch } = latestPropsRef.current;
-
-      if (fromIndices.length > 1) {
-        void moveBatch(fromIndices, insertSlot);
-      } else {
-        // Convert slot (0..=len) into single-item target index (0..len-1)
-        const targetIdx = insertSlot > fromIdx ? insertSlot - 1 : insertSlot;
-        const clamped = Math.max(0, Math.min(latestPropsRef.current.displayCount - 1, targetIdx));
-        if (clamped !== fromIdx) {
-          void moveSingle(fromIdx, clamped);
-        }
+      const { insertSlot } = s;
+      if (s.rowCount > 1) {
+        const rows = displayedRows(s.draggedIdSet, latest.items, latest.displayIndices);
+        // A dragged row left the list during the drag: the drop no longer means what was picked up.
+        if (rows.length === s.rowCount) void latest.onMoveBatch(rows, insertSlot);
+        return;
       }
+
+      const fromIdx = findDisplayedRow({ id: s.itemId, displayIdx: s.fromIdx }, latest.items, latest.displayIndices);
+      if (fromIdx < 0) return;
+      // Convert slot (0..=len) into single-item target index (0..len-1)
+      const targetIdx = insertSlot > fromIdx ? insertSlot - 1 : insertSlot;
+      const clamped = Math.max(0, Math.min(latest.displayCount - 1, targetIdx));
+      if (clamped !== fromIdx) void latest.onMoveSingle(fromIdx, clamped);
     },
-    [stopAutoScroll],
+    [stopAutoScroll, updateDropSlotFromPointer],
   );
 
   useLayoutEffect(() => {
@@ -178,7 +203,7 @@ export function useQueuePointerDrag({
         s.activated = true;
         setDragState({
           active: true,
-          count: s.fromIndices.length,
+          count: s.rowCount,
           draggedIdSet: s.draggedIdSet,
         });
         if (autoScrollRafRef.current === null) {
@@ -228,23 +253,12 @@ export function useQueuePointerDrag({
       e.preventDefault();
       e.stopPropagation();
 
-      let fromIndices: number[];
-      let draggedIdSet: Set<string>;
+      let rowCount = 1;
+      let draggedIdSet = new Set([itemId]);
       if (selectedIds.has(itemId) && selectedIds.size > 1) {
-        fromIndices = [];
-        draggedIdSet = new Set<string>();
-        const count = displayIndices ? displayIndices.length : items.length;
-        for (let d = 0; d < count; d += 1) {
-          const origIdx = displayIndices ? displayIndices[d] : d;
-          const item = items[origIdx];
-          if (item && selectedIds.has(item.id)) {
-            fromIndices.push(d);
-            draggedIdSet.add(item.id);
-          }
-        }
-      } else {
-        fromIndices = [displayIdx];
-        draggedIdSet = new Set([itemId]);
+        const rows = displayedRows(selectedIds, items, displayIndices);
+        rowCount = rows.length;
+        draggedIdSet = new Set(rows.map((d) => items[displayIndices ? displayIndices[d] : d].id));
       }
 
       sessionRef.current = {
@@ -253,8 +267,9 @@ export function useQueuePointerDrag({
         startY: e.clientY,
         lastClientX: e.clientX,
         lastClientY: e.clientY,
+        itemId,
         fromIdx: displayIdx,
-        fromIndices,
+        rowCount,
         draggedIdSet,
         activated: false,
         insertSlot: displayIdx,

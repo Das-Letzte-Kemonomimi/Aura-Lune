@@ -19,7 +19,7 @@ import { useQueueProviderMeta } from '../../hooks/useQueueProviderMeta';
 import { useQueueTrackLookup } from '../../hooks/useQueueTrackLookup';
 import { cn } from '../../utils/cn';
 import { useVirtualScroll } from '../../hooks/useVirtualScroll';
-import { Badge, Button, CardOpenButton, Chip, EmptyState, IconButton, ToolGroup, Drawer, ModalHeader } from '../ui';
+import { Badge, Button, CardOpenButton, Chip, CoverImage, EmptyState, IconButton, ToolGroup, Drawer, ModalHeader } from '../ui';
 import { fmt } from '../../utils/fmt';
 import { useFontDelta } from '../../hooks/useTypography';
 import { growRowHeight } from '../../utils/typography';
@@ -244,9 +244,15 @@ function QueueDrawerList({
                 'relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border bg-linear-135 from-accent-pink/30 to-accent-purple/30',
                 isCurrent ? 'border-accent-pink/60' : 'border-line',
               )}
-              style={meta.cover ? { background: `url("${meta.cover}") center/cover no-repeat` } : undefined}
             >
-              {!meta.cover && <Disc size={18} className="text-fg-muted" />}
+              <CoverImage
+                src={meta.cover}
+                fallback={<Disc size={18} className="text-fg-muted" />}
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                className="absolute inset-0 size-full object-cover"
+              />
               <span
                 className={cn(
                   'absolute top-0.5 left-0.5 rounded-sm px-1 py-px font-mono text-2xs leading-none font-bold shadow-lift ring-1 ring-white/15',

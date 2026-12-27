@@ -143,6 +143,7 @@ impl Fixture {
             composer: None,
             source: None,
             source_url: None,
+            cover_hash: None,
         };
         (self.db.upsert_track(&track).await.unwrap(), album_id)
     }

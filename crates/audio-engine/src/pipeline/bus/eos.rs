@@ -67,6 +67,12 @@ impl AudioEngine {
         self.eos_pending.store(false, Ordering::SeqCst);
         if self.is_changing_track() || self.eos_ticket() != ticket {
             info!("The end of track was overtaken by a newer load, switch or seek");
+            // That load may fail and leave this track in place, and it ends only once.
+            let mut inner = self.inner.lock_safe();
+            let ended = (ticket.source_gen, ticket.seek_seq);
+            if ended == (inner.transport.source_gen, inner.transport.seek_seq) {
+                inner.transport.deferred_eos = Some(ended);
+            }
             return Vec::new();
         }
         let mut events = Vec::new();

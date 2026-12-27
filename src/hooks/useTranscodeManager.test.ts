@@ -214,6 +214,42 @@ describe('useTranscodeManager', () => {
     expect(result.current.transcodeOutput).toBe('/music/track_loop_10000-25000.opus');
   });
 
+  it('exports to the end of the track when B is cleared while a loop is active', async () => {
+    const props: UseTranscodeManagerProps = { ...createProps(), loopPointA: 5000, loopPointB: 9000, isExportOpen: false };
+    const { result, rerender } = renderHook((p) => useTranscodeManager(p), { initialProps: props });
+    rerender({ ...props, isExportOpen: true });
+
+    act(() => result.current.setTranscodeRangeB(''));
+    act(() => result.current.updateTranscodeOutputFilename());
+    expect(result.current.transcodeOutput).toBe('/path/to/audio_loop_5000-end.opus');
+
+    await act(() => result.current.handleTranscode());
+    expect(callsOf('transcode_file')).toEqual([
+      expect.objectContaining({ timeRange: { start_ms: 5000, end_ms: null } }),
+    ]);
+  });
+
+  describe('switching the range on by hand', () => {
+    it('fills empty fields from the active loop', () => {
+      const { result } = renderHook(() => useTranscodeManager({ ...createProps(), loopPointA: null, loopPointB: 9000 }));
+
+      act(() => result.current.setTranscodeApplyRange(true));
+
+      expect(result.current.transcodeRangeA).toBe('0:00.000');
+      expect(result.current.transcodeRangeB).toBe('0:09.000');
+    });
+
+    it('keeps a typed range, with its open end', () => {
+      const { result } = renderHook(() => useTranscodeManager({ ...createProps(), loopPointA: 5000, loopPointB: 9000 }));
+      act(() => result.current.setTranscodeRangeA('0:20.000'));
+
+      act(() => result.current.setTranscodeApplyRange(true));
+
+      expect(result.current.transcodeRangeA).toBe('0:20.000');
+      expect(result.current.transcodeRangeB).toBe('');
+    });
+  });
+
   it('opens the export dialog with the A-B range from the loop editor', () => {
     const props = createProps();
     const { result } = renderHook(() => useTranscodeManager(props));

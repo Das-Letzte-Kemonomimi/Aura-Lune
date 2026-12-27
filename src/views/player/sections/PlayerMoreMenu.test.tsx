@@ -132,4 +132,12 @@ describe('PlayerMoreMenu', () => {
     expect(props.handleLoadFile).toHaveBeenCalledWith('/music/miniature-garden.flac');
     expect(props.setIsQuickLoadOpen).toHaveBeenLastCalledWith(false);
   });
+
+  it('offers no album cover for a song without an album', () => {
+    const none = { id: 4, title: 'Unknown Album', album_artist: 'X', year: null, cover_path: null, is_placeholder: true };
+    render(<PlayerMoreMenu {...makeProps({ currentAlbum: none })} />);
+    fireEvent.click(screen.getByRole('button', { name: loc.player.more }));
+    expect(screen.queryByRole('menuitem', { name: loc.covers.matchCover })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: loc.covers.uploadCustomCover })).toBeNull();
+  });
 });

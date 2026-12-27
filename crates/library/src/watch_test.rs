@@ -42,10 +42,10 @@ fn only_events_that_can_change_the_library_count() {
 
 #[tokio::test]
 async fn a_burst_of_changes_becomes_one_signal() {
-    let (tx, mut rx) = mpsc::channel(16);
+    let (tx, mut rx) = change_queue(16);
     let writer = tokio::spawn(async move {
         for i in 0..5 {
-            let _ = tx.try_send(WatchBatch::Paths(vec![PathBuf::from(format!(
+            tx.send(WatchBatch::Paths(vec![PathBuf::from(format!(
                 "/music/{i}.flac"
             ))]));
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -67,9 +67,9 @@ async fn a_burst_of_changes_becomes_one_signal() {
 
 #[tokio::test]
 async fn a_steady_stream_is_cut_off() {
-    let (tx, mut rx) = mpsc::channel(16);
+    let (tx, mut rx) = change_queue(16);
     let writer = tokio::spawn(async move {
-        while tx.send(WatchBatch::FullRescan).await.is_ok() {
+        while tx.tx.send(WatchBatch::FullRescan).await.is_ok() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     });
@@ -82,8 +82,10 @@ async fn a_steady_stream_is_cut_off() {
     writer.abort();
 }
 
-async fn signalled(rx: &mut mpsc::Receiver<WatchBatch>, within: Duration) -> bool {
-    timeout(within, rx.recv()).await.is_ok_and(|s| s.is_some())
+async fn signalled(rx: &mut ChangeReceiver, within: Duration) -> bool {
+    timeout(within, rx.rx.recv())
+        .await
+        .is_ok_and(|s| s.is_some())
 }
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -124,7 +126,7 @@ fn classify_event_distinguishes_paths_from_full_rescan() {
 async fn new_music_in_a_watched_folder_is_signalled() {
     let root = temp_dir("new");
     write(&root.join("Album/one.flac"));
-    let (tx, mut rx) = mpsc::channel(16);
+    let (tx, mut rx) = change_queue(16);
     let mut watch = LibraryWatch::new(tx);
     watch.update(std::slice::from_ref(&root));
     assert!(!signalled(&mut rx, SILENCE).await, "starting is no change");
@@ -140,7 +142,7 @@ async fn new_music_in_a_watched_folder_is_signalled() {
 #[tokio::test]
 async fn a_folder_that_appears_later_is_checked_and_watched() {
     let root = temp_dir("appears");
-    let (tx, mut rx) = mpsc::channel(16);
+    let (tx, mut rx) = change_queue(16);
     let mut watch = LibraryWatch::new(tx);
     // Empty, like a mount point without its drive: not watched.
     watch.update(std::slice::from_ref(&root));
@@ -162,7 +164,7 @@ async fn a_folder_that_appears_later_is_checked_and_watched() {
 async fn a_drive_mounted_inside_later_is_checked_and_watched() {
     let root = temp_dir("mounted");
     write(&root.join("one.flac"));
-    let (tx, mut rx) = mpsc::channel(16);
+    let (tx, mut rx) = change_queue(16);
     let mut watch = LibraryWatch::new(tx);
     let roots = [root.clone()];
     watch.update_with(&roots, &[]);
@@ -178,7 +180,7 @@ async fn a_drive_mounted_inside_later_is_checked_and_watched() {
 async fn a_folder_that_could_not_be_watched_is_tried_again() {
     let root = temp_dir("retry");
     write(&root.join("one.flac"));
-    let (tx, mut rx) = mpsc::channel(16);
+    let (tx, mut rx) = change_queue(16);
     let mut watch = LibraryWatch::new(tx);
     let roots = [root.clone()];
     watch.update_with(&roots, &[]);
@@ -226,7 +228,7 @@ fn a_downloads_staging_folder_is_no_change_of_the_library() {
 #[tokio::test]
 async fn a_running_download_in_a_watched_folder_is_not_signalled() {
     let root = temp_dir("staging");
-    let (tx, mut rx) = mpsc::channel(16);
+    let (tx, mut rx) = change_queue(16);
     let mut watch = LibraryWatch::new(tx);
     watch.update(std::slice::from_ref(&root));
 
@@ -236,4 +238,38 @@ async fn a_running_download_in_a_watched_folder_is_not_signalled() {
     std::fs::remove_dir_all(&staging).unwrap();
     assert!(!signalled(&mut rx, SILENCE).await);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn changes_that_find_the_queue_full_lead_to_a_check_of_the_library() {
+    let (tx, mut rx) = change_queue(2);
+    for i in 0..3 {
+        tx.send(WatchBatch::Paths(vec![PathBuf::from(format!(
+            "/music/{i}.flac"
+        ))]));
+    }
+    let quiet = Duration::from_millis(50);
+    assert_eq!(
+        changes_settled(&mut rx, quiet, ARRIVES).await,
+        Some(WatchBatch::FullRescan)
+    );
+
+    // Only once: the next change is looked at on its own again.
+    let song = WatchBatch::Paths(vec![PathBuf::from("/music/a.flac")]);
+    tx.send(song.clone());
+    assert_eq!(changes_settled(&mut rx, quiet, ARRIVES).await, Some(song));
+}
+
+#[test]
+fn a_tag_edit_counts_as_a_change_of_that_song_only() {
+    let staged = PathBuf::from("/music").join(domain::paths::tag_staging_name(1, 2));
+    let song = PathBuf::from("/music/a.flac");
+    let from =
+        Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::From))).add_path(staged.clone());
+    let both = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+        .add_path(staged)
+        .add_path(song.clone());
+
+    assert_eq!(classify_event(&from), None);
+    assert_eq!(classify_event(&both), Some(WatchBatch::Paths(vec![song])));
 }

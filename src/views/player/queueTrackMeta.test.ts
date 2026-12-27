@@ -75,4 +75,11 @@ describe('resolveQueueTrackMetaFromLookup', () => {
     expect(meta.albumTitle).toBe('Live EP');
     expect(meta.cover).toBe('auralune-media://localhost/provider-cover/youtube/abc123');
   });
+
+  it('shows the own cover of each song without an album', () => {
+    const none: AlbumRecord = { ...album, title: 'Unknown Album', cover_path: null, is_placeholder: true };
+    const lookup = buildQueueTrackLookup([track, { ...track, id: 8, path: '/m/other.flac' }], [none]);
+    const covers = [7, 8].map((id) => resolveQueueTrackMetaFromLookup(item({ track_id: id }), lookup).cover);
+    expect(covers).toEqual([7, 8].map((id) => `auralune-media://localhost/cover/track/${id}?s=256&v=1-1`));
+  });
 });

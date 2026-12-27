@@ -127,6 +127,10 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
   const titleId = useId();
   const formId = useId();
   const [loading, setLoading] = useState(true);
+  // Without the file's own tags the form is empty, and saving it would remove them.
+  const [loadedPath, setLoadedPath] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const loaded = loadedPath === filePath;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -213,6 +217,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
         setDiscNo(meta.disc_no != null ? meta.disc_no.toString() : '');
         setDiscTotal(meta.disc_total != null ? meta.disc_total.toString() : '');
         setComment(meta.comment || '');
+        setLoadedPath(filePath);
       } catch (err: unknown) {
         if (!isMounted) return;
         setError(errorMessage(err) || loc.tagEditor.readError);
@@ -225,7 +230,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [filePath, loc.tagEditor.readError]);
+  }, [filePath, loadAttempt, loc.tagEditor.readError]);
 
   const handleSave = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -312,7 +317,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
           <Button
             variant="secondary"
             onClick={handleIdentifyFingerprint}
-            disabled={loading || saving || identifying}
+            disabled={loading || !loaded || saving || identifying}
             title={loc.tagEditor.acoustIdTooltip}
           >
             {identifying ? <Spinner size="sm" /> : <Sparkles />}
@@ -367,6 +372,10 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
           <div className="flex flex-col items-center py-10">
             <Spinner size="lg" />
             <p className="mt-3 text-sm text-fg-secondary">{loc.tagEditor.reading}</p>
+          </div>
+        ) : !loaded ? (
+          <div className="flex justify-center py-10">
+            <Button onClick={() => setLoadAttempt((n) => n + 1)}>{loc.stats.retry}</Button>
           </div>
         ) : (
           <form id={formId} onSubmit={handleSave} className="grid grid-cols-2 gap-4">
@@ -459,7 +468,7 @@ export const TagEditorModal: React.FC<TagEditorModalProps> = ({
           form={formId}
           variant={savedSuccess ? 'tinted' : 'primary'}
           tone="green"
-          disabled={loading || saving || savedSuccess}
+          disabled={loading || !loaded || saving || savedSuccess}
         >
           {saving ? (
             <>

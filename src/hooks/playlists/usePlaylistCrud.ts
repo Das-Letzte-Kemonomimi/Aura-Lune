@@ -25,7 +25,7 @@ export interface UpdatePlaylistDetailsInput {
 interface Options extends Pick<UsePlaylistManagerProps, 'loc' | 't' | 'showMessage' | 'closeAddToPlaylist'> {
   selectedPlaylistIdRef: React.RefObject<number | null>;
   setQueueOrigins: React.Dispatch<React.SetStateAction<PlaylistOrigins>>;
-  refreshPlaylists: () => Promise<Playlist[]>;
+  refreshPlaylists: () => Promise<Playlist[] | null>;
   reloadPlaylistTracks: (playlistId: number) => Promise<void>;
 }
 

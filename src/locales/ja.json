@@ -1778,7 +1778,9 @@
     "seekForwardMsg": "シーク: +5秒 ({0})",
     "soundProfileLoaded": "{0} のサウンド設定を読み込みました",
     "soundProfileShared": "通常のサウンド設定に戻りました",
-    "scanBackground": "ライブラリをスキャン中"
+    "scanBackground": "ライブラリをスキャン中",
+    "cueFilesAdded": "CUE から {0} 個のオーディオファイルをキューに追加しました",
+    "openLinkError": "ブラウザーでリンクを開けませんでした: {0}"
   },
   "desktopOverlay": {
     "title": "デスクトップ歌詞オーバーレイ",
@@ -2615,7 +2617,8 @@
     "errSaveMix": "ミックス保存エラー: {0}",
     "errExportZip": "ZIP 書き出しエラー: {0}",
     "creatingZip": "ZIP アーカイブを作成中...",
-    "exportedZipTo": "プロジェクトを書き出しました: {0}"
+    "exportedZipTo": "プロジェクトを書き出しました: {0}",
+    "limitNotice": "ステムに含まれるのは、この曲の最初の{0}分だけです。残りは分離されないため、ステムはそこで終わります。"
   },
   "analogLoFi": {
     "title": "アナログ Lo-Fi FX スタジオ",
@@ -3424,6 +3427,7 @@
     "redoAction": "やり直す",
     "redoNote": "修正したコードと、わかっているテンポとキーは残ります。",
     "redone": "選んだ結果を解析し直しています。しばらくかかることがあります。",
+    "cacheTitle": "キャッシュ",
     "caches": {
       "thumbnails": {
         "title": "小さいカバー",

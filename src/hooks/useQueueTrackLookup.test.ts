@@ -66,6 +66,16 @@ describe('useQueueTrackLookup', () => {
     await waitFor(() => expect(lookups()).toHaveLength(2));
   });
 
+  it('shows the songs known by id while the look for files on a stalled drive hangs', async () => {
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'get_library_tracks_by_ids' ? Promise.resolve([track(1, '/music/byId.flac')]) : new Promise(() => {}),
+    );
+    const items = [byId, byUri];
+    const { result } = renderHook(() => useQueueTrackLookup(items, albums));
+
+    await waitFor(() => expect(result.current.trackById.get(1)).toBeTruthy());
+  });
+
   it('follows single-track updates', async () => {
     const items = [byId];
     const { result } = renderHook(() => useQueueTrackLookup(items, albums));

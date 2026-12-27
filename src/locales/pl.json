@@ -1778,7 +1778,9 @@
     "seekForwardMsg": "Przewijanie: +5 s ({0})",
     "soundProfileLoaded": "Wczytano ustawienia dźwięku: {0}",
     "soundProfileShared": "Przywrócono zwykłe ustawienia dźwięku",
-    "scanBackground": "Skanowanie biblioteki"
+    "scanBackground": "Skanowanie biblioteki",
+    "cueFilesAdded": "Dodano do kolejki pliki audio z CUE: {0}",
+    "openLinkError": "Nie udało się otworzyć linku w przeglądarce: {0}"
   },
   "desktopOverlay": {
     "title": "Pływający widżet tekstu",
@@ -2615,7 +2617,8 @@
     "errSaveMix": "Błąd zapisu miksu: {0}",
     "errExportZip": "Błąd eksportu ZIP: {0}",
     "creatingZip": "Tworzenie archiwum ZIP...",
-    "exportedZipTo": "Projekt wyeksportowano do: {0}"
+    "exportedZipTo": "Projekt wyeksportowano do: {0}",
+    "limitNotice": "Stemy obejmują tylko pierwsze {0} minut tego utworu. Reszta nie jest rozdzielana, więc stemy kończą się w tym miejscu."
   },
   "analogLoFi": {
     "title": "Analog Lo-Fi FX Studio",
@@ -3424,6 +3427,7 @@
     "redoAction": "Powtórz",
     "redoNote": "Poprawione przez ciebie akordy oraz znane tempo i tonacje zostają.",
     "redone": "Wybrane wyniki są ustalane ponownie. To może chwilę potrwać.",
+    "cacheTitle": "Pamięć podręczna",
     "caches": {
       "thumbnails": {
         "title": "Małe okładki",

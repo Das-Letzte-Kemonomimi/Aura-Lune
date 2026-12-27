@@ -52,6 +52,10 @@ const CAMELOT_MINOR: Record<string, string> = {
   'E': '9A', 'B': '10A', 'F#': '11A', 'C#': '12A',
 };
 
+// Shown until a track's own values are known
+const DEFAULT_KEY_INDEX = 0; // C
+const DEFAULT_BPM = 128;
+
 type DetectionSource = 'tag' | 'acoustic' | 'database' | 'manual';
 
 function isDetectionSource(value: string): value is DetectionSource {
@@ -115,11 +119,10 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
 }) => {
   const loc = getTranslations(currentLang);
 
-  // Default base key and BPM
   const titleId = useId();
-  const [baseKeyIndex, setBaseKeyIndex] = useState<number>(0); // 0 = C
+  const [baseKeyIndex, setBaseKeyIndex] = useState<number>(DEFAULT_KEY_INDEX);
   const [isMinor, setIsMinor] = useState<boolean>(false);
-  const [baseBpm, setBaseBpm] = useState<number>(128.0);
+  const [baseBpm, setBaseBpm] = useState<number>(DEFAULT_BPM);
   const [isDetecting, setIsDetecting] = useState<boolean>(false);
   const [detectionSource, setDetectionSource] = useState<DetectionSource | null>(null);
   const [detectError, setDetectError] = useState<string | null>(null);
@@ -135,11 +138,15 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
     onTrackKeyBpmUpdatedRef.current = onTrackKeyBpmUpdated;
   }, [onTrackKeyBpmUpdated]);
 
+  /** The detection whose result may be shown; a track change makes the running one outdated. */
+  const detectionRef = useRef(0);
+
   // Automatic background key and BPM detection
   const handleAutoDetect = useCallback(async (path?: string, trackId?: number, forceRecompute: boolean = false) => {
     const targetPath = path || currentTrackPath;
     if (!targetPath) return;
 
+    const request = ++detectionRef.current;
     setIsDetecting(true);
     setDetectError(null);
 
@@ -158,11 +165,14 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
       });
 
       if (res) {
-        setBaseKeyIndex(res.base_key_index);
-        setIsMinor(res.is_minor);
-        setBaseBpm(res.bpm);
-        setDetectionSource(res.source);
+        if (request === detectionRef.current) {
+          setBaseKeyIndex(res.base_key_index);
+          setIsMinor(res.is_minor);
+          setBaseBpm(res.bpm);
+          setDetectionSource(res.source);
+        }
 
+        // An outdated result still belongs to the track it was measured for.
         const targetId = trackId ?? currentTrackId;
         if (targetId) {
           onTrackKeyBpmUpdatedRef.current?.(targetId, res.bpm, res.camelot || res.key_name);
@@ -178,15 +188,23 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
       }
     } catch (e: unknown) {
       console.warn('Key/BPM detection failed:', errorMessage(e));
-      setDetectError(errorMessage(e));
+      if (request === detectionRef.current) setDetectError(errorMessage(e));
     } finally {
-      setIsDetecting(false);
+      if (request === detectionRef.current) setIsDetecting(false);
     }
   }, [currentTrackPath, currentTrackId]);
 
   // Load the remembered metadata for the track, or detect it automatically if missing
   useEffect(() => {
     if (!isOpen) return;
+
+    setBaseKeyIndex(DEFAULT_KEY_INDEX);
+    setIsMinor(false);
+    setBaseBpm(DEFAULT_BPM);
+    setDetectionSource(null);
+    setDetectError(null);
+    setIsDetecting(false);
+    tapTimesRef.current = [];
 
     const cached = readCachedKeyBpm({ id: currentTrackId, uri: currentTrackPath });
     let hasStored = false;
@@ -204,6 +222,9 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
     if (!hasStored && currentTrackPath) {
       void handleAutoDetect(currentTrackPath, currentTrackId);
     }
+    return () => {
+      detectionRef.current += 1;
+    };
   }, [isOpen, currentTrackId, currentTrackPath, handleAutoDetect]);
 
   if (!isOpen) return null;
@@ -477,6 +498,7 @@ export const KeyBpmModal: React.FC<KeyBpmModalProps> = ({
         </div>
         <Button
           variant="primary"
+          disabled={isDetecting}
           onClick={() => {
             void handleSaveForTrack();
             onClose();

@@ -4,6 +4,7 @@ import type { QueueItem } from '../../types/queue';
 import { encodeProviderSegment, parseProviderUri } from '../../utils/providerUri';
 import { albumsById, albumsByName, findAlbum, type AlbumLookup } from '../../utils/albumLookup';
 import { buildMediaUrl } from '../../utils/mediaUrl';
+import { trackCoverUrl } from '../../utils/trackCover';
 
 /** Library data shown next to a queue item (cover, format, quality). */
 export interface QueueTrackMeta {
@@ -79,7 +80,7 @@ export function resolveQueueTrackMetaFromLookup(
   return {
     track,
     album,
-    cover: album?.cover_path || null,
+    cover: track ? trackCoverUrl(track, album) : (album?.cover_path || null),
     format: track?.format || ext,
     sampleRate: track?.sample_rate,
     bitDepth: track?.bit_depth,

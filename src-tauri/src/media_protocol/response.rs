@@ -9,6 +9,9 @@ pub(super) const CACHE_CONTROL_IMMUTABLE: &str = "public, max-age=31536000, immu
 /// Audio can change on disk (tag edits, replaced files), so it is never cached as immutable.
 pub(super) const CACHE_CONTROL_AUDIO: &str = "no-cache";
 
+/// Covers of a self-hosted server: another server may have a different one at the same address.
+pub(super) const CACHE_CONTROL_SERVER_COVER: &str = "no-cache";
+
 /// Covers and the Recap soundtrack are loaded with `crossOrigin="anonymous"` so the Recap can draw
 /// them on a canvas (share card) and feed them to an `AnalyserNode` without tainting either. The
 /// scheme is only reachable from inside the app's own WebView, so a wildcard exposes nothing.

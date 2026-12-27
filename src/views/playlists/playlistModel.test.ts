@@ -143,4 +143,36 @@ describe('playlistModel', () => {
       { id: 3, entryIndex: 2 },
     ]);
   });
+
+  it('takes one cover per song from songs without an album', () => {
+    const albums = new Map<number, AlbumRecord>([
+      [1, { id: 1, title: 'Unknown Album', album_artist: 'X', year: null, cover_path: null, is_placeholder: true }],
+      [2, { id: 2, title: 'A2', album_artist: 'X', year: null, cover_path: '/2.jpg' }],
+    ]);
+    const songs = [[1, 1], [2, 2], [3, 1], [1, 1], [4, 1]].map(([id, album_id]) => makeTrack({ id, title: 'T', album_id }));
+    const derived = deriveLivePlaylistCovers(makePlaylist({ id: 1, name: 'Mix' }), songs, albums);
+    expect(derived.coverAlbumIds).toEqual([1, 2, 1, 1]);
+    expect(derived.coverUrls.map((url) => url.match(/track\/\d+/)?.[0] ?? url)).toEqual(['track/1', '/2.jpg', 'track/3', 'track/4']);
+  });
+
+  it('takes the own cover of songs whose picture differs in their album', () => {
+    const albums = new Map<number, AlbumRecord>([
+      [1, { id: 1, title: 'Mixed', album_artist: 'X', year: null, cover_path: '/1.jpg', mixed_covers: true }],
+    ]);
+    // The third song has the picture of the first, which counts once.
+    const songs = ['a', null, 'a', 'b'].map((cover_hash, i) => makeTrack({ id: i + 1, title: 'T', album_id: 1, cover_hash }));
+    const { coverUrls } = deriveLivePlaylistCovers(makePlaylist({ id: 1, name: 'Mix' }), songs, albums);
+    expect(coverUrls.map((url) => url.match(/track\/\d+/)?.[0] ?? url)).toEqual(['track/1', '/1.jpg', 'track/4']);
+  });
+
+  it('keeps album covers in reserve behind many songs without an album', () => {
+    const albums = new Map<number, AlbumRecord>([
+      [1, { id: 1, title: 'Unknown Album', album_artist: 'X', year: null, cover_path: null, is_placeholder: true }],
+      [2, { id: 2, title: 'A2', album_artist: 'X', year: null, cover_path: '/2.jpg' }],
+    ]);
+    const songs = Array.from({ length: 21 }, (_, i) => makeTrack({ id: i + 1, title: 'T', album_id: i < 20 ? 1 : 2 }));
+    const { coverUrls } = deriveLivePlaylistCovers(makePlaylist({ id: 1, name: 'Mix' }), songs, albums);
+    expect(coverUrls.length).toBeLessThan(20);
+    expect(coverUrls.at(-1)).toBe('/2.jpg');
+  });
 });

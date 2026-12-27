@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use storage::Database;
 use tauri::{Emitter, Manager, State};
 use tracing::info;
 
@@ -117,47 +118,30 @@ impl MprisVolumeCoalescer {
     }
 }
 
-pub async fn resolve_queue_item(path: &str, state: &AppState) -> QueueItem {
-    let mut track_opt = state
-        .db
-        .find_track_by_path_or_uri(path)
-        .await
-        .ok()
-        .flatten();
-    if track_opt.is_none()
-        && let Ok(canonical) = tokio::fs::canonicalize(path).await
-    {
-        let canon_str = domain::paths::strip_verbatim_prefix(canonical)
-            .to_string_lossy()
-            .to_string();
-        track_opt = state
-            .db
-            .find_track_by_path_or_uri(&canon_str)
-            .await
-            .ok()
-            .flatten();
+/// What a file becomes in the queue: its library song, or else what its tags say.
+pub async fn resolve_queue_item(path: &str, db: &Database) -> QueueItem {
+    match super::library::describe_paths(db, &[path.to_string()]).await {
+        Ok(mut items) if !items.is_empty() => items.swap_remove(0),
+        _ => queue_item_from_tags(path).await,
     }
+}
 
-    if let Some(tr) = track_opt {
-        // A fresh id per call: the same file can be queued again.
-        let item = state.db.queue_item_for_track(&tr).await;
-        return QueueItem {
-            id: crate::commands::queue::new_queue_item_id(&format!("track-{}", tr.id)),
-            ..item
-        };
-    }
-
+/// The queue item of a file that is not in the library: its tags, or else its file name.
+pub(super) async fn queue_item_from_tags(path: &str) -> QueueItem {
     let fallback_stem = Path::new(path)
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "Unknown Track".to_string());
 
-    // Reading tags (lofty) is blocking I/O, so off the Tokio threads.
+    // Reading tags (lofty) is blocking I/O, so off the Tokio threads. The path may come from the UI.
     let owned_path = path.to_string();
-    let tags = tokio::task::spawn_blocking(move || audio_engine::read_track_metadata(&owned_path))
-        .await
-        .ok()
-        .and_then(Result::ok);
+    let tags = tokio::task::spawn_blocking(move || {
+        let source = playable_source(&owned_path).ok()?;
+        audio_engine::read_track_metadata(&source).ok()
+    })
+    .await
+    .ok()
+    .flatten();
 
     let (title, artist, album, duration_ms) = if let Some(m) = tags {
         let t = if !m.title.trim().is_empty() {

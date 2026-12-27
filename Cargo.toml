@@ -18,7 +18,7 @@ members = [
 ]
 
 [workspace.package]
-version = "3.3.0"
+version = "3.3.1"
 
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -45,6 +45,7 @@ lindera = { version = "=7.4.2", default-features = false, features = ["mmap"] }
 lofty = "0.26"
 notify = "9"
 same-file = "1"
+xattr = "1"
 walkdir = "3.1"
 sha2 = "0.11"
 hex = "0.4"

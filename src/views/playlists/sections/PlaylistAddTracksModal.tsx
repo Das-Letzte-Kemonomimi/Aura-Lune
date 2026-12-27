@@ -6,6 +6,7 @@ import { useLibraryTrackSearch } from '../../../hooks/useLibraryTrackSearch';
 import type { AlbumRecord, AlbumWithStatsRecord, TrackRecord } from '../../../types/library';
 import type { Playlist } from '../../../types/playlist';
 import { fmt } from '../../../utils/fmt';
+import { trackCoverUrl } from '../../../utils/trackCover';
 import { formatAlbumDuration } from '../../../utils/timeFormat';
 import {
   Badge,
@@ -44,7 +45,8 @@ export interface PlaylistAddTracksModalProps {
   loc: Translations;
   formatTime: (ms: number) => string;
   onClose: () => void;
-  onAddTracks: (playlistId: number, trackIds: number[]) => Promise<void>;
+  /** Resolves to `false` when nothing was added; the listener has been told why. */
+  onAddTracks: (playlistId: number, trackIds: number[]) => Promise<boolean>;
 }
 
 /** Multi-select Library picker modal (by track or by album) to populate a playlist quickly. */
@@ -126,8 +128,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
     try {
       const ids = await loadIds();
       if (ids.length === 0) return;
-      await onAddTracks(playlist.id, ids);
-      onClose();
+      if (await onAddTracks(playlist.id, ids)) onClose();
     } catch (e: unknown) {
       setAddError(errorMessage(e));
     } finally {
@@ -232,7 +233,7 @@ export const PlaylistAddTracksModal: React.FC<PlaylistAddTracksModalProps> = ({
                       onClick={(e) => e.stopPropagation()}
                       aria-label={tr.title}
                     />
-                    <TrackCover src={alb?.cover_path} size="sm" />
+                    <TrackCover src={trackCoverUrl(tr, alb)} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-sm font-semibold text-fg">{tr.title}</span>

@@ -1,33 +1,26 @@
 //! Authentication, credential persistence, and sign-out commands for search providers.
 
-use super::secrets;
+use super::runtime::pause_reloads;
 use super::{
-    JELLYFIN_TOKEN_KEY, JELLYFIN_URL_KEY, JELLYFIN_USER_ID_KEY, JELLYFIN_USER_KEY,
-    NAVIDROME_PASS_KEY, NAVIDROME_URL_KEY, NAVIDROME_USER_KEY, SEARCH_ACTIVE_PROVIDER_KEY,
-    YOUTUBE_ACCOUNT_LABEL_KEY, YOUTUBE_COOKIE_KEY, current_active_provider_id,
-    current_enabled_providers, current_registry, ensure_provider_enabled_locked,
-    reload_registry_from_db, youtube_cookies_file,
+    JELLYFIN_DEVICE_ID_KEY, JELLYFIN_TOKEN_KEY, JELLYFIN_URL_KEY, JELLYFIN_USER_ID_KEY,
+    JELLYFIN_USER_KEY, NAVIDROME_PASS_KEY, NAVIDROME_URL_KEY, NAVIDROME_USER_KEY,
+    SEARCH_ACTIVE_PROVIDER_KEY, YOUTUBE_ACCOUNT_LABEL_KEY, YOUTUBE_COOKIE_KEY,
+    current_active_provider_id, current_enabled_providers, current_registry,
+    ensure_provider_enabled_locked, reload_registry_from_db, youtube_cookies_file,
 };
+use super::{secrets, youtube_cookies};
 use crate::AppState;
 use crate::commands::error::CommandError;
+use crate::platform::secrets::{SecretStore, default_secret_store};
 use audio_engine::sync::RwLockExt;
-use providers::youtube::innertube::to_netscape_cookies_txt;
 use providers::{
     JellyfinProvider, NavidromeConfig, NavidromeProvider, ProviderStatus, YouTubeConfig,
     YouTubeMusicProvider,
 };
+use std::hash::BuildHasher;
 use std::path::Path;
 use tauri::{Manager, State};
 use tracing::info;
-
-pub(super) fn write_private_cookie_file(path: &Path, raw_cookie: &str) -> Result<(), CommandError> {
-    let content = to_netscape_cookies_txt(raw_cookie);
-    secrets::write_private_file_0600(
-        path,
-        content.as_bytes(),
-        "Failed to store provider cookie file",
-    )
-}
 
 async fn activate_configured_provider(
     state: &AppState,
@@ -89,6 +82,33 @@ pub async fn search_configure_navidrome(
     activate_configured_provider(&state, &data_dir, "navidrome").await
 }
 
+/// Signs in to a Jellyfin server as this installation, returning `(user_id, access_token)`. The
+/// device id is made for the first sign-in and kept from then on.
+pub async fn authenticate_jellyfin(
+    db: &storage::Database,
+    server_url: &str,
+    username: &str,
+    password: &str,
+) -> Result<(String, String), CommandError> {
+    let saved = db
+        .get_app_setting(JELLYFIN_DEVICE_ID_KEY)
+        .await?
+        .filter(|id| !id.trim().is_empty());
+    let device_id = saved.clone().unwrap_or_else(new_device_id);
+    let signed_in =
+        JellyfinProvider::authenticate(server_url, username, password, &device_id).await?;
+    if saved.is_none() {
+        db.set_app_setting(JELLYFIN_DEVICE_ID_KEY, &device_id)
+            .await?;
+    }
+    Ok(signed_in)
+}
+
+fn new_device_id() -> String {
+    let part = || std::hash::RandomState::new().hash_one(std::process::id());
+    format!("auralune-{:016x}{:016x}", part(), part())
+}
+
 #[tauri::command]
 pub async fn search_configure_jellyfin(
     server_url: String,
@@ -101,7 +121,7 @@ pub async fn search_configure_jellyfin(
     let normalized_url = providers::validate_self_hosted_url(&server_url)?;
     let trimmed_user = username.trim().to_string();
     let (user_id, access_token) =
-        JellyfinProvider::authenticate(&normalized_url, &trimmed_user, &password).await?;
+        authenticate_jellyfin(&state.db, &normalized_url, &trimmed_user, &password).await?;
 
     let data_dir = app.path().app_data_dir()?;
     secrets::store_provider_secret(&data_dir, JELLYFIN_TOKEN_KEY, &access_token).await?;
@@ -135,7 +155,7 @@ pub(crate) async fn persist_verified_youtube_session(
     let data_dir = app.path().app_data_dir()?;
     let cookie_path = youtube_cookies_file(&data_dir);
     let cookie_for_file = trimmed_cookie.clone();
-    tokio::task::spawn_blocking(move || write_private_cookie_file(&cookie_path, &cookie_for_file))
+    tokio::task::spawn_blocking(move || youtube_cookies::store(&cookie_path, &cookie_for_file))
         .await??;
 
     secrets::store_provider_secret(&data_dir, YOUTUBE_COOKIE_KEY, &trimmed_cookie).await?;
@@ -159,6 +179,53 @@ pub async fn search_sign_in_youtube(
     persist_verified_youtube_session(&app, &state, &cookie).await
 }
 
+/// Removes the sign-in of a provider from the keyring, the settings and the files. The keyring comes
+/// first: when it refuses, the provider stays signed in and the listener can try again.
+pub async fn forget_provider_sign_in(
+    store: &'static dyn SecretStore,
+    db: &storage::Database,
+    data_dir: &Path,
+    provider_id: &str,
+) -> Result<(), CommandError> {
+    let (secret_key, settings): (&'static str, &[&str]) = match provider_id {
+        "youtube" => (
+            YOUTUBE_COOKIE_KEY,
+            &[YOUTUBE_COOKIE_KEY, YOUTUBE_ACCOUNT_LABEL_KEY],
+        ),
+        "navidrome" => (
+            NAVIDROME_PASS_KEY,
+            &[NAVIDROME_URL_KEY, NAVIDROME_USER_KEY, NAVIDROME_PASS_KEY],
+        ),
+        "jellyfin" => (
+            JELLYFIN_TOKEN_KEY,
+            &[
+                JELLYFIN_URL_KEY,
+                JELLYFIN_USER_KEY,
+                JELLYFIN_USER_ID_KEY,
+                JELLYFIN_TOKEN_KEY,
+            ],
+        ),
+        other => {
+            return Err(CommandError::not_found(format!(
+                "Unknown provider: {other}"
+            )));
+        }
+    };
+    let dir = data_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        secrets::delete_provider_secret_with_store(store, &dir, secret_key)
+    })
+    .await??;
+    for key in settings {
+        db.set_app_setting(key, "").await?;
+    }
+    if provider_id == "youtube" {
+        let cookies = youtube_cookies_file(data_dir);
+        tokio::task::spawn_blocking(move || youtube_cookies::deactivate(&cookies, false)).await?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn search_provider_sign_out(
     provider_id: String,
@@ -168,35 +235,15 @@ pub async fn search_provider_sign_out(
     info!("Tauri command: search_provider_sign_out('{}')", provider_id);
     let _settings_guard = state.providers.settings_lock.lock().await;
     let data_dir = app.path().app_data_dir()?;
-    match provider_id.trim() {
-        "youtube" => {
-            secrets::delete_provider_secret(&data_dir, YOUTUBE_COOKIE_KEY).await?;
-            state.db.set_app_setting(YOUTUBE_COOKIE_KEY, "").await?;
-            state
-                .db
-                .set_app_setting(YOUTUBE_ACCOUNT_LABEL_KEY, "")
-                .await?;
-            let cookie_path = youtube_cookies_file(&data_dir);
-            let _ = tokio::fs::remove_file(cookie_path).await;
-        }
-        "navidrome" => {
-            secrets::delete_provider_secret(&data_dir, NAVIDROME_PASS_KEY).await?;
-            state.db.set_app_setting(NAVIDROME_URL_KEY, "").await?;
-            state.db.set_app_setting(NAVIDROME_USER_KEY, "").await?;
-            state.db.set_app_setting(NAVIDROME_PASS_KEY, "").await?;
-        }
-        "jellyfin" => {
-            secrets::delete_provider_secret(&data_dir, JELLYFIN_TOKEN_KEY).await?;
-            state.db.set_app_setting(JELLYFIN_URL_KEY, "").await?;
-            state.db.set_app_setting(JELLYFIN_USER_KEY, "").await?;
-            state.db.set_app_setting(JELLYFIN_USER_ID_KEY, "").await?;
-            state.db.set_app_setting(JELLYFIN_TOKEN_KEY, "").await?;
-        }
-        other => {
-            return Err(CommandError::not_found(format!(
-                "Unknown provider: {other}"
-            )));
-        }
+    {
+        let _no_reload = pause_reloads().await;
+        forget_provider_sign_in(
+            default_secret_store(),
+            &state.db,
+            &data_dir,
+            provider_id.trim(),
+        )
+        .await?;
     }
 
     let browse_file = providers::browse_cache::browse_cache_file(

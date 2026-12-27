@@ -34,7 +34,7 @@ export function useLibraryCoverSync({ setAlbums, setSelectedAlbumDetail, showMes
     setAlbums((prev) =>
       prev.map((a) => {
         const patch = updates.get(a.id);
-        return patch
+        return patch && !a.is_placeholder
           ? { ...a, cover_path: patch.cover_path, release_mbid: patch.release_mbid ?? a.release_mbid }
           : a;
       }),
@@ -42,7 +42,7 @@ export function useLibraryCoverSync({ setAlbums, setSelectedAlbumDetail, showMes
     setSelectedAlbumDetail((prev) => {
       if (!prev) return prev;
       const patch = updates.get(prev.id);
-      return patch
+      return patch && !prev.is_placeholder
         ? { ...prev, cover_path: patch.cover_path, release_mbid: patch.release_mbid ?? prev.release_mbid }
         : prev;
     });

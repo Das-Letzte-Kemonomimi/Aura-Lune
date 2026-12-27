@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import {
   X,
   Play,
@@ -41,6 +41,7 @@ import {
 } from './lyricsModel';
 import { useLivePositionMs } from '../../state/livePlayback';
 import { cn } from '../../utils/cn';
+import { getDocumentZoom } from '../../utils/canvasDraw';
 import { cssVars } from '../../utils/cssVars';
 import { Chip, IconButton, SegmentedControl, Spinner } from '../ui';
 
@@ -96,6 +97,28 @@ export const DesktopLyricsOverlay: React.FC<DesktopLyricsOverlayProps> = (props)
   return <DesktopLyricsOverlayInner {...props} />;
 };
 
+/** Keeps the left part of the header, the drag handle, inside the window. */
+function clampToWindow({ x, y }: OverlayPosition, width: number, height: number): OverlayPosition {
+  return {
+    x: Math.max(10, Math.min(width - 300, x)),
+    y: Math.max(10, Math.min(height - 80, y)),
+  };
+}
+
+// The UI scale zooms the whole page, so positions are in units of that zoom and the window is not.
+const layoutWidth = () => window.innerWidth / getDocumentZoom();
+const layoutHeight = () => window.innerHeight / getDocumentZoom();
+
+function subscribeToLayoutSize(onChange: () => void) {
+  const scaleObserver = new MutationObserver(onChange);
+  scaleObserver.observe(document.documentElement, { attributeFilter: ['style'] });
+  window.addEventListener('resize', onChange);
+  return () => {
+    scaleObserver.disconnect();
+    window.removeEventListener('resize', onChange);
+  };
+}
+
 const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   onClose,
   trackTitle,
@@ -118,11 +141,14 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
   // Widget position on the screen. While dragging, the live position stays in local state and is saved on release.
   const [savedPos, setSavedPos] = usePersistedState<OverlayPosition>(
     OVERLAY_POSITION_STORAGE_KEY,
-    defaultOverlayPosition(window.innerWidth, window.innerHeight),
+    defaultOverlayPosition(layoutWidth(), layoutHeight()),
     { parse: parseOverlayPosition, serialize: JSON.stringify },
   );
   const [dragPos, setDragPos] = useState<OverlayPosition | null>(null);
-  const pos = dragPos ?? savedPos;
+  const windowWidth = useSyncExternalStore(subscribeToLayoutSize, layoutWidth);
+  const windowHeight = useSyncExternalStore(subscribeToLayoutSize, layoutHeight);
+  // The saved position stays as it is, so the widget returns there when the window is large again.
+  const pos = clampToWindow(dragPos ?? savedPos, windowWidth, windowHeight);
 
   const { fontSize, setFontSize, opacityLevel, setOpacityLevel, isLocked, setIsLocked } = useDesktopLyricsLook();
   const [isCollapsed, setIsCollapsed] = usePersistedState('auralune_desktop_lyrics_collapsed', false, {
@@ -192,16 +218,17 @@ const DesktopLyricsOverlayInner: React.FC<DesktopLyricsOverlayProps> = ({
 
     const handleMouseMove = (ev: MouseEvent) => {
       if (!isDraggingRef.current) return;
-      const dx = ev.clientX - dragStartRef.current.mouseX;
-      const dy = ev.clientY - dragStartRef.current.mouseY;
+      const zoom = getDocumentZoom();
+      const dx = (ev.clientX - dragStartRef.current.mouseX) / zoom;
+      const dy = (ev.clientY - dragStartRef.current.mouseY) / zoom;
+      // A click can report a move of zero, which must not save the clamped position.
+      if (dx === 0 && dy === 0 && !lastDragPosRef.current) return;
 
-      const maxX = Math.max(0, window.innerWidth - 300);
-      const maxY = Math.max(0, window.innerHeight - 80);
-
-      const newX = Math.max(10, Math.min(maxX, dragStartRef.current.initialX + dx));
-      const newY = Math.max(10, Math.min(maxY, dragStartRef.current.initialY + dy));
-
-      lastDragPosRef.current = { x: newX, y: newY };
+      lastDragPosRef.current = clampToWindow(
+        { x: dragStartRef.current.initialX + dx, y: dragStartRef.current.initialY + dy },
+        layoutWidth(),
+        layoutHeight(),
+      );
       setDragPos(lastDragPosRef.current);
     };
 

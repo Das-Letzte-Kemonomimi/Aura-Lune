@@ -255,6 +255,39 @@ fn provider_cache_stats_and_sidecars_include_covers_and_self_hosted_providers() 
 }
 
 #[test]
+fn a_youtube_sidecar_never_keeps_the_address_of_the_app_itself() {
+    use auralune_desktop::commands::integrations::search::cache_meta::{
+        read_any_sidecar_meta, update_any_sidecar_meta,
+    };
+
+    let dir = std::env::temp_dir().join(format!(
+        "auralune_sidecar_own_address_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let cover_after = |provider_id: &str, cover_url: &str| {
+        update_any_sidecar_meta(&dir, provider_id, "song1", |sidecar| {
+            if sidecar.cover_url.is_none() {
+                sidecar.cover_url = Some(cover_url.to_string());
+            }
+        });
+        read_any_sidecar_meta(&dir, provider_id, "song1").and_then(|s| s.cover_url)
+    };
+
+    let own = providers::build_provider_cover_url("youtube", "song1");
+    assert_eq!(cover_after("youtube", &own), None);
+    // A search result carries the real address inside an app address.
+    let real = "https://i.ytimg.com/vi/song1/hq720.jpg?sqp=x";
+    let wrapped = providers::build_provider_cover_url("youtube", real);
+    assert_eq!(cover_after("youtube", &wrapped).as_deref(), Some(real));
+
+    // The cover of a server is only reachable through the app.
+    let server = providers::build_provider_cover_url("navidrome", "song1");
+    assert_eq!(cover_after("navidrome", &server), Some(server.clone()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn windows_browser_progid_mapping_and_abe_hint() {
     use auralune_desktop::commands::integrations::search::auth_browser::{
         format_cookie_import_error, is_browser_cookie_encryption_error,

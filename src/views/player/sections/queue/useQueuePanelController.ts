@@ -13,7 +13,7 @@ import { createLibraryCellEnv } from '../../../library/sections/libraryColumnCel
 import { useQueuePanelKeys } from './useQueuePanelKeys';
 import { useQueueSelectionActions } from './useQueueSelectionActions';
 import type { QueueRowMenuTarget } from './QueueRowContextMenu';
-import { computeRangeSelection, type QueueViewMode } from './queueModel';
+import { computeRangeSelection, followQueueRow, type QueueRowRef, type QueueViewMode } from './queueModel';
 import { QUEUE_LIBRARY_ACTIONS, type QueueCellEnv, type QueueRowActions } from './queueColumnCells';
 
 /**
@@ -42,7 +42,7 @@ export function useQueuePanelController({
     parse: parseBoolean,
   });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [focusedDisplayIdx, setFocusedDisplayIdx] = useState<number>(-1);
+  const [focusedRow, setFocusedRow] = useState<QueueRowRef | null>(null);
   const [menuTarget, setMenuTarget] = useState<QueueRowMenuTarget | null>(null);
 
   const scrollViewportRef = useRef<HTMLDivElement | null>(null);
@@ -51,7 +51,7 @@ export function useQueuePanelController({
   const [measureEl, setMeasureEl] = useState<HTMLDivElement | null>(null);
   const listboxRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const selectionAnchorRef = useRef<number | null>(null);
+  const selectionAnchorRef = useRef<QueueRowRef | null>(null);
 
   // Columns: the user's choice, minus what the measured width cannot hold.
   const table = useQueueTableConfig();
@@ -87,6 +87,19 @@ export function useQueuePanelController({
     loc,
   });
 
+  // The focus stays on its queue item when the list shifts under it.
+  const followedRow = followQueueRow(focusedRow, queue.items, displayIndices);
+  if (followedRow !== focusedRow) setFocusedRow(followedRow);
+  const focusedDisplayIdx = followedRow && displayCount > 0 ? followedRow.displayIdx : -1;
+
+  const setFocusedDisplayIdx = useCallback(
+    (displayIdx: number) => {
+      const resolved = getItemAtDisplay(displayIdx);
+      setFocusedRow(resolved && { id: resolved.item.id, displayIdx });
+    },
+    [getItemAtDisplay],
+  );
+
   // Drop selected IDs that are no longer in the queue.
   const validSelectedIds = useMemo(() => {
     if (selectedIds.size === 0) return selectedIds;
@@ -107,22 +120,30 @@ export function useQueuePanelController({
   useLayoutEffect(() => {
     queueRef.current = queue;
     displayIndicesRef.current = displayIndices;
+    selectionAnchorRef.current = followQueueRow(selectionAnchorRef.current, queue.items, displayIndices);
   }, [queue, displayIndices]);
+
+  // Positions in the play order: the shuffled one while shuffle is on, else the queue itself.
+  const handleMoveInPlayOrder = useCallback(
+    (fromPos: number, toPos: number) => {
+      if (!isShuffledOrder) {
+        void handleMoveQueueItem(fromPos, toPos);
+        return;
+      }
+      // Shuffle moves take the slot between two entries, counted before the row leaves its place.
+      void handleMoveShuffleItems?.([fromPos], toPos > fromPos ? toPos + 1 : toPos);
+    },
+    [handleMoveQueueItem, handleMoveShuffleItems, isShuffledOrder],
+  );
 
   const handleDragMoveSingle = useCallback(
     (fromDisplayIdx: number, toDisplayIdx: number) => {
-      if (isShuffledOrder) {
-        const base = viewMode === 'upNext' ? queueRef.current.shuffle_cursor : 0;
-        const fromPos = base + fromDisplayIdx;
-        const insertSlot = base + (toDisplayIdx > fromDisplayIdx ? toDisplayIdx + 1 : toDisplayIdx);
-        void handleMoveShuffleItems?.([fromPos], insertSlot);
-        return;
-      }
       const disp = displayIndicesRef.current;
-      const base = viewMode === 'upNext' && disp && disp.length > 0 ? disp[0] : 0;
-      void handleMoveQueueItem(base + fromDisplayIdx, base + toDisplayIdx);
+      let base = 0;
+      if (viewMode === 'upNext') base = isShuffledOrder ? queueRef.current.shuffle_cursor : (disp?.[0] ?? 0);
+      handleMoveInPlayOrder(base + fromDisplayIdx, base + toDisplayIdx);
     },
-    [handleMoveQueueItem, handleMoveShuffleItems, isShuffledOrder, viewMode],
+    [handleMoveInPlayOrder, isShuffledOrder, viewMode],
   );
 
   const handleDragMoveBatch = useCallback(
@@ -177,7 +198,7 @@ export function useQueuePanelController({
       setFocusedDisplayIdx(currentDisplayIndex);
       scrollToDisplayIndex(currentDisplayIndex, 'center');
     }
-  }, [currentDisplayIndex, scrollToDisplayIndex]);
+  }, [currentDisplayIndex, scrollToDisplayIndex, setFocusedDisplayIdx]);
 
   // Opening the queue lands on the playing track instead of the top of a long list: once, when the
   // panel first has a current track (the buttons and the hotkey cover later jumps).
@@ -197,13 +218,12 @@ export function useQueuePanelController({
     (displayIdx: number, id: string, shiftKey: boolean, additive: boolean) => {
       const items = queueRef.current.items;
       const disp = displayIndicesRef.current;
-      if (shiftKey && selectionAnchorRef.current !== null) {
-        setSelectedIds((prev) =>
-          computeRangeSelection(prev, items, disp, selectionAnchorRef.current!, displayIdx, additive),
-        );
+      const anchor = selectionAnchorRef.current;
+      if (shiftKey && anchor !== null) {
+        setSelectedIds((prev) => computeRangeSelection(prev, items, disp, anchor.displayIdx, displayIdx, additive));
         return;
       }
-      selectionAnchorRef.current = displayIdx;
+      selectionAnchorRef.current = { id, displayIdx };
       setSelectedIds((prev) => {
         const next = new Set(prev);
         if (next.has(id)) next.delete(id);
@@ -216,7 +236,7 @@ export function useQueuePanelController({
 
   const handleRowClick = useCallback(
     (originalIdx: number, displayIdx: number, id: string, e: React.MouseEvent) => {
-      setFocusedDisplayIdx(displayIdx);
+      setFocusedRow({ id, displayIdx });
       if (e.shiftKey || e.ctrlKey || e.metaKey) {
         e.preventDefault();
         toggleItemSelection(displayIdx, id, e.shiftKey, e.ctrlKey || e.metaKey);
@@ -230,7 +250,7 @@ export function useQueuePanelController({
 
   const handleRowToggleSelect = useCallback(
     (displayIdx: number, id: string, range: boolean) => {
-      setFocusedDisplayIdx(displayIdx);
+      setFocusedRow({ id, displayIdx });
       toggleItemSelection(displayIdx, id, range, true);
     },
     [toggleItemSelection],
@@ -257,6 +277,17 @@ export function useQueuePanelController({
     },
     [handleMoveQueueItem, handleMoveShuffleItems, isShuffledOrder, shufflePosLookup],
   );
+
+  const menuPlacement = useMemo(() => {
+    const originalIdx = menuTarget?.originalIdx ?? -1;
+    const position = shufflePosLookup ? (shufflePosLookup[originalIdx] ?? -1) : originalIdx;
+    const current = shufflePosLookup ? queue.shuffle_cursor : queue.current_index;
+    return {
+      position,
+      isCurrent: originalIdx === queue.current_index,
+      isAlreadyNext: current !== null && position === current + 1,
+    };
+  }, [menuTarget, queue.current_index, queue.shuffle_cursor, shufflePosLookup]);
 
   const handleRemoveSingle = useCallback(
     (id: string, e?: React.MouseEvent) => {
@@ -396,6 +427,7 @@ export function useQueuePanelController({
     validSelectedIds,
     focusedDisplayIdx,
     menuTarget,
+    menuPlacement,
     setMenuTarget,
     scrollViewportRef,
     tableRef,
@@ -430,6 +462,7 @@ export function useQueuePanelController({
     handleRowClick,
     handleRowToggleSelect,
     handlePlayNextSingle,
+    handleMoveInPlayOrder,
     handlePlayNextSelected,
     handleMoveSelectedTop,
     handleMoveSelectedBottom,

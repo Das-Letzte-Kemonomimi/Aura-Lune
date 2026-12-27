@@ -45,9 +45,13 @@ export function useCrossfeedSettings({ showMessage, loc }: UseCrossfeedSettingsO
     },
   );
 
-  const handleSetCrossfeed = useCallback(async (
+  /**
+   * Sets and saves crossfeed without a message; answers the values in use. Rejects when that fails.
+   * Every preset but Custom brings its own cutoff and feed.
+   */
+  const applyCrossfeed = useCallback(async (
     enabled: boolean,
-    preset: 'Default' | 'ChuMoy' | 'JanMeier' | 'Custom',
+    preset: 'Default' | 'ChuMoy' | 'JanMeier' | 'Custom' = crossfeedPreset,
     fcut = crossfeedFcut,
     feed = crossfeedFeed
   ) => {
@@ -63,22 +67,32 @@ export function useCrossfeedSettings({ showMessage, loc }: UseCrossfeedSettingsO
       targetFcut = 650;
       targetFeed = 90;
     }
+    await invoke('set_crossfeed_config', {
+      config: {
+        enabled,
+        preset,
+        fcut_hz: targetFcut,
+        feed_tenth_db: targetFeed,
+      },
+    });
+    setCrossfeedEnabled(enabled);
+    setCrossfeedPreset(preset);
+    setCrossfeedFcut(targetFcut);
+    setCrossfeedFeed(targetFeed);
+    return { fcut: targetFcut, feed: targetFeed };
+  }, [crossfeedFcut, crossfeedFeed, crossfeedPreset, setCrossfeedEnabled, setCrossfeedFcut, setCrossfeedFeed, setCrossfeedPreset]);
+
+  const handleSetCrossfeed = useCallback(async (
+    enabled: boolean,
+    preset: 'Default' | 'ChuMoy' | 'JanMeier' | 'Custom',
+    fcut?: number,
+    feed?: number
+  ) => {
     try {
-      await invoke('set_crossfeed_config', {
-        config: {
-          enabled,
-          preset,
-          fcut_hz: targetFcut,
-          feed_tenth_db: targetFeed,
-        },
-      });
-      setCrossfeedEnabled(enabled);
-      setCrossfeedPreset(preset);
-      setCrossfeedFcut(targetFcut);
-      setCrossfeedFeed(targetFeed);
+      const applied = await applyCrossfeed(enabled, preset, fcut, feed);
       showMessage(
         enabled
-          ? fmt(loc.notifications.crossfeedOn, `${preset} (${targetFcut}Hz / ${(targetFeed / 10).toFixed(1)}dB)`)
+          ? fmt(loc.notifications.crossfeedOn, `${preset} (${applied.fcut}Hz / ${(applied.feed / 10).toFixed(1)}dB)`)
           : loc.notifications.crossfeedOff
       );
       return true;
@@ -87,7 +101,7 @@ export function useCrossfeedSettings({ showMessage, loc }: UseCrossfeedSettingsO
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       return false;
     }
-  }, [crossfeedFcut, crossfeedFeed, loc.common.errorPrefix, loc.notifications.crossfeedOff, loc.notifications.crossfeedOn, setCrossfeedEnabled, setCrossfeedFcut, setCrossfeedFeed, setCrossfeedPreset, showMessage]);
+  }, [applyCrossfeed, loc.common.errorPrefix, loc.notifications.crossfeedOff, loc.notifications.crossfeedOn, showMessage]);
 
   return {
     crossfeedEnabled,
@@ -99,5 +113,6 @@ export function useCrossfeedSettings({ showMessage, loc }: UseCrossfeedSettingsO
     crossfeedFeed,
     setCrossfeedFeed,
     handleSetCrossfeed,
+    applyCrossfeed,
   };
 }

@@ -331,3 +331,96 @@ fn an_album_is_looked_up_by_title_and_artist() {
     // As SQLite lowers it.
     assert_eq!(WantedAlbum::new("ÉTÉ", None).titles()[0], "ÉtÉ");
 }
+
+#[test]
+fn a_video_title_gives_the_artist_and_the_song() {
+    use domain::online_match::{channel_artist, video_song};
+    let cases = [
+        (
+            "a-ha - Take On Me (Official Video) [4K]",
+            "a-ha",
+            Some("a-ha"),
+            "Take On Me",
+        ),
+        (
+            "Starship - Nothing's Gonna Stop Us Now (Official Music Video) [HD]",
+            "RHINO",
+            Some("Starship"),
+            "Nothing's Gonna Stop Us Now",
+        ),
+        (
+            "Whitney Houston - I Wanna Dance With Somebody (Who Loves Me) (Official 4K Video)",
+            "Whitney Houston",
+            Some("Whitney Houston"),
+            "I Wanna Dance With Somebody (Who Loves Me)",
+        ),
+        // What says which recording it is, or who else sings, stays.
+        (
+            "Queen – Bohemian Rhapsody (2011 Remaster)",
+            "Queen",
+            Some("Queen"),
+            "Bohemian Rhapsody (2011 Remaster)",
+        ),
+        (
+            "Toto - Africa [4K Remaster] (Live)",
+            "Toto",
+            Some("Toto"),
+            "Africa (Live)",
+        ),
+        (
+            "Eminem - Stan (feat. Dido) (Official Video)",
+            "Eminem",
+            Some("Eminem"),
+            "Stan (feat. Dido)",
+        ),
+        // The channel tells which side is the artist.
+        ("Take On Me - a-ha", "a-ha", Some("a-ha"), "Take On Me"),
+        // What follows the dash is no song.
+        (
+            "Blinding Lights - Official Video",
+            "The Weeknd",
+            None,
+            "Blinding Lights",
+        ),
+        (
+            "Toto - Africa - Official HD Video",
+            "Toto",
+            Some("Toto"),
+            "Africa",
+        ),
+        (
+            "Song - Live at Wembley",
+            "Band",
+            None,
+            "Song - Live at Wembley",
+        ),
+        (
+            "Song - Remastered 2011",
+            "Band",
+            None,
+            "Song - Remastered 2011",
+        ),
+        ("Song - Radio Edit", "Band", None, "Song - Radio Edit"),
+        ("Pearl Jam - Alive", "Label", Some("Pearl Jam"), "Alive"),
+        // No artist in the title.
+        (
+            "One More Time (Official Audio)",
+            "Daft Punk",
+            None,
+            "One More Time",
+        ),
+        ("03 - Aerodynamic", "Daft Punk", None, "03 - Aerodynamic"),
+        ("(Official Video)", "X", None, "(Official Video)"),
+        ("Jay-Z interview", "X", None, "Jay-Z interview"),
+    ];
+    for (title, uploader, artist, song) in cases {
+        let got = video_song(title, Some(uploader));
+        assert_eq!(
+            (got.0.as_deref(), got.1.as_str()),
+            (artist, song),
+            "{title}"
+        );
+    }
+    assert_eq!(channel_artist("Daft Punk - Topic"), "Daft Punk");
+    assert_eq!(channel_artist("Topic"), "Topic");
+}

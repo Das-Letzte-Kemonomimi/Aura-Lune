@@ -8,7 +8,7 @@ import {
   Shuffle,
   X,
 } from '../../../components/ui/icons';
-import { Badge, EmptyState, IconButton } from '../../../components/ui';
+import { Badge, CoverImage, EmptyState, IconButton } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import type { AlbumRecord } from '../../../types/player';
 import type { PlaybackQueue, QueueItem } from '../../../types/queue';
@@ -101,11 +101,13 @@ export const BigScreenQueuePanel: React.FC<BigScreenQueuePanelProps> = React.mem
                 </span>
 
                 <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-cover-placeholder">
-                  {thumb ? (
-                    <img src={thumb} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
-                  ) : (
-                    <Music size={15} className="text-fg-muted" />
-                  )}
+                  <CoverImage
+                    src={thumb}
+                    fallback={<Music size={15} className="text-fg-muted" />}
+                    loading="lazy"
+                    decoding="async"
+                    className="size-full object-cover"
+                  />
                 </div>
 
                 <div className="min-w-0 flex-1">

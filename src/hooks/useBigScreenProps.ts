@@ -171,8 +171,11 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
   const { setIsAudioPathModalOpen, setIsLoFiModalOpen, setIsLoopEditorOpen } = modalManager;
 
   const props = useMemo<BigScreenStableProps>(() => {
-    const onMatchCover = () => onOpenCoverPicker(albumForCover(currentAlbum, currentPlayingTrack, albums, status));
-    const onUploadCover = () => onUploadCustomCoverDirect(currentAlbum);
+    const hasOwnCover = Boolean(currentAlbum?.is_placeholder);
+    const onMatchCover = hasOwnCover
+      ? undefined
+      : () => onOpenCoverPicker(albumForCover(currentAlbum, currentPlayingTrack, albums, status));
+    const onUploadCover = hasOwnCover ? undefined : () => onUploadCustomCoverDirect(currentAlbum);
     const onToggleFavorite = libraryTrack
       ? () => toggleFavorite(libraryTrack.id)
       : undefined;

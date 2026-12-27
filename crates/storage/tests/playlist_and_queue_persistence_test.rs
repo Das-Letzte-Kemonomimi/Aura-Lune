@@ -1,3 +1,5 @@
+mod common;
+
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 use storage::{Database, TrackRecord};
 
@@ -37,6 +39,7 @@ fn make_dummy_track(path: &str, title: &str, artist: &str) -> TrackRecord {
         composer: None,
         source: None,
         source_url: None,
+        cover_hash: None,
     }
 }
 
@@ -663,4 +666,103 @@ async fn playlist_previews_show_the_first_different_covers_and_artists() {
 
     let copy = db.duplicate_playlist(playlist, "Copy").await.unwrap();
     assert_eq!(db.get_playlist_tracks(copy).await.unwrap().len(), 80);
+}
+
+/// Songs without an album share one album row, but not a cover.
+#[tokio::test]
+async fn playlist_previews_show_the_own_cover_of_each_song_without_an_album() {
+    let db = setup_test_db().await;
+    let playlist = db.create_playlist("Mix").await.unwrap();
+    let mut albums = Vec::new();
+    for (title, cover) in [
+        ("Unknown Album", Some("first-song.jpg")),
+        ("Album", Some("album.jpg")),
+    ] {
+        let album = db.upsert_album(title, "Artist", None, cover, None).await;
+        albums.push(album.unwrap());
+    }
+    let mut ids = Vec::new();
+    for (number, album) in [0, 1, 1, 0, 0].into_iter().enumerate() {
+        let mut track = make_dummy_track(&format!("/m/{number}.m4a"), "Song", "Artist");
+        track.album_id = Some(albums[album]);
+        track.modified_time = 100 + number as i64;
+        track.file_size = 7;
+        ids.push(db.upsert_track(&track).await.unwrap());
+    }
+    // The same song twice counts once.
+    ids.insert(1, ids[0]);
+    db.add_tracks_to_playlist(playlist, &ids).await.unwrap();
+
+    let own = |track_id, modified_time| {
+        Some(domain::playlist::TrackCoverRef {
+            track_id,
+            modified_time,
+            file_size: 7,
+        })
+    };
+    let shown = db.list_playlists().await.unwrap().remove(0);
+    assert_eq!(
+        shown.cover_album_ids,
+        [albums[0], albums[1], albums[0], albums[0]]
+    );
+    assert_eq!(
+        shown.cover_tracks,
+        [own(ids[0], 100), None, own(ids[4], 103), own(ids[5], 104)]
+    );
+    assert_eq!(shown.cover_urls.len(), 4);
+    assert_eq!(shown.cover_urls[1], "album.jpg");
+}
+
+/// Only loading a cover tells whether a song has one, so there must be others to fall back to.
+#[tokio::test]
+async fn songs_without_an_album_never_push_album_covers_out_of_the_previews() {
+    let db = setup_test_db().await;
+    let playlist = db.create_playlist("Mix").await.unwrap();
+    let unknown = db.upsert_album("Unknown Album", "Artist", None, None, None);
+    let unknown = unknown.await.unwrap();
+    let mut ids = Vec::new();
+    for number in 0..20 {
+        let mut track = make_dummy_track(&format!("/m/{number}.wav"), "Song", "Artist");
+        track.album_id = Some(unknown);
+        ids.push(db.upsert_track(&track).await.unwrap());
+    }
+    for number in 0..5 {
+        let (title, cover) = (format!("Album {number}"), format!("{number}.jpg"));
+        let album = db.upsert_album(&title, "Artist", None, Some(&cover), None);
+        let mut track = make_dummy_track(&format!("/m/{title}.flac"), "Song", "Artist");
+        track.album_id = Some(album.await.unwrap());
+        ids.push(db.upsert_track(&track).await.unwrap());
+    }
+    db.add_tracks_to_playlist(playlist, &ids).await.unwrap();
+
+    let shown = db.list_playlists().await.unwrap().remove(0);
+    let own = shown.cover_tracks.iter().flatten().count();
+    assert!((4..20).contains(&own), "{own}");
+    assert_eq!(
+        shown.cover_urls[own..],
+        ["0.jpg", "1.jpg", "2.jpg", "3.jpg"]
+    );
+}
+
+#[tokio::test]
+async fn playlist_previews_show_the_different_pictures_of_one_album() {
+    let db = setup_test_db().await;
+    let playlist = db.create_playlist("Mix").await.unwrap();
+    // The third song has the picture of the first, which counts once.
+    let hashes = [Some("a"), Some("b"), Some("a"), None];
+    let (mixed, songs) = common::add_album_with_pictures(&db, "Mixed", &hashes).await;
+    let same = [Some("a"), Some("a")];
+    let (uniform, others) = common::add_album_with_pictures(&db, "Uniform", &same).await;
+    let ids = [songs.clone(), others].concat();
+    db.add_tracks_to_playlist(playlist, &ids).await.unwrap();
+
+    let shown = db.list_playlists().await.unwrap().remove(0);
+    assert_eq!(shown.cover_album_ids, [mixed, mixed, mixed, uniform]);
+    let own: Vec<Option<i64>> = shown
+        .cover_tracks
+        .iter()
+        .map(|cover| cover.as_ref().map(|cover| cover.track_id))
+        .collect();
+    assert_eq!(own, [Some(songs[0]), Some(songs[1]), None, None]);
+    assert_eq!(shown.cover_urls[2..], ["/Mixed.jpg", "/Uniform.jpg"]);
 }

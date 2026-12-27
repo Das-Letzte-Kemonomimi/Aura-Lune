@@ -1778,7 +1778,9 @@
     "seekForwardMsg": "Spulen: +5 s ({0})",
     "soundProfileLoaded": "Klangeinstellungen für {0} geladen",
     "soundProfileShared": "Zurück zu deinen üblichen Klangeinstellungen",
-    "scanBackground": "Bibliothek wird gescannt"
+    "scanBackground": "Bibliothek wird gescannt",
+    "cueFilesAdded": "Audiodateien aus CUE zur Warteschlange hinzugefügt: {0}",
+    "openLinkError": "Der Link konnte nicht im Browser geöffnet werden: {0}"
   },
   "desktopOverlay": {
     "title": "Desktop Songtext-Widget",
@@ -2615,7 +2617,8 @@
     "errSaveMix": "Fehler beim Speichern des Mixes: {0}",
     "errExportZip": "Fehler beim ZIP-Export: {0}",
     "creatingZip": "ZIP-Archiv wird erstellt...",
-    "exportedZipTo": "Projekt exportiert nach: {0}"
+    "exportedZipTo": "Projekt exportiert nach: {0}",
+    "limitNotice": "Die Stems umfassen nur die ersten {0} Minuten dieses Titels. Der Rest wird nicht getrennt, daher enden die Stems dort."
   },
   "analogLoFi": {
     "title": "Analog Lo-Fi FX Studio",
@@ -3424,6 +3427,7 @@
     "redoAction": "Wiederholen",
     "redoNote": "Von dir korrigierte Akkorde sowie bekannte Tempi und Tonarten bleiben.",
     "redone": "Die gewählten Ergebnisse werden neu ermittelt. Das kann eine Weile dauern.",
+    "cacheTitle": "Cache",
     "caches": {
       "thumbnails": {
         "title": "Kleine Cover",

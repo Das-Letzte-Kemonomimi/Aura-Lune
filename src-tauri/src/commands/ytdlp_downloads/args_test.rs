@@ -68,13 +68,14 @@ fn every_audio_format_accepts_only_its_own_extension() {
 }
 
 #[test]
-fn download_args_ask_for_progress_and_live_through_a_failed_cover() {
+fn download_args_ask_for_progress_and_live_through_a_failed_song() {
     let args = build_download_args(&track_spec(TRACK_URL, None));
 
     // `--print` makes yt-dlp quiet, which would drop the progress lines.
     assert!(args.iter().any(|a| a == "--progress"));
     assert!(args.iter().any(|a| a == "--ignore-errors"));
-    assert!(args.iter().any(|a| a == "--embed-thumbnail"));
+    // The app embeds the cover: yt-dlp needs an extra module for most formats.
+    assert!(!args.iter().any(|a| a == "--embed-thumbnail"));
     assert!(args.windows(2).any(|w| w == ["--print", AFTER_MOVE_PRINT]));
     assert!(
         args.windows(2)
@@ -86,13 +87,6 @@ fn download_args_ask_for_progress_and_live_through_a_failed_cover() {
     assert!(AFTER_MOVE_PRINT.ends_with("\t%(n_entries)s"));
     // `info.` is a prefix of the progress template only; in `--print` it gives `NA`.
     assert!(!AFTER_MOVE_PRINT.contains("info."));
-
-    // yt-dlp cannot put a cover into a WAV file and reports that as an error every time.
-    let wav = build_download_args(&DownloadArgsSpec {
-        audio_fmt: "wav",
-        ..track_spec(TRACK_URL, None)
-    });
-    assert!(!wav.iter().any(|a| a == "--embed-thumbnail"));
 }
 
 #[test]
@@ -138,7 +132,10 @@ fn output_template_is_relative_and_starts_with_the_video_folder() {
         build_output_template(Some("flat")),
         "_/_/_/%(id).80B/%(title)s.%(ext)s"
     );
-    assert!(build_output_template(Some("artist_album")).starts_with("_/_/_/%(id).80B/%(artist"));
+    assert!(
+        build_output_template(Some("artist_album"))
+            .starts_with("_/_/_/%(id).80B/%(album_artist,artists.0,")
+    );
     assert!(
         build_output_template(Some("playlist")).starts_with("_/_/_/%(id).80B/%(playlist_title")
     );
@@ -328,7 +325,7 @@ fn parse_stdout_line_reads_done_lines() {
             video_id: Some("vid1".to_string()),
             source_url: Some("https://music.youtube.com/watch?v=vid1".to_string()),
             filepath: PathBuf::from(filepath),
-            info,
+            info: info.map(Box::new),
             listed_entries,
         })
     };
@@ -344,6 +341,8 @@ fn parse_stdout_line_reads_done_lines() {
             Some(YtDlpItemInfo {
                 title: Some("café".to_string()),
                 track: Some("Coffee".to_string()),
+                playlist_index: Some(1),
+                ..YtDlpItemInfo::default()
             })
         )
     );
@@ -358,14 +357,7 @@ fn parse_stdout_line_reads_done_lines() {
     );
     assert_eq!(
         parse_stdout_line(&format!("{head}\t\"/tmp/a.opus\"\t{{}}\t12")),
-        done_of(
-            "/tmp/a.opus",
-            Some(YtDlpItemInfo {
-                title: None,
-                track: None
-            }),
-            Some(12)
-        )
+        done_of("/tmp/a.opus", Some(YtDlpItemInfo::default()), Some(12))
     );
 }
 

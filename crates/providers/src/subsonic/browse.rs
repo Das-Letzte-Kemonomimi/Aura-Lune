@@ -74,16 +74,16 @@ impl NavidromeProvider {
         &self,
         category_id: &str,
         params: Option<&str>,
-    ) -> Result<Vec<BrowseSection>, ProviderError> {
+    ) -> Result<BrowsePage, ProviderError> {
         let cache_key = params.unwrap_or(category_id);
         let is_random = category_id == "__shelf:random";
         if !is_random
             && let Some(cached) = self.browse_cache.load_fresh_category_sections(cache_key)
         {
-            return Ok(cached);
+            return Ok(BrowsePage::complete(cached));
         }
-        let sections = if let Some(shelf) = category_id.strip_prefix("__shelf:") {
-            match shelf {
+        let page = if let Some(shelf) = category_id.strip_prefix("__shelf:") {
+            let sections = match shelf {
                 "starred" => {
                     let body = self
                         .client
@@ -109,7 +109,8 @@ impl NavidromeProvider {
                         .await?;
                     vec![parser::parse_album_list2_section(&body, shelf, "Albums")?]
                 }
-            }
+            };
+            BrowsePage::complete(sections)
         } else {
             let genre = params
                 .or_else(|| category_id.strip_prefix("genre:"))
@@ -122,28 +123,20 @@ impl NavidromeProvider {
                 self.client
                     .get_json(&self.config, "getAlbumList2.view", &albums_params)
             );
-            let mut out = Vec::new();
-            if let Ok(songs_body) = songs_res
-                && let Ok(sec) =
-                    parser::parse_songs_by_genre_section(&songs_body, "genre-songs", "Songs")
-                && !sec.items.is_empty()
-            {
-                out.push(sec);
-            }
-            if let Ok(albums_body) = albums_res
-                && let Ok(sec) =
-                    parser::parse_album_list2_section(&albums_body, "genre-albums", "Albums")
-                && !sec.items.is_empty()
-            {
-                out.push(sec);
-            }
-            out
+            // The server reports its errors with HTTP 200, so reading an answer can fail too.
+            let songs = songs_res.and_then(|body| {
+                parser::parse_songs_by_genre_section(&body, "genre-songs", "Songs")
+            });
+            let albums = albums_res.and_then(|body| {
+                parser::parse_album_list2_section(&body, "genre-albums", "Albums")
+            });
+            join_sections([songs.map(|s| vec![s]), albums.map(|s| vec![s])])?
         };
-        if !is_random {
+        if !is_random && page.is_complete {
             self.browse_cache
-                .save_category_sections(cache_key, &sections);
+                .save_category_sections(cache_key, &page.sections);
         }
-        Ok(sections)
+        Ok(page)
     }
 
     pub(super) async fn load_collection_tracks(
@@ -198,45 +191,42 @@ impl NavidromeProvider {
         }
     }
 
-    pub(super) async fn load_user_library(&self) -> Result<Vec<BrowseSection>, ProviderError> {
+    pub(super) async fn load_user_library(&self) -> Result<BrowsePage, ProviderError> {
         if !self.config.is_configured() {
-            return Ok(Vec::new());
+            return Ok(BrowsePage::complete(Vec::new()));
         }
         if let Some(cached) = self.browse_cache.load_fresh_user_library() {
-            return Ok(cached);
+            return Ok(BrowsePage::complete(cached));
         }
         let (pl_res, starred_res) = tokio::join!(
             self.client.get_json(&self.config, "getPlaylists.view", &[]),
             self.client.get_json(&self.config, "getStarred2.view", &[]),
         );
-        let mut sections = Vec::new();
-        let (pl, starred) = match (pl_res, starred_res) {
-            (Err(err), Err(_)) => return Err(err),
-            (pl, starred) => (pl, starred),
-        };
-        if let Ok(pl_body) = pl
-            && let Ok(playlists) = parser::parse_playlists_filtered(&pl_body, "", 30)
-            && !playlists.is_empty()
-        {
-            sections.push(BrowseSection {
-                id: "navidrome-user-playlists".to_string(),
-                title: "Your Playlists".to_string(),
-                items: playlists,
+        let playlists = pl_res
+            .and_then(|body| parser::parse_playlists_filtered(&body, "", 30))
+            .map(|items| {
+                vec![BrowseSection {
+                    id: "navidrome-user-playlists".to_string(),
+                    title: "Your Playlists".to_string(),
+                    items,
+                }]
             });
+        let starred = starred_res
+            .and_then(|body| parser::parse_starred2_sections(&body))
+            .map(|mut sections| {
+                for sec in &mut sections {
+                    match sec.id.as_str() {
+                        "starred-songs" => sec.title = "Favorite Songs".to_string(),
+                        "starred-albums" => sec.title = "Favorite Albums".to_string(),
+                        _ => {}
+                    }
+                }
+                sections
+            });
+        let page = join_sections([playlists, starred])?;
+        if page.is_complete {
+            self.browse_cache.save_user_library(&page.sections);
         }
-        if let Ok(starred_body) = starred
-            && let Ok(starred_sections) = parser::parse_starred2_sections(&starred_body)
-        {
-            for mut sec in starred_sections {
-                sec.title = match sec.id.as_str() {
-                    "starred-songs" => "Favorite Songs".to_string(),
-                    "starred-albums" => "Favorite Albums".to_string(),
-                    _ => sec.title,
-                };
-                sections.push(sec);
-            }
-        }
-        self.browse_cache.save_user_library(&sections);
-        Ok(sections)
+        Ok(page)
     }
 }

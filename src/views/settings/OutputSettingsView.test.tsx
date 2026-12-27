@@ -104,6 +104,21 @@ describe('OutputSettingsView', () => {
     expect(screen.getByRole('combobox', { name: `${text.profile}: USB DAC card` }).textContent).toContain('Analog Stereo Output');
   });
 
+  it('switches to the profile behind a codec, not to one guessed from its name', () => {
+    const profile = (name: string, codec: string) => ({ ...card.profiles[0], name, bluetooth_codec: codec });
+    const props = renderView({
+      cards: [{
+        ...card,
+        is_bluetooth: true,
+        active_profile: 'a2dp-sink',
+        profiles: [profile('a2dp-sink', 'Ldac'), profile('a2dp-sink-sbc', 'Sbc')],
+      }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: /USB DAC card/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'SBC' }));
+    expect(props.onSetBluetoothCodec).toHaveBeenCalledWith('alsa_card.usb', 'a2dp-sink-sbc', 'SBC');
+  });
+
   it('opts the current device into its own sound', () => {
     const props = renderView();
     fireEvent.click(screen.getByRole('switch', { name: fmt(text.soundProfiles.remember, 'USB DAC') }));

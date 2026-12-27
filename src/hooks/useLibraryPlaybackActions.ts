@@ -11,6 +11,7 @@ import type { Translations } from '../i18n';
 import { formatTime } from '../utils/timeFormat';
 import { albumsById } from '../utils/albumLookup';
 import { fmt } from '../utils/fmt';
+import { trackCoverUrl } from '../utils/trackCover';
 import {
   buildPlaylistOrigins,
   buildShuffledPlaylistOrigins,
@@ -19,7 +20,6 @@ import {
 } from '../utils/playlistOrigins';
 import { useBookmarkActions } from './libraryPlayback/useBookmarkActions';
 import { useFilePlayback } from './libraryPlayback/useFilePlayback';
-import { useSignatureProfiles } from './libraryPlayback/useSignatureProfiles';
 import { useTrackActions } from './libraryPlayback/useTrackActions';
 
 export interface UseLibraryPlaybackActionsOptions {
@@ -33,9 +33,10 @@ export interface UseLibraryPlaybackActionsOptions {
   activeTrackId: number | null;
   setActiveTrackId: React.Dispatch<React.SetStateAction<number | null>>;
   setFilePath: React.Dispatch<React.SetStateAction<string>>;
+  /** Takes the active track back from the engine, unless `isWanted` says no by then. */
+  restoreActiveTrack: (isWanted: () => boolean) => Promise<void>;
   status: PlaybackStatus;
   setStatus: React.Dispatch<React.SetStateAction<PlaybackStatus>>;
-  trackDirectCover: string | null;
   desktopNotificationsEnabled: boolean;
   replaygainMode: string;
   listenbrainzEnabled: boolean;
@@ -70,9 +71,9 @@ export function useLibraryPlaybackActions({
   activeTrackId,
   setActiveTrackId,
   setFilePath,
+  restoreActiveTrack,
   status,
   setStatus,
-  trackDirectCover,
   desktopNotificationsEnabled,
   replaygainMode,
   listenbrainzEnabled,
@@ -94,6 +95,18 @@ export function useLibraryPlaybackActions({
 }: UseLibraryPlaybackActionsOptions) {
   const isPlayingLibraryTrackRef = useRef<boolean>(false);
 
+  // Number of the newest start. The song is shown as active before it has loaded, and only the
+  // newest start may take that back.
+  const newestStartRef = useRef(0);
+  /** Begins a start and returns what to call when it failed or was refused. */
+  const beginStart = useStableCallback(() => {
+    const start = ++newestStartRef.current;
+    const isNewest = () => newestStartRef.current === start;
+    return async () => {
+      if (isNewest()) await restoreActiveTrack(isNewest);
+    };
+  });
+
   // Play a library track, with bookmarks, the queue context and the global loop
   const handlePlayLibraryTrack = useStableCallback(async (track: TrackRecord, contextTracks?: TrackRecord[], playlist?: PlaylistRef, startIndexOverride?: number) => {
     if (isPlayingLibraryTrackRef.current) return;
@@ -101,6 +114,7 @@ export function useLibraryPlaybackActions({
     const safetyTimeout = setTimeout(() => {
       isPlayingLibraryTrackRef.current = false;
     }, 4000);
+    const takeBack = beginStart();
     try {
       setActiveTrackId(track.id);
       setFilePath(track.path);
@@ -108,7 +122,7 @@ export function useLibraryPlaybackActions({
       // 1. Update Discord RPC / MPRIS right away (0 ms), with the cover
       const albumById = albumsById(albums);
       const matchingAlbum = track.album_id != null ? albumById.get(track.album_id) : undefined;
-      const appCover = matchingAlbum?.cover_path || trackDirectCover || null;
+      const appCover = trackCoverUrl(track, matchingAlbum);
 
       invoke('update_mpris_metadata', {
         title: track.title,
@@ -176,7 +190,10 @@ export function useLibraryPlaybackActions({
         // 'single' mode: load the track directly without changing the queue
         const loaded = await invoke<boolean>('load_file', { path: track.path });
         // Another file was opened since: everything below would be about the wrong song.
-        if (loaded === false) return;
+        if (loaded === false) {
+          await takeBack();
+          return;
+        }
         if (resumePosMs !== null) {
           await invoke('seek', { positionMs: resumePosMs, fade: false });
         }
@@ -243,6 +260,7 @@ export function useLibraryPlaybackActions({
       }
     } catch (e: unknown) {
       showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+      await takeBack();
     } finally {
       clearTimeout(safetyTimeout);
       isPlayingLibraryTrackRef.current = false;
@@ -353,6 +371,7 @@ export function useLibraryPlaybackActions({
   });
 
   const { handleLoadFile, handleLoadAndPlay, handlePickFiles, handleDropPaths } = useFilePlayback({
+    beginStart,
     setFilePath,
     setActiveTrackId,
     setStatus,
@@ -361,12 +380,6 @@ export function useLibraryPlaybackActions({
     refreshQueue,
     handleSeek,
     handleScanPaths,
-    showMessage,
-    loc,
-  });
-  const { handleApplySignatureProfile } = useSignatureProfiles({
-    engine: status.engine,
-    setStatus,
     showMessage,
     loc,
   });
@@ -395,7 +408,6 @@ export function useLibraryPlaybackActions({
     handlePlayAlbum,
     handleAddAlbumToQueue,
     handleShuffleAll,
-    handleApplySignatureProfile,
     handleSaveBookmark,
     handleDeleteBookmark,
     handleJumpToBookmark,

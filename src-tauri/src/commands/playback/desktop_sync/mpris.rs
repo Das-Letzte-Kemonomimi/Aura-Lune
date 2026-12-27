@@ -101,15 +101,19 @@ pub fn sync_mpris_from_queue_item(item: &QueueItem, state: &AppState) {
             .media_controls
             .update_playback_status(state.engine.state());
 
-        if cached_art.is_none()
-            && let Some(tid) = item.track_id
-        {
+        if let Some(tid) = item.track_id {
+            let has_cached_art = cached_art.is_some();
             let controls = Arc::clone(&state.integrations.media_controls);
             let st = state.clone();
             let t = title.clone();
             let a = artist.clone();
             let alb = album.clone();
             state.rt.spawn(async move {
+                // The cached picture is that of the album. A song may show its own instead.
+                let paths = st.db.get_track_cover_paths(tid).await.ok().flatten();
+                if has_cached_art && paths.is_none_or(|(_, album_cover)| album_cover.is_some()) {
+                    return;
+                }
                 let origin = crate::media_protocol::media_origin();
                 let media_url = format!("{origin}/cover/track/{tid}?s=768");
                 if let Some(local_art) = resolve_art_url_for_mpris(&st, Some(&media_url)).await

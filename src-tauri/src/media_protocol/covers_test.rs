@@ -17,8 +17,13 @@ impl CachedCover {
     }
 
     fn get(&self, if_none_match: Option<&str>, head_only: bool) -> Response<Vec<u8>> {
-        serve_cover_file(&self.0.join("cover.png"), if_none_match, head_only)
-            .expect("the cover exists")
+        serve_cover_file(
+            &self.0.join("cover.png"),
+            CACHE_CONTROL_IMMUTABLE,
+            if_none_match,
+            head_only,
+        )
+        .expect("the cover exists")
     }
 }
 
@@ -30,6 +35,20 @@ impl Drop for CachedCover {
 
 fn header_of(response: &Response<Vec<u8>>, name: header::HeaderName) -> &str {
     response.headers()[name].to_str().unwrap()
+}
+
+#[test]
+fn only_covers_of_a_server_are_asked_for_again() {
+    let route = |provider_id: &str| MediaRoute::ProviderCover {
+        provider_id: provider_id.to_string(),
+        cover_id: "1234".to_string(),
+    };
+    assert_eq!(cover_cache_control(&route("navidrome")), "no-cache");
+    assert_eq!(cover_cache_control(&route("jellyfin")), "no-cache");
+    assert_eq!(
+        cover_cache_control(&route("youtube")),
+        CACHE_CONTROL_IMMUTABLE
+    );
 }
 
 #[test]
@@ -150,5 +169,39 @@ async fn a_track_falls_back_from_the_album_cover_to_its_own_audio_file() {
             "image /covers/1.jpg".to_string(),
             "audio /music/Album/song.flac".to_string(),
         ])
+    );
+}
+
+#[tokio::test]
+async fn a_track_without_an_album_never_shows_the_cover_of_another_song() {
+    let db = Database::new_in_memory().await.expect("database");
+    let (_, track_id) = add_album(&db, "Unknown Album", Some("/covers/other.jpg")).await;
+
+    assert_eq!(
+        listed(track_cover_sources(&db, track_id).await),
+        Some(vec!["audio /music/Unknown Album/song.flac".to_string()])
+    );
+}
+
+#[tokio::test]
+async fn a_track_whose_picture_differs_from_the_others_shows_its_own_file() {
+    let db = Database::new_in_memory().await.expect("database");
+    let (album_id, track_id) = add_album(&db, "Album", Some("/covers/1.jpg")).await;
+    let mut other = db.get_track_by_id(track_id).await.unwrap().unwrap();
+    other.path = "/music/Album/other.flac".to_string();
+    other.album_id = Some(album_id);
+    let other_id = db.upsert_track(&other).await.unwrap();
+    for (id, hash) in [(track_id, "a"), (other_id, "b")] {
+        sqlx::query("UPDATE tracks SET cover_hash = ?1 WHERE id = ?2;")
+            .bind(hash)
+            .bind(id)
+            .execute(db.pool())
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(
+        listed(track_cover_sources(&db, other_id).await),
+        Some(vec!["audio /music/Album/other.flac".to_string()])
     );
 }

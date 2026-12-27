@@ -170,5 +170,15 @@ export function ParametricEqModalHost() {
 export function DynamicsStudioModalHost() {
   const { language } = usePreferencesState();
   const { setIsDynamicsStudioOpen } = useModalActions();
-  return <DynamicsStudioModal isOpen onClose={() => setIsDynamicsStudioOpen(false)} currentLang={language} />;
+  const { limiterEnabled } = useDspState();
+  const { applyLimiter } = useDspActions();
+  return (
+    <DynamicsStudioModal
+      isOpen
+      onClose={() => setIsDynamicsStudioOpen(false)}
+      currentLang={language}
+      limiterEnabled={limiterEnabled}
+      applyLimiter={applyLimiter}
+    />
+  );
 }

@@ -1778,7 +1778,9 @@
     "seekForwardMsg": "Seek: +5s ({0})",
     "soundProfileLoaded": "Sound settings for {0} loaded",
     "soundProfileShared": "Back to your usual sound settings",
-    "scanBackground": "Scanning Library"
+    "scanBackground": "Scanning Library",
+    "cueFilesAdded": "Added audio files from CUE to queue: {0}",
+    "openLinkError": "Could not open the link in your browser: {0}"
   },
   "desktopOverlay": {
     "title": "Desktop Lyrics Overlay",
@@ -2615,7 +2617,8 @@
     "errSaveMix": "Error saving mix: {0}",
     "errExportZip": "Error exporting ZIP: {0}",
     "creatingZip": "Creating ZIP archive...",
-    "exportedZipTo": "Project exported to: {0}"
+    "exportedZipTo": "Project exported to: {0}",
+    "limitNotice": "Stems cover only the first {0} minutes of this song. The rest is not separated, so the stems stop there."
   },
   "analogLoFi": {
     "title": "Analog Lo-Fi FX Studio",
@@ -3424,6 +3427,7 @@
     "redoAction": "Redo",
     "redoNote": "Chords you corrected stay, and so do known tempos and keys.",
     "redone": "The chosen results are being worked out again. This may take a while.",
+    "cacheTitle": "Cache",
     "caches": {
       "thumbnails": {
         "title": "Small covers",

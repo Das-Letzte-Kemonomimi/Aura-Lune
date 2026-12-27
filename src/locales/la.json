@@ -1778,7 +1778,9 @@
     "seekForwardMsg": "Saltus: +5 s ({0})",
     "soundProfileLoaded": "Optiones soni pro {0} restitutae",
     "soundProfileShared": "Ad solitas soni optiones reditum est",
-    "scanBackground": "Bibliothecam scrutor"
+    "scanBackground": "Bibliothecam scrutor",
+    "cueFilesAdded": "Fasciculi soni e CUE ad seriem additi: {0}",
+    "openLinkError": "Nexus in navigatro aperiri non potuit: {0}"
   },
   "desktopOverlay": {
     "title": "Instrumentum versuum fluctuans",
@@ -2615,7 +2617,8 @@
     "errSaveMix": "Error in servando mixto: {0}",
     "errExportZip": "Error in exportatione ZIP: {0}",
     "creatingZip": "Archivum ZIP creatur...",
-    "exportedZipTo": "Inceptum exportatum ad: {0}"
+    "exportedZipTo": "Inceptum exportatum ad: {0}",
+    "limitNotice": "Stems tantum prima {0} minuta huius carminis continent. Reliqua non separantur, itaque stems ibi desinunt."
   },
   "analogLoFi": {
     "title": "Analog Lo-Fi FX Studio",
@@ -3424,6 +3427,7 @@
     "redoAction": "Itera",
     "redoNote": "Chordae a te correctae et tempora modique noti manent.",
     "redone": "Eventus electi denuo inveniuntur. Hoc aliquamdiu durare potest.",
+    "cacheTitle": "Copiae temporariae",
     "caches": {
       "thumbnails": {
         "title": "Imagines parvae",

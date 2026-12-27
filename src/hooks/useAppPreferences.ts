@@ -4,6 +4,7 @@ import { setSetting } from '../api/settings';
 import type { Translations } from '../i18n';
 import type { AlbumPlaybackBehavior } from '../types/playback';
 import { DEFAULT_VOLUME_OSD_POSITION, type VolumeOsdPosition } from '../components/player/VolumeOsd';
+import { saveAlbumPlaybackMode } from './albumPlaybackModeSetting';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
 
 export interface UseAppPreferencesOptions {
@@ -33,11 +34,17 @@ export function useAppPreferences({ showMessage, loc }: UseAppPreferencesOptions
   // Backend setting `listening_history_enabled` (play-event recording); the ticker caches the flag.
   const [listeningHistoryEnabled, setListeningHistoryEnabledState] = useState<boolean>(true);
 
-  const [albumPlaybackMode, setAlbumPlaybackMode] = usePersistedState<AlbumPlaybackBehavior>(
+  const [albumPlaybackMode, setAlbumPlaybackModeState] = usePersistedState<AlbumPlaybackBehavior>(
     'auralune_album_playback_mode',
     'replace',
     { parse: parseOneOf(ALBUM_PLAYBACK_MODES) },
   );
+
+  // The backend reads its own copy for files that are opened from the file manager.
+  const setAlbumPlaybackMode = useCallback((mode: AlbumPlaybackBehavior) => {
+    setAlbumPlaybackModeState(mode);
+    saveAlbumPlaybackMode(mode);
+  }, [setAlbumPlaybackModeState]);
 
   const [volumeOsdPosition, setVolumeOsdPosition] = usePersistedState<VolumeOsdPosition>(
     'auralune_volume_osd_position',

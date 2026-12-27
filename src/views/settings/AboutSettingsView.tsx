@@ -1,9 +1,10 @@
 import React from 'react';
-import { openExternalUrl } from '../../api/ipc';
+import { errorMessage, openExternalUrl } from '../../api/ipc';
 import { Activity, AlertTriangle, Music, HeartHandshake, ExternalLink } from '../../components/ui/icons';
 import { Badge, Button, Callout, SettingRow, SettingsGroup } from '../../components/ui';
 import { type Language, type Translations } from '../../i18n';
 import type { BuildInfo } from '../../types/updates';
+import { fmt } from '../../utils/fmt';
 import { usePlatformCapabilities } from '../../utils/platform';
 import { DiagnosticsSection } from './DiagnosticsSection';
 import { SettingsPage } from './SettingsPage';
@@ -31,8 +32,8 @@ export const AboutSettingsView: React.FC<AboutSettingsViewProps> = ({
   const handleOpenExternalUrl = async (url: string) => {
     try {
       await openExternalUrl(url);
-    } catch {
-      window.open(url, '_blank');
+    } catch (e: unknown) {
+      showMessage?.(fmt(loc.notifications.openLinkError, errorMessage(e)), true);
     }
   };
 

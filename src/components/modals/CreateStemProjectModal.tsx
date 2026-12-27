@@ -10,6 +10,7 @@ import type { ModelPackInfo, StemProject } from '../../types/analysis';
 import { getTranslations, type Language } from '../../i18n';
 import { fmt } from '../../utils/fmt';
 import { Badge, Button, Callout, Card, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField } from '../ui';
+import { StemLimitNotice } from './stem-studio/StemLimitNotice';
 
 /** `BUILT_IN_STEM_ENGINE_ID` in the audio engine: the only separation that exists. */
 const BUILT_IN_ENGINE_ID = 'pack_dsp_cascade';
@@ -104,6 +105,7 @@ export const CreateStemProjectModal: React.FC<CreateStemProjectModalProps> = ({
       <ModalBody className="flex flex-col gap-5">
         {/* No library track: nothing is playing, or what plays is a stream. */}
         {!effectiveTrackId && <Callout tone="amber">{t.common.needsLocalFile}</Callout>}
+        <StemLimitNotice trackId={effectiveTrackId} separated={false} t={t} />
         {error && <Callout tone="danger" className="text-sm text-accent-red">{error}</Callout>}
 
         {/* Project name */}

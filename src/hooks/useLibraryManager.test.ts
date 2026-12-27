@@ -327,6 +327,25 @@ describe('useLibraryManager hook', () => {
     expect(result.current.albums).toEqual(refreshedAlbums);
   });
 
+  it('still reloads when the tags were read again right after the library was loaded', async () => {
+    vi.useFakeTimers();
+    try {
+      const albumLoads = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'get_library_albums_with_stats').length;
+      const { result } = renderHook(() => useLibraryManager(defaultProps));
+      await act(async () => result.current.loadLibrary());
+      const before = albumLoads();
+      const refreshed = eventListeners.get('auralune://library-tags-refreshed');
+      await act(async () => {
+        refreshed?.({ payload: 4 });
+        refreshed?.({ payload: 1 });
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(3000));
+      expect(albumLoads()).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the totals and the A–Z positions while turning pages', async () => {
     const listed = { ...pageOf([track(1)]), total: 300, library_total: 900, letter_offsets: [['A', 0]] as [string, number][] };
     let total = 300;
@@ -356,6 +375,28 @@ describe('useLibraryManager hook', () => {
     await act(async () => result.current.handleSort('title'));
     await act(async () => result.current.selectSmartPlaylist(4));
     expect(lastPageQuery()).toMatchObject({ smart_playlist_id: 4, smart_filter: null, sort_field: 'default', sort_order: 'asc' });
+  });
+
+  it('reads the open smart playlist again from its first page after its rules were saved', async () => {
+    const rules = { match_mode: 'all' as const, rules: [], sort: null, limit: null };
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'save_smart_playlist') return 4;
+      if (cmd === 'list_smart_playlists') return [{ id: 4, name: 'Best', rules }];
+      if (cmd === 'query_library_tracks') return { ...pageOf([track(1)]), total: 300 };
+      return null;
+    });
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    await act(async () => result.current.selectSmartPlaylist(4));
+    await act(async () => result.current.setTrackPageNumber(2));
+    const queries = () => mockInvoke.mock.calls.filter(([cmd]) => cmd === 'query_library_tracks').length;
+    const before = queries();
+
+    await act(async () => {
+      await result.current.smartPlaylists.save(4, 'Best', rules);
+    });
+
+    expect(queries()).toBe(before + 1);
+    expect(lastPageQuery()).toMatchObject({ smart_playlist_id: 4, page: 1, include_letter_offsets: true });
   });
 
   it('reads artists, list ids and the place of a track from the database', async () => {
@@ -398,5 +439,27 @@ describe('useLibraryManager hook', () => {
 
     expect(result.current.albums).toEqual([album]);
     expect(result.current.librarySummary?.total_tracks).toBe(3);
+  });
+
+  it('never gives the songs without an album a shared cover, or counts them as missing one', async () => {
+    vi.useFakeTimers();
+    eventListeners.clear();
+    const { result } = renderHook(() => useLibraryManager(defaultProps));
+    act(() => {
+      result.current.setAlbums([album(1, { title: 'Unknown Album', cover_path: null, is_placeholder: true }), album(2, { cover_path: null })]);
+      result.current.setAlbumCoverFilter('missing-cover');
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.albumsWithoutCoverCount).toBe(1);
+    expect(result.current.sortedAlbums.map((a) => a.id)).toEqual([2]);
+
+    act(() => {
+      eventListeners.get('auralune://album-cover-updated')!({ payload: { album_id: 1, cover_path: '/one-song.jpg', release_mbid: null } });
+      vi.advanceTimersByTime(500);
+    });
+    expect(result.current.albums[0].cover_path).toBeNull();
+    vi.useRealTimers();
   });
 });
