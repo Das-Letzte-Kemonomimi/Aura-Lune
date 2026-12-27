@@ -106,6 +106,54 @@
     {
       "en": "The compressor and saturator keep their settings after a restart, and remembered sound settings now include pitch and tempo set by presets, vibes and signature profiles.",
       "pl": "Kompresor i saturator zachowują ustawienia po ponownym uruchomieniu, a zapamiętywane ustawienia dźwięku obejmują teraz także tonację i tempo z presetów, klimatów i firmowych profili."
+    },
+    {
+      "en": "Connecting Last.fm on Linux now opens the sign-in page in your browser, so you can finish connecting your account.",
+      "pl": "Łączenie z Last.fm w systemie Linux otwiera teraz stronę logowania w przeglądarce, dzięki czemu można dokończyć podłączanie konta."
+    },
+    {
+      "en": "Songs sent to ListenBrainz late, for example after a lost connection, now keep the time when you really played them.",
+      "pl": "Utwory wysłane do ListenBrainz z opóźnieniem, na przykład po utracie połączenia, zachowują teraz czas, w którym naprawdę ich słuchano."
+    },
+    {
+      "en": "Pasting a new link in the download form no longer keeps the title and the chosen songs of the previous link.",
+      "pl": "Wklejenie nowego linku w formularzu pobierania nie zachowuje już tytułu i wybranych utworów z poprzedniego linku."
+    },
+    {
+      "en": "Signing out of YouTube Music is now final even while a download is running, and you are told when a saved password could not be removed.",
+      "pl": "Wylogowanie z YouTube Music jest teraz trwałe nawet podczas pobierania, a gdy zapisanego hasła nie uda się usunąć, pojawia się informacja."
+    },
+    {
+      "en": "A password you changed while the system keyring was locked is no longer replaced by the old one after a restart.",
+      "pl": "Hasło zmienione, gdy systemowy pęk kluczy był zablokowany, nie jest już po ponownym uruchomieniu zastępowane starym."
+    },
+    {
+      "en": "Each computer now signs in to Jellyfin as its own device, so one should no longer sign out another. Sign in to Jellyfin once more on each computer to use this.",
+      "pl": "Każdy komputer loguje się teraz do Jellyfin jako osobne urządzenie, więc jeden nie powinien już wylogowywać drugiego. Aby z tego skorzystać, zaloguj się do Jellyfin jeszcze raz na każdym komputerze."
+    },
+    {
+      "en": "Searching for everything on Navidrome or Jellyfin now shows albums, artists and playlists too, even when many songs match.",
+      "pl": "Wyszukiwanie wszystkiego w Navidrome lub Jellyfin pokazuje teraz także albumy, wykonawców i playlisty, nawet gdy pasuje wiele utworów."
+    },
+    {
+      "en": "After you switch to another Navidrome or Jellyfin server, songs and covers of the old one are no longer mixed in, and titles corrected on the server now show up in the app.",
+      "pl": "Po przejściu na inny serwer Navidrome lub Jellyfin nie mieszają się już utwory i okładki ze starego, a tytuły poprawione na serwerze pojawiają się teraz w aplikacji."
+    },
+    {
+      "en": "Songs from slow servers can now be saved for offline listening, and a page that loaded only in part is loaded again the next time you open it.",
+      "pl": "Utwory z wolnych serwerów można teraz zapisać do słuchania offline, a strona wczytana tylko częściowo wczytuje się ponownie przy następnym otwarciu."
+    },
+    {
+      "en": "Albums searched for covers while you were offline are no longer marked as having none, and a server's error message is no longer kept as a cover.",
+      "pl": "Albumy, dla których szukano okładek bez połączenia z internetem, nie są już oznaczane jako albumy bez okładki, a komunikat o błędzie serwera nie jest już zapisywany jako okładka."
+    },
+    {
+      "en": "When a song file holds several pictures, the front cover is now used instead of the first picture.",
+      "pl": "Gdy plik utworu zawiera kilka obrazów, używana jest teraz przednia okładka zamiast pierwszego obrazu."
+    },
+    {
+      "en": "On Linux, the app now finds music, download and picture folders with translated names, such as Muzyka.",
+      "pl": "W systemie Linux aplikacja znajduje teraz foldery muzyki, pobranych plików i obrazów o przetłumaczonych nazwach, takich jak Muzyka."
     }
   ]
 }
