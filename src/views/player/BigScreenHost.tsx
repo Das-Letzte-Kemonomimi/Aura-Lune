@@ -13,6 +13,7 @@ import {
 } from '../../contexts/appContexts';
 import { useLibraryNavigation } from '../../contexts/useLibraryNavigation';
 import { useBigScreenProps } from '../../hooks/useBigScreenProps';
+import { useTrackArtists } from '../../hooks/useTrackArtists';
 import { useSnapshot } from '../../state/snapshotStore';
 import { sleepCountdownStore } from '../../state/volatileStores';
 import type { AlbumRecord } from '../../types/player';
@@ -30,8 +31,9 @@ export function BigScreenHost() {
   const libraryActions = useLibraryActions();
   const modalActions = useModalActions();
   const { setIsBigScreen } = useShellActions();
-  const { openAlbum } = useLibraryNavigation();
+  const { openAlbum, openArtistByName } = useLibraryNavigation();
   const { currentPlayingTrack } = playback;
+  const currentTrackArtists = useTrackArtists(currentPlayingTrack?.id);
   const { openCreateStemProject } = modalActions;
 
   const close = useCallback(() => setIsBigScreen(false), [setIsBigScreen]);
@@ -43,6 +45,13 @@ export function BigScreenHost() {
     },
     [close, openAlbum],
   );
+  const openArtistInLibrary = useCallback(
+    (name: string) => {
+      close();
+      openArtistByName(name);
+    },
+    [close, openArtistByName],
+  );
   const createStemProject = useCallback(
     () => openCreateStemProject(currentPlayingTrack),
     [openCreateStemProject, currentPlayingTrack],
@@ -53,6 +62,7 @@ export function BigScreenHost() {
     filePath: playback.filePath,
     currentPlayingTrack,
     currentAlbum: playback.currentAlbum,
+    currentTrackArtists,
     albums: library.albums,
     currentCover: playback.currentCover,
     isCoverLoading: playback.isCoverLoading,
@@ -67,6 +77,7 @@ export function BigScreenHost() {
     handleToggleStopAfterCurrent: playbackActions.handleToggleStopAfterCurrent,
     handleCancelSleepTimer: playbackActions.handleCancelSleepTimer,
     handleOpenAlbumInLibrary: openAlbumInLibrary,
+    handleOpenArtistInLibrary: currentPlayingTrack ? openArtistInLibrary : undefined,
     showMessage: prefsActions.showMessage,
     dspCombination: playback.dspCombination,
     dspBadgeTitle: playback.dspBadgeTitle,

@@ -126,9 +126,11 @@ export type BigScreenUnitProps = Omit<FaceplateProps, 't' | 'showHud'> &
     | 'title'
     | 'artist'
     | 'currentAlbum'
+    | 'currentTrackArtists'
     | 'cleanLiveTitle'
     | 'nowPlayingPlaylist'
     | 'handleOpenAlbumInLibrary'
+    | 'handleOpenArtistInLibrary'
     | 'activeTrackKeyBpm'
     | 'dspCombination'
     | 'currentLang'
@@ -166,9 +168,11 @@ export const BigScreenUnit: React.FC<BigScreenUnitProps> = React.memo(({
   title,
   artist,
   currentAlbum,
+  currentTrackArtists,
   cleanLiveTitle = null,
   nowPlayingPlaylist = null,
   handleOpenAlbumInLibrary,
+  handleOpenArtistInLibrary,
   activeTrackKeyBpm,
   dspCombination,
   currentLang = 'en',
@@ -219,11 +223,13 @@ export const BigScreenUnit: React.FC<BigScreenUnitProps> = React.memo(({
             loc={t}
             status={status}
             currentAlbum={currentAlbum}
+            currentTrackArtists={currentTrackArtists}
             cleanLiveTitle={cleanLiveTitle}
             nowPlayingPlaylist={nowPlayingPlaylist}
             effectiveDisplayTitle={title}
             effectiveDisplayArtist={artist}
             handleOpenAlbumInLibrary={handleOpenAlbumInLibrary}
+            handleOpenArtistInLibrary={handleOpenArtistInLibrary}
           />
           <PlayerCounter loc={t} formatTime={formatTime} fallbackPositionMs={status.position_ms} durationMs={status.duration_ms} />
         </div>

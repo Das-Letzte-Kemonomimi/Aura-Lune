@@ -25,6 +25,8 @@ export interface UseBigScreenPropsOptions
     | 'handleToggleStopAfterCurrent'
     | 'handleCancelSleepTimer'
     | 'handleOpenAlbumInLibrary'
+    | 'handleOpenArtistInLibrary'
+    | 'currentTrackArtists'
     | 'showMessage'
   > {
   status: PlaybackStatus;
@@ -96,6 +98,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
     filePath,
     currentPlayingTrack,
     currentAlbum,
+    currentTrackArtists,
     albums,
     currentCover,
     isCoverLoading,
@@ -110,6 +113,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
     handleToggleStopAfterCurrent,
     handleCancelSleepTimer,
     handleOpenAlbumInLibrary,
+    handleOpenArtistInLibrary,
     showMessage,
     dspCombination,
     dspBadgeTitle,
@@ -184,6 +188,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
       status,
       currentPlayingTrack,
       currentAlbum,
+      currentTrackArtists,
       title: effectiveDisplayTitle,
       artist: effectiveDisplayArtist,
       album: currentAlbum?.title || status.current_track?.album || null,
@@ -198,6 +203,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
       handleToggleStopAfterCurrent,
       handleCancelSleepTimer,
       handleOpenAlbumInLibrary,
+      handleOpenArtistInLibrary,
       setIsAudioPathModalOpen,
       setIsLoopEditorOpen,
       showMessage,
@@ -253,6 +259,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
     queue,
     playQueueIndex,
     currentAlbum,
+    currentTrackArtists,
     currentPlayingTrack,
     albums,
     status,
@@ -262,6 +269,7 @@ export function useBigScreenProps(options: UseBigScreenPropsOptions): BigScreenS
     handleToggleStopAfterCurrent,
     handleCancelSleepTimer,
     handleOpenAlbumInLibrary,
+    handleOpenArtistInLibrary,
     setIsLoopEditorOpen,
     showMessage,
     currentCover,
