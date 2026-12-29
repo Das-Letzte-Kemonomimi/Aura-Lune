@@ -1,5 +1,10 @@
 {
   "added": [],
   "changed": [],
-  "fixed": []
+  "fixed": [
+    {
+      "en": "Buttons respond smoothly again: moving the pointer over the player controls no longer makes the app stutter.",
+      "pl": "Przyciski znów reagują płynnie: przesuwanie wskaźnika nad kontrolkami odtwarzacza nie powoduje już zacinania się aplikacji."
+    }
+  ]
 }

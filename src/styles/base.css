@@ -187,6 +187,10 @@
    * Hover lift and press use the individual `translate`/`scale` properties: Tailwind v4's
    * `translate-*`/`scale-*` utilities set those same properties, so a utility on a button
    * replaces the base motion instead of stacking on top of a `transform`.
+   *
+   * Only colours are transitioned. The lift, press, brightness and glow apply at once: WebKitGTK
+   * repaints every frame of an animated `filter`, `box-shadow`, `translate` or `scale`, which
+   * dropped the player to half its frame rate while the pointer crossed the controls.
    */
   button,
   [role='button'] {
@@ -196,11 +200,7 @@
     transition:
       background-color 0.18s ease,
       border-color 0.18s ease,
-      color 0.18s ease,
-      box-shadow 0.22s var(--ease-out-expo),
-      filter 0.22s var(--ease-out-expo),
-      translate 0.16s var(--ease-out-expo),
-      scale 0.16s var(--ease-out-expo);
+      color 0.18s ease;
   }
 
   button:focus-visible,
@@ -231,21 +231,6 @@
    * list. Buttons inside list/table rows, menu items and tabs only change colour, as does anything
    * marked `data-stationary` (a button covering a whole card, or a row and its actions).
    */
-  button[data-stationary],
-  [data-stationary] button,
-  [role='option'] button,
-  [role='option'] [role='button'],
-  tbody tr button,
-  tbody tr [role='button'],
-  [role^='menuitem'],
-  button[role='option'],
-  [role='tab'] {
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease,
-      color 0.15s ease;
-  }
-
   button[data-stationary]:hover:not(:disabled),
   [data-stationary] button:hover:not(:disabled),
   [role='option'] button:hover:not(:disabled),
