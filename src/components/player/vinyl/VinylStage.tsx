@@ -70,17 +70,18 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
 
   return (
     <div className={cn('group relative w-full select-none', className)} style={{ aspectRatio: `${STAGE_W} / ${STAGE_H}` }}>
-      {/* Ambient glow taken from the cover. Static blur; only its opacity changes. */}
+      {/* Ambient glow taken from the cover. Its own layer holds the static blur; only the opacity changes. */}
       <div
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute overflow-hidden rounded-full blur-2xl transition-opacity duration-700',
+          'pointer-events-none absolute transform-gpu transition-opacity duration-700 will-change-transform',
           isPlaying ? 'opacity-45' : 'opacity-20',
-          !coverUrl && 'bg-accent-gradient',
         )}
         style={GLOW_BOX}
       >
-        {coverUrl && <img src={coverUrl} alt="" draggable={false} decoding="async" className="size-full object-cover" />}
+        <div className={cn('size-full overflow-hidden rounded-full blur-2xl', !coverUrl && 'bg-accent-gradient')}>
+          {coverUrl && <img src={coverUrl} alt="" draggable={false} decoding="async" className="size-full object-cover" />}
+        </div>
       </div>
 
       {/* Platter dish under the record */}

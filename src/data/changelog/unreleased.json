@@ -8,8 +8,8 @@
   "changed": [],
   "fixed": [
     {
-      "en": "Buttons respond smoothly again: moving the pointer over the player controls no longer makes the app stutter.",
-      "pl": "Przyciski znów reagują płynnie: przesuwanie wskaźnika nad kontrolkami odtwarzacza nie powoduje już zacinania się aplikacji."
+      "en": "Buttons respond smoothly again: moving the pointer over the player controls no longer makes the app stutter, also on high-resolution and scaled screens. On Linux the whole window draws faster.",
+      "pl": "Przyciski znów reagują płynnie: przesuwanie wskaźnika nad kontrolkami odtwarzacza nie powoduje już zacinania się aplikacji, także na ekranach o wysokiej rozdzielczości i ze skalowaniem. Na Linuksie całe okno rysuje się szybciej."
     },
     {
       "en": "Songs you open or drop onto the app now show up under their artists straight away.",

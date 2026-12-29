@@ -2,6 +2,9 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { stepSpin } from '../utils/inertialSpin';
 import { useFrameLoop } from './useFrameLoop';
 
+/** Each step recomposites the whole window, so a 144 Hz screen must not set the pace. */
+const SPIN_MAX_FPS = 60;
+
 export interface InertialSpinOptions {
   /** Target angular speed (degrees/s); 0 when stopped. */
   targetDegPerSec: number;
@@ -51,7 +54,7 @@ export function useInertialSpin(options: InertialSpinOptions): {
       if (step.speed > 0.01) o.apply(step.angle, step.speed);
       return !step.settled;
     },
-    { target: options.target },
+    { maxFps: SPIN_MAX_FPS, target: options.target },
   );
 
   useEffect(() => {
