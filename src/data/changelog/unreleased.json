@@ -1,5 +1,10 @@
 {
-  "added": [],
+  "added": [
+    {
+      "en": "Click an artist name above the player to open that artist in your library. Each credited artist has a link of their own, and artist and album names have small icons again.",
+      "pl": "Kliknij nazwę wykonawcy nad odtwarzaczem, aby otworzyć go w bibliotece. Każdy z wykonawców ma własny odnośnik, a przy wykonawcach i albumie wróciły małe ikony."
+    }
+  ],
   "changed": [],
   "fixed": [
     {

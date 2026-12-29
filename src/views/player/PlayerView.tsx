@@ -2,6 +2,7 @@ import type { AppTab } from '../../types/navigation';
 import React from 'react';
 import type { TapeType } from '../../components/player/tapeThemes';
 import type { AlbumRecord, DspEngineType, TrackRecord, PlaybackStatus } from '../../types/player';
+import type { TrackArtist } from '../../types/library';
 import type { SpectralBandTriple } from '../../types/analysis';
 import type { WaveformZoomData } from '../../components/player/waveformDetail';
 import { type QueueItem, type PlaybackQueue, type QueueCleanupAction } from '../../types/queue';
@@ -34,6 +35,7 @@ export interface PlayerViewProps {
   currentPlayingTrack?: TrackRecord | null;
   albums: AlbumRecord[];
   currentAlbum?: AlbumRecord | null;
+  currentTrackArtists?: readonly TrackArtist[];
   currentCover?: string | null;
   isCoverLoading?: boolean;
   cleanLiveTitle?: string | null;
@@ -166,6 +168,7 @@ export interface PlayerViewProps {
   handleOpenCoverPicker: (album: AlbumRecord) => void;
   handleUploadCustomCoverDirect: (album?: AlbumRecord | null) => void;
   handleOpenAlbumInLibrary: (album: AlbumRecord) => void;
+  handleOpenArtistInLibrary?: (artistName: string) => void;
   handleRestoreOriginalTrack: () => void;
   handleOpenCreateStemProject: () => void;
   handleLoadFile: (path: string) => void | Promise<unknown>;
@@ -265,11 +268,13 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
             language={props.language}
             status={props.status}
             currentAlbum={props.currentAlbum}
+            currentTrackArtists={props.currentTrackArtists}
             cleanLiveTitle={props.cleanLiveTitle}
             nowPlayingPlaylist={props.nowPlayingPlaylist}
             effectiveDisplayTitle={props.effectiveDisplayTitle}
             effectiveDisplayArtist={props.effectiveDisplayArtist}
             handleOpenAlbumInLibrary={props.handleOpenAlbumInLibrary}
+            handleOpenArtistInLibrary={props.handleOpenArtistInLibrary}
             formatTime={props.formatTime}
             formatTimeMs={props.formatTimeMs}
             loopPointA={props.loopPointA}

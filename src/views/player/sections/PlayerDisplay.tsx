@@ -19,6 +19,7 @@ export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
   activeTrackKeyBpm,
   cleanLiveTitle,
   currentAlbum,
+  currentTrackArtists,
   currentBookmark,
   currentPlayingTrack,
   currentTrackBookmarks,
@@ -29,6 +30,7 @@ export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
   formatTimeMs,
   handleCancelSleepTimer,
   handleOpenAlbumInLibrary,
+  handleOpenArtistInLibrary,
   handleSeek,
   handleSeekCancel,
   handleSeekCommit,
@@ -62,11 +64,13 @@ export const PlayerDisplay: React.FC<PlayerDisplayProps> = React.memo(({
           loc={loc}
           status={status}
           currentAlbum={currentAlbum}
+          currentTrackArtists={currentTrackArtists}
           cleanLiveTitle={cleanLiveTitle}
           nowPlayingPlaylist={nowPlayingPlaylist}
           effectiveDisplayTitle={effectiveDisplayTitle}
           effectiveDisplayArtist={effectiveDisplayArtist}
           handleOpenAlbumInLibrary={handleOpenAlbumInLibrary}
+          handleOpenArtistInLibrary={handleOpenArtistInLibrary}
         />
         <PlayerCounter
           loc={loc}

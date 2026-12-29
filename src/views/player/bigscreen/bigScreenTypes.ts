@@ -23,6 +23,8 @@ export interface BigScreenViewProps
     | 'handleToggleStopAfterCurrent'
     | 'handleCancelSleepTimer'
     | 'handleOpenAlbumInLibrary'
+    | 'handleOpenArtistInLibrary'
+    | 'currentTrackArtists'
     | 'showMessage'
   > {
   /** Changes with the state, track or sound settings; the live position and volume come from `livePlayback`. */
