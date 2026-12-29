@@ -10,6 +10,10 @@
     {
       "en": "Buttons respond smoothly again: moving the pointer over the player controls no longer makes the app stutter.",
       "pl": "Przyciski znów reagują płynnie: przesuwanie wskaźnika nad kontrolkami odtwarzacza nie powoduje już zacinania się aplikacji."
+    },
+    {
+      "en": "Songs you open or drop onto the app now show up under their artists straight away.",
+      "pl": "Utwory otwierane w aplikacji lub upuszczane na nią od razu pojawiają się przy swoich wykonawcach."
     }
   ]
 }

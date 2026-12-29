@@ -7,6 +7,21 @@ use std::sync::LazyLock;
 #[path = "transport_test.rs"]
 mod tests;
 
+/// Gives `added` songs, indexed because they were opened, their artists and albums. A scan alone
+/// records neither, and later scans see the files as unchanged. It runs on its own, because a
+/// library job can hold it up for minutes and playback must not wait.
+fn regroup_opened_files(state: &AppState, app_handle: &tauri::AppHandle, added: usize) {
+    let state = state.clone();
+    let app = app_handle.clone();
+    tokio::spawn(async move {
+        crate::commands::library_refresh::regroup_library_in_turn(&state).await;
+        let _ = app.emit(
+            crate::commands::library::LIBRARY_TAGS_REFRESHED_EVENT,
+            added,
+        );
+    });
+}
+
 pub async fn enqueue_and_play_files(
     files: Vec<String>,
     state: &AppState,
@@ -25,10 +40,14 @@ pub async fn enqueue_and_play_files(
         .filter(|f| !f.starts_with("http://") && !f.starts_with("https://"))
         .map(PathBuf::from)
         .collect();
-    if !local_paths.is_empty()
-        && let Err(err) = state.scanner.scan_paths(&local_paths, &state.db).await
-    {
-        tracing::warn!("Failed to index external files into library: {err}");
+    if !local_paths.is_empty() {
+        match state.scanner.scan_paths(&local_paths, &state.db).await {
+            Ok(summary) if summary.new_or_updated_tracks > 0 => {
+                regroup_opened_files(state, app_handle, summary.new_or_updated_tracks);
+            }
+            Ok(_) => {}
+            Err(err) => tracing::warn!("Failed to index external files into library: {err}"),
+        }
     }
 
     let playback_mode = state
