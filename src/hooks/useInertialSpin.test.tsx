@@ -27,6 +27,15 @@ describe('useInertialSpin', () => {
     expect(raf.pending()).toBe(1); // still spinning
   });
 
+  it('turns at 60 steps per second on a 144 Hz screen', () => {
+    raf = installFakeRaf();
+    const apply = vi.fn();
+    render(<Probe playing target={190} apply={apply} />);
+    for (let i = 0; i < 288; i++) raf.step(1000 / 144);
+    expect(apply.mock.calls.length).toBeGreaterThanOrEqual(115);
+    expect(apply.mock.calls.length).toBeLessThanOrEqual(122);
+  });
+
   it('goes to sleep after a full stop and wakes up again when playback resumes', () => {
     raf = installFakeRaf();
     const apply = vi.fn();

@@ -239,7 +239,10 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
         className="player-stage group/stage isolate rounded-2xl border border-line bg-surface/80 px-3 pb-3 shadow-panel"
       >
         <div aria-hidden="true" className="absolute inset-0 -z-1 overflow-hidden rounded-[inherit]">
-          <div className="player-aura" style={currentCover ? { backgroundImage: `url("${currentCover}")` } : undefined} />
+          {/* A layer inside the clipping box: painted with the buttons, every hover would blur the light again. */}
+          <div className="absolute inset-0 transform-gpu will-change-transform">
+            <div className="player-aura" style={currentCover ? { backgroundImage: `url("${currentCover}")` } : undefined} />
+          </div>
         </div>
 
         <PlayerDeck

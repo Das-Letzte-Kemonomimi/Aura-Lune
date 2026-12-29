@@ -136,13 +136,9 @@ export const DeckStage: React.FC<DeckStageProps> = ({
       ) : (
         <div className="relative flex size-full items-center justify-center overflow-hidden rounded-xl bg-black/30">
           {largeCover && (
-            <img
-              src={largeCover}
-              alt=""
-              aria-hidden="true"
-              draggable={false}
-              className="absolute -inset-[10%] size-[120%] object-cover blur-lg brightness-50"
-            />
+            <div aria-hidden="true" className="absolute -inset-[10%] transform-gpu will-change-transform">
+              <img src={largeCover} alt="" draggable={false} className="size-full object-cover blur-lg brightness-50" />
+            </div>
           )}
           <CoverArtStage
             coverUrl={largeCover}

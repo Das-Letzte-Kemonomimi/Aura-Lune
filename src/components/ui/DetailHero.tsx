@@ -51,11 +51,12 @@ export function DetailHero({
         <div
           aria-hidden="true"
           className={cn(
-            'pointer-events-none absolute -inset-8 bg-cover bg-center blur-3xl',
+            'pointer-events-none absolute -inset-8 transform-gpu will-change-transform',
             large ? 'opacity-25' : 'opacity-15',
           )}
-          style={{ backgroundImage: `url("${coverUrl}")` }}
-        />
+        >
+          <div className="size-full bg-cover bg-center blur-3xl" style={{ backgroundImage: `url("${coverUrl}")` }} />
+        </div>
       )}
 
       <div className="relative mb-4 flex">
