@@ -409,6 +409,12 @@ pub(super) fn configure_webview(app: &tauri::App) {
     let Some(main_window) = app.get_webview_window("main") else {
         return;
     };
+    // GTK would fill the whole window with its theme colour in software before every frame. The web
+    // page covers all of it, and on a HiDPI screen the fill takes longer than showing the page.
+    match main_window.gtk_window() {
+        Ok(gtk_window) => gtk::prelude::WidgetExt::set_app_paintable(&gtk_window, true),
+        Err(err) => tracing::warn!("Failed to turn off the GTK window background: {err}"),
+    }
     if let Err(err) = main_window.with_webview(|webview| {
         use webkit2gtk::{
             HardwareAccelerationPolicy, SecurityManagerExt, SettingsExt, WebContextExt, WebViewExt,
