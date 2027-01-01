@@ -175,6 +175,17 @@ Glow (`shadow-halo-*`) is light, not depth. It belongs to the play button and th
 
 Album and playlist covers are square with rounded corners, and artist pictures are round. Don't turn buttons or chips into pills.
 
+## Icons
+
+Auralune has its own icon set, **Kitsune**: about 200 icons in `src/components/icons/`, imported from `src/components/ui/icons.ts`. The lines are calm and even, and end in a point somewhere, like an ear, a fang or a tail.
+
+- **Grid:** 24 × 24, with the drawing between 2 and 22. Most icons show at 14 to 16 px, so check a new one at 14 px first.
+- **Line:** 1.75 wide, round ends, pointed corners. One colour, taken from the text around it.
+- **Accent:** each icon has at most one or two solid parts: a tapered blade, a curved arrowhead or a diamond. Use a diamond where others use a dot.
+- **Ear:** boxes such as a folder, a screen or a picture have round corners, and the top right one rises to a small point.
+- **Filled:** `fill="currentColor"` means a state is on, such as a favourite, a bookmark or a star. Play and Pause are filled on their buttons.
+- **New icon:** look in the set first. Otherwise draw it with `createIcon` in the file of its group. Don't mix in icons from other sets.
+
 ## Motion
 
 | Token | Time | Use |
@@ -250,7 +261,7 @@ The one place that may look like hardware: display glass (`bg-glass`), a brushed
 **Don't**
 - Don't use the gradient or glow for decoration.
 - Don't write hex colours, `rgba()` or pixel sizes in components.
-- Don't use emoji or text symbols as icons.
+- Don't use emoji, text symbols or another icon library as icons.
 - Don't put a small label above a title, or a badge on something normal.
 - Don't stack dialogs, or nest bordered panels.
 - Don't use the browser's own `alert()`, `<select>` or unstyled sliders.

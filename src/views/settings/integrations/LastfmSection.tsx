@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { CheckCircle, ExternalLink } from '../../../components/ui/icons';
+import { CheckCircle2, ExternalLink } from '../../../components/ui/icons';
 import { Button, Callout, FieldLabel, SettingRow, SettingsGroup, TextField } from '../../../components/ui';
 import type { LastfmStatus } from '../../../hooks/useScrobblerManager';
 import type { Translations } from '../../../i18n';
@@ -77,7 +77,7 @@ export const LastfmSection: React.FC<LastfmSectionProps> = ({
               </Button>
             ) : (
               <Button size="sm" onClick={press('sign-in', onConfirmLastfmAuth)} {...buttonState('sign-in')}>
-                <CheckCircle />
+                <CheckCircle2 />
                 {loc.settings.lastfmConfirmAuthBtn}
               </Button>
             )}

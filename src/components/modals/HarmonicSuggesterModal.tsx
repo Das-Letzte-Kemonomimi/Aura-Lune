@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Music2 } from '../ui/icons';
+import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Music } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, type Translations, getTranslations } from '../../i18n';
 import type { TrackKeyBpm } from '../../types/analysis';
@@ -258,7 +258,7 @@ export function HarmonicSuggesterModal({
       <div className="grid shrink-0 grid-cols-2 gap-4 border-b border-line bg-black/25 px-6 py-4">
         <Card padding="sm" className="flex flex-col gap-3">
           <SectionHeader
-            icon={<Music2 />}
+            icon={<Music />}
             title={baseTrack?.title || loc.harmonicSuggester.noActiveTrack}
             description={baseTrack?.artist || loc.harmonicSuggester.selectFromLibrary}
           />

@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle,
+  CheckCircle2,
   ChevronDown,
   Download,
   ExternalLink,
@@ -169,7 +169,7 @@ function VersionStatus({ notice, ...card }: CardProps & { notice: string | undef
   if (!info) return null;
   if (info.available) return <AvailableCard {...card} info={info} notice={notice} />;
   return (
-    <Callout tone="green" icon={<CheckCircle />}>
+    <Callout tone="green" icon={<CheckCircle2 />}>
       {card.loc.updates.upToDate}
     </Callout>
   );

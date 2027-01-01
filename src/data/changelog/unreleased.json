@@ -25,6 +25,10 @@
     {
       "en": "Buttons show that they are working, and forms tell you what is wrong right at the field.",
       "pl": "Przyciski pokazują, że pracują, a formularze mówią, co jest nie tak, przy samym polu."
+    },
+    {
+      "en": "Auralune now has its own icons. All of them were drawn for the app in one style, with fox ears and sharp tips, and they take the colours of your theme.",
+      "pl": "Auralune ma teraz własne ikony. Wszystkie narysowano specjalnie dla aplikacji w jednym stylu, z lisimi uszami i ostrymi końcówkami, i przyjmują kolory Twojego motywu."
     }
   ],
   "fixed": [

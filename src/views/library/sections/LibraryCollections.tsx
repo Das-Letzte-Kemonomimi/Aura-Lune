@@ -2,7 +2,7 @@ import type { SmartPlaylistFilter } from '../../../hooks/useLibraryManager';
 import { savedSmartFilter } from '../../../hooks/useSmartPlaylists';
 import { requestDescribePlaylist } from '../../../state/describePlaylist';
 import { Button, Chip, IconButton, ScrollRow } from '../../../components/ui';
-import { Clock, Download, Edit3, Flame, Heart, ListFilter, Moon, Music, Plus, Sparkles, Star, Zap } from '../../../components/ui/icons';
+import { Clock, Download, Edit2, Flame, Heart, ListFilter, Moon, Music, Plus, Sparkles, Star, Zap } from '../../../components/ui/icons';
 import type { LibraryViewProps } from '../LibraryView';
 
 const builtInCollections = (loc: LibraryViewProps['loc']): { id: SmartPlaylistFilter; label: string; icon: typeof Music }[] => [
@@ -43,7 +43,7 @@ export function LibraryCollections({ loc, smartPlaylistFilter, setSmartPlaylistF
       ))}
       {smartPlaylists.active && (
         <IconButton size="sm" label={loc.smartPlaylists.edit} onClick={smartPlaylists.openActive}>
-          <Edit3 />
+          <Edit2 />
         </IconButton>
       )}
       <Button variant="ghost" size="sm" onClick={smartPlaylists.openNew} className="shrink-0">
