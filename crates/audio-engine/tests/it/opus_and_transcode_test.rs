@@ -1,3 +1,4 @@
+use crate::common::run_until;
 use audio_engine::uri::media_uri;
 use audio_engine::{AudioEngine, AudioEngineError, Transcoder, WhenTaken};
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
@@ -173,7 +174,8 @@ fn test_transcode_range_with_dsp_nightcore() {
     let uri = file_uri(&output_range_opus);
     engine.load_uri(&uri).expect("Loading the slice with DSP");
     engine.play().expect("Playing the slice with DSP");
-    sleep(Duration::from_millis(100));
+    // A busy machine can take longer than any fixed pause to open the file.
+    run_until(&engine, |e| e.duration().is_some_and(|d| !d.is_zero()));
     let dur = engine.duration();
     println!("test_transcode_range_with_dsp_nightcore duration: {dur:?}");
     assert!(
