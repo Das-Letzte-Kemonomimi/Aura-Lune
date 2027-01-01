@@ -186,7 +186,10 @@ async fn test_rescan_removes_deleted_files_only_under_scanned_root() {
     assert_eq!(db.list_tracks().await.unwrap().len(), 3);
 
     std::fs::remove_file(lib_a.join("gone.opus")).unwrap();
-    let roots = [lib_a.clone(), lib_b.clone()];
+    // The app stores its library folders resolved too. The temp folder can be a short name
+    // (`RUNNER~1`) on Windows or a link, which would not match the stored paths of the songs.
+    let roots = [&lib_a, &lib_b]
+        .map(|dir| domain::paths::strip_verbatim_prefix(dir.canonicalize().unwrap()));
     assert_eq!(scan_folder(&scanner, &db, &lib_a, &roots).await, 1);
 
     let paths: Vec<String> = db
