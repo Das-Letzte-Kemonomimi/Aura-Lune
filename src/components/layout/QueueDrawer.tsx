@@ -1,7 +1,7 @@
 import React, { useEffect, useEffectEvent, useId, useRef } from 'react';
 import {
   ListMusic,
-  Infinity as InfinityIcon,
+  InfinityIcon,
   Trash2,
   Music,
   Disc,

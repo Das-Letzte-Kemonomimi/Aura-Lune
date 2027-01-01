@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import {
-  Infinity as InfinityIcon,
+  InfinityIcon,
   Repeat,
   Repeat1,
   Search,

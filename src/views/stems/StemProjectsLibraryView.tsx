@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Layers, Trash2, Edit3, HardDrive } from '../../components/ui/icons';
+import { Check, Layers, Trash2, Edit2, HardDrive } from '../../components/ui/icons';
 import type { StemProject } from '../../types/analysis';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { getTranslations, type Language } from '../../i18n';
@@ -146,7 +146,7 @@ export const StemProjectsLibraryView: React.FC<StemProjectsLibraryViewProps> = (
                 {/* Lifted while the question is open, or the buttons of the next cards would cover it. */}
                 <div className="relative z-2 flex gap-1 has-aria-expanded:z-50">
                   <IconButton size="sm" label={t.stems.renameProject} onClick={() => handleStartRename(project)}>
-                    <Edit3 />
+                    <Edit2 />
                   </IconButton>
                   <ConfirmButton
                     iconLabel={t.stems.deleteProject}

@@ -90,15 +90,15 @@ describe('VolumeIcon', () => {
   });
 
   it.each([
-    [0, 'mute', 'tabler-icon-volume-off'],
-    [positionToGain(0.01, 'cubic'), 'low', 'tabler-icon-volume-2'],
-    [positionToGain(0.2, 'cubic'), 'low', 'tabler-icon-volume-2'],
-    [positionToGain(0.5, 'cubic'), 'high', 'tabler-icon-volume'],
-    [positionToGain(0.9, 'cubic'), 'high', 'tabler-icon-volume'],
-  ])('gain %f shows the %s speaker (%s)', (gain, level, iconClass) => {
+    [0, 'mute', 'VolumeX'],
+    [positionToGain(0.01, 'cubic'), 'low', 'Volume1'],
+    [positionToGain(0.2, 'cubic'), 'low', 'Volume1'],
+    [positionToGain(0.5, 'cubic'), 'high', 'Volume2'],
+    [positionToGain(0.9, 'cubic'), 'high', 'Volume2'],
+  ])('gain %f shows the %s speaker (%s)', (gain, level, icon) => {
     const { container } = render(<VolumeIcon gain={gain} />);
     const svg = container.querySelector('svg');
     expect(svg?.getAttribute('data-volume-level')).toBe(level);
-    expect(svg?.classList.contains(iconClass)).toBe(true);
+    expect(svg?.getAttribute('data-icon')).toBe(icon);
   });
 });

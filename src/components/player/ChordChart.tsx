@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Edit3 } from '../ui/icons';
+import { Check, Edit2 } from '../ui/icons';
 import type { Translations } from '../../i18n';
 import { TONE_COLORS, chordTone, transposeChordName, type ChordBar, type ChordCell } from '../../utils/chordChart';
 import { useLivePositionMs, useLiveSelector, type LivePlaybackSnapshot } from '../../state/livePlayback';
@@ -223,7 +223,7 @@ const ChordChip: React.FC<ChordChipProps> = ({
           }}
           className="absolute top-1 right-1 bg-black/45 text-fg-secondary opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
         >
-          <Edit3 />
+          <Edit2 />
         </IconButton>
       )}
     </div>
