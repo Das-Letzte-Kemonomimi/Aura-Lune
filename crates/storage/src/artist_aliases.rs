@@ -2,7 +2,6 @@
 
 use crate::sql_helpers::unix_now_secs;
 use crate::{Database, StorageError};
-use domain::DomainError;
 use domain::album_grouping::{UNKNOWN_ARTIST, is_various_artists};
 use domain::artist_credit::artist_match_key;
 use domain::artist_directory::{ArtistAlias, ArtistDirectory};
@@ -35,18 +34,16 @@ pub(crate) async fn load_aliases(
         .collect())
 }
 
-fn refuse(reason: String) -> StorageError {
-    DomainError::Validation(reason).into()
-}
-
 /// The match key of a real artist; the placeholders stand for many.
 fn artist_key(name: &str) -> Result<String, StorageError> {
     let key = artist_match_key(name);
     if key.is_empty() {
-        return Err(refuse("An artist needs a name".to_string()));
+        return Err(StorageError::invalid("An artist needs a name"));
     }
     if is_various_artists(name) || key == artist_match_key(UNKNOWN_ARTIST) {
-        return Err(refuse(format!("\"{name}\" cannot be merged")));
+        return Err(StorageError::invalid(format!(
+            "\"{name}\" cannot be merged"
+        )));
     }
     Ok(key)
 }
@@ -75,7 +72,7 @@ pub(crate) async fn merge_artists_conn(
     let aliases = load_aliases(conn).await?;
     let end = ArtistDirectory::build([], [], &aliases).canonical(into).key;
     if key == into_key || key == end {
-        return Err(refuse(format!(
+        return Err(StorageError::invalid(format!(
             "\"{name}\" and \"{into}\" are already one artist"
         )));
     }
@@ -95,7 +92,7 @@ impl Database {
     /// Remembers that `name` is the artist `into`, whose name both are shown under from the next
     /// [`Database::reconcile_library`] on. Replaces an earlier merge of `name`.
     pub async fn merge_artists(&self, name: &str, into: &str) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         merge_artists_conn(&mut tx, name, into).await?;
         tx.commit().await?;
         Ok(())
@@ -103,7 +100,7 @@ impl Database {
 
     /// Makes `name` an artist of its own again, from the next regrouping on.
     pub async fn unmerge_artist(&self, name: &str) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         delete_alias(&mut tx, &artist_match_key(name)).await?;
         tx.commit().await?;
         Ok(())

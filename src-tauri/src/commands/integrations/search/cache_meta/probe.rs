@@ -8,22 +8,15 @@ fn codec_from_file_type(ft: FileType, path: &Path) -> Option<String> {
         FileType::Mpeg => "MP3",
         FileType::Opus => "OPUS",
         FileType::Vorbis => "OGG",
-        FileType::Mp4 => "AAC",
+        FileType::Mp4 | FileType::Aac => "AAC",
         FileType::Wav => "WAV",
         FileType::Aiff => "AIFF",
-        FileType::Aac => "AAC",
         _ => {
-            return path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| e.to_ascii_uppercase())
-                .map(|ext| {
-                    if ext == "WEBM" {
-                        "OPUS".to_string()
-                    } else {
-                        ext
-                    }
-                });
+            let extension = path.extension()?.to_str()?.to_ascii_uppercase();
+            return Some(match extension.as_str() {
+                "WEBM" => "OPUS".to_string(),
+                _ => extension,
+            });
         }
     };
     Some(label.to_string())
@@ -38,28 +31,18 @@ pub struct ProbedAudioFormat {
 }
 
 pub fn probe_local_audio_format(path: &Path) -> ProbedAudioFormat {
-    let Ok(probe) = Probe::open(path) else {
-        return ProbedAudioFormat::default();
-    };
-    let Ok(tagged) = probe
-        .options(ParseOptions::new().read_cover_art(false))
-        .read()
+    let options = ParseOptions::new().read_cover_art(false);
+    let Some(tagged) = Probe::open(path)
+        .ok()
+        .and_then(|probe| probe.options(options).read().ok())
     else {
         return ProbedAudioFormat::default();
     };
-    let ft = tagged.file_type();
     let props: &FileProperties = tagged.properties();
-    let duration_ms = {
-        let ms = props.duration().as_millis() as u64;
-        (ms > 0).then_some(ms)
-    };
-    let bitrate_kbps = props.audio_bitrate().filter(|&b| b > 0);
-    let sample_rate_hz = props.sample_rate().filter(|&s| s > 0);
-    let codec = codec_from_file_type(ft, path);
     ProbedAudioFormat {
-        codec,
-        bitrate_kbps,
-        sample_rate_hz,
-        duration_ms,
+        codec: codec_from_file_type(tagged.file_type(), path),
+        bitrate_kbps: props.audio_bitrate().filter(|&b| b > 0),
+        sample_rate_hz: props.sample_rate().filter(|&s| s > 0),
+        duration_ms: Some(props.duration().as_millis() as u64).filter(|&ms| ms > 0),
     }
 }

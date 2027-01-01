@@ -97,3 +97,49 @@ fn append_and_select_still_plays_the_picked_song() {
     assert_eq!(picked.map(|i| i.id.as_str()), Some("q-4"));
     assert_eq!(current_id(&queue), Some("q-4"));
 }
+
+#[test]
+fn a_shuffled_queue_beside_a_stream_leaves_no_row_out() {
+    let mut queue = playing_outside(vec![item(1), item(2), item(3)], true);
+
+    assert_eq!(queue.peek_upcoming(5).len(), 3);
+    let mut played: Vec<String> =
+        std::iter::from_fn(|| queue.next().map(|i| i.id.clone())).collect();
+    played.sort();
+    assert_eq!(played, ["q-1", "q-2", "q-3"]);
+}
+
+#[test]
+fn next_after_a_station_goes_on_from_the_shuffled_song_that_played_before_it() {
+    let mut queue = PlaybackQueue::default();
+    queue.set_items((1..=5).map(item).collect(), Some(0));
+    queue.set_shuffle(true);
+    let second = queue.items[queue.shuffle_order[1]].id.clone();
+
+    queue.set_active_item(item(0));
+
+    assert_eq!(queue.next().map(|i| i.id.as_str()), Some(second.as_str()));
+}
+
+#[test]
+fn songs_added_to_a_restored_shuffled_queue_leave_every_song_to_play() {
+    type Add = fn(&mut PlaybackQueue);
+    let adds: [Add; 3] = [
+        |q| q.add_item(item(9)),
+        |q| q.add_next(item(9)),
+        |q| q.extend(vec![item(9)]),
+    ];
+    for add in adds {
+        // The order is random: one lucky order must not hide a skipped song.
+        for _ in 0..20 {
+            let mut queue = PlaybackQueue::default();
+            queue.set_items((1..=8).map(item).collect(), None);
+            queue.set_shuffle(true);
+
+            add(&mut queue);
+
+            let after_current = std::iter::from_fn(|| queue.next().map(|i| i.id.clone())).count();
+            assert_eq!(after_current, 8);
+        }
+    }
+}

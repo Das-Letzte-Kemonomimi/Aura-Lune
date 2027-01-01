@@ -7,7 +7,6 @@ use crate::artist_aliases::{load_aliases, merge_artists_conn};
 use crate::reset::reset_part_conn;
 use crate::sql_helpers::unix_now_secs;
 use crate::{Database, StorageError};
-use domain::DomainError;
 use domain::artist_credit::artist_match_key;
 use sqlx::SqliteConnection;
 use std::collections::BTreeSet;
@@ -127,38 +126,35 @@ async fn write_playlists(
             .bind(name)
             .fetch_optional(&mut *conn)
             .await?;
-        let (playlist_id, first_position) = match existing {
-            Some(id) => {
-                let end: i64 = sqlx::query_scalar(
-                    "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?1;",
-                )
-                .bind(id)
-                .fetch_one(&mut *conn)
-                .await?;
-                sqlx::query(
-                    "UPDATE playlists SET cover_path = COALESCE(cover_path, ?2) WHERE id = ?1;",
-                )
-                .bind(id)
-                .bind(&playlist.cover)
-                .execute(&mut *conn)
-                .await?;
-                (id, end)
-            }
-            None => {
-                let id = sqlx::query_scalar(
-                    "INSERT INTO playlists (name, description, created_at, updated_at, pinned, cover_path)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id;",
-                )
-                .bind(name)
-                .bind(playlist.description.trim())
-                .bind(playlist.created_at)
-                .bind(unix_now_secs())
-                .bind(i64::from(playlist.pinned))
-                .bind(&playlist.cover)
-                .fetch_one(&mut *conn)
-                .await?;
-                (id, 0)
-            }
+        let (playlist_id, first_position) = if let Some(id) = existing {
+            let end: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?1;",
+            )
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?;
+            sqlx::query(
+                "UPDATE playlists SET cover_path = COALESCE(cover_path, ?2) WHERE id = ?1;",
+            )
+            .bind(id)
+            .bind(&playlist.cover)
+            .execute(&mut *conn)
+            .await?;
+            (id, end)
+        } else {
+            let id = sqlx::query_scalar(
+                "INSERT INTO playlists (name, description, created_at, updated_at, pinned, cover_path)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id;",
+            )
+            .bind(name)
+            .bind(playlist.description.trim())
+            .bind(playlist.created_at)
+            .bind(unix_now_secs())
+            .bind(i64::from(playlist.pinned))
+            .bind(&playlist.cover)
+            .fetch_one(&mut *conn)
+            .await?;
+            (id, 0)
         };
         for (offset, &track) in playlist.tracks.iter().enumerate() {
             slots.entry(track).or_default().push(PlaylistSlot {
@@ -220,10 +216,9 @@ impl Database {
             .last()
             .is_some_and(|&index| index >= contents.tracks.len())
         {
-            return Err(DomainError::Validation(
-                "The backup is damaged: it refers to a song it does not contain".to_string(),
-            )
-            .into());
+            return Err(StorageError::invalid(
+                "The backup is damaged: it refers to a song it does not contain",
+            ));
         }
         let found = self.match_backup_tracks(&contents.tracks).await?;
         let mut summary = RestoreSummary {
@@ -232,7 +227,7 @@ impl Database {
             skipped: 0,
         };
 
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         if mode == RestoreMode::Replace {
             for part in contents.parts() {
                 reset_part_conn(&mut tx, part).await?;

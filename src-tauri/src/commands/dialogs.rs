@@ -61,7 +61,7 @@ pub async fn open_containing_folder(file_path: String) -> Result<String, Command
 
 #[tauri::command]
 pub async fn open_external_url(url: String) -> Result<(), CommandError> {
-    if !url.starts_with("https://") && !url.starts_with("http://") {
+    if !super::paths::is_web_url(&url) {
         return Err(CommandError::validation(
             "Only safe URLs (http/https) are allowed",
         ));

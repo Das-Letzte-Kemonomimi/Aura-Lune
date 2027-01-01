@@ -81,7 +81,7 @@ async fn spawn_waiting_store(
 struct Fixture {
     db: storage::Database,
     stores: metadata::CoverArtArchiveClient,
-    cache: std::sync::RwLock<DiscordCoverCache>,
+    cache: RwLock<DiscordCoverCache>,
 }
 
 impl Fixture {

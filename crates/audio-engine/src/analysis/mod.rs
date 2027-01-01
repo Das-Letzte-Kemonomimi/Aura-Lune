@@ -94,65 +94,68 @@ pub struct TrackKeyBpm {
     pub source: String, // "tag" or "acoustic"
 }
 
-/// Parses a string holding a musical key (Camelot or letter notation).
-pub fn parse_musical_key(raw: &str) -> Option<(usize, bool)> {
-    let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
+/// A musical key: pitch class (0 = C … 11 = B) and whether it is minor.
+pub type Key = (usize, bool);
 
+/// The Camelot code of a key, e.g. `"8A"`.
+pub(crate) fn camelot_code((root, is_minor): Key) -> &'static str {
+    if is_minor {
+        CAMELOT_MINOR[root]
+    } else {
+        CAMELOT_MAJOR[root]
+    }
+}
+
+/// Index and value of the largest value, the first one of several equal ones.
+fn first_max(values: impl Iterator<Item = f64>) -> (usize, f64) {
+    values
+        .enumerate()
+        .fold((0, f64::NEG_INFINITY), |best, (i, v)| {
+            if v > best.1 { (i, v) } else { best }
+        })
+}
+
+/// The SHA-256 stored with a result, or a stand-in when the track is not a readable file.
+fn file_hash(uri_or_path: &str, track_id: i64) -> String {
+    cached_file_sha256(&crate::uri::local_path(uri_or_path))
+        .unwrap_or_else(|_| format!("hash_{track_id}"))
+}
+
+/// Parses a string holding a musical key (Camelot or letter notation).
+pub fn parse_musical_key(raw: &str) -> Option<Key> {
+    let s = raw.trim();
     let upper = s.to_uppercase();
 
-    // Check the Camelot wheel (e.g. "8A", "8B", "11A", "4B")
-    if let Some(c) = upper.strip_suffix('A')
-        && let Ok(num) = c.parse::<usize>()
-    {
-        let target = format!("{num}A");
-        for (idx, cam) in CAMELOT_MINOR.iter().enumerate() {
-            if *cam == target {
-                return Some((idx, true));
-            }
-        }
+    // The Camelot wheel (e.g. "8A", "08B", "11A")
+    let code = upper.trim_start_matches('0');
+    let on_wheel = |wheel: &[&str; 12]| wheel.iter().position(|c| *c == code);
+    if let Some(index) = on_wheel(&CAMELOT_MINOR) {
+        return Some((index, true));
     }
-    if let Some(c) = upper.strip_suffix('B')
-        && let Ok(num) = c.parse::<usize>()
-    {
-        let target = format!("{num}B");
-        for (idx, cam) in CAMELOT_MAJOR.iter().enumerate() {
-            if *cam == target {
-                return Some((idx, false));
-            }
-        }
+    if let Some(index) = on_wheel(&CAMELOT_MAJOR) {
+        return Some((index, false));
     }
 
-    // Check the standard notation (Am, C#m, C Maj, G#, F# minor, etc.)
+    // Standard notation (Am, C#m, C Maj, G#, F# minor, etc.)
     let is_minor = upper.contains("MIN") || (upper.contains('M') && !upper.contains("MAJ"));
-
-    let note_part = s
+    let note: String = upper
         .chars()
-        .take_while(|c| c.is_alphabetic() || *c == '#' || *c == 'b')
-        .collect::<String>();
-    let clean_note = if note_part.ends_with('m') || note_part.ends_with('M') {
-        &note_part[..note_part.len() - 1]
-    } else {
-        &note_part
+        .take_while(|c| c.is_alphabetic() || *c == '#')
+        .collect();
+    let root = match note.strip_suffix('M').unwrap_or(&note) {
+        "C" => 0,
+        "C#" | "DB" => 1,
+        "D" => 2,
+        "D#" | "EB" => 3,
+        "E" => 4,
+        "F" => 5,
+        "F#" | "GB" => 6,
+        "G" => 7,
+        "G#" | "AB" => 8,
+        "A" => 9,
+        "A#" | "BB" => 10,
+        "B" => 11,
+        _ => return None,
     };
-
-    let mapped_note = match clean_note.to_uppercase().as_str() {
-        "C" => Some(0),
-        "C#" | "DB" => Some(1),
-        "D" => Some(2),
-        "D#" | "EB" => Some(3),
-        "E" => Some(4),
-        "F" => Some(5),
-        "F#" | "GB" => Some(6),
-        "G" => Some(7),
-        "G#" | "AB" => Some(8),
-        "A" => Some(9),
-        "A#" | "BB" => Some(10),
-        "B" => Some(11),
-        _ => None,
-    };
-
-    mapped_note.map(|idx| (idx, is_minor))
+    Some((root, is_minor))
 }

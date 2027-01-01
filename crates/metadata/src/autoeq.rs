@@ -81,7 +81,7 @@ impl CatalogIndex {
 }
 
 /// What the UI needs to know about the cached catalog.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CatalogStatus {
     pub cached: bool,
     pub entry_count: usize,
@@ -186,11 +186,8 @@ impl AutoEqCatalogClient {
         }
         let bytes = http::read_bounded_body(resp, max_bytes)
             .await
-            .map_err(|e| match e {
-                http::BodyError::TooLarge => {
-                    query_error(format!("AutoEq response is larger than {max_bytes} bytes"))
-                }
-                http::BodyError::Network(e) => e.into(),
+            .map_err(|e| {
+                e.or_too_large(&format!("AutoEq response is larger than {max_bytes} bytes"))
             })?;
         String::from_utf8(bytes).map_err(|_| query_error("AutoEq response is not valid UTF-8"))
     }
@@ -220,23 +217,23 @@ impl AutoEqCatalogClient {
         Some(index)
     }
 
+    async fn downloaded_index(&self) -> Result<Arc<CatalogIndex>, MetadataError> {
+        self.cached_index()
+            .await
+            .ok_or_else(|| query_error("The AutoEq catalog has not been downloaded yet"))
+    }
+
     /// State of the cached catalog; never touches the network.
     pub async fn status(&self) -> CatalogStatus {
-        match self.cached_index().await {
-            Some(index) => CatalogStatus {
-                cached: true,
-                entry_count: index.entries.len(),
-                fetched_at_secs: Some(index.fetched_at_secs),
-                stale: !self.is_fresh(index.fetched_at_secs),
-                sources: index.sources.clone(),
-            },
-            None => CatalogStatus {
-                cached: false,
-                entry_count: 0,
-                fetched_at_secs: None,
-                stale: false,
-                sources: Vec::new(),
-            },
+        let Some(index) = self.cached_index().await else {
+            return CatalogStatus::default();
+        };
+        CatalogStatus {
+            cached: true,
+            entry_count: index.entries.len(),
+            fetched_at_secs: Some(index.fetched_at_secs),
+            stale: !self.is_fresh(index.fetched_at_secs),
+            sources: index.sources.clone(),
         }
     }
 
@@ -271,10 +268,7 @@ impl AutoEqCatalogClient {
         offset: usize,
         limit: usize,
     ) -> Result<AutoEqPage, MetadataError> {
-        let index = self
-            .cached_index()
-            .await
-            .ok_or_else(|| query_error("The AutoEq catalog has not been downloaded yet"))?;
+        let index = self.downloaded_index().await?;
         Ok(search_index(&index.entries, query, offset, limit))
     }
 
@@ -288,10 +282,7 @@ impl AutoEqCatalogClient {
         form: AutoEqForm,
         name: &str,
     ) -> Result<FixedBandProfile, MetadataError> {
-        let index = self
-            .cached_index()
-            .await
-            .ok_or_else(|| query_error("The AutoEq catalog has not been downloaded yet"))?;
+        let index = self.downloaded_index().await?;
         let entry = index
             .entries
             .iter()

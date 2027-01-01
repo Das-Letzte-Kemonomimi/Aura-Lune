@@ -1,6 +1,9 @@
 //! Commands that change what plays next.
 
 use super::*;
+use crate::commands::library::require_track;
+use crate::commands::playback::{clear_radio_state, sync_mpris_from_queue_item};
+use domain::PlaybackState;
 
 /// The row to play when the UI asks for `index`: the queue may have changed since it was shown, so
 /// the row with `expected_id` counts, wherever it is now. `None` when that row is gone.
@@ -25,38 +28,26 @@ pub fn queue_row_to_play(
 pub async fn play_queue_index(
     index: usize,
     expected_id: Option<String>,
-    start_position_ms: Option<u64>,
     state: State<'_, AppState>,
 ) -> Result<Option<QueueItem>, CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
-        info!(
-            "Tauri command: play_queue_index({}, expected_id: {:?}, start_position_ms: {:?})",
-            index, expected_id, start_position_ms
-        );
-        let target_index = state
-            .engine
-            .with_queue(|q| queue_row_to_play(&q.items, index, expected_id.as_deref()))
-            .ok_or_else(|| CommandError::not_found("This track is no longer in the queue"))?;
-
-        let start_pos = start_position_ms
-            .filter(|&ms| ms > 0)
-            .map(std::time::Duration::from_millis);
-        let active = state.engine.play_index_at(target_index, start_pos)?;
-        after_track_switch(&state, active.as_ref(), false);
-        Ok(active)
-    })
-    .await?
+    info!("Tauri command: play_queue_index({index}, expected_id: {expected_id:?})");
+    state
+        .try_blocking(move |state| {
+            let row = state
+                .engine
+                .with_queue(|q| queue_row_to_play(&q.items, index, expected_id.as_deref()))
+                .ok_or_else(|| CommandError::not_found("This track is no longer in the queue"))?;
+            let active = state.engine.play_index_at(row, None)?;
+            after_track_switch(state, active.as_ref(), false);
+            Ok::<_, CommandError>(active)
+        })
+        .await
 }
 
 #[tauri::command]
 pub async fn play_next(state: State<'_, AppState>) -> Result<Option<QueueItem>, CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
-        info!("Tauri command: play_next()");
-        play_next_internal(&state)
-    })
-    .await?
+    info!("Tauri command: play_next()");
+    state.try_blocking(play_next_internal).await
 }
 
 /// Next track + MPRIS sync and queue save (command, system tray).
@@ -68,12 +59,8 @@ pub fn play_next_internal(state: &AppState) -> Result<Option<QueueItem>, Command
 
 #[tauri::command]
 pub async fn play_previous(state: State<'_, AppState>) -> Result<Option<QueueItem>, CommandError> {
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || -> Result<Option<QueueItem>, CommandError> {
-        info!("Tauri command: play_previous()");
-        play_previous_internal(&state)
-    })
-    .await?
+    info!("Tauri command: play_previous()");
+    state.try_blocking(play_previous_internal).await
 }
 
 /// Previous track + MPRIS sync and queue save (command, system tray).
@@ -93,9 +80,9 @@ pub(crate) fn after_track_switch(
 ) {
     if let Some(item) = item {
         if !item.is_radio_station() {
-            crate::commands::playback::clear_radio_state(state);
+            clear_radio_state(state);
         }
-        crate::commands::playback::sync_mpris_from_queue_item(item, state);
+        sync_mpris_from_queue_item(item, state);
     }
     if queue_items_changed {
         persist_queue_state(state);
@@ -107,55 +94,47 @@ pub(crate) fn after_track_switch(
 
 #[tauri::command]
 pub async fn set_loop_mode(mode: LoopMode, state: State<'_, AppState>) -> Result<(), CommandError> {
+    info!("Tauri command: set_loop_mode({mode:?})");
     state
-        .run_in_order(move |state| -> Result<(), CommandError> {
-            info!("Tauri command: set_loop_mode({:?})", mode);
+        .run_in_order(move |state| {
             state.engine.set_loop_mode(mode);
             persist_queue_cursor(state);
-            Ok(())
         })
-        .await?
+        .await
 }
 
 #[tauri::command]
 pub async fn toggle_shuffle(state: State<'_, AppState>) -> Result<bool, CommandError> {
+    info!("Tauri command: toggle_shuffle()");
     state
-        .run_in_order(move |state| -> Result<bool, CommandError> {
-            let current = state.engine.shuffle();
-            let new_val = !current;
-            info!("Tauri command: toggle_shuffle({} -> {})", current, new_val);
-            state.engine.set_shuffle(new_val);
+        .run_in_order(|state| {
+            let enabled = !state.engine.shuffle();
+            state.engine.set_shuffle(enabled);
             persist_queue_cursor(state);
-            Ok(new_val)
+            enabled
         })
-        .await?
+        .await
 }
 
 /// Sets shuffle to a specific value (idempotent, unlike `toggle_shuffle`).
 #[tauri::command]
 pub async fn set_shuffle(enabled: bool, state: State<'_, AppState>) -> Result<bool, CommandError> {
+    info!("Tauri command: set_shuffle({enabled})");
     state
-        .run_in_order(move |state| -> Result<bool, CommandError> {
-            info!("Tauri command: set_shuffle({})", enabled);
+        .run_in_order(move |state| {
             if state.engine.shuffle() != enabled {
                 state.engine.set_shuffle(enabled);
                 persist_queue_cursor(state);
             }
-            Ok(enabled)
+            enabled
         })
-        .await?
+        .await
 }
 
 #[tauri::command]
 pub fn toggle_stop_after_current(state: State<'_, AppState>) -> Result<bool, CommandError> {
-    let current = state.engine.stop_after_current();
-    let new_val = !current;
-    info!(
-        "Tauri command: toggle_stop_after_current({} -> {})",
-        current, new_val
-    );
-    state.engine.set_stop_after_current(new_val);
-    Ok(new_val)
+    let enabled = !state.engine.stop_after_current();
+    set_stop_after_current(state, enabled)
 }
 
 /// Switches "stop after this track" on or off, for callers that know which one they want (the
@@ -178,32 +157,20 @@ pub async fn set_active_track(
     track_id: i64,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    info!("Tauri command: set_active_track({})", track_id);
-    let engine = state.engine.clone();
-    let playback = tokio::task::spawn_blocking(move || engine.state()).await?;
-    if playback == domain::PlaybackState::Playing {
-        return Ok(());
-    }
-    let track =
-        state.db.get_track_by_id(track_id).await?.ok_or_else(|| {
-            CommandError::not_found(format!("Track with ID {track_id} not found"))
-        })?;
+    info!("Tauri command: set_active_track({track_id})");
+    let track = require_track(&state.db, track_id).await?;
     let item = state.db.queue_item_for_track(&track).await;
-    let state_bg = state.inner().clone();
-    let uri = track.path;
-    let applied = tokio::task::spawn_blocking(move || -> Result<bool, CommandError> {
-        if state_bg.engine.state() == domain::PlaybackState::Playing {
-            return Ok(false);
-        }
-        crate::commands::playback::clear_radio_state(&state_bg);
-        state_bg.engine.set_active_item(item);
-        state_bg.engine.load_uri(&uri)?;
-        Ok(true)
-    })
-    .await??;
-    if applied {
-        persist_queue_state(&state);
-        state.session_saver.request_save();
-    }
-    Ok(())
+    state
+        .try_blocking(move |state| {
+            if state.engine.state() == PlaybackState::Playing {
+                return Ok(());
+            }
+            clear_radio_state(state);
+            state.engine.set_active_item(item);
+            state.engine.load_uri(&track.path)?;
+            persist_queue_state(state);
+            state.session_saver.request_save();
+            Ok::<_, CommandError>(())
+        })
+        .await
 }

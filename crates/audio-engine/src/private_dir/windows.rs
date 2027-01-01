@@ -4,9 +4,6 @@ use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
-
-static FALLBACK_BASE_CACHE: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn current_uid() -> Option<u32> {
     None
@@ -23,12 +20,6 @@ pub fn ensure_private_dir(dir: &Path) -> io::Result<()> {
         ));
     }
     Ok(())
-}
-
-pub fn fallback_base_dir() -> PathBuf {
-    FALLBACK_BASE_CACHE
-        .get_or_init(|| resolve_fallback_base_dir(None, &std::env::temp_dir()))
-        .clone()
 }
 
 pub fn resolve_fallback_base_dir(_xdg_runtime_dir: Option<OsString>, temp_root: &Path) -> PathBuf {

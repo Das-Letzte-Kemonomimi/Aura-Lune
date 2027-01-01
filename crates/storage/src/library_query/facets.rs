@@ -70,15 +70,11 @@ impl Credits {
                 .map(String::as_str)
                 .collect();
         }
-        let tag = row.artist.trim();
-        if tag.is_empty() {
-            Vec::new()
-        } else {
-            vec![tag]
-        }
+        Vec::from_iter(Some(row.artist.trim()).filter(|tag| !tag.is_empty()))
     }
 }
 
+#[derive(Default)]
 struct Counter<T> {
     in_library: bool,
     total: u64,
@@ -86,14 +82,6 @@ struct Counter<T> {
 }
 
 impl<T: Eq + Hash> Counter<T> {
-    fn new() -> Self {
-        Self {
-            in_library: false,
-            total: 0,
-            counts: HashMap::new(),
-        }
-    }
-
     /// Notes a track with these `values`. `is_left`: the other columns leave the track.
     fn add<Q>(&mut self, values: &[&Q], is_left: bool)
     where
@@ -106,11 +94,10 @@ impl<T: Eq + Hash> Counter<T> {
         }
         self.total += 1;
         for value in values {
-            match self.counts.get_mut(*value) {
-                Some(count) => *count += 1,
-                None => {
-                    self.counts.insert((*value).to_owned(), 1);
-                }
+            if let Some(count) = self.counts.get_mut(*value) {
+                *count += 1;
+            } else {
+                self.counts.insert((*value).to_owned(), 1);
             }
         }
     }
@@ -130,12 +117,12 @@ fn matches<Q: PartialEq + ?Sized>(picked: Option<&Q>, values: &[&Q]) -> bool {
 }
 
 fn count(rows: &[FacetRow], credits: &Credits, picked: &FacetSelection) -> LibraryFacets {
-    let mut genre = Counter::new();
-    let mut artist = Counter::new();
-    let mut album = Counter::new();
-    let mut composer = Counter::new();
-    let mut format = Counter::new();
-    let mut decade = Counter::new();
+    let mut genre = Counter::default();
+    let mut artist = Counter::default();
+    let mut album = Counter::default();
+    let mut composer = Counter::default();
+    let mut format = Counter::default();
+    let mut decade = Counter::default();
 
     for row in rows {
         let genres = split_genres(row.genre.as_deref().unwrap_or_default());
@@ -143,10 +130,7 @@ fn count(rows: &[FacetRow], credits: &Credits, picked: &FacetSelection) -> Libra
         let albums: Vec<&i64> = row.album_id.iter().collect();
         let composers = split_genres(row.composer.as_deref().unwrap_or_default());
         let format_name = row.format.to_uppercase();
-        let formats: Vec<&str> = (!format_name.is_empty())
-            .then_some(format_name.as_str())
-            .into_iter()
-            .collect();
+        let formats = Vec::from_iter(Some(format_name.as_str()).filter(|name| !name.is_empty()));
         let decade_start = row.year.filter(|year| *year > 0).map(|y| y / 10 * 10);
         let decades: Vec<&i64> = decade_start.iter().collect();
 

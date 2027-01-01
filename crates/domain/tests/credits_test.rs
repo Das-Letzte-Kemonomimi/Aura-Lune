@@ -56,6 +56,13 @@ fn title_key_survives_unbalanced_brackets_and_japanese() {
 }
 
 #[test]
+fn title_key_keeps_the_marks_that_make_another_word() {
+    // "bird" and "heart", which differ only in the voicing marks of the first letter.
+    assert_ne!(title_key("バード"), title_key("ハート"));
+    assert_eq!(title_key("Café"), title_key("Cafe"));
+}
+
+#[test]
 fn a_connection_links_only_to_the_same_title_by_the_same_artist() {
     let credits = SongCredits {
         recording_id: Some("r".into()),

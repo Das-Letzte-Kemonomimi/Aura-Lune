@@ -1,50 +1,79 @@
 //! Keeps track of running and finished downloads.
 
-use super::*;
+use crate::{DownloadError, HttpDownloadProvider};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// All jobs that have not finished, and the latest [`MAX_FINISHED_JOBS`] that have.
-#[derive(Default)]
-struct JobList {
-    /// By ID, with the number the job was added under.
-    jobs: HashMap<String, (u64, DownloadJob)>,
-    next: u64,
+/// How many finished jobs stay in the list.
+const MAX_FINISHED_JOBS: usize = 200;
+
+/// Download job state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum DownloadJobState {
+    Pending,
+    Downloading,
+    Paused,
+    Completed,
+    Failed,
+    Cancelled,
 }
 
+impl DownloadJobState {
+    fn is_finished(self) -> bool {
+        matches!(self, Self::Completed | Self::Failed | Self::Cancelled)
+    }
+}
+
+/// Metadata of a queued download job.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DownloadJob {
+    pub id: String,
+    pub provider: String,
+    pub remote_url: String,
+    pub destination_path: String,
+    pub state: DownloadJobState,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub expected_sha256: Option<String>,
+    pub actual_sha256: Option<String>,
+    pub error: Option<String>,
+    pub created_at: u64,
+    pub completed_at: Option<u64>,
+}
+
+struct Entry {
+    job: DownloadJob,
+    cancel: Arc<AtomicBool>,
+}
+
+/// All jobs that have not finished, and the latest [`MAX_FINISHED_JOBS`] that have, oldest first.
+#[derive(Clone, Default)]
+struct JobList(Arc<Mutex<Vec<Entry>>>);
+
 impl JobList {
-    fn add(&mut self, job: DownloadJob) {
-        self.jobs.insert(job.id.clone(), (self.next, job));
-        self.next += 1;
+    fn lock(&self) -> MutexGuard<'_, Vec<Entry>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn update(&mut self, id: &str, change: impl FnOnce(&mut DownloadJob)) {
-        if let Some((_, job)) = self.jobs.get_mut(id) {
-            change(job);
+    fn update(&self, id: &str, change: impl FnOnce(&mut DownloadJob)) {
+        if let Some(entry) = self.lock().iter_mut().find(|entry| entry.job.id == id) {
+            change(&mut entry.job);
         }
     }
 
-    /// Records how a job ended and forgets the oldest finished ones above the limit.
-    fn finish(&mut self, id: &str, change: impl FnOnce(&mut DownloadJob)) {
-        self.update(id, change);
-        let mut finished: Vec<(u64, String)> = self
-            .jobs
-            .values()
-            .filter(|(_, job)| job.state.is_finished())
-            .map(|(number, job)| (*number, job.id.clone()))
-            .collect();
-        if finished.len() <= MAX_FINISHED_JOBS {
-            return;
-        }
-        finished.sort_unstable();
-        for (_, id) in &finished[..finished.len() - MAX_FINISHED_JOBS] {
-            self.jobs.remove(id);
-        }
-    }
-
-    /// Every job, in the order they were added.
-    fn list(&self) -> Vec<DownloadJob> {
-        let mut jobs: Vec<&(u64, DownloadJob)> = self.jobs.values().collect();
-        jobs.sort_unstable_by_key(|(number, _)| *number);
-        jobs.into_iter().map(|(_, job)| job.clone()).collect()
+    /// Forgets the oldest finished jobs above the limit.
+    fn forget_oldest_finished(&self) {
+        let mut entries = self.lock();
+        let is_finished = |entry: &Entry| entry.job.state.is_finished();
+        let finished = entries.iter().filter(|entry| is_finished(entry)).count();
+        let mut excess = finished.saturating_sub(MAX_FINISHED_JOBS);
+        entries.retain(|entry| {
+            let is_dropped = excess > 0 && is_finished(entry);
+            excess -= usize::from(is_dropped);
+            !is_dropped
+        });
     }
 }
 
@@ -52,8 +81,7 @@ impl JobList {
 #[derive(Clone)]
 pub struct DownloadManager {
     provider: Arc<HttpDownloadProvider>,
-    jobs: Arc<Mutex<JobList>>,
-    active_cancel_flags: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    jobs: JobList,
 }
 
 impl Default for DownloadManager {
@@ -66,157 +94,97 @@ impl DownloadManager {
     pub fn new() -> Self {
         Self {
             provider: Arc::new(HttpDownloadProvider::for_untrusted_urls()),
-            jobs: Arc::default(),
-            active_cancel_flags: Arc::default(),
+            jobs: JobList::default(),
         }
     }
 
-    /// Adds a new download job to the queue and starts it asynchronously.
-    pub async fn add_download_job(
+    /// Adds a new download job to the list, starts it in the background and returns its ID.
+    pub fn add_download_job(
         &self,
         remote_url: String,
         destination_path: String,
         expected_sha256: Option<String>,
-    ) -> Result<String, DownloadError> {
-        let job_id = format!(
-            "dl_{}_{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis(),
-            next_sequence()
-        );
-
-        let now_ts = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-
-        let job = DownloadJob {
-            id: job_id.clone(),
-            provider: self.provider.name().to_string(),
-            remote_url: remote_url.clone(),
-            destination_path: destination_path.clone(),
-            state: DownloadJobState::Pending,
-            downloaded_bytes: 0,
-            total_bytes: None,
-            expected_sha256: expected_sha256.clone(),
-            actual_sha256: None,
-            error: None,
-            created_at: now_ts,
-            completed_at: None,
-        };
-
-        {
-            let mut list = self
-                .jobs
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            list.add(job);
-        }
-
-        let cancel_flag = Arc::new(AtomicBool::new(false));
-        {
-            let mut flags = self
-                .active_cancel_flags
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            flags.insert(job_id.clone(), cancel_flag.clone());
-        }
-
-        let provider = self.provider.clone();
-        let jobs_ref = self.jobs.clone();
-        let flags_ref = self.active_cancel_flags.clone();
-        let target_job_id = job_id.clone();
-
-        tokio::spawn(async move {
-            {
-                let mut list = jobs_ref
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                list.update(&target_job_id, |j| j.state = DownloadJobState::Downloading);
-            }
-
-            let dest_path = PathBuf::from(&destination_path);
-            let jobs_progress = jobs_ref.clone();
-            let progress_id = target_job_id.clone();
-
-            let progress_cb = Box::new(move |downloaded: u64, total: Option<u64>| {
-                let mut list = jobs_progress
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                list.update(&progress_id, |j| {
-                    j.downloaded_bytes = downloaded;
-                    j.total_bytes = total;
-                });
-            });
-
-            let res = provider
-                .download(
-                    &remote_url,
-                    &dest_path,
-                    expected_sha256.as_deref(),
-                    cancel_flag,
-                    Some(progress_cb),
-                )
-                .await;
-
-            // Before the job is listed as finished, so a finished one can never be cancelled.
-            flags_ref
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .remove(&target_job_id);
-
-            let mut list = jobs_ref
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            list.finish(&target_job_id, |j| match res {
-                Ok(file) => {
-                    j.actual_sha256 = Some(file.sha256);
-                    j.state = DownloadJobState::Completed;
-                    j.completed_at = Some(
-                        std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .unwrap_or_default()
-                            .as_secs(),
-                    );
-                }
-                Err(DownloadError::Cancelled) => {
-                    j.state = DownloadJobState::Cancelled;
-                }
-                Err(e) => {
-                    j.state = DownloadJobState::Failed;
-                    // The HTTP stack quotes the whole URL, query included.
-                    j.error = Some(domain::redact::redact_urls(&e.to_string()));
-                }
-            });
+    ) -> String {
+        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let now = since_epoch();
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let id = format!("dl_{}_{sequence}", now.as_millis());
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.jobs.lock().push(Entry {
+            job: DownloadJob {
+                id: id.clone(),
+                provider: "DirectHttp".to_string(),
+                remote_url: remote_url.clone(),
+                destination_path: destination_path.clone(),
+                state: DownloadJobState::Pending,
+                downloaded_bytes: 0,
+                total_bytes: None,
+                expected_sha256: expected_sha256.clone(),
+                actual_sha256: None,
+                error: None,
+                created_at: now.as_secs(),
+                completed_at: None,
+            },
+            cancel: cancel.clone(),
         });
 
-        Ok(job_id)
+        let (provider, jobs, job_id) = (self.provider.clone(), self.jobs.clone(), id.clone());
+        tokio::spawn(async move {
+            jobs.update(&job_id, |job| job.state = DownloadJobState::Downloading);
+            let (progress_jobs, progress_id) = (jobs.clone(), job_id.clone());
+            let result = provider
+                .download(
+                    &remote_url,
+                    Path::new(&destination_path),
+                    expected_sha256.as_deref(),
+                    cancel,
+                    Some(Box::new(move |downloaded, total| {
+                        progress_jobs.update(&progress_id, |job| {
+                            job.downloaded_bytes = downloaded;
+                            job.total_bytes = total;
+                        });
+                    })),
+                )
+                .await;
+            jobs.update(&job_id, |job| match result {
+                Ok(file) => {
+                    job.state = DownloadJobState::Completed;
+                    job.actual_sha256 = Some(file.sha256);
+                    job.completed_at = Some(since_epoch().as_secs());
+                }
+                Err(DownloadError::Cancelled) => job.state = DownloadJobState::Cancelled,
+                Err(e) => {
+                    job.state = DownloadJobState::Failed;
+                    // The HTTP stack quotes the whole URL, query included.
+                    job.error = Some(domain::redact::redact_urls(&e.to_string()));
+                }
+            });
+            jobs.forget_oldest_finished();
+        });
+        id
     }
 
-    /// Cancels an active download job.
+    /// Cancels an active download job. `false` when it has ended already.
     pub fn cancel_download(&self, job_id: &str) -> bool {
-        let flags = self
-            .active_cancel_flags
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(flag) = flags.get(job_id) {
-            flag.store(true, Ordering::Relaxed);
-            true
-        } else {
-            false
+        let entries = self.jobs.lock();
+        let active = entries
+            .iter()
+            .find(|entry| entry.job.id == job_id && !entry.job.state.is_finished());
+        if let Some(entry) = active {
+            entry.cancel.store(true, Ordering::Relaxed);
         }
+        active.is_some()
     }
 
     /// Returns the active download jobs and the latest finished ones, oldest first.
     pub fn list_jobs(&self) -> Vec<DownloadJob> {
-        self.jobs
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .list()
+        let entries = self.jobs.lock();
+        entries.iter().map(|entry| entry.job.clone()).collect()
     }
 }
 
-/// How many finished jobs stay in the list.
-const MAX_FINISHED_JOBS: usize = 200;
+fn since_epoch() -> Duration {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+}

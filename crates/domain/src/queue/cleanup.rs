@@ -18,94 +18,72 @@ fn dedupe_key(item: &QueueItem) -> DedupeKey<'_> {
 impl PlaybackQueue {
     /// Removes multiple items by their unique IDs in a single O(N) pass.
     pub fn remove_items(&mut self, ids: &HashSet<String>) -> usize {
-        if ids.is_empty() || self.items.is_empty() {
-            return 0;
-        }
+        self.remove_rows(|_, item| ids.contains(&item.id)).len()
+    }
+
+    /// Removes the rows that `is_removed` picks by their index and item, and returns them.
+    pub(super) fn remove_rows(
+        &mut self,
+        is_removed: impl Fn(usize, &QueueItem) -> bool,
+    ) -> Vec<QueueItem> {
         let old_len = self.items.len();
-        let all_removed = self.items.iter().all(|i| ids.contains(&i.id));
-        if all_removed {
-            self.keep_playing_track();
-        }
-        let mut old_to_new: Vec<Option<usize>> = Vec::with_capacity(old_len);
-        let mut kept: Vec<QueueItem> = Vec::with_capacity(old_len);
-        let mut playing_removed: Option<QueueItem> = None;
-
-        for (old_idx, item) in self.items.drain(..).enumerate() {
-            if ids.contains(&item.id) {
-                if Some(old_idx) == self.current_index {
-                    playing_removed = Some(item);
+        let mut kept = Vec::with_capacity(old_len);
+        let mut removed = Vec::new();
+        // The new index of every old row, `None` for the removed ones.
+        let mut moved_to: Vec<Option<usize>> = Vec::with_capacity(old_len);
+        for (index, item) in std::mem::take(&mut self.items).into_iter().enumerate() {
+            if is_removed(index, &item) {
+                if Some(index) == self.current_index {
+                    // The track keeps playing outside the rows.
+                    self.active_stream = Some(item.clone());
                 }
-                old_to_new.push(None);
+                moved_to.push(None);
+                removed.push(item);
             } else {
-                let new_idx = kept.len();
+                moved_to.push(Some(kept.len()));
                 kept.push(item);
-                old_to_new.push(Some(new_idx));
             }
         }
-
-        let removed = old_len - kept.len();
         self.items = kept;
-        if removed == 0 {
-            return 0;
+        if removed.is_empty() {
+            return removed;
         }
 
-        // Entries of the play order that survive, before position `order_pos`.
-        let kept_before = |order_pos: usize| -> usize {
-            let order_pos = order_pos.min(old_len);
-            if self.shuffle && self.shuffle_order.len() == old_len {
-                self.shuffle_order[..order_pos]
-                    .iter()
-                    .filter(|&&old_idx| old_to_new.get(old_idx).copied().flatten().is_some())
-                    .count()
-            } else {
-                old_to_new[..order_pos]
-                    .iter()
-                    .filter(|mapped| mapped.is_some())
-                    .count()
-            }
-        };
-        let old_order_pos = |old_idx: usize| -> usize {
-            if self.shuffle && self.shuffle_order.len() == old_len {
-                self.shuffle_order
-                    .iter()
-                    .position(|&x| x == old_idx)
-                    .unwrap_or(old_idx)
-            } else {
-                old_idx
-            }
+        let new_index = |old: usize| moved_to.get(old).copied().flatten();
+        let has_order = self.shuffle && self.shuffle_order.len() == old_len;
+        let old_order = has_order.then(|| std::mem::take(&mut self.shuffle_order));
+        // How many of the kept rows come before `position` of the old play order.
+        let kept_before = |position: usize| match &old_order {
+            Some(order) => order
+                .iter()
+                .take(position)
+                .filter(|&&old| new_index(old).is_some())
+                .count(),
+            None => (0..position)
+                .filter(|&old| new_index(old).is_some())
+                .count(),
         };
 
-        if self.items.is_empty() {
-            self.current_index = None;
-            self.vacated_slot = None;
-        } else if let Some(playing) = playing_removed {
-            // The track keeps playing; the queue continues around the place it left.
-            let old_cur = self.current_index.unwrap_or(0);
-            self.vacated_slot = Some(kept_before(old_order_pos(old_cur)));
-            self.active_stream = Some(playing);
-            self.current_index = None;
-        } else if let Some(old_cur) = self.current_index {
-            self.current_index = old_to_new.get(old_cur).copied().flatten();
-        } else if let Some(slot) = self.vacated_slot {
-            self.vacated_slot = Some(kept_before(slot));
-        }
+        // The queue continues around the place a removed playing track left.
+        let gap = match self.current_index {
+            Some(index) if new_index(index).is_none() => {
+                let position = old_order
+                    .as_ref()
+                    .and_then(|order| order.iter().position(|&old| old == index));
+                Some(position.unwrap_or(index))
+            }
+            _ => self.vacated_slot,
+        };
+        self.vacated_slot = gap.filter(|_| !self.items.is_empty()).map(kept_before);
+        self.current_index = self.current_index.and_then(new_index);
 
-        if self.shuffle {
-            if self.shuffle_order.len() == old_len {
-                self.shuffle_order = self
-                    .shuffle_order
-                    .iter()
-                    .filter_map(|&old_idx| old_to_new.get(old_idx).copied().flatten())
-                    .collect();
+        match old_order {
+            Some(order) => {
+                self.shuffle_order = order.into_iter().filter_map(new_index).collect();
                 self.align_shuffle_cursor();
-            } else {
-                self.rebuild_shuffle_order();
             }
-        } else {
-            self.shuffle_order.clear();
-            self.shuffle_cursor = 0;
+            None => self.rebuild_shuffle_order(),
         }
-
         self.bump_items_revision();
         removed
     }
@@ -114,107 +92,64 @@ impl PlaybackQueue {
     pub fn cleanup(&mut self, action: QueueCleanupAction) -> usize {
         match action {
             QueueCleanupAction::RemovePlayed => {
-                if let Some(slot) = self.vacated_slot {
-                    // The removed playing track left a gap: everything before it was played.
-                    if self.shuffle || slot == 0 || slot > self.items.len() {
-                        return 0;
-                    }
-                    self.items.drain(0..slot);
-                    self.vacated_slot = Some(0);
-                    self.bump_items_revision();
-                    self.rebuild_shuffle_order();
-                    return slot;
-                }
-                let Some(cur) = self.current_index else {
-                    return 0;
+                let played = match self.vacated_slot {
+                    Some(slot) => slot,
+                    None if self.current_index.is_some() => self.next_position() - 1,
+                    None => 0,
                 };
-                if cur == 0 || cur >= self.items.len() {
-                    return 0;
+                self.remove_positions(0..played)
+            }
+            QueueCleanupAction::ClearUpcoming if !self.is_playing_something() => {
+                let count = self.items.len();
+                if count > 0 {
+                    self.clear();
                 }
-                self.items.drain(0..cur);
-                self.current_index = Some(0);
-                self.bump_items_revision();
-                self.rebuild_shuffle_order();
-                cur
+                count
             }
             QueueCleanupAction::ClearUpcoming => {
-                let keep = match self.current_index {
-                    Some(cur) if cur + 1 < self.items.len() => cur + 1,
-                    Some(_) => return 0,
-                    None if self.vacated_slot.is_some() => {
-                        // Only a sequential gap has an upcoming part in `items` order.
-                        let slot = self.vacated_slot.unwrap_or(0);
-                        if self.shuffle || slot >= self.items.len() {
-                            return 0;
-                        }
-                        slot
-                    }
-                    None => {
-                        let count = self.items.len();
-                        if count == 0 {
-                            return 0;
-                        }
-                        self.clear();
-                        return count;
-                    }
-                };
-                let removed = self.items.len() - keep;
-                self.items.truncate(keep);
-                self.bump_items_revision();
-                self.rebuild_shuffle_order();
-                removed
+                self.remove_positions(self.next_position()..self.order_len())
             }
             QueueCleanupAction::Deduplicate => {
-                if self.items.len() <= 1 {
-                    return 0;
-                }
-                let mut seen = HashSet::with_capacity(self.items.len());
-                let mut remove_ids: HashSet<String> = HashSet::new();
-
-                // Reserve the currently playing track's key so duplicates earlier in the queue
-                // are dropped instead of removing the active item.
-                let playing = self
-                    .current_index
-                    .and_then(|idx| self.items.get(idx))
-                    .or(self.vacated_slot.and(self.active_stream.as_ref()));
-                seen.extend(playing.map(dedupe_key));
-
-                for (idx, item) in self.items.iter().enumerate() {
-                    if Some(idx) == self.current_index {
-                        continue;
-                    }
-                    let key = dedupe_key(item);
-                    if !seen.insert(key) {
-                        remove_ids.insert(item.id.clone());
-                    }
-                }
-                self.remove_items(&remove_ids)
+                // The playing track's key comes first, so a copy earlier in the queue is dropped
+                // instead of the active item.
+                // A stream beside the queue is none of its rows.
+                let playing = self.current_item().filter(|_| self.is_playing_something());
+                let mut seen: HashSet<DedupeKey<'_>> =
+                    playing.map(dedupe_key).into_iter().collect();
+                let duplicates: HashSet<usize> = self
+                    .items
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, item)| {
+                        Some(*index) != self.current_index && !seen.insert(dedupe_key(item))
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                self.remove_rows(|index, _| duplicates.contains(&index))
+                    .len()
             }
             QueueCleanupAction::ShuffleUpcoming => {
-                let start = match self.current_index {
-                    Some(cur) if cur + 1 < self.items.len() => cur + 1,
-                    Some(_) => return 0,
-                    None => match self.vacated_slot {
-                        // Only a sequential gap has an upcoming part in `items` order.
-                        Some(_) if self.shuffle => return 0,
-                        Some(slot) => slot,
-                        None => 0,
-                    },
-                };
-                if start >= self.items.len() {
+                let start = self.next_position();
+                let count = self.order_len().saturating_sub(start);
+                if count <= 1 {
                     return 0;
                 }
-                let slice = &mut self.items[start..];
-                if slice.len() <= 1 {
-                    return 0;
+                let mut rng = SplitMix64::new(fresh_shuffle_seed());
+                if self.follows_shuffle_order() {
+                    rng.shuffle(&mut self.shuffle_order[start..]);
+                } else {
+                    rng.shuffle(&mut self.items[start..]);
                 }
-                SplitMix64::new(fresh_shuffle_seed()).shuffle(slice);
-                let count = slice.len();
                 self.bump_items_revision();
-                self.rebuild_shuffle_order();
                 count
             }
         }
+    }
+
+    /// Removes the rows at these positions of the play order.
+    fn remove_positions(&mut self, positions: std::ops::Range<usize>) -> usize {
+        let indices: HashSet<usize> = positions.filter_map(|at| self.index_at(at)).collect();
+        self.remove_rows(|index, _| indices.contains(&index)).len()
     }
 
     /// Emptying the queue does not stop the audio, so the current track stays known as a

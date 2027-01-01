@@ -1,27 +1,23 @@
 //! Covers of albums, library tracks and the loaded file.
 
 use super::provider_covers::resolve_provider_cover_path;
-use super::range::content_type_for_path;
-use super::response::{
-    ALLOW_ANY_ORIGIN, CACHE_CONTROL_IMMUTABLE, CACHE_CONTROL_SERVER_COVER, cache_file_etag,
-    etag_matches, response_304,
+use super::range::{
+    AUDIO_CHUNK_BYTES, FileAnswer, MediaRequest, content_type_for_path, serve_file,
 };
+use super::response::{CACHE_CONTROL_IMMUTABLE, CACHE_CONTROL_SERVER_COVER, cache_file_etag};
 use super::routes::MediaRoute;
-use super::{
-    DEFAULT_COVER_SIZE, app_data_dir, media_origin, playlist_covers_dir, radio_covers_dir,
-};
+use super::{DEFAULT_COVER_SIZE, media_origin, playlist_covers_dir, radio_covers_dir};
 use crate::AppState;
 use crate::commands::paths::{IMAGE_EXTENSIONS, ensure_readable};
 use crate::media_cache::{CoverSource, fnv64, with_thumbnail};
 use audio_engine::sync::RwLockExt;
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use storage::Database;
-use tauri::http::{Response, StatusCode, header};
+use tauri::http::Response;
 
 /// Builds the URLs of album covers. A cover file that was overwritten in this session gets a new
 /// URL, because the WebView keeps the old one as immutable.
@@ -41,7 +37,7 @@ impl CoverVersions {
 
     /// Builds an I/O-free media URL (or passes through an HTTP(S) URL) for an album cover.
     pub fn url(&self, album_id: i64, cover_path: &str) -> String {
-        if cover_path.starts_with("http://") || cover_path.starts_with("https://") {
+        if is_web_address(cover_path) {
             return cover_path.to_string();
         }
         let version = match self.changed.read_safe().get(&album_id) {
@@ -69,10 +65,7 @@ pub fn engine_local_track_path(engine: &audio_engine::AudioEngine) -> Option<Pat
         .or_else(|| engine.original_track_uri())
         .or_else(|| engine.current_item().map(|item| item.uri))?;
 
-    if raw_uri.starts_with("http://") || raw_uri.starts_with("https://") {
-        return None;
-    }
-    Some(audio_engine::uri::local_path(&raw_uri))
+    (!is_web_address(&raw_uri)).then(|| audio_engine::uri::local_path(&raw_uri))
 }
 
 /// How long the WebView may keep the cover of `route` without asking again.
@@ -90,59 +83,42 @@ pub(super) fn cover_cache_control(route: &MediaRoute) -> &'static str {
 /// Answers with a cover from one of the app's caches.
 pub(super) fn serve_cover_file(
     path: &Path,
-    cache_control: &str,
-    if_none_match: Option<&str>,
-    head_only: bool,
+    cache_control: &'static str,
+    request: &MediaRequest,
 ) -> Option<Response<Vec<u8>>> {
-    let mut file = File::open(path).ok()?;
+    let file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
-    let etag = cache_file_etag(path, len);
-    if etag_matches(if_none_match, &etag) {
-        return Some(response_304(&etag, cache_control));
-    }
-    let mut body = Vec::new();
-    if !head_only {
-        body.reserve_exact(len as usize);
-        file.read_to_end(&mut body).ok()?;
-    }
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, content_type_for_path(path))
-        .header(header::CACHE_CONTROL, cache_control)
-        .header(header::ETAG, etag)
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
-        .header(header::CONTENT_LENGTH, len.to_string())
-        .body(body)
-        .ok()
+    let answer = FileAnswer {
+        mime: content_type_for_path(path),
+        cache_control,
+        etag: cache_file_etag(path, len),
+        whole_limit: u64::MAX,
+        slice_limit: AUDIO_CHUNK_BYTES,
+    };
+    Some(serve_file(file, len, &answer, request))
 }
 
-/// Whether an album's cover is a file on this computer, and not a URL or empty.
-fn is_local_cover(cover: &str) -> bool {
-    !cover.trim().is_empty() && !cover.starts_with("http://") && !cover.starts_with("https://")
+fn is_web_address(uri: &str) -> bool {
+    uri.starts_with("http://") || uri.starts_with("https://")
+}
+
+/// An album's cover, when it is a file on this computer and not a web address or empty.
+fn local_cover(cover: Option<String>) -> Option<CoverSource> {
+    let cover = cover.filter(|cover| !cover.trim().is_empty() && !is_web_address(cover))?;
+    Some(CoverSource::Image(audio_engine::uri::local_path(&cover)))
 }
 
 async fn album_cover_sources(db: &Database, album_id: i64) -> Option<Vec<CoverSource>> {
     let album = db.get_album_by_id(album_id).await.ok().flatten()?;
-    let cover = album.cover_path.filter(|cover| is_local_cover(cover))?;
-    Some(vec![CoverSource::Image(audio_engine::uri::local_path(
-        &cover,
-    ))])
+    Some(vec![local_cover(album.cover_path)?])
 }
 
 /// The cover of the track's album, then the track's own file.
 async fn track_cover_sources(db: &Database, track_id: i64) -> Option<Vec<CoverSource>> {
     let paths = db.get_track_cover_paths(track_id).await;
     let (track_path, album_cover) = paths.ok().flatten()?;
-    let album_cover = album_cover.filter(|cover| is_local_cover(cover));
-    Some(
-        album_cover
-            .map(|cover| CoverSource::Image(audio_engine::uri::local_path(&cover)))
-            .into_iter()
-            .chain([CoverSource::Audio(audio_engine::uri::local_path(
-                &track_path,
-            ))])
-            .collect(),
-    )
+    let own = CoverSource::Audio(audio_engine::uri::local_path(&track_path));
+    Some(local_cover(album_cover).into_iter().chain([own]).collect())
 }
 
 /// Where the cover of an album, a library track or the loaded file comes from, best first.
@@ -188,10 +164,10 @@ pub async fn resolve_cover_thumbnail_path(
         }
         MediaRoute::Background { .. } | MediaRoute::TrackAudio { .. } => None,
         MediaRoute::RadioCover { file_name } => {
-            readable_image(radio_covers_dir(app_data_dir()?), file_name).await
+            readable_image(radio_covers_dir(&state.providers.data_dir), file_name).await
         }
         MediaRoute::PlaylistCover { file_name } => {
-            readable_image(playlist_covers_dir(app_data_dir()?), file_name).await
+            readable_image(playlist_covers_dir(&state.providers.data_dir), file_name).await
         }
         MediaRoute::ProviderCover {
             provider_id,

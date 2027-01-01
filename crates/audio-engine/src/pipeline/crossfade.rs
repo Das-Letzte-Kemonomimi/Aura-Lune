@@ -11,7 +11,8 @@
 //!
 //! Everything here runs on the control plane.
 
-use super::deck::{Deck, SourceSpec, TrackSource};
+use super::deck::{Deck, Overlap, SourceSpec, TrackSource};
+use super::fades::SILENT_LEVEL;
 use super::gapless::Following;
 use super::*;
 use domain::crossfade::overlap;
@@ -39,17 +40,9 @@ pub(super) enum Crossfade {
     Abandoned,
 }
 
-/// Where on the mixer the prepared track goes.
-struct Slot {
-    /// Mixer running time at which it starts.
-    offset_ns: u64,
-    /// The current track's media time at that moment.
-    starts_at: Duration,
-    length: Duration,
-}
-
-/// `None` when it can no longer be crossfaded: different format, or too late.
-fn find_slot(deck: &Deck, duration: Duration) -> Option<Slot> {
+/// Where the prepared track starts on the mixer, in nanoseconds of its running time, and how the two
+/// overlap. `None` when it can no longer be crossfaded: different format, or too late.
+fn find_slot(deck: &Deck, duration: Duration) -> Option<(u64, Overlap)> {
     let next = deck.next.as_ref()?;
     if deck.current.has_ended() || next.source.format()? != deck.current.format()? {
         return None;
@@ -66,46 +59,41 @@ fn find_slot(deck: &Deck, duration: Duration) -> Option<Slot> {
     let earliest = deck.mixer_position_ns() + nanos(SCHEDULE_MARGIN);
     let offset_ns = end.saturating_sub(wanted).max(earliest);
     let length = Duration::from_nanos(end.checked_sub(offset_ns)?);
-    Some(Slot {
-        offset_ns,
-        starts_at: duration.saturating_sub(length),
-        length,
-    })
+    let starts_at = duration.saturating_sub(length);
+    Some((offset_ns, Overlap { starts_at, length }))
 }
 
 impl AudioEngine {
     /// Gives the prepared track its place on the mixer. Caller holds `source_lock`.
     pub(super) fn schedule_next_unlocked(&self) {
-        let scheduled = {
-            let mut inner = self.inner.lock_safe();
-            let Some(duration) = Self::duration_locked(&mut inner) else {
-                return;
-            };
-            let Some(deck) = inner.source.deck.as_mut() else {
-                return;
-            };
-            find_slot(deck, duration).is_some_and(|slot| {
-                let Some(next) = deck.next.as_mut() else {
-                    return false;
-                };
-                deck.current.set_fade_out(slot.starts_at, slot.length);
-                next.source.set_fade_in(slot.length);
-                if let Err(e) = next.source.connect(&deck.join, slot.offset_ns) {
-                    warn!("Could not add the next track to the mixer: {e}");
-                    return false;
-                }
-                next.source.release();
-                next.scheduled = Some((slot.starts_at, slot.length));
-                debug!("Crossfade of {:?} scheduled", slot.length);
-                true
-            })
-        };
-        if !scheduled {
-            let following = self.drop_next_unlocked();
-            if let Some(deck) = self.inner.lock_safe().source.deck.as_mut() {
-                deck.rejected = following;
-            }
+        if !self.try_schedule_next() {
+            self.reject_next_unlocked();
         }
+    }
+
+    fn try_schedule_next(&self) -> bool {
+        let mut inner = self.inner.lock_safe();
+        let Some(duration) = inner.duration() else {
+            // Not known yet: the next tick tries again.
+            return true;
+        };
+        let Some(deck) = inner.source.deck_mut() else {
+            return true;
+        };
+        let (Some((offset_ns, overlap)), Some(next)) = (find_slot(deck, duration), &mut deck.next)
+        else {
+            return false;
+        };
+        deck.current.set_fade_out(overlap.starts_at, overlap.length);
+        next.source.set_fade_in(overlap.length);
+        if let Err(e) = next.source.connect(&deck.join, offset_ns) {
+            warn!("Could not add the next track to the mixer: {e}");
+            return false;
+        }
+        next.source.release();
+        next.scheduled = Some(overlap);
+        debug!("Crossfade of {:?} scheduled", overlap.length);
+        true
     }
 
     /// The output reached the overlap: the new track becomes the current one (queue, position and
@@ -118,12 +106,8 @@ impl AudioEngine {
         self.retire_outgoing_unlocked();
         let following = {
             let inner = self.inner.lock_safe();
-            let next = inner
-                .source
-                .deck
-                .as_ref()
-                .and_then(|deck| deck.next.as_ref());
-            let Some(next) = next else {
+            let next = inner.source.deck().and_then(|deck| deck.next.as_ref());
+            let Some(next) = next.filter(|next| next.scheduled.is_some()) else {
                 return;
             };
             next.following.clone()
@@ -133,46 +117,33 @@ impl AudioEngine {
         {
             return;
         }
-        let (finished, promoted_bin) = {
+        let finished = {
             let mut inner = self.inner.lock_safe();
-            let sink_pos = Self::query_raw_sink_position(&inner);
-            let position = Self::calculate_media_position(&mut inner);
-            let pipeline = inner.pipeline.clone();
-            let Some(deck) = inner.source.deck.as_mut() else {
+            let position = inner.media_position();
+            let sink_pts = inner
+                .sink_position()
+                .unwrap_or(inner.transport.base_sink_pts);
+            let Some(deck) = inner.source.deck_mut() else {
                 return;
             };
-            let Some(next) = deck.next.take() else {
+            let Some((old, Some(overlap))) = deck.promote_next() else {
                 return;
             };
-            let Some((starts_at, length)) = next.scheduled else {
-                return;
-            };
-            let old = std::mem::replace(&mut deck.current, next.source);
-            deck.current.unlock_state();
-            let promoted_bin = deck.current.bin();
-            deck.rejected = None;
-            let finished = if length.is_zero() {
-                Some((pipeline, deck.join.clone(), old))
+            let finished = if overlap.length.is_zero() {
+                Some(old)
             } else {
                 deck.outgoing = Some(deck::Outgoing {
                     source: old,
-                    length,
+                    length: overlap.length,
                 });
                 None
             };
-            let into_new = position.map_or(Duration::ZERO, |p| p.saturating_sub(starts_at));
-            let sink_pts = sink_pos.unwrap_or(inner.transport.base_sink_pts);
+            let into_new = position.saturating_sub(overlap.starts_at);
             self.adopt_current_source(&mut inner, into_new, sink_pts);
-            (finished, promoted_bin)
+            finished
         };
-        if let Some((pipeline, join, old)) = finished {
-            old.unplug(&pipeline, &join);
-        }
-        let _ = promoted_bin.sync_state_with_parent();
+        self.finish_handover(finished, &following, events);
         info!("Crossfading into the next track");
-        if matches!(following, Following::Repeat { .. }) {
-            events.push(PlayerEvent::TrackLooped);
-        }
     }
 
     /// Whether the previous track is still fading out under the current one. A seek now would
@@ -183,19 +154,18 @@ impl AudioEngine {
 
     /// Unplugs the track that has faded out. Caller holds `source_lock`.
     pub(super) fn retire_outgoing_unlocked(&self) {
-        let (pipeline, join, outgoing) = {
+        let outgoing = {
             let mut inner = self.inner.lock_safe();
-            let pipeline = inner.pipeline.clone();
-            let Some(deck) = inner.source.deck.as_mut() else {
+            let Some(deck) = inner.source.deck_mut() else {
                 return;
             };
             let Some(outgoing) = deck.outgoing.take() else {
                 return;
             };
             deck.current.set_fade_in(Duration::ZERO);
-            (pipeline, deck.join.clone(), outgoing)
+            outgoing
         };
-        outgoing.source.unplug(&pipeline, &join);
+        outgoing.source.unplug();
     }
 
     /// Crossfades from the playing track into `uri` right away, for a track change the user asked
@@ -205,68 +175,40 @@ impl AudioEngine {
             return Crossfade::Refused;
         };
         let incoming = SourceSpec::local(uri);
-        if !incoming.is_local_file() || self.volume() <= 0.001 {
+        if !incoming.is_local_file() || self.volume() <= SILENT_LEVEL {
             return Crossfade::Refused;
         }
         let source_guard = self.source_lock.lock_safe();
-        let (outgoing, from, length, volume, settings) = {
+        let (outgoing, from, length, settings) = {
             let mut inner = self.inner.lock_safe();
+            let crossfade = Duration::from_millis(inner.transport.crossfade_duration_ms);
             if inner.transport.state != PlaybackState::Playing
-                || inner.transport.crossfade_duration_ms == 0
-                || inner.transport.pending_seek.is_some()
-                || inner.transport.deferred_seek_muted
+                || crossfade.is_zero()
+                || inner.transport.is_seeking()
             {
                 return Crossfade::Refused;
             }
-            let (Some(duration), Some(position)) = (
-                Self::duration_locked(&mut inner),
-                Self::calculate_media_position(&mut inner),
-            ) else {
+            let Some((position, rest)) = inner.position_and_rest() else {
                 return Crossfade::Refused;
             };
-            let Some(deck) = inner.source.deck.as_ref() else {
+            let length = overlap(crossfade, rest, None);
+            let deck = inner.source.deck().filter(|deck| {
+                deck.is_mixer() && deck.current.spec().is_local_file() && length >= MIN_OVERLAP
+            });
+            let Some(deck) = deck else {
                 return Crossfade::Refused;
             };
-            if !deck.is_mixer() || !deck.current.spec().is_local_file() {
-                return Crossfade::Refused;
-            }
-            let requested = Duration::from_millis(inner.transport.crossfade_duration_ms);
-            let length = overlap(requested, duration.saturating_sub(position), None);
-            if length < MIN_OVERLAP {
-                return Crossfade::Refused;
-            }
-            (
-                deck.current.spec().clone(),
-                position,
-                length,
-                inner.volume.clone(),
-                inner.gain_settings(),
-            )
+            let outgoing = deck.current.spec().clone();
+            (outgoing, position, length, inner.gain_settings())
         };
 
         // A provider load still resolving in the background must not replace this one.
         self.load_generation.fetch_add(1, Ordering::SeqCst);
         // Short ramp down, so cutting the buffered audio does not click.
-        let generation = self.bump_fade_generation();
-        Self::fade_out_equal_power(
-            &volume,
-            self.fade_level(),
-            Duration::from_millis(20),
-            &self.fade_generation,
-            generation,
-        );
-        let Ok((pipeline, queue_in_pad)) = self.teardown_source_unlocked() else {
-            return Crossfade::Abandoned;
-        };
-        let deck = Deck::held_pair(
-            &pipeline,
-            &queue_in_pad,
-            outgoing,
-            incoming,
-            length,
-            settings,
-        )
-        .and_then(|deck| start_overlap(&pipeline, deck, from, length));
+        self.fade_out(Duration::from_millis(20));
+        self.teardown_source_unlocked();
+        let deck = Deck::held_pair(&self.graph, outgoing, incoming, length, settings)
+            .and_then(|deck| start_overlap(&self.graph.pipeline, deck, from, length));
         let deck = match deck {
             Ok(Some(deck)) => deck,
             Ok(None) => return Crossfade::Abandoned,
@@ -277,7 +219,7 @@ impl AudioEngine {
         };
         {
             let mut inner = self.inner.lock_safe();
-            inner.source.deck = Some(deck);
+            inner.source.loaded = Loaded::Track(Box::new(deck));
             inner.source.active_stem_project_id = None;
             self.adopt_current_source(&mut inner, Duration::ZERO, Duration::ZERO);
         }
@@ -314,14 +256,13 @@ impl AudioEngine {
         Ok(true)
     }
 
-    /// Makes the deck ready for a flushing seek. Returns `true` when the pipeline has to restart at
-    /// the target instead.
+    /// Whether the pipeline has to restart at the target of a seek: `concat` cannot go back to a
+    /// source it has left, and a crossfade in progress ends with only the new track.
     pub(super) fn needs_restart_to_seek(&self) -> bool {
         let inner = self.inner.lock_safe();
         inner
             .source
-            .deck
-            .as_ref()
+            .deck()
             .is_some_and(|deck| deck.current.has_ended() || deck.outgoing.is_some())
     }
 
@@ -329,15 +270,12 @@ impl AudioEngine {
     /// prepared again later) and the current one moves back to offset zero. Caller holds
     /// `source_lock`.
     pub(super) fn reset_mixer_for_seek_unlocked(&self) {
-        let mixed = {
-            let inner = self.inner.lock_safe();
-            inner.source.deck.as_ref().is_some_and(Deck::is_mixer)
-        };
-        if !mixed {
+        let is_mixer = |inner: &PipelineInner| inner.source.deck().is_some_and(Deck::is_mixer);
+        if !is_mixer(&self.inner.lock_safe()) {
             return;
         }
         self.drop_next_unlocked();
-        if let Some(deck) = self.inner.lock_safe().source.deck.as_ref() {
+        if let Some(deck) = self.inner.lock_safe().source.deck() {
             deck.current.reset_offset();
         }
     }
@@ -352,11 +290,11 @@ fn start_overlap(
     length: Duration,
 ) -> Result<Option<Deck>, AudioEngineError> {
     if let Err(e) = pipeline.set_state(gst::State::Paused) {
-        deck.remove(pipeline);
+        deck.remove();
         return Err(e.into());
     }
     let Some(mut outgoing) = deck.outgoing.take() else {
-        deck.remove(pipeline);
+        deck.remove();
         return Ok(None);
     };
     let ready = wait_ready(&[&deck.current, &outgoing.source])
@@ -366,9 +304,8 @@ fn start_overlap(
         && outgoing.source.format().is_some()
         && outgoing.source.format() == deck.current.format();
     if !mixable {
-        let join = deck.join.clone();
-        outgoing.source.unplug(pipeline, &join);
-        deck.remove(pipeline);
+        outgoing.source.unplug();
+        deck.remove();
         return Ok(None);
     }
     // The new track's length is known only now: it must not be all fade-in.
@@ -382,9 +319,8 @@ fn start_overlap(
         .connect(&deck.join, 0)
         .and_then(|()| outgoing.source.connect(&deck.join, 0));
     if let Err(e) = connected {
-        let join = deck.join.clone();
-        outgoing.source.unplug(pipeline, &join);
-        deck.remove(pipeline);
+        outgoing.source.unplug();
+        deck.remove();
         return Err(e);
     }
     deck.current.release();

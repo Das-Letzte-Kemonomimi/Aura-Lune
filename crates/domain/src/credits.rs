@@ -4,11 +4,9 @@
 //! Pure rules only. `metadata` fills [`SongCredits`] from MusicBrainz and the host links them to
 //! the library with [`link_to_library`] every time they are shown.
 
-use crate::artist_credit::{artist_match_key, parse_artist_credits};
+use crate::artist_credit::{artist_match_key, fold_title_for_match, parse_artist_credits};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::is_combining_mark;
 
 /// Most library tracks linked to one person or connection.
 const MAX_LINKED_TRACKS: usize = 50;
@@ -140,12 +138,8 @@ pub fn title_key(title: &str) -> String {
     }
     kept.push_str(rest);
 
-    let folded: String = kept.nfkc().collect::<String>().to_lowercase();
-    folded
-        .nfd()
-        .filter(|c| !is_combining_mark(*c) && !matches!(c, '\'' | '’'))
-        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
-        .collect::<String>()
+    // `Don't` and `Dont` are one word.
+    fold_title_for_match(&kept.replace(['\'', '’'], ""))
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")

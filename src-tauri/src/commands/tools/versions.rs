@@ -32,11 +32,6 @@ pub fn ytdlp_asset_name_for(os: TargetOs, arch: &str) -> Option<&'static str> {
     }
 }
 
-/// Standalone yt-dlp release asset for the compiled OS and a CPU architecture.
-pub fn ytdlp_asset_name(arch: &str) -> Option<&'static str> {
-    ytdlp_asset_name_for(TargetOs::CURRENT, arch)
-}
-
 /// Deno release archive for a target OS and CPU architecture.
 pub fn deno_asset_name_for(os: TargetOs, arch: &str) -> Option<&'static str> {
     match (os, arch) {
@@ -45,11 +40,6 @@ pub fn deno_asset_name_for(os: TargetOs, arch: &str) -> Option<&'static str> {
         (TargetOs::Windows, "x86_64") => Some("deno-x86_64-pc-windows-msvc.zip"),
         _ => None,
     }
-}
-
-/// Deno release archive for the compiled OS and a CPU architecture.
-pub fn deno_asset_name(arch: &str) -> Option<&'static str> {
-    deno_asset_name_for(TargetOs::CURRENT, arch)
 }
 
 /// File entry name of the Deno binary inside its release zip archive.

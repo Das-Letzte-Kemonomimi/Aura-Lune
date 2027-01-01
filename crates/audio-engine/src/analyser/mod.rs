@@ -128,7 +128,7 @@ fn wait_for_sink(shared: &Shared, history: &mut SampleHistory) -> Option<VisualF
     }
 }
 
-fn run(shared: &Shared, mut reader: tap::Reader, pipeline: &gst::glib::WeakRef<gst::Pipeline>) {
+fn run(shared: &Shared, mut reader: tap::Reader, pipeline: &glib::WeakRef<gst::Pipeline>) {
     let mut history = SampleHistory::default();
     let mut analyser = FrameAnalyser::default();
     let mut last_position = None;

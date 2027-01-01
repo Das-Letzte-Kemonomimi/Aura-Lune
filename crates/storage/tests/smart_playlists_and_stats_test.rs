@@ -68,11 +68,8 @@ async fn test_playback_statistics() {
     record_play(&db, id2, now - 200, 240_000, true).await;
     record_play(&db, id3, now - 100, 120_000, true).await;
 
-    // Top played tracks check
-    let top_played = db.list_top_played_tracks(5).await.expect("list top played");
-    assert_eq!(top_played.len(), 3);
-    assert_eq!(top_played[0].id, id1);
-    assert_eq!(top_played[0].play_count, Some(2));
+    let t1_played = db.get_track_by_id(id1).await.expect("get t1").unwrap();
+    assert_eq!(t1_played.play_count, Some(2));
 
     // Reset track plays
     db.reset_track_plays(id1).await.expect("reset plays t1");

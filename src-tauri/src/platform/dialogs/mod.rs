@@ -3,15 +3,13 @@
 use crate::commands::error::CommandError;
 use domain::renamer::sanitize_filename_part;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as imp;
-
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows as imp;
+#[cfg_attr(target_os = "windows", path = "windows.rs")]
+#[cfg_attr(not(target_os = "windows"), path = "linux.rs")]
+mod imp;
+pub use imp::{
+    ask_at_startup, open_external_url, pick_custom_file, pick_files, pick_folder, pick_image_file,
+    pick_single_audio_file, report_fatal_startup_error,
+};
 
 /// How one run of a Linux dialog program ended (pure type kept cross-platform for tests).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,22 +78,6 @@ pub fn show_items_args(uri: &str) -> Vec<String> {
     ]
 }
 
-pub fn pick_folder() -> Result<Option<String>, CommandError> {
-    imp::pick_folder()
-}
-
-pub fn pick_files() -> Result<Vec<String>, CommandError> {
-    imp::pick_files()
-}
-
-pub fn pick_image_file() -> Result<Option<String>, CommandError> {
-    imp::pick_image_file()
-}
-
-pub fn pick_single_audio_file() -> Result<Option<String>, CommandError> {
-    imp::pick_single_audio_file()
-}
-
 pub fn pick_save_destination(
     default_name: &str,
     extension: &str,
@@ -103,26 +85,17 @@ pub fn pick_save_destination(
     imp::pick_save_destination(&suggested_file_name(default_name, extension), extension)
 }
 
-pub fn pick_custom_file(title: &str, filter: &str) -> Result<Option<String>, CommandError> {
-    imp::pick_custom_file(title, filter)
-}
-
+/// Shows a file in the file manager, or opens a folder there. Returns the folder.
 pub fn open_containing_folder(file_path: &str) -> Result<String, CommandError> {
-    imp::open_containing_folder(file_path)
-}
-
-pub fn open_external_url(url: &str) -> Result<(), CommandError> {
-    imp::open_external_url(url)
-}
-
-pub fn report_fatal_startup_error(message: &str) {
-    imp::report_fatal_startup_error(message);
-}
-
-/// Asks a yes-or-no question before the app window exists. `false` when it could not be asked.
-/// `yes` is the label of the button that agrees, where the system lets it be named.
-pub fn ask_at_startup(question: &str, yes: &str) -> bool {
-    imp::ask_at_startup(question, yes)
+    let path = domain::paths::strip_verbatim_prefix(audio_engine::uri::local_path(file_path));
+    let path = std::env::current_dir().unwrap_or_default().join(path);
+    let folder = match path.parent() {
+        Some(parent) if !path.is_dir() => parent,
+        _ => &path,
+    };
+    let file = (path.exists() && !path.is_dir()).then_some(path.as_path());
+    imp::show_in_file_manager(file, folder)?;
+    Ok(folder.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

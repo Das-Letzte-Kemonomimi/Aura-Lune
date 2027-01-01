@@ -20,7 +20,7 @@ fn a_song_without_an_album_gets_the_address_of_its_own_cover() {
         file_size: 34,
     });
     item.cover_path = None;
-    let own = crate::media_protocol::track_cover_url(9, "12-34");
+    let own = track_cover_url(9, "12-34");
     assert_eq!(cover_url(&covers, &item), Some(own));
 
     assert_eq!(cover_url(&covers, &TopItemDto::default()), None);

@@ -4,6 +4,11 @@
 //! analysed with [Lindera](https://github.com/lindera/lindera). A reading is a best guess: songs
 //! often sing a kanji in a way no dictionary lists.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 mod dictionary;
 mod furigana;
 mod kana;

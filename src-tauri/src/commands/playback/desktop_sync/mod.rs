@@ -3,9 +3,9 @@ mod host_bridge;
 mod mpris;
 
 use super::super::error::CommandError;
+use super::super::paths::is_web_url;
 use crate::AppState;
 use audio_engine::sync::{LockExt, RwLockExt};
-use desktop_integration::HostBridgeError;
 use domain::PlaybackState;
 use domain::queue::QueueItem;
 use std::sync::Arc;
@@ -13,11 +13,11 @@ use tauri::State;
 use tracing::info;
 
 pub use discord_covers::*;
-use discord_covers::{SongSource, lookup_discord_cached_art, show_with_cover_search};
+use discord_covers::{SongSource, lookup_discord_cached_art, show_song};
 pub use host_bridge::*;
 use mpris::ParsedMetadataKeys;
-pub(crate) use mpris::parse_discord_metadata_keys;
 pub use mpris::*;
+pub(crate) use mpris::{cover_key, parse_discord_metadata_keys};
 
 /// Synchronizes playback state changes to desktop integrations (MPRIS D-Bus and Discord RPC).
 pub fn sync_desktop_playback_state(state: &AppState, new_state: PlaybackState) {
@@ -35,16 +35,8 @@ pub fn sync_desktop_playback_state(state: &AppState, new_state: PlaybackState) {
         return;
     }
 
-    let pos = state
-        .engine
-        .position()
-        .map(|p| p.as_millis() as u64)
-        .unwrap_or(0);
-    let dur = state
-        .engine
-        .duration()
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
+    let pos = state.engine.position().map_or(0, |p| p.as_millis() as u64);
+    let dur = state.engine.duration().map_or(0, |d| d.as_millis() as u64);
     discord.update_playback_status(new_state, pos, dur);
 }
 
@@ -53,7 +45,7 @@ pub fn normalize_art_url(art_url: Option<&str>) -> Option<String> {
     if url.is_empty() || url.starts_with("data:") {
         return None;
     }
-    if url.starts_with("http://") || url.starts_with("https://") {
+    if is_web_url(url) {
         return Some(url.to_string());
     }
     // The local cover goes to the desktop shell (MPRIS): existing image files only.

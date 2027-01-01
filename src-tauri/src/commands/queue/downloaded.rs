@@ -7,7 +7,7 @@ use providers::{CatalogItemKind, build_logical_uri, parse_logical_uri};
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
-use storage::{Database, TrackRecord};
+use storage::Database;
 
 /// How long a drive may take to say whether the downloaded files are there.
 const FILE_CHECK_TIMEOUT: Duration = Duration::from_secs(2);
@@ -41,15 +41,12 @@ async fn find_downloads(db: &Database, uris: &[String]) -> HashMap<String, Queue
     }
 
     let check = tokio::task::spawn_blocking(move || {
-        let first_present = |copies: Vec<(TrackRecord, Option<String>)>| {
-            copies
-                .into_iter()
-                .find(|(track, _)| Path::new(&track.path).is_file())
-        };
         tracks
             .into_iter()
             .filter_map(|(id, copies)| {
-                let (track, album) = first_present(copies)?;
+                let (track, album) = copies
+                    .into_iter()
+                    .find(|(track, _)| Path::new(&track.path).is_file())?;
                 Some((id, track.to_queue_item(album)))
             })
             .collect::<HashMap<String, QueueItem>>()

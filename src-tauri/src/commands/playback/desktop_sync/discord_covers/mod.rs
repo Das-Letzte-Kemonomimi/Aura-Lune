@@ -24,46 +24,51 @@ pub(super) struct SongSource {
     pub(super) uri: Option<String>,
 }
 
+/// The cached cover of the album, or the one cached under the song's own names.
 pub(super) fn lookup_discord_cached_art(
     state: &AppState,
     keys: &ParsedMetadataKeys,
     album_id: Option<i64>,
-    cache_key: &str,
 ) -> Option<String> {
     let cache = state.integrations.discord_covers.read_safe();
-    if let Some(akey) = album_cache_key(album_id) {
-        if let Some(hit) = cache.get(&akey) {
-            return Some(hit.to_string());
-        }
-        // When album_id is known, never fall back to a generic title-only cache entry across
-        // unrelated homonymous albums if the album itself had not been cached under album_id.
-        return cache.get(cache_key).map(str::to_string);
-    }
-    cache
-        .get(cache_key)
-        .or_else(|| {
-            let title_key = format!(
-                "{}---{}",
-                keys.effective_artist.trim().to_lowercase(),
-                keys.effective_title.trim().to_lowercase()
-            );
-            cache.get(&title_key)
-        })
-        .map(str::to_string)
+    let album_key = album_cache_key(album_id);
+    // When the album is known, never fall back to a title-only entry: another album may hold a
+    // song of that name.
+    let title_key = album_key
+        .is_none()
+        .then(|| cover_key(&keys.effective_artist, &keys.effective_title));
+    [
+        album_key.as_ref(),
+        Some(&keys.cache_key),
+        title_key.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(|key| cache.get(key))
+    .map(str::to_string)
 }
 
-/// Sends a track that has no cover yet and looks one up in the background.
-pub(super) fn show_with_cover_search(
+/// Shows a song on Discord. Without a cover it looks one up in the background.
+pub(super) fn show_song(
     state: &AppState,
     discord: &Arc<DiscordRpcController>,
-    shown: DiscordTrackInfo,
     keys: ParsedMetadataKeys,
+    album: String,
+    duration_ms: u64,
+    art_url: Option<String>,
     source: SongSource,
 ) {
-    let nothing_to_search = keys.effective_artist.trim().is_empty()
-        && keys.effective_title.trim().is_empty()
-        && shown.album.trim().is_empty();
-    if nothing_to_search || !discord.get_status().enabled {
+    let shown = DiscordTrackInfo {
+        title: keys.effective_title.clone(),
+        artist: keys.effective_artist.clone(),
+        album,
+        duration_ms,
+        art_url,
+    };
+    let nothing_to_search = [&shown.artist, &shown.title, &shown.album]
+        .iter()
+        .all(|name| name.trim().is_empty());
+    if shown.art_url.is_some() || nothing_to_search || !discord.get_status().enabled {
         discord.update_track(shown);
         return;
     }
@@ -79,7 +84,7 @@ pub(super) fn show_with_cover_search(
         },
         cache_key: keys.cache_key,
         track_id: source.track_id,
-        duration_ms: shown.duration_ms,
+        duration_ms,
         is_youtube: false,
     };
     let discord = discord.clone();

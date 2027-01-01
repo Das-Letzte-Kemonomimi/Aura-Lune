@@ -116,40 +116,6 @@ fn test_analyze_track_replaygain_flac() {
 }
 
 #[test]
-fn test_extract_chroma_synthetic_c_major() {
-    use audio_engine::analysis::extract_chroma_frame;
-    // Synthetic C major chord: C4 (261.63 Hz), E4 (329.63 Hz), G4 (392.00 Hz)
-    let sample_rate = 22050.0;
-    let n = 2048;
-    let mut samples = Vec::with_capacity(n);
-    for i in 0..n {
-        let t = i as f64 / sample_rate;
-        let s = (2.0 * PI * 261.63 * t).sin()
-            + (2.0 * PI * 329.63 * t).sin()
-            + (2.0 * PI * 392.00 * t).sin();
-        samples.push(s as f32);
-    }
-
-    let chroma = extract_chroma_frame(&samples, sample_rate);
-    // Check that the C (0), E (4) and G (7) components dominate
-    assert!(
-        chroma[0] > 0.2,
-        "Note C (index 0) should have high energy: {}",
-        chroma[0]
-    );
-    assert!(
-        chroma[4] > 0.2,
-        "Note E (index 4) should have high energy: {}",
-        chroma[4]
-    );
-    assert!(
-        chroma[7] > 0.2,
-        "Note G (index 7) should have high energy: {}",
-        chroma[7]
-    );
-}
-
-#[test]
 fn test_export_chords_formats() {
     use audio_engine::analysis::{export_chords_to_chordpro, export_chords_to_text};
     use domain::analysis::{BeatPoint, ChordSegment, TrackChordsData};
@@ -491,24 +457,28 @@ fn test_stem_project_cascaded_separation_and_reconstruction() {
     }
 
     // Check that the key channels are present
-    assert!(channels.iter().any(|c| c.id == "lead_vocal"));
-    assert!(channels.iter().any(|c| c.id == "backing_vocals"));
-    assert!(channels.iter().any(|c| c.id == "kick"));
-    assert!(channels.iter().any(|c| c.id == "snare"));
-    assert!(channels.iter().any(|c| c.id == "hihat"));
-    assert!(channels.iter().any(|c| c.id == "cymbals"));
-    assert!(channels.iter().any(|c| c.id == "toms"));
-    assert!(channels.iter().any(|c| c.id == "percussion"));
-    assert!(channels.iter().any(|c| c.id == "bass"));
-    assert!(channels.iter().any(|c| c.id == "acoustic_guitar"));
-    assert!(channels.iter().any(|c| c.id == "lead_guitar"));
-    assert!(channels.iter().any(|c| c.id == "rhythm_guitar"));
-    assert!(channels.iter().any(|c| c.id == "piano"));
-    assert!(channels.iter().any(|c| c.id == "synth"));
-    assert!(channels.iter().any(|c| c.id == "strings"));
-    assert!(channels.iter().any(|c| c.id == "brass"));
-    assert!(channels.iter().any(|c| c.id == "woodwinds"));
-    assert!(channels.iter().any(|c| c.id == "other"));
+    for id in [
+        "lead_vocal",
+        "backing_vocals",
+        "kick",
+        "snare",
+        "hihat",
+        "cymbals",
+        "toms",
+        "percussion",
+        "bass",
+        "acoustic_guitar",
+        "lead_guitar",
+        "rhythm_guitar",
+        "piano",
+        "synth",
+        "strings",
+        "brass",
+        "woodwinds",
+        "other",
+    ] {
+        assert!(channels.iter().any(|c| c.id == id), "{id} is missing");
+    }
 
     // Quality
     let lead_voc = channels.iter().find(|c| c.id == "lead_vocal").unwrap();
@@ -611,7 +581,7 @@ fn test_stem_project_multitrack_pipeline_playback() {
         .expect("Loading the stem multitrack into the pipeline");
 
     // 2. Change the mix (e.g. solo on lead_vocal, mute on kick)
-    let mut modified_channels = channels.clone();
+    let mut modified_channels = channels;
     for ch in &mut modified_channels {
         if ch.id == "lead_vocal" {
             ch.solo = true;
@@ -749,7 +719,7 @@ fn test_chord_progression_c_g_am_f_detected_per_bar() {
     let sample_rate = 22050.0;
     let audio = progression_audio(0.0, sample_rate);
     let grid = fixed_grid(32, 500);
-    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, Some(0), Some(false));
+    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, Some((0, false)));
 
     for seg in &chords {
         assert!(
@@ -780,7 +750,7 @@ fn test_chord_detection_tolerates_detuning() {
     let sample_rate = 22050.0;
     let audio = synth_triad(60.0, MAJOR, 8.0, 30.0, sample_rate);
     let grid = fixed_grid(16, 500);
-    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, None, None);
+    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, None);
     assert!(!chords.is_empty());
     assert!(
         chords.iter().all(|c| c.chord == "C"),
@@ -795,7 +765,7 @@ fn test_last_chord_segment_reaches_audio_end() {
     // 7.3 s: the last grid beat starts at 7.0 s and the audio ends 300 ms later.
     let audio = synth_triad(60.0, MAJOR, 7.3, 0.0, sample_rate);
     let grid = fixed_grid(15, 500);
-    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, None, None);
+    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, None);
     let last = chords.last().unwrap();
     assert_eq!(last.end_ms, 7300);
 }
@@ -806,7 +776,7 @@ fn test_chord_segments_are_contiguous_and_numbered_per_bar() {
     let sample_rate = 22050.0;
     let audio = progression_audio(0.0, sample_rate);
     let grid = fixed_grid(32, 500);
-    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, None, None);
+    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, None);
     for pair in chords.windows(2) {
         assert_eq!(pair[0].end_ms, pair[1].start_ms);
         assert!(pair[1].bar == pair[0].bar || pair[1].bar == pair[0].bar + 1);
@@ -815,29 +785,27 @@ fn test_chord_segments_are_contiguous_and_numbered_per_bar() {
 }
 
 #[test]
-fn test_viterbi_switches_within_two_beats_of_clear_evidence() {
-    use audio_engine::analysis::{
-        chord_emissions, generate_chord_templates, viterbi_smooth_chords,
-    };
-    let defs = generate_chord_templates();
-    let index_of = |s: &str| defs.iter().position(|d| d.symbol == s).unwrap();
-    let (c, g) = (index_of("C"), index_of("G"));
+fn test_a_chord_change_is_found_within_two_beats() {
+    use audio_engine::analysis::detect_chords_with_grid;
+    let sample_rate = 22050.0;
+    // Eight beats of C, then eight of G.
+    let mut audio = synth_triad(60.0, MAJOR, 4.0, 0.0, sample_rate);
+    audio.extend(synth_triad(67.0, MAJOR, 4.0, 0.0, sample_rate));
+    let chords = detect_chords_with_grid(&audio, sample_rate, &fixed_grid(16, 500), None);
 
-    let emissions: Vec<Vec<f64>> = (0..16)
-        .map(|beat| {
-            let target = if beat < 8 { c } else { g };
-            chord_emissions(&defs[target].template, false, &defs).0
-        })
-        .collect();
-    let path = viterbi_smooth_chords(&emissions, &defs, None, None);
-
-    assert!(path[..8].iter().all(|&s| s == c));
-    let first_g = path.iter().position(|&s| s == g).unwrap();
+    let change = chords
+        .iter()
+        .find(|c| c.chord == "G")
+        .expect("the G chord")
+        .start_ms;
     assert!(
-        (8 - 2..=8 + 2).contains(&first_g),
-        "Chord change on beat {first_g}, expected near 8"
+        (3_000..=5_000).contains(&change),
+        "changed at {change} ms, expected near 4000"
     );
-    assert!(path[first_g..].iter().all(|&s| s == g));
+    for chord in &chords {
+        let expected = if chord.start_ms < change { "C" } else { "G" };
+        assert_eq!(chord.chord, expected, "at {} ms", chord.start_ms);
+    }
 }
 
 #[test]
@@ -847,7 +815,7 @@ fn test_silence_is_no_chord() {
     let mut audio = synth_triad(60.0, MAJOR, 4.0, 0.0, sample_rate);
     audio.extend(vec![0.0f32; (4.0 * sample_rate) as usize]);
     let grid = fixed_grid(16, 500);
-    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, None, None);
+    let chords = detect_chords_with_grid(&audio, sample_rate, &grid, None);
     let tail = chords.iter().rev().find(|c| c.start_ms >= 5000).unwrap();
     assert_eq!(tail.chord, "N");
 }
@@ -932,22 +900,29 @@ fn test_note_onsets_do_not_drift_with_fractional_hop() {
 }
 
 #[test]
-fn a_tempo_tag_padded_with_spaces_is_read() {
+fn the_tempo_tag_of_vorbis_and_id3_files_is_read() {
     use lofty::config::WriteOptions;
     use lofty::prelude::*;
     use lofty::tag::{ItemKey, Tag, TagType};
 
-    let source =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test_sine_440hz.opus");
-    let path = std::env::temp_dir().join(format!("auralune_bpm_tag_{}.opus", std::process::id()));
-    std::fs::copy(source, &path).unwrap();
-    let mut tag = Tag::new(TagType::VorbisComments);
-    tag.insert_text(ItemKey::Bpm, " 128 ".to_string());
-    tag.insert_text(ItemKey::InitialKey, "Am".to_string());
-    tag.save_to_path(&path, WriteOptions::default()).unwrap();
+    for (extension, tag_type, key, text) in [
+        ("opus", TagType::VorbisComments, ItemKey::Bpm, " 128 "),
+        ("wav", TagType::Id3v2, ItemKey::IntegerBpm, "128"),
+    ] {
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/test_sine_440hz")
+            .with_extension(extension);
+        let name = format!("auralune_bpm_tag_{}.{extension}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        std::fs::copy(source, &path).unwrap();
+        let mut tag = Tag::new(tag_type);
+        tag.insert_text(key, text.to_string());
+        tag.insert_text(ItemKey::InitialKey, "Am".to_string());
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
 
-    let measured = measure_track_key_bpm(path.to_str().unwrap()).unwrap();
+        let measured = measure_track_key_bpm(path.to_str().unwrap()).unwrap();
 
-    let _ = std::fs::remove_file(&path);
-    assert_eq!(measured.bpm, Some(128.0));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(measured.bpm, Some(128.0), "{extension}");
+    }
 }

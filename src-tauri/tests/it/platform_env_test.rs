@@ -217,7 +217,7 @@ fn ytdlp_launch_args_always_name_the_runtime_explicitly() {
         ..Default::default()
     };
     assert_eq!(
-        ytdlp_launch_args(&deno).last().map(|s| s.to_os_string()),
+        ytdlp_launch_args(&deno).last().cloned(),
         Some(OsStr::new("deno:/data/bin/deno").to_os_string())
     );
 }

@@ -1,6 +1,9 @@
 //! What a refresh reports while it runs and when it ends.
 
-use super::*;
+use crate::scanner::ScanSummary;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 /// How much work a refresh does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,8 +17,7 @@ pub enum RefreshMode {
 }
 
 /// The step a running refresh is in, in order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefreshPhase {
     Preparing,
     Walking,
@@ -43,7 +45,7 @@ impl RefreshPhase {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RefreshProgress {
     pub phase: RefreshPhase,
     pub processed: usize,
@@ -80,6 +82,13 @@ impl RefreshSummary {
         self.tags_reread + self.missing_removed + self.relinked + self.duplicates_merged
     }
 
+    pub(super) fn add_scan(&mut self, scan: &ScanSummary) {
+        self.tags_reread += scan.new_or_updated_tracks;
+        self.relinked += scan.respelled;
+        self.errors += scan.errors;
+        self.cancelled |= scan.cancelled;
+    }
+
     /// Whether any track was added, re-read, moved, merged or removed.
     pub fn has_changes(&self) -> bool {
         self.change_count() > 0
@@ -87,15 +96,3 @@ impl RefreshSummary {
 }
 
 pub(super) type Reporter = Arc<dyn Fn(RefreshProgress) + Send + Sync>;
-
-pub(super) fn report(reporter: &Reporter, phase: RefreshPhase, processed: usize, total: usize) {
-    reporter(RefreshProgress {
-        phase,
-        processed,
-        total,
-    });
-}
-
-pub(super) fn is_cancelled(cancel: Option<&Arc<AtomicBool>>) -> bool {
-    cancel.is_some_and(|c| c.load(Ordering::Acquire))
-}

@@ -21,11 +21,7 @@ pub(super) async fn new_backup_path(
     app: &AppHandle,
     prefix: &'static str,
 ) -> Result<PathBuf, CommandError> {
-    let backups_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| CommandError::internal(format!("App data directory unavailable: {e}")))?
-        .join("backups");
+    let backups_dir = app.path().app_data_dir()?.join("backups");
     tokio::task::spawn_blocking(move || next_backup_path(&backups_dir, prefix)).await?
 }
 

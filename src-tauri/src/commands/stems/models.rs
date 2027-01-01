@@ -1,9 +1,11 @@
 //! AI model downloads/catalog and 4-stem separation & mixer controls.
 
 use super::super::error::CommandError;
+use super::super::paths;
 use crate::AppState;
 use audio_engine::lyrics_dictionary::LYRICS_DICTIONARY_ID;
 use audio_engine::stem_separator::{stem_limit_ms, stem_start_position};
+use audio_engine::sync::LockExt;
 use audio_engine::{
     AudioEngine, StemSeparator, list_available_model_packs, list_available_models,
     remove_model_file,
@@ -12,26 +14,36 @@ use domain::{
     AiModelFile, AiModelInfo, ModelPackInfo, PlaybackState, QueueItem, StemMixerState,
     StemSeparationData,
 };
-use downloads::DownloadProvider;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-use tauri::{Emitter, State};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, State};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct StemProgressPayload {
-    pub track_id: i64,
-    pub progress: f32,
-    pub message: String,
+const MODEL_DOWNLOAD_PROGRESS_EVENT: &str = "auralune://model-download-progress";
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
+
+#[derive(Clone, Serialize)]
+struct StemProgressPayload {
+    track_id: i64,
+    progress: f32,
+    message: String,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub struct ModelDownloadProgressPayload {
-    pub model_id: String,
-    pub downloaded_bytes: u64,
-    pub total_bytes: Option<u64>,
-    pub progress: f32,
-    pub status: String,
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ModelDownloadStatus {
+    Downloading,
+    Completed,
+}
+
+#[derive(Clone, Serialize)]
+struct ModelDownloadProgressPayload {
+    model_id: String,
+    downloaded_bytes: u64,
+    total_bytes: Option<u64>,
+    progress: f32,
+    status: ModelDownloadStatus,
 }
 
 /// Returns a list of installed and available AI models.
@@ -43,12 +55,7 @@ pub async fn list_ai_models() -> Result<Vec<AiModelInfo>, CommandError> {
 /// Deletes a downloaded AI model file from disk.
 #[tauri::command]
 pub async fn delete_ai_model(model_id: String) -> Result<(), CommandError> {
-    tokio::task::spawn_blocking(move || {
-        remove_model_file(&model_id)
-            .map(|_| ())
-            .map_err(CommandError::from)
-    })
-    .await?
+    tokio::task::spawn_blocking(move || Ok(remove_model_file(&model_id).map(|_| ())?)).await?
 }
 
 /// Downloads a model's file next to its final place and moves it there once its checksum matches.
@@ -82,11 +89,44 @@ async fn unpack_dictionary(archive: PathBuf, folder: PathBuf) -> Result<(), Comm
     .await?
 }
 
+/// Shows how far the download of a model is.
+fn download_progress(
+    app: AppHandle,
+    model_id: String,
+) -> Box<dyn Fn(u64, Option<u64>) + Send + Sync> {
+    let last_emit = Mutex::new(None::<Instant>);
+    Box::new(move |downloaded, total| {
+        let finished = total.is_some_and(|total| downloaded >= total);
+        {
+            let mut last_emit = last_emit.lock_safe();
+            if !finished && last_emit.is_some_and(|at| at.elapsed() < PROGRESS_INTERVAL) {
+                return;
+            }
+            *last_emit = Some(Instant::now());
+        }
+        let total_bytes = total;
+        // 1.0 means installed, which only the checksum can tell.
+        let progress = total.filter(|&total| total > 0).map_or(0.0, |total| {
+            (downloaded as f32 / total as f32).clamp(0.0, 0.99)
+        });
+        let _ = app.emit(
+            MODEL_DOWNLOAD_PROGRESS_EVENT,
+            ModelDownloadProgressPayload {
+                model_id: model_id.clone(),
+                downloaded_bytes: downloaded,
+                total_bytes,
+                progress,
+                status: ModelDownloadStatus::Downloading,
+            },
+        );
+    })
+}
+
 /// Downloads an AI model, verifying the checksum of every file.
 #[tauri::command]
 pub async fn download_ai_model(
     model_id: String,
-    app_handle: tauri::AppHandle,
+    app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     let catalog = audio_engine::get_default_model_catalog();
@@ -117,49 +157,14 @@ pub async fn download_ai_model(
             .map_err(|e| e.context(format!("Failed to download model {model_id}")))?;
     }
 
-    let app_handle_clone = app_handle.clone();
-    let m_id_clone = model_id.clone();
-    let cancel_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let started = std::time::Instant::now();
-    let last_emit = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-    const PROGRESS_EMIT_INTERVAL_MS: u64 = 200;
-
-    let provider = downloads::HttpDownloadProvider::new();
-    let _ = provider
+    let progress = download_progress(app_handle.clone(), model_id.clone());
+    downloads::HttpDownloadProvider::new()
         .download(
             &url,
             &dest_path,
             Some(&model.sha256),
-            cancel_flag,
-            Some(Box::new(move |downloaded, total| {
-                let elapsed = started.elapsed().as_millis() as u64;
-                let finished = total.is_some_and(|t| downloaded >= t);
-                let previous = last_emit.load(std::sync::atomic::Ordering::Relaxed);
-                if !finished && elapsed.saturating_sub(previous) < PROGRESS_EMIT_INTERVAL_MS {
-                    return;
-                }
-                last_emit.store(elapsed, std::sync::atomic::Ordering::Relaxed);
-                let progress = if let Some(tot) = total {
-                    if tot > 0 {
-                        // 1.0 means installed, which only the checksum can tell.
-                        (downloaded as f32 / tot as f32).clamp(0.0, 0.99)
-                    } else {
-                        0.0
-                    }
-                } else {
-                    0.0
-                };
-                let _ = app_handle_clone.emit(
-                    "auralune://model-download-progress",
-                    ModelDownloadProgressPayload {
-                        model_id: m_id_clone.clone(),
-                        downloaded_bytes: downloaded,
-                        total_bytes: total,
-                        progress,
-                        status: "downloading".to_string(),
-                    },
-                );
-            })),
+            Default::default(),
+            Some(progress),
         )
         .await
         .map_err(|e| {
@@ -172,13 +177,13 @@ pub async fn download_ai_model(
     state.sound_analysis.wake();
 
     let _ = app_handle.emit(
-        "auralune://model-download-progress",
+        MODEL_DOWNLOAD_PROGRESS_EVENT,
         ModelDownloadProgressPayload {
             model_id,
             downloaded_bytes: 0,
             total_bytes: None,
             progress: 1.0,
-            status: "completed".to_string(),
+            status: ModelDownloadStatus::Completed,
         },
     );
 
@@ -196,43 +201,29 @@ pub async fn list_model_packs() -> Result<Vec<ModelPackInfo>, CommandError> {
 pub async fn start_stem_separation(
     path: String,
     track_id: i64,
-    app_handle: tauri::AppHandle,
+    app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<StemSeparationData, CommandError> {
-    let path_clone = path.clone();
-    let app_handle_clone = app_handle.clone();
-
-    let separation = tokio::task::spawn_blocking(move || {
-        let resolved = crate::commands::paths::ensure_readable(
-            std::path::Path::new(&path_clone),
-            crate::commands::paths::AUDIO_EXTENSIONS,
-        )?;
-        StemSeparator::separate_track(
-            &resolved,
-            track_id,
-            Some(Box::new(move |progress, message| {
-                let _ = app_handle_clone.emit(
-                    "auralune://stem-progress",
-                    StemProgressPayload {
-                        track_id,
-                        progress,
-                        message: message.to_string(),
-                    },
-                );
-            })),
-        )
-        .map_err(|e| CommandError::from(e).context("Stem separation error"))
-    })
-    .await
-    .map_err(|e| CommandError::from(e).context("Separation thread error"))??;
-
-    // Store in SQLite
+    let separation = state
+        .try_blocking(move |_| {
+            let resolved = paths::ensure_readable(Path::new(&path), paths::AUDIO_EXTENSIONS)?;
+            let progress = move |progress, message: &str| {
+                let payload = StemProgressPayload {
+                    track_id,
+                    progress,
+                    message: message.to_string(),
+                };
+                let _ = app_handle.emit("auralune://stem-progress", payload);
+            };
+            StemSeparator::separate_track(&resolved, track_id, Some(Box::new(progress)))
+                .map_err(|e| CommandError::from(e).context("Stem separation error"))
+        })
+        .await?;
     state
         .db
         .save_stem_tracks(&separation)
         .await
         .map_err(|e| CommandError::from(e).context("Failed to save separated stem tracks"))?;
-
     Ok(separation)
 }
 
@@ -242,11 +233,7 @@ pub async fn get_track_stems(
     track_id: i64,
     state: State<'_, AppState>,
 ) -> Result<Option<StemSeparationData>, CommandError> {
-    state
-        .db
-        .get_stem_tracks(track_id)
-        .await
-        .map_err(CommandError::from)
+    Ok(state.db.get_stem_tracks(track_id).await?)
 }
 
 /// Returns where the stems of a track stop (ms), or null when they cover all of it. Answers before
@@ -279,78 +266,59 @@ pub async fn get_stem_limit(
     .await?)
 }
 
-/// Where stems start in place of the original track: what the caller asked for, else as it plays now.
-pub(super) struct StemStart {
-    pub(super) original_uri: Option<String>,
-    pub(super) position: Option<Duration>,
-    pub(super) playing: bool,
+/// The song that stems stand for, so that it can come back after them. Blocking: asks the engine.
+pub(super) fn original_uri(engine: &AudioEngine, library_path: Option<String>) -> Option<String> {
+    library_path
+        .or_else(|| engine.current_uri())
+        .or_else(|| engine.current_item().map(|item| item.uri))
 }
 
-impl StemStart {
-    /// Blocking: asks the engine.
-    pub(super) fn new(
-        engine: &AudioEngine,
-        library_path: Option<String>,
-        seek_position_ms: Option<u64>,
-        start_playing: Option<bool>,
-    ) -> Self {
-        Self {
-            original_uri: library_path
-                .or_else(|| engine.current_uri())
-                .or_else(|| engine.current_item().map(|item| item.uri)),
-            position: seek_position_ms
-                .map(Duration::from_millis)
-                .or_else(|| engine.position())
-                .map(stem_start_position),
-            playing: start_playing.unwrap_or_else(|| engine.state() == PlaybackState::Playing),
-        }
-    }
+/// Shows `item` as the song that plays.
+pub(super) async fn show_item(state: &AppState, item: QueueItem) -> Result<(), CommandError> {
+    state
+        .run_blocking(move |state| {
+            state.engine.set_active_item(item.clone());
+            crate::commands::playback::sync_mpris_from_queue_item(&item, state);
+        })
+        .await
 }
 
-/// Loads multi-track stem audio into the real-time audio pipeline.
+/// Loads multi-track stem audio into the real-time audio pipeline, in place of the song as it plays
+/// now.
 #[tauri::command]
 pub async fn load_track_stems(
     track_id: i64,
-    seek_position_ms: Option<u64>,
-    start_playing: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<StemMixerState, CommandError> {
     let stems = state.db.get_stem_tracks(track_id).await?.ok_or_else(|| {
         CommandError::not_found("No separated stems for this track. Start the separation first.")
     })?;
+    let track = state.db.get_track_by_id(track_id).await.ok().flatten();
+    let library_path = track.as_ref().map(|track| track.path.clone());
+    let mixer_state = state
+        .try_blocking(move |state| {
+            let engine = &state.engine;
+            let mixer_state = StemMixerState {
+                enabled: true,
+                ..engine.get_stem_mixer_state()
+            };
+            engine.load_stems(
+                &stems,
+                mixer_state.clone(),
+                original_uri(engine, library_path),
+                engine.position().map(stem_start_position),
+                engine.state() == PlaybackState::Playing,
+            )?;
+            Ok::<_, CommandError>(mixer_state)
+        })
+        .await?;
 
-    let orig_track = state.db.get_track_by_id(track_id).await.ok().flatten();
-    let library_path = orig_track.as_ref().map(|t| t.path.clone());
-
-    let engine = state.engine.clone();
-    let mixer_state = tokio::task::spawn_blocking(move || {
-        let mixer_state = StemMixerState {
-            enabled: true,
-            ..engine.get_stem_mixer_state()
-        };
-        let start = StemStart::new(&engine, library_path, seek_position_ms, start_playing);
-        engine.load_stems(
-            &stems,
-            mixer_state.clone(),
-            start.original_uri,
-            start.position,
-            start.playing,
-        )?;
-        Ok::<_, CommandError>(mixer_state)
-    })
-    .await??;
-
-    if let Some(track) = orig_track {
-        let queue_item = QueueItem {
+    if let Some(track) = track {
+        let item = QueueItem {
             id: format!("stems-track-{track_id}"),
             ..state.db.queue_item_for_track(&track).await
         };
-        let state = state.inner().clone();
-        tokio::task::spawn_blocking(move || {
-            state.engine.set_active_item(queue_item.clone());
-            crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
-        })
-        .await?;
+        show_item(&state, item).await?;
     }
     Ok(mixer_state)
 }
@@ -362,9 +330,8 @@ pub async fn set_stem_mixer_state(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     state
-        .run_in_order(move |state| state.engine.set_stem_mixer_state(state_payload))
-        .await?
-        .map_err(CommandError::from)
+        .try_in_order(move |state| state.engine.set_stem_mixer_state(state_payload))
+        .await
 }
 
 /// Returns current stem mixer volume levels and channel routing.
@@ -373,7 +340,7 @@ pub async fn get_stem_mixer_state(
     state: State<'_, AppState>,
 ) -> Result<StemMixerState, CommandError> {
     // In turn: a mixer opened right after a change must show it.
-    Ok(state
+    state
         .run_in_order(|state| state.engine.get_stem_mixer_state())
-        .await?)
+        .await
 }

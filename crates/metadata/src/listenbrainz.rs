@@ -1,64 +1,49 @@
 use crate::ScrobbleError;
-use serde::{Deserialize, Serialize};
-use tracing::{debug, error, info};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tracing::{error, info};
 
-/// Track metadata sent over the ListenBrainz (MetaBrainz) protocol.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AdditionalInfoPayload {
-    pub media_player: String,
-    pub submission_client: String,
-    pub submission_client_version: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub recording_mbid: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub release_mbid: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub duration_ms: Option<u64>,
+#[derive(Debug, Deserialize)]
+struct TokenCheck {
+    message: Option<String>,
+    valid: bool,
+    user_name: Option<String>,
 }
 
-impl Default for AdditionalInfoPayload {
-    fn default() -> Self {
-        Self {
-            media_player: "Auralune".to_string(),
-            submission_client: "Auralune".to_string(),
-            submission_client_version: env!("CARGO_PKG_VERSION").to_string(),
-            recording_mbid: None,
-            release_mbid: None,
-            duration_ms: None,
-        }
+/// The `submit-listens` body: a finished play when `listened_at` is known, or else the song
+/// playing now.
+pub fn listen_body(
+    artist: &str,
+    title: &str,
+    album: Option<&str>,
+    duration_ms: Option<u64>,
+    listened_at: Option<u64>,
+) -> Value {
+    let mut track = json!({
+        "artist_name": artist,
+        "track_name": title,
+        "additional_info": {
+            "media_player": "Auralune",
+            "submission_client": "Auralune",
+            "submission_client_version": env!("CARGO_PKG_VERSION"),
+        },
+    });
+    if let Some(album) = album {
+        track["release_name"] = album.into();
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TrackMetadataPayload {
-    pub artist_name: String,
-    pub track_name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub release_name: Option<String>,
-    #[serde(default)]
-    pub additional_info: AdditionalInfoPayload,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ListenItemPayload {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub listened_at: Option<u64>,
-    pub track_metadata: TrackMetadataPayload,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SubmitListensRequest {
-    /// Type: "single" (a finished play) or "playing_now" (the track playing now)
-    pub listen_type: String,
-    pub payload: Vec<ListenItemPayload>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ValidateTokenResponse {
-    pub code: Option<i64>,
-    pub message: Option<String>,
-    pub valid: bool,
-    pub user_name: Option<String>,
+    if let Some(duration_ms) = duration_ms {
+        track["additional_info"]["duration_ms"] = duration_ms.into();
+    }
+    match listened_at {
+        Some(at) => json!({
+            "listen_type": "single",
+            "payload": [{ "listened_at": at, "track_metadata": track }],
+        }),
+        None => json!({
+            "listen_type": "playing_now",
+            "payload": [{ "track_metadata": track }],
+        }),
+    }
 }
 
 /// ListenBrainz scrobbler client (the open MetaBrainz ecosystem).
@@ -117,7 +102,7 @@ impl ListenBrainzClient {
             )));
         }
 
-        let body: ValidateTokenResponse = res.json().await.map_err(|e| {
+        let body: TokenCheck = res.json().await.map_err(|e| {
             ScrobbleError::Parse(format!("Failed to parse the ListenBrainz response: {e}"))
         })?;
 
@@ -141,12 +126,8 @@ impl ListenBrainzClient {
         album: Option<&str>,
         duration_ms: Option<u64>,
     ) -> Result<(), ScrobbleError> {
-        self.submit(
-            token,
-            None,
-            track_payload(artist, title, album, duration_ms),
-        )
-        .await
+        self.submit(token, listen_body(artist, title, album, duration_ms, None))
+            .await
     }
 
     /// Sends a played track (scrobble) to ListenBrainz.
@@ -159,44 +140,21 @@ impl ListenBrainzClient {
         listened_at: u64,
         duration_ms: Option<u64>,
     ) -> Result<(), ScrobbleError> {
-        let track = track_payload(artist, title, album, duration_ms);
-        self.submit(token, Some(listened_at), track).await
+        let body = listen_body(artist, title, album, duration_ms, Some(listened_at));
+        self.submit(token, body).await
     }
 
-    /// A finished play when `listened_at` is known, or else the song playing now. Sent once:
-    /// repeating a request that timed out could count a play twice.
-    async fn submit(
-        &self,
-        token: &str,
-        listened_at: Option<u64>,
-        track_metadata: TrackMetadataPayload,
-    ) -> Result<(), ScrobbleError> {
-        let clean_token = token.trim();
-        if clean_token.is_empty() {
+    /// Sent once: repeating a request that timed out could count a play twice.
+    async fn submit(&self, token: &str, body: Value) -> Result<(), ScrobbleError> {
+        let token = token.trim();
+        if token.is_empty() {
             return Ok(());
         }
-
-        let listen_type = if listened_at.is_some() {
-            "single"
-        } else {
-            "playing_now"
-        };
-        let label = format!(
-            "{} - {}",
-            track_metadata.artist_name, track_metadata.track_name
-        );
-        let body = SubmitListensRequest {
-            listen_type: listen_type.to_string(),
-            payload: vec![ListenItemPayload {
-                listened_at,
-                track_metadata,
-            }],
-        };
-
+        let listen_type = body["listen_type"].as_str().unwrap_or_default();
         let res = self
             .client()?
             .post(format!("{}/submit-listens", self.base_url))
-            .header("Authorization", format!("Token {clean_token}"))
+            .header("Authorization", format!("Token {token}"))
             .json(&body)
             .send()
             .await
@@ -212,28 +170,7 @@ impl ListenBrainzClient {
                 "ListenBrainz error ({status}): {text}"
             )));
         }
-        if listened_at.is_some() {
-            info!("Scrobbled the track to ListenBrainz: {label}");
-        } else {
-            debug!("Sent the 'playing_now' status to ListenBrainz: {label}");
-        }
+        info!("ListenBrainz accepted {listen_type}");
         Ok(())
-    }
-}
-
-fn track_payload(
-    artist: &str,
-    title: &str,
-    album: Option<&str>,
-    duration_ms: Option<u64>,
-) -> TrackMetadataPayload {
-    TrackMetadataPayload {
-        artist_name: artist.to_string(),
-        track_name: title.to_string(),
-        release_name: album.map(str::to_string),
-        additional_info: AdditionalInfoPayload {
-            duration_ms,
-            ..Default::default()
-        },
     }
 }

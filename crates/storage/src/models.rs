@@ -19,6 +19,13 @@ pub enum StorageError {
     Domain(#[from] domain::DomainError),
 }
 
+impl StorageError {
+    /// A request that cannot be carried out, with the reason for the listener.
+    pub(crate) fn invalid(reason: impl Into<String>) -> Self {
+        domain::DomainError::Validation(reason.into()).into()
+    }
+}
+
 /// Version of the tag fields the scanner extracts. Bump it when the scanner starts reading a new
 /// tag (e.g. genre): rows with an older `tag_version` are re-read on the next scan even when the
 /// file is unchanged.
@@ -47,67 +54,36 @@ pub struct TrackRecord {
     pub bit_depth: Option<i64>,
     pub file_size: i64,
     pub modified_time: i64,
-    #[sqlx(default)]
     pub is_favorite: Option<bool>,
-    #[sqlx(default)]
     pub play_count: Option<i64>,
-    #[sqlx(default)]
     pub last_played_at: Option<i64>,
-    #[sqlx(default)]
     pub total_play_time_ms: Option<i64>,
-    #[sqlx(default)]
     pub bpm: Option<f64>,
-    #[sqlx(default)]
     pub initial_key: Option<String>,
-    #[sqlx(default)]
     pub replaygain_track_gain: Option<f64>,
-    #[sqlx(default)]
     pub replaygain_track_peak: Option<f64>,
-    #[sqlx(default)]
     pub rating: Option<i64>,
     /// Unix seconds when the track first entered the library (kept across rescans).
-    #[sqlx(default)]
-    #[serde(default)]
     pub added_at: Option<i64>,
     /// Primary genre tag, filled by the scanner (`None` until the track is re-read).
-    #[sqlx(default)]
-    #[serde(default)]
     pub genre: Option<String>,
     /// Tag-reader version that produced this row (see [`CURRENT_TAG_VERSION`]).
-    #[sqlx(default)]
-    #[serde(default)]
     pub tag_version: Option<i64>,
     /// Raw `ALBUMARTIST` tag, `None` when the file has none (album grouping decides then).
-    #[sqlx(default)]
-    #[serde(default)]
     pub album_artist_tag: Option<String>,
     /// Compilation flag (`COMPILATION`, iTunes `cpil`, ID3 `TCMP`).
-    #[sqlx(default)]
-    #[serde(default)]
     pub is_compilation: Option<bool>,
     /// FLAC STREAMINFO audio MD5 (hex), `None` for other formats or when not set.
-    #[sqlx(default)]
-    #[serde(default)]
     pub audio_md5: Option<String>,
     /// Release year from the track's tags, `None` when absent.
-    #[sqlx(default)]
-    #[serde(default)]
     pub year: Option<i64>,
     /// Composers from the tags, several joined with `; `.
-    #[sqlx(default)]
-    #[serde(default)]
     pub composer: Option<String>,
     /// Download/origin marker (`None` = local file, `Some("ytdlp")` = downloaded via yt-dlp).
-    #[sqlx(default)]
-    #[serde(default)]
     pub source: Option<String>,
     /// Source URL recorded when the track was downloaded.
-    #[sqlx(default)]
-    #[serde(default)]
     pub source_url: Option<String>,
     /// Tells the embedded picture apart from those of other songs, `None` when there is none.
-    #[sqlx(default)]
-    #[serde(default)]
     pub cover_hash: Option<String>,
 }
 
@@ -175,13 +151,6 @@ pub struct AlbumCoverLookupContext {
     pub release_mbid: Option<String>,
 }
 
-/// An artist record in the database.
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
-pub struct ArtistRecord {
-    pub id: i64,
-    pub name: String,
-}
-
 /// A DSP preset record in the database.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
 pub struct DspPresetRecord {
@@ -233,11 +202,9 @@ pub struct CachedTrackTranscription {
 /// A cached spectral waveform profile (`track_waveforms`).
 #[derive(Debug, Clone, FromRow, PartialEq)]
 pub struct CachedTrackWaveform {
-    pub sample_count: i64,
     pub peaks_json: String,
     pub bands_json: String,
     pub analyzer_version: String,
-    pub file_modified_time: i64,
 }
 
 /// Prepared scanned track payload for batched database persistence.
@@ -255,7 +222,6 @@ pub struct ScannedTrack {
 #[derive(Debug, Clone)]
 pub struct TrackScanEntry {
     pub id: i64,
-    pub album_id: Option<i64>,
     pub file_size: i64,
     pub modified_time: i64,
     pub tag_version: i64,
@@ -307,12 +273,12 @@ impl From<&domain::listening::PlayUpdate> for PlayEventUpsert {
             play_key: u.play_key.clone(),
             track_id: u.track_id,
             started_at: u.started_at,
-            ended_at: u.ended_at,
+            ended_at: u.end.map(|end| end.at),
             utc_offset_min: u.utc_offset_min,
             listened_ms: u.listened_ms as i64,
             track_duration_ms: u.track_duration_ms as i64,
-            end_position_ms: u.end_position_ms.map(|p| p as i64),
-            end_reason: u.end_reason.map(|r| r.as_str().to_string()),
+            end_position_ms: u.end.map(|end| end.position_ms as i64),
+            end_reason: u.end.map(|end| end.reason.as_str().to_string()),
             counted: u.counted,
             seek_count: i64::from(u.seek_count),
             pause_count: i64::from(u.pause_count),
@@ -353,7 +319,7 @@ pub struct TrackMetadataUpdate<'a> {
 }
 
 /// How many library tracks use one file format.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromRow)]
 pub struct LibraryFormatCount {
     /// Upper-case format name; `OTHER` when the file has none.
     pub format: String,

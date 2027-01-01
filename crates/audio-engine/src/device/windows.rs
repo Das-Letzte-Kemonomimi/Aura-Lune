@@ -48,25 +48,6 @@ fn default_windows_endpoint_id() -> Option<String> {
     }
 }
 
-pub(super) fn list_cards() -> Result<Vec<AudioCard>, AudioEngineError> {
-    Ok(Vec::new())
-}
-
-pub(super) fn set_card_profile(
-    _card_name: &str,
-    _profile_name: &str,
-) -> Result<(), AudioEngineError> {
-    Err(AudioEngineError::Validation(
-        "Sound card profiles are only supported on Linux (PipeWire/PulseAudio)".to_string(),
-    ))
-}
-
-pub(super) fn disable_pro_audio(_card_name: &str) -> Result<String, AudioEngineError> {
-    Err(AudioEngineError::Validation(
-        "Sound card profiles are only supported on Linux (PipeWire/PulseAudio)".to_string(),
-    ))
-}
-
 fn device_id_from_props(device: &gst::Device) -> String {
     if let Some(props) = device.properties() {
         for key in ["wasapi2.device.id", "device.strid", "device.id"] {
@@ -167,35 +148,43 @@ fn query_audio_sinks() -> Vec<(gst::Device, WindowsDeviceCandidate)> {
     selected.into_iter().map(|idx| raw[idx].clone()).collect()
 }
 
-pub(super) fn list_sinks() -> Result<Vec<AudioSink>, AudioEngineError> {
-    let mut sinks = Vec::new();
-    for (device, candidate) in query_audio_sinks() {
-        let props = device.properties();
-        let kind = classify_windows_sink(&candidate.label, props.as_ref());
-        let (sample_rate_hz, sample_format) = sample_rate_and_format(&device);
-        sinks.push(AudioSink {
-            name: candidate.id,
-            label: candidate.label,
-            detail: candidate.api,
-            kind,
-            sample_rate_hz,
-            sample_format,
-        });
+const NO_CARD_PROFILES: &str =
+    "Sound card profiles are only supported on Linux (PipeWire/PulseAudio)";
+
+impl DeviceManager {
+    pub fn list_cards() -> Result<Vec<AudioCard>, AudioEngineError> {
+        Ok(Vec::new())
     }
-    Ok(sinks)
-}
 
-pub(super) fn default_sink() -> Option<String> {
-    let candidates: Vec<WindowsDeviceCandidate> = query_audio_sinks()
-        .into_iter()
-        .map(|(_, candidate)| candidate)
-        .collect();
-    DeviceManager::resolve_windows_default_sink(
-        &candidates,
-        default_windows_endpoint_id().as_deref(),
-    )
-}
+    pub fn set_card_profile(_card_name: &str, _profile_name: &str) -> Result<(), AudioEngineError> {
+        Err(AudioEngineError::Validation(NO_CARD_PROFILES.to_string()))
+    }
 
-pub(super) fn sink_exists(name: &str) -> bool {
-    list_sinks().is_ok_and(|sinks| sinks.iter().any(|s| s.name == name))
+    pub fn disable_pro_audio(_card_name: &str) -> Result<String, AudioEngineError> {
+        Err(AudioEngineError::Validation(NO_CARD_PROFILES.to_string()))
+    }
+
+    pub fn list_sinks() -> Result<Vec<AudioSink>, AudioEngineError> {
+        let sink = |(device, candidate): (gst::Device, WindowsDeviceCandidate)| {
+            let kind = classify_windows_sink(&candidate.label, device.properties().as_ref());
+            let (sample_rate_hz, sample_format) = sample_rate_and_format(&device);
+            AudioSink {
+                name: candidate.id,
+                label: candidate.label,
+                detail: candidate.api,
+                kind,
+                sample_rate_hz,
+                sample_format,
+            }
+        };
+        Ok(query_audio_sinks().into_iter().map(sink).collect())
+    }
+
+    pub fn default_sink() -> Option<String> {
+        let candidates: Vec<WindowsDeviceCandidate> = query_audio_sinks()
+            .into_iter()
+            .map(|(_, candidate)| candidate)
+            .collect();
+        Self::resolve_windows_default_sink(&candidates, default_windows_endpoint_id().as_deref())
+    }
 }

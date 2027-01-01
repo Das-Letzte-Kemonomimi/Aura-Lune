@@ -1,21 +1,27 @@
 //! AudioProcessor implementation for the SoundTouch library.
 
 use crate::ffi::*;
-use dsp_api::{
-    AudioFormat, AudioProcessor, DspEngine, DspError, DspParams, ProcessStatus,
-    semitones_to_pitch_ratio,
-};
+use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams};
 use tracing::debug;
 
 /// DSP processor based on SoundTouch.
 pub struct SoundTouchProcessor {
-    handle: Option<SoundTouchHandle>,
-    format: Option<AudioFormat>,
     params: DspParams,
-    out_buffer: Vec<f32>,
+    /// `None` until `prepare`.
+    stretcher: Option<Stretcher>,
 }
 
-unsafe impl Send for SoundTouchProcessor {}
+impl SoundTouchProcessor {
+    pub fn new() -> Self {
+        Self {
+            params: DspParams {
+                engine: DspEngine::SoundTouch,
+                ..Default::default()
+            },
+            stretcher: None,
+        }
+    }
+}
 
 impl Default for SoundTouchProcessor {
     fn default() -> Self {
@@ -23,69 +29,35 @@ impl Default for SoundTouchProcessor {
     }
 }
 
-impl SoundTouchProcessor {
-    pub fn new() -> Self {
-        Self {
-            handle: None,
-            format: None,
-            params: DspParams {
-                engine: DspEngine::SoundTouch,
-                ..Default::default()
-            },
-            out_buffer: Vec::new(),
-        }
-    }
-
-    /// Appends everything the library has ready to `output`. `false` when there was nothing.
-    fn retrieve_available(
-        &mut self,
-        handle: SoundTouchHandle,
-        channels: usize,
-        output: &mut Vec<f32>,
-    ) -> bool {
-        let max_frames = (self.out_buffer.len() / channels) as u32;
-        let mut any = false;
-        loop {
-            let received = unsafe {
-                soundtouch_receive_samples(handle, self.out_buffer.as_mut_ptr(), max_frames)
-            } as usize;
-            if received == 0 {
-                return any;
-            }
-            any = true;
-            output.extend_from_slice(&self.out_buffer[..received * channels]);
-        }
+fn error(message: &str) -> DspError {
+    DspError::Internal {
+        engine: DspEngine::SoundTouch.as_str(),
+        message: message.to_string(),
     }
 }
 
-impl Drop for SoundTouchProcessor {
+/// An instance of the library and the buffer it writes to.
+struct Stretcher {
+    /// Never null.
+    handle: SoundTouchHandle,
+    channels: usize,
+    out_buffer: Vec<f32>,
+}
+
+// The handle points to a C++ instance that only this value owns and that Drop frees.
+unsafe impl Send for Stretcher {}
+
+impl Drop for Stretcher {
     fn drop(&mut self) {
-        if let Some(h) = self.handle.take() {
-            unsafe {
-                soundtouch_destroy(h);
-            }
-        }
+        unsafe { soundtouch_destroy(self.handle) };
     }
 }
 
-impl AudioProcessor for SoundTouchProcessor {
-    fn name(&self) -> &'static str {
-        "SoundTouch"
-    }
-
-    fn prepare(&mut self, format: AudioFormat, max_block_frames: usize) -> Result<(), DspError> {
-        if let Some(old) = self.handle.take() {
-            unsafe {
-                soundtouch_destroy(old);
-            }
-        }
-
+impl Stretcher {
+    fn new(format: AudioFormat, max_block_frames: usize) -> Result<Self, DspError> {
         let handle = unsafe { soundtouch_create() };
         if handle.is_null() {
-            return Err(DspError::Internal {
-                engine: "SoundTouch",
-                message: "Failed to create a SoundTouch instance".to_string(),
-            });
+            return Err(error("Failed to create a SoundTouch instance"));
         }
 
         unsafe {
@@ -100,14 +72,58 @@ impl AudioProcessor for SoundTouchProcessor {
             soundtouch_set_setting(handle, SETTING_USE_QUICKSEEK, 0);
         }
 
-        self.handle = Some(handle);
-        self.format = Some(format);
-        let safe_block = max_block_frames.max(1024);
-        self.out_buffer = vec![0.0f32; safe_block * format.channels as usize * 4];
+        let channels = format.channels as usize;
+        Ok(Self {
+            handle,
+            channels,
+            out_buffer: vec![0.0; max_block_frames.max(1024) * channels * 4],
+        })
+    }
 
-        // Apply the initial parameters
-        self.set_params(self.params)?;
+    fn set_params(&self, params: &DspParams) {
+        // (sequence, seek window, overlap) in ms, adapted to the tempo for polyphonic music
+        let (sequence, seek_window, overlap) = if params.tempo_ratio < 0.75 {
+            // A longer sequence and a steadier seek window remove wave jitter and metallic flutter
+            (75, 25, 14)
+        } else {
+            // Standard SoundTouch characteristics for music (0 = automatic)
+            (0, 0, 8)
+        };
+        unsafe {
+            soundtouch_set_rate(self.handle, params.rate_ratio);
+            soundtouch_set_tempo(self.handle, params.tempo_ratio);
+            soundtouch_set_pitch(self.handle, params.pitch_scale());
+            soundtouch_set_setting(self.handle, SETTING_SEQUENCE_MS, sequence);
+            soundtouch_set_setting(self.handle, SETTING_SEEKWINDOW_MS, seek_window);
+            soundtouch_set_setting(self.handle, SETTING_OVERLAP_MS, overlap);
+        }
+    }
 
+    /// Appends everything the library has ready to `output`.
+    fn retrieve_available(&mut self, output: &mut Vec<f32>) {
+        let max_frames = (self.out_buffer.len() / self.channels) as u32;
+        loop {
+            let received = unsafe {
+                soundtouch_receive_samples(self.handle, self.out_buffer.as_mut_ptr(), max_frames)
+            } as usize;
+            if received == 0 {
+                return;
+            }
+            output.extend_from_slice(&self.out_buffer[..received * self.channels]);
+        }
+    }
+}
+
+impl AudioProcessor for SoundTouchProcessor {
+    fn name(&self) -> &'static str {
+        DspEngine::SoundTouch.as_str()
+    }
+
+    fn prepare(&mut self, format: AudioFormat, max_block_frames: usize) -> Result<(), DspError> {
+        self.stretcher = None;
+        let stretcher = Stretcher::new(format, max_block_frames)?;
+        stretcher.set_params(&self.params);
+        self.stretcher = Some(stretcher);
         debug!(
             "Initialised SoundTouchProcessor for {} Hz, {} channels (AA 128-tap, exact seek)",
             format.sample_rate, format.channels
@@ -118,96 +134,42 @@ impl AudioProcessor for SoundTouchProcessor {
     fn set_params(&mut self, params: DspParams) -> Result<(), DspError> {
         params.validate()?;
         self.params = params;
-
-        if let Some(handle) = self.handle {
-            let pitch_ratio = semitones_to_pitch_ratio(params.pitch_semitones);
-            unsafe {
-                soundtouch_set_rate(handle, params.rate_ratio);
-                soundtouch_set_tempo(handle, params.tempo_ratio);
-                soundtouch_set_pitch(handle, pitch_ratio);
-
-                // Adapt the parameters to the tempo for polyphonic music
-                if params.tempo_ratio < 0.75 {
-                    // A longer sequence and a steadier seek window remove wave jitter and metallic flutter
-                    soundtouch_set_setting(handle, SETTING_SEQUENCE_MS, 75);
-                    soundtouch_set_setting(handle, SETTING_SEEKWINDOW_MS, 25);
-                    soundtouch_set_setting(handle, SETTING_OVERLAP_MS, 14);
-                } else {
-                    // Standard SoundTouch characteristics for music
-                    soundtouch_set_setting(handle, SETTING_SEQUENCE_MS, 0);
-                    soundtouch_set_setting(handle, SETTING_SEEKWINDOW_MS, 0);
-                    soundtouch_set_setting(handle, SETTING_OVERLAP_MS, 8);
-                }
-            }
+        if let Some(stretcher) = &self.stretcher {
+            stretcher.set_params(&params);
         }
         Ok(())
     }
 
-    fn process(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<ProcessStatus, DspError> {
-        let handle = self.handle.ok_or_else(|| DspError::Internal {
-            engine: "SoundTouch",
-            message: "Processor not prepared (call prepare)".into(),
-        })?;
-
-        let format = self
-            .format
-            .ok_or_else(|| DspError::FormatError("No prepared format".into()))?;
-        let channels = format.channels as usize;
-
-        if input.is_empty() {
-            return Ok(ProcessStatus::Buffering);
-        }
-
-        let num_frames = input.len() / channels;
-
-        unsafe {
-            soundtouch_put_samples(handle, input.as_ptr(), num_frames as u32);
-        }
-
-        if self.retrieve_available(handle, channels, output) {
-            Ok(ProcessStatus::Ok)
-        } else {
-            Ok(ProcessStatus::Buffering)
-        }
+    fn process(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<(), DspError> {
+        let Some(stretcher) = &mut self.stretcher else {
+            return Err(error("Processor not prepared (call prepare)"));
+        };
+        let frames = (input.len() / stretcher.channels) as u32;
+        unsafe { soundtouch_put_samples(stretcher.handle, input.as_ptr(), frames) };
+        stretcher.retrieve_available(output);
+        Ok(())
     }
 
     fn latency_frames(&self) -> usize {
-        if let Some(handle) = self.handle {
-            let latency = unsafe { soundtouch_get_setting(handle, SETTING_INITIAL_LATENCY) };
+        self.stretcher.as_ref().map_or(0, |stretcher| {
+            let latency =
+                unsafe { soundtouch_get_setting(stretcher.handle, SETTING_INITIAL_LATENCY) };
             usize::try_from(latency).unwrap_or(0)
-        } else {
-            0
-        }
+        })
     }
 
     fn reset(&mut self) -> Result<(), DspError> {
-        if let Some(handle) = self.handle {
-            unsafe {
-                soundtouch_clear(handle);
-            }
+        if let Some(stretcher) = &self.stretcher {
+            unsafe { soundtouch_clear(stretcher.handle) };
         }
         Ok(())
     }
 
-    fn drain(&mut self, output: &mut Vec<f32>) -> Result<ProcessStatus, DspError> {
-        let handle = match self.handle {
-            Some(h) => h,
-            None => return Ok(ProcessStatus::Eos),
-        };
-        let format = match self.format {
-            Some(f) => f,
-            None => return Ok(ProcessStatus::Eos),
-        };
-        let channels = format.channels as usize;
-
-        unsafe {
-            soundtouch_flush(handle);
+    fn drain(&mut self, output: &mut Vec<f32>) -> Result<(), DspError> {
+        if let Some(stretcher) = &mut self.stretcher {
+            unsafe { soundtouch_flush(stretcher.handle) };
+            stretcher.retrieve_available(output);
         }
-
-        if self.retrieve_available(handle, channels, output) {
-            Ok(ProcessStatus::Ok)
-        } else {
-            Ok(ProcessStatus::Eos)
-        }
+        Ok(())
     }
 }

@@ -31,7 +31,7 @@ fn registered_commands() -> BTreeSet<String> {
             .expect("closing of generate_handler!");
     lib_rs[start..end]
         .split(',')
-        .map(|s| s.trim())
+        .map(str::trim)
         .filter(|s| !s.is_empty() && !s.starts_with("//"))
         .map(|s| s.rsplit("::").next().unwrap().to_string())
         .collect()
@@ -188,8 +188,10 @@ fn frontend_setting_keys(name: &str) -> BTreeSet<String> {
     let list = source
         .split_once(&format!("export const {name} = ["))
         .and_then(|(_, rest)| rest.split_once(']'))
-        .map(|(list, _)| list)
-        .unwrap_or_else(|| panic!("settings.ts must export {name}"));
+        .map_or_else(
+            || panic!("settings.ts must export {name}"),
+            |(list, _)| list,
+        );
     list.split('\'')
         .skip(1)
         .step_by(2)

@@ -366,7 +366,7 @@ fn a_switch_that_fails_after_the_next_track_took_over_still_moves_on_to_it() {
 
     // The switch runs off the ticker thread, as in the app, and outlasts the first track.
     let switching = engine.clone();
-    let switch = std::thread::spawn(move || switching.play_index(2));
+    let switch = std::thread::spawn(move || switching.play_index_at(2, None));
     run_until(&engine, |_| switch.is_finished());
     assert!(switch.join().expect("switch thread").is_err());
 
@@ -403,7 +403,7 @@ fn a_file_the_processing_chain_has_to_resample_is_not_called_bit_perfect() {
 
     run_until(&engine, reached(500));
     assert!(resampled(&engine));
-    engine.play_index(1).expect("next");
+    engine.play_index_at(1, None).expect("next");
     run_until(&engine, reached(500));
     assert!(!resampled(&engine));
     engine.stop().expect("stop");

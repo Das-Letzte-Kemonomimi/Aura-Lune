@@ -222,7 +222,7 @@ fn the_same_length_wins_over_the_single_and_the_single_over_a_compilation() {
     let live = song("Song", "Auralune", "Live in Oslo", 200_000);
 
     let album_of = |songs: &[StoreSong]| wanted.pick(songs).map(|song| song.duration_ms);
-    assert_eq!(album_of(&[far_single.clone(), hits.clone()]), Some(200_000));
+    assert_eq!(album_of(&[far_single, hits.clone()]), Some(200_000));
     assert_eq!(album_of(&[hits, single]), Some(201_000));
     assert_eq!(album_of(&[live]), None);
 }

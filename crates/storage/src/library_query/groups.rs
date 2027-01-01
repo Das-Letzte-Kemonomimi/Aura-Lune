@@ -24,15 +24,15 @@ impl Database {
         let on_page = if q.group_by.as_deref() == Some("album") {
             let ids: Vec<i64> = distinct.iter().filter_map(|key| key.parse().ok()).collect();
             let _ = args.add(json_array(&ids));
-            let known = "t.album_id IN (SELECT value FROM json_each(?))";
+            let known = listed("t.album_id");
             if ids.len() == distinct.len() {
-                known.to_string()
+                known
             } else {
                 format!("({known} OR t.album_id IS NULL)")
             }
         } else {
             let _ = args.add(json_array(&distinct));
-            format!("{key_sql} IN (SELECT value FROM json_each(?))")
+            listed(key_sql)
         };
         let sql = format!(
             "SELECT {key_sql} AS group_key, COUNT(*), COALESCE(SUM(t.duration_ms), 0) \
@@ -56,7 +56,7 @@ impl Database {
             let (count, duration_ms) = totals.get(key).copied().unwrap_or_default();
             groups.push(LibraryTrackGroup {
                 key: key.clone(),
-                track_count: count.max(0) as u64,
+                track_count: count as u64,
                 duration_ms,
                 page_rows: 1,
             });
@@ -77,11 +77,7 @@ impl Database {
         now_secs: i64,
     ) -> Result<Vec<(String, u64)>, StorageError> {
         let (filter_sql, args) = where_sql(q, scope, now_secs);
-        let dir = if q.sort_order.eq_ignore_ascii_case("desc") {
-            "DESC"
-        } else {
-            "ASC"
-        };
+        let dir = sort_dir(q);
         let sql = format!(
             "SELECT UPPER(SUBSTR({col}, 1, 1)) AS first_char, COUNT(*) \
              {} {filter_sql} \
@@ -101,7 +97,7 @@ impl Database {
             if !out.iter().any(|(seen, _)| *seen == bucket) {
                 out.push((bucket, offset));
             }
-            offset += count.max(0) as u64;
+            offset += count as u64;
         }
         Ok(out)
     }

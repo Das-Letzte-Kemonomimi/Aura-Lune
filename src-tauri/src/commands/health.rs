@@ -3,12 +3,12 @@
 
 use super::error::CommandError;
 use crate::AppState;
-use crate::updater::{BuildInfo, InstallKind};
+use crate::updater::InstallKind;
 use audio_engine::DeviceManager;
 use dsp_api::DspEngine;
 use gstreamer as gst;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+
 use tauri::State;
 
 /// The way to the sound device.
@@ -167,52 +167,59 @@ pub(super) fn gstreamer_version() -> String {
 }
 
 /// Everything that blocks: listing devices, the engine test tones, the plugin registry, the
-/// engine's pipeline lock and looking at files.
-struct EngineFacts {
-    element: Option<String>,
-    device_count: Option<usize>,
-    engines: Vec<EngineHealthDto>,
-    formats: Vec<PluginHealthDto>,
-    effects: Vec<PluginHealthDto>,
-    streaming: PluginHealthDto,
-    stream_format: Option<(u32, u32)>,
-    audio_buffer_ms: u64,
-    dsp_block_size: usize,
-    build: BuildInfo,
-    waybar_path: PathBuf,
-    waybar_active: bool,
-    fifo_path: PathBuf,
-    fifo_active: bool,
-}
+/// engine's pipeline lock and looking at files. Meanwhile the checks that can wait run as well.
+fn system_health(state: &AppState) -> Result<AudioSystemHealthDto, CommandError> {
+    let db = state.db.clone();
+    let checks = state.rt.spawn(async move {
+        tokio::join!(
+            crate::platform::health::probe_audio_backend(),
+            database_health(&db),
+        )
+    });
 
-fn engine_facts(state: &AppState) -> EngineFacts {
+    let engine = &state.engine;
+    let media_controls = &state.integrations.media_controls;
     let build = crate::updater::current_build_info();
     let waybar_path = desktop_integration::waybar_status_path();
     let fifo_path = desktop_integration::control_fifo_path();
-    EngineFacts {
-        element: state.engine.status_snapshot().audio_path.sink,
-        device_count: DeviceManager::list_sinks().ok().map(|sinks| sinks.len()),
-        engines: DspEngine::TIME_STRETCHERS
-            .into_iter()
-            .map(|engine| EngineHealthDto {
-                engine,
-                error: audio_engine::test_dsp_engine(engine)
-                    .err()
-                    .map(|e| e.to_string()),
-            })
-            .collect(),
+    let stream_format = engine.stream_format();
+    let device_count = DeviceManager::list_sinks().ok().map(|sinks| sinks.len());
+    let engines = DspEngine::TIME_STRETCHERS.into_iter().map(|engine| {
+        let tested = audio_engine::test_dsp_engine(engine);
+        EngineHealthDto {
+            engine,
+            error: tested.err().map(|e| e.to_string()),
+        }
+    });
+    let engines = engines.collect();
+
+    let (backend, database) = state.rt.block_on(checks)?;
+    Ok(AudioSystemHealthDto {
+        output: OutputHealthDto {
+            element: engine.status_snapshot().audio_path.sink,
+            backend_name: backend.name,
+            backend_version: backend.version,
+            device_count,
+        },
+        engines,
         formats: FORMATS.iter().map(installed_plugin).collect(),
         effects: EFFECTS.iter().map(installed_plugin).collect(),
         streaming: installed_plugin(&STREAMING),
-        stream_format: state.engine.stream_format(),
-        audio_buffer_ms: state.engine.audio_buffer_duration_ms(),
-        dsp_block_size: state.engine.dsp_block_size(),
-        waybar_active: build.capabilities.supports_waybar_ipc && waybar_path.exists(),
-        waybar_path,
-        fifo_active: build.capabilities.supports_fifo_ipc && fifo_path.exists(),
-        fifo_path,
-        build,
-    }
+        database,
+        gstreamer_version: gstreamer_version(),
+        sample_rate: stream_format.map(|(rate, _)| rate),
+        channels: stream_format.map(|(_, channels)| channels),
+        audio_buffer_ms: engine.audio_buffer_duration_ms(),
+        dsp_block_size: engine.dsp_block_size(),
+        media_controls_active: media_controls.is_active(),
+        media_controls_backend: media_controls.backend_name().to_string(),
+        waybar_ipc_active: build.capabilities.supports_waybar_ipc && waybar_path.exists(),
+        waybar_ipc_path: waybar_path.display().to_string(),
+        fifo_ipc_active: build.capabilities.supports_fifo_ipc && fifo_path.exists(),
+        fifo_ipc_path: fifo_path.display().to_string(),
+        bundled_plugins: bundles_plugins(build.install_kind),
+        capabilities: build.capabilities,
+    })
 }
 
 async fn database_health(db: &storage::Database) -> DatabaseHealthDto {
@@ -232,40 +239,5 @@ async fn database_health(db: &storage::Database) -> DatabaseHealthDto {
 pub async fn get_audio_system_health(
     state: State<'_, AppState>,
 ) -> Result<AudioSystemHealthDto, CommandError> {
-    let blocking_state = state.inner().clone();
-    let (backend, database, facts) = tokio::join!(
-        crate::platform::health::probe_audio_backend(),
-        database_health(&state.db),
-        tokio::task::spawn_blocking(move || engine_facts(&blocking_state)),
-    );
-    let facts = facts?;
-
-    let media_controls = &state.integrations.media_controls;
-
-    Ok(AudioSystemHealthDto {
-        output: OutputHealthDto {
-            element: facts.element,
-            backend_name: backend.name,
-            backend_version: backend.version,
-            device_count: facts.device_count,
-        },
-        engines: facts.engines,
-        formats: facts.formats,
-        effects: facts.effects,
-        streaming: facts.streaming,
-        database,
-        gstreamer_version: gstreamer_version(),
-        sample_rate: facts.stream_format.map(|(rate, _)| rate),
-        channels: facts.stream_format.map(|(_, channels)| channels),
-        audio_buffer_ms: facts.audio_buffer_ms,
-        dsp_block_size: facts.dsp_block_size,
-        media_controls_active: media_controls.is_active(),
-        media_controls_backend: media_controls.backend_name().to_string(),
-        waybar_ipc_active: facts.waybar_active,
-        waybar_ipc_path: facts.waybar_path.display().to_string(),
-        fifo_ipc_active: facts.fifo_active,
-        fifo_ipc_path: facts.fifo_path.display().to_string(),
-        bundled_plugins: bundles_plugins(facts.build.install_kind),
-        capabilities: facts.build.capabilities,
-    })
+    state.try_blocking(system_health).await
 }

@@ -1,9 +1,13 @@
 //! Plays a stem project in place of the original track.
 
-use super::super::models::StemStart;
+use super::super::models::{original_uri, show_item};
 use super::*;
+use audio_engine::stem_separator::stem_start_position;
+use domain::PlaybackState;
+use std::time::Duration;
 
-/// Loads a stem project into the audio pipeline for playback.
+/// Loads a stem project into the audio pipeline for playback. What the caller leaves out stays as
+/// it is now.
 #[tauri::command]
 pub async fn load_stem_project(
     project_id: i64,
@@ -12,56 +16,41 @@ pub async fn load_stem_project(
     start_playing: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let project = state
-        .db
-        .get_stem_project(project_id)
-        .await?
-        .ok_or_else(|| {
-            CommandError::not_found(format!("Project with ID {project_id} not found"))
-        })?;
-
+    let project = require_project(&state, project_id).await?;
     if project.channels.is_empty() {
         return Err(CommandError::validation(
             "The project has no generated audio tracks",
         ));
     }
 
-    let orig_track = state
-        .db
-        .get_track_by_id(project.track_id)
-        .await
-        .ok()
-        .flatten();
-
-    let library_path = orig_track.as_ref().map(|t| t.path.clone());
-    let engine = state.engine.clone();
+    let track = state.db.get_track_by_id(project.track_id).await;
+    let track = track.ok().flatten();
+    let library_path = track.as_ref().map(|track| track.path.clone());
     let channels = project.channels;
-    tokio::task::spawn_blocking(move || {
-        let start = StemStart::new(&engine, library_path, seek_position_ms, start_playing);
-        engine.load_stem_project_channels(
-            project_id,
-            &channels,
-            master_volume.unwrap_or(1.0),
-            start.original_uri,
-            start.position,
-            start.playing,
-        )
-    })
-    .await??;
+    state
+        .try_blocking(move |state| {
+            let engine = &state.engine;
+            let position = seek_position_ms.map(Duration::from_millis);
+            let position = position.or_else(|| engine.position());
+            engine.load_stem_project_channels(
+                project_id,
+                &channels,
+                master_volume.unwrap_or(1.0),
+                original_uri(engine, library_path),
+                position.map(stem_start_position),
+                start_playing.unwrap_or_else(|| engine.state() == PlaybackState::Playing),
+            )
+        })
+        .await?;
 
-    if let Some(track) = orig_track {
-        let queue_item = QueueItem {
+    if let Some(track) = track {
+        let item = QueueItem {
             id: format!("stem-project-{project_id}"),
             title: project.title,
             artist: project.artist,
             ..track.to_queue_item(Some(project.album))
         };
-        let state = state.inner().clone();
-        tokio::task::spawn_blocking(move || {
-            state.engine.set_active_item(queue_item.clone());
-            crate::commands::playback::sync_mpris_from_queue_item(&queue_item, &state);
-        })
-        .await?;
+        show_item(&state, item).await?;
     }
     Ok(())
 }
@@ -69,39 +58,40 @@ pub async fn load_stem_project(
 /// Restores regular stereo single-track playback from multi-track stems.
 #[tauri::command]
 pub async fn restore_original_track(state: State<'_, AppState>) -> Result<(), CommandError> {
-    let engine = state.engine.clone();
-    let current = tokio::task::spawn_blocking(move || {
-        engine.restore_original_track()?;
-        Ok::<_, CommandError>(engine.current_item())
-    })
-    .await??;
-
-    if let Some(item) = current {
-        let restored = match item.track_id {
-            Some(tid) => match state.db.get_track_by_id(tid).await {
-                Ok(Some(track)) => Some(state.db.queue_item_for_track(&track).await),
-                _ => None,
-            },
-            None => None,
-        };
-        let state = state.inner().clone();
-        tokio::task::spawn_blocking(move || {
-            let shown = match restored {
-                Some(restored) => {
-                    state.engine.update_item_metadata_by_uri(
-                        &item.uri,
-                        Some(&restored.title),
-                        Some(&restored.artist),
-                        restored.album.as_deref(),
-                        (restored.duration_ms > 0).then_some(restored.duration_ms),
-                    );
-                    state.engine.current_item().unwrap_or(restored)
-                }
-                None => item,
-            };
-            crate::commands::playback::sync_mpris_from_queue_item(&shown, &state);
+    let current = state
+        .try_blocking(|state| {
+            state.engine.restore_original_track()?;
+            Ok::<_, CommandError>(state.engine.current_item())
         })
         .await?;
+
+    if let Some(item) = current {
+        let track = match item.track_id {
+            Some(id) => state.db.get_track_by_id(id).await.ok().flatten(),
+            None => None,
+        };
+        let restored = match track {
+            Some(track) => Some(state.db.queue_item_for_track(&track).await),
+            None => None,
+        };
+        state
+            .run_blocking(move |state| {
+                let shown = match restored {
+                    Some(restored) => {
+                        state.engine.update_item_metadata_by_uri(
+                            &item.uri,
+                            Some(&restored.title),
+                            Some(&restored.artist),
+                            restored.album.as_deref(),
+                            (restored.duration_ms > 0).then_some(restored.duration_ms),
+                        );
+                        state.engine.current_item().unwrap_or(restored)
+                    }
+                    None => item,
+                };
+                crate::commands::playback::sync_mpris_from_queue_item(&shown, state);
+            })
+            .await?;
     }
     state.session_saver.request_save();
     Ok(())
@@ -115,13 +105,12 @@ pub async fn apply_stem_project_mix(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     state
-        .run_in_order(move |state| {
+        .try_in_order(move |state| {
             state
                 .engine
                 .apply_stem_project_mix(&channels, master_volume)
         })
-        .await?
-        .map_err(CommandError::from)
+        .await
 }
 
 /// The mix of the Stem Project being played, as it is heard.

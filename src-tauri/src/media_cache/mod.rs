@@ -4,7 +4,11 @@ mod slots;
 mod thumbnail;
 mod wallpaper;
 
+use crate::commands::paths::{
+    AUDIO_EXTENSIONS, BACKGROUND_EXTENSIONS, IMAGE_EXTENSIONS, ensure_readable,
+};
 use audio_engine::sync::LockExt;
+pub use domain::fnv::hash as fnv64;
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
 use image::codecs::png::{PngDecoder, PngEncoder};
 use image::codecs::webp::WebPDecoder;
@@ -83,16 +87,9 @@ pub async fn with_thumbnail<T: Send + 'static>(
     .flatten()
 }
 
-/// Deterministic 64-bit FNV-1a hash used for I/O-free media cache-busting query versions.
-pub fn fnv64(input: &str) -> u64 {
-    domain::fnv::hash(input)
-}
-
 /// Validated, size-limited local image file behind a path; `None` for bad paths or oversized files.
 fn local_cover_file(path: &Path) -> Option<(PathBuf, fs::Metadata)> {
-    let resolved =
-        crate::commands::paths::ensure_readable(path, crate::commands::paths::IMAGE_EXTENSIONS)
-            .ok()?;
+    let resolved = ensure_readable(path, IMAGE_EXTENSIONS).ok()?;
     let meta = fs::metadata(&resolved).ok()?;
     (meta.len() <= MAX_COVER_FILE_BYTES).then_some((resolved, meta))
 }
@@ -120,9 +117,7 @@ fn locate_image(src: &Path, edge: u32) -> Option<Located> {
 
 /// Validated local audio file behind a path.
 fn local_audio_file(path: &Path) -> Option<(PathBuf, fs::Metadata)> {
-    let resolved =
-        crate::commands::paths::ensure_readable(path, crate::commands::paths::AUDIO_EXTENSIONS)
-            .ok()?;
+    let resolved = ensure_readable(path, AUDIO_EXTENSIONS).ok()?;
     let meta = fs::metadata(&resolved).ok()?;
     Some((resolved, meta))
 }
@@ -132,16 +127,12 @@ fn locate_audio(audio_path: &Path, edge: u32) -> Option<Located> {
     if let Some(cover) = known_folder_cover(&source, &meta) {
         return locate_image(&cover, edge);
     }
+    locate_song(source, &meta, edge)
+}
+
+/// The thumbnail of the art in the song itself.
+fn locate_song(source: PathBuf, meta: &fs::Metadata, edge: u32) -> Option<Located> {
     let key = [edge, SONG_COVER_RULE];
     let thumbnail = thumbnail_disk_path(&source, &key, meta.len(), meta.modified().ok()?);
     Some(Located { source, thumbnail })
-}
-
-/// Encodes image bytes as `data:<mime>;base64,…` (MIME type from the extension).
-/// Used only by portable theme/profile exports.
-pub fn image_data_uri(extension: &str, bytes: &[u8]) -> String {
-    let mime = crate::commands::paths::media_mime_for_ext(extension).unwrap_or("image/jpeg");
-    use base64::Engine;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
-    format!("data:{mime};base64,{b64}")
 }

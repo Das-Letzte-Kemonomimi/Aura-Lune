@@ -10,15 +10,15 @@ use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::TargetOs;
 use crate::updater::check::parse_sha256sums;
 use crate::updater::install::validate_asset_url;
-use downloads::{DownloadProvider, HttpDownloadProvider};
+use downloads::HttpDownloadProvider;
 use metadata::http::{build_client, send_with_retry};
 use metadata::net_guard::ensure_public_https_url;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
@@ -36,13 +36,9 @@ const SELF_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 const PROGRESS_MIN_INTERVAL_MS: u64 = 100;
 const MANIFEST_FILE: &str = "tools.json";
 
-static MUTATION_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-static STAGING_SEQ: AtomicU64 = AtomicU64::new(1);
-
 /// Serializes installs and removals so two of them never race on `data_dir/bin`.
-pub fn mutation_lock() -> &'static tokio::sync::Mutex<()> {
-    MUTATION_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-}
+static MUTATION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static STAGING_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Where a tool comes from on GitHub and how to unpack it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,28 +63,26 @@ pub fn install_spec_for(
             tool.label()
         ))
     };
-    match tool {
-        ToolId::YtDlp => {
-            let asset_name = ytdlp_asset_name_for(os, arch).ok_or_else(unsupported)?;
-            Ok(InstallSpec {
-                tool,
-                asset_name,
-                asset_url: format!("{YTDLP_RELEASE_BASE}/{asset_name}"),
-                checksum_url: format!("{YTDLP_RELEASE_BASE}/SHA2-256SUMS"),
-                archive_entry: None,
-            })
-        }
-        ToolId::Deno => {
-            let asset_name = deno_asset_name_for(os, arch).ok_or_else(unsupported)?;
-            Ok(InstallSpec {
-                tool,
-                asset_name,
-                asset_url: format!("{DENO_RELEASE_BASE}/{asset_name}"),
-                checksum_url: format!("{DENO_RELEASE_BASE}/{asset_name}.sha256sum"),
-                archive_entry: Some(deno_archive_entry_for(os)),
-            })
-        }
-    }
+    let (base, asset_name) = match tool {
+        ToolId::YtDlp => (YTDLP_RELEASE_BASE, ytdlp_asset_name_for(os, arch)),
+        ToolId::Deno => (DENO_RELEASE_BASE, deno_asset_name_for(os, arch)),
+    };
+    let asset_name = asset_name.ok_or_else(unsupported)?;
+    let asset_url = format!("{base}/{asset_name}");
+    let (checksum_url, archive_entry) = match tool {
+        ToolId::YtDlp => (format!("{base}/SHA2-256SUMS"), None),
+        ToolId::Deno => (
+            format!("{asset_url}.sha256sum"),
+            Some(deno_archive_entry_for(os)),
+        ),
+    };
+    Ok(InstallSpec {
+        tool,
+        asset_name,
+        asset_url,
+        checksum_url,
+        archive_entry,
+    })
 }
 
 /// Builds the release spec for `tool` on the compiled OS and given CPU architecture.
@@ -118,9 +112,7 @@ pub fn read_manifest(data_dir: &Path) -> ToolsManifest {
 
 fn write_manifest(data_dir: &Path, manifest: &ToolsManifest) -> Result<(), CommandError> {
     let path = crate::platform::env::managed_tools_dir_in(data_dir).join(MANIFEST_FILE);
-    let body = serde_json::to_vec_pretty(manifest)
-        .map_err(|e| CommandError::internal(format!("Failed to encode tools manifest: {e}")))?;
-    crate::fs_util::write_atomic(&path, body)
+    crate::fs_util::write_atomic(&path, serde_json::to_vec_pretty(manifest)?)
         .map_err(|e| CommandError::from(e).context("Failed to save tools manifest"))
 }
 
@@ -173,11 +165,8 @@ pub async fn fetch_expected_sha256(
 /// Fetches the latest published SHA-256 for `tool` on this machine's architecture.
 pub async fn fetch_latest_sha256(tool: ToolId) -> Result<String, CommandError> {
     let spec = install_spec(tool, std::env::consts::ARCH)?;
-    fetch_expected_sha256(
-        &build_client(FETCH_TIMEOUT).map_err(metadata::MetadataError::from)?,
-        &spec,
-    )
-    .await
+    let client = build_client(FETCH_TIMEOUT).map_err(metadata::MetadataError::from)?;
+    fetch_expected_sha256(&client, &spec).await
 }
 
 /// Removes staging files on every exit path unless the install committed them.
@@ -271,19 +260,16 @@ async fn self_check(path: &Path, label: &str) -> Result<Option<String>, CommandE
 pub async fn install_tool(
     data_dir: &Path,
     tool: ToolId,
-    progress: Option<ProgressCallback>,
+    progress: ProgressCallback,
 ) -> Result<(), CommandError> {
     let spec = install_spec(tool, std::env::consts::ARCH)?;
     let label = tool.label();
     validate_asset_url(&spec.asset_url)?;
     ensure_public_https_url(&spec.asset_url).await?;
-    let expected_sha256 = fetch_expected_sha256(
-        &build_client(FETCH_TIMEOUT).map_err(metadata::MetadataError::from)?,
-        &spec,
-    )
-    .await?;
+    let client = build_client(FETCH_TIMEOUT).map_err(metadata::MetadataError::from)?;
+    let expected_sha256 = fetch_expected_sha256(&client, &spec).await?;
 
-    let _guard = mutation_lock().lock().await;
+    let _guard = MUTATION_LOCK.lock().await;
     let bin_dir = crate::platform::env::managed_tools_dir_in(data_dir);
     tokio::fs::create_dir_all(&bin_dir)
         .await
@@ -291,7 +277,7 @@ pub async fn install_tool(
     let target = bin_dir.join(tool.executable_name());
     let seq = STAGING_SEQ.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
-    let ext = crate::platform::env::executable_extension();
+    let ext = crate::platform::env::EXECUTABLE_EXT;
     let download_path = bin_dir.join(format!("{}.download.{pid}.{seq}", tool.binary_name()));
     // Preserve executable extension (`.exe` on Windows) so `self_check` can launch it.
     let staged_bin = bin_dir.join(format!("{}.staging.{pid}.{seq}{ext}", tool.binary_name()));
@@ -303,7 +289,7 @@ pub async fn install_tool(
             &download_path,
             Some(&expected_sha256),
             Arc::new(AtomicBool::new(false)),
-            progress,
+            Some(progress),
         )
         .await
         .map_err(|e| CommandError::from(e).context(format!("Failed to download {label}")))?;
@@ -348,7 +334,7 @@ pub async fn install_tool(
 
 /// Deletes the app-managed copy of `tool` (system installs are never touched).
 pub async fn remove_tool(data_dir: &Path, tool: ToolId) -> Result<(), CommandError> {
-    let _guard = mutation_lock().lock().await;
+    let _guard = MUTATION_LOCK.lock().await;
     let target = crate::platform::env::managed_tools_dir_in(data_dir).join(tool.executable_name());
     match tokio::fs::remove_file(&target).await {
         Ok(()) => {}

@@ -1,13 +1,12 @@
 //! Saved smart playlists and the tracks their rules pick.
 
 use crate::{Database, StorageError};
-use domain::DomainError;
 use domain::smart_playlist::{
     DateTest, MatchMode, NumberTest, SmartPlaylist, SmartRule, SmartRules, SmartSortField,
     SmartTrack,
 };
 use sqlx::sqlite::SqliteArguments;
-use sqlx::{Arguments, FromRow, Row};
+use sqlx::{Arguments, FromRow};
 use tracing::warn;
 
 const SECONDS_PER_DAY: i64 = 86_400;
@@ -61,21 +60,28 @@ impl<'a> From<&'a SmartTrackRow> for SmartTrack<'a> {
 const LIBRARY_ORDER: &str =
     "ORDER BY artist COLLATE NOCASE, album_id, track_no, title COLLATE NOCASE, id";
 
-/// The SQL condition of a rule on numbers, dates or favourites. It may let through a track too
-/// many, as [`SmartRules::select`] has the last word. `None` for a rule on a text tag, which
-/// [`Database::tag_condition`] handles.
-fn rule_condition(rule: &SmartRule, now: i64) -> Option<String> {
-    match rule {
-        SmartRule::PlayCount(test) => Some(number_condition("COALESCE(play_count, 0)", *test)),
-        SmartRule::Rating(test) => Some(number_condition("COALESCE(rating, 0)", *test)),
-        SmartRule::Bpm(test) => Some(number_condition("bpm", *test)),
-        SmartRule::BitDepth(test) => Some(number_condition("bit_depth", *test)),
-        SmartRule::LastPlayed(test) => Some(date_condition("last_played_at", *test, now)),
-        SmartRule::DateAdded(test) => Some(date_condition("added_at", *test, now)),
-        SmartRule::Favorite { value: true } => Some("is_favorite = 1".to_string()),
-        SmartRule::Favorite { value: false } => Some("COALESCE(is_favorite, 0) = 0".to_string()),
-        SmartRule::Key(_) | SmartRule::Genre(_) | SmartRule::Format(_) => None,
-    }
+/// What SQL needs to know to leave out the tracks a rule does not pick.
+enum RuleSql {
+    Condition(String),
+    /// The rule is on the text tag in this column, see [`Database::tag_condition`].
+    Tag(&'static str),
+}
+
+/// It may let through a track too many, as [`SmartRules::select`] has the last word.
+fn rule_sql(rule: &SmartRule, now: i64) -> RuleSql {
+    RuleSql::Condition(match rule {
+        SmartRule::PlayCount(test) => number_condition("COALESCE(play_count, 0)", *test),
+        SmartRule::Rating(test) => number_condition("COALESCE(rating, 0)", *test),
+        SmartRule::Bpm(test) => number_condition("bpm", *test),
+        SmartRule::BitDepth(test) => number_condition("bit_depth", *test),
+        SmartRule::LastPlayed(test) => date_condition("last_played_at", *test, now),
+        SmartRule::DateAdded(test) => date_condition("added_at", *test, now),
+        SmartRule::Favorite { value: true } => "is_favorite = 1".to_string(),
+        SmartRule::Favorite { value: false } => "COALESCE(is_favorite, 0) = 0".to_string(),
+        SmartRule::Key(_) => return RuleSql::Tag("initial_key"),
+        SmartRule::Genre(_) => return RuleSql::Tag("genre"),
+        SmartRule::Format(_) => return RuleSql::Tag("format"),
+    })
 }
 
 /// Rules compare rounded values, so a value half a step outside still counts.
@@ -108,25 +114,18 @@ impl Database {
     /// Every saved smart playlist, ordered by name. A row whose rules this version cannot read
     /// (written by a newer one) is left out.
     pub async fn list_smart_playlists(&self) -> Result<Vec<SmartPlaylist>, StorageError> {
-        let rows = sqlx::query(
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT id, name, rules_json FROM smart_playlists ORDER BY name COLLATE NOCASE;",
         )
         .fetch_all(&self.pool)
         .await?;
         Ok(rows
-            .iter()
-            .filter_map(|row| {
-                let name: String = row.get("name");
-                match serde_json::from_str(row.get("rules_json")) {
-                    Ok(rules) => Some(SmartPlaylist {
-                        id: row.get("id"),
-                        name,
-                        rules,
-                    }),
-                    Err(e) => {
-                        warn!("Skipping smart playlist '{name}' with unreadable rules: {e}");
-                        None
-                    }
+            .into_iter()
+            .filter_map(|(id, name, json)| match serde_json::from_str(&json) {
+                Ok(rules) => Some(SmartPlaylist { id, name, rules }),
+                Err(e) => {
+                    warn!("Skipping smart playlist '{name}' with unreadable rules: {e}");
+                    None
                 }
             })
             .collect())
@@ -143,39 +142,38 @@ impl Database {
     ) -> Result<i64, StorageError> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(
-                DomainError::Validation("A smart playlist needs a name".to_string()).into(),
-            );
+            return Err(StorageError::invalid("A smart playlist needs a name"));
         }
         rules.validate()?;
         let json = serde_json::to_string(rules)?;
         let query = match id {
             None => sqlx::query_scalar(
                 "INSERT INTO smart_playlists (name, rules_json) VALUES (?1, ?2) RETURNING id;",
-            )
-            .bind(name)
-            .bind(json),
+            ),
             Some(id) => sqlx::query_scalar(
-                "UPDATE smart_playlists SET name = ?1, rules_json = ?2, updated_at = strftime('%s', 'now') WHERE id = ?3 RETURNING id;",
+                "UPDATE smart_playlists
+                 SET name = ?2, rules_json = ?3, updated_at = strftime('%s', 'now')
+                 WHERE id = ?1 RETURNING id;",
             )
-            .bind(name)
-            .bind(json)
             .bind(id),
         };
-        let saved: Option<i64> = query.fetch_optional(&self.pool).await.map_err(|e| {
-            if e.as_database_error()
-                .is_some_and(|db| db.is_unique_violation())
-            {
-                StorageError::from(DomainError::Validation(format!(
-                    "A smart playlist called '{name}' already exists"
-                )))
-            } else {
-                StorageError::from(e)
-            }
-        })?;
-        saved.ok_or_else(|| {
-            DomainError::Validation("This smart playlist no longer exists".to_string()).into()
-        })
+        let saved: Option<i64> = query
+            .bind(name)
+            .bind(json)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| {
+                if e.as_database_error()
+                    .is_some_and(sqlx::error::DatabaseError::is_unique_violation)
+                {
+                    StorageError::invalid(format!(
+                        "A smart playlist called '{name}' already exists"
+                    ))
+                } else {
+                    e.into()
+                }
+            })?;
+        saved.ok_or_else(|| StorageError::invalid("This smart playlist no longer exists"))
     }
 
     /// Deletes a saved smart playlist. The tracks stay in the library.
@@ -226,9 +224,9 @@ impl Database {
         let mut conditions = Vec::with_capacity(rules.rules.len());
         let mut args = SqliteArguments::default();
         for rule in &rules.rules {
-            conditions.push(match rule_condition(rule, now) {
-                Some(condition) => condition,
-                None => self.tag_condition(rule, now, &mut args).await?,
+            conditions.push(match rule_sql(rule, now) {
+                RuleSql::Condition(condition) => condition,
+                RuleSql::Tag(column) => self.tag_condition(column, rule, now, &mut args).await?,
             });
         }
         if conditions.is_empty() {
@@ -245,21 +243,17 @@ impl Database {
     /// is asked about each of them and SQL compares with those it accepts.
     async fn tag_condition(
         &self,
+        column: &str,
         rule: &SmartRule,
         now: i64,
         args: &mut SqliteArguments,
     ) -> Result<String, StorageError> {
-        let column = match rule {
-            SmartRule::Key(_) => "initial_key",
-            SmartRule::Genre(_) => "genre",
-            SmartRule::Format(_) => "format",
-            _ => return Ok("1 = 1".to_string()),
-        };
         let stored: Vec<Option<String>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT DISTINCT {column} FROM tracks;"
         )))
         .fetch_all(&self.pool)
         .await?;
+        let test = rule.prepare();
         let accepts = |value: Option<&str>| {
             let track = SmartTrack {
                 key: value,
@@ -267,7 +261,7 @@ impl Database {
                 format: value.unwrap_or_default(),
                 ..SmartTrack::default()
             };
-            rule.matches(&track, now)
+            test(&track, now)
         };
         let accepted: Vec<&str> = stored
             .iter()

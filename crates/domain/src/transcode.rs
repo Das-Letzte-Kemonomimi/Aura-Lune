@@ -96,7 +96,7 @@ impl DspExportSettings {
 /// Time range for exporting / transcoding part of a track (e.g. cutting out an A-B loop).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimeRange {
-    /// Czas startu w milisekundach (Marker A).
+    /// Start time in milliseconds (marker A).
     #[serde(alias = "startMs")]
     pub start_ms: u64,
     /// End time in milliseconds (marker B). If `None`, the export runs to the end of the track.
@@ -105,24 +105,9 @@ pub struct TimeRange {
 }
 
 impl TimeRange {
-    /// Creates a new A-B time range, validating the marker order.
-    pub fn new(start_ms: u64, end_ms: Option<u64>) -> Result<Self, &'static str> {
-        if let Some(end) = end_ms
-            && end <= start_ms
-        {
-            return Err("The end time (point B) must be later than the start time (point A)");
-        }
-        Ok(Self { start_ms, end_ms })
-    }
-
     /// Checks whether the range is active (limits the track time).
     pub fn is_active(&self) -> bool {
         self.start_ms > 0 || self.end_ms.is_some()
-    }
-
-    /// Returns the segment length in milliseconds if point B is set.
-    pub fn duration_ms(&self) -> Option<u64> {
-        self.end_ms.map(|end| end.saturating_sub(self.start_ms))
     }
 
     /// Length of the exported file in milliseconds. The range is in SOURCE time, so the DSP

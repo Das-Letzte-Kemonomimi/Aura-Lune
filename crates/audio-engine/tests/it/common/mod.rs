@@ -1,9 +1,6 @@
 //! Playback harness: the engine plays into a clocked `fakesink`. Every buffer is placed at the time
 //! the sink would have played it, so the tests see what the speakers would have produced.
 
-// Each test binary uses its own part of the harness.
-#![allow(dead_code)]
-
 use audio_engine::{AudioEngine, PlayerEvent, write_replaygain_tags_to_file, write_wav_file};
 use domain::PlaybackState;
 use domain::queue::QueueItem;
@@ -261,7 +258,7 @@ pub fn closing_peak(audio: &[f32]) -> f32 {
 
 pub fn play_queue(engine: &AudioEngine, items: Vec<QueueItem>) {
     engine.restore_queue(items, Some(0));
-    engine.play_index(0).expect("play");
+    engine.play_index_at(0, None).expect("play");
 }
 
 pub fn stopped(engine: &AudioEngine) -> bool {

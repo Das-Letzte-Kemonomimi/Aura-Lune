@@ -1,7 +1,6 @@
 //! All sound embeddings of a library in one block of memory, for fast comparison.
 
-use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::HashMap;
 
 /// Additions done side by side, so the compiler can use vector instructions.
 const LANES: usize = 8;
@@ -20,7 +19,7 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 }
 
 /// `vector` scaled to length 1. `None` when it has no direction.
-fn unit(vector: &[f32]) -> Option<impl Iterator<Item = f32> + '_> {
+pub(crate) fn unit(vector: &[f32]) -> Option<impl Iterator<Item = f32> + '_> {
     let length = vector
         .iter()
         .map(|v| f64::from(*v).powi(2))
@@ -93,7 +92,7 @@ impl SoundMatrix {
         F: Fn(i64) -> bool + 'a,
     {
         let target: Vec<f32> = if target.len() == self.width {
-            unit(target).map(Iterator::collect).unwrap_or_default()
+            unit(target).map_or_default(Iterator::collect)
         } else {
             Vec::new()
         };
@@ -106,44 +105,14 @@ impl SoundMatrix {
     }
 }
 
-/// A candidate ordered so that the worst one is the greatest.
-struct Worst((i64, f32));
-
-impl PartialEq for Worst {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
-    }
-}
-impl Eq for Worst {}
-impl PartialOrd for Worst {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl Ord for Worst {
-    fn cmp(&self, other: &Self) -> Ordering {
-        by_likeness(&self.0, &other.0)
-    }
-}
-
-fn by_likeness(a: &(i64, f32), b: &(i64, f32)) -> Ordering {
-    b.1.total_cmp(&a.1).then(a.0.cmp(&b.0))
-}
-
 /// The `count` most similar items, most similar first, without sorting the others.
 pub fn most_similar(items: impl IntoIterator<Item = (i64, f32)>, count: usize) -> Vec<(i64, f32)> {
-    let mut best: BinaryHeap<Worst> = BinaryHeap::new();
-    for item in items {
-        if best.len() < count {
-            best.push(Worst(item));
-        } else if let Some(mut worst) = best.peek_mut()
-            && by_likeness(&item, &worst.0) == Ordering::Less
-        {
-            *worst = Worst(item);
-        }
+    let most_alike_first = |a: &(i64, f32), b: &(i64, f32)| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0));
+    let mut items: Vec<(i64, f32)> = items.into_iter().collect();
+    if count < items.len() {
+        items.select_nth_unstable_by(count, most_alike_first);
+        items.truncate(count);
     }
-    best.into_sorted_vec()
-        .into_iter()
-        .map(|Worst(item)| item)
-        .collect()
+    items.sort_unstable_by(most_alike_first);
+    items
 }

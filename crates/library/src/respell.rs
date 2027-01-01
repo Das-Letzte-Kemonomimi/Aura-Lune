@@ -42,7 +42,7 @@ pub(crate) async fn adopt_new_spellings<'a>(
     }
     // A path that was found as it is stored has not changed, even if it is a hard link.
     let new_spellings = |old: &str| match by_key.get(&old.to_uppercase()) {
-        Some(new) if !walked.contains(old) => new.iter().map(|path| path.to_string()).collect(),
+        Some(new) if !walked.contains(old) => new.iter().map(ToString::to_string).collect(),
         _ => Vec::new(),
     };
 

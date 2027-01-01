@@ -3,7 +3,7 @@
 
 use super::{InstallKind, UPDATE_PROGRESS_EVENT, UpdateAsset};
 use crate::commands::error::CommandError;
-use downloads::{DownloadProvider, HttpDownloadProvider};
+use downloads::{HttpDownloadProvider, ProgressCallback};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -36,13 +36,6 @@ pub fn staging_path(target: &Path) -> PathBuf {
         .unwrap_or("auralune.AppImage");
     target.with_file_name(format!("{name}.update"))
 }
-
-/// Whether the file starts with the ELF signature (a type 2 AppImage is an ELF file).
-pub fn looks_like_appimage(path: &Path) -> bool {
-    crate::platform::updater::validate_asset_binary(path)
-}
-
-type Progress = Box<dyn Fn(u64, Option<u64>) + Send + Sync>;
 
 /// Downloads `asset` with checksum verification and replaces `target`. The work file is removed on
 /// every error; the running process keeps using the old file (the replacement is a `rename`).
@@ -78,7 +71,7 @@ async fn install_asset(
     asset: &UpdateAsset,
     expected_sha256: &str,
     target: &Path,
-    progress: Option<Progress>,
+    progress: Option<ProgressCallback>,
 ) -> Result<(), CommandError> {
     validate_asset_url(&asset.url)?;
     fetch_and_replace(kind, &asset.url, expected_sha256, target, progress).await
@@ -91,7 +84,7 @@ async fn fetch_and_replace(
     url: &str,
     expected_sha256: &str,
     target: &Path,
-    progress: Option<Progress>,
+    progress: Option<ProgressCallback>,
 ) -> Result<(), CommandError> {
     let staging = staging_path(target);
     let _ = tokio::fs::remove_file(&staging).await;
@@ -111,22 +104,6 @@ async fn fetch_and_replace(
         let _ = tokio::fs::remove_file(&staging).await;
     }
     result
-}
-
-/// What to start the new version with: the `~/.local/bin/auralune` launcher (handles missing FUSE),
-/// the AppImage itself, or the staged Windows update payload.
-pub fn restart_target(
-    kind: InstallKind,
-    home: Option<&Path>,
-    appimage: Option<&str>,
-) -> Option<PathBuf> {
-    crate::platform::updater::restart_target(kind, home, appimage)
-}
-
-/// Starts a new instance in the background (in its own process group) after waiting for exit /
-/// lock release so the `single-instance` lock and file handles are gone before launch.
-pub fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
-    crate::platform::updater::spawn_detached_restart(kind, target)
 }
 
 #[cfg(test)]

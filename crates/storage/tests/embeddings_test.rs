@@ -143,7 +143,7 @@ async fn the_embeddings_in_memory_follow_the_database() {
     // Merging moves the embedding; deleting a track takes its embedding along.
     db.merge_tracks(ids[2], &[ids[0]], &[]).await.unwrap();
     assert_eq!(known(db.clone()).await, [(ids[2], 1.0)]);
-    db.delete_tracks_by_ids(&[(ids[2], None)]).await.unwrap();
+    db.delete_tracks_by_ids(&[ids[2]]).await.unwrap();
     assert!(known(db.clone()).await.is_empty());
     assert_eq!(
         db.sound_matrix("other")

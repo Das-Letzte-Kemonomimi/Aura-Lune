@@ -1,0 +1,2 @@
+# The lint counts every `tracing` macro as about six branches, so short functions that log reach 40.
+cognitive-complexity-threshold = 45

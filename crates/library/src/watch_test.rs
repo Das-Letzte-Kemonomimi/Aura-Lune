@@ -24,7 +24,7 @@ fn only_events_that_can_change_the_library_count() {
         event(renamed, "/no/longer/here/Vol. 2"),
         Event::new(EventKind::Other).set_flag(Flag::Rescan),
     ] {
-        assert!(is_library_change(&relevant), "{relevant:?}");
+        assert!(classify_event(&relevant).is_some(), "{relevant:?}");
     }
     let metadata = EventKind::Modify(ModifyKind::Metadata(MetadataKind::Any));
     for noise in [
@@ -36,7 +36,7 @@ fn only_events_that_can_change_the_library_count() {
             "/music/a.flac",
         ),
     ] {
-        assert!(!is_library_change(&noise), "{noise:?}");
+        assert!(classify_event(&noise).is_none(), "{noise:?}");
     }
 }
 

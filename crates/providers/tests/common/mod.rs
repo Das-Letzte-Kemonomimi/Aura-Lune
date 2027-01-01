@@ -2,8 +2,10 @@
 //!
 //! Never reply 429, 502, 503 or 504: the client retries those with pauses.
 
-// Each test binary uses its own part of this module.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test binary uses its own part of this module"
+)]
 
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -87,8 +89,7 @@ impl MockServer {
                     let reply = respond(&request);
                     let location = reply
                         .location
-                        .map(|to| format!("Location: {to}\r\n"))
-                        .unwrap_or_default();
+                        .map_or_default(|to| format!("Location: {to}\r\n"));
                     let response = format!(
                         "HTTP/1.1 {} Mock\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                         reply.status,

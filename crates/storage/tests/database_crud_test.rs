@@ -1,6 +1,6 @@
 mod common;
 
-use common::{make_dummy_track, setup_test_db};
+use common::{make_dummy_track, save_scanned_track, setup_test_db};
 use storage::{LibraryTrackQuery, RefreshedTags, TrackMetadataUpdate, TrackRecord};
 
 #[tokio::test]
@@ -249,7 +249,7 @@ async fn test_playlist_lifecycle_and_track_ordering() {
 #[tokio::test]
 async fn test_first_track_matches_list_order_and_count() {
     let db = setup_test_db().await;
-    assert_eq!(db.first_track().await.unwrap(), None);
+    assert_eq!(db.first_track_with_album().await.unwrap(), None);
     assert_eq!(db.count_tracks().await.unwrap(), 0);
     db.upsert_track(&make_dummy_track("/m/b.flac", "B", "Zeta"))
         .await
@@ -257,7 +257,7 @@ async fn test_first_track_matches_list_order_and_count() {
     db.upsert_track(&make_dummy_track("/m/a.flac", "A", "Alpha"))
         .await
         .unwrap();
-    let first = db.first_track().await.unwrap().unwrap();
+    let (first, _) = db.first_track_with_album().await.unwrap().unwrap();
     assert_eq!(first.path, db.list_tracks().await.unwrap()[0].path);
     assert_eq!(first.artist, "Alpha");
     assert_eq!(db.count_tracks().await.unwrap(), 2);
@@ -287,10 +287,7 @@ async fn test_list_app_settings_returns_all_pairs() {
 async fn test_save_scanned_track_atomic_and_prunes_empty_albums() {
     let db = setup_test_db().await;
     let track1 = make_dummy_track("/music/ef/01.flac", "Track 1", "TENMON");
-    let t1_id = db
-        .save_scanned_track(&track1, "ef Soundtrack", "TENMON", Some(2008), None, None)
-        .await
-        .unwrap();
+    let t1_id = save_scanned_track(&db, &track1, "ef Soundtrack", "TENMON", Some(2008), None).await;
     assert!(t1_id > 0);
     assert_eq!(db.list_albums().await.unwrap().len(), 1);
 
@@ -300,15 +297,13 @@ async fn test_save_scanned_track_atomic_and_prunes_empty_albums() {
 
     // Same for the batch delete that rescans use for stale tracks.
     let track2 = make_dummy_track("/music/ef/02.flac", "Track 2", "TENMON");
-    db.save_scanned_track(&track2, "ef Soundtrack", "TENMON", Some(2008), None, None)
-        .await
-        .unwrap();
-    let stale: Vec<(i64, Option<i64>)> = db
+    save_scanned_track(&db, &track2, "ef Soundtrack", "TENMON", Some(2008), None).await;
+    let stale: Vec<i64> = db
         .tracks_under("/music/ef")
         .await
         .unwrap()
         .into_iter()
-        .map(|(id, _, album_id)| (id, album_id))
+        .map(|(id, _)| id)
         .collect();
     let removed = db.delete_tracks_by_ids(&stale).await.unwrap();
     assert_eq!(removed, 1);
@@ -328,81 +323,54 @@ async fn test_background_cover_context_and_cooldowns() {
         "eternal feather",
         "TENMON & Eiichiro Yanagi",
     );
-    db.save_scanned_track(
+    save_scanned_track(
+        &db,
         &t1,
         "ef - espressivo",
         "TENMON & Eiichiro Yanagi",
         Some(2008),
         None,
-        None,
     )
-    .await
-    .unwrap();
-    db.save_scanned_track(
+    .await;
+    save_scanned_track(
+        &db,
         &t2,
         "ef - espressivo",
         "TENMON & Eiichiro Yanagi",
         Some(2008),
         None,
-        None,
     )
-    .await
-    .unwrap();
+    .await;
 
-    assert_eq!(
-        db.count_albums_needing_background_cover(1000, 1000)
-            .await
-            .unwrap(),
-        1
-    );
-    let pending = db
-        .list_albums_needing_background_cover(1000, 1000, 10)
+    let waiting = db
+        .list_album_ids_needing_background_cover(false, 1000, 1000)
         .await
         .unwrap();
-    assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0].track_count, 2);
-    assert_eq!(
-        pending[0].sample_tracks,
-        vec!["Two, Only Two.".to_string(), "eternal feather".to_string()]
-    );
-    let album_id = pending[0].album.id;
+    let [album_id] = waiting[..] else {
+        panic!("one album waits for its cover: {waiting:?}");
+    };
+    let context = db.get_album_cover_context(album_id).await.unwrap().unwrap();
+    assert_eq!(context.track_count, 2);
+    assert_eq!(context.sample_tracks, ["Two, Only Two.", "eternal feather"]);
 
     // Recording a recent `not_found` keeps the album out of the automatic pending list until cooldown passes,
     // while `include_recent_attempts = true` still returns it for manual user syncs.
     db.record_cover_lookup_attempt(album_id, "not_found", 1200, None)
         .await
         .unwrap();
-    assert_eq!(
-        db.count_albums_needing_background_cover(1100, 1100)
+    for (include_recent_attempts, cutoff, expected) in
+        [(true, 1100, 1), (false, 1100, 0), (false, 1200, 1)]
+    {
+        let waiting = db
+            .list_album_ids_needing_background_cover(include_recent_attempts, cutoff, 1100)
             .await
-            .unwrap(),
-        0
-    );
-    assert_eq!(
-        db.list_album_ids_needing_background_cover(true, 1100, 1100)
-            .await
-            .unwrap(),
-        vec![album_id]
-    );
-    assert!(
-        db.list_album_ids_needing_background_cover(false, 1100, 1100)
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        db.list_albums_needing_background_cover(1100, 1100, 10)
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(
-        db.list_albums_needing_background_cover(1200, 1100, 10)
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
+            .unwrap();
+        assert_eq!(
+            waiting.len(),
+            expected,
+            "{include_recent_attempts} {cutoff}"
+        );
+    }
 
     // Setting cover_path via `update_album_cover_if_missing` succeeds once, then refuses overwrite.
     assert!(
@@ -433,10 +401,7 @@ async fn save_ost_track(
 ) -> i64 {
     let mut track = make_dummy_track(path, title, artist);
     track.track_no = Some(track_no);
-    let track_id = db
-        .save_scanned_track(&track, OST_TITLE, artist, Some(2009), None, mbid)
-        .await
-        .unwrap();
+    let track_id = save_scanned_track(db, &track, OST_TITLE, artist, Some(2009), mbid).await;
     db.get_track_by_id(track_id)
         .await
         .unwrap()
@@ -495,20 +460,16 @@ async fn test_cover_context_keeps_homonyms_in_other_folders_apart() {
     a.track_no = Some(1);
     let mut b = make_dummy_track("/music/band-b/01.flac", "Song B", "Band B");
     b.track_no = Some(1);
-    db.save_scanned_track(
+    save_scanned_track(
+        &db,
         &a,
         "Greatest Hits",
         "Band A",
         Some(2009),
-        None,
         Some("mbid-a"),
     )
-    .await
-    .unwrap();
-    let b_id = db
-        .save_scanned_track(&b, "Greatest Hits", "Band B", Some(2009), None, None)
-        .await
-        .unwrap();
+    .await;
+    let b_id = save_scanned_track(&db, &b, "Greatest Hits", "Band B", Some(2009), None).await;
     let album_b = db
         .get_track_by_id(b_id)
         .await
@@ -578,19 +539,6 @@ async fn cover_context_recognises_split_albums_in_windows_folders() {
         .unwrap();
     assert_eq!(context.track_count, 2);
     assert_eq!(context.sample_tracks, ["By Sawano", "By Aimer"]);
-
-    // Many albums at once give the same contexts as one at a time.
-    let all = db
-        .list_albums_needing_background_cover(0, 0, 10)
-        .await
-        .unwrap();
-    assert_eq!(all.len(), 3);
-    for context in all {
-        let alone = db.get_album_cover_context(context.album.id).await.unwrap();
-        let alone = alone.unwrap();
-        assert_eq!(context.track_count, alone.track_count);
-        assert_eq!(context.sample_tracks, alone.sample_tracks);
-    }
 }
 
 #[tokio::test]
@@ -599,16 +547,10 @@ async fn re_read_tags_are_saved_in_one_batch() {
     let mut first = make_dummy_track("/m/1.flac", "One", "A");
     first.genre = Some("Old".into());
     first.tag_version = Some(9);
-    let first = db
-        .save_scanned_track(&first, "Dated", "A", Some(1999), None, None)
-        .await
-        .unwrap();
+    let first = save_scanned_track(&db, &first, "Dated", "A", Some(1999), None).await;
     let mut second = make_dummy_track("/m/2.flac", "Two", "A");
     second.tag_version = Some(1);
-    let second = db
-        .save_scanned_track(&second, "Undated", "A", None, None, None)
-        .await
-        .unwrap();
+    let second = save_scanned_track(&db, &second, "Undated", "A", None, None).await;
 
     let updated = db
         .update_track_tags_batch(&[
@@ -718,7 +660,7 @@ async fn found_covers_are_saved_and_end_the_cooldown() {
 #[tokio::test]
 async fn deleting_tracks_prunes_only_the_albums_left_empty() {
     let db = setup_test_db().await;
-    let mut entries = Vec::new();
+    let mut ids = Vec::new();
     for (path, album) in [
         ("1", "Gone"),
         ("2", "Gone too"),
@@ -726,15 +668,10 @@ async fn deleting_tracks_prunes_only_the_albums_left_empty() {
         ("4", "Kept"),
     ] {
         let track = make_dummy_track(&format!("/m/{path}.flac"), path, "A");
-        let id = db
-            .save_scanned_track(&track, album, "A", None, None, None)
-            .await
-            .unwrap();
-        let saved = db.get_track_by_id(id).await.unwrap().unwrap();
-        entries.push((id, saved.album_id));
+        ids.push(save_scanned_track(&db, &track, album, "A", None, None).await);
     }
 
-    assert_eq!(db.delete_tracks_by_ids(&entries[..3]).await.unwrap(), 3);
+    assert_eq!(db.delete_tracks_by_ids(&ids[..3]).await.unwrap(), 3);
     let albums = db.list_albums().await.unwrap();
     let titles: Vec<&str> = albums.iter().map(|album| album.title.as_str()).collect();
     assert_eq!(titles, ["Kept"]);
@@ -784,4 +721,18 @@ async fn a_song_whose_album_is_cleared_leaves_the_album() {
         .await
         .unwrap();
     assert_eq!(albums, [domain::album_grouping::UNKNOWN_ALBUM]);
+}
+
+/// On Linux a backslash is a letter like any other, also in the name of a folder.
+#[tokio::test]
+async fn a_folder_with_a_backslash_in_its_name_holds_its_tracks() {
+    let db = setup_test_db().await;
+    for path in [r"/music/AC\DC/01.flac", "/music/AC/02.flac"] {
+        db.upsert_track(&make_dummy_track(path, "T", "AC/DC"))
+            .await
+            .unwrap();
+    }
+    assert_eq!(db.count_tracks_under(r"/music/AC\DC").await.unwrap(), 1);
+    let tracks = db.tracks_under(r"/music/AC\DC/").await.unwrap();
+    assert_eq!(tracks[0].1, r"/music/AC\DC/01.flac");
 }

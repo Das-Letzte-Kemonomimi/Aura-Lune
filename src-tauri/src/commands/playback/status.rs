@@ -1,6 +1,8 @@
-use super::PlaybackStatusDto;
 use super::engine_events::handle_player_event;
+use super::{PLAYBACK_STATION_FALLBACK, PlaybackStatusDto, clear_radio_state, is_provider_uri};
 use crate::AppState;
+use crate::commands::integrations::search::cache_meta::effective_provider_cover_url;
+use crate::commands::paths::is_web_url;
 use audio_engine::EngineStatusSnapshot;
 use audio_engine::sync::{LockExt, RwLockExt};
 use domain::PlaybackState;
@@ -13,19 +15,12 @@ use tracing::{info, warn};
 /// Whether the current source is a live stream (internet radio).
 /// Finite remote tracks from search providers (`auralune-provider://` / `provider-*`) are NOT live streams.
 pub(super) fn is_live_stream(current_track: Option<&QueueItem>, current_uri: Option<&str>) -> bool {
-    if let Some(item) = current_track {
-        if item.id.starts_with("provider-") || item.uri.starts_with("auralune-provider://") {
-            return false;
-        }
-        item.is_radio_station()
-            || (item.track_id.is_none()
-                && (item.uri.starts_with("http://") || item.uri.starts_with("https://")))
-    } else if let Some(uri) = current_uri {
-        !uri.starts_with("auralune-provider://")
-            && (uri.starts_with("http://") || uri.starts_with("https://"))
-    } else {
-        false
-    }
+    let Some(item) = current_track else {
+        return current_uri.is_some_and(is_web_url);
+    };
+    let is_provider_track = item.id.starts_with("provider-") || is_provider_uri(&item.uri);
+    !is_provider_track
+        && (item.is_radio_station() || (item.track_id.is_none() && is_web_url(&item.uri)))
 }
 
 /// How often the desktop bar status is refreshed.
@@ -137,14 +132,19 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
     let snap = state.engine.status_snapshot();
     let live_stream = is_live_stream(snap.current_item.as_ref(), snap.current_uri.as_deref());
 
-    for tag in pending_tags {
-        handle_stream_tag(state, snap.current_item.as_ref(), live_stream, tag);
-    }
-    if !live_stream {
-        super::clear_radio_state(state);
+    if live_stream {
+        let station = snap
+            .current_item
+            .as_ref()
+            .map_or(PLAYBACK_STATION_FALLBACK, |item| &item.title);
+        for tag in pending_tags {
+            handle_stream_tag(state, station, tag);
+        }
+    } else {
+        clear_radio_state(state);
     }
 
-    let pos_ms = snap.position.map(|d| d.as_millis() as u64).unwrap_or(0);
+    let pos_ms = snap.position.map_or(0, |d| d.as_millis() as u64);
     let dur_ms = snap.duration.map(|d| d.as_millis() as u64);
 
     let track_id = snap.current_item.as_ref().map(|item| item.id.as_str());
@@ -168,31 +168,16 @@ pub fn tick_status(state: &AppState, tick: &mut TickState, errors: &mut Vec<Stri
     }
 }
 
-fn handle_stream_tag(
-    state: &AppState,
-    current_track: Option<&QueueItem>,
-    live_stream: bool,
-    tag: String,
-) {
-    if !live_stream {
-        super::clear_radio_state(state);
-        return;
-    }
-
+fn handle_stream_tag(state: &AppState, station: &str, tag: String) {
     {
         let mut radio = state.radio.lock_safe();
-        if radio.latest_tag.as_deref() == Some(tag.as_str()) {
+        if radio.latest_tag.as_ref() == Some(&tag) {
             return;
         }
         radio.latest_tag = Some(tag.clone());
     }
-
     info!("Received a tag from the live stream: {tag}");
-
-    let station_album = current_track
-        .map(|i| i.title.as_str())
-        .unwrap_or(super::PLAYBACK_STATION_FALLBACK);
-    super::handle_radio_tag_update(state, station_album, &tag);
+    super::handle_radio_tag_update(state, station, &tag);
 }
 
 fn waybar_status(
@@ -200,29 +185,22 @@ fn waybar_status(
     pos_ms: u64,
     dur_ms: Option<u64>,
 ) -> desktop_integration::WaybarStatus {
-    let (title, artist, album) = if let Some(item) = snap.current_item.as_ref() {
-        (
-            item.title.clone(),
-            if item.artist.is_empty() {
-                "Unknown Artist".to_string()
-            } else {
-                item.artist.clone()
-            },
-            item.album.clone().unwrap_or_default(),
-        )
-    } else {
-        (
-            "No Track".to_string(),
-            "Auralune".to_string(),
-            String::new(),
-        )
+    let (title, artist, album) = match &snap.current_item {
+        Some(item) => {
+            let artist = match item.artist.as_str() {
+                "" => "Unknown Artist",
+                artist => artist,
+            };
+            let album = item.album.as_deref().unwrap_or_default();
+            (item.title.as_str(), artist, album)
+        }
+        None => ("No Track", "Auralune", ""),
     };
 
     // A track that loads counts as stopped in the engine, and it is about to play.
-    let current_state = if snap.is_loading && snap.state == PlaybackState::Stopped {
-        PlaybackState::Playing
-    } else {
-        snap.state
+    let current_state = match snap.state {
+        PlaybackState::Stopped if snap.is_loading => PlaybackState::Playing,
+        state => state,
     };
     let (state_str, class_str) = match current_state {
         PlaybackState::Playing => ("Playing", "playing"),
@@ -230,34 +208,48 @@ fn waybar_status(
         PlaybackState::Stopped => ("Stopped", "stopped"),
     };
 
-    let percentage = dur_ms
-        .filter(|&d| d > 0)
-        .map(|d| ((pos_ms as f64 / d as f64) * 100.0).clamp(0.0, 100.0) as u8)
-        .unwrap_or(0);
+    let percentage = dur_ms.filter(|&d| d > 0).map_or(0, |d| {
+        ((pos_ms as f64 / d as f64) * 100.0).clamp(0.0, 100.0) as u8
+    });
 
-    let vol_pct = (snap.volume * 100.0).clamp(0.0, 100.0) as u8;
+    let volume = (snap.volume * 100.0).clamp(0.0, 100.0) as u8;
     let text = if current_state == PlaybackState::Stopped || title == "No Track" {
         "Auralune: Stopped".to_string()
     } else {
         format!("{artist} - {title}")
     };
-    let tooltip = format!("{title}\n{artist}\n{album}\nStatus: {state_str} | Vol: {vol_pct}%");
 
     desktop_integration::WaybarStatus {
         text,
         alt: class_str.to_string(),
-        tooltip,
+        tooltip: format!("{title}\n{artist}\n{album}\nStatus: {state_str} | Vol: {volume}%"),
         class: class_str.to_string(),
         percentage,
-        volume: vol_pct,
+        volume,
         art_url: None,
-        title,
-        artist,
-        album,
+        title: title.to_string(),
+        artist: artist.to_string(),
+        album: album.to_string(),
         state: state_str.to_string(),
         position_ms: (pos_ms / 1000) * 1000,
         duration_ms: dur_ms.unwrap_or(0),
     }
+}
+
+fn provider_cover_url(state: &AppState, uri: &str) -> Option<String> {
+    if !is_provider_uri(uri) {
+        return None;
+    }
+    let known = state.providers.covers.read_safe().get(uri).cloned();
+    known
+        .or_else(|| {
+            let meta = state.providers.track_meta.read_safe();
+            meta.get(uri).and_then(|meta| meta.cover_url.clone())
+        })
+        .or_else(|| {
+            let (provider, kind, external_id) = providers::parse_logical_uri(uri)?;
+            effective_provider_cover_url(&provider, kind, &external_id, None)
+        })
 }
 
 /// Current playback status without side effects on the engine bus (does not call
@@ -289,40 +281,19 @@ fn build_status_dto(
     snap: EngineStatusSnapshot,
     live_stream: bool,
 ) -> PlaybackStatusDto {
-    let pos_ms = snap.position.map(|d| d.as_millis() as u64).unwrap_or(0);
+    let pos_ms = snap.position.map_or(0, |d| d.as_millis() as u64);
     let dur_ms = status_duration_ms(&snap);
 
     let (live_stream_title, live_stream_cover_url) = if live_stream {
         let radio = state.radio.lock_safe();
-        let active_stream_id = radio.active.as_ref().map(|a| a.stream_id);
-        let cover = radio
-            .latest_cover
-            .as_ref()
-            .and_then(|(sid, url)| (active_stream_id == Some(*sid)).then(|| url.clone()));
-        (radio.latest_tag.clone(), cover)
+        (radio.latest_tag.clone(), radio.latest_cover.clone())
     } else {
         (None, None)
     };
-
     let provider_cover_url = snap
         .current_item
         .as_ref()
-        .filter(|item| item.uri.starts_with("auralune-provider://"))
-        .and_then(|item| {
-            let known = state.providers.covers.read_safe().get(&item.uri).cloned();
-            known
-                .or_else(|| {
-                    let meta = state.providers.track_meta.read_safe();
-                    meta.get(&item.uri).and_then(|m| m.cover_url.clone())
-                })
-                .or_else(|| {
-                    providers::parse_logical_uri(&item.uri).and_then(|(pid, kind, ext_id)| {
-                        crate::commands::integrations::search::cache_meta::effective_provider_cover_url(
-                            &pid, kind, &ext_id, None,
-                        )
-                    })
-                })
-        });
+        .and_then(|item| provider_cover_url(state, &item.uri));
 
     PlaybackStatusDto {
         state: snap.state,

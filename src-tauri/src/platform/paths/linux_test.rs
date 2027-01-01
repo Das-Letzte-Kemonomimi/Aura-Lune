@@ -107,3 +107,16 @@ fn an_earlier_folder_for_downloaded_songs_stays_in_use() {
 
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn an_empty_or_relative_xdg_directory_is_ignored() {
+    let base = |value: Option<&str>| {
+        let value = value.map(OsString::from);
+        xdg_dir(value, Some(Path::new(HOME)), ".local/share")
+    };
+    let default = Some(PathBuf::from("/home/ala/.local/share"));
+    assert_eq!(base(None), default);
+    assert_eq!(base(Some("")), default);
+    assert_eq!(base(Some("data")), default);
+    assert_eq!(base(Some("/mnt/data")), Some(PathBuf::from("/mnt/data")));
+}

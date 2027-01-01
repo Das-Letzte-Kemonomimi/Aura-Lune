@@ -60,7 +60,7 @@ fn test_engine_limiter_matches_rule_in_either_write_order() {
                 engine.set_replaygain(rg(mode, prevent)).unwrap();
                 engine.set_dynamics_state(&dynamics).unwrap();
                 assert_eq!(engine.effective_limiter_enabled(), expected);
-                assert_eq!(engine.is_limiter_enabled(), user);
+                assert_eq!(engine.status_snapshot().limiter_enabled, user);
                 assert_eq!(engine.replaygain_status().2, expected);
             }
         }

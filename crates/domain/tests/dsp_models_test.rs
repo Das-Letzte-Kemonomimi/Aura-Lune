@@ -55,16 +55,13 @@ fn test_equalizer_clamping() {
 }
 
 #[test]
-fn test_equalizer_set_band_and_reset() {
-    let mut eq = EqualizerState::new();
+fn test_equalizer_set_band() {
+    let mut eq = EqualizerState::default();
     assert!(eq.set_band(0, 8.0));
     assert!(eq.set_band(9, -15.0));
     assert!(!eq.set_band(10, 5.0));
     assert_eq!(eq.bands[0], 8.0);
     assert_eq!(eq.bands[9], -15.0);
-
-    eq.reset();
-    assert_eq!(eq.bands, [0.0; 10]);
 }
 
 #[test]
@@ -114,14 +111,8 @@ fn test_default_preset_bands_are_inside_the_engine_range() {
 
 #[test]
 fn test_preset_category_serialises_as_kebab_case() {
-    let json = serde_json::to_value(EqualizerPreset::new(
-        "x",
-        "X",
-        EqualizerPresetCategory::Headphone,
-        [0.0; 10],
-    ))
-    .unwrap();
-    assert_eq!(json["category"], "headphone");
+    let json = serde_json::to_value(EqualizerPresetCategory::Headphone).unwrap();
+    assert_eq!(json, "headphone");
 }
 
 /// Asserts that every id is non-empty kebab-case and unique within its list.
@@ -170,6 +161,16 @@ fn test_compressor_clamping_and_conversion() {
     assert!(lin_makeup > 15.0);
 }
 
+fn saturated<const N: usize>(config: SaturatorConfig, mut samples: [f32; N]) -> [f32; N] {
+    config.prepare().process_samples_in_place(&mut samples);
+    samples
+}
+
+fn widened(config: StereoWidenerConfig, mut frame: [f32; 2]) -> [f32; 2] {
+    config.process_stereo_in_place(&mut frame);
+    frame
+}
+
 #[test]
 fn test_saturator_processing() {
     let sat = SaturatorConfig {
@@ -180,11 +181,8 @@ fn test_saturator_processing() {
         mix: 1.0,
     };
 
-    let zero = sat.process_sample(0.0);
+    let [zero, pos, neg] = saturated(sat, [0.0, 0.5, -0.5]);
     assert_eq!(zero, 0.0);
-
-    let pos = sat.process_sample(0.5);
-    let neg = sat.process_sample(-0.5);
     assert!(pos > 0.0);
     assert!(neg < 0.0);
     assert!((pos.abs() - neg.abs()).abs() > 0.01);
@@ -200,8 +198,7 @@ fn test_tape_saturator_processing() {
         mix: 1.0,
     };
 
-    let pos = sat.process_sample(0.6);
-    let neg = sat.process_sample(-0.6);
+    let [pos, neg] = saturated(sat, [0.6, -0.6]);
     assert!((pos.abs() - neg.abs()).abs() < 0.001);
 }
 
@@ -212,11 +209,11 @@ fn test_stereo_widener_processing() {
         width: 0.5,
     };
 
-    let (mono_l, mono_r) = widener.process_frame(0.4, 0.4);
+    let [mono_l, mono_r] = widened(widener, [0.4, 0.4]);
     assert!((mono_l - mono_r).abs() < 1e-6);
 
     let orig_diff = (0.6f32 - 0.2f32).abs();
-    let (out_l, out_r) = widener.process_frame(0.6, 0.2);
+    let [out_l, out_r] = widened(widener, [0.6, 0.2]);
     let out_diff = (out_l - out_r).abs();
     assert!(out_diff > orig_diff * 0.9);
 
@@ -224,18 +221,18 @@ fn test_stereo_widener_processing() {
         enabled: false,
         width: 0.5,
     };
-    assert_eq!(disabled.process_frame(0.7, -0.3), (0.7, -0.3));
+    assert_eq!(widened(disabled, [0.7, -0.3]), [0.7, -0.3]);
 
     // Non-finite widths must never poison the audio stream with NaN.
     let nan_constructed = StereoWidenerConfig::new(true, f32::NAN);
     assert_eq!(nan_constructed.width, 0.0);
-    assert_eq!(nan_constructed.process_frame(0.5, -0.25), (0.5, -0.25));
+    assert_eq!(widened(nan_constructed, [0.5, -0.25]), [0.5, -0.25]);
 
     let raw_nan = StereoWidenerConfig {
         enabled: true,
         width: f32::NAN,
     };
-    assert_eq!(raw_nan.process_frame(0.5, -0.25), (0.5, -0.25));
+    assert_eq!(widened(raw_nan, [0.5, -0.25]), [0.5, -0.25]);
     let mut samples = [0.5f32, -0.25, 0.2, 0.8];
     raw_nan.process_stereo_in_place(&mut samples);
     assert_eq!(samples, [0.5, -0.25, 0.2, 0.8]);
@@ -348,14 +345,20 @@ fn test_replaygain_two_preamps_map_to_rgvolume() {
 fn export_range_duration_scales_with_dsp_speed() {
     use domain::transcode::{DspExportSettings, TimeRange, scale_by_speed};
 
-    let range = TimeRange::new(1_000, Some(5_000)).unwrap();
+    let range = TimeRange {
+        start_ms: 1_000,
+        end_ms: Some(5_000),
+    };
     // Faster playback shortens the file, slower playback lengthens it.
     assert_eq!(range.output_duration_ms(60_000, 2.0), 2_000);
     assert_eq!(range.output_duration_ms(60_000, 0.5), 8_000);
     assert_eq!(range.output_duration_ms(60_000, 1.0), 4_000);
 
     // An open-ended range runs to the end of the source.
-    let open = TimeRange::new(10_000, None).unwrap();
+    let open = TimeRange {
+        start_ms: 10_000,
+        end_ms: None,
+    };
     assert_eq!(open.output_duration_ms(30_000, 0.5), 40_000);
 
     // Tempo and rate multiply; invalid speeds fall back to source time.
@@ -372,7 +375,7 @@ fn export_range_duration_scales_with_dsp_speed() {
 #[test]
 fn test_parametric_eq_saved_state_roundtrip_keeps_enabled_flag() {
     for enabled in [true, false] {
-        let mut state = ParametricEqState::with_default_bands();
+        let mut state = ParametricEqPreset::default_presets().remove(0).state;
         state.enabled = enabled;
         state.preamp_db = -3.5;
         let json = serde_json::to_string(&state).unwrap();
@@ -466,12 +469,13 @@ fn test_dsp_models_sanitize_non_finite_inputs() {
         warmth: f32::NAN,
         mix: f32::NAN,
     };
-    assert_eq!(sat.process_sample(f32::NAN), 0.0);
-    assert!(sat.process_sample(0.5).is_finite());
+    let [nan, half] = saturated(sat, [f32::NAN, 0.5]);
+    assert_eq!(nan, 0.0);
+    assert!(half.is_finite());
 }
 
 #[test]
-fn test_buffer_processing_matches_the_per_sample_functions() {
+fn test_buffer_processing_matches_the_curves_written_out() {
     let samples: Vec<f32> = (-200..=201).map(|i| i as f32 / 90.0).collect();
     for mode in [
         SaturatorMode::Off,
@@ -495,7 +499,7 @@ fn test_buffer_processing_matches_the_per_sample_functions() {
             let mut buffer = samples.clone();
             config.prepare().process_samples_in_place(&mut buffer);
             for (sample, out) in samples.iter().zip(&buffer) {
-                let expected = config.process_sample(*sample);
+                let expected = saturate(&config, *sample);
                 assert!(
                     (out - expected).abs() < 2e-6,
                     "{config:?} at {sample}: {out} instead of {expected}"
@@ -529,9 +533,50 @@ fn test_buffer_processing_matches_the_per_sample_functions() {
             .iter()
             .zip(buffer.as_chunks::<2>().0)
         {
-            let (l, r) = config.process_frame(frame[0], frame[1]);
+            let (l, r) = widen(&config, frame[0], frame[1]);
             assert!((l - out[0]).abs() < 2e-6 && (r - out[1]).abs() < 2e-6);
         }
         assert_eq!(buffer.last(), Some(&0.3));
     }
+}
+
+/// The saturation curve of one sample, written out the long way.
+fn saturate(config: &SaturatorConfig, sample: f32) -> f32 {
+    if !sample.is_finite() {
+        return 0.0;
+    }
+    if !config.enabled {
+        return sample;
+    }
+    let SaturatorConfig {
+        drive, warmth, mix, ..
+    } = config.clamped();
+    let x = sample * drive;
+    let saturated = match config.mode {
+        SaturatorMode::Off => return sample,
+        SaturatorMode::TapeSaturation => {
+            (2.0 / std::f32::consts::PI) * x.atan() / (1.0 + 0.1 * drive)
+        }
+        SaturatorMode::TubeWarmth => {
+            let bent = if x >= 0.0 {
+                x / (1.0 + x * (0.4 + 0.3 * warmth))
+            } else {
+                x / (1.0 - x * (0.2 + 0.1 * warmth))
+            };
+            bent / (1.0 + 0.15 * drive)
+        }
+        SaturatorMode::Overdrive => x.tanh() / (drive * 0.4).max(1.0),
+    };
+    (1.0 - mix) * sample + mix * saturated
+}
+
+/// One widened stereo frame, written out the long way.
+fn widen(config: &StereoWidenerConfig, left: f32, right: f32) -> (f32, f32) {
+    if !config.enabled || config.width <= 0.0 {
+        return (left, right);
+    }
+    let mid = (left + right) * 0.5;
+    let side = (left - right) * 0.5 * (1.0 + config.width * 1.2);
+    let trim = 1.0 / (1.0 + config.width * 0.2);
+    ((mid + side) * trim, (mid - side) * trim)
 }

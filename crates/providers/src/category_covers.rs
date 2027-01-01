@@ -9,10 +9,12 @@ use std::sync::{Arc, PoisonError};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+const CONCURRENT_FETCHES: usize = 6;
+
 impl ProviderBrowseCache {
     /// Covers known without asking the server. Those of this session win over the file's.
     fn known_covers(&self) -> HashMap<String, String> {
-        let mut known = self.get_fresh_cover_map();
+        let mut known = self.fresh_covers();
         let session = self
             .session_covers
             .read()
@@ -34,11 +36,10 @@ impl ProviderBrowseCache {
     }
 
     /// Covers of `categories` by id. Unknown ones are fetched with `fetch_one`, at most
-    /// `concurrency` at a time.
+    /// [`CONCURRENT_FETCHES`] at a time.
     pub async fn resolve_category_covers<F, Fut>(
         &self,
         categories: &[BrowseCategory],
-        concurrency: usize,
         fetch_one: F,
     ) -> HashMap<String, String>
     where
@@ -49,7 +50,7 @@ impl ProviderBrowseCache {
         self.fill_category_covers(&mut categories);
 
         let mut covers = HashMap::new();
-        let permits = Arc::new(Semaphore::new(concurrency.max(1)));
+        let permits = Arc::new(Semaphore::new(CONCURRENT_FETCHES));
         let mut fetches = JoinSet::new();
         for category in categories {
             let id = category.id.clone();

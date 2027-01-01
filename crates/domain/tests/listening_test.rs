@@ -103,7 +103,8 @@ fn end_reason_after_leaving(duration_ms: u64, outro: u64, left_at: u64) -> EndRe
     }
     t.on_sample(&sample("b", 2, left_at + TICK_MS, 0, true))
         .iter()
-        .find_map(|update| update.end_reason)
+        .find_map(|update| update.end)
+        .map(|end| end.reason)
         .expect("the first play ended")
 }
 
@@ -151,7 +152,7 @@ fn flushes_every_five_seconds_and_marks_the_play_counted_once() {
     let counted: Vec<_> = updates.iter().filter(|u| u.became_counted).collect();
     assert_eq!(counted.len(), 1);
     assert_eq!(counted[0].listened_ms, 15_000);
-    assert!(counted[0].counted && !counted[0].finished);
+    assert!(counted[0].counted && counted[0].end.is_none());
 
     // 5 s, 10 s, 15 s (counted), 20 s.
     let listened: Vec<_> = updates.iter().map(|u| u.listened_ms).collect();
@@ -175,8 +176,11 @@ fn paused_time_is_not_listened_and_counts_a_pause() {
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].listened_ms, 3_000);
     assert_eq!(out[0].pause_count, 1);
-    assert_eq!(out[0].end_reason, Some(EndReason::Interrupted));
-    assert!(out[0].finished && out[0].ended_at == Some(1_700_000_100));
+    assert_eq!(
+        out[0].end.map(|end| end.reason),
+        Some(EndReason::Interrupted)
+    );
+    assert!(out[0].end.is_some_and(|end| end.at == 1_700_000_100));
 }
 
 #[test]
@@ -217,8 +221,8 @@ fn skipping_early_ends_the_event_as_skipped_without_counting() {
     let out = t.on_sample(&sample("b", 2, now + TICK_MS, 0, true));
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].track_id, 1);
-    assert_eq!(out[0].end_reason, Some(EndReason::Skipped));
-    assert_eq!(out[0].end_position_ms, Some(pos));
+    assert_eq!(out[0].end.map(|end| end.reason), Some(EndReason::Skipped));
+    assert_eq!(out[0].end.map(|end| end.position_ms), Some(pos));
     assert!(!out[0].counted);
 }
 
@@ -228,8 +232,14 @@ fn reaching_the_end_then_advancing_is_completed() {
     t.on_sample(&sample("a", 1, 0, 174_000, true));
     let (now, _, _) = play_for(&mut t, "a", 1, 0, 174_000, 16_000);
     let out = t.on_sample(&sample("b", 2, now + TICK_MS, 0, true));
-    let finished = out.iter().find(|u| u.finished).expect("finished update");
-    assert_eq!(finished.end_reason, Some(EndReason::Completed));
+    let finished = out
+        .iter()
+        .find(|u| u.end.is_some())
+        .expect("finished update");
+    assert_eq!(
+        finished.end.map(|end| end.reason),
+        Some(EndReason::Completed)
+    );
     assert!(finished.counted);
 }
 
@@ -241,7 +251,7 @@ fn a_loop_restart_completes_the_event_and_opens_a_new_one() {
     // Same item jumps back to the start (loop one).
     let out = t.on_sample(&sample("a", 1, now + TICK_MS, 500, true));
     assert_eq!(out.len(), 1);
-    assert_eq!(out[0].end_reason, Some(EndReason::Completed));
+    assert_eq!(out[0].end.map(|end| end.reason), Some(EndReason::Completed));
     assert_eq!(out[0].seek_count, 0);
     let first_key = out[0].play_key.clone();
 
@@ -256,7 +266,7 @@ fn seeking_back_in_the_middle_is_not_a_loop() {
     t.on_sample(&sample("a", 1, 0, 100_000, true));
     let (now, _, _) = play_for(&mut t, "a", 1, 0, 100_000, 6_000);
     let out = t.on_sample(&sample("a", 1, now + TICK_MS, 500, true));
-    assert!(out.iter().all(|u| !u.finished));
+    assert!(out.iter().all(|u| u.end.is_none()));
     let tail = t.flush_all(EndReason::Interrupted, 1);
     assert_eq!(tail[0].seek_count, 1);
 }
@@ -270,7 +280,7 @@ fn losing_the_library_track_ends_the_event() {
     stream.track_id = None;
     let out = t.on_sample(&stream);
     assert_eq!(out.len(), 1);
-    assert_eq!(out[0].end_reason, Some(EndReason::Stopped));
+    assert_eq!(out[0].end.map(|end| end.reason), Some(EndReason::Stopped));
     assert!(t.flush_all(EndReason::Interrupted, 1).is_empty());
 }
 

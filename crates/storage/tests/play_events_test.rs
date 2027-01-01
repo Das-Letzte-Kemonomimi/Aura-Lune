@@ -246,3 +246,49 @@ async fn concurrent_upserts_on_a_file_database_all_land() {
     drop(db);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Reading the entries of a playlist and then writing them must not fail because a play was saved
+/// in between.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn playlist_edits_survive_plays_saved_at_the_same_time() {
+    let dir = std::env::temp_dir().join(format!("auralune-playlist-edits-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = storage::Database::open(dir.join("library.db"))
+        .await
+        .unwrap();
+    let track = make_dummy_track("/m/a.flac", "A", "Artist");
+    let id = db.upsert_track(&track).await.unwrap();
+    let playlist = db.create_playlist("Mix").await.unwrap();
+
+    let plays = tokio::spawn({
+        let db = db.clone();
+        async move {
+            for n in 0..200 {
+                db.upsert_play_event(&event(&format!("k{n}"), id, 1_000, true))
+                    .await
+                    .unwrap();
+            }
+        }
+    });
+    let edits: Vec<_> = (0..4)
+        .map(|_| {
+            let db = db.clone();
+            tokio::spawn(async move {
+                for _ in 0..25 {
+                    db.add_track_to_playlist(playlist, id)
+                        .await
+                        .expect("no edit may be dropped");
+                }
+            })
+        })
+        .collect();
+    for edit in edits {
+        edit.await.unwrap();
+    }
+    plays.await.unwrap();
+
+    let tracks = db.get_playlist_tracks(playlist).await.unwrap();
+    assert_eq!(tracks.len(), 100);
+    drop(db);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -5,6 +5,7 @@ use auralune_desktop::media_cache::{
     CoverSource, MAX_PARALLEL_THUMBNAILS, PruneGate, init_thumbnail_cache_dir, run_thumbnail_job,
     thumbnail_file, with_thumbnail,
 };
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -88,6 +89,23 @@ fn test_extract_audio_paths_from_args() {
     assert_eq!(extracted[0], "https://stream.anime.fm/live");
 }
 
+/// The running app has a folder of its own, which may hold a file of the same name.
+#[test]
+fn a_relative_argument_is_a_file_of_the_folder_it_was_typed_in() {
+    let name = "Cargo.toml";
+    assert!(Path::new(name).is_file(), "in this process's folder");
+    let dir = std::env::temp_dir().join(format!("auralune_args_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let cwd = dir.to_str().unwrap();
+    assert_eq!(normalize_path_or_url(name, Some(cwd)), None);
+    std::fs::write(dir.join(name), "").unwrap();
+    let found = normalize_path_or_url(name, Some(cwd)).unwrap();
+    assert!(found.contains("auralune_args_"), "{found}");
+    assert!(normalize_path_or_url(name, None).is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn url_import_keeps_the_original_audio_unless_a_format_is_chosen() {
     use auralune_desktop::commands::ytdlp_downloads::args::ytdlp_audio_format;
@@ -113,7 +131,7 @@ async fn test_thumbnail_jobs_run_a_few_at_a_time_and_all_finish() {
             let (running, peak) = (running.clone(), peak.clone());
             tokio::spawn(run_thumbnail_job(move || {
                 peak.fetch_max(running.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-                std::thread::sleep(std::time::Duration::from_millis(20));
+                std::thread::sleep(Duration::from_millis(20));
                 running.fetch_sub(1, Ordering::SeqCst);
                 index
             }))
@@ -137,7 +155,7 @@ async fn a_cached_thumbnail_does_not_wait_for_ones_being_made() {
         .unwrap();
     let missing = CoverSource::Image(dir.join("gone.png"));
     let sources = vec![missing.clone(), CoverSource::Image(cover)];
-    let made = with_thumbnail(sources.clone(), 256, |path| path.to_path_buf())
+    let made = with_thumbnail(sources.clone(), 256, Path::to_path_buf)
         .await
         .expect("a thumbnail of the second source");
 
@@ -155,7 +173,7 @@ async fn a_cached_thumbnail_does_not_wait_for_ones_being_made() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     let cached = tokio::time::timeout(
         Duration::from_secs(5),
-        with_thumbnail(sources, 256, |path| path.to_path_buf()),
+        with_thumbnail(sources, 256, Path::to_path_buf),
     )
     .await;
     drop(release);

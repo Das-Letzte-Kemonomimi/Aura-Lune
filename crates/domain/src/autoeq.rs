@@ -8,6 +8,8 @@
 use crate::DomainError;
 use crate::equalizer::{MAX_BAND_GAIN_DB, MIN_BAND_GAIN_DB};
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
 /// Centre frequencies of the ten `FixedBandEQ` filters in Hz.
 pub const FIXED_BAND_FREQS_HZ: [u32; 10] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -278,31 +280,24 @@ pub fn search_index(
     let mut matches: Vec<(u8, &AutoEqIndexEntry)> = entries
         .iter()
         .filter(|entry| {
-            if query.form.is_some_and(|form| entry.form != form) {
+            if query.form.is_some_and(|form| entry.form != form)
+                || query.source.as_deref().is_some_and(|s| entry.source != s)
+            {
                 return false;
-            }
-            if query.source.as_deref().is_some_and(|s| entry.source != s) {
-                return false;
-            }
-            if words.is_empty() {
-                return true;
             }
             let haystack = format!("{} {}", entry.name, entry.source).to_lowercase();
             words.iter().all(|word| haystack.contains(word))
         })
         .map(|entry| {
-            let rank = match words.first() {
-                Some(first) => match_rank(&entry.name.to_lowercase(), first, &text),
-                None => 0,
-            };
+            let rank = words.first().map_or(0, |first| {
+                match_rank(&entry.name.to_lowercase(), first, &text)
+            });
             (rank, entry)
         })
         .collect();
 
-    if !words.is_empty() {
-        // Stable: equal ranks keep the index order.
-        matches.sort_by_key(|(rank, _)| *rank);
-    }
+    // Stable: equal ranks keep the index order.
+    matches.sort_by_key(|(rank, _)| *rank);
 
     let total = matches.len();
     let items = matches
@@ -316,16 +311,15 @@ pub fn search_index(
 
 /// Measurement sources present in the index, most entries first.
 pub fn index_sources(entries: &[AutoEqIndexEntry]) -> Vec<String> {
-    let mut counts: Vec<(String, usize)> = Vec::new();
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for entry in entries {
-        match counts
-            .iter_mut()
-            .find(|(source, _)| *source == entry.source)
-        {
-            Some((_, count)) => *count += 1,
-            None => counts.push((entry.source.clone(), 1)),
-        }
+        *counts.entry(&entry.source).or_default() += 1;
     }
-    counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    counts.into_iter().map(|(source, _)| source).collect()
+    // Stable: equally common sources stay in alphabetical order.
+    let mut sources: Vec<(&str, usize)> = counts.into_iter().collect();
+    sources.sort_by_key(|(_, count)| Reverse(*count));
+    sources
+        .into_iter()
+        .map(|(source, _)| source.to_string())
+        .collect()
 }

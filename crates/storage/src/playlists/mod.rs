@@ -10,13 +10,29 @@ use crate::{Database, QueueCursorState, StorageError, TrackRecord};
 use sqlx::Row;
 use std::collections::{BTreeSet, HashMap};
 
+fn not_found(playlist_id: i64) -> StorageError {
+    StorageError::invalid(format!("Playlist {playlist_id} not found"))
+}
+
+/// The tracks of a playlist in order.
+async fn playlist_entries(
+    conn: &mut sqlx::SqliteConnection,
+    playlist_id: i64,
+) -> Result<Vec<i64>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position;",
+    )
+    .bind(playlist_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 async fn touch_playlist_conn(
     conn: &mut sqlx::SqliteConnection,
     playlist_id: i64,
-    now: i64,
 ) -> Result<(), StorageError> {
     sqlx::query("UPDATE playlists SET updated_at = ?1 WHERE id = ?2;")
-        .bind(now)
+        .bind(unix_now_secs())
         .bind(playlist_id)
         .execute(conn)
         .await?;
@@ -55,6 +71,5 @@ async fn write_playlist_entries(
         .execute(&mut *tx)
         .await?;
     append_playlist_entries(tx, playlist_id, track_ids, 0).await?;
-    touch_playlist_conn(tx, playlist_id, unix_now_secs()).await?;
-    Ok(())
+    touch_playlist_conn(tx, playlist_id).await
 }

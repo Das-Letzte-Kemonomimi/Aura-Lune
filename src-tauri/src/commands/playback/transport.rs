@@ -1,25 +1,60 @@
 //! Play, pause, stop and seek, as used by commands, media keys and the tray.
 
 use super::*;
+use crate::commands::library::{LIBRARY_TAGS_REFRESHED_EVENT, describe_paths};
+use crate::commands::paths::is_web_url;
 use std::sync::LazyLock;
 
 #[cfg(test)]
 #[path = "transport_test.rs"]
 mod tests;
 
-/// Gives `added` songs, indexed because they were opened, their artists and albums. A scan alone
-/// records neither, and later scans see the files as unchanged. It runs on its own, because a
+/// Indexes opened or dropped audio files, with their genre tags, so that playback history and
+/// Recap & Stats track them. A scan alone records neither artists nor albums, and later scans see
+/// the files as unchanged, so the new songs are then grouped. That runs on its own, because a
 /// library job can hold it up for minutes and playback must not wait.
-fn regroup_opened_files(state: &AppState, app_handle: &tauri::AppHandle, added: usize) {
-    let state = state.clone();
-    let app = app_handle.clone();
-    tokio::spawn(async move {
-        crate::commands::library_refresh::regroup_library_in_turn(&state).await;
-        let _ = app.emit(
-            crate::commands::library::LIBRARY_TAGS_REFRESHED_EVENT,
-            added,
-        );
+async fn index_opened_files(files: &[String], state: &AppState, app_handle: &tauri::AppHandle) {
+    let local_paths: Vec<PathBuf> = files
+        .iter()
+        .filter(|file| !is_web_url(file))
+        .map(PathBuf::from)
+        .collect();
+    if local_paths.is_empty() {
+        return;
+    }
+    let added = match state.scanner.scan_paths(&local_paths, &state.db).await {
+        Ok(summary) => summary.new_or_updated_tracks,
+        Err(err) => {
+            warn!("Failed to index external files into library: {err}");
+            return;
+        }
+    };
+    if added > 0 {
+        let (state, app) = (state.clone(), app_handle.clone());
+        tokio::spawn(async move {
+            crate::commands::library_refresh::regroup_library_in_turn(&state).await;
+            let _ = app.emit(LIBRARY_TAGS_REFRESHED_EVENT, added);
+        });
+    }
+}
+
+/// Plays opened files and tells the desktop, also when they cannot be played. Blocking.
+fn play_opened(state: &AppState, items: Vec<QueueItem>, append: bool) {
+    clear_radio_state(state);
+    let played = if append {
+        state.engine.append_and_play(items, 0, None)
+    } else {
+        state.engine.set_queue(items, Some(0))
+    };
+    let played = played.unwrap_or_else(|e| {
+        warn!("Playing opened files failed (append: {append}): {e}");
+        None
     });
+    if played.is_none() {
+        let controls = &state.integrations.media_controls;
+        controls.update_playback_status(state.engine.state());
+    }
+    after_track_switch(state, played.as_ref(), true);
 }
 
 pub async fn enqueue_and_play_files(
@@ -30,71 +65,15 @@ pub async fn enqueue_and_play_files(
     if files.is_empty() {
         return;
     }
-
     info!("Processing and playing external files: {files:?}");
+    index_opened_files(&files, state, app_handle).await;
 
-    // Ensure opened/dropped local audio files are indexed in the library (with genre tags)
-    // so playback history and Recap & Stats track them automatically.
-    let local_paths: Vec<PathBuf> = files
-        .iter()
-        .filter(|f| !f.starts_with("http://") && !f.starts_with("https://"))
-        .map(PathBuf::from)
-        .collect();
-    if !local_paths.is_empty() {
-        match state.scanner.scan_paths(&local_paths, &state.db).await {
-            Ok(summary) if summary.new_or_updated_tracks > 0 => {
-                regroup_opened_files(state, app_handle, summary.new_or_updated_tracks);
-            }
-            Ok(_) => {}
-            Err(err) => tracing::warn!("Failed to index external files into library: {err}"),
-        }
-    }
-
-    let playback_mode = state
-        .db
-        .get_app_setting("album_playback_mode")
-        .await
-        .unwrap_or(None)
-        .unwrap_or_else(|| "replace".to_string());
-
-    let known = state.db.get_tracks_with_album_by_paths(&files).await;
-    let known = known.unwrap_or_default();
-    let mut new_items = Vec::with_capacity(files.len());
-    for file in &files {
-        new_items.push(match known.get(file) {
-            Some((track, album)) => {
-                crate::commands::queue::library_queue_item(track, album.clone())
-            }
-            None => resolve_queue_item(file, &state.db).await,
-        });
-    }
-
-    clear_radio_state(state);
-
-    let append = playback_mode == "append";
-    let state_bg = state.clone();
-    let started = tokio::task::spawn_blocking(move || {
-        let played = if append {
-            state_bg.engine.append_and_play(new_items, 0, None)
-        } else {
-            state_bg.engine.set_queue(new_items, Some(0))
-        };
-        let played = played.unwrap_or_else(|e| {
-            tracing::warn!("enqueue_and_play_files failed (append: {append}): {e}");
-            None
-        });
-        if played.is_none() {
-            let current = state_bg.engine.state();
-            state_bg
-                .integrations
-                .media_controls
-                .update_playback_status(current);
-        }
-        after_track_switch(&state_bg, played.as_ref(), true);
-    })
-    .await;
-    if let Err(e) = started {
-        tracing::warn!("enqueue_and_play_files failed: {e}");
+    let playback_mode = state.db.get_app_setting("album_playback_mode").await;
+    let append = matches!(playback_mode, Ok(Some(mode)) if mode == "append");
+    let items = describe_paths(&state.db, &files).await;
+    let started = state.run_blocking(move |state| play_opened(state, items, append));
+    if let Err(e) = started.await {
+        warn!("Playing opened files failed: {e}");
     }
     let _ = app_handle.emit("queue_changed", ());
 }
@@ -167,11 +146,11 @@ impl LoadOrder {
 /// Returns `false` when another one was opened since: the caller must not play then.
 pub async fn load_internal(state: &AppState, path: &str) -> Result<bool, CommandError> {
     let describe = async {
-        if path.starts_with("auralune-provider://") {
+        if is_provider_uri(path) {
             return None;
         }
         // The address as given: the library and the queue may know the file by another spelling.
-        Some(resolve_queue_item(path, &state.db).await)
+        describe_paths(&state.db, &[path.to_string()]).await.pop()
     };
     let (engine, state_bg, uri) = (state.engine.clone(), state.clone(), path.to_string());
     let announce = move |item: Option<QueueItem>| {
@@ -289,16 +268,11 @@ pub fn set_volume_internal(
     Ok(())
 }
 
-/// Seeks to a position in milliseconds with optional crossfade.
-pub fn seek_internal(
-    state: &AppState,
-    position_ms: u64,
-    fade: Option<bool>,
-) -> Result<(), CommandError> {
-    let should_fade = fade.unwrap_or(true);
+/// Seeks to a position in milliseconds.
+pub fn seek_internal(state: &AppState, position_ms: u64, fade: bool) -> Result<(), CommandError> {
     state
         .engine
-        .seek_with_fade(Duration::from_millis(position_ms), should_fade)?;
+        .seek_with_fade(Duration::from_millis(position_ms), fade)?;
     announce_seek(state, position_ms);
     Ok(())
 }

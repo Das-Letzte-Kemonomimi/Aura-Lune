@@ -3,7 +3,8 @@
 //! Runs on dedicated OS threads (instead of Tokio's shared blocking pool) so heavy tag reads on
 //! 50k+ libraries never starve playback, waveform extraction, or IPC handlers.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::scan_options::is_set;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::mpsc;
 
@@ -22,25 +23,14 @@ pub fn set_worker_init_hook(hook: fn()) {
 /// and UI responsiveness, capped at 6.
 pub(crate) fn scan_worker_parallelism() -> usize {
     std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
+        .map_or(4, std::num::NonZero::get)
         .saturating_sub(1)
         .clamp(1, 6)
 }
 
 /// Runs a dedicated bounded pool of worker threads over `items` and streams each non-`None`
 /// result into `tx`. Stops promptly once the receiver is gone or `cancel` is set.
-pub(crate) async fn run_blocking_worker_pool<I, O, F>(items: Vec<I>, work: F, tx: mpsc::Sender<O>)
-where
-    I: Send + 'static,
-    O: Send + 'static,
-    F: Fn(I) -> Option<O> + Send + Sync + 'static,
-{
-    run_blocking_worker_pool_with_cancel(items, work, tx, None).await;
-}
-
-/// Variant of [`run_blocking_worker_pool`] that also stops promptly when `cancel` turns `true`.
-pub(crate) async fn run_blocking_worker_pool_with_cancel<I, O, F>(
+pub(crate) async fn run_blocking_worker_pool<I, O, F>(
     items: Vec<I>,
     work: F,
     tx: mpsc::Sender<O>,
@@ -50,11 +40,7 @@ pub(crate) async fn run_blocking_worker_pool_with_cancel<I, O, F>(
     O: Send + 'static,
     F: Fn(I) -> Option<O> + Send + Sync + 'static,
 {
-    if items.is_empty()
-        || tx.is_closed()
-        || cancel.as_ref().is_some_and(|c| c.load(Ordering::Acquire))
-    {
-        drop(tx);
+    if items.is_empty() || tx.is_closed() || is_set(cancel.as_deref()) {
         return;
     }
 
@@ -75,11 +61,13 @@ pub(crate) async fn run_blocking_worker_pool_with_cancel<I, O, F>(
                     hook();
                 }
                 loop {
-                    if tx.is_closed() || cancel.as_ref().is_some_and(|c| c.load(Ordering::Acquire))
-                    {
+                    if tx.is_closed() || is_set(cancel.as_deref()) {
                         break;
                     }
-                    let next = queue.lock().unwrap_or_else(|e| e.into_inner()).next();
+                    let next = queue
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .next();
                     let Some(item) = next else {
                         break;
                     };

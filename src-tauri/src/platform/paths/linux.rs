@@ -4,43 +4,50 @@ use super::{APP_DIR_NAME, APP_IDENTIFIER, SONG_DOWNLOADS_DIR_NAME};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub(super) const REQUIRES_HANDLE_RELEASE_BEFORE_WRITE: bool = false;
+/// Whether GStreamer holds an exclusive/sharing-locked handle on the open audio file that must be
+/// released (`State::Null`) before modifying tags or renaming the file.
+pub const REQUIRES_HANDLE_RELEASE_BEFORE_WRITE: bool = false;
 
-pub(super) fn home_dir() -> Option<PathBuf> {
+pub fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
-pub(super) fn app_dirs() -> Vec<PathBuf> {
+/// The base directory that `value`, one of the `XDG_*_HOME` variables, names. The specification
+/// says to ignore an empty or relative one, and so does Tauri when it picks the app's folders.
+fn xdg_dir(value: Option<OsString>, home: Option<&Path>, fallback: &str) -> Option<PathBuf> {
+    value
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| Some(home?.join(fallback)))
+}
+
+pub fn app_dirs() -> Vec<PathBuf> {
     let home = home_dir();
-    let xdg = |var: &str, fallback: &str| {
-        std::env::var_os(var)
-            .map(PathBuf::from)
-            .or_else(|| home.as_ref().map(|h| h.join(fallback)))
-    };
     [
-        xdg("XDG_DATA_HOME", ".local/share"),
-        xdg("XDG_CACHE_HOME", ".cache"),
-        xdg("XDG_CONFIG_HOME", ".config"),
+        ("XDG_DATA_HOME", ".local/share"),
+        ("XDG_CACHE_HOME", ".cache"),
+        ("XDG_CONFIG_HOME", ".config"),
     ]
     .into_iter()
-    .flatten()
+    .filter_map(|(var, fallback)| xdg_dir(std::env::var_os(var), home.as_deref(), fallback))
     .flat_map(|base| [base.join(APP_IDENTIFIER), base.join(APP_DIR_NAME)])
     .collect()
 }
 
-pub(super) fn default_music_dir() -> Option<PathBuf> {
+pub fn default_music_dir() -> Option<PathBuf> {
     UserDirs::read().get("XDG_MUSIC_DIR", "Music")
 }
 
-pub(super) fn default_downloads_dir() -> Option<PathBuf> {
+pub fn default_downloads_dir() -> Option<PathBuf> {
     UserDirs::read().get("XDG_DOWNLOAD_DIR", "Downloads")
 }
 
-pub(super) fn default_pictures_dir() -> Option<PathBuf> {
+pub fn default_pictures_dir() -> Option<PathBuf> {
     UserDirs::read().get("XDG_PICTURES_DIR", "Pictures")
 }
 
-pub(super) fn song_downloads_dir() -> Option<PathBuf> {
+/// Where downloaded songs go when the user chose no folder.
+pub fn song_downloads_dir() -> Option<PathBuf> {
     UserDirs::read().song_downloads()
 }
 
@@ -56,10 +63,8 @@ struct UserDirs {
 impl UserDirs {
     fn read() -> Self {
         let home = home_dir();
-        let config = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|dir| dir.is_absolute())
-            .or_else(|| home.as_ref().map(|h| h.join(".config")))
+        let config_home = std::env::var_os("XDG_CONFIG_HOME");
+        let config = xdg_dir(config_home, home.as_deref(), ".config")
             .and_then(|dir| std::fs::read_to_string(dir.join("user-dirs.dirs")).ok())
             .unwrap_or_default();
         Self {
@@ -143,15 +148,15 @@ fn user_dir_value(value: &str, home: &Path) -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-pub(super) fn log_dir() -> Option<PathBuf> {
-    std::env::var_os("XDG_DATA_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| home_dir().map(|h| h.join(".local/share")))
-        .map(|base| base.join(APP_IDENTIFIER).join("logs"))
+/// Directory of the rotating session and crash logs.
+pub fn log_dir() -> Option<PathBuf> {
+    let data_home = std::env::var_os("XDG_DATA_HOME");
+    let base = xdg_dir(data_home, home_dir().as_deref(), ".local/share")?;
+    Some(base.join(APP_IDENTIFIER).join("logs"))
 }
 
-pub(super) fn system_sample_track_paths() -> &'static [&'static str] {
+/// Places of an installed sample track, looked at before the embedded one is extracted.
+pub fn system_sample_track_paths() -> &'static [&'static str] {
     &["/usr/share/auralune/Skrzydła Białe.flac"]
 }
 

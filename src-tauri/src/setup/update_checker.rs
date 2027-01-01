@@ -91,6 +91,5 @@ async fn is_enabled(state: &AppState) -> bool {
         .await
         .ok()
         .flatten()
-        .map(|v| v != "false")
-        .unwrap_or(true)
+        .is_none_or(|v| v != "false")
 }

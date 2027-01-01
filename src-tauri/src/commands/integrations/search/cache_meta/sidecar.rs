@@ -2,15 +2,11 @@
 
 use super::*;
 use providers::shared::original_cover_url;
+use providers::youtube::cache::SIDECAR_LOCKS;
 
-/// One writer at a time per sidecar file.
-static SIDECAR_LOCKS: LazyLock<SingleFlightLocks<PathBuf, std::sync::Mutex<()>>> =
-    LazyLock::new(SingleFlightLocks::default);
-
-fn write_json_atomically<T: serde::Serialize>(path: &Path, value: &T) {
-    if let Ok(json) = serde_json::to_string_pretty(value) {
-        let _ = write_atomic(path, json);
-    }
+fn read_sidecar(path: &Path) -> Option<CachedProviderSidecar> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
 }
 
 pub fn read_any_sidecar_meta(
@@ -19,49 +15,41 @@ pub fn read_any_sidecar_meta(
     external_id: &str,
 ) -> Option<CachedProviderSidecar> {
     let (dir, key) = sidecar_dir_and_key(data_dir, provider_id, external_id);
-    let path = sidecar_meta_path(&dir, &key);
-    let raw = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str::<CachedProviderSidecar>(&raw).ok()
-}
-
-pub fn write_any_sidecar_meta(
-    data_dir: &Path,
-    provider_id: &str,
-    external_id: &str,
-    meta: &CachedProviderSidecar,
-) {
-    let (dir, key) = sidecar_dir_and_key(data_dir, provider_id, external_id);
-    let path = sidecar_meta_path(&dir, &key);
-    let lock = SIDECAR_LOCKS.get(path.as_path());
-    let _guard = lock.lock_safe();
-    write_json_atomically(&path, meta);
+    read_sidecar(&sidecar_meta_path(&dir, &key))
 }
 
 /// The cover of a YouTube track comes from the web, so an app address in its sidecar would lead
 /// back to the sidecar. The covers of a server are only reachable through the app and stay.
 fn keep_original_cover(provider_id: &str, sidecar: &mut CachedProviderSidecar) {
-    if provider_id == providers::youtube::PROVIDER_ID {
+    if provider_id == PROVIDER_ID {
         sidecar.cover_url = sidecar.cover_url.as_deref().and_then(original_cover_url);
     }
 }
 
 /// Atomically reads, mutates, and persists the metadata sidecar under a per-file mutex.
-pub fn update_any_sidecar_meta<F>(data_dir: &Path, provider_id: &str, external_id: &str, update: F)
-where
-    F: FnOnce(&mut CachedProviderSidecar),
-{
+pub fn update_any_sidecar_meta(
+    data_dir: &Path,
+    provider_id: &str,
+    external_id: &str,
+    update: impl FnOnce(&mut CachedProviderSidecar),
+) {
     let (dir, key) = sidecar_dir_and_key(data_dir, provider_id, external_id);
-    let path = sidecar_meta_path(&dir, &key);
-    let lock = SIDECAR_LOCKS.get(path.as_path());
+    update_sidecar(&sidecar_meta_path(&dir, &key), |sidecar| {
+        keep_original_cover(provider_id, sidecar);
+        update(sidecar);
+        keep_original_cover(provider_id, sidecar);
+    });
+}
+
+/// [`update_any_sidecar_meta`] for the sidecar at `path`.
+pub fn update_sidecar(path: &Path, update: impl FnOnce(&mut CachedProviderSidecar)) {
+    let lock = SIDECAR_LOCKS.get(path);
     let _guard = lock.lock_safe();
-    let mut sidecar = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|raw| serde_json::from_str::<CachedProviderSidecar>(&raw).ok())
-        .unwrap_or_default();
-    keep_original_cover(provider_id, &mut sidecar);
+    let mut sidecar = read_sidecar(path).unwrap_or_default();
     update(&mut sidecar);
-    keep_original_cover(provider_id, &mut sidecar);
-    write_json_atomically(&path, &sidecar);
+    if let Ok(json) = serde_json::to_string_pretty(&sidecar) {
+        let _ = write_atomic(path, json);
+    }
 }
 
 fn waveform_sidecar_path(audio_path: &Path) -> Option<PathBuf> {

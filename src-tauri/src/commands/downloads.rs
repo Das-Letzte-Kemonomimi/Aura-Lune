@@ -27,11 +27,9 @@ pub async fn add_download_job(
         domain::redact::redact_urls(&remote_url),
         destination_path
     );
-    state
+    Ok(state
         .downloads
-        .add_download_job(remote_url, destination_path, expected_sha256)
-        .await
-        .map_err(CommandError::from)
+        .add_download_job(remote_url, destination_path, expected_sha256))
 }
 
 #[tauri::command]

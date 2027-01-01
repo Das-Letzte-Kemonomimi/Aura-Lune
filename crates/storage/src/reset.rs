@@ -145,7 +145,7 @@ impl Database {
     /// Empties one part. Artists that were merged by hand come apart at the next
     /// [`Database::reconcile_library`].
     pub async fn reset_part(&self, part: BackupPart) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         reset_part_conn(&mut tx, part).await?;
         if part == BackupPart::Sound {
             delete_settings(&mut tx, LOCAL_SOUND_SETTINGS).await?;
@@ -157,7 +157,7 @@ impl Database {
     /// Makes the database as good as new. The rows are deleted, not the file, so a new song never
     /// gets the id of an old one, which a stem project may still name.
     pub async fn reset_everything(&self) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         for statement in RESET_EVERYTHING {
             sqlx::query(*statement).execute(&mut *tx).await?;
         }
@@ -171,7 +171,7 @@ impl Database {
     /// The songs keep their rows, and with them everything the listener gave them. Returns the
     /// covers that were in use, for [`Database::fill_album_covers`].
     pub async fn clear_derived_data(&self) -> Result<Vec<(i64, String)>, StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         let covers = sqlx::query_as(
             "SELECT id, cover_path FROM albums WHERE COALESCE(cover_path, '') != '';",
         )
@@ -191,7 +191,7 @@ impl Database {
 
     /// Forgets the results of these analyses, so that they are worked out again.
     pub async fn clear_analysis(&self, kinds: &BTreeSet<AnalysisKind>) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         clear_analysis_conn(&mut tx, kinds.iter().copied()).await?;
         tx.commit().await?;
         if kinds.contains(&AnalysisKind::Sound) {
@@ -202,7 +202,7 @@ impl Database {
 
     /// Gives albums that have no cover the one they are paired with.
     pub async fn fill_album_covers(&self, covers: &[(i64, String)]) -> Result<(), StorageError> {
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         for (album_id, cover_path) in covers {
             sqlx::query(
                 "UPDATE albums SET cover_path = ?2 WHERE id = ?1 AND COALESCE(cover_path, '') = '';",

@@ -22,18 +22,15 @@ pub(super) fn split_words(raw: &str, line_ms: u64) -> (String, Vec<LyricWordDto>
         let tag = after
             .find('>')
             .and_then(|close| Some((parse_timestamp_tag(&after[..close])?, close)));
-        match tag {
-            Some((ms, close)) => {
-                piece.push_str(&rest[..open]);
-                pieces.push((time, std::mem::take(&mut piece)));
-                time = Some(ms);
-                rest = &after[close + 1..];
-            }
+        if let Some((ms, close)) = tag {
+            piece.push_str(&rest[..open]);
+            pieces.push((time, std::mem::take(&mut piece)));
+            time = Some(ms);
+            rest = &after[close + 1..];
+        } else {
             // An ordinary "<", as in "<3".
-            None => {
-                piece.push_str(&rest[..=open]);
-                rest = after;
-            }
+            piece.push_str(&rest[..=open]);
+            rest = after;
         }
     }
     if time.is_none() {

@@ -13,6 +13,14 @@ const PREVIEW_OWN_COVERS: i64 = 12;
 
 const PREVIEW_ARTISTS: usize = 3;
 
+/// The name as it is saved.
+fn checked_name(name: &str) -> Result<&str, StorageError> {
+    match name.trim() {
+        "" => Err(StorageError::invalid("Playlist name cannot be empty")),
+        name => Ok(name),
+    }
+}
+
 #[derive(sqlx::FromRow)]
 struct PreviewCover {
     playlist_id: i64,
@@ -37,31 +45,20 @@ impl Database {
         description: &str,
         pinned: bool,
     ) -> Result<i64, StorageError> {
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
-            return Err(domain::DomainError::Validation(
-                "Playlist name cannot be empty".to_string(),
-            )
-            .into());
-        }
-        let now = unix_now_secs();
-        let clean_desc = description.trim();
-
-        let rec = sqlx::query(
+        let name = checked_name(name)?;
+        Ok(sqlx::query_scalar(
             r#"
             INSERT INTO playlists (name, description, created_at, updated_at, pinned)
             VALUES (?1, ?2, ?3, ?3, ?4)
             RETURNING id;
             "#,
         )
-        .bind(trimmed)
-        .bind(clean_desc)
-        .bind(now)
-        .bind(if pinned { 1_i64 } else { 0_i64 })
+        .bind(name)
+        .bind(description.trim())
+        .bind(unix_now_secs())
+        .bind(pinned)
         .fetch_one(&self.pool)
-        .await?;
-
-        Ok(rec.get::<i64, _>("id"))
+        .await?)
     }
 
     /// Updates a playlist's name, description, and pinned flag.
@@ -72,27 +69,18 @@ impl Database {
         description: &str,
         pinned: bool,
     ) -> Result<(), StorageError> {
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
-            return Err(domain::DomainError::Validation(
-                "Playlist name cannot be empty".to_string(),
-            )
-            .into());
-        }
-        let clean_desc = description.trim();
-        let now = unix_now_secs();
-
-        let duplicate: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM playlists WHERE name = ?1 AND id != ?2;")
-                .bind(trimmed)
-                .bind(playlist_id)
-                .fetch_one(&self.pool)
-                .await?;
-        if duplicate > 0 {
-            return Err(domain::DomainError::Validation(format!(
-                "A playlist named '{trimmed}' already exists"
-            ))
-            .into());
+        let name = checked_name(name)?;
+        let is_taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM playlists WHERE name = ?1 AND id != ?2);",
+        )
+        .bind(name)
+        .bind(playlist_id)
+        .fetch_one(&self.pool)
+        .await?;
+        if is_taken {
+            return Err(StorageError::invalid(format!(
+                "A playlist named '{name}' already exists"
+            )));
         }
 
         let res = sqlx::query(
@@ -102,19 +90,16 @@ impl Database {
             WHERE id = ?5;
             "#,
         )
-        .bind(trimmed)
-        .bind(clean_desc)
-        .bind(if pinned { 1_i64 } else { 0_i64 })
-        .bind(now)
+        .bind(name)
+        .bind(description.trim())
+        .bind(pinned)
+        .bind(unix_now_secs())
         .bind(playlist_id)
         .execute(&self.pool)
         .await?;
 
         if res.rows_affected() == 0 {
-            return Err(domain::DomainError::Validation(format!(
-                "Playlist {playlist_id} not found"
-            ))
-            .into());
+            return Err(not_found(playlist_id));
         }
         Ok(())
     }
@@ -126,17 +111,14 @@ impl Database {
         pinned: bool,
     ) -> Result<(), StorageError> {
         let res = sqlx::query("UPDATE playlists SET pinned = ?1, updated_at = ?2 WHERE id = ?3;")
-            .bind(if pinned { 1_i64 } else { 0_i64 })
+            .bind(pinned)
             .bind(unix_now_secs())
             .bind(playlist_id)
             .execute(&self.pool)
             .await?;
 
         if res.rows_affected() == 0 {
-            return Err(domain::DomainError::Validation(format!(
-                "Playlist {playlist_id} not found"
-            ))
-            .into());
+            return Err(not_found(playlist_id));
         }
         Ok(())
     }
@@ -156,11 +138,12 @@ impl Database {
         &self,
         playlist_id: i64,
     ) -> Result<Option<String>, StorageError> {
-        let name = sqlx::query_scalar("SELECT name FROM playlists WHERE id = ?1;")
-            .bind(playlist_id)
-            .fetch_optional(&self.pool)
-            .await?;
-        Ok(name)
+        Ok(
+            sqlx::query_scalar("SELECT name FROM playlists WHERE id = ?1;")
+                .bind(playlist_id)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
     }
 
     /// Returns every playlist with track stats, deduplicated cover art refs, and artist previews.
@@ -172,22 +155,12 @@ impl Database {
         let rows = sqlx::query(
             r#"
             SELECT
-                p.id,
-                p.name,
-                p.description,
-                p.created_at,
-                p.updated_at,
-                p.cover_path,
-                p.pinned,
-                COUNT(pt.track_id) as track_count,
-                COALESCE(SUM(t.duration_ms), 0) as total_duration_ms,
-                MAX(
-                    CASE
-                        WHEN COALESCE(t.bit_depth, 0) >= 24 OR COALESCE(t.sample_rate, 0) > 48000
-                        THEN 1
-                        ELSE 0
-                    END
-                ) as has_hi_res
+                p.id, p.name, p.description, p.created_at, p.pinned,
+                COALESCE(NULLIF(p.updated_at, 0), p.created_at) AS updated_at,
+                NULLIF(TRIM(p.cover_path), '') AS custom_cover_url,
+                COUNT(pt.track_id) AS track_count,
+                COALESCE(SUM(t.duration_ms), 0) AS total_duration_ms,
+                COALESCE(MAX(t.bit_depth >= 24 OR t.sample_rate > 48000), 0) AS has_hi_res
             FROM playlists p
             LEFT JOIN playlist_tracks pt ON p.id = pt.playlist_id
             LEFT JOIN tracks t ON t.id = pt.track_id
@@ -285,43 +258,29 @@ impl Database {
             }
         }
 
-        let playlists = rows
+        Ok(rows
             .into_iter()
             .map(|r| {
                 let id: i64 = r.get("id");
-                let created_at: i64 = r.get("created_at");
-                let raw_updated_at: i64 = r.get("updated_at");
-                let updated_at = if raw_updated_at > 0 {
-                    raw_updated_at
-                } else {
-                    created_at
-                };
-                let custom_cover_url: Option<String> = r
-                    .get::<Option<String>, _>("cover_path")
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty());
                 let preview = previews.remove(&id).unwrap_or_default();
-
                 domain::Playlist {
                     id,
                     name: r.get("name"),
-                    created_at,
+                    created_at: r.get("created_at"),
                     track_count: r.get::<i64, _>("track_count") as usize,
                     description: r.get("description"),
-                    updated_at,
-                    pinned: r.get::<i64, _>("pinned") != 0,
+                    updated_at: r.get("updated_at"),
+                    pinned: r.get("pinned"),
                     total_duration_ms: r.get("total_duration_ms"),
                     cover_urls: preview.cover_urls,
                     cover_album_ids: preview.cover_album_ids,
                     cover_tracks: preview.cover_tracks,
-                    custom_cover_url,
+                    custom_cover_url: r.get("custom_cover_url"),
                     preview_artists: preview.artists,
-                    has_hi_res: r.get::<i64, _>("has_hi_res") != 0,
+                    has_hi_res: r.get("has_hi_res"),
                 }
             })
-            .collect();
-
-        Ok(playlists)
+            .collect())
     }
 
     /// Clones a playlist's description, custom cover, and ordered tracks under `new_name`.
@@ -330,50 +289,25 @@ impl Database {
         playlist_id: i64,
         new_name: &str,
     ) -> Result<i64, StorageError> {
-        let trimmed = new_name.trim();
-        if trimmed.is_empty() {
-            return Err(domain::DomainError::Validation(
-                "Playlist name cannot be empty".to_string(),
-            )
-            .into());
-        }
+        let name = checked_name(new_name)?;
 
-        let mut tx = self.pool.begin().await?;
-        let source = sqlx::query("SELECT description, cover_path FROM playlists WHERE id = ?1;")
-            .bind(playlist_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let Some(row) = source else {
-            return Err(domain::DomainError::Validation(format!(
-                "Playlist {playlist_id} not found"
-            ))
-            .into());
-        };
-        let description: String = row.get("description");
-        let cover_path: Option<String> = row.get("cover_path");
-
-        let track_ids: Vec<i64> = sqlx::query_scalar(
-            "SELECT track_id FROM playlist_tracks WHERE playlist_id = ?1 ORDER BY position ASC;",
-        )
-        .bind(playlist_id)
-        .fetch_all(&mut *tx)
-        .await?;
-
-        let now = unix_now_secs();
-        let new_id: i64 = sqlx::query_scalar(
+        let mut tx = self.begin_write().await?;
+        let copied: Option<i64> = sqlx::query_scalar(
             r#"
             INSERT INTO playlists (name, description, created_at, updated_at, cover_path, pinned)
-            VALUES (?1, ?2, ?3, ?3, ?4, 0)
+            SELECT ?2, description, ?3, ?3, cover_path, 0 FROM playlists WHERE id = ?1
             RETURNING id;
             "#,
         )
-        .bind(trimmed)
-        .bind(description)
-        .bind(now)
-        .bind(cover_path)
-        .fetch_one(&mut *tx)
+        .bind(playlist_id)
+        .bind(name)
+        .bind(unix_now_secs())
+        .fetch_optional(&mut *tx)
         .await?;
-
+        let Some(new_id) = copied else {
+            return Err(not_found(playlist_id));
+        };
+        let track_ids = playlist_entries(&mut tx, playlist_id).await?;
         append_playlist_entries(&mut tx, new_id, &track_ids, 0).await?;
         tx.commit().await?;
         Ok(new_id)

@@ -1,12 +1,13 @@
 //! Scanning an explicit list of files and folders (drag and drop, the file picker, URL imports).
 
 use crate::respell::adopt_new_spellings;
-use crate::scan_options::{ProgressThrottle, ScanOptions};
-use crate::walk::{ScannedFile, unix_seconds};
+use crate::scan_options::{ProgressThrottle, ScanOptions, is_set};
+use crate::scanner::ScanState;
+use crate::walk::{ScannedFile, canonical};
 use crate::{LibraryError, LibraryScanner, ScanSummary};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use storage::Database;
 use tracing::warn;
 
@@ -23,7 +24,7 @@ struct PathKinds {
 fn sort_out(paths: Vec<PathBuf>, cancel: Option<&AtomicBool>) -> PathKinds {
     let mut kinds = PathKinds::default();
     for path in paths {
-        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+        if is_set(cancel) {
             break;
         }
         if path.is_dir() {
@@ -33,24 +34,17 @@ fn sort_out(paths: Vec<PathBuf>, cancel: Option<&AtomicBool>) -> PathKinds {
         if !path.is_file() || !LibraryScanner::is_supported_audio_extension(&path) {
             continue;
         }
-        let metadata = match fs::metadata(&path) {
-            Ok(metadata) => metadata,
+        match fs::metadata(&path) {
+            Ok(metadata) => {
+                let stored = canonical(&path).display().to_string();
+                let file = ScannedFile::new(path, stored, metadata.len(), metadata.modified());
+                kinds.files.push(file);
+            }
             Err(e) => {
                 warn!("Failed to read metadata of file {}: {e:?}", path.display());
                 kinds.unreadable += 1;
-                continue;
             }
-        };
-        let canonical = path
-            .canonicalize()
-            .map(domain::paths::strip_verbatim_prefix)
-            .unwrap_or_else(|_| path.clone());
-        kinds.files.push(ScannedFile {
-            path_str: canonical.display().to_string(),
-            path,
-            file_size: metadata.len() as i64,
-            modified_time: unix_seconds(metadata.modified()),
-        });
+        }
     }
     kinds
 }
@@ -86,17 +80,15 @@ impl LibraryScanner {
             ..ScanSummary::default()
         };
         let mut state = if dirs.is_empty() {
-            Self::load_file_scan_state(db).await
+            ScanState::for_files(db).await?
         } else {
-            Self::load_scan_state(db).await
+            ScanState::load(db).await?
         };
         for dir in &dirs {
             if options.is_cancelled() {
                 break;
             }
-            let scanned = self
-                .scan_directory_with_state(dir, db, &mut state, options)
-                .await?;
+            let scanned = self.scan_folder(dir, db, &mut state, options).await?;
             summary.add(&scanned);
         }
 
@@ -124,19 +116,10 @@ impl LibraryScanner {
             // Individual dropped/picked files are always re-indexed so tag updates on
             // disk take effect even when file size and 1-second mtime match.
             let mut progress = ProgressThrottle::new(options.progress.clone(), files.len());
-            let (indexed, errors, _) = self
-                .parse_and_save(
-                    db,
-                    &mut state,
-                    files,
-                    None,
-                    &mut progress,
-                    options.cancel.clone(),
-                )
+            let saved = self
+                .parse_and_save(db, &state, files, None, &mut progress, options)
                 .await?;
-            progress.advance(0, true);
-            summary.new_or_updated_tracks += indexed;
-            summary.errors += errors;
+            summary.add(&saved);
         }
         summary.cancelled |= options.is_cancelled();
         Ok(summary)

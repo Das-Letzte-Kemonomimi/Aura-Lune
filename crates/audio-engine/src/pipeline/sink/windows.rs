@@ -6,7 +6,7 @@ use gstreamer as gst;
 use gstreamer::prelude::*;
 use tracing::{info, warn};
 
-pub(super) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
+pub(in crate::pipeline) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
     if std::env::var("AURALUNE_HEADLESS_AUDIO").as_deref() == Ok("1") {
         info!("Initialised headless clocked fakesink output (AURALUNE_HEADLESS_AUDIO=1)");
         return gst::ElementFactory::make("fakesink")
@@ -53,16 +53,16 @@ pub(super) fn build_audio_sink() -> Result<gst::Element, AudioEngineError> {
 
 /// WASAPI2 buffers about twice `buffer-time` (over 400 ms), so volume applied before it lags the
 /// slider. Its `volume` belongs to this stream only and leaves the Windows mixer level alone.
-pub(super) fn stream_volume(sink: &gst::Element) -> Option<gst::Element> {
+pub(in crate::pipeline) fn stream_volume(sink: &gst::Element) -> Option<gst::Element> {
     let is_wasapi2 = sink.factory().is_some_and(|f| f.name() == "wasapi2sink");
     (is_wasapi2 && sink.find_property("volume").is_some()).then(|| sink.clone())
 }
 
-pub(super) fn target_property(sink: &gst::Element) -> Option<&'static str> {
+pub(in crate::pipeline) fn target_property(sink: &gst::Element) -> Option<&'static str> {
     sink.find_property("device").map(|_| "device")
 }
 
-pub(super) fn active_output_device(sink: &gst::Element) -> Option<String> {
+pub(in crate::pipeline) fn active_output_device(sink: &gst::Element) -> Option<String> {
     sink.find_property("device")?;
     if let Some(dev) = sink
         .property::<Option<String>>("device")

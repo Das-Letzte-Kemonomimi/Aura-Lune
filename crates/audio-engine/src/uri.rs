@@ -32,9 +32,10 @@ fn path_to_uri(path: &Path) -> String {
     let path: PathBuf = domain::paths::strip_verbatim_prefix(
         path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
     );
-    glib::filename_to_uri(&path, None)
-        .map(|u| u.to_string())
-        .unwrap_or_else(|_| format_fallback_file_uri(&path.to_string_lossy()))
+    glib::filename_to_uri(&path, None).map_or_else(
+        |_| format_fallback_file_uri(&path.to_string_lossy()),
+        |uri| uri.to_string(),
+    )
 }
 
 /// Turns a path or URI into a URI GStreamer can play. Does not check that the file exists.

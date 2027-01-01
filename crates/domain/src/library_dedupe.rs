@@ -4,6 +4,7 @@
 //! only through the `exists` closure passed to [`classify_missing`].
 
 use crate::paths::is_inside;
+use std::cmp::Reverse;
 use std::path::{Component, Path, PathBuf};
 
 /// Largest duration difference for two files to count as the same recording.
@@ -31,18 +32,13 @@ pub struct DedupeFacts {
 }
 
 fn optional_numbers_agree(a: Option<i64>, b: Option<i64>) -> bool {
-    match (a, b) {
-        (Some(x), Some(y)) => x == y,
-        _ => true,
-    }
+    a.zip(b).is_none_or(|(a, b)| a == b)
 }
 
 /// Both sides carry an audio MD5: `Some(equal)`. Otherwise `None`.
 fn md5_verdict(a: &DedupeFacts, b: &DedupeFacts) -> Option<bool> {
-    match (&a.audio_md5, &b.audio_md5) {
-        (Some(x), Some(y)) => Some(x.eq_ignore_ascii_case(y)),
-        _ => None,
-    }
+    let (a, b) = a.audio_md5.as_ref().zip(b.audio_md5.as_ref())?;
+    Some(a.eq_ignore_ascii_case(b))
 }
 
 /// Whether two rows hold the same recording and may be merged into one record.
@@ -90,7 +86,7 @@ pub struct KeeperFacts {
 }
 
 /// Formats that are lossless by definition (`m4a` is left out: it may be AAC).
-pub fn is_lossless_format(format: &str) -> bool {
+fn is_lossless_format(format: &str) -> bool {
     matches!(
         format.to_ascii_lowercase().as_str(),
         "flac" | "wav" | "aiff" | "aif" | "ape" | "wv" | "dsf" | "dff" | "tta"
@@ -103,17 +99,17 @@ pub fn pick_keeper(candidates: &[KeeperFacts]) -> usize {
     candidates
         .iter()
         .enumerate()
-        .max_by(|(_, a), (_, b)| {
-            a.file_exists
-                .cmp(&b.file_exists)
-                .then_with(|| a.bit_depth.unwrap_or(0).cmp(&b.bit_depth.unwrap_or(0)))
-                .then_with(|| a.sample_rate.cmp(&b.sample_rate))
-                .then_with(|| is_lossless_format(&a.format).cmp(&is_lossless_format(&b.format)))
-                .then_with(|| a.file_size.cmp(&b.file_size))
-                .then_with(|| b.id.cmp(&a.id))
+        .max_by_key(|(_, row)| {
+            (
+                row.file_exists,
+                row.bit_depth.unwrap_or(0),
+                row.sample_rate,
+                is_lossless_format(&row.format),
+                row.file_size,
+                Reverse(row.id),
+            )
         })
-        .map(|(idx, _)| idx)
-        .unwrap_or(0)
+        .map_or(0, |(idx, _)| idx)
 }
 
 /// Where a track row's file stands.
@@ -153,23 +149,14 @@ pub fn missing_anchor(path: &Path, roots: &[PathBuf]) -> PathBuf {
     {
         return root.clone();
     }
-    let total_normals = path
-        .components()
-        .filter(|c| matches!(c, Component::Normal(_)))
-        .count();
-    let depth = default_anchor_depth(path).min(total_normals.saturating_sub(1));
-    let mut anchor = PathBuf::new();
-    let mut normals = 0;
-    for component in path.components() {
-        if matches!(component, Component::Normal(_)) {
-            if normals == depth {
-                break;
-            }
-            normals += 1;
-        }
-        anchor.push(component);
+    let is_name = |part: &Component<'_>| matches!(part, Component::Normal(_));
+    let names = path.components().filter(is_name).count();
+    let depth = default_anchor_depth(path).min(names.saturating_sub(1));
+    let mut anchor = path;
+    for _ in depth..names {
+        anchor = anchor.parent().unwrap_or(anchor);
     }
-    anchor
+    anchor.to_path_buf()
 }
 
 /// Classifies a stored track path. Relative paths and URLs are never reported missing.

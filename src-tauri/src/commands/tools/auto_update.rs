@@ -2,12 +2,12 @@
 //! each managed tool with the one recorded at install time and install newer releases.
 //! System installs are never touched, and nothing runs when the user turned auto-update off.
 
-use super::install::{fetch_latest_sha256, install_tool, progress_emitter, read_manifest};
+use super::install::{fetch_latest_sha256, read_manifest};
 use super::{ToolId, set_update_available};
 use crate::AppState;
 use crate::clock::unix_millis;
 use crate::commands::error::CommandError;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
@@ -30,13 +30,8 @@ pub async fn auto_update_enabled(state: &AppState) -> bool {
 }
 
 pub async fn last_check_ms(state: &AppState) -> Option<u64> {
-    state
-        .db
-        .get_app_setting(TOOLS_LAST_CHECK_KEY)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.trim().parse::<u64>().ok())
+    let stored = state.db.get_app_setting(TOOLS_LAST_CHECK_KEY).await;
+    stored.ok()??.trim().parse().ok()
 }
 
 pub async fn record_check(state: &AppState) {
@@ -94,44 +89,39 @@ pub async fn check_managed_updates(data_dir: &Path) -> Result<Vec<ToolId>, Comma
     }
 }
 
-async fn run_scheduled_check(state: &AppState, app: &AppHandle, data_dir: &Path) {
+async fn run_scheduled_check(state: &AppState, app: &AppHandle) {
     if !auto_update_enabled(state).await || !check_is_due(last_check_ms(state).await, unix_millis())
     {
         return;
     }
-    let outdated = match check_managed_updates(data_dir).await {
-        Ok(list) => list,
-        Err(err) => {
-            tracing::info!("Skipping tool auto-update: {err}");
+    let outdated = match check_managed_updates(&state.providers.data_dir).await {
+        Ok(outdated) => outdated,
+        Err(e) => {
+            tracing::info!("Skipping tool auto-update: {e}");
             return;
         }
     };
     record_check(state).await;
     let mut installed_any = false;
     for tool in outdated {
-        match install_tool(data_dir, tool, Some(progress_emitter(app.clone(), tool))).await {
-            Ok(()) => {
-                set_update_available(tool, false);
-                installed_any = true;
-            }
-            Err(err) => tracing::warn!(tool = tool.label(), "Tool auto-update failed: {err}"),
+        let installed = super::install_with_progress(state, app, tool).await;
+        installed_any |= installed.is_ok();
+        if let Err(e) = installed {
+            tracing::warn!(tool = tool.label(), "Tool auto-update failed: {e}");
         }
     }
-    if !installed_any {
-        return;
-    }
-    if let Ok(status) = super::status_after_change(state, data_dir).await {
+    if installed_any && let Ok(status) = super::status_after_change(state).await {
         let _ = app.emit(TOOLS_UPDATED_EVENT, status);
     }
 }
 
 /// Starts the hourly loop that runs a due update check (after a short startup delay).
-pub fn spawn_tools_auto_update(state: AppState, app: AppHandle, data_dir: PathBuf) {
+pub fn spawn_tools_auto_update(state: AppState, app: AppHandle) {
     let rt = state.rt.clone();
     rt.spawn(async move {
         tokio::time::sleep(STARTUP_DELAY).await;
         loop {
-            run_scheduled_check(&state, &app, &data_dir).await;
+            run_scheduled_check(&state, &app).await;
             tokio::time::sleep(LOOP_INTERVAL).await;
         }
     });

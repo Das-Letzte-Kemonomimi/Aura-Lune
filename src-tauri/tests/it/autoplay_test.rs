@@ -73,7 +73,7 @@ fn a_fill_that_failed_is_tried_again() {
     assert!(filler.should_fill(&status(165_000, "a"), None, true, || true));
     assert!(!filler.should_fill(&status(166_000, "a"), None, true, || true));
 
-    filler.fill_failed();
+    filler.on_failure()();
 
     assert!(filler.should_fill(&status(167_000, "a"), None, true, || true));
     assert!(!filler.should_fill(&status(168_000, "a"), None, true, || true));

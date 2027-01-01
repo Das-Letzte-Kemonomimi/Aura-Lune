@@ -52,7 +52,7 @@ fn two_signals_in_one_transform_keep_their_own_powers() {
         alone
             .buffer
             .iter()
-            .map(|bin| bin.norm_sqr())
+            .map(Complex::norm_sqr)
             .collect::<Vec<_>>()
     };
     let expected = [powers(&left), powers(&right)];

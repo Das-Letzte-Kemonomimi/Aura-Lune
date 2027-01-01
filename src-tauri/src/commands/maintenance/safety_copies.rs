@@ -108,8 +108,10 @@ fn read_details(copy: &Path) -> Option<CopyDetails> {
 }
 
 fn write_details(copy: &Path, details: &CopyDetails) -> Result<(), CommandError> {
-    let json = serde_json::to_vec(details).map_err(|e| CommandError::internal(e.to_string()))?;
-    Ok(write_atomic(&details_path(copy), json)?)
+    Ok(write_atomic(
+        &details_path(copy),
+        serde_json::to_vec(details)?,
+    )?)
 }
 
 /// The preferences of the UI when `copy` was made; `None` for copies that do not have them.
@@ -127,7 +129,7 @@ fn describe(path: &Path) -> Option<SafetyCopyDto> {
     let created_at = stamp.split('-').next()?.parse().ok()?;
     let meta = std::fs::symlink_metadata(path)
         .ok()
-        .filter(|m| m.is_file())?;
+        .filter(std::fs::Metadata::is_file)?;
     let details = read_details(path);
     // Only SQLite writes the copies of scans and updates, never from the file as it is.
     let damaged = if file_name.starts_with(PREFIX) {
@@ -269,9 +271,14 @@ fn keep_copy(
     Ok(())
 }
 
-async fn new_target(data_dir: &Path) -> Result<PathBuf, CommandError> {
+async fn new_target(data_dir: &Path, prefix: &'static str) -> Result<PathBuf, CommandError> {
     let dir = copies_dir(data_dir);
-    tokio::task::spawn_blocking(move || next_backup_path(&dir, PREFIX)).await?
+    tokio::task::spawn_blocking(move || next_backup_path(&dir, prefix)).await?
+}
+
+fn nothing_changed(e: impl Into<CommandError>) -> CommandError {
+    e.into()
+        .context("Nothing was changed: could not make a safety copy")
 }
 
 /// Keeps a copy of the database before `reason` changes it. The caller must not go on when this
@@ -283,11 +290,11 @@ pub async fn make_copy(
     interface: InterfacePreferences,
     spared: Option<String>,
 ) -> Result<(), CommandError> {
-    let target = new_target(data_dir).await?;
+    let target = new_target(data_dir, PREFIX).await?;
     let staged = StagedFile::beside(&target);
-    db.library_backup_into(staged.path()).await.map_err(|e| {
-        CommandError::from(e).context("Nothing was changed: could not make a safety copy")
-    })?;
+    db.library_backup_into(staged.path())
+        .await
+        .map_err(nothing_changed)?;
     // SQLite has written the file anew, so it is whole.
     tokio::task::spawn_blocking(move || keep_copy(staged, &target, reason, Some(interface), false))
         .await??;
@@ -320,14 +327,12 @@ pub(crate) async fn keep_file(
     interface: Option<InterfacePreferences>,
     spared: Option<String>,
 ) -> Result<(), CommandError> {
-    let target = new_target(data_dir).await?;
+    let target = new_target(data_dir, PREFIX).await?;
     let database = data_dir.join(crate::setup::app_init::DATABASE_FILE);
     let staged = StagedFile::beside(&target);
     tokio::fs::copy(database, staged.path())
         .await
-        .map_err(|e| {
-            CommandError::from(e).context("Nothing was changed: could not make a safety copy")
-        })?;
+        .map_err(nothing_changed)?;
     let damaged = Database::is_file_damaged(staged.path()).await;
     tokio::task::spawn_blocking(move || keep_copy(staged, &target, reason, interface, damaged))
         .await??;
@@ -340,16 +345,23 @@ pub(crate) async fn make_copy_before_update(data_dir: &Path) -> Result<(), Comma
     if !Database::is_outdated(&database).await? {
         return Ok(());
     }
-    let dir = copies_dir(data_dir);
-    let target = {
-        let dir = dir.clone();
-        tokio::task::spawn_blocking(move || next_backup_path(&dir, UPDATE_PREFIX)).await??
-    };
+    let target = new_target(data_dir, UPDATE_PREFIX).await?;
     let staged = StagedFile::beside(&target);
     Database::copy_file(&database, staged.path()).await?;
+    keep_version_copy(data_dir, staged, target, UPDATE_PREFIX).await
+}
+
+/// Puts a copy from before a change of the app's version in place.
+async fn keep_version_copy(
+    data_dir: &Path,
+    staged: StagedFile,
+    target: PathBuf,
+    prefix: &'static str,
+) -> Result<(), CommandError> {
+    let dir = copies_dir(data_dir);
     tokio::task::spawn_blocking(move || {
         staged.persist(&target)?;
-        prune_backups(&dir, UPDATE_PREFIX, UPDATE_COPIES_KEPT);
+        prune_backups(&dir, prefix, UPDATE_COPIES_KEPT);
         Ok(())
     })
     .await?
@@ -360,21 +372,12 @@ pub async fn make_copy_before_downgrade(
     db: &Database,
     data_dir: &Path,
 ) -> Result<(), CommandError> {
-    let dir = copies_dir(data_dir);
-    let target = {
-        let dir = dir.clone();
-        tokio::task::spawn_blocking(move || next_backup_path(&dir, DOWNGRADE_PREFIX)).await??
-    };
+    let target = new_target(data_dir, DOWNGRADE_PREFIX).await?;
     let staged = StagedFile::beside(&target);
-    db.library_backup_into(staged.path()).await.map_err(|e| {
-        CommandError::from(e).context("Nothing was changed: could not make a safety copy")
-    })?;
-    tokio::task::spawn_blocking(move || {
-        staged.persist(&target)?;
-        prune_backups(&dir, DOWNGRADE_PREFIX, UPDATE_COPIES_KEPT);
-        Ok(())
-    })
-    .await?
+    db.library_backup_into(staged.path())
+        .await
+        .map_err(nothing_changed)?;
+    keep_version_copy(data_dir, staged, target, DOWNGRADE_PREFIX).await
 }
 
 /// The newest copy that this version can go back to.

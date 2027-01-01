@@ -14,7 +14,7 @@ mod project;
 
 use crate::analysis::decode_stereo_for_stems;
 use crate::error::AudioEngineError;
-use crate::hpss::separate_stereo_hpss;
+use crate::hpss::{Stereo, separate_stereo_hpss};
 use crate::model_manager::{
     BUILT_IN_STEM_ENGINE_ID, cached_file_sha256, get_stem_projects_cache_dir, get_stems_cache_dir,
 };
@@ -33,9 +33,6 @@ use tracing::{debug, info};
 use filters::{Filters, Stage};
 
 pub type ProgressCallback = Box<dyn FnMut(f32, &str) + Send>;
-
-/// A stereo signal (left, right).
-type Stereo = (Vec<f32>, Vec<f32>);
 
 /// Separation reads only the beginning of a track, because every buffer of a longer one would
 /// have to fit in memory.
@@ -89,36 +86,34 @@ impl StemSeparator {
         track_id: i64,
         mut progress_cb: Option<ProgressCallback>,
     ) -> Result<StemSeparationData, AudioEngineError> {
-        let input_path = input_path.as_ref();
-        if !input_path.exists() {
-            return Err(AudioEngineError::FileNotFound(
-                input_path.display().to_string(),
-            ));
-        }
-
-        let file_hash = cached_file_sha256(input_path)
-            .map_err(|e| AudioEngineError::Io(std::io::Error::other(e)))?;
-
+        let input_path = existing_file(input_path.as_ref())?;
+        let mut report = |share: f32, stage: &str| {
+            if let Some(progress) = &mut progress_cb {
+                progress(share, stage);
+            }
+        };
+        let file_hash = cached_file_sha256(input_path)?;
         let stems_dir = get_stems_cache_dir().join(&file_hash);
-        let vocals_path = stems_dir.join("vocals.wav");
-        let drums_path = stems_dir.join("drums.wav");
-        let bass_path = stems_dir.join("bass.wav");
-        let other_path = stems_dir.join("other.wav");
+        let [vocals, drums, bass, other] =
+            ["vocals", "drums", "bass", "other"].map(|stem| stems_dir.join(format!("{stem}.wav")));
+        let text = |path: &Path| path.to_string_lossy().to_string();
         let result = StemSeparationData {
             track_id,
             file_hash,
             model_name: BUILT_IN_STEM_ENGINE_ID.to_string(),
-            stems_dir: stems_dir.to_string_lossy().to_string(),
-            vocals_path: vocals_path.to_string_lossy().to_string(),
-            drums_path: drums_path.to_string_lossy().to_string(),
-            bass_path: bass_path.to_string_lossy().to_string(),
-            other_path: other_path.to_string_lossy().to_string(),
+            stems_dir: text(&stems_dir),
+            vocals_path: text(&vocals),
+            drums_path: text(&drums),
+            bass_path: text(&bass),
+            other_path: text(&other),
             piano_path: None,
             guitar_path: None,
         };
 
         // 1. Check whether the stems were generated before (cache hit)
-        if vocals_path.exists() && drums_path.exists() && bass_path.exists() && other_path.exists()
+        if [&vocals, &drums, &bass, &other]
+            .iter()
+            .all(|path| path.exists())
         {
             debug!(
                 "Stems for hash {} found in the cache: {}",
@@ -129,45 +124,30 @@ impl StemSeparator {
         }
 
         // 2. Decode up to `STEM_LIMIT_MS` of input in full 44.1 kHz stereo
-        if let Some(ref mut cb) = progress_cb {
-            cb(0.10, "Decoding the source track (stereo 44.1 kHz)...");
-        }
-
-        let uri = crate::uri::media_uri(&input_path.to_string_lossy());
-        // No fallback to a mono decode with a short timeout: a truncated result would end up
-        // in the stem cache permanently.
-        let (left, right, sample_rate) =
-            decode_stereo_for_stems(&uri, STEM_LIMIT_MS as f64 / 1000.0)
-                .map_err(|e| AudioEngineError::Pipeline(format!("Decoding failed: {e}")))?;
-
-        if let Some(ref mut cb) = progress_cb {
-            cb(0.30, "Spectral HPSS and stereo panorama separation...");
-        }
+        report(0.10, "Decoding the source track (stereo 44.1 kHz)...");
+        let (left, right, sample_rate) = decode_input(input_path)?;
+        report(0.30, "Spectral HPSS and stereo panorama separation...");
 
         // 3. Spectral HPSS (harmonic-percussive source separation)
         // Extracts percussive transients across the full range plus vocal and bass harmonics
-        let stems = separate_stereo_hpss(left, right, sample_rate, progress_cb.as_deref_mut());
+        let stems = separate_stereo_hpss(left, right, sample_rate, &mut report);
 
-        if let Some(ref mut cb) = progress_cb {
-            cb(
-                0.88,
-                "Writing lossless WAV tracks (stereo 44.1 kHz) to the cache...",
-            );
-        }
+        report(
+            0.88,
+            "Writing lossless WAV tracks (stereo 44.1 kHz) to the cache...",
+        );
 
         fs::create_dir_all(&stems_dir)?;
         for (path, stem) in [
-            (&vocals_path, stems.vocals),
-            (&drums_path, stems.drums),
-            (&bass_path, stems.bass),
-            (&other_path, stems.other),
+            (&vocals, stems.vocals),
+            (&drums, stems.drums),
+            (&bass, stems.bass),
+            (&other, stems.other),
         ] {
             write_wav_file_stereo(path, &stem.0, &stem.1, sample_rate)?;
         }
 
-        if let Some(ref mut cb) = progress_cb {
-            cb(1.00, "Stem separation finished.");
-        }
+        report(1.00, "Stem separation finished.");
 
         info!(
             "Split track {} into 4 stems in {}",
@@ -177,6 +157,23 @@ impl StemSeparator {
 
         Ok(result)
     }
+}
+
+fn existing_file(path: &Path) -> Result<&Path, AudioEngineError> {
+    if path.exists() {
+        return Ok(path);
+    }
+    Err(AudioEngineError::FileNotFound(path.display().to_string()))
+}
+
+/// Decodes up to [`STEM_LIMIT_MS`] of a track in full 44.1 kHz stereo.
+///
+/// There is no fallback to a mono decode with a short timeout: a truncated result would end up in
+/// the stem cache permanently.
+fn decode_input(path: &Path) -> Result<(Vec<f32>, Vec<f32>, u32), AudioEngineError> {
+    let uri = crate::uri::media_uri(&path.to_string_lossy());
+    decode_stereo_for_stems(&uri, STEM_LIMIT_MS as f64 / 1000.0)
+        .map_err(|e| AudioEngineError::Pipeline(format!("Decoding failed: {e}")))
 }
 
 /// Runs `f` over both channels at the same time.
@@ -191,24 +188,12 @@ fn stereo_map(signal: &Stereo, f: impl Fn(&[f32]) -> Vec<f32> + Sync) -> Stereo 
     })
 }
 
-/// `acc += x`, sample by sample.
-fn add_in_place(acc: &mut Stereo, x: &Stereo) {
-    for (a, b) in [(&mut acc.0, &x.0), (&mut acc.1, &x.1)] {
-        a.iter_mut().zip(b.iter()).for_each(|(a, &b)| *a += b);
-    }
-}
-
-/// `target −= x`, sample by sample.
-fn subtract_in_place(target: &mut Stereo, x: &Stereo) {
-    for (t, b) in [(&mut target.0, &x.0), (&mut target.1, &x.1)] {
-        t.iter_mut().zip(b.iter()).for_each(|(t, &b)| *t -= b);
-    }
-}
-
-/// `target = x − target`, sample by sample.
-fn reverse_subtract_in_place(target: &mut Stereo, x: &Stereo) {
-    for (t, b) in [(&mut target.0, &x.0), (&mut target.1, &x.1)] {
-        t.iter_mut().zip(b.iter()).for_each(|(t, &b)| *t = b - *t);
+/// Replaces every sample of `target` by what `f` makes of it and the same sample of `other`.
+fn combine(target: &mut Stereo, other: &Stereo, f: impl Fn(f32, f32) -> f32) {
+    for (target, other) in [(&mut target.0, &other.0), (&mut target.1, &other.1)] {
+        for (t, &o) in target.iter_mut().zip(other) {
+            *t = f(*t, o);
+        }
     }
 }
 

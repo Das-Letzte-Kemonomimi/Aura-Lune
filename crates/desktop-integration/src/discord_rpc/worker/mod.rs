@@ -1,27 +1,25 @@
-//! Background Discord RPC worker loop and connection state management.
+//! Background Discord RPC worker loop: what is playing, and when Discord is told.
 
 mod activity;
 mod connection;
 
-use super::activity::build_activity_payload;
-use super::transport::{
-    BoxedIpcRead, BoxedIpcWrite, connect_and_handshake, read_ipc_frame, send_ipc_frame,
-};
-use super::{
-    DEFAULT_DISCORD_CLIENT_ID, DiscordRpcCommand, DiscordRpcStatus, DiscordTrackInfo,
-    next_reconnect_backoff,
-};
+use super::{DEFAULT_DISCORD_CLIENT_ID, DiscordRpcCommand, DiscordRpcStatus, DiscordTrackInfo};
+use connection::Connection;
 use domain::PlaybackState;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use tokio::task::JoinHandle;
-use tracing::{debug, info};
-
-use activity::time_until_overrun;
+use tokio::time::Instant;
+use tracing::info;
 
 /// How long a new track waits for its cover before it is sent with the logo.
 const COVER_WAIT: Duration = Duration::from_secs(4);
+/// Micro-bursts of commands (UpdateTrack + UpdatePlayback) within this time become one frame.
+const SETTLE: Duration = Duration::from_millis(60);
+/// Shortest time between two frames, e.g. during fast seeking. Discord's gateway takes 5 per 20 s.
+const MIN_SEND_INTERVAL: Duration = Duration::from_millis(1000);
+/// A reported position this far from the one Discord shows is sent again.
+const JUMP_MS: u64 = 2500;
 
 fn same_track(a: &DiscordTrackInfo, b: &DiscordTrackInfo) -> bool {
     let same = |x: &str, y: &str| x.trim().eq_ignore_ascii_case(y.trim());
@@ -35,32 +33,48 @@ fn unix_now() -> u64 {
         .as_secs()
 }
 
+/// How long until Discord's progress bar has passed the end of a track that started at
+/// `start_unix`; the bar has to be reset if the track is still playing by then.
+fn time_until_overrun(start_unix: u64, duration_ms: u64, now_unix: u64) -> Option<Duration> {
+    let duration_secs = duration_ms / 1000;
+    (duration_secs > 0)
+        .then(|| Duration::from_secs((start_unix + duration_secs + 2).saturating_sub(now_unix)))
+}
+
+async fn sleep_until(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
+}
+
 /// Internal worker that handles the Discord IPC transport.
 pub(super) struct DiscordRpcWorker {
     enabled: bool,
     client_id: String,
-    writer: Option<BoxedIpcWrite>,
-    /// Reads Discord's answers and reports when it closes the connection.
-    reader: Option<JoinHandle<()>>,
+    connection: Option<Connection>,
     /// Counts connections, so a late report about an old one is ignored.
-    connection_id: u64,
+    connections_made: u64,
     closed_tx: UnboundedSender<u64>,
     closed_rx: UnboundedReceiver<u64>,
+    reconnect_attempts: u32,
+    next_connect_at: Option<Instant>,
     status: Arc<RwLock<DiscordRpcStatus>>,
     current_track: Option<DiscordTrackInfo>,
     playback_state: PlaybackState,
-    current_position_ms: u64,
-    current_duration_ms: u64,
-    reconnect_attempts: u32,
-    next_connect_at: Option<tokio::time::Instant>,
+    duration_ms: u64,
+    /// The position reported last, and when that was.
+    position_ms: u64,
+    position_at: Instant,
+    /// When the song started according to the progress bar Discord shows. Only while it plays:
+    /// a paused song has no bar, and time spent paused is not time played.
+    shown_start_unix: Option<u64>,
     nonce_counter: u64,
-    dirty: bool,
-    last_sent_at: Option<tokio::time::Instant>,
-    last_start_unix: Option<u64>,
-    /// Since when `current_position_ms` has been advancing.
-    position_at: tokio::time::Instant,
+    /// When the changes that Discord does not know yet are sent.
+    flush_at: Option<Instant>,
+    last_sent_at: Option<Instant>,
     /// Set while a new track is held back for its cover.
-    cover_hold: Option<tokio::time::Instant>,
+    cover_hold: Option<Instant>,
 }
 
 impl DiscordRpcWorker {
@@ -73,74 +87,23 @@ impl DiscordRpcWorker {
         Self {
             enabled,
             client_id,
-            writer: None,
-            reader: None,
-            connection_id: 0,
+            connection: None,
+            connections_made: 0,
             closed_tx,
             closed_rx,
+            reconnect_attempts: 0,
+            next_connect_at: None,
             status,
             current_track: None,
             playback_state: PlaybackState::Stopped,
-            current_position_ms: 0,
-            current_duration_ms: 0,
-            reconnect_attempts: 0,
-            next_connect_at: None,
+            duration_ms: 0,
+            position_ms: 0,
+            position_at: Instant::now(),
+            shown_start_unix: None,
             nonce_counter: 0,
-            dirty: false,
+            flush_at: None,
             last_sent_at: None,
-            last_start_unix: None,
-            position_at: tokio::time::Instant::now(),
             cover_hold: None,
-        }
-    }
-
-    fn reset_reconnect_backoff(&mut self) {
-        self.reconnect_attempts = 0;
-        self.next_connect_at = None;
-    }
-
-    fn detect_position_jump(&self, position_ms: u64) -> bool {
-        let now_unix = unix_now();
-        let estimated_current_pos_ms = if let Some(st) = self.last_start_unix {
-            now_unix.saturating_sub(st) * 1000
-        } else {
-            self.current_position_ms
-        };
-        (self.current_position_ms as i64 - position_ms as i64).abs() > 2500
-            || (estimated_current_pos_ms as i64 - position_ms as i64).abs() > 2500
-    }
-
-    fn set_position(&mut self, position_ms: u64) {
-        self.current_position_ms = position_ms;
-        self.position_at = tokio::time::Instant::now();
-    }
-
-    /// The reported position, moved on by the time that has passed while playing.
-    fn live_position_ms(&self) -> u64 {
-        if self.playback_state != PlaybackState::Playing {
-            return self.current_position_ms;
-        }
-        self.current_position_ms + self.position_at.elapsed().as_millis() as u64
-    }
-
-    fn schedule_flush(&self, flush_deadline: &mut Option<tokio::time::Instant>) {
-        let now = tokio::time::Instant::now();
-        // Fast 60ms settle: micro-bursts of commands (UpdateTrack + UpdatePlayback)
-        // merge into exactly 1 SET_ACTIVITY frame sent within a fraction of a second
-        let settle = now + Duration::from_millis(60);
-        // Protection against the Discord Gateway rate limit (max 5 per 20s, min. 1000ms between frames during fast seeking)
-        let min_interval = match self.last_sent_at {
-            Some(t) => t + Duration::from_millis(1000),
-            None => now,
-        };
-        let target = std::cmp::max(settle, min_interval);
-        let target = self.cover_hold.map_or(target, |hold| target.max(hold));
-        if let Some(existing) = *flush_deadline {
-            if target < existing {
-                *flush_deadline = Some(target);
-            }
-        } else {
-            *flush_deadline = Some(target);
         }
     }
 
@@ -148,242 +111,221 @@ impl DiscordRpcWorker {
         if self.enabled {
             self.try_connect().await;
         }
-
-        let mut flush_deadline: Option<tokio::time::Instant> = None;
-
         loop {
-            let now_instant = tokio::time::Instant::now();
-            let reconnect_due = if self.enabled
-                && self.writer.is_none()
-                && self.current_track.is_some()
-                && self.playback_state != PlaybackState::Stopped
-            {
-                self.next_connect_at
-            } else {
-                None
-            };
-
-            let loop_check_due = if self.enabled
-                && self.playback_state == PlaybackState::Playing
-                && self.current_duration_ms > 0
-            {
-                self.last_start_unix
-                    .and_then(|start| {
-                        time_until_overrun(start, self.current_duration_ms, unix_now())
-                    })
-                    .map(|wait| now_instant + wait)
-            } else {
-                None
-            };
-
-            let maintenance_deadline = match (reconnect_due, loop_check_due) {
-                (Some(a), Some(b)) => Some(std::cmp::min(a, b)),
-                (a, b) => a.or(b),
-            };
-
-            let flush_fut = async {
-                match flush_deadline {
-                    Some(dl) => tokio::time::sleep_until(dl).await,
-                    None => std::future::pending::<()>().await,
-                }
-            };
-
-            let maintenance_fut = async {
-                match maintenance_deadline {
-                    Some(dl) => tokio::time::sleep_until(dl).await,
-                    None => std::future::pending::<()>().await,
-                }
-            };
-
+            let reconnect_at = self.next_connect_at.filter(|_| self.lacks_connection());
+            let overrun_at = self.overrun_in().map(|wait| Instant::now() + wait);
+            let maintenance_at = reconnect_at.into_iter().chain(overrun_at).min();
             tokio::select! {
-                cmd = rx.recv() => {
-                    let Some(command) = cmd else { break };
-                    match command {
-                        DiscordRpcCommand::UpdateTrack { mut track, awaiting_cover } => {
-                            let previous = self
-                                .current_track
-                                .as_ref()
-                                .filter(|prev| same_track(prev, &track));
-                            let new_track = previous.is_none();
-                            if track.art_url.is_none()
-                                && let Some(prev) = previous
-                            {
-                                track.art_url = prev.art_url.clone();
-                            }
-                            if new_track {
-                                self.position_at = tokio::time::Instant::now();
-                                // The previous track's start says nothing about this one: the
-                                // overrun check would reset the position while it is held.
-                                self.last_start_unix = None;
-                            }
-                            if new_track || track.art_url.is_some() {
-                                self.cover_hold = None;
-                            }
-                            if new_track && awaiting_cover && track.art_url.is_none() {
-                                self.cover_hold = Some(tokio::time::Instant::now() + COVER_WAIT);
-                                // A flush already due would send the track without its cover.
-                                flush_deadline = None;
-                            }
-                            let track_changed = self.current_track.as_ref() != Some(&track);
-                            // A station has no length, and must not keep that of the last song.
-                            if new_track || track.duration_ms > 0 {
-                                self.current_duration_ms = track.duration_ms;
-                            }
-                            self.current_track = Some(track);
-                            if self.playback_state == PlaybackState::Stopped {
-                                self.playback_state = PlaybackState::Playing;
-                            }
-                            if track_changed {
-                                self.reset_reconnect_backoff();
-                                self.dirty = true;
-                                self.schedule_flush(&mut flush_deadline);
-                            }
-                        }
-                        DiscordRpcCommand::ResolveCover { track, art_url } => {
-                            if let Some(current) = self
-                                .current_track
-                                .as_mut()
-                                .filter(|current| same_track(current, &track))
-                            {
-                                let new_art = art_url.is_some() && art_url != current.art_url;
-                                if new_art {
-                                    current.art_url = art_url;
-                                }
-                                let was_held = self.cover_hold.take().is_some();
-                                if new_art || was_held {
-                                    self.dirty = true;
-                                    self.schedule_flush(&mut flush_deadline);
-                                }
-                            }
-                        }
-                        DiscordRpcCommand::UpdatePlayback {
-                            state,
-                            position_ms,
-                            duration_ms,
-                        } => {
-                            let state_changed = self.playback_state != state;
-                            self.playback_state = state;
-                            let dur_changed = duration_ms > 0 && duration_ms != self.current_duration_ms;
-                            if duration_ms > 0 {
-                                self.current_duration_ms = duration_ms;
-                            }
-                            let pos_jump = self.detect_position_jump(position_ms);
-                            self.set_position(position_ms);
-                            if state_changed || dur_changed || pos_jump {
-                                self.dirty = true;
-                                self.schedule_flush(&mut flush_deadline);
-                            }
-                        }
-                        DiscordRpcCommand::UpdatePosition(pos) => {
-                            let pos_jump = self.detect_position_jump(pos);
-                            self.set_position(pos);
-                            if pos_jump {
-                                self.dirty = true;
-                                self.schedule_flush(&mut flush_deadline);
-                            }
-                        }
-                        DiscordRpcCommand::TrackLooped => {
-                            self.set_position(0);
-                            self.last_start_unix = None;
-                            self.dirty = true;
-                            self.schedule_flush(&mut flush_deadline);
-                        }
-                        DiscordRpcCommand::ClearActivity => {
-                            self.playback_state = PlaybackState::Stopped;
-                            self.dirty = false;
-                            flush_deadline = None;
-                            self.cover_hold = None;
-                            self.clear_discord_activity().await;
-                        }
-                        DiscordRpcCommand::SetEnabled(enabled) => {
-                            self.enabled = enabled;
-                            self.update_shared_status();
-                            if enabled {
-                                self.reset_reconnect_backoff();
-                                self.try_connect().await;
-                                self.dirty = true;
-                                self.schedule_flush(&mut flush_deadline);
-                            } else {
-                                self.reset_reconnect_backoff();
-                                self.dirty = false;
-                                flush_deadline = None;
-                                self.cover_hold = None;
-                                self.clear_discord_activity().await;
-                                self.disconnect();
-                            }
-                        }
-                        DiscordRpcCommand::SetClientId(new_id) => {
-                            let trimmed = new_id.trim();
-                            let final_id = if trimmed.is_empty() {
-                                DEFAULT_DISCORD_CLIENT_ID.to_string()
-                            } else {
-                                trimmed.to_string()
-                            };
-                            if final_id != self.client_id {
-                                self.client_id = final_id;
-                                self.reset_reconnect_backoff();
-                                self.disconnect();
-                                if self.enabled {
-                                    self.try_connect().await;
-                                    self.dirty = true;
-                                    self.schedule_flush(&mut flush_deadline);
-                                }
-                            }
-                        }
-                    }
-                }
+                command = rx.recv() => match command {
+                    Some(command) => self.handle(command).await,
+                    None => break,
+                },
                 Some(id) = self.closed_rx.recv() => {
-                    if id == self.connection_id && self.writer.is_some() {
+                    if self.connection.as_ref().is_some_and(|c| c.id == id) {
                         info!("Discord closed the connection");
                         self.connection_lost();
                     }
                 }
-                _ = flush_fut => {
-                    flush_deadline = None;
+                () = sleep_until(self.flush_at) => {
+                    self.flush_at = None;
                     self.cover_hold = None;
-                    if self.dirty {
-                        self.dirty = false;
-                        self.last_sent_at = Some(tokio::time::Instant::now());
-                        self.refresh_activity().await;
-                    }
+                    self.last_sent_at = Some(Instant::now());
+                    self.refresh_activity().await;
                 }
-                _ = maintenance_fut => {
-                    let now_unix = unix_now();
+                () = sleep_until(maintenance_at) => self.maintain().await,
+            }
+        }
+    }
 
-                    // If the track is playing, has a known length and the Discord time passed that length (the bar reached 100%),
-                    // while the player is still playing (e.g. the track looped without an explicit notification), update the position.
-                    if self.enabled
-                        && self.playback_state == PlaybackState::Playing
-                        && self.current_duration_ms > 0
-                        && let Some(start_t) = self.last_start_unix {
-                            let dur_secs = self.current_duration_ms / 1000;
-                            if dur_secs > 0 && now_unix > start_t + dur_secs + 1 {
-                                self.set_position(0);
-                                self.last_start_unix = Some(now_unix);
-                                self.dirty = true;
-                                self.schedule_flush(&mut flush_deadline);
-                            }
-                        }
-
-                    // If Discord RPC is on but not connected yet (e.g. Vesktop/Discord started later),
-                    // probe the socket in the background with exponential backoff up to 60 s.
-                    if self.enabled
-                        && self.writer.is_none()
-                        && self.current_track.is_some()
-                        && self.playback_state != PlaybackState::Stopped
-                        && self.try_connect().await
-                    {
-                        self.last_sent_at = Some(tokio::time::Instant::now());
-                        self.refresh_activity().await;
-                    }
+    async fn handle(&mut self, command: DiscordRpcCommand) {
+        match command {
+            DiscordRpcCommand::UpdateTrack {
+                track,
+                awaiting_cover,
+            } => self.update_track(track, awaiting_cover),
+            DiscordRpcCommand::ResolveCover { track, art_url } => {
+                self.resolve_cover(&track, art_url);
+            }
+            DiscordRpcCommand::UpdatePlayback {
+                state,
+                position_ms,
+                duration_ms,
+            } => {
+                let state_changed = self.playback_state != state;
+                self.playback_state = state;
+                if state != PlaybackState::Playing {
+                    self.shown_start_unix = None;
+                }
+                let duration_changed = duration_ms > 0 && duration_ms != self.duration_ms;
+                if duration_changed {
+                    self.duration_ms = duration_ms;
+                }
+                if self.move_to(position_ms) || state_changed || duration_changed {
+                    self.schedule_flush();
+                }
+            }
+            DiscordRpcCommand::UpdatePosition(position_ms) => {
+                if self.move_to(position_ms) {
+                    self.schedule_flush();
+                }
+            }
+            DiscordRpcCommand::TrackLooped => {
+                self.set_position(0);
+                self.shown_start_unix = None;
+                self.schedule_flush();
+            }
+            DiscordRpcCommand::ClearActivity => {
+                self.playback_state = PlaybackState::Stopped;
+                self.clear_activity().await;
+            }
+            DiscordRpcCommand::SetEnabled(enabled) => {
+                self.enabled = enabled;
+                self.update_shared_status();
+                self.reset_reconnect_backoff();
+                if enabled {
+                    self.try_connect().await;
+                    self.schedule_flush();
+                } else {
+                    self.clear_activity().await;
+                    self.disconnect();
+                }
+            }
+            DiscordRpcCommand::SetClientId(id) => {
+                let id = match id.trim() {
+                    "" => DEFAULT_DISCORD_CLIENT_ID,
+                    id => id,
+                };
+                if id == self.client_id {
+                    return;
+                }
+                self.client_id = id.to_string();
+                self.reset_reconnect_backoff();
+                self.disconnect();
+                if self.enabled {
+                    self.try_connect().await;
+                    self.schedule_flush();
                 }
             }
         }
     }
 
-    fn next_nonce(&mut self) -> String {
-        self.nonce_counter += 1;
-        self.nonce_counter.to_string()
+    fn update_track(&mut self, mut track: DiscordTrackInfo, awaiting_cover: bool) {
+        let previous = self
+            .current_track
+            .as_ref()
+            .filter(|previous| same_track(previous, &track));
+        let is_new = previous.is_none();
+        if track.art_url.is_none() {
+            track.art_url = previous.and_then(|previous| previous.art_url.clone());
+        }
+        if is_new {
+            self.position_at = Instant::now();
+            // The previous track's start says nothing about this one: the overrun check would
+            // reset the position while it is held.
+            self.shown_start_unix = None;
+        }
+        if is_new || track.art_url.is_some() {
+            self.cover_hold = None;
+        }
+        if is_new && awaiting_cover && track.art_url.is_none() {
+            self.cover_hold = Some(Instant::now() + COVER_WAIT);
+            // A flush already due would send the track without its cover.
+            self.flush_at = None;
+        }
+        // A station has no length, and must not keep that of the last song.
+        if is_new || track.duration_ms > 0 {
+            self.duration_ms = track.duration_ms;
+        }
+        if self.playback_state == PlaybackState::Stopped {
+            self.playback_state = PlaybackState::Playing;
+        }
+        if self.current_track.as_ref() != Some(&track) {
+            self.current_track = Some(track);
+            self.reset_reconnect_backoff();
+            self.schedule_flush();
+        }
+    }
+
+    fn resolve_cover(&mut self, track: &DiscordTrackInfo, art_url: Option<String>) {
+        let Some(current) = self
+            .current_track
+            .as_mut()
+            .filter(|current| same_track(current, track))
+        else {
+            return;
+        };
+        let is_new_art = art_url.is_some() && art_url != current.art_url;
+        if is_new_art {
+            current.art_url = art_url;
+        }
+        let was_held = self.cover_hold.take().is_some();
+        if is_new_art || was_held {
+            self.schedule_flush();
+        }
+    }
+
+    /// Takes over a reported position and returns whether Discord shows another one.
+    fn move_to(&mut self, position_ms: u64) -> bool {
+        let expected_ms = match self.shown_start_unix {
+            Some(start) => unix_now().saturating_sub(start) * 1000,
+            None => self.live_position_ms(),
+        };
+        self.set_position(position_ms);
+        expected_ms.abs_diff(position_ms) > JUMP_MS
+    }
+
+    fn set_position(&mut self, position_ms: u64) {
+        self.position_ms = position_ms;
+        self.position_at = Instant::now();
+    }
+
+    /// The reported position, moved on by the time that has passed while playing.
+    fn live_position_ms(&self) -> u64 {
+        if self.playback_state != PlaybackState::Playing {
+            return self.position_ms;
+        }
+        self.position_ms + self.position_at.elapsed().as_millis() as u64
+    }
+
+    /// Plans to tell Discord, unless an earlier time is planned already.
+    fn schedule_flush(&mut self) {
+        let settled = Instant::now() + SETTLE;
+        let allowed = self.last_sent_at.map(|sent| sent + MIN_SEND_INTERVAL);
+        let at = [allowed, self.cover_hold]
+            .into_iter()
+            .flatten()
+            .fold(settled, Instant::max);
+        self.flush_at = Some(self.flush_at.map_or(at, |planned| planned.min(at)));
+    }
+
+    /// Whether there is something to show, but no connection to Discord.
+    fn lacks_connection(&self) -> bool {
+        self.enabled
+            && self.connection.is_none()
+            && self.current_track.is_some()
+            && self.playback_state != PlaybackState::Stopped
+    }
+
+    fn overrun_in(&self) -> Option<Duration> {
+        if !self.enabled || self.playback_state != PlaybackState::Playing {
+            return None;
+        }
+        time_until_overrun(self.shown_start_unix?, self.duration_ms, unix_now())
+    }
+
+    async fn maintain(&mut self) {
+        // Discord's bar has reached the end while the player is still playing (e.g. the track
+        // looped without an explicit notification): start it again.
+        if self.overrun_in() == Some(Duration::ZERO) {
+            self.set_position(0);
+            self.shown_start_unix = Some(unix_now());
+            self.schedule_flush();
+        }
+        // Discord may have been started later: probe its socket with exponential backoff up to 60 s.
+        if self.lacks_connection() && self.try_connect().await {
+            self.last_sent_at = Some(Instant::now());
+            self.refresh_activity().await;
+        }
     }
 }
 

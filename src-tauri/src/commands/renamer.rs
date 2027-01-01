@@ -28,60 +28,47 @@ pub async fn preview_rename_tracks(
     track_ids: Vec<i64>,
     state: State<'_, AppState>,
 ) -> Result<Vec<RenamePreviewItem>, CommandError> {
-    let tracks_by_id = state
-        .db
-        .get_tracks_with_album_by_ids(&track_ids)
+    let tracks = state.db.get_tracks_with_album_by_ids(&track_ids).await;
+    let mut tracks = tracks.unwrap_or_default();
+    state
+        .run_blocking(move |_| {
+            let found = track_ids.iter().filter_map(|id| tracks.remove(id));
+            found
+                .map(|(track, album)| preview_rename(&pattern, track, album.as_deref()))
+                .collect()
+        })
         .await
-        .unwrap_or_default();
-    let mut items = Vec::new();
-    for id in track_ids {
-        if let Some((track, album_title)) = tracks_by_id.get(&id) {
-            let ext = std::path::Path::new(&track.path)
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or(&track.format);
+}
 
-            let info = RenamerTrackInfo {
-                title: &track.title,
-                artist: &track.artist,
-                album_artist: track.album_artist.as_deref(),
-                album: album_title.as_deref(),
-                track_no: track.track_no,
-                disc_no: track.disc_no,
-                ext,
-            };
-
-            let formatted = format_pattern_for_track(&pattern, &info);
-
-            match resolve_renamed_path(&track.path, &formatted) {
-                Ok(new_path) => {
-                    let new_path_str = new_path.to_string_lossy().to_string();
-                    let will_overwrite = new_path_str != track.path
-                        && !is_case_only_rename(&track.path, &new_path_str)
-                        && tokio::fs::try_exists(&new_path).await.unwrap_or(false);
-                    items.push(RenamePreviewItem {
-                        track_id: track.id,
-                        old_path: track.path.clone(),
-                        new_path: new_path_str,
-                        will_overwrite,
-                        is_valid: true,
-                        error: None,
-                    });
-                }
-                Err(err) => {
-                    items.push(RenamePreviewItem {
-                        track_id: track.id,
-                        old_path: track.path.clone(),
-                        new_path: String::new(),
-                        will_overwrite: false,
-                        is_valid: false,
-                        error: Some(err.to_string()),
-                    });
-                }
-            }
-        }
+/// Blocking: looks whether a file has the new name.
+fn preview_rename(pattern: &str, track: TrackRecord, album: Option<&str>) -> RenamePreviewItem {
+    let ext = Path::new(&track.path).extension().and_then(|s| s.to_str());
+    let info = RenamerTrackInfo {
+        title: &track.title,
+        artist: &track.artist,
+        album_artist: track.album_artist.as_deref(),
+        album,
+        track_no: track.track_no,
+        disc_no: track.disc_no,
+        ext: ext.unwrap_or(&track.format),
+    };
+    let target = resolve_renamed_path(&track.path, &format_pattern_for_track(pattern, &info));
+    let (new_path, error) = match target {
+        Ok(path) => (path.to_string_lossy().into_owned(), None),
+        Err(e) => (String::new(), Some(e.to_string())),
+    };
+    let is_valid = error.is_none();
+    RenamePreviewItem {
+        track_id: track.id,
+        will_overwrite: is_valid
+            && new_path != track.path
+            && !is_case_only_rename(&track.path, &new_path)
+            && Path::new(&new_path).exists(),
+        old_path: track.path,
+        new_path,
+        is_valid,
+        error,
     }
-    Ok(items)
 }
 
 /// Renames files.
@@ -91,13 +78,13 @@ pub async fn preview_rename_tracks(
 #[tauri::command]
 pub async fn execute_rename_tracks(
     items: Vec<(i64, String)>,
-    allow_overwrite: Option<bool>,
+    allow_overwrite: bool,
     state: State<'_, AppState>,
 ) -> Result<usize, CommandError> {
     // A library refresh running between the rename and the database update would see the old
     // file as deleted and the new one as another track.
     let _library = state.jobs.library.lock.lock().await;
-    let allow_overwrite = allow_overwrite.unwrap_or(false);
+
     rename_tracks(&state.db, &state.engine, items, allow_overwrite).await
 }
 

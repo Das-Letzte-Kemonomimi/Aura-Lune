@@ -1,6 +1,4 @@
-mod common;
-
-use common::tone;
+use crate::common::tone;
 use sound_embed::{FRAMES, MEL_BANDS, MelFrontend, SAMPLE_RATE, WINDOW_SAMPLES};
 
 const SILENCE_DB: f32 = -100.0;

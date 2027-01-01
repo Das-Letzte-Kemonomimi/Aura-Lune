@@ -15,26 +15,27 @@ pub struct RenamePreviewItem {
 
 /// Replaces characters that are not allowed in file and folder names with safe equivalents.
 pub fn sanitize_filename_part(input: &str) -> String {
-    let forbidden = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        if forbidden.contains(&ch) || ch.is_control() {
-            out.push('_');
-        } else {
-            out.push(ch);
-        }
-    }
-    let trimmed = out.trim().trim_end_matches(['.', ' ']);
+    let clean: String = input
+        .chars()
+        .map(|c| {
+            let is_forbidden = matches!(c, '/' | '\\') || WINDOWS_FORBIDDEN_CHARS.contains(&c);
+            if is_forbidden || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = clean.trim().trim_end_matches(['.', ' ']);
     if trimmed.is_empty() {
-        let raw_trimmed = out.trim();
-        if !raw_trimmed.is_empty() && raw_trimmed.chars().all(|c| c == '.') {
-            return "_".repeat(raw_trimmed.chars().count());
-        }
-        return "Unknown".to_string();
-    }
-    // Tag values "." and ".." must not turn into directory navigation.
-    if trimmed.chars().all(|c| c == '.') {
-        return "_".repeat(trimmed.chars().count());
+        // Tag values "." and ".." must not turn into directory navigation.
+        let dots = clean.trim();
+        let only_dots = !dots.is_empty() && dots.chars().all(|c| c == '.');
+        return if only_dots {
+            "_".repeat(dots.len())
+        } else {
+            "Unknown".to_string()
+        };
     }
     let safe = if crate::paths::is_windows_reserved_name(trimmed) {
         format!("_{trimmed}")
@@ -54,11 +55,7 @@ fn truncate_to_bytes(s: &str, max: usize) -> &str {
     if s.len() <= max {
         return s;
     }
-    let mut end = max;
-    while !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    s[..end].trim_end()
+    s[..s.floor_char_boundary(max)].trim_end()
 }
 
 /// Track metadata passed to the file name formatter.
@@ -84,35 +81,43 @@ pub struct RenamerTrackInfo<'a> {
 /// - `%disc%`: disc number
 /// - `%ext%`: file extension
 pub fn format_pattern_for_track(pattern: &str, info: &RenamerTrackInfo) -> String {
-    let clean_title = sanitize_filename_part(info.title);
-    let clean_artist = sanitize_filename_part(info.artist);
-    let clean_album_artist = sanitize_filename_part(info.album_artist.unwrap_or(info.artist));
-    let clean_album = sanitize_filename_part(info.album.unwrap_or("Unknown Album"));
-    let clean_ext = info.ext.trim_start_matches('.').to_lowercase();
-
-    let track_str = match info.track_no {
-        Some(no) if no > 0 => format!("{no:02}"),
-        _ => "00".to_string(),
+    let extension = info.ext.trim_start_matches('.').to_lowercase();
+    let value_of = |tag: &str| {
+        let value = match tag {
+            "artist" => sanitize_filename_part(info.artist),
+            "albumartist" => sanitize_filename_part(info.album_artist.unwrap_or(info.artist)),
+            "album" => sanitize_filename_part(info.album.unwrap_or("Unknown Album")),
+            "title" => sanitize_filename_part(info.title),
+            "track" | "tracknumber" => format!("{:02}", info.track_no.unwrap_or(0).max(0)),
+            "disc" => info.disc_no.filter(|no| *no > 0).unwrap_or(1).to_string(),
+            "ext" => extension.clone(),
+            _ => return None,
+        };
+        Some(value)
     };
-    let disc_str = match info.disc_no {
-        Some(no) if no > 0 => format!("{no}"),
-        _ => "1".to_string(),
-    };
 
-    let mut result = pattern.to_string();
-    result = result.replace("%artist%", &clean_artist);
-    result = result.replace("%albumartist%", &clean_album_artist);
-    result = result.replace("%album%", &clean_album);
-    result = result.replace("%title%", &clean_title);
-    result = result.replace("%tracknumber%", &track_str);
-    result = result.replace("%track%", &track_str);
-    result = result.replace("%disc%", &disc_str);
-    result = result.replace("%ext%", &clean_ext);
+    // One pass, so a tag value that looks like a placeholder stays as it is.
+    let mut result = String::new();
+    let mut rest = pattern;
+    while let Some((before, after)) = rest.split_once('%') {
+        result.push_str(before);
+        let placeholder = after
+            .split_once('%')
+            .and_then(|(tag, tail)| Some((value_of(tag)?, tail)));
+        if let Some((value, tail)) = placeholder {
+            result.push_str(&value);
+            rest = tail;
+        } else {
+            result.push('%');
+            rest = after;
+        }
+    }
+    result.push_str(rest);
 
     // If the pattern did not end with the extension, add it automatically
-    if !result.to_lowercase().ends_with(&format!(".{clean_ext}")) {
+    if !result.to_lowercase().ends_with(&format!(".{extension}")) {
         result.push('.');
-        result.push_str(&clean_ext);
+        result.push_str(&extension);
     }
 
     result
@@ -123,34 +128,35 @@ pub const MAX_PATH_COMPONENT_BYTES: usize = 255;
 
 /// Characters disallowed in Windows file and folder names (in addition to path separators and
 /// ASCII control characters).
-const WINDOWS_FORBIDDEN_SEGMENT_CHARS: &[char] = &['<', '>', ':', '"', '|', '?', '*'];
+const WINDOWS_FORBIDDEN_CHARS: &[char] = &['<', '>', ':', '"', '|', '?', '*'];
+
+fn invalid(reason: impl Into<String>) -> DomainError {
+    DomainError::Validation(reason.into())
+}
 
 /// Validates a single literal/formatted filename or subfolder segment for cross-platform safety.
 fn validate_renamed_segment(segment: &str) -> Result<(), DomainError> {
-    if segment.len() > MAX_PATH_COMPONENT_BYTES {
-        return Err(DomainError::Validation(format!(
-            "Path component exceeds {MAX_PATH_COMPONENT_BYTES} bytes"
-        )));
-    }
-    if segment
+    let problem = if segment.len() > MAX_PATH_COMPONENT_BYTES {
+        format!("Path component exceeds {MAX_PATH_COMPONENT_BYTES} bytes")
+    } else if segment
         .chars()
-        .any(|ch| WINDOWS_FORBIDDEN_SEGMENT_CHARS.contains(&ch) || ch.is_control())
+        .any(|ch| WINDOWS_FORBIDDEN_CHARS.contains(&ch) || ch.is_control())
     {
-        return Err(DomainError::Validation(format!(
-            "Invalid character in path component: {segment}"
-        )));
-    }
-    if segment.ends_with('.') || segment.ends_with(' ') {
-        return Err(DomainError::Validation(format!(
-            "Path component must not end with a dot or space: {segment}"
-        )));
-    }
-    if crate::paths::is_windows_reserved_name(segment) {
-        return Err(DomainError::Validation(format!(
-            "Reserved Windows device name is not allowed: {segment}"
-        )));
-    }
-    Ok(())
+        format!("Invalid character in path component: {segment}")
+    } else if segment.ends_with(['.', ' ']) {
+        format!("Path component must not end with a dot or space: {segment}")
+    } else if crate::paths::is_windows_reserved_name(segment) {
+        format!("Reserved Windows device name is not allowed: {segment}")
+    } else {
+        return Ok(());
+    };
+    Err(invalid(problem))
+}
+
+fn parent_of(path: &str) -> Result<&Path, DomainError> {
+    Path::new(path)
+        .parent()
+        .ok_or_else(|| invalid("The file has no parent directory"))
 }
 
 /// Builds the full new path of a file, keeping the parent directory or building a folder structure.
@@ -163,33 +169,25 @@ pub fn resolve_renamed_path(
     old_path_str: &str,
     formatted_name: &str,
 ) -> Result<PathBuf, DomainError> {
-    let old_path = Path::new(old_path_str);
-    let parent = old_path
-        .parent()
-        .ok_or_else(|| DomainError::Validation("The file has no parent directory".to_string()))?;
-
-    let relative = Path::new(formatted_name);
+    let mut new_path = parent_of(old_path_str)?.to_path_buf();
     if formatted_name.trim().is_empty() {
-        return Err(DomainError::Validation("Empty file name".to_string()));
+        return Err(invalid("Empty file name"));
     }
-    let mut new_path = parent.to_path_buf();
-    for component in relative.components() {
+    for component in Path::new(formatted_name).components() {
         match component {
             Component::Normal(part) => {
-                let part_str = part.to_str().ok_or_else(|| {
-                    DomainError::Validation("Path component is not valid UTF-8".to_string())
-                })?;
-                validate_renamed_segment(part_str)?;
+                let text = part
+                    .to_str()
+                    .ok_or_else(|| invalid("Path component is not valid UTF-8"))?;
+                validate_renamed_segment(text)?;
                 new_path.push(part);
             }
             Component::RootDir | Component::Prefix(_) => {
-                return Err(DomainError::Validation(
-                    "The pattern must not create an absolute path".to_string(),
-                ));
+                return Err(invalid("The pattern must not create an absolute path"));
             }
             Component::ParentDir | Component::CurDir => {
-                return Err(DomainError::Validation(
-                    "The pattern must not contain '.' or '..' components".to_string(),
+                return Err(invalid(
+                    "The pattern must not contain '.' or '..' components",
                 ));
             }
         }
@@ -204,18 +202,11 @@ pub fn validate_rename_target(
     old_path_str: &str,
     target_path_str: &str,
 ) -> Result<PathBuf, DomainError> {
-    let parent = Path::new(old_path_str)
-        .parent()
-        .ok_or_else(|| DomainError::Validation("The file has no parent directory".to_string()))?;
     let relative = Path::new(target_path_str)
-        .strip_prefix(parent)
-        .map_err(|_| {
-            DomainError::Validation(
-                "The target path must lie in the source file's directory".to_string(),
-            )
-        })?;
-    let relative_str = relative
+        .strip_prefix(parent_of(old_path_str)?)
+        .map_err(|_| invalid("The target path must lie in the source file's directory"))?;
+    let relative = relative
         .to_str()
-        .ok_or_else(|| DomainError::Validation("The target path is not valid UTF-8".to_string()))?;
-    resolve_renamed_path(old_path_str, relative_str)
+        .ok_or_else(|| invalid("The target path is not valid UTF-8"))?;
+    resolve_renamed_path(old_path_str, relative)
 }

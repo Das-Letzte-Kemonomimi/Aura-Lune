@@ -1,5 +1,5 @@
 use audio_engine::{test_dsp_engine, test_processor};
-use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams, ProcessStatus};
+use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams};
 
 #[test]
 fn every_bundled_engine_passes() {
@@ -23,9 +23,9 @@ impl AudioProcessor for Broken {
     fn set_params(&mut self, _: DspParams) -> Result<(), DspError> {
         Ok(())
     }
-    fn process(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<ProcessStatus, DspError> {
+    fn process(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<(), DspError> {
         output.extend(std::iter::repeat_n(self.sample, input.len() * 4 / 5));
-        Ok(ProcessStatus::Ok)
+        Ok(())
     }
     fn latency_frames(&self) -> usize {
         0
@@ -33,8 +33,8 @@ impl AudioProcessor for Broken {
     fn reset(&mut self) -> Result<(), DspError> {
         Ok(())
     }
-    fn drain(&mut self, _: &mut Vec<f32>) -> Result<ProcessStatus, DspError> {
-        Ok(ProcessStatus::Eos)
+    fn drain(&mut self, _: &mut Vec<f32>) -> Result<(), DspError> {
+        Ok(())
     }
 }
 

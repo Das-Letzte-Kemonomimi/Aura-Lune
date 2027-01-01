@@ -2,17 +2,18 @@
 
 use super::restore::{announce_paused, offer_demo_track};
 use crate::AppState;
+use crate::commands::error::CommandError;
 use crate::commands::playback::{enqueue_and_play_files, extract_audio_paths_from_args};
 use crate::commands::system_icons::update_system_icons;
 use audio_engine::sync::{LockExt, RwLockExt};
 use domain::queue::QueueItem;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use storage::Database;
 use tauri::Manager;
-use tracing::info;
+use tracing::{info, warn};
 
 /// Starts everything the first screen does not have to wait for.
 pub(super) fn spawn_startup_tasks(
@@ -37,14 +38,11 @@ pub(super) fn spawn_startup_tasks(
         match stems_db.fail_interrupted_stem_projects().await {
             Ok(n) if n > 0 => info!("Marked {n} interrupted stem projects as failed"),
             Ok(_) => {}
-            Err(e) => tracing::warn!("Failed to update the interrupted stem projects: {e}"),
+            Err(e) => warn!("Failed to update the interrupted stem projects: {e}"),
         }
     });
 
-    rt.spawn(migrate_inline_wallpapers(
-        app_state.db.clone(),
-        data_dir.clone(),
-    ));
+    rt.spawn(migrate_inline_wallpapers(app_state.db.clone(), data_dir));
     crate::setup::spawn_playback_ticker(app_handle.clone());
     crate::setup::spawn_update_checker(app_handle.clone());
     crate::setup::spawn_background_cover_worker(app_handle.clone());
@@ -63,11 +61,7 @@ pub(super) fn spawn_startup_tasks(
         .await;
     });
 
-    crate::commands::tools::spawn_tools_auto_update(
-        app_state.clone(),
-        app_handle.clone(),
-        data_dir,
-    );
+    crate::commands::tools::spawn_tools_auto_update(app_state.clone(), app_handle.clone());
 
     rt.spawn_blocking(|| {
         if !crate::commands::updates::is_installing() {
@@ -127,12 +121,12 @@ async fn prepare_first_track(state: AppState, restored: Option<QueueItem>, data_
     let (preload_res, still_expected, playback_state, position_ms) = match preload_snapshot {
         Ok(snapshot) => snapshot,
         Err(e) => {
-            tracing::warn!("The task loading the restored track failed: {e}");
+            warn!("The task loading the restored track failed: {e}");
             return;
         }
     };
     if let Err(e) = preload_res {
-        tracing::warn!("Failed to load the restored track: {e}");
+        warn!("Failed to load the restored track: {e}");
     }
     let Some(item) = item else {
         return;
@@ -147,48 +141,30 @@ async fn prepare_first_track(state: AppState, restored: Option<QueueItem>, data_
 }
 
 /// Moves wallpapers that old versions stored inside the theme rows into files.
-async fn migrate_inline_wallpapers(bg_db: Arc<Database>, bg_data_dir: PathBuf) {
-    let Ok(themes) = bg_db.list_themes().await else {
-        return;
-    };
-    for mut theme in themes {
-        let Some(raw) = theme
-            .background_ref
-            .as_deref()
-            .filter(|r| r.trim().starts_with("data:"))
-            .map(str::to_string)
-        else {
+async fn migrate_inline_wallpapers(db: Arc<Database>, data_dir: PathBuf) {
+    for theme in db.list_themes().await.unwrap_or_default() {
+        let id = theme.id.clone();
+        let inline = theme.background_ref.as_deref().unwrap_or_default();
+        if !inline.trim().starts_with("data:") {
             continue;
-        };
-        let dir = bg_data_dir.clone();
-        match tokio::task::spawn_blocking(move || {
-            crate::commands::themes::normalize_background_ref_for_storage(&dir, Some(raw))
-        })
-        .await
-        {
-            Ok(Ok(Some(url))) => {
-                theme.background_ref = Some(url);
-                if let Err(e) = bg_db.save_theme(&theme).await {
-                    tracing::warn!(
-                        "Failed to save migrated wallpaper URL for theme '{}': {}",
-                        theme.id,
-                        e
-                    );
-                } else {
-                    info!("Migrated inline wallpaper for theme '{}' to file", theme.id);
-                }
-            }
-            Ok(Ok(None)) => {}
-            Ok(Err(e)) => {
-                tracing::warn!(
-                    "Skipped invalid inline wallpaper migration for theme '{}': {}",
-                    theme.id,
-                    e
-                );
-            }
-            Err(e) => {
-                tracing::warn!("Wallpaper migration task panicked: {e}");
-            }
+        }
+        match move_wallpaper_to_file(&db, &data_dir, theme).await {
+            Ok(()) => info!("Migrated inline wallpaper for theme '{id}' to file"),
+            Err(e) => warn!("Could not migrate the inline wallpaper of theme '{id}': {e}"),
         }
     }
+}
+
+async fn move_wallpaper_to_file(
+    db: &Database,
+    data_dir: &Path,
+    mut theme: domain::Theme,
+) -> Result<(), CommandError> {
+    let (dir, inline) = (data_dir.to_path_buf(), theme.background_ref.take());
+    theme.background_ref = tokio::task::spawn_blocking(move || {
+        crate::commands::themes::normalize_background_ref_for_storage(&dir, inline)
+    })
+    .await??;
+    db.save_theme(&theme).await?;
+    Ok(())
 }

@@ -24,7 +24,7 @@ fn provider_with_sidecar(name: &str, cover_url: &str) -> (YouTubeMusicProvider, 
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let json = json!({ "title": "Song", "artist": "Artist", "cover_url": cover_url });
-    std::fs::write(cache::sidecar_meta_path(&dir, "vid1"), json.to_string()).unwrap();
+    std::fs::write(sidecar_meta_path(&dir, "vid1"), json.to_string()).unwrap();
     let provider = YouTubeMusicProvider::new(YouTubeConfig {
         stream_cache_dir: Some(dir.clone()),
         cache_enabled: true,

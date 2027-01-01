@@ -1,6 +1,6 @@
 use library::{
     LibraryScanner, RefreshMode, RefreshPhase, RefreshSummary, SETTING_LIBRARY_MOUNT_POINTS,
-    SETTING_LIBRARY_SCAN_ROOTS, refresh_library, refresh_library_with_cancel,
+    SETTING_LIBRARY_SCAN_ROOTS, ScanOptions, refresh_library, scan_into_library,
 };
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,16 +58,40 @@ async fn refresh(
 ) -> (RefreshSummary, Vec<RefreshPhase>) {
     let phases = Arc::new(Mutex::new(Vec::new()));
     let sink = phases.clone();
-    let summary = refresh_library(scanner, db, roots, RefreshMode::Full, backup, move |p| {
-        let mut seen = sink.lock().unwrap();
-        if seen.last() != Some(&p.phase) {
-            seen.push(p.phase);
-        }
-    })
+    let summary = refresh_library(
+        scanner,
+        db,
+        roots,
+        RefreshMode::Full,
+        backup,
+        None,
+        move |p| {
+            let mut seen = sink.lock().unwrap();
+            if seen.last() != Some(&p.phase) {
+                seen.push(p.phase);
+            }
+        },
+    )
     .await
     .unwrap();
     let phases = phases.lock().unwrap().clone();
     (summary, phases)
+}
+
+/// Scans `folder` as the app does, with `roots` as the library folders. Returns how many tracks
+/// that removed.
+async fn scan_folder(
+    scanner: &LibraryScanner,
+    db: &Database,
+    folder: &Path,
+    roots: &[PathBuf],
+) -> usize {
+    let (paths, options) = ([folder.to_path_buf()], ScanOptions::default());
+    scan_into_library(scanner, db, roots, &paths, options, None, |_| {})
+        .await
+        .unwrap()
+        .refresh
+        .missing_removed
 }
 
 async fn set_play_count(db: &Database, track_id: i64, plays: i64) {
@@ -87,7 +111,7 @@ async fn moved_file_is_relinked_and_keeps_its_plays_and_playlists() {
     tagged_copy(&old, "Snowly star", "TENMON", "espressivo");
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&lib], &db).await.unwrap();
     let track = db
         .get_track_by_path(&path_str(&old))
         .await
@@ -139,7 +163,7 @@ async fn deleted_file_without_a_copy_is_removed() {
     );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&lib], &db).await.unwrap();
 
     std::fs::remove_file(&gone).unwrap();
     let (summary, _) = refresh(&scanner, &db, std::slice::from_ref(&lib), None).await;
@@ -161,7 +185,7 @@ async fn identical_copy_is_merged_aliased_and_not_readded_by_a_later_scan() {
     tagged_copy(&second, "Song", "Artist", "Album");
     let db = Database::open(work.join("library.db")).await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&lib], &db).await.unwrap();
     assert_eq!(db.count_tracks().await.unwrap(), 2);
 
     let backup = work.join("backup.db");
@@ -180,15 +204,15 @@ async fn identical_copy_is_merged_aliased_and_not_readded_by_a_later_scan() {
     let aliases = db.list_track_aliases().await.unwrap();
     assert_eq!(aliases.len(), 1);
 
-    let rescan = scanner.scan_directory(&lib, &db).await.unwrap();
+    let rescan = scanner.scan_paths(&[&lib], &db).await.unwrap();
     assert_eq!(rescan.new_or_updated_tracks, 0);
     assert_eq!(db.count_tracks().await.unwrap(), 1);
 
     // The kept file vanishes: the next scan switches the track to its merged copy.
     let kept = db.list_tracks().await.unwrap().remove(0);
     std::fs::remove_file(&kept.path).unwrap();
-    let rescan = scanner.scan_directory(&lib, &db).await.unwrap();
-    assert_eq!(rescan.removed_stale, 0);
+    let roots = [lib.clone()];
+    assert_eq!(scan_folder(&scanner, &db, &lib, &roots).await, 0);
     let tracks = db.list_tracks().await.unwrap();
     assert_eq!(tracks.len(), 1);
     assert_eq!(tracks[0].id, kept.id);
@@ -247,8 +271,9 @@ impl CopyElsewhere {
 
     /// Scans only the folder of the track's own file. Returns how many tracks that removed.
     async fn scan_music(&self) -> usize {
-        let scan = self.scanner.scan_directory(&self.music, &self.db).await;
-        scan.unwrap().removed_stale
+        let roots = self.db.get_app_setting(SETTING_LIBRARY_SCAN_ROOTS).await;
+        let roots: Vec<PathBuf> = serde_json::from_str(&roots.unwrap().unwrap()).unwrap();
+        scan_folder(&self.scanner, &self.db, &self.music, &roots).await
     }
 }
 
@@ -269,40 +294,28 @@ async fn id_at(db: &Database, path: &Path) -> Option<i64> {
 }
 
 #[tokio::test]
-async fn a_plain_scan_moves_a_track_to_its_copy_in_another_folder() {
+async fn a_scan_moves_a_track_to_its_copy_in_another_folder() {
     let lib = CopyElsewhere::new("copy_elsewhere").await;
 
     std::fs::remove_file(&lib.kept).unwrap();
-    let scan = lib
-        .scanner
-        .scan_directory(&lib.music, &lib.db)
-        .await
-        .unwrap();
-
-    assert_eq!(scan.removed_stale, 0);
+    assert_eq!(lib.scan_music().await, 0);
     assert_eq!(id_at(&lib.db, &lib.copy).await, Some(lib.track_id));
     assert_eq!(lib.db.count_tracks().await.unwrap(), 2);
     assert!(lib.db.list_track_aliases().await.unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn a_plain_scan_removes_a_track_whose_copy_is_gone_too() {
+async fn a_scan_removes_a_track_whose_copy_is_gone_too() {
     let lib = CopyElsewhere::new("both_gone").await;
 
     std::fs::remove_file(&lib.kept).unwrap();
     std::fs::remove_file(&lib.copy).unwrap();
-    let scan = lib
-        .scanner
-        .scan_directory(&lib.music, &lib.db)
-        .await
-        .unwrap();
-
-    assert_eq!(scan.removed_stale, 1);
+    assert_eq!(lib.scan_music().await, 1);
     assert_eq!(lib.db.count_tracks().await.unwrap(), 1);
 }
 
 #[tokio::test]
-async fn a_plain_scan_keeps_a_track_whose_copy_is_on_an_unplugged_drive() {
+async fn a_scan_keeps_a_track_whose_copy_is_on_an_unplugged_drive() {
     let lib = CopyElsewhere::new("copy_unplugged").await;
     let unplugged = lib.work.join("unplugged");
 
@@ -319,7 +332,7 @@ async fn a_plain_scan_keeps_a_track_whose_copy_is_on_an_unplugged_drive() {
 }
 
 #[tokio::test]
-async fn a_plain_scan_keeps_a_track_whose_copy_was_on_a_drive_in_another_folder() {
+async fn a_scan_keeps_a_track_whose_copy_was_on_a_drive_in_another_folder() {
     let lib = CopyElsewhere::new("copy_nested_drive").await;
     store_paths(
         &lib.db,
@@ -368,6 +381,7 @@ async fn a_full_refresh_keeps_a_track_whose_copy_goes_away_while_it_checks() {
         &roots,
         RefreshMode::Full,
         None,
+        None,
         move |p| {
             if p.phase == RefreshPhase::CheckingFiles && p.processed == p.total {
                 std::fs::rename(&from, &to).unwrap();
@@ -394,7 +408,7 @@ async fn track_on_an_unmounted_drive_is_kept() {
     );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&drive, &db).await.unwrap();
+    scanner.scan_paths(&[&drive], &db).await.unwrap();
 
     std::fs::rename(&drive, work.join("drive-unplugged")).unwrap();
     let (summary, _) = refresh(&scanner, &db, std::slice::from_ref(&drive), None).await;
@@ -413,13 +427,13 @@ async fn refresh_rereads_tags_of_unchanged_files() {
     tagged_copy(&song, "Real Title", "Artist", "Album");
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&lib], &db).await.unwrap();
     sqlx::query("UPDATE tracks SET title = 'Stale Title';")
         .execute(db.pool())
         .await
         .unwrap();
 
-    let plain = scanner.scan_directory(&lib, &db).await.unwrap();
+    let plain = scanner.scan_paths(&[&lib], &db).await.unwrap();
     assert_eq!(plain.new_or_updated_tracks, 0);
     let (summary, _) = refresh(&scanner, &db, std::slice::from_ref(&lib), None).await;
 
@@ -494,7 +508,7 @@ async fn track_in_an_unreadable_folder_is_kept() {
     );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(&cache);
-    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&lib], &db).await.unwrap();
     let set_mode = |mode| {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).unwrap();
     };
@@ -523,13 +537,21 @@ async fn refresh_with_change(
 ) -> RefreshSummary {
     let change = Mutex::new(Some(change));
     let roots = [root.to_path_buf()];
-    refresh_library(scanner, db, &roots, RefreshMode::Full, None, move |p| {
-        if p.phase == RefreshPhase::ReadingTags
-            && let Some(change) = change.lock().unwrap().take()
-        {
-            change();
-        }
-    })
+    refresh_library(
+        scanner,
+        db,
+        &roots,
+        RefreshMode::Full,
+        None,
+        None,
+        move |p| {
+            if p.phase == RefreshPhase::ReadingTags
+                && let Some(change) = change.lock().unwrap().take()
+            {
+                change();
+            }
+        },
+    )
     .await
     .unwrap()
 }
@@ -548,7 +570,7 @@ async fn drive_that_goes_away_during_a_refresh_keeps_its_tracks() {
     );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(work.join("cache"));
-    scanner.scan_directory(&drive, &db).await.unwrap();
+    scanner.scan_paths(&[&drive], &db).await.unwrap();
 
     // The first file is already unreadable when it is checked; then the whole drive is gone.
     std::fs::remove_file(&song).unwrap();
@@ -577,7 +599,7 @@ async fn file_that_is_back_before_the_cleanup_is_kept() {
     );
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(work.join("cache"));
-    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&lib], &db).await.unwrap();
 
     let aside = work.join("aside.opus");
     std::fs::rename(&song, &aside).unwrap();
@@ -602,7 +624,7 @@ async fn a_full_refresh_finds_a_file_that_lands_after_its_folder_was_walked() {
     tagged_copy(&lib.join("Artist/other.opus"), "Other", "Artist", "Album");
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(work.join("cache"));
-    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&lib], &db).await.unwrap();
     let track_id = id_at(&db, &old).await.unwrap();
     set_play_count(&db, track_id, 5).await;
 
@@ -611,16 +633,24 @@ async fn a_full_refresh_finds_a_file_that_lands_after_its_folder_was_walked() {
     std::fs::rename(&old, &on_its_way).unwrap();
     let landing = Mutex::new(Some((on_its_way, new.clone())));
     let roots = [lib.clone()];
-    let summary = refresh_library(&scanner, &db, &roots, RefreshMode::Full, None, move |p| {
-        // The last report of the first walk: every file it found has been read.
-        if p.phase == RefreshPhase::ReadingTags
-            && p.total > 0
-            && p.processed == p.total
-            && let Some((from, to)) = landing.lock().unwrap().take()
-        {
-            std::fs::rename(from, to).unwrap();
-        }
-    })
+    let summary = refresh_library(
+        &scanner,
+        &db,
+        &roots,
+        RefreshMode::Full,
+        None,
+        None,
+        move |p| {
+            // The last report of the first walk: every file it found has been read.
+            if p.phase == RefreshPhase::ReadingTags
+                && p.total > 0
+                && p.processed == p.total
+                && let Some((from, to)) = landing.lock().unwrap().take()
+            {
+                std::fs::rename(from, to).unwrap();
+            }
+        },
+    )
     .await
     .unwrap();
 
@@ -643,7 +673,7 @@ async fn song_outside_the_folders_is_reread_without_its_neighbours() {
     tagged_copy(&desktop.join("game/sound.opus"), "Sound", "Game", "Game");
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(work.join("cache"));
-    scanner.scan_directory(&lib, &db).await.unwrap();
+    scanner.scan_paths(&[&lib], &db).await.unwrap();
     scanner.scan_paths(&[&loose], &db).await.unwrap();
     sqlx::query("UPDATE tracks SET title = 'Stale Title';")
         .execute(db.pool())
@@ -677,7 +707,7 @@ async fn a_stopped_refresh_still_groups_what_it_has_read() {
     let stop = Arc::new(AtomicBool::new(false));
 
     let stopper = stop.clone();
-    let summary = refresh_library_with_cancel(
+    let summary = refresh_library(
         &scanner,
         &db,
         std::slice::from_ref(&lib),

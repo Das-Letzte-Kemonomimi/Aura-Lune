@@ -3,7 +3,8 @@
 //! Stores per-provider JSON snapshots under `<provider_data_dir>/cache/browse_<provider>.json`,
 //! scoped by account/server identity so credential changes automatically isolate cached entries.
 
-use crate::model::{BrowseCategory, BrowseSection};
+use crate::ProviderError;
+use crate::model::{BrowseCategory, BrowsePage, BrowseSection};
 use crate::shared::now_epoch_ms;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -17,7 +18,9 @@ const MAX_CACHED_CATEGORY_SECTIONS: usize = 24;
 /// Opening a page saves several things in a row; they are written to disk together.
 const WRITE_DELAY: Duration = Duration::from_millis(500);
 /// Sections of the shelves (latest, favorites, top rated…), which show the user's own state.
-const SHELF_KEY_PREFIX: &str = "__shelf:";
+pub(crate) const SHELF_KEY_PREFIX: &str = "__shelf:";
+/// The shelf that is different every time it is opened.
+const RANDOM_SHELF: &str = "__shelf:random";
 
 pub const CATEGORY_BROWSE_TTL_MS: u64 = 24 * 60 * 60 * 1000;
 pub const CATEGORY_DETAIL_TTL_MS: u64 = 6 * 60 * 60 * 1000;
@@ -34,6 +37,17 @@ struct CachedSectionsEntry {
     sections: Vec<BrowseSection>,
     fetched_at_ms: u64,
     last_used_ms: u64,
+}
+
+impl CachedSectionsEntry {
+    fn new(sections: &[BrowseSection]) -> Self {
+        let now = now_epoch_ms();
+        Self {
+            sections: sections.to_vec(),
+            fetched_at_ms: now,
+            last_used_ms: now,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -59,6 +73,14 @@ impl PersistedBrowseCache {
             scope_hash,
             ..Default::default()
         }
+    }
+
+    fn save_cover(&mut self, category_id: &str, url: &str, now_ms: u64) {
+        let entry = CachedCoverEntry {
+            url: url.to_string(),
+            fetched_at_ms: now_ms,
+        };
+        self.category_covers.insert(category_id.to_string(), entry);
     }
 
     fn holds_nothing(&self) -> bool {
@@ -95,12 +117,6 @@ fn read_cache_file(path: &Path, expected_scope: &str) -> PersistedBrowseCache {
         .unwrap_or_else(|| PersistedBrowseCache::empty(expected_scope.to_string()))
 }
 
-fn write_cache_file_atomically(path: &Path, cache: &PersistedBrowseCache) {
-    if let Ok(json) = serde_json::to_string(cache) {
-        let _ = metadata::fs_util::write_atomic(path, json);
-    }
-}
-
 /// Thread-safe persistent browse cache per provider instance.
 ///
 /// Reads and changes happen in memory. The file follows a moment later on a blocking thread, so
@@ -134,8 +150,8 @@ impl Store {
         let snapshot = self.lock_inner().clone();
         if snapshot.holds_nothing() {
             let _ = std::fs::remove_file(path);
-        } else {
-            write_cache_file_atomically(path, &snapshot);
+        } else if let Ok(json) = serde_json::to_string(&snapshot) {
+            let _ = metadata::fs_util::write_atomic(path, json);
         }
     }
 
@@ -193,50 +209,75 @@ impl ProviderBrowseCache {
         self.store.lock_inner()
     }
 
+    /// The cached categories, or else those `fetch` gives, with the covers that are known.
+    pub async fn categories_or(
+        &self,
+        fetch: impl Future<Output = Result<Vec<BrowseCategory>, ProviderError>>,
+    ) -> Result<Vec<BrowseCategory>, ProviderError> {
+        if let Some(mut cached) = self.load_fresh_categories() {
+            self.fill_category_covers(&mut cached);
+            return Ok(cached);
+        }
+        let mut fetched = fetch.await?;
+        self.fill_category_covers(&mut fetched);
+        self.save_categories(&fetched);
+        Ok(fetched)
+    }
+
+    /// The cached page of a category, or else the one `fetch` gives. A random mix is never kept.
+    pub async fn category_page_or(
+        &self,
+        category_key: &str,
+        fetch: impl Future<Output = Result<BrowsePage, ProviderError>>,
+    ) -> Result<BrowsePage, ProviderError> {
+        if category_key == RANDOM_SHELF {
+            return fetch.await;
+        }
+        if let Some(cached) = self.load_fresh_category_sections(category_key) {
+            return Ok(BrowsePage::complete(cached));
+        }
+        let page = fetch.await?;
+        if page.is_complete {
+            self.save_category_sections(category_key, &page.sections);
+        }
+        Ok(page)
+    }
+
+    /// The cached library of the user, or else the one `fetch` gives.
+    pub async fn user_library_or(
+        &self,
+        fetch: impl Future<Output = Result<BrowsePage, ProviderError>>,
+    ) -> Result<BrowsePage, ProviderError> {
+        if let Some(cached) = self.load_fresh_user_library() {
+            return Ok(BrowsePage::complete(cached));
+        }
+        let page = fetch.await?;
+        if page.is_complete {
+            self.save_user_library(&page.sections);
+        }
+        Ok(page)
+    }
+
     pub fn load_fresh_categories(&self) -> Option<Vec<BrowseCategory>> {
         if !self.enabled {
             return None;
         }
-        let now = now_epoch_ms();
         let guard = self.lock_inner();
-        if guard.categories.is_empty()
-            || !is_fresh(guard.categories_fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now)
-        {
-            return None;
-        }
-        let mut out = guard.categories.clone();
-        for cat in &mut out {
-            if cat.cover_url.is_none()
-                && let Some(entry) = guard.category_covers.get(&cat.id)
-                && is_fresh(entry.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now)
-            {
-                cat.cover_url = Some(entry.url.clone());
-            }
-        }
-        Some(out)
+        let fetched_at_ms = guard.categories_fetched_at_ms;
+        let is_usable = !guard.categories.is_empty()
+            && is_fresh(fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now_epoch_ms());
+        is_usable.then(|| guard.categories.clone())
     }
 
-    pub fn save_categories(&self, categories: &mut [BrowseCategory]) {
+    pub fn save_categories(&self, categories: &[BrowseCategory]) {
         if !self.enabled {
             return;
         }
         let now = now_epoch_ms();
         let mut guard = self.lock_inner();
-        for cat in categories.iter_mut() {
-            if let Some(ref url) = cat.cover_url {
-                if !url.is_empty() {
-                    guard.category_covers.insert(
-                        cat.id.clone(),
-                        CachedCoverEntry {
-                            url: url.clone(),
-                            fetched_at_ms: now,
-                        },
-                    );
-                }
-            } else if let Some(entry) = guard.category_covers.get(&cat.id)
-                && is_fresh(entry.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now)
-            {
-                cat.cover_url = Some(entry.url.clone());
+        for category in categories {
+            if let Some(url) = category.cover_url.as_ref().filter(|url| !url.is_empty()) {
+                guard.save_cover(&category.id, url, now);
             }
         }
         guard.categories = categories.to_vec();
@@ -245,59 +286,42 @@ impl ProviderBrowseCache {
         self.store.schedule_flush();
     }
 
-    pub fn get_fresh_cover_map(&self) -> HashMap<String, String> {
+    /// The covers in the file that are still fresh, by category id.
+    pub(crate) fn fresh_covers(&self) -> HashMap<String, String> {
         if !self.enabled {
             return HashMap::new();
         }
         let now = now_epoch_ms();
-        let guard = self.lock_inner();
-        guard
+        self.lock_inner()
             .category_covers
             .iter()
-            .filter(|(_, v)| {
-                is_fresh(v.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now) && !v.url.is_empty()
-            })
-            .map(|(k, v)| (k.clone(), v.url.clone()))
+            .filter(|(_, cover)| is_fresh(cover.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now))
+            .map(|(id, cover)| (id.clone(), cover.url.clone()))
             .collect()
     }
 
     pub fn save_category_covers(&self, covers: &HashMap<String, String>) {
-        if !self.enabled || covers.is_empty() {
+        if !self.enabled {
+            return;
+        }
+        let known = self.fresh_covers();
+        let changed: Vec<(&String, &String)> = covers
+            .iter()
+            .filter(|(id, url)| !url.is_empty() && known.get(*id) != Some(url))
+            .collect();
+        if changed.is_empty() {
             return;
         }
         let now = now_epoch_ms();
         let mut guard = self.lock_inner();
-        let mut changed = false;
-        for (cat_id, url) in covers {
-            if url.is_empty() {
-                continue;
-            }
-            let same_and_fresh = guard.category_covers.get(cat_id).is_some_and(|existing| {
-                existing.url == *url
-                    && is_fresh(existing.fetched_at_ms, CATEGORY_BROWSE_TTL_MS, now)
-            });
-            if !same_and_fresh {
-                guard.category_covers.insert(
-                    cat_id.clone(),
-                    CachedCoverEntry {
-                        url: url.clone(),
-                        fetched_at_ms: now,
-                    },
-                );
-                changed = true;
+        for (id, url) in changed {
+            guard.save_cover(id, url, now);
+            for category in guard.categories.iter_mut().filter(|c| c.id == *id) {
+                category.cover_url = Some(url.clone());
             }
         }
-        if changed {
-            for cat in &mut guard.categories {
-                if let Some(url) = covers.get(&cat.id)
-                    && !url.is_empty()
-                {
-                    cat.cover_url = Some(url.clone());
-                }
-            }
-            drop(guard);
-            self.store.schedule_flush();
-        }
+        drop(guard);
+        self.store.schedule_flush();
     }
 
     pub fn load_fresh_category_sections(&self, category_key: &str) -> Option<Vec<BrowseSection>> {
@@ -318,7 +342,6 @@ impl ProviderBrowseCache {
         if !self.enabled || sections.is_empty() {
             return;
         }
-        let now = now_epoch_ms();
         let mut guard = self.lock_inner();
         if guard.category_sections.len() >= MAX_CACHED_CATEGORY_SECTIONS
             && !guard.category_sections.contains_key(category_key)
@@ -330,14 +353,9 @@ impl ProviderBrowseCache {
         {
             guard.category_sections.remove(&oldest_key);
         }
-        guard.category_sections.insert(
-            category_key.to_string(),
-            CachedSectionsEntry {
-                sections: sections.to_vec(),
-                fetched_at_ms: now,
-                last_used_ms: now,
-            },
-        );
+        guard
+            .category_sections
+            .insert(category_key.to_string(), CachedSectionsEntry::new(sections));
         drop(guard);
         self.store.schedule_flush();
     }
@@ -346,45 +364,34 @@ impl ProviderBrowseCache {
         if !self.enabled {
             return None;
         }
-        let now = now_epoch_ms();
         let guard = self.lock_inner();
         let entry = guard.user_library.as_ref()?;
-        if !is_fresh(entry.fetched_at_ms, USER_LIBRARY_TTL_MS, now) {
-            return None;
-        }
-        Some(entry.sections.clone())
+        is_fresh(entry.fetched_at_ms, USER_LIBRARY_TTL_MS, now_epoch_ms())
+            .then(|| entry.sections.clone())
     }
 
     pub fn save_user_library(&self, sections: &[BrowseSection]) {
         if !self.enabled {
             return;
         }
-        let now = now_epoch_ms();
-        let mut guard = self.lock_inner();
-        guard.user_library = Some(CachedSectionsEntry {
-            sections: sections.to_vec(),
-            fetched_at_ms: now,
-            last_used_ms: now,
-        });
-        drop(guard);
+        self.lock_inner().user_library = Some(CachedSectionsEntry::new(sections));
         self.store.schedule_flush();
     }
 
     /// Forgets what the user's favorites, ratings and playlists change: their library and the
     /// shelves. Genres and covers stay.
     pub fn invalidate_user_library(&self) {
-        {
-            let mut guard = self.lock_inner();
-            let before = guard.category_sections.len();
-            guard
-                .category_sections
-                .retain(|key, _| !key.starts_with(SHELF_KEY_PREFIX));
-            let shelves_left = guard.category_sections.len() == before;
-            if guard.user_library.take().is_none() && shelves_left {
-                return;
-            }
+        let mut guard = self.lock_inner();
+        let before = guard.category_sections.len();
+        guard
+            .category_sections
+            .retain(|key, _| !key.starts_with(SHELF_KEY_PREFIX));
+        let had_shelves = guard.category_sections.len() < before;
+        let had_library = guard.user_library.take().is_some();
+        drop(guard);
+        if had_shelves || had_library {
+            self.store.schedule_flush();
         }
-        self.store.schedule_flush();
     }
 
     /// Empties the cache and removes its file right away.

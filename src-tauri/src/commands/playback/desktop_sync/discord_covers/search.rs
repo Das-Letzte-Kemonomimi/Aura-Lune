@@ -1,6 +1,8 @@
 //! Finding the cover of a song: saved ones first, then the stores.
 
 use super::*;
+use crate::commands::paths::is_web_url;
+use std::ops::ControlFlow;
 
 /// How long a cover that is not saved with its album is remembered across restarts.
 const SAVED_COVER_TTL_SECS: i64 = 7 * 24 * 60 * 60;
@@ -51,45 +53,39 @@ struct CoverLookup {
 }
 
 async fn resolve_cover_lookup(db: &storage::Database, search: &CoverSearch) -> CoverLookup {
-    let mut lookup = CoverLookup {
-        album_id: None,
-        album: search.album.clone(),
-        artist: search.artist.clone(),
-        release_mbid: None,
-        remote_cover_url: None,
-        context: metadata::AlbumLookupContext::default(),
-    };
-    let Some(track_id) = search.track_id else {
-        return lookup;
-    };
-    let album_id = match db.get_track_by_id(track_id).await {
-        Ok(Some(record)) => record.album_id,
-        _ => None,
-    };
-    let Some(album_id) = album_id else {
-        return lookup;
-    };
-    let Ok(Some(ctx)) = db.get_album_cover_context(album_id).await else {
-        return lookup;
-    };
-    // All songs without an album share this row. Nothing about it is true for one of them.
-    if metadata::cover_query::is_unknown_album(&ctx.album.title) {
-        return lookup;
-    }
-    lookup.context = crate::commands::metadata::album_lookup_context_from_storage(&ctx);
-    lookup.release_mbid = ctx.release_mbid;
-    let album = ctx.album;
-    lookup.album_id = Some(album.id);
-    lookup.remote_cover_url = album.remote_cover_url.filter(|u| is_web_url(u));
-    lookup.album = album.title;
-    if !metadata::cover_query::is_neutral_artist(&album.album_artist) {
-        lookup.artist = album.album_artist;
-    }
-    lookup
+    library_lookup(db, search)
+        .await
+        .unwrap_or_else(|| CoverLookup {
+            album_id: None,
+            album: search.album.clone(),
+            artist: search.artist.clone(),
+            release_mbid: None,
+            remote_cover_url: None,
+            context: metadata::AlbumLookupContext::default(),
+        })
 }
 
-fn is_web_url(url: &str) -> bool {
-    url.starts_with("http://") || url.starts_with("https://")
+async fn library_lookup(db: &storage::Database, search: &CoverSearch) -> Option<CoverLookup> {
+    let track = db.get_track_by_id(search.track_id?).await.ok()??;
+    let ctx = db.get_album_cover_context(track.album_id?).await.ok()??;
+    // All songs without an album share this row. Nothing about it is true for one of them.
+    if metadata::cover_query::is_unknown_album(&ctx.album.title) {
+        return None;
+    }
+    let context = crate::commands::metadata::album_lookup_context_from_storage(&ctx);
+    let album = ctx.album;
+    Some(CoverLookup {
+        album_id: Some(album.id),
+        album: album.title,
+        artist: if metadata::cover_query::is_neutral_artist(&album.album_artist) {
+            search.artist.clone()
+        } else {
+            album.album_artist
+        },
+        release_mbid: ctx.release_mbid,
+        remote_cover_url: album.remote_cover_url.filter(|url| is_web_url(url)),
+        context,
+    })
 }
 
 /// A cover found online, by how it was matched.
@@ -241,9 +237,104 @@ async fn cache_saved_album_cover(
     Some(url)
 }
 
-/// Order: memory cache, the album's saved `remote_cover_url`, a saved lookup that has not
-/// expired, then the stores. A cover of the whole album is kept under the album's key; "nothing
-/// found" and the cover of one song only under the song's key.
+/// The address known without asking a store, or that none was found lately. Order: memory cache,
+/// the album's saved `remote_cover_url`, then a saved lookup that has not expired.
+async fn known_cover(
+    sources: &CoverSources<'_>,
+    search: &CoverSearch,
+    lookup: &CoverLookup,
+) -> ControlFlow<Option<String>> {
+    let (key, song_key) = (&search.cache_key, &search.song_key());
+    let album_id = lookup.album_id;
+    let album_key = album_cache_key(album_id);
+    let cached = {
+        let cache = sources.cache.read_safe();
+        [album_key.as_ref(), Some(key), Some(song_key)]
+            .into_iter()
+            .flatten()
+            .find_map(|key| cache.get(key))
+            .map(str::to_string)
+    };
+    if cached.is_some() {
+        return ControlFlow::Break(cached);
+    }
+    if let Some(url) = &lookup.remote_cover_url {
+        let mut cache = sources.cache.write_safe();
+        cache.insert_album_and_key(album_id, key, url);
+        return ControlFlow::Break(Some(url.clone()));
+    }
+    for saved_key in [key, song_key] {
+        match sources.db.discord_cover_lookup(saved_key).await {
+            Ok(Some(saved)) => {
+                let mut cache = sources.cache.write_safe();
+                match &saved {
+                    Some(url) => cache.insert_for_album(saved_key, album_id, url),
+                    None => cache.remember_miss(saved_key.clone(), album_id),
+                }
+                return ControlFlow::Break(saved);
+            }
+            Ok(None) => {}
+            Err(e) => warn!("Failed to read the saved Discord cover lookup: {e}"),
+        }
+    }
+    ControlFlow::Continue(())
+}
+
+/// Caches and saves what the stores found, and returns the cover to show. A cover of the whole
+/// album is kept under the album's key, that of one song only under the song's key.
+async fn keep_found(
+    sources: &CoverSources<'_>,
+    search: &CoverSearch,
+    lookup: &CoverLookup,
+    found: Found,
+) -> String {
+    let (key, song_key) = (&search.cache_key, &search.song_key());
+    let album_id = lookup.album_id;
+    let (saved_key, url) = match found {
+        Found::Song(url) if !album_names_song(&lookup.album, &search.title) => {
+            let mut cache = sources.cache.write_safe();
+            cache.insert_for_album(song_key, album_id, &url);
+            (song_key, url)
+        }
+        // Not saved with the album, so a later exact match can replace it.
+        Found::Approximate(url) => {
+            let mut cache = sources.cache.write_safe();
+            cache.insert_album_and_key(album_id, key, &url);
+            (key, url)
+        }
+        Found::Album(url) | Found::Song(url) => {
+            info!("Discord cover for '{}': exact match", lookup.album);
+            if let Some(id) = album_id {
+                match sources.db.fill_album_remote_cover_url(id, &url).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        if let Some(saved) = cache_saved_album_cover(sources, album_id, key).await {
+                            return saved;
+                        }
+                    }
+                    Err(e) => warn!("Failed to save the Discord cover of album #{id}: {e}"),
+                }
+            }
+            let mut cache = sources.cache.write_safe();
+            cache.insert_album_and_key(album_id, key, &url);
+            if album_id.is_some() {
+                return url;
+            }
+            (key, url)
+        }
+    };
+    save_lookup(
+        sources.db,
+        saved_key,
+        album_id,
+        Some(&url),
+        SAVED_COVER_TTL_SECS,
+    )
+    .await;
+    url
+}
+
+/// What [`known_cover`] knows, or else what the stores answer.
 pub(super) async fn find_discord_cover(
     sources: CoverSources<'_>,
     search: &CoverSearch,
@@ -251,49 +342,13 @@ pub(super) async fn find_discord_cover(
     let flight = LOOKUP_LOCKS.get(search.cache_key.as_str());
     let _turn = flight.lock().await;
 
-    let key = search.cache_key.as_str();
     let song_key = search.song_key();
-    if sources.cache.write_safe().recently_missed(&song_key) {
+    if sources.cache.read_safe().recently_missed(&song_key) {
         return None;
     }
     let lookup = resolve_cover_lookup(sources.db, search).await;
-    let album_id = lookup.album_id;
-    let cached = {
-        let cache = sources.cache.read_safe();
-        album_cache_key(album_id)
-            .and_then(|album_key| cache.get(&album_key).map(str::to_string))
-            .or_else(|| cache.get(key).map(str::to_string))
-            .or_else(|| cache.get(&song_key).map(str::to_string))
-    };
-    if cached.is_some() {
-        return cached;
-    }
-    if let Some(url) = &lookup.remote_cover_url {
-        sources
-            .cache
-            .write_safe()
-            .insert_album_and_key(album_id, key, url);
-        return Some(url.clone());
-    }
-    for saved_key in [key, song_key.as_str()] {
-        match sources.db.discord_cover_lookup(saved_key).await {
-            Ok(Some(Some(url))) => {
-                sources
-                    .cache
-                    .write_safe()
-                    .insert_for_album(saved_key, album_id, &url);
-                return Some(url);
-            }
-            Ok(Some(None)) => {
-                sources
-                    .cache
-                    .write_safe()
-                    .remember_miss(saved_key.to_string(), album_id);
-                return None;
-            }
-            Ok(None) => {}
-            Err(e) => warn!("Failed to read the saved Discord cover lookup: {e}"),
-        }
+    if let ControlFlow::Break(known) = known_cover(&sources, search, &lookup).await {
+        return known;
     }
 
     // Counts only this search: another one's answers must not hide that this one was offline.
@@ -303,70 +358,20 @@ pub(super) async fn find_discord_cover(
         ..sources
     };
     let found = search_stores(&own, &lookup, search).await;
-    if let Some(url) = cache_saved_album_cover(&sources, album_id, key).await {
+    let album_id = lookup.album_id;
+    if let Some(url) = cache_saved_album_cover(&sources, album_id, &search.cache_key).await {
         return Some(url);
     }
-    let unanswered = found.is_err();
-    let Some(found) = found.ok().flatten() else {
-        info!("Discord cover for '{}': none found", lookup.album);
-        sources
-            .cache
-            .write_safe()
-            .remember_miss(song_key.clone(), album_id);
-        // Offline is not "no cover": only a store that answered can say so.
-        if !unanswered && stores.answered_requests() > 0 {
-            save_lookup(sources.db, &song_key, album_id, None, SAVED_MISS_TTL_SECS).await;
-        }
-        return None;
-    };
-
-    match found {
-        Found::Song(url) if !album_names_song(&lookup.album, &search.title) => {
-            sources
-                .cache
-                .write_safe()
-                .insert_for_album(&song_key, album_id, &url);
-            save_lookup(
-                sources.db,
-                &song_key,
-                album_id,
-                Some(&url),
-                SAVED_COVER_TTL_SECS,
-            )
-            .await;
-            Some(url)
-        }
-        Found::Approximate(url) => {
-            // Not saved with the album, so a later exact match can replace it.
-            sources
-                .cache
-                .write_safe()
-                .insert_album_and_key(album_id, key, &url);
-            save_lookup(sources.db, key, album_id, Some(&url), SAVED_COVER_TTL_SECS).await;
-            Some(url)
-        }
-        Found::Album(url) | Found::Song(url) => {
-            info!("Discord cover for '{}': exact match", lookup.album);
-            match album_id {
-                Some(id) => match sources.db.fill_album_remote_cover_url(id, &url).await {
-                    Ok(true) => {}
-                    Ok(false) => {
-                        if let Some(saved) = cache_saved_album_cover(&sources, album_id, key).await
-                        {
-                            return Some(saved);
-                        }
-                    }
-                    Err(e) => warn!("Failed to save the Discord cover of album #{id}: {e}"),
-                },
-                None => {
-                    save_lookup(sources.db, key, None, Some(&url), SAVED_COVER_TTL_SECS).await;
-                }
-            }
-            sources
-                .cache
-                .write_safe()
-                .insert_album_and_key(album_id, key, &url);
-            Some(url)
-        }
+    // Offline is not "no cover": only a store that answered can say so.
+    let was_answered = found.is_ok() && stores.answered_requests() > 0;
+    if let Some(found) = found.ok().flatten() {
+        return Some(keep_found(&sources, search, &lookup, found).await);
     }
+    info!("Discord cover for '{}': none found", lookup.album);
+    if was_answered {
+        save_lookup(sources.db, &song_key, album_id, None, SAVED_MISS_TTL_SECS).await;
+    }
+    let mut cache = sources.cache.write_safe();
+    cache.remember_miss(song_key, album_id);
+    None
 }

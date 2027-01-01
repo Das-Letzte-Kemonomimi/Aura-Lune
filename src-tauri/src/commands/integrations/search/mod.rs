@@ -16,9 +16,10 @@ pub mod youtube_cookies;
 
 use super::super::error::CommandError;
 use super::super::playback::clear_radio_state;
-use super::super::queue::{new_queue_item_id, persist_queue_state};
 use crate::AppState;
-use crate::commands::queue::{after_track_switch, single_to_play, with_downloads};
+use crate::commands::queue::{
+    after_track_switch, edit_queue, new_queue_item_id, single_to_play, with_downloads,
+};
 use async_trait::async_trait;
 use audio_engine::sync::RwLockExt;
 pub(crate) use auth::persist_verified_youtube_session;
@@ -41,19 +42,19 @@ use providers::{
 pub use resolution::{
     PlayingUri, invalidate_provider_stream, prewarm_provider_uri, resolve_provider_uri_blocking,
 };
+use runtime::current_enabled_providers;
 pub(crate) use runtime::current_registry;
-use runtime::{current_active_provider_id, current_enabled_providers};
 pub(crate) use runtime::{provider_by_id, reload_registry_from_db, start_providers};
 use serde::{Deserialize, Serialize};
 pub use server_sync::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::{Manager, State};
+use tauri::State;
 
 use browse::record_provider_covers;
 pub use browse::*;
-use enabled::ensure_provider_enabled_locked;
+
 pub use enabled::*;
 pub use play::*;
 use registry::youtube_tool_limitation;

@@ -2,7 +2,7 @@
 //! folders reach the library on their own.
 
 use crate::AppState;
-use crate::commands::library_refresh::{check_watched_folders, load_scan_roots, run_watched_paths};
+use crate::commands::library_refresh::{check_watched_folders, load_scan_roots};
 use library::{LibraryWatch, WatchBatch, change_queue, changes_settled};
 use std::time::Duration;
 use storage::Database;
@@ -69,11 +69,11 @@ pub fn spawn_library_watcher(app: AppHandle) {
             if !watching_enabled(&state.db).await {
                 continue;
             }
-            let res = match batch {
-                WatchBatch::Paths(paths) => run_watched_paths(paths, &app, &state).await,
-                WatchBatch::FullRescan => check_watched_folders(&app, &state).await,
+            let files = match batch {
+                WatchBatch::Paths(files) => Some(files),
+                WatchBatch::FullRescan => None,
             };
-            if let Err(e) = res {
+            if let Err(e) = check_watched_folders(files, &app, &state).await {
                 warn!("Could not check the changed music folders: {e}");
             }
         }

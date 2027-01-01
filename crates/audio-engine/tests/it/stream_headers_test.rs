@@ -89,7 +89,7 @@ fn play(port: u16, headers: Vec<(String, String)>) -> Option<String> {
         }],
         Some(0),
     );
-    if let Err(error) = engine.play_index(0) {
+    if let Err(error) = engine.play_index_at(0, None) {
         return Some(error.to_string());
     }
     let deadline = Instant::now() + Duration::from_secs(20);

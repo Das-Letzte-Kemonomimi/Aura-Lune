@@ -89,6 +89,12 @@ impl From<AudioEngineError> for AnalysisError {
     }
 }
 
+impl From<TagError> for AnalysisError {
+    fn from(e: TagError) -> Self {
+        Self::Tags(e.to_string())
+    }
+}
+
 /// Contextual pipeline-building messages (`format!("Missing uridecodebin: {e}")`) are treated
 /// as pipeline errors.
 impl From<String> for AnalysisError {

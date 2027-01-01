@@ -126,14 +126,15 @@ impl SoundProfiles {
 
         // The first load of a run never saves the loaded profile: the graphic equalizer is not
         // restored across restarts, so the engine does not hold that device's sound yet.
-        let mut seen = None;
-        if in_step {
+        let seen = if in_step {
             let sound = self.capture().await?;
             if let Some(loaded) = &loaded {
                 self.save_changes(loaded, &sound).await?;
             }
-            seen = Some(sound);
-        }
+            Some(sound)
+        } else {
+            None
+        };
         // A load that fails can leave a mix of two sounds: nothing is saved until one succeeds.
         following.in_step = false;
         following.last_seen = None;

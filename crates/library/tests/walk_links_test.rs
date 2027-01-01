@@ -2,6 +2,8 @@
 //! folders that cannot be opened. A walk that misses files must never remove their rows.
 
 use library::LibraryScanner;
+#[cfg(unix)]
+use library::{ScanOptions, scan_into_library};
 use std::path::{Path, PathBuf};
 use storage::Database;
 
@@ -71,12 +73,12 @@ async fn a_linked_folder_is_scanned_under_its_real_path() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(temp.0.join("cache"));
-    let summary = scanner.scan_directory(&root, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&root], &db).await.unwrap();
     assert_eq!((summary.total_files_found, summary.errors), (3, 0));
     assert_eq!(stored_paths(&db).await, expected);
 
-    let again = scanner.scan_directory(&root, &db).await.unwrap();
-    assert_eq!((again.skipped_unchanged, again.removed_stale), (3, 0));
+    let again = scanner.scan_paths(&[&root], &db).await.unwrap();
+    assert_eq!(again.skipped_unchanged, 3);
 }
 
 #[tokio::test]
@@ -88,7 +90,7 @@ async fn a_link_to_a_parent_folder_does_not_loop_or_repeat_tracks() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(temp.0.join("cache"));
-    let summary = scanner.scan_directory(&root, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&root], &db).await.unwrap();
     assert_eq!(summary.total_files_found, 1);
     assert_eq!(stored_paths(&db).await, [track]);
 }
@@ -105,9 +107,26 @@ async fn a_path_longer_than_the_old_windows_limit_is_scanned() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(temp.0.join("cache"));
-    let summary = scanner.scan_directory(&root, &db).await.unwrap();
+    let summary = scanner.scan_paths(&[&root], &db).await.unwrap();
     assert_eq!((summary.total_files_found, summary.errors), (1, 0));
     assert_eq!(stored_paths(&db).await, [track]);
+}
+
+#[cfg(unix)]
+/// Scans `folder` as the app does, with `roots` as the library folders. Returns how many tracks
+/// that removed.
+async fn scan_folder(
+    scanner: &LibraryScanner,
+    db: &Database,
+    folder: &Path,
+    roots: &[PathBuf],
+) -> usize {
+    let (paths, options) = ([folder.to_path_buf()], ScanOptions::default());
+    scan_into_library(scanner, db, roots, &paths, options, None, |_| {})
+        .await
+        .unwrap()
+        .refresh
+        .missing_removed
 }
 
 #[cfg(unix)]
@@ -122,15 +141,16 @@ async fn an_unreadable_folder_keeps_its_tracks() {
     add_track(&locked, "2.opus");
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(temp.0.join("cache"));
-    scanner.scan_directory(&root, &db).await.unwrap();
+    scanner.scan_paths(&[&root], &db).await.unwrap();
 
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
     // Root ignores permissions, so there is nothing to test then.
     let is_enforced = std::fs::read_dir(&locked).is_err();
-    let summary = scanner.scan_directory(&root, &db).await.unwrap();
+    let roots = [root.clone()];
+    let removed = scan_folder(&scanner, &db, &root, &roots).await;
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     if is_enforced {
-        assert_eq!(summary.removed_stale, 0);
+        assert_eq!(removed, 0);
         assert_eq!(stored_paths(&db).await.len(), 2);
     }
 }
@@ -145,7 +165,7 @@ async fn a_downloads_staging_folder_is_not_scanned() {
 
     let db = Database::new_in_memory().await.unwrap();
     let scanner = LibraryScanner::new(temp.0.join("cache"));
-    scanner.scan_directory(&root, &db).await.unwrap();
+    scanner.scan_paths(&[&root], &db).await.unwrap();
 
     assert_eq!(stored_paths(&db).await, [kept]);
 }

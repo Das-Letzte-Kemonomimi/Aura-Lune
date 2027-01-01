@@ -86,6 +86,7 @@ impl Lib {
             roots,
             RefreshMode::Quick,
             Some(self.work.join(format!("backup-{}.db", rand_suffix()))),
+            None,
             move |p| sink.lock().unwrap().push(p.phase),
         )
         .await
@@ -309,24 +310,6 @@ async fn removing_a_folder_keeps_a_track_that_has_a_copy_elsewhere() {
 }
 
 #[tokio::test]
-async fn plain_scan_keeps_the_tracks_of_an_empty_mount_point() {
-    let lib = Lib::new("plain_mount").await;
-    let root = lib.work.join("drive");
-    tagged_copy(&root.join("one.opus"), "One");
-    lib.scanner.scan_directory(&root, &lib.db).await.unwrap();
-
-    std::fs::remove_file(root.join("one.opus")).unwrap();
-    let summary = lib
-        .scanner
-        .scan_paths(std::slice::from_ref(&root), &lib.db)
-        .await
-        .unwrap();
-
-    assert_eq!(summary.removed_stale, 0);
-    assert_eq!(lib.paths().await.len(), 1);
-}
-
-#[tokio::test]
 async fn a_drive_that_left_a_folder_inside_the_library_keeps_its_tracks() {
     let lib = Lib::new("nested_mount").await;
     let root = lib.work.join("Music");
@@ -347,9 +330,6 @@ async fn a_drive_that_left_a_folder_inside_the_library_keeps_its_tracks() {
     std::fs::remove_dir_all(drive.join("Album")).unwrap();
     let (summary, _) = lib.check(std::slice::from_ref(&root)).await;
     assert_eq!((summary.unavailable_kept, summary.missing_removed), (1, 0));
-
-    let scanned = lib.scanner.scan_directory(&root, &lib.db).await.unwrap();
-    assert_eq!(scanned.removed_stale, 0);
     assert_eq!(lib.paths().await.len(), 2);
 }
 
@@ -882,6 +862,7 @@ async fn check_with_change(
         &lib.db,
         roots,
         RefreshMode::Quick,
+        None,
         None,
         move |p| {
             if p.phase == RefreshPhase::ReadingTags && (p.processed, p.total) == (0, 0) {

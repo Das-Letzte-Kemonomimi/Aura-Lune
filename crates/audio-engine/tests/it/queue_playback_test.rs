@@ -46,7 +46,7 @@ fn test_audio_engine_queue_integration() {
 
     // 1. Set up the queue
     let active = engine
-        .set_queue(vec![item1.clone(), item2.clone()], Some(0))
+        .set_queue(vec![item1, item2], Some(0))
         .expect("set_queue");
     assert!(active.is_some());
     assert_eq!(active.unwrap().title, "Sine WAV");
@@ -96,7 +96,7 @@ fn test_audio_engine_queue_integration() {
     assert!(left.iter().all(|item| item.id != "q-3"));
 
     // 8. Jump straight to a queue index (play_index): an immediate switch with audible sound (volume restored)
-    let indexed = engine.play_index(1).expect("play_index");
+    let indexed = engine.play_index_at(1, None).expect("play_index");
     assert!(indexed.is_some());
     assert_eq!(indexed.unwrap().title, "Sine Opus");
     assert_eq!(engine.state(), domain::PlaybackState::Playing);

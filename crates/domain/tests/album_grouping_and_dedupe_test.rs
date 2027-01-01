@@ -1,8 +1,8 @@
 use domain::album_grouping::{
     UNKNOWN_ALBUM, VARIOUS_ARTISTS, album_dir_key, album_title_key, is_placeholder_album,
-    is_various_artists, primary_artist_entry, resolve_album_artist, split_disc_suffix,
+    is_various_artists, resolve_album_artist, split_disc_suffix,
 };
-use domain::artist_credit::primary_artist_name;
+use domain::artist_credit::{artist_match_key, primary_artist_name};
 use domain::library_dedupe::{
     DedupeFacts, KeeperFacts, MissingKind, classify_missing, is_identical, is_relink_match,
     missing_anchor, pick_keeper,
@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 fn primaries(spec: &[(&str, usize)]) -> Vec<(String, String)> {
     spec.iter()
         .flat_map(|(raw, n)| {
-            std::iter::repeat_n(primary_artist_entry(&primary_artist_name(raw)), *n)
+            let name = primary_artist_name(raw);
+            std::iter::repeat_n((artist_match_key(&name), name), *n)
         })
         .collect()
 }
