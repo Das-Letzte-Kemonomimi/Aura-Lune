@@ -1,0 +1,19 @@
+{
+  "version": "3.3.4",
+  "date": "2027-01-01",
+  "author": "Das Letzte Kemonomimi & Kamuri",
+  "fixed": [
+    {
+      "en": "On Linux, the volume slider is now the only volume of the app: the system no longer brings back an older, lower level on top of it.",
+      "pl": "W systemie Linux suwak głośności jest teraz jedyną głośnością aplikacji: system nie przywraca już na nim starszego, niższego poziomu."
+    },
+    {
+      "en": "Pressing mute twice quickly brings back the volume you had, instead of a quieter one.",
+      "pl": "Szybkie dwukrotne wciśnięcie wyciszenia przywraca poprzednią głośność, a nie cichszą."
+    },
+    {
+      "en": "When YouTube refuses songs of a playlist, the download tries them once more in another way, and Retry now fetches only the missing songs instead of adding the whole playlist to the downloads again.",
+      "pl": "Gdy YouTube odmówi pobrania utworów z playlisty, aplikacja próbuje jeszcze raz w inny sposób, a Ponów pobiera teraz tylko brakujące utwory, zamiast dodawać całą playlistę do pobierania od nowa."
+    }
+  ]
+}
