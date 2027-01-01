@@ -19,10 +19,12 @@ pub(in crate::pipeline) fn build_audio_sink() -> Result<gst::Element, AudioEngin
         .build()
     {
         // Without `restore-target`, WirePlumber reuses the last chosen device even when the
-        // app asks for the system default.
+        // app asks for the system default. Without `restore-props`, it gives the stream the volume
+        // it last had in a system mixer, on top of the one the app's slider applies.
         let stream_props = gst::Structure::builder("application-properties")
             .field("media.role", "music")
             .field("state.restore-target", "false")
+            .field("state.restore-props", "false")
             .build();
         pulse.set_property("stream-properties", &stream_props);
         info!(
@@ -39,6 +41,7 @@ pub(in crate::pipeline) fn build_audio_sink() -> Result<gst::Element, AudioEngin
         .field("node.description", "Auralune Music Player")
         .field("application.name", "Auralune")
         .field("state.restore-target", "false")
+        .field("state.restore-props", "false")
         .build();
 
     if let Ok(pw_sink) = gst::ElementFactory::make("pipewiresink")
@@ -76,3 +79,7 @@ pub(in crate::pipeline) fn active_output_device(sink: &gst::Element) -> Option<S
     sink.property::<Option<String>>("current-device")
         .filter(|name| !name.is_empty())
 }
+
+#[cfg(test)]
+#[path = "linux_test.rs"]
+mod linux_test;

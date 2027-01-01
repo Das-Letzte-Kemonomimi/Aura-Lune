@@ -161,6 +161,7 @@ fn build_download_args_includes_ignore_config_and_playlist_selection() {
         selected_indices: &[1, 3, 5],
         cookies_path: None,
         use_fallback_client: false,
+        skip_config: None,
     });
     assert!(args.iter().any(|a| a == "--ignore-config"));
     assert!(args.iter().any(|a| a == "--yes-playlist"));
@@ -185,6 +186,7 @@ fn build_download_args_uses_no_playlist_for_single_track() {
         selected_indices: &[1, 2],
         cookies_path: None,
         use_fallback_client: false,
+        skip_config: None,
     });
     assert!(args.iter().any(|a| a == "--no-playlist"));
     assert!(!args.iter().any(|a| a == "--playlist-items"));
@@ -202,6 +204,7 @@ fn track_spec<'a>(url: &'a str, cookies_path: Option<&'a Path>) -> DownloadArgsS
         selected_indices: &[],
         cookies_path,
         use_fallback_client: false,
+        skip_config: None,
     }
 }
 
@@ -233,9 +236,29 @@ fn retry_leaves_the_player_clients_to_ytdlp() {
 }
 
 #[test]
-fn playlist_download_keeps_ytdlp_clients_for_every_track() {
+fn a_further_run_of_a_list_leaves_out_the_songs_that_are_there() {
+    let ids = ["dQw4w9WgXcQ".to_string(), "-abc_def-12".to_string()];
+    assert_eq!(
+        skip_config(&ids),
+        "--match-filters \"id!='dQw4w9WgXcQ' & id!='-abc_def-12'\"\n"
+    );
+
     let args = build_download_args(&DownloadArgsSpec {
         is_playlist: true,
+        skip_config: Some(Path::new("/tmp/out/2.conf")),
+        ..track_spec("https://music.youtube.com/playlist?list=PL123", None)
+    });
+    assert!(
+        args.windows(2)
+            .any(|w| w == ["--config-locations", "/tmp/out/2.conf"])
+    );
+}
+
+#[test]
+fn the_first_run_of_a_playlist_keeps_ytdlp_clients_for_every_track() {
+    let args = build_download_args(&DownloadArgsSpec {
+        is_playlist: true,
+        use_fallback_client: true,
         ..track_spec("https://music.youtube.com/playlist?list=PL123", None)
     });
 

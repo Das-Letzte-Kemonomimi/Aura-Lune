@@ -351,6 +351,7 @@ export const COMMAND_NAMES = [
   'ytdlp_enqueue_provider_items',
   'ytdlp_list_jobs',
   'ytdlp_probe_url',
+  'ytdlp_retry',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];

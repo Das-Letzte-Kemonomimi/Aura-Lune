@@ -89,6 +89,14 @@ pub async fn ytdlp_cancel(
 }
 
 #[tauri::command]
+pub async fn ytdlp_retry(
+    job_id: String,
+    state: State<'_, AppState>,
+) -> Result<YtDlpJobDto, CommandError> {
+    state.ytdlp_downloads.retry(&job_id).await
+}
+
+#[tauri::command]
 pub async fn ytdlp_list_jobs(state: State<'_, AppState>) -> Result<Vec<YtDlpJobDto>, CommandError> {
     Ok(state.ytdlp_downloads.list_jobs())
 }

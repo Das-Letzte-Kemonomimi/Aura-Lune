@@ -80,6 +80,7 @@ while [ $# -gt 0 ]; do
           *) echo "ERROR: unexpected output template $1" >&2; exit 2;;
         esac;;
     --audio-format) shift; fmt="$1";;
+    --config-locations) shift; all="$all $(cat "$1")";;
     --progress) show_progress=1;;
     --) shift; url="$1";;
   esac
@@ -792,8 +793,11 @@ async fn a_song_that_fails_without_naming_itself_is_still_counted() {
         &sb,
         ALBUM_URL,
         "original",
-        "progress vidA First '100.0%' 2\n\
-         finish vidA First opus\n\
+        // The run that YouTube's refusal causes leaves out the first song.
+        "case \"$all\" in *\"id!='vidA'\"*) ;; *)\n\
+           progress vidA First '100.0%' 2\n\
+           finish vidA First opus;;\n\
+         esac\n\
          echo 'ERROR: [download] Got error: HTTP Error 403: Forbidden' >&2\n\
          exit 1",
     )
@@ -1391,4 +1395,186 @@ printf 'AURALUNE_DONE\t{id}\thttps://www.youtube.com/watch?v={id}\t"%s"\t%s\t3\n
             .count(),
         3
     );
+}
+
+const REFUSAL: &str = "ERROR: unable to download video data: HTTP Error 403: Forbidden";
+
+/// A list of two songs, one finished before YouTube refuses the other to the default clients.
+/// The next run gets it. Logs its arguments.
+fn refusing_script(sb: &TestSandbox, log_file: &std::path::Path) -> PathBuf {
+    sb.fake_ytdlp(&format!(
+        "echo \"$all\" >> '{log}'\n\
+         if [ $(wc -l < '{log}') -gt 1 ]; then finish vidB Second opus 2; exit 0; fi\n\
+         finish vidA First opus 2\n\
+         echo '{REFUSAL}' >&2\n\
+         exit 1",
+        log = log_file.display(),
+    ))
+}
+
+#[tokio::test]
+async fn songs_of_a_list_that_youtube_refuses_get_a_run_with_the_other_client() {
+    let sb = TestSandbox::new("refused-list");
+    let log_file = sb.root.join("runs.log");
+    let manager = manager_running(&sb, refusing_script(&sb, &log_file)).await;
+    let job = manager
+        .enqueue(YtDlpEnqueueRequest {
+            url: ALBUM_URL.to_string(),
+            target_dir: Some(sb.dest_dir.to_string_lossy().into_owned()),
+            download_playlist: Some(true),
+            max_items: Some(5),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!((finished.completed_items, finished.total_items), (2, 2));
+    assert_eq!(finished.error, None);
+
+    let runs = logged_runs(&log_file);
+    assert_eq!(runs.len(), 2);
+    assert!(!runs[0].contains("player_client="), "{}", runs[0]);
+    assert!(runs[0].contains("--max-downloads 5"), "{}", runs[0]);
+    assert!(runs[1].contains("player_client=visionos"), "{}", runs[1]);
+    assert!(runs[1].contains("--max-downloads 4"), "{}", runs[1]);
+    assert!(
+        runs[1].contains("--match-filters \"id!='vidA'\""),
+        "{}",
+        runs[1]
+    );
+}
+
+#[tokio::test]
+async fn a_signed_in_list_keeps_the_account_when_it_runs_again() {
+    let sb = TestSandbox::new("refused-signed-in");
+    let log_file = sb.root.join("runs.log");
+    let cookies = sign_in_to_youtube(&sb.root);
+    let manager = manager_running(&sb, refusing_script(&sb, &log_file))
+        .await
+        .with_youtube_cookies(cookies);
+    let job = enqueue_as(&sb, &manager, ALBUM_URL, "original").await;
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.completed_items, 2);
+    let runs = logged_runs(&log_file);
+    assert_eq!(runs.len(), 2);
+    for run in runs {
+        assert!(run.contains("--cookies "), "{run}");
+        assert!(!run.contains("player_client="), "{run}");
+    }
+}
+
+#[tokio::test]
+async fn a_list_refused_twice_says_so_once() {
+    let sb = TestSandbox::new("refused-twice");
+    let log_file = sb.root.join("runs.log");
+    let body = format!(
+        "echo run >> '{}'\n\
+         echo '{REFUSAL}' >&2\n\
+         echo '{REFUSAL}' >&2\n\
+         exit 1",
+        log_file.display(),
+    );
+    let finished = run_to_end(&sb, ALBUM_URL, "original", &body).await;
+
+    assert_eq!(finished.state, DownloadJobState::Failed);
+    let error = finished.error.unwrap();
+    assert!(
+        error.starts_with("YouTube refused the download (HTTP 403)"),
+        "{error}"
+    );
+    assert_eq!(logged_runs(&log_file).len(), 2);
+}
+
+/// A list of two songs. The second is private until `published` exists. Logs its arguments.
+fn private_song_script(
+    sb: &TestSandbox,
+    log_file: &std::path::Path,
+    published: &std::path::Path,
+) -> PathBuf {
+    sb.fake_ytdlp(&format!(
+        "echo \"$all\" >> '{log}'\n\
+         case \"$all\" in *vidA*) ;; *) finish vidA First opus 2;; esac\n\
+         if [ -e '{published}' ]; then finish vidB Second opus 2; exit 0; fi\n\
+         echo 'ERROR: [youtube] vidB: Private video' >&2\n\
+         exit 1",
+        log = log_file.display(),
+        published = published.display(),
+    ))
+}
+
+#[tokio::test]
+async fn retry_gets_the_missing_songs_in_the_same_job() {
+    let sb = TestSandbox::new("retry-list");
+    let (log_file, published) = (sb.root.join("runs.log"), sb.root.join("published"));
+    let script = private_song_script(&sb, &log_file, &published);
+    let manager = manager_running(&sb, script).await;
+    let job = enqueue_as(&sb, &manager, ALBUM_URL, "original").await;
+
+    let first = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!((first.completed_items, first.total_items), (1, 2));
+    // No other client can open a private video.
+    assert_eq!(logged_runs(&log_file).len(), 1);
+
+    std::fs::write(&published, "").unwrap();
+    let retried = manager.retry(&job.id).await.unwrap();
+    assert_eq!(
+        (retried.id.as_str(), retried.error),
+        (job.id.as_str(), None)
+    );
+    assert_eq!(retried.completed_items, 1);
+    // The second click of a double click.
+    manager.retry(&job.id).await.unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!((finished.completed_items, finished.total_items), (2, 2));
+    assert_eq!(finished.error, None);
+    assert_ne!(finished.items[0].id, finished.items[1].id);
+    assert_eq!(manager.list_jobs().len(), 1);
+    let runs = logged_runs(&log_file);
+    assert_eq!(runs.len(), 2);
+    assert!(runs[1].contains("id!='vidA'"), "{}", runs[1]);
+}
+
+#[tokio::test]
+async fn retry_gets_a_song_again_whose_file_was_deleted() {
+    let sb = TestSandbox::new("retry-deleted");
+    let (log_file, published) = (sb.root.join("runs.log"), sb.root.join("published"));
+    let script = private_song_script(&sb, &log_file, &published);
+    let manager = manager_running(&sb, script).await;
+    let job = enqueue_as(&sb, &manager, ALBUM_URL, "original").await;
+    let first = wait_until_terminal(&manager, &job.id).await;
+    let song = first.items[0].file_path.as_ref().unwrap();
+
+    std::fs::remove_file(song).unwrap();
+    std::fs::write(&published, "").unwrap();
+    manager.retry(&job.id).await.unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!((finished.completed_items, finished.total_items), (2, 2));
+    assert!(std::path::Path::new(song).exists());
+}
+
+#[tokio::test]
+async fn retry_runs_a_failed_song_again() {
+    let sb = TestSandbox::new("retry-song");
+    let ready = sb.root.join("ready");
+    let script = sb.fake_ytdlp(&format!(
+        "if [ ! -e '{}' ]; then echo 'ERROR: [youtube] vid1: Private video' >&2; exit 1; fi\n\
+         finish vid1 Song opus",
+        ready.display(),
+    ));
+    let manager = manager_running(&sb, script).await;
+    let job = enqueue(&sb, &manager, TRACK_URL).await;
+    let failed = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(failed.state, DownloadJobState::Failed);
+
+    std::fs::write(&ready, "").unwrap();
+    manager.retry(&job.id).await.unwrap();
+
+    let finished = wait_until_terminal(&manager, &job.id).await;
+    assert_eq!(finished.state, DownloadJobState::Completed);
+    assert_eq!((finished.completed_items, finished.items.len()), (1, 1));
+    assert!(manager.retry("no-such-job").await.is_err());
 }
