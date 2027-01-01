@@ -6,7 +6,7 @@ import { CoverImage } from './CoverImage';
 import { ArrowLeft } from './icons';
 
 const SIZES = {
-  /** One line in a low window, for a page that keeps its list in view above. */
+  /** Without a panel of its own: it shares one with the list below it. One line in a low window. */
   sm: { row: 'flex-row items-center gap-4', artwork: 'size-28 short:size-14', title: 'short:text-lg' },
   md: { row: 'flex-col items-start gap-5 @lg:flex-row @lg:items-center', artwork: 'size-28 @lg:size-36', title: '@lg:text-3xl' },
   lg: {
@@ -59,6 +59,66 @@ export function DetailHero({
 }: DetailHeroProps) {
   const sizes = SIZES[size];
   const facts = meta.filter(Boolean);
+  const compact = size === 'sm';
+  const header = (
+    <header className={cn('relative flex', sizes.row)}>
+      <div className={cn('relative shrink-0', sizes.artwork)}>
+        {artwork ?? (
+          <div
+            className={cn(
+              'flex size-full items-center justify-center overflow-hidden border border-line bg-cover-placeholder text-fg-muted [&>svg]:size-11',
+              coverShape === 'round' ? 'rounded-full' : 'rounded-xl',
+            )}
+          >
+            <CoverImage src={coverUrl} fallback={fallbackIcon} className="size-full object-cover" />
+          </div>
+        )}
+        {coverOverlay}
+      </div>
+
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-2',
+          compact && 'gap-1 short:flex-row short:flex-wrap short:items-center short:gap-x-3 short:gap-y-1',
+        )}
+      >
+        <h2
+          className={cn('line-clamp-2 min-w-0 text-2xl leading-tight font-extrabold break-words text-fg', sizes.title)}
+          title={typeof title === 'string' ? title : undefined}
+        >
+          {title}
+        </h2>
+        {subtitle && (
+          <p
+            className={cn('text-sm text-fg-secondary', compact && 'line-clamp-2 short:hidden')}
+            title={typeof subtitle === 'string' ? subtitle : undefined}
+          >
+            {subtitle}
+          </p>
+        )}
+        {facts.length > 0 && (
+          <div
+            className={cn(
+              'flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-fg-muted tabular-nums',
+              compact && 'short:order-1 short:w-full',
+            )}
+          >
+            {facts.map((fact, index) => (
+              <React.Fragment key={index}>
+                {index > 0 && <span aria-hidden="true">·</span>}
+                <span>{fact}</span>
+              </React.Fragment>
+            ))}
+          </div>
+        )}
+        {actions && (
+          <div className={cn('mt-2 flex flex-wrap items-center gap-2', compact && 'mt-1 short:mt-0 short:ml-auto')}>{actions}</div>
+        )}
+      </div>
+    </header>
+  );
+
+  if (compact) return header;
   return (
     <Card variant="panel" padding="md" className="@container relative overflow-hidden">
       {backdrop && coverUrl && (
@@ -77,61 +137,7 @@ export function DetailHero({
         </Button>
       )}
 
-      <header className={cn('relative flex', sizes.row)}>
-        <div className={cn('relative shrink-0', sizes.artwork)}>
-          {artwork ?? (
-            <div
-              className={cn(
-                'flex size-full items-center justify-center overflow-hidden border border-line bg-cover-placeholder text-fg-muted [&>svg]:size-11',
-                coverShape === 'round' ? 'rounded-full' : 'rounded-xl',
-              )}
-            >
-              <CoverImage src={coverUrl} fallback={fallbackIcon} className="size-full object-cover" />
-            </div>
-          )}
-          {coverOverlay}
-        </div>
-
-        <div
-          className={cn(
-            'flex min-w-0 flex-1 flex-col gap-2',
-            size === 'sm' && 'short:flex-row short:flex-wrap short:items-center short:gap-x-3 short:gap-y-1',
-          )}
-        >
-          <h2
-            className={cn('line-clamp-2 min-w-0 text-2xl leading-tight font-extrabold break-words text-fg', sizes.title)}
-            title={typeof title === 'string' ? title : undefined}
-          >
-            {title}
-          </h2>
-          {subtitle && (
-            <p
-              className={cn('text-sm text-fg-secondary', size === 'sm' && 'line-clamp-2 short:hidden')}
-              title={typeof subtitle === 'string' ? subtitle : undefined}
-            >
-              {subtitle}
-            </p>
-          )}
-          {facts.length > 0 && (
-            <div
-              className={cn(
-                'flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-fg-muted tabular-nums',
-                size === 'sm' && 'short:order-1 short:w-full',
-              )}
-            >
-              {facts.map((fact, index) => (
-                <React.Fragment key={index}>
-                  {index > 0 && <span aria-hidden="true">·</span>}
-                  <span>{fact}</span>
-                </React.Fragment>
-              ))}
-            </div>
-          )}
-          {actions && (
-            <div className={cn('mt-2 flex flex-wrap items-center gap-2', size === 'sm' && 'short:mt-0 short:ml-auto')}>{actions}</div>
-          )}
-        </div>
-      </header>
+      {header}
     </Card>
   );
 }
