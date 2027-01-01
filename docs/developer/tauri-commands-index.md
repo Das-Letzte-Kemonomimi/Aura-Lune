@@ -4,8 +4,8 @@
 
 Complete generated index of every registered Tauri command and event. For host architecture, contracts, and guides, see [`tauri-commands.md`](tauri-commands.md).
 
-- **Registered commands:** 351
-- **Command modules:** 67
+- **Registered commands:** 349
+- **Command modules:** 68
 - **Events:** 24 (1 built-in Tauri)
 
 ## Events
@@ -15,23 +15,23 @@ Complete generated index of every registered Tauri command and event. For host a
 | `auralune://album-cover-updated` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://cover-sync-progress` | Backend | `src-tauri/src/setup/background_covers.rs` | `src/hooks/useLibraryCoverSync.ts` |
 | `auralune://library-refresh-progress` | Backend | `src-tauri/src/commands/library_refresh/mod.rs` | `src/hooks/useLibraryRefresh.ts` |
-| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/maintenance/mod.rs`, `src-tauri/src/commands/maintenance/repair.rs`, `src-tauri/src/commands/metadata/tags.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts` |
+| `auralune://library-tags-refreshed` | Backend | `src-tauri/src/commands/backup/mod.rs`, `src-tauri/src/commands/library.rs`, `src-tauri/src/commands/library_folders.rs`, `src-tauri/src/commands/library_refresh/mod.rs`, `src-tauri/src/commands/maintenance/mod.rs`, `src-tauri/src/commands/maintenance/repair.rs`, `src-tauri/src/commands/metadata/tags.rs`, `src-tauri/src/commands/playback/transport.rs`, `src-tauri/src/commands/ytdlp_downloads/manager/import.rs`, `src-tauri/src/commands/ytdlp_downloads/release_covers.rs` | `src/hooks/useLibraryScanner.ts`, `src/hooks/useRecap.ts`, `src/hooks/useSmartPlaylists.ts`, `src/hooks/useTrackArtists.ts` |
 | `auralune://model-download-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/hooks/useAiModels.ts` |
-| `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
+| `auralune://play-recorded` | Backend | `src-tauri/src/setup/playback_ticker/listening.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://playback-error` | Backend | `src-tauri/src/commands/playback/engine_events.rs`, `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackErrorToasts.ts` |
-| `auralune://playback-progress` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
-| `auralune://playback-status` | Backend | `src-tauri/src/setup/playback_ticker.rs` | `src/hooks/usePlaybackStatusSync.ts` |
+| `auralune://playback-progress` | Backend | `src-tauri/src/setup/playback_ticker/emit.rs` | `src/hooks/usePlaybackStatusSync.ts` |
+| `auralune://playback-status` | Backend | `src-tauri/src/setup/playback_ticker/emit.rs` | `src/hooks/usePlaybackStatusSync.ts` |
 | `auralune://provider-auth-updated` | Backend | `src-tauri/src/commands/integrations/search/auth_browser.rs` | `src/hooks/useProvidersConfig.ts` |
-| `auralune://provider-track-meta-updated` | Backend | `src-tauri/src/commands/integrations/search/cache_meta/enrichment.rs` | `src/hooks/useQueueProviderMeta.ts`, `src/hooks/useTrackCover.ts` |
-| `auralune://sound-profile-applied` | Backend | `src-tauri/src/setup/sound_profiles.rs` | `src/components/modals/ParametricEqModal.tsx`, `src/hooks/useSoundProfiles.ts` |
-| `auralune://stem-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/components/modals/StemMixerModal.tsx` |
+| `auralune://provider-track-meta-updated` | Backend | `src-tauri/src/commands/integrations/search/cache_meta/enrichment.rs` | `src/hooks/useQueueProviderMeta.ts` |
+| `auralune://sound-profile-applied` | Backend | `src-tauri/src/setup/sound_profiles.rs` | `src/components/modals/parametric-eq/usePeqState.ts`, `src/hooks/useSoundProfiles.ts` |
+| `auralune://stem-progress` | Backend | `src-tauri/src/commands/stems/models.rs` | `src/components/modals/StemMixerPanel.tsx` |
 | `auralune://stem-project-progress` | Backend | `src-tauri/src/commands/stems/projects/create.rs` | `src/components/modals/stem-studio/useStemProjectStudio.ts`, `src/hooks/useKaraokeVocals.ts`, `src/hooks/useStemProjects.ts` |
 | `auralune://tool-install-progress` | Backend | `src-tauri/src/commands/tools/install.rs` | `src/hooks/useExternalTools.ts` |
 | `auralune://tools-updated` | Backend | `src-tauri/src/commands/tools/auto_update.rs` | `src/hooks/useToolsUpdated.ts` |
 | `auralune://update-checked` | Backend | `src-tauri/src/setup/update_checker.rs` | `src/hooks/useUpdateManager.ts` |
 | `auralune://update-progress` | Backend | `src-tauri/src/updater/install.rs` | `src/hooks/useUpdateManager.ts` |
 | `auralune://window-activity` | Backend | `src-tauri/src/setup/window_activity.rs` | `src/hooks/useWindowActivitySync.ts` |
-| `auralune://ytdlp-download-item-done` | Backend | `src-tauri/src/commands/ytdlp_downloads/manager/mod.rs` | `src/hooks/useDownloadsManager.ts` |
+| `auralune://ytdlp-download-item-done` | Backend | `src-tauri/src/commands/ytdlp_downloads/manager/mod.rs` | `src/hooks/useFinishedDownloads.ts` |
 | `auralune://ytdlp-download-progress` | Backend | `src-tauri/src/commands/ytdlp_downloads/manager/mod.rs` | `src/hooks/useDownloadsManager.ts` |
 | `queue_changed` | Backend | `src-tauri/src/commands/playback/transport.rs` | `src/hooks/useAppBootstrap.ts` |
 | `tauri://drag-drop` | Tauri built-in | — | `src/hooks/bootstrap/useFileDrop.ts` |
@@ -120,7 +120,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `list_audio_outputs` | async | 1 | Lists the output devices playback can be sent to. |
 | `list_devices` | async | 1 | Lists all audio cards and endpoints detected on the host system via PipeWire / ALSA. |
 | `set_audio_output` | async | 1 | Plays Aura-Lune through the given device (`None` = system default) and remembers the choice. |
-| `set_card_profile` | async | 1 | Alias for set_device_profile. |
+| `set_card_profile` | async | 1 | — |
 
 ### `src-tauri/src/commands/diagnostics.rs`
 
@@ -162,7 +162,7 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `add_download_job` | async | 1 | — |
 | `cancel_download_job` | sync | 1 | — |
-| `list_download_jobs` | sync | 1 | — |
+| `list_download_jobs` | sync | 2 | — |
 
 ### `src-tauri/src/commands/dsp/dynamics.rs`
 
@@ -182,12 +182,11 @@ Complete generated index of every registered Tauri command and event. For host a
 | `get_parametric_eq_state` | async | 2 | — |
 | `parse_equalizer_apo_config` | sync | 1 | — |
 | `set_equalizer_band` | async | 1 | — |
-| `set_equalizer_bands` | async | 1 | — |
 | `set_equalizer_enabled` | async | 2 | — |
 | `set_equalizer_params` | async | 2 | — |
 | `set_equalizer_preamp` | async | 2 | — |
 | `set_parametric_eq_state` | async | 2 | — |
-| `set_preamp` | async | 2 | — |
+| `set_preamp` | async | 1 | — |
 
 ### `src-tauri/src/commands/dsp/params.rs`
 
@@ -199,18 +198,18 @@ Complete generated index of every registered Tauri command and event. For host a
 | `reset_clip_indicator` | async | 2 | Clears the clip indicator latch (DSP Studio clip LED). |
 | `reset_dsp` | async | 1 | — |
 | `set_audio_buffer_duration_ms` | async | 1 | — |
-| `set_bass_boost` | async | 2 | Sets Bass Boost (dB, 0 = off). |
-| `set_crossfade_duration` | async | 2 | — |
+| `set_bass_boost` | async | 1 | Sets Bass Boost (dB, 0 = off). |
+| `set_crossfade_duration` | async | 1 | — |
 | `set_crossfeed_config` | async | 2 | — |
 | `set_dsp_block_size` | async | 1 | — |
 | `set_dsp_engine` | async | 1 | — |
 | `set_dsp_params` | async | 3 | — |
-| `set_limiter_enabled` | async | 2 | — |
+| `set_limiter_enabled` | async | 1 | — |
 | `set_pitch` | async | 1 | — |
 | `set_rate` | async | 1 | — |
 | `set_reverb_params` | async | 1 | — |
 | `set_silence_trimming_config` | async | 1 | — |
-| `set_stereo_widener` | async | 2 | — |
+| `set_stereo_widener` | async | 1 | — |
 | `set_tempo` | async | 2 | — |
 
 ### `src-tauri/src/commands/dsp/presets.rs`
@@ -343,7 +342,7 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `delete_track_record` | async | 1 | Removes a track from the library database. |
 | `describe_files` | async | 1 | The queue items of files that were just dropped, picked or opened, one per path, in order. |
-| `find_duplicate_tracks` | async | 1 | — |
+| `find_duplicate_tracks` | async | 2 | — |
 | `find_library_tracks` | async | 2 | Looks up library tracks by path or `file://` URI. |
 | `get_album_tracks` | async | 4 | — |
 | `get_library_albums_with_stats` | async | 1 | — |
@@ -387,7 +386,7 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `cancel_library_job` | async | 1 | Cancels the currently running library scan or refresh, if any. |
 | `get_library_refresh_progress` | async | 1 | — |
-| `get_track_artists` | async | 1 | The artists credited on a track, in the order its tag names them. |
+| `get_track_artists` | async | 2 | The artists credited on a track, in the order its tag names them. |
 | `refresh_library` | async | 2 | — |
 
 ### `src-tauri/src/commands/maintenance/mod.rs`
@@ -423,7 +422,6 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `auto_fetch_album_cover` | async | 1 | — |
 | `fetch_and_apply_cover` | async | 1 | — |
 | `get_cover_sync_progress` | async | 1 | — |
 | `search_cover_candidates` | async | 1 | — |
@@ -450,8 +448,8 @@ Complete generated index of every registered Tauri command and event. For host a
 
 | Command | Mode | Frontend Callers | Description |
 |---|---|---:|---|
-| `get_track_metadata` | async | 1 | — |
-| `update_track_metadata` | async | 1 | — |
+| `get_track_metadata` | async | 2 | — |
+| `update_track_metadata` | async | 2 | — |
 
 ### `src-tauri/src/commands/playback/commands.rs`
 
@@ -549,7 +547,7 @@ Complete generated index of every registered Tauri command and event. For host a
 | `remove_queue_items` | async | 1 | — |
 | `reorder_queue` | async | 1 | — |
 | `restore_queue_items` | async | 1 | Puts `items` back as the queue without loading or restarting anything (undo for clear and remove). |
-| `set_queue` | async | 4 | — |
+| `set_queue` | async | 3 | — |
 
 ### `src-tauri/src/commands/queue/mod.rs`
 
@@ -612,11 +610,11 @@ Complete generated index of every registered Tauri command and event. For host a
 | `delete_ai_model` | async | 1 | Deletes a downloaded AI model file from disk. |
 | `download_ai_model` | async | 1 | Downloads an AI model, verifying the checksum of every file. |
 | `get_stem_limit` | async | 1 | Returns where the stems of a track stop (ms), or null when they cover all of it. |
-| `get_stem_mixer_state` | async | 2 | Returns current stem mixer volume levels and channel routing. |
+| `get_stem_mixer_state` | async | 3 | Returns current stem mixer volume levels and channel routing. |
 | `get_track_stems` | async | 2 | Retrieves cached stem separation tracks for a track ID. |
 | `list_ai_models` | async | 1 | Returns a list of installed and available AI models. |
 | `list_model_packs` | async | 1 | Returns a list of separation engines for stem projects. |
-| `load_track_stems` | async | 2 | Loads multi-track stem audio into the real-time audio pipeline. |
+| `load_track_stems` | async | 2 | Loads multi-track stem audio into the real-time audio pipeline, in place of the song as it plays now. |
 | `set_stem_mixer_state` | async | 2 | Updates 4-stem channel mixer volumes and solo/mute flags. |
 | `start_stem_separation` | async | 1 | Starts 4-stem separation (vocals, drums, bass, other) with the built-in engine. |
 
@@ -658,13 +656,12 @@ Complete generated index of every registered Tauri command and event. For host a
 |---|---|---:|---|
 | `get_all_app_settings` | async | 1 | Every setting the UI may read at once, so it starts with one call instead of one per setting. |
 | `get_app_setting` | async | 1 | One stored setting. |
-| `get_app_version` | sync | 1 | — |
 | `get_window_activity` | sync | 1 | How much of the main window can be seen. |
 | `reveal_main_window` | sync | 1 | — |
 | `set_app_setting` | async | 1 | Saves a setting and applies it where the backend keeps a copy. |
 | `set_full_speed_in_background` | sync | 1 | Keeps the visuals at full speed while another window has the focus. |
 | `set_mini_player_mode` | sync | 1 | Turns the main window into the floating mini player and back. |
-| `show_desktop_notification` | async | 2 | — |
+| `show_desktop_notification` | async | 1 | — |
 
 ### `src-tauri/src/commands/system_icons.rs`
 
@@ -724,3 +721,9 @@ Complete generated index of every registered Tauri command and event. For host a
 | `ytdlp_enqueue_provider_items` | async | 1 | — |
 | `ytdlp_list_jobs` | async | 1 | — |
 | `ytdlp_probe_url` | async | 1 | — |
+
+### `src-tauri/src/commands/ytdlp_downloads/release_covers.rs`
+
+| Command | Mode | Frontend Callers | Description |
+|---|---|---:|---|
+| `update_download_covers` | async | 2 | Replaces the picture in the files of YouTube songs without an album by the cover of their release. |

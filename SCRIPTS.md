@@ -236,7 +236,7 @@ npm run release:prepare -- minor --codename "Harmonic Horizons" --codename-pl "H
 
 The version is `patch`, `minor`, `major` or `X.Y.Z`. Without one, the script picks `minor` if there are `added` notes, otherwise `patch`.
 
-**Put the version first.** A word after an option is read as that option's value, so `--dry-run minor` ignores `minor`.
+The version may stand before or after options such as `--dry-run`. An unknown option stops the script.
 
 | Option | Effect |
 |---|---|
@@ -334,6 +334,7 @@ Other tools run these; you normally do not.
 | Script | Used by |
 |---|---|
 | `scripts/agent-verify.mjs` | Optional hooks of coding agents (`--phase post-tool\|stop --harness claude\|antigravity`): checks changed files. See [agent-pipelines.md](docs/developer/agent-pipelines.md). |
+| `scripts/lib/cli.mjs` | The other scripts: options, error messages and running programs. |
 | `scripts/flatpak-sources.mjs` | `packaging/flatpak/build.sh`: lists the packages for the offline build. |
 | `scripts/changelog-store.mjs` | The changelog and release scripts: reads and writes the changelog files. |
 | `scripts/vite-plugin-changelog.mjs` | Vite: gives the app its list of releases. |
