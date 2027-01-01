@@ -1,9 +1,22 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
-import { Search, Image as ImageIcon, Check, Sparkles, Upload, FolderOpen } from '../ui/icons';
+import { Search, Image as ImageIcon, Check, Sparkles, Upload } from '../ui/icons';
 import { type Language, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
-import { Badge, Button, Callout, Card, EmptyState, ModalHeader, ModalShell, SectionHeader, Spinner, TextField } from '../ui';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  CoverImage,
+  EmptyState,
+  LoadingBlock,
+  ModalBody,
+  ModalHeader,
+  ModalShell,
+  SectionHeader,
+  TextField,
+} from '../ui';
 import type { CoverCandidate } from '../../types/library';
 import { isBestCoverCandidate, isLowScoreCoverCandidate, sortCoverCandidates } from './coverCandidateModel';
 
@@ -50,13 +63,13 @@ export function CoverArtPickerModal({
   const titleId = useId();
   const [albumQuery, setAlbumQuery] = useState(initialAlbum);
   const [artistQuery, setArtistQuery] = useState(initialArtist);
-  const [candidates, setCandidates] = useState<CoverCandidate[]>([]);
+  /** What the last search found; null before one has an answer. */
+  const [candidates, setCandidates] = useState<CoverCandidate[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [isApplying, setIsApplying] = useState<string | null>(null);
   const [isUploadingCustom, setIsUploadingCustom] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   // Only the latest search writes its results: an older one may answer after it.
   const latestSearch = useRef(0);
 
@@ -87,14 +100,13 @@ export function CoverArtPickerModal({
       rememberSearch(cacheKey, results);
       if (request !== latestSearch.current) return;
       setCandidates(results);
-      if (results.length === 0) setErrorMsg(t.covers.noCoversFound);
     } catch (err: unknown) {
       if (request !== latestSearch.current) return;
       setErrorMsg(`${t.covers.searchError}: ${errorMessage(err)}`);
     } finally {
       if (request === latestSearch.current) setIsSearching(false);
     }
-  }, [albumId, t.covers.noCoversFound, t.covers.searchError]);
+  }, [albumId, t.covers.searchError]);
 
   useEffect(() => {
     setAlbumQuery(initialAlbum);
@@ -175,7 +187,7 @@ export function CoverArtPickerModal({
       {/* Custom cover from disk, or dropped onto this strip */}
       <div
         className={cn(
-          'flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4 transition-colors duration-200',
+          'flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4',
           isDraggingOver ? 'bg-accent-pink/20 outline-2 outline-accent-pink outline-dashed' : 'bg-white/3',
         )}
         onDragOver={(e) => {
@@ -196,34 +208,16 @@ export function CoverArtPickerModal({
           if (file?.type.startsWith('image/')) void uploadImage(file);
         }}
       >
-        <input
-          type="file"
-          ref={fileInputRef}
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.item(0);
-            if (file) void uploadImage(file);
-            // Choosing the same file again after a failure has to count as a change.
-            e.target.value = '';
-          }}
-        />
         <SectionHeader
-          icon={<Upload size={20} />}
+          icon={<Upload />}
           title={t.covers.uploadCustomCover}
           description={t.covers.dragDropCoverHint}
           className="flex-1"
         />
-        <div className="flex shrink-0 gap-2.5">
-          <Button onClick={() => fileInputRef.current?.click()} disabled={isUploadingCustom}>
-            <FolderOpen />
-            {t.settings.chooseFile}
-          </Button>
-          <Button variant="primary" onClick={uploadPickedFile} disabled={isUploadingCustom}>
-            {isUploadingCustom ? <Spinner size="sm" /> : <Upload />}
-            {isUploadingCustom ? t.covers.downloading : t.covers.uploadFromDisk}
-          </Button>
-        </div>
+        <Button onClick={() => void uploadPickedFile()} busy={isUploadingCustom}>
+          <Upload />
+          {t.covers.uploadFromDisk}
+        </Button>
       </div>
 
       {/* Search (Enter in either field searches) */}
@@ -248,37 +242,27 @@ export function CoverArtPickerModal({
           placeholder={t.covers.searchArtistPlaceholder}
           className="flex-1"
         />
-        <Button type="submit" variant="secondary" disabled={isSearching}>
-          {isSearching ? <Spinner size="sm" /> : <Search />}
+        <Button type="submit" variant="primary" busy={isSearching}>
+          <Search />
           {t.covers.searchBtn}
         </Button>
       </form>
 
-      {/* Outside the scrolling list, so it is seen from any place in it. Without results the empty state says it. */}
-      {errorMsg && (isSearching || candidates.length > 0) && (
+      {/* Outside the scrolling list, so it is seen from any place in it. */}
+      {errorMsg && (
         <Callout tone="danger" className="mx-6 mt-4 shrink-0">
           {errorMsg}
         </Callout>
       )}
 
-      <div className="min-h-80 flex-1 overflow-y-auto p-6">
-        {isSearching && (
-          <div className="flex h-60 flex-col items-center justify-center gap-3 text-fg-secondary">
-            <Spinner size="lg" />
-            <span>{t.covers.searching}</span>
-          </div>
+      <ModalBody className="min-h-80">
+        {isSearching && <LoadingBlock label={t.covers.searching} />}
+
+        {!isSearching && !errorMsg && candidates?.length === 0 && (
+          <EmptyState icon={<ImageIcon />} title={t.covers.noCoversFound} description={t.covers.hintNoCovers} />
         )}
 
-        {!isSearching && errorMsg && candidates.length === 0 && (
-          <EmptyState
-            icon={<ImageIcon size={44} />}
-            title={errorMsg}
-            description={t.covers.hintNoCovers}
-            className="h-60"
-          />
-        )}
-
-        {!isSearching && candidates.length > 0 && (
+        {!isSearching && candidates && candidates.length > 0 && (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(50),1fr))] gap-4.5">
             {candidates.map((cand, idx) => {
               const isSelected = isApplying === cand.full_url;
@@ -289,14 +273,14 @@ export function CoverArtPickerModal({
                   key={cand.full_url || idx}
                   variant="inset"
                   padding="none"
-                  highlight={isSelected ? 'pink' : isBestMatch ? 'green' : false}
+                  highlight={isBestMatch && 'green'}
                   className={cn(
-                    'relative flex flex-col overflow-hidden rounded-2xl shadow-panel transition-opacity',
+                    'relative flex flex-col overflow-hidden transition-opacity',
                     isLowScore && !isSelected && 'opacity-65 hover:opacity-100',
                   )}
                 >
-                  <div className="relative aspect-square w-full overflow-hidden bg-deep">
-                    <img
+                  <div className="relative aspect-square w-full overflow-hidden bg-cover-placeholder">
+                    <CoverImage
                       src={cand.thumbnail_url}
                       alt={cand.title}
                       loading="lazy"
@@ -307,7 +291,7 @@ export function CoverArtPickerModal({
                         {t.covers.bestMatch}
                       </Badge>
                     )}
-                    <Badge tone="cyan" size="xs" className="absolute top-2 right-2 bg-black/75">
+                    <Badge tone="cyan" size="xs" mono className="absolute top-2 right-2 bg-black/75">
                       {cand.width ? `${cand.width}×${cand.height}` : 'HD'}
                     </Badge>
                   </div>
@@ -323,9 +307,15 @@ export function CoverArtPickerModal({
                       <span className="mt-1.5 inline-block text-xxs font-semibold text-fg-muted">{cand.source}</span>
                     </div>
 
-                    <Button size="sm" onClick={() => handleApply(cand)} disabled={isApplying !== null} className="w-full">
-                      {isSelected ? <Spinner size="sm" /> : <Check />}
-                      {isSelected ? t.covers.downloading : t.covers.applyCover}
+                    <Button
+                      size="sm"
+                      busy={isSelected}
+                      disabled={isApplying !== null && !isSelected}
+                      onClick={() => void handleApply(cand)}
+                      className="w-full"
+                    >
+                      <Check />
+                      {t.covers.applyCover}
                     </Button>
                   </div>
                 </Card>
@@ -333,7 +323,7 @@ export function CoverArtPickerModal({
             })}
           </div>
         )}
-      </div>
+      </ModalBody>
     </ModalShell>
   );
 }

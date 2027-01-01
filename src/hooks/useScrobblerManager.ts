@@ -137,11 +137,17 @@ function useListenbrainz({ showMessage, loc }: Messenger) {
   };
 }
 
+/** What the last sign-in step led to. The kind is kept with the text, which stays in the language it was made in. */
+export interface LastfmStatus {
+  kind: 'waiting' | 'ok' | 'error';
+  text: string;
+}
+
 function useLastfm({ showMessage, loc }: Messenger) {
   const [sessionKey, setSessionKey] = useState('');
   const [username, setUsername] = useState<string | null>(null);
   const [isTesting, setIsTesting] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [status, setStatus] = useState<LastfmStatus | null>(null);
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [customKey, setCustomKey] = useState('');
   const [customSecret, setCustomSecret] = useState('');
@@ -167,24 +173,24 @@ function useLastfm({ showMessage, loc }: Messenger) {
     try {
       await step();
     } catch (err: unknown) {
-      setStatusMsg(`${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}`);
+      setStatus({ kind: 'error', text: `${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}` });
     } finally {
       setIsTesting(false);
     }
   };
 
   const handleConnectLastfm = useStableCallback(async () => {
-    setStatusMsg(null);
+    setStatus(null);
     await signIn(async () => {
       const res = await invoke<{ token: string; auth_url: string }>('lastfm_get_auth_url', { apiKey });
       try {
         await openExternalUrl(res.auth_url);
       } catch (e: unknown) {
-        setStatusMsg(fmt(loc.notifications.openLinkError, errorMessage(e)));
+        setStatus({ kind: 'error', text: fmt(loc.notifications.openLinkError, errorMessage(e)) });
         return;
       }
       setPendingToken(res.token);
-      setStatusMsg(loc.settings.lastfmAuthWaiting);
+      setStatus({ kind: 'waiting', text: loc.settings.lastfmAuthWaiting });
     });
   });
 
@@ -199,7 +205,7 @@ function useLastfm({ showMessage, loc }: Messenger) {
       setSessionKey(session.session_key);
       setUsername(session.username);
       setPendingToken(null);
-      setStatusMsg(`${loc.settings.lastfmConnectedAs}: @${session.username}`);
+      setStatus({ kind: 'ok', text: `${loc.settings.lastfmConnectedAs}: @${session.username}` });
       await setSetting('lastfm_session_key', session.session_key);
       await setSetting('lastfm_username', session.username);
       showMessage(fmt(loc.notifications.lastfmLoginSuccess, session.username));
@@ -212,7 +218,7 @@ function useLastfm({ showMessage, loc }: Messenger) {
     await signIn(async () => {
       const user = await invoke<string>('lastfm_validate_session', { sessionKey: trimmed, apiKey, apiSecret });
       setUsername(user);
-      setStatusMsg(`${loc.settings.lastfmConnectedAs}: @${user}`);
+      setStatus({ kind: 'ok', text: `${loc.settings.lastfmConnectedAs}: @${user}` });
       await setSetting('lastfm_username', user);
       showMessage(fmt(loc.notifications.lastfmConnected, user));
     });
@@ -222,7 +228,7 @@ function useLastfm({ showMessage, loc }: Messenger) {
     setSessionKey('');
     setUsername(null);
     setPendingToken(null);
-    setStatusMsg(null);
+    setStatus(null);
     try {
       await setSetting('lastfm_session_key', '');
       await setSetting('lastfm_username', '');
@@ -249,7 +255,7 @@ function useLastfm({ showMessage, loc }: Messenger) {
     lastfmUsername: username,
     lastfmEnabled: isEnabled,
     lastfmTesting: isTesting,
-    lastfmStatusMsg: statusMsg,
+    lastfmStatus: status,
     lastfmPendingToken: pendingToken,
     lastfmCustomKey: customKey,
     lastfmCustomSecret: customSecret,

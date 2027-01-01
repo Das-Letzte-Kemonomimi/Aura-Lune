@@ -1,12 +1,12 @@
 import React from 'react';
 import { AlertCircle, Download, RefreshCw, Trash2 } from '../../../components/ui/icons';
-import { Badge, Button, Callout, Card, ProgressBar } from '../../../components/ui';
+import { Badge, Button, Callout, IconTile, ProgressBar } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import type { ToolStatus } from '../../../types/tools';
 import { fmt } from '../../../utils/fmt';
-import { TOOL_MIN_VERSIONS, TOOL_SOURCE_TONES, toolPrimaryAction, toolSourceLabel } from './toolsModel';
+import { TOOL_MIN_VERSIONS, toolAction, toolSourceLabel } from './toolsModel';
 
-export interface ToolCardProps {
+export interface ToolRowProps {
   loc: Translations;
   tool: ToolStatus;
   name: string;
@@ -24,7 +24,7 @@ export interface ToolCardProps {
 }
 
 /** One external tool in Settings → External tools: where it comes from, its version and actions. */
-export const ToolCard: React.FC<ToolCardProps> = ({
+export const ToolRow: React.FC<ToolRowProps> = ({
   loc,
   tool,
   name,
@@ -38,55 +38,40 @@ export const ToolCard: React.FC<ToolCardProps> = ({
   onRemove,
 }) => {
   const t = loc.tools;
-  const action = toolPrimaryAction(tool);
-  const disabled = busy || locked;
+  const action = toolAction(tool);
   const tooOld = tool.available && !tool.meets_min_version;
+  const facts = tool.available && [toolSourceLabel(tool.source, loc), tool.version && fmt(t.versionLine, tool.version)];
 
   return (
-    <Card padding="md" className="flex flex-col gap-3 rounded-2xl" data-testid={`tool-card-${tool.id}`}>
+    <div className="flex flex-col gap-3 px-4 py-3" data-testid={`tool-${tool.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tint text-fg">
+          <IconTile size="sm" tone="neutral">
             {icon}
-          </div>
+          </IconTile>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-fg">{name}</span>
-              <Badge tone={TOOL_SOURCE_TONES[tool.source]} size="sm">
-                {toolSourceLabel(tool.source, loc)}
-              </Badge>
-              {tool.version && (
-                <Badge size="sm" mono>
-                  {fmt(t.versionLine, tool.version)}
-                </Badge>
-              )}
-              {tool.update_available && (
-                <Badge tone="green" size="sm">
-                  {t.updateAvailable}
-                </Badge>
-              )}
+              <span className="text-ui font-semibold text-fg">{name}</span>
+              {!tool.available && <Badge tone="amber">{t.sourceMissing}</Badge>}
+              {tool.update_available && <Badge tone="green">{t.updateAvailable}</Badge>}
             </div>
             <p className="mt-0.5 text-xs text-fg-secondary">{description}</p>
             <p className="mt-0.5 text-xs text-fg-muted">{fmt(t.usedBy, usedBy)}</p>
+            {facts && <p className="mt-0.5 text-xs text-fg-muted">{facts.filter(Boolean).join(' · ')}</p>}
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
           {tool.has_managed_copy && (
-            <Button variant="ghost" size="sm" disabled={disabled} onClick={onRemove}>
+            <Button variant="ghost" size="sm" disabled={busy || locked} onClick={onRemove}>
               <Trash2 />
               {t.remove}
             </Button>
           )}
           {action && (
-            <Button
-              variant={action.kind === 'install' && !action.emphasis ? 'secondary' : 'primary'}
-              size="sm"
-              disabled={disabled}
-              onClick={onInstall}
-            >
-              {action.kind === 'update' ? <RefreshCw /> : <Download />}
-              {busy ? t.installing : action.kind === 'update' ? t.update : t.install}
+            <Button size="sm" busy={busy} disabled={locked} onClick={onInstall}>
+              {action === 'update' ? <RefreshCw /> : <Download />}
+              {action === 'update' ? t.update : t.install}
             </Button>
           )}
         </div>
@@ -94,15 +79,15 @@ export const ToolCard: React.FC<ToolCardProps> = ({
 
       {busy && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-fg-muted">
+          <span className="text-xs text-fg-muted tabular-nums">
             {percent === null ? t.installing : fmt(t.downloading, percent)}
           </span>
-          <ProgressBar value={percent ?? 0} size="sm" label={t.installing} />
+          <ProgressBar value={percent} size="sm" label={t.installing} />
         </div>
       )}
 
       {tooOld && (
-        <Callout tone="amber" icon={<AlertCircle size={15} />}>
+        <Callout tone="amber" icon={<AlertCircle />}>
           {fmt(t.tooOld, TOOL_MIN_VERSIONS[tool.id])}
         </Callout>
       )}
@@ -116,6 +101,6 @@ export const ToolCard: React.FC<ToolCardProps> = ({
           {t.pathLabel}: <span className="font-mono">{tool.executable_path}</span>
         </p>
       )}
-    </Card>
+    </div>
   );
 };

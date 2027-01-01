@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { invoke, errorMessage } from '../../api/ipc';
-import { Save, Tag as TagIcon, Check, AlertCircle, Sparkles } from '../ui/icons';
+import { Save, Tag as TagIcon, AlertCircle, Sparkles } from '../ui/icons';
 import { type Language, type Translations, getTranslations } from '../../i18n';
 import type { TrackFingerprintMatch, TrackMetadata, TrackRecord } from '../../types/library';
 import { fmt } from '../../utils/fmt';
@@ -11,12 +11,13 @@ import {
   Callout,
   Card,
   FieldLabel,
+  LoadingBlock,
   ModalBody,
   ModalFooter,
   ModalHeader,
   ModalShell,
   OptionCard,
-  Spinner,
+  ScrollList,
   TextArea,
   TextField,
   type TextFieldProps,
@@ -51,6 +52,9 @@ const toForm = (tags: TrackMetadata): TagForm => ({
   disc_total: textOf(tags.disc_total),
   comment: textOf(tags.comment),
 });
+
+/** Attributes of a field that needs more than spaces. */
+const notBlank = { required: true, pattern: '.*\\S.*' };
 
 const textTag = (value: string) => value.trim() || null;
 
@@ -87,8 +91,6 @@ const withMatch = (form: TagForm, match: TrackFingerprintMatch): TagForm => ({
   disc_no: textOf(match.disc_no) || form.disc_no,
 });
 
-const SAVE_ICONS = { idle: <Save />, saving: <Spinner size="sm" />, saved: <Check /> };
-
 interface FingerprintMatchesProps {
   matches: readonly TrackFingerprintMatch[];
   onPick: (match: TrackFingerprintMatch) => void;
@@ -100,18 +102,15 @@ function FingerprintMatches({ matches, onPick, loc }: FingerprintMatchesProps) {
   const [selected, setSelected] = useState(0);
   return (
     <>
-      <Callout tone="green" role="status" icon={<Sparkles size={16} />} className="mb-4 py-2.5">
+      <Callout tone="green" role="status" icon={<Sparkles />}>
         {matches.length === 0
           ? loc.tagEditor.acoustIdNotFound
           : fmt(loc.tagEditor.acoustIdIdentified, matches[0].artist, matches[0].title, matches[0].score)}
       </Callout>
       {matches.length > 1 && (
-        <Callout tone="purple" className="mb-4.5">
-          <div className="mb-2 flex items-center gap-1.5 text-ui font-semibold text-fg">
-            <TagIcon size={14} />
-            {fmt(loc.tagEditor.selectReleaseCandidate, matches.length)}
-          </div>
-          <div className="flex max-h-35 flex-col gap-1.5 overflow-y-auto">
+        <Card variant="inset" padding="sm" className="flex flex-col gap-2">
+          <h3 className="label-caps">{fmt(loc.tagEditor.selectReleaseCandidate, matches.length)}</h3>
+          <ScrollList className="flex max-h-35 flex-col gap-1.5">
             {matches.map((match, index) => (
               <OptionCard
                 orientation="row"
@@ -121,20 +120,18 @@ function FingerprintMatches({ matches, onPick, loc }: FingerprintMatchesProps) {
                   setSelected(index);
                   onPick(match);
                 }}
-                className="rounded-lg bg-black/35 px-3 py-2 text-ui"
+                className="shrink-0 rounded-lg px-3 py-2 text-ui"
               >
                 <span className="mr-2.5 truncate">
-                  <strong>{match.title}</strong> — {match.artist} •{' '}
-                  <span className="text-fg-secondary">{match.album || 'Single/Release'}</span>{' '}
-                  {match.year ? `(${match.year})` : ''}
+                  <strong>{match.title}</strong> — {[match.artist, match.album, match.year].filter(Boolean).join(' · ')}
                 </span>
-                <Badge tone={match.score >= 80 ? 'green' : 'amber'} className="shrink-0">
-                  {match.score}% match
+                <Badge tone={match.score >= 80 ? 'green' : 'amber'} mono className="shrink-0">
+                  {fmt(loc.tagEditor.matchScore, match.score)}
                 </Badge>
               </OptionCard>
             ))}
-          </div>
-        </Callout>
+          </ScrollList>
+        </Card>
       )}
     </>
   );
@@ -146,13 +143,17 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
   const formId = useId();
   const [loading, setLoading] = useState<Loading>({ status: 'loading' });
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [saving, setSaving] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The first tag that could not be saved as typed, until something is edited. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [identifying, setIdentifying] = useState(false);
   const [matches, setMatches] = useState<TrackFingerprintMatch[] | null>(null);
 
-  const edit = (change: (form: TagForm) => TagForm) =>
+  const edit = (change: (form: TagForm) => TagForm) => {
+    setRefused(null);
     setLoading((prev) => (prev.status === 'ready' ? { status: 'ready', form: change(prev.form) } : prev));
+  };
 
   const handleIdentifyFingerprint = async () => {
     setIdentifying(true);
@@ -189,28 +190,30 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
   }, [track.path, loadAttempt, readError]);
 
   const handleSave = async (form: TagForm) => {
-    const meta = toTags(form);
-    if (!meta.title || !meta.artist) {
-      setError(loc.tagEditor.emptyTitleArtistError);
-      return;
-    }
-    setSaving('saving');
+    setSaving(true);
     setError(null);
     try {
-      await invoke('update_track_metadata', { trackId: track.id, path: track.path, meta });
-      setSaving('saved');
-      setTimeout(() => {
-        onSaveSuccess();
-        onClose();
-      }, 700);
+      await invoke('update_track_metadata', { trackId: track.id, path: track.path, meta: toTags(form) });
+      onSaveSuccess();
+      onClose();
     } catch (err: unknown) {
-      setSaving('idle');
+      setSaving(false);
       setError(errorMessage(err) || loc.tagEditor.saveError);
     }
   };
 
-  /** The value of one tag and how it changes, for its input. */
+  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>, form: TagForm) => {
+    e.preventDefault();
+    // Asks the inputs themselves: a number that cannot be read has an empty value, which would remove the tag.
+    const invalid = e.currentTarget.querySelector<HTMLInputElement>('input:invalid');
+    if (!invalid) return handleSave(form);
+    setRefused(invalid.name);
+    invalid.focus();
+  };
+
+  /** The name and value of one tag and how it changes, for its input. */
   const bind = (form: TagForm, tag: keyof TagForm) => ({
+    name: tag,
     value: form[tag],
     onChange: (e: { target: { value: string } }) => {
       const { value } = e.target;
@@ -241,6 +244,7 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
           type="number"
           min={1}
           {...bind(form, tag)}
+          aria-invalid={refused === tag || undefined}
           placeholder="1"
           className="flex-1"
         />
@@ -250,21 +254,32 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
         <TextField
           type="number"
           min={1}
-          aria-label={`${label} (total)`}
+          aria-label={fmt(loc.tagEditor.totalOf, label)}
           {...bind(form, totalTag)}
+          aria-invalid={refused === totalTag || undefined}
           placeholder={totalPlaceholder}
           className="flex-1"
         />
       </div>
+      {(refused === tag || refused === totalTag) && (
+        <p role="alert" className="mt-1 text-xs text-accent-red">
+          {loc.tagEditor.invalidNumber}
+        </p>
+      )}
     </div>
   );
 
   // Audio properties shown above the form; unknown ones are left out.
-  const specs: [string, string][] = [['Format', track.format.toUpperCase() || 'AUDIO']];
-  if (track.bit_depth) specs.push(['Bit depth', `${track.bit_depth}-bit`]);
-  if (track.sample_rate) specs.push(['Sample rate', `${(track.sample_rate / 1000).toFixed(1)} kHz`]);
-  if (track.channels) specs.push(['Channels', track.channels === 2 ? 'Stereo (2ch)' : `${track.channels} ch`]);
-  specs.push(['File size', track.file_size ? formatBytes(track.file_size) : '-']);
+  const specs: [string, string][] = [[loc.library.format, track.format.toUpperCase() || 'AUDIO']];
+  if (track.bit_depth) specs.push([loc.library.colBitDepth, fmt(loc.trackStatsModal.bitDepth, track.bit_depth)]);
+  if (track.sample_rate) specs.push([loc.library.colSampleRate, fmt(loc.trackStatsModal.khz, (track.sample_rate / 1000).toFixed(1))]);
+  if (track.channels) {
+    specs.push([
+      loc.library.colChannels,
+      track.channels === 2 ? loc.trackStatsModal.stereoChannels : fmt(loc.trackStatsModal.channels, track.channels),
+    ]);
+  }
+  specs.push([loc.library.sortFileSize, track.file_size ? formatBytes(track.file_size) : '-']);
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="lg" labelledBy={titleId}>
@@ -283,24 +298,24 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
 
       <ModalBody>
         {/* Audio format of the file, and AcoustID identification */}
-        <Card variant="inset" padding="row" className="mb-4.5 flex flex-wrap items-center justify-between gap-3">
+        <Card variant="inset" padding="row" className="flex flex-wrap items-center justify-between gap-3">
           <dl className="flex flex-wrap gap-3.5 text-ui text-fg-secondary">
             {specs.map(([label, value]) => (
               <div key={label} className="flex gap-1">
                 <dt className="text-fg-muted">{label}:</dt>
-                <dd className="font-bold">{value}</dd>
+                <dd className="font-semibold tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>
 
           <Button
-            variant="secondary"
-            onClick={handleIdentifyFingerprint}
-            disabled={loading.status !== 'ready' || saving === 'saving' || identifying}
+            onClick={() => void handleIdentifyFingerprint()}
+            busy={identifying}
+            disabled={loading.status !== 'ready' || saving}
             title={loc.tagEditor.acoustIdTooltip}
           >
-            {identifying ? <Spinner size="sm" /> : <Sparkles />}
-            {identifying ? loc.tagEditor.identifying : loc.tagEditor.identifyAcoustId}
+            <Sparkles />
+            {loc.tagEditor.identifyAcoustId}
           </Button>
         </Card>
 
@@ -313,17 +328,12 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
         )}
 
         {error && (
-          <Callout tone="danger" role="alert" icon={<AlertCircle size={18} />} className="mb-4 text-sm">
+          <Callout tone="danger" icon={<AlertCircle />}>
             {error}
           </Callout>
         )}
 
-        {loading.status === 'loading' && (
-          <div className="flex flex-col items-center py-10">
-            <Spinner size="lg" />
-            <p className="mt-3 text-sm text-fg-secondary">{loc.tagEditor.reading}</p>
-          </div>
-        )}
+        {loading.status === 'loading' && <LoadingBlock label={loc.tagEditor.reading} />}
         {loading.status === 'failed' && (
           <div className="flex justify-center py-10">
             <Button onClick={() => setLoadAttempt((n) => n + 1)}>{loc.stats.retry}</Button>
@@ -332,14 +342,19 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
         {loading.status === 'ready' && (
           <form
             id={formId}
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleSave(loading.form);
-            }}
+            onSubmit={(e) => void handleSubmit(e, loading.form)}
+            noValidate
             className="grid grid-cols-2 gap-4"
           >
-            {field(loading.form, 'title', loc.tagEditor.trackTitle, { className: 'col-span-2', required: true })}
-            {field(loading.form, 'artist', loc.tagEditor.artist, { required: true })}
+            {field(loading.form, 'title', loc.tagEditor.trackTitle, {
+              className: 'col-span-2',
+              ...notBlank,
+              error: refused === 'title' ? loc.tagEditor.emptyTitleArtistError : null,
+            })}
+            {field(loading.form, 'artist', loc.tagEditor.artist, {
+              ...notBlank,
+              error: refused === 'artist' ? loc.tagEditor.emptyTitleArtistError : null,
+            })}
             {field(loading.form, 'album_artist', loc.tagEditor.albumArtist, { placeholder: loading.form.artist })}
             {field(loading.form, 'album', loc.tagEditor.albumTitle, { className: 'col-span-2' })}
             {field(loading.form, 'composer', loc.tagEditor.composer, {
@@ -351,6 +366,7 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
               min: 1000,
               max: 9999,
               placeholder: '2024',
+              error: refused === 'year' ? loc.tagEditor.invalidYear : null,
             })}
             {field(loading.form, 'genre', loc.tagEditor.genre, { placeholder: loc.tagEditor.genrePlaceholder })}
             {numberPair(loading.form, 'track_no', 'track_total', loc.tagEditor.trackNumber, '12')}
@@ -370,18 +386,12 @@ export function TagEditorModal({ track, currentLang, onClose, onSaveSuccess }: T
       </ModalBody>
 
       <ModalFooter>
-        <Button onClick={onClose} disabled={saving === 'saving'}>
-          {loc.tagEditor.cancel}
+        <Button onClick={onClose} disabled={saving}>
+          {loc.common.cancel}
         </Button>
-        <Button
-          type="submit"
-          form={formId}
-          variant={saving === 'saved' ? 'tinted' : 'primary'}
-          tone="green"
-          disabled={loading.status !== 'ready' || saving !== 'idle'}
-        >
-          {SAVE_ICONS[saving]}
-          {{ idle: loc.tagEditor.saveToFile, saving: loc.tagEditor.saving, saved: loc.tagEditor.saved }[saving]}
+        <Button type="submit" form={formId} variant="primary" busy={saving} disabled={loading.status !== 'ready'}>
+          <Save />
+          {loc.tagEditor.saveToFile}
         </Button>
       </ModalFooter>
     </ModalShell>

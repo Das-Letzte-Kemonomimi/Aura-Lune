@@ -1,23 +1,62 @@
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { cn } from '../../utils/cn';
 
-interface ScrollRowProps extends React.ComponentProps<'div'> {
+/**
+ * Marks a scrolling element with `data-more-before` / `data-more-after` while items are hidden past
+ * that edge; the `scroll-fade-*` utilities fade it out there.
+ */
+function useScrollFade(children: React.ReactNode) {
+  const ref = useRef<HTMLDivElement>(null);
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const before = el.scrollLeft + el.scrollTop;
+    const hidden = el.scrollWidth - el.clientWidth + el.scrollHeight - el.clientHeight;
+    el.toggleAttribute('data-more-before', before > 4);
+    el.toggleAttribute('data-more-after', before < hidden - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measure]);
+
+  // Items can come and go without the box itself changing size.
+  useEffect(measure, [children, measure]);
+
+  return { ref, measure };
+}
+
+/** Short list that scrolls inside a dialog or menu and fades out where it goes on. Give it a `max-h-*`. */
+export function ScrollList({ className, children, ...props }: React.ComponentPropsWithoutRef<'div'>) {
+  const { ref, measure } = useScrollFade(children);
+  return (
+    <div
+      ref={ref}
+      onScroll={measure}
+      className={cn('scroll-fade-y overflow-x-hidden overflow-y-auto overscroll-contain', className)}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
+
+interface ScrollRowProps extends React.ComponentPropsWithoutRef<'div'> {
   /** Scrolls the current item (`aria-current` or `aria-pressed`) into view whenever this changes. */
   currentKey?: string | number | null;
 }
 
 /**
  * One row that scrolls sideways when its items do not fit: with the wheel, by touch or by tabbing
- * through them. The end fades out only while more items are hidden there.
+ * through them. An edge fades out only while more items are hidden there.
  */
 export function ScrollRow({ currentKey, className, children, ...props }: ScrollRowProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [cut, setCut] = useState(false);
-  const measure = useCallback(() => {
-    const el = ref.current;
-    if (el) setCut(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, []);
+  const { ref, measure } = useScrollFade(children);
 
   useEffect(() => {
     const el = ref.current;
@@ -33,16 +72,8 @@ export function ScrollRow({ currentKey, className, children, ...props }: ScrollR
       el.scrollLeft += delta;
     };
     el.addEventListener('wheel', onWheel, { passive: false });
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(el);
-    return () => {
-      el.removeEventListener('wheel', onWheel);
-      observer?.disconnect();
-    };
-  }, [measure]);
-
-  // Items can come and go without the row itself changing size.
-  useEffect(measure, [children, measure]);
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [ref]);
 
   useEffect(() => {
     const el = ref.current;
@@ -53,15 +84,14 @@ export function ScrollRow({ currentKey, className, children, ...props }: ScrollR
     const left = itemRect.left - elRect.left + el.scrollLeft;
     if (left < el.scrollLeft) el.scrollLeft = left;
     else if (left + itemRect.width > el.scrollLeft + el.clientWidth) el.scrollLeft = left + itemRect.width - el.clientWidth;
-  }, [currentKey]);
+  }, [currentKey, ref]);
 
   return (
     <div
       ref={ref}
       onScroll={measure}
       className={cn(
-        'flex flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain scrollbar-none',
-        cut && 'mask-r-from-[calc(100%-3rem)]',
+        'scroll-fade-x flex flex-nowrap items-center gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-none',
         className,
       )}
       {...props}

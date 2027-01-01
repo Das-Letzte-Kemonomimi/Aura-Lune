@@ -1,4 +1,3 @@
-import type { Tone } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import type { ExternalToolsStatus, ToolId, ToolSource, ToolStatus } from '../../../types/tools';
 
@@ -8,23 +7,11 @@ import type { ExternalToolsStatus, ToolId, ToolSource, ToolStatus } from '../../
  */
 export const TOOL_MIN_VERSIONS: Record<ToolId, string> = { deno: '2.3', yt_dlp: '2025.11.12' };
 
-export type ToolPrimaryAction =
-  /** Download the app-managed copy; `emphasis` is false when a working system copy exists. */
-  | { kind: 'install'; emphasis: boolean }
-  | { kind: 'update' }
-  | null;
-
-/** The main button of a tool card, or `null` when the app-managed copy is current. */
-export function toolPrimaryAction(tool: ToolStatus): ToolPrimaryAction {
-  if (tool.has_managed_copy) {
-    return tool.update_available || !tool.meets_min_version ? { kind: 'update' } : null;
-  }
-  const working = tool.available && tool.meets_min_version;
-  return { kind: 'install', emphasis: !working };
+/** What a tool offers: its own copy, a newer one, or `null` when the app-managed copy is current. */
+export function toolAction(tool: ToolStatus): 'install' | 'update' | null {
+  if (!tool.has_managed_copy) return 'install';
+  return tool.update_available || !tool.meets_min_version ? 'update' : null;
 }
-
-/** Badge colour for where the copy in use comes from. */
-export const TOOL_SOURCE_TONES: Record<ToolSource, Tone> = { managed: 'cyan', system: 'purple', missing: 'amber' };
 
 /** Display name of the JS runtime that yt-dlp is given (`deno` / `node` from the backend). */
 export function jsRuntimeLabel(name: string): string {

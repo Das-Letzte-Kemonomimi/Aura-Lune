@@ -1,15 +1,14 @@
-import { useId } from 'react';
 import { AlertTriangle } from '../../ui/icons';
-import { Button, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../../ui';
+import { Button, Callout } from '../../ui';
 import type { Translations } from '../../../i18n';
 import { basenameOf } from '../../../utils/exportPaths';
 import { fmt } from '../../../utils/fmt';
 import type { ExportConflict } from '../../../utils/transcodeRequest';
 
-interface ExportConflictDialogProps {
+interface ExportConflictCalloutProps {
   loc: Translations;
   conflict: ExportConflict;
-  onClose: () => void;
+  onCancel: () => void;
   onReplace: () => void;
   onKeepBoth: () => void;
 }
@@ -23,23 +22,20 @@ function conflictMessage({ settings }: Translations, { path, freePath, replaceab
 }
 
 /** Asks what to do about a file at the output path. One that must be kept can only be kept. */
-export function ExportConflictDialog({ loc, conflict, onClose, onReplace, onKeepBoth }: ExportConflictDialogProps) {
-  const titleId = useId();
+export function ExportConflictCallout({ loc, conflict, onCancel, onReplace, onKeepBoth }: ExportConflictCalloutProps) {
   return (
-    <ModalShell onClose={onClose} layer="tool" size="sm" labelledBy={titleId}>
-      <ModalHeader
-        titleId={titleId}
-        title={loc.settings.transcodeTargetExistsTitle}
-        icon={<AlertTriangle size={18} />}
-        tone="amber"
-        onClose={onClose}
-        closeLabel={loc.common.cancel}
-      />
-      <ModalBody>
-        <p className="text-ui wrap-anywhere text-fg-secondary">{conflictMessage(loc, conflict)}</p>
-      </ModalBody>
-      <ModalFooter>
-        <Button onClick={onClose}>{loc.common.cancel}</Button>
+    <Callout
+      tone="amber"
+      role="alert"
+      icon={<AlertTriangle />}
+      title={loc.settings.transcodeTargetExistsTitle}
+      className="w-full"
+    >
+      <p className="wrap-anywhere text-fg-secondary">{conflictMessage(loc, conflict)}</p>
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <Button autoFocus onClick={onCancel}>
+          {loc.common.cancel}
+        </Button>
         {conflict.replaceable && (
           <Button variant="danger" onClick={onReplace}>
             {loc.settings.transcodeReplaceFile}
@@ -50,7 +46,7 @@ export function ExportConflictDialog({ loc, conflict, onClose, onReplace, onKeep
             {loc.settings.transcodeKeepBoth}
           </Button>
         )}
-      </ModalFooter>
-    </ModalShell>
+      </div>
+    </Callout>
   );
 }

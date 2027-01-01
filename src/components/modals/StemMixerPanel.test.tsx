@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StemMixerPanel } from './StemMixerPanel';
 import { getTranslations } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
@@ -27,11 +27,39 @@ describe('StemMixerPanel', () => {
     expect(startButton().disabled).toBe(true);
   });
 
-  it('offers separation for a song of the library', () => {
+  it('offers separation for a song of the library', async () => {
+    invokeMock.mockImplementation(async (command: string) => (command === 'get_stem_mixer_state' ? stemMixerState() : null));
     render(<StemMixerPanel currentLang="en" trackId={3} trackPath="/music/song.flac" />);
 
+    expect(await screen.findByRole('button', { name: loc.stems.startSeparation })).toBeTruthy();
     expect(screen.queryByText(loc.common.needsLocalFile)).toBeNull();
     expect(startButton().disabled).toBe(false);
+  });
+
+  it('tells who waited that the separation is done', async () => {
+    let finish: (stems: unknown) => void = () => {};
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'start_stem_separation') return new Promise((resolve) => { finish = resolve; });
+      return command === 'get_stem_mixer_state' ? stemMixerState() : null;
+    });
+    render(<StemMixerPanel currentLang="en" trackId={3} trackPath="/music/song.flac" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: loc.stems.startSeparation }));
+    expect(screen.getByRole('status').textContent).toBe(loc.stems.initSeparation);
+    await act(async () => finish({ track_id: 3 }));
+    expect(screen.getByRole('status').textContent).toBe(loc.stems.separationDone);
+  });
+
+  it('says when the original cannot be restored', async () => {
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === 'restore_original_track') throw new Error('no such file');
+      if (command === 'get_stem_mixer_state') return { ...stemMixerState(), enabled: true };
+      return command === 'get_track_stems' ? { track_id: 3 } : null;
+    });
+    render(<StemMixerPanel currentLang="en" trackId={3} trackPath="/music/song.flac" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: loc.stems.returnToTrackBtn }));
+    expect((await screen.findByRole('alert')).textContent).toContain('no such file');
   });
 
   const renderLongSong = (stems: unknown, limitMs: number | null) => {

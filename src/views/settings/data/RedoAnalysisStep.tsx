@@ -1,31 +1,30 @@
 import { useState } from 'react';
 import { Checkbox } from '../../../components/ui';
-import { Activity } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import { ANALYSIS_KINDS, type AnalysisKind } from '../../../types/maintenance';
-import { DataDialog } from './DataDialog';
+import { DataStep } from './DataStep';
 
-export interface RedoAnalysisDialogProps {
+export interface RedoAnalysisStepProps {
   loc: Translations;
   busy: boolean;
-  onClose: () => void;
+  isLibraryBusy: boolean;
+  onBack: () => void;
   onConfirm: (kinds: AnalysisKind[]) => void;
 }
 
 /** Asks which results to forget. */
-export function RedoAnalysisDialog({ loc, busy, onClose, onConfirm }: RedoAnalysisDialogProps) {
+export function RedoAnalysisStep({ loc, busy, isLibraryBusy, onBack, onConfirm }: RedoAnalysisStepProps) {
   const [chosen, setChosen] = useState<readonly AnalysisKind[]>([]);
   const { repair: t } = loc;
 
   return (
-    <DataDialog
+    <DataStep
       loc={loc}
       title={t.redoTitle}
-      icon={<Activity />}
       busy={busy}
-      isReady={chosen.length > 0}
-      confirmLabel={t.redoAction}
-      onClose={onClose}
+      isReady={!isLibraryBusy && chosen.length > 0}
+      confirmLabel={t.redoTitle}
+      onBack={onBack}
       onConfirm={() => onConfirm(ANALYSIS_KINDS.filter((kind) => chosen.includes(kind)))}
     >
       <div className="flex flex-col gap-1">
@@ -42,6 +41,6 @@ export function RedoAnalysisDialog({ loc, busy, onClose, onConfirm }: RedoAnalys
         ))}
       </div>
       <p className="text-xs text-fg-muted">{t.redoNote}</p>
-    </DataDialog>
+    </DataStep>
   );
 }

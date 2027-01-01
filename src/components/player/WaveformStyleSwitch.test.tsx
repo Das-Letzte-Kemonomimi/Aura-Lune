@@ -4,7 +4,7 @@ import { getTranslations } from '../../i18n';
 import { WaveformStyleSwitch } from './WaveformStyleSwitch';
 
 const loc = getTranslations('en');
-const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const tab = (name: string) => screen.getByRole('tab', { name });
 
 describe('WaveformStyleSwitch', () => {
   beforeEach(() => localStorage.clear());
@@ -12,19 +12,19 @@ describe('WaveformStyleSwitch', () => {
 
   it('picks how much of the track the DJ wave shows, and remembers it', () => {
     const { unmount } = render(<WaveformStyleSwitch loc={loc} />);
-    fireEvent.click(button(loc.waveform.styleScrolling));
-    const pressed = () =>
-      within(screen.getByRole('group', { name: loc.waveform.zoomGroupLabel }))
-        .getAllByRole('button', { pressed: true })
+    fireEvent.click(tab(loc.waveform.styleScrolling));
+    const selected = () =>
+      within(screen.getByRole('tablist', { name: loc.waveform.zoomGroupLabel }))
+        .getAllByRole('tab', { selected: true })
         .map((b) => b.textContent);
-    expect(pressed()).toEqual(['16 s']);
+    expect(selected()).toEqual(['16 s']);
 
-    fireEvent.click(button('Full'));
-    expect(pressed()).toEqual(['Full']);
+    fireEvent.click(tab('Full'));
+    expect(selected()).toEqual(['Full']);
     unmount();
     render(<WaveformStyleSwitch loc={loc} />);
-    expect(pressed()).toEqual(['Full']);
-    fireEvent.click(button('8 s'));
-    expect(pressed()).toEqual(['8 s']);
+    expect(selected()).toEqual(['Full']);
+    fireEvent.click(tab('8 s'));
+    expect(selected()).toEqual(['8 s']);
   });
 });

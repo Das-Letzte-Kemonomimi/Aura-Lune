@@ -62,7 +62,7 @@ describe('VinylTurntable', () => {
         onTogglePlayPause={onTogglePlayPause}
       />,
     );
-    fireEvent.click(getByRole('button', { name: 'Play • Yorushika - Rain and Cappuccino' }));
+    fireEvent.click(getByRole('button', { name: 'Play · Yorushika - Rain and Cappuccino' }));
     expect(onTogglePlayPause).toHaveBeenCalledOnce();
   });
 
@@ -70,11 +70,11 @@ describe('VinylTurntable', () => {
     const onRpmChange = vi.fn();
     const { getByRole, getByTestId, rerender } = render(<VinylTurntable loc={loc} isPlaying={false} rpm={33} onRpmChange={onRpmChange} />);
     const size33 = getByTestId('vinyl-record').style.width;
-    fireEvent.click(getByRole('button', { name: '45' }));
+    fireEvent.click(getByRole('tab', { name: '45' }));
     expect(onRpmChange).toHaveBeenCalledWith(45);
 
     rerender(<VinylTurntable loc={loc} isPlaying={false} rpm={45} onRpmChange={onRpmChange} />);
-    expect(getByRole('button', { name: '45' }).getAttribute('aria-pressed')).toBe('true');
+    expect(getByRole('tab', { name: '45' }).getAttribute('aria-selected')).toBe('true');
     expect(getByTestId('vinyl-record').style.width).toBe(size33);
   });
 

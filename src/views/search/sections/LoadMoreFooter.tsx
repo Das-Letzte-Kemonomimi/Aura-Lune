@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Button, Spinner } from '../../../components/ui';
+import { Button } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import { resolveSearchCopy } from '../searchCopy';
 
@@ -40,9 +40,8 @@ export function LoadMoreFooter({ loc, cursor, isLoading, failed, onLoadMore }: L
         {failed && copy.loadMoreFailed}
       </p>
       {/* One button through every state, never `disabled`, so the focus stays on it. */}
-      <Button aria-disabled={isLoading || undefined} onClick={isLoading ? undefined : onLoadMore}>
-        {isLoading && <Spinner size="sm" tone="current" />}
-        {isLoading ? copy.loadingMore : failed ? copy.retryBtn : copy.loadMoreBtn}
+      <Button busy={isLoading} onClick={onLoadMore}>
+        {failed ? copy.retryBtn : copy.loadMoreBtn}
       </Button>
     </div>
   );

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { LEAVE_MS } from '../../hooks/usePresence';
 import { silenceVolumeOsdFor, resetVolumeOsdSilence, VOLUME_OSD_SILENCE_MS } from '../../state/volumeOsdSilence';
 import { VolumeOsd, VOLUME_OSD_HIDE_MS, DEFAULT_VOLUME_OSD_POSITION, type VolumeOsdPosition } from './VolumeOsd';
 
@@ -32,7 +33,7 @@ describe('VolumeOsd', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('shows on a volume change and hides after 1200 ms', async () => {
+  it('shows on a volume change and fades out after 1200 ms', async () => {
     const { rerender } = renderOsd(1);
     rerender(<VolumeOsd volume={0.125} position="bottom-right" />);
     await flush();
@@ -45,6 +46,9 @@ describe('VolumeOsd', () => {
     expect(screen.queryByRole('status')).not.toBeNull();
     act(() => {
       vi.advanceTimersByTime(1);
+    });
+    act(() => {
+      vi.advanceTimersByTime(LEAVE_MS);
     });
     expect(screen.queryByRole('status')).toBeNull();
   });

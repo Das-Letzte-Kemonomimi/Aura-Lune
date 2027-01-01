@@ -22,6 +22,7 @@ import { PlayerFaceplate } from './sections/PlayerFaceplate';
 import { PlayerPanel } from './sections/PlayerPanel';
 import { PlayerSoundRow } from './sections/PlayerSoundRow';
 import { PlayerToolsRow } from './sections/PlayerToolsRow';
+import { scrollBehavior } from '../../utils/prefersReducedMotion';
 
 type DspVibe = 'nightcore' | 'slowed' | 'vocal' | 'bass' | 'flat';
 
@@ -220,7 +221,7 @@ export const PlayerView: React.FC<PlayerViewProps> = React.memo((allProps) => {
   const panelRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!revealPlayerPanel) return;
-    panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    panelRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
     onPlayerPanelRevealed();
   }, [revealPlayerPanel, onPlayerPanelRevealed]);
 

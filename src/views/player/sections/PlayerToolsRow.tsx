@@ -176,7 +176,7 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
           onClick={openPoints}
           className="gap-0.5 px-1"
         >
-          {pointCount > 0 && <span className="font-mono font-bold text-lit-amber">{pointCount}</span>}
+          {pointCount > 0 && <span className="font-mono font-bold text-lit-amber tabular-nums">{pointCount}</span>}
           <ChevronDown className="size-3" />
         </KitButton>
       </KitGroup>
@@ -218,13 +218,13 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
             </KitButton>
           }
         >
-          <MenuItem icon={<Activity size={15} />} title={loc.nav.keyBpmTitle} onClick={() => setIsKeyBpmModalOpen(true)}>
+          <MenuItem icon={<Activity />} title={loc.nav.keyBpmTitle} onClick={() => setIsKeyBpmModalOpen(true)}>
             {loc.nav.keyBpmBtn}
           </MenuItem>
-          <MenuItem icon={<BarChart2 size={15} />} title={loc.nav.analysisTitle} onClick={() => setIsAnalysisModalOpen(true)}>
+          <MenuItem icon={<BarChart2 />} title={loc.nav.analysisTitle} onClick={() => setIsAnalysisModalOpen(true)}>
             {loc.nav.analysisBtn}
           </MenuItem>
-          <MenuItem icon={<Disc3 size={15} />} title={`${loc.nav.harmonicSuggester} (Camelot & BPM)`} onClick={() => setIsHarmonicSuggesterOpen(true)}>
+          <MenuItem icon={<Disc3 />} title={`${loc.nav.harmonicSuggester} (Camelot & BPM)`} onClick={() => setIsHarmonicSuggesterOpen(true)}>
             {loc.nav.harmonicDj}
           </MenuItem>
         </Popover>

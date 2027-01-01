@@ -29,6 +29,7 @@ export type PlayerMoreMenuProps = CoverMenuItemsProps &
     | 'nowPlayingPlaylist'
     | 'handleRemoveNowPlayingFromPlaylist'
     | 'setIsBigScreen'
+    | 'showMessage'
     | 'toggleMiniPlayer'
   >;
 
@@ -48,6 +49,7 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo((props) 
     setIsBigScreen,
     setIsQuickLoadOpen,
     setStatsModalTrack,
+    showMessage,
     status,
     toggleMiniPlayer,
   } = props;
@@ -91,16 +93,16 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo((props) 
             </IconButton>
           }
         >
-          <MenuItem icon={<FileAudio size={16} />} onClick={() => setIsQuickLoadOpen(true)}>
+          <MenuItem icon={<FileAudio />} onClick={() => setIsQuickLoadOpen(true)}>
             {loc.player.openFile}
           </MenuItem>
           {location && !isStream && (
-            <MenuItem icon={<FolderOpen size={16} />} onClick={(e) => handleOpenContainingFolder(location, e)}>
+            <MenuItem icon={<FolderOpen />} onClick={(e) => handleOpenContainingFolder(location, e)}>
               {loc.queue.openContainingFolder}
             </MenuItem>
           )}
           <MenuItem
-            icon={<BarChart3 size={16} />}
+            icon={<BarChart3 />}
             onClick={() => setStatsModalTrack(currentPlayingTrack ?? trackForStats(status, filePath, loc.player.unknownArtist))}
           >
             {loc.player.trackStats} ({currentPlayingTrack?.play_count ?? 0} {loc.player.plays})
@@ -108,7 +110,7 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo((props) 
           {nowPlayingPlaylist && (
             <MenuItem
               danger
-              icon={<ListX size={16} />}
+              icon={<ListX />}
               title={fmt(loc.playlists.removeCurrentTitle, nowPlayingPlaylist.playlistName)}
               onClick={handleRemoveNowPlayingFromPlaylist}
             >
@@ -122,16 +124,16 @@ export const PlayerMoreMenu: React.FC<PlayerMoreMenuProps> = React.memo((props) 
             </>
           )}
           <MenuDivider />
-          <MenuItem icon={<Maximize2 size={16} />} title={titled('fullscreen', loc.shortcuts.fullscreen)} onClick={() => setIsBigScreen(true)}>
+          <MenuItem icon={<Maximize2 />} title={titled('fullscreen', loc.shortcuts.fullscreen)} onClick={() => setIsBigScreen(true)}>
             {loc.player.fullScreen}
           </MenuItem>
-          <MenuItem icon={<Minimize2 size={16} />} title={titled('miniPlayer', loc.shortcuts.miniPlayer)} onClick={toggleMiniPlayer}>
+          <MenuItem icon={<Minimize2 />} title={titled('miniPlayer', loc.shortcuts.miniPlayer)} onClick={toggleMiniPlayer}>
             {loc.nav.miniPlayer}
           </MenuItem>
         </Popover>
       }
     >
-      <QuickLoadForm loc={loc} filePath={filePath} setFilePath={setFilePath} handleLoadFile={handleLoadFile} onClose={closeQuickLoad} />
+      <QuickLoadForm loc={loc} filePath={filePath} setFilePath={setFilePath} handleLoadFile={handleLoadFile} showMessage={showMessage} onClose={closeQuickLoad} />
     </Popover>
   );
 });

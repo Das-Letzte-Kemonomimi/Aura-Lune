@@ -1,5 +1,5 @@
-import React, { useState, useId, useMemo } from 'react';
-import { Music, RotateCcw, Download, Repeat } from '../ui/icons';
+import React, { useEffect, useState, useMemo } from 'react';
+import { Check, Copy, Music, RotateCcw, Repeat } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import { getTranslations, type Language, type Translations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
@@ -17,22 +17,10 @@ import {
 import { getTransposedKey } from '../../utils/harmonicMixing';
 import { ChordChart, ChordOverview } from './ChordChart';
 import { useTrackChords } from './useTrackChords';
-import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
-import {
-  Button,
-  Callout,
-  Card,
-  Chip,
-  IconButton,
-  IconTile,
-  ModalBody,
-  ModalFooter,
-  ModalHeader,
-  ModalShell,
-  Spinner,
-  TextArea,
-} from '../ui';
+import { Button, Callout, Card, Chip, EmptyState, IconButton, LoadingBlock, SectionHeader } from '../ui';
+
+const COPIED_MS = 2000;
 
 interface ChordTimelineViewProps {
   trackId?: number;
@@ -68,15 +56,16 @@ interface CurrentChordProps {
 
 /** The chord being played in large type, and the one after it. */
 const CurrentChord: React.FC<CurrentChordProps> = ({ t, active, next, transposeBy, onSetLoop }) => (
-  <div
-    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-(--chord)/35 bg-linear-135 from-(--chord)/10 to-ink/40 px-5 py-4"
+  <Card
+    padding="sm"
+    className="flex flex-wrap items-center justify-between gap-4 border-(--chord)/35 bg-(--chord)/10"
     style={cssVars({ '--chord': TONE_COLORS[active ? chordTone(active.quality) : 'none'] })}
   >
     <div className="flex flex-wrap items-center gap-7">
       <div>
         <div className="label-caps mb-1 text-xxs text-fg-secondary">{t.currentChord}</div>
         <div className="flex items-baseline gap-2.5">
-          <span className="font-mono text-5xl leading-none font-black text-(--chord) text-shadow-[0_0_--spacing(5.5)] text-shadow-(color:--chord)/50">
+          <span className="font-mono text-5xl leading-none font-black text-(--chord)">
             {active ? transposeChordName(active.chord, transposeBy) : '—'}
           </span>
           {transposeBy !== 0 && active && (
@@ -106,7 +95,7 @@ const CurrentChord: React.FC<CurrentChordProps> = ({ t, active, next, transposeB
         {t.loopChord}
       </Button>
     )}
-  </div>
+  </Card>
 );
 
 const ChordLegend: React.FC<{ t: Translations['player'] }> = ({ t }) => {
@@ -128,24 +117,6 @@ const ChordLegend: React.FC<{ t: Translations['player'] }> = ({ t }) => {
   );
 };
 
-const ChordExportModal: React.FC<{ t: Translations; text: string; onClose: () => void }> = ({ t, text, onClose }) => {
-  const titleId = useId();
-  const title = fmt(t.analysis.exportChordsTitle, 'TEXT');
-  return (
-    <ModalShell onClose={onClose} layer="tool" size="md" labelledBy={titleId}>
-      <ModalHeader titleId={titleId} title={title} onClose={onClose} closeLabel={t.common.close} />
-      <ModalBody>
-        <TextArea mono readOnly aria-label={title} value={text} className="h-55 resize-none" />
-      </ModalBody>
-      <ModalFooter>
-        <Button variant="primary" onClick={() => void navigator.clipboard.writeText(text).then(onClose, onClose)}>
-          {t.common.copyToClipboard}
-        </Button>
-      </ModalFooter>
-    </ModalShell>
-  );
-};
-
 export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   trackId,
   trackPath,
@@ -162,7 +133,13 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   const t = getTranslations(currentLang);
   const { data, loading, error, recompute, rename, reportError } = useTrackChords(trackId, trackPath);
   const [showTransposed, setShowTransposed] = useState(true);
-  const [exported, setExported] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const cells = useMemo(() => mergeChordSegments(data?.chords ?? []), [data]);
   const bars = useMemo(() => groupByBar(cells, data?.bpm), [cells, data?.bpm]);
@@ -178,36 +155,26 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   const describe = ({ key, camelot, bpm }: NonNullable<typeof data>) => {
     const transposed = transposeBy === 0 ? null : getTransposedKey(key || camelot, transposeBy);
     const tempo = `${(bpm * shownSpeed).toFixed(1)} BPM${shownSpeed === 1 ? '' : ` (${shownSpeed.toFixed(2)}×)`}`;
-    return `${t.dsp.keyLabel}: ${transposed?.keyName ?? key} (${transposed?.camelot ?? camelot}) • ${tempo}`;
+    return `${t.dsp.keyLabel}: ${transposed?.keyName ?? key} (${transposed?.camelot ?? camelot}) · ${tempo}`;
   };
 
-  const exportChords = async () => {
+  const copyChords = async () => {
     if (!trackId) return;
     try {
       const args = { trackId, format: 'text', title: trackTitle, artist: trackArtist };
-      setExported(await invoke<string>('export_chords_file', args));
+      await navigator.clipboard.writeText(await invoke<string>('export_chords_file', args));
+      setCopied(true);
     } catch (e: unknown) {
       reportError(errorMessage(e));
     }
   };
 
   const renderChart = () => {
-    if (loading) {
-      return (
-        <div className="flex flex-col items-center justify-center gap-3 p-12">
-          <Spinner size="lg" />
-          <p className="text-sm text-fg-secondary">{t.player.detectingChords}</p>
-        </div>
-      );
-    }
-    const failure = error !== null && (
-      <Callout tone="red" role="alert" className="text-sm">
-        {error}
-      </Callout>
-    );
+    if (loading) return <LoadingBlock label={t.player.detectingChords} />;
+    const failure = error !== null && <Callout tone="danger">{error}</Callout>;
     if (cells.length === 0 && failure) return failure;
     if (cells.length === 0) {
-      return <div className="p-9 text-center text-sm text-fg-secondary">{t.analysis.noChordsDetected}</div>;
+      return <EmptyState icon={<Music />} title={t.analysis.noChordsDetected} />;
     }
     return (
       <>
@@ -228,46 +195,36 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
   };
 
   return (
-    <div className="flex size-full flex-col gap-4">
-      <Card padding="row" className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <IconTile size="sm">
-            <Music size={18} />
-          </IconTile>
-          <div>
-            <span className="text-sm font-extrabold text-fg">{t.player.chordTimelineTitle}</span>
-            <p className="mt-0.5 text-xs text-fg-secondary">{data ? describe(data) : t.player.harmonicAnalysis}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {(semitones !== 0 || hasSpeedChange) && (
-            <Chip
-              pressed={showTransposed}
-              onClick={() => setShowTransposed(!showTransposed)}
-              title={t.player.transposeToggleTooltip}
-              size="md"
-            >
-              {adjustmentLabel(t.player, semitones, hasSpeedChange ? speed : null, showTransposed)}
-            </Chip>
-          )}
-
-          <IconButton
-            variant="secondary"
-            label={t.player.recomputeChordsTooltip}
-            onClick={recompute}
-            disabled={loading}
-          >
-            <RotateCcw className={cn(loading && 'motion-safe:animate-spin')} />
-          </IconButton>
-          <IconButton
-            variant="secondary"
-            label={fmt(t.player.exportChords, 'TEXT')}
-            onClick={() => void exportChords()}
-          >
-            <Download />
-          </IconButton>
-        </div>
+    <div className="flex flex-col gap-4">
+      <Card padding="row">
+        <SectionHeader
+          icon={<Music />}
+          title={t.player.chordTimelineTitle}
+          description={data ? describe(data) : t.player.harmonicAnalysis}
+          actions={
+            <>
+              {(semitones !== 0 || hasSpeedChange) && (
+                <Chip
+                  pressed={showTransposed}
+                  onClick={() => setShowTransposed(!showTransposed)}
+                  title={t.player.transposeToggleTooltip}
+                  size="md"
+                >
+                  {adjustmentLabel(t.player, semitones, hasSpeedChange ? speed : null, showTransposed)}
+                </Chip>
+              )}
+              <IconButton variant="secondary" label={t.player.recomputeChordsTooltip} onClick={recompute} busy={loading}>
+                <RotateCcw />
+              </IconButton>
+              {Boolean(trackId) && cells.length > 0 && (
+                <Button onClick={() => void copyChords()}>
+                  {copied ? <Check className="text-accent-green" /> : <Copy />}
+                  {copied ? t.common.copied : t.player.copyChords}
+                </Button>
+              )}
+            </>
+          }
+        />
       </Card>
 
       <CurrentChord
@@ -278,9 +235,7 @@ export const ChordTimelineView: React.FC<ChordTimelineViewProps> = ({
         onSetLoop={onSetLoop}
       />
 
-      <div className="flex min-h-55 flex-1 flex-col gap-3">{renderChart()}</div>
-
-      {exported && <ChordExportModal t={t} text={exported} onClose={() => setExported(null)} />}
+      <div className="flex min-h-55 flex-col gap-3">{renderChart()}</div>
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Check, Music2 } from '../ui/icons';
+import { X, Disc3, Sliders, Play, ListPlus, Zap, Search, Music2 } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import { type Language, type Translations, getTranslations } from '../../i18n';
 import type { TrackKeyBpm } from '../../types/analysis';
@@ -13,20 +13,21 @@ import {
   type HarmonicMatchResult,
 } from '../../utils/harmonicMixing';
 import { readCachedKeyBpm } from '../../utils/keyBpmCache';
-import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import {
   Badge,
   Button,
+  Callout,
   Card,
   Chip,
   EmptyState,
   FieldLabel,
   IconButton,
+  LoadingBlock,
   ModalHeader,
   ModalShell,
+  SectionHeader,
   Select,
-  Spinner,
   TextField,
   type SelectOption,
 } from '../ui';
@@ -45,7 +46,8 @@ export interface HarmonicTrack {
 interface HarmonicSuggesterModalProps {
   onClose: () => void;
   currentTrack: HarmonicTrack | null;
-  libraryTracks: HarmonicTrack[];
+  /** `null` until they are loaded. */
+  libraryTracks: HarmonicTrack[] | null;
   onPlayTrack: (track: HarmonicTrack) => void;
   onEnqueueNext: (track: HarmonicTrack) => void;
   onSyncTempo: (targetBpm: number) => void;
@@ -54,6 +56,8 @@ interface HarmonicSuggesterModalProps {
   onTrackKeyBpmUpdated: (trackId: number, bpm: number, keyName: string) => void;
   currentLang: Language;
 }
+
+const NO_TRACKS: HarmonicTrack[] = [];
 
 /** The menu of base tracks draws every option, so a bigger library is searched instead of listed. */
 const MAX_BASE_TRACK_OPTIONS = 100;
@@ -81,6 +85,7 @@ function useTrackKeyBpm(
 ) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<{ trackKey: string; key: string; bpm: number } | null>(null);
+  const [failure, setFailure] = useState<{ trackKey: string; message: string } | null>(null);
   const baseTrackKey = baseTrack && trackKeyOf(baseTrack);
 
   /** Values that the key and BPM dialog measured earlier, for a track whose own ones are missing. */
@@ -102,6 +107,7 @@ function useTrackKeyBpm(
   const analyze = useCallback(
     async (track: HarmonicTrack) => {
       setIsAnalyzing(true);
+      setFailure(null);
       try {
         const path =
           track.uri ?? (await invoke<TrackRecord | null>('get_library_track', { trackId: track.id, path: null }))?.path;
@@ -116,7 +122,7 @@ function useTrackKeyBpm(
         setAnalysis({ trackKey: trackKeyOf(track), key, bpm: res.bpm });
         if (track.id) onTrackKeyBpmUpdated(track.id, res.bpm, key);
       } catch (e: unknown) {
-        console.error('Track analysis failed:', errorMessage(e));
+        setFailure({ trackKey: trackKeyOf(track), message: errorMessage(e) });
       } finally {
         setIsAnalyzing(false);
       }
@@ -137,7 +143,8 @@ function useTrackKeyBpm(
 
   /** Measures the track again; null while nothing is missing. */
   const detect = needsAnalysis ? () => void analyze(baseTrack) : null;
-  return { effectiveKey, effectiveBpm, currentCamelot, isAnalyzing, detect };
+  const error = failure?.trackKey === baseTrackKey ? failure.message : null;
+  return { effectiveKey, effectiveBpm, currentCamelot, isAnalyzing, detect, error };
 }
 
 interface BaseTrackPickerProps {
@@ -163,7 +170,7 @@ function BaseTrackPicker({ baseTrack, tracks, onPick, loc }: BaseTrackPickerProp
   }, [search, tracks, baseTrack]);
 
   return (
-    <div className="mb-2.5 flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5">
       <FieldLabel htmlFor={id}>{t.selectBaseTrack}</FieldLabel>
       {tracks.length > MAX_BASE_TRACK_OPTIONS && (
         <TextField
@@ -183,7 +190,7 @@ function BaseTrackPicker({ baseTrack, tracks, onPick, loc }: BaseTrackPickerProp
 export function HarmonicSuggesterModal({
   onClose,
   currentTrack,
-  libraryTracks,
+  libraryTracks: loadedTracks,
   onPlayTrack,
   onEnqueueNext,
   onSyncTempo,
@@ -193,6 +200,7 @@ export function HarmonicSuggesterModal({
   currentLang,
 }: HarmonicSuggesterModalProps) {
   const loc = getTranslations(currentLang);
+  const libraryTracks = loadedTracks ?? NO_TRACKS;
 
   const titleId = useId();
   const [searchQuery, setSearchQuery] = useState('');
@@ -206,7 +214,10 @@ export function HarmonicSuggesterModal({
     [currentTrack, selectedTrackId, libraryTracks],
   );
   const baseTrackId = baseTrack?.id;
-  const { effectiveKey, effectiveBpm, currentCamelot, isAnalyzing, detect } = useTrackKeyBpm(baseTrack, onTrackKeyBpmUpdated);
+  const { effectiveKey, effectiveBpm, currentCamelot, isAnalyzing, detect, error } = useTrackKeyBpm(
+    baseTrack,
+    onTrackKeyBpmUpdated,
+  );
 
   const beatModes = BEAT_MODES.map(({ beats, label }) => {
     const ms = calculateBeatMatchedCrossfadeMs(effectiveBpm ?? 128, beats);
@@ -245,16 +256,12 @@ export function HarmonicSuggesterModal({
 
       {/* The base track, and the beat-matched crossfade */}
       <div className="grid shrink-0 grid-cols-2 gap-4 border-b border-line bg-black/25 px-6 py-4">
-        <Card padding="none" className="p-3.5">
-          <div className="label-caps mb-1.5 flex items-center gap-1.5">
-            <Music2 size={14} /> {loc.harmonicSuggester.currentTrack}
-          </div>
-          <div className="truncate text-base font-bold">
-            {baseTrack?.title || loc.harmonicSuggester.noActiveTrack}
-          </div>
-          <div className="mb-2 text-ui text-fg-muted">
-            {baseTrack?.artist || loc.harmonicSuggester.selectFromLibrary}
-          </div>
+        <Card padding="sm" className="flex flex-col gap-3">
+          <SectionHeader
+            icon={<Music2 />}
+            title={baseTrack?.title || loc.harmonicSuggester.noActiveTrack}
+            description={baseTrack?.artist || loc.harmonicSuggester.selectFromLibrary}
+          />
 
           {!currentTrack && baseTrack && (
             <BaseTrackPicker baseTrack={baseTrack} tracks={libraryTracks} onPick={setSelectedTrackId} loc={loc} />
@@ -269,38 +276,38 @@ export function HarmonicSuggesterModal({
               <span className="text-ui text-fg-muted">{loc.harmonicSuggester.keyUnknown}</span>
             )}
             {effectiveBpm ? (
-              <Badge size="md" tone="cyan">
+              <Badge size="md" tone="cyan" className="tabular-nums">
                 {effectiveBpm.toFixed(1)} BPM
               </Badge>
             ) : (
               <span className="text-ui text-fg-muted">{loc.harmonicSuggester.bpmUnknown}</span>
             )}
             {detect && (
-              <Button size="sm" onClick={detect} disabled={isAnalyzing}>
-                {isAnalyzing ? <Spinner size="sm" /> : <Zap />}
+              <Button size="sm" onClick={detect} busy={isAnalyzing}>
+                <Zap />
                 {loc.harmonicSuggester.detectNow}
               </Button>
             )}
           </div>
+          {error && <Callout tone="danger">{error}</Callout>}
         </Card>
 
-        <Card padding="none" className="flex flex-col justify-between p-3.5">
-          <div>
-            <div className="label-caps mb-1.5 flex items-center gap-1.5">
-              <Sliders size={14} /> {loc.harmonicSuggester.beatCrossfadeTitle}
-            </div>
-            <div className="mb-2 text-ui text-fg-muted">
-              {loc.harmonicSuggester.beatMatchedTransition}{' '}
-              <strong className="text-fg">
-                {crossfadeDurationMs === 0
-                  ? loc.harmonicSuggester.disabled
-                  : `${crossfadeDurationMs} ms (${(crossfadeDurationMs / 1000).toFixed(2)}s)`}
-              </strong>
-              <span className={cn('ml-1.5 text-xs', effectiveBpm ? 'text-fg' : 'text-fg-muted')}>
+        <Card padding="sm" className="flex flex-col justify-between gap-3">
+          <SectionHeader
+            icon={<Sliders />}
+            title={loc.harmonicSuggester.beatCrossfadeTitle}
+            description={
+              <span className="tabular-nums">
+                {loc.harmonicSuggester.beatMatchedTransition}{' '}
+                <strong className="text-fg">
+                  {crossfadeDurationMs === 0
+                    ? loc.harmonicSuggester.disabled
+                    : `${crossfadeDurationMs} ms (${(crossfadeDurationMs / 1000).toFixed(2)}s)`}
+                </strong>{' '}
                 {effectiveBpm ? `@${effectiveBpm.toFixed(0)} BPM` : loc.harmonicSuggester.defaultBpm}
               </span>
-            </div>
-          </div>
+            }
+          />
 
           <div className="flex items-center gap-1.5">
             {beatModes.map((mode) => (
@@ -311,7 +318,7 @@ export function HarmonicSuggesterModal({
                 className="flex-1 flex-col gap-0.5 px-1 py-1.5"
               >
                 <span>{mode.label}</span>
-                <span className="text-xxs opacity-85">{(mode.ms / 1000).toFixed(2)}s</span>
+                <span className="text-xxs tabular-nums opacity-85">{(mode.ms / 1000).toFixed(2)}s</span>
               </Chip>
             ))}
             <Chip
@@ -321,7 +328,7 @@ export function HarmonicSuggesterModal({
               className="flex-col gap-0.5 px-3 py-1.5"
             >
               <span>{loc.harmonicSuggester.crossfadeOff}</span>
-              <span className="text-xxs opacity-85">0s</span>
+              <span className="text-xxs tabular-nums opacity-85">0s</span>
             </Chip>
           </div>
         </Card>
@@ -348,22 +355,28 @@ export function HarmonicSuggesterModal({
         </div>
 
         <Chip pressed={filterOnlyInKey} onClick={() => setFilterOnlyInKey(!filterOnlyInKey)}>
-          {filterOnlyInKey && <Check />} {loc.harmonicSuggester.compatibleCamelotOnly}
+          {loc.harmonicSuggester.compatibleCamelotOnly}
         </Chip>
         <Chip pressed={filterOnlyBpm} onClick={() => setFilterOnlyBpm(!filterOnlyBpm)}>
-          {filterOnlyBpm && <Check />} {loc.harmonicSuggester.compatibleBpmOnly}
+          {loc.harmonicSuggester.compatibleBpmOnly}
         </Chip>
 
-        <div className="ml-auto text-ui text-fg-muted" role="status">
-          {loc.harmonicSuggester.foundCount} <strong>{rankedTracks.length}</strong> {loc.harmonicSuggester.tracksUnit}
+        <div className="ml-auto text-ui text-fg-muted tabular-nums" role="status">
+          {loadedTracks && (
+            <>
+              {loc.harmonicSuggester.foundCount} <strong>{rankedTracks.length}</strong> {loc.harmonicSuggester.tracksUnit}
+            </>
+          )}
         </div>
       </div>
 
       {/* Ranked candidates */}
-      <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-6 py-3">
-        {rankedTracks.length === 0 ? (
+      <div className="flex flex-1 flex-col gap-2 overflow-y-auto scrollbar-stable py-3 pr-4.5 pl-6">
+        {!loadedTracks ? (
+          <LoadingBlock label={loc.common.loading} />
+        ) : rankedTracks.length === 0 ? (
           <EmptyState
-            icon={<Disc3 size={40} />}
+            icon={<Disc3 />}
             title={loc.harmonicSuggester.noFilterMatches}
             description={loc.harmonicSuggester.noFilterMatchesDesc}
           />
@@ -404,28 +417,27 @@ function CandidateRow({ track, match, baseBpm, labels, onSyncTempo, onEnqueueNex
   return (
     <Card
       padding="row"
-      className="flex items-center justify-between gap-4 transition-colors duration-150 hover:border-(--badge) hover:bg-surface-hover"
+      className="flex shrink-0 items-center justify-between gap-4"
       // The match colour comes from the harmonic score, so it stays a CSS variable.
       style={cssVars({ '--badge': match.badgeColor })}
     >
       <div className="flex min-w-27.5 items-center gap-3.5">
         <div
-          className="flex size-11.5 flex-col items-center justify-center rounded-xl border-2 border-(--badge) bg-(--badge)/15 text-md leading-tight font-extrabold text-(--badge)"
+          className="flex size-11.5 flex-col items-center justify-center rounded-lg border-2 border-(--badge) bg-(--badge)/15 text-md leading-tight font-extrabold text-(--badge) tabular-nums"
         >
           {match.score}%
           <span className="text-2xs font-semibold">{labels.matchWord}</span>
         </div>
-        <span className="inline-block rounded-sm bg-(--badge)/15 px-2 py-0.5 text-xs font-bold text-(--badge)">
-          {harmonicBadgeLabel(match, labels)}
-        </span>
+        <Badge className="bg-(--badge)/15 text-(--badge)">{harmonicBadgeLabel(match, labels)}</Badge>
       </div>
 
       <div className="min-w-0 flex-1">
         <div className="truncate text-md font-semibold">{track.title}</div>
         <div className="truncate text-ui text-fg-muted">
-          {track.artist} {track.album ? `• ${track.album}` : ''}
+          {track.artist}
+          {track.album && ` · ${track.album}`}
         </div>
-        <div className="mt-1 flex items-center gap-2">
+        <div className="mt-1 flex items-center gap-2 tabular-nums">
           <Badge size="xs" className={camelot ? 'text-accent-pink' : undefined}>
             {camelot ? `${camelot.raw} (${camelot.keyName})` : labels.keyShortUnknown}
           </Badge>
@@ -439,7 +451,6 @@ function CandidateRow({ track, match, baseBpm, labels, onSyncTempo, onEnqueueNex
       <div className="flex items-center gap-2">
         {candidateBpm && baseBpm && Math.abs(candidateBpm - baseBpm) > 0.5 && (
           <Button
-            variant="secondary"
             size="sm"
             onClick={() => onSyncTempo(candidateBpm)}
             title={fmt(labels.syncTempoTooltip, candidateBpm.toFixed(1))}
@@ -447,8 +458,8 @@ function CandidateRow({ track, match, baseBpm, labels, onSyncTempo, onEnqueueNex
             <Zap /> {labels.syncBpm}
           </Button>
         )}
-        <Button size="sm" onClick={onEnqueueNext} title={labels.enqueueNext}>
-          <ListPlus /> {labels.nextBtn}
+        <Button size="sm" onClick={onEnqueueNext}>
+          <ListPlus /> {labels.enqueueNext}
         </Button>
         <Button size="sm" onClick={onPlay} title={labels.playNowCrossfade}>
           <Play fill="currentColor" /> {labels.mixNow}

@@ -11,7 +11,6 @@ describe('useAppPreferences', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    document.body.classList.remove('disable-button-glow');
     invokeMock.mockResolvedValue(null);
   });
 
@@ -58,7 +57,7 @@ describe('useAppPreferences', () => {
     });
   });
 
-  it('persists desktop notifications toggle via set_app_setting and toggles body glow class', () => {
+  it('persists desktop notifications toggle via set_app_setting', () => {
     const { result } = renderHook(() => useAppPreferences({ showMessage, loc }));
 
     act(() => {
@@ -69,12 +68,6 @@ describe('useAppPreferences', () => {
       key: 'desktop_notifications_enabled',
       value: 'false',
     });
-
-    act(() => {
-      result.current.setButtonGlowEnabled(false);
-    });
-    expect(document.body.classList.contains('disable-button-glow')).toBe(true);
-    expect(localStorage.getItem('auralune_button_glow_enabled')).toBe('false');
   });
 
   it('takes a switch back and says so when it could not be saved', async () => {

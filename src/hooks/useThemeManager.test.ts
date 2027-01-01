@@ -68,13 +68,13 @@ describe('useThemeManager hook', () => {
       result.current.handleSelectScale(1.30);
     });
     expect(result.current.uiScale).toBe(1.30);
-    expect(result.current.layoutMaxWidth).toBe('min(2350px, 98.5vw)');
+    expect(result.current.layoutMaxWidth).toBe('2350px');
 
     act(() => {
       result.current.handleResetScale();
     });
     expect(result.current.uiScale).toBe(1.0);
-    expect(result.current.layoutMaxWidth).toBe('min(1500px, 95vw)');
+    expect(result.current.layoutMaxWidth).toBe('1500px');
   });
 
   it('lifts the width cap in the wide layout', () => {

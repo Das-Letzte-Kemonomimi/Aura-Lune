@@ -24,8 +24,6 @@ import { useWindowEvent } from './useWindowEvent';
 export type { CreatePlaylistInput, UpdatePlaylistDetailsInput } from './playlists/usePlaylistCrud';
 
 export interface UsePlaylistManagerOptions extends Messenger {
-  /** Closes the "add to playlist" dialog once the songs are in. */
-  closeAddToPlaylist: () => void;
   /** Goes up each time the library was loaded: songs and covers may have changed. */
   libraryVersion: number;
 }

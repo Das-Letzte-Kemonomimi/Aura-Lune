@@ -3,6 +3,7 @@ import {
   useDspActions,
   useDspState,
   useLibraryActions,
+  useLibraryState,
   useModalActions,
   usePlaybackActions,
   usePlaybackState,
@@ -80,8 +81,10 @@ export function ExportModalHost() {
   const playback = usePlaybackState();
   const { setFilePath, addTrackToQueue } = usePlaybackActions();
   const { reverbEnabled, reverbLevel } = useDspState();
-  const { handlePlayLibraryTrack, handleOpenContainingFolder } = useLibraryActions();
-  const { setIsExportOpen, openAddToPlaylist } = useModalActions();
+  const { playlists, albums } = useLibraryState();
+  const { handlePlayLibraryTrack, handleOpenContainingFolder, handleAddTrackToPlaylist, handleCreatePlaylistWithTracks } =
+    useLibraryActions();
+  const { setIsExportOpen } = useModalActions();
 
   return (
     <ExportModal
@@ -98,7 +101,10 @@ export function ExportModalHost() {
       currentTrackBookmarks={playback.currentTrackBookmarks}
       onPlayLibraryTrack={handlePlayLibraryTrack}
       onAddTrackToQueue={addTrackToQueue}
-      onAddToPlaylist={openAddToPlaylist}
+      playlists={playlists}
+      albums={albums}
+      onAddToPlaylist={handleAddTrackToPlaylist}
+      onCreatePlaylist={handleCreatePlaylistWithTracks}
       onOpenContainingFolder={handleOpenContainingFolder}
       onShowMessage={showMessage}
       onClose={() => setIsExportOpen(false)}

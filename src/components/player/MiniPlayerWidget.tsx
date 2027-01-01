@@ -5,7 +5,7 @@ import type { SpectralBandTriple } from '../../types/analysis';
 import type { PlaybackStatus } from '../../types/player';
 import { cn } from '../../utils/cn';
 import { PlayerCounter } from '../../views/player/sections/PlayerCounter';
-import { IconButton } from '../ui';
+import { CoverImage, IconButton } from '../ui';
 import { Disc, Maximize2, Pause, Play, SkipBack, SkipForward } from '../ui/icons';
 import { CoverLoadingOverlay } from './CoverLoadingOverlay';
 import { Lamp } from './Lamp';
@@ -94,12 +94,14 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
         aria-label={loc.nav.nowPlaying}
         className="flex min-h-0 flex-1 items-center gap-2.5 rounded-lg border border-black bg-glass px-2 py-1 inset-shadow-well"
       >
-        <div className="relative flex size-19 shrink-0 items-center justify-center overflow-hidden rounded-md bg-black/30 [@container(height<8.5rem)]:size-12">
-          {coverUrl ? (
-            <img src={coverUrl} alt={loc.player.displayCover} draggable={false} className="size-full object-cover" />
-          ) : (
-            <Disc size={26} className="text-fg-muted" />
-          )}
+        <div className="relative flex size-19 shrink-0 items-center justify-center overflow-hidden rounded-md bg-cover-placeholder [@container(height<8.5rem)]:size-12">
+          <CoverImage
+            src={coverUrl}
+            fallback={<Disc size={26} className="text-fg-muted" />}
+            alt={loc.player.displayCover}
+            draggable={false}
+            className="size-full object-cover"
+          />
           <CoverLoadingOverlay isLoading={isCoverLoading} size="sm" label={loc.radio.loadingCover} />
         </div>
 
@@ -158,13 +160,13 @@ export const MiniPlayerWidget: React.FC<MiniPlayerWidgetProps> = ({
           formatVolumeValue={formatVolumeValue}
         />
         <div className="flex items-center gap-1">
-          <IconButton size="sm" label={loc.player.previous} onClick={onPrev} className="rounded-full text-fg">
+          <IconButton size="sm" variant="transport" label={loc.player.previous} onClick={onPrev}>
             <SkipBack />
           </IconButton>
           <IconButton size="sm" variant="primary" label={isPlaying ? loc.player.pause : loc.player.play} onClick={onPlayPause}>
-            {isPlaying ? <Pause /> : <Play />}
+            {isPlaying ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
           </IconButton>
-          <IconButton size="sm" label={loc.player.next} onClick={onNext} className="rounded-full text-fg">
+          <IconButton size="sm" variant="transport" label={loc.player.next} onClick={onNext}>
             <SkipForward />
           </IconButton>
         </div>

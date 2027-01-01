@@ -11,9 +11,10 @@ import { DspPresetManager } from './sections/DspPresetManager';
 import { DspReverbPanel } from './sections/DspReverbPanel';
 import { DspSpeedSliders } from './sections/DspSpeedSliders';
 import { DspEngineSelector } from './sections/DspEngineSelector';
-import { Badge, Button, Card, Chip, PageHeader, Popover, SectionHeader, ViewPage } from '../../components/ui';
+import { Button, Card, Chip, PageHeader, Popover, ScrollRow, SectionHeader, ViewPage } from '../../components/ui';
 import { cn } from '../../utils/cn';
 import { DSP_ENGINE_NAMES } from '../../utils/dspEngines';
+import { scrollBehavior } from '../../utils/prefersReducedMotion';
 
 export interface DspCombinationInfo {
   rateSemitones: number;
@@ -118,13 +119,13 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
   const jumpSections = [
     { id: 'dsp-engine', label: loc.dsp.engine },
     { id: 'dsp-time-pitch', label: loc.dsp.timePitchTitle },
-    { id: 'dsp-presets', label: loc.dsp.eqPresets },
+    { id: 'dsp-presets', label: loc.dsp.presetsTitle },
     { id: 'dsp-eq', label: loc.dsp.equalizer },
     { id: 'dsp-mastering', label: loc.dsp.spatialMasteringTitle },
   ] as const;
 
   const scrollToSection = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   };
 
   return (
@@ -159,14 +160,11 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                         {DSP_ENGINE_NAMES[dspDefaultEngine]}
                       </strong>
                     </span>
-                    <ChevronDown className={cn('size-3.5 text-fg-muted transition-transform', startupOpen && 'rotate-180')} />
+                    <ChevronDown className={cn('text-fg-muted motion-safe:transition-transform', startupOpen && 'rotate-180')} />
                   </Chip>
                 }
               >
-                <div className="flex items-center justify-between gap-2 px-1 py-0.5 text-xs text-fg-secondary">
-                  <span className="truncate">{loc.dsp.defaultEngineStartup}</span>
-                  <Badge tone={dspDefaultEngine === 'Bypass' ? 'green' : 'cyan'}>{DSP_ENGINE_NAMES[dspDefaultEngine]}</Badge>
-                </div>
+                <h3 className="px-1 py-0.5 text-xs text-fg-secondary">{loc.dsp.defaultEngineStartup}</h3>
                 <Chip
                   size="md"
                   pressed={dspAutoStartup}
@@ -177,7 +175,6 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
                   <Power /> {loc.dsp.dspAutostartShort}
                 </Chip>
                 <Button
-                  variant="secondary"
                   onClick={() => {
                     setStartupOpen(false);
                     void handleSaveDspStartupDefault();
@@ -196,21 +193,14 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
         />
 
         {/* In-view jump navigation */}
-        <nav
-          aria-label={loc.dsp.title}
-          className="flex items-center gap-1.5 overflow-x-auto border-t border-line/60 pt-3 scrollbar-none"
-        >
-          {jumpSections.map((sec) => (
-            <Button
-              key={sec.id}
-              variant="ghost"
-              size="sm"
-              onClick={() => scrollToSection(sec.id)}
-              className="h-7 shrink-0 rounded-full px-2.5 text-xs text-fg-secondary hover:bg-white/8 hover:text-fg"
-            >
-              {sec.label}
-            </Button>
-          ))}
+        <nav aria-label={loc.dsp.title} className="border-t border-line/60 pt-3">
+          <ScrollRow className="gap-1.5">
+            {jumpSections.map((sec) => (
+              <Button key={sec.id} variant="ghost" size="sm" onClick={() => scrollToSection(sec.id)} className="shrink-0">
+                {sec.label}
+              </Button>
+            ))}
+          </ScrollRow>
         </nav>
       </Card>
 
@@ -235,11 +225,7 @@ export const DspStudioView: React.FC<DspStudioViewProps> = (props) => {
       {/* Live FFT spectrum analyser paired directly with Preamp & 10-band graphic EQ */}
       <div id="dsp-eq" className="flex scroll-mt-4 flex-col gap-4">
         <Card variant="panel" padding="sm">
-          <SectionHeader
-            icon={<Activity />}
-            title={loc.dsp.spectrumTitle}
-            actions={<span className="font-mono text-xs text-fg-muted">{loc.dsp.spectrumMeta}</span>}
-          />
+          <SectionHeader icon={<Activity />} title={loc.dsp.spectrumTitle} />
           <SpectrumVisualizer
             isPlaying={status.state === 'Playing'}
             currentLang={props.language}

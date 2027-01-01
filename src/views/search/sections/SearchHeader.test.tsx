@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getTranslations } from '../../../i18n';
 import type { ProviderStatus } from '../../../types/integrations';
 import { SearchHeader } from './SearchHeader';
@@ -104,7 +104,7 @@ describe('SearchHeader', () => {
     const { onSelectProvider } = renderHeader();
 
     const jellyfin = screen.getByRole('tab', { name: /Jellyfin/ });
-    expect(within(jellyfin).getByRole('img', { name: copy.signedInBadge })).toBeTruthy();
+    expect(jellyfin.title).toContain(copy.signedInBadge);
     fireEvent.click(jellyfin);
     expect(onSelectProvider).toHaveBeenCalledWith('jellyfin');
 

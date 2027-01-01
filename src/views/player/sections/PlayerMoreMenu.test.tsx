@@ -57,6 +57,7 @@ function makeProps(overrides: Partial<PlayerMoreMenuProps> = {}): PlayerMoreMenu
     nowPlayingPlaylist: null,
     handleRemoveNowPlayingFromPlaylist: vi.fn(),
     setIsBigScreen: vi.fn(),
+    showMessage: vi.fn(),
     toggleMiniPlayer: vi.fn(),
     ...overrides,
   };

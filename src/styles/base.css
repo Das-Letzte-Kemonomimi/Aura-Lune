@@ -87,13 +87,9 @@
     font-size: calc(1rem + var(--font-delta));
     background-color: var(--bg-deep);
     color: var(--text-primary);
-    background-image:
-      radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--accent-purple) 12%, transparent) 0%, transparent 45%),
-      radial-gradient(circle at 85% 75%, color-mix(in srgb, var(--accent-cyan) 10%, transparent) 0%, transparent 40%),
-      radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--accent-pink) 5%, transparent) 0%, transparent 60%);
     transition:
-      background-color 0.3s ease,
-      color 0.3s ease;
+      background-color var(--transition-duration-slow) var(--ease-out),
+      color var(--transition-duration-slow) var(--ease-out);
   }
 
   /* ── Range sliders (audio & DSP) ─────────────────────────────────────────── */
@@ -111,10 +107,8 @@
     width: 1rem;
     height: 1rem;
     border-radius: 50%;
-    background: var(--range-color, linear-gradient(135deg, var(--accent-pink), var(--accent-purple)));
-    box-shadow: 0 0 0.625rem color-mix(in srgb, var(--range-color, var(--accent-pink)) 60%, transparent);
+    background: linear-gradient(135deg, var(--range-start, var(--range-color, var(--accent-purple))), var(--range-color, var(--accent-purple)));
     cursor: pointer;
-    transition: scale 0.1s ease;
   }
 
   input[type='range']::-webkit-slider-thumb:hover {
@@ -148,14 +142,13 @@
   textarea {
     appearance: none;
     color: var(--text-primary);
-    transition:
-      border-color 0.15s ease,
-      box-shadow 0.15s ease;
+    transition: border-color var(--transition-duration-fast) var(--ease-out);
   }
 
   /*
    * Text fields show the same purple ring as buttons and sliders. Theirs is a box-shadow rather
-   * than an outline, so a stray `outline-none` on a field cannot hide it.
+   * than an outline, so a stray `outline-none` on a field cannot hide it. An invalid field keeps
+   * its red edge while it has the focus (`--ring`, set by `components/ui/Field`).
    */
   input[type='text']:focus-visible,
   input[type='search']:focus-visible,
@@ -165,8 +158,8 @@
   input[type='email']:focus-visible,
   textarea:focus-visible {
     outline: none;
-    border-color: var(--accent-purple);
-    box-shadow: 0 0 0 2px var(--accent-purple);
+    border-color: var(--ring, var(--accent-purple));
+    box-shadow: 0 0 0 2px var(--ring, var(--accent-purple));
   }
 
   /* Same dimming as a disabled button or slider. */
@@ -184,13 +177,13 @@
 
   /*
    * ── Buttons ──────────────────────────────────────────────────────────────
-   * Hover lift and press use the individual `translate`/`scale` properties: Tailwind v4's
-   * `translate-*`/`scale-*` utilities set those same properties, so a utility on a button
-   * replaces the base motion instead of stacking on top of a `transform`.
+   * The press uses the individual `scale` property: Tailwind v4's `scale-*` utilities set that same
+   * property, so a utility on a button replaces the press instead of stacking on a `transform`.
    *
-   * Only colours are transitioned. The lift, press, brightness and glow apply at once: WebKitGTK
-   * repaints every frame of an animated `filter`, `box-shadow`, `translate` or `scale`, which
-   * dropped the player to half its frame rate while the pointer crossed the controls.
+   * Hover is a change of colour that each control states itself. Only colours are transitioned; the
+   * press applies at once: WebKitGTK repaints every frame of an animated `filter`, `box-shadow`,
+   * `translate` or `scale`, which dropped the player to half its frame rate while the pointer
+   * crossed the controls.
    */
   button,
   [role='button'] {
@@ -198,9 +191,9 @@
     cursor: pointer;
     outline: none;
     transition:
-      background-color 0.18s ease,
-      border-color 0.18s ease,
-      color 0.18s ease;
+      background-color var(--transition-duration-fast) var(--ease-out),
+      border-color var(--transition-duration-fast) var(--ease-out),
+      color var(--transition-duration-fast) var(--ease-out);
   }
 
   button:focus-visible,
@@ -209,42 +202,16 @@
     outline-offset: 2px;
   }
 
-  button:hover:not(:disabled),
-  [role='button']:hover:not([aria-disabled='true']) {
-    translate: 0 -1px;
-    filter: brightness(1.13);
-    box-shadow:
-      0 4px 14px rgba(0, 0, 0, 0.4),
-      0 0 12px var(--border-accent);
-  }
-
   button:active:not(:disabled),
   [role='button']:active:not([aria-disabled='true']) {
-    translate: 0 0;
     scale: 0.97;
-    filter: brightness(0.97);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
   }
 
   /*
-   * Stationary buttons: a lift and glow suit a free-standing action, not an item packed into a
-   * list. Buttons inside list/table rows, menu items and tabs only change colour, as does anything
-   * marked `data-stationary` (a button covering a whole card, or a row and its actions).
+   * Stationary buttons: a press suits a free-standing action, not an item packed into a list. Buttons
+   * inside list/table rows, menu items and tabs only change colour, as does anything marked
+   * `data-stationary` (a button covering a whole card, or a row and its actions).
    */
-  button[data-stationary]:hover:not(:disabled),
-  [data-stationary] button:hover:not(:disabled),
-  [role='option'] button:hover:not(:disabled),
-  [role='option'] [role='button']:hover:not([aria-disabled='true']),
-  tbody tr button:hover:not(:disabled),
-  tbody tr [role='button']:hover:not([aria-disabled='true']),
-  [role^='menuitem']:hover:not(:disabled),
-  button[role='option']:hover:not(:disabled),
-  [role='tab']:hover:not(:disabled) {
-    translate: none;
-    filter: none;
-    box-shadow: none;
-  }
-
   button[data-stationary]:active:not(:disabled),
   [data-stationary] button:active:not(:disabled),
   [role='option'] button:active:not(:disabled),
@@ -254,49 +221,28 @@
   [role^='menuitem']:active:not(:disabled),
   button[role='option']:active:not(:disabled),
   [role='tab']:active:not(:disabled) {
-    translate: none;
     scale: none;
-    filter: none;
-    box-shadow: none;
   }
 
   /*
-   * Settings → "button glow" off. `filter`/`box-shadow` are `!important` so they also beat
-   * `hover:shadow-*` utilities. `translate` is not: the higher specificity already cancels the
-   * base lift, and an important `none` would also wipe positioning utilities (`-translate-y-1/2`).
-   */
-  body.disable-button-glow button:hover:not(:disabled),
-  body.disable-button-glow [role='button']:hover:not([aria-disabled='true']) {
-    translate: none;
-    filter: none !important;
-    box-shadow: none !important;
-  }
-
-  /*
-   * Hover and press already skip disabled buttons (`:not(:disabled)`), so only glow is cleared
-   * here; `translate`/`scale` stay free for positioning utilities. No `pointer-events: none`: a
-   * disabled button fires no click anyway, and it keeps its `not-allowed` cursor and tooltip.
+   * The press already skips disabled buttons. No `pointer-events: none`: a disabled button fires no
+   * click anyway, and it keeps its `not-allowed` cursor and tooltip.
    */
   button:disabled,
   [role='button'][aria-disabled='true'] {
-    filter: none !important;
-    box-shadow: none !important;
     opacity: 0.45;
     cursor: not-allowed;
   }
 
-  /* Utilities still win over these, so positioning translates (`-translate-y-1/2`) survive. */
   @media (prefers-reduced-motion: reduce) {
     button,
     [role='button'],
     body {
       transition: none;
-      translate: none;
       scale: none;
     }
 
     input[type='range']::-webkit-slider-thumb {
-      transition: none;
       scale: none;
     }
   }

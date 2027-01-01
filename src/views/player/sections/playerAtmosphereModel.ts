@@ -1,5 +1,25 @@
 import type { Translations } from '../../../i18n';
 import type { AmbienceMode } from '../../../components/player/ambienceModes';
+import {
+  Aperture,
+  Ban,
+  Binary,
+  Butterfly,
+  Candle,
+  Circles,
+  CloudRain,
+  Confetti,
+  Droplets,
+  Feather,
+  Flame,
+  Flower,
+  type Icon,
+  Leaf,
+  Meteor,
+  Ripple,
+  Snowflake,
+  Sparkles,
+} from '../../../components/ui/icons';
 import { formatTime } from '../../../utils/timeFormat';
 
 /** Button label for each ambience effect; `off` shows the group name. */
@@ -25,6 +45,29 @@ export function ambienceName(loc: Translations, mode: AmbienceMode): string {
   };
   return names[mode];
 }
+
+const AMBIENCE_ICONS: Record<AmbienceMode, Icon> = {
+  off: Ban,
+  sakura: Flower,
+  momiji: Leaf,
+  feathers: Feather,
+  snow: Snowflake,
+  rain: CloudRain,
+  butterflies: Butterfly,
+  bubbles: Circles,
+  fireflies: Sparkles,
+  embers: Flame,
+  lanterns: Candle,
+  bokeh: Aperture,
+  neon_rain: Droplets,
+  matrix_rain: Binary,
+  meteor_shower: Meteor,
+  aurora: Ripple,
+  fireworks: Confetti,
+};
+
+/** Icon of each ambience effect: `const Icon = ambienceIcon(mode)`. */
+export const ambienceIcon = (mode: AmbienceMode): Icon => AMBIENCE_ICONS[mode];
 
 /** True while a sleep timer is counting down or set to stop at the end of the track. */
 export function isSleepTimerActive(remainingSec: number | null, targetMode: 'time' | 'end_of_track' | null): boolean {

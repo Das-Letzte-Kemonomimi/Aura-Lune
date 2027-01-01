@@ -1,12 +1,27 @@
-import React, { useState, useEffect, useCallback, useId, useRef } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { type CommandName, errorMessage, invoke } from '../../api/ipc';
 import { Bookmark, Plus, Trash2, Edit2, Play, Check, X, Clock, Scissors } from '../ui/icons';
 import { formatTimeMs, parseTimeToMs } from '../../utils/timeFormat';
-import { type Language, getTranslations } from '../../i18n';
+import { type Language, type Translations, getTranslations } from '../../i18n';
 import type { TrackBookmarkDto } from '../../types/player';
 import { currentPositionMs } from '../../state/livePlayback';
 import { fmt } from '../../utils/fmt';
-import { Button, Callout, Card, EmptyState, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell, Spinner, TextField, ConfirmDialog } from '../ui';
+import {
+  Button,
+  Callout,
+  Card,
+  CardOpenButton,
+  ConfirmButton,
+  EmptyState,
+  IconButton,
+  LeavingList,
+  LoadingBlock,
+  ModalBody,
+  ModalHeader,
+  ModalShell,
+  SectionHeader,
+  TextField,
+} from '../ui';
 
 interface TrackBookmarksModalProps {
   trackId: number;
@@ -21,7 +36,103 @@ interface TrackBookmarksModalProps {
   currentLang?: Language;
 }
 
-export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
+interface BookmarkRowProps {
+  bookmark: TrackBookmarkDto;
+  loc: Translations;
+  onSeek: () => void;
+  onSetAsLoop: TrackBookmarksModalProps['onSetAsLoop'];
+  /** False when it failed. */
+  onRename: (name: string) => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
+  /** Exports the music up to the next bookmark; the last one has none. */
+  exportSection: { label: string; run: () => void } | null;
+}
+
+/** One saved point. A click anywhere on it jumps there, except while its name is being edited. */
+function BookmarkRow({ bookmark, loc, onSeek, onSetAsLoop, onRename, onDelete, exportSection }: BookmarkRowProps) {
+  /** The name as typed, or null while it is only shown. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'rename' | 'delete' | null>(null);
+
+  const rename = async () => {
+    const name = draft?.trim();
+    if (!name) return;
+    setBusy('rename');
+    if (await onRename(name)) setDraft(null);
+    setBusy(null);
+  };
+  const remove = async () => {
+    setBusy('delete');
+    await onDelete();
+    setBusy(null);
+  };
+
+  return (
+    <Card padding="xs" interactive={draft === null} data-stationary className="relative flex items-center justify-between gap-2">
+      {draft === null ? (
+        <>
+          <CardOpenButton label={loc.trackBookmarks.seekAndPlay} onClick={onSeek} />
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Play size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-fg">{bookmark.name}</div>
+              <div className="font-mono text-xs text-accent-amber">{formatTimeMs(bookmark.position_ms)}</div>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <TextField
+            size="sm"
+            aria-label={loc.trackBookmarks.rename}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void rename()}
+            autoFocus
+            className="flex-1"
+          />
+          <IconButton size="sm" label={loc.trackBookmarks.saveName} busy={busy === 'rename'} onClick={() => void rename()}>
+            <Check />
+          </IconButton>
+          <IconButton size="sm" label={loc.common.cancel} onClick={() => setDraft(null)}>
+            <X />
+          </IconButton>
+        </div>
+      )}
+
+      <div className="relative z-2 flex shrink-0 items-center gap-1">
+        <Button size="sm" onClick={() => onSetAsLoop(bookmark.position_ms, null)} title={loc.trackBookmarks.setLoopA}>
+          A
+        </Button>
+        <Button size="sm" onClick={() => onSetAsLoop(null, bookmark.position_ms)} title={loc.trackBookmarks.setLoopB}>
+          B
+        </Button>
+        {exportSection && (
+          <IconButton size="sm" label={exportSection.label} onClick={exportSection.run}>
+            <Scissors />
+          </IconButton>
+        )}
+        {draft === null && (
+          <IconButton size="sm" label={loc.trackBookmarks.rename} onClick={() => setDraft(bookmark.name)}>
+            <Edit2 />
+          </IconButton>
+        )}
+        <IconButton
+          size="sm"
+          label={loc.trackBookmarks.deleteBookmark}
+          busy={busy === 'delete'}
+          onClick={() => void remove()}
+          className="hover:text-accent-red"
+        >
+          <Trash2 />
+        </IconButton>
+      </div>
+    </Card>
+  );
+}
+
+/** The saved points of a track, and a form that adds one. */
+export function TrackBookmarksModal({
   trackId,
   trackTitle,
   currentPositionMs: givenPositionMs,
@@ -32,19 +143,24 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   onExportRange,
   onSetAsLoop,
   currentLang = 'pl',
-}) => {
+}: TrackBookmarksModalProps) {
   const playingMs = () => currentPositionMs(givenPositionMs);
   const loc = getTranslations(currentLang);
   /** Null until they are loaded. */
   const [loaded, setLoaded] = useState<TrackBookmarkDto[] | null>(null);
   const bookmarks = loaded ?? [];
+  const [first, last] = [bookmarks[0], bookmarks[bookmarks.length - 1]];
   const [newBookmarkName, setNewBookmarkName] = useState('');
   const [newBookmarkTime, setNewBookmarkTime] = useState(() => `${playingMs()}ms`);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editingName, setEditingName] = useState('');
+  const [timeError, setTimeError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmingDeleteAll, setConfirmingDeleteAll] = useState(false);
   const titleId = useId();
+
+  const changeTime = (time: string) => {
+    setNewBookmarkTime(time);
+    setTimeError(null);
+  };
 
   // The next track may start while the dialog is open. A `key` would open the dialog anew, on top
   // of anything that was opened over it.
@@ -52,10 +168,8 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
   if (shownTrackId !== trackId) {
     setShownTrackId(trackId);
     setLoaded(null);
-    setNewBookmarkTime(`${playingMs()}ms`);
-    setEditingId(null);
+    changeTime(`${playingMs()}ms`);
     setError(null);
-    setConfirmingDeleteAll(false);
   }
 
   const trackIdRef = useRef(trackId);
@@ -94,32 +208,28 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
     const typedTime = newBookmarkTime.trim();
     const positionMs = typedTime ? parseTimeToMs(typedTime) : playingMs();
     if (positionMs === null) {
-      setError(loc.player.invalidTimeFormat);
+      setTimeError(loc.player.invalidTimeFormat);
       return;
     }
 
+    setAdding(true);
     const saved = await change('add_track_bookmark', {
       trackId,
       name,
       positionMs: Math.min(positionMs, durationMs || positionMs),
     });
+    setAdding(false);
     if (!saved) return;
     setNewBookmarkName('');
-    setNewBookmarkTime(`${playingMs()}ms`);
+    changeTime(`${playingMs()}ms`);
   };
 
-  const handleUpdateName = async (bookmarkId: number) => {
-    const name = editingName.trim();
-    if (name && (await change('update_track_bookmark', { bookmarkId, name }))) setEditingId(null);
-  };
-
-  const handleDeleteAll = async () => {
-    await change('delete_all_track_bookmarks', { trackId });
-    setConfirmingDeleteAll(false);
+  const exportRange = (from: TrackBookmarkDto, to: TrackBookmarkDto) => {
+    onExportRange(from.position_ms, to.position_ms);
+    onClose();
   };
 
   return (
-    <>
     <ModalShell onClose={onClose} layer="studio" size="md" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
@@ -130,12 +240,12 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-4">
-        {error && <Callout tone="danger" className="text-accent-red">{error}</Callout>}
+      <ModalBody>
+        {error && <Callout tone="danger">{error}</Callout>}
 
         {/* Form for adding a new marker */}
-        <Card variant="inset" padding="sm" className="flex flex-col gap-2.5">
-          <span className="text-ui font-semibold text-fg">{loc.trackBookmarks.addNewBookmark}</span>
+        <Card variant="inset" padding="sm" className="flex flex-col gap-3">
+          <SectionHeader title={loc.trackBookmarks.addNewBookmark} description={loc.trackBookmarks.quickAddTip} />
           <div className="grid grid-cols-[1fr_--spacing(35)] gap-2">
             <TextField
               aria-label={loc.trackBookmarks.namePlaceholder}
@@ -144,190 +254,104 @@ export const TrackBookmarksModal: React.FC<TrackBookmarksModalProps> = ({
               onChange={(e) => setNewBookmarkName(e.target.value)}
             />
             <div className="flex gap-1">
-              <TextField
-                mono
-                aria-label={loc.trackBookmarks.timePlaceholder}
-                placeholder={loc.trackBookmarks.timePlaceholder}
-                value={newBookmarkTime}
-                onChange={(e) => setNewBookmarkTime(e.target.value)}
-                className="px-2"
-              />
+              <div className="min-w-0 flex-1">
+                <TextField
+                  mono
+                  aria-label={loc.trackBookmarks.timePlaceholder}
+                  placeholder={loc.trackBookmarks.timePlaceholder}
+                  value={newBookmarkTime}
+                  onChange={(e) => changeTime(e.target.value)}
+                  error={timeError}
+                  className="px-2"
+                />
+              </div>
               <IconButton
                 variant="secondary"
                 label={loc.trackBookmarks.insertCurrentPos}
-                onClick={() => setNewBookmarkTime(`${playingMs()}ms`)}
+                onClick={() => changeTime(`${playingMs()}ms`)}
               >
                 <Clock />
               </IconButton>
             </div>
           </div>
-
-          <div className="mt-1 flex justify-end">
-            <Button variant="primary" onClick={handleAddBookmark}>
-              <Plus />
-              {loc.trackBookmarks.addBookmark}
-            </Button>
-          </div>
+          <Button variant="primary" busy={adding} onClick={() => void handleAddBookmark()} className="self-end">
+            <Plus />
+            {loc.trackBookmarks.addBookmark}
+          </Button>
         </Card>
 
-        {/* Bookmark list */}
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-ui font-semibold text-fg-secondary">
-              {loc.trackBookmarks.savedBookmarks} ({bookmarks.length})
-            </span>
-            {bookmarks.length > 0 && (
-              <Button variant="danger" size="sm" onClick={() => setConfirmingDeleteAll(true)}>
+        <SectionHeader
+          title={loc.trackBookmarks.savedBookmarks}
+          count={bookmarks.length || undefined}
+          actions={
+            bookmarks.length > 0 && (
+              // Another track may start while the question is open; it asked about the last one.
+              <ConfirmButton
+                key={trackId}
+                size="sm"
+                question={fmt(loc.trackBookmarks.deleteAllConfirm, String(bookmarks.length))}
+                confirmLabel={loc.trackBookmarks.deleteAll}
+                cancelLabel={loc.common.cancel}
+                onConfirm={() => change('delete_all_track_bookmarks', { trackId })}
+              >
                 <Trash2 />
                 {loc.trackBookmarks.deleteAll}
+              </ConfirmButton>
+            )
+          }
+        />
+
+        {bookmarks.length >= 2 && (
+          <Card variant="inset" padding="row" className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h4 className="text-ui font-semibold text-fg">{loc.trackBookmarks.exportRangeWithBookmarks}</h4>
+              <p className="text-xs text-fg-muted">{fmt(loc.trackBookmarks.rangeFirstToLast, first.name, last.name)}</p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  onSetAsLoop(first.position_ms, last.position_ms);
+                  onClose();
+                }}
+              >
+                {loc.trackBookmarks.abLoop}
               </Button>
-            )}
-          </div>
+              <Button size="sm" onClick={() => exportRange(first, last)}>
+                <Scissors /> {loc.trackBookmarks.export}
+              </Button>
+            </div>
+          </Card>
+        )}
 
-          {bookmarks.length >= 2 && (
-            <Callout tone="cyan" className="mb-1 flex items-center justify-between gap-3">
-              <div className="flex flex-col">
-                <span className="text-ui font-bold text-fg">{loc.trackBookmarks.exportRangeWithBookmarks}</span>
-                <span className="text-xs text-fg-muted">
-                  {fmt(loc.trackBookmarks.rangeFirstToLast, bookmarks[0].name, bookmarks[bookmarks.length - 1].name)}
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    onSetAsLoop(bookmarks[0].position_ms, bookmarks[bookmarks.length - 1].position_ms);
-                    onClose();
-                  }}
-                >
-                  {loc.trackBookmarks.abLoop}
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    onExportRange(bookmarks[0].position_ms, bookmarks[bookmarks.length - 1].position_ms);
-                    onClose();
-                  }}
-                >
-                  <Scissors /> {loc.trackBookmarks.export}
-                </Button>
-              </div>
-            </Callout>
-          )}
+        {!loaded && !error && <LoadingBlock label={loc.trackBookmarks.loading} />}
 
-          {!loaded && !error && <Spinner label={loc.trackBookmarks.loading} className="mx-auto my-4" />}
-
-          {loaded?.length === 0 && <EmptyState title={loc.trackBookmarks.noBookmarksFound} />}
-
-          {bookmarks.map((bm, idx) => (
-            <Card key={bm.id} padding="xs" className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <IconButton
-                  size="sm"
-                  label={loc.trackBookmarks.seekAndPlay}
-                  onClick={() => onSeek(bm.position_ms)}
-                >
-                  <Play />
-                </IconButton>
-
-                {editingId === bm.id ? (
-                  <div className="flex flex-1 items-center gap-1.5">
-                    <TextField
-                      size="sm"
-                      aria-label={loc.trackBookmarks.rename}
-                      value={editingName}
-                      onChange={(e) => setEditingName(e.target.value)}
-                      autoFocus
-                      className="flex-1"
-                    />
-                    <IconButton
-                      size="sm"
-                      label={loc.common.save}
-                      onClick={() => handleUpdateName(bm.id)}
-                    >
-                      <Check />
-                    </IconButton>
-                    <IconButton size="sm" label={loc.common.cancel} onClick={() => setEditingId(null)}>
-                      <X />
-                    </IconButton>
-                  </div>
-                ) : (
-                  <div className="flex min-w-0 flex-col">
-                    <span className="truncate text-sm font-semibold text-fg">{bm.name}</span>
-                    <span className="font-mono text-xs text-accent-amber">{formatTimeMs(bm.position_ms)}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  size="sm"
-                  onClick={() => onSetAsLoop(bm.position_ms, null)}
-                  title={loc.trackBookmarks.setLoopA}
-                >
-                  A
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => onSetAsLoop(null, bm.position_ms)}
-                  title={loc.trackBookmarks.setLoopB}
-                >
-                  B
-                </Button>
-                {idx < bookmarks.length - 1 && (
-                  <IconButton
-                    size="sm"
-                    label={fmt(loc.trackBookmarks.exportSection, bm.name, bookmarks[idx + 1].name)}
-                    onClick={() => {
-                      onExportRange(bm.position_ms, bookmarks[idx + 1].position_ms);
-                      onClose();
-                    }}
-                  >
-                    <Scissors />
-                  </IconButton>
-                )}
-                {editingId !== bm.id && (
-                  <IconButton
-                    size="sm"
-                    label={loc.trackBookmarks.rename}
-                    onClick={() => {
-                      setEditingId(bm.id);
-                      setEditingName(bm.name);
-                    }}
-                  >
-                    <Edit2 />
-                  </IconButton>
-                )}
-                <IconButton
-                  size="sm"
-                  label={loc.trackBookmarks.deleteBookmark}
-                  onClick={() => void change('delete_track_bookmark', { bookmarkId: bm.id })}
-                  className="hover:text-accent-red"
-                >
-                  <Trash2 />
-                </IconButton>
-              </div>
-            </Card>
-          ))}
+        <div>
+          {/* Another track has other bookmarks: those of the last one do not fade out. */}
+          <LeavingList key={trackId} items={bookmarks} keyOf={(bm) => bm.id}>
+            {(bm) => {
+              // A row that is fading out is no longer in the list, and finds the first one here.
+              const next = bookmarks.at(bookmarks.indexOf(bm) + 1);
+              return (
+                <BookmarkRow
+                  bookmark={bm}
+                  loc={loc}
+                  onSeek={() => onSeek(bm.position_ms)}
+                  onSetAsLoop={onSetAsLoop}
+                  onRename={(name) => change('update_track_bookmark', { bookmarkId: bm.id, name })}
+                  onDelete={() => change('delete_track_bookmark', { bookmarkId: bm.id })}
+                  exportSection={
+                    next && next !== bookmarks[0]
+                      ? { label: fmt(loc.trackBookmarks.exportSection, bm.name, next.name), run: () => exportRange(bm, next) }
+                      : null
+                  }
+                />
+              );
+            }}
+          </LeavingList>
+          {loaded?.length === 0 && <EmptyState icon={<Bookmark />} title={loc.trackBookmarks.noBookmarksFound} />}
         </div>
       </ModalBody>
-
-      <ModalFooter className="justify-between">
-        <span className="text-xs text-fg-muted">{loc.trackBookmarks.quickAddTip}</span>
-        <Button onClick={onClose}>{loc.common.close}</Button>
-      </ModalFooter>
     </ModalShell>
-    {/* A sibling of the dialog, so Escape closes only the confirmation. */}
-    <ConfirmDialog
-      open={confirmingDeleteAll}
-      onClose={() => setConfirmingDeleteAll(false)}
-      onConfirm={handleDeleteAll}
-      icon={<Trash2 size={20} />}
-      title={loc.trackBookmarks.deleteAll}
-      message={fmt(loc.trackBookmarks.deleteAllConfirm, String(bookmarks.length))}
-      confirmLabel={loc.trackBookmarks.deleteAllConfirmYes}
-      cancelLabel={loc.common.cancel}
-    />
-    </>
   );
-};
+}

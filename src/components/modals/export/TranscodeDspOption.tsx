@@ -7,7 +7,7 @@ export function TranscodeDspOption({ loc, transcode, status, reverbEnabled, reve
   const pitch = status.pitch_semitones;
   return (
     <ToggleCard
-      icon={<Wand2 size={20} />}
+      icon={<Wand2 />}
       tone="cyan"
       title={loc.settings.transcodeApplyDsp}
       description={loc.settings.transcodeApplyDspDesc}
@@ -17,18 +17,18 @@ export function TranscodeDspOption({ loc, transcode, status, reverbEnabled, reve
       {transcode.transcodeApplyDsp && (
         <div className="flex flex-wrap gap-2">
           <Badge tone="cyan" mono>
-            Pitch: {pitch > 0 ? '+' : ''}
+            {loc.dsp.pitchShort}: {pitch > 0 ? '+' : ''}
             {pitch.toFixed(1)} st
           </Badge>
           <Badge tone="cyan" mono>
-            Tempo: {status.tempo_ratio.toFixed(2)}x
+            {loc.dsp.tempoShort}: {status.tempo_ratio.toFixed(2)}x
           </Badge>
           <Badge tone="cyan" mono>
-            Speed: {status.rate_ratio.toFixed(2)}x
+            {loc.dsp.speed}: {status.rate_ratio.toFixed(2)}x
           </Badge>
           {reverbEnabled && (
             <Badge tone="cyan" mono>
-              Reverb: {Math.round(reverbLevel * 100)}%
+              {loc.audioPath.stages.reverb}: {Math.round(reverbLevel * 100)}%
             </Badge>
           )}
         </div>

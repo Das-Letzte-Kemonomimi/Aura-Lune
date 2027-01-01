@@ -148,6 +148,18 @@ describe('MusicAnalysisModal: a track change', () => {
     expect(screen.queryAllByText('G').length).toBeGreaterThan(0);
   });
 
+  it('copies the chords and says so', async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'export_chords_file' ? 'C | G' : chordsOf(1, 'C')));
+    render(modal(1, 'chords'));
+
+    fireEvent.click(await screen.findByRole('button', { name: getTranslations('en').player.copyChords }));
+    expect(await screen.findByRole('button', { name: getTranslations('en').common.copied })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith('C | G');
+    vi.unstubAllGlobals();
+  });
+
   it('shows a renamed chord with the quality the backend gives it', async () => {
     let chord = 'C';
     invokeMock.mockImplementation(async (cmd: string, args?: { overridesJson: string }) => {

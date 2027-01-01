@@ -39,7 +39,6 @@ const card: AudioCard = {
 function renderView(patch: Partial<OutputSettingsViewProps> = {}) {
   const props: OutputSettingsViewProps = {
     loc,
-    onOpenHealthCheck: vi.fn(),
     onRefreshDevices: vi.fn(),
     onRefreshOutputs: vi.fn(),
     onSelectOutput: vi.fn(),

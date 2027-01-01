@@ -52,7 +52,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
   return (
     <header
       ref={barRef}
-      className="group/bar relative z-30 mb-3 flex min-w-0 shrink-0 items-center gap-3 rounded-2xl border border-line bg-ink/80 px-2.5 py-1.5 shadow-panel"
+      className="group/bar relative z-30 mr-1.5 mb-3 flex min-w-0 shrink-0 items-center gap-3 rounded-2xl border border-line bg-ink/80 px-2.5 py-1.5 shadow-panel"
     >
       {/* App logo and name */}
       <div className="flex shrink-0 items-center gap-2">
@@ -95,7 +95,7 @@ export const AppHeader: React.FC<AppHeaderProps> = React.memo(({
         <IconButton
           size="toolbar"
           label={loc.settings.title}
-          title={updateTitle ? `${loc.settings.title} — ${updateTitle}` : loc.settings.title}
+          title={updateTitle ? `${loc.settings.title} · ${updateTitle}` : loc.settings.title}
           onClick={onOpenSettings}
           aria-haspopup="dialog"
           {...settingsHoverIntent}

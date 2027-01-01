@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Keyboard, RotateCcw } from '../../components/ui/icons';
-import { Badge, Button, Callout, IconButton, Kbd, SettingRow, SettingsGroup } from '../../components/ui';
+import { Badge, Button, Callout, ConfirmButton, IconButton, Kbd, SettingRow, SettingsGroup } from '../../components/ui';
 import { useKeyboardLayout, useShortcutBindings } from '../../hooks/useShortcutBindings';
 import { type Translations } from '../../i18n';
 import { fmt } from '../../utils/fmt';
@@ -35,7 +35,6 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
   const keyNames = useMemo(() => keyNamesFor(loc), [loc]);
   const [capturing, setCapturing] = useState<ShortcutActionId | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [confirmingResetAll, setConfirmingResetAll] = useState(false);
 
   // While a row waits for a key, every key press is taken here, before the app's own shortcuts and
   // before a dialog's Esc handler see it (the listener sits first in the capture phase).
@@ -100,8 +99,6 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
         <span className="flex items-center gap-2">
           <Button
             size="sm"
-            variant="tinted"
-            tone="amber"
             onClick={() => {
               swapBindings(notice.id, notice.binding, notice.other, notice.collided);
               setNotice(null);
@@ -117,38 +114,27 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
     );
   };
 
-  const resetAllControl = confirmingResetAll ? (
-    <>
-      <span className="text-xs text-fg-muted">{loc.shortcuts.resetAllConfirm}</span>
-      <Button
-        size="sm"
-        variant="danger"
-        onClick={() => {
-          resetAll();
-          setCapturing(null);
-          setNotice(null);
-          setConfirmingResetAll(false);
-        }}
-      >
-        {loc.common.confirm}
-      </Button>
-      <Button size="sm" onClick={() => setConfirmingResetAll(false)}>
-        {loc.common.cancel}
-      </Button>
-    </>
-  ) : (
-    <Button size="sm" disabled={!hasCustomKeys} onClick={() => setConfirmingResetAll(true)}>
-      <RotateCcw />
-      {loc.shortcuts.resetAll}
-    </Button>
-  );
-
   return (
     <SettingsPage
       title={loc.shortcuts.title}
       description={loc.shortcuts.editorHint}
       icon={<Keyboard />}
-      actions={resetAllControl}
+      actions={
+        <ConfirmButton
+          variant="secondary"
+          disabled={!hasCustomKeys}
+          question={loc.shortcuts.resetAllConfirm}
+          confirmLabel={loc.shortcuts.resetAll}
+          cancelLabel={loc.common.cancel}
+          onConfirm={() => {
+            resetAll();
+            setCapturing(null);
+            setNotice(null);
+          }}
+        >
+          <RotateCcw /> {loc.shortcuts.resetAll}
+        </ConfirmButton>
+      }
     >
       {SHORTCUT_CATEGORIES.map((category) => (
         <SettingsGroup key={category} label={shortcutCategoryLabel(category, loc)}>
@@ -169,7 +155,7 @@ export const ShortcutsSettingsView: React.FC<ShortcutsSettingsViewProps> = ({ lo
                     </span>
                   ) : (
                     <span className="flex items-center gap-2">
-                      {isCustomized(action.id) && <Badge tone="cyan">{loc.shortcuts.customBadge}</Badge>}
+                      {isCustomized(action.id) && <Badge>{loc.shortcuts.customBadge}</Badge>}
                       <Button
                         size="sm"
                         variant={isCapturing ? 'tinted' : 'secondary'}

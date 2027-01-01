@@ -9,7 +9,7 @@ interface MarkdownTextProps {
 }
 
 /** Monospace chip; `em` keeps it proportional to the surrounding text size. */
-const CODE_CLASS = 'rounded-sm bg-white/10 px-1.5 py-px font-mono text-[0.875em]';
+const CODE_CLASS = 'rounded-md bg-white/10 px-1.5 py-px font-mono text-[0.875em]';
 
 function renderInline(
   nodes: InlineNode[],
@@ -36,7 +36,7 @@ function renderInline(
           <a
             key={i}
             href={node.href}
-            className="cursor-pointer text-accent-cyan underline"
+            className="cursor-pointer text-accent-cyan underline hover:text-fg"
             onClick={(e) => {
               e.preventDefault();
               onOpenLink(node.href);

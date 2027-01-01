@@ -50,13 +50,13 @@ function Stepper({ name, shortName, value, changed, resetLabel, stepText, canDec
         disabled={!changed}
         title={changed ? resetLabel : name}
         className={cn(
-          'inline-flex min-w-26 items-center justify-center gap-1.5 rounded-sm px-1 text-xs whitespace-nowrap disabled:opacity-100',
+          'inline-flex min-w-26 items-center justify-center gap-1.5 rounded-md px-1 text-xs whitespace-nowrap not-disabled:hover:text-fg disabled:opacity-100',
           changed ? 'text-lit-cyan' : 'text-fg-secondary',
         )}
       >
         {shortName}
         <span className="font-mono font-semibold tabular-nums">{value}</span>
-        {changed && <RotateCcw size={11} />}
+        {changed && <RotateCcw size={12} />}
       </button>
       <IconButton size="xs" label={`${name} +${stepText}`} disabled={!canIncrease} onClick={onIncrease}>
         <Plus />
@@ -102,12 +102,19 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
   const stepTempo = (delta: number) => handleTempoChange(clamp(Math.round((tempo + delta) * 100) / 100, minTempo, maxTempo));
   const vibes = vibeItems(loc);
   const activeVibe = vibes.find((v) => v.id === activeDspVibe);
+  const VibeIcon = activeVibe?.icon ?? Sparkles;
 
   return (
     <div ref={rowRef} className="group/sound flex min-w-0 items-center gap-2 px-3 py-1 data-[trim~=wrap]:flex-wrap">
       <KitGroup label={loc.player.vibes} className="group-data-[trim~=vibes]/sound:hidden">
         {vibes.map((v) => (
-          <KitButton key={v.id} pressed={activeDspVibe === v.id} title={v.desc} onClick={() => void handleApplyDspVibe(v.id)}>
+          <KitButton
+            key={v.id}
+            icon={<v.icon />}
+            pressed={activeDspVibe === v.id}
+            title={v.desc}
+            onClick={() => void handleApplyDspVibe(v.id)}
+          >
             {v.label}
           </KitButton>
         ))}
@@ -122,7 +129,7 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
           label={loc.player.vibes}
           trigger={
             <KitButton
-              icon={<Sparkles />}
+              icon={<VibeIcon />}
               pressed={Boolean(activeVibe)}
               aria-haspopup="listbox"
               aria-expanded={vibesOpen}
@@ -137,6 +144,7 @@ export const PlayerSoundRow: React.FC<PlayerSoundRowProps> = React.memo(({
             <MenuItem
               key={v.id}
               option
+              icon={<v.icon />}
               selected={activeDspVibe === v.id}
               title={v.desc}
               onClick={() => void handleApplyDspVibe(v.id)}

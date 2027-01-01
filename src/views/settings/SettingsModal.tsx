@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Settings, Palette, Play, Music, Plug, Globe, Save, Download, Info, Wrench, Keyboard, Speaker, Cpu, Search, X, Disc3 } from '../../components/ui/icons';
 import type { Translations } from '../../i18n';
 import { SETTINGS_TABS, type SettingsTab } from '../../types/navigation';
+import { cn } from '../../utils/cn';
+import { SettingsStepContext, type OpenStep } from './settingsStepContext';
 import {
   IconButton,
   ModalBody,
@@ -15,7 +17,7 @@ import {
 
 const TAB_KEYWORDS: Record<SettingsTab, string> = {
   general: 'language tray notifications startup onboarding album playback mode',
-  appearance: 'theme import export wallpaper blur overlay glow ui scale icon volume osd',
+  appearance: 'theme import export wallpaper blur overlay ui scale icon volume osd',
   player: 'now playing stage cover vinyl tape vu clock visualizer waveform ambience particles lyrics japanese romaji desktop overlay fullscreen full screen backdrop',
   shortcuts: 'hotkeys keybindings keyboard shortcuts bind',
   playback: 'gapless crossfade replaygain normalization queue shuffle loop fade',
@@ -77,7 +79,7 @@ export interface SettingsModalProps {
   activeTab: SettingsTab;
   onSelectTab: (tab: SettingsTab) => void;
   loc: Translations;
-  /** Shows the update badge in the top-right corner of the Updates tab. */
+  /** Shows the update badge on the Updates tab. */
   updateAvailable: boolean;
   /** Displayed subtly at the bottom of the Settings navigation rail. */
   appVersion: string;
@@ -94,6 +96,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   children,
 }) => {
   const contentRef = useRef<HTMLDivElement>(null);
+  const [stepSlot, setStepSlot] = useState<HTMLElement | null>(null);
+  const [step, setStep] = useState<OpenStep | null>(null);
+  const stepHost = useMemo(() => ({ slot: stepSlot, setStep }), [stepSlot]);
+  const isBusy = step?.busy ?? false;
+  const opener = step?.opener;
   const [searchQuery, setSearchQuery] = useState('');
   const groups = navGroups(loc, updateAvailable, searchQuery.trim().toLowerCase());
   const firstMatch = groups.at(0)?.items.at(0);
@@ -103,21 +110,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [activeTab]);
 
+  // Back from a step: the page is where it was, so the focus returns to the button that opened it.
+  useEffect(() => {
+    if (!(opener instanceof HTMLElement)) return;
+    return () => opener.focus({ preventScroll: true });
+  }, [opener]);
+
+  const close = () => {
+    if (!isBusy) onClose();
+  };
+  const leaveStepOrClose = () => {
+    if (isBusy) return;
+    if (step) step.onBack();
+    else onClose();
+  };
+  const selectTab = (tab: SettingsTab) => {
+    if (step && tab === activeTab) step.onBack();
+    else onSelectTab(tab);
+  };
+
   return (
-    <ModalShell onClose={onClose} size="3xl" labelledBy="settings-title" className="h-[min(88vh,53.75rem)] max-h-[90vh]">
+    <ModalShell onClose={leaveStepOrClose} size="3xl" labelledBy="settings-title" className="h-[min(88vh,53.75rem)] max-h-[90vh]">
       <ModalHeader
         titleId="settings-title"
         title={loc.settings.title}
         subtitle={loc.settings.subtitle}
         icon={<Settings size={22} />}
-        onClose={onClose}
+        onClose={close}
         closeLabel={loc.settings.close}
       />
 
       {/* Rail on wide windows, a scrollable strip below 3xl. Only the content column scrolls. */}
       <div className="@container flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1 flex-col @3xl:flex-row">
-          <div className="flex shrink-0 flex-col border-b border-line p-2 @3xl:w-56 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-4">
+          <div
+            inert={isBusy}
+            className="flex shrink-0 flex-col border-b border-line p-2 @3xl:w-56 @3xl:overflow-y-scroll @3xl:border-r @3xl:border-b-0 @3xl:p-4 @3xl:pr-2.5"
+          >
             <div className="mb-2 @3xl:mb-3">
               <TextField
                 size="sm"
@@ -126,7 +155,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && firstMatch) {
                     e.preventDefault();
-                    onSelectTab(firstMatch.id);
+                    selectTab(firstMatch.id);
                   } else if (e.key === 'Escape' && searchQuery) {
                     e.stopPropagation();
                     setSearchQuery('');
@@ -149,7 +178,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <SettingsNav
                 groups={groups}
                 value={activeTab}
-                onChange={onSelectTab}
+                onChange={selectTab}
                 label={loc.settings.title}
                 tabId={tabElementId}
                 panelId={TAB_PANEL_ID}
@@ -158,33 +187,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="px-2 py-4 text-center text-xs text-fg-muted">{loc.commandPalette.noResults}</div>
             )}
 
-            {(appVersion || updateAvailable) && (
-              <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 px-2 pt-2.5 @3xl:mt-auto @3xl:pt-3">
-                {appVersion && (
-                  <span className="font-mono text-2xs font-semibold tracking-wide text-fg-muted">v{appVersion}</span>
-                )}
-                {updateAvailable && (
-                  <button
-                    type="button"
-                    data-testid="settings-rail-update-btn"
-                    onClick={() => onSelectTab('updates')}
-                    className="inline-flex items-center rounded-md border border-accent-green/35 bg-accent-green/15 px-1.5 py-0.5 text-2xs leading-none font-bold text-accent-green hover:bg-accent-green/25"
-                  >
-                    {loc.updates.badge}
-                  </button>
-                )}
+            {appVersion && (
+              <div className="mt-2 border-t border-line/70 px-2 pt-2.5 font-mono text-2xs font-semibold tracking-wide text-fg-muted @3xl:mt-auto @3xl:pt-3">
+                v{appVersion}
               </div>
             )}
           </div>
-          <ModalBody
-            ref={contentRef}
+          <div
             role="tabpanel"
             id={TAB_PANEL_ID}
             aria-labelledby={tabElementId(activeTab)}
-            className="min-w-0 flex-1 p-4 sm:p-6"
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
           >
-            {children}
-          </ModalBody>
+            {/* Kept in place behind an open step, so it comes back with its state and scroll position. */}
+            <ModalBody ref={contentRef} inert={step !== null} className={cn('p-4 sm:p-6', step && 'invisible')}>
+              <SettingsStepContext value={stepHost}>{children}</SettingsStepContext>
+            </ModalBody>
+            <div ref={setStepSlot} />
+          </div>
         </div>
       </div>
     </ModalShell>

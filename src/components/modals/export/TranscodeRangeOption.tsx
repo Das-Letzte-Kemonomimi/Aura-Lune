@@ -1,8 +1,7 @@
 import { useId } from 'react';
 import { Scissors, Repeat, Bookmark, AlertTriangle } from '../../ui/icons';
 import { currentPositionMs } from '../../../state/livePlayback';
-import { Badge, Button, Card, TextField, ToggleCard, type Tone } from '../../ui';
-import { textTones } from '../../ui/tones';
+import { Badge, Button, Card, FieldLabel, TextField, ToggleCard } from '../../ui';
 import { findBookmarkRange } from '../../../utils/bookmarkRange';
 import { formatTimeMs, parseTimeToMs } from '../../../utils/timeFormat';
 import { cn } from '../../../utils/cn';
@@ -14,7 +13,7 @@ interface RangePointFieldProps {
   label: string;
   /** Resolved time shown next to the label. */
   resolved: string;
-  tone: Tone;
+  invalid?: boolean;
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
@@ -29,7 +28,7 @@ function RangePointField({
   letter,
   label,
   resolved,
-  tone,
+  invalid,
   value,
   placeholder,
   onChange,
@@ -41,13 +40,20 @@ function RangePointField({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between">
-        <label htmlFor={id} className={cn('text-ui font-semibold', textTones[tone])}>
+        <FieldLabel htmlFor={id} className="mb-0">
           {label}
-        </label>
+        </FieldLabel>
         <span className="font-mono text-xs text-fg-muted">{resolved}</span>
       </div>
       <div className="flex gap-1.5">
-        <TextField id={id} mono placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+        <TextField
+          id={id}
+          mono
+          aria-invalid={invalid}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
         <Button
           size="sm"
           onClick={() => onChange(formatTimeMs(currentPositionMs(status.position_ms)))}
@@ -56,13 +62,7 @@ function RangePointField({
           {loc.settings.transcodeSetCurrentTime}
         </Button>
         {loopPoint !== null && (
-          <Button
-            variant="tinted"
-            tone={tone}
-            size="sm"
-            onClick={() => onChange(formatTimeMs(loopPoint))}
-            title={loopTitle}
-          >
+          <Button size="sm" onClick={() => onChange(formatTimeMs(loopPoint))} title={loopTitle}>
             {letter}
           </Button>
         )}
@@ -97,10 +97,11 @@ export function TranscodeRangeOption(props: ExportFormProps) {
     onShowMessage(fmt(loc.settings.transcodeAppliedBookmarksMsg, from.name, start, to.name, end));
   };
 
+  const isBackwards = endMs !== null && endMs <= startMs;
   const hasLoop = loopPointA !== null || loopPointB !== null;
   return (
     <ToggleCard
-      icon={<Scissors size={20} />}
+      icon={<Scissors />}
       title={loc.settings.transcodeApplyRange}
       checked={transcodeApplyRange}
       onChange={transcode.setTranscodeApplyRange}
@@ -117,14 +118,14 @@ export function TranscodeRangeOption(props: ExportFormProps) {
           {(hasLoop || currentTrackBookmarks.length >= 2) && (
             <div className="flex flex-wrap items-center gap-2">
               {hasLoop && (
-                <Button variant="secondary" size="sm" onClick={applyLoop}>
+                <Button size="sm" onClick={applyLoop}>
                   <Repeat />
                   {loc.settings.transcodeFromPlayer} (A: {loopPointA !== null ? formatTimeMs(loopPointA) : '0ms'} → B:{' '}
                   {loopPointB !== null ? formatTimeMs(loopPointB) : '—'})
                 </Button>
               )}
               {currentTrackBookmarks.length >= 2 && (
-                <Button variant="secondary" size="sm" onClick={applyBookmarks}>
+                <Button size="sm" onClick={applyBookmarks}>
                   <Bookmark />
                   {fmt(loc.settings.transcodeApplySavedBookmarks, currentTrackBookmarks.length)}
                 </Button>
@@ -140,18 +141,16 @@ export function TranscodeRangeOption(props: ExportFormProps) {
                   <span className="font-semibold text-fg">{bm.name}</span>
                   <span className="font-mono text-accent-amber">({formatTimeMs(bm.position_ms)})</span>
                   <Button
-                    size="sm"
-                    className="px-1.5 py-0 text-xxs"
+                    size="xs"
                     onClick={() => setTranscodeRangeA(formatTimeMs(bm.position_ms))}
-                    title={`Set "${bm.name}" as point A`}
+                    title={fmt(loc.settings.transcodeMarkerAsPoint, bm.name, 'A')}
                   >
                     A
                   </Button>
                   <Button
-                    size="sm"
-                    className="px-1.5 py-0 text-xxs"
+                    size="xs"
                     onClick={() => setTranscodeRangeB(formatTimeMs(bm.position_ms))}
-                    title={`Set "${bm.name}" as point B`}
+                    title={fmt(loc.settings.transcodeMarkerAsPoint, bm.name, 'B')}
                   >
                     B
                   </Button>
@@ -165,7 +164,6 @@ export function TranscodeRangeOption(props: ExportFormProps) {
               letter="A"
               label={loc.settings.transcodePointA}
               resolved={formatTimeMs(startMs)}
-              tone="cyan"
               value={transcodeRangeA}
               placeholder={loc.settings.transcodeStartPlaceholder}
               onChange={setTranscodeRangeA}
@@ -177,7 +175,7 @@ export function TranscodeRangeOption(props: ExportFormProps) {
               letter="B"
               label={loc.settings.transcodePointB}
               resolved={endMs !== null ? formatTimeMs(endMs) : loc.settings.transcodeEndOfTrack}
-              tone="pink"
+              invalid={isBackwards}
               value={transcodeRangeB}
               placeholder={loc.settings.transcodeTimePlaceholder}
               onChange={setTranscodeRangeB}
@@ -188,7 +186,7 @@ export function TranscodeRangeOption(props: ExportFormProps) {
           </div>
 
           {/* Range summary and validation */}
-          {endMs !== null && endMs <= startMs ? (
+          {isBackwards ? (
             <div role="alert" className="flex items-center gap-1.5 text-xs font-semibold text-accent-red">
               <AlertTriangle size={14} />
               <span>{loc.settings.transcodeEndMustBeGreater}</span>

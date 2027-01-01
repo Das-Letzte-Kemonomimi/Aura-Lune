@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { errorMessage } from '../../api/ipc';
 import { AlertTriangle, Check, Copy, Download, FileText, FolderOpen, Terminal, Trash2 } from '../../components/ui/icons';
-import { Badge, Button, Callout, SettingRow, SettingsGroup } from '../../components/ui';
+import { Button, Callout, SettingRow, SettingsGroup } from '../../components/ui';
+import { useRunningAction } from '../../hooks/useRunningAction';
 import type { Translations } from '../../i18n';
 import {
   clearDiagnosticLogs,
@@ -20,11 +21,13 @@ export interface DiagnosticsSectionProps {
   showMessage?: (msg: string, isError?: boolean) => void;
 }
 
+type DiagnosticsAction = 'export' | 'copy' | 'folder' | 'clear' | 'verbose';
+
 /** Crash & diagnostic log controls mounted under Settings → About. */
 export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({ loc, showMessage }) => {
   const t = loc.settings.diagnostics;
   const [status, setStatus] = useState<LogStatus | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
+  const { run, buttonState } = useRunningAction<DiagnosticsAction>();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -39,46 +42,44 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({ loc, sho
   }, [copied]);
 
   /** Runs one action at a time; `action` returns the message to show. */
-  const run = async (errorText: string, action: () => Promise<string | null>) => {
-    setIsBusy(true);
-    try {
-      const message = await action();
-      if (message) showMessage?.(message, false);
-    } catch (e: unknown) {
-      showMessage?.(`${errorText}: ${errorMessage(e)}`, true);
-    } finally {
-      setIsBusy(false);
-    }
-  };
+  const attempt = (name: DiagnosticsAction, errorText: string, action: () => Promise<string | null>) =>
+    run(name, async () => {
+      try {
+        const message = await action();
+        if (message) showMessage?.(message, false);
+      } catch (e: unknown) {
+        showMessage?.(`${errorText}: ${errorMessage(e)}`, true);
+      }
+    });
 
   const exportLogs = () =>
-    run(t.exportError, async () => {
+    attempt('export', t.exportError, async () => {
       const savedPath = await exportDiagnosticLogs();
       getLogStatus().then(setStatus, () => {});
       return savedPath ? t.exportSuccess.replace('{{path}}', () => savedPath) : null;
     });
 
   const copyReport = () =>
-    run(t.copyError, async () => {
+    attempt('copy', t.copyError, async () => {
       await navigator.clipboard.writeText(await getDiagnosticReport(true));
       setCopied(true);
       return t.copySuccess;
     });
 
   const openFolder = () =>
-    run(t.openFolderError, async () => {
+    attempt('folder', t.openFolderError, async () => {
       await openLogsFolder();
       return null;
     });
 
   const clearLogs = () =>
-    run(t.clearError, async () => {
+    attempt('clear', t.clearError, async () => {
       setStatus(await clearDiagnosticLogs());
       return t.clearSuccess;
     });
 
   const toggleVerbose = (enabled: boolean) =>
-    run(t.verboseTitle, async () => {
+    attempt('verbose', t.verboseTitle, async () => {
       const isVerbose = await setVerboseLogging(enabled);
       setStatus((prev) => prev && { ...prev, verbose_enabled: isVerbose });
       return isVerbose ? t.verboseEnabled : t.verboseDisabled;
@@ -87,8 +88,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({ loc, sho
   return (
     <SettingsGroup label={t.groupTitle}>
       {status?.has_recent_crash && (
-        <Callout tone="amber" icon={<AlertTriangle size={18} />}>
-          <h4 className="mb-0.5 text-sm font-extrabold text-accent-amber">{t.recentCrashTitle}</h4>
+        <Callout tone="amber" icon={<AlertTriangle />} title={t.recentCrashTitle} className="m-3">
           <p className="text-xs leading-normal text-fg-muted">{t.recentCrashDesc}</p>
         </Callout>
       )}
@@ -96,39 +96,46 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({ loc, sho
       <SettingRow
         compact
         icon={<FileText size={18} />}
-        title={
-          <span className="flex flex-wrap items-center gap-2">
-            {t.groupTitle}
-            {status && (
-              <Badge mono>
-                {t.usage
-                  .replace('{{used}}', formatBytes(status.total_bytes))
-                  .replace('{{max}}', formatBytes(status.max_total_bytes))}
-              </Badge>
-            )}
-          </span>
+        title={t.reportTitle}
+        control={
+          status && (
+            <span className="font-mono text-xs text-fg-muted">
+              {t.usage
+                .replace('{{used}}', formatBytes(status.total_bytes))
+                .replace('{{max}}', formatBytes(status.max_total_bytes))}
+            </span>
+          )
         }
         description={
           <>
             {t.description}
-            <span className="mt-1 block text-xs text-fg-muted">{t.privacyNote}</span>
+            <span className="mt-1 block">{t.privacyNote}</span>
           </>
         }
       >
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={isBusy} onClick={() => void exportLogs()}>
+          <Button size="sm" onClick={() => void exportLogs()} {...buttonState('export')}>
             <Download />
             {t.exportBtn}
           </Button>
-          <Button size="sm" disabled={isBusy} onClick={() => void copyReport()}>
+          <Button
+            size="sm"
+            variant={copied ? 'tinted' : 'secondary'}
+            tone="green"
+            onClick={() => void copyReport()}
+            {...buttonState('copy')}
+          >
             {copied ? <Check /> : <Copy />}
-            {copied ? t.copiedBtn : t.copyBtn}
+            {t.copyBtn}
           </Button>
-          <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => void openFolder()}>
+          <span role="status" className="sr-only">
+            {copied && t.copiedBtn}
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => void openFolder()} {...buttonState('folder')}>
             <FolderOpen />
             {t.openFolderBtn}
           </Button>
-          <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => void clearLogs()}>
+          <Button size="sm" variant="ghost" onClick={() => void clearLogs()} {...buttonState('clear')}>
             <Trash2 />
             {t.clearBtn}
           </Button>
@@ -140,7 +147,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({ loc, sho
         title={t.verboseTitle}
         description={t.verboseDesc}
         checked={status?.verbose_enabled ?? false}
-        disabled={isBusy || status === null}
+        disabled={status === null || buttonState('verbose').disabled}
         onChange={(checked) => void toggleVerbose(checked)}
       />
     </SettingsGroup>

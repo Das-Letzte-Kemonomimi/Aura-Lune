@@ -18,8 +18,6 @@ afterEach(() => {
 
 const props: AppearanceSettingsViewProps = {
   loc,
-  buttonGlowEnabled: true,
-  onToggleGlow: vi.fn(),
   uiScale: 1,
   onResetScale: vi.fn(),
   onSelectScale: vi.fn(),
@@ -158,7 +156,7 @@ describe('AppearanceSettingsView background', () => {
     expect(previewDiv).not.toBeNull();
     expect(container.querySelector('video')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: loc.common.remove }));
+    fireEvent.click(screen.getByRole('button', { name: loc.settings.removeWallpaper }));
     expect(onRemoveBgImage).toHaveBeenCalledTimes(1);
   });
 

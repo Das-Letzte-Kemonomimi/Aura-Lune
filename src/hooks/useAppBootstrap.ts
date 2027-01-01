@@ -15,8 +15,8 @@ export interface UseAppBootstrapOptions extends UseFileDropOptions {
 /** Maximum time the startup splash waits for IPC initializers before revealing the UI. */
 export const BOOT_SAFETY_TIMEOUT_MS = 4500;
 
-/** Fade-out duration for the startup splash overlay before unmounting. */
-export const BOOT_EXIT_DURATION_MS = 280;
+/** How long the startup splash fades before it unmounts: `duration-slow`, its fade in `StartupSplash`. */
+export const BOOT_EXIT_DURATION_MS = 300;
 
 const BOOT_STAGES = ['themes', 'settings', 'devices', 'queue', 'library'] as const;
 

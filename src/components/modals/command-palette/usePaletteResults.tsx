@@ -61,7 +61,7 @@ export function usePaletteResults(options: PaletteResultsOptions): CommandItem[]
       id: `track-${track.id}`,
       type: 'track',
       title: track.title,
-      subtitle: [track.artist, track.album_artist].filter(Boolean).join(' • '),
+      subtitle: [track.artist, track.album_artist].filter(Boolean).join(' · '),
       icon: <Music size={18} />,
       badge: track.format.toUpperCase(),
       run: () => onPlayTrack(track),
@@ -78,7 +78,7 @@ export function usePaletteResults(options: PaletteResultsOptions): CommandItem[]
         title: album.title,
         subtitle: album.album_artist,
         icon: <Disc size={18} />,
-        badge: album.year ? String(album.year) : 'Album',
+        badge: album.year ? String(album.year) : undefined,
         run: onOpenLibrary,
       })),
   ].slice(0, MAX_RESULTS);

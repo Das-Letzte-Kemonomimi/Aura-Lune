@@ -32,11 +32,9 @@ function useSteadyRecap(selection: RangeSelection) {
 }
 
 const LoadError: React.FC<{ message: string; onRetry: () => void; loc: Translations }> = ({ message, onRetry, loc }) => (
-  <Callout tone="danger" icon={<AlertTriangle size={16} />} className="pointer-events-auto max-w-md">
+  <Callout tone="danger" icon={<AlertTriangle />} title={loc.stats.loadError} className="pointer-events-auto max-w-md">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <span>
-        <strong>{loc.stats.loadError}</strong> {message}
-      </span>
+      <span>{message}</span>
       <Button size="sm" onClick={onRetry}>
         {loc.stats.retry}
       </Button>
@@ -112,7 +110,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ onClose,
       return (
         <div className="pointer-events-auto flex flex-col items-center gap-4">
           <EmptyState
-            icon={<Sparkles size={22} />}
+            icon={<Sparkles />}
             title={loc.recapModal.noHistory}
             description={`${loc.recapModal.noHistoryDesc} ${loc.recapModal.emptyTip}`}
           />
@@ -134,7 +132,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ onClose,
         {loc.recapModal.title}
       </h2>
       <div
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden transition-colors duration-500 select-none"
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden transition-colors duration-ambient select-none"
         // The sleeve's ink replaces the theme's text colours, so the shared controls follow it too.
         style={{
           backgroundColor: paper,
@@ -156,7 +154,7 @@ export const AuraluneRecapModal: React.FC<AuraluneRecapModalProps> = ({ onClose,
           <div aria-hidden="true" className="absolute inset-0 z-0 cursor-pointer touch-none" {...surfaceHandlers} />
         )}
 
-        <div className={cn('relative z-10 flex items-center gap-3 p-4 transition-opacity duration-300', held && 'opacity-0')}>
+        <div className={cn('relative z-10 flex items-center gap-3 p-4 transition-opacity duration-slow', held && 'opacity-0')}>
           {current ? (
             <StoryProgress
               key={resetKey}

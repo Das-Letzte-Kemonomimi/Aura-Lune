@@ -156,7 +156,7 @@ interface TrackTitleCellProps {
 
 /** Title cell of a track table: optional cover, title with a favourite heart, and a subline. */
 export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, isCurrent, favorite, source }: TrackTitleCellProps) {
-  const secondLine = subline.filter(Boolean).join(' • ');
+  const secondLine = subline.filter(Boolean).join(' · ');
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       {showCover && <TrackCover src={coverSrc} size={compact ? 'sm' : 'md'} />}
@@ -167,7 +167,7 @@ export function TrackTitleCell({ title, subline, coverSrc, showCover, compact, i
             {title}
           </span>
           {source === 'ytdlp' && (
-            <Badge tone="purple" size="xs" mono className="shrink-0">
+            <Badge size="xs" mono className="shrink-0">
               yt-dlp
             </Badge>
           )}

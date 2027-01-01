@@ -4,7 +4,7 @@ import { type Language, getTranslations } from '../../i18n';
 import { useShortcutKeyLabels } from '../../hooks/useShortcutBindings';
 import type { AlbumRecord, TrackRecord } from '../../types/library';
 import { cn } from '../../utils/cn';
-import { Kbd, ModalShell } from '../ui';
+import { Badge, EmptyState, Kbd, ModalShell } from '../ui';
 import type { CommandItem } from './command-palette/commandItem';
 import { type SystemCommandActions, systemCommands } from './command-palette/systemCommands';
 import { usePaletteResults } from './command-palette/usePaletteResults';
@@ -117,7 +117,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       {/* Results list */}
       <div ref={listRef} className="flex flex-1 flex-col gap-1 overflow-y-auto p-2">
         {items.length === 0 ? (
-          <div className="py-9 text-center text-sm text-fg-muted">{loc.commandPalette.noResults}</div>
+          <EmptyState icon={<Search />} title={loc.commandPalette.noResults} />
         ) : (
           items.map((item, idx) => {
             const isSelected = idx === selectedIndex;
@@ -125,29 +125,21 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             return (
               <React.Fragment key={item.id}>
                 {showHeader && (
-                  <div
-                    role="presentation"
-                    className={cn(
-                      'px-3 pb-1 text-2xs font-bold tracking-wider uppercase text-fg-muted',
-                      idx === 0 ? 'pt-1' : 'pt-2.5',
-                    )}
-                  >
-                    {sectionLabels[item.type]}
-                  </div>
+                  <h3 className={cn('label-caps px-3 pb-1', idx === 0 ? 'pt-1' : 'pt-2.5')}>{sectionLabels[item.type]}</h3>
                 )}
                 <div
                   data-command
                   onClick={() => execute(item.run)}
                   onMouseMove={(e) => selectWithPointer(e, idx)}
                   className={cn(
-                    'flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 transition-colors duration-150',
+                    'flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5',
                     isSelected ? 'border-accent-purple/45 bg-accent-purple/20' : 'border-transparent bg-transparent',
                   )}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={cn(
-                        'flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150',
+                        'flex size-8 shrink-0 items-center justify-center rounded-lg',
                         isSelected ? 'bg-accent-purple text-on-accent' : 'bg-white/5 text-fg-secondary',
                       )}
                     >
@@ -162,17 +154,12 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                       >
                         {item.title}
                       </div>
-                      <div className={cn('truncate text-xs', isSelected ? 'text-on-accent' : 'text-fg-secondary')}>
-                        {item.subtitle}
-                      </div>
+                      <div className="truncate text-xs text-fg-secondary">{item.subtitle}</div>
                     </div>
                   </div>
 
-                  {item.badge && (
-                    <span className="ml-3 shrink-0 rounded-md bg-white/8 px-2 py-1 text-xs font-semibold text-fg-secondary">
-                      {item.badge}
-                    </span>
-                  )}
+                  {item.badge && <Badge size="md">{item.badge}</Badge>}
+                  {item.keys && <Kbd>{item.keys}</Kbd>}
                 </div>
               </React.Fragment>
             );
@@ -184,10 +171,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       <div className="flex items-center justify-between border-t border-line bg-black/25 px-4.5 py-2.5 text-xs text-fg-muted">
         <div className="flex flex-wrap gap-3.5">
           <span>
-            <Kbd size="xs">↑↓</Kbd> Navigate
+            <Kbd size="xs">↑↓</Kbd> {loc.commandPalette.navigate}
           </span>
           <span>
-            <Kbd size="xs">↵</Kbd> Select
+            <Kbd size="xs">↵</Kbd> {loc.commandPalette.select}
           </span>
           <span>
             <Kbd size="xs">Shift ↵</Kbd> {loc.library.addToQueue}

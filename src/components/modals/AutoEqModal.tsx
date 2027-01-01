@@ -9,7 +9,7 @@ import type { AutoEqPaneProps } from './auto-eq/autoEqPane';
 
 interface AutoEqModalProps {
   onClose: () => void;
-  onApplyProfile: (bands: number[], preampDb: number, profileName: string) => void;
+  onApplyProfile: (bands: number[], preampDb: number, profileName: string) => void | Promise<void>;
   onResetFlat: () => void;
   currentLang?: Language;
 }

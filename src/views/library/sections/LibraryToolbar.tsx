@@ -238,7 +238,6 @@ function AlbumControls(props: LibraryToolbarProps) {
       />
       {props.albumViewMode === 'grid' && (
         <SegmentedControl
-          size="sm"
           label={loc.library.albumGridSize}
           value={props.albumGridSize}
           onChange={props.setAlbumGridSize}
@@ -250,7 +249,6 @@ function AlbumControls(props: LibraryToolbarProps) {
         />
       )}
       <SegmentedControl
-        size="sm"
         label={loc.library.viewModeLabel}
         value={props.albumViewMode}
         onChange={props.setAlbumViewMode}

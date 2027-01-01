@@ -26,7 +26,7 @@ export function StemStudioTransport({
   const currentTimeMs = useLivePositionMs(givenTimeMs);
   const elapsed = `${formatTime(currentTimeMs)} / ${formatTime(durationMs)}`;
   return (
-    <Card padding="none" className="mt-3 flex items-center justify-between rounded-2xl px-5 py-3">
+    <Card padding="row" className="flex items-center justify-between">
       <div className="flex items-center gap-3.5">
         <IconButton
           size="lg"
@@ -54,9 +54,7 @@ export function StemStudioTransport({
         />
       </div>
 
-      <div className="flex items-center gap-3 text-xs text-fg-secondary">
-        <span>{t.stems.shortcutsHint}</span>
-      </div>
+      <span className="text-xs text-fg-muted">{t.stems.shortcutsHint}</span>
     </Card>
   );
 }

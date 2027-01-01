@@ -158,6 +158,7 @@ describe('CoverArtPickerModal', () => {
     );
 
     await waitFor(() => {
+      expect(screen.getByText('No high-resolution covers found.')).toBeTruthy();
       expect(screen.getByText(/relaxes the artist and title/i)).toBeTruthy();
     });
   });

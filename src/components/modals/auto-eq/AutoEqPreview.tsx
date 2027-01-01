@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { ShieldCheck, Sparkles, Wand2 } from '../../ui/icons';
+import React, { useMemo, useState } from 'react';
+import { Check, ShieldCheck, Wand2 } from '../../ui/icons';
 import { EQUALIZER_BANDS } from '../../../types/equalizer';
 import type { AutoEqProfile } from '../../../utils/autoEqDatabase';
 import { cn } from '../../../utils/cn';
@@ -7,7 +7,7 @@ import { fmt } from '../../../utils/fmt';
 import { engineError, matchEngineToTarget } from '../../../utils/graphicEqMatch';
 import { ToggleSwitch } from '../../common/ToggleSwitch';
 import { GraphicEqCurve } from '../../eq/GraphicEqCurve';
-import { Badge, Button, Card, SettingRow } from '../../ui';
+import { Button, Card, SectionHeader, SettingRow } from '../../ui';
 import type { AutoEqPaneProps } from './autoEqPane';
 
 /** A band at this gain fills its half of the bar. */
@@ -25,6 +25,13 @@ export const AutoEqPreview: React.FC<AutoEqPreviewProps> = ({
   onMatchEngineChange,
   onApply,
 }) => {
+  const [applying, setApplying] = useState(false);
+  const apply = async () => {
+    setApplying(true);
+    await onApply(profile, { bands, preampDb });
+    setApplying(false);
+  };
+
   // What would be applied: gains fitted to the engine's real filters, or the profile's own.
   const fit = useMemo(() => matchEngineToTarget(profile.bands, profile.preampDb), [profile]);
   const { bands, preampDb } = matchEngine ? fit : profile;
@@ -37,24 +44,27 @@ export const AutoEqPreview: React.FC<AutoEqPreviewProps> = ({
   return (
     <div className="flex min-h-0 flex-col justify-between overflow-y-auto bg-ink/20 px-6 py-5">
       <div>
-        <Badge tone="pink" size="xs">
-          {formLabel[profile.form]} • {profile.source}
-        </Badge>
-        <h3 className="mt-1.5 mb-0.5 text-lg font-bold">{profile.name}</h3>
-        <div className="text-ui text-fg-secondary">{credit}</div>
+        <SectionHeader
+          title={profile.name}
+          description={
+            <>
+              {formLabel[profile.form]} · <span>{credit}</span>
+            </>
+          }
+        />
 
         <GraphicEqCurve bands={bands} enabled targetCurve={fit.target} label={loc.autoEq.curveLabel} />
         <p className="mt-1.5 text-xs text-fg-muted">{loc.autoEq.curveLegend}</p>
 
         <div className="mt-4">
-          <div className="mb-2 text-xs font-semibold text-fg-secondary">{loc.autoEq.bandGain}</div>
+          <h4 className="label-caps mb-2">{loc.autoEq.bandGain}</h4>
           <Card variant="inset" padding="none" className="grid h-32 grid-cols-10 items-center gap-1.5 p-2">
             {bands.map((gain, idx) => {
               const isPositive = gain >= 0;
               const heightPercent = Math.min(100, (Math.abs(gain) / FULL_BAR_DB) * 100);
               return (
                 <div key={EQUALIZER_BANDS[idx].freq} className="relative flex h-full flex-col items-center justify-end">
-                  <span className={cn('mb-1 text-2xs font-bold', isPositive ? 'text-accent-pink' : 'text-accent-cyan')}>
+                  <span className={cn('mb-1 text-2xs font-bold tabular-nums', isPositive ? 'text-accent-pink' : 'text-accent-cyan')}>
                     {gain > 0 ? `+${gain.toFixed(1)}` : gain.toFixed(1)}
                   </span>
                   <div className="relative h-14 w-3 overflow-hidden rounded-sm bg-fg/5">
@@ -80,7 +90,7 @@ export const AutoEqPreview: React.FC<AutoEqPreviewProps> = ({
           />
           <SettingRow
             className="border-t border-line"
-            icon={<ShieldCheck size={16} className="text-accent-green" />}
+            icon={<ShieldCheck size={16} />}
             title={`${loc.autoEq.preampCompensation} (${preampDb.toFixed(1)} dB)`}
             description={loc.autoEq.preampDesc}
             control={<ToggleSwitch checked={applyPreamp} onChange={onApplyPreampChange} label={loc.autoEq.preampCompensation} />}
@@ -89,8 +99,8 @@ export const AutoEqPreview: React.FC<AutoEqPreviewProps> = ({
       </div>
 
       <div className="mt-5">
-        <Button variant="primary" size="lg" onClick={() => onApply(profile, { bands, preampDb })} className="w-full">
-          <Sparkles /> {`${loc.autoEq.applyBtn} ${profile.name}`}
+        <Button variant="primary" size="lg" busy={applying} onClick={() => void apply()} className="w-full">
+          <Check /> {`${loc.autoEq.applyBtn} ${profile.name}`}
         </Button>
         <p className="mt-3 text-center text-xs text-fg-muted">{loc.autoEq.attribution}</p>
       </div>

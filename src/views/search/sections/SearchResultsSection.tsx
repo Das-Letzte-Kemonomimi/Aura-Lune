@@ -1,6 +1,6 @@
 import React from 'react';
 import { Disc, Search, Sparkles, User } from '../../../components/ui/icons';
-import { Button, Card, EmptyState, Skeleton } from '../../../components/ui';
+import { Button, Card, EmptyState, Skeleton, SectionHeader } from '../../../components/ui';
 import type { SearchFilterKind } from '../../../hooks/useSearchIntegrations';
 import type { CatalogItem, CatalogItemKind, QueueInsertMode, SearchResults } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
@@ -8,7 +8,6 @@ import { AlbumCard, albumGridClass, playlistGridClass } from '../../../component
 import { buildProviderTrackUri } from '../../../utils/providerUri';
 import { resolveSearchCopy } from '../searchCopy';
 import { CatalogCarousel } from './CatalogCarousel';
-import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CatalogTrackRow } from './CatalogTrackRow';
 import { LoadMoreFooter } from './LoadMoreFooter';
 import type { DownloadTarget } from './DownloadButton';
@@ -64,7 +63,7 @@ function ResultsSkeleton() {
       </div>
       <div className="flex gap-3 overflow-hidden">
         {Array.from({ length: 6 }).map((_, idx) => (
-          <Skeleton key={idx} className="aspect-square w-40 shrink-0 rounded-xl" />
+          <Skeleton key={idx} className="aspect-square w-40 shrink-0 rounded-lg" />
         ))}
       </div>
     </Card>
@@ -101,7 +100,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = ({
     return (
       <Card variant="panel" padding="lg">
         <EmptyState
-          icon={<Search size={24} />}
+          icon={<Search />}
           title={copy.noResultsTitle}
           description={copy.noResultsDesc}
         />
@@ -122,7 +121,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = ({
 
   const songs = tracks.length > 0 && (
     <section className="flex min-w-0 flex-col gap-3">
-      <CatalogSectionHeader
+      <SectionHeader
         {...CATALOG_KIND_STYLE.track}
         title={copy.songsSection}
         count={isPreview ? undefined : countLabel(tracks.length)}
@@ -153,7 +152,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = ({
       {topResult ? (
         <div className={OVERVIEW_GRID}>
           <section className="flex min-w-0 flex-col gap-3">
-            <CatalogSectionHeader icon={<Sparkles size={18} />} title={copy.topResultTitle} />
+            <SectionHeader icon={<Sparkles />} title={copy.topResultTitle} />
             <TopResultCard
               copy={copy}
               item={topResult}
@@ -188,7 +187,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = ({
         }
         return (
           <section key={kind} className="flex min-w-0 flex-col gap-4">
-            <CatalogSectionHeader {...CATALOG_KIND_STYLE[kind]} title={copy[titleKey]} count={countLabel(items.length)} />
+            <SectionHeader {...CATALOG_KIND_STYLE[kind]} title={copy[titleKey]} count={countLabel(items.length)} />
             <div className={gridClass}>
               {items.map((item, idx) => (
                 <AlbumCard

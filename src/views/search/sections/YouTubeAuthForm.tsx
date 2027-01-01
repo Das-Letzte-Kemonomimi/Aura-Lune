@@ -62,7 +62,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({ loc, config, n
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-3">
       {needsYtDlp && (
-        <Callout tone="amber" icon={<AlertCircle size={15} />}>
+        <Callout tone="amber" icon={<AlertCircle />}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 flex-1">{loc.tools.cookieImportNeedsYtdlp}</span>
             <Button variant="secondary" size="sm" onClick={onManageTools}>
@@ -73,31 +73,24 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({ loc, config, n
         </Callout>
       )}
       {browserOpened ? (
-        <div className="flex flex-col gap-2.5 rounded-xl border border-accent-cyan/40 bg-accent-cyan/10 p-3">
-          <div className="flex items-start gap-2.5">
-            <Spinner size="sm" className="mt-0.5 shrink-0 text-accent-cyan" />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-fg">{copy.ytWaitingTitle}</p>
-              <p className="mt-0.5 text-xs text-fg-muted">{copy.ytWaitingDesc}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button variant="ghost" size="sm" disabled={isSubmitting} onClick={() => void config.openYouTubeBrowserAuth()}>
+        <Callout icon={<Spinner size="sm" />} title={copy.ytWaitingTitle}>
+          <p className="text-xs text-fg-muted">{copy.ytWaitingDesc}</p>
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+            <Button size="sm" disabled={isSubmitting} onClick={() => void config.openYouTubeBrowserAuth()}>
               <ExternalLink />
               {copy.ytReopenBrowserBtn}
             </Button>
-            <Button variant="primary" tone="cyan" size="sm" disabled={isSubmitting} onClick={() => void importFromBrowser()}>
+            <Button variant="primary" size="sm" busy={isSubmitting} onClick={() => void importFromBrowser()}>
               {copy.ytCompleteSignInBtn}
             </Button>
           </div>
-        </div>
+        </Callout>
       ) : (
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-fg-muted">{copy.ytCookieHelp}</p>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Button
               variant="primary"
-              tone="cyan"
               size="sm"
               disabled={isSubmitting}
               onClick={async () => {
@@ -113,7 +106,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({ loc, config, n
           </div>
         </div>
       )}
-      <details className="rounded-xl bg-black/25 px-3 py-2.5">
+      <details>
         <summary className="cursor-pointer text-xs font-medium text-fg-secondary">
           {copy.ytManualCookiesSummary}
         </summary>
@@ -133,7 +126,7 @@ export const YouTubeAuthForm: React.FC<YouTubeAuthFormProps> = ({ loc, config, n
             placeholder={copy.ytCookiePlaceholder}
           />
           <div className="flex justify-end gap-2">
-            <Button type="submit" variant="secondary" size="sm" disabled={isSubmitting || !cookie.trim()}>
+            <Button type="submit" variant="secondary" size="sm" disabled={!cookie.trim()} busy={isSubmitting}>
               {copy.ytConnectBtn}
             </Button>
           </div>

@@ -15,7 +15,6 @@ import {
   SkipBack,
   SkipForward,
   Sliders,
-  Sparkles,
   Square,
   Waves,
   Wrench,
@@ -27,7 +26,7 @@ import type { AppTab } from '../../../types/navigation';
 import type { DspEngineType } from '../../../types/playback';
 import { fmt } from '../../../utils/fmt';
 import type { ShortcutActionId } from '../../../utils/shortcutBindings';
-import { ambienceName } from '../../../views/player/sections/playerAtmosphereModel';
+import { ambienceIcon, ambienceName } from '../../../views/player/sections/playerAtmosphereModel';
 import { AMBIENCE_MODES, type AmbienceMode } from '../../player/ambienceModes';
 import type { CommandItem } from './commandItem';
 
@@ -75,15 +74,15 @@ export interface SystemCommandActions {
   onSelectTab: (tab: AppTab) => void;
 }
 
-/** One command. `badge` is its keys, or a word about what it opens. */
+/** One command, with its shortcut if it has one. */
 function command(
   id: string,
   Icon: React.ComponentType<{ size: number }>,
   [title, subtitle]: readonly [title: string, subtitle: string],
   run: () => void,
-  badge?: string,
+  keys?: string,
 ): CommandItem {
-  return { id: `action-${id}`, type: 'action', title, subtitle, icon: <Icon size={18} />, badge, run };
+  return { id: `action-${id}`, type: 'action', title, subtitle, icon: <Icon size={18} />, keys, run };
 }
 
 /** The fixed commands of the palette: playback, windows, sound and navigation. */
@@ -95,39 +94,27 @@ export function systemCommands(
   const t = loc.commandPalette;
   const { isPlaying, stopAfterCurrent, onSelectTab, onSetAmbience, onSetDspEngine } = actions;
   const playPause = [isPlaying ? t.actionPause : t.actionPlay, t.actionPlayerControl] as const;
-  const stopTitle = stopAfterCurrent ? `${t.actionStopAfterCurrent} • ${t.activeTag}` : t.actionStopAfterCurrent;
 
   return [
     command('play-pause', isPlaying ? Pause : Play, playPause, actions.onTogglePlay, keysOf('playPause')),
     command('next', SkipForward, [t.actionNext, t.actionNextSubtitle], actions.onNext, keysOf('nextTrack')),
     command('prev', SkipBack, [t.actionPrev, t.actionPrevSubtitle], actions.onPrevious, keysOf('previousTrack')),
     command('shuffle', Shuffle, [t.actionShuffle, t.actionShuffleSubtitle], actions.onToggleShuffle, keysOf('shuffle')),
-    command('shuffle-all', Shuffle, [t.actionShuffleAll, t.actionShuffleAllSubtitle], actions.onShuffleAll, '1.0'),
+    command('shuffle-all', Shuffle, [t.actionShuffleAll, t.actionShuffleAllSubtitle], actions.onShuffleAll),
     command('audio-path', Radio, [loc.audioPath.title, t.actionAudioPathSubtitle], actions.onOpenAudioPath),
     command('health-check', Activity, [t.actionHealthCheck, t.actionHealthCheckSubtitle], actions.onOpenHealthCheck),
     {
       ...command(
         'stop-after-current',
         Square,
-        [stopTitle, t.actionStopAfterCurrentSubtitle],
+        [t.actionStopAfterCurrent, t.actionStopAfterCurrentSubtitle],
         actions.onToggleStopAfterCurrent,
-        stopAfterCurrent ? 'ON' : 'OFF',
       ),
-      icon: <Square size={18} className={stopAfterCurrent ? 'fill-accent-pink' : undefined} />,
+      badge: stopAfterCurrent ? t.on : undefined,
     },
-    command(
-      'url-import',
-      Download,
-      [t.actionUrlImport, t.actionUrlImportSubtitle],
-      () => onSelectTab('downloads'),
-      'yt-dlp',
-    ),
-    command(
-      'downloads-window',
-      ExternalLink,
-      [loc.downloads.openWindow, loc.downloads.subtitle],
-      () => void invoke('open_downloads_window'),
-      'yt-dlp',
+    command('url-import', Download, [t.actionUrlImport, t.actionUrlImportSubtitle], () => onSelectTab('downloads')),
+    command('downloads-window', ExternalLink, [loc.downloads.openWindow, loc.downloads.subtitle], () =>
+      void invoke('open_downloads_window'),
     ),
     command('external-tools', Wrench, [t.actionExternalTools, t.actionExternalToolsSubtitle], () =>
       requestOpenSettings('tools'),
@@ -139,45 +126,26 @@ export function systemCommands(
       actions.onOpenBigScreen,
       keysOf('fullscreen'),
     ),
-    command(
-      'soundscape-mixer',
-      Waves,
-      [t.actionSoundscape, t.actionSoundscapeSubtitle],
-      actions.onOpenSoundscape,
-      'Ambience',
-    ),
+    command('soundscape-mixer', Waves, [t.actionSoundscape, t.actionSoundscapeSubtitle], actions.onOpenSoundscape),
     command(
       'harmonic-suggester',
       Disc3,
       [t.actionHarmonicSuggester, t.actionHarmonicSuggesterSubtitle],
       actions.onOpenHarmonicSuggester,
-      'DJ / Camelot',
     ),
-    command('auto-eq-profiles', Headphones, [t.actionAutoEq, t.actionAutoEqSubtitle], actions.onOpenAutoEq, 'AutoEQ'),
-    command(
-      'parametric-eq',
-      Sliders,
-      [t.actionParametricEq, t.actionParametricEqSubtitle],
-      actions.onOpenParametricEq,
-      'PEQ Studio',
-    ),
-    command(
-      'dynamics-studio',
-      Activity,
-      [t.actionDynamics, t.actionDynamicsSubtitle],
-      actions.onOpenDynamicsStudio,
-      'Dynamics',
-    ),
+    command('auto-eq-profiles', Headphones, [t.actionAutoEq, t.actionAutoEqSubtitle], actions.onOpenAutoEq),
+    command('parametric-eq', Sliders, [t.actionParametricEq, t.actionParametricEqSubtitle], actions.onOpenParametricEq),
+    command('dynamics-studio', Activity, [t.actionDynamics, t.actionDynamicsSubtitle], actions.onOpenDynamicsStudio),
     ...AMBIENCE_MODES.filter((mode) => mode !== 'off').map((mode) => ({
       ...command(
         `ambience-${mode}`,
-        Sparkles,
+        ambienceIcon(mode),
         [fmt(t.actionAmbience, ambienceName(loc, mode)), t[AMBIENCE_SUBTITLES[mode]]],
         () => onSetAmbience(mode),
       ),
       keywords: loc.settings.player.ambienceGroup,
     })),
-    command('ambience-off', Sparkles, [t.actionAmbienceOff, t.actionAmbienceOffSubtitle], () => onSetAmbience('off')),
+    command('ambience-off', ambienceIcon('off'), [t.actionAmbienceOff, t.actionAmbienceOffSubtitle], () => onSetAmbience('off')),
     command('dsp-rubberband', Sliders, [t.actionDspRubberBand, t.actionDspRubberBandSubtitle], () =>
       onSetDspEngine('RubberBand'),
     ),

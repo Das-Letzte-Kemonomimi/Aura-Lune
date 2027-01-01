@@ -53,7 +53,7 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
   return (
     <Card variant="panel" highlight={Boolean(status.equalizer_enabled) && 'cyan'} className="min-w-0 flex-1" data-testid="dsp-eq-card">
       <SectionHeader
-        icon={<Sliders size={18} />}
+        icon={<Sliders />}
         title={loc.dsp.equalizer}
         description={loc.dsp.eqDesc}
         actions={<ToggleSwitch checked={Boolean(status.equalizer_enabled)} onChange={handleEqToggle} label={loc.dsp.equalizer} />}
@@ -69,12 +69,11 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
         />
 
         <Button size="sm" onClick={handleResetEq}>
-          {loc.dsp.reset} (0 dB)
+          {loc.dsp.resetEq}
         </Button>
 
         {/* AutoEQ headphone profile database */}
         <Button
-          variant="secondary"
           size="sm"
           onClick={() => setIsAutoEqOpen(true)}
           title={loc.dsp.autoEqHarmanTooltip}
@@ -84,7 +83,6 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
 
         {/* Multi-band parametric equalizer; the dot shows it is processing */}
         <Button
-          variant="secondary"
           size="sm"
           onClick={() => setIsParametricEqOpen(true)}
           title={loc.parametricEq.subtitle}
@@ -95,7 +93,6 @@ export const DspGraphicEqRack: React.FC<DspGraphicEqRackProps> = ({
 
         {/* Dynamics & tube studio (compressor / saturator) */}
         <Button
-          variant="secondary"
           size="sm"
           onClick={() => setIsDynamicsStudioOpen(true)}
           title={loc.dsp.dynamicsStudioTooltip}

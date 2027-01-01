@@ -94,7 +94,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-5">
+      <ModalBody>
         <div role="status" className="flex items-center gap-4">
           <IconTile size="lg" tone={tone} className="[&_svg]:size-6">
             {icon}
@@ -113,7 +113,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
                 node={node}
                 isLast={index === nodes.length - 1}
                 loc={loc}
-                busy={busyStage !== null}
+                busyStage={busyStage}
                 onTurnOff={(stage) => void turnOff(stage)}
                 onOpen={onOpenTarget}
               />
@@ -122,17 +122,14 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
         )}
       </ModalBody>
 
-      <ModalFooter className="justify-between">
-        {view.canReset ? (
+      {view.canReset && (
+        <ModalFooter>
           <Button onClick={onResetBitPerfect}>
             <RotateCcw />
             {t.resetBtn}
           </Button>
-        ) : (
-          <span />
-        )}
-        <Button onClick={onClose}>{loc.common.close}</Button>
-      </ModalFooter>
+        </ModalFooter>
+      )}
     </ModalShell>
   );
 };

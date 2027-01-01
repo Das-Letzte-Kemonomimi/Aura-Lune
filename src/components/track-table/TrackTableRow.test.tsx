@@ -91,11 +91,11 @@ describe('TrackTableRow', () => {
 
   it('puts artist and album in the title subline only when their columns are hidden', () => {
     renderRow();
-    expect(screen.getByText('Singer • Record')).toBeTruthy();
+    expect(screen.getByText('Singer · Record')).toBeTruthy();
     cleanup();
     renderRow({ shown: ['title', 'artist', 'actions'] });
     expect(screen.getByText('Record')).toBeTruthy();
-    expect(screen.queryByText('Singer • Record')).toBeNull();
+    expect(screen.queryByText('Singer · Record')).toBeNull();
   });
 
   it('marks the current row with aria-current and keeps track index visible', () => {

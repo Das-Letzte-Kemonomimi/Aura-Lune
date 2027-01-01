@@ -21,7 +21,6 @@ export type BigScreenViewProps = BigScreenUnitParts &
   Pick<
     PlayerViewProps,
     | 'language'
-    | 'infinityQueue'
     | 'activeDspVibe'
     | 'handleApplyDspVibe'
     | 'handlePlayQueueIndex'

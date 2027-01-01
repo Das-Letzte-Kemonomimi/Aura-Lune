@@ -112,22 +112,25 @@ describe('PlayerSettingsView', () => {
   it('shares the waveform style with the switch on the waveform, and shows the zoom only for the DJ wave', () => {
     render(
       <>
-        <Page />
+        <div data-testid="page">
+          <Page />
+        </div>
         <div data-testid="stage">
           <WaveformStyleSwitch loc={loc} />
         </div>
       </>,
     );
+    const page = within(screen.getByTestId('page'));
     const stage = within(screen.getByTestId('stage'));
-    const zoomRows = () => screen.queryAllByRole('tablist', { name: loc.waveform.zoomGroupLabel });
+    const zoomRows = () => page.queryAllByRole('tablist', { name: loc.waveform.zoomGroupLabel });
     expect(zoomRows()).toEqual([]);
 
-    fireEvent.click(stage.getByRole('button', { name: loc.waveform.styleScrolling }));
-    expect(screen.getByRole('tab', { name: loc.waveform.styleScrolling }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(stage.getByRole('tab', { name: loc.waveform.styleScrolling }));
+    expect(page.getByRole('tab', { name: loc.waveform.styleScrolling }).getAttribute('aria-selected')).toBe('true');
     expect(zoomRows()).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole('tab', { name: loc.waveform.styleBars }));
-    expect(stage.getByRole('button', { name: loc.waveform.styleBars }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(page.getByRole('tab', { name: loc.waveform.styleBars }));
+    expect(stage.getByRole('tab', { name: loc.waveform.styleBars }).getAttribute('aria-selected')).toBe('true');
     expect(zoomRows()).toEqual([]);
   });
 

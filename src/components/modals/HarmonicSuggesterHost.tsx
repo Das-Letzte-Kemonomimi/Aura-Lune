@@ -31,7 +31,7 @@ export function HarmonicSuggesterHost() {
   const { setIsHarmonicSuggesterOpen } = useModalActions();
   const onClose = () => setIsHarmonicSuggesterOpen(false);
 
-  const [candidates, setCandidates] = useState<MixCandidate[]>([]);
+  const [candidates, setCandidates] = useState<MixCandidate[] | null>(null);
   useEffect(() => {
     let cancelled = false;
     invoke<MixCandidate[]>('list_mix_candidates')
@@ -39,7 +39,9 @@ export function HarmonicSuggesterHost() {
         if (!cancelled) setCandidates(list);
       })
       .catch((e: unknown) => {
-        if (!cancelled) showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
+        if (cancelled) return;
+        setCandidates([]);
+        showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
       });
     return () => {
       cancelled = true;
@@ -48,7 +50,7 @@ export function HarmonicSuggesterHost() {
 
   const albumTitles = useMemo(() => new Map(albums.map((album) => [album.id, album.title])), [albums]);
   const libraryTracks = useMemo(
-    () => candidates.map((track) => toHarmonicTrack(track, albumTitles)),
+    () => candidates?.map((track) => toHarmonicTrack(track, albumTitles)) ?? null,
     [albumTitles, candidates],
   );
 
@@ -56,7 +58,7 @@ export function HarmonicSuggesterHost() {
   const currentTrack = useMemo<HarmonicTrack | null>(() => {
     if (currentPlayingTrack) return toHarmonicTrack(currentPlayingTrack, albumTitles);
     if (!playing) return null;
-    const known = playing.track_id ? candidates.find((track) => track.id === playing.track_id) : undefined;
+    const known = playing.track_id ? candidates?.find((track) => track.id === playing.track_id) : undefined;
     return {
       id: playing.track_id || 0,
       uri: playing.uri,

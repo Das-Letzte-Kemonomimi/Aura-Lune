@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Button, Spinner } from '../../../ui';
+import { Button } from '../../../ui';
 import { Download } from '../../../ui/icons';
 import { fmt } from '../../../../utils/fmt';
 import {
@@ -48,7 +48,6 @@ export const SummarySlide = React.memo(function SummarySlide({
   share: { state, save },
 }: SlideProps & { title: string; share: RecapShare }) {
   const card = useMemo(() => buildShareCard(recap, loc, format, title), [recap, loc, format, title]);
-  const isSaving = state.kind === 'saving';
   return (
     <Poster lead={title} art={<ShareCardPreview card={card} />}>
       <dl className="flex w-full max-w-xl flex-col">
@@ -64,9 +63,9 @@ export const SummarySlide = React.memo(function SummarySlide({
         size="lg"
         className="pointer-events-auto mt-2"
         onClick={() => void save(card)}
-        disabled={isSaving}
+        busy={state.kind === 'saving'}
       >
-        {isSaving ? <Spinner size="sm" /> : <Download />} {loc.recapModal.saveImage}
+        <Download /> {loc.recapModal.saveImage}
       </Button>
       <p role="status" aria-live="polite" className="pointer-events-auto max-w-md text-ui break-all select-text">
         {state.kind === 'saved' && fmt(loc.recapModal.savedImage, state.path)}

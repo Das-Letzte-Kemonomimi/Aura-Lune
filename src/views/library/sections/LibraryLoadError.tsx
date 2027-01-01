@@ -14,11 +14,11 @@ export function LibraryLoadError({ loc, message, onRetry }: { loc: Translations;
   return (
     <div role="alert">
       <EmptyState
-        icon={<AlertTriangle size={28} />}
+        icon={<AlertTriangle />}
         title={loc.library.loadError}
         description={message}
         action={
-          <Button disabled={isRetrying} onClick={() => void retry()}>
+          <Button busy={isRetrying} onClick={() => void retry()}>
             <RotateCcw /> {loc.library.retryLoad}
           </Button>
         }

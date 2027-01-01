@@ -4,7 +4,7 @@ import { invoke } from '../../api/ipc';
 import { AudioReportView } from '../player/audio-report/AudioReportView';
 import type { AnalysisTab } from '../../hooks/useModalManager';
 import { type Language, getTranslations } from '../../i18n';
-import { ModalBody, ModalHeader, ModalShell, SegmentedControl, Spinner, type SegmentedItem } from '../ui';
+import { LoadingBlock, ModalBody, ModalHeader, ModalShell, SegmentedControl, type SegmentedItem } from '../ui';
 
 // Only the report is on screen when the dialog opens; the other tabs load with the first look at them.
 const ChordTimelineView = React.lazy(() => import('../player/ChordTimelineView').then((m) => ({ default: m.ChordTimelineView })));
@@ -88,7 +88,7 @@ export function MusicAnalysisModal({
       <ModalHeader
         titleId={titleId}
         title={t.analysis.title}
-        subtitle={<span className="block truncate">{displayTitle} • {displayArtist}</span>}
+        subtitle={<span className="block truncate">{displayTitle} · {displayArtist}</span>}
         icon={<BarChart2 size={20} />}
         onClose={onClose}
         closeLabel={t.common.close}
@@ -97,12 +97,12 @@ export function MusicAnalysisModal({
         }
       />
 
-      <ModalBody className="p-5">
+      <ModalBody>
         {activeTab === 'audio' && (
           <AudioReportView trackPath={trackPath} trackTitle={displayTitle} currentLang={currentLang} />
         )}
 
-        <React.Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner /></div>}>
+        <React.Suspense fallback={<LoadingBlock label={t.common.loading} />}>
           {activeTab === 'chords' && (
             <ChordTimelineView
               key={trackKey}
@@ -140,13 +140,11 @@ export function MusicAnalysisModal({
           )}
 
           {activeTab === 'projects' && (
-            <div className="h-full overflow-y-auto">
-              <StemProjectsLibraryView
-                currentLang={currentLang}
-                onOpenProject={onOpenStemProject}
-                onOpenCreateProject={onOpenCreateProject}
-              />
-            </div>
+            <StemProjectsLibraryView
+              currentLang={currentLang}
+              onOpenProject={onOpenStemProject}
+              onOpenCreateProject={onOpenCreateProject}
+            />
           )}
 
           {activeTab === 'models' && <ModelManagerPanel currentLang={currentLang} />}

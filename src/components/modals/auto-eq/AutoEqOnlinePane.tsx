@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Headphones, RefreshCw } from '../../ui/icons';
 import { fmt } from '../../../utils/fmt';
-import { Button, Callout, EmptyState, Spinner } from '../../ui';
+import { Button, Callout, EmptyState, LoadingBlock } from '../../ui';
 import { AutoEqFilters } from './AutoEqFilters';
 import { AutoEqPreview } from './AutoEqPreview';
 import { AutoEqProfileList, type AutoEqRow } from './AutoEqProfileList';
@@ -45,9 +45,7 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
         <Callout tone="danger">{catalog.error}</Callout>
       </div>
     ) : (
-      <div className="flex flex-1 items-center justify-center py-16" role="status">
-        <Spinner label={loc.autoEq.loading} />
-      </div>
+      <LoadingBlock label={loc.autoEq.loading} />
     );
   }
 
@@ -55,13 +53,12 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-10 py-14 text-center">
         <EmptyState
-          icon={<Download size={32} />}
+          icon={<Download />}
           title={loc.autoEq.onlineTitle}
           description={loc.autoEq.onlineIntro}
           action={
-            <Button variant="primary" size="lg" disabled={catalog.refreshing} onClick={() => void catalog.refresh()}>
-              {catalog.refreshing ? <Spinner size="sm" /> : <Download />}{' '}
-              {catalog.refreshing ? loc.autoEq.onlineLoading : loc.autoEq.onlineLoad}
+            <Button variant="primary" size="lg" busy={catalog.refreshing} onClick={() => void catalog.refresh()}>
+              <Download /> {loc.autoEq.onlineLoad}
             </Button>
           }
         />
@@ -83,12 +80,12 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
         onResetFlat={onResetFlat}
       />
 
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-1.5 text-xs text-fg-muted">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-1.5 text-xs text-fg-muted tabular-nums">
         <span>{fmt(loc.autoEq.modelCount, catalog.total)}</span>
         <span>{fmt(loc.autoEq.onlineUpdated, updated)}</span>
         {status.stale && <span className="text-accent-amber">{loc.autoEq.onlineStale}</span>}
-        <Button size="xs" className="ml-auto" disabled={catalog.refreshing} onClick={() => void catalog.refresh()}>
-          {catalog.refreshing ? <Spinner size="sm" /> : <RefreshCw />} {loc.autoEq.onlineRefresh}
+        <Button size="xs" className="ml-auto" busy={catalog.refreshing} onClick={() => void catalog.refresh()}>
+          <RefreshCw /> {loc.autoEq.onlineRefresh}
         </Button>
       </div>
 
@@ -107,8 +104,8 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
           resetKey={`${filters.query}|${filters.form}|${filters.source}`}
           footer={
             catalog.hasMore ? (
-              <Button size="sm" className="mt-2 shrink-0" disabled={catalog.loadingList} onClick={catalog.loadMore}>
-                {catalog.loadingList && <Spinner size="sm" />} {loc.autoEq.onlineLoadMore}
+              <Button size="sm" className="mt-2 shrink-0" busy={catalog.loadingList} onClick={catalog.loadMore}>
+                {loc.autoEq.onlineLoadMore}
               </Button>
             ) : null
           }
@@ -117,16 +114,12 @@ export const AutoEqOnlinePane: React.FC<AutoEqOnlinePaneProps> = ({
         {profile.status === 'ready' ? (
           <AutoEqPreview loc={loc} profile={profile.profile} {...pane} />
         ) : (
-          <div className="flex items-center justify-center overflow-y-auto bg-black/20 px-6 py-5" role="status">
-            {profile.status === 'loading' && (
-              <span className="flex items-center gap-3 text-fg-secondary">
-                <Spinner /> {loc.autoEq.onlineProfileLoading}
-              </span>
-            )}
+          <div className="flex items-center justify-center overflow-y-auto bg-ink/20 px-6 py-5">
+            {profile.status === 'loading' && <LoadingBlock label={loc.autoEq.onlineProfileLoading} />}
             {profile.status === 'error' && (
               <Callout tone="danger">{`${loc.autoEq.onlineProfileError} ${profile.message}`}</Callout>
             )}
-            {profile.status === 'idle' && <EmptyState icon={<Headphones size={28} />} title={loc.autoEq.noModels} />}
+            {profile.status === 'idle' && <EmptyState icon={<Headphones />} title={loc.autoEq.noModels} />}
           </div>
         )}
       </div>

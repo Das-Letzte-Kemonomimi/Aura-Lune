@@ -31,6 +31,7 @@ export function usePeqState() {
   const [presets, setPresets] = useState<ParametricEqPresetDto[]>([]);
   /** The preset the state is, empty from the first change by hand. */
   const [presetId, setPresetId] = useState('');
+  const [error, setError] = useState<string | null>(null);
   /** Edits build on this one: while a node is dragged they come faster than React draws. */
   const latestRef = useRef(state);
   const throttleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,8 +47,9 @@ export function usePeqState() {
     if (throttleRef.current) clearTimeout(throttleRef.current);
     throttleRef.current = null;
     saver.schedule(latestRef.current);
-    invoke('set_parametric_eq_state', { eqState: latestRef.current }).catch((e: unknown) =>
-      console.error('Failed to save the PEQ state:', errorMessage(e)),
+    invoke('set_parametric_eq_state', { eqState: latestRef.current }).then(
+      () => setError(null),
+      (e: unknown) => setError(errorMessage(e)),
     );
   }, [saver]);
 
@@ -80,7 +82,7 @@ export function usePeqState() {
           send();
         }
       })
-      .catch((e: unknown) => console.error('Failed to fetch the PEQ state:', errorMessage(e)));
+      .catch((e: unknown) => !cancelled && setError(errorMessage(e)));
     return () => {
       cancelled = true;
     };
@@ -89,7 +91,7 @@ export function usePeqState() {
   useEffect(() => {
     invoke<ParametricEqPresetDto[]>('get_parametric_eq_presets')
       .then(setPresets)
-      .catch((e: unknown) => console.error('Failed to fetch the PEQ presets:', errorMessage(e)));
+      .catch((e: unknown) => setError(errorMessage(e)));
   }, []);
 
   /** Changes the state and sends it at once. */
@@ -110,6 +112,7 @@ export function usePeqState() {
     state,
     presets,
     presetId,
+    error,
     change,
     flush,
     toggle: () => change({ enabled: !state.enabled }, presetId),

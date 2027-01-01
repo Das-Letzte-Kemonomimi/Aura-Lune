@@ -5,7 +5,7 @@ import { useVisualizerMode } from '../../hooks/useVisualizerMode';
 import { useVisualizerFeed } from '../../state/visualizerFeed';
 import { roundRectPath } from '../../utils/canvasDraw';
 import { cn } from '../../utils/cn';
-import { MenuItem, Popover } from '../ui/Popover';
+import { Button, MenuItem, Popover } from '../ui';
 import { ChevronDown } from '../ui/icons';
 import { VISUALIZER_MODES, type VisualizerMode } from './spectrum/modeRegistry';
 import { SpectrumSignal } from './spectrum/visualizer';
@@ -135,17 +135,17 @@ export const SpectrumVisualizer: React.FC<SpectrumVisualizerProps> = ({
             label={loc.dsp.visualizerMenu}
             className="max-h-80 overflow-y-auto"
             trigger={
-              <button
-                type="button"
+              <Button
+                size="xs"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 title={loc.dsp.visualizerMenu}
                 onClick={() => setMenuOpen((open) => !open)}
-                className="flex items-center gap-0.5 rounded-md border border-transparent bg-black/40 px-1.5 py-px font-mono text-2xs font-bold tracking-wider text-fg-muted uppercase opacity-70 hover:text-fg hover:opacity-100"
+                className="bg-black/40 text-fg-secondary hover:bg-black/60 hover:text-fg"
               >
                 {modeNames[mode]}
-                <ChevronDown size={10} aria-hidden="true" />
-              </button>
+                <ChevronDown aria-hidden="true" />
+              </Button>
             }
           >
             {VISUALIZER_MODES.map((m) => (

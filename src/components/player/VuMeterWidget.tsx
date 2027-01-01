@@ -53,13 +53,13 @@ export function VuMeterWidget({ volume = 1, isPlaying }: VuMeterWidgetProps) {
 
   return (
     <div
-      className="flex size-full flex-col gap-1.5 rounded-2xl border border-line bg-ink/80 px-2.5 py-2"
+      className="flex size-full flex-col gap-1.5 rounded-xl border border-line bg-ink/80 px-2.5 py-2"
     >
       <div className="flex items-center justify-between gap-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <Gauge size={13} />
-          <span className="text-xs font-extrabold tracking-wider whitespace-nowrap text-fg">
-            VU-METER
+          <span className="text-xs font-extrabold whitespace-nowrap text-fg">
+            VU meter
           </span>
           <span className="font-mono text-2xs whitespace-nowrap text-fg-muted">
             L/R

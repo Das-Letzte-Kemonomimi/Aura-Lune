@@ -15,8 +15,8 @@ export type DetailTrackRowActions = Pick<
 
 interface DetailTrackTableProps {
   loc: LibraryViewProps['loc'];
-  /** Optional heading above the table (e.g. "Also appears on"). */
-  title?: React.ReactNode;
+  /** Heading above the table, a `SectionHeader` (e.g. "Also appears on"). */
+  heading?: React.ReactNode;
   withArtist?: boolean;
   rowCount?: number;
   bodyRef?: React.Ref<HTMLTableSectionElement>;
@@ -24,10 +24,10 @@ interface DetailTrackTableProps {
 }
 
 /** Plain track table of an open album or artist: a fixed set of columns, without sorting or selection. */
-export function DetailTrackTable({ loc, title, withArtist = false, rowCount, bodyRef, children }: DetailTrackTableProps) {
+export function DetailTrackTable({ loc, heading, withArtist = false, rowCount, bodyRef, children }: DetailTrackTableProps) {
   return (
     <Card variant="panel" padding="md" className="overflow-x-auto">
-      {title && <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-fg">{title}</h3>}
+      {heading}
       <div className="overflow-hidden rounded-lg border border-line">
         <table aria-rowcount={rowCount} className="w-full border-collapse text-left text-sm">
           <thead>
@@ -101,7 +101,7 @@ export function DetailTrackRow({
         <div className="inline-flex items-center justify-center gap-1">
           <FavoriteAction track={track} loc={loc} onToggle={handleToggleFavorite} />
           <TrackAction label={loc.player.play} tone="neutral" onClick={play}>
-            <Play />
+            <Play fill="currentColor" />
           </TrackAction>
           <AddToQueueAction track={track} loc={loc} onAdd={handleAddTrackToQueue} />
           {menu}

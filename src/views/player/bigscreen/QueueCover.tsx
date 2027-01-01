@@ -10,7 +10,6 @@ export function QueueCover({ cover }: { cover: string | null }) {
         src={coverUrlWithSize(cover, 256)}
         fallback={<Music size={15} className="text-fg-muted" />}
         loading="lazy"
-        decoding="async"
         className="size-full object-cover"
       />
     </div>

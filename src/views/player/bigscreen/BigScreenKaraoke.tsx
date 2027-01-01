@@ -6,8 +6,8 @@ import { plainLines } from '../../../components/player/lyricReadings';
 import type { VocalsState } from '../../../hooks/useKaraokeVocals';
 import { useSongLyrics } from '../../../components/player/useSongLyrics';
 import { cn } from '../../../utils/cn';
-import { Badge, Button, Callout, Spinner } from '../../../components/ui';
-import { Layers, Mic2 } from '../../../components/ui/icons';
+import { Badge, Button, Callout, EmptyState, LoadingBlock, Spinner } from '../../../components/ui';
+import { Layers, Mic2, Music } from '../../../components/ui/icons';
 
 interface BigScreenKaraokeProps {
   trackTitle: string;
@@ -56,7 +56,7 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
       {vocals === 'unavailable' && (
         <Callout tone="amber" role="status" className="flex flex-wrap items-center justify-center gap-3">
           <span>{loc.karaoke.noStems}</span>
-          <Button variant="tinted" tone="amber" size="sm" onClick={onCreateStemProject}>
+          <Button size="sm" onClick={onCreateStemProject}>
             <Layers /> {loc.bigScreen.createStemProject}
           </Button>
         </Callout>
@@ -79,7 +79,7 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
                 <div
                   aria-current={isActive || undefined}
                   className={cn(
-                    'flex max-w-full justify-center motion-safe:transition-opacity motion-safe:duration-300',
+                    'flex max-w-full justify-center transition-opacity duration-slow',
                     isActive ? 'opacity-100' : index < spot ? 'opacity-35' : index - spot <= 1 ? 'opacity-60' : 'opacity-45',
                   )}
                 >
@@ -97,8 +97,8 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
           })}
         </div>
       ) : song.loading ? (
-        <div className="flex flex-1 items-center">
-          <Spinner size="lg" label={loc.lyricsView.searching} />
+        <div className="m-auto">
+          <LoadingBlock label={loc.lyricsView.searching} />
         </div>
       ) : song.lyrics?.plain_lyrics ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -116,7 +116,7 @@ export const BigScreenKaraoke: React.FC<BigScreenKaraokeProps> = ({
           </div>
         </div>
       ) : (
-        <p className="flex flex-1 items-center text-lg text-fg-muted">{loc.lyricsView.noLyricsFound}</p>
+        <EmptyState icon={<Music />} title={loc.lyricsView.noLyricsFound} className="m-auto" />
       )}
     </div>
   );

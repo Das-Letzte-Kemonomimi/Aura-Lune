@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Radio, Check, Link, Tag, Upload, Trash2 } from '../ui/icons';
+import { Radio, Link, Plus, Tag, Upload, Trash2 } from '../ui/icons';
 import { invoke, errorMessage } from '../../api/ipc';
 import { type Language, getTranslations } from '../../i18n';
-import { Button, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
+import { Button, Callout, Card, CoverImage, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
 
 interface AddRadioStationModalProps {
   currentLang?: Language;
@@ -17,6 +17,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [genre, setGenre] = useState('Anime / J-Pop');
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [isUploadingCover, setIsUploadingCover] = useState(false);
@@ -77,6 +78,10 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
     const trimmedName = name.trim();
     const trimmedUrl = url.trim();
     if (!trimmedName || !trimmedUrl) return;
+    if (!/^https?:\/\//.test(trimmedUrl)) {
+      setUrlError(loc.radio.enterValidUrl);
+      return;
+    }
 
     onSave({
       name: trimmedName,
@@ -86,8 +91,6 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
     });
     onClose();
   };
-
-  const isValidUrl = /^https?:\/\//.test(url.trim());
 
   return (
     <ModalShell onClose={handleClose} layer="nested" size="sm" labelledBy={`${id}-title`}>
@@ -100,8 +103,8 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
         closeLabel={loc.common.close}
       />
 
-      <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
-        <ModalBody className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-col">
+        <ModalBody>
           <div>
             <FieldLabel htmlFor={`${id}-name`}>{loc.radio.stationName}</FieldLabel>
             <TextField
@@ -124,11 +127,12 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
               icon={<Link size={16} />}
               placeholder="https://stream.server.org:8000/live.mp3"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              error={urlError}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setUrlError(null);
+              }}
             />
-            {url && !isValidUrl && (
-              <span className="mt-1 block text-xs text-accent-red">{loc.radio.enterValidUrl}</span>
-            )}
           </div>
 
           <div>
@@ -144,22 +148,18 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
 
           <div>
             <FieldLabel>{loc.radio.stationCover}</FieldLabel>
-            <div className="flex items-center gap-3 rounded-xl border border-line bg-black/25 p-3">
-              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-black/40">
-                {coverUrl ? (
-                  <img src={coverUrl} alt={name || loc.radio.stationCover} className="size-full object-cover" />
-                ) : (
-                  <Radio size={22} className="text-fg-muted" />
-                )}
+            <Card variant="inset" padding="none" className="flex items-center gap-3 p-3">
+              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-cover-placeholder">
+                <CoverImage
+                  src={coverUrl}
+                  alt={name || loc.radio.stationCover}
+                  className="size-full object-cover"
+                  fallback={<Radio size={22} className="text-fg-muted" />}
+                />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={isUploadingCover}
-                    onClick={handlePickCover}
-                  >
+                  <Button size="sm" busy={isUploadingCover} onClick={() => void handlePickCover()}>
                     <Upload />
                     {coverUrl ? loc.radio.changeCover : loc.radio.chooseCover}
                   </Button>
@@ -169,7 +169,7 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
                       size="sm"
                       disabled={isUploadingCover}
                       onClick={handleRemoveCover}
-                      className="text-fg-muted hover:text-accent-red"
+                      className="hover:text-accent-red"
                     >
                       <Trash2 />
                       {loc.radio.removeCover}
@@ -177,16 +177,16 @@ export const AddRadioStationModal: React.FC<AddRadioStationModalProps> = ({
                   )}
                 </div>
                 <p className="text-xs leading-snug text-fg-muted">{loc.radio.coverStoredLocallyHint}</p>
-                {coverError && <span className="text-xs text-accent-red">{coverError}</span>}
               </div>
-            </div>
+            </Card>
           </div>
+          {coverError && <Callout tone="danger">{coverError}</Callout>}
         </ModalBody>
 
         <ModalFooter>
           <Button onClick={handleClose}>{loc.common.cancel}</Button>
-          <Button type="submit" variant="primary" disabled={!name.trim() || !isValidUrl || isUploadingCover}>
-            <Check />
+          <Button type="submit" variant="primary" disabled={!name.trim() || !url.trim() || isUploadingCover}>
+            <Plus />
             {loc.radio.addCustomStation}
           </Button>
         </ModalFooter>

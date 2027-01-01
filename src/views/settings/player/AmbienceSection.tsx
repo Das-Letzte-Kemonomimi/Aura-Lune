@@ -4,7 +4,7 @@ import { AMBIENCE_DETAILS } from '../../../components/player/ambienceScenes/deta
 import { Button, SettingsGroup } from '../../../components/ui';
 import { useAmbienceDetail, useAmbienceReactive } from '../../../hooks/useAmbienceMode';
 import type { Translations } from '../../../i18n';
-import { ambienceName } from '../../player/sections/playerAtmosphereModel';
+import { ambienceIcon, ambienceName } from '../../player/sections/playerAtmosphereModel';
 import { SegmentedRow, SelectRow } from '../ChoiceRow';
 import { ToggleRow } from '../ToggleRow';
 
@@ -31,6 +31,7 @@ export const AmbienceSection: React.FC<AmbienceSectionProps> = ({
   return (
     <SettingsGroup label={text.ambienceGroup}>
       <SelectRow
+        icon={React.createElement(ambienceIcon(ambienceMode), { size: 18 })}
         title={text.particles}
         value={ambienceMode}
         options={AMBIENCE_MODES.map((mode) => ({

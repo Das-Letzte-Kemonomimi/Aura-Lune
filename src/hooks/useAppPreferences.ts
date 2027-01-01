@@ -27,7 +27,7 @@ function isSwitchedOffInBrowser(...legacyKeys: string[]): boolean {
 
 /**
  * Owns user-facing app preferences (tray close, background cover sync toggle, listening history,
- * notifications, button glow, volume OSD, instant volume, and album playback mode).
+ * notifications, volume OSD, instant volume, and album playback mode).
  */
 export function useAppPreferences({ showMessage, loc }: Messenger) {
   const [closeToTray, handleToggleCloseToTray] = useSwitchSetting('close_to_tray', {
@@ -76,12 +76,6 @@ export function useAppPreferences({ showMessage, loc }: Messenger) {
   const [instantVolume, setInstantVolume] = usePersistedState('auralune_instant_volume', true, {
     parse: parseBoolean,
   });
-  const [buttonGlowEnabled, setButtonGlowEnabled] = usePersistedState('auralune_button_glow_enabled', true, {
-    parse: parseBoolean,
-  });
-  useEffect(() => {
-    document.body.classList.toggle('disable-button-glow', !buttonGlowEnabled);
-  }, [buttonGlowEnabled]);
 
   return {
     closeToTray,
@@ -96,8 +90,6 @@ export function useAppPreferences({ showMessage, loc }: Messenger) {
     setVolumeOsdPosition,
     instantVolume,
     setInstantVolume,
-    buttonGlowEnabled,
-    setButtonGlowEnabled,
     desktopNotificationsEnabled,
     setDesktopNotificationsEnabled,
   };

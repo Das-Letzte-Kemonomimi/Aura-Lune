@@ -11,8 +11,8 @@ import { TrackCover } from './trackRowParts';
 interface ArtistTrackTableProps extends DetailTrackRowActions {
   tracks: TrackRecord[];
   albumById: ReadonlyMap<number, AlbumRecord>;
-  /** Optional heading above the table (e.g. "Also appears on"). */
-  title?: React.ReactNode;
+  /** Heading above the table (e.g. "Also appears on"). */
+  heading?: React.ReactNode;
 }
 
 /** Height (px) of a row at the default font size, the `h-14` of `DetailTrackRow`. */
@@ -30,7 +30,7 @@ const Spacer = ({ height }: { height: number }) =>
  * The artist detail track table: playing a row queues the rest of this table after it.
  * Only the rows near the visible part of the page are rendered.
  */
-export function ArtistTrackTable({ albumById, title, tracks, ...actions }: ArtistTrackTableProps) {
+export function ArtistTrackTable({ albumById, heading, tracks, ...actions }: ArtistTrackTableProps) {
   const { loc } = actions;
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const scrollerRef = useRef<HTMLElement | null>(null);
@@ -46,7 +46,7 @@ export function ArtistTrackTable({ albumById, title, tracks, ...actions }: Artis
   });
 
   return (
-    <DetailTrackTable loc={loc} title={title} rowCount={tracks.length + 1} bodyRef={bodyRef}>
+    <DetailTrackTable loc={loc} heading={heading} rowCount={tracks.length + 1} bodyRef={bodyRef}>
       <Spacer height={topSpacerHeight} />
       {tracks.slice(startIndex, endIndex).map((track, position) => {
         const album = track.album_id === null ? undefined : albumById.get(track.album_id);

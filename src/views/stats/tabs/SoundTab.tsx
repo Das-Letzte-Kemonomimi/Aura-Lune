@@ -31,7 +31,7 @@ function GenresAndEras({ recap, loc, format }: SectionProps) {
   );
 
   return (
-    <SectionFrame icon={<Music size={16} />} title={loc.stats.musicTitle}>
+    <SectionFrame icon={<Music />} title={loc.stats.musicTitle}>
       <div className={COLUMNS}>
         <div>
           <div className="mb-3 flex min-h-9 items-center">
@@ -92,7 +92,7 @@ function TempoAndKeys({ recap, loc, format, onAnalysisFinished }: SoundTabProps)
   const coverage = (share: number) => fmt(loc.stats.analysedShare, share > 0 && share < 0.01 ? '<1' : Math.round(share * 100));
 
   return (
-    <SectionFrame icon={<Waves size={16} />} title={loc.stats.tempoKeysTitle}>
+    <SectionFrame icon={<Waves />} title={loc.stats.tempoKeysTitle}>
       <TempoAnalysisProgress loc={loc} onFinished={onAnalysisFinished} />
       {!hasTempo && !hasKeys && <PanelHint>{loc.stats.noSoundData}</PanelHint>}
       <div className={COLUMNS}>
@@ -170,7 +170,7 @@ function AudioQuality({ recap, loc, format }: SectionProps) {
     );
 
   return (
-    <SectionFrame icon={<Headphones size={16} />} title={loc.stats.audioTitle}>
+    <SectionFrame icon={<Headphones />} title={loc.stats.audioTitle}>
       <div className="mb-7">
         <div className="mb-1.5 flex justify-between gap-2 text-ui">
           <span className="font-semibold text-fg">{loc.stats.hiresShare}</span>

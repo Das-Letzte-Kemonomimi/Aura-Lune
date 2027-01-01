@@ -35,15 +35,13 @@ export function AppSettingsHost() {
   const { isDraggingWallpaper } = useShellState();
   const { setIsBigScreen } = useShellActions();
   const { settingsTab } = useModalState();
-  const { setIsSettingsOpen, setSettingsTab, setIsOnboardingOpen, setIsHealthCheckModalOpen } = useModalActions();
+  const { setIsSettingsOpen, setSettingsTab, setIsOnboardingOpen } = useModalActions();
   const dsp = useDspState();
   const setDsp = useDspActions();
   const library = useLibraryState();
   const setLibrary = useLibraryActions();
   const { language, loc, updateManager } = prefs;
   const { showMessage } = setPrefs;
-
-  const openHealthCheck = () => setIsHealthCheckModalOpen(true);
 
   const pages: Record<SettingsTab, ReactNode> = {
     general: (
@@ -68,7 +66,6 @@ export function AppSettingsHost() {
     appearance: (
       <AppearanceSettingsView
         {...prefs}
-        onToggleGlow={() => setPrefs.setButtonGlowEnabled((prev) => !prev)}
         onResetScale={setPrefs.handleResetScale}
         onSelectScale={setPrefs.handleSelectScale}
         onSelectTheme={setPrefs.handleSelectTheme}
@@ -121,7 +118,6 @@ export function AppSettingsHost() {
       <OutputSettingsView
         {...dsp}
         loc={loc}
-        onOpenHealthCheck={openHealthCheck}
         onRefreshDevices={setDsp.refreshDevices}
         onRefreshOutputs={setDsp.refreshOutputs}
         onSelectOutput={setDsp.handleSelectOutput}
@@ -199,7 +195,6 @@ export function AppSettingsHost() {
         appIconStyle={prefs.appIconStyle}
         appVersion={prefs.appVersion}
         buildInfo={updateManager.buildInfo}
-        onOpenHealthCheck={openHealthCheck}
         showMessage={showMessage}
       />
     ),

@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useRef } from 'react';
+import { useGlide } from '../../hooks/useGlide';
 import { tabAfterKey } from './tabKeys';
 import { ToolGroup } from './ToolGroup';
 
@@ -38,6 +39,7 @@ interface SettingsNavProps<T extends string> {
  */
 export function SettingsNav<T extends string>({ groups, value, onChange, label, tabId, panelId }: SettingsNavProps<T>) {
   const tabRefs = useRef(new Map<T, HTMLButtonElement>());
+  const marker = useGlide(value);
   const ids = groups.flatMap((group) => group.items.map((item) => item.id));
 
   const onKeyDown = (e: React.KeyboardEvent, id: T) => {
@@ -53,7 +55,7 @@ export function SettingsNav<T extends string>({ groups, value, onChange, label, 
     <ToolGroup
       role="tablist"
       label={label}
-      className="scrollbar-none flex gap-1 overflow-x-auto @3xl:flex-col @3xl:gap-3 @3xl:overflow-visible"
+      className="relative scrollbar-none flex gap-1 overflow-x-auto @3xl:flex-col @3xl:gap-3 @3xl:overflow-visible"
     >
       {groups.map((group) => (
         <div key={group.id} className="flex shrink-0 gap-0.5 @3xl:shrink @3xl:flex-col">
@@ -78,8 +80,9 @@ export function SettingsNav<T extends string>({ groups, value, onChange, label, 
                 tabIndex={selected ? 0 : -1}
                 onClick={() => onChange(item.id)}
                 onKeyDown={(e) => onKeyDown(e, item.id)}
-                className="relative flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-ui font-semibold whitespace-nowrap text-fg-secondary hover:text-fg aria-selected:bg-place aria-selected:text-white @3xl:shrink"
+                className="relative z-1 isolate flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-ui font-semibold whitespace-nowrap text-fg-secondary hover:bg-tint hover:text-fg aria-selected:z-0 aria-selected:text-white @3xl:shrink"
               >
+                {selected && <span ref={marker} aria-hidden="true" className="absolute inset-0 -z-1 rounded-[inherit] bg-place" />}
                 {item.icon}
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {item.badge && (

@@ -14,16 +14,16 @@ export function trackTableRowHeightPx(compact: boolean, fontDelta: number): numb
   return compact ? growRowHeight(TRACK_ROW_HEIGHT_PX.compact, fontDelta, 1) : growRowHeight(TRACK_ROW_HEIGHT_PX.normal, fontDelta, 2);
 }
 
-/** Length and size of these songs together, e.g. "1 h 12 min, 412 MB". */
+/** Length and size of these songs together, e.g. "1h 12m · 412 MB". */
 export function sumTracks(tracks: readonly TrackRecord[]): string {
   const sum = (field: 'duration_ms' | 'file_size') => tracks.reduce((total, track) => total + track[field], 0);
-  return [formatAlbumDuration(sum('duration_ms')), formatBytes(sum('file_size'))].filter(Boolean).join(', ');
+  return [formatAlbumDuration(sum('duration_ms')), formatBytes(sum('file_size'))].filter(Boolean).join(' · ');
 }
 
 /** Surface of a track table row: no border, only a fill for hover, selected and playing. */
 export function trackTableRowSurface(current: boolean, selected: boolean): string {
   return cn(
-    'rounded-lg transition-colors duration-150',
+    'rounded-lg transition-colors',
     selected ? 'bg-accent-purple/25' : current ? 'bg-accent-pink/10' : 'hover:bg-white/5',
   );
 }

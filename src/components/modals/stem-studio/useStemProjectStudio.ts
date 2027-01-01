@@ -44,6 +44,7 @@ export function useStemProjectStudio({
   const [activeMixName, setActiveMixName] = useState(DEFAULT_MIX);
   const [error, setError] = useState<string | null>(null);
   const [exportNotice, showExportNotice] = useTimedMessage();
+  const [isExporting, setIsExporting] = useState(false);
   const [isOriginalMode, setIsOriginalMode] = useState(false);
   /** Counted up to read the project, or its saved mixes, again. */
   const [projectReads, setProjectReads] = useState(0);
@@ -105,7 +106,7 @@ export function useStemProjectStudio({
     try {
       await invoke('apply_stem_project_mix', { channels, masterVolume });
     } catch (err: unknown) {
-      console.error('Failed to sync the mix:', errorMessage(err));
+      setError(errorMessage(err));
     }
   };
 
@@ -163,10 +164,8 @@ export function useStemProjectStudio({
     changeChannels((channel) => (channel.id === id ? { ...channel, ...change(channel) } : channel));
   const resetToUnity = () => changeChannels(asUnity);
 
-  /** Saves the mix as a preset. Resolves `false` when nothing was saved. */
-  const saveMix = async (name: string) => {
-    const mixName = name.trim();
-    if (!mixName) return false;
+  /** Saves the mix as a preset. Resolves with the reason when that fails. */
+  const saveMix = async (mixName: string): Promise<string | null> => {
     const { channels, master_volume } = mixRef.current;
     const saved: StemProjectMix = {
       project_id: projectId,
@@ -181,12 +180,10 @@ export function useStemProjectStudio({
     try {
       await invoke('save_stem_project_mix', { mix: saved });
       setActiveMixName(mixName);
-      setError(null);
       setMixReads((n) => n + 1);
-      return true;
+      return null;
     } catch (err: unknown) {
-      setError(fmt(loc.stems.errSaveMix, errorMessage(err)));
-      return false;
+      return fmt(loc.stems.errSaveMix, errorMessage(err));
     }
   };
 
@@ -212,12 +209,15 @@ export function useStemProjectStudio({
         extension: 'zip',
       });
       if (!exportPath) return;
-      showExportNotice(loc.stems.creatingZip);
+      showExportNotice(null);
+      setError(null);
+      setIsExporting(true);
       await invoke('export_stem_project_zip', { projectId: project.id, exportPath });
       showExportNotice(fmt(loc.stems.exportedZipTo, exportPath), 5000);
     } catch (err: unknown) {
-      showExportNotice(null);
       setError(fmt(loc.stems.errExportZip, errorMessage(err)));
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -228,6 +228,7 @@ export function useStemProjectStudio({
     activeMixName,
     error,
     exportNotice,
+    isExporting,
     isOriginalMode,
     switchToStems,
     switchToOriginal,

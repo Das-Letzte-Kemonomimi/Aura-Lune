@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TrackBookmarksModal } from './TrackBookmarksModal';
 import { invokeMock } from '../../test/ipcMock';
 import { getTranslations } from '../../i18n';
@@ -67,7 +67,8 @@ describe('TrackBookmarksModal delete all', () => {
     fireEvent.click(await screen.findByRole('button', { name: loc.trackBookmarks.deleteAll }));
     expect(invokeMock).not.toHaveBeenCalledWith('delete_all_track_bookmarks', expect.anything());
 
-    fireEvent.click(screen.getByRole('button', { name: loc.trackBookmarks.deleteAllConfirmYes }));
+    const question = within(screen.getByRole('dialog', { name: loc.trackBookmarks.deleteAll }));
+    fireEvent.click(question.getByRole('button', { name: loc.trackBookmarks.deleteAll }));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('delete_all_track_bookmarks', { trackId: 7 }));
     await waitFor(() => expect(onUpdated).toHaveBeenCalled());
     expect(await screen.findByText(loc.trackBookmarks.noBookmarksFound)).toBeTruthy();
@@ -78,8 +79,7 @@ describe('TrackBookmarksModal delete all', () => {
     renderModal();
 
     fireEvent.click(await screen.findByRole('button', { name: loc.trackBookmarks.deleteAll }));
-    // The footer button; the dialog's X carries the same label.
-    fireEvent.click(screen.getAllByRole('button', { name: loc.common.cancel }).at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: loc.common.cancel }));
 
     expect(invokeMock).not.toHaveBeenCalledWith('delete_all_track_bookmarks', expect.anything());
     expect(screen.getByRole('button', { name: loc.trackBookmarks.deleteAll })).toBeTruthy();
@@ -101,6 +101,27 @@ describe('TrackBookmarksModal delete all', () => {
         positionMs: 0,
       })
     );
+  });
+});
+
+describe('TrackBookmarksModal rows', () => {
+  it('jumps to a point, and renames it in place', async () => {
+    invokeMock.mockImplementation(async (cmd: string) => (cmd === 'get_track_bookmarks' ? bookmarks : undefined));
+    const onSeek = vi.fn();
+    render(<TrackBookmarksModal {...modal(7).props} onSeek={onSeek} />);
+    await screen.findByText('Drop');
+
+    fireEvent.click(screen.getAllByRole('button', { name: loc.trackBookmarks.seekAndPlay })[1]);
+    expect(onSeek).toHaveBeenCalledExactlyOnceWith(9000);
+
+    fireEvent.click(screen.getAllByRole('button', { name: loc.trackBookmarks.rename })[1]);
+    const field = screen.getByRole('textbox', { name: loc.trackBookmarks.rename });
+    fireEvent.change(field, { target: { value: 'Chorus' } });
+    fireEvent.click(screen.getByRole('button', { name: loc.trackBookmarks.saveName }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith('update_track_bookmark', { bookmarkId: 2, name: 'Chorus' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: loc.trackBookmarks.saveName })).toBeNull());
   });
 });
 

@@ -48,6 +48,12 @@ export interface LibraryViewProps extends LibraryValues, ModalActions, PlayingVa
   showMessage: (msg: string, isError?: boolean) => void;
 }
 
+/** An empty library, an album and an artist bring the one main button of the screen themselves. */
+const hasOwnMainButton = (props: LibraryViewProps): boolean =>
+  props.librarySummary.total_tracks === 0 ||
+  (props.librarySubView === 'albums' && props.selectedAlbumDetail !== null) ||
+  (props.librarySubView === 'artists' && props.selectedArtistName !== null);
+
 export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   const { loc, albums, libraryArtists, librarySubView, selectedAlbumDetail, trackFilters, updateTrackFilters, trackPage, trackPageError } = props;
   const [artistSortField, setArtistSortField] = useState<ArtistSortField>('name');
@@ -147,7 +153,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
   return (
     <ViewPage>
       <Card variant="panel" padding="md" className="relative flex flex-col gap-3">
-        <LibraryHeader {...props} listActions={listActions} />
+        <LibraryHeader {...props} listActions={listActions} isSecondary={hasOwnMainButton(props)} />
 
         {/* Refresh library progress, then its summary */}
         <LibraryRefreshPanel {...props} />
@@ -209,14 +215,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo((props) => {
             title={forPlaylist.title}
             playlists={props.playlists}
             albums={albums}
-            onSelectPlaylist={(playlistId, trackIds) => {
-              closePlaylistPicker();
-              void props.handleAddTracksToPlaylist(playlistId, trackIds);
-            }}
-            onCreateAndAdd={async (name, trackIds) => {
-              await props.handleCreatePlaylistWithTracks(name, trackIds);
-              closePlaylistPicker();
-            }}
+            onSelectPlaylist={props.handleAddTracksToPlaylist}
+            onCreateAndAdd={props.handleCreatePlaylistWithTracks}
             loc={loc}
           />
         </Suspense>

@@ -5,7 +5,7 @@ import { StemStudioTransport } from './stem-studio/StemStudioTransport';
 import { StemStudioHeader } from './stem-studio/StemStudioHeader';
 import { StemLimitNotice } from './stem-studio/StemLimitNotice';
 import { useStemProjectStudio } from './stem-studio/useStemProjectStudio';
-import { Button, Callout, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
+import { Callout, DoneCheck, LoadingBlock, ModalShell } from '../ui';
 
 interface StemProjectStudioModalProps {
   onClose: () => void;
@@ -44,9 +44,7 @@ export function StemProjectStudioModal({
   });
   const { project, isOriginalMode } = studio;
   const [hoveredChannelId, setHoveredChannelId] = useState<string | null>(null);
-  const saveMixTitleId = useId();
-  const [newMixName, setNewMixName] = useState('');
-  const [isSavingMix, setIsSavingMix] = useState(false);
+  const titleId = useId();
 
   const handlePlayPause = async () => {
     // Loading the stems also starts them; only without them is the player asked.
@@ -58,12 +56,6 @@ export function StemProjectStudioModal({
   const handleClose = async () => {
     if (!isOriginalMode) await studio.switchToOriginal();
     onClose();
-  };
-
-  const handleSaveMix = async () => {
-    if (!(await studio.saveMix(newMixName))) return;
-    setIsSavingMix(false);
-    setNewMixName('');
   };
 
   const changeChannelRef = useRef(studio.changeChannel);
@@ -90,44 +82,28 @@ export function StemProjectStudioModal({
   }, [hoveredChannelId]);
 
   return (
-    <>
-      <ModalShell
-        onClose={() => void handleClose()}
-        layer="studio"
-        size="full"
-        closeOnBackdrop={false}
-        label={project?.title ?? t.stems.loadingProject}
-        className="p-4"
-      >
-        <StemStudioHeader
-          studio={studio}
-          isPlaying={isPlaying}
-          onSaveMix={() => setIsSavingMix(true)}
-          onClose={() => void handleClose()}
-          t={t}
-        />
+    <ModalShell onClose={() => void handleClose()} layer="studio" size="full" closeOnBackdrop={false} labelledBy={titleId}>
+      <StemStudioHeader titleId={titleId} studio={studio} isPlaying={isPlaying} onClose={() => void handleClose()} t={t} />
 
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         <StemLimitNotice
           trackId={project?.track_id}
           projectId={project?.id}
           separated={project?.status === 'ready'}
-          className="mb-2.5 py-2 text-sm"
           t={t}
         />
-
         {studio.exportNotice && (
-          <Callout tone="green" className="mb-2.5 py-2 text-sm text-accent-green">
+          <Callout tone="green" role="status" icon={<DoneCheck done />}>
             {studio.exportNotice}
           </Callout>
         )}
+        {studio.error && <Callout tone="danger">{studio.error}</Callout>}
 
-        {studio.error && (
-          <Callout tone="danger" className="mb-2.5 py-2 text-sm text-accent-red">
-            {studio.error}
-          </Callout>
+        {project ? (
+          <StemStudioWorkspace studio={studio} onHoverChannel={setHoveredChannelId} t={t} />
+        ) : (
+          <div className="flex-1">{!studio.error && <LoadingBlock label={t.stems.loadingProject} />}</div>
         )}
-
-        <StemStudioWorkspace studio={studio} onHoverChannel={setHoveredChannelId} t={t} />
 
         <StemStudioTransport
           currentTimeMs={currentTimeMs}
@@ -137,29 +113,7 @@ export function StemProjectStudioModal({
           onSeek={onSeek}
           t={t}
         />
-      </ModalShell>
-
-      {/* Save mix dialog: a sibling of the studio shell, one layer above it, so Escape closes it first. */}
-      {isSavingMix && (
-        <ModalShell onClose={() => setIsSavingMix(false)} layer="tool" size="sm" labelledBy={saveMixTitleId}>
-          <ModalHeader title={t.stems.saveMixTitle} titleId={saveMixTitleId} />
-          <ModalBody>
-            <TextField
-              autoFocus
-              aria-labelledby={saveMixTitleId}
-              placeholder={t.stems.mixNamePlaceholder}
-              value={newMixName}
-              onChange={(e) => setNewMixName(e.target.value)}
-            />
-          </ModalBody>
-          <ModalFooter>
-            <Button onClick={() => setIsSavingMix(false)}>{t.common.cancel}</Button>
-            <Button variant="primary" onClick={handleSaveMix} disabled={!newMixName.trim()}>
-              {t.common.save}
-            </Button>
-          </ModalFooter>
-        </ModalShell>
-      )}
-    </>
+      </div>
+    </ModalShell>
   );
 }

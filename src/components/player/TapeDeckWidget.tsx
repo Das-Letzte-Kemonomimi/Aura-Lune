@@ -86,7 +86,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
       <div className="flex items-center justify-between gap-1.5 border-b border-line pb-1.5 text-2xs font-bold text-fg-secondary">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <CassetteTape size={13} className={cn('shrink-0', classes.text)} />
-          <span className="truncate tracking-wider text-fg">
+          <span className="truncate text-fg">
             {(showsTrack && theme.kind === 'reel' && trackTitle) || loc.player.tapeDeckTitle}
           </span>
           <span className={cn('shrink-0 font-mono text-2xs font-extrabold', classes.text)}>{theme.biasShort}</span>
@@ -95,7 +95,7 @@ export const TapeDeckWidget: React.FC<TapeDeckWidgetProps> = ({
         {/* Mechanical digital counter */}
         <div
           className={cn(
-            'shrink-0 rounded-sm border bg-ink px-1.5 py-px font-mono text-xs tracking-widest inset-shadow-well',
+            'shrink-0 rounded-md border bg-ink px-1.5 py-px font-mono text-xs tracking-widest tabular-nums inset-shadow-well',
             classes.border,
             classes.text,
           )}
@@ -165,7 +165,7 @@ const TapeDeckControls: React.FC<TapeDeckControlsProps> = ({
   return (
     <div
       className={cn(
-        'flex flex-col gap-1 border-t border-line pt-1.5 text-2xs font-bold transition-opacity duration-300',
+        'flex flex-col gap-1 border-t border-line pt-1.5 text-2xs font-bold transition-opacity duration-slow',
         visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0',
       )}
     >
@@ -199,11 +199,11 @@ const TapeDeckControls: React.FC<TapeDeckControlsProps> = ({
         <div className="flex shrink-0 items-center gap-1 pr-0.5">
           <span
             className={cn(
-              'size-1.5 rounded-full transition-colors duration-300',
+              'size-1.5 rounded-full transition-colors duration-slow',
               isPlaying ? classes.dot : 'bg-fg-muted/50',
             )}
           />
-          <span className={cn('font-mono text-2xs font-bold uppercase', isPlaying ? classes.text : 'text-fg-muted')}>
+          <span className={cn('font-mono text-2xs font-bold', isPlaying ? classes.text : 'text-fg-muted')}>
             {isPlaying ? t.play : t.stop}
           </span>
         </div>
@@ -234,9 +234,10 @@ const TapeDeckControls: React.FC<TapeDeckControlsProps> = ({
               aria-label={label}
               aria-pressed={tapeType === type}
               title={label}
+              data-stationary
               onClick={() => selectTape(type)}
               className={cn(
-                'size-4.5 rounded-full border motion-safe:transition-transform',
+                'size-4.5 rounded-full border',
                 swatchClass,
                 tapeType === type
                   ? 'scale-110 border-white ring-1 ring-white/80'

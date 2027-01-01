@@ -51,11 +51,15 @@ export function useMaintenanceManager({ loc, showMessage, onDataChanged }: UseMa
     return isCarriedOut;
   });
 
-  /** `backupFirst` asks for a file first; cancelling that cancels the reset. */
-  const reset = useStableCallback((action: ResetAction, backupFirst: boolean) => run(async () => {
+  /**
+   * `backupFirst` asks for a file first; cancelling that cancels the reset. `onRebuildStart` is
+   * called when a rebuild begins: it takes long and shows its progress on the page.
+   */
+  const reset = useStableCallback((action: ResetAction, backupFirst: boolean, onRebuildStart: () => void) => run(async () => {
     if (backupFirst && !(await saveBackup(partsToSave(action)))) return false;
     const preferences = readPortablePreferences();
     if (action === 'rebuild') {
+      onRebuildStart();
       const summary = await invoke<LibraryRefreshSummary>('rebuild_library', { interface: preferences });
       await onDataChanged();
       setNotice(summary.cancelled ? t.rebuildStopped : fmt(t.rebuilt, summary.tracks_checked));

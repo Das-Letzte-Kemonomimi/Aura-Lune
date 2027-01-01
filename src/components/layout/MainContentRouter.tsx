@@ -34,7 +34,7 @@ const ActiveView = React.memo(function ActiveView() {
 
   if (tab === 'player') return view;
   return (
-    <div className="mx-auto w-full px-1 py-2 sm:px-2" style={{ maxWidth: layoutMaxWidth }}>
+    <div className="mx-auto w-full" style={{ maxWidth: layoutMaxWidth }}>
       {view}
     </div>
   );
@@ -49,8 +49,9 @@ export function MainContentRouter() {
     <main
       ref={mainContentRef}
       data-dock-visible={dockVisible ? 'true' : undefined}
+      // `scroll`, not `auto`: pages then share one width, also when nothing scrolls. WebKitGTK ignores `scrollbar-gutter`.
       // Reserves clearance for the BottomPlaybackDock (`--dock-height`) when visible.
-      className={cn('min-h-0 flex-1 overflow-y-auto will-change-scroll', dockVisible && 'pb-above-dock-3')}
+      className={cn('min-h-0 flex-1 overflow-y-scroll will-change-scroll', dockVisible && 'pb-above-dock-3')}
     >
       <ActiveView />
     </main>

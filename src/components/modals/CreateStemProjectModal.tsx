@@ -11,11 +11,11 @@ import {
   Callout,
   Card,
   FieldLabel,
+  LoadingBlock,
   ModalBody,
   ModalFooter,
   ModalHeader,
   ModalShell,
-  Spinner,
   TextField,
 } from '../ui';
 import { StemLimitNotice } from './stem-studio/StemLimitNotice';
@@ -36,7 +36,8 @@ export function CreateStemProjectModal({ onClose, track, onProjectCreated, curre
   const trackTitle = track?.title ?? t.stems.modalTrackDefault;
   const titleId = useId();
   const nameId = useId();
-  const [engines, setEngines] = useState<ModelPackInfo[]>([]);
+  /** `null` until they are read. */
+  const [engines, setEngines] = useState<ModelPackInfo[] | null>(null);
   const [projectTitle, setProjectTitle] = useState(`${trackTitle} (${t.stems.title})`);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,10 +45,10 @@ export function CreateStemProjectModal({ onClose, track, onProjectCreated, curre
   useEffect(() => {
     invoke<ModelPackInfo[]>('list_model_packs')
       .then(setEngines)
-      .catch((err: unknown) => console.error('Failed to fetch the separation engines:', errorMessage(err)));
+      .catch((err: unknown) => setError(errorMessage(err)));
   }, []);
 
-  const resultingStems = engines.flatMap((engine) => engine.unlocked_stems);
+  const resultingStems = (engines ?? []).flatMap((engine) => engine.unlocked_stems);
 
   const handleCreate = async () => {
     if (!track) return;
@@ -72,21 +73,17 @@ export function CreateStemProjectModal({ onClose, track, onProjectCreated, curre
     <ModalShell onClose={onClose} layer="studio" size="lg" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
-        title={t.stems.title}
-        subtitle={`${trackTitle} • ${track?.artist ?? t.stems.artistDefault}`}
+        title={t.stems.newProject}
+        subtitle={`${trackTitle} · ${track?.artist ?? t.stems.artistDefault}`}
         icon={<Layers size={20} />}
         onClose={onClose}
         closeLabel={t.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-5">
+      <ModalBody>
         {!track && <Callout tone="amber">{t.common.needsLocalFile}</Callout>}
         <StemLimitNotice trackId={track?.id} separated={false} t={t} />
-        {error && (
-          <Callout tone="danger" className="text-sm text-accent-red">
-            {error}
-          </Callout>
-        )}
+        {error && <Callout tone="danger">{error}</Callout>}
 
         {/* Project name */}
         <div>
@@ -94,42 +91,40 @@ export function CreateStemProjectModal({ onClose, track, onProjectCreated, curre
           <TextField id={nameId} value={projectTitle} onChange={(e) => setProjectTitle(e.target.value)} />
         </div>
 
-        {/* How the track is separated */}
-        <div>
-          <h3 className="label-caps mb-2.5">{t.stems.separationMethod}</h3>
-          <div className="flex flex-col gap-2.5">
-            {engines.map((engine) => (
-              <Card key={engine.id} variant="inset" padding="row">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-fg">{engine.name}</span>
-                  <Badge tone="purple" className="font-bold">{t.stems.builtInStft}</Badge>
-                </div>
-                <p className="mt-1 text-xs text-fg-secondary">
-                  {(t.aiModels.packs as Record<string, string>)[engine.id] ?? engine.description}
-                </p>
-              </Card>
-            ))}
-          </div>
-        </div>
+        {engines === null && !error && <LoadingBlock label={t.common.loading} />}
+        {engines !== null && (
+          <>
+            <div>
+              <h3 className="label-caps mb-2">{t.stems.separationMethod}</h3>
+              <div className="flex flex-col gap-2.5">
+                {engines.map((engine) => (
+                  <Card key={engine.id} variant="inset" padding="row">
+                    <div className="text-ui font-semibold text-fg">{engine.name}</div>
+                    <p className="mt-1 text-xs text-fg-secondary">
+                      {(t.aiModels.packs as Record<string, string>)[engine.id] ?? engine.description}
+                    </p>
+                  </Card>
+                ))}
+              </div>
+            </div>
 
-        {/* Resulting stems preview */}
-        <div>
-          <h3 className="label-caps mb-2">{fmt(t.stems.outputTracks, resultingStems.length)}</h3>
-          <div className="flex flex-wrap gap-1.5">
-            {resultingStems.map((stem) => (
-              <Badge size="md" key={stem} className="gap-1.5">
-                <Music size={12} />
-                {stem}
-              </Badge>
-            ))}
-          </div>
-        </div>
-
-        {/* Estimated size */}
-        <Card variant="inset" padding="row" className="flex items-center gap-2 text-ui text-fg-secondary">
-          <HardDrive size={16} />
-          <span>{fmt(t.stems.diskSpace, Math.round(resultingStems.length * 8.5))}</span>
-        </Card>
+            <div>
+              <h3 className="label-caps mb-2">{fmt(t.stems.outputTracks, resultingStems.length)}</h3>
+              <div className="flex flex-wrap gap-1.5">
+                {resultingStems.map((stem) => (
+                  <Badge size="md" key={stem} className="gap-1.5">
+                    <Music size={12} />
+                    {stem}
+                  </Badge>
+                ))}
+              </div>
+              <p className="mt-2 flex items-center gap-2 text-xs text-fg-muted">
+                <HardDrive size={14} />
+                {fmt(t.stems.diskSpace, Math.round(resultingStems.length * 8.5))}
+              </p>
+            </div>
+          </>
+        )}
       </ModalBody>
 
       <ModalFooter>
@@ -139,19 +134,11 @@ export function CreateStemProjectModal({ onClose, track, onProjectCreated, curre
         <Button
           variant="primary"
           onClick={handleCreate}
-          disabled={isSubmitting || !projectTitle.trim() || !track}
+          busy={isSubmitting}
+          disabled={!projectTitle.trim() || !track}
         >
-          {isSubmitting ? (
-            <>
-              <Spinner size="sm" />
-              {t.stems.creatingProject}
-            </>
-          ) : (
-            <>
-              <Play fill="currentColor" />
-              {t.stems.createAndMix}
-            </>
-          )}
+          <Play fill="currentColor" />
+          {t.stems.createAndMix}
         </Button>
       </ModalFooter>
     </ModalShell>

@@ -115,7 +115,7 @@ export function SpeedSliderCard({
             />
             <span className={cn('font-mono text-ui font-semibold', active ? 'text-accent-cyan' : 'text-fg-secondary')}>{unit}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-fg-secondary">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-fg-secondary tabular-nums">
             {info}
           </div>
         </div>

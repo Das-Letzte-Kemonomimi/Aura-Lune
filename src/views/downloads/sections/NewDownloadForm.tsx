@@ -12,11 +12,9 @@ import {
   FolderOpen,
   ListMusic,
   Search,
-  SlidersHorizontal,
   Sparkles,
 } from '../../../components/ui/icons';
 import {
-  Badge,
   Button,
   Callout,
   Card,
@@ -24,8 +22,8 @@ import {
   Chip,
   FieldLabel,
   OptionCard,
+  ScrollList,
   Select,
-  Spinner,
   TextField,
   ToggleCard,
 } from '../../../components/ui';
@@ -77,7 +75,7 @@ function ProbePreview({ loc, probe, selected, onSelect }: ProbePreviewProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold text-fg">{probe.title}</div>
-          <div className="text-xs text-fg-muted">
+          <div className="text-xs text-fg-muted tabular-nums">
             {probe.is_playlist
               ? fmt(loc.downloads.playlistEntriesSummary, selected.size, probe.entries.length)
               : (probe.uploader ?? loc.downloads.singleTrackDetected)}
@@ -96,7 +94,7 @@ function ProbePreview({ loc, probe, selected, onSelect }: ProbePreviewProps) {
       </div>
 
       {hasChoice && (
-        <div className="max-h-52 space-y-1 overflow-y-auto pr-1">
+        <ScrollList className="max-h-52 space-y-1">
           {probe.entries.map((entry) => (
             <Checkbox
               key={entry.index}
@@ -115,7 +113,7 @@ function ProbePreview({ loc, probe, selected, onSelect }: ProbePreviewProps) {
               }
             />
           ))}
-        </div>
+        </ScrollList>
       )}
     </Card>
   );
@@ -134,9 +132,9 @@ function FormatPicker({ id, loc, downloads }: FormatPickerProps) {
   return (
     <>
       <div role="group" aria-labelledby={`${id}-format`}>
-        <span id={`${id}-format`} className="label-caps mb-1.5 block">
+        <h3 id={`${id}-format`} className="label-caps mb-1.5">
           {loc.urlImport.targetFormat}
-        </span>
+        </h3>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
           {downloadFormats(loc).map((format) => (
             <OptionCard
@@ -157,13 +155,10 @@ function FormatPicker({ id, loc, downloads }: FormatPickerProps) {
       </div>
 
       {bitrates && (
-        <Card variant="inset" padding="none" className="p-3" role="group" aria-labelledby={`${id}-quality`}>
-          <div className="mb-2 flex items-center gap-2">
-            <SlidersHorizontal size={15} />
-            <span id={`${id}-quality`} className="text-ui font-medium text-fg">
-              {loc.urlImport.encodingQuality}
-            </span>
-          </div>
+        <div role="group" aria-labelledby={`${id}-quality`}>
+          <h3 id={`${id}-quality`} className="label-caps mb-1.5">
+            {loc.urlImport.encodingQuality}
+          </h3>
           <div className="flex flex-wrap gap-1.5">
             {bitrates.map((bitrate) => (
               <Chip
@@ -172,18 +167,16 @@ function FormatPicker({ id, loc, downloads }: FormatPickerProps) {
                 onClick={() => downloads.setDefaultBitrate(bitrate.id)}
                 disabled={isEnqueuing}
               >
-                <span className="font-semibold">{bitrate.label}</span>
-                <span className="text-xxs opacity-60">• {bitrate.desc}</span>
+                {bitrate.label}
               </Chip>
             ))}
           </div>
-        </Card>
+        </div>
       )}
 
       <Callout
         tone={qualityNote ? 'amber' : 'cyan'}
-        icon={qualityNote ? <AlertCircle size={16} /> : <Sparkles size={16} />}
-        className="py-2.5"
+        icon={qualityNote ? <AlertCircle /> : <Sparkles />}
       >
         {qualityNote ?? loc.urlImport.originalNotice}
       </Callout>
@@ -199,7 +192,8 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({ loc, downloads
   const [probedPlaylist, setProbedPlaylist] = useState(false);
   const [maxItems, setMaxItems] = useState(0);
   const [selectedIndices, setSelectedIndices] = useState<ReadonlySet<number>>(new Set());
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [selectionError, setSelectionError] = useState<string | null>(null);
 
   // A check counts only for the link it was made for, and so do the choices made in its preview.
   const probe = probeResult?.url === url.trim() ? probeResult : null;
@@ -214,14 +208,15 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({ loc, downloads
 
   const changeUrl = (next: string) => {
     setUrl(next);
-    setLocalError(null);
+    setUrlError(null);
+    setSelectionError(null);
     if (next.trim() !== url.trim()) downloads.clearProbe();
   };
 
   /** The link when it can be used; otherwise the form says that it cannot. */
   const checkedUrl = (): string | null => {
     const isValid = WEB_LINK.test(url.trim());
-    setLocalError(isValid ? null : loc.urlImport.errorInvalidUrl);
+    setUrlError(isValid ? null : loc.urlImport.errorInvalidUrl);
     return isValid ? url.trim() : null;
   };
 
@@ -244,10 +239,9 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({ loc, downloads
     const link = checkedUrl();
     if (!link) return;
     const list = probe?.is_playlist && downloadPlaylist ? probe : null;
-    if (list && selectedIndices.size === 0) {
-      setLocalError(loc.downloads.selectAtLeastOne);
-      return;
-    }
+    const isNothingSelected = list !== null && selectedIndices.size === 0;
+    setSelectionError(isNothingSelected ? loc.downloads.selectAtLeastOne : null);
+    if (isNothingSelected) return;
 
     const job = await downloads.enqueue({
       url: link,
@@ -267,7 +261,7 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({ loc, downloads
     }
   };
 
-  const displayError = localError || downloads.probeError || downloads.enqueueError;
+  const displayError = selectionError || downloads.probeError || downloads.enqueueError;
 
   return (
     <Card variant="panel" padding="md">
@@ -275,26 +269,29 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({ loc, downloads
         <div>
           <FieldLabel htmlFor={`${id}-url`}>{loc.urlImport.urlLabel}</FieldLabel>
           <div className="flex flex-wrap gap-2">
-            <TextField
-              id={`${id}-url`}
-              value={url}
-              onChange={(e) => changeUrl(e.target.value)}
-              placeholder={loc.urlImport.urlPlaceholder}
-              disabled={isEnqueuing}
-              aria-describedby={`${id}-url-hint`}
-              className="min-w-60 flex-1"
-            />
-            <Button onClick={handlePaste} disabled={isEnqueuing} title={loc.urlImport.pasteTooltip}>
+            <div className="min-w-60 flex-1">
+              <TextField
+                id={`${id}-url`}
+                value={url}
+                onChange={(e) => changeUrl(e.target.value)}
+                placeholder={loc.urlImport.urlPlaceholder}
+                disabled={isEnqueuing}
+                aria-describedby={`${id}-url-hint`}
+                error={urlError}
+              />
+            </div>
+            <Button onClick={handlePaste} disabled={isEnqueuing} title={loc.urlImport.pasteTooltip} className="self-start">
               <Clipboard />
               {loc.urlImport.paste}
             </Button>
             <Button
-              variant="secondary"
-              onClick={handleInspect}
-              disabled={isEnqueuing || isProbing || ytdlpMissing || !url.trim()}
+              onClick={() => void handleInspect()}
+              busy={isProbing}
+              disabled={isEnqueuing || ytdlpMissing || !url.trim()}
+              className="self-start"
             >
-              {isProbing ? <Spinner size="sm" /> : <Search />}
-              {isProbing ? loc.downloads.probing : loc.downloads.previewBtn}
+              <Search />
+              {loc.downloads.previewBtn}
             </Button>
           </div>
           <span id={`${id}-url-hint`} className="mt-1 block text-xs text-fg-secondary">
@@ -309,10 +306,9 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({ loc, downloads
         <FormatPicker id={id} loc={loc} downloads={downloads} />
 
         <ToggleCard
-          icon={<ListMusic size={18} />}
+          icon={<ListMusic />}
           title={loc.urlImport.downloadPlaylistLabel}
           description={loc.urlImport.downloadPlaylistDesc}
-          badges={downloadPlaylist && <Badge tone="purple">{loc.urlImport.batchMode}</Badge>}
           checked={downloadPlaylist}
           onChange={setDownloadPlaylist}
           disabled={isEnqueuing}
@@ -379,21 +375,15 @@ export const NewDownloadForm: React.FC<NewDownloadFormProps> = ({ loc, downloads
         </div>
 
         {displayError && (
-          <Callout tone="danger" icon={<AlertCircle size={18} />} role="alert" className="whitespace-pre-line">
+          <Callout tone="danger" icon={<AlertCircle />} className="whitespace-pre-line">
             {displayError}
           </Callout>
         )}
 
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={isEnqueuing || ytdlpMissing || !url.trim()}
-          >
-            {isEnqueuing ? <Spinner size="sm" /> : <Download />}
-            {downloadPlaylist ? loc.urlImport.btnDownloadPlaylist : loc.urlImport.btnDownloadTrack}
-          </Button>
-        </div>
+        <Button type="submit" variant="primary" busy={isEnqueuing} disabled={ytdlpMissing || !url.trim()} className="self-end">
+          <Download />
+          {downloadPlaylist ? loc.urlImport.btnDownloadPlaylist : loc.urlImport.btnDownloadTrack}
+        </Button>
       </form>
     </Card>
   );

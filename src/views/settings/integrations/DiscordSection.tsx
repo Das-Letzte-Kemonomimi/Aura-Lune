@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { Badge, Button, FieldLabel, SettingsGroup, StatusDot, TextField } from '../../../components/ui';
+import { Badge, Button, FieldLabel, SettingsGroup, TextField } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import { ToggleRow } from '../ToggleRow';
 
@@ -41,12 +41,7 @@ export const DiscordSection: React.FC<DiscordSectionProps> = ({
   return (
     <SettingsGroup
       label="Discord"
-      actions={
-        <Badge tone={discordRpcConnected ? 'green' : 'neutral'}>
-          <StatusDot tone={discordRpcConnected ? 'green' : 'neutral'} className="size-1.5" />
-          {discordRpcConnected ? loc.settings.discordConnected : loc.settings.discordDisconnected}
-        </Badge>
-      }
+      actions={discordRpcEnabled && !discordRpcConnected && <Badge>{loc.settings.discordDisconnected}</Badge>}
     >
       <ToggleRow
         title={loc.settings.discordRpcTitle}
@@ -56,7 +51,7 @@ export const DiscordSection: React.FC<DiscordSectionProps> = ({
       >
         {discordRpcEnabled && (
           <details>
-            <summary className="cursor-pointer text-xs font-semibold text-fg-muted">
+            <summary className="cursor-pointer text-xs font-semibold text-fg-muted hover:text-fg">
               {loc.settings.discordAdvancedClientId}
             </summary>
             <div className="mt-2.5">
@@ -93,8 +88,8 @@ export const DiscordSection: React.FC<DiscordSectionProps> = ({
                   placeholder={DEFAULT_DISCORD_CLIENT_ID}
                 />
                 {isEditingDiscordClientId && discordClientIdInput !== discordClientId && (
-                  <Button variant="secondary" onClick={saveDiscordClientId}>
-                    {loc.common.save}
+                  <Button onClick={saveDiscordClientId}>
+                    {loc.settings.discordSaveId}
                   </Button>
                 )}
               </div>

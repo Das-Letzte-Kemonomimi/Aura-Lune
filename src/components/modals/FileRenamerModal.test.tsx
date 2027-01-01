@@ -58,6 +58,20 @@ describe('FileRenamerModal', () => {
     expect(onRenamedSuccess).not.toHaveBeenCalled();
   });
 
+  it('asks before it overwrites a file', async () => {
+    const taken = [{ ...previews[0], will_overwrite: true }, ...previews.slice(1)];
+    invokeMock.mockImplementation((cmd) => Promise.resolve(cmd === 'preview_rename_tracks' ? taken : 3));
+    render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} onRenamedSuccess={vi.fn()} currentLang="en" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: fmt(loc.renameBtn, 3) }));
+    expect(screen.getByText(loc.confirmOverwrite)).toBeTruthy();
+    expect(invokeMock).not.toHaveBeenCalledWith('execute_rename_tracks', expect.anything());
+
+    fireEvent.click(screen.getByRole('button', { name: loc.overwriteFiles }));
+    expect(await screen.findByText(fmt(loc.renameSuccess, 3))).toBeTruthy();
+    expect(invokeMock).toHaveBeenCalledWith('execute_rename_tracks', expect.objectContaining({ allowOverwrite: true }));
+  });
+
   it('waits for the names of a changed pattern before it renames', async () => {
     invokeMock.mockResolvedValue(previews);
     render(<FileRenamerModal tracks={tracks} onClose={vi.fn()} onRenamedSuccess={vi.fn()} currentLang="en" />);

@@ -11,7 +11,7 @@
     inset: 0.15rem;
     border-radius: 9999px;
     translate: 0.55rem 0;
-    transition: translate 0.25s;
+    transition: translate var(--transition-duration-base) var(--ease-out);
     background:
       radial-gradient(circle, var(--accent-pink) 0 16%, var(--ink) 17% 21%, transparent 22%),
       repeating-radial-gradient(circle, var(--ink) 0 1px, color-mix(in srgb, var(--ink), white 12%) 1px 2.5px);

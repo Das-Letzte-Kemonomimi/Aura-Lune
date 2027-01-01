@@ -526,7 +526,7 @@ describe('useLibraryPlaybackActions', () => {
     });
     expect(invokeMock).toHaveBeenCalledWith('show_desktop_notification', {
       title: 'Track One',
-      body: 'Artist One • Album One',
+      body: 'Artist One · Album One',
       icon: null,
     });
     expect(invokeMock).toHaveBeenCalledWith('show_desktop_notification', {

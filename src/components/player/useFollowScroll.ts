@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { prefersReducedMotion } from '../../utils/prefersReducedMotion';
+import { scrollBehavior } from '../../utils/prefersReducedMotion';
 
 /** Following resumes this long after the last manual scroll. */
 const RESUME_MS = 4_000;
@@ -60,7 +60,7 @@ export function useFollowScroll(
     const outer = container.getBoundingClientRect();
     const inner = followed.getBoundingClientRect();
     const delta = inner.top + inner.height / 2 - outer.top - outer.height * KEPT_AT;
-    container.scrollTo({ top: container.scrollTop + delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    container.scrollTo({ top: container.scrollTop + delta, behavior: scrollBehavior() });
   }, [containerRef, spot, enabled, browsing]);
 
   return { browsing, resume };

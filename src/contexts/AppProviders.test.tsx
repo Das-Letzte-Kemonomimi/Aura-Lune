@@ -1,8 +1,7 @@
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
 import { toastsStore } from '../state/volatileStores';
-import type { TrackRecord } from '../types/library';
 import {
   useDspActions,
   useDspState,
@@ -101,16 +100,5 @@ describe('AppProviders', () => {
     act(() => before.preferencesActions.showMessage('Something failed', true));
     expect(toastsStore.get().map((toast) => toast.text)).toEqual(['Something failed']);
     expect(changedValues(before, get())).toEqual([]);
-  });
-
-  it('closes the "add to playlist" dialog once the song is in', async () => {
-    const { get } = await renderProviders();
-    const track = { id: 7, title: 'Song' } as TrackRecord;
-    act(() => get().modalActions.openAddToPlaylist(track));
-    expect(get().modals.trackToAddToPlaylist).toBe(track);
-
-    await act(() => get().libraryActions.handleAddTrackToPlaylist(3, 7));
-    expect(invokeMock).toHaveBeenCalledWith('add_track_to_playlist', { playlistId: 3, trackId: 7 });
-    await waitFor(() => expect(get().modals.showPlaylistModal).toBe(false));
   });
 });

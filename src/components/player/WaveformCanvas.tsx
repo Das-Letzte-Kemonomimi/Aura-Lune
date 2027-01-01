@@ -266,7 +266,7 @@ export const WaveformCanvas: React.FC<WaveformCanvasProps> = React.memo(({
         onKeyDown={handleKeyDown}
         className={cn(
           'relative w-full touch-none overflow-hidden rounded-xl border bg-ink/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-purple',
-          isDragging ? 'border-accent-pink transition-none' : 'border-line transition-[border-color,box-shadow] duration-200',
+          isDragging ? 'border-accent-pink' : 'border-line transition-colors duration-base',
           isDragging ? 'cursor-grabbing' : !seekable ? 'cursor-default' : isScrolling ? 'cursor-grab' : 'cursor-pointer',
         )}
         style={{

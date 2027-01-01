@@ -33,7 +33,7 @@ export function useRadioStations({ loc, showMessage }: UsePlaylistManagerOptions
         defaultCoverUrl: station.coverUrl ?? null,
         defaultDiscordCoverUrl: station.discordCoverUrl ?? null,
       });
-      showMessage(`${station.name} • ${loc.radio.buffering}`);
+      showMessage(`${station.name} · ${loc.radio.buffering}`);
     });
     // What played before plays on, unless another station was chosen meanwhile.
     if (!isLoaded) setCurrentRadioStation((current) => (current === station ? previous : current));

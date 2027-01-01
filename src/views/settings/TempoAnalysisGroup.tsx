@@ -23,11 +23,7 @@ export const TempoAnalysisGroup: React.FC<{ loc: Translations }> = ({ loc }) => 
         disabled={!status}
         onChange={(enabled) => void setEnabled(enabled)}
       >
-        {error && (
-          <Callout tone="danger" role="alert">
-            {error}
-          </Callout>
-        )}
+        {error && <Callout tone="danger">{error}</Callout>}
       </ToggleRow>
     </SettingsGroup>
   );

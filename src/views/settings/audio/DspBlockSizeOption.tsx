@@ -16,9 +16,7 @@ export const DspBlockSizeOption: React.FC<DspBlockSizeOptionProps> = ({ dspBlock
     title={loc.settings.dspBlockSizeTitle}
     description={loc.settings.dspBlockSizeDesc}
     value={dspBlockSize}
-    readout={`${dspBlockSize} ${loc.settings.dspBlockSizeFrames}`}
     defaultValue={DEFAULT_BLOCK_SIZE}
-    defaultBadge={loc.settings.dspBlockSizeDefault}
     resetLabel={loc.settings.dspBlockSizeDefaultLabel}
     resetTitle={loc.settings.dspBlockSizeReset}
     presets={[
@@ -44,6 +42,7 @@ export const DspBlockSizeOption: React.FC<DspBlockSizeOptionProps> = ({ dspBlock
           onChange={(e) => onSetDspBlockSize(Number(e.target.value))}
           className="w-20 text-center"
         />
+        <span className="text-xs text-fg-muted">{loc.settings.dspBlockSizeFrames}</span>
       </>
     }
   />

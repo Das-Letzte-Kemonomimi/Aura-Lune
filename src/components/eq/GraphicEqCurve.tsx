@@ -111,7 +111,7 @@ export const GraphicEqCurve: React.FC<GraphicEqCurveProps> = React.memo(({ bands
           />
         )}
 
-        <g className={cn('text-accent-pink motion-safe:transition-opacity motion-safe:duration-200', !enabled && 'opacity-35')}>
+        <g className={cn('text-accent-pink transition-opacity', !enabled && 'opacity-35')}>
           {area && <path d={area} fill={`url(#${gradientId})`} />}
           {line && (
             <path

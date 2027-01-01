@@ -1,6 +1,8 @@
 import React from 'react';
+import { useGlide } from '../../hooks/useGlide';
 import { useNavTabs } from '../../hooks/useNavTabs';
 import { cn } from '../../utils/cn';
+import { Badge } from '../ui';
 import { navTabs, type NavTab } from './navTabs';
 import type { Translations } from '../../i18n';
 import type { MainTabType } from '../../types/navigation';
@@ -15,7 +17,7 @@ export interface AppNavbarProps {
   tabsRef?: React.Ref<HTMLDivElement>;
 }
 
-const navPill = 'flex min-w-0 items-center gap-0.5 rounded-2xl bg-black/40 p-1';
+const navPill = 'relative flex min-w-0 items-center gap-0.5 rounded-2xl bg-black/40 p-1';
 
 /** Main navigation. What it leaves out in a narrow window comes from `data-trim` on `AppHeader`. */
 export const AppNavbar: React.FC<AppNavbarProps> = ({
@@ -27,6 +29,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   tabsRef,
 }) => {
   const { hiddenTabs } = useNavTabs();
+  const marker = useGlide(activeTab);
   const counts: Partial<Record<MainTabType, number>> = { library: trackCount, playlists: playlistCount };
   // The open view stays listed even when hidden, so the bar still says where the user is.
   const tabs = navTabs(loc).filter((tab) => !hiddenTabs.has(tab.id) || tab.id === activeTab);
@@ -42,9 +45,11 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         key={tab.id}
         onClick={() => onSelectTab(tab.id)}
         aria-current={isActive ? 'page' : undefined}
-        className="flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-ui font-semibold whitespace-nowrap text-fg-secondary hover:bg-tint hover:text-fg aria-[current=page]:bg-place aria-[current=page]:text-white"
+        data-stationary
+        className="relative z-1 isolate flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-ui font-semibold whitespace-nowrap text-fg-secondary hover:bg-tint hover:text-fg aria-[current=page]:z-0 aria-[current=page]:text-white"
         title={tab.title}
       >
+        {isActive && <span ref={marker} aria-hidden="true" className="absolute inset-0 -z-1 rounded-[inherit] bg-place" />}
         <span className={cn('flex shrink-0', !isActive && tab.group !== 'search' && 'group-data-[trim~=icons]/bar:hidden')}>
           {tab.icon}
         </span>
@@ -57,9 +62,9 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
           {tab.label}
         </span>
         {count !== undefined && (
-          <span className="rounded-full bg-black/50 px-1.5 py-px font-mono text-xxs font-bold text-fg tabular-nums group-data-[trim~=counts]/bar:hidden">
+          <Badge size="xs" mono className="bg-black/40 text-fg group-data-[trim~=counts]/bar:hidden">
             {count}
-          </span>
+          </Badge>
         )}
       </button>
     );

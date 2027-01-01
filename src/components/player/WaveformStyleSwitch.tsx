@@ -2,16 +2,16 @@ import React from 'react';
 import type { Translations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { fmt } from '../../utils/fmt';
-import { Chip } from '../ui';
+import { SegmentedControl } from '../ui';
 import { Activity, BarChart2, Sliders, Waves } from '../ui/icons';
 import { useWaveformStyle, WAVEFORM_STYLE_NAMES, WAVEFORM_STYLES, type WaveformStyle } from './waveformStyle';
 import { useWaveformZoom, WAVEFORM_ZOOMS } from './waveformZoom';
 
 const STYLE_ICONS: Record<WaveformStyle, React.ReactNode> = {
-  mirror: <Sliders />,
-  smooth: <Waves />,
-  bars: <BarChart2 />,
-  scrolling: <Activity />,
+  mirror: <Sliders size={14} />,
+  smooth: <Waves size={14} />,
+  bars: <BarChart2 size={14} />,
+  scrolling: <Activity size={14} />,
 };
 
 interface WaveformStyleSwitchProps {
@@ -21,29 +21,22 @@ interface WaveformStyleSwitchProps {
   className?: string;
 }
 
-const PILL_CLASS = 'flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-black/30 p-0.5';
-const PILL_CHIP_CLASS = 'gap-1 rounded-full border-transparent bg-transparent px-2 py-1';
-
 /** How much of the track the DJ wave shows at once: a few seconds, or all of it. */
 function WaveformZoomPicker({ loc }: Pick<WaveformStyleSwitchProps, 'loc'>) {
   const [zoom, setZoom] = useWaveformZoom();
   return (
-    <div role="group" aria-label={loc.waveform.zoomGroupLabel} title={loc.waveform.zoomShortcut} className={PILL_CLASS}>
-      {WAVEFORM_ZOOMS.map((value) => (
-        <Chip
-          key={value}
-          size="xs"
-          pressed={zoom === value}
-          onClick={(e) => {
-            e.stopPropagation();
-            setZoom(value);
-          }}
-          className={PILL_CHIP_CLASS}
-        >
-          {value === 'full' ? loc.waveform.zoomFull : fmt(loc.waveform.zoomSpan, value)}
-        </Chip>
-      ))}
-    </div>
+    <SegmentedControl
+      label={loc.waveform.zoomGroupLabel}
+      size="sm"
+      value={String(zoom)}
+      onChange={(next) => setZoom((prev) => WAVEFORM_ZOOMS.find((value) => String(value) === next) ?? prev)}
+      items={WAVEFORM_ZOOMS.map((value) => ({
+        value: String(value),
+        label: value === 'full' ? loc.waveform.zoomFull : fmt(loc.waveform.zoomSpan, value),
+        title: loc.waveform.zoomShortcut,
+      }))}
+      className="flex-nowrap"
+    />
   );
 }
 
@@ -53,33 +46,23 @@ export function WaveformStyleSwitch({ loc, unselectedNameClassName = 'hidden', c
   return (
     <div className={cn('flex shrink-0 items-center gap-1.5', className)}>
       {style === 'scrolling' && <WaveformZoomPicker loc={loc} />}
-      <div
-        role="group"
-        aria-label={loc.waveform.styleGroupLabel}
-        className={PILL_CLASS}
-      >
-        {WAVEFORM_STYLES.map((id) => {
-          const name = WAVEFORM_STYLE_NAMES[id];
-          const selected = style === id;
-          return (
-            <Chip
-              key={id}
-              size="xs"
-              pressed={selected}
-              onClick={(e) => {
-                e.stopPropagation();
-                setStyle(id);
-              }}
-              aria-label={name(loc)}
-              title={name(loc)}
-              className={PILL_CHIP_CLASS}
-            >
-              {STYLE_ICONS[id]}
-              <span className={cn(!selected && unselectedNameClassName)}>{name(loc)}</span>
-            </Chip>
-          );
+      <SegmentedControl
+        label={loc.waveform.styleGroupLabel}
+        size="sm"
+        value={style}
+        onChange={setStyle}
+        items={WAVEFORM_STYLES.map((id) => {
+          const name = WAVEFORM_STYLE_NAMES[id](loc);
+          return {
+            value: id,
+            icon: STYLE_ICONS[id],
+            label: <span className={cn(style !== id && unselectedNameClassName)}>{name}</span>,
+            ariaLabel: name,
+            title: name,
+          };
         })}
-      </div>
+        className="flex-nowrap"
+      />
     </div>
   );
 }

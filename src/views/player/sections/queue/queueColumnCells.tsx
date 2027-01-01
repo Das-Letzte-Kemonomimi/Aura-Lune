@@ -61,9 +61,6 @@ export interface QueueCellRow extends QueuePlace, Omit<TrackCellRow, 'track' | '
   isSelected: boolean;
 }
 
-/** The buttons sit close together in a low row, so they do not lift on hover. */
-const FLAT = 'hover:translate-none hover:shadow-none';
-
 /** Cells that read the queue item itself. The other columns come from the library. */
 const QUEUE_CELLS: Partial<Record<LibraryColumnId, CellRenderer<QueueCellRow, QueueCellEnv>>> = {
   index: ({ trackNumber, isCurrent }) => numberCell(trackNumber, isCurrent, 'text-fg-muted'),
@@ -100,17 +97,17 @@ const QUEUE_CELLS: Partial<Record<LibraryColumnId, CellRenderer<QueueCellRow, Qu
   path: ({ item: { uri } }, { loc, actions }) => {
     const path = stripFileScheme(uri);
     if (isRemoteUri(uri)) return textCell(path, 'min-w-0 truncate font-mono text-xs text-fg-muted');
-    return pathCell(path, `${path} • ${loc.queue.openContainingFolder}`, (e) => actions.openFolder(uri, e));
+    return pathCell(path, `${path} · ${loc.queue.openContainingFolder}`, (e) => actions.openFolder(uri, e));
   },
   actions: (row, { loc, actions }) => (
     // Dimmed until the row is hovered or focused, unless the row is playing or selected.
     <div className={cn('flex items-center justify-center gap-0.5', !row.isCurrent && !row.isSelected && ROW_ACTION_DIM)}>
-      <TrackAction tone="neutral" className={FLAT} label={loc.queue.playNext} onClick={() => actions.playNext(row.originalIdx)}>
+      <TrackAction tone="neutral" label={loc.queue.playNext} onClick={() => actions.playNext(row.originalIdx)}>
         <ListPlus />
       </TrackAction>
       <TrackAction
         tone="neutral"
-        className={cn(FLAT, 'hover:text-accent-red')}
+        className="hover:text-accent-red"
         label={loc.queue.remove}
         onClick={(e) => actions.remove(row.item.id, e)}
       >
@@ -118,7 +115,6 @@ const QUEUE_CELLS: Partial<Record<LibraryColumnId, CellRenderer<QueueCellRow, Qu
       </TrackAction>
       <TrackAction
         tone="neutral"
-        className={FLAT}
         label={loc.queue.moreActions}
         aria-haspopup="menu"
         data-queue-menu-trigger={row.item.id}

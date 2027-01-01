@@ -19,9 +19,9 @@ describe('CoverArtStage', () => {
 
   it('plays or pauses on a click', () => {
     const onTogglePlayPause = vi.fn();
-    render(<CoverArtStage isPlaying playPauseLabel="Pause • Singer - Song" onTogglePlayPause={onTogglePlayPause} />);
+    render(<CoverArtStage isPlaying playPauseLabel="Pause · Singer - Song" onTogglePlayPause={onTogglePlayPause} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pause • Singer - Song' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause · Singer - Song' }));
     expect(onTogglePlayPause).toHaveBeenCalledOnce();
   });
 });

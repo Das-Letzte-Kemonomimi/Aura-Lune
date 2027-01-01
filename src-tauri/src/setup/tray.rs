@@ -35,11 +35,11 @@ fn create_tray_icon(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let menu = Menu::with_items(
         app,
         &[
-            &item("tray_show", "🌸 Show Auralune")?,
-            &item("tray_play_pause", "⏯️ Play / Pause")?,
-            &item("tray_next", "⏭️ Next Track")?,
-            &item("tray_prev", "⏮️ Previous Track")?,
-            &item("tray_quit", "🚪 Quit")?,
+            &item("tray_show", "Show Auralune")?,
+            &item("tray_play_pause", "Play / Pause")?,
+            &item("tray_next", "Next track")?,
+            &item("tray_prev", "Previous track")?,
+            &item("tray_quit", "Quit")?,
         ],
     )?;
 

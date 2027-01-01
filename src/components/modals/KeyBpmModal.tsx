@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Activity, ArrowRight, RotateCcw, Plus, Minus, Check, Wand2, Sparkles } from '../ui/icons';
+import { Activity, ArrowRight, RotateCcw, Plus, Minus, Check, Wand2 } from '../ui/icons';
 import { errorMessage, invoke } from '../../api/ipc';
 import { getTranslations, type Language, type Translations } from '../../i18n';
 import type { TrackKeyBpm } from '../../types/analysis';
@@ -10,6 +10,7 @@ import { readCachedKeyBpm, writeCachedKeyBpm } from '../../utils/keyBpmCache';
 import {
   Badge,
   Button,
+  Callout,
   Card,
   Chip,
   IconButton,
@@ -18,7 +19,6 @@ import {
   ModalHeader,
   ModalShell,
   SegmentedControl,
-  Spinner,
   TextField,
   type Tone,
 } from '../ui';
@@ -131,6 +131,7 @@ function KeyBpmEditor({
   const isDetecting = detection.status === 'running';
   const tapTimesRef = useRef<number[]>([]);
   const [tapActive, setTapActive] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // A new callback of the parent must not start another detection.
   const onUpdatedRef = useRef(onTrackKeyBpmUpdated);
@@ -159,7 +160,6 @@ function KeyBpmEditor({
         writeCachedKeyBpm(currentTrackId ?? path, detected);
         if (currentTrackId) onUpdatedRef.current?.(currentTrackId, res.bpm, res.camelot || res.key_name);
       } catch (e: unknown) {
-        console.warn('Key/BPM detection failed:', errorMessage(e));
         setDetection({ status: 'failed', error: errorMessage(e) });
       }
     },
@@ -177,11 +177,14 @@ function KeyBpmEditor({
   const saveForTrack = async () => {
     if (currentTrackId) {
       const keyName = keyNameOf(values.baseKeyIndex, values.isMinor);
+      setSaving(true);
       try {
         await invoke('save_track_key_bpm', { trackId: currentTrackId, bpm: values.baseBpm, keyName });
       } catch (e: unknown) {
         setDetection({ status: 'failed', error: errorMessage(e) });
         return;
+      } finally {
+        setSaving(false);
       }
       onTrackKeyBpmUpdated?.(currentTrackId, values.baseBpm, keyName);
     }
@@ -214,44 +217,30 @@ function KeyBpmEditor({
 
   return (
     <>
-      <ModalBody className="flex flex-col gap-5">
+      <ModalBody>
         {/* Where the key and BPM came from, and re-detection */}
         <Card padding="xs" className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-ui" role="status">
-            {isDetecting ? (
-              <>
-                <Spinner size="sm" />
-                <span className="font-semibold text-accent-cyan">{loc.keyBpm.analyzing}</span>
-              </>
-            ) : (
-              <>
-                <Sparkles size={16} />
-                <span className="text-fg-secondary">{loc.keyBpm.detectionSource}</span>
-                <Badge tone={source.tone}>{loc.keyBpm[source.label]}</Badge>
-                {detection.status === 'failed' && (
-                  <span className="ml-1.5 text-xs text-accent-red">({detection.error})</span>
-                )}
-              </>
-            )}
+            <span className="text-fg-secondary">{isDetecting ? loc.keyBpm.analyzing : loc.keyBpm.detectionSource}</span>
+            {!isDetecting && <Badge tone={source.tone}>{loc.keyBpm[source.label]}</Badge>}
           </div>
 
           <Button
             size="sm"
             onClick={() => currentTrackPath && detect(currentTrackPath, true)}
-            disabled={isDetecting || !currentTrackPath || isStreamUri(currentTrackPath)}
+            busy={isDetecting}
+            disabled={!currentTrackPath || isStreamUri(currentTrackPath)}
           >
             <Wand2 />
             {loc.keyBpm.autoDetect}
           </Button>
         </Card>
+        {detection.status === 'failed' && <Callout tone="danger">{detection.error}</Callout>}
 
         {/* The original key and tempo next to the result after pitch, tempo and rate */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
-          <Card padding="none" className="flex flex-col gap-3 p-4.5">
-            <div className="flex items-center justify-between">
-              <span className="label-caps">{loc.keyBpm.originalSource}</span>
-              <Badge size="xs">1.0x • 0.0 st</Badge>
-            </div>
+          <Card padding="sm" className="flex flex-col gap-3">
+            <h3 className="label-caps">{loc.keyBpm.originalSource}</h3>
             <KeyReadout
               label={loc.keyBpm.baseKey}
               keyName={keyNameOf(values.baseKeyIndex, values.isMinor)}
@@ -260,7 +249,7 @@ function KeyBpmEditor({
             />
             <div className="border-t border-line pt-2.5">
               <div className="mb-1 text-xs text-fg-muted">{loc.keyBpm.bpmTempoLabel}</div>
-              <div className="text-2xl font-bold text-fg">
+              <div className="text-2xl font-bold text-fg tabular-nums">
                 {values.baseBpm.toFixed(1)} <span className="text-sm font-semibold">BPM</span>
               </div>
             </div>
@@ -271,9 +260,9 @@ function KeyBpmEditor({
             <span className="text-xxs font-semibold text-fg-secondary">DSP</span>
           </div>
 
-          <Card padding="none" highlight="cyan" className="flex flex-col gap-3 p-4.5">
+          <Card padding="sm" highlight="cyan" className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <span className="label-caps text-accent-cyan">{loc.keyBpm.outputDsp}</span>
+              <h3 className="label-caps text-accent-cyan">{loc.keyBpm.outputDsp}</h3>
               <Badge tone="cyan" size="xs" mono>
                 {totalSemitones > 0 ? `+${totalSemitones.toFixed(1)}` : totalSemitones.toFixed(1)} st
               </Badge>
@@ -287,11 +276,11 @@ function KeyBpmEditor({
             <div className="border-t border-line pt-2.5">
               <div className="mb-1 text-xs text-fg-muted">{loc.keyBpm.effectiveBpm}</div>
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-accent-cyan">
+                <span className="text-2xl font-bold text-accent-cyan tabular-nums">
                   {(values.baseBpm * speed).toFixed(1)} <span className="text-sm font-semibold">BPM</span>
                 </span>
                 {speedPercent !== 0 && (
-                  <span className="text-xs font-bold text-fg-secondary">
+                  <span className="text-xs font-bold text-fg-secondary tabular-nums">
                     ({speedPercent > 0 ? `+${speedPercent}` : speedPercent}%)
                   </span>
                 )}
@@ -303,17 +292,17 @@ function KeyBpmEditor({
         {/* Manual key: scale and root note */}
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <span id={`${id}-key`} className="text-sm font-semibold">
+            <h3 id={`${id}-key`} className="label-caps">
               {loc.keyBpm.manualOverride}
-            </span>
+            </h3>
             <SegmentedControl
               size="sm"
               label={loc.keyBpm.scaleLabel}
               value={values.isMinor ? 'minor' : 'major'}
               onChange={(scale) => edit({ isMinor: scale === 'minor' })}
               items={[
-                { value: 'major', label: 'Major (Dur)' },
-                { value: 'minor', label: 'Minor (Moll)' },
+                { value: 'major', label: loc.keyBpm.major },
+                { value: 'minor', label: loc.keyBpm.minor },
               ]}
             />
           </div>
@@ -335,7 +324,7 @@ function KeyBpmEditor({
         {/* Manual BPM and tap tempo */}
         <Card padding="row" className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <label htmlFor={`${id}-bpm`} className="text-sm font-semibold">
+            <label htmlFor={`${id}-bpm`} className="text-ui font-semibold">
               {loc.keyBpm.baseBpm}
             </label>
             <div className="flex items-center gap-1">
@@ -356,7 +345,7 @@ function KeyBpmEditor({
                 max={MAX_BPM}
                 value={values.baseBpm}
                 onChange={(e) => edit({ baseBpm: Number(e.target.value) || DEFAULT_BPM })}
-                className="w-17.5 text-center font-bold"
+                className="w-17.5 text-center font-bold tabular-nums"
               />
               <IconButton
                 size="sm"
@@ -375,31 +364,29 @@ function KeyBpmEditor({
             {loc.keyBpm.tapTempo}
           </Button>
         </Card>
-      </ModalBody>
 
-      {/* Quick transposition and save */}
-      <ModalFooter className="justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-ui text-fg-muted">{loc.keyBpm.quickShift}</span>
-          <Button onClick={() => onPitchChange(pitchSemitones - 1)}>{loc.keyBpm.semitoneDown}</Button>
-          <Button onClick={() => onPitchChange(pitchSemitones + 1)}>{loc.keyBpm.semitoneUp}</Button>
+        {/* Quick transposition of what is playing */}
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="label-caps mr-auto">{loc.keyBpm.quickShift}</h3>
+          <Button size="sm" onClick={() => onPitchChange(pitchSemitones - 1)}>{loc.keyBpm.semitoneDown}</Button>
+          <Button size="sm" onClick={() => onPitchChange(pitchSemitones + 1)}>{loc.keyBpm.semitoneUp}</Button>
           <Button
-            variant="ghost"
+            size="sm"
             onClick={() => {
               onPitchChange(0);
               onTempoChange(1.0);
             }}
           >
-            <RotateCcw /> {loc.dsp.reset}
+            <RotateCcw /> {loc.keyBpm.resetPitchTempo}
           </Button>
         </div>
-        <Button
-          variant="primary"
-          disabled={isDetecting}
-          onClick={() => void saveForTrack()}
-        >
+      </ModalBody>
+
+      <ModalFooter>
+        <Button onClick={onClose}>{loc.common.cancel}</Button>
+        <Button variant="primary" busy={saving} disabled={isDetecting} onClick={() => void saveForTrack()}>
           <Check />
-          {loc.keyBpm.saveAndClose}
+          {loc.keyBpm.saveKeyTempo}
         </Button>
       </ModalFooter>
     </>

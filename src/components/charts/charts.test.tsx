@@ -354,28 +354,25 @@ describe('BarList', () => {
     expect(widths).toEqual(['100%', '25%']);
   });
 
-  it('renders row actions outside the selectable row', () => {
+  it('keeps the click on a row action apart from the row', () => {
     const onSelect = vi.fn();
     render(
       <BarList
         label="Tracks"
-        onSelect={onSelect}
-        items={[{ key: 1, label: 'A', value: 1, display: '1', actions: <button type="button">Play</button> }]}
+        items={[{ key: 1, label: 'A', value: 1, display: '1', onSelect, actions: <button type="button">Details</button> }]}
       />,
     );
-    const play = screen.getByRole('button', { name: 'Play' });
-    expect(play.parentElement?.closest('button')).toBeNull();
-    fireEvent.click(play);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'A' }));
+    expect(onSelect).toHaveBeenCalledOnce();
   });
 
-  it('shows rank chips only when there is a comparison and reports selection', () => {
-    const onSelect = vi.fn();
+  it('shows rank chips only when there is a comparison', () => {
     render(
       <BarList
         label="Artists"
         rankChipLabels={labels}
-        onSelect={onSelect}
         items={[
           { key: 'x', label: 'Up', value: 3, display: '3', movement: { kind: 'up', by: 2 } },
           { key: 'y', label: 'Fresh', value: 2, display: '2', movement: { kind: 'new' } },
@@ -385,8 +382,6 @@ describe('BarList', () => {
     );
     expect(screen.getByLabelText('up 2')).not.toBeNull();
     expect(screen.getByText('NEW')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Fresh/ }));
-    expect(onSelect).toHaveBeenCalledWith('y');
   });
 });
 

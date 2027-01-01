@@ -235,6 +235,16 @@ describe('DownloadsView', () => {
     expect(manager.retryJob).toHaveBeenCalledWith(partial);
   });
 
+  it('says that a download which finishes while it is shown is done', () => {
+    const view = (state: YtDlpJobDto['state']) => (
+      <DownloadsView loc={loc} jobs={[makeJob({ state, items: [] })]} downloads={mockDownloadsManager()} />
+    );
+    const { rerender } = render(view('Downloading'));
+    expect(screen.getByText(loc.downloads.stateDownloading)).toBeTruthy();
+    rerender(view('Completed'));
+    expect(screen.getByRole('img', { name: loc.downloads.stateCompleted })).toBeTruthy();
+  });
+
   it('does not show a partly finished list as done', () => {
     const job = makeJob({ title: 'Album', is_playlist: true, completed_items: 1, total_items: 4, percent: 100 });
     render(<DownloadsView loc={loc} jobs={[job]} downloads={mockDownloadsManager()} />);

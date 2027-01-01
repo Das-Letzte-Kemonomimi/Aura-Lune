@@ -2,7 +2,7 @@ import React from 'react';
 import { RotateCcw, Search, X } from '../../ui/icons';
 import type { Translations } from '../../../i18n';
 import { AUTO_EQ_FORMS } from '../../../utils/autoEqDatabase';
-import { Button, Chip, IconButton, SegmentedControl, Select, TextField } from '../../ui';
+import { Button, Chip, IconButton, ScrollRow, SegmentedControl, Select, TextField } from '../../ui';
 import { ALL, type AutoEqFilters as Filters } from './autoEqModel';
 
 interface AutoEqFiltersProps {
@@ -71,10 +71,11 @@ export const AutoEqFilters: React.FC<AutoEqFiltersProps> = ({ loc, filters, onCh
       </div>
 
       {brands.length > 0 && (
-        <div
+        <ScrollRow
           role="group"
           aria-label={loc.autoEq.brandFilterLabel}
-          className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-black/15 px-6 py-2"
+          currentKey={filters.brand}
+          className="shrink-0 gap-1.5 border-b border-line bg-black/15 px-6 py-2"
         >
           {[ALL, ...brands].map((brand) => (
             <Chip
@@ -87,7 +88,7 @@ export const AutoEqFilters: React.FC<AutoEqFiltersProps> = ({ loc, filters, onCh
               {brand === ALL ? loc.autoEq.all : brand}
             </Chip>
           ))}
-        </div>
+        </ScrollRow>
       )}
     </>
   );

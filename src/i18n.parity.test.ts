@@ -44,6 +44,15 @@ describe('i18n dictionaries', () => {
     expect(mismatched).toEqual([]);
   });
 
+  // An emoji or glyph that stands in for an icon is drawn with `components/ui/icons` instead.
+  it('no text contains an emoji, a glyph used as an icon or a bullet between facts', () => {
+    const glyph = /[●✓✔✗✖➕•|]|\p{Extended_Pictographic}/u;
+    const found = codes.flatMap((lang) =>
+      [...leaves(translations[lang])].filter(([, text]) => glyph.test(text.replace(/[©®™↔]/g, ''))).map(([key, text]) => `${lang} ${key}: ${text}`),
+    );
+    expect(found).toEqual([]);
+  });
+
   // The header and the settings rail have no room to grow: keep these labels short.
   const NAV_KEYS = [
     'nowPlaying', 'library', 'playlists', 'search', 'stemProjects', 'radio', 'dsp', 'export', 'stats', 'downloads', 'recap', 'keyBpmBtn',

@@ -19,8 +19,8 @@ export function StatTile({ icon, label, value, hint }: StatTileProps) {
       </IconTile>
       <div className="min-w-0 flex-1">
         <span className="block truncate text-xs font-semibold text-fg-muted">{label}</span>
-        <div className="mt-0.5 text-md font-extrabold text-fg wrap-break-word">{value}</div>
-        {hint && <span className="mt-0.5 block truncate text-xxs text-fg-muted">{hint}</span>}
+        <div className="mt-0.5 text-md font-extrabold text-fg wrap-break-word tabular-nums">{value}</div>
+        {hint && <span className="mt-0.5 block text-xxs text-fg-muted">{hint}</span>}
       </div>
     </Card>
   );

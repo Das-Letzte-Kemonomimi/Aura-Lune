@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useLivePositionMs } from '../../../state/livePlayback';
 import { cn } from '../../../utils/cn';
 import { cssVars } from '../../../utils/cssVars';
+import { ProgressBar } from '../../ui';
 import type { BottomPlaybackDockProps } from '../BottomPlaybackDock';
 
 const TIME = 'min-w-11 rounded-md bg-black/30 px-1.5 py-px text-center font-mono text-xs tabular-nums';
-const STATE = 'flex min-w-11 items-center justify-center gap-1 rounded-md py-px text-xs font-semibold';
 /** The keys that move a range slider. */
 const SLIDER_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
 
@@ -28,10 +28,7 @@ function LiveProgress({ loc, formatTime, isPlaying, enginePositionMs }: LiveProg
     <div className="flex w-full items-center gap-2.5" data-testid="dock-live-progress">
       <span className={cn(TIME, 'text-fg')}>{formatTime(Math.max(elapsedMs, enginePositionMs))}</span>
       <div className="h-1.5 flex-1 rounded-full bg-black/30" aria-hidden="true" />
-      <span className={cn(STATE, 'bg-black/30 px-1.5 tracking-wider text-accent-pink')}>
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-pink motion-safe:animate-pulse" />
-        {loc.bottomDock.live}
-      </span>
+      <span className="min-w-11 rounded-md bg-black/30 px-1.5 py-px text-center text-xs font-semibold text-accent-pink">{loc.bottomDock.live}</span>
     </div>
   );
 }
@@ -59,13 +56,7 @@ export const DockProgress: React.FC<DockProgressProps> = ({
     return (
       <div className="flex w-full items-center gap-2.5" data-testid="dock-loading-progress">
         <span className={cn(TIME, 'text-fg-muted')}>{formatTime(positionMs)}</span>
-        <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-black/35" aria-hidden="true">
-          <div className="h-full w-full rounded-full bg-linear-to-r from-accent-cyan/30 via-accent-cyan/85 to-accent-pink/60 motion-safe:animate-pulse" />
-        </div>
-        <span className={cn(STATE, 'border border-accent-cyan/30 bg-accent-cyan/12 px-2 tracking-wide text-accent-cyan')}>
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-accent-cyan motion-safe:animate-pulse" />
-          {loc.bottomDock.processingTrack}
-        </span>
+        <ProgressBar value={null} tone="cyan" label={loc.bottomDock.processingTrack} className="flex-1" />
       </div>
     );
   }
@@ -100,7 +91,7 @@ export const DockProgress: React.FC<DockProgressProps> = ({
         onKeyUp={(e) => {
           if (SLIDER_KEYS.includes(e.key)) onSeekCommit(Number(e.currentTarget.value));
         }}
-        className="h-1.5 min-w-0 flex-1 range-fill"
+        className="h-1.5 min-w-0 flex-1 range-fill range-brand"
         style={cssVars({ '--fill': `${progress * 100}%` })}
       />
       <span className={cn(TIME, 'text-fg-muted')}>{formatTime(durationMs)}</span>

@@ -57,8 +57,7 @@ describe('SleepTimerModal component', () => {
       />
     );
 
-    // Cancel button in active countdown card
-    const cancelBtn = screen.getByRole('button', { name: /^cancel$/i });
+    const cancelBtn = screen.getByRole('button', { name: /^stop timer$/i });
     fireEvent.click(cancelBtn);
 
     expect(onCancelTimer).toHaveBeenCalledTimes(1);

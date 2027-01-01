@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useId, useState } from 'react';
-import { Copy, Edit2, Image, ListMusic, Pin, Plus, RotateCcw } from '../../../components/ui/icons';
+import { Copy, Edit2, Image, Pin, Plus, RotateCcw } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import type { AlbumRecord } from '../../../types/library';
 import type { Playlist } from '../../../types/playlist';
@@ -38,7 +38,7 @@ interface PlaylistEditorModalProps {
 /** What the dialog says for each of its tasks. */
 const TASK_LABELS = {
   create: { Icon: Plus, title: 'createTitle', submit: 'create' },
-  edit: { Icon: Edit2, title: 'editTitle', submit: null },
+  edit: { Icon: Edit2, title: 'editTitle', submit: 'savePlaylist' },
   duplicate: { Icon: Copy, title: 'duplicateTitle', submit: 'duplicate' },
 } as const;
 
@@ -109,13 +109,13 @@ const PlaylistEditorForm: React.FC<PlaylistEditorModalProps & { mode: PlaylistEd
       <ModalHeader
         titleId={titleId}
         title={loc.playlists[title]}
-        icon={<Icon size={18} />}
+        icon={<Icon />}
         onClose={onClose}
         closeLabel={loc.common.close}
       />
 
-      <form onSubmit={(e) => void handleSubmit(e)}>
-        <ModalBody className="flex flex-col gap-4">
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-col">
+        <ModalBody>
           <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
             <PlaylistMosaicCover
               size="md"
@@ -123,18 +123,18 @@ const PlaylistEditorForm: React.FC<PlaylistEditorModalProps & { mode: PlaylistEd
               coverAlbumIds={sourcePlaylist?.cover_album_ids}
               customCoverUrl={sourcePlaylist?.custom_cover_url}
               albumsById={albumsById}
-              className="size-24 rounded-2xl"
+              className="size-24"
             />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <p className="text-xs text-fg-secondary">{loc.playlists.coverMosaicHint}</p>
               {mode.kind === 'edit' && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={() => void onPickCover(mode.playlist.id)}>
-                    <Image size={14} /> {loc.playlists.changeCover}
+                    <Image /> {loc.playlists.changeCover}
                   </Button>
                   {mode.playlist.custom_cover_url && (
                     <Button size="sm" onClick={() => void onClearCover(mode.playlist.id)}>
-                      <RotateCcw size={14} /> {loc.playlists.resetMosaic}
+                      <RotateCcw /> {loc.playlists.resetMosaic}
                     </Button>
                   )}
                 </div>
@@ -168,7 +168,7 @@ const PlaylistEditorForm: React.FC<PlaylistEditorModalProps & { mode: PlaylistEd
 
               <ToggleCard
                 title={loc.playlists.pinToTop}
-                icon={<Pin size={16} />}
+                icon={<Pin />}
                 checked={pinned}
                 onChange={setPinned}
               />
@@ -183,10 +183,11 @@ const PlaylistEditorForm: React.FC<PlaylistEditorModalProps & { mode: PlaylistEd
           <Button
             type="submit"
             variant="primary"
-            disabled={!name.trim() || busy}
+            disabled={!name.trim()}
+            busy={busy}
           >
-            <ListMusic size={15} />
-            {submit ? loc.playlists[submit] : loc.common.save}
+            <Icon />
+            {loc.playlists[submit]}
           </Button>
         </ModalFooter>
       </form>

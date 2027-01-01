@@ -35,48 +35,26 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
       aria-busy={!bootState.isExiting}
       aria-label={loc.startup.initializing}
       className={cn(
-        'fixed inset-0 z-140 flex flex-col items-center justify-center overflow-hidden bg-deep px-6 text-center transition-opacity duration-300 ease-out motion-reduce:transition-none',
+        'fixed inset-0 z-140 flex flex-col items-center justify-center overflow-hidden bg-deep px-6 text-center transition-opacity duration-slow',
         bootState.isExiting ? 'pointer-events-none opacity-0' : 'opacity-100',
       )}
     >
-      {/* Ambient theme-aware glow — pure radial-gradient, zero offscreen Gaussian passes */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-splash-glow"
-      />
-
-      <div className="relative flex flex-col items-center gap-6">
-        {/* Emblem with subtle rotating halo */}
-        <div className="relative flex size-26 items-center justify-center">
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 rounded-full border border-line-accent/60 shadow-halo-2xl shadow-accent-purple/30 motion-safe:animate-spin [animation-duration:4s]"
-          />
-          <div className="relative flex size-22 items-center justify-center rounded-full border border-line bg-surface/95 shadow-halo-2xl shadow-accent-purple/30">
-            <img
-              src="/icon_lineout.svg"
-              alt=""
-              aria-hidden="true"
-              className="size-16"
-            />
-          </div>
+      <div className="flex flex-col items-center gap-6">
+        <div className="flex size-22 items-center justify-center rounded-full border border-line-accent bg-surface/95">
+          <img src="/icon_lineout.svg" alt="" aria-hidden="true" className="size-16" />
         </div>
 
         {/* Wordmark and optional version badge */}
         <div className="flex flex-col items-center gap-2">
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-extrabold tracking-tight text-fg text-shadow-soft">
-              Auralune
-            </h1>
+            <h1 className="text-2xl font-extrabold tracking-tight text-fg">Auralune</h1>
             {appVersion && (
               <Badge tone="purple" size="xs" mono>
                 v{appVersion.replace(/^v/, '')}
               </Badge>
             )}
           </div>
-          <p className="text-xs font-medium tracking-wide text-fg-secondary">
-            {loc.startup.initializing}
-          </p>
+          <p className="text-xs font-medium text-fg-secondary">{loc.startup.initializing}</p>
         </div>
 
         {/* Progress bar, mini equalizer pulse, and localized stage readout */}
@@ -87,7 +65,7 @@ export const StartupSplash: React.FC<StartupSplashProps> = ({
               <EqBars />
               <span className="truncate">{stageLabel}</span>
             </span>
-            <span className="shrink-0 font-mono text-xxs text-fg-secondary">
+            <span className="shrink-0 font-mono text-xxs text-fg-secondary tabular-nums">
               {bootState.progress}%
             </span>
           </div>

@@ -1,14 +1,14 @@
 import { cn } from '../../utils/cn';
 
 /** The one pink wash of the track that is playing or paused. */
-const CURRENT = 'bg-linear-to-r from-accent-pink/20 to-transparent';
+const CURRENT = 'bg-accent-pink/12';
 
 const trackRowHeight = { normal: 'h-14', compact: 'h-11' } as const;
 
 /** Surface of a `<tr>` in a track table (album, artist, playlist). */
 export function trackTableRow(current: boolean) {
   return cn(
-    'cursor-pointer border-b border-white/5 transition-colors duration-150',
+    'cursor-pointer border-b border-white/5 transition-colors',
     trackRowHeight.normal,
     current ? CURRENT : 'bg-card hover:bg-surface-hover',
   );
@@ -16,5 +16,5 @@ export function trackTableRow(current: boolean) {
 
 /** Surface of a row in a borderless track list (streaming search results). */
 export function trackListRow(current: boolean, className?: string) {
-  return cn('rounded-lg transition-colors duration-150', current ? CURRENT : 'hover:bg-surface-hover', className);
+  return cn('rounded-lg transition-colors', current ? CURRENT : 'hover:bg-surface-hover', className);
 }

@@ -30,7 +30,7 @@ export const InterludeDots: React.FC<{ interlude: Interlude; active: boolean; ti
   <span
     aria-hidden
     data-interlude={active ? 'active' : 'idle'}
-    className={cn('flex h-[1em] items-center justify-center gap-[0.4em] transition-opacity duration-300', !active && 'opacity-30')}
+    className={cn('flex h-[1em] items-center justify-center gap-[0.4em] transition-opacity duration-slow', !active && 'opacity-30')}
   >
     {active ? (
       <FillingDots interlude={interlude} timing={timing} />

@@ -1,6 +1,6 @@
 import type React from 'react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, FolderOpen, ListMusic, ListPlus, Music, Trash2 } from '../../../components/ui/icons';
+import { ArrowDown, ArrowUp, FolderOpen, ListMusic, ListPlus, Music, Search, Trash2 } from '../../../components/ui/icons';
 import type { PlayerViewProps } from '../PlayerView';
 import { resolveQueueTrackMetaFromLookup, type QueueTrackLookup } from '../queueTrackMeta';
 import { parseBoolean, usePersistedState } from '../../../hooks/usePersistedState';
@@ -281,10 +281,10 @@ export const PlayerQueuePanel = memo(function PlayerQueuePanel(props: PlayerQueu
 
       {items.length === 0 ? (
         <EmptyState
-          icon={<ListMusic size={26} />}
+          icon={<ListMusic />}
           title={loc.queue.empty}
           description={loc.queue.emptyHint}
-          className="rounded-2xl border-2 border-dashed border-line bg-black/15 py-12"
+          className="rounded-xl border-2 border-dashed border-line bg-black/15 py-12"
           action={
             <div className="mt-1.5 flex gap-2.5">
               <Button variant="primary" onClick={() => props.setActiveTab('library')}>
@@ -315,9 +315,10 @@ export const PlayerQueuePanel = memo(function PlayerQueuePanel(props: PlayerQueu
             <div ref={measureRef} aria-hidden="true" />
 
             {displayCount === 0 ? (
-              <div className="p-10 text-center text-sm text-fg-muted">
-                {trimmedSearch ? fmt(loc.queue.noMatch, trimmedSearch) : loc.queue.upNextEmpty}
-              </div>
+              <EmptyState
+                icon={trimmedSearch ? <Search /> : <ListMusic />}
+                title={trimmedSearch ? fmt(loc.queue.noMatch, trimmedSearch) : loc.queue.upNextEmpty}
+              />
             ) : (
               <div
                 ref={listboxRef}

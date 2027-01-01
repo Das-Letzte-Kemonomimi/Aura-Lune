@@ -111,6 +111,14 @@ describe('LibraryAlbumDetail', () => {
     expect(within(row).getByRole('button', { name: loc.library.removeFromFavorites })).toBeTruthy();
   });
 
+  it('says why the songs could not be read, and not that there are none', async () => {
+    invokeMock.mockRejectedValue({ code: 'internal', message: 'database is locked' });
+    render(<LibraryAlbumDetail {...makeProps()} />);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('database is locked');
+    expect(screen.queryByText(loc.library.noAlbumTracks)).toBeNull();
+  });
+
   it('re-fetches album tracks when libraryVersion increments', async () => {
     invokeMock
       .mockResolvedValueOnce([makeTrack(1, 'Old Title')])

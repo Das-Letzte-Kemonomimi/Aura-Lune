@@ -28,7 +28,7 @@ export const CategoryDetailView: React.FC<CategoryDetailViewProps> = ({
   const copy = resolveSearchCopy(loc);
 
   return (
-    <div className="flex flex-col gap-5 motion-safe:animate-fade-in">
+    <div className="flex flex-col gap-5">
       <DetailHero onBack={onBack} backLabel={copy.backBtn} fallbackIcon={<Sparkles />} title={category.title} />
 
       {isLoading ? (
@@ -39,7 +39,7 @@ export const CategoryDetailView: React.FC<CategoryDetailViewProps> = ({
               <div className="flex gap-3 overflow-hidden">
                 {Array.from({ length: 6 }).map((__, cIdx) => (
                   <div key={cIdx} className="flex w-40 shrink-0 flex-col gap-2">
-                    <Skeleton className="aspect-square w-full rounded-xl" />
+                    <Skeleton className="aspect-square w-full rounded-lg" />
                     <Skeleton className="h-3.5 w-32 rounded-md" />
                     <Skeleton className="h-3 w-24 rounded-md" />
                   </div>
@@ -51,7 +51,7 @@ export const CategoryDetailView: React.FC<CategoryDetailViewProps> = ({
       ) : sections.length === 0 ? (
         <Card variant="panel" padding="lg">
           <EmptyState
-            icon={<Sparkles size={22} />}
+            icon={<Sparkles />}
             title={copy.noResultsTitle}
             description={copy.noResultsDesc}
           />

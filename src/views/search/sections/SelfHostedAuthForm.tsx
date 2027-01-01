@@ -82,7 +82,8 @@ export const SelfHostedAuthForm: React.FC<SelfHostedAuthFormProps> = ({
           type="submit"
           variant="primary"
           size="sm"
-          disabled={isSubmitting || !serverUrl.trim() || !serverUser.trim() || !serverPass}
+          disabled={!serverUrl.trim() || !serverUser.trim() || !serverPass}
+          busy={isSubmitting}
         >
           {copy.navConnectBtn}
         </Button>

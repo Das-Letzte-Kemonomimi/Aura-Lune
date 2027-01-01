@@ -95,7 +95,7 @@ function buildProps(overrides: Partial<PlaylistsViewProps> = {}): PlaylistsViewP
     onSetTrackRating: vi.fn(),
     onShowTrackStats: vi.fn(),
     smartPlaylists: { draft: null, openNew: vi.fn() } as unknown as PlaylistsViewProps['smartPlaylists'],
-    onCreatePlaylistWithTracks: vi.fn().mockResolvedValue(undefined),
+    onCreatePlaylistWithTracks: vi.fn().mockResolvedValue(true),
     onAddTracksToPlaylist: vi.fn().mockResolvedValue(true),
     onRemoveTrackFromPlaylist: vi.fn(),
     onRemoveTracksFromPlaylist: vi.fn().mockResolvedValue(undefined),

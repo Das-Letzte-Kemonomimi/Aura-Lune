@@ -2,7 +2,7 @@ import React from 'react';
 import { Heart } from '../../ui/icons';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { cn } from '../../../utils/cn';
-import { IconButton, Spinner } from '../../ui';
+import { Badge, IconButton, Spinner } from '../../ui';
 
 export type DockTrackTextProps = Pick<
   BottomPlaybackDockProps,
@@ -59,13 +59,10 @@ export const DockTrackText: React.FC<DockTrackTextProps> = ({
           className="text-sm leading-snug font-extrabold tracking-tight text-fg xl:text-base"
         />
         {status.is_loading && (
-          <span
-            data-testid="dock-processing-badge"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent-cyan/35 bg-accent-cyan/15 px-1.5 py-px text-micro font-semibold text-accent-cyan"
-          >
-            <Spinner size="sm" />
-            <span>{loc.bottomDock.processingTrack}</span>
-          </span>
+          <Badge data-testid="dock-processing-badge" tone="cyan" size="xs" className="shrink-0">
+            <Spinner size="sm" tone="current" />
+            {loc.bottomDock.processingTrack}
+          </Badge>
         )}
         {libraryTrack && (
           <IconButton

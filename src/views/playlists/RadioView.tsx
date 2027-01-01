@@ -1,21 +1,20 @@
 import { useState } from 'react';
-import {
-  Radio,
-  Wifi,
-  Play,
-  Square,
-  Plus,
-  Trash2,
-  ExternalLink,
-  Sparkles,
-  Music2,
-  Sliders,
-} from '../../components/ui/icons';
+import { ExternalLink, Play, Plus, Radio, Sparkles, Square, Trash2 } from '../../components/ui/icons';
 import { errorMessage, openExternalUrl } from '../../api/ipc';
 import { getTranslations, type Language, type Translations } from '../../i18n';
-import { cn } from '../../utils/cn';
-import { usePlatformCapabilities } from '../../utils/platform';
-import { Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, SectionHeader, ViewPage } from '../../components/ui';
+import {
+  Button,
+  Card,
+  CardOpenButton,
+  ConfirmDialog,
+  CoverImage,
+  EmptyState,
+  EqBars,
+  IconButton,
+  PageHeader,
+  SectionHeader,
+  ViewPage,
+} from '../../components/ui';
 import { CoverLoadingOverlay } from '../../components/player/CoverLoadingOverlay';
 import { usePreloadedCover } from '../../hooks/usePreloadedCover';
 import { FEATURED_RADIO_STATIONS, type RadioStation } from '../../utils/radioStation';
@@ -48,55 +47,39 @@ function stationDescription(loc: Translations, station: RadioStation): string {
   return (key && loc.radio[key]) || station.description || '';
 }
 
-/** Four bouncing bars shown while a stream plays. */
-function LiveBars() {
-  return (
-    <div className="flex h-4.5 items-end gap-1" aria-hidden="true">
-      <span className="h-full w-1 origin-bottom rounded-xs bg-accent-pink motion-safe:animate-eq-bar [animation-duration:0.8s]" />
-      <span className="h-3/5 w-1 origin-bottom rounded-xs bg-accent-pink motion-safe:animate-eq-bar [animation-duration:0.6s] [animation-delay:0.2s]" />
-      <span className="h-4/5 w-1 origin-bottom rounded-xs bg-accent-pink motion-safe:animate-eq-bar [animation-duration:0.7s] [animation-delay:0.4s]" />
-      <span className="h-2/5 w-1 origin-bottom rounded-xs bg-accent-pink motion-safe:animate-eq-bar [animation-duration:0.9s] [animation-delay:0.1s]" />
-    </div>
-  );
-}
-
-/**
- * Play button of a stopped station, Stop button of the playing one. Only the current station's Play
- * carries the gradient: a grid of gradient buttons would leave none of them standing out.
- */
-function PlayStopButton({ playing, onPlay, onStop, loc, main = false }: {
+interface PlayStopButtonProps {
   playing: boolean;
   onPlay: () => void;
   onStop: () => void;
   loc: Translations;
-  /** The button of the current station at the top of the page. */
+  /** The button of the current station at the top of the page, the one main action here. */
   main?: boolean;
-}) {
+}
+
+/** Play button of a stopped station, Stop button of the playing one. */
+function PlayStopButton({ playing, onPlay, onStop, loc, main = false }: PlayStopButtonProps) {
   return playing ? (
-    <Button size={main ? 'lg' : 'md'} onClick={onStop}>
-      <Square />
-      {loc.player.stop}
-      <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" aria-hidden="true" />
+    <Button onClick={onStop}>
+      <Square fill="currentColor" /> {loc.player.stop}
     </Button>
   ) : (
-    <Button variant={main ? 'primary' : 'secondary'} size={main ? 'lg' : 'md'} onClick={onPlay}>
-      <Play /> {loc.player.play}
+    <Button variant={main ? 'primary' : 'secondary'} onClick={onPlay}>
+      <Play fill="currentColor" /> {loc.player.play}
     </Button>
   );
 }
 
 function WebsiteLink({ url, label }: { url: string; label: string }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="sm"
       onClick={() => {
         openExternalUrl(url).catch((e: unknown) => console.warn('Failed to open radio station homepage:', errorMessage(e)));
       }}
-      className="flex items-center gap-1 text-xs text-fg-muted hover:text-accent-cyan"
     >
-      <ExternalLink size={12} />
-      {label}
-    </button>
+      <ExternalLink /> {label}
+    </Button>
   );
 }
 
@@ -111,44 +94,42 @@ interface StationCardProps {
   loc: Translations;
 }
 
-/** One featured or custom station. */
+/** One featured or custom station. A click anywhere plays it; only the button stops it, so a double click does not. */
 function StationCard({ station, playing, body, footerStart, onPlay, onStop, loc }: StationCardProps) {
   return (
-    <Card
-      padding="none"
-      highlight={playing && 'pink'}
-      className="flex flex-col justify-between gap-3 px-4.5 py-4 transition-colors"
-    >
+    <Card padding="sm" interactive highlight={playing && 'pink'} className="relative flex flex-col justify-between gap-3">
+      {/* Only a larger target for the mouse, without the focus: the button below is there for the keyboard. */}
+      {!playing && (
+        <CardOpenButton
+          aria-hidden
+          tabIndex={-1}
+          label={`${loc.player.play}: ${station.name}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onPlay}
+        />
+      )}
       <div>
         <div className="flex items-start gap-3.5">
-          <div
-            className={cn(
-              'flex size-15 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-black/35',
-              playing ? 'border-accent-pink/75' : 'border-line',
-            )}
-          >
-            {station.coverUrl ? (
-              <img
-                src={station.coverUrl}
-                alt={station.name}
-                className="size-full object-cover"
-                loading="lazy"
-              />
-            ) : (
-              <Radio size={22} className={playing ? 'text-accent-pink' : 'text-fg-muted'} />
-            )}
+          <div className="flex size-15 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-cover-placeholder text-fg-muted">
+            <CoverImage
+              src={station.coverUrl}
+              alt={station.name}
+              className="size-full object-cover"
+              loading="lazy"
+              fallback={<Radio size={22} />}
+            />
           </div>
           <div className="min-w-0 flex-1">
-            <h4 className="truncate text-base font-bold text-fg" title={station.name}>{station.name}</h4>
-            {/* Own line under the title: a long genre ("Vaporwave / Future Funk / CityPop") must never push past the card. */}
-            <Badge className="mt-1.5 max-w-full whitespace-normal wrap-break-word">
-              {station.genre}
-            </Badge>
+            <h4 className="flex items-center gap-2 text-base font-bold text-fg">
+              <span className="truncate" title={station.name}>{station.name}</span>
+              {playing && <EqBars />}
+            </h4>
+            <p className="mt-1 text-xs text-fg-muted">{station.genre}</p>
           </div>
         </div>
         {body}
       </div>
-      <div className="flex items-center justify-between border-t border-line pt-2.5">
+      <div className="flex items-center justify-between border-t border-line pt-2.5 [&>*]:relative [&>*]:z-2">
         {footerStart}
         <PlayStopButton playing={playing} onPlay={onPlay} onStop={onStop} loc={loc} />
       </div>
@@ -169,7 +150,6 @@ export function RadioView({
   onDeleteCustomStation,
 }: RadioViewProps) {
   const loc = getTranslations(currentLang);
-  const caps = usePlatformCapabilities();
   const [pendingDeleteStation, setPendingDeleteStation] = useState<RadioStation | null>(null);
   const isStationPlaying = (station: RadioStation) => currentStation?.url === station.url && isPlaying;
   const { coverUrl: heroCoverUrl, isLoading: isHeroCoverLoading } = usePreloadedCover({
@@ -177,112 +157,57 @@ export function RadioView({
     fallbackUrl: currentStation?.coverUrl ?? null,
     contextKey: currentStation?.url ?? null,
   });
-  const addButton = (
-    <Button variant="primary" onClick={onOpenAddModal}>
-      <Plus /> {loc.radio.addCustomStation}
-    </Button>
-  );
 
   return (
     <ViewPage>
-      {/* Radio tab header */}
       <Card variant="panel" padding="md">
         <PageHeader
           icon={<Radio />}
-          title={
-            <span className="flex flex-wrap items-center gap-2.5">
-              {loc.radio.title}
-              <Badge tone="cyan">
-                <Wifi size={12} /> {loc.radio.live} ICY / {caps.audio_backend_label}
-              </Badge>
-            </span>
-          }
+          title={loc.radio.title}
           description={loc.radio.subtitle}
-          actions={addButton}
+          actions={
+            <Button onClick={onOpenAddModal}>
+              <Plus /> {loc.radio.addCustomStation}
+            </Button>
+          }
         />
       </Card>
 
-      {/* Currently playing stream (live status hero card) */}
       {currentStation && (
-        <Card
-          variant="panel"
-          padding="none"
-          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-accent-pink/55 px-6 py-5"
-        >
-          <div className="flex items-center gap-4">
-            <div
-              className={cn(
-                'relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-accent-pink',
-                isPlaying ? 'bg-accent-pink/25' : 'bg-white/8',
-              )}
-            >
-              {heroCoverUrl ? (
-                <>
-                  <img
-                    src={heroCoverUrl}
-                    alt={currentStation.name}
-                    className="size-full object-cover"
-                  />
-                  {isPlaying && (
-                    <div className="absolute right-1 bottom-1 rounded-md bg-black/75 px-1.5 py-0.5">
-                      <LiveBars />
-                    </div>
-                  )}
-                </>
-              ) : isPlaying ? (
-                <LiveBars />
-              ) : (
-                <Radio size={22} className="text-fg-muted" />
-              )}
-              <CoverLoadingOverlay
-                isLoading={isHeroCoverLoading}
-                size="md"
-                label={loc.radio.loadingCover}
+        <Card variant="panel" padding="md" className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-cover-placeholder text-fg-muted">
+              <CoverImage
+                src={heroCoverUrl}
+                alt={currentStation.name}
+                className="size-full object-cover"
+                fallback={<Radio size={22} />}
               />
+              <CoverLoadingOverlay isLoading={isHeroCoverLoading} size="md" label={loc.radio.loadingCover} />
             </div>
 
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className="label-caps">
-                  {isPlaying ? loc.radio.liveBroadcast : loc.radio.stopped}
-                </span>
-                <Badge>{currentStation.genre}</Badge>
-              </div>
-              <h3 className="mt-1 text-xl font-bold text-fg">{currentStation.name}</h3>
-              <p
-                className={cn(
-                  'mt-1 flex items-center gap-1.5 text-sm',
-                  liveStreamTitle ? 'font-semibold text-accent-pink' : 'text-fg-muted',
-                )}
-              >
-                <Music2 size={14} />
-                {liveStreamTitle || loc.radio.nowPlayingLive}
-              </p>
+            <div className="min-w-0">
+              <h3 className="flex items-center gap-2.5 text-xl font-bold text-fg">
+                {currentStation.name}
+                {isPlaying && <EqBars />}
+              </h3>
+              {liveStreamTitle && <p className="mt-1 text-sm font-semibold text-accent-pink">{liveStreamTitle}</p>}
+              <p className="mt-1 text-xs text-fg-muted">{currentStation.genre}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Badge tone="cyan" size="sm" title={`${caps.audio_backend_label} • ${loc.radio.dspRealtime}`}>
-              <Sliders size={14} /> {loc.radio.dspRealtime}
-            </Badge>
-            <PlayStopButton
-              main
-              playing={isPlaying}
-              onPlay={() => onPlayStation(currentStation)}
-              onStop={onStop}
-              loc={loc}
-            />
-          </div>
+          <PlayStopButton
+            main
+            playing={isPlaying}
+            onPlay={() => onPlayStation(currentStation)}
+            onStop={onStop}
+            loc={loc}
+          />
         </Card>
       )}
 
-      {/* Section: recommended stations */}
       <Card variant="panel" padding="md">
-        <SectionHeader
-          className="mb-4"
-          icon={<Sparkles size={16} />}
-          title={`${loc.radio.featuredStations} (${FEATURED_RADIO_STATIONS.length})`}
-        />
+        <SectionHeader className="mb-4" icon={<Sparkles />} title={loc.radio.featuredStations} count={FEATURED_RADIO_STATIONS.length} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {FEATURED_RADIO_STATIONS.map((station) => (
             <StationCard
@@ -293,30 +218,25 @@ export function RadioView({
               onPlay={() => onPlayStation(station)}
               onStop={onStop}
               body={<p className="mt-2.5 text-ui leading-snug text-fg-secondary">{stationDescription(loc, station)}</p>}
-              footerStart={station.homepage ? <WebsiteLink url={station.homepage} label={loc.radio.website} /> : <div />}
+              footerStart={station.homepage ? <WebsiteLink url={station.homepage} label={loc.radio.website} /> : <span />}
             />
           ))}
         </div>
       </Card>
 
-      {/* Section: custom stations */}
       <Card variant="panel" padding="md">
         <SectionHeader
           className="mb-4"
-          icon={<Radio size={16} />}
-          title={`${loc.radio.customStations} (${customStations.length})`}
+          icon={<Radio />}
+          title={loc.radio.customStations}
+          count={customStations.length || undefined}
         />
 
         {customStations.length === 0 ? (
           <EmptyState
-            icon={<Radio size={22} />}
+            icon={<Radio />}
             title={loc.radio.noCustomStations}
             description={loc.radio.supportedStreamsHint}
-            action={
-              <Button onClick={onOpenAddModal}>
-                <Plus /> {loc.radio.addCustomStation}
-              </Button>
-            }
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -329,7 +249,7 @@ export function RadioView({
                 onPlay={() => onPlayStation(station)}
                 onStop={onStop}
                 body={
-                  <p className="mt-2.5 truncate font-mono text-xs text-fg-muted" title={station.url}>
+                  <p className="relative z-2 mt-2.5 truncate font-mono text-xs text-fg-muted select-text" title={station.url}>
                     {station.url}
                   </p>
                 }
@@ -358,10 +278,9 @@ export function RadioView({
         }}
         title={loc.radio.deleteStation}
         message={loc.radio.deleteStationConfirm}
-        confirmLabel={loc.common.remove}
+        confirmLabel={loc.radio.deleteStation}
         cancelLabel={loc.common.cancel}
         icon={<Trash2 />}
-        layer="modal"
       />
     </ViewPage>
   );

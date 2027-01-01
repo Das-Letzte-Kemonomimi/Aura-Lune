@@ -40,12 +40,12 @@ function KeyReadout({ loc, dspCombination, known, unknown }: ReadoutProps) {
   );
 }
 
-function TempoReadout({ dspCombination, known, unknown }: Omit<ReadoutProps, 'loc'>) {
+function TempoReadout({ loc, dspCombination, known, unknown }: ReadoutProps) {
   const { totalBpm, totalSpeedRatio } = dspCombination;
   return (
     <span className={totalBpm ? undefined : 'text-fg-muted'}>
       <Zap size={12} className="icon-inline mr-1" />
-      Tempo:{' '}
+      {loc.dsp.tempoShort}:{' '}
       {totalBpm ? (
         <>
           <strong className="text-fg">{totalBpm.toFixed(1)} BPM</strong>
@@ -95,7 +95,7 @@ export function DspSpeedSliders({
         formatEntry={signed}
         placeholder="0.00"
         entryTitle={loc.dsp.enterValuePitch}
-        unit={`${loc.dsp.semitones} (${Math.round(pitch * 100)} ${loc.dsp.cents}) | ${(2 ** (pitch / 12)).toFixed(3)}x`}
+        unit={`${loc.dsp.semitones} (${Math.round(pitch * 100)} ${loc.dsp.cents}) · ${(2 ** (pitch / 12)).toFixed(3)}x`}
         presets={SEMITONE_PRESETS.map((st) => ({
           value: st,
           label: st === 0 ? `0 ${loc.dsp.semitones}` : st > 0 ? `+${st}` : String(st),
@@ -105,7 +105,7 @@ export function DspSpeedSliders({
             loc={loc}
             dspCombination={dspCombination}
             known={hasRate && <Sum>{signed(totalPitchSemitones)} st</Sum>}
-            unknown={`${hasRate ? ` (${ratio(pitch)} st + rate ${signed(rateSemitones)} st)` : ''}${loc.dsp.noBaseKey}`}
+            unknown={`${hasRate ? ` (${ratio(pitch)} st + ${loc.dsp.rateShort} ${signed(rateSemitones)} st)` : ''}${loc.dsp.noBaseKey}`}
           />
         }
       />
@@ -124,6 +124,7 @@ export function DspSpeedSliders({
         presets={TEMPO_PRESETS}
         info={
           <TempoReadout
+            loc={loc}
             dspCombination={dspCombination}
             known={
               <>
@@ -131,7 +132,7 @@ export function DspSpeedSliders({
                 {hasRate && <Sum>{ratio(totalSpeedRatio)}x</Sum>}
               </>
             }
-            unknown={`${hasRate ? ` (${ratio(tempo)}x × rate ${ratio(rate)}x)` : ''}${loc.dsp.noBaseBpm}`}
+            unknown={`${hasRate ? ` (${ratio(tempo)}x × ${loc.dsp.rateShort} ${ratio(rate)}x)` : ''}${loc.dsp.noBaseBpm}`}
           />
         }
       />
@@ -153,8 +154,8 @@ export function DspSpeedSliders({
         info={
           <>
             <KeyReadout loc={loc} dspCombination={dspCombination} />
-            <span aria-hidden="true">•</span>
-            <TempoReadout dspCombination={dspCombination} />
+            <span aria-hidden="true">·</span>
+            <TempoReadout loc={loc} dspCombination={dspCombination} />
           </>
         }
       />

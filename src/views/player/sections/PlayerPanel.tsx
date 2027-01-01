@@ -1,7 +1,7 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { LyricsView } from '../../../components/player/LyricsView';
-import { Card, Chip } from '../../../components/ui';
-import { tabAfterKey } from '../../../components/ui/tabKeys';
+import { Card, Chip, SegmentedControl } from '../../../components/ui';
+import { tabIdOf } from '../../../components/ui/tabKeys';
 import { Square, Tv } from '../../../components/ui/icons';
 import { PLAYER_TABS, type PlayerTab } from '../../../hooks/usePlayerTab';
 import { useShortcutTitle } from '../../../hooks/useShortcutBindings';
@@ -31,58 +31,38 @@ type PlayerPanelProps = PlayerQueuePanelProps &
     panelRef: React.Ref<HTMLDivElement>;
   };
 
-const tabId = (tab: PlayerTab) => `player-tab-${tab}`;
-const PANEL_ID = 'player-tab-panel';
+const PANEL_ID = 'player-panel';
 
 /** Queue and lyrics under the stage. A dot on a tab says that something of its own is on. */
 export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, status, ...props }) => {
   const { handleToggleStopAfterCurrent, loc, onToggleDesktopLyrics, playerTab, setPlayerTab, showDesktopLyrics } = props;
   const titled = useShortcutTitle(loc);
-  const listRef = useRef<HTMLDivElement>(null);
   const stopAfter = Boolean(status.stop_after_current);
   const tabs: Record<PlayerTab, { label: string; title: string; isOn: boolean }> = {
     queue: { label: loc.nav.queue, title: titled('queue', loc.nav.queue), isOn: stopAfter },
     lyrics: { label: loc.nav.lyrics, title: titled('lyrics', loc.nav.lyrics), isOn: showDesktopLyrics },
   };
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    // Up and Down stay with the player's volume keys.
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') return;
-    const next = tabAfterKey(e.key, PLAYER_TABS.indexOf(playerTab), PLAYER_TABS.length);
-    if (next === null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setPlayerTab(PLAYER_TABS[next]);
-    listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-  };
-
   return (
     <Card ref={panelRef} variant="panel" className="flex scroll-mb-(--dock-height) flex-col gap-3 pt-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line">
-        <div ref={listRef} role="tablist" aria-label={loc.player.songTabs} onKeyDown={onKeyDown} className="flex gap-1">
-          {PLAYER_TABS.map((tab) => {
-            const { label, title, isOn } = tabs[tab];
-            const selected = tab === playerTab;
-            return (
-              <button
-                key={tab}
-                id={tabId(tab)}
-                type="button"
-                role="tab"
-                data-stationary
-                aria-selected={selected}
-                aria-controls={PANEL_ID}
-                tabIndex={selected ? 0 : -1}
-                title={title}
-                onClick={() => setPlayerTab(tab)}
-                className="relative flex items-center gap-1.5 px-3 pt-1.5 pb-2.5 text-sm font-semibold text-fg-secondary after:absolute after:inset-x-2 after:-bottom-px after:h-0.75 after:rounded-full after:bg-transparent hover:text-fg aria-selected:text-fg aria-selected:after:bg-accent-purple"
-              >
-                {label}
-                <span aria-hidden="true" className={cn('size-1.5 rounded-full', isOn ? 'bg-accent-cyan' : 'bg-transparent')} />
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex flex-wrap items-end justify-between gap-2 border-b border-line">
+        <SegmentedControl
+          variant="underline"
+          label={loc.player.songTabs}
+          panelId={PANEL_ID}
+          value={playerTab}
+          onChange={setPlayerTab}
+          items={PLAYER_TABS.map((tab) => ({
+            value: tab,
+            title: tabs[tab].title,
+            label: (
+              <>
+                {tabs[tab].label}
+                <span aria-hidden="true" className={cn('size-1.5 rounded-full', tabs[tab].isOn ? 'bg-accent-cyan' : 'bg-transparent')} />
+              </>
+            ),
+          }))}
+        />
         {playerTab === 'queue' ? (
           <Chip
             tone="amber"
@@ -108,7 +88,7 @@ export const PlayerPanel: React.FC<PlayerPanelProps> = React.memo(({ panelRef, s
         )}
       </div>
 
-      <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(playerTab)}>
+      <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabIdOf(PANEL_ID, playerTab)}>
         {playerTab === 'queue' ? (
           <PlayerQueuePanel {...props} />
         ) : (

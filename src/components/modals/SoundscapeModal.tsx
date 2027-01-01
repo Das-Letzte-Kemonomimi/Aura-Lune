@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Waves, CloudRain, Disc, Flame, Wind, Coffee, Sparkles, RotateCcw } from '../ui/icons';
+import { Waves, CloudRain, Disc, Flame, Flower, Headphones, Wind, Coffee, Sparkles, Volume2, VolumeX } from '../ui/icons';
 import { type Language, type Translations, getTranslations } from '../../i18n';
 import {
   soundscapeEngine,
@@ -9,8 +9,7 @@ import {
 } from '../../utils/soundscapeAudio';
 import { cn } from '../../utils/cn';
 import { ToggleSwitch } from '../common/ToggleSwitch';
-import { Button, Card, ModalBody, ModalHeader, ModalShell, RangeSlider, SettingRow } from '../ui';
-import { iconTileTones } from '../ui/tones';
+import { Button, Card, IconButton, IconTile, ModalBody, ModalHeader, ModalShell, RangeSlider, SectionHeader, SettingRow } from '../ui';
 
 type Channel = keyof Omit<SoundscapeVolumes, 'master'>;
 
@@ -26,6 +25,16 @@ const CHANNELS = [
   desc: keyof Translations['soundscape'];
   icon: React.ReactNode;
 }[];
+
+const PRESET_ICONS: Record<SoundscapePreset['id'], React.ReactNode> = {
+  lofi_study: <Coffee />,
+  rainy_tokyo: <CloudRain />,
+  sakura_garden: <Flower />,
+  warm_hearth: <Flame />,
+  deep_focus: <Headphones />,
+};
+
+const percent = (volume: number) => `${Math.round(volume * 100)}%`;
 
 interface SoundscapeModalProps {
   onClose: () => void;
@@ -73,7 +82,6 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
     setAutoSync(enabled);
   };
 
-  const isAnyActive = soundscapeEngine.isSoundscapeActive();
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="md" labelledBy={titleId}>
@@ -86,111 +94,94 @@ export const SoundscapeModal: React.FC<SoundscapeModalProps> = ({
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-5">
-      {/* Master volume and state */}
-      <Card padding="none" className="flex flex-col gap-3 px-4.5 py-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ToggleSwitch checked={!isMuted} onChange={handleToggleEnabled} label={loc.soundscape.power} />
-            <div>
-              <span className="text-md font-semibold">
-                {loc.soundscape.masterVolume}
-              </span>
-              <div className="text-ui text-fg-secondary">
-                {loc.soundscape[isMuted ? 'off' : isAnyActive ? 'active' : 'allSilent']}
-              </div>
-            </div>
+      <ModalBody>
+        <Card padding="sm" className="flex flex-col gap-3">
+          <SectionHeader
+            title={loc.soundscape.masterVolume}
+            description={isMuted ? loc.soundscape.off : !soundscapeEngine.isSoundscapeActive() && loc.soundscape.allSilent}
+            actions={
+              <>
+                <Button size="sm" onClick={handleResetAll}>
+                  <VolumeX /> {loc.soundscape.resetZero}
+                </Button>
+                <ToggleSwitch checked={!isMuted} onChange={handleToggleEnabled} label={loc.soundscape.power} />
+              </>
+            }
+          />
+          <div className="flex items-center gap-3">
+            <RangeSlider
+              min={0}
+              max={1}
+              step={0.01}
+              value={volumes.master}
+              onChange={handleMasterChange}
+              aria-label={loc.soundscape.masterVolume}
+            />
+            <span className="min-w-10 text-right text-ui font-bold tabular-nums">{percent(volumes.master)}</span>
           </div>
+        </Card>
 
-          <div className="flex items-center gap-2.5">
-            <span className="min-w-10 text-right text-sm font-bold">
-              {Math.round(volumes.master * 100)}%
-            </span>
-            <Button size="sm" onClick={handleResetAll}>
-              <RotateCcw /> {loc.soundscape.resetZero}
-            </Button>
+        <div>
+          <h3 className="label-caps mb-2">{loc.soundscape.quickPresets}</h3>
+          <div className="flex flex-wrap gap-2">
+            {SOUNDSCAPE_PRESETS.map((preset) => (
+              <Button key={preset.id} onClick={() => handleApplyPreset(preset)}>
+                {PRESET_ICONS[preset.id]}
+                {preset.name[currentLang]}
+              </Button>
+            ))}
           </div>
         </div>
 
-        <RangeSlider
-          min={0}
-          max={1}
-          step={0.01}
-          value={volumes.master}
-          onChange={handleMasterChange}
-          aria-label={loc.soundscape.masterVolume}
-        />
-      </Card>
+        <div className="flex flex-col gap-2.5">
+          <h3 className="label-caps">{loc.soundscape.individualLayers}</h3>
 
-      {/* Ready-made presets */}
-      <div>
-        <div className="mb-2 text-ui font-semibold text-fg-secondary">
-          {loc.soundscape.quickPresets}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {SOUNDSCAPE_PRESETS.map((preset) => (
-            <Button key={preset.id} onClick={() => handleApplyPreset(preset)}>
-              <span>{preset.icon}</span>
-              <span>{preset.name[currentLang]}</span>
-            </Button>
-          ))}
-        </div>
-      </div>
+          {CHANNELS.map((chan) => {
+            const vol = volumes[chan.key];
+            const isActive = vol > 0.01 && !isMuted;
 
-      {/* Ambient channel list */}
-      <div className="flex flex-col gap-2.5">
-        <div className="text-ui font-semibold text-fg-secondary">
-          {loc.soundscape.individualLayers}
-        </div>
-
-        {CHANNELS.map((chan) => {
-          const vol = volumes[chan.key];
-          const isActive = vol > 0.01 && !isMuted;
-
-          return (
-            <Card
-              key={chan.key}
-              padding="none"
-              highlight={isActive && 'purple'}
-              className="flex flex-col gap-2 rounded-2xl px-3.5 py-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className={cn('flex size-7.5 items-center justify-center rounded-lg', iconTileTones[isActive ? 'purple' : 'neutral'])}>
-                    {chan.icon}
+            return (
+              <Card key={chan.key} padding="xs" highlight={isActive && 'purple'} className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <IconTile size="sm" tone={isActive ? 'purple' : 'neutral'}>
+                      {chan.icon}
+                    </IconTile>
+                    <div className="min-w-0">
+                      <div className={cn('text-ui font-semibold', isActive ? 'text-fg' : 'text-fg-secondary')}>
+                        {loc.soundscape[chan.label]}
+                      </div>
+                      <div className="text-xs text-fg-muted">{loc.soundscape[chan.desc]}</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className={cn('text-sm font-semibold', isActive ? 'text-fg' : 'text-fg-secondary')}>
-                      {loc.soundscape[chan.label]}
-                    </div>
-                    <div className="text-xs text-fg-secondary">
-                      {loc.soundscape[chan.desc]}
-                    </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className={cn('min-w-10 text-right text-ui font-bold tabular-nums', isActive ? 'text-fg' : 'text-fg-muted')}>
+                      {percent(vol)}
+                    </span>
+                    <IconButton
+                      size="sm"
+                      variant="secondary"
+                      label={vol > 0 ? loc.soundscape.mute : loc.soundscape.unmute}
+                      onClick={() => handleChannelChange(chan.key, vol > 0 ? 0 : 0.6)}
+                    >
+                      {vol > 0 ? <Volume2 /> : <VolumeX />}
+                    </IconButton>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className={cn('min-w-9.5 text-right text-ui font-bold', isActive ? 'text-fg' : 'text-fg-muted')}>
-                    {Math.round(vol * 100)}%
-                  </span>
-                  <Button size="sm" onClick={() => handleChannelChange(chan.key, vol > 0 ? 0 : 0.6)}>
-                    {vol > 0 ? loc.soundscape.mute : loc.soundscape.unmute}
-                  </Button>
-                </div>
-              </div>
-
-              <RangeSlider
-                min={0}
-                max={1}
-                step={0.01}
-                value={vol}
-                onChange={(v) => handleChannelChange(chan.key, v)}
-                aria-label={loc.soundscape[chan.label]}
-              />
-            </Card>
-          );
-        })}
-      </div>
+                <RangeSlider
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={vol}
+                  onChange={(v) => handleChannelChange(chan.key, v)}
+                  aria-label={loc.soundscape[chan.label]}
+                />
+              </Card>
+            );
+          })}
+        </div>
 
         {/* Sync with the anime particles option */}
         <Card padding="none" className="px-4">

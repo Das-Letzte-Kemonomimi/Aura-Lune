@@ -52,7 +52,7 @@ export const BigScreenBackdrop: React.FC<BigScreenBackdropProps> = React.memo(({
           {largeCoverUrl && (
             <div
               className={cn(
-                'absolute -inset-8 transform-gpu transition-opacity duration-700 will-change-transform',
+                'absolute -inset-8 transform-gpu transition-opacity duration-ambient will-change-transform',
                 isPlaying ? 'opacity-55' : 'opacity-35',
               )}
             >
@@ -77,7 +77,7 @@ export const BigScreenBackdrop: React.FC<BigScreenBackdropProps> = React.memo(({
         <AnimeAmbienceFX
           mode={ambienceMode}
           opacity={ambienceOpacity}
-          className="pointer-events-none absolute inset-0 z-2 size-full transition-opacity duration-700"
+          className="pointer-events-none absolute inset-0 z-2 size-full transition-opacity duration-ambient"
         />
       )}
     </div>

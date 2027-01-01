@@ -8,6 +8,7 @@ import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import { fmt } from '../../utils/fmt';
 import { IconButton } from '../ui';
+import { scrollBehavior } from '../../utils/prefersReducedMotion';
 
 const LOW_CONFIDENCE = 0.55;
 const MANUAL_SCROLL_PAUSE_MS = 4000;
@@ -74,7 +75,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
     const el = container.querySelector<HTMLElement>('[data-active-bar="true"]');
     if (!el) return;
     const top = el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2;
-    container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    container.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() });
   }, [activeBarIdx]);
 
   const markManualScroll = () => {
@@ -86,7 +87,7 @@ export const ChordChart: React.FC<ChordChartProps> = ({
       ref={containerRef}
       onWheel={markManualScroll}
       onTouchMove={markManualScroll}
-      className="relative grid max-h-115 grid-cols-[repeat(auto-fill,minmax(--spacing(50),1fr))] content-start gap-2.5 overflow-y-auto pr-1"
+      className="relative grid max-h-115 grid-cols-[repeat(auto-fill,minmax(--spacing(50),1fr))] content-start gap-2.5 overflow-y-auto scrollbar-stable"
     >
       {bars.map((bar, barIdx) => {
         const isActiveBar = barIdx === activeBarIdx;
@@ -97,10 +98,8 @@ export const ChordChart: React.FC<ChordChartProps> = ({
             key={`${bar.bar}-${bar.start_ms}`}
             data-active-bar={isActiveBar ? 'true' : undefined}
             className={cn(
-              'rounded-2xl border p-2 transition-[opacity,background,border-color] duration-200',
-              isActiveBar
-                ? 'border-accent-pink/60 bg-accent-pink/10 shadow-halo-lg shadow-accent-pink/25'
-                : 'border-line bg-white/2 shadow-none',
+              'rounded-xl border p-2 transition-[opacity,background-color,border-color]',
+              isActiveBar ? 'border-accent-pink/60 bg-accent-pink/10' : 'border-line bg-white/2',
               barIdx < pastBars ? 'opacity-50' : 'opacity-100',
             )}
           >
@@ -176,7 +175,7 @@ const ChordChip: React.FC<ChordChipProps> = ({
   return (
     <div
       className={cn(
-        'group relative flex h-17 items-center justify-center overflow-hidden rounded-xl',
+        'group relative flex h-17 items-center justify-center overflow-hidden rounded-lg hover:bg-white/8',
         // The playing chord is outlined in its own colour; any other cell keeps the
         // base keyboard focus ring, which an inline `outline` used to hide.
         playingFromMs !== null && '-outline-offset-2 outline-2 outline-(--chord)',
@@ -272,14 +271,10 @@ const ChordProgress: React.FC<{ cell: ChordCell; color: string; givenTimeMs: num
         className="pointer-events-none absolute top-0 bottom-0 left-0 bg-(--chord)/35"
         style={{ width: `${progress * 100}%` }}
       />
-      {/* Thick progress bar with a glow and a position marker */}
+      {/* Thick progress bar with a position marker */}
       <div
         className="pointer-events-none absolute left-0 bottom-0 h-1.5"
-        style={{
-          width: `${progress * 100}%`,
-          background: color,
-          boxShadow: `0 0 10px ${color}`,
-        }}
+        style={{ width: `${progress * 100}%`, background: color }}
       />
       <div
         className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white opacity-90"
@@ -344,7 +339,7 @@ const OverviewPlayhead: React.FC<{ start: number; total: number; givenTimeMs: nu
   const playhead = Math.min(100, Math.max(0, ((positionMs - start) / total) * 100));
   return (
     <div
-      className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white shadow-halo-sm shadow-white/80"
+      className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white"
       style={{ left: `${playhead}%` }}
     />
   );

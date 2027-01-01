@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { getTranslations } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
+import { renderInSettings } from '../../test/settingsWindow';
 import { fmt } from '../../utils/fmt';
 import { DataSettingsView } from './DataSettingsView';
 
@@ -21,24 +23,37 @@ function answer(answers: Record<string, unknown>) {
   });
 }
 
-async function renderPage() {
-  render(
+/** Starts and ends a scan of the library that the page did not ask for. */
+let setScanning: (running: boolean) => void = () => {};
+
+function Page() {
+  const [running, setRunning] = useState(false);
+  useEffect(() => {
+    setScanning = setRunning;
+  }, []);
+  return (
     <DataSettingsView
       loc={loc}
       language="en"
       showMessage={showMessage}
       onDataChanged={onDataChanged}
-      libraryRefresh={{ running: false, phase: '', processed: 0, total: 0 }}
-    />,
+      libraryRefresh={{ running, phase: '', processed: 0, total: 0 }}
+    />
   );
+}
+
+async function renderPage() {
+  const settings = renderInSettings(<Page />);
   await act(async () => {});
+  return settings;
 }
 
 const argsOf = (cmd: string) => invokeMock.mock.calls.find(([name]) => name === cmd)?.[1];
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const isDisabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled;
 const ask = (name: string) => {
   click(name);
-  return within(screen.getByRole('dialog', { name }));
+  return within(screen.getByRole('region', { name }));
 };
 
 beforeEach(() => {
@@ -59,18 +74,18 @@ describe('resets', () => {
     expect(dialog.getByText(t.stays.plays)).toBeTruthy();
     expect(argsOf('reset_data')).toBeUndefined();
 
-    fireEvent.click(dialog.getByRole('button', { name: t.resetAction }));
+    fireEvent.click(dialog.getByRole('button', { name: heading }));
     expect((await screen.findByRole('status')).textContent).toBe(fmt(t.resetDone, parts.plays.title));
     expect(argsOf('reset_data')).toEqual({ target: 'plays', interface: preferences });
     expect(onDataChanged).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('region', { name: heading })).toBeNull();
   });
 
   it('says that the app restarts when it does', async () => {
     answer({ reset_data: true });
     await renderPage();
-    const dialog = ask(fmt(t.resetTitle, parts.sound.title));
-    fireEvent.click(dialog.getByRole('button', { name: t.resetAction }));
+    const heading = fmt(t.resetTitle, parts.sound.title);
+    fireEvent.click(ask(heading).getByRole('button', { name: heading }));
     expect((await screen.findByRole('status')).textContent).toBe(t.restarting);
     expect(onDataChanged).not.toHaveBeenCalled();
   });
@@ -79,7 +94,7 @@ describe('resets', () => {
     answer({ reset_data: true });
     await renderPage();
     const dialog = ask(t.everythingTitle);
-    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: t.resetAction });
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: t.everythingTitle });
     expect(confirm.disabled).toBe(true);
     fireEvent.click(dialog.getByRole('checkbox', { name: t.understand }));
     fireEvent.click(confirm);
@@ -89,9 +104,10 @@ describe('resets', () => {
   it('saves a backup of the part first when asked to', async () => {
     answer({ pick_save_destination: '/a.auralune-backup', create_backup: { path: '', size_bytes: 1, parts: [] }, reset_data: false });
     await renderPage();
-    const dialog = ask(fmt(t.resetTitle, parts.playlists.title));
+    const heading = fmt(t.resetTitle, parts.playlists.title);
+    const dialog = ask(heading);
     fireEvent.click(dialog.getByRole('checkbox', { name: t.backupFirst }));
-    fireEvent.click(dialog.getByRole('button', { name: t.resetAction }));
+    fireEvent.click(dialog.getByRole('button', { name: heading }));
     await screen.findByRole('status');
     expect(argsOf('create_backup')).toMatchObject({ destination: '/a.auralune-backup', parts: ['playlists'] });
     const order = invokeMock.mock.calls.map(([name]) => name);
@@ -104,12 +120,13 @@ describe('resets', () => {
   ])('resets nothing when the backup before it %s', async (_name, commands) => {
     answer(commands);
     await renderPage();
-    const dialog = ask(fmt(t.resetTitle, parts.playlists.title));
+    const heading = fmt(t.resetTitle, parts.playlists.title);
+    const dialog = ask(heading);
     fireEvent.click(dialog.getByRole('checkbox', { name: t.backupFirst }));
-    fireEvent.click(dialog.getByRole('button', { name: t.resetAction }));
+    fireEvent.click(dialog.getByRole('button', { name: heading }));
     await act(async () => {});
     expect(argsOf('reset_data')).toBeUndefined();
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('region', { name: heading })).toBeTruthy();
   });
 
   it('rebuilds the library', async () => {
@@ -120,6 +137,91 @@ describe('resets', () => {
     expect((await screen.findByRole('status')).textContent).toBe(fmt(t.rebuilt, 12));
     expect(argsOf('rebuild_library')).toEqual({ interface: preferences });
     expect(onDataChanged).toHaveBeenCalledOnce();
+  });
+
+  it('shows the page while it rebuilds, where nothing else can be started', async () => {
+    let finish: (summary: unknown) => void = () => {};
+    answer({ rebuild_library: () => new Promise((resolve) => { finish = resolve; }) });
+    await renderPage();
+    const confirm = ask(t.rebuildTitle).getByRole('button', { name: t.rebuildTitle });
+    await act(async () => fireEvent.click(confirm));
+    const question = () => screen.queryByRole('region', { name: t.rebuildTitle });
+    expect(question()).toBeNull();
+    expect(isDisabled(loc.backup.create)).toBe(true);
+    expect(isDisabled(loc.backup.restore)).toBe(true);
+
+    // The scan ends before the app data is loaded again.
+    act(() => setScanning(true));
+    act(() => setScanning(false));
+    expect(question()).toBeNull();
+    await act(async () => finish({ tracks_checked: 12 }));
+    expect(question()).toBeNull();
+    expect(isDisabled(loc.backup.create)).toBe(false);
+  });
+});
+
+describe('the step a question is shown in', () => {
+  const heading = fmt(t.resetTitle, parts.plays.title);
+
+  it.each([heading, t.rebuildTitle])('stays open and can be left while the library is scanned: %s', async (name) => {
+    answer({});
+    await renderPage();
+    const step = ask(name);
+    const confirm = step.getByRole<HTMLButtonElement>('button', { name });
+    act(() => setScanning(true));
+    expect(confirm.disabled).toBe(true);
+    expect(confirm.getAttribute('aria-busy')).toBeNull();
+
+    act(() => setScanning(false));
+    expect(confirm.disabled).toBe(false);
+    act(() => setScanning(true));
+    fireEvent.click(step.getByRole('button', { name: loc.common.back }));
+    expect(screen.queryByRole('region', { name })).toBeNull();
+    expect(isDisabled(name)).toBe(true);
+  });
+
+  it('cannot be opened while the listener picks a backup file', async () => {
+    let pick: (path: string | null) => void = () => {};
+    answer({ pick_custom_file: () => new Promise((resolve) => { pick = resolve; }) });
+    await renderPage();
+    click(loc.backup.restore);
+    expect(isDisabled(heading)).toBe(true);
+    expect(isDisabled(repair.redoTitle)).toBe(true);
+    await act(async () => pick(null));
+    expect(isDisabled(heading)).toBe(false);
+  });
+
+  it('returns to the page and to its button with Back and with Escape', async () => {
+    answer({});
+    const { onClose } = await renderPage();
+    const opener = screen.getByRole('button', { name: heading });
+    opener.focus();
+    const back = ask(heading).getByRole('button', { name: loc.common.back });
+    expect(document.activeElement).toBe(back);
+    expect(opener.closest('[inert]')).toBeTruthy();
+
+    fireEvent.click(back);
+    expect(screen.queryByRole('region', { name: heading })).toBeNull();
+    expect(opener.closest('[inert]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+
+    ask(heading);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: heading })).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('gives way to the page when its tab is chosen again', async () => {
+    answer({});
+    const { onSelectTab } = await renderPage();
+    ask(heading);
+    fireEvent.click(screen.getByRole('tab', { name: loc.settings.nav.data }));
+    expect(screen.queryByRole('region', { name: heading })).toBeNull();
+    expect(onSelectTab).not.toHaveBeenCalled();
   });
 });
 
@@ -189,7 +291,7 @@ describe('repair', () => {
     answer({});
     await renderPage();
     const dialog = ask(repair.redoTitle);
-    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: repair.redoAction });
+    const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: repair.redoTitle });
     expect(confirm.disabled).toBe(true);
     fireEvent.click(dialog.getByRole('checkbox', { name: repair.kinds.harmony }));
     fireEvent.click(dialog.getByRole('checkbox', { name: repair.kinds.waveforms }));
@@ -207,7 +309,7 @@ describe('safety copies', () => {
     await renderPage();
     expect(screen.getByText(new RegExp(fmt(t.reasons.reset, parts.plays.title)))).toBeTruthy();
     click(t.copyRestore);
-    const dialog = within(screen.getByRole('dialog', { name: t.copyRestoreTitle }));
+    const dialog = within(screen.getByRole('dialog', { name: t.copyRestoreConfirm }));
     fireEvent.click(dialog.getByRole('button', { name: t.copyRestoreConfirm }));
     expect((await screen.findByRole('status')).textContent).toBe(t.restarting);
     expect(argsOf('restore_safety_copy')).toEqual({ fileName: copy.file_name, interface: preferences });
@@ -218,7 +320,7 @@ describe('safety copies', () => {
     answer({ list_safety_copies: () => copies, delete_safety_copy: () => { copies = []; } });
     await renderPage();
     click(t.copyDelete);
-    const dialog = within(screen.getByRole('dialog', { name: t.copyDeleteTitle }));
+    const dialog = within(screen.getByRole('dialog', { name: t.copyDelete }));
     fireEvent.click(dialog.getByRole('button', { name: t.copyDelete }));
     expect(await screen.findByText(t.copiesEmpty)).toBeTruthy();
     expect(argsOf('delete_safety_copy')).toEqual({ fileName: copy.file_name });
@@ -245,7 +347,7 @@ describe('safety copies', () => {
     answer({ list_safety_copies: [{ ...copy, damaged: true }] });
     await renderPage();
     click(t.copyDelete);
-    const dialog = within(screen.getByRole('dialog', { name: t.copyDeleteTitle }));
+    const dialog = within(screen.getByRole('dialog', { name: t.copyDelete }));
     expect(dialog.getByText(t.copyDamagedDesc)).toBeTruthy();
     fireEvent.click(dialog.getByRole('button', { name: t.copyDelete }));
     await waitFor(() => expect(argsOf('delete_safety_copy')).toEqual({ fileName: copy.file_name }));

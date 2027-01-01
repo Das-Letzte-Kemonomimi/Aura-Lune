@@ -1,7 +1,6 @@
 import React from 'react';
 import { basenameOf } from '../../utils/exportPaths';
-import { cn } from '../../utils/cn';
-import { Button, Spinner } from '../ui';
+import { Button, IconTile, ProgressBar, Spinner } from '../ui';
 import type { Translations } from '../../i18n';
 
 interface BackgroundExportBadgeProps {
@@ -28,26 +27,18 @@ export const BackgroundExportBadge: React.FC<BackgroundExportBadgeProps> = ({
 
   return (
     // Positioned and layered by the `Toaster` it is stacked in.
-    <div className="bg-modal pointer-events-auto flex w-full min-w-70 items-center gap-3 rounded-2xl border border-line-accent px-4.5 py-3 shadow-panel motion-safe:animate-fade-in">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-purple/20 text-accent-purple">
-        <Spinner className="text-on-accent" />
-      </div>
+    <div className="bg-modal pointer-events-auto flex w-full min-w-70 items-center gap-3 rounded-xl border border-line-accent px-4 py-3 shadow-panel motion-safe:animate-fade-in">
+      <IconTile size="sm">
+        <Spinner tone="current" />
+      </IconTile>
       <div className="min-w-0 flex-1">
-        <div className="mb-0.5 flex items-center justify-between">
+        <div className="mb-0.5 flex items-center justify-between gap-2">
           <span className="text-ui font-bold text-fg">{loc.notifications.exportBackground}</span>
-          <span className="font-mono text-xs font-bold text-fg">
+          <span className="font-mono text-xs font-bold text-fg tabular-nums">
             {percent !== null ? `${percent}%` : `${transcodeElapsedSeconds}s`}
           </span>
         </div>
-        <div className="my-0.5 h-1 w-full overflow-hidden rounded-xs bg-white/10">
-          <div
-            className={cn(
-              'h-full rounded-xs bg-linear-to-r from-accent-pink to-accent-purple transition-[width] duration-200',
-              percent === null && 'motion-safe:animate-pulse',
-            )}
-            style={{ width: percent !== null ? `${Math.min(100, Math.max(3, percent))}%` : '100%' }}
-          />
-        </div>
+        <ProgressBar value={percent} size="sm" label={loc.notifications.exportBackground} className="my-1" />
         <div className="truncate text-xxs text-fg-secondary">{outputFileName}</div>
       </div>
       <Button size="sm" onClick={onOpenExport} title={loc.notifications.exportDetailsTooltip} className="shrink-0">

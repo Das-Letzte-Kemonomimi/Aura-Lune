@@ -30,7 +30,8 @@ export function useMusicBrainzManager({
   const [selectedAlbumForMb, setSelectedAlbumForMb] = useState<AlbumRecord | null>(null);
   const [mbSearchTitle, setMbSearchTitle] = useState('');
   const [mbSearchArtist, setMbSearchArtist] = useState('');
-  const [mbCandidates, setMbCandidates] = useState<ReleaseCandidateDto[]>([]);
+  /** What the last search found; `null` until one succeeded for this album. */
+  const [mbCandidates, setMbCandidates] = useState<ReleaseCandidateDto[] | null>(null);
   const [isSearchingMb, setIsSearchingMb] = useState(false);
   const [isFetchingCover, setIsFetchingCover] = useState(false);
   /** Moves on with every search and every opened album, whose dialog the older answers are not for. */
@@ -42,7 +43,7 @@ export function useMusicBrainzManager({
     setSelectedAlbumForMb(album);
     setMbSearchTitle(album.title);
     setMbSearchArtist(album.album_artist);
-    setMbCandidates([]);
+    setMbCandidates(null);
   });
 
   const handleSearchMusicBrainz = useStableCallback(async () => {

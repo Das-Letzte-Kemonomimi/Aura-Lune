@@ -13,7 +13,7 @@ export interface SettingsPageProps {
 /** Column that every settings tab renders in: a heading, then evenly spaced groups. */
 export function SettingsPage({ title, description, icon, actions, children }: SettingsPageProps) {
   return (
-    <div className="mx-auto flex max-w-200 flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-200 flex-col gap-6">
       <PageHeader title={title} description={description} icon={icon} actions={actions} />
       {children}
     </div>

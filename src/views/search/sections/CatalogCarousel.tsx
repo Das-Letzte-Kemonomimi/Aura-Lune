@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Disc, User } from '../../../components/ui/icons';
-import { Card } from '../../../components/ui';
+import { Card, IconButton, SectionHeader } from '../../../components/ui';
 import type { CatalogItem } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { AlbumCard } from '../../../components/library/AlbumCard';
 import { resolveSearchCopy } from '../searchCopy';
-import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CATALOG_KIND_STYLE } from './catalogKindStyle';
+import { scrollBehavior } from '../../../utils/prefersReducedMotion';
 
 interface CatalogCarouselProps {
   loc: Translations;
@@ -23,8 +23,7 @@ interface CatalogCarouselProps {
 
 const DRAG_THRESHOLD_PX = 6;
 const SCROLL_EDGE_EPSILON_PX = 2;
-const ARROW_BUTTON =
-  'absolute top-1/2 z-20 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-accent bg-deep/90 text-fg shadow-panel motion-safe:transition-transform motion-safe:hover:scale-105 hover:border-accent-pink hover:bg-accent-pink hover:text-on-accent';
+const ARROW_BUTTON = 'absolute top-1/2 z-20 -translate-y-1/2';
 
 export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
   loc,
@@ -65,7 +64,7 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
 
   const scrollByStep = (dir: -1 | 1) => {
     const el = scrollerRef.current;
-    el?.scrollBy({ left: dir * Math.max(260, el.clientWidth * 0.75), behavior: 'smooth' });
+    el?.scrollBy({ left: dir * Math.max(260, el.clientWidth * 0.75), behavior: scrollBehavior() });
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -120,18 +119,18 @@ export const CatalogCarousel: React.FC<CatalogCarouselProps> = React.memo(({
   const row = (
     <>
       {/* A row usually holds one kind, so its first item picks the heading's icon. */}
-      <CatalogSectionHeader {...CATALOG_KIND_STYLE[items[0].kind]} title={title} actions={actions} />
+      <SectionHeader {...CATALOG_KIND_STYLE[items[0].kind]} title={title} actions={actions} />
 
-      <div className="group/slider relative">
+      <div className="relative">
         {canScroll.left && (
-          <button type="button" aria-label={copy.scrollLeft} onClick={() => scrollByStep(-1)} className={cn(ARROW_BUTTON, 'left-2')}>
-            <ChevronLeft size={20} />
-          </button>
+          <IconButton variant="overlay" size="lg" label={copy.scrollLeft} onClick={() => scrollByStep(-1)} className={cn(ARROW_BUTTON, 'left-2')}>
+            <ChevronLeft />
+          </IconButton>
         )}
         {canScroll.right && (
-          <button type="button" aria-label={copy.scrollRight} onClick={() => scrollByStep(1)} className={cn(ARROW_BUTTON, 'right-2')}>
-            <ChevronRight size={20} />
-          </button>
+          <IconButton variant="overlay" size="lg" label={copy.scrollRight} onClick={() => scrollByStep(1)} className={cn(ARROW_BUTTON, 'right-2')}>
+            <ChevronRight />
+          </IconButton>
         )}
 
         <div

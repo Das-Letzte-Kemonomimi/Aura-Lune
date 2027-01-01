@@ -1,6 +1,6 @@
 import React from 'react';
-import { Activity, Zap, ShieldCheck } from '../../../components/ui/icons';
-import { Badge, Button, SettingRow, SettingsGroup, SliderRow, Spinner } from '../../../components/ui';
+import { Activity } from '../../../components/ui/icons';
+import { Button, SettingRow, SettingsGroup, SliderRow } from '../../../components/ui';
 import { SegmentedRow } from '../ChoiceRow';
 import { ToggleRow } from '../ToggleRow';
 import type { Translations } from '../../../i18n';
@@ -50,19 +50,9 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
   const active = replaygainMode !== 'Off';
 
   return (
-    <SettingsGroup
-      label={loc.settings.replaygainTitle}
-      description={loc.settings.replaygainDesc}
-      actions={
-        active && (
-          <Badge tone="purple">
-            <Zap size={12} /> {modes.find((mode) => mode.value === replaygainMode)?.label}
-          </Badge>
-        )
-      }
-    >
+    <SettingsGroup label={loc.settings.replaygainTitle} description={loc.settings.replaygainDesc}>
       <SegmentedRow
-        title={loc.settings.replaygainTitle}
+        title={loc.settings.replaygainMode}
         items={modes}
         value={replaygainMode}
         onChange={(mode) =>
@@ -98,23 +88,16 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
             />
           </div>
           <ToggleRow
-            icon={<ShieldCheck size={16} className="text-accent-green" />}
             title={loc.settings.replaygainPreventClipping}
             checked={replaygainPreventClipping}
             onChange={(on) => onSetReplayGain(replaygainMode, replaygainPreAmp, replaygainFallbackGain, on)}
           />
-          <div className="flex items-center justify-between px-4 py-2.5 text-xs">
-            <div className="flex items-center gap-1.5 text-fg-muted">
-              <span>{loc.settings.replaygainTargetAdjustment}:</span>
+          <div className="flex items-center justify-between px-4 py-2.5 text-xs text-fg-muted">
+            <span>
+              {loc.settings.replaygainTargetAdjustment}:{' '}
               <strong className="font-mono text-fg">{formatSignedDb(replaygainStatus[0])}</strong>
-            </div>
-            {replaygainStatus[2] ? (
-              <div className="flex items-center gap-1 font-semibold text-accent-green">
-                <ShieldCheck size={14} /> {loc.settings.replaygainLimiterActive}
-              </div>
-            ) : (
-              <div className="flex items-center gap-1 text-fg-muted">{loc.settings.replaygainLimiterOff}</div>
-            )}
+            </span>
+            <span>{replaygainStatus[2] ? loc.settings.replaygainLimiterActive : loc.settings.replaygainLimiterOff}</span>
           </div>
         </>
       )}
@@ -129,9 +112,13 @@ export const ReplayGainOption: React.FC<ReplayGainOptionProps> = ({
         compact
         title={loc.settings.scanReplayGainLibrary}
         control={
-          <Button variant="secondary" onClick={onScanLibraryReplayGain} disabled={isReplaygainScanning}>
-            {isReplaygainScanning ? <Spinner size="sm" /> : <Activity />}
-            {isReplaygainScanning ? loc.settings.scanReplayGainScanning : loc.settings.scanReplayGainLibrary}
+          <Button
+            size="sm"
+            aria-label={loc.settings.scanReplayGainLibrary}
+            busy={isReplaygainScanning}
+            onClick={onScanLibraryReplayGain}
+          >
+            <Activity /> {loc.settings.scanReplayGainStart}
           </Button>
         }
       />

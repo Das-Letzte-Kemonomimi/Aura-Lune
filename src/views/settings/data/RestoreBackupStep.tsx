@@ -1,27 +1,27 @@
 import { useState } from 'react';
 import { Callout, SegmentedControl } from '../../../components/ui';
-import { AlertTriangle, Upload } from '../../../components/ui/icons';
+import { AlertTriangle } from '../../../components/ui/icons';
 import type { Language, Translations } from '../../../i18n';
 import { BACKUP_PARTS, type BackupPart, type BackupPreview, type RestoreMode } from '../../../types/backup';
 import { fmt } from '../../../utils/fmt';
 import { intlLocale } from '../../stats/statsFormat';
 import { BackupPartList } from './BackupPartList';
-import { DataDialog } from './DataDialog';
+import { DataStep } from './DataStep';
 
 /** The running app holds these in memory, so it restarts to restore them. */
 const NEEDS_RESTART: ReadonlySet<BackupPart> = new Set(['settings', 'sound']);
 
-export interface RestoreBackupDialogProps {
+export interface RestoreBackupStepProps {
   loc: Translations;
   language: Language;
   preview: BackupPreview;
   busy: boolean;
-  onClose: () => void;
+  onBack: () => void;
   onRestore: (parts: BackupPart[], mode: RestoreMode) => void;
 }
 
 /** Shows what a backup holds and restores the chosen parts. */
-export function RestoreBackupDialog({ loc, language, preview, busy, onClose, onRestore }: RestoreBackupDialogProps) {
+export function RestoreBackupStep({ loc, language, preview, busy, onBack, onRestore }: RestoreBackupStepProps) {
   const { backup: t } = loc;
   const counts = new Map(preview.parts.map(({ part, count }) => [part, count]));
   const available = BACKUP_PARTS.filter((part) => counts.has(part));
@@ -37,16 +37,15 @@ export function RestoreBackupDialog({ loc, language, preview, busy, onClose, onR
     : null;
 
   return (
-    <DataDialog
+    <DataStep
       loc={loc}
       title={t.restoreTitle}
-      subtitle={madeOn ? fmt(t.madeOn, madeOn, preview.app_version) : t.madeEarlier}
-      icon={<Upload />}
+      description={madeOn ? fmt(t.madeOn, madeOn, preview.app_version) : t.madeEarlier}
       busy={busy}
       isReady={selected.size > 0}
       confirmLabel={mode === 'replace' ? t.replaceAction : t.restoreAction}
       confirmVariant={mode === 'replace' ? 'danger' : 'primary'}
-      onClose={onClose}
+      onBack={onBack}
       onConfirm={() => onRestore(available.filter((part) => selected.has(part)), mode)}
     >
       <BackupPartList
@@ -81,9 +80,9 @@ export function RestoreBackupDialog({ loc, language, preview, busy, onClose, onR
         {mode === 'add' ? (
           <p className="text-xs text-fg-muted">{t.modeAddDesc}</p>
         ) : (
-          <Callout tone="danger" icon={<AlertTriangle size={16} />}>{t.modeReplaceWarning}</Callout>
+          <Callout tone="danger" icon={<AlertTriangle />}>{t.modeReplaceWarning}</Callout>
         )}
       </div>
-    </DataDialog>
+    </DataStep>
   );
 }

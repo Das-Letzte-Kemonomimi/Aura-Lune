@@ -1,7 +1,7 @@
 import React from 'react';
 import { BarList } from '../../../components/charts/BarList';
 import { Sparkline } from '../../../components/charts/Sparkline';
-import { Card, IconButton, ProgressBar } from '../../../components/ui';
+import { Card, CardOpenButton, ProgressBar } from '../../../components/ui';
 import { Clock, Music, Play } from '../../../components/ui/icons';
 import type { LibraryComposition, TrackRecord } from '../../../types/library';
 import { fmt } from '../../../utils/fmt';
@@ -21,7 +21,7 @@ export const LibraryTab = React.memo(function LibraryTab({ recap, loc, format, c
 
   return (
     <>
-      <SectionFrame icon={<Music size={16} />} title={loc.stats.libraryTitle}>
+      <SectionFrame icon={<Music />} title={loc.stats.libraryTitle}>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(--spacing(32),1fr))] gap-4">
           <Figure label={loc.stats.libraryTracks} value={format.number(library.total_tracks)} />
           <Figure label={loc.stats.neverPlayed} value={format.number(library.never_played)} />
@@ -72,13 +72,14 @@ export const LibraryTab = React.memo(function LibraryTab({ recap, loc, format, c
         </div>
       </Card>
 
-      <SectionFrame icon={<Clock size={16} />} title={loc.stats.forgottenGems}>
+      <SectionFrame icon={<Clock />} title={loc.stats.forgottenGems}>
         {library.forgotten_gems.length === 0 ? (
           <PanelHint>{loc.stats.forgottenEmpty}</PanelHint>
         ) : (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(--spacing(80),1fr))] gap-x-8 gap-y-1">
             {library.forgotten_gems.map((track) => (
-              <li key={track.id} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/5">
+              <li key={track.id} className="relative -mx-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/5">
+                <CardOpenButton label={loc.stats.playTrackTooltip} onClick={() => onPlayTrack(track)} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-ui font-semibold text-fg">{track.title}</div>
                   <div className="truncate text-xs text-fg-muted">{track.artist}</div>
@@ -93,9 +94,7 @@ export const LibraryTab = React.memo(function LibraryTab({ recap, loc, format, c
                     </div>
                   )}
                 </div>
-                <IconButton size="sm" label={loc.stats.playTrackTooltip} onClick={() => onPlayTrack(track)}>
-                  <Play fill="currentColor" />
-                </IconButton>
+                <Play size={14} fill="currentColor" aria-hidden="true" className="shrink-0 text-fg-muted" />
               </li>
             ))}
           </ul>

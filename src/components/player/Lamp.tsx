@@ -21,7 +21,7 @@ interface LampProps {
 
 /** One indicator on the display: dark when off, glowing when on, a button when it can be acted on. */
 export function Lamp({ tone, lit = true, title, onClick, children }: LampProps) {
-  const look = cn('shrink-0 rounded-sm text-xs font-semibold whitespace-nowrap', lit ? cn(LIT_TONES[tone], 'text-shadow-lamp') : 'text-unlit group-data-[trim~=unlit]/foot:hidden');
+  const look = cn('shrink-0 rounded-md text-xs font-semibold whitespace-nowrap tabular-nums', lit ? cn(LIT_TONES[tone], 'text-shadow-lamp') : 'text-unlit group-data-[trim~=unlit]/foot:hidden');
   if (!onClick) {
     // Off is told by brightness alone, so a screen reader hears only the lamps that are on.
     return <span title={title} aria-hidden={!lit || undefined} className={cn(look, 'py-0.5')}>{children}</span>;

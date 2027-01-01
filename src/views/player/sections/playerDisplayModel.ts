@@ -1,3 +1,4 @@
+import { Coffee, Headphones, type Icon, Mic2, Rocket, Speaker } from '../../../components/ui/icons';
 import type { Translations } from '../../../i18n';
 import type { NowPlayingVisualMode } from '../../../types/navigation';
 import type { TrackRecord } from '../../../types/player';
@@ -54,14 +55,14 @@ export function visualModeItems(loc: Translations): { value: NowPlayingVisualMod
 type Vibe = Parameters<PlayerViewProps['handleApplyDspVibe']>[0];
 
 /** The one-click sound presets. */
-export function vibeItems(loc: Translations): { id: Vibe; label: string; desc: string }[] {
+export function vibeItems(loc: Translations): { id: Vibe; icon: Icon; label: string; desc: string }[] {
   const t = loc.quickVibes;
   return [
-    { id: 'nightcore', label: t.nightcore, desc: t.nightcoreDesc },
-    { id: 'slowed', label: t.slowed, desc: t.slowedDesc },
-    { id: 'vocal', label: t.vocal, desc: t.vocalDesc },
-    { id: 'bass', label: t.bass, desc: t.bassDesc },
-    { id: 'flat', label: t.flat, desc: t.flatDesc },
+    { id: 'nightcore', icon: Rocket, label: t.nightcore, desc: t.nightcoreDesc },
+    { id: 'slowed', icon: Coffee, label: t.slowed, desc: t.slowedDesc },
+    { id: 'vocal', icon: Mic2, label: t.vocal, desc: t.vocalDesc },
+    { id: 'bass', icon: Speaker, label: t.bass, desc: t.bassDesc },
+    { id: 'flat', icon: Headphones, label: t.flat, desc: t.flatDesc },
   ];
 }
 

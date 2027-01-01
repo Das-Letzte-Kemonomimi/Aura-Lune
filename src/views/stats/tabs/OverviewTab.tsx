@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { TrendChart } from '../../../components/charts/TrendChart';
-import { Badge, Card } from '../../../components/ui';
-import { CoverImage } from '../../../components/ui/CoverImage';
+import { Badge, Card, CardOpenButton, CoverImage } from '../../../components/ui';
 import { ChevronDown, ChevronUp, Mic2 } from '../../../components/ui/icons';
 import { useCountUp } from '../../../hooks/useCountUp';
 import type { TopItem } from '../../../types/recap';
@@ -104,26 +103,26 @@ function Headline({ recap, loc, format, utcOffsetMin }: SectionProps & { utcOffs
 
 function TopArtist({ artist, loc, format, onOpen }: { artist: TopItem; onOpen: (name: string) => void } & Omit<SectionProps, 'recap'>) {
   return (
-    <Card variant="panel" padding="none" className="overflow-hidden">
-      <button
-        type="button"
+    <Card
+      variant="panel"
+      interactive
+      className="relative flex items-center gap-5 @3xl:flex-col @3xl:items-stretch"
+    >
+      <CardOpenButton
+        label={`${loc.recapModal.topArtistLead}: ${artist.name}`}
         title={loc.stats.openInLibrary}
         onClick={() => onOpen(artist.name)}
-        className="group flex h-full w-full items-center gap-5 p-5 text-left @3xl:flex-col @3xl:items-stretch"
-      >
-        <span className="grid aspect-square w-32 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/8 text-fg-muted @3xl:w-full">
-          <CoverImage src={artist.cover_path} className="size-full object-cover" fallback={<Mic2 size={40} aria-hidden="true" />} />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-ui font-semibold text-fg-muted">{loc.recapModal.topArtistLead}</span>
-          <span className="mt-0.5 block text-2xl leading-tight font-extrabold wrap-break-word text-fg group-hover:underline">
-            {artist.name}
-          </span>
-          <span className="mt-2 block text-ui text-fg-secondary">
-            {format.time(artist.listened_ms)} · {fmt(loc.recapModal.genreShare, format.percent(artist.share))}
-          </span>
-        </span>
-      </button>
+      />
+      <div className="grid aspect-square w-32 shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-cover-placeholder text-fg-muted @3xl:w-full">
+        <CoverImage src={artist.cover_path} className="size-full object-cover" fallback={<Mic2 size={40} aria-hidden="true" />} />
+      </div>
+      <div className="min-w-0">
+        <p className="text-ui font-semibold text-fg-muted">{loc.recapModal.topArtistLead}</p>
+        <h3 className="mt-0.5 text-2xl leading-tight font-extrabold wrap-break-word text-fg">{artist.name}</h3>
+        <p className="mt-2 text-ui text-fg-secondary tabular-nums">
+          {format.time(artist.listened_ms)} · {fmt(loc.recapModal.genreShare, format.percent(artist.share))}
+        </p>
+      </div>
     </Card>
   );
 }
