@@ -1,6 +1,8 @@
 //! How well a search result matches the album.
 
 use super::*;
+use serde_json::Value;
+use std::collections::HashSet;
 
 /// Similarity (0-100) between one wanted album title and a candidate title.
 fn title_similarity(wanted: &str, candidate: &str) -> u32 {
@@ -207,4 +209,27 @@ pub fn closest_match_score(album: &str, artist: &str, cand_title: &str, cand_art
 /// Whether a candidate's artist credit contains any of the wanted artists.
 pub fn artists_match(wanted: &str, candidate: &str) -> bool {
     artist_matches(&split_artists(&clean_artist_name(wanted)), candidate)
+}
+
+/// Titles of an album's tracks, to recognise its release by the songs on it.
+pub(crate) struct SampleTitles(HashSet<String>);
+
+impl SampleTitles {
+    /// `None` when no title is long enough to tell anything.
+    pub fn new(titles: &[String]) -> Option<Self> {
+        let titles: HashSet<String> = titles
+            .iter()
+            .map(|title| normalize(&clean_album_title(title)))
+            .filter(|title| title.len() >= 3)
+            .collect();
+        (!titles.is_empty()).then_some(Self(titles))
+    }
+
+    /// Whether one of the `tracks` of a service's answer, objects with a `title`, is among them.
+    pub fn is_on(&self, tracks: &[Value]) -> bool {
+        tracks
+            .iter()
+            .filter_map(|track| track["title"].as_str())
+            .any(|title| self.0.contains(&normalize(&clean_album_title(title))))
+    }
 }

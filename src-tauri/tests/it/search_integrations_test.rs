@@ -2,9 +2,10 @@ use auralune_desktop::commands::integrations::search::auth_browser::{
     create_private_netscape_temp_file, filter_youtube_netscape_cookies,
     map_desktop_entry_to_ytdlp_browser_with_home,
 };
+use auralune_desktop::commands::integrations::search::resolution::PlayingUri;
 use auralune_desktop::commands::integrations::search::secrets::{
-    delete_provider_secret_sync, hydrate_and_migrate_provider_secrets, private_secrets_file,
-    store_provider_secret_sync,
+    delete_provider_secret_with_store, hydrate_and_migrate_provider_secrets, private_secrets_file,
+    store_provider_secret_with_store,
 };
 use auralune_desktop::commands::integrations::{
     NAVIDROME_PASS_KEY, NAVIDROME_URL_KEY, NAVIDROME_USER_KEY, SEARCH_ENABLED_PROVIDERS_KEY,
@@ -12,6 +13,7 @@ use auralune_desktop::commands::integrations::{
     youtube_cookies_file,
 };
 use auralune_desktop::media_protocol::{MediaRoute, parse_media_route};
+use auralune_desktop::platform::secrets::NoopSecretStore;
 use std::collections::HashMap;
 
 #[test]
@@ -88,7 +90,7 @@ fn enabled_providers_resolution_defaults_and_respects_saved_list() {
         dir.join("providers").join("youtube").join("cookies.txt")
     );
     let mut settings = HashMap::new();
-    let registry_default = build_provider_registry(&settings, &dir);
+    let registry_default = build_provider_registry(&settings, &dir, None, PlayingUri::default());
     assert_eq!(
         resolve_enabled_providers(&settings, &registry_default),
         vec!["youtube"]
@@ -100,7 +102,7 @@ fn enabled_providers_resolution_defaults_and_respects_saved_list() {
     );
     settings.insert(NAVIDROME_USER_KEY.to_string(), "alice".to_string());
     settings.insert(NAVIDROME_PASS_KEY.to_string(), "secret".to_string());
-    let registry_nav = build_provider_registry(&settings, &dir);
+    let registry_nav = build_provider_registry(&settings, &dir, None, PlayingUri::default());
     assert_eq!(
         resolve_enabled_providers(&settings, &registry_nav),
         vec!["youtube", "navidrome"]
@@ -133,7 +135,8 @@ fn provider_secret_store_writes_private_file_fallback_and_cleans_up() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
 
-    store_provider_secret_sync(&dir, "test_secret_key", "super-secret").unwrap();
+    store_provider_secret_with_store(&NoopSecretStore, &dir, "test_secret_key", "super-secret")
+        .unwrap();
     let secrets_path = private_secrets_file(&dir);
     if secrets_path.exists() {
         let content = std::fs::read_to_string(&secrets_path).unwrap();
@@ -150,7 +153,7 @@ fn provider_secret_store_writes_private_file_fallback_and_cleans_up() {
         }
     }
 
-    delete_provider_secret_sync(&dir, "test_secret_key").unwrap();
+    delete_provider_secret_with_store(&NoopSecretStore, &dir, "test_secret_key").unwrap();
     assert!(!secrets_path.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -199,12 +202,12 @@ async fn hydrate_and_migrate_provider_secrets_migrates_legacy_sqlite_value_and_s
 
     let mut settings = HashMap::from([(key.clone(), "legacy-pass".to_string())]);
     let secret_keys = [key.as_str()];
-    hydrate_and_migrate_provider_secrets(&db, &dir, &mut settings, &secret_keys).await;
+    hydrate_and_migrate_provider_secrets(&NoopSecretStore, &db, &dir, &mut settings, &secret_keys)
+        .await;
 
     assert_eq!(settings.get(&key).map(String::as_str), Some("legacy-pass"));
     assert_eq!(db.get_app_setting(&key).await.unwrap().as_deref(), Some(""));
 
-    let _ = delete_provider_secret_sync(&dir, &key);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -212,10 +215,9 @@ async fn hydrate_and_migrate_provider_secrets_migrates_legacy_sqlite_value_and_s
 fn provider_cache_stats_and_sidecars_include_covers_and_self_hosted_providers() {
     use auralune_desktop::commands::integrations::search::cache_meta::{
         compute_cache_stats_sync, prune_all_provider_caches_sync, read_any_sidecar_meta,
-        remote_audio_cache_dir, write_any_sidecar_meta,
+        remote_audio_cache_dir, update_any_sidecar_meta,
     };
     use auralune_desktop::media_protocol::provider_covers_dir;
-    use providers::youtube::cache::CachedProviderSidecar;
 
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -226,17 +228,9 @@ fn provider_cache_stats_and_sidecars_include_covers_and_self_hosted_providers() 
     std::fs::create_dir_all(provider_covers_dir(&dir)).unwrap();
     std::fs::create_dir_all(remote_audio_cache_dir(&dir)).unwrap();
 
-    write_any_sidecar_meta(
-        &dir,
-        "navidrome",
-        "song-42",
-        &CachedProviderSidecar {
-            title: Some("Starlight".to_string()),
-            codec: Some("FLAC".to_string()),
-            sample_rate_hz: Some(44100),
-            ..Default::default()
-        },
-    );
+    update_any_sidecar_meta(&dir, "navidrome", "song-42", |sidecar| {
+        sidecar.codec = Some("FLAC".to_string());
+    });
     let loaded = read_any_sidecar_meta(&dir, "navidrome", "song-42").expect("navidrome sidecar");
     assert_eq!(loaded.codec.as_deref(), Some("FLAC"));
 
@@ -332,7 +326,6 @@ fn windows_browser_progid_mapping_and_abe_hint() {
 
 #[tokio::test]
 async fn hydrate_and_migrate_uses_secret_store_trait_and_scrubs_sqlite() {
-    use auralune_desktop::commands::integrations::search::secrets::hydrate_and_migrate_provider_secrets_with_store;
     use auralune_desktop::platform::secrets::SecretStore;
     use std::sync::{Mutex, OnceLock};
 
@@ -367,14 +360,8 @@ async fn hydrate_and_migrate_uses_secret_store_trait_and_scrubs_sqlite() {
         .await
         .unwrap();
     let mut settings = HashMap::from([("navidrome_pass".to_string(), "legacy-pw".to_string())]);
-    hydrate_and_migrate_provider_secrets_with_store(
-        store,
-        &db,
-        &dir,
-        &mut settings,
-        &["navidrome_pass"],
-    )
-    .await;
+    hydrate_and_migrate_provider_secrets(store, &db, &dir, &mut settings, &["navidrome_pass"])
+        .await;
 
     assert_eq!(store.get("navidrome_pass").as_deref(), Some("legacy-pw"));
     assert_eq!(
@@ -420,7 +407,7 @@ fn provider_track_gain_comes_from_the_stream_or_the_cached_file_sidecar() {
         known_track_gain, sidecar_location,
     };
     use providers::ResolvedStream;
-    use providers::youtube::{CachedYouTubeSidecar, write_sidecar_meta};
+    use providers::youtube::{CachedProviderSidecar, write_sidecar_meta};
 
     let dir = std::env::temp_dir().join(format!(
         "auralune_loudness_sidecar_test_{}",
@@ -445,7 +432,7 @@ fn provider_track_gain_comes_from_the_stream_or_the_cached_file_sidecar() {
     write_sidecar_meta(
         &dir,
         "loud42",
-        &CachedYouTubeSidecar {
+        &CachedProviderSidecar {
             track_gain_db: Some(-8.25),
             track_peak: Some(0.97),
             ..Default::default()
@@ -455,9 +442,37 @@ fn provider_track_gain_comes_from_the_stream_or_the_cached_file_sidecar() {
 
     let carried = ResolvedStream {
         replaygain_track_gain_db: Some(-3.0),
-        ..stream.clone()
+        ..stream
     };
     assert_eq!(known_track_gain(&carried), Some((-3.0, None)));
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_gain_and_the_names_of_a_track_saved_at_once_are_both_kept() {
+    use auralune_desktop::commands::integrations::search::cache_meta::{
+        read_any_sidecar_meta, update_any_sidecar_meta, update_sidecar, youtube_streams_dir,
+    };
+    use providers::youtube::cache::sidecar_meta_path;
+
+    let dir = std::env::temp_dir().join(format!("auralune_sidecar_race_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(youtube_streams_dir(&dir)).unwrap();
+    for round in 0..50 {
+        let id = format!("song{round}");
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                update_any_sidecar_meta(&dir, "youtube", &id, |s| s.title = Some(id.clone()));
+            });
+            threads.spawn(|| {
+                let path = sidecar_meta_path(&youtube_streams_dir(&dir), &id);
+                update_sidecar(&path, |sidecar| sidecar.track_gain_db = Some(-3.0));
+            });
+        });
+        let saved = read_any_sidecar_meta(&dir, "youtube", &id).unwrap();
+        assert_eq!(saved.title, Some(id));
+        assert_eq!(saved.track_gain_db, Some(-3.0));
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

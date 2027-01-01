@@ -62,7 +62,8 @@ fn enumerate_directwrite_families() -> Result<Vec<String>, CommandError> {
     }
 }
 
-pub(super) async fn list_system_fonts() -> Result<Vec<String>, CommandError> {
+/// Lists the locally installed font families.
+pub async fn list_system_fonts() -> Result<Vec<String>, CommandError> {
     tokio::task::spawn_blocking(enumerate_directwrite_families)
         .await
         .map_err(|e| CommandError::internal(format!("Font enumeration task failed: {e}")))?

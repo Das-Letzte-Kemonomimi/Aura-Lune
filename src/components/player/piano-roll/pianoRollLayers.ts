@@ -3,8 +3,17 @@
  * the keyboard + row background, and the density minimap. Rebuilt only when the size / DPR / range /
  * vertical scroll / data change, never when the playhead moves.
  */
-import { computeBackingSize } from '../../../utils/canvasDraw';
-import { isBlackKey, midiNoteName, type PitchAxis } from './pianoRollModel';
+import { createLayer } from '../canvasArt';
+import {
+  computeDensity,
+  isBlackKey,
+  KEY_WIDTH,
+  midiNoteName,
+  pitchToY,
+  type NoteIndex,
+  type PitchAxis,
+  type Rect,
+} from './pianoRollModel';
 
 export const COLORS = {
   background: '#090a12',
@@ -43,8 +52,8 @@ export const COLORS = {
 } as const;
 
 export const FONT_MONO = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
-export const FONT_KEY_LABEL = 'bold 9px ui-monospace, SFMono-Regular, Menlo, monospace';
-export const FONT_KEY_LABEL_COMPACT = 'bold 7.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+const FONT_KEY_LABEL = 'bold 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+const FONT_KEY_LABEL_COMPACT = 'bold 7.5px ui-monospace, SFMono-Regular, Menlo, monospace';
 const MIN_ALL_KEY_LABELS_HEIGHT = 9;
 
 export function drawPianoKeyLabel(
@@ -55,8 +64,7 @@ export function drawPianoKeyLabel(
   showAllKeyLabels: boolean,
   onDark: boolean,
 ): void {
-  const isC = ((midi % 12) + 12) % 12 === 0;
-  if (!isC && (!showAllKeyLabels || keyHeight < MIN_ALL_KEY_LABELS_HEIGHT)) return;
+  if (midi % 12 !== 0 && (!showAllKeyLabels || keyHeight < MIN_ALL_KEY_LABELS_HEIGHT)) return;
   ctx.fillStyle = onDark ? COLORS.keyLabelOnBlack : COLORS.keyLabel;
   ctx.font = keyHeight < 11 ? FONT_KEY_LABEL_COMPACT : FONT_KEY_LABEL;
   ctx.textBaseline = 'middle';
@@ -69,123 +77,79 @@ export function noteColor(stem: string | undefined): string {
   return COLORS.noteMelody;
 }
 
-function makeLayer(width: number, height: number, dpr: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D | null } {
-  const canvas = document.createElement('canvas');
-  const size = computeBackingSize(width, height, dpr);
-  canvas.width = size.width;
-  canvas.height = size.height;
-  const ctx = canvas.getContext('2d');
-  // Drawing happens in CSS pixels; the buffer is `dpr` times denser, so lines and text are sharp.
-  ctx?.setTransform(size.width / Math.max(1, width), 0, 0, size.height / Math.max(1, height), 0, 0);
-  return { canvas, ctx };
-}
-
-export interface RowsLayerKey {
-  width: number;
-  height: number;
-  dpr: number;
-  minMidi: number;
-  maxMidi: number;
-  keyHeight: number;
-  scrollRows: number;
-  keyWidth: number;
-  showAllKeyLabels: boolean;
-}
-
-export function rowsKeyEquals(a: RowsLayerKey | null, b: RowsLayerKey): boolean {
-  return (
-    a !== null &&
-    a.width === b.width &&
-    a.height === b.height &&
-    a.dpr === b.dpr &&
-    a.minMidi === b.minMidi &&
-    a.maxMidi === b.maxMidi &&
-    a.keyHeight === b.keyHeight &&
-    a.scrollRows === b.scrollRows &&
-    a.keyWidth === b.keyWidth &&
-    a.showAllKeyLabels === b.showAllKeyLabels
-  );
+/** A layer drawn in CSS pixels; the buffer is `dpr` times denser, so lines and text are sharp. */
+function rollLayer(width: number, height: number, dpr: number): CanvasRenderingContext2D {
+  const ctx = createLayer(width * dpr, height * dpr);
+  ctx.setTransform(ctx.canvas.width / width, 0, 0, ctx.canvas.height / height, 0, 0);
+  return ctx;
 }
 
 /**
- * Layer: row background (black/white key stripes, divider lines, a stronger line at C) in the note
- * area, plus the keyboard column. Returns two separate canvases (drawn in different places and order).
+ * Row background (black/white key stripes, divider lines, a stronger line at C) for the note area, and
+ * the keyboard column. Two separate canvases, because they are drawn in different places and order.
  */
-export function renderRowsLayer(
-  key: RowsLayerKey,
-  axis: PitchAxis,
-): { rows: HTMLCanvasElement; keys: HTMLCanvasElement } {
-  const rollW = Math.max(1, key.width - key.keyWidth);
-  const rows = makeLayer(rollW, key.height, key.dpr);
-  const keys = makeLayer(key.keyWidth, key.height, key.dpr);
-  const rc = rows.ctx;
-  const kc = keys.ctx;
-  // Coordinate system as on screen (the `top` axis relative to the layer = 0).
-  const local: PitchAxis = { ...axis, top: 0 };
-  const rowY = (midi: number) => (local.maxMidi - midi - local.scrollRows) * local.keyHeight;
+function renderRows(width: number, height: number, dpr: number, pitch: PitchAxis, showAllKeyLabels: boolean) {
+  const rows = rollLayer(width, height, dpr);
+  const keys = rollLayer(KEY_WIDTH, height, dpr);
+  const { keyHeight } = pitch;
+  rows.fillStyle = COLORS.background;
+  rows.fillRect(0, 0, width, height);
+  keys.fillStyle = COLORS.background;
+  keys.fillRect(0, 0, KEY_WIDTH, height);
 
-  if (rc) {
-    rc.fillStyle = COLORS.background;
-    rc.fillRect(0, 0, rollW, key.height);
-  }
-  if (kc) {
-    kc.fillStyle = COLORS.background;
-    kc.fillRect(0, 0, key.keyWidth, key.height);
-    kc.textBaseline = 'middle';
-  }
+  for (let midi = pitch.minMidi; midi <= pitch.maxMidi; midi++) {
+    const y = pitchToY(pitch, midi);
+    if (y + keyHeight < 0 || y > height) continue;
+    const black = isBlackKey(midi);
+    rows.fillStyle = black ? COLORS.rowBlack : COLORS.rowWhite;
+    rows.fillRect(0, y, width, keyHeight);
+    rows.fillStyle = midi % 12 === 0 ? COLORS.rowLineOctave : COLORS.rowLine;
+    rows.fillRect(0, y + keyHeight - 1, width, 1);
 
-  for (let m = key.minMidi; m <= key.maxMidi; m++) {
-    const y = rowY(m);
-    if (y + key.keyHeight < 0 || y > key.height) continue;
-    const black = isBlackKey(m);
-    if (rc) {
-      rc.fillStyle = black ? COLORS.rowBlack : COLORS.rowWhite;
-      rc.fillRect(0, y, rollW, key.keyHeight);
-      rc.fillStyle = m % 12 === 0 ? COLORS.rowLineOctave : COLORS.rowLine;
-      rc.fillRect(0, y + key.keyHeight - 1, rollW, 1);
-    }
-    if (kc) {
-      kc.fillStyle = black ? COLORS.keyBlack : COLORS.keyWhite;
-      kc.fillRect(0, y, key.keyWidth, key.keyHeight);
-      kc.fillStyle = COLORS.keyBorder;
-      kc.fillRect(0, y + key.keyHeight - 1, key.keyWidth, 1);
-      drawPianoKeyLabel(kc, m, y, key.keyHeight, key.showAllKeyLabels, black);
-    }
+    keys.fillStyle = black ? COLORS.keyBlack : COLORS.keyWhite;
+    keys.fillRect(0, y, KEY_WIDTH, keyHeight);
+    keys.fillStyle = COLORS.keyBorder;
+    keys.fillRect(0, y + keyHeight - 1, KEY_WIDTH, 1);
+    drawPianoKeyLabel(keys, midi, y, keyHeight, showAllKeyLabels, black);
   }
-  if (kc) {
-    kc.fillStyle = COLORS.keyBorder;
-    kc.fillRect(key.keyWidth - 1, 0, 1, key.height);
-  }
+  keys.fillStyle = COLORS.keyBorder;
+  keys.fillRect(KEY_WIDTH - 1, 0, 1, height);
   return { rows: rows.canvas, keys: keys.canvas };
 }
 
-export interface MinimapKey {
-  width: number;
-  height: number;
-  dpr: number;
-  /** Identity of the density array (a data change → rebuild). */
-  density: readonly number[];
-}
-
-export function minimapKeyEquals(a: MinimapKey | null, b: MinimapKey): boolean {
-  return a !== null && a.width === b.width && a.height === b.height && a.dpr === b.dpr && a.density === b.density;
-}
-
-/** Minimap layer: note density bars for the whole track. */
-export function renderMinimapLayer(key: MinimapKey): HTMLCanvasElement {
-  const { canvas, ctx } = makeLayer(key.width, key.height, key.dpr);
-  if (!ctx) return canvas;
+/** Note density bars for the whole track. */
+function renderMinimap({ w, h }: Rect, dpr: number, density: readonly number[]): HTMLCanvasElement {
+  const ctx = rollLayer(w, h, dpr);
   ctx.fillStyle = COLORS.minimapBg;
-  ctx.fillRect(0, 0, key.width, key.height);
-  const n = key.density.length;
-  if (n === 0) return canvas;
-  const barW = key.width / n;
-  const inner = key.height - 6;
+  ctx.fillRect(0, 0, w, h);
+  const barW = w / density.length;
   ctx.fillStyle = COLORS.minimapBar;
-  for (let i = 0; i < n; i++) {
-    const h = Math.max(key.density[i] > 0 ? 1 : 0, key.density[i] * inner);
-    if (h <= 0) continue;
-    ctx.fillRect(i * barW, key.height - 3 - h, Math.max(1, barW - 0.5), h);
+  density.forEach((share, i) => {
+    if (share === 0) return;
+    const barH = Math.max(1, share * (h - 6));
+    ctx.fillRect(i * barW, h - 3 - barH, Math.max(1, barW - 0.5), barH);
+  });
+  return ctx.canvas;
+}
+
+/** The layers last drawn, drawn again only when something they show has changed. */
+export class PianoRollLayers {
+  private drawnRows: (ReturnType<typeof renderRows> & { key: string }) | null = null;
+  private drawnMinimap: { key: string; index: NoteIndex; image: HTMLCanvasElement } | null = null;
+
+  rows(width: number, height: number, dpr: number, pitch: PitchAxis, showAllKeyLabels: boolean) {
+    const { minMidi, maxMidi, keyHeight, scrollRows } = pitch;
+    const key = `${width}x${height}@${dpr}|${minMidi}-${maxMidi}|${keyHeight}|${scrollRows}|${showAllKeyLabels}`;
+    if (this.drawnRows?.key !== key) this.drawnRows = { key, ...renderRows(width, height, dpr, pitch, showAllKeyLabels) };
+    return this.drawnRows;
   }
-  return canvas;
+
+  minimap(rect: Rect, dpr: number, index: NoteIndex, durationMs: number): HTMLCanvasElement {
+    const key = `${rect.w}x${rect.h}@${dpr}|${durationMs}`;
+    if (this.drawnMinimap?.key !== key || this.drawnMinimap.index !== index) {
+      const density = computeDensity(index.notes, durationMs, Math.max(1, Math.floor(rect.w / 2)));
+      this.drawnMinimap = { key, index, image: renderMinimap(rect, dpr, density) };
+    }
+    return this.drawnMinimap.image;
+  }
 }

@@ -1,7 +1,7 @@
 import React, { useCallback, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, MenuDivider, ModalBody, ModalHeader, ModalShell, Spinner, TextField } from '../../../components/ui';
-import { Check, Heart, ListPlus, MoreVertical, Trash2 } from '../../../components/ui/icons';
+import { Button, Callout, LoadingBlock, MenuDivider, ModalBody, ModalHeader, ModalShell, ScrollList, TextField } from '../../../components/ui';
+import { Check, HardDrive, Heart, ListPlus, MoreVertical, Trash2 } from '../../../components/ui/icons';
 import { useServerTrack } from '../../../hooks/useServerSync';
 import type { Translations } from '../../../i18n';
 import type { CatalogItem } from '../../../types/integrations';
@@ -23,7 +23,7 @@ interface ServerTrackMenuProps {
   playlist?: OpenServerPlaylist;
 }
 
-const menuButton = 'w-full justify-start';
+const menuButton = 'w-full shrink-0 justify-start hover:bg-tint';
 
 /** Favorite, rating and playlist actions that are saved on the user's own server. */
 export const ServerTrackMenu: React.FC<ServerTrackMenuProps> = ({ loc, track, index, playlist }) => {
@@ -41,7 +41,14 @@ export const ServerTrackMenu: React.FC<ServerTrackMenuProps> = ({ loc, track, in
         // A track row skips painting off screen, which would clip anything opened inside it.
         createPortal(
           <ModalShell onClose={close} size="sm" labelledBy={titleId}>
-            <ModalHeader titleId={titleId} title={track.title} subtitle={loc.serverSync.menuLabel} onClose={close} closeLabel={loc.common.close} />
+            <ModalHeader
+              titleId={titleId}
+              icon={<HardDrive />}
+              title={track.title}
+              subtitle={loc.serverSync.menuLabel}
+              onClose={close}
+              closeLabel={loc.common.close}
+            />
             <ModalBody>
               <ServerTrackPanel loc={loc} track={track} index={index} playlist={playlist} onClose={close} />
             </ModalBody>
@@ -93,7 +100,7 @@ function ServerTrackPanel({ loc, track, index, playlist, onClose }: ServerTrackM
 
   return (
     <div className="flex flex-col gap-1">
-      {!state && server.busy && <Spinner className="m-2 self-center" />}
+      {!state && server.busy && <LoadingBlock label={loc.common.loading} />}
 
       {state && (
         <>
@@ -115,15 +122,15 @@ function ServerTrackPanel({ loc, track, index, playlist, onClose }: ServerTrackM
             </div>
           )}
           <MenuDivider />
-          <div className="label-caps px-3 py-1">{s.addToPlaylist}</div>
-          <div className="flex max-h-48 flex-col overflow-y-auto">
+          <h3 className="label-caps px-3 py-1">{s.addToPlaylist}</h3>
+          <ScrollList className="flex max-h-48 flex-col">
             {server.playlists.map((p) => (
               <Button key={p.id} variant="ghost" size="sm" className={menuButton} disabled={server.busy} onClick={() => void add(p.id, p.name)}>
                 <ListPlus />
                 <span className="truncate">{p.name}</span>
               </Button>
             ))}
-          </div>
+          </ScrollList>
           <form onSubmit={(e) => void create(e)} className="flex items-center gap-1 px-1">
             <TextField size="sm" aria-label={s.newPlaylist} placeholder={s.newPlaylist} value={newName} onChange={(e) => setNewName(e.target.value)} />
             <Button type="submit" size="sm" disabled={server.busy || !newName.trim()}>
@@ -150,9 +157,7 @@ function ServerTrackPanel({ loc, track, index, playlist, onClose }: ServerTrackM
         </div>
       )}
       {server.error && (
-        <div role="alert" className="px-3 py-1 text-xs text-accent-red">
-          {server.error}
-        </div>
+        <Callout tone="danger">{server.error}</Callout>
       )}
     </div>
   );

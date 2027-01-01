@@ -1,6 +1,7 @@
 //! Downloads a remote stream into the cache.
 
 use super::*;
+use crate::commands::paths::is_web_url;
 use crate::state::ProviderRuntime;
 use providers::ProviderHttp;
 use std::time::Duration;
@@ -15,20 +16,29 @@ static DOWNLOAD_LOCKS: LazyLock<SingleFlightLocks<String>> =
     LazyLock::new(SingleFlightLocks::default);
 
 fn extension_from_mime_or_url(mime: Option<&str>, url: &str) -> &'static str {
-    let m = mime.unwrap_or("").to_ascii_lowercase();
-    if m.contains("flac") || url.contains(".flac") {
-        "flac"
-    } else if m.contains("opus") {
-        "opus"
-    } else if m.contains("ogg") || url.contains(".ogg") {
-        "ogg"
-    } else if m.contains("mp4") || m.contains("aac") || url.contains(".m4a") {
-        "m4a"
-    } else if m.contains("wav") || url.contains(".wav") {
-        "wav"
-    } else {
-        "mp3"
-    }
+    const KNOWN: [(&str, &str); 10] = [
+        ("flac", "flac"),
+        (".flac", "flac"),
+        ("opus", "opus"),
+        ("ogg", "ogg"),
+        (".ogg", "ogg"),
+        ("mp4", "m4a"),
+        ("aac", "m4a"),
+        (".m4a", "m4a"),
+        ("wav", "wav"),
+        (".wav", "wav"),
+    ];
+    let mime = mime.unwrap_or_default().to_ascii_lowercase();
+    KNOWN
+        .iter()
+        .find(|(hint, _)| {
+            if hint.starts_with('.') {
+                url.contains(hint)
+            } else {
+                mime.contains(hint)
+            }
+        })
+        .map_or("mp3", |(_, extension)| extension)
 }
 
 /// Follows redirects, but sends the stream's headers only to the server they belong to.
@@ -58,13 +68,11 @@ pub(super) async fn download_remote_stream_to_cache(
     }
     let dir = remote_audio_cache_dir(&providers.data_dir);
     tokio::fs::create_dir_all(&dir).await.ok()?;
-    {
-        let sweep_dir = dir.clone();
-        let _ = tokio::task::spawn_blocking(move || {
-            providers::youtube::cache::sweep_stale_part_files_once(&sweep_dir);
-        })
-        .await;
-    }
+    let sweep_dir = dir.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        providers::youtube::cache::sweep_stale_part_files_once(&sweep_dir);
+    })
+    .await;
     let key = remote_cache_key(server.provider_id(), external_id);
     let key_lock = DOWNLOAD_LOCKS.get(&key);
     let _singleflight = key_lock.lock().await;
@@ -133,10 +141,9 @@ pub(super) async fn download_remote_stream_to_cache(
     }
     part_cleanup.0 = None;
 
-    let prune_dir = dir.clone();
     let keep = target.clone();
     let _ = tokio::task::spawn_blocking(move || {
-        prune_audio_cache_to_budget(&prune_dir, &[keep.as_path()], max_bytes);
+        prune_audio_cache_to_budget(&dir, &[keep.as_path()], max_bytes);
     })
     .await;
     Some(target)
@@ -174,7 +181,7 @@ pub async fn resolve_provider_audio_path(
     }
     let (enabled, max_mb) = live_cache_policy(state);
     if enabled
-        && (stream.url.starts_with("http://") || stream.url.starts_with("https://"))
+        && is_web_url(&stream.url)
         && let Some(path) = download_remote_stream_to_cache(
             &state.providers,
             &server,

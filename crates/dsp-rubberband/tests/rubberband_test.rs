@@ -1,4 +1,4 @@
-use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspParams, ProcessStatus};
+use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspParams};
 use dsp_rubberband::RubberBandProcessor;
 
 fn generate_sine_wave(
@@ -62,11 +62,12 @@ fn check_pitch_shift_and_tempo_stretch(engine: DspEngine, mut processor: RubberB
     let mut output = Vec::new();
 
     for chunk in input.chunks(block_size * 2) {
-        let _ = processor.process(chunk, &mut output).unwrap();
+        processor.process(chunk, &mut output).unwrap();
     }
 
-    let eos_status = processor.drain(&mut output).unwrap();
-    assert_eq!(eos_status, ProcessStatus::Ok);
+    let before_drain = output.len();
+    processor.drain(&mut output).unwrap();
+    assert!(output.len() > before_drain, "the end of the sound is lost");
 
     assert!(!output.is_empty(), "{engine} must produce output samples");
     let pitch = measured_frequency(&output);
@@ -81,9 +82,9 @@ fn check_pitch_shift_and_tempo_stretch(engine: DspEngine, mut processor: RubberB
 
     let mut output_tempo = Vec::new();
     for chunk in input.chunks(block_size * 2) {
-        let _ = processor.process(chunk, &mut output_tempo).unwrap();
+        processor.process(chunk, &mut output_tempo).unwrap();
     }
-    let _ = processor.drain(&mut output_tempo).unwrap();
+    processor.drain(&mut output_tempo).unwrap();
 
     let ratio = output_tempo.len() as f64 / input.len() as f64;
     assert!((0.55..0.85).contains(&ratio), "{engine} length {ratio}");

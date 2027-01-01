@@ -1,7 +1,6 @@
 import React, { useId, useState } from 'react';
-import { Moon, Clock, VolumeX, Check, BellOff, Sliders } from '../ui/icons';
-import type { Language } from '../../i18n';
-import { getTranslations } from '../../i18n';
+import { Moon, Clock, VolumeX, BellOff, Sliders } from '../ui/icons';
+import { type Language, getTranslations } from '../../i18n';
 import { cn } from '../../utils/cn';
 import { formatTime } from '../../utils/timeFormat';
 import { fmt } from '../../utils/fmt';
@@ -11,7 +10,6 @@ import {
   Callout,
   Card,
   Chip,
-  FieldLabel,
   ModalBody,
   ModalFooter,
   ModalHeader,
@@ -23,7 +21,6 @@ import {
 } from '../ui';
 
 interface SleepTimerModalProps {
-  isOpen: boolean;
   onClose: () => void;
   currentLang?: Language;
   remainingSec: number | null;
@@ -39,10 +36,7 @@ const MAX_MINUTES = 720;
 const SLIDER_MAX = 180;
 const NUDGE_STEPS = [-15, -5, -1, 1, 5, 15] as const;
 
-const formatCountdown = (secs: number) => formatTime(secs * 1000);
-
 export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
-  isOpen,
   onClose,
   currentLang = 'pl',
   remainingSec,
@@ -51,44 +45,25 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
   onSetTimer,
   onCancelTimer,
 }) => {
-  const [selectedMinutes, setSelectedMinutes] = useState<number>(30);
-  const [isEndOfTrack, setIsEndOfTrack] = useState<boolean>(false);
-  const [enableFadeOut, setEnableFadeOut] = useState<boolean>(fadeOut);
-  const [wasOpen, setWasOpen] = useState(false);
+  // The running timer is shown as it was on opening: its seconds keep ticking, and following them
+  // would undo what the user has picked since.
+  const [selectedMinutes, setSelectedMinutes] = useState(() => (remainingSec ? Math.ceil(remainingSec / 60) : 30));
+  const [custom, setCustom] = useState(targetMode !== 'end_of_track');
+  const [enableFadeOut, setEnableFadeOut] = useState(fadeOut);
   const id = useId();
 
-  // Shows the running timer when the dialog opens, and only then: its seconds keep ticking, and
-  // each tick would undo what the user has picked since.
-  if (isOpen !== wasOpen) {
-    setWasOpen(isOpen);
-    if (isOpen) {
-      setIsEndOfTrack(targetMode === 'end_of_track');
-      setSelectedMinutes(remainingSec && remainingSec > 0 ? Math.ceil(remainingSec / 60) : 30);
-      setEnableFadeOut(fadeOut);
-    }
-  }
-
-  if (!isOpen) return null;
-
   const loc = getTranslations(currentLang);
+  const isCountingDown = remainingSec !== null && remainingSec > 0;
 
   const setMinutes = (mins: number) => {
-    setIsEndOfTrack(false);
+    setCustom(true);
     setSelectedMinutes(Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, mins)));
-  };
-
-  const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseInt(e.target.value, 10);
-    setIsEndOfTrack(false);
-    if (!isNaN(val)) setMinutes(val);
   };
 
   const cancelAndClose = () => {
     onCancelTimer();
     onClose();
   };
-
-  const custom = !isEndOfTrack;
 
   return (
     <ModalShell onClose={onClose} layer="nested" size="sm" labelledBy={`${id}-title`}>
@@ -101,57 +76,48 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-4">
-        {/* Active countdown (while the timer runs) */}
-        {remainingSec !== null && remainingSec > 0 && (
-          <Callout tone="purple" className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Clock size={18} />
-              <div>
-                <span className="block text-xs text-fg-muted">{loc.sleepTimerModal.activeTimer}</span>
-                <span className="font-mono text-lg font-bold text-fg">{formatCountdown(remainingSec)}</span>
-              </div>
+      <ModalBody>
+        {/* The timer that runs */}
+        {(isCountingDown || targetMode === 'end_of_track') && (
+          <Callout icon={<Clock />} className="items-center">
+            <div className="flex items-center justify-between gap-3">
+              {isCountingDown ? (
+                <div>
+                  <div className="text-xs text-fg-muted">{loc.sleepTimerModal.activeTimer}</div>
+                  <div className="font-mono text-lg font-bold">{formatTime(remainingSec * 1000)}</div>
+                </div>
+              ) : (
+                loc.sleepTimerModal.stopAfterCurrent
+              )}
+              <Button variant="danger" size="sm" onClick={cancelAndClose}>
+                <BellOff /> {loc.sleepTimerModal.stopTimer}
+              </Button>
             </div>
-            <Button variant="danger" size="sm" onClick={cancelAndClose}>
-              <BellOff /> {loc.sleepTimerModal.cancel}
-            </Button>
-          </Callout>
-        )}
-
-        {targetMode === 'end_of_track' && (
-          <Callout tone="cyan" className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-ui font-semibold text-fg">
-              <Clock size={16} />
-              {loc.sleepTimerModal.stopAfterCurrent}
-            </div>
-            <Button variant="danger" size="sm" onClick={cancelAndClose}>
-              {loc.sleepTimerModal.cancel}
-            </Button>
           </Callout>
         )}
 
         {/* Time choice: quick presets */}
         <div>
-          <FieldLabel>{loc.sleepTimerModal.chooseTime}</FieldLabel>
+          <h3 className="label-caps mb-1.5">{loc.sleepTimerModal.chooseTime}</h3>
           <div className="grid grid-cols-3 gap-2">
             {PRESET_MINUTES.map((mins) => (
               <Chip
                 key={mins}
-                pressed={!isEndOfTrack && selectedMinutes === mins}
+                pressed={custom && selectedMinutes === mins}
                 onClick={() => setMinutes(mins)}
                 size="md"
               >
                 {mins} {loc.stats.minsUnit}
               </Chip>
             ))}
-            <Chip size="md" pressed={isEndOfTrack} onClick={() => setIsEndOfTrack(true)}>
+            <Chip size="md" pressed={!custom} onClick={() => setCustom(false)}>
               {loc.sleepTimerModal.endOfTrack}
             </Chip>
           </div>
         </div>
 
         {/* Manual adjustment (any number of minutes, stepper and slider) */}
-        <Card variant="inset" padding="sm" className={cn(custom && 'border-accent-purple/40')}>
+        <Card variant="inset" padding="sm" highlight={custom && 'purple'}>
           <div className="mb-3 flex items-center justify-between">
             <label
               htmlFor={`${id}-minutes`}
@@ -168,8 +134,11 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
                 min={MIN_MINUTES}
                 max={MAX_MINUTES}
                 value={selectedMinutes}
-                onChange={handleNumberChange}
-                onFocus={() => setIsEndOfTrack(false)}
+                onChange={(e) => {
+                  const minutes = parseInt(e.target.value, 10);
+                  if (!isNaN(minutes)) setMinutes(minutes);
+                }}
+                onFocus={() => setCustom(true)}
                 className={cn('w-17 px-2 py-1 text-center text-base font-bold', !custom && 'text-fg-muted')}
               />
               <span className={cn('text-ui font-semibold', custom ? 'text-fg' : 'text-fg-muted')}>
@@ -199,8 +168,8 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
           <div className="mt-1 flex justify-between font-mono text-2xs text-fg-muted">
             <span>{fmt(loc.sleepTimerModal.minutesShort, '1')}</span>
             <span>{fmt(loc.sleepTimerModal.minutesShort, '45')}</span>
-            <span>{fmt(loc.sleepTimerModal.minutesShort, '90')} (1.5h)</span>
-            <span>{fmt(loc.sleepTimerModal.minutesShort, '180')} (3h)</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '90')}</span>
+            <span>{fmt(loc.sleepTimerModal.minutesShort, '180')}</span>
           </div>
         </Card>
 
@@ -217,15 +186,15 @@ export const SleepTimerModal: React.FC<SleepTimerModalProps> = ({
       </ModalBody>
 
       <ModalFooter>
-        <Button onClick={onClose}>{loc.common.close}</Button>
+        <Button onClick={onClose}>{loc.common.cancel}</Button>
         <Button
           variant="primary"
           onClick={() => {
-            onSetTimer(isEndOfTrack ? 'end_of_track' : selectedMinutes, enableFadeOut);
+            onSetTimer(custom ? selectedMinutes : 'end_of_track', enableFadeOut);
             onClose();
           }}
         >
-          <Check /> {loc.sleepTimerModal.startTimer}
+          <Moon /> {loc.sleepTimerModal.startTimer}
         </Button>
       </ModalFooter>
     </ModalShell>

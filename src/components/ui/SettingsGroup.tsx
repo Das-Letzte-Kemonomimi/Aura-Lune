@@ -1,9 +1,8 @@
 import type React from 'react';
 import { useId } from 'react';
-import { cn } from '../../utils/cn';
 import { Card } from './Card';
 
-export interface SettingsGroupProps {
+interface SettingsGroupProps {
   /** Eyebrow label above the list. */
   label: React.ReactNode;
   description?: React.ReactNode;
@@ -11,14 +10,13 @@ export interface SettingsGroupProps {
   actions?: React.ReactNode;
   /** `SettingRow`s (or any block): they are separated by hairlines and carry no border of their own. */
   children: React.ReactNode;
-  className?: string;
 }
 
 /** A labelled group of settings: an uppercase eyebrow over a flat inset list of rows. */
-export function SettingsGroup({ label, description, actions, children, className }: SettingsGroupProps) {
+export function SettingsGroup({ label, description, actions, children }: SettingsGroupProps) {
   const labelId = useId();
   return (
-    <section aria-labelledby={labelId} className={cn('flex flex-col gap-2', className)}>
+    <section aria-labelledby={labelId} className="flex flex-col gap-2">
       <div className="flex items-end justify-between gap-3 px-1">
         <div className="min-w-0">
           <h3 id={labelId} className="label-caps text-fg-muted">

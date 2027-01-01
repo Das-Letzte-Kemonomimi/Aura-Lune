@@ -14,57 +14,36 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ROOT, isMain, runCli, toPosix } from './lib/cli.mjs';
 
-export const BASE_SKILLS_DIR = 'skills';
-export const SKILLS_CLI = 'skills@1.9.0';
-export const MIN_NODE = [22, 20, 0];
+const BASE_SKILLS_DIR = 'skills';
+const SKILLS_CLI = 'skills@1.9.0';
 const AGENTS = ['claude-code', 'antigravity'];
 const AGENTS_DIR = path.join('.agents', 'skills');
 const CLAUDE_DIR = path.join('.claude', 'skills');
+const LINK_DIRS = [AGENTS_DIR, CLAUDE_DIR];
 const IS_WIN = process.platform === 'win32';
 
-const isDir = (p) => {
-  try {
-    return fs.statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
+/** Names of the entries of a folder in the repository; none when it does not exist. */
+const listDir = (root, dir) => {
+  const abs = path.join(root, dir);
+  return fs.existsSync(abs) ? fs.readdirSync(abs).sort() : [];
 };
 
-const toPosix = (p) => p.split(path.sep).join('/');
+const hasSkill = (root, dir) => fs.existsSync(path.join(root, dir, 'SKILL.md'));
 
 const frontmatterName = (skillFile) => {
   const head = fs.readFileSync(skillFile, 'utf8').split(/^---\s*$/m)[1] ?? '';
   return /^name:\s*['"]?([^'"\r\n]+?)['"]?\s*$/m.exec(head)?.[1] ?? null;
 };
 
-/** Canonical repo-owned base skills under `skills/<area>/<name>/SKILL.md`. */
+/** Canonical repo-owned base skills under `skills/<area>/<name>/SKILL.md`, or directly in `skills/<name>/`. */
 export function discoverAuthored(root) {
-  const base = path.join(root, BASE_SKILLS_DIR);
-  if (!isDir(base)) return [];
-  const found = [];
-  for (const area of fs.readdirSync(base).sort()) {
-    const areaDir = path.join(base, area);
-    if (!isDir(areaDir)) continue;
-    if (fs.existsSync(path.join(areaDir, 'SKILL.md'))) {
-      found.push({
-        name: area,
-        dir: path.posix.join(BASE_SKILLS_DIR, area),
-      });
-      continue;
-    }
-    for (const name of fs.readdirSync(areaDir).sort()) {
-      const dir = path.join(areaDir, name);
-      if (!fs.existsSync(path.join(dir, 'SKILL.md'))) continue;
-      found.push({
-        name,
-        area,
-        dir: path.posix.join(BASE_SKILLS_DIR, area, name),
-      });
-    }
-  }
-  return found.sort((a, b) => a.name.localeCompare(b.name));
+  return fs
+    .globSync([`${BASE_SKILLS_DIR}/*/SKILL.md`, `${BASE_SKILLS_DIR}/*/*/SKILL.md`], { cwd: root })
+    .map((file) => toPosix(path.dirname(file)))
+    .map((dir) => ({ name: path.posix.basename(dir), dir }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function readLock(root) {
@@ -85,153 +64,96 @@ export function expectedSkills(lockSkills, authored) {
   return [...names].sort();
 }
 
+/** Where a symlink points, as an absolute path; `null` when there is none at `link`. */
+function linkTarget(link) {
+  const stat = fs.lstatSync(link, { throwIfNoEntry: false });
+  return stat?.isSymbolicLink() ? path.resolve(path.dirname(link), fs.readlinkSync(link)) : null;
+}
+
+function placeLink(link, target) {
+  const absolute = path.resolve(path.dirname(link), target);
+  const current = linkTarget(link);
+  if (current === absolute) return;
+  if (current === null && fs.existsSync(link)) {
+    throw new Error(`${link} exists and is not a symlink; remove it (or rename the skill) and retry`);
+  }
+  fs.rmSync(link, { force: true });
+  if (IS_WIN) fs.symlinkSync(absolute, link, 'junction');
+  else fs.symlinkSync(target, link, 'dir');
+}
+
 /** Creates symlinks in `.agents/skills/` and `.claude/skills/` and prunes dangling/retired base links. */
 export function linkAuthored(root, authored) {
-  fs.mkdirSync(path.join(root, AGENTS_DIR), { recursive: true });
-  fs.mkdirSync(path.join(root, CLAUDE_DIR), { recursive: true });
-
-  const place = (linkPath, target) => {
-    const resolvedTarget = path.resolve(path.dirname(linkPath), target);
-    const existing = fs.lstatSync(linkPath, { throwIfNoEntry: false });
-    if (existing && !existing.isSymbolicLink()) {
-      throw new Error(`${linkPath} exists and is not a symlink; remove it (or rename the skill) and retry`);
-    }
-    if (existing) {
-      const current = path.resolve(path.dirname(linkPath), fs.readlinkSync(linkPath));
-      if (current === resolvedTarget) return;
-      fs.rmSync(linkPath);
-    }
-    if (IS_WIN) {
-      fs.symlinkSync(resolvedTarget, linkPath, 'junction');
-    } else {
-      fs.symlinkSync(target, linkPath, 'dir');
-    }
-  };
-
-  const authoredNames = new Set(authored.map((s) => s.name));
-  const baseDirPrefix = `${path.resolve(root, BASE_SKILLS_DIR)}${path.sep}`;
-
+  for (const dir of LINK_DIRS) fs.mkdirSync(path.join(root, dir), { recursive: true });
   for (const { name, dir } of authored) {
-    place(path.join(root, AGENTS_DIR, name), path.posix.join('..', '..', dir));
-    place(path.join(root, CLAUDE_DIR, name), path.posix.join('..', '..', '.agents', 'skills', name));
+    placeLink(path.join(root, AGENTS_DIR, name), path.posix.join('..', '..', dir));
+    placeLink(path.join(root, CLAUDE_DIR, name), path.posix.join('..', '..', '.agents', 'skills', name));
   }
 
-  for (const dir of [AGENTS_DIR, CLAUDE_DIR]) {
-    for (const entry of fs.readdirSync(path.join(root, dir))) {
-      const full = path.join(root, dir, entry);
-      const stat = fs.lstatSync(full);
-      if (!stat.isSymbolicLink()) continue;
-      const resolved = path.resolve(path.dirname(full), fs.readlinkSync(full));
-      const isManagedBaseLink = resolved.startsWith(baseDirPrefix);
-      if (!fs.existsSync(full) || (isManagedBaseLink && !authoredNames.has(entry))) {
-        fs.rmSync(full);
-      }
+  const names = new Set(authored.map((skill) => skill.name));
+  const baseDir = `${path.resolve(root, BASE_SKILLS_DIR)}${path.sep}`;
+  for (const dir of LINK_DIRS) {
+    for (const name of listDir(root, dir)) {
+      const link = path.join(root, dir, name);
+      const target = linkTarget(link);
+      if (target === null) continue;
+      const retired = target.startsWith(baseDir) && !names.has(name);
+      if (retired || !fs.existsSync(link)) fs.rmSync(link);
     }
   }
 }
+
+const placesOf = (name) => LINK_DIRS.map((dir) => toPosix(path.join(dir, name)));
 
 /** Verifies every authored and locked skill resolves in both `.agents/skills/` and `.claude/skills/`. */
 export function checkSkills(root) {
   const authored = discoverAuthored(root);
   const lockSkills = readLock(root);
   const expected = expectedSkills(lockSkills, authored);
-  const missing = [];
-  const problems = [];
-
-  for (const name of expected) {
-    for (const targetDir of [AGENTS_DIR, CLAUDE_DIR]) {
-      if (!fs.existsSync(path.join(root, targetDir, name, 'SKILL.md'))) {
-        missing.push(`${toPosix(targetDir)}/${name}`);
-      }
-    }
-  }
-
-  for (const { name, dir } of authored) {
-    const declared = frontmatterName(path.join(root, dir, 'SKILL.md'));
-    if (declared !== name) {
-      problems.push(`${dir}/SKILL.md declares name "${declared}", expected "${name}"`);
-    }
-  }
-
-  const known = new Set(expected);
-  const extra = [];
-  for (const targetDir of [AGENTS_DIR, CLAUDE_DIR]) {
-    const abs = path.join(root, targetDir);
-    if (!isDir(abs)) continue;
-    for (const name of fs.readdirSync(abs)) {
-      if (!known.has(name)) extra.push(`${toPosix(targetDir)}/${name}`);
-    }
-  }
-
-  return { expected, authoredCount: authored.length, lockCount: Object.keys(lockSkills).length, missing, problems, extra: extra.sort() };
+  const missing = expected.flatMap(placesOf).filter((place) => !hasSkill(root, place));
+  const problems = authored
+    .map(({ name, dir }) => ({ name, dir, declared: frontmatterName(path.join(root, dir, 'SKILL.md')) }))
+    .filter(({ name, declared }) => declared !== name)
+    .map(({ name, dir, declared }) => `${dir}/SKILL.md declares name "${declared}", expected "${name}"`);
+  const extra = LINK_DIRS.flatMap((dir) => listDir(root, dir).filter((name) => !expected.includes(name)).map((name) => `${toPosix(dir)}/${name}`));
+  return { expected, authoredCount: authored.length, lockCount: Object.keys(lockSkills).length, missing, problems, extra };
 }
 
-const nodeIsNewEnough = (version = process.versions.node) => {
-  const have = version.split('.').map(Number);
-  for (let i = 0; i < MIN_NODE.length; i += 1) {
-    if ((have[i] ?? 0) !== MIN_NODE[i]) return (have[i] ?? 0) > MIN_NODE[i];
-  }
-  return true;
-};
+/** Installs the skills of `skills-lock.json` with the `skills` CLI. */
+function installLocked() {
+  const args = ['--yes', SKILLS_CLI, 'experimental_install', ...AGENTS.flatMap((agent) => ['-a', agent])];
+  const env = { ...process.env, DISABLE_TELEMETRY: '1' };
+  const { status } = spawnSync('npx', args, { cwd: ROOT, stdio: 'inherit', shell: IS_WIN, env });
+  if (status !== 0) throw new Error(`The skills CLI failed (exit ${status ?? 1}).`);
+}
 
-const hasMissingLockedSkill = (root) => {
-  const lockNames = Object.keys(readLock(root));
-  return lockNames.some((name) =>
-    [AGENTS_DIR, CLAUDE_DIR].some((dir) => !fs.existsSync(path.join(root, dir, name, 'SKILL.md'))),
-  );
-};
-
-const runCli = (root, args) => {
-  if (!nodeIsNewEnough()) {
-    console.error(`The skills CLI needs Node >= ${MIN_NODE.join('.')} (found ${process.versions.node}). Run: nvm install 22`);
-    process.exit(1);
-  }
-  const result = spawnSync(IS_WIN ? 'npx.cmd' : 'npx', ['--yes', SKILLS_CLI, ...args], {
-    cwd: root,
-    stdio: 'inherit',
-    shell: IS_WIN,
-    env: { ...process.env, DISABLE_TELEMETRY: '1' },
-  });
-  if (result.status !== 0) process.exit(result.status ?? 1);
-};
-
-const report = (root) => {
-  const { expected, authoredCount, lockCount, missing, problems, extra } = checkSkills(root);
+function runCheck() {
+  const { expected, authoredCount, lockCount, missing, problems, extra } = checkSkills(ROOT);
   for (const entry of extra) console.warn(`note: unmanaged skill ${entry} (not in skills/ or skills-lock.json)`);
   for (const issue of problems) console.error(`problem: ${issue}`);
   if (missing.length > 0) {
+    const list = missing.map((place) => `  ${place}`).join('\n');
     console.error(
-      `Missing skill entries:\n${missing.map((m) => `  ${m}`).join('\n')}\nRun: npm run skills:install, then reload skills (/skills reload or start a new session).`,
+      `Missing skill entries:\n${list}\nRun: npm run skills:install, then reload skills (/skills reload or start a new session).`,
     );
   }
-  if (expected.length === 0) {
-    console.error(`No skills found under ${BASE_SKILLS_DIR}/ or skills-lock.json.`);
-    return false;
-  }
-  if (missing.length > 0 || problems.length > 0) return false;
+  if (expected.length === 0) console.error(`No skills found under ${BASE_SKILLS_DIR}/ or skills-lock.json.`);
+  if (expected.length === 0 || missing.length > 0 || problems.length > 0) return false;
   console.log(
     `OK: ${authoredCount} repo skills + ${lockCount} locked external skills available to Antigravity, Claude Code, and Codex.`,
   );
   return true;
-};
+}
 
-const main = () => {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const command = process.argv[2] ?? 'check';
-  const agentFlags = AGENTS.flatMap((a) => ['-a', a]);
+function runInstall() {
+  const locked = Object.keys(readLock(ROOT)).flatMap(placesOf);
+  if (!locked.every((place) => hasSkill(ROOT, place))) installLocked();
+  linkAuthored(ROOT, discoverAuthored(ROOT));
+  return runCheck();
+}
 
-  if (command === 'check') {
-    process.exit(report(root) ? 0 : 1);
-  } else if (command === 'install') {
-    if (hasMissingLockedSkill(root)) {
-      runCli(root, ['experimental_install', ...agentFlags]);
-    }
-    linkAuthored(root, discoverAuthored(root));
-    process.exit(report(root) ? 0 : 1);
-  } else {
-    console.error('Usage: node scripts/skills.mjs [check|install]');
-    process.exit(2);
-  }
-};
+const COMMANDS = { check: { run: runCheck }, install: { run: runInstall } };
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isMain(import.meta)) {
+  runCli({ commands: COMMANDS, usage: 'Usage: node scripts/skills.mjs [check|install]', fallback: 'check' });
+}

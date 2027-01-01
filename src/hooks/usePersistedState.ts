@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { applyUpdate, type Update } from '../utils/applyUpdate';
 
 export interface PersistedStateOptions<T> {
   /** Turns the saved text into a value; `undefined` = invalid value (use the default). */
@@ -19,10 +20,8 @@ const unsavedWrites = new Map<string, string>();
 
 function notify(key: string | null): void {
   // `StorageEvent.key === null` means `localStorage.clear()`: every key changed.
-  const targets = key === null ? [...listeners.values()] : [listeners.get(key)];
-  for (const set of targets) {
-    if (set) for (const listener of [...set]) listener();
-  }
+  const targets = key === null ? [...listeners.values()] : [listeners.get(key) ?? []];
+  for (const listener of targets.flatMap((set) => [...set])) listener();
 }
 
 /** Another window changed `localStorage` (the event never fires in the window that wrote). */
@@ -93,9 +92,7 @@ function readSnapshot<T>(
   const raws = keys.map(readRaw);
 
   const previous = cache.current;
-  if (previous && previous.key === key && previous.raws.length === raws.length) {
-    if (previous.raws.every((raw, i) => raw === raws[i])) return previous.value;
-  }
+  if (previous?.key === key && previous.raws.every((raw, i) => raw === raws[i])) return previous.value;
 
   let value = fallback;
   for (const raw of raws) {
@@ -127,7 +124,7 @@ export function usePersistedState<T>(
   key: string,
   fallback: T,
   options: PersistedStateOptions<T>,
-): [T, (next: T | ((prev: T) => T)) => void] {
+): [T, (next: Update<T>) => void] {
   const fallbackRef = useRef(fallback);
   const optionsRef = useRef(options);
   const cacheRef = useRef<Snapshot<T> | null>(null);
@@ -139,12 +136,11 @@ export function usePersistedState<T>(
   const value = useSyncExternalStore(subscribe, () => readSnapshot(cacheRef, key, fallbackRef.current, options));
 
   const update = useCallback(
-    (next: T | ((prev: T) => T)) => {
+    (next: Update<T>) => {
       const current = optionsRef.current;
       // Read from the store, not from React state: two updates in one tick compose correctly.
       const prev = readSnapshot(cacheRef, key, fallbackRef.current, current);
-      const resolved = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
-      writeRaw(key, (current.serialize ?? String)(resolved));
+      writeRaw(key, (current.serialize ?? String)(applyUpdate(next, prev)));
     },
     [key],
   );
@@ -156,8 +152,16 @@ export function usePersistedState<T>(
 export const parseBoolean = (raw: string): boolean | undefined =>
   raw === 'true' ? true : raw === 'false' ? false : undefined;
 
+export function parseNumber(raw: string): number | undefined {
+  const value = parseFloat(raw);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** Parser for a number that is never 0, so a stored 0 is an invalid value. */
+export const parseNonZero = (raw: string): number | undefined => parseNumber(raw) || undefined;
+
 /** Parser for a setting that is one of a fixed list of strings. */
 export const parseOneOf =
   <T extends string>(values: readonly T[]) =>
   (raw: string): T | undefined =>
-    (values as readonly string[]).includes(raw) ? (raw as T) : undefined;
+    values.find((value) => value === raw);

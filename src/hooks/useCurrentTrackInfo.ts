@@ -1,192 +1,129 @@
-import React, { useMemo, useEffect, useRef } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
-import type { AlbumRecord, PlaybackStatus } from '../types/player';
+import { useEffect, useMemo } from 'react';
+import { invoke, logFailure } from '../api/ipc';
 import type { Translations } from '../i18n';
+import type { ProviderTrackMeta } from '../types/integrations';
+import type { AlbumRecord, TrackRecord } from '../types/library';
+import type { PlaybackStatus } from '../types/playback';
+import type { QueueItem } from '../types/queue';
 import { basenameOf } from '../utils/exportPaths';
 import { readCachedKeyBpm } from '../utils/keyBpmCache';
+import { isStreamUri } from '../utils/radioStation';
 import { useDspSummary } from './useDspSummary';
-import { useTrackCover } from './useTrackCover';
-import { useTrackResolution } from './useTrackResolution';
+import { useStableCallback } from './useStableCallback';
+import { useTrackCover, type UseTrackCoverOptions } from './useTrackCover';
+import { useTrackResolution, type UseTrackResolutionOptions } from './useTrackResolution';
 import { useTrackWaveform } from './useTrackWaveform';
 
-export interface UseCurrentTrackInfoOptions {
+const UNKNOWN_ARTIST = 'Unknown Artist';
+
+export interface UseCurrentTrackInfoOptions
+  extends UseTrackResolutionOptions,
+    Pick<UseTrackCoverOptions, 'trackDirectCover' | 'setTrackDirectCover' | 'currentRadioStation'> {
   isLibraryEmpty: boolean;
-  albums: AlbumRecord[];
-  status: PlaybackStatus;
-  filePath: string;
-  activeTrackId: number | null;
-  trackDirectCover: string | null;
-  setTrackDirectCover: React.Dispatch<React.SetStateAction<string | null>>;
-  currentRadioStation?: { name: string; url: string; genre: string; coverUrl?: string } | null;
-  libraryVersion?: number;
   loc: Translations;
 }
 
-export function useCurrentTrackInfo({
-  isLibraryEmpty,
-  albums,
-  status,
-  filePath,
-  activeTrackId,
-  trackDirectCover,
-  setTrackDirectCover,
-  currentRadioStation,
-  libraryVersion = 0,
-  loc,
-}: UseCurrentTrackInfoOptions) {
-  const { currentPlayingTrack, currentAlbum } = useTrackResolution({ albums, status, filePath, activeTrackId, libraryVersion });
+/** The names that can stand for what plays. */
+interface Playing {
+  station: UseTrackCoverOptions['currentRadioStation'];
+  liveTitle: string | null;
+  track: TrackRecord | null;
+  status: PlaybackStatus;
+  providerMeta: ProviderTrackMeta | null;
+}
 
-  // Dynamic Key & BPM with localStorage caching
+function titleOf({ station, liveTitle, track, status, providerMeta }: Playing, filePath: string): string | null {
+  const engineTitle = status.current_track?.title;
+  return (
+    liveTitle ||
+    station?.name ||
+    track?.title ||
+    (isStreamUri(engineTitle) ? null : engineTitle) ||
+    providerMeta?.title ||
+    (filePath ? basenameOf(filePath) : null)
+  );
+}
+
+function artistOf({ station, liveTitle, track, status, providerMeta }: Playing): string | null {
+  if (station) return liveTitle ? station.name : station.genre || 'Anime & Internet Radio';
+  const names = [status.current_track?.artist, providerMeta?.artist];
+  return track?.artist || names.find((name) => name && name !== UNKNOWN_ARTIST) || null;
+}
+
+/** What the desktop's media controls show of a song. */
+function mediaMetadata({ track, status }: Playing, album: AlbumRecord | null, artUrl: string | null) {
+  const song: Partial<TrackRecord> = track ?? {};
+  const engineTrack: Partial<QueueItem> = status.current_track ?? {};
+  return {
+    title: song.title || engineTrack.title,
+    artist: song.artist || engineTrack.artist || UNKNOWN_ARTIST,
+    album: album?.title || engineTrack.album || 'Auralune Player',
+    durationMs: song.duration_ms || engineTrack.duration_ms || status.duration_ms || 0,
+    artUrl,
+    trackId: song.id ?? engineTrack.track_id ?? null,
+    albumId: album?.id ?? song.album_id ?? null,
+  };
+}
+
+/** Tells the desktop's media controls what plays. Radio stations are announced by the Rust side. */
+function useMediaControlsSync(metadata: ReturnType<typeof mediaMetadata>, isRadio: boolean) {
+  const send = useStableCallback(() => {
+    invoke('update_mpris_metadata', metadata).catch(logFailure('Failed to update MPRIS metadata'));
+  });
+  const shown = metadata.title && !isRadio ? JSON.stringify(metadata) : null;
+  useEffect(() => {
+    if (shown !== null) send();
+  }, [shown, send]);
+}
+
+/** Everything the player shows about the song, stream or station that plays. */
+export function useCurrentTrackInfo(options: UseCurrentTrackInfoOptions) {
+  const { isLibraryEmpty, status, filePath, currentRadioStation, loc } = options;
+  const uri = status.current_track?.uri;
+  const { currentPlayingTrack, currentAlbum } = useTrackResolution(options);
+
   const activeTrackKeyBpm = useMemo(() => {
-    let key = currentPlayingTrack?.initial_key || null;
-    let bpm = currentPlayingTrack?.bpm || null;
+    const { id, path, initial_key: key, bpm } = currentPlayingTrack ?? {};
+    const cached = key && bpm ? null : readCachedKeyBpm({ id, uri: path ?? uri });
+    return { key: key || cached?.key || null, bpm: bpm || cached?.bpm || null };
+  }, [currentPlayingTrack, uri]);
+  const { dspCombination, dspBadgeTitle } = useDspSummary(status, activeTrackKeyBpm);
 
-    if (!key || !bpm) {
-      const cached = readCachedKeyBpm({
-        id: currentPlayingTrack?.id,
-        uri: currentPlayingTrack?.path ?? status.current_track?.uri,
-      });
-      if (cached) {
-        if (!key && cached.key) {
-          key = cached.key;
-        }
-        if (!bpm && cached.bpm !== null) {
-          bpm = cached.bpm;
-        }
-      }
-    }
-    return { key, bpm };
-  }, [currentPlayingTrack, status.current_track?.uri]);
-
-  const { dspCombination, dspBadgeText, dspBadgeTitle } = useDspSummary(status, activeTrackKeyBpm);
-  const { currentCover, isCoverLoading, isPlayingRadio, isProviderTrack, activeProviderMeta } = useTrackCover({
-    status,
-    filePath,
+  const { currentCover, isCoverLoading, source, providerMeta } = useTrackCover({
+    ...options,
     currentPlayingTrack,
     currentAlbum,
-    trackDirectCover,
-    setTrackDirectCover,
-    currentRadioStation,
   });
-  const waveform = useTrackWaveform({
+  const waveform = useTrackWaveform({ status, filePath, currentPlayingTrack, source, providerMeta });
+
+  const liveTitle = status.live_stream_title?.trim();
+  const cleanLiveTitle = liveTitle && liveTitle !== '-' ? liveTitle : null;
+  const playing: Playing = {
+    station: currentRadioStation,
+    liveTitle: cleanLiveTitle,
+    track: currentPlayingTrack,
     status,
-    filePath,
-    currentPlayingTrack,
-    isPlayingRadio,
-    isProviderTrack,
-    activeProviderMeta,
-  });
+    providerMeta,
+  };
+  const isPlayingRadio = source === 'radio';
+  useMediaControlsSync(mediaMetadata(playing, currentAlbum, currentCover), isPlayingRadio);
 
-  // MPRIS metadata synchronization (radio streams sync authoritatively in Rust)
-  const lastMprisSyncRef = useRef<string>('');
-  useEffect(() => {
-    if (isPlayingRadio) return;
-    const title = currentPlayingTrack?.title || status.current_track?.title;
-    if (!title) return;
-    const artist = currentPlayingTrack?.artist || status.current_track?.artist || 'Unknown Artist';
-    const album = currentAlbum?.title || status.current_track?.album || 'Auralune Player';
-    const durationMs = currentPlayingTrack?.duration_ms || status.current_track?.duration_ms || status.duration_ms || 0;
-    const artUrl = currentCover;
-    const trackId = currentPlayingTrack?.id ?? status.current_track?.track_id ?? null;
-    const albumId = currentAlbum?.id ?? currentPlayingTrack?.album_id ?? null;
-
-    const syncKey = `${title}|${artist}|${album}|${durationMs}|${artUrl || ''}|${trackId ?? ''}|${albumId ?? ''}`;
-    if (lastMprisSyncRef.current === syncKey) return;
-    lastMprisSyncRef.current = syncKey;
-
-    invoke('update_mpris_metadata', {
-      title,
-      artist,
-      album,
-      durationMs,
-      artUrl: artUrl || null,
-      trackId,
-      albumId,
-    }).catch((e: unknown) => console.warn('Failed to update MPRIS metadata:', errorMessage(e)));
-  }, [
-    currentPlayingTrack?.id,
-    currentPlayingTrack?.album_id,
-    currentPlayingTrack?.title,
-    currentPlayingTrack?.artist,
-    currentPlayingTrack?.duration_ms,
-    status.current_track?.track_id,
-    status.current_track?.title,
-    status.current_track?.artist,
-    status.current_track?.album,
-    status.current_track?.duration_ms,
-    status.duration_ms,
-    currentAlbum?.id,
-    currentAlbum?.title,
-    currentCover,
-    isPlayingRadio,
-  ]);
-
-  // Effective display title and artist
-  const cleanLiveTitle = status.live_stream_title && status.live_stream_title.trim() !== '-' && status.live_stream_title.trim() !== ''
-    ? status.live_stream_title.trim()
-    : null;
-
-  const effectiveDisplayTitle = useMemo(() => {
-    if (cleanLiveTitle) {
-      return cleanLiveTitle;
-    }
-    if (currentRadioStation?.name) {
-      return currentRadioStation.name;
-    }
-    if (currentPlayingTrack?.title) {
-      return currentPlayingTrack.title;
-    }
-    if (status.current_track?.title && !status.current_track.title.startsWith('http://') && !status.current_track.title.startsWith('https://')) {
-      return status.current_track.title;
-    }
-    if (activeProviderMeta?.title) {
-      return activeProviderMeta.title;
-    }
-    if (filePath) {
-      const candidate = basenameOf(filePath);
-      if (!candidate.startsWith('http')) return candidate;
-    }
-    if (isLibraryEmpty) {
-      return 'Skrzydła Białe';
-    }
-    return loc.player.noTrack;
-  }, [cleanLiveTitle, currentRadioStation?.name, currentPlayingTrack?.title, status.current_track?.title, activeProviderMeta?.title, filePath, isLibraryEmpty, loc.player.noTrack]);
-
-  const effectiveDisplayArtist = useMemo(() => {
-    if (currentRadioStation?.name) {
-      if (cleanLiveTitle) {
-        return currentRadioStation.name;
-      }
-      return currentRadioStation.genre || 'Anime & Internet Radio';
-    }
-    if (currentPlayingTrack?.artist) {
-      return currentPlayingTrack.artist;
-    }
-    if (status.current_track?.artist && status.current_track.artist !== 'Unknown Artist') {
-      return status.current_track.artist;
-    }
-    if (activeProviderMeta?.artist && activeProviderMeta.artist !== 'Unknown Artist') {
-      return activeProviderMeta.artist;
-    }
-    if (isLibraryEmpty && (!status.current_track?.title || status.current_track.title === 'Skrzydła Białe')) {
-      return 'Das Letzte Kemonomimi';
-    }
-    return isPlayingRadio ? 'Radio' : loc.player.unknownArtist;
-  }, [currentRadioStation, cleanLiveTitle, currentPlayingTrack?.artist, status.current_track?.artist, activeProviderMeta?.artist, status.current_track?.title, isLibraryEmpty, isPlayingRadio, loc.player.unknownArtist]);
+  // An empty library still shows the song that comes with the app.
+  const engineTitle = status.current_track?.title;
+  const isDemoSong = isLibraryEmpty && (!engineTitle || engineTitle === 'Skrzydła Białe');
+  const unknownArtist = isPlayingRadio ? 'Radio' : loc.player.unknownArtist;
 
   return {
     currentPlayingTrack,
     currentAlbum,
     activeTrackKeyBpm,
     dspCombination,
-    dspBadgeText,
     dspBadgeTitle,
     currentCover,
     isCoverLoading,
     cleanLiveTitle,
-    effectiveDisplayTitle,
-    effectiveDisplayArtist,
+    effectiveDisplayTitle: titleOf(playing, filePath) || (isLibraryEmpty ? 'Skrzydła Białe' : loc.player.noTrack),
+    effectiveDisplayArtist: artistOf(playing) || (isDemoSong ? 'Das Letzte Kemonomimi' : unknownArtist),
     ...waveform,
-    isPlayingRadio,
   };
 }

@@ -1,67 +1,10 @@
 import type React from 'react';
 import { cn } from '../../utils/cn';
-import type { ToneOrNeutral } from './tones';
-import { EqBars } from './EqBars';
-
-const shapeClasses = {
-  rect: 'rounded-xl',
-  pill: 'rounded-full',
-  circle: 'rounded-full aspect-square',
-} as const;
-
-const toneBorders: Record<ToneOrNeutral, string> = {
-  neutral: 'border border-white/6',
-  pink: 'border border-accent-pink/25 bg-accent-pink/10',
-  purple: 'border border-accent-purple/25 bg-accent-purple/10',
-  cyan: 'border border-accent-cyan/25 bg-accent-cyan/10',
-  green: 'border border-accent-green/25 bg-accent-green/10',
-  amber: 'border border-accent-amber/25 bg-accent-amber/10',
-  red: 'border border-accent-red/25 bg-accent-red/10',
-};
-
-export interface SkeletonProps extends React.ComponentProps<'div'> {
-  shape?: keyof typeof shapeClasses;
-  tone?: ToneOrNeutral;
-}
 
 /**
- * Shimmering placeholder block used in view and panel loading skeletons.
- * Decorative by default (`aria-hidden="true"`).
+ * Shimmering placeholder block of a view or panel that is still loading. Give it the size and radius
+ * of what will stand there. Decorative: the frame around it says what is loading.
  */
-export function Skeleton({
-  shape = 'rect',
-  tone = 'neutral',
-  className,
-  ...props
-}: SkeletonProps) {
-  return (
-    <div
-      aria-hidden="true"
-      className={cn('skeleton-shimmer', shapeClasses[shape], toneBorders[tone], className)}
-      {...props}
-    />
-  );
-}
-
-export interface SkeletonLoadingPillProps {
-  label: string;
-  className?: string;
-}
-
-/**
- * Compact status pill with animated mini equalizer bars shown in the header of a
- * view skeleton while the chunk or data renders in the background.
- */
-export function SkeletonLoadingPill({ label, className }: SkeletonLoadingPillProps) {
-  return (
-    <div
-      className={cn(
-        'inline-flex items-center gap-2 rounded-full border border-line-accent/45 bg-black/35 px-3 py-1 text-xs font-semibold text-fg-secondary',
-        className,
-      )}
-    >
-      <EqBars />
-      <span className="truncate">{label}</span>
-    </div>
-  );
+export function Skeleton({ className, ...props }: React.ComponentProps<'div'>) {
+  return <div aria-hidden="true" className={cn('skeleton-shimmer rounded-xl', className)} {...props} />;
 }

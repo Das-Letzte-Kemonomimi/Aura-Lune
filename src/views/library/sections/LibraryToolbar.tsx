@@ -12,11 +12,12 @@ import type { LibraryColumnId } from './libraryColumnsModel';
 import { FilterChoices, FilterMenu, TrackFilterFields, type TrackFilterFieldsProps } from './LibraryFilterMenu';
 import { librarySortOptions } from './libraryLabels';
 import { SortMenu } from './SortMenu';
+import { whenRead } from './whenRead';
 
 export type ArtistSortField = 'name' | 'tracks' | 'albums' | 'plays';
 type SortOrder = 'asc' | 'desc';
 
-export type LibraryToolbarProps = TrackFilterFieldsProps &
+type LibraryToolbarProps = TrackFilterFieldsProps &
   Pick<
     LibraryViewProps,
     | 'setLibrarySubView'
@@ -48,6 +49,7 @@ export type LibraryToolbarProps = TrackFilterFieldsProps &
     | 'setAlbumGridSize'
     | 'albumViewMode'
     | 'setAlbumViewMode'
+    | 'showMessage'
   > & {
     activeFilterCount: number;
     filteredArtists: ArtistLibraryItem[];
@@ -64,7 +66,6 @@ export type LibraryToolbarProps = TrackFilterFieldsProps &
 /** One row: what to look at, live search, and the filters, sorting and layout of that view. */
 export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
   const { loc, librarySubView, librarySearch, setLibrarySearch, trackPage, sortedAlbums, handlePlayLibraryTrack } = props;
-  const direction = { ascLabel: loc.library.sortAscTooltip, descLabel: loc.library.sortDescTooltip };
 
   const playFirstResult = () => {
     if (librarySubView === 'tracks' && trackPage && trackPage.tracks.length > 0) {
@@ -73,8 +74,8 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
     }
     if (librarySubView !== 'albums' || sortedAlbums.length === 0) return;
     const album = sortedAlbums[0];
-    void invoke<TrackRecord[] | undefined>('get_album_tracks', { albumId: album.id }).then((list) => {
-      if (list && list.length > 0) void handlePlayLibraryTrack(list[0], list);
+    void whenRead(props, invoke<TrackRecord[]>('get_album_tracks', { albumId: album.id }), (list) => {
+      if (list.length > 0) return handlePlayLibraryTrack(list[0], list);
     });
   };
 
@@ -133,6 +134,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
             <Layers /> <span className="max-lg:hidden">{loc.library.facetsToggle}</span>
           </Button>
           <SortMenu
+            loc={loc}
             label={loc.library.sortBy}
             field={props.sortField}
             options={librarySortOptions(loc)}
@@ -141,7 +143,6 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
               props.setSortField(field);
               props.setSortOrder(order);
             }}
-            {...direction}
           >
             <div className="text-xs font-semibold text-fg-muted">{loc.library.groupBy}</div>
             <SegmentedControl
@@ -162,7 +163,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
         </>
       )}
 
-      {librarySubView === 'albums' && <AlbumControls {...props} direction={direction} />}
+      {librarySubView === 'albums' && <AlbumControls {...props} />}
 
       {librarySubView === 'artists' && (
         <>
@@ -170,6 +171,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
             <span className="text-xs text-fg-muted">{fmt(loc.library.resultsArtists, String(props.filteredArtists.length))}</span>
           )}
           <SortMenu
+            loc={loc}
             label={loc.library.sortBy}
             field={props.artistSortField}
             options={[
@@ -183,7 +185,6 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
               props.setArtistSortField(field);
               props.setArtistSortOrder(order);
             }}
-            {...direction}
           />
         </>
       )}
@@ -192,7 +193,7 @@ export const LibraryToolbar: React.FC<LibraryToolbarProps> = (props) => {
 };
 
 /** Cover filter, sorting, layout and tile size of the album view. */
-function AlbumControls({ direction, ...props }: LibraryToolbarProps & { direction: { ascLabel: string; descLabel: string } }) {
+function AlbumControls(props: LibraryToolbarProps) {
   const { loc, albums, sortedAlbums, albumCoverFilter, albumsWithoutCoverCount } = props;
   return (
     <>
@@ -219,6 +220,7 @@ function AlbumControls({ direction, ...props }: LibraryToolbarProps & { directio
         />
       </FilterMenu>
       <SortMenu
+        loc={loc}
         label={loc.library.albumsSortLabel}
         field={props.albumSortField}
         options={[
@@ -233,11 +235,9 @@ function AlbumControls({ direction, ...props }: LibraryToolbarProps & { directio
           props.setAlbumSortField(field);
           props.setAlbumSortOrder(order);
         }}
-        {...direction}
       />
       {props.albumViewMode === 'grid' && (
         <SegmentedControl
-          size="sm"
           label={loc.library.albumGridSize}
           value={props.albumGridSize}
           onChange={props.setAlbumGridSize}
@@ -249,7 +249,6 @@ function AlbumControls({ direction, ...props }: LibraryToolbarProps & { directio
         />
       )}
       <SegmentedControl
-        size="sm"
         label={loc.library.viewModeLabel}
         value={props.albumViewMode}
         onChange={props.setAlbumViewMode}

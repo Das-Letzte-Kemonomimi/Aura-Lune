@@ -5,7 +5,7 @@ import { fmt } from '../../utils/fmt';
 import { Button } from '../ui';
 import { X } from '../ui/icons';
 
-export interface TrackTableFooterProps {
+interface TrackTableFooterProps {
   loc: Translations;
   selectedCount: number;
   /** Length and size of the selected songs. */

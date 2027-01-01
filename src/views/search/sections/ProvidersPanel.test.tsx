@@ -1,13 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../locales/en.json';
-import type { Translations } from '../../../i18n';
 import type { ProviderStatus } from '../../../types/integrations';
 import type { ExternalToolsStatus } from '../../../types/tools';
 import { toolsStatus } from '../../../test/toolsFixtures';
-import { ProvidersPanel } from './ProvidersPanel';
+import { ProvidersPanel, type ProvidersPanelProps } from './ProvidersPanel';
 
-const loc = en as unknown as Translations;
+const loc = en;
 
 const YT_GUEST: ProviderStatus = {
   id: 'youtube',
@@ -72,27 +71,50 @@ const JELLYFIN_OUT: ProviderStatus = {
   limitation: null,
 };
 
+type Config = ProvidersPanelProps['config'];
+
+function makeConfig(overrides: Partial<Config> = {}): Config {
+  const done = () => vi.fn().mockResolvedValue(true);
+  return {
+    providers: [YT_GUEST],
+    hasLoadedProviders: true,
+    isLoadingProviders: false,
+    activeProvider: YT_GUEST,
+    cacheStats: null,
+    toolsStatus: null,
+    isSubmittingAuth: false,
+    authError: null,
+    setAuthError: vi.fn(),
+    toggleProviderEnabled: vi.fn().mockResolvedValue([]),
+    configureNavidrome: done(),
+    configureJellyfin: done(),
+    signInYouTube: done(),
+    openYouTubeBrowserAuth: done(),
+    importYouTubeFromBrowser: done(),
+    signOutProvider: done(),
+    switchToGuestMode: done(),
+    updateCacheSettings: done(),
+    youtubeQuality: 'best',
+    updateYouTubeQuality: done(),
+    ...overrides,
+  } as Config;
+}
+
+function renderPanel(overrides: Partial<Config> = {}) {
+  const config = makeConfig(overrides);
+  const onManageTools = vi.fn();
+  const panel = () => <ProvidersPanel loc={loc} config={config} onClearStreamCache={vi.fn()} onManageTools={onManageTools} />;
+  const { rerender } = render(panel());
+  return { config, onManageTools, renderAgain: () => rerender(panel()) };
+}
+
 describe('ProvidersPanel', () => {
   afterEach(() => {
     cleanup();
   });
 
   it('switches search suggestions off and remembers it', () => {
-    render(
-      <ProvidersPanel
-        loc={loc}
-        providers={[YT_GUEST]}
-        activeProvider={YT_GUEST}
-        isSubmitting={false}
-        authError={null}
-        onClearError={vi.fn()}
-        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
-        onSignInYouTube={vi.fn().mockResolvedValue(true)}
-        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
-        onSignOutProvider={vi.fn().mockResolvedValue(true)}
-        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
-      />,
-    );
+    renderPanel();
     const toggle = screen.getByRole<HTMLInputElement>('switch', { name: loc.searchView.suggestionsTitle });
     expect(toggle.checked).toBe(true);
 
@@ -104,73 +126,34 @@ describe('ProvidersPanel', () => {
   });
 
   it('opens default browser and completes sign-in cleanly via Complete sign-in button', async () => {
-    const onOpenYouTubeBrowserAuth = vi.fn().mockResolvedValue(true);
-    const onImportYouTubeBrowserCookies = vi.fn().mockResolvedValue(true);
-    const onToggleProviderEnabled = vi.fn().mockResolvedValue([]);
+    const { config } = renderPanel();
 
-    render(
-      <ProvidersPanel
-        loc={loc}
-        providers={[YT_GUEST]}
-        activeProvider={YT_GUEST}
-        isSubmitting={false}
-        authError={null}
-        onClearError={vi.fn()}
-        onToggleProviderEnabled={onToggleProviderEnabled}
-        onSignInYouTube={vi.fn().mockResolvedValue(true)}
-        onOpenYouTubeBrowserAuth={onOpenYouTubeBrowserAuth}
-        onImportYouTubeBrowserCookies={onImportYouTubeBrowserCookies}
-        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
-        onSignOutProvider={vi.fn().mockResolvedValue(true)}
-        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
-      />,
-    );
-
-    const enableSwitch = screen.getByRole('switch', {
+    const enableSwitch = screen.getByRole<HTMLInputElement>('switch', {
       name: 'Enable YouTube Music',
-    }) as HTMLInputElement;
+    });
     expect(enableSwitch.checked).toBe(true);
     fireEvent.click(enableSwitch);
     await waitFor(() =>
-      expect(onToggleProviderEnabled).toHaveBeenCalledWith('youtube', false),
+      expect(config.toggleProviderEnabled).toHaveBeenCalledWith('youtube', false),
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     const openBtn = screen.getByRole('button', { name: 'Sign in in browser' });
     fireEvent.click(openBtn);
 
-    await waitFor(() => expect(onOpenYouTubeBrowserAuth).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(config.openYouTubeBrowserAuth).toHaveBeenCalledTimes(1));
     expect(screen.getByText('Waiting for Google sign-in...')).toBeTruthy();
     const completeBtn = screen.getByRole('button', { name: 'Complete sign-in' });
 
     fireEvent.click(completeBtn);
-    await waitFor(() => expect(onImportYouTubeBrowserCookies).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(config.importYouTubeFromBrowser).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Complete sign-in' })).toBeNull(),
     );
   });
 
   it('auto-imports browser cookies when returning focus to Auralune after opening browser sign-in', async () => {
-    const onOpenYouTubeBrowserAuth = vi.fn().mockResolvedValue(true);
-    const onImportYouTubeBrowserCookies = vi.fn().mockResolvedValue(true);
-
-    render(
-      <ProvidersPanel
-        loc={loc}
-        providers={[YT_GUEST]}
-        activeProvider={YT_GUEST}
-        isSubmitting={false}
-        authError={null}
-        onClearError={vi.fn()}
-        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
-        onSignInYouTube={vi.fn().mockResolvedValue(true)}
-        onOpenYouTubeBrowserAuth={onOpenYouTubeBrowserAuth}
-        onImportYouTubeBrowserCookies={onImportYouTubeBrowserCookies}
-        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
-        onSignOutProvider={vi.fn().mockResolvedValue(true)}
-        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
-      />,
-    );
+    const { config, renderAgain } = renderPanel();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     // `act` also runs the effect that starts listening for the focus; the text can appear before it.
@@ -180,66 +163,34 @@ describe('ProvidersPanel', () => {
     await waitFor(() => expect(screen.getByText('Waiting for Google sign-in...')).toBeTruthy());
 
     fireEvent(window, new Event('focus'));
+    // The panel draws itself again on any provider news; the check must not get lost with it.
+    renderAgain();
     await waitFor(() =>
-      expect(onImportYouTubeBrowserCookies).toHaveBeenCalledWith({ quietNoSession: true }),
+      expect(config.importYouTubeFromBrowser).toHaveBeenCalledWith({ quietNoSession: true }),
     );
   });
 
   it('isolates self-hosted credentials forms per provider without leaking Navidrome hints into Jellyfin', () => {
-    render(
-      <ProvidersPanel
-        loc={loc}
-        providers={[YT_GUEST, NAVIDROME_SIGNED_IN, JELLYFIN_OUT]}
-        activeProvider={YT_GUEST}
-        isSubmitting={false}
-        authError={null}
-        onClearError={vi.fn()}
-        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
-        onSignInYouTube={vi.fn().mockResolvedValue(true)}
-        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
-        onConfigureJellyfin={vi.fn().mockResolvedValue(true)}
-        onSignOutProvider={vi.fn().mockResolvedValue(true)}
-        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
-      />,
-    );
+    renderPanel({ providers: [YT_GUEST, NAVIDROME_SIGNED_IN, JELLYFIN_OUT] });
 
     const configureButtons = screen.getAllByRole('button', { name: 'Configure' });
     fireEvent.click(configureButtons[0]);
 
-    const navUrlInput = screen.getByLabelText('Server URL') as HTMLInputElement;
-    const navUserInput = screen.getByLabelText('Username') as HTMLInputElement;
+    const navUrlInput = screen.getByLabelText<HTMLInputElement>('Server URL');
+    const navUserInput = screen.getByLabelText<HTMLInputElement>('Username');
     expect(navUrlInput.value).toBe('https://nav.example.com');
     expect(navUserInput.value).toBe('alice');
 
     fireEvent.click(configureButtons[1]);
 
-    const jfUrlInput = screen.getByLabelText('Server URL') as HTMLInputElement;
-    const jfUserInput = screen.getByLabelText('Username') as HTMLInputElement;
+    const jfUrlInput = screen.getByLabelText<HTMLInputElement>('Server URL');
+    const jfUserInput = screen.getByLabelText<HTMLInputElement>('Username');
     expect(jfUrlInput.value).toBe('');
     expect(jfUserInput.value).toBe('');
   });
 
-  const renderYouTube = (status: ExternalToolsStatus, provider: ProviderStatus, onManageTools = vi.fn()) => {
-    render(
-      <ProvidersPanel
-        loc={loc}
-        providers={[provider]}
-        activeProvider={provider}
-        toolsStatus={status}
-        isSubmitting={false}
-        authError={null}
-        onClearError={vi.fn()}
-        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
-        onSignInYouTube={vi.fn().mockResolvedValue(true)}
-        onImportYouTubeBrowserCookies={vi.fn().mockResolvedValue(false)}
-        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
-        onSignOutProvider={vi.fn().mockResolvedValue(true)}
-        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
-        onManageTools={onManageTools}
-      />,
-    );
-    return onManageTools;
-  };
+  const renderYouTube = (status: ExternalToolsStatus, provider: ProviderStatus) =>
+    renderPanel({ providers: [provider], activeProvider: provider, toolsStatus: status }).onManageTools;
 
   it('shows the yt-dlp in use and links to External tools', () => {
     const onManageTools = renderYouTube(toolsStatus('managed', 'managed'), YT_GUEST);
@@ -269,30 +220,12 @@ describe('ProvidersPanel', () => {
   });
 
   it('shows the YouTube stream quality and saves a new choice', () => {
-    const onChangeYouTubeQuality = vi.fn().mockResolvedValue(true);
-    render(
-      <ProvidersPanel
-        loc={loc}
-        providers={[YT_GUEST]}
-        activeProvider={YT_GUEST}
-        isSubmitting={false}
-        authError={null}
-        onClearError={vi.fn()}
-        onToggleProviderEnabled={vi.fn().mockResolvedValue([])}
-        onSignInYouTube={vi.fn().mockResolvedValue(true)}
-        onImportYouTubeBrowserCookies={vi.fn().mockResolvedValue(false)}
-        onConfigureNavidrome={vi.fn().mockResolvedValue(true)}
-        onSignOutProvider={vi.fn().mockResolvedValue(true)}
-        onSwitchToGuestMode={vi.fn().mockResolvedValue(undefined)}
-        youtubeQuality="balanced"
-        onChangeYouTubeQuality={onChangeYouTubeQuality}
-      />,
-    );
+    const { config } = renderPanel({ youtubeQuality: 'balanced' });
 
     const trigger = screen.getByRole('combobox', { name: loc.searchView.youtubeQualityLabel });
     expect(trigger.textContent).toContain(loc.searchView.youtubeQualityBalanced);
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('option', { name: loc.searchView.youtubeQualityDataSaver }));
-    expect(onChangeYouTubeQuality).toHaveBeenCalledWith('data_saver');
+    expect(config.updateYouTubeQuality).toHaveBeenCalledWith('data_saver');
   });
 });

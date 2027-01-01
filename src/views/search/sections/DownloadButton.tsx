@@ -100,7 +100,7 @@ export function TrackDownloadButton({ loc, track, onDownload }: TrackDownloadBut
     );
   }
   return (
-    <IconButton size="sm" label={copy.downloadTrack} onClick={start} className="text-accent-purple">
+    <IconButton size="sm" label={copy.downloadTrack} onClick={start}>
       <Download />
     </IconButton>
   );
@@ -116,45 +116,41 @@ interface CollectionDownloadButtonProps {
 export function CollectionDownloadButton({ loc, collection, onDownload }: CollectionDownloadButtonProps) {
   const state = useCollectionDownloadState(collection.id);
   const copy = loc.downloads;
+  const start = () => onDownload(collection);
 
-  if (state.status === 'queued') {
-    return (
-      <Button variant="secondary" disabled>
-        <Spinner size="sm" tone="current" />
-        {copy.statePending}
-      </Button>
-    );
+  switch (state.status) {
+    case 'queued':
+    case 'downloading':
+      return (
+        <Button variant="secondary" disabled>
+          <Spinner size="sm" tone="current" />
+          {state.status === 'queued'
+            ? copy.statePending
+            : state.total
+              ? fmt(copy.downloadingCount, state.completed ?? 0, state.total)
+              : `${copy.stateDownloading} ${state.percent}%`}
+        </Button>
+      );
+    case 'done':
+      return (
+        <Button variant="secondary" disabled>
+          <Check />
+          {copy.downloaded}
+        </Button>
+      );
+    case 'failed':
+      return (
+        <Button variant="secondary" title={state.error ?? undefined} onClick={start}>
+          <RefreshCw />
+          {copy.downloadFailedRetry}
+        </Button>
+      );
+    case 'idle':
+      return (
+        <Button variant="secondary" onClick={start}>
+          <Download />
+          {copy.downloadCollection}
+        </Button>
+      );
   }
-  if (state.status === 'downloading') {
-    return (
-      <Button variant="secondary" disabled>
-        <Spinner size="sm" tone="current" />
-        {state.total
-          ? fmt(copy.downloadingCount, state.completed ?? 0, state.total)
-          : `${copy.stateDownloading} ${state.percent}%`}
-      </Button>
-    );
-  }
-  if (state.status === 'done') {
-    return (
-      <Button variant="secondary" disabled>
-        <Check />
-        {copy.downloaded}
-      </Button>
-    );
-  }
-  if (state.status === 'failed') {
-    return (
-      <Button variant="secondary" title={state.error ?? undefined} onClick={() => onDownload(collection)}>
-        <RefreshCw />
-        {copy.downloadFailedRetry}
-      </Button>
-    );
-  }
-  return (
-    <Button variant="secondary" onClick={() => onDownload(collection)}>
-      <Download />
-      {copy.downloadCollection}
-    </Button>
-  );
 }

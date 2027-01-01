@@ -8,14 +8,23 @@ const RUNNERS_UP = 4;
 
 /** The genre the listener lived in, the ones behind it, and the decade the music comes from. */
 export const GenreSlide = React.memo(function GenreSlide({ recap, loc, format }: SlideProps) {
-  const [top, ...others] = recap.tops.genres;
+  const top = recap.tops.genres.at(0);
+  const others = recap.tops.genres.slice(1, 1 + RUNNERS_UP);
   const decade = topDecade(recap);
   const decadeName = decade === null ? null : fmt(loc.stats.decadeName, decade);
-  if (!top) return decadeName && <Poster lead={loc.recapModal.soundDecade}><Headline text={decadeName} /></Poster>;
+  if (!top) {
+    return (
+      decadeName && (
+        <Poster lead={loc.recapModal.soundDecade}>
+          <Headline text={decadeName} />
+        </Poster>
+      )
+    );
+  }
 
   const list = others.length > 0 && (
     <ol start={2} className="w-full p-0">
-      {others.slice(0, RUNNERS_UP).map((genre, i) => (
+      {others.map((genre, i) => (
         <li key={genre.name} className="flex items-baseline gap-5 border-t-2 border-current py-3.5 text-2xl font-bold">
           <span className="tabular-nums">{i + 2}</span>
           <span className="min-w-0 flex-1 truncate">{genre.name}</span>

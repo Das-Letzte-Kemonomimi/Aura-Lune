@@ -69,11 +69,10 @@ pub async fn get_track_listening_stats(
     state: State<'_, AppState>,
 ) -> Result<TrackListeningStatsDto, CommandError> {
     validate_offset(utc_offset_min)?;
-    state
+    Ok(state
         .db
         .get_track_listening_stats(track_id, unix_secs(), utc_offset_min)
-        .await
-        .map_err(CommandError::from)
+        .await?)
 }
 
 /// The eight bytes every PNG file starts with.

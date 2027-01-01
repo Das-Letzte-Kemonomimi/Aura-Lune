@@ -1,14 +1,21 @@
-/** Pure wave geometry functions (no canvas), testable in jsdom. */
+/** Pure wave geometry functions (no canvas), testable without a browser. */
 import type { SpectralBandTriple } from '../../types/analysis';
-import { rgba, type BandPalette, type Rgb } from './waveformColors';
+import { rgba } from './canvasArt';
+import type { BandPalette } from './waveformColors';
 
 /** Peak (0..100) of a silent stretch: the backend never sends less (`MIN_AMPLITUDE` in `audio-engine`). */
 const SILENT_PEAK = 5;
 
+const clampFinite = (value: number, max: number) => (Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : 0);
+
 /** Returns peaks in the 0..100 range; no data stays empty, NaN/∞ → 0. */
 export function sanitizePeaks(peaks: readonly number[] | null | undefined): number[] {
-  if (!peaks) return [];
-  return peaks.map((v) => (Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0));
+  return (peaks ?? []).map((peak) => clampFinite(peak, 100));
+}
+
+/** Clamps spectral `[low, mid, high]` triples to `0..1`, returning `[]` when no bands exist. */
+export function sanitizeBands(bands: readonly SpectralBandTriple[] | null | undefined): SpectralBandTriple[] {
+  return (bands ?? []).map(([low, mid, high]) => [clampFinite(low, 1), clampFinite(mid, 1), clampFinite(high, 1)]);
 }
 
 /** Drawn loudness (0..1) of a peak. Silence is 0, so quiet and silent parts look different. */
@@ -16,81 +23,39 @@ export function peakLevel(peak: number): number {
   return Math.min(1, Math.max(0, (peak - SILENT_PEAK) / (100 - SILENT_PEAK)));
 }
 
-/** Clamps spectral `[low, mid, high]` triples to `0..1`, returning `[]` when no bands exist. */
-export function sanitizeBands(
-  bands: readonly SpectralBandTriple[] | null | undefined,
-): SpectralBandTriple[] {
-  if (!bands || bands.length === 0) return [];
-  return bands.map(([l, m, h]) => [
-    Number.isFinite(l) ? Math.min(1, Math.max(0, l)) : 0,
-    Number.isFinite(m) ? Math.min(1, Math.max(0, m)) : 0,
-    Number.isFinite(h) ? Math.min(1, Math.max(0, h)) : 0,
-  ]);
+/** Splits `values` into `target` runs of neighbours, or into one run per value when there are not more of them. */
+function pool<T>(values: readonly T[], target: number): (readonly T[])[] {
+  const count = Math.floor(target);
+  if (count < 1 || count >= values.length) return values.map((value) => [value]);
+  const startOf = (run: number) => Math.floor((run * values.length) / count);
+  return Array.from({ length: count }, (_, run) => values.slice(startOf(run), startOf(run + 1)));
 }
 
 /** Reduces the number of peaks to `target` (max pooling) so the bars fit in the width. */
 export function resamplePeaks(peaks: readonly number[], target: number): number[] {
-  const n = Math.floor(target);
-  if (n < 1 || n >= peaks.length) return [...peaks];
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const start = Math.floor((i * peaks.length) / n);
-    const end = Math.max(start + 1, Math.floor(((i + 1) * peaks.length) / n));
-    let max = 0;
-    for (let j = start; j < end && j < peaks.length; j++) max = Math.max(max, peaks[j]);
-    out.push(max);
-  }
-  return out;
+  return pool(peaks, target).map((run) => Math.max(...run));
 }
 
-/** Reduces spectral `[low, mid, high]` triples to `target` buckets via max-blended pooling. */
-export function resampleBands(
-  bands: readonly SpectralBandTriple[],
-  target: number,
-): SpectralBandTriple[] {
-  if (bands.length === 0) return [];
-  const n = Math.floor(target);
-  if (n < 1 || n >= bands.length) return bands.map(([l, m, h]) => [l, m, h]);
-  const out: SpectralBandTriple[] = [];
-  for (let i = 0; i < n; i++) {
-    const start = Math.floor((i * bands.length) / n);
-    const end = Math.max(start + 1, Math.floor(((i + 1) * bands.length) / n));
-    let maxL = 0;
-    let maxM = 0;
-    let maxH = 0;
-    let sumL = 0;
-    let sumM = 0;
-    let sumH = 0;
-    let count = 0;
-    for (let j = start; j < end && j < bands.length; j++) {
-      const [l, m, h] = bands[j];
-      if (l > maxL) maxL = l;
-      if (m > maxM) maxM = m;
-      if (h > maxH) maxH = h;
-      sumL += l;
-      sumM += m;
-      sumH += h;
-      count++;
-    }
-    const inv = count > 0 ? 1 / count : 0;
-    out.push([
-      maxL * 0.65 + sumL * inv * 0.35,
-      maxM * 0.65 + sumM * inv * 0.35,
-      maxH * 0.65 + sumH * inv * 0.35,
-    ]);
-  }
-  return out;
+/** Reduces spectral `[low, mid, high]` triples to `target`: mostly the strongest of each run, and some of the average. */
+export function resampleBands(bands: readonly SpectralBandTriple[], target: number): SpectralBandTriple[] {
+  return pool(bands, target).map((run) => {
+    const blend = (band: 0 | 1 | 2) => {
+      const levels = run.map((triple) => triple[band]);
+      const average = levels.reduce((sum, level) => sum + level, 0) / levels.length;
+      return Math.max(...levels) * 0.65 + average * 0.35;
+    };
+    return [blend(0), blend(1), blend(2)];
+  });
 }
 
 /** Mixes the palette by how strong bass, mids and treble are; the strongest one leads. */
 export function spectralColor(band: SpectralBandTriple, palette: BandPalette, alpha = 1): string {
   // The levels are log-compressed and so close together: sharpen them, or every mix looks the same grey-violet.
-  const [wl, wm, wh] = band.map((v) => Math.pow(Math.max(0, v), 3));
+  const [wl, wm, wh] = band.map((level) => level ** 3);
   const sum = wl + wm + wh;
   if (sum <= 1e-4) return rgba(palette.mid, alpha);
   const channel = (c: 0 | 1 | 2) => Math.round((wl * palette.low[c] + wm * palette.mid[c] + wh * palette.high[c]) / sum);
-  const mixed: Rgb = [channel(0), channel(1), channel(2)];
-  return rgba(mixed, alpha);
+  return rgba([channel(0), channel(1), channel(2)], alpha);
 }
 
 /** How a bar is divided between bass, mids and treble; the parts add up to 1 (or to 0 in silence). */
@@ -99,31 +64,17 @@ export function bandShares([low, mid, high]: SpectralBandTriple): SpectralBandTr
   return sum <= 1e-4 ? [0, 0, 0] : [low / sum, mid / sum, high / sum];
 }
 
-export interface BarLayout {
-  /** Number of bars drawn. */
-  count: number;
-  barWidth: number;
-  gap: number;
-  /** Distance between the starts of consecutive bars. */
-  step: number;
-}
-
 /**
  * Bar layout that fills exactly `width` (the first bar at 0, the last one ending at `width`),
  * so a bar's position matches the playback progress. When bars of width
  * `minBarWidth` do not fit, the number of bars is limited (instead of overflowing the canvas).
  */
-export function computeBarLayout(
-  width: number,
-  availableBars: number,
-  gap: number,
-  minBarWidth: number,
-): BarLayout {
-  const safeWidth = Math.max(1, width);
-  const maxCount = Math.max(1, Math.floor((safeWidth + gap) / (minBarWidth + gap)));
-  const count = Math.max(1, Math.min(Math.floor(availableBars), maxCount));
-  const barWidth = count === 1 ? safeWidth : (safeWidth - (count - 1) * gap) / count;
-  return { count, barWidth, gap, step: barWidth + gap };
+export function computeBarLayout(width: number, availableBars: number, gap: number, minBarWidth: number) {
+  const maxCount = Math.max(1, Math.floor((width + gap) / (minBarWidth + gap)));
+  const count = Math.min(availableBars, maxCount);
+  const barWidth = (width - (count - 1) * gap) / count;
+  /** `step` is the distance between the starts of consecutive bars. */
+  return { count, barWidth, step: barWidth + gap };
 }
 
 /** Duration of one loading pulse (ms). */

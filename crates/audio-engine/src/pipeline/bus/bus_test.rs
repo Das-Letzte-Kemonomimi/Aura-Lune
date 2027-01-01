@@ -132,13 +132,12 @@ const SEEK_TARGET: Duration = Duration::from_secs(30);
 fn waiting_for_a_seek(started_at: Instant) -> AudioEngine {
     let engine = AudioEngine::new().expect("AudioEngine init");
     let mut inner = engine.inner.lock_safe();
-    inner.volume.set_property("volume", 0.0f64);
+    engine.set_fade_level(0.0);
     inner.transport.state = PlaybackState::Playing;
     inner.transport.pending_seek = Some(SEEK_TARGET);
     inner.transport.base_media_pos = SEEK_TARGET;
     inner.transport.base_sink_pts = SEEK_TARGET;
-    inner.transport.deferred_seek_muted = true;
-    inner.transport.deferred_seek_started_at = Some(started_at);
+    inner.transport.muted_for_seek_since = Some(started_at);
     drop(inner);
     engine
 }
@@ -150,7 +149,7 @@ fn long_ago() -> Instant {
 }
 
 fn element_volume(engine: &AudioEngine) -> f64 {
-    engine.volume_element.property("volume")
+    engine.graph.volume.property("volume")
 }
 
 #[test]
@@ -161,8 +160,7 @@ fn a_deferred_seek_that_never_lands_gives_the_sound_back() {
 
     assert_eq!(element_volume(&engine), engine.fade_level());
     let inner = engine.inner.lock_safe();
-    assert!(!inner.transport.deferred_seek_muted);
-    assert_eq!(inner.transport.deferred_seek_started_at, None);
+    assert_eq!(inner.transport.muted_for_seek_since, None);
     assert_eq!(inner.transport.pending_seek, None);
     // It plays from the start, so the position must not stay at the target.
     assert_eq!(inner.transport.base_media_pos, Duration::ZERO);
@@ -177,7 +175,7 @@ fn a_deferred_seek_still_within_its_time_stays_muted() {
 
     assert_eq!(element_volume(&engine), 0.0);
     let inner = engine.inner.lock_safe();
-    assert!(inner.transport.deferred_seek_muted);
+    assert!(inner.transport.muted_for_seek_since.is_some());
     assert_eq!(inner.transport.pending_seek, Some(SEEK_TARGET));
     assert_eq!(inner.transport.base_media_pos, SEEK_TARGET);
 }
@@ -192,7 +190,7 @@ fn a_timed_out_seek_leaves_a_running_fade_in_alone() {
 
     assert_eq!(element_volume(&engine), 0.0, "the fade-in owns the volume");
     let inner = engine.inner.lock_safe();
-    assert!(!inner.transport.deferred_seek_muted);
+    assert_eq!(inner.transport.muted_for_seek_since, None);
     assert_eq!(inner.transport.pending_seek, None);
 }
 
@@ -201,9 +199,8 @@ fn an_async_done_without_a_waiting_seek_changes_nothing() {
     let engine = waiting_for_a_seek(Instant::now());
     {
         let mut inner = engine.inner.lock_safe();
-        inner.transport.deferred_seek_muted = false;
-        inner.transport.deferred_seek_started_at = None;
-        inner.volume.set_property("volume", 0.25f64);
+        inner.transport.muted_for_seek_since = None;
+        engine.set_fade_level(0.25);
     }
 
     engine.complete_deferred_seek_on_async_done();
@@ -220,7 +217,7 @@ fn playing_deferred(items: Vec<QueueItem>) -> AudioEngine {
     let engine = AudioEngine::new().expect("AudioEngine init");
     engine.set_defer_eos(true);
     engine.restore_queue(items, Some(0));
-    engine.play_index(0).expect("play");
+    engine.play_index_at(0, None).expect("play");
     engine
 }
 
@@ -278,7 +275,7 @@ fn a_song_picked_before_the_deferred_end_of_track_runs_wins() {
         engine.position().is_some_and(|p| !p.is_zero())
     });
     let ticket = end_of_track(&engine);
-    engine.play_index(2).expect("pick");
+    engine.play_index_at(2, None).expect("pick");
     let picked = engine.source_gen.load(Ordering::SeqCst);
 
     assert_eq!(engine.finish_eos(ticket), vec![]);
@@ -430,7 +427,7 @@ fn a_deferred_repeat_gives_way_to_a_song_that_is_still_resolving() {
     engine.load_uri(PLAYING).expect("load");
 
     let repeated = std::thread::scope(|scope| {
-        let picking = scope.spawn(|| engine.play_index(1));
+        let picking = scope.spawn(|| engine.play_index_at(1, None));
         asked
             .recv_timeout(Duration::from_secs(10))
             .expect("the picked song resolves");
@@ -455,7 +452,9 @@ fn a_failed_automatic_load_does_not_skip_past_a_song_picked_meanwhile() {
         let handle = handle.clone();
         engine.set_stream_uri_resolver(Box::new(move |uri| {
             let engine = handle.get().expect("engine handle");
-            engine.play_index(2).expect("the picked song starts");
+            engine
+                .play_index_at(2, None)
+                .expect("the picked song starts");
             Err(AudioEngineError::Pipeline(format!("cannot resolve {uri}")))
         }));
     }
@@ -500,16 +499,16 @@ fn a_prepared_next_track_does_not_take_over_while_an_end_of_track_is_pending() {
     engine.set_defer_eos(true);
     engine.set_crossfade_duration_ms(300);
     engine.restore_queue(local_queue(), Some(0));
-    engine.play_index(0).expect("play");
+    engine.play_index_at(0, None).expect("play");
     let mut overlap = None;
     wait_for("the next track to be scheduled", || {
         engine.poll_events();
         let inner = engine.inner.lock_safe();
-        let next = inner.source.deck.as_ref().and_then(|d| d.next.as_ref());
+        let next = inner.source.deck().and_then(|d| d.next.as_ref());
         overlap = next.and_then(|next| next.scheduled);
         overlap.is_some()
     });
-    let (starts_at, _) = overlap.expect("scheduled");
+    let starts_at = overlap.expect("scheduled").starts_at;
     assert_eq!(current_id(&engine).as_deref(), Some("a"));
     let ticket = end_of_track(&engine);
 
@@ -535,7 +534,9 @@ fn a_repeat_overtaken_by_a_picked_song_is_not_announced() {
         engine.set_stream_uri_resolver(Box::new(move |_| {
             if calls.fetch_add(1, Ordering::SeqCst) > 0 {
                 let engine = handle.get().expect("engine handle");
-                engine.play_index(1).expect("the picked song starts");
+                engine
+                    .play_index_at(1, None)
+                    .expect("the picked song starts");
             }
             Ok(ResolvedSourceUri::from_uri(fixture_uri()))
         }));
@@ -598,7 +599,7 @@ fn a_song_that_cannot_be_loaded_again_is_not_reported_as_a_loop() {
     engine.set_loop_mode(LoopMode::Queue);
     let ticket = end_of_track(&engine);
     // Windows does not delete a file that the player still has open.
-    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    let pipeline = engine.graph.pipeline.clone();
     pipeline
         .set_state(gst::State::Null)
         .expect("close the file");
@@ -668,7 +669,7 @@ fn assert_paused_on(engine: &AudioEngine, id: &str) {
     assert!(engine.current_uri().is_some(), "the song is loaded");
     assert_eq!(engine.state(), PlaybackState::Paused);
     assert_eq!(element_volume(engine), engine.fade_level());
-    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    let pipeline = engine.graph.pipeline.clone();
     assert_ne!(pipeline.current_state(), gst::State::Playing);
 
     engine.play_with_fade(true).expect("play");
@@ -803,7 +804,7 @@ fn a_stop_while_a_remote_song_resolves_stays_stopped() {
 
     assert_eq!(engine.state(), PlaybackState::Stopped);
     assert_eq!(element_volume(&engine), engine.fade_level());
-    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    let pipeline = engine.graph.pipeline.clone();
     assert_eq!(pipeline.current_state(), gst::State::Null);
 }
 
@@ -825,7 +826,7 @@ fn a_song_picked_while_paused_plays_and_so_does_the_one_after_it() {
     let engine = playing_deferred(local_queue());
     engine.pause_with_fade(true).expect("pause");
 
-    engine.play_index(1).expect("pick");
+    engine.play_index_at(1, None).expect("pick");
     assert_eq!(engine.state(), PlaybackState::Playing);
 
     let ticket = end_of_track(&engine);
@@ -843,7 +844,7 @@ fn a_song_picked_again_before_its_pause_reached_the_output_plays() {
     // The player is paused, but the output still reports that it plays.
     engine.inner.lock_safe().transport.state = PlaybackState::Paused;
 
-    engine.play_index(0).expect("pick");
+    engine.play_index_at(0, None).expect("pick");
 
     assert_eq!(engine.state(), PlaybackState::Playing);
 }
@@ -860,7 +861,7 @@ fn a_stop_during_the_fade_of_a_pause_stays_stopped() {
     });
 
     assert_eq!(engine.state(), PlaybackState::Stopped);
-    let pipeline = engine.inner.lock_safe().pipeline.clone();
+    let pipeline = engine.graph.pipeline.clone();
     assert_eq!(pipeline.current_state(), gst::State::Null);
 }
 

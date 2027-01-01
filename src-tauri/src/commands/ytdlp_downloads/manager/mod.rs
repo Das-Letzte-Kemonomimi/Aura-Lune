@@ -1,7 +1,7 @@
 //! FIFO queue manager and background runner for `yt-dlp` audio downloads.
 
 mod dto;
-mod files;
+
 mod import;
 mod job;
 mod place;
@@ -18,6 +18,7 @@ use super::args::{
 use super::{YTDLP_DOWNLOAD_ITEM_DONE_EVENT, YTDLP_DOWNLOAD_PROGRESS_EVENT};
 use crate::clock::unix_millis;
 use crate::commands::error::CommandError;
+use crate::commands::paths::is_web_url;
 use audio_engine::AudioEngine;
 use audio_engine::sync::LockExt;
 use downloads::DownloadJobState;
@@ -34,11 +35,11 @@ use storage::{Database, TrackRecord};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::watch;
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 
 pub use dto::*;
-use files::format_failure_message;
-use job::{JobItemRecord, JobRecord, StderrLog};
+use dto::{YtDlpItemDoneEvent, YtDlpProgressEvent};
+use job::{JobRecord, StderrLog};
 
 const PROGRESS_EMIT_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -92,26 +93,15 @@ impl YtDlpDownloadManager {
     }
 
     /// Test-only constructor injecting a custom command factory and skipping live DNS/tool checks.
-    pub fn with_command_factory<F>(
+    pub fn with_command_factory(
         db: Arc<Database>,
         scanner: Arc<LibraryScanner>,
-        factory: F,
-    ) -> Self
-    where
-        F: Fn() -> tokio::process::Command + Send + Sync + 'static,
-    {
+        factory: impl Fn() -> tokio::process::Command + Send + Sync + 'static,
+    ) -> Self {
         Self {
-            db,
-            scanner,
-            app_handle: Arc::new(OnceLock::new()),
-            jobs: Arc::new(Mutex::new(Vec::new())),
-            max_concurrency: Arc::new(AtomicUsize::new(1)),
-            placing: Arc::new(tokio::sync::Mutex::new(())),
             cmd_factory: Arc::new(factory),
             skip_env_checks: true,
-            youtube_cookies: None,
-            queue: None,
-            cover_stores: None,
+            ..Self::new(db, scanner)
         }
     }
 
@@ -146,64 +136,54 @@ impl YtDlpDownloadManager {
         let _ = self.app_handle.set(handle);
     }
 
-    pub fn set_max_concurrency(&self, max: usize) {
-        self.max_concurrency
-            .store(max.clamp(1, 3), Ordering::Relaxed);
-        self.schedule_dispatch();
+    /// Runs `work` on a job. None when the list has no such job.
+    fn with_job<T>(&self, job_id: &str, work: impl FnOnce(&mut JobRecord) -> T) -> Option<T> {
+        let mut jobs = self.jobs.lock_safe();
+        jobs.iter_mut().find(|job| job.dto.id == job_id).map(work)
     }
 
-    fn emit_progress(&self, dto: &YtDlpJobDto) {
+    /// Changes a job and shows the change.
+    fn update_job(&self, job_id: &str, change: impl FnOnce(&mut JobRecord)) {
+        let changed = self.with_job(job_id, |job| {
+            change(job);
+            job.dto.clone()
+        });
+        if let Some(job) = changed {
+            self.emit_progress(&job);
+        }
+    }
+
+    fn emit_progress(&self, job: &YtDlpJobDto) {
         if let Some(app) = self.app_handle.get() {
-            let _ = app.emit(
-                YTDLP_DOWNLOAD_PROGRESS_EVENT,
-                YtDlpProgressEvent { job: dto.clone() },
-            );
+            let _ = app.emit(YTDLP_DOWNLOAD_PROGRESS_EVENT, YtDlpProgressEvent { job });
         }
     }
 
     fn emit_item_done(&self, job_id: &str, item: &YtDlpJobItemDto) {
         if let Some(app) = self.app_handle.get() {
-            let _ = app.emit(
-                YTDLP_DOWNLOAD_ITEM_DONE_EVENT,
-                YtDlpItemDoneEvent {
-                    job_id: job_id.to_string(),
-                    item: item.clone(),
-                },
-            );
+            let event = YtDlpItemDoneEvent { job_id, item };
+            let _ = app.emit(YTDLP_DOWNLOAD_ITEM_DONE_EVENT, event);
         }
     }
 
-    pub async fn enqueue(&self, req: YtDlpEnqueueRequest) -> Result<YtDlpJobDto, CommandError> {
-        let clean_url = req.url.trim().to_string();
-        if clean_url.is_empty() {
+    pub async fn enqueue(&self, mut req: YtDlpEnqueueRequest) -> Result<YtDlpJobDto, CommandError> {
+        let url = req.url.trim().to_string();
+        if url.is_empty() {
             return Err(CommandError::validation("The URL must not be empty."));
         }
-        if !clean_url.starts_with("http://") && !clean_url.starts_with("https://") {
+        if !is_web_url(&url) {
             return Err(CommandError::validation(
                 "Invalid URL protocol (https:// required).",
             ));
         }
         if !self.skip_env_checks {
-            metadata::net_guard::ensure_public_https_url(&clean_url).await?;
-            if !tokio::task::spawn_blocking(crate::platform::env::is_ytdlp_available).await? {
-                return Err(CommandError::tool_missing(format!(
-                    "yt-dlp is not installed. Install it in {} to download audio from URLs.",
-                    providers::youtube::TOOLS_SETTINGS_HINT
-                )));
-            }
+            metadata::net_guard::ensure_public_https_url(&url).await?;
+            let format = ytdlp_audio_format(req.format.as_deref());
+            let url = url.clone();
+            tokio::task::spawn_blocking(move || ensure_tools(format, &url)).await??;
         }
 
-        let audio_fmt = ytdlp_audio_format(req.format.as_deref()).to_string();
-        if !self.skip_env_checks
-            && needs_ffmpeg(&audio_fmt, &clean_url)
-            && !tokio::task::spawn_blocking(is_ffmpeg_available).await?
-        {
-            return Err(CommandError::tool_missing(ffmpeg_missing_message(
-                &audio_fmt, &clean_url,
-            )));
-        }
-
-        let target_dir = req.target_dir.clone();
+        let target_dir = req.target_dir.take();
         let dest_dir =
             tokio::task::spawn_blocking(move || resolve_dest_dir(target_dir.as_deref())).await??;
         tokio::fs::create_dir_all(&dest_dir)
@@ -211,193 +191,98 @@ impl YtDlpDownloadManager {
             .map_err(|e| CommandError::from(e).context("Failed to create the target directory"))?;
 
         if let Ok(Some(raw)) = self.db.get_app_setting(CONCURRENCY_SETTING_KEY).await
-            && let Ok(parsed) = raw.trim().parse::<usize>()
+            && let Ok(jobs) = raw.trim().parse::<usize>()
         {
             self.max_concurrency
-                .store(parsed.clamp(1, 3), Ordering::Relaxed);
+                .store(jobs.clamp(1, 3), Ordering::Relaxed);
         }
 
-        let bitrate = normalize_bitrate(req.bitrate.as_deref()).to_string();
-        let folder_structure =
-            normalize_folder_structure(req.folder_structure.as_deref()).to_string();
-        let is_playlist = req.download_playlist.unwrap_or(false);
-        let selected_indices: Vec<usize> = req
-            .selected_indices
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|&i| i > 0)
-            .collect();
-        let seq = JOB_SEQ.fetch_add(1, Ordering::Relaxed);
-        let job_id = format!("ytdlp-{seq}");
-        let title = req
-            .title
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| clean_url.clone());
-
-        let total_items = if is_playlist {
-            if !selected_indices.is_empty() {
-                selected_indices.len()
-            } else {
-                req.max_items.unwrap_or(0) as usize
-            }
-        } else {
-            1
-        };
-
-        let initial_items = if is_playlist {
-            Vec::new()
-        } else {
-            vec![JobItemRecord {
-                id: format!("{job_id}-item-1"),
-                video_id: None,
-                title: title.clone(),
-                state: DownloadJobState::Pending,
-                percent: 0.0,
-                downloaded_bytes: None,
-                total_bytes: None,
-                speed_bytes_per_sec: None,
-                eta_seconds: None,
-                file_path: None,
-                format: None,
-                track: None,
-                error: None,
-            }]
-        };
-
-        let (cancel_tx, _) = watch::channel(false);
-        let record = JobRecord {
-            id: job_id,
-            url: clean_url,
-            title,
-            dest_dir,
-            audio_fmt,
-            bitrate,
-            folder_structure,
-            is_playlist,
-            max_items: req.max_items,
-            selected_indices,
-            state: DownloadJobState::Pending,
-            percent: 0.0,
-            speed_bytes_per_sec: None,
-            eta_seconds: None,
-            completed_items: 0,
-            total_items,
-            listed_entries: None,
-            repeated_items: 0,
-            items: initial_items,
-            error: None,
-            created_at_ms: unix_millis(),
-            completed_at_ms: None,
-            cancel_tx,
-        };
-        let dto = record.to_dto();
-
-        {
-            let mut jobs = self.jobs.lock_safe();
-            jobs.push(record);
-        }
+        let job = JobRecord::new(url, dest_dir, req);
+        let dto = job.dto.clone();
+        self.jobs.lock_safe().push(job);
         self.emit_progress(&dto);
         self.schedule_dispatch();
         Ok(dto)
     }
 
     pub fn list_jobs(&self) -> Vec<YtDlpJobDto> {
-        self.jobs
-            .lock_safe()
-            .iter()
-            .map(JobRecord::to_dto)
-            .collect()
+        let jobs = self.jobs.lock_safe();
+        jobs.iter().map(|job| job.dto.clone()).collect()
     }
 
     pub fn cancel(&self, job_id: &str) -> Result<YtDlpJobDto, CommandError> {
-        let dto = {
-            let mut jobs = self.jobs.lock_safe();
-            let Some(job) = jobs.iter_mut().find(|j| j.id == job_id) else {
-                return Err(CommandError::not_found(format!(
-                    "Download job not found: {job_id}"
-                )));
-            };
-            match job.state {
+        let cancelled = self.with_job(job_id, |job| {
+            let is_active = match job.dto.state {
                 DownloadJobState::Pending => {
-                    job.state = DownloadJobState::Cancelled;
-                    job.completed_at_ms = Some(unix_millis());
-                    for item in &mut job.items {
-                        if item.state == DownloadJobState::Pending {
-                            item.state = DownloadJobState::Cancelled;
-                        }
-                    }
-                    Some(job.to_dto())
+                    job.stop(DownloadJobState::Cancelled, None);
+                    true
                 }
                 DownloadJobState::Downloading => {
-                    let _ = job.cancel_tx.send(true);
-                    Some(job.to_dto())
+                    job.cancel_tx.send_replace(true);
+                    true
                 }
                 DownloadJobState::Paused
                 | DownloadJobState::Completed
                 | DownloadJobState::Failed
-                | DownloadJobState::Cancelled => None,
-            }
+                | DownloadJobState::Cancelled => false,
+            };
+            (job.dto.clone(), is_active)
+        });
+        let Some((dto, is_active)) = cancelled else {
+            return Err(CommandError::not_found(format!(
+                "Download job not found: {job_id}"
+            )));
         };
-
-        if let Some(ref updated) = dto {
-            self.emit_progress(updated);
-            return Ok(updated.clone());
+        if is_active {
+            self.emit_progress(&dto);
         }
-
-        self.jobs
-            .lock_safe()
-            .iter()
-            .find(|j| j.id == job_id)
-            .map(JobRecord::to_dto)
-            .ok_or_else(|| CommandError::not_found(format!("Download job not found: {job_id}")))
+        Ok(dto)
     }
 
     pub fn clear_finished(&self) -> usize {
         let mut jobs = self.jobs.lock_safe();
         let before = jobs.len();
-        jobs.retain(|j| {
-            !matches!(
-                j.state,
-                DownloadJobState::Completed
-                    | DownloadJobState::Failed
-                    | DownloadJobState::Cancelled
-            )
-        });
+        jobs.retain(|job| job.dto.completed_at_ms.is_none());
         before - jobs.len()
     }
 
     fn schedule_dispatch(&self) {
-        let limit = self.max_concurrency.load(Ordering::Relaxed).clamp(1, 3);
-        let picked = {
+        let started: Vec<_> = {
             let mut jobs = self.jobs.lock_safe();
             let active = jobs
                 .iter()
-                .filter(|j| j.state == DownloadJobState::Downloading)
+                .filter(|job| job.dto.state == DownloadJobState::Downloading)
                 .count();
-            let slots = limit.saturating_sub(active);
-            let mut picked = Vec::new();
-            for job in jobs.iter_mut() {
-                if picked.len() >= slots {
-                    break;
-                }
-                if job.state == DownloadJobState::Pending {
-                    job.state = DownloadJobState::Downloading;
-                    picked.push((job.id.clone(), job.cancel_tx.subscribe(), job.to_dto()));
-                }
-            }
-            picked
+            let free = self.max_concurrency.load(Ordering::Relaxed);
+            let free = free.saturating_sub(active);
+            jobs.iter_mut()
+                .filter(|job| job.dto.state == DownloadJobState::Pending)
+                .take(free)
+                .map(|job| {
+                    job.dto.state = DownloadJobState::Downloading;
+                    (job.dto.clone(), job.cancel_tx.subscribe())
+                })
+                .collect()
         };
 
-        for (job_id, cancel_rx, dto) in picked {
-            self.emit_progress(&dto);
+        for (job, cancel_rx) in started {
+            self.emit_progress(&job);
             let manager = self.clone();
             tokio::spawn(async move {
-                manager.run_job(job_id, cancel_rx).await;
+                manager.run_job(job.id, cancel_rx).await;
                 manager.schedule_dispatch();
             });
         }
     }
+}
+
+/// Whether yt-dlp, and ffmpeg where this download needs it, can be used. Blocking.
+fn ensure_tools(audio_fmt: &str, url: &str) -> Result<(), CommandError> {
+    super::probe::ensure_ytdlp()?;
+    if needs_ffmpeg(audio_fmt, url) && !is_ffmpeg_available() {
+        return Err(CommandError::tool_missing(ffmpeg_missing_message(
+            audio_fmt, url,
+        )));
+    }
+    Ok(())
 }

@@ -42,18 +42,18 @@ impl TextEncoderCache {
             *loaded = None;
             return Ok(None);
         };
-        let encoder = match loaded.take().filter(|kept| kept.file == model.file_path) {
-            Some(kept) => kept.encoder,
-            None => {
-                let [vocab, merges] = model.companions.as_slice() else {
-                    return Err(CommandError::internal("The text model has no tokenizer"));
-                };
-                Arc::new(TextEncoder::load(
-                    Path::new(&model.file_path),
-                    Path::new(&vocab.file_path),
-                    Path::new(&merges.file_path),
-                )?)
-            }
+        let encoder = if let Some(kept) = loaded.take().filter(|kept| kept.file == model.file_path)
+        {
+            kept.encoder
+        } else {
+            let [vocab, merges] = model.companions.as_slice() else {
+                return Err(CommandError::internal("The text model has no tokenizer"));
+            };
+            Arc::new(TextEncoder::load(
+                Path::new(&model.file_path),
+                Path::new(&vocab.file_path),
+                Path::new(&merges.file_path),
+            )?)
         };
         *loaded = Some(Loaded {
             file: model.file_path,

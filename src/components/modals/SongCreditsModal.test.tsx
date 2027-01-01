@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import en from '../../locales/en.json';
-import type { Translations } from '../../i18n';
+import { getTranslations } from '../../i18n';
 import type { SongCredits } from '../../types/credits';
 import type { TrackRecord } from '../../types/library';
+import { TestAppContexts } from '../../test/appContexts';
 import { invokeMock } from '../../test/ipcMock';
 import { requestSongCredits } from '../../state/songActions';
 import { SongActionsHost } from './SongActionsHost';
 
-const loc = en as unknown as Translations;
+const loc = getTranslations('en');
 
 const track = (id: number, title: string, artist: string) => ({ id, title, artist }) as TrackRecord;
 const tracks = [
@@ -42,7 +42,11 @@ function mockCredits(answer: () => Promise<SongCredits>) {
 }
 
 async function open(onPlay = vi.fn()) {
-  render(<SongActionsHost loc={loc} onPlay={onPlay} showMessage={vi.fn()} />);
+  render(
+    <TestAppContexts preferences={{ loc, showMessage: vi.fn() }} library={{ handlePlayLibraryTrack: onPlay }}>
+      <SongActionsHost />
+    </TestAppContexts>,
+  );
   act(() => requestSongCredits(1));
   await screen.findByRole('dialog');
   return onPlay;

@@ -2,6 +2,7 @@
 //! overlapping tracks each play at their own gain, and one track's tags never reach the next.
 
 use super::*;
+use domain::replaygain::RgVolumeParams;
 
 /// The user's ReplayGain choice, as applied to a track.
 #[derive(Debug, Clone, Copy)]
@@ -26,9 +27,7 @@ impl TrackGain {
         known: Option<(f64, Option<f64>)>,
         settings: GainSettings,
     ) -> Result<Self, AudioEngineError> {
-        let rgvolume = gst::ElementFactory::make("rgvolume")
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("rgvolume"))?;
+        let rgvolume = elements::make("rgvolume")?;
         let off = Arc::new(AtomicBool::new(false));
         hold_unity_gain_while(&rgvolume, Arc::clone(&off))?;
         let gain = Self {
@@ -45,23 +44,23 @@ impl TrackGain {
     }
 
     pub(super) fn apply(&self, settings: GainSettings) {
-        let off = settings.config.mode == ReplayGainMode::Off;
+        let config = settings.config;
+        let off = config.mode == ReplayGainMode::Off;
         // Stored first: every property set below makes `rgvolume` work out its gain again.
         self.off.store(off, Ordering::Release);
-        if off {
-            self.rgvolume.set_property("pre-amp", 0.0f64);
-            self.rgvolume.set_property("fallback-gain", 0.0f64);
-            self.rgvolume.set_property("headroom", 0.0f64);
-            return;
-        }
-        self.rgvolume
-            .set_property("album-mode", settings.album_mode);
         let params = match self.known {
-            Some((gain_db, peak)) => settings
-                .config
-                .rgvolume_params_for_known_gain(gain_db, peak),
-            None => settings.config.rgvolume_params(),
+            _ if off => RgVolumeParams {
+                pre_amp_db: 0.0,
+                fallback_gain_db: 0.0,
+                headroom_db: 0.0,
+            },
+            Some((gain_db, peak)) => config.rgvolume_params_for_known_gain(gain_db, peak),
+            None => config.rgvolume_params(),
         };
+        if !off {
+            self.rgvolume
+                .set_property("album-mode", settings.album_mode);
+        }
         self.rgvolume.set_property("pre-amp", params.pre_amp_db);
         self.rgvolume
             .set_property("fallback-gain", params.fallback_gain_db);
@@ -110,25 +109,26 @@ impl PipelineInner {
     /// keeps its level, so a change at the handover cannot make it jump.
     pub(super) fn apply_replaygain(&self) {
         let settings = self.gain_settings();
-        if let Some(deck) = &self.source.deck {
+        if let Some(deck) = self.source.deck() {
             deck.current.gain().apply(settings);
             if let Some(next) = &deck.next {
                 next.source.gain().apply(settings);
             }
         }
-        if let Some(stems) = &self.source.stem_mixer_elements {
+        if let Some(stems) = self.source.stems() {
             stems.gain.apply(settings);
         }
     }
 
-    /// (target gain, applied gain) of the playing source in dB.
-    pub(super) fn replaygain_gains(&self) -> (f64, f64) {
-        if let Some(deck) = &self.source.deck {
-            return deck.current.gain().gains();
-        }
-        self.source
-            .stem_mixer_elements
-            .as_ref()
-            .map_or((0.0, 0.0), |stems| stems.gain.gains())
+    /// The target and the applied gain of the playing source in dB, and whether the limiter runs.
+    pub(super) fn replaygain_status(&self) -> (f64, f64, bool) {
+        let source = match &self.source.loaded {
+            _ if self.effects.replaygain_config.mode == ReplayGainMode::Off => None,
+            Loaded::Nothing => None,
+            Loaded::Track(deck) => Some(deck.current.gain()),
+            Loaded::Stems(stems) => Some(&stems.gain),
+        };
+        let (target, applied) = source.map_or((0.0, 0.0), TrackGain::gains);
+        (target, applied, self.effective_limiter_enabled())
     }
 }

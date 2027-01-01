@@ -16,10 +16,10 @@ import {
 import type { Translations } from '../../../../i18n';
 import type { QueueCleanupAction } from '../../../../types/queue';
 import type { CurrentTrackVisibility } from '../../../../hooks/useQueueVirtualScroll';
-import { Badge, Button, IconButton, MenuDivider, MenuItem, Popover } from '../../../../components/ui';
+import { Button, IconButton, MenuDivider, MenuItem, Popover, SectionHeader } from '../../../../components/ui';
 import { fmt } from '../../../../utils/fmt';
 
-export interface QueueHeaderProps {
+interface QueueHeaderProps {
   loc: Translations;
   totalCount: number;
   remainingCount: number;
@@ -50,71 +50,37 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
 }) => {
   const [toolsOpen, setToolsOpen] = useState(false);
 
-  const countLabel =
-    totalCount === 1
-      ? loc.queue.itemSingle
-      : totalCount >= 2 && totalCount <= 4
-        ? loc.queue.itemFew
-        : loc.queue.itemMany;
-
-  const canRemovePlayed = currentIndex !== null && currentIndex > 0;
+  // Counted in play order, so a shuffled queue that plays its first row may still have played songs.
+  const canRemovePlayed = currentIndex !== null && totalCount - remainingCount > 1;
   const canClearUpcoming = remainingCount > 0;
   const canShuffleUpcoming = remainingCount >= 2;
   const canDedupe = totalCount >= 2;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 @4xl:flex-nowrap">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-accent-pink/30 bg-linear-135 from-accent-pink/25 to-accent-purple/20 text-accent-pink">
-          <ListMusic size={20} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="flex min-w-0 items-center gap-2 whitespace-nowrap text-base leading-tight font-extrabold text-fg sm:text-lg">
-            <span className="shrink-0">{loc.queue.title}</span>
-            <Badge tone="pink" className="shrink-0">
-              {totalCount} {countLabel}
-            </Badge>
-          </h3>
-        </div>
-      </div>
+      <SectionHeader icon={<ListMusic />} title={loc.queue.title} count={totalCount} className="whitespace-nowrap" />
 
       <div className="flex flex-wrap items-center gap-2 @4xl:shrink-0 @4xl:flex-nowrap">
         {(currentVisibility === 'above' || currentVisibility === 'below') && currentIndex !== null && (
-          <Button
-            variant="tinted"
-            tone="pink"
-            size="sm"
-            onClick={onJumpToPlaying}
-            title={fmt(loc.queue.jumpToPlaying, String(currentIndex + 1))}
-          >
+          <Button size="sm" onClick={onJumpToPlaying}>
             {currentVisibility === 'above' ? <ArrowUp /> : <ArrowDown />}
             {fmt(loc.queue.jumpToPlaying, String(currentIndex + 1))}
           </Button>
         )}
 
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onPickFiles}
-          title={loc.queue.addTracksTooltip}
-        >
+        <Button size="sm" onClick={onPickFiles} title={loc.queue.addTracksTooltip}>
           <Plus />
           {loc.queue.addTracks}
         </Button>
 
         {totalCount > 0 && (
           <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onOpenSaveModal}
-              title={loc.queue.saveAsPlaylistTitle}
-            >
+            <Button size="sm" onClick={onOpenSaveModal}>
               <BookmarkPlus />
               {loc.queue.saveAsPlaylist}
             </Button>
 
-            <Button variant="danger" size="sm" onClick={onClearQueue} title={loc.queue.clear}>
+            <Button variant="danger" size="sm" onClick={onClearQueue}>
               <Trash2 />
               {loc.queue.clear}
             </Button>
@@ -125,7 +91,6 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
               label={isExpanded ? loc.queue.collapseHeight : loc.queue.expandHeight}
               aria-pressed={isExpanded}
               onClick={onToggleExpand}
-              className="rounded-xl"
             >
               {isExpanded ? <Minimize2 /> : <Maximize2 />}
             </IconButton>
@@ -133,6 +98,7 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
             <Popover
               open={toolsOpen}
               onClose={() => setToolsOpen(false)}
+              closeOnSelect
               align="end"
               label={loc.queue.toolsMenu}
               className="w-56"
@@ -144,61 +110,41 @@ export const QueueHeader: React.FC<QueueHeaderProps> = React.memo(({
                   aria-haspopup="menu"
                   aria-expanded={toolsOpen}
                   onClick={() => setToolsOpen((prev) => !prev)}
-                  className="rounded-xl"
                 >
                   <MoreHorizontal />
                 </IconButton>
               }
             >
               <MenuItem
-                icon={<XCircle size={14} className="text-fg-muted" />}
+                icon={<XCircle />}
                 disabled={!canRemovePlayed}
-                onClick={() => {
-                  setToolsOpen(false);
-                  void onCleanupQueue('RemovePlayed');
-                }}
+                onClick={() => void onCleanupQueue('RemovePlayed')}
               >
                 {loc.queue.removePlayed}
               </MenuItem>
               <MenuItem
-                icon={<Trash2 size={14} />}
+                icon={<Trash2 />}
                 disabled={!canClearUpcoming}
-                onClick={() => {
-                  setToolsOpen(false);
-                  void onCleanupQueue('ClearUpcoming');
-                }}
+                onClick={() => void onCleanupQueue('ClearUpcoming')}
               >
                 {loc.queue.clearUpcoming}
               </MenuItem>
               <MenuItem
-                icon={<Shuffle size={14} />}
+                icon={<Shuffle />}
                 disabled={!canShuffleUpcoming}
-                onClick={() => {
-                  setToolsOpen(false);
-                  void onCleanupQueue('ShuffleUpcoming');
-                }}
+                onClick={() => void onCleanupQueue('ShuffleUpcoming')}
               >
                 {loc.queue.shuffleUpcoming}
               </MenuItem>
               <MenuItem
-                icon={<Copy size={14} />}
+                icon={<Copy />}
                 disabled={!canDedupe}
-                onClick={() => {
-                  setToolsOpen(false);
-                  void onCleanupQueue('Deduplicate');
-                }}
+                onClick={() => void onCleanupQueue('Deduplicate')}
               >
                 {loc.queue.removeDuplicates}
               </MenuItem>
               <MenuDivider />
-              <MenuItem
-                icon={<Trash2 size={14} className="text-accent-red" />}
-                onClick={() => {
-                  setToolsOpen(false);
-                  onClearQueue();
-                }}
-                danger
-              >
+              <MenuItem icon={<Trash2 />} onClick={onClearQueue} danger>
                 {loc.queue.clear}
               </MenuItem>
             </Popover>

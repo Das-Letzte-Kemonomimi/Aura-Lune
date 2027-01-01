@@ -9,14 +9,12 @@ const loc = getTranslations('en');
 
 function makeProps(overrides: Partial<AppHeaderProps> = {}): AppHeaderProps {
   return {
-    updateAvailable: false,
-    updateTitle: 'Update available: v2.3.0',
+    updateTitle: null,
     appIconStyle: 'classic',
     activeTab: 'player',
     onSelectTab: vi.fn(),
     trackCount: 10,
     playlistCount: 2,
-    language: 'en',
     loc,
     onOpenCommandPalette: vi.fn(),
     isSettingsOpen: false,
@@ -33,10 +31,10 @@ describe('AppHeader', () => {
     expect(screen.queryByTestId('settings-update-dot')).toBeNull();
     expect(settingsButton.getAttribute('title')).toBe(loc.settings.title);
 
-    rerender(<AppHeader {...makeProps({ updateAvailable: true })} />);
+    rerender(<AppHeader {...makeProps({ updateTitle: 'Update available: v2.3.0' })} />);
     expect(screen.getByTestId('settings-update-dot')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Update available: v2.3.0' })).toBeNull();
-    expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} — Update available: v2.3.0`);
+    expect(settingsButton.getAttribute('title')).toBe(`${loc.settings.title} · Update available: v2.3.0`);
   });
 
   it('opens the command palette from the Ctrl K button', () => {

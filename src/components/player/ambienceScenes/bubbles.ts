@@ -1,3 +1,4 @@
+import { stamp, withStops } from '../canvasArt';
 import { createField } from './field';
 import { DEPTH_LAYERS, windAt, wrap } from './motion';
 import { bakeSprite, createSprites } from './sprites';
@@ -30,11 +31,12 @@ const LIFE = 700;
 /** A soap film: clear in the middle, all colours along the rim, two reflections of a window. */
 function paintBubble(ctx: CanvasRenderingContext2D, hue: number, size: number) {
   ctx.scale(size, size);
-  const film = ctx.createRadialGradient(0, 0, RADIUS * 0.3, 0, 0, RADIUS);
-  film.addColorStop(0, 'rgba(200, 225, 255, 0.03)');
-  film.addColorStop(0.7, `hsla(${hue}, 80%, 78%, 0.1)`);
-  film.addColorStop(0.9, `hsla(${hue + 70}, 85%, 75%, 0.26)`);
-  film.addColorStop(1, `hsla(${hue + 130}, 85%, 72%, 0.42)`);
+  const film = withStops(ctx.createRadialGradient(0, 0, RADIUS * 0.3, 0, 0, RADIUS), [
+    [0, 'rgba(200, 225, 255, 0.03)'],
+    [0.7, `hsla(${hue}, 80%, 78%, 0.1)`],
+    [0.9, `hsla(${hue + 70}, 85%, 75%, 0.26)`],
+    [1, `hsla(${hue + 130}, 85%, 72%, 0.42)`],
+  ]);
   ctx.fillStyle = film;
   ctx.beginPath();
   ctx.arc(0, 0, RADIUS, 0, Math.PI * 2);
@@ -80,7 +82,7 @@ export function bubblesScene(stage: AmbienceStage): AmbienceScene {
   const { ctx, rng } = stage;
   const sprites = createSprites(stage, (resolution) => ({
     bubbles: DEPTH_LAYERS.map(({ size, blur }) =>
-      HUES.map((hue) => bakeSprite(HALF * 2 * size, HALF * 2 * size, resolution, (sprite) => paintBubble(sprite, hue, size), { blur: blur * 0.6 })),
+      HUES.map((hue) => bakeSprite(HALF * 2 * size, HALF * 2 * size, resolution, (sprite) => paintBubble(sprite, hue, size), blur * 0.6)),
     ),
     pop: bakeSprite(HALF * 2, HALF * 2, resolution, paintPop),
   }));
@@ -111,11 +113,10 @@ export function bubblesScene(stage: AmbienceStage): AmbienceScene {
       }
       const size = half * b.scale;
       if (b.life <= 0) {
-        if (!pop) return;
         const part = -b.life / POP_FRAMES;
         const spread = size * (1 + part * 0.35);
         ctx.globalAlpha = layer.alpha * (1 - part);
-        ctx.drawImage(pop, b.x - spread, b.y - spread, spread * 2, spread * 2);
+        stamp(ctx, pop, b.x, b.y, spread);
         return;
       }
 
@@ -124,14 +125,12 @@ export function bubblesScene(stage: AmbienceStage): AmbienceScene {
       b.x = wrap(b.x + (windAt(tick, b.y) * 0.3 + Math.sin(b.sway) * 0.3) * layer.speed * k, stage.width, half);
       b.y = wrap(b.y - b.rise * k, stage.height, half);
       const sprite = bubbles[depth][b.hue];
-      if (!sprite) return;
       // It keeps its volume: wider means flatter.
       const squash = Math.sin(b.wobble) * 0.035;
       const halfWidth = size * (1 + squash);
       const halfHeight = size * (1 - squash);
       ctx.globalAlpha = layer.alpha;
-      ctx.drawImage(sprite, b.x - halfWidth, b.y - halfHeight, halfWidth * 2, halfHeight * 2);
+      stamp(ctx, sprite, b.x, b.y, halfWidth, halfHeight);
     });
-    ctx.globalAlpha = 1;
   };
 }

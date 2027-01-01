@@ -3,7 +3,7 @@
 //! Albums stay keyed by `(title, album_artist)`. Only the album artist is decided here: per album
 //! folder instead of per track, so an OST with guest singers stays one album.
 
-use crate::artist_credit::{artist_match_key, pick_display_name};
+use crate::artist_credit::pick_display_name;
 use std::path::Path;
 use unicode_normalization::UnicodeNormalization;
 
@@ -35,7 +35,7 @@ pub fn is_various_artists(name: &str) -> bool {
     )
 }
 
-/// The number in `CD1`, `Disc 2` or `disk03`.
+/// The number in `CD1`, `Disc 2` or `disk03`: the name of a folder or title part for one disc.
 fn disc_number(name: &str) -> Option<u32> {
     let lower = name.trim().to_lowercase();
     let digits = ["disc", "disk", "cd"]
@@ -48,28 +48,22 @@ fn disc_number(name: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-/// `CD1`, `Disc 2`, `disk03`: folders that hold one disc of a multi-disc album.
-fn is_disc_folder(name: &str) -> bool {
-    disc_number(name).is_some()
-}
-
 /// Splits the disc off an album title: `OST [Disc 2]`, `OST (CD 2)`, `OST - Disc 2` and
 /// `OST Disc 2` give `("OST", 2)`. A title without a disc number, or with nothing else, gives
 /// `None`.
 pub fn split_disc_suffix(title: &str) -> Option<(&str, u32)> {
     let title = title.trim();
-    let (base, disc) = match title.strip_suffix([']', ')', '］', '）']) {
-        Some(inner) => inner.rsplit_once(['[', '(', '［', '（'])?,
-        None => {
-            // The disc word starts the last word (`CD2`) or the one before it (`Disc 2`).
-            let (head, last) = title.rsplit_once(char::is_whitespace)?;
-            if last.chars().all(|c| c.is_ascii_digit()) {
-                let head = head.trim_end();
-                let at = head.rfind(char::is_whitespace)?;
-                (&title[..at], &title[at..])
-            } else {
-                (head, last)
-            }
+    let (base, disc) = if let Some(inner) = title.strip_suffix([']', ')', '］', '）']) {
+        inner.rsplit_once(['[', '(', '［', '（'])?
+    } else {
+        // The disc word starts the last word (`CD2`) or the one before it (`Disc 2`).
+        let (head, last) = title.rsplit_once(char::is_whitespace)?;
+        if last.chars().all(|c| c.is_ascii_digit()) {
+            let head = head.trim_end();
+            let at = head.rfind(char::is_whitespace)?;
+            (&title[..at], &title[at..])
+        } else {
+            (head, last)
         }
     };
     let number = disc_number(disc).filter(|n| *n > 0)?;
@@ -91,7 +85,7 @@ pub fn album_dir_key(track_path: &str) -> String {
     let is_disc = parent
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(is_disc_folder);
+        .is_some_and(|name| disc_number(name).is_some());
     let dir = match (is_disc, parent.parent()) {
         (true, Some(grandparent)) => grandparent,
         _ => parent,
@@ -119,14 +113,16 @@ pub fn resolve_album_artist(
     is_compilation: bool,
     primary_artists: &[(String, String)],
 ) -> String {
-    let explicit: Vec<&str> = explicit_tags
-        .iter()
-        .flatten()
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .collect();
+    let explicit = pick_display_name(
+        explicit_tags
+            .iter()
+            .flatten()
+            .map(|tag| tag.trim())
+            .filter(|tag| !tag.is_empty())
+            .map(|tag| (tag, 1)),
+    );
     if !explicit.is_empty() {
-        return pick_display_name(explicit.iter().map(|s| (*s, 1))).to_string();
+        return explicit.to_string();
     }
     if is_compilation {
         return VARIOUS_ARTISTS.to_string();
@@ -155,9 +151,4 @@ pub fn resolve_album_artist(
             .map(|(_, display)| (display.as_str(), 1)),
     )
     .to_string()
-}
-
-/// `(match_key, display)` for a primary artist name, as [`resolve_album_artist`] expects.
-pub fn primary_artist_entry(name: &str) -> (String, String) {
-    (artist_match_key(name), name.trim().to_string())
 }

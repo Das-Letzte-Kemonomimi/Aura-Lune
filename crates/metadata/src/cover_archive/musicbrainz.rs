@@ -2,110 +2,87 @@
 
 use super::*;
 
+/// A release whose pictures are not known yet.
+fn release_candidate(release: ReleaseCandidateDto) -> CoverCandidateDto {
+    CoverCandidateDto {
+        source: "Cover Art Archive".to_string(),
+        title: release.title,
+        artist: release.artist,
+        thumbnail_url: String::new(),
+        full_url: String::new(),
+        width: None,
+        height: None,
+        match_score: 0,
+        release_year: year_of(release.date.as_deref()),
+        release_mbid: Some(release.mbid),
+        track_count: release.track_count,
+        tracklist_url: None,
+    }
+}
+
 impl CoverArtArchiveClient {
     /// Looks releases up on MusicBrainz and checks the Cover Art Archive concurrently for all
     /// qualifying releases. Used for anime/game soundtracks, niche releases, and homonym disambiguation.
-    pub(super) async fn query_musicbrainz_covers_with_context(
+    pub(super) async fn query_musicbrainz_covers(
         &self,
         mb: &MusicBrainzClient,
         album: &str,
         artist: &str,
         ctx: &AlbumLookupContext,
     ) -> Vec<CoverCandidateDto> {
-        let Ok(releases) = mb
-            .search_releases_with_context(album, artist, &ctx.sample_tracks)
-            .await
-        else {
+        let Ok(releases) = mb.search_releases(album, artist, &ctx.sample_tracks).await else {
             return Vec::new();
         };
 
-        let mut seen_release_keys = HashSet::new();
-        let mut selected = Vec::new();
-        for release in releases {
-            if selected.len() >= MAX_MB_RELEASES {
-                break;
-            }
-            let release_year = release
-                .date
-                .as_deref()
-                .and_then(|d| d.get(..4))
-                .and_then(|y| y.parse::<i64>().ok());
-            let cand_ctx = CandidateContext {
-                title: &release.title,
-                artist: &release.artist,
-                year: release_year,
-                track_count: release.track_count,
-                release_mbid: Some(&release.mbid),
-            };
-            let score = cover_query::match_score_with_context(album, artist, ctx, &cand_ctx);
-            if score < MIN_MB_RELEASE_SCORE {
-                continue;
-            }
-            let dedup_key = (
-                cover_query::normalize(&release.title),
-                cover_query::normalize(&release.artist),
-                release.track_count,
-            );
-            if !seen_release_keys.insert(dedup_key) {
-                continue;
-            }
-            selected.push(release);
-        }
+        let mut seen = HashSet::new();
+        let selected = releases
+            .into_iter()
+            .map(release_candidate)
+            .filter(|release| release.score(album, artist, ctx) >= MIN_MB_RELEASE_SCORE)
+            .filter(|release| {
+                seen.insert((
+                    cover_query::normalize(&release.title),
+                    cover_query::normalize(&release.artist),
+                    release.track_count,
+                ))
+            })
+            .take(MAX_MB_RELEASES);
 
         let mut join_set = JoinSet::new();
         for release in selected {
             let this = self.clone();
-            join_set.spawn(async move { this.caa_front_candidate(&release).await });
+            join_set.spawn(async move { this.with_front_cover(release).await });
         }
 
-        let mut out = Vec::new();
-        while let Some(res) = join_set.join_next().await {
-            if let Ok(Some(cand)) = res {
-                out.push(cand);
-            }
+        // `join_all` would pass on the panic of one lookup and lose the covers of the others.
+        let mut covers = Vec::new();
+        while let Some(found) = join_set.join_next().await {
+            covers.extend(found.ok().flatten());
         }
-        out
+        covers
     }
 
-    /// Reads the Cover Art Archive index of a release. `None` when it has no images.
-    async fn caa_front_candidate(
-        &self,
-        release: &ReleaseCandidateDto,
-    ) -> Option<CoverCandidateDto> {
-        ensure_safe_token(&release.mbid).ok()?;
-        let url = format!("https://coverartarchive.org/release/{}", release.mbid);
+    /// Fills in the pictures from the Cover Art Archive index. `None` when it has no images.
+    async fn with_front_cover(&self, release: CoverCandidateDto) -> Option<CoverCandidateDto> {
+        let mbid = release.release_mbid.as_deref()?;
+        ensure_safe_token(mbid).ok()?;
+        let url = format!("https://coverartarchive.org/release/{mbid}");
         let json = self.get_json(&url).await?;
-        let images = json.get("images")?.as_array()?;
+        let images = json["images"].as_array()?;
         let image = images
             .iter()
-            .find(|i| i.get("front").and_then(|f| f.as_bool()) == Some(true))
+            .find(|i| i["front"] == true)
             .or_else(|| images.first())?;
-        let https = |s: &str| s.replacen("http://", "https://", 1);
-        let full = https(image.get("image")?.as_str()?);
-        let thumb = image
-            .get("thumbnails")
-            .and_then(|t| t.get("500").or_else(|| t.get("large")))
-            .and_then(|t| t.as_str())
-            .map(https)
-            .unwrap_or_else(|| full.clone());
-        let release_year = release
-            .date
-            .as_deref()
-            .and_then(|d| d.get(..4))
-            .and_then(|y| y.parse::<i64>().ok());
+        let https = |url: &str| url.replacen("http://", "https://", 1);
+        let full_url = https(image["image"].as_str()?);
+        let thumbnails = &image["thumbnails"];
+        let thumbnail = thumbnails["500"]
+            .as_str()
+            .or_else(|| thumbnails["large"].as_str());
         Some(CoverCandidateDto {
-            source: "Cover Art Archive".to_string(),
-            title: release.title.clone(),
-            artist: release.artist.clone(),
-            thumbnail_url: thumb,
-            full_url: full,
-            width: None,
-            height: None,
-            match_score: 0,
-            release_mbid: Some(release.mbid.clone()),
-            release_year,
-            track_count: release.track_count,
-            tracklist_url: None,
+            thumbnail_url: thumbnail.map_or_else(|| full_url.clone(), https),
+            full_url,
+            ..release
         })
     }
 

@@ -10,8 +10,7 @@ pub(super) fn fresh_shuffle_seed() -> u64 {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_nanos() as u64);
     nanos
         ^ COUNTER
             .fetch_add(1, Ordering::Relaxed)
@@ -68,12 +67,7 @@ impl PlaybackQueue {
     }
 
     pub(super) fn insert_into_shuffle_order(&mut self, inserted_idx: usize, play_next: bool) {
-        if !self.shuffle {
-            self.shuffle_order.clear();
-            self.shuffle_cursor = 0;
-            return;
-        }
-        if self.shuffle_order.len() + 1 != self.items.len() {
+        if !self.shuffle || self.shuffle_order.len() + 1 != self.items.len() {
             self.rebuild_shuffle_order();
             return;
         }
@@ -82,45 +76,29 @@ impl PlaybackQueue {
                 *entry += 1;
             }
         }
-        let has_cursor = self.is_playing_something();
-        // First position after what plays now (or after the vacated slot).
-        let first_after = self
-            .vacated_slot
-            .unwrap_or(self.shuffle_cursor + 1)
-            .min(self.shuffle_order.len());
-        if play_next && has_cursor {
-            self.shuffle_order.insert(first_after, inserted_idx);
-        } else if has_cursor {
-            let span = self.shuffle_order.len() - first_after + 1;
-            let mut rng = SplitMix64::new(fresh_shuffle_seed());
-            let offset = (rng.next_u64() % span as u64) as usize;
-            self.shuffle_order
-                .insert(first_after + offset, inserted_idx);
+        let first_after = self.next_position().min(self.shuffle_order.len());
+        let span = self.shuffle_order.len() - first_after + 1;
+        let offset = if play_next {
+            0
         } else {
-            self.shuffle_order.push(inserted_idx);
-        }
+            (SplitMix64::new(fresh_shuffle_seed()).next_u64() % span as u64) as usize
+        };
+        self.shuffle_order
+            .insert(first_after + offset, inserted_idx);
         self.align_shuffle_cursor();
     }
 
     /// Adds the items from `first_new` on to the play order in one pass. They land at random places
     /// after what plays now; the entries already there keep their order.
     pub(super) fn append_to_shuffle_order(&mut self, first_new: usize) {
-        if !self.shuffle {
-            self.shuffle_order.clear();
-            self.shuffle_cursor = 0;
-            return;
-        }
-        if first_new == 0 || self.shuffle_order.len() != first_new {
+        if !self.shuffle || first_new == 0 || self.shuffle_order.len() != first_new {
             self.rebuild_shuffle_order();
             return;
         }
         let mut rng = SplitMix64::new(fresh_shuffle_seed());
         let mut added: Vec<usize> = (first_new..self.items.len()).collect();
         rng.shuffle(&mut added);
-        let first_after = self
-            .vacated_slot
-            .unwrap_or(self.shuffle_cursor + 1)
-            .min(self.shuffle_order.len());
+        let first_after = self.next_position().min(self.shuffle_order.len());
         let upcoming = self.shuffle_order.split_off(first_after);
         self.shuffle_order.reserve(upcoming.len() + added.len());
         // Drawing from each side in proportion to what it has left makes every mix equally likely.
@@ -139,59 +117,8 @@ impl PlaybackQueue {
         self.align_shuffle_cursor();
     }
 
-    pub(super) fn remove_from_shuffle_order(&mut self, removed_idx: usize) {
-        if !self.shuffle {
-            self.shuffle_order.clear();
-            self.shuffle_cursor = 0;
-            return;
-        }
-        if self.items.is_empty() {
-            self.shuffle_order.clear();
-            self.shuffle_cursor = 0;
-            return;
-        }
-        if self.shuffle_order.len() != self.items.len() + 1 {
-            self.rebuild_shuffle_order();
-            return;
-        }
-        if let Some(rm_pos) = self.shuffle_order.iter().position(|&x| x == removed_idx) {
-            self.shuffle_order.remove(rm_pos);
-            if let Some(slot) = self.vacated_slot.filter(|&slot| rm_pos < slot) {
-                self.vacated_slot = Some(slot - 1);
-            }
-        }
-        for entry in &mut self.shuffle_order {
-            if *entry > removed_idx {
-                *entry -= 1;
-            }
-        }
-        self.align_shuffle_cursor();
-    }
-
-    pub(super) fn move_in_shuffle_order(&mut self, from_idx: usize, to_idx: usize) {
-        if !self.shuffle {
-            self.shuffle_order.clear();
-            self.shuffle_cursor = 0;
-            return;
-        }
-        if self.shuffle_order.len() != self.items.len() {
-            self.rebuild_shuffle_order();
-            return;
-        }
-        for entry in &mut self.shuffle_order {
-            let idx = *entry;
-            if idx == from_idx {
-                *entry = to_idx;
-            } else if from_idx < to_idx && idx > from_idx && idx <= to_idx {
-                *entry = idx - 1;
-            } else if from_idx > to_idx && idx >= to_idx && idx < from_idx {
-                *entry = idx + 1;
-            }
-        }
-        self.align_shuffle_cursor();
-    }
-
     pub(super) fn rebuild_shuffle_order(&mut self) {
+        self.shuffle_started = false;
         let count = self.items.len();
         if let Some(slot) = self.vacated_slot {
             // A fresh shuffle has no history: the queue resumes from the start of the new order.

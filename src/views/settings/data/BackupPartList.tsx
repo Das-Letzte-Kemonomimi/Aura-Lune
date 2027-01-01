@@ -1,4 +1,4 @@
-import { Badge, Checkbox } from '../../../components/ui';
+import { Checkbox } from '../../../components/ui';
 import type { Translations } from '../../../i18n';
 import type { BackupPart } from '../../../types/backup';
 
@@ -38,7 +38,7 @@ export function BackupPartList({ loc, parts, selected, onChange, unavailable, co
               <span className="block whitespace-normal">
                 <span className="flex items-center gap-2 font-semibold text-fg">
                   {title}
-                  {count !== undefined && <Badge size="xs">{count}</Badge>}
+                  {count !== undefined && <span className="text-xs text-fg-muted tabular-nums">{count}</span>}
                 </span>
                 <span className="block text-xs text-fg-muted">{desc}</span>
               </span>

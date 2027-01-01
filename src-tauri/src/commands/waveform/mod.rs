@@ -13,6 +13,9 @@ mod cache;
 mod source;
 
 use super::error::CommandError;
+use super::integrations::search::cache_meta::{
+    read_provider_waveform_sidecar, resolve_provider_audio_path, write_provider_waveform_sidecar,
+};
 use super::waveform_detail::{WaveformDetailCache, encode_detail};
 use crate::AppState;
 use audio_engine::sync::{LockExt, RwLockExt};
@@ -47,14 +50,12 @@ pub async fn get_track_waveform(
     path: String,
     track_id: Option<i64>,
     sample_count: Option<usize>,
-    force_recompute: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<TrackWaveformData, CommandError> {
     let source = WaveformSource::resolve(&state, &path, track_id).await?;
     let count = sample_count
         .unwrap_or(DEFAULT_WAVEFORM_BUCKETS)
         .clamp(MIN_WAVEFORM_BUCKETS, MAX_WAVEFORM_BUCKETS);
-    let recompute = force_recompute.unwrap_or(false);
     let cache = &state.waveform_cache;
     let in_memory = |cache: &WaveformCacheState| {
         let mut mem = cache.read_memory(&source.path, source.mtime, count)?;
@@ -62,52 +63,40 @@ pub async fn get_track_waveform(
         Some(mem)
     };
 
-    if !recompute {
-        if let Some(hit) = cached_waveform(
-            &state.db,
-            cache,
-            source.track_id,
-            &source.path,
-            source.mtime,
-            count,
-        )
-        .await
-        {
-            return Ok(hit);
+    if let Some(hit) = cached_waveform(
+        &state.db,
+        cache,
+        source.track_id,
+        &source.path,
+        source.mtime,
+        count,
+    )
+    .await
+    {
+        return Ok(hit);
+    }
+    if source.is_provider {
+        let file = source.path.clone();
+        let sidecar = move || read_provider_waveform_sidecar(&file, count);
+        if let Ok(Some(sidecar)) = tokio::task::spawn_blocking(sidecar).await {
+            cache.write_memory(source.path, source.mtime, count, sidecar.clone());
+            return Ok(sidecar);
         }
-        if source.is_provider {
-            let resolved_for_sidecar = source.path.clone();
-            if let Ok(Some(sidecar)) = tokio::task::spawn_blocking(move || {
-                crate::commands::integrations::search::cache_meta::read_provider_waveform_sidecar(
-                    &resolved_for_sidecar,
-                    count,
-                )
-            })
-            .await
-            {
-                cache.write_memory(source.path, source.mtime, count, sidecar.clone());
-                return Ok(sidecar);
-            }
-        }
-        // The same file may be decoding already (the silence trimmer's shared decode on a
-        // track change, or a concurrent request): wait for it rather than decode twice.
-        if cache.wait_for_job(&source.path).await
-            && let Some(hit) = in_memory(cache)
-        {
-            return Ok(hit);
-        }
+    }
+    // The same file may be decoding already (the silence trimmer's shared decode on a
+    // track change, or a concurrent request): wait for it rather than decode twice.
+    if cache.wait_for_job(&source.path).await
+        && let Some(hit) = in_memory(cache)
+    {
+        return Ok(hit);
     }
 
     if source.is_provider {
         wait_for_provider_track_start(&state, &path).await;
     }
-    let job = if recompute {
-        cache.begin_job(&source.path)
-    } else {
-        match cache.claim_decode(&source.path, in_memory).await {
-            DecodeClaim::Decode(job) => job,
-            DecodeClaim::Cached(hit) => return Ok(hit),
-        }
+    let job = match cache.claim_decode(&source.path, in_memory).await {
+        DecodeClaim::Decode(job) => job,
+        DecodeClaim::Cached(hit) => return Ok(hit),
     };
     let (overview, _) = decode_waveform(cache, &source, count).await?;
     let data = overview?;
@@ -204,15 +193,9 @@ async fn save_overview(
     data: &TrackWaveformData,
 ) {
     if source.is_provider && !data.partial {
-        let resolved_for_sidecar = source.path.clone();
-        let data_for_sidecar = data.clone();
-        let _ = tokio::task::spawn_blocking(move || {
-            crate::commands::integrations::search::cache_meta::write_provider_waveform_sidecar(
-                &resolved_for_sidecar,
-                &data_for_sidecar,
-            );
-        })
-        .await;
+        let (file, data) = (source.path.clone(), data.clone());
+        let write = move || write_provider_waveform_sidecar(&file, &data);
+        let _ = tokio::task::spawn_blocking(write).await;
     }
     store_waveform(
         db,

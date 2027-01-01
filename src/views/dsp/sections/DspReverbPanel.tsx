@@ -1,9 +1,10 @@
 import React from 'react';
-import { Sparkles } from '../../../components/ui/icons';
+import { Moon, Sparkles } from '../../../components/ui/icons';
 import type { DspStudioViewProps } from '../DspStudioView';
 import { Button, SliderRow, ToggleCard } from '../../../components/ui';
+import { fmt } from '../../../utils/fmt';
 
-export type DspReverbPanelProps = Pick<
+type DspReverbPanelProps = Pick<
   DspStudioViewProps,
   | 'reverbEnabled'
   | 'loc'
@@ -55,7 +56,7 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
 
   return (
     <ToggleCard
-      icon={<Sparkles size={18} />}
+      icon={<Sparkles />}
       tone="cyan"
       title={loc.dsp.spatialReverbTitle}
       checked={reverbEnabled}
@@ -87,16 +88,15 @@ export const DspReverbPanel: React.FC<DspReverbPanelProps> = ({
         ))}
         {/* The user's favourite profile: Slowed + Reverb */}
         <Button
-          variant="secondary"
           size="sm"
           onClick={() => {
             handleTempoChange(0.82);
             handlePitchChange(-2.0);
             void handleUpdateReverb(true, 0.75, 0.35, 1.0, 0.4);
-            showMessage(loc.dsp.slowedReverbActivated);
+            showMessage(fmt(loc.notifications.soundProfileApplied, loc.dsp.slowedReverb));
           }}
         >
-          🌌 Slowed + Reverb
+          <Moon /> {loc.dsp.slowedReverb}
         </Button>
       </div>
     </ToggleCard>

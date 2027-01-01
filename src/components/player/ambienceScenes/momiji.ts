@@ -1,3 +1,4 @@
+import { withStops } from '../canvasArt';
 import type { AmbienceScene, AmbienceStage } from './stage';
 import { tumbleScene } from './tumble';
 
@@ -61,14 +62,14 @@ function paintLeaf(ctx: CanvasRenderingContext2D, { middle, edge, back, vein }: 
       if (side > 0) ctx.lineTo(...at(direction, length));
       for (const point of outline) ctx.lineTo(...point);
     }
-    const next = LOBES[i + 1];
-    if (next) ctx.lineTo(...at((direction + next[0]) / 2, radius * 0.36));
+    if (i < LOBES.length - 1) ctx.lineTo(...at((direction + LOBES[i + 1][0]) / 2, radius * 0.36));
   });
   ctx.closePath();
-  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-  gradient.addColorStop(0, isBack ? back : middle);
-  gradient.addColorStop(0.3, isBack ? back : middle);
-  gradient.addColorStop(1, isBack ? back : edge);
+  const gradient = withStops(ctx.createRadialGradient(0, 0, 0, 0, 0, radius), [
+    [0, isBack ? back : middle],
+    [0.3, isBack ? back : middle],
+    [1, isBack ? back : edge],
+  ]);
   ctx.fillStyle = gradient;
   ctx.lineJoin = 'round';
   ctx.fill();

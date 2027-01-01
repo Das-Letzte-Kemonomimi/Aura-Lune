@@ -1,17 +1,21 @@
+//! Themes, and the pictures and videos the listener picks for them, for playlists and for stations.
+
 use super::error::CommandError;
+use super::paths::{
+    BACKGROUND_EXTENSIONS, IMAGE_EXTENSIONS, ensure_readable, ext_for_media_mime,
+    normalize_media_ext,
+};
 use crate::AppState;
 use crate::fs_util::{StagedFile, write_atomic};
+use crate::media_protocol;
 use domain::{DEFAULT_THEME_ID, Theme};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::Path;
+use storage::Database;
 use tauri::{Manager, State};
 
-use super::paths::{
-    BACKGROUND_EXTENSIONS, ext_for_media_mime as ext_for_bg_mime,
-    normalize_media_ext as normalize_bg_ext,
-};
 const MAX_IMAGE_BG_BYTES: usize = 25 * 1024 * 1024;
 pub(crate) const MAX_VIDEO_BG_BYTES: usize = 100 * 1024 * 1024;
 
@@ -22,48 +26,31 @@ pub(super) fn max_bg_bytes_for_ext(ext: &str) -> usize {
     }
 }
 
-/// Streams a local file into `dest_dir/{sha256}.{ext}` and builds its media URL.
-pub fn store_hashed_media_file<F>(
+/// Streams a local file into `dest_dir/{sha256}.{ext}` and returns that name.
+fn store_hashed_media_file(
     dest_dir: &Path,
     src_path: &Path,
     allowed_extensions: &[&str],
     unsupported_message: &str,
-    url_builder: F,
-) -> Result<String, CommandError>
-where
-    F: FnOnce(&str) -> String,
-{
-    let resolved = super::paths::ensure_readable(src_path, allowed_extensions)?;
-    let raw_ext = resolved.extension().and_then(|s| s.to_str()).unwrap_or("");
-    let Some(clean_ext) = normalize_bg_ext(raw_ext) else {
+) -> Result<String, CommandError> {
+    let resolved = ensure_readable(src_path, allowed_extensions)?;
+    let extension = resolved.extension().and_then(|s| s.to_str());
+    let Some(extension) = extension.and_then(normalize_media_ext) else {
         return Err(CommandError::validation(unsupported_message));
     };
-    let max_size = max_bg_bytes_for_ext(clean_ext);
-
-    let meta = std::fs::metadata(&resolved)
-        .map_err(|e| CommandError::from(e).context("Failed to read media file metadata"))?;
-    if meta.len() > max_size as u64 {
-        return Err(CommandError::validation(format!(
-            "The file is too large (max. {} MB)",
-            max_size / (1024 * 1024)
-        )));
-    }
-
+    let max_size = max_bg_bytes_for_ext(extension);
     std::fs::create_dir_all(dest_dir)
         .map_err(|e| CommandError::from(e).context("Failed to create media storage directory"))?;
 
     // The final name is the hash, known only after the copy.
     let staged = StagedFile::beside(&dest_dir.join("media"));
-
     let mut reader = std::fs::File::open(&resolved)
         .map_err(|e| CommandError::from(e).context("Failed to open the media file"))?;
     let mut writer = std::fs::File::create(staged.path())
         .map_err(|e| CommandError::from(e).context("Failed to stage the media file"))?;
-
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
-    let mut total: usize = 0;
-
+    let mut total = 0;
     loop {
         let n = reader
             .read(&mut buf)
@@ -71,7 +58,7 @@ where
         if n == 0 {
             break;
         }
-        total = total.saturating_add(n);
+        total += n;
         if total > max_size {
             return Err(CommandError::validation(format!(
                 "The file is too large (max. {} MB)",
@@ -85,39 +72,36 @@ where
     }
     drop(writer);
 
-    let sha_hex = hex::encode(hasher.finalize());
-    let file_name = format!("{sha_hex}.{clean_ext}");
+    let file_name = format!("{}.{extension}", hex::encode(hasher.finalize()));
     let dest_path = dest_dir.join(&file_name);
-
     if !dest_path.exists() {
         staged
             .persist(&dest_path)
             .map_err(|e| CommandError::from(e).context("Failed to finalise media file"))?;
     }
-
-    Ok(url_builder(&file_name))
+    Ok(file_name)
 }
 
 /// Streams a local file into `app_data/backgrounds/{sha256}.{ext}` and returns its media URL.
 pub fn store_background_file(data_dir: &Path, src_path: &Path) -> Result<String, CommandError> {
-    store_hashed_media_file(
-        &crate::media_protocol::backgrounds_dir(data_dir),
+    let file_name = store_hashed_media_file(
+        &media_protocol::backgrounds_dir(data_dir),
         src_path,
         BACKGROUND_EXTENSIONS,
         "Supported files are PNG, JPG, WebP, GIF and animated MP4/WebM video backgrounds",
-        crate::media_protocol::background_url,
-    )
+    )?;
+    Ok(media_protocol::background_url(&file_name))
 }
 
 /// Streams a local image file into `app_data/radio-covers/{sha256}.{ext}` and returns its media URL.
 pub fn store_radio_cover_file(data_dir: &Path, src_path: &Path) -> Result<String, CommandError> {
-    store_hashed_media_file(
-        &crate::media_protocol::radio_covers_dir(data_dir),
+    let file_name = store_hashed_media_file(
+        &media_protocol::radio_covers_dir(data_dir),
         src_path,
-        super::paths::IMAGE_EXTENSIONS,
+        IMAGE_EXTENSIONS,
         "Supported radio cover formats are PNG, JPG, WebP, and GIF",
-        crate::media_protocol::radio_cover_url,
-    )
+    )?;
+    Ok(media_protocol::radio_cover_url(&file_name))
 }
 
 /// Streams a local image file into `app_data/playlist-covers/{sha256}.{ext}` and returns
@@ -126,20 +110,13 @@ pub fn store_playlist_cover_file(
     data_dir: &Path,
     src_path: &Path,
 ) -> Result<(String, String), CommandError> {
-    let url = store_hashed_media_file(
-        &crate::media_protocol::playlist_covers_dir(data_dir),
+    let file_name = store_hashed_media_file(
+        &media_protocol::playlist_covers_dir(data_dir),
         src_path,
-        super::paths::IMAGE_EXTENSIONS,
+        IMAGE_EXTENSIONS,
         "Supported playlist cover formats are PNG, JPG, WebP, and GIF",
-        crate::media_protocol::playlist_cover_url,
     )?;
-    let Some(crate::media_protocol::MediaRoute::PlaylistCover { file_name }) =
-        crate::media_protocol::parse_media_route(&url)
-    else {
-        return Err(CommandError::internal(
-            "Invalid stored playlist cover route",
-        ));
-    };
+    let url = media_protocol::playlist_cover_url(&file_name);
     Ok((file_name, url))
 }
 
@@ -149,7 +126,7 @@ pub fn store_background_bytes(
     bytes: &[u8],
     ext: &str,
 ) -> Result<String, CommandError> {
-    let Some(clean_ext) = normalize_bg_ext(ext) else {
+    let Some(clean_ext) = normalize_media_ext(ext) else {
         return Err(CommandError::validation(
             "Unsupported background media format",
         ));
@@ -161,19 +138,13 @@ pub fn store_background_bytes(
             max_size / (1024 * 1024)
         )));
     }
-
-    let bg_dir = crate::media_protocol::backgrounds_dir(data_dir);
-
-    let sha_hex = hex::encode(Sha256::digest(bytes));
-    let file_name = format!("{sha_hex}.{clean_ext}");
-    let dest_path = bg_dir.join(&file_name);
-
+    let file_name = format!("{}.{clean_ext}", hex::encode(Sha256::digest(bytes)));
+    let dest_path = media_protocol::backgrounds_dir(data_dir).join(&file_name);
     if !dest_path.exists() {
         write_atomic(&dest_path, bytes)
             .map_err(|e| CommandError::from(e).context("Failed to write background file"))?;
     }
-
-    Ok(crate::media_protocol::background_url(&file_name))
+    Ok(media_protocol::background_url(&file_name))
 }
 
 /// Converts a `data:<mime>;base64,...` wallpaper ref into a stored `auralune-media://localhost/bg/...` URL.
@@ -181,30 +152,23 @@ pub fn normalize_background_ref_for_storage(
     data_dir: &Path,
     bg_ref: Option<String>,
 ) -> Result<Option<String>, CommandError> {
-    let Some(raw) = bg_ref else {
+    let Some(reference) = bg_ref.as_deref().map(str::trim).filter(|r| !r.is_empty()) else {
         return Ok(None);
     };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if !trimmed.starts_with("data:") {
-        return Ok(Some(trimmed.to_string()));
-    }
-
-    let Some((header, _)) = trimmed.split_once(',') else {
+    let Some(data) = reference.strip_prefix("data:") else {
+        return Ok(Some(reference.to_string()));
+    };
+    let Some((header, _)) = data.split_once(',') else {
         return Err(CommandError::validation("Invalid data URI background"));
     };
-    let meta = header.strip_prefix("data:").unwrap_or("");
-    let mime = meta.split(';').next().unwrap_or("");
-    let Some(ext) = ext_for_bg_mime(mime) else {
+    let mime = header.split(';').next().unwrap_or_default();
+    let Some(ext) = ext_for_media_mime(mime) else {
         return Err(CommandError::validation(format!(
             "Unsupported background data URI MIME type: {mime}"
         )));
     };
-
     let max_bytes = max_bg_bytes_for_ext(ext);
-    let bytes = super::uploads::decode_upload(trimmed, max_bytes, "background file")?;
+    let bytes = super::uploads::decode_upload(reference, max_bytes, "background file")?;
     store_background_bytes(data_dir, &bytes, ext).map(Some)
 }
 
@@ -265,20 +229,18 @@ pub async fn restore_builtin_theme(
 
 #[tauri::command]
 pub async fn get_active_theme(state: State<'_, AppState>) -> Result<Theme, CommandError> {
-    let active_id = state
-        .db
-        .get_app_setting("active_theme_id")
-        .await?
-        .unwrap_or_else(|| DEFAULT_THEME_ID.to_string());
-    if let Some(theme) = state.db.get_theme(&active_id).await? {
-        Ok(theme)
-    } else {
-        state
-            .db
-            .get_theme(DEFAULT_THEME_ID)
-            .await?
-            .ok_or_else(|| CommandError::not_found("Default theme not found"))
+    let active_id = state.db.get_app_setting("active_theme_id").await?;
+    if let Some(id) = active_id
+        && let Some(theme) = state.db.get_theme(&id).await?
+    {
+        return Ok(theme);
     }
+    require_theme(&state.db, DEFAULT_THEME_ID).await
+}
+
+pub(super) async fn require_theme(db: &Database, theme_id: &str) -> Result<Theme, CommandError> {
+    let theme = db.get_theme(theme_id).await?;
+    theme.ok_or_else(|| CommandError::not_found(format!("Theme '{theme_id}' does not exist")))
 }
 
 #[tauri::command]
@@ -286,11 +248,7 @@ pub async fn set_active_theme(
     theme_id: String,
     state: State<'_, AppState>,
 ) -> Result<Theme, CommandError> {
-    let theme = state
-        .db
-        .get_theme(&theme_id)
-        .await?
-        .ok_or_else(|| CommandError::not_found(format!("Theme '{theme_id}' does not exist")))?;
+    let theme = require_theme(&state.db, &theme_id).await?;
     state
         .db
         .set_app_setting("active_theme_id", &theme_id)
@@ -304,28 +262,14 @@ pub async fn update_theme_background(
     background_ref: Option<String>,
     overlay_opacity: f32,
     blur_radius: f32,
-    app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Theme, CommandError> {
-    let mut theme = state
-        .db
-        .get_theme(&theme_id)
-        .await?
-        .ok_or_else(|| CommandError::not_found(format!("Theme '{theme_id}' does not exist")))?;
-
-    let stored_ref = match background_ref {
-        Some(ref s) if s.trim().starts_with("data:") => {
-            let data_dir = app.path().app_data_dir()?;
-            let input = Some(s.clone());
-            tokio::task::spawn_blocking(move || {
-                normalize_background_ref_for_storage(&data_dir, input)
-            })
-            .await??
-        }
-        other => other,
-    };
-
-    theme.background_ref = stored_ref;
+    let mut theme = require_theme(&state.db, &theme_id).await?;
+    theme.background_ref = state
+        .try_blocking(move |state| {
+            normalize_background_ref_for_storage(&state.providers.data_dir, background_ref)
+        })
+        .await?;
     theme.overlay_opacity = overlay_opacity;
     theme.blur_radius = blur_radius;
     theme.validate()?;

@@ -1,13 +1,12 @@
 //! Library-wide figures, play-count milestones and the years that have data.
 
 use super::dto::{MilestoneDto, MonthCountDto, RecapLibraryDto};
-use crate::StorageError;
-use crate::stats::forgotten_tracks;
-use domain::recap_range::{ResolvedRange, local_date};
+use super::{month_label, month_number};
+use crate::{StorageError, TrackRecord};
+use domain::recap_range::ResolvedRange;
 use sqlx::SqliteConnection;
 use std::collections::HashMap;
 
-const FORGOTTEN_GEMS_LIMIT: i64 = 5;
 const GROWTH_MONTHS: i64 = 36;
 const MILESTONES: [i64; 5] = [100, 500, 1_000, 5_000, 10_000];
 
@@ -19,14 +18,25 @@ fn fill_months(added: &HashMap<i64, i64>, current: i64) -> Vec<MonthCountDto> {
     };
     (first.max(current - GROWTH_MONTHS + 1)..=current)
         .map(|index| MonthCountDto {
-            month: format!(
-                "{:04}-{:02}",
-                index.div_euclid(12),
-                index.rem_euclid(12) + 1
-            ),
+            month: month_label(index),
             count: added.get(&index).copied().unwrap_or(0),
         })
         .collect()
+}
+
+/// Tracks played at least three times, but not in the last 30 days.
+async fn forgotten_gems(
+    conn: &mut SqliteConnection,
+    now_secs: i64,
+) -> Result<Vec<TrackRecord>, StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM tracks
+         WHERE play_count >= 3 AND (last_played_at IS NULL OR last_played_at <= ?1)
+         ORDER BY play_count DESC, last_played_at LIMIT 5;",
+    )
+    .bind(now_secs - 30 * 24 * 60 * 60)
+    .fetch_all(conn)
+    .await?)
 }
 
 pub(super) async fn recap_library(
@@ -59,15 +69,14 @@ pub(super) async fn recap_library(
     .await?
     .into_iter()
     .collect();
-    let (year, month, _) = local_date(now_secs, utc_offset_min);
 
     Ok(RecapLibraryDto {
         total_tracks,
         never_played,
         favorites,
         rated,
-        growth: fill_months(&added, i64::from(year) * 12 + i64::from(month) - 1),
-        forgotten_gems: forgotten_tracks(conn, now_secs, FORGOTTEN_GEMS_LIMIT).await?,
+        growth: fill_months(&added, month_number(now_secs, utc_offset_min)),
+        forgotten_gems: forgotten_gems(conn, now_secs).await?,
     })
 }
 
@@ -115,13 +124,12 @@ pub(super) async fn recap_milestones(
 }
 
 pub(super) async fn available_years(conn: &mut SqliteConnection) -> Result<Vec<i32>, StorageError> {
-    let years: Vec<i64> = sqlx::query_scalar(
+    Ok(sqlx::query_scalar(
         r#"
         SELECT DISTINCT CAST(strftime('%Y', started_at + utc_offset_min * 60, 'unixepoch') AS INTEGER) AS year
         FROM play_events ORDER BY year DESC;
         "#,
     )
     .fetch_all(&mut *conn)
-    .await?;
-    Ok(years.into_iter().map(|y| y as i32).collect())
+    .await?)
 }

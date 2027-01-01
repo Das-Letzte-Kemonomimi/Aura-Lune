@@ -1,4 +1,5 @@
 import { logFrontendError } from '../types/diagnostics';
+import { isRecord } from './json';
 
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -18,25 +19,11 @@ export function resetFrontendErrorLoggerState(): void {
   lastTime = 0;
 }
 
-function extractMessageAndStack(error: unknown, extraStack?: string): { message: string; stack?: string } {
-  let message: string;
-  let stack: string | undefined;
-
-  if (error instanceof Error) {
-    message = `${error.name}: ${error.message}`;
-    stack = error.stack;
-  } else if (typeof error === 'string') {
-    message = error;
-  } else if (error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string') {
-    message = (error as { message: string }).message;
-  } else {
-    message = String(error);
-  }
-
-  if (extraStack) {
-    stack = stack ? `${stack}\n${extraStack}` : extraStack;
-  }
-  return { message: message.slice(0, 1024), stack: stack?.slice(0, 3072) };
+function describe(error: unknown, extraStack?: string): { message: string; stack?: string } {
+  const hasMessage = isRecord(error) && typeof error.message === 'string';
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(hasMessage ? error.message : error);
+  const stacks = [error instanceof Error ? error.stack : undefined, extraStack].filter(Boolean);
+  return { message: message.slice(0, 1024), stack: stacks.join('\n').slice(0, 3072) || undefined };
 }
 
 /**
@@ -55,14 +42,10 @@ export function reportFrontendError(
     windowCount = 0;
   }
 
-  const { message, stack } = extractMessageAndStack(error, extraStack);
+  const { message, stack } = describe(error, extraStack);
   const key = `${level}:${source}:${message}`;
-  if (key === lastKey && now - lastTime < DEDUP_WINDOW_MS) {
-    return false;
-  }
-  if (windowCount >= RATE_LIMIT_MAX) {
-    return false;
-  }
+  const isRepeat = key === lastKey && now - lastTime < DEDUP_WINDOW_MS;
+  if (isRepeat || windowCount >= RATE_LIMIT_MAX) return false;
 
   windowCount += 1;
   lastKey = key;
@@ -80,7 +63,7 @@ export function reportFrontendError(
 
 /** Installs idempotent global handlers for uncaught errors and unhandled promise rejections. */
 export function installGlobalErrorHandlers(): void {
-  if (installed || typeof window === 'undefined') return;
+  if (installed) return;
   installed = true;
 
   window.addEventListener('error', (event: ErrorEvent) => {

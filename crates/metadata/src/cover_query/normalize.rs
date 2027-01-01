@@ -1,6 +1,5 @@
 //! Brings names from tags and from search results into one comparable form.
 
-/// Artist names that carry no information for matching.
 /// Words stripped from query substrings when checking whether a short variant is distinctive.
 const GENERIC_PREFIX_TOKENS: &[&str] = &[
     "op",
@@ -27,10 +26,10 @@ pub fn normalize(input: &str) -> String {
             '&' => folded.push_str(" and "),
             'ß' => folded.push_str("ss"),
             'ä' | 'Ä' | 'á' | 'à' | 'â' | 'ã' | 'å' | 'Á' | 'À' | 'Â' | 'Ã' | 'Å' => {
-                folded.push('a')
+                folded.push('a');
             }
             'ö' | 'Ö' | 'ó' | 'ò' | 'ô' | 'õ' | 'ø' | 'Ó' | 'Ò' | 'Ô' | 'Õ' | 'Ø' => {
-                folded.push('o')
+                folded.push('o');
             }
             'ü' | 'Ü' | 'ú' | 'ù' | 'û' | 'Ú' | 'Ù' | 'Û' => folded.push('u'),
             'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' | 'Ë' => folded.push('e'),

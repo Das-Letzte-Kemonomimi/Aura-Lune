@@ -1,123 +1,45 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { AlertCircle, Globe } from '../../components/ui/icons';
 import { Button, Callout, Card, EmptyState, ViewPage } from '../../components/ui';
 import { errorMessage, isIpcError } from '../../api/ipc';
 import { startYouTubeDownload, useActiveDownloadCount } from '../../hooks/useSearchDownloads';
-import { useSearchIntegrations, type SearchFilterKind } from '../../hooks/useSearchIntegrations';
+import type { SearchFilterKind, useSearchIntegrations } from '../../hooks/useSearchIntegrations';
 import { useSearchScrollMemory } from '../../hooks/useSearchScrollMemory';
 import type { ShowMessage } from '../../hooks/useToasts';
 import type { Translations } from '../../i18n';
+import type { CatalogItem } from '../../types/integrations';
 import { resolveSearchCopy } from './searchCopy';
-import { toMegabytes } from '../../utils/fileSizeFormat';
-import { fmt } from '../../utils/fmt';
 import { SearchHeader } from './sections/SearchHeader';
 import { BrowseCategoriesGrid } from './sections/BrowseCategoriesGrid';
 import { CategoryDetailView } from './sections/CategoryDetailView';
 import { CollectionDetailView } from './sections/CollectionDetailView';
 import type { DownloadTarget } from './sections/DownloadButton';
 import { SearchResultsSection } from './sections/SearchResultsSection';
-import { ProvidersModal } from './sections/ProvidersModal';
 
 export interface SearchViewProps {
   loc: Translations;
   /** The addresses of the playing song, see `usePlayingCatalogUris`. */
-  playingUris?: readonly string[];
-  refreshQueue?: () => Promise<void>;
-  refreshStatus?: () => Promise<void>;
-  showMessage?: ShowMessage;
-  onOpenProvidersSettings?: () => void;
-  /** Opens the Downloads tab; without it the header has no Downloads button. */
-  onOpenDownloads?: () => void;
-  searchManager?: ReturnType<typeof useSearchIntegrations>;
+  playingUris: readonly string[];
+  showMessage: ShowMessage;
+  onOpenProvidersSettings: () => void;
+  onOpenDownloads: () => void;
+  searchManager: ReturnType<typeof useSearchIntegrations>;
 }
 
 export const SearchView: React.FC<SearchViewProps> = ({
   loc,
   playingUris,
-  refreshQueue,
-  refreshStatus,
   showMessage,
   onOpenProvidersSettings,
   onOpenDownloads,
-  searchManager,
+  searchManager: search,
 }) => {
   const copy = resolveSearchCopy(loc);
-  const [isProvidersOpen, setIsProvidersOpen] = useState(false);
-
-  const localSearch = useSearchIntegrations({
-    enabled: !searchManager,
-    refreshQueue,
-    refreshStatus,
-    showMessage,
-  });
-
-  const {
-    providers,
-    enabledProviders,
-    activeProvider,
-    cacheStats,
-    toolsStatus,
-    isLoadingProviders,
-    searchQuery,
-    setSearchQuery,
-    filterKind,
-    changeFilterKind,
-    searchResults,
-    isSearching,
-    isLoadingMore,
-    loadMoreFailed,
-    loadMoreResults,
-    categories,
-    userLibrarySections,
-    isLoadingCategories,
-    isLoadingCategoryCovers,
-    browseError,
-    selectedCategory,
-    categorySections,
-    isLoadingCategoryDetail,
-    selectedCollection,
-    isLoadingCollection,
-    isSubmittingAuth,
-    startingItemId,
-    authError,
-    setAuthError,
-    refreshProviders,
-    selectProvider,
-    toggleProviderEnabled,
-    runSearch,
-    clearSearch,
-    retryBrowse,
-    openCategory,
-    backFromCategory,
-    openCollection,
-    backFromCollection,
-    playItems,
-    queueItems,
-    configureNavidrome,
-    configureJellyfin,
-    signInYouTube,
-    openYouTubeBrowserAuth,
-    importYouTubeFromBrowser,
-    signOutProvider,
-    switchToGuestMode,
-    updateCacheSettings,
-    clearStreamCache,
-    youtubeQuality,
-    updateYouTubeQuality,
-  } = searchManager ?? localSearch;
+  const { activeProvider, startingItemId, searchResults, isSearching, selectedCategory, selectedCollection, playItems, openCollection } = search;
 
   const openProviders = () => {
-    setAuthError(null);
-    if (onOpenProvidersSettings) {
-      onOpenProvidersSettings();
-      return;
-    }
-    setIsProvidersOpen(true);
-  };
-
-  const handleClearStreamCache = async (): Promise<void> => {
-    const freed = await clearStreamCache();
-    showMessage?.(fmt(copy.clearedCacheMsg, toMegabytes(freed, 1)));
+    search.setAuthError(null);
+    onOpenProvidersSettings();
   };
 
   const activeDownloads = useActiveDownloadCount();
@@ -129,73 +51,38 @@ export const SearchView: React.FC<SearchViewProps> = ({
     queuing.add(target.id);
     void startYouTubeDownload(target.kind, target.id, target.title)
       .then(
-        () => {
-          const show = onOpenDownloads && { label: loc.downloads.showDownloads, onClick: onOpenDownloads };
-          showMessage?.(loc.downloads.addedToDownloads, false, show || undefined);
-        },
+        () => showMessage(loc.downloads.addedToDownloads, false, { label: loc.downloads.showDownloads, onClick: onOpenDownloads }),
         (e: unknown) => {
           // A missing yt-dlp is already announced, with a way to install it.
-          if (!isIpcError(e, 'tool_missing')) showMessage?.(errorMessage(e), true);
+          if (!isIpcError(e, 'tool_missing')) showMessage(errorMessage(e), true);
         },
       )
       .finally(() => queuing.delete(target.id));
   };
 
-  const noProviders = !isLoadingProviders && enabledProviders.length === 0;
-  const collectionOpen = Boolean(selectedCollection || isLoadingCollection);
+  const noProviders = !search.isLoadingProviders && search.enabledProviders.length === 0;
+  const collectionOpen = selectedCollection !== null || search.isLoadingCollection;
+  const resultsShown = searchResults !== null || isSearching;
   const { rootRef, startOver } = useSearchScrollMemory({
     collectionOpen,
-    resultsShown: Boolean(searchResults || isSearching),
+    resultsShown,
     categoryId: selectedCategory?.id ?? null,
   });
   const changeFilter = (kind: SearchFilterKind) => {
     startOver();
-    changeFilterKind(kind);
+    search.changeFilterKind(kind);
   };
 
-  return (
-    <ViewPage ref={rootRef}>
-      <SearchHeader
-        loc={loc}
-        enabledProviders={enabledProviders}
-        activeProvider={activeProvider}
-        noProviders={noProviders}
-        searchQuery={searchQuery}
-        onSearchQueryChange={setSearchQuery}
-        filterKind={filterKind}
-        onFilterChange={changeFilter}
-        isSearching={isSearching}
-        // Results under an open page are out of sight, and so are their filters.
-        hasResults={Boolean(searchResults) && !collectionOpen}
-        onSubmitSearch={(query) => {
-          startOver();
-          // The picked text goes to the search itself: the field's new value is not there yet.
-          if (query !== undefined) setSearchQuery(query);
-          void runSearch(query);
-        }}
-        onClearSearch={clearSearch}
-        onSelectProvider={(id) => {
-          startOver();
-          void selectProvider(id);
-        }}
-        onOpenProviders={openProviders}
-        activeDownloads={activeDownloads}
-        onOpenDownloads={onOpenDownloads}
-      />
+  // Stable, so typing in the search field does not render every shelf again.
+  const playItem = useCallback((item: CatalogItem) => void playItems([item], 0), [playItems]);
+  const openItem = useCallback((item: CatalogItem) => void openCollection(item), [openCollection]);
 
-      {activeProvider?.limitation && activeProvider.limitation.severity !== 'info' && (
-        <Callout
-          tone={activeProvider.limitation.severity === 'blocked' ? 'red' : 'amber'}
-          icon={<AlertCircle size={16} />}
-        >
-          {activeProvider.limitation.summary}
-        </Callout>
-      )}
-
-      {noProviders ? (
+  const renderPage = () => {
+    if (noProviders) {
+      return (
         <Card variant="panel" padding="lg">
           <EmptyState
-            icon={<Globe size={26} />}
+            icon={<Globe />}
             title={copy.noProvidersEnabledTitle}
             description={copy.noProvidersEnabledDesc}
             action={
@@ -205,106 +92,125 @@ export const SearchView: React.FC<SearchViewProps> = ({
             }
           />
         </Card>
-      ) : collectionOpen ? (
+      );
+    }
+    if (collectionOpen) {
+      return (
         <CollectionDetailView
           loc={loc}
-          collection={selectedCollection}
-          isLoading={isLoadingCollection}
+          collection={search.isLoadingCollection ? null : selectedCollection}
           playingUris={playingUris}
           startingItemId={startingItemId}
-          onBack={backFromCollection}
+          onBack={search.backFromCollection}
           onPlayTracks={(tracks, idx, wholeList) => void playItems(tracks, idx, wholeList)}
-          onQueueTracks={(tracks, mode) => void queueItems(tracks, mode)}
+          onQueueTracks={(tracks, mode) => void search.queueItems(tracks, mode)}
           onPlaylistChanged={() => {
             if (!selectedCollection) return;
             const { id, provider_id, kind, title } = selectedCollection;
-            void openCollection({ id, provider_id, kind, title, subtitle: null, album: null, duration_ms: null, cover_url: null, explicit: false, browse_params: null });
+            openItem({ id, provider_id, kind, title, subtitle: null, album: null, duration_ms: null, cover_url: null, explicit: false, browse_params: null });
             // The home shelves list playlists by name, so they need the new state too.
-            void retryBrowse();
+            void search.retryBrowse();
           }}
           onPlaylistDeleted={() => {
-            backFromCollection();
-            void retryBrowse();
+            search.backFromCollection();
+            void search.retryBrowse();
           }}
           onDownload={download}
           showMessage={showMessage}
         />
-      ) : searchResults || isSearching ? (
+      );
+    }
+    if (resultsShown) {
+      return (
         <SearchResultsSection
           loc={loc}
-          results={
-            searchResults ?? {
-              provider_id: activeProvider?.id ?? 'youtube',
-              query: searchQuery,
-              items: [],
-            }
-          }
-          filterKind={filterKind}
-          isLoading={isSearching}
-          isLoadingMore={isLoadingMore}
-          loadMoreFailed={loadMoreFailed}
-          onLoadMore={loadMoreResults}
+          results={isSearching ? null : searchResults}
+          filterKind={search.filterKind}
+          isLoadingMore={search.isLoadingMore}
+          loadMoreFailed={search.loadMoreFailed}
+          onLoadMore={search.loadMoreResults}
           playingUris={playingUris}
           startingItemId={startingItemId}
           onPlayTrack={(tracks, idx) => void playItems(tracks, idx)}
-          onPlaySingle={(item) => void playItems([item], 0)}
-          onQueueItems={(items, mode) => void queueItems(items, mode)}
-          onOpenCollection={(item) => void openCollection(item)}
+          onPlaySingle={playItem}
+          onQueueItems={(items, mode) => void search.queueItems(items, mode)}
+          onOpenCollection={openItem}
           onDownload={download}
           onShowAll={changeFilter}
         />
-      ) : selectedCategory ? (
+      );
+    }
+    if (selectedCategory) {
+      return (
         <CategoryDetailView
           loc={loc}
           category={selectedCategory}
-          sections={categorySections}
-          isLoading={isLoadingCategoryDetail}
-          onBack={backFromCategory}
-          onPlayItem={(item) => void playItems([item], 0)}
-          onOpenCollection={(item) => void openCollection(item)}
+          sections={search.categorySections}
+          isLoading={search.isLoadingCategoryDetail}
+          onBack={search.backFromCategory}
+          onPlayItem={playItem}
+          onOpenCollection={openItem}
         />
-      ) : (
-        <BrowseCategoriesGrid
-          loc={loc}
-          activeProvider={activeProvider}
-          categories={categories}
-          userLibrarySections={userLibrarySections}
-          isLoading={isLoadingCategories}
-          isLoadingCovers={isLoadingCategoryCovers}
-          browseError={browseError}
-          onSelectCategory={(cat) => void openCategory(cat)}
-          onPlayItem={(item) => void playItems([item], 0)}
-          onOpenCollection={(item) => void openCollection(item)}
-          onOpenProvidersModal={openProviders}
-          onRetryBrowse={() => void (retryBrowse ? retryBrowse() : refreshProviders())}
-        />
+      );
+    }
+    return (
+      <BrowseCategoriesGrid
+        loc={loc}
+        activeProvider={activeProvider}
+        categories={search.categories}
+        userLibrarySections={search.userLibrarySections}
+        isLoading={search.isLoadingCategories}
+        isLoadingCovers={search.isLoadingCategoryCovers}
+        browseError={search.browseError}
+        onSelectCategory={(cat) => void search.openCategory(cat)}
+        onPlayItem={playItem}
+        onOpenCollection={openItem}
+        onOpenProviders={openProviders}
+        onRetryBrowse={() => void search.retryBrowse()}
+      />
+    );
+  };
+
+  return (
+    <ViewPage ref={rootRef}>
+      <SearchHeader
+        loc={loc}
+        enabledProviders={search.enabledProviders}
+        activeProvider={activeProvider}
+        noProviders={noProviders}
+        searchQuery={search.searchQuery}
+        onSearchQueryChange={search.setSearchQuery}
+        filterKind={search.filterKind}
+        onFilterChange={changeFilter}
+        isSearching={isSearching}
+        // Results under an open page are out of sight, and so are their filters.
+        hasResults={searchResults !== null && !collectionOpen}
+        onSubmitSearch={(query) => {
+          startOver();
+          // The picked text goes to the search itself: the field's new value is not there yet.
+          if (query !== undefined) search.setSearchQuery(query);
+          void search.runSearch(query);
+        }}
+        onClearSearch={search.clearSearch}
+        onSelectProvider={(id) => {
+          startOver();
+          void search.selectProvider(id);
+        }}
+        onOpenProviders={openProviders}
+        activeDownloads={activeDownloads}
+        onOpenDownloads={onOpenDownloads}
+      />
+
+      {activeProvider?.limitation && activeProvider.limitation.severity !== 'info' && (
+        <Callout
+          tone={activeProvider.limitation.severity === 'blocked' ? 'red' : 'amber'}
+          icon={<AlertCircle />}
+        >
+          {activeProvider.limitation.summary}
+        </Callout>
       )}
 
-      {isProvidersOpen && (
-        <ProvidersModal
-          onClose={() => setIsProvidersOpen(false)}
-          loc={loc}
-          providers={providers}
-          activeProvider={activeProvider}
-          isSubmitting={isSubmittingAuth}
-          authError={authError}
-          onClearError={() => setAuthError(null)}
-          onToggleProviderEnabled={toggleProviderEnabled}
-          onSignInYouTube={signInYouTube}
-          onOpenYouTubeBrowserAuth={openYouTubeBrowserAuth}
-          onImportYouTubeBrowserCookies={importYouTubeFromBrowser}
-          onConfigureNavidrome={configureNavidrome}
-          onConfigureJellyfin={configureJellyfin}
-          onSignOutProvider={signOutProvider}
-          onSwitchToGuestMode={switchToGuestMode}
-          cacheStats={cacheStats}
-          toolsStatus={toolsStatus}
-          onUpdateCacheSettings={updateCacheSettings}
-          youtubeQuality={youtubeQuality}
-          onChangeYouTubeQuality={updateYouTubeQuality}
-          onClearStreamCache={handleClearStreamCache}
-        />
-      )}
+      {renderPage()}
     </ViewPage>
   );
 };

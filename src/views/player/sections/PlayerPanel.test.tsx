@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import type { ComponentProps } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { PlayerPanel, type PlayerPanelProps } from './PlayerPanel';
+import { PlayerPanel } from './PlayerPanel';
 import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';
 import { getTranslations } from '../../../i18n';
 
@@ -9,6 +10,8 @@ vi.mock('../../../components/player/LyricsView', () => ({ LyricsView: () => <p>w
 vi.mock('./PlayerQueuePanel', () => ({ PlayerQueuePanel: () => <p>songs</p> }));
 
 afterEach(cleanup);
+
+type PlayerPanelProps = ComponentProps<typeof PlayerPanel>;
 
 const loc = getTranslations('en');
 

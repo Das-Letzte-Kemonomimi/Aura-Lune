@@ -1,3 +1,4 @@
+
 import { coverageFor, growPool } from './detail';
 import { bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
@@ -120,7 +121,6 @@ export function matrixRainScene(stage: AmbienceStage): AmbienceScene {
           column.head = -rng() * rows * 0.4;
           continue;
         }
-        if (!canvas) continue;
 
         const x = (i + 0.5) * layer.cell - size / 2;
         const last = Math.max(0, head - column.trail + 1);
@@ -138,6 +138,5 @@ export function matrixRainScene(stage: AmbienceStage): AmbienceScene {
         }
       }
     }
-    ctx.globalAlpha = 1;
   };
 }

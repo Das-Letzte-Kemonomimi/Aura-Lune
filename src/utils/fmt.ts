@@ -5,7 +5,7 @@
  */
 export function fmt(template: string, ...args: ReadonlyArray<string | number>): string {
   return template.replace(/\{(\d+)\}/g, (match, index: string) => {
-    const value = args[Number(index)];
+    const value = args.at(Number(index));
     return value === undefined ? match : String(value);
   });
 }

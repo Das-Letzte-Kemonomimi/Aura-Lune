@@ -6,7 +6,7 @@ import { ChartFrame } from './ChartFrame';
 import { ChartTable } from './ChartTable';
 import { defaultFormat, type ChartBaseProps } from './chartTypes';
 
-export interface TrendPoint {
+interface TrendPoint {
   /** Full name of the period, for the tooltip and the table ("5 March 2024"). */
   name: string;
   /** Short name for the axis ("5 Mar"). */
@@ -14,7 +14,7 @@ export interface TrendPoint {
   value: number;
 }
 
-export interface TrendChartProps extends ChartBaseProps {
+interface TrendChartProps extends ChartBaseProps {
   points: readonly TrendPoint[];
   /** Top of the value axis; the gridlines sit here and at half of it. */
   axisMax: number;

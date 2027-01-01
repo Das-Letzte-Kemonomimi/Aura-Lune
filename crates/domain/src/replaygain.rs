@@ -14,17 +14,6 @@ pub enum ReplayGainMode {
     Auto,
 }
 
-impl ReplayGainMode {
-    pub fn display_name(&self) -> &'static str {
-        match self {
-            Self::Off => "Off",
-            Self::Track => "Track (Track Gain)",
-            Self::Album => "Album (Album Gain)",
-            Self::Auto => "Smart (Auto Track/Album)",
-        }
-    }
-}
-
 /// ReplayGain normalisation configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ReplayGainConfig {
@@ -88,18 +77,10 @@ impl ReplayGainConfig {
     /// `pre-amp = tagged`, `fallback-gain = untagged - tagged`, `headroom = max(0, untagged)`,
     /// which makes an untagged file get exactly the untagged preamp, boosts included.
     pub fn rgvolume_params(&self) -> RgVolumeParams {
-        let tagged = if self.pre_amp_db.is_finite() {
-            self.pre_amp_db
-                .clamp(TAGGED_PREAMP_MIN_DB, TAGGED_PREAMP_MAX_DB)
-        } else {
-            0.0
-        };
-        let untagged = if self.fallback_gain_db.is_finite() {
-            self.fallback_gain_db
-                .clamp(UNTAGGED_PREAMP_MIN_DB, UNTAGGED_PREAMP_MAX_DB)
-        } else {
-            0.0
-        };
+        let finite = |db: f64| if db.is_finite() { db } else { 0.0 };
+        let tagged = finite(self.pre_amp_db).clamp(TAGGED_PREAMP_MIN_DB, TAGGED_PREAMP_MAX_DB);
+        let untagged =
+            finite(self.fallback_gain_db).clamp(UNTAGGED_PREAMP_MIN_DB, UNTAGGED_PREAMP_MAX_DB);
         RgVolumeParams {
             pre_amp_db: tagged,
             fallback_gain_db: untagged - tagged,

@@ -1,19 +1,18 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import en from '../locales/en.json';
-import type { Translations } from '../i18n';
 import { invoke } from '../api/ipc';
 import { OPEN_SETTINGS_EVENT } from '../state/settingsNavigation';
 import { invokeMock } from '../test/ipcMock';
 import type { ToastAction } from './useToasts';
 import { useToolMissingToasts } from './useToolMissingToasts';
 
-const loc = en as unknown as Translations;
+const loc = en;
 
 describe('useToolMissingToasts', () => {
   it('turns any command failing with tool_missing into a toast that opens External tools', async () => {
     const showMessage = vi.fn<(text: string, isError?: boolean, action?: ToastAction) => void>();
-    renderHook(() => useToolMissingToasts(showMessage, loc));
+    renderHook(() => useToolMissingToasts({ showMessage, loc }));
 
     invokeMock.mockRejectedValueOnce({ code: 'tool_missing', message: 'yt-dlp is not installed.' });
     await act(async () => {
@@ -36,7 +35,7 @@ describe('useToolMissingToasts', () => {
 
   it('leaves other command errors to their callers', async () => {
     const showMessage = vi.fn();
-    renderHook(() => useToolMissingToasts(showMessage, loc));
+    renderHook(() => useToolMissingToasts({ showMessage, loc }));
 
     invokeMock.mockRejectedValueOnce({ code: 'network', message: 'offline' });
     await act(async () => {

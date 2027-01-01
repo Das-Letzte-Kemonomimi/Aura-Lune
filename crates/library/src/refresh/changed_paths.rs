@@ -2,6 +2,7 @@
 //! to a track is gone.
 
 use super::*;
+use crate::scan_options::ScanOptions;
 
 /// The reported paths, sorted out by what is there now.
 #[derive(Default)]
@@ -60,7 +61,8 @@ pub async fn refresh_changed_paths(
     // Before the scan: the refresh takes a file it adds itself for the likeliest new home of a
     // renamed one. If the scan added it first, the plays could go to another song like it.
     let mut summary = if any_known(db, &vanished).await? {
-        refresh_library(scanner, db, roots, RefreshMode::Quick, backup_path, |_| {}).await?
+        let quick = RefreshMode::Quick;
+        refresh_library(scanner, db, roots, quick, backup_path, None, |_| {}).await?
     } else {
         RefreshSummary::default()
     };
@@ -81,12 +83,14 @@ pub async fn refresh_changed_paths(
         }
         Err(err) => return Err(err),
     };
-    summary.tags_reread += scanned.new_or_updated_tracks;
-    summary.relinked += scanned.respelled;
-    summary.errors += scanned.errors;
-    if scanned.new_or_updated_tracks > 0 {
-        let silent: Reporter = Arc::new(|_| {});
-        regroup_and_tidy(db, scanned.new_or_updated_tracks, &silent, &mut summary).await;
+    summary.add_scan(&scanned);
+    if scanned.new_or_updated_tracks == 0 {
+        return Ok(summary);
     }
-    Ok(summary)
+    let mut rest = Refresh {
+        summary,
+        ..Refresh::new(scanner, db, roots, None, None, |_| {})
+    };
+    rest.regroup_and_tidy(scanned.new_or_updated_tracks).await;
+    Ok(rest.summary)
 }

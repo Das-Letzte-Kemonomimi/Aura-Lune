@@ -5,7 +5,7 @@ use crate::commands::error::CommandError;
 use crate::platform::paths;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tracing::error;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::Shell::{
@@ -38,185 +38,134 @@ fn parse_filter_extensions(filter: &str) -> (String, Vec<String>) {
     (label, exts)
 }
 
-pub(super) fn pick_folder() -> Result<Option<String>, CommandError> {
-    let mut dialog = rfd::FileDialog::new().set_title("Choose a music folder");
-    if let Some(dir) = paths::default_music_dir().or_else(paths::home_dir) {
-        dialog = dialog.set_directory(dir);
+fn dialog(title: &str, start: Option<PathBuf>) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new().set_title(title);
+    match start {
+        Some(dir) => dialog.set_directory(dir),
+        None => dialog,
     }
-    Ok(dialog.pick_folder().map(|p| {
-        domain::paths::strip_verbatim_prefix(p)
-            .to_string_lossy()
-            .into_owned()
-    }))
 }
 
-pub(super) fn pick_files() -> Result<Vec<String>, CommandError> {
-    let mut dialog = rfd::FileDialog::new()
-        .set_title("Choose audio files")
-        .add_filter("Audio files", domain::paths::AUDIO_EXTENSIONS);
-    if let Some(dir) = paths::default_music_dir().or_else(paths::home_dir) {
-        dialog = dialog.set_directory(dir);
-    }
-    Ok(dialog
-        .pick_files()
+fn music_dir() -> Option<PathBuf> {
+    paths::default_music_dir().or_else(paths::home_dir)
+}
+
+fn path_text(path: PathBuf) -> String {
+    domain::paths::strip_verbatim_prefix(path)
+        .to_string_lossy()
+        .into_owned()
+}
+
+pub fn pick_folder() -> Result<Option<String>, CommandError> {
+    let picked = dialog("Choose a music folder", music_dir()).pick_folder();
+    Ok(picked.map(path_text))
+}
+
+pub fn pick_files() -> Result<Vec<String>, CommandError> {
+    let picked = dialog("Choose audio files", music_dir())
+        .add_filter("Audio files", domain::paths::AUDIO_EXTENSIONS)
+        .pick_files();
+    Ok(picked
         .unwrap_or_default()
         .into_iter()
-        .map(|p| {
-            domain::paths::strip_verbatim_prefix(p)
-                .to_string_lossy()
-                .into_owned()
-        })
+        .map(path_text)
         .collect())
 }
 
-pub(super) fn pick_image_file() -> Result<Option<String>, CommandError> {
-    let mut dialog = rfd::FileDialog::new()
-        .set_title("Choose a wallpaper or animated video background")
+pub fn pick_image_file() -> Result<Option<String>, CommandError> {
+    let pictures = paths::default_pictures_dir().or_else(paths::home_dir);
+    let picked = dialog("Choose a wallpaper or animated video background", pictures)
         .add_filter(
             "Images and video",
             &["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm"],
-        );
-    if let Some(dir) = paths::default_pictures_dir().or_else(paths::home_dir) {
-        dialog = dialog.set_directory(dir);
-    }
-    Ok(dialog.pick_file().map(|p| {
-        domain::paths::strip_verbatim_prefix(p)
-            .to_string_lossy()
-            .into_owned()
-    }))
+        )
+        .pick_file();
+    Ok(picked.map(path_text))
 }
 
-pub(super) fn pick_single_audio_file() -> Result<Option<String>, CommandError> {
-    let mut dialog = rfd::FileDialog::new()
-        .set_title("Choose a source file to transcode")
-        .add_filter("Audio files", domain::paths::AUDIO_EXTENSIONS);
-    if let Some(dir) = paths::default_music_dir().or_else(paths::home_dir) {
-        dialog = dialog.set_directory(dir);
-    }
-    Ok(dialog.pick_file().map(|p| {
-        domain::paths::strip_verbatim_prefix(p)
-            .to_string_lossy()
-            .into_owned()
-    }))
+pub fn pick_single_audio_file() -> Result<Option<String>, CommandError> {
+    let picked = dialog("Choose a source file to transcode", music_dir())
+        .add_filter("Audio files", domain::paths::AUDIO_EXTENSIONS)
+        .pick_file();
+    Ok(picked.map(path_text))
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "on Linux the dialog can fail")]
 pub(super) fn pick_save_destination(
     default_name: &str,
     extension: &str,
 ) -> Result<Option<String>, CommandError> {
     let ext = extension.trim_start_matches('.');
-    let mut dialog = rfd::FileDialog::new()
-        .set_title("Choose where to save")
-        .set_file_name(default_name);
+    let mut dialog = dialog("Choose where to save", paths::home_dir()).set_file_name(default_name);
     if !ext.is_empty() {
         dialog = dialog.add_filter(format!("Files (*.{ext})"), &[ext]);
     }
-    if let Some(dir) = paths::home_dir() {
-        dialog = dialog.set_directory(dir);
-    }
-    Ok(dialog.save_file().map(|p| {
-        domain::paths::strip_verbatim_prefix(p)
-            .to_string_lossy()
-            .into_owned()
-    }))
+    Ok(dialog.save_file().map(path_text))
 }
 
-pub(super) fn pick_custom_file(title: &str, filter: &str) -> Result<Option<String>, CommandError> {
-    let mut dialog = rfd::FileDialog::new().set_title(title);
+pub fn pick_custom_file(title: &str, filter: &str) -> Result<Option<String>, CommandError> {
+    let mut dialog = dialog(title, paths::home_dir());
     let (label, exts) = parse_filter_extensions(filter);
     if !exts.is_empty() {
         dialog = dialog.add_filter(label, &exts);
     }
-    if let Some(dir) = paths::home_dir() {
-        dialog = dialog.set_directory(dir);
-    }
-    Ok(dialog.pick_file().map(|p| {
-        domain::paths::strip_verbatim_prefix(p)
-            .to_string_lossy()
-            .into_owned()
-    }))
+    Ok(dialog.pick_file().map(path_text))
 }
 
-pub(super) fn open_containing_folder(file_path: &str) -> Result<String, CommandError> {
-    let p = domain::paths::strip_verbatim_prefix(audio_engine::uri::local_path(file_path));
-    let abs_path = if p.is_absolute() {
-        p
-    } else {
-        std::env::current_dir().unwrap_or_default().join(p)
+/// Opens a folder or an address with the program Windows has for it.
+fn shell_open(target: impl AsRef<OsStr>) -> bool {
+    let target = to_wide_null(target);
+    // SAFETY: `target` is NUL-terminated UTF-16 valid for the call duration.
+    let res = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(target.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
     };
-    let target_dir = if abs_path.is_dir() {
-        abs_path.clone()
-    } else {
-        abs_path
-            .parent()
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."))
-    };
+    (res.0 as isize) > 32
+}
 
-    if abs_path.exists() && !abs_path.is_dir() {
-        // SAFETY: COM apartment initialized on this blocking thread; PIDL is freed before exit.
-        unsafe {
-            let co_ok = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-            let wide = to_wide_null(&abs_path);
-            let pidl = ILCreateFromPathW(PCWSTR(wide.as_ptr()));
-            let opened = if !pidl.is_null() {
-                let res = SHOpenFolderAndSelectItems(pidl, None, 0).is_ok();
-                ILFree(Some(pidl));
-                res
-            } else {
-                false
-            };
-            if co_ok {
-                CoUninitialize();
-            }
-            if opened {
-                return Ok(target_dir.to_string_lossy().into_owned());
-            }
+fn select_in_explorer(file: &Path) -> bool {
+    // SAFETY: COM apartment initialized on this blocking thread; PIDL is freed before exit.
+    unsafe {
+        let co_ok = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let wide = to_wide_null(file);
+        let pidl = ILCreateFromPathW(PCWSTR(wide.as_ptr()));
+        let opened = !pidl.is_null() && {
+            let res = SHOpenFolderAndSelectItems(pidl, None, 0).is_ok();
+            ILFree(Some(pidl));
+            res
+        };
+        if co_ok {
+            CoUninitialize();
         }
+        opened
     }
-
-    let wide_dir = to_wide_null(&target_dir);
-    // SAFETY: `wide_dir` is NUL-terminated UTF-16 valid for the call duration.
-    let res = unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            PCWSTR(wide_dir.as_ptr()),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        )
-    };
-    if (res.0 as isize) <= 32 {
-        return Err(CommandError::internal(
-            "Failed to open the folder in File Explorer",
-        ));
-    }
-    Ok(target_dir.to_string_lossy().into_owned())
 }
 
-pub(super) fn open_external_url(url: &str) -> Result<(), CommandError> {
-    let wide_url = to_wide_null(url);
-    // SAFETY: `wide_url` is NUL-terminated UTF-16 valid for the call duration.
-    let res = unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            PCWSTR(wide_url.as_ptr()),
-            None,
-            None,
-            SW_SHOWNORMAL,
-        )
-    };
-    if (res.0 as isize) <= 32 {
-        return Err(CommandError::internal(
-            "Failed to open the link in the browser",
-        ));
+pub(super) fn show_in_file_manager(file: Option<&Path>, folder: &Path) -> Result<(), CommandError> {
+    if file.is_some_and(select_in_explorer) || shell_open(folder) {
+        return Ok(());
     }
-    Ok(())
+    Err(CommandError::internal(
+        "Failed to open the folder in File Explorer",
+    ))
 }
 
-pub(super) fn report_fatal_startup_error(message: &str) {
+pub fn open_external_url(url: &str) -> Result<(), CommandError> {
+    if shell_open(url) {
+        return Ok(());
+    }
+    Err(CommandError::internal(
+        "Failed to open the link in the browser",
+    ))
+}
+
+pub fn report_fatal_startup_error(message: &str) {
     error!("Fatal error while starting Auralune: {message}");
     eprintln!("Auralune: {message}");
     let text = format!("Auralune cannot start:\n\n{message}");
@@ -232,8 +181,9 @@ pub(super) fn report_fatal_startup_error(message: &str) {
     }
 }
 
-/// A message box always has the buttons Yes and No.
-pub(super) fn ask_at_startup(question: &str, _yes: &str) -> bool {
+/// Asks a yes-or-no question before the app window exists. `false` when it could not be asked.
+/// `yes` is the label of the button that agrees, where the system lets it be named.
+pub fn ask_at_startup(question: &str, _yes: &str) -> bool {
     let wide_text = to_wide_null(question);
     // SAFETY: `wide_text` and literal title are NUL-terminated UTF-16 strings.
     let answer = unsafe {

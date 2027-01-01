@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{make_dummy_track, setup_test_db};
+use common::{artist_index, make_dummy_track, setup_test_db};
 use domain::autoplay::AutoplaySeed;
 use domain::recap_range::{RecapRange, resolve};
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,9 +49,8 @@ fn ids_of(tracks: &[TrackRecord]) -> BTreeSet<i64> {
 
 /// The primary tracks of each artist, as the Artists tab shows them.
 async fn index(db: &Database) -> BTreeMap<String, BTreeSet<i64>> {
-    db.artist_index()
+    artist_index(db)
         .await
-        .unwrap()
         .into_iter()
         .map(|entry| (entry.name, entry.primary_track_ids.into_iter().collect()))
         .collect()

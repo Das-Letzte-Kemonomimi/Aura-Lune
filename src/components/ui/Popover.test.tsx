@@ -80,7 +80,7 @@ describe('Popover', () => {
   describe('fixed', () => {
     const renderFixed = (rect: Partial<DOMRect>, onClose = vi.fn()) => {
       const original = HTMLElement.prototype.getBoundingClientRect;
-      HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}), ...rect }) as DOMRect;
+      HTMLElement.prototype.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}), ...rect });
       render(
         <Popover open onClose={onClose} fixed align="end" label="More" trigger={<button type="button">More</button>}>
           <MenuItem>Rename</MenuItem>
@@ -95,6 +95,7 @@ describe('Popover', () => {
       expect(panel.className).toContain('fixed');
       expect(panel.style.top).toBe('128px');
       expect(panel.style.right).toBe(`${window.innerWidth - 300}px`);
+      expect(panel.style.transformOrigin).toBe('right top');
     });
 
     it('flips above the trigger near the bottom edge', () => {
@@ -102,6 +103,7 @@ describe('Popover', () => {
       const { panel } = renderFixed({ top, bottom: top + 20, right: 300 });
       expect(panel.style.top).toBe('');
       expect(panel.style.bottom).toBe(`${window.innerHeight - top + 8}px`);
+      expect(panel.style.transformOrigin).toBe('right bottom');
     });
 
     it('keeps a panel above its trigger inside the view, clear of the top bar', () => {

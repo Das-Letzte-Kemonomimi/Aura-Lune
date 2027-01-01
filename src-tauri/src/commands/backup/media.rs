@@ -5,7 +5,7 @@
 //! out; it does not stop the rest of a backup.
 
 use super::archive::{InterfacePreferences, OpenedBackup};
-use crate::commands::error::{CommandError, ErrorCode};
+use crate::commands::error::CommandError;
 use crate::commands::paths::{BACKGROUND_EXTENSIONS, IMAGE_EXTENSIONS};
 use crate::commands::themes::{max_bg_bytes_for_ext, normalize_background_ref_for_storage};
 use crate::fs_util::StagedFile;
@@ -161,7 +161,7 @@ pub(super) fn wanted_media(
         .filter_map(|preference| json_with_radio_covers(preference))
     {
         for_each_text(&mut value, &mut |text| {
-            wanted.extend(radio_cover_file(text))
+            wanted.extend(radio_cover_file(text));
         });
     }
     wanted
@@ -183,8 +183,7 @@ pub(super) fn copy_into_archive<W: Write + Seek>(
     };
     // Pictures and videos are compressed already.
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    zip.start_file(media.archive_name(), options)
-        .map_err(|e| CommandError::new(ErrorCode::Io, format!("ZIP packing error: {e}")))?;
+    zip.start_file(media.archive_name(), options)?;
     std::io::copy(&mut source, zip)
         .map_err(|e| CommandError::from(e).context("Failed to add a picture to the backup"))?;
     Ok(())

@@ -1,144 +1,130 @@
-//! Default browser detection façade for YouTube cookie import (XDG on Linux, Registry on Windows).
+//! Default browser detection for the YouTube cookie import (XDG on Linux, the registry on Windows).
 
 use crate::commands::error::CommandError;
 use std::path::{Path, PathBuf};
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as imp;
+#[cfg_attr(target_os = "windows", path = "windows.rs")]
+#[cfg_attr(not(target_os = "windows"), path = "linux.rs")]
+mod imp;
 
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows as imp;
-
-/// Maps an XDG `.desktop` ID or browser binary name to a `yt-dlp --cookies-from-browser` target.
-pub fn map_desktop_entry_to_ytdlp_browser(desktop_or_bin: &str) -> Option<String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    map_desktop_entry_to_ytdlp_browser_with_home(desktop_or_bin, home.as_deref())
+/// A browser yt-dlp can read cookies from.
+struct Browser {
+    /// Part of the name of its desktop entry, program or Windows `ProgId`.
+    name: &'static str,
+    /// What yt-dlp calls it. The forks of Firefox are read like Firefox.
+    target: &'static str,
+    /// Its profiles below the home folder where yt-dlp looks by itself. `None`: it never does.
+    usual_dir: Option<&'static str>,
+    /// Other places below the home folder (Flatpak, Snap), which yt-dlp has to be told.
+    other_dirs: &'static [&'static str],
+    /// Its folder below `%APPDATA%`, when yt-dlp has to be told.
+    windows_dir: Option<&'static str>,
 }
 
-fn first_existing_dir(home_dir: Option<&Path>, rel_candidates: &[&str]) -> Option<PathBuf> {
-    let home = home_dir?;
-    rel_candidates
-        .iter()
-        .map(|rel| home.join(rel))
-        .find(|path| path.is_dir())
+impl Browser {
+    const fn plain(name: &'static str) -> Self {
+        Self {
+            name,
+            target: name,
+            usual_dir: None,
+            other_dirs: &[],
+            windows_dir: None,
+        }
+    }
+
+    fn target_in(&self, profiles: Option<PathBuf>) -> String {
+        match profiles {
+            Some(dir) => format!("{}:{}", self.target, dir.display()),
+            None => self.target.to_string(),
+        }
+    }
 }
 
-/// Pure variant of [`map_desktop_entry_to_ytdlp_browser`] that accepts an explicit `$HOME` path.
+const BROWSERS: [Browser; 11] = [
+    Browser {
+        target: "firefox",
+        other_dirs: &[
+            ".librewolf",
+            ".var/app/io.gitlab.librewolf-community/.librewolf",
+        ],
+        windows_dir: Some("librewolf"),
+        ..Browser::plain("librewolf")
+    },
+    Browser {
+        target: "firefox",
+        other_dirs: &[
+            ".zen",
+            ".var/app/app.zen_browser.zen/.zen",
+            ".var/app/app.zen_browser.zen/config/zen",
+        ],
+        windows_dir: Some("zen"),
+        ..Browser::plain("zen")
+    },
+    Browser {
+        target: "firefox",
+        other_dirs: &[".floorp", ".var/app/one.ablaze.floorp/.floorp"],
+        windows_dir: Some("Floorp"),
+        ..Browser::plain("floorp")
+    },
+    Browser {
+        usual_dir: Some(".mozilla/firefox"),
+        other_dirs: &[
+            ".var/app/org.mozilla.firefox/.mozilla/firefox",
+            "snap/firefox/common/.mozilla/firefox",
+        ],
+        ..Browser::plain("firefox")
+    },
+    Browser {
+        usual_dir: Some(".config/BraveSoftware/Brave-Browser"),
+        other_dirs: &[".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"],
+        ..Browser::plain("brave")
+    },
+    Browser::plain("vivaldi"),
+    Browser::plain("edge"),
+    Browser::plain("opera"),
+    Browser {
+        usual_dir: Some(".config/chromium"),
+        other_dirs: &[".var/app/org.chromium.Chromium/config/chromium"],
+        ..Browser::plain("chromium")
+    },
+    Browser {
+        usual_dir: Some(".config/google-chrome"),
+        other_dirs: &[".var/app/com.google.Chrome/config/google-chrome"],
+        ..Browser::plain("chrome")
+    },
+    Browser::plain("whale"),
+];
+
+/// Maps an XDG `.desktop` ID or a browser binary (`/usr/bin/chromium`) to a
+/// `yt-dlp --cookies-from-browser` target.
 pub fn map_desktop_entry_to_ytdlp_browser_with_home(
     desktop_or_bin: &str,
     home_dir: Option<&Path>,
 ) -> Option<String> {
     let raw = desktop_or_bin.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    // Support full paths like `/usr/bin/chromium` as well as `.desktop` IDs.
-    let token = Path::new(raw)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or(raw)
-        .trim()
-        .to_ascii_lowercase();
+    let file_name = Path::new(raw).file_name().and_then(|name| name.to_str());
+    let token = file_name.unwrap_or(raw).trim().to_ascii_lowercase();
     let id = token.strip_suffix(".desktop").unwrap_or(&token);
 
-    if id.contains("librewolf") {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[
-                ".librewolf",
-                ".var/app/io.gitlab.librewolf-community/.librewolf",
-            ],
-        ) {
-            return Some(format!("firefox:{}", dir.display()));
+    let browser = BROWSERS.iter().find(|browser| match browser.name {
+        // A short name, which could be part of another one.
+        "zen" => {
+            id == "zen"
+                || id.starts_with("zen-")
+                || id.contains("zen_browser")
+                || id.contains("zen-browser")
         }
-        return Some("firefox".to_string());
+        name => id.contains(name),
+    })?;
+    let existing = |dir: &str| {
+        home_dir
+            .map(|home| home.join(dir))
+            .filter(|dir| dir.is_dir())
+    };
+    if browser.usual_dir.and_then(existing).is_some() {
+        return Some(browser.target.to_string());
     }
-    if id == "zen"
-        || id.starts_with("zen-")
-        || id.contains("zen_browser")
-        || id.contains("zen-browser")
-    {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[
-                ".zen",
-                ".var/app/app.zen_browser.zen/.zen",
-                ".var/app/app.zen_browser.zen/config/zen",
-            ],
-        ) {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if id.contains("floorp") {
-        if let Some(dir) =
-            first_existing_dir(home_dir, &[".floorp", ".var/app/one.ablaze.floorp/.floorp"])
-        {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if id.contains("firefox") {
-        if !home_dir.is_some_and(|h| h.join(".mozilla/firefox").is_dir())
-            && let Some(dir) = first_existing_dir(
-                home_dir,
-                &[
-                    ".var/app/org.mozilla.firefox/.mozilla/firefox",
-                    "snap/firefox/common/.mozilla/firefox",
-                ],
-            )
-        {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if id.contains("brave") {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"],
-        ) && !home_dir.is_some_and(|h| h.join(".config/BraveSoftware/Brave-Browser").is_dir())
-        {
-            return Some(format!("brave:{}", dir.display()));
-        }
-        return Some("brave".to_string());
-    }
-    if id.contains("vivaldi") {
-        return Some("vivaldi".to_string());
-    }
-    if id.contains("edge") {
-        return Some("edge".to_string());
-    }
-    if id.contains("opera") {
-        return Some("opera".to_string());
-    }
-    if id.contains("chromium") {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[".var/app/org.chromium.Chromium/config/chromium"],
-        ) && !home_dir.is_some_and(|h| h.join(".config/chromium").is_dir())
-        {
-            return Some(format!("chromium:{}", dir.display()));
-        }
-        return Some("chromium".to_string());
-    }
-    if id.contains("chrome") {
-        if let Some(dir) = first_existing_dir(
-            home_dir,
-            &[".var/app/com.google.Chrome/config/google-chrome"],
-        ) && !home_dir.is_some_and(|h| h.join(".config/google-chrome").is_dir())
-        {
-            return Some(format!("chrome:{}", dir.display()));
-        }
-        return Some("chrome".to_string());
-    }
-    if id.contains("whale") {
-        return Some("whale".to_string());
-    }
-    None
+    Some(browser.target_in(browser.other_dirs.iter().find_map(|dir| existing(dir))))
 }
 
 /// Maps a Windows `UserChoice\ProgId` registry value (e.g. `ChromeHTML`, `FirefoxURL-...`,
@@ -147,56 +133,25 @@ pub fn map_windows_progid_to_ytdlp_browser(
     prog_id: &str,
     appdata: Option<&Path>,
 ) -> Option<String> {
-    let lower = prog_id.trim().to_ascii_lowercase();
-    if lower.is_empty() {
-        return None;
-    }
-    if lower.contains("librewolf") {
-        if let Some(dir) = appdata.map(|a| a.join("librewolf")).filter(|p| p.is_dir()) {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if lower.contains("zen") {
-        if let Some(dir) = appdata.map(|a| a.join("zen")).filter(|p| p.is_dir()) {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if lower.contains("floorp") {
-        if let Some(dir) = appdata.map(|a| a.join("Floorp")).filter(|p| p.is_dir()) {
-            return Some(format!("firefox:{}", dir.display()));
-        }
-        return Some("firefox".to_string());
-    }
-    if lower.contains("firefox") {
-        return Some("firefox".to_string());
-    }
-    if lower.contains("msedge") || lower.contains("edge") {
-        return Some("edge".to_string());
-    }
-    if lower.contains("brave") {
-        return Some("brave".to_string());
-    }
-    if lower.contains("vivaldi") {
-        return Some("vivaldi".to_string());
-    }
-    if lower.contains("opera") {
-        return Some("opera".to_string());
-    }
-    if lower.contains("chromium") {
-        return Some("chromium".to_string());
-    }
-    if lower.contains("chrome") {
-        return Some("chrome".to_string());
-    }
-    if lower.contains("whale") {
-        return Some("whale".to_string());
-    }
-    None
+    let id = prog_id.to_ascii_lowercase();
+    let browser = BROWSERS.iter().find(|browser| id.contains(browser.name))?;
+    let profiles = appdata
+        .zip(browser.windows_dir)
+        .map(|(appdata, dir)| appdata.join(dir))
+        .filter(|dir| dir.is_dir());
+    Some(browser.target_in(profiles))
 }
 
 /// Detects the user's default browser as a `yt-dlp --cookies-from-browser` target.
 pub fn detect_default_browser_target() -> Result<String, CommandError> {
-    imp::detect_default_browser_target()
+    let Some(name) = imp::default_browser() else {
+        return Err(CommandError::validation(
+            "Could not detect a supported default browser automatically. Sign in in your browser and paste your Cookie header under Advanced below.",
+        ));
+    };
+    imp::ytdlp_target(&name).ok_or_else(|| {
+        CommandError::validation(format!(
+            "Default browser '{name}' cannot be auto-imported. Sign in in your browser and paste your Cookie header under Advanced below."
+        ))
+    })
 }

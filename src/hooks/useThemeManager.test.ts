@@ -39,6 +39,13 @@ describe('useThemeManager hook', () => {
     attribution: 'Tester',
   };
 
+  /** The backend with `theme` active. */
+  const answerWith = (theme: Theme, extra: Record<string, unknown> = {}) =>
+    invokeMock.mockImplementation(
+      async (command) =>
+        ({ get_active_theme: theme, list_themes: [theme], get_app_icon_style: 'lineout', ...extra })[command] ?? null,
+    );
+
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -61,13 +68,13 @@ describe('useThemeManager hook', () => {
       result.current.handleSelectScale(1.30);
     });
     expect(result.current.uiScale).toBe(1.30);
-    expect(result.current.layoutMaxWidth).toBe('min(2350px, 98.5vw)');
+    expect(result.current.layoutMaxWidth).toBe('2350px');
 
     act(() => {
       result.current.handleResetScale();
     });
     expect(result.current.uiScale).toBe(1.0);
-    expect(result.current.layoutMaxWidth).toBe('min(1500px, 95vw)');
+    expect(result.current.layoutMaxWidth).toBe('1500px');
   });
 
   it('lifts the width cap in the wide layout', () => {
@@ -87,12 +94,11 @@ describe('useThemeManager hook', () => {
     expect(result.current.theme.layoutMaxWidth).not.toBe('100%');
   });
 
-  it('updates DOM properties when applyThemeToDom is called', () => {
+  it('shows the active theme with its colours and background', async () => {
+    answerWith(sampleTheme);
     const { result } = renderHook(() => useThemeManager({ showMessage, loc }));
 
-    act(() => {
-      result.current.applyThemeToDom(sampleTheme);
-    });
+    await act(() => result.current.loadThemes());
 
     expect(result.current.currentTheme?.id).toBe('cyberpunk_neon');
     expect(document.documentElement.style.getPropertyValue('--accent-pink')).toBe('#ff007f');
@@ -103,9 +109,10 @@ describe('useThemeManager hook', () => {
 
   it('saves overlay and blur once the sliders settle', async () => {
     vi.useFakeTimers();
-    invokeMock.mockResolvedValue({ ...sampleTheme, overlay_opacity: 0.7, blur_radius: 12 });
+    answerWith(sampleTheme, { update_theme_background: { ...sampleTheme, overlay_opacity: 0.7, blur_radius: 12 } });
     const { result } = renderHook(() => useThemeManager({ showMessage, loc }));
-    act(() => result.current.applyThemeToDom(sampleTheme));
+    await act(() => result.current.loadThemes());
+    invokeMock.mockClear();
 
     act(() => result.current.handleThemeOverlayChange(0.7));
     act(() => result.current.handleThemeBlurChange(12));
@@ -126,17 +133,11 @@ describe('useThemeManager hook', () => {
     vi.useFakeTimers();
     const storedUrl = 'auralune-media://localhost/bg/abc123.png';
     const updatedTheme = { ...sampleTheme, background_ref: storedUrl };
-    invokeMock.mockImplementation((cmd: string) => {
-      if (cmd === 'upload_background_image') return Promise.resolve(storedUrl);
-      if (cmd === 'update_theme_background') return Promise.resolve(updatedTheme);
-      if (cmd === 'get_active_theme') return Promise.resolve(updatedTheme);
-      if (cmd === 'list_themes') return Promise.resolve([updatedTheme]);
-      if (cmd === 'get_app_icon_style') return Promise.resolve('lineout');
-      return Promise.resolve(null);
-    });
+    answerWith(sampleTheme);
 
     const { result } = renderHook(() => useThemeManager({ showMessage, loc }));
-    act(() => result.current.applyThemeToDom(sampleTheme));
+    await act(() => result.current.loadThemes());
+    answerWith(updatedTheme, { upload_background_image: storedUrl, update_theme_background: updatedTheme });
 
     await act(async () => {
       await result.current.applyWallpaperFromPath('file:///home/user/Anime%20BG.png');

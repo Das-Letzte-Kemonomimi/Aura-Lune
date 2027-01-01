@@ -1,6 +1,6 @@
 //! Puts the covers of releases into songs that were downloaded from YouTube before.
 
-use super::cover::{STORE_TIMEOUT, cover_http, fetch_square_cover, shows_the_same};
+use super::cover::{cover_http, fetch_square_cover, release_cover, shows_the_same};
 use crate::commands::error::CommandError;
 use crate::commands::library::LIBRARY_TAGS_REFRESHED_EVENT;
 use crate::commands::library_refresh::ProgressEmitter;
@@ -115,11 +115,7 @@ async fn look_up(
     song: &TrackRecord,
 ) -> Lookup {
     let duration_ms = u64::try_from(song.duration_ms).unwrap_or(0);
-    let search = stores.find_release_cover(&song.title, &song.artist, duration_ms);
-    let found = tokio::time::timeout(STORE_TIMEOUT, search)
-        .await
-        .unwrap_or(ReleaseCover::Unanswered);
-    match found {
+    match release_cover(stores, &song.title, &song.artist, duration_ms).await {
         ReleaseCover::Found {
             full_url,
             thumbnail_url,
@@ -185,41 +181,35 @@ impl CoverUpdate<'_> {
                 summary.cancelled = true;
                 return summary;
             };
-            if matches!(found, Lookup::Unanswered) {
-                summary.unanswered += 1;
-                unanswered_in_a_row += 1;
-                if unanswered_in_a_row >= MAX_UNANSWERED_SONGS {
-                    summary.unanswered += total - done - 1;
-                    return summary;
-                }
-                continue;
+            if !matches!(found, Lookup::Unanswered) {
+                unanswered_in_a_row = 0;
+                summary.checked += 1;
             }
-            unanswered_in_a_row = 0;
-            summary.checked += 1;
-            let (picture, thumbnail_url) = match found {
+            match found {
+                Lookup::Unanswered => {
+                    summary.unanswered += 1;
+                    unanswered_in_a_row += 1;
+                    if unanswered_in_a_row >= MAX_UNANSWERED_SONGS {
+                        summary.unanswered += total - done - 1;
+                        return summary;
+                    }
+                }
+                Lookup::NotFound => summary.not_found += 1,
+                Lookup::Unusable => summary.failed += 1,
                 Lookup::Found {
                     picture,
                     thumbnail_url,
-                } => (picture, thumbnail_url),
-                Lookup::Unusable => {
-                    summary.failed += 1;
-                    continue;
-                }
-                Lookup::NotFound | Lookup::Unanswered => {
-                    summary.not_found += 1;
-                    continue;
-                }
-            };
-            match self.apply(track_id, picture, &thumbnail_url).await {
-                Ok(true) => {
-                    summary.updated += 1;
-                    on_cover(track_id, &thumbnail_url);
-                }
-                Ok(false) => summary.unchanged += 1,
-                Err(e) => {
-                    warn!("Failed to update the cover of song #{track_id}: {e}");
-                    summary.failed += 1;
-                }
+                } => match self.apply(track_id, picture, &thumbnail_url).await {
+                    Ok(true) => {
+                        summary.updated += 1;
+                        on_cover(track_id, &thumbnail_url);
+                    }
+                    Ok(false) => summary.unchanged += 1,
+                    Err(e) => {
+                        warn!("Failed to update the cover of song #{track_id}: {e}");
+                        summary.failed += 1;
+                    }
+                },
             }
         }
         on_progress(total, total);

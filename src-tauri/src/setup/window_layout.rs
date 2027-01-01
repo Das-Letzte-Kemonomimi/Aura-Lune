@@ -3,6 +3,7 @@
 use crate::AppState;
 use domain::window::{MiniPlayerMemory, SavedWindow, WindowTracker};
 use std::collections::HashMap;
+use storage::Database;
 use tauri::{LogicalSize, Manager, PhysicalSize, WebviewWindow};
 use tracing::warn;
 
@@ -91,30 +92,24 @@ fn current(app: &tauri::AppHandle) -> Option<SavedWindow> {
 
 /// Saves the size when the window goes to the tray: the computer may be shut down without a quit.
 pub fn save_in_background(app: &tauri::AppHandle, state: &AppState) {
-    let Some(saved) = current(app) else {
-        return;
-    };
-    let db = state.db.clone();
-    state.rt.spawn(async move {
-        if let Err(e) = db
-            .set_app_setting(WINDOW_SETTING_KEY, &saved.to_json())
-            .await
-        {
-            warn!("Failed to save the window size: {e}");
-        }
-    });
+    if let Some(saved) = current(app) {
+        let db = state.db.clone();
+        state.rt.spawn(async move { save(&db, saved).await });
+    }
 }
 
 /// Saves the size on quit, before the process ends.
 pub fn save_sync(app: &tauri::AppHandle, state: &AppState) {
-    let Some(saved) = current(app) else {
-        return;
-    };
-    if let Err(e) = state.rt.block_on(
-        state
-            .db
-            .set_app_setting(WINDOW_SETTING_KEY, &saved.to_json()),
-    ) {
-        warn!("Failed to save the window size on quit: {e}");
+    if let Some(saved) = current(app) {
+        state.rt.block_on(save(&state.db, saved));
+    }
+}
+
+async fn save(db: &Database, window: SavedWindow) {
+    if let Err(e) = db
+        .set_app_setting(WINDOW_SETTING_KEY, &window.to_json())
+        .await
+    {
+        warn!("Failed to save the window size: {e}");
     }
 }

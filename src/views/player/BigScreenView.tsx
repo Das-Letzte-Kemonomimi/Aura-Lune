@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { getTranslations } from '../../i18n';
-import { useKaraokeVocals } from '../../hooks/useKaraokeVocals';
-import { useStageSize } from '../../hooks/useStageSize';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { SpectrumVisualizer } from '../../components/player/SpectrumVisualizer';
+import { useKaraokeVocals } from '../../hooks/useKaraokeVocals';
+import { useStableCallback } from '../../hooks/useStableCallback';
+import { useStageSize } from '../../hooks/useStageSize';
 import { cn } from '../../utils/cn';
 import { BigScreenBackdrop } from './bigscreen/BigScreenBackdrop';
 import { BigScreenHud } from './bigscreen/BigScreenHud';
@@ -13,234 +13,60 @@ import { BigScreenUpNextToast } from './bigscreen/BigScreenUpNextToast';
 import {
   cycleBackdropMode,
   cycleVisualMode,
+  hasOpenDialog,
   isTextInputTarget,
   resolveBigScreenShortcut,
+  type BigScreenShortcutAction,
 } from './bigscreen/bigScreenModel';
 import type { BigScreenViewProps } from './bigscreen/bigScreenTypes';
 import { useBigScreenLook } from './bigscreen/useBigScreenLook';
-
-export type { BigScreenViewProps } from './bigscreen/bigScreenTypes';
-
-const HUD_AUTO_HIDE_MS = 3500;
+import { useHudVisibility } from './bigscreen/useHudVisibility';
+import { isStreamTrack } from './sections/playerMoreModel';
 
 /** The full player: the Now Playing unit across the whole screen, with a panel beside the deck. */
 export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((allProps) => {
   // The countdown changes every second; only the lamps get it.
-  const { sleepTimerRemainingSec, sleepTimerTargetMode, ...props } = allProps;
-  const {
-    status,
-    title,
-    artist,
-    album,
-    coverUrl,
-    trackPath,
-    isRadioStream = false,
-    currentLang = 'en',
-    ambienceMode = 'off',
-    ambienceOpacity = 0.5,
-    onNext,
-    onClose,
-    visualMode,
-    onVisualModeChange,
-  } = props;
+  const { sleepTimerRemainingSec, sleepTimerTargetMode, onClose, ...props } = allProps;
+  const { status, queue, loc, language, nowPlayingVisualMode, handleSelectNowPlayingVisualMode } = props;
   const isPlaying = status.state === 'Playing';
+  const isRadioStream = isStreamTrack(status, props.filePath);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const stageSize = useStageSize(rootRef);
-
-  const t = getTranslations(currentLang);
-  const [showHud, setShowHud] = useState(true);
-  const {
-    backdropMode,
-    setBackdropMode,
-    ambienceEnabled,
-    setAmbienceEnabled,
-    ambientSpectrum,
-    setAmbientSpectrum,
-    pinHud,
-    setPinHud,
-    sidePanel,
-    setSidePanel,
-  } = useBigScreenLook();
+  const look = useBigScreenLook();
+  const { sidePanel, setSidePanel } = look;
+  const closePanel = useCallback(() => setSidePanel('none'), [setSidePanel]);
+  const { isVisible: showHud, wake, hold, isHeldBy, chromeHandlers } = useHudVisibility(isPlaying, look.pinHud);
 
   const vocals = useKaraokeVocals(sidePanel === 'karaoke', status.current_track?.track_id ?? null);
   // Without room for both, an open panel takes the place of the deck.
   const showDeck = sidePanel === 'none' || stageSize !== 'stack';
 
-  const hideTimerRef = useRef<number | null>(null);
-  const isPlayingRef = useRef(isPlaying);
-  const pinHudRef = useRef(pinHud);
-  const visualModeRef = useRef(visualMode);
-  const onVisualModeChangeRef = useRef(onVisualModeChange);
-  const isHoveringChromeRef = useRef(false);
-  const isFocusInChromeRef = useRef(false);
-  const isPopoverOpenRef = useRef(false);
-  const isInteractingRef = useRef(false);
-  const onCloseRef = useRef(onClose);
-
-  useLayoutEffect(() => {
-    isPlayingRef.current = isPlaying;
-    pinHudRef.current = pinHud;
-    visualModeRef.current = visualMode;
-    onVisualModeChangeRef.current = onVisualModeChange;
-    onCloseRef.current = onClose;
+  const actions: Record<BigScreenShortcutAction, () => void> = {
+    close: onClose,
+    cycleVisual: () => handleSelectNowPlayingVisualMode(cycleVisualMode(nowPlayingVisualMode)),
+    toggleLyrics: () => look.togglePanel('lyrics'),
+    toggleKaraoke: () => look.togglePanel('karaoke'),
+    toggleQueue: () => look.togglePanel('queue'),
+    cycleBackdrop: () => look.setBackdropMode(cycleBackdropMode),
+    togglePinHud: () => look.setPinHud((pinned) => !pinned),
+  };
+  const onKeyDown = useStableCallback((e: KeyboardEvent) => {
+    if (isTextInputTarget(e.target)) return;
+    const shortcut = resolveBigScreenShortcut(e);
+    // An open menu or dialog owns Escape, and no shortcut acts behind it.
+    if (!shortcut || isHeldBy('menu') || hasOpenDialog()) return;
+    // Escape during a drag on the waveform cancels the drag.
+    if (shortcut === 'close' && isHeldBy('press')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    wake();
+    actions[shortcut]();
   });
-
-  const resetHideTimer = useCallback(() => {
-    setShowHud(true);
-    if (hideTimerRef.current) {
-      window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-    if (pinHudRef.current || !isPlayingRef.current) {
-      return;
-    }
-    hideTimerRef.current = window.setTimeout(() => {
-      const hasOpenModal = typeof document !== 'undefined' && Boolean(document.querySelector('[role="dialog"]'));
-      if (
-        isPlayingRef.current &&
-        !pinHudRef.current &&
-        !isHoveringChromeRef.current &&
-        !isFocusInChromeRef.current &&
-        !isPopoverOpenRef.current &&
-        !isInteractingRef.current &&
-        !hasOpenModal
-      ) {
-        setShowHud(false);
-      }
-    }, HUD_AUTO_HIDE_MS);
-  }, []);
-
   useEffect(() => {
-    resetHideTimer();
-  }, [isPlaying, pinHud, resetHideTimer]);
-
-  const handleChromePointerEnter = useCallback(() => {
-    isHoveringChromeRef.current = true;
-    resetHideTimer();
-  }, [resetHideTimer]);
-
-  const handleChromePointerLeave = useCallback(() => {
-    isHoveringChromeRef.current = false;
-    resetHideTimer();
-  }, [resetHideTimer]);
-
-  const handleChromeFocusCapture = useCallback(() => {
-    isFocusInChromeRef.current = true;
-    resetHideTimer();
-  }, [resetHideTimer]);
-
-  const handleChromeBlurCapture = useCallback(
-    (e: React.FocusEvent<HTMLDivElement>) => {
-      const next = e.relatedTarget as Node | null;
-      if (!next || !e.currentTarget.contains(next)) {
-        isFocusInChromeRef.current = false;
-        resetHideTimer();
-      }
-    },
-    [resetHideTimer],
-  );
-
-  const chromeHandlers = useMemo<React.HTMLAttributes<HTMLDivElement>>(
-    () => ({
-      onPointerEnter: handleChromePointerEnter,
-      onPointerLeave: handleChromePointerLeave,
-      onFocusCapture: handleChromeFocusCapture,
-      onBlurCapture: handleChromeBlurCapture,
-    }),
-    [handleChromePointerEnter, handleChromePointerLeave, handleChromeFocusCapture, handleChromeBlurCapture],
-  );
-
-  const handlePopoverOpenChange = useCallback(
-    (open: boolean) => {
-      isPopoverOpenRef.current = open;
-      resetHideTimer();
-    },
-    [resetHideTimer],
-  );
-
-  const handleInteractingChange = useCallback(
-    (interacting: boolean) => {
-      isInteractingRef.current = interacting;
-      resetHideTimer();
-    },
-    [resetHideTimer],
-  );
-
-  const handleTogglePinHud = useCallback(() => {
-    setPinHud((prev) => !prev);
-  }, [setPinHud]);
-
-  const handleToggleAmbienceEnabled = useCallback(() => {
-    setAmbienceEnabled((prev) => !prev);
-  }, [setAmbienceEnabled]);
-
-  const handleToggleAmbientSpectrum = useCallback(() => {
-    setAmbientSpectrum((prev) => (prev === 'ribbon' ? 'off' : 'ribbon'));
-  }, [setAmbientSpectrum]);
-
-  const handleCloseSidePanel = useCallback(() => {
-    setSidePanel('none');
-  }, [setSidePanel]);
-
-  useEffect(() => {
-    const handleMouseMove = () => resetHideTimer();
-    window.addEventListener('mousemove', handleMouseMove);
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (isTextInputTarget(e.target)) return;
-      const shortcut = resolveBigScreenShortcut(e);
-      if (!shortcut) return;
-
-      // Let open modals or popovers own Escape and block background cinema shortcuts.
-      if (isPopoverOpenRef.current || Boolean(document.querySelector('[role="dialog"]'))) {
-        return;
-      }
-
-      if (shortcut === 'close' && isInteractingRef.current) {
-        return;
-      }
-
-      e.preventDefault();
-      e.stopPropagation();
-
-      switch (shortcut) {
-        case 'close':
-          onCloseRef.current();
-          return;
-        case 'cycleVisual':
-          onVisualModeChangeRef.current(cycleVisualMode(visualModeRef.current));
-          resetHideTimer();
-          return;
-        case 'toggleLyrics':
-          setSidePanel((prev) => (prev === 'lyrics' ? 'none' : 'lyrics'));
-          resetHideTimer();
-          return;
-        case 'toggleKaraoke':
-          setSidePanel((prev) => (prev === 'karaoke' ? 'none' : 'karaoke'));
-          resetHideTimer();
-          return;
-        case 'toggleQueue':
-          setSidePanel((prev) => (prev === 'queue' ? 'none' : 'queue'));
-          resetHideTimer();
-          return;
-        case 'cycleBackdrop':
-          setBackdropMode((prev) => cycleBackdropMode(prev));
-          resetHideTimer();
-          return;
-        case 'togglePinHud':
-          setPinHud((prev) => !prev);
-          return;
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('keydown', handleKeyDown, true);
-      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
-    };
-  }, [resetHideTimer, setBackdropMode, setPinHud, setSidePanel]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onKeyDown]);
 
   return (
     <div
@@ -252,46 +78,28 @@ export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((allProps)
       )}
     >
       <BigScreenBackdrop
-        mode={backdropMode}
-        coverUrl={coverUrl}
+        mode={look.backdropMode}
+        coverUrl={props.currentCover}
         isPlaying={isPlaying}
-        ambienceMode={ambienceMode}
-        ambienceOpacity={ambienceOpacity}
-        ambienceEnabled={ambienceEnabled}
+        ambienceMode={look.ambienceEnabled ? props.ambienceMode : 'off'}
+        ambienceOpacity={props.ambienceOpacity}
       />
 
       <BigScreenHud
-        isRadioStream={isRadioStream}
-        activeDspVibe={props.activeDspVibe}
-        visualMode={visualMode}
-        onVisualModeChange={onVisualModeChange}
-        onCreateStemProject={props.onCreateStemProject}
-        onMatchCover={props.onMatchCover}
-        onUploadCover={props.onUploadCover}
-        onApplyDspVibe={props.onApplyDspVibe}
-        onClose={onClose}
+        {...props}
+        look={look}
         showHud={showHud}
-        pinHud={pinHud}
-        onTogglePinHud={handleTogglePinHud}
-        t={t}
-        sidePanel={sidePanel}
-        onSelectSidePanel={setSidePanel}
-        backdropMode={backdropMode}
-        onSelectBackdropMode={setBackdropMode}
-        ambienceMode={ambienceMode}
-        ambienceEnabled={ambienceEnabled}
-        onToggleAmbienceEnabled={handleToggleAmbienceEnabled}
-        ambientSpectrum={ambientSpectrum}
-        onToggleAmbientSpectrum={handleToggleAmbientSpectrum}
-        onPopoverOpenChange={handlePopoverOpenChange}
+        canEditCover={!isRadioStream && !props.currentAlbum?.is_placeholder}
+        onClose={onClose}
+        onHold={hold}
         chromeHandlers={chromeHandlers}
       />
 
       <div className="relative z-10 min-h-0">
         {/* Rises from the top edge of the unit, behind the deck and the panel. */}
-        {ambientSpectrum === 'ribbon' && (
+        {look.ambientSpectrum === 'ribbon' && (
           <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -bottom-3 opacity-35 short:-bottom-2">
-            <SpectrumVisualizer minimal isPlaying={isPlaying} currentLang={currentLang} className="h-14 w-full" />
+            <SpectrumVisualizer minimal isPlaying={isPlaying} currentLang={language} className="h-14 w-full" />
           </div>
         )}
 
@@ -301,50 +109,15 @@ export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((allProps)
             showDeck && sidePanel !== 'none' ? 'grid-cols-[minmax(0,42fr)_minmax(0,58fr)]' : 'grid-cols-[minmax(0,1fr)]',
           )}
         >
-          {showDeck && (
-            <BigScreenStage
-              status={status}
-              title={title}
-              artist={artist}
-              coverUrl={coverUrl}
-              isCoverLoading={props.isCoverLoading}
-              activeTrackKeyBpm={props.activeTrackKeyBpm}
-              currentPlayingTrack={props.currentPlayingTrack}
-              dspBadgeTitle={props.dspBadgeTitle}
-              currentLang={currentLang}
-              visualMode={visualMode}
-              vinylRpm={props.vinylRpm}
-              onVinylRpmChange={props.onVinylRpmChange}
-              tapeType={props.tapeType}
-              onTapeTypeChange={props.onTapeTypeChange}
-              tapeSpeed={props.tapeSpeed}
-              onTapeSpeedChange={props.onTapeSpeedChange}
-              onPlayPause={props.onPlayPause}
-              onOpenLoFiModal={props.onOpenLoFiModal}
-              t={t}
-              showHud={showHud}
-            />
-          )}
+          {showDeck && <BigScreenStage {...props} showHud={showHud} />}
           {sidePanel !== 'none' && (
             <div className="min-h-0 min-w-0 overflow-hidden">
               <BigScreenSidePanel
+                {...props}
                 panel={sidePanel}
-                status={status}
-                title={title}
-                artist={artist}
-                album={album}
-                trackPath={trackPath}
-                currentLang={currentLang}
-                queue={props.queue}
-                albums={props.albums}
-                infinityQueue={props.infinityQueue}
-                onPlayQueueIndex={props.onPlayQueueIndex}
-                onCreateStemProject={props.onCreateStemProject}
-                onSeek={props.onSeek}
                 vocals={vocals}
-                t={t}
                 showHud={showHud}
-                onClose={handleCloseSidePanel}
+                onClose={closePanel}
               />
             </div>
           )}
@@ -353,68 +126,23 @@ export const BigScreenView: React.FC<BigScreenViewProps> = React.memo((allProps)
         {/* Names the next song in the last 10 seconds, while the controls are hidden. */}
         <BigScreenUpNextToast
           enabled={isPlaying && !showHud && sidePanel !== 'queue' && !isRadioStream}
-          fallbackPositionMs={status.position_ms}
-          durationMs={status.duration_ms}
-          isRadioStream={isRadioStream}
-          queue={props.queue}
+          status={status}
+          queue={queue}
           albums={props.albums}
-          onNext={onNext}
-          t={t}
+          onNext={props.handleNext}
+          loc={loc}
         />
       </div>
 
       <BigScreenUnit
-        status={status}
-        title={title}
-        artist={artist}
-        currentPlayingTrack={props.currentPlayingTrack}
-        currentAlbum={props.currentAlbum}
+        {...props}
         isRadioStream={isRadioStream}
-        cleanLiveTitle={props.cleanLiveTitle}
-        nowPlayingPlaylist={props.nowPlayingPlaylist}
-        handleOpenAlbumInLibrary={props.handleOpenAlbumInLibrary}
-        activeTrackKeyBpm={props.activeTrackKeyBpm}
-        dspCombination={props.dspCombination}
-        currentLang={currentLang}
-        waveformPeaks={props.waveformPeaks}
-        waveformBands={props.waveformBands}
-        waveformZoom={props.waveformZoom}
-        isWaveformLoading={props.isWaveformLoading}
-        loopPointA={props.loopPointA}
-        loopPointB={props.loopPointB}
-        currentBookmark={props.currentBookmark}
-        trackBookmarks={props.trackBookmarks}
-        onSeek={props.onSeek}
-        onSeekPreview={props.onSeekPreview}
-        onSeekCommit={props.onSeekCommit}
-        onSeekCancel={props.onSeekCancel}
-        setIsAudioPathModalOpen={props.setIsAudioPathModalOpen}
-        setIsLoopEditorOpen={props.setIsLoopEditorOpen}
-        handleToggleStopAfterCurrent={props.handleToggleStopAfterCurrent}
-        handleCancelSleepTimer={props.handleCancelSleepTimer}
-        showMessage={props.showMessage}
         sleepTimerRemainingSec={sleepTimerRemainingSec}
         sleepTimerTargetMode={sleepTimerTargetMode}
-        queue={props.queue}
-        volumeUnit={props.volumeUnit}
-        onPrev={props.onPrev}
-        onPlayPause={props.onPlayPause}
-        onNext={onNext}
-        onVolumeChange={props.onVolumeChange}
-        onToggleMute={props.onToggleMute}
-        formatVolumeValue={props.formatVolumeValue}
-        onToggleVolumeUnit={props.onToggleVolumeUnit}
-        onToggleShuffle={props.onToggleShuffle}
-        onCycleLoopMode={props.onCycleLoopMode}
-        onSaveBookmark={props.onSaveBookmark}
-        onToggleFavorite={props.onToggleFavorite}
-        t={t}
         showHud={showHud}
-        onInteractingChange={handleInteractingChange}
+        onHold={hold}
         chromeHandlers={chromeHandlers}
       />
     </div>
   );
 });
-
-BigScreenView.displayName = 'BigScreenView';

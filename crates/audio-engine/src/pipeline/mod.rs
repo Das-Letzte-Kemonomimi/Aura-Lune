@@ -38,6 +38,7 @@ pub use snapshot::EngineStatusSnapshot;
 
 use crate::analyser::Analyser;
 use crate::debounce::Debouncer;
+use crate::elements::{self, set_passthrough};
 use crate::error::AudioEngineError;
 use crate::sync::LockExt;
 use domain::analysis::{StemMixerState, StemSeparationData};
@@ -49,11 +50,10 @@ use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 use domain::replaygain::{ReplayGainConfig, ReplayGainMode};
 use domain::silence::SilenceTrimmingConfig;
 use domain::{PlaybackState, StemChannel};
-use dsp_api::{DspCapabilities, DspEngine, DspParams};
+use dsp_api::{DspEngine, DspParams};
+use graph::Graph;
 use gst::prelude::*;
-use gst_base::prelude::BaseTransformExt;
 use gstreamer as gst;
-use gstreamer_base as gst_base;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -64,9 +64,11 @@ use tracing::{debug, error, info, warn};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EosTicket {
     load_generation: u64,
-    source_gen: u64,
-    seek_seq: u64,
+    ended: PlayPoint,
 }
+
+/// The source that plays and the last seek in it: a new value means the listener is somewhere else.
+type PlayPoint = (u64, u64);
 
 /// Events emitted by the player bus.
 #[derive(Debug, Clone, PartialEq)]
@@ -93,6 +95,7 @@ pub enum PlayerEvent {
 }
 
 /// Where playback is: its state, its position and a seek in progress.
+#[derive(Default)]
 struct TransportState {
     state: PlaybackState,
     cached_duration: Option<Duration>,
@@ -101,22 +104,50 @@ struct TransportState {
     /// Deferred seek target stored while the pipeline was `State::Null` (or unprerolled),
     /// applied silently in `State::Paused` before transitioning to `Playing`.
     pending_seek: Option<Duration>,
-    /// True while volume is held at `0.0` waiting for `MessageView::AsyncDone` to finish `pending_seek`.
-    deferred_seek_muted: bool,
-    deferred_seek_started_at: Option<Instant>,
+    /// Since when the volume is held at `0.0`, waiting for `MessageView::AsyncDone` to finish
+    /// `pending_seek`. `None` while it is not.
+    muted_for_seek_since: Option<Instant>,
     /// The end-of-track fade has lowered the volume, see `end_fade.rs`.
     end_fading: bool,
     /// Stream `concat` switched to while a track change was under way, see `complete_handover`.
     deferred_handover: Option<gst::GroupId>,
-    /// `source_gen` and `seek_seq` of a track that ended while a track change was under way, see
-    /// `retry_deferred_eos`.
-    deferred_eos: Option<(u64, u64)>,
+    /// A track that ended while a track change was under way, see `retry_deferred_eos`.
+    deferred_eos: Option<PlayPoint>,
     seek_seq: u64,
-    source_gen: u64,
     crossfade_duration_ms: u64,
 }
 
+impl TransportState {
+    /// From now on the track is at `media` when the output clock reads `sink`.
+    fn rebase(&mut self, media: Duration, sink: Duration) {
+        self.base_media_pos = media;
+        self.base_sink_pts = sink;
+    }
+
+    /// Nothing plays any more, and nothing is known about the source that did.
+    fn reset(&mut self) {
+        self.state = PlaybackState::Stopped;
+        self.cached_duration = None;
+        self.rebase(Duration::ZERO, Duration::ZERO);
+        self.pending_seek = None;
+        self.muted_for_seek_since = None;
+    }
+
+    /// The seek to `target` waits, muted, until the pipeline is ready for it (`AsyncDone`).
+    fn defer_seek(&mut self, target: Duration) {
+        self.rebase(target, target);
+        self.pending_seek = Some(target);
+        self.muted_for_seek_since = Some(Instant::now());
+    }
+
+    /// Whether a seek has not landed yet, so the position is a promise.
+    fn is_seeking(&self) -> bool {
+        self.pending_seek.is_some() || self.muted_for_seek_since.is_some()
+    }
+}
+
 /// The sound settings as the listener chose them; the elements follow.
+#[derive(Default)]
 struct EffectsState {
     equalizer_state: EqualizerState,
     eq_preamp_db: f64,
@@ -132,61 +163,90 @@ struct EffectsState {
     crossfeed_config: CrossfeedConfig,
     silence_trimming_config: SilenceTrimmingConfig,
     reverb_enabled: bool,
-    reverb_room_size: f64,
-    reverb_damping: f64,
-    reverb_width: f64,
-    reverb_level: f64,
 }
 
-/// What is loaded: a track with its decoders, or the stems of one.
+/// What feeds the pipeline.
+#[derive(Default)]
+enum Loaded {
+    #[default]
+    Nothing,
+    /// The decoders of the playing track and its neighbour at a track change.
+    Track(Box<deck::Deck>),
+    /// The stems of a track, or a Stem Project.
+    Stems(StemMixerHandles),
+}
+
+impl Loaded {
+    /// Takes it out of the pipeline, which must be in `Null`.
+    fn remove(self) {
+        match self {
+            Self::Nothing => {}
+            Self::Track(deck) => {
+                deck.remove();
+            }
+            Self::Stems(stems) => stems.remove(),
+        }
+    }
+}
+
+/// What is loaded, and what it belongs to.
 #[derive(Default)]
 struct SourceState {
-    /// The decoders of the playing track and its neighbour at a track change (not used for stems).
-    deck: Option<deck::Deck>,
+    loaded: Loaded,
     current_uri: Option<String>,
     /// URI of the track a section of which is being looped (A-B), see `set_section_loop`.
     looped_section_uri: Option<String>,
-    stem_mixer_elements: Option<StemMixerHandles>,
     stem_mixer_state: StemMixerState,
     original_track_uri: Option<String>,
     active_stem_project_id: Option<i64>,
 }
 
-/// Internal state of the audio pipeline.
+impl SourceState {
+    fn deck(&self) -> Option<&deck::Deck> {
+        match &self.loaded {
+            Loaded::Track(deck) => Some(deck),
+            _ => None,
+        }
+    }
+
+    fn deck_mut(&mut self) -> Option<&mut deck::Deck> {
+        match &mut self.loaded {
+            Loaded::Track(deck) => Some(deck),
+            _ => None,
+        }
+    }
+
+    fn stems(&self) -> Option<&StemMixerHandles> {
+        match &self.loaded {
+            Loaded::Stems(stems) => Some(stems),
+            _ => None,
+        }
+    }
+
+    /// Forgets what is loaded. The caller takes it out of the pipeline.
+    fn unload(&mut self) -> Loaded {
+        self.current_uri = None;
+        std::mem::take(&mut self.loaded)
+    }
+}
+
+/// What changes while the player runs. Everything that stays the same is in [`Graph`].
 struct PipelineInner {
+    graph: Arc<Graph>,
     transport: TransportState,
     effects: EffectsState,
     source: SourceState,
-    pipeline: gst::Pipeline,
-    queue_in: gst::Element,
-    _audioconvert_in: gst::Element,
-    dsp: crate::dsp_node::AuraluneDsp,
-    freeverb: Option<gst::Element>,
-    equalizer: gst::Element,
-    peq_preamp: gst::Element,
-    peq_equalizer: gst::Element,
-    /// Dedicated low-shelf stage for Bass Boost (independent of the graphic EQ and the PEQ).
-    bass_boost: gst::Element,
-    compressor: gst::Element,
-    compressor_makeup: gst::Element,
-    _saturator: gst::Element,
-    saturator_config: probes::SaturatorControl,
-    bs2b: Option<gst::Element>,
-    /// Desired bs2b passthrough, read by `probes::install_crossfeed_passthrough_guard`.
-    crossfeed_bypass: Arc<AtomicBool>,
-    rglimiter: gst::Element,
-    volume: gst::Element,
-    queue_sink: gst::Element,
-    sink: gst::Element,
-    audio_buffer_ms: u64,
-    dsp_block_size: usize,
     dsp_params: DspParams,
-    cached_capabilities: DspCapabilities,
     last_active_dsp: Option<DspParams>,
-    _stereo_widener: gst::Element,
-    stereo_widener_config: probes::WidenerControl,
-    /// Depth the output is dithered at right now, 0 for none, see `probes::install_dither`.
-    dither_bits: Arc<AtomicU32>,
+}
+
+/// `value` moved into `range`, or `fallback` when it is not a number.
+pub(crate) fn clamp_finite(value: f64, range: std::ops::RangeInclusive<f64>, fallback: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(*range.start(), *range.end())
+    } else {
+        fallback
+    }
 }
 
 struct StemMixerHandles {
@@ -201,37 +261,45 @@ struct StemMixerHandles {
 
 impl StemMixerHandles {
     /// Stops the mixer and takes all of it, however much is there yet, out of the pipeline.
-    fn remove(&self, pipeline: &gst::Pipeline) {
-        let ends = [&self.audiomixer, self.gain.element()];
+    fn remove(self) {
         let _ = self.audiomixer.set_state(gst::State::Null);
+        let ends = [&self.audiomixer, self.gain.element()];
         for element in self.stem_elements.iter().chain(ends) {
-            let _ = element.set_state(gst::State::Null);
-            let _ = pipeline.remove(element);
+            elements::discard(element);
         }
     }
 }
 
 impl PipelineInner {
-    /// The element `freeverb` is linked after: the output queue, so reverb (like the other
-    /// steady effects downstream) is applied in the sink-paced thread and heard sooner.
-    fn reverb_upstream(&self) -> &gst::Element {
-        &self.queue_sink
+    /// Pushes the stored graphic EQ gains to the filter, or flat gains while the EQ is off,
+    /// so a disabled equaliser never colours the sound. The preamp follows along.
+    fn apply_equalizer(&self) {
+        let eq = &self.effects.equalizer_state;
+        // While the bands change one by one, the quieter of the two preamps applies: neither the old
+        // nor the new boosts meet a level that is too loud for them.
+        let (old, new) = (self.preamp_volume(), self.wanted_preamp_volume());
+        self.set_preamp_volume(old.min(new));
+        set_passthrough(&self.graph.equalizer, !eq.enabled);
+        for (i, &gain) in eq.bands.iter().enumerate() {
+            let gain = if eq.enabled { gain } else { 0.0 };
+            self.graph.equalizer.set_property(&format!("band{i}"), gain);
+        }
+        self.set_preamp_volume(new);
     }
 
-    /// Pushes the stored graphic EQ gains to the filter, or flat gains while the EQ is off,
-    /// so a disabled equaliser never colours the sound.
-    fn apply_equalizer_bands(&self) {
-        for i in 0..10 {
-            let val = if self.effects.equalizer_state.enabled {
-                self.effects.equalizer_state.bands[i]
-            } else {
-                0.0
-            };
-            self.equalizer.set_property(&format!("band{i}"), val);
-        }
+    fn preamp_volume(&self) -> f64 {
+        self.graph.peq_preamp.property("volume")
+    }
+
+    fn set_preamp_volume(&self, volume: f64) {
+        self.graph.peq_preamp.set_property("volume", volume);
     }
 
     fn update_preamp_volume(&self) {
+        self.set_preamp_volume(self.wanted_preamp_volume());
+    }
+
+    fn wanted_preamp_volume(&self) -> f64 {
         let total_db = domain::equalizer::combined_preamp_db(
             self.effects.user_preamp_db,
             self.effects.equalizer_state.enabled,
@@ -239,8 +307,7 @@ impl PipelineInner {
             self.effects.parametric_eq_state.enabled,
             self.effects.parametric_eq_state.preamp_db,
         );
-        let linear = 10.0f64.powf(total_db / 20.0);
-        self.peq_preamp.set_property("volume", linear);
+        10.0f64.powf(total_db / 20.0)
     }
 
     /// Whether the limiter should run, from the user switch and the ReplayGain settings.
@@ -255,7 +322,8 @@ impl PipelineInner {
     /// The only writer of `rglimiter.enabled`: every limiter or ReplayGain change goes through here,
     /// so the order of those changes no longer decides the result.
     fn apply_limiter_state(&self) {
-        self.rglimiter
+        self.graph
+            .rglimiter
             .set_property("enabled", self.effective_limiter_enabled());
     }
 }
@@ -307,6 +375,7 @@ impl Drop for ManualSwitchGuard {
 /// Thread-safe audio pipeline controller.
 #[derive(Clone)]
 pub struct AudioEngine {
+    graph: Arc<Graph>,
     inner: Arc<Mutex<PipelineInner>>,
     queue: Arc<Mutex<PlaybackQueue>>,
     stop_after_current: Arc<AtomicBool>,
@@ -317,7 +386,7 @@ pub struct AudioEngine {
     fade_generation: Arc<AtomicU64>,
     /// Generation owning the currently active equal-power fade-in (0 when idle).
     fading_in_gen: Arc<AtomicU64>,
-    /// Lock-free mirror of `PipelineInner.source_gen`, incremented on teardown/stop.
+    /// Number of the source that plays. Changed only while holding `inner`, read without it.
     source_gen: Arc<AtomicU64>,
     /// Bumped on every `load_uri` call so superseded async provider resolutions never overwrite a newer track switch.
     load_generation: Arc<AtomicU64>,
@@ -338,18 +407,12 @@ pub struct AudioEngine {
     /// Number of manual Next/Previous switches in progress; the end-of-track handler stands aside
     /// while it is not zero, so one track change never moves the queue twice.
     manual_switches: Arc<AtomicU32>,
-    /// Applies the fades, and the user's volume too unless `stream_volume` does.
-    volume_element: gst::Element,
-    /// The sink, when it applies the user's volume after its own buffer (see `sink::stream_volume`).
-    stream_volume: Option<gst::Element>,
-    /// Generation of the user's volume ramp. The same counter as `fade_generation` unless
-    /// `stream_volume` is set.
+    /// Generation of the user's volume ramp. The same counter as `fade_generation` unless the sink
+    /// applies the user's volume.
     ramp_generation: Arc<AtomicU64>,
     atomic_volume: Arc<AtomicU64>,
     /// Persistent fader worker handle (exits cleanly when the last engine clone drops).
-    volume_fader: Option<volume_fader::VolumeFader>,
-    /// Fast lock-free mirror of `silence_trimming_config.enabled` checked on every ticker frame.
-    silence_trimming_enabled: Arc<AtomicBool>,
+    volume_fader: volume_fader::VolumeFader,
     /// Latched by the clip probes (`probes::install_clip_probes`) when a sample exceeds 0 dBFS.
     clip_latched: Arc<AtomicBool>,
     /// Output device picked by the user (`None` = system default), see `output.rs`.
@@ -372,9 +435,7 @@ pub struct AudioEngine {
 /// Releases the GStreamer resources safely when the pipeline controller is dropped.
 impl Drop for PipelineInner {
     fn drop(&mut self) {
-        let _ = self.pipeline.set_state(gst::State::Null);
-        if let Some(deck) = self.source.deck.take() {
-            deck.remove(&self.pipeline);
-        }
+        let _ = self.graph.pipeline.set_state(gst::State::Null);
+        std::mem::take(&mut self.source.loaded).remove();
     }
 }

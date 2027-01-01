@@ -23,31 +23,25 @@ pub struct LibraryFolderDto {
 
 async fn folder_list(state: &AppState) -> Result<Vec<LibraryFolderDto>, CommandError> {
     let roots = load_scan_roots(&state.db).await;
-    let checked = tokio::task::spawn_blocking(move || {
-        roots
-            .into_iter()
-            .map(|root| {
-                let available = library::is_folder_available(&root);
-                (root.display().to_string(), available)
+    let described: Vec<_> = roots
+        .into_iter()
+        .map(|root| {
+            let db = state.db.clone();
+            tokio::spawn(async move {
+                let path = root.display().to_string();
+                let available =
+                    tokio::task::spawn_blocking(move || library::is_folder_available(&root));
+                Ok::<_, CommandError>(LibraryFolderDto {
+                    track_count: db.count_tracks_under(&path).await?.max(0) as u64,
+                    available: available.await?,
+                    path,
+                })
             })
-            .collect::<Vec<_>>()
-    })
-    .await?;
-    let counts: Vec<_> = checked
-        .iter()
-        .map(|(path, _)| {
-            let (db, path) = (state.db.clone(), path.clone());
-            tokio::spawn(async move { db.count_tracks_under(&path).await })
         })
         .collect();
-    let mut folders = Vec::with_capacity(checked.len());
-    for ((path, available), count) in checked.into_iter().zip(counts) {
-        let track_count = count.await??.max(0) as u64;
-        folders.push(LibraryFolderDto {
-            path,
-            track_count,
-            available,
-        });
+    let mut folders = Vec::with_capacity(described.len());
+    for folder in described {
+        folders.push(folder.await??);
     }
     Ok(folders)
 }

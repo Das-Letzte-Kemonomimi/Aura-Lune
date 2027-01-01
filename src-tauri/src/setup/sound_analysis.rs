@@ -113,16 +113,15 @@ impl SoundAnalysis {
             PAUSE_BETWEEN_TRACKS,
             |track| {
                 self.worker.set_running(true);
-                if encoder.is_none() {
+                let encoder = if let Some(loaded) = &encoder {
+                    loaded
+                } else {
                     info!("Analysing the sound of the library");
                     let loaded = AudioEncoder::load(model_file)
                         .map_err(|e| ClipError::Model(e.to_string()))?;
-                    encoder = Some(loaded);
-                }
-                match &encoder {
-                    Some(encoder) => embed_track(encoder, track),
-                    None => Err(ClipError::Model("the model did not load".to_string())),
-                }
+                    encoder.insert(loaded)
+                };
+                embed_track(encoder, track)
             },
         )
         .await;
@@ -151,10 +150,7 @@ pub async fn analyse_pending(
             .pending_embeddings(SOUND_MODEL_ID, after_id, BATCH)
             .await?;
         if batch.is_empty() {
-            for track in &doubtful {
-                db.save_embedding(track, SOUND_MODEL_ID, None).await?;
-            }
-            return Ok(());
+            return mark_unreadable(db, &mut doubtful).await;
         }
         for track in batch {
             if !keep_going() {
@@ -167,35 +163,52 @@ pub async fn analyse_pending(
             let result = embed(&track);
             // This future runs on the worker's own thread, so sleeping blocks nothing else.
             std::thread::sleep(pause);
-            let embedding = match result {
-                Ok(embedding) => {
-                    for failed in doubtful.drain(..) {
-                        db.save_embedding(&failed, SOUND_MODEL_ID, None).await?;
-                    }
-                    Some(embedding)
-                }
-                Err(ClipError::File(reason)) => {
-                    debug!("Cannot analyse track {}: {reason}", track.id);
-                    None
-                }
-                Err(ClipError::Later(reason)) => {
-                    debug!("Will analyse track {} another time: {reason}", track.id);
-                    continue;
-                }
-                Err(ClipError::Run(reason)) => {
-                    warn!("The sound model failed on track {}: {reason}", track.id);
-                    doubtful.push(track);
-                    if doubtful.len() == RUN_FAILURES_IN_A_ROW {
-                        return Err(PassError::Model(reason));
-                    }
-                    continue;
-                }
-                Err(ClipError::Model(reason)) => return Err(PassError::Model(reason)),
-            };
-            db.save_embedding(&track, SOUND_MODEL_ID, embedding.as_deref())
-                .await?;
+            keep_result(db, track, result, &mut doubtful).await?;
         }
     }
+}
+
+/// Saves what came out of one track. An error ends the pass.
+async fn keep_result(
+    db: &Database,
+    track: PendingEmbedding,
+    result: Result<Vec<f32>, ClipError>,
+    doubtful: &mut Vec<PendingEmbedding>,
+) -> Result<(), PassError> {
+    match result {
+        Ok(embedding) => {
+            mark_unreadable(db, doubtful).await?;
+            db.save_embedding(&track, SOUND_MODEL_ID, Some(&embedding))
+                .await?;
+        }
+        Err(ClipError::File(reason)) => {
+            debug!("Cannot analyse track {}: {reason}", track.id);
+            db.save_embedding(&track, SOUND_MODEL_ID, None).await?;
+        }
+        Err(ClipError::Later(reason)) => {
+            debug!("Will analyse track {} another time: {reason}", track.id);
+        }
+        Err(ClipError::Run(reason)) => {
+            warn!("The sound model failed on track {}: {reason}", track.id);
+            doubtful.push(track);
+            if doubtful.len() == RUN_FAILURES_IN_A_ROW {
+                return Err(PassError::Model(reason));
+            }
+        }
+        Err(ClipError::Model(reason)) => return Err(PassError::Model(reason)),
+    }
+    Ok(())
+}
+
+/// Records that these tracks cannot be analysed, so that they are not tried again.
+async fn mark_unreadable(
+    db: &Database,
+    tracks: &mut Vec<PendingEmbedding>,
+) -> Result<(), PassError> {
+    for track in tracks.drain(..) {
+        db.save_embedding(&track, SOUND_MODEL_ID, None).await?;
+    }
+    Ok(())
 }
 
 /// The average embedding of one or two clips of the track.

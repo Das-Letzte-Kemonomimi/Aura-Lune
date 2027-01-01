@@ -20,7 +20,7 @@ const GLOW_BOX = stageBox(RECORD.center.x - GLOW_SIZE / 2, RECORD.center.y - GLO
 const DISH_SIZE = RECORD.diameter + DISH_RIM * 2;
 const DISH_BOX = stageBox(RECORD.center.x - DISH_SIZE / 2, RECORD.center.y - DISH_SIZE / 2, DISH_SIZE, DISH_SIZE);
 
-export interface VinylStageProps {
+interface VinylStageProps {
   coverUrl?: string | null;
   isCoverLoading?: boolean;
   isPlaying: boolean;
@@ -42,7 +42,8 @@ export interface VinylStageProps {
  * label, turning while playing, and a tonearm at the top right that tracks the song. The stage is square and
  * scales with its width.
  */
-const VinylStageBase: React.FC<VinylStageProps> = ({
+/** Memoised: all props are primitives or stable callbacks, so live-position re-renders of the parent skip it. */
+export const VinylStage = React.memo(function VinylStage({
   coverUrl,
   isCoverLoading,
   isPlaying,
@@ -52,7 +53,7 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
   onTogglePlayPause,
   label,
   className,
-}) => {
+}: VinylStageProps) {
   const [reduceMotion] = useState(prefersReducedMotion);
   const armAngle = tonearmAngle({ playing: isPlaying, rpm, progress });
 
@@ -70,17 +71,18 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
 
   return (
     <div className={cn('group relative w-full select-none', className)} style={{ aspectRatio: `${STAGE_W} / ${STAGE_H}` }}>
-      {/* Ambient glow taken from the cover. Static blur; only its opacity changes. */}
+      {/* Ambient glow taken from the cover. Its own layer holds the static blur; only the opacity changes. */}
       <div
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute overflow-hidden rounded-full blur-2xl transition-opacity duration-700',
+          'pointer-events-none absolute transform-gpu transition-opacity duration-ambient will-change-transform',
           isPlaying ? 'opacity-45' : 'opacity-20',
-          !coverUrl && 'bg-accent-gradient',
         )}
         style={GLOW_BOX}
       >
-        {coverUrl && <img src={coverUrl} alt="" draggable={false} decoding="async" className="size-full object-cover" />}
+        <div className={cn('size-full overflow-hidden rounded-full blur-2xl', !coverUrl && 'bg-accent-gradient')}>
+          {coverUrl && <img src={coverUrl} alt="" draggable={false} decoding="async" className="size-full object-cover" />}
+        </div>
       </div>
 
       {/* Platter dish under the record */}
@@ -91,7 +93,7 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
         style={DISH_BOX}
       />
 
-      <VinylRecord geometry={RECORD} coverUrl={coverUrl} isCoverLoading={isCoverLoading} isPlaying={isPlaying} platterRef={platterRef} />
+      <VinylRecord coverUrl={coverUrl} isCoverLoading={isCoverLoading} isPlaying={isPlaying} platterRef={platterRef} />
       <VinylTonearm angle={armAngle} isPlaying={isPlaying} />
 
       {onTogglePlayPause && (
@@ -100,12 +102,12 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
           onClick={onTogglePlayPause}
           aria-label={label}
           title={label}
-          // No lift, glow or filter from the base button styles: a filter here would re-composite the turning record.
-          className="group/play absolute inset-0 z-30 rounded-xl hover:translate-none hover:shadow-none hover:filter-none active:scale-100"
+          data-stationary
+          className="group/play absolute inset-0 z-30 rounded-xl"
         >
           {/* Play/pause hint over the centre of the record. */}
           <span
-            className="absolute top-1/2 flex size-11 -translate-1/2 items-center justify-center rounded-full bg-black/55 text-fg opacity-0 shadow-panel transition-opacity duration-200 group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
+            className="absolute top-1/2 flex size-11 -translate-1/2 items-center justify-center rounded-full bg-black/55 text-fg opacity-0 shadow-panel transition-opacity duration-base group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
             style={{ left: RECORD_CENTER_LEFT }}
           >
             {isPlaying ? <Pause className="size-5" fill="currentColor" /> : <Play className="size-5" fill="currentColor" />}
@@ -114,7 +116,4 @@ const VinylStageBase: React.FC<VinylStageProps> = ({
       )}
     </div>
   );
-};
-
-/** Memoised: all props are primitives or stable callbacks, so live-position re-renders of the parent skip it. */
-export const VinylStage = React.memo(VinylStageBase);
+});

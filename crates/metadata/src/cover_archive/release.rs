@@ -1,5 +1,6 @@
 //! The release cover of a song from YouTube.
 
+use super::stores::{deezer_art, itunes_art};
 use super::*;
 use domain::release_match::{ReleaseQuery, StoreRegion, StoreSong, WantedRelease};
 use serde_json::Value;
@@ -16,33 +17,31 @@ pub enum ReleaseCover {
     Unanswered,
 }
 
-fn text(value: &Value, name: &str) -> Option<String> {
-    Some(value.get(name)?.as_str()?.to_string())
-}
-
 fn itunes_song(entry: &Value) -> Option<StoreSong> {
-    let art = text(entry, "artworkUrl100")?;
+    let art = itunes_art(entry)?;
     Some(StoreSong {
-        title: text(entry, "trackName")?,
-        artist: text(entry, "artistName")?,
-        album: text(entry, "collectionName").unwrap_or_default(),
-        duration_ms: entry.get("trackTimeMillis")?.as_u64()?,
-        cover_url: art.replace("100x100bb.jpg", "1200x1200bb.jpg"),
-        thumbnail_url: art.replace("100x100bb.jpg", "300x300bb.jpg"),
+        title: entry["trackName"].as_str()?.to_string(),
+        artist: entry["artistName"].as_str()?.to_string(),
+        album: entry["collectionName"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string(),
+        duration_ms: entry["trackTimeMillis"].as_u64()?,
+        cover_url: art.full_url,
+        thumbnail_url: art.thumbnail_url,
     })
 }
 
 fn deezer_song(entry: &Value) -> Option<StoreSong> {
-    let album = entry.get("album")?;
-    let secure = |url: String| url.replacen("http://", "https://", 1);
-    let cover_url = secure(text(album, "cover_xl").or_else(|| text(album, "cover_big"))?);
+    let album = &entry["album"];
+    let art = deezer_art(album)?;
     Some(StoreSong {
-        title: text(entry, "title")?,
-        artist: text(entry.get("artist")?, "name")?,
-        album: text(album, "title").unwrap_or_default(),
-        duration_ms: entry.get("duration")?.as_u64()? * 1000,
-        thumbnail_url: text(album, "cover_medium").map_or_else(|| cover_url.clone(), secure),
-        cover_url,
+        title: entry["title"].as_str()?.to_string(),
+        artist: entry["artist"]["name"].as_str()?.to_string(),
+        album: album["title"].as_str().unwrap_or_default().to_string(),
+        duration_ms: entry["duration"].as_u64()? * 1000,
+        cover_url: art.full_url,
+        thumbnail_url: art.thumbnail_url,
     })
 }
 
@@ -94,13 +93,8 @@ impl CoverArtArchiveClient {
             region.country()
         );
         let json = self.get_release_json(&url, region).await?;
-        Some(
-            json.get("results")?
-                .as_array()?
-                .iter()
-                .filter_map(itunes_song)
-                .collect(),
-        )
+        let songs = json["results"].as_array()?.iter();
+        Some(songs.filter_map(itunes_song).collect())
     }
 
     async fn deezer_songs(
@@ -114,34 +108,14 @@ impl CoverArtArchiveClient {
             self.deezer_base_url,
             urlencoding::encode(&term)
         );
-        // Over its request limit Deezer answers "200 OK" with an error instead of `data`.
         let json = self.get_release_json(&url, region).await?;
-        Some(
-            json.get("data")?
-                .as_array()?
-                .iter()
-                .filter_map(deezer_song)
-                .collect(),
-        )
+        let songs = json["data"].as_array()?.iter();
+        Some(songs.filter_map(deezer_song).collect())
     }
 
     async fn get_release_json(&self, url: &str, region: StoreRegion) -> Option<Value> {
-        let request = self
-            .http
-            .client()
-            .ok()?
-            .get(url)
-            .header(reqwest::header::ACCEPT_LANGUAGE, region.language());
-        self.note_sent();
-        let answer = tokio::time::timeout(FAST_SEARCH_TIMEOUT, async {
-            let response = request.send().await.ok()?.error_for_status().ok()?;
-            response.json::<Value>().await.ok()
-        });
-        let json = answer.await.ok()??;
-        if json.get("error").is_some() {
-            return None;
-        }
-        self.note_answer();
-        Some(json)
+        let request = self.http.client().ok()?.get(url);
+        self.ask_store(request.header(reqwest::header::ACCEPT_LANGUAGE, region.language()))
+            .await
     }
 }

@@ -1,50 +1,38 @@
-import React from 'react';
-import { Wand2 } from '../../../components/ui/icons';
-import { Badge, ToggleCard } from '../../../components/ui';
+import { Wand2 } from '../../ui/icons';
+import { Badge, ToggleCard } from '../../ui';
 import type { ExportFormProps } from './ExportForm';
 
-export type TranscodeDspOptionProps = Pick<
-  ExportFormProps,
-  'transcodeApplyDsp' | 'onTranscodeApplyDspChange' | 'loc' | 'status' | 'reverbEnabled' | 'reverbLevel'
->;
-
-export const TranscodeDspOption: React.FC<TranscodeDspOptionProps> = ({
-  loc,
-  onTranscodeApplyDspChange,
-  reverbEnabled,
-  reverbLevel,
-  status,
-  transcodeApplyDsp,
-}) => {
-  const pitch = status.pitch_semitones ?? 0;
+/** Renders with the pitch, speed, reverb and equalizer of the player. */
+export function TranscodeDspOption({ loc, transcode, status, reverbEnabled, reverbLevel }: ExportFormProps) {
+  const pitch = status.pitch_semitones;
   return (
     <ToggleCard
-      icon={<Wand2 size={20} />}
+      icon={<Wand2 />}
       tone="cyan"
       title={loc.settings.transcodeApplyDsp}
       description={loc.settings.transcodeApplyDspDesc}
-      checked={transcodeApplyDsp}
-      onChange={onTranscodeApplyDspChange}
+      checked={transcode.transcodeApplyDsp}
+      onChange={transcode.setTranscodeApplyDsp}
     >
-      {transcodeApplyDsp && (
+      {transcode.transcodeApplyDsp && (
         <div className="flex flex-wrap gap-2">
           <Badge tone="cyan" mono>
-            Pitch: {pitch > 0 ? '+' : ''}
+            {loc.dsp.pitchShort}: {pitch > 0 ? '+' : ''}
             {pitch.toFixed(1)} st
           </Badge>
           <Badge tone="cyan" mono>
-            Tempo: {(status.tempo_ratio ?? 1.0).toFixed(2)}x
+            {loc.dsp.tempoShort}: {status.tempo_ratio.toFixed(2)}x
           </Badge>
           <Badge tone="cyan" mono>
-            Speed: {(status.rate_ratio ?? 1.0).toFixed(2)}x
+            {loc.dsp.speed}: {status.rate_ratio.toFixed(2)}x
           </Badge>
           {reverbEnabled && (
             <Badge tone="cyan" mono>
-              Reverb: {Math.round(reverbLevel * 100)}%
+              {loc.audioPath.stages.reverb}: {Math.round(reverbLevel * 100)}%
             </Badge>
           )}
         </div>
       )}
     </ToggleCard>
   );
-};
+}

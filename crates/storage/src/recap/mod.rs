@@ -17,7 +17,30 @@ mod track_stats;
 pub use dto::*;
 
 use crate::{Database, StorageError};
-use domain::recap_range::ResolvedRange;
+use domain::recap_range::{ResolvedRange, local_date};
+
+/// `part` of `whole` as `0.0..=1.0`; 0 of nothing.
+fn share(part: i64, whole: i64) -> f64 {
+    if whole == 0 {
+        return 0.0;
+    }
+    part as f64 / whole as f64
+}
+
+/// `YYYY-MM` for a month numbered `year * 12 + month - 1`.
+fn month_label(index: i64) -> String {
+    format!(
+        "{:04}-{:02}",
+        index.div_euclid(12),
+        index.rem_euclid(12) + 1
+    )
+}
+
+/// The number of the month that `now_secs` falls in.
+fn month_number(now_secs: i64, utc_offset_min: i32) -> i64 {
+    let (year, month, _) = local_date(now_secs, utc_offset_min);
+    i64::from(year) * 12 + i64::from(month) - 1
+}
 
 impl Database {
     /// Builds the whole recap for a resolved range.

@@ -4,33 +4,26 @@ use crate::{
     Database, LibraryComposition, LibraryFormatCount, MixCandidate, StorageError, TrackRecord,
 };
 use domain::youtube_url::video_id;
-use sqlx::Row;
 
 impl Database {
     /// Counts the tracks per file format, largest first.
     pub async fn library_composition(&self) -> Result<LibraryComposition, StorageError> {
-        let rows = sqlx::query(
+        let formats: Vec<LibraryFormatCount> = sqlx::query_as(
             r#"
-            SELECT UPPER(COALESCE(NULLIF(format, ''), 'OTHER')) AS name,
-                   COUNT(*) AS track_count
+            SELECT UPPER(COALESCE(NULLIF(format, ''), 'OTHER')) AS format,
+                   COUNT(*) AS count
             FROM tracks
-            GROUP BY name
-            ORDER BY track_count DESC, name;
+            GROUP BY 1
+            ORDER BY 2 DESC, 1;
             "#,
         )
         .fetch_all(&self.pool)
         .await?;
 
-        let mut composition = LibraryComposition::default();
-        for row in rows {
-            let count: i64 = row.get("track_count");
-            composition.total_tracks += count;
-            composition.formats.push(LibraryFormatCount {
-                format: row.get("name"),
-                count,
-            });
-        }
-        Ok(composition)
+        Ok(LibraryComposition {
+            total_tracks: formats.iter().map(|format| format.count).sum(),
+            formats,
+        })
     }
 
     /// Lists the songs that were downloaded from YouTube and belong to no real album.

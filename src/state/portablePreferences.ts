@@ -18,7 +18,6 @@ export const SETTINGS_PREFERENCES: readonly string[] = [
   'auralune_bigscreen_backdrop',
   'auralune_bigscreen_pin_hud',
   'auralune_bigscreen_side_panel',
-  'auralune_button_glow_enabled',
   'auralune_counter_remaining',
   'auralune_custom_radio_stations',
   'auralune_desktop_lyrics_collapsed',

@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Card, Chip, IconButton, StatusDot, TextField } from '../../../components/ui';
 import { Sparkles } from '../../../components/ui/icons';
+import { useStableCallback } from '../../../hooks/useStableCallback';
 import type { Translations } from '../../../i18n';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
@@ -66,41 +67,30 @@ export const PreampControl: React.FC<PreampControlProps> = ({
   // Text being typed in the dB field; `null` while the field mirrors the live value.
   const [draft, setDraft] = useState<string | null>(null);
 
-  // The wheel listener is attached once; it reads the latest values through this ref.
-  const latestRef = useRef({ preampDb, onPreampChange });
-  useEffect(() => {
-    latestRef.current = { preampDb, onPreampChange };
+  const onWheel = useStableCallback((e: WheelEvent) => {
+    const delta = wheelPreampStep(e.deltaY, e);
+    if (!delta) return;
+    e.preventDefault();
+    onPreampChange(stepPreampDb(preampDb, delta));
   });
-
   useEffect(() => {
     const el = sliderRef.current;
     if (!el) return;
     // Native listener: React's onWheel is passive, so it could not stop the page from scrolling.
-    const onWheel = (e: WheelEvent) => {
-      const delta = wheelPreampStep(e.deltaY, e);
-      if (!delta) return;
-      e.preventDefault();
-      const { preampDb: current, onPreampChange: send } = latestRef.current;
-      send(stepPreampDb(current, delta));
-    };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [onWheel]);
 
-  const updateFromPointer = useCallback(
-    (clientY: number, shiftKey: boolean) => {
-      const track = trackRef.current;
-      if (!track) return;
-      onPreampChange(verticalPointerToDb(clientY, track.getBoundingClientRect(), shiftKey));
-    },
-    [onPreampChange],
-  );
+  const updateFromPointer = (clientY: number, shiftKey: boolean) => {
+    const track = trackRef.current;
+    if (track) onPreampChange(verticalPointerToDb(clientY, track.getBoundingClientRect(), shiftKey));
+  };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.focus();
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(true);
     updateFromPointer(e.clientY, e.shiftKey);
   };
@@ -113,7 +103,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
     setDragging(false);
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -161,7 +151,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
         >
           <StatusDot
             tone={clipDetected ? 'red' : 'neutral'}
-            className={cn('size-2.5', clipDetected ? 'shadow-halo-sm shadow-accent-red/60' : 'opacity-40')}
+            className={cn('size-2.5', !clipDetected && 'opacity-40')}
           />
         </IconButton>
       </div>
@@ -228,7 +218,7 @@ export const PreampControl: React.FC<PreampControlProps> = ({
           <div
             aria-hidden="true"
             className={cn(
-              'pointer-events-none absolute left-1/2 flex h-10 w-6.5 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border bg-surface shadow-panel motion-safe:transition-[border-color,box-shadow,transform] motion-safe:duration-150',
+              'pointer-events-none absolute left-1/2 flex h-10 w-6.5 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border bg-surface shadow-panel transition-[border-color]',
               preampDb > 0
                 ? 'border-accent-pink'
                 : preampDb < 0

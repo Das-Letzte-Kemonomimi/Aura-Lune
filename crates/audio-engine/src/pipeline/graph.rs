@@ -1,23 +1,50 @@
 //! Builds the GStreamer pipeline graph (`AudioEngine::new`): elements, effect probes and links.
 
 use super::*;
+use crate::elements::{link_chain, make_f32_filter, make_with, pad};
+use gst::element_factory::ElementBuilder;
 
-fn set_passthrough(elem: &gst::Element) {
-    if let Ok(transform) = elem.clone().dynamic_cast::<gst_base::BaseTransform>() {
-        transform.set_passthrough(true);
-    }
+/// The elements of the player and the settings their probes read. Built once; what changes is in
+/// `PipelineInner`.
+pub(super) struct Graph {
+    pub(super) pipeline: gst::Pipeline,
+    /// Where the decoders or the stem mixer are linked in.
+    pub(super) queue_in_pad: gst::Pad,
+    pub(super) dsp: crate::dsp_node::AuraluneDsp,
+    /// The output queue, which `freeverb` is linked after, so reverb (like the other steady effects
+    /// downstream) is applied in the sink-paced thread and heard sooner.
+    pub(super) queue_sink: gst::Element,
+    pub(super) freeverb: Option<gst::Element>,
+    pub(super) equalizer: gst::Element,
+    pub(super) peq_preamp: gst::Element,
+    pub(super) peq_equalizer: gst::Element,
+    /// Dedicated low-shelf stage for Bass Boost (independent of the graphic EQ and the PEQ).
+    pub(super) bass_boost: gst::Element,
+    pub(super) compressor: gst::Element,
+    pub(super) compressor_makeup: gst::Element,
+    pub(super) saturator_config: probes::SaturatorControl,
+    pub(super) stereo_widener_config: probes::WidenerControl,
+    pub(super) bs2b: Option<gst::Element>,
+    /// Desired bs2b passthrough, read by `probes::install_crossfeed_passthrough_guard`.
+    pub(super) crossfeed_bypass: Arc<AtomicBool>,
+    pub(super) rglimiter: gst::Element,
+    /// Depth the output is dithered at right now, 0 for none, see `probes::install_dither`.
+    pub(super) dither_bits: Arc<AtomicU32>,
+    /// Applies the fades, and the user's volume too unless `stream_volume` does.
+    pub(super) volume: gst::Element,
+    pub(super) sink: gst::Element,
+    /// The sink, when it applies the user's volume after its own buffer (see `sink::stream_volume`).
+    pub(super) stream_volume: Option<gst::Element>,
 }
 
-fn make_element(factory: &'static str, name: &str) -> Result<gst::Element, AudioEngineError> {
-    gst::ElementFactory::make(factory)
-        .name(name)
-        .build()
-        .map_err(|_| AudioEngineError::MissingElement(factory))
-}
-
-fn link_pair(from: &gst::Element, to: &gst::Element, label: &str) -> Result<(), AudioEngineError> {
-    from.link(to)
-        .map_err(|_| AudioEngineError::ElementLink(format!("Failed to link {label}")))
+/// An element the player can do without.
+fn make_optional<'a>(
+    factory: &'static str,
+    configure: impl FnOnce(ElementBuilder<'a>) -> ElementBuilder<'a>,
+) -> Option<gst::Element> {
+    make_with(factory, configure)
+        .inspect_err(|e| warn!("{e} (gst-plugins-bad)"))
+        .ok()
 }
 
 fn init_gstreamer() -> Result<(), AudioEngineError> {
@@ -46,188 +73,90 @@ impl AudioEngine {
         let pipeline = gst::Pipeline::with_name("auralune-audio-pipeline");
 
         // Audio input buffer (decouples decoding from the DSP)
-        let queue_in = gst::ElementFactory::make("queue")
-            .name("queue_in")
-            .property("max-size-time", 500_000_000u64)
-            .property("max-size-buffers", 0u32)
-            .property("max-size-bytes", 0u32)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("queue"))?;
-        let audioconvert_in = make_element("audioconvert", "audioconvert_in")?;
-        let audioresample = make_element("audioresample", "audioresample")?;
-
+        let queue_in = make_with("queue", |queue| {
+            queue
+                .name("queue_in")
+                .property("max-size-time", 500_000_000u64)
+                .property("max-size-buffers", 0u32)
+                .property("max-size-bytes", 0u32)
+        })?;
+        let audioconvert_in = make_with("audioconvert", |e| e.name("audioconvert_in"))?;
+        let audioresample = make_with("audioresample", |e| e.name("audioresample"))?;
         // Force F32LE for the DSP processors
-        let capsfilter_dsp = gst::ElementFactory::make("capsfilter")
-            .name("capsfilter_dsp")
-            .property(
-                "caps",
-                gst::Caps::builder("audio/x-raw")
-                    .field("format", "F32LE")
-                    .field("layout", "interleaved")
-                    .build(),
-            )
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("capsfilter"))?;
-
+        let capsfilter_dsp = make_f32_filter()?;
         // Dedicated DSP element (Bypass / Rubber Band / SoundTouch)
         let dsp = crate::dsp_node::AuraluneDsp::new(Some("auralune_dsp"));
 
-        // Off by default (bit-perfect bypass)
-        let equalizer = make_element("equalizer-10bands", "equalizer_10bands")?;
-        set_passthrough(&equalizer);
+        // Audio output queue: 600 ms without an artificial min-threshold (0 = off),
+        // which removes micro-dropouts and timing stalls before the output sink.
+        let queue_sink = make_with("queue", |queue| {
+            queue
+                .name("queue_sink")
+                .property("max-size-time", 600_000_000u64)
+                .property("min-threshold-time", 0u64)
+                .property("max-size-buffers", 0u32)
+                .property("max-size-bytes", 0u32)
+        })?;
+        let freeverb = make_optional("freeverb", |reverb| {
+            reverb
+                .name("freeverb")
+                .property("level", 0.0f32)
+                .property("room-size", 0.5f32)
+                .property("damping", 0.2f32)
+                .property("width", 1.0f32)
+        });
 
-        let peq_preamp = gst::ElementFactory::make("volume")
-            .name("peq_preamp")
-            .property("volume", 1.0f64)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("volume"))?;
-        let peq_equalizer = gst::ElementFactory::make("equalizer-nbands")
-            .name("peq_equalizer")
-            .property("num-bands", 1u32)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("equalizer-nbands"))?;
-        set_passthrough(&peq_equalizer);
-
+        let equalizer = make_with("equalizer-10bands", |e| e.name("equalizer_10bands"))?;
+        let peq_preamp = make_with("volume", |e| {
+            e.name("peq_preamp").property("volume", 1.0f64)
+        })?;
+        let peq_equalizer = make_with("equalizer-nbands", |e| {
+            e.name("peq_equalizer").property("num-bands", 1u32)
+        })?;
         // Bass boost: its own 1-band low shelf, separate from the graphic EQ and the PEQ so that
-        // toggling it never touches the user's EQ settings. Passthrough until a boost is set.
-        let bass_boost = gst::ElementFactory::make("equalizer-nbands")
-            .name("bass_boost")
-            .property("num-bands", 1u32)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("equalizer-nbands"))?;
-        set_passthrough(&bass_boost);
-
-        // Dynamics Studio modules: compressor, makeup gain, saturator, stereo widener.
-        let compressor = match gst::ElementFactory::make("audiodynamic")
-            .name("compressor_dynamics")
-            .property_from_str("mode", "compressor")
-            .property_from_str("characteristics", "soft-knee")
-            .property("ratio", 3.0f32)
-            .property("threshold", 0.125f32)
-            .build()
-        {
-            Ok(c) => {
-                set_passthrough(&c);
-                c
-            }
-            Err(e) => {
-                warn!("audiodynamic element missing (gst-plugins-good): {:?}", e);
-                return Err(AudioEngineError::MissingElement("audiodynamic"));
-            }
-        };
-        let compressor_makeup = gst::ElementFactory::make("volume")
-            .name("compressor_makeup")
-            .property("volume", 1.0f64)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("volume"))?;
-
+        // toggling it never touches the user's EQ settings.
+        let bass_boost = make_with("equalizer-nbands", |e| {
+            e.name("bass_boost").property("num-bands", 1u32)
+        })?;
+        let compressor = make_with("audiodynamic", |e| {
+            e.name("compressor_dynamics")
+                .property_from_str("mode", "compressor")
+                .property_from_str("characteristics", "soft-knee")
+                .property("ratio", 3.0f32)
+                .property("threshold", 0.125f32)
+        })?;
+        // Off by default (bit-perfect bypass)
+        for effect in [&equalizer, &peq_equalizer, &bass_boost, &compressor] {
+            set_passthrough(effect, true);
+        }
+        let compressor_makeup = make_with("volume", |e| {
+            e.name("compressor_makeup").property("volume", 1.0f64)
+        })?;
         let (saturator, saturator_config) = probes::build_saturator()?;
         let (stereo_widener, stereo_widener_config) = probes::build_stereo_widener()?;
 
-        let volume = make_element("volume", "volume")?;
-
-        // Audio output queue: 600 ms without an artificial min-threshold (0 = off),
-        // which removes micro-dropouts and timing stalls before the output sink.
-        let queue_sink = gst::ElementFactory::make("queue")
-            .name("queue_sink")
-            .property("max-size-time", 600_000_000u64)
-            .property("min-threshold-time", 0u64)
-            .property("max-size-buffers", 0u32)
-            .property("max-size-bytes", 0u32)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("queue"))?;
-
-        let audioresample_sink = make_element("audioresample", "audioresample_sink")?;
-
-        let freeverb = match gst::ElementFactory::make("freeverb")
-            .name("freeverb")
-            .property("level", 0.0f32)
-            .property("room-size", 0.5f32)
-            .property("damping", 0.2f32)
-            .property("width", 1.0f32)
-            .build()
-        {
-            Ok(fv) => Some(fv),
-            Err(e) => {
-                warn!("freeverb element missing (gst-plugins-bad): {:?}", e);
-                None
-            }
-        };
-
-        pipeline.add_many([
-            &queue_in,
-            &audioconvert_in,
-            &audioresample,
-            &capsfilter_dsp,
-            dsp.upcast_ref(),
-            &queue_sink,
-        ])?;
-        if let Some(ref fv) = freeverb {
-            pipeline.add(fv)?;
-        }
-
-        let rglimiter = gst::ElementFactory::make("rglimiter")
-            .name("rglimiter")
-            .property("enabled", false)
-            .build()
-            .map_err(|_| AudioEngineError::MissingElement("rglimiter"))?;
-        let clip_latched = probes::install_clip_probes(&stereo_widener, &rglimiter);
-
-        let audioconvert_sink = make_element("audioconvert", "audioconvert_sink")?;
-        let dither_bits = probes::install_dither(&audioconvert_sink);
-        probes::install_gap_filler(&volume);
-
         // Crossfeed bypass wanted by the user (off by default), re-applied after every caps negotiation.
         let crossfeed_bypass = Arc::new(AtomicBool::new(true));
-        let bs2b = match gst::ElementFactory::make("bs2b")
-            .name("bs2b_crossfeed")
-            .property("fcut", 700i32)
-            .property("feed", 45i32)
-            .build()
-        {
-            Ok(el) => {
-                set_passthrough(&el);
-                probes::install_crossfeed_passthrough_guard(&el, Arc::clone(&crossfeed_bypass));
-                Some(el)
-            }
-            Err(e) => {
-                warn!("bs2b element missing (gst-plugins-bad): {:?}", e);
-                None
-            }
-        };
-
-        pipeline.add_many([
-            &equalizer,
-            &peq_preamp,
-            &peq_equalizer,
-            &bass_boost,
-            &compressor,
-            &compressor_makeup,
-            &saturator,
-            &stereo_widener,
-            &rglimiter,
-            &volume,
-            &audioconvert_sink,
-            &audioresample_sink,
-            &sink,
-        ])?;
-        if let Some(ref bs) = bs2b {
-            pipeline.add(bs)?;
+        let bs2b = make_optional("bs2b", |e| {
+            e.name("bs2b_crossfeed")
+                .property("fcut", 700i32)
+                .property("feed", 45i32)
+        });
+        if let Some(bs2b) = &bs2b {
+            set_passthrough(bs2b, true);
+            probes::install_crossfeed_passthrough_guard(bs2b, Arc::clone(&crossfeed_bypass))?;
         }
 
-        // queue_in -> audioconvert_in -> audioresample -> capsfilter_dsp -> dsp
-        gst::Element::link_many([
-            &queue_in,
-            &audioconvert_in,
-            &audioresample,
-            &capsfilter_dsp,
-            dsp.upcast_ref(),
-        ])
-        .map_err(|_| AudioEngineError::ElementLink("Failed to link the DSP input".into()))?;
+        let rglimiter = make_with("rglimiter", |e| {
+            e.name("rglimiter").property("enabled", false)
+        })?;
+        let clip_latched = probes::install_clip_probes(&stereo_widener, &rglimiter)?;
+        let audioconvert_sink = make_with("audioconvert", |e| e.name("audioconvert_sink"))?;
+        let dither_bits = probes::install_dither(&audioconvert_sink)?;
+        let audioresample_sink = make_with("audioresample", |e| e.name("audioresample_sink"))?;
+        let volume = make_with("volume", |e| e.name("volume"))?;
+        probes::install_gap_filler(&volume)?;
 
-        // DSP -> queue_sink -> equalizer on startup (freeverb is linked on demand between
-        // queue_sink and equalizer via an IDLE pad probe, see `reverb::relink_reverb`).
-        //
         // The output queue sits right after `auralune_dsp`: its slack (600 ms by default,
         // raised from 80 ms in v1.0.4 against stuttering) absorbs the bursty Rubber Band /
         // SoundTouch output and decoder jitter. Everything after it runs in the queue's
@@ -235,18 +164,18 @@ impl AudioEngine {
         // (EQ, PEQ, dynamics, widener, crossfeed, limiter, reverb) and the
         // analyser lead the listener only by the sink ring buffer, not by queue +
         // ring buffer. Pitch / tempo / rate stay before the queue: they are what it protects.
-        link_pair(
-            dsp.upcast_ref::<gst::Element>(),
+        //
+        // ReplayGain is applied earlier, per track (`track_gain.rs`).
+        //
+        // Placing volume right before the sink means a change skips the queue, but not the sink's
+        // own buffer. Where the sink can apply the user's volume itself, the slider skips both.
+        let chain: Vec<&gst::Element> = [
+            &queue_in,
+            &audioconvert_in,
+            &audioresample,
+            &capsfilter_dsp,
+            dsp.upcast_ref(),
             &queue_sink,
-            "DSP to queue_sink",
-        )?;
-        link_pair(&queue_sink, &equalizer, "queue_sink to equalizer")?;
-        if let Some(ref fv) = freeverb {
-            fv.set_locked_state(true);
-            let _ = fv.set_state(gst::State::Null);
-        }
-
-        gst::Element::link_many([
             &equalizer,
             &peq_preamp,
             &peq_equalizer,
@@ -255,83 +184,33 @@ impl AudioEngine {
             &compressor_makeup,
             &saturator,
             &stereo_widener,
-        ])
-        .map_err(|_| {
-            AudioEngineError::ElementLink("Failed to link the EQ and dynamics chain".into())
-        })?;
-
-        // stereo_widener -> (bs2b) -> rglimiter. ReplayGain is applied earlier, per track
-        // (`track_gain.rs`).
-        if let Some(ref bs) = bs2b {
-            link_pair(&stereo_widener, bs, "stereo_widener to bs2b")?;
-            link_pair(bs, &rglimiter, "bs2b to rglimiter")?;
-        } else {
-            link_pair(&stereo_widener, &rglimiter, "stereo_widener to rglimiter")?;
-        }
-
-        // rglimiter -> audioconvert_sink -> audioresample_sink -> volume -> sink
-        // Placing volume right before the sink means a change skips the queue, but not the sink's
-        // own buffer. Where the sink can apply the user's volume itself, the slider skips both.
-        gst::Element::link_many([
+        ]
+        .into_iter()
+        .chain(&bs2b)
+        .chain([
             &rglimiter,
             &audioconvert_sink,
             &audioresample_sink,
             &volume,
             &sink,
         ])
-        .map_err(|_| {
-            AudioEngineError::ElementLink(
-                "Failed to link the audio output chain to volume and sink".into(),
-            )
-        })?;
+        .collect();
+        pipeline.add_many(&chain)?;
+        link_chain(chain, "the player pipeline")?;
+        // freeverb is linked on demand between queue_sink and equalizer via an IDLE pad probe, see
+        // `reverb::relink_reverb`.
+        if let Some(freeverb) = &freeverb {
+            pipeline.add(freeverb)?;
+            Self::park_reverb(freeverb);
+        }
 
-        let limiter_output = rglimiter
-            .static_pad("src")
-            .ok_or(AudioEngineError::MissingElement("rglimiter"))?;
-        let analyser = Analyser::spawn(&limiter_output, &pipeline);
+        let analyser = Analyser::spawn(&pad(&rglimiter, "src")?, &pipeline);
 
-        let volume_element = volume.clone();
-        let stream_volume = sink::stream_volume(&sink);
-        let atomic_volume = Arc::new(AtomicU64::new(1.0f64.to_bits()));
-
-        let inner = Arc::new(Mutex::new(PipelineInner {
-            transport: TransportState {
-                state: PlaybackState::Stopped,
-                cached_duration: None,
-                base_media_pos: Duration::ZERO,
-                base_sink_pts: Duration::ZERO,
-                pending_seek: None,
-                deferred_seek_muted: false,
-                deferred_seek_started_at: None,
-                end_fading: false,
-                deferred_handover: None,
-                deferred_eos: None,
-                seek_seq: 0,
-                source_gen: 0,
-                crossfade_duration_ms: 1500,
-            },
-            effects: EffectsState {
-                equalizer_state: EqualizerState::default(),
-                bass_boost_db: 0.0,
-                eq_preamp_db: 0.0,
-                user_preamp_db: 0.0,
-                parametric_eq_state: ParametricEqState::default(),
-                dynamics_state: DynamicsState::default(),
-                replaygain_config: ReplayGainConfig::default(),
-                replaygain_album_mode: false,
-                crossfeed_config: CrossfeedConfig::default(),
-                silence_trimming_config: SilenceTrimmingConfig::default(),
-                reverb_enabled: false,
-                reverb_room_size: 0.5,
-                reverb_damping: 0.2,
-                reverb_width: 1.0,
-                reverb_level: 0.0,
-            },
-            source: SourceState::default(),
+        let graph = Arc::new(Graph {
             pipeline,
-            queue_in,
-            _audioconvert_in: audioconvert_in,
+            queue_in_pad: pad(&queue_in, "sink")?,
             dsp,
+            queue_sink,
             freeverb,
             equalizer,
             peq_preamp,
@@ -339,71 +218,65 @@ impl AudioEngine {
             bass_boost,
             compressor,
             compressor_makeup,
-            _saturator: saturator,
             saturator_config,
+            stereo_widener_config,
             bs2b,
             crossfeed_bypass,
             rglimiter,
-            volume,
-            queue_sink: queue_sink.clone(),
-            sink,
-            audio_buffer_ms: 600,
-            dsp_block_size: 2048,
-            dsp_params: DspParams::default(),
-            cached_capabilities: DspParams::default().engine.capabilities(),
-            last_active_dsp: None,
-            _stereo_widener: stereo_widener,
-            stereo_widener_config,
             dither_bits,
-        }));
-        // Sync rglimiter with the default limiter and ReplayGain settings.
-        inner.lock_safe().apply_limiter_state();
-
-        let queue = Arc::new(Mutex::new(PlaybackQueue::new()));
-        let stop_after_current = Arc::new(AtomicBool::new(false));
-        let fade_generation = Arc::new(AtomicU64::new(0));
-        let fading_in_gen = Arc::new(AtomicU64::new(0));
-        let source_gen = Arc::new(AtomicU64::new(0));
-        let ramp_generation = if stream_volume.is_some() {
-            Arc::new(AtomicU64::new(0))
-        } else {
-            Arc::clone(&fade_generation)
+            volume,
+            stream_volume: sink::stream_volume(&sink),
+            sink,
+        });
+        let inner = PipelineInner {
+            graph: Arc::clone(&graph),
+            transport: TransportState {
+                crossfade_duration_ms: 1500,
+                ..Default::default()
+            },
+            effects: EffectsState::default(),
+            source: SourceState::default(),
+            dsp_params: DspParams::default(),
+            last_active_dsp: None,
         };
-        let volume_fader = Some(volume_fader::VolumeFader::spawn(
-            stream_volume.as_ref().unwrap_or(&volume_element).clone(),
-            Arc::clone(&ramp_generation),
-        ));
-        let silence_trimming_enabled = Arc::new(AtomicBool::new(false));
+        // Sync rglimiter with the default limiter and ReplayGain settings.
+        inner.apply_limiter_state();
+
+        let fade_generation: Arc<AtomicU64> = Arc::default();
+        let (ramp_generation, ramped) = match &graph.stream_volume {
+            Some(stream) => (Arc::default(), stream),
+            None => (Arc::clone(&fade_generation), &graph.volume),
+        };
+        let volume_fader =
+            volume_fader::VolumeFader::spawn(ramped.clone(), Arc::clone(&ramp_generation));
         Ok(Self {
-            inner,
-            queue,
-            stop_after_current,
-            before_next_hook: Arc::new(OnceLock::new()),
-            stream_uri_resolver: Arc::new(OnceLock::new()),
+            graph,
+            inner: Arc::new(Mutex::new(inner)),
+            queue: Arc::new(Mutex::new(PlaybackQueue::new())),
+            stop_after_current: Arc::default(),
+            before_next_hook: Arc::default(),
+            stream_uri_resolver: Arc::default(),
             fade_generation,
-            fading_in_gen,
-            source_gen,
-            load_generation: Arc::new(AtomicU64::new(0)),
-            loading_gen: Arc::new(AtomicU64::new(0)),
+            fading_in_gen: Arc::default(),
+            source_gen: Arc::default(),
+            load_generation: Arc::default(),
+            loading_gen: Arc::default(),
             dsp_change_lock: Arc::default(),
             dsp_resync: Arc::new(Debouncer::new("auralune-dsp-resync")),
-            defer_eos: Arc::new(AtomicBool::new(false)),
-            eos_pending: Arc::new(AtomicBool::new(false)),
+            defer_eos: Arc::default(),
+            eos_pending: Arc::default(),
             holds: Arc::default(),
-            manual_switches: Arc::new(AtomicU32::new(0)),
-            volume_element,
-            stream_volume,
+            manual_switches: Arc::default(),
             ramp_generation,
-            atomic_volume,
+            atomic_volume: Arc::new(AtomicU64::new(1.0f64.to_bits())),
             volume_fader,
-            silence_trimming_enabled,
             clip_latched,
-            preferred_output: Arc::new(Mutex::new(None)),
-            source_lock: Arc::new(Mutex::new(())),
-            reverb_switch_lock: Arc::new(Mutex::new(())),
-            reverb_target: Arc::new(AtomicBool::new(false)),
-            reverb_probe_pending: Arc::new(AtomicBool::new(false)),
-            reverb_park_pending: Arc::new(AtomicBool::new(false)),
+            preferred_output: Arc::default(),
+            source_lock: Arc::default(),
+            reverb_switch_lock: Arc::default(),
+            reverb_target: Arc::default(),
+            reverb_probe_pending: Arc::default(),
+            reverb_park_pending: Arc::default(),
             analyser: Arc::new(analyser),
         })
     }

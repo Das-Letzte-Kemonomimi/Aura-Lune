@@ -8,6 +8,7 @@ function setup() {
   const onChange = vi.fn();
   render(
     <SearchableSelect
+      className="w-full"
       aria-label="Font"
       searchLabel="Search fonts"
       emptyText="No fonts match"

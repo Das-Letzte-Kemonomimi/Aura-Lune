@@ -305,7 +305,7 @@ fn a_slow_load_adds_no_play_for_the_track_that_loads() {
         .flat_map(|(n, status)| {
             tracker.on_sample(&playback_sample(status, n as u64 * 50, 1_700_000_000, 0))
         })
-        .map(|update| (update.track_id, update.end_reason))
+        .map(|update| (update.track_id, update.end.map(|end| end.reason)))
         .collect();
 
     assert_eq!(ended, [(1, Some(EndReason::Completed))]);

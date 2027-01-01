@@ -1,10 +1,9 @@
 use auralune_desktop::logging::{
     CLIPBOARD_REPORT_MAX_BYTES, DiagnosticHeader, LogConfig, LogWriterHandle, RateLimiter,
-    build_diagnostic_report_in_dir, clear_logs_in_dir, list_crash_log_files,
-    list_session_log_files, log_status_in_dir, sanitize_log_text, write_crash_report,
+    build_diagnostic_report_in_dir, log_status_in_dir, sanitize_log_text, write_crash_report,
 };
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 struct TempDirGuard(PathBuf);
@@ -29,6 +28,17 @@ impl Drop for TempDirGuard {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+fn files_starting_with(dir: &Path, prefix: &str) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .expect("read log folder")
+        .map(|entry| entry.expect("log file").path())
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with(prefix))
+        })
+        .collect()
 }
 
 fn small_config() -> LogConfig {
@@ -58,16 +68,13 @@ fn rotation_respects_max_file_size_and_file_count() {
     writer.flush(Duration::from_secs(2));
     writer.shutdown(Duration::from_secs(2));
 
-    let files = list_session_log_files(&dir.0);
-    assert!(
-        files.len() <= config.max_files,
-        "expected at most {} session files, got {}",
-        config.max_files,
-        files.len()
-    );
+    let files = files_starting_with(&dir.0, "auralune");
+    assert_eq!(files.len(), config.max_files);
+    let active = fs::read_to_string(dir.0.join("auralune.log")).expect("active log");
+    assert!(active.contains("rotation line 39"), "{active}");
     let total_bytes: u64 = files
         .iter()
-        .map(|p| fs::metadata(p).map(|m| m.len()).unwrap_or(0))
+        .map(|p| fs::metadata(p).map_or(0, |m| m.len()))
         .sum();
     assert!(
         total_bytes <= config.max_file_bytes * config.max_files as u64,
@@ -75,7 +82,7 @@ fn rotation_respects_max_file_size_and_file_count() {
         config.max_file_bytes * config.max_files as u64
     );
     for path in &files {
-        let len = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        let len = fs::metadata(path).map_or(0, |m| m.len());
         assert!(
             len <= config.max_file_bytes,
             "file {} exceeded max_file_bytes ({len} > {})",
@@ -95,7 +102,7 @@ fn crash_reports_respect_file_count_and_size_cap() {
         write_crash_report(&dir.0, &config, &oversized).expect("write crash report");
     }
 
-    let crash_files = list_crash_log_files(&dir.0);
+    let crash_files = files_starting_with(&dir.0, "crash-");
     assert!(
         crash_files.len() <= config.max_crash_files,
         "expected at most {} crash files, got {}",
@@ -111,7 +118,7 @@ fn crash_reports_respect_file_count_and_size_cap() {
         config.max_crash_file_bytes
     );
 
-    let status = log_status_in_dir(&dir.0, &config, false, 0);
+    let status = log_status_in_dir(&dir.0, &config);
     assert!(status.has_recent_crash);
     assert_eq!(status.crash_file_count, crash_files.len());
 }
@@ -416,6 +423,7 @@ fn sanitize_keeps_harmless_words() {
         "a token, \"then\" a word",
         r#"fields: ["token", "username"]"#,
         r#"expected "token", "status" or "id""#,
+        "ls /home/ then stop",
         "status=ok",
     ] {
         assert_eq!(sanitize_log_text(text), text);
@@ -438,12 +446,12 @@ fn clear_logs_removes_rotated_and_crash_files() {
     writer.flush(Duration::from_secs(2));
     write_crash_report(&dir.0, &config, "panic: boom").expect("write crash");
 
-    assert!(!list_crash_log_files(&dir.0).is_empty());
-    clear_logs_in_dir(&dir.0, &config, Some(&writer)).expect("clear logs");
+    assert!(!files_starting_with(&dir.0, "crash-").is_empty());
+    writer.clear(Duration::from_secs(2)).expect("clear logs");
     writer.shutdown(Duration::from_secs(2));
 
-    assert!(list_crash_log_files(&dir.0).is_empty());
-    let session_files = list_session_log_files(&dir.0);
+    assert!(files_starting_with(&dir.0, "crash-").is_empty());
+    let session_files = files_starting_with(&dir.0, "auralune");
     assert_eq!(session_files.len(), 1);
     assert_eq!(
         fs::metadata(&session_files[0]).expect("meta").len(),
@@ -503,4 +511,31 @@ fn rate_limiter_blocks_bursts_above_limit() {
     assert!(limiter.allow());
     assert!(limiter.allow());
     assert!(!limiter.allow());
+}
+
+#[test]
+fn the_full_report_holds_the_previous_log_and_the_compact_one_ends_with_the_newest_lines() {
+    let dir = TempDirGuard::new("report-parts");
+    let config = LogConfig::default();
+    fs::write(dir.0.join("auralune.1.log"), "older line").expect("write previous log");
+    fs::write(dir.0.join("auralune.log"), "newest line").expect("write active log");
+    write_crash_report(&dir.0, &config, &"c".repeat(20_000)).expect("write crash");
+    let header = DiagnosticHeader::default();
+
+    let full = build_diagnostic_report_in_dir(&dir.0, &config, &header, false);
+    assert!(
+        full.ends_with(
+            "c\n\n## Recent Session Logs\n\
+             --- Previous session log (tail) ---\nolder line\n\
+             --- Current session log ---\nnewest line\n"
+        ),
+        "{full}"
+    );
+
+    let compact = build_diagnostic_report_in_dir(&dir.0, &config, &header, true);
+    assert!(compact.len() <= CLIPBOARD_REPORT_MAX_BYTES);
+    assert!(
+        compact.contains("c\n\n## Recent Session Logs\nnewest line\n\n... [truncated"),
+        "{compact}"
+    );
 }

@@ -46,7 +46,7 @@ fn navidrome(server: &MockServer, cache: &CacheDir) -> NavidromeProvider {
         username: "alice".to_string(),
         password: "secret".to_string(),
     };
-    NavidromeProvider::with_browse_cache(config, Some(cache.0.clone()), true)
+    NavidromeProvider::with_browse_cache(config, Some(&cache.0), true)
 }
 
 fn jellyfin(server: &MockServer, cache: &CacheDir) -> JellyfinProvider {
@@ -57,7 +57,7 @@ fn jellyfin(server: &MockServer, cache: &CacheDir) -> JellyfinProvider {
         access_token: "jf-token-123".to_string(),
         ..Default::default()
     };
-    JellyfinProvider::with_browse_cache(config, Some(cache.0.clone()), true)
+    JellyfinProvider::with_browse_cache(config, Some(&cache.0), true)
 }
 
 fn count(items: &[CatalogItem], kind: CatalogItemKind) -> usize {
@@ -156,6 +156,21 @@ async fn many_songs_do_not_hide_the_other_kinds_on_navidrome() {
         .await
         .unwrap();
     assert_eq!(counts(&page.items), [26, 2, 1, 1]);
+}
+
+#[tokio::test]
+async fn a_navidrome_playlist_is_found_without_regard_to_case_in_any_language() {
+    let server = MockServer::start(|_| {
+        let rows = json!([{ "id": "p1", "name": "ŻÓŁW" }, { "id": "p2", "name": "Jazz" }]);
+        subsonic(json!({ "playlists": { "playlist": rows } }))
+    })
+    .await;
+    let page = navidrome(&server, &CacheDir::new("nav-playlist-case"))
+        .search("żółw", Some(CatalogItemKind::Playlist), 30, None)
+        .await
+        .unwrap();
+    let ids: Vec<&str> = page.items.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, ["p1"]);
 }
 
 /// The item type a Jellyfin request asks for, if it is a single one.

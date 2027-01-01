@@ -5,34 +5,8 @@ import { xAtFraction, type WaveView } from './waveformView';
 
 // What a waveform frame draws besides the wave itself, which comes from waveformLayers.
 
-interface Baseline {
-  width: number;
-  height: number;
-  alpha: number;
-  unplayed: string;
-  played: CanvasGradient;
-  currentX: number;
-}
-
-/** The line shown without a waveform; it blinks while the track is being analysed. */
-export function drawBaseline(ctx: CanvasRenderingContext2D, { width, height, alpha, unplayed, played, currentX }: Baseline) {
-  const midY = height / 2;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = unplayed;
-  ctx.beginPath();
-  roundRectPath(ctx, 0, midY - 2, width, 4, 2);
-  ctx.fill();
-  if (currentX > 0) {
-    ctx.fillStyle = played;
-    ctx.beginPath();
-    roundRectPath(ctx, 0, midY - 2, Math.min(width, currentX), 4, 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-interface TimeLines {
+/** The part of the track a wave shows. A wave without a known length has no overlays. */
+export interface WaveArea {
   view: WaveView;
   width: number;
   height: number;
@@ -43,8 +17,11 @@ interface TimeLines {
 const MIN_BEAT_GAP = 8;
 
 /** The analysed beats in view; the first beat of a bar stands out. */
-export function drawBeatLines(ctx: CanvasRenderingContext2D, { view, width, height, durationMs, beats }: TimeLines & { beats: readonly BeatPoint[] }) {
-  if (!(durationMs > 0)) return;
+export function drawBeatLines(
+  ctx: CanvasRenderingContext2D,
+  { view, width, height, durationMs }: WaveArea,
+  beats: readonly BeatPoint[],
+) {
   const pxPerMs = view.trackWidth / durationMs;
   const end = -view.originX / pxPerMs + width / pxPerMs;
   for (let i = firstBeatFrom(beats, -view.originX / pxPerMs); i < beats.length && beats[i].time_ms <= end; i++) {
@@ -68,15 +45,15 @@ function firstBeatFrom(beats: readonly BeatPoint[], timeMs: number): number {
   return low;
 }
 
-const TICK_STEPS_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000, 300_000, 600_000];
+const LONGEST_TICK_STEP_MS = 600_000;
+const TICK_STEPS_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000, 300_000];
 const MIN_TICK_GAP = 40;
 const TICK_HEIGHT = 5;
 
 /** Short marks at both edges at round times, for a track without analysed beats: nothing that looks like a beat. */
-export function drawTimeTicks(ctx: CanvasRenderingContext2D, { view, width, height, durationMs }: TimeLines) {
-  if (!(durationMs > 0)) return;
+export function drawTimeTicks(ctx: CanvasRenderingContext2D, { view, width, height, durationMs }: WaveArea) {
   const pxPerMs = view.trackWidth / durationMs;
-  const step = TICK_STEPS_MS.find((ms) => ms * pxPerMs >= MIN_TICK_GAP) ?? TICK_STEPS_MS[TICK_STEPS_MS.length - 1];
+  const step = TICK_STEPS_MS.find((ms) => ms * pxPerMs >= MIN_TICK_GAP) ?? LONGEST_TICK_STEP_MS;
   const start = Math.max(0, Math.ceil(-view.originX / pxPerMs / step) * step);
   const end = Math.min(durationMs, (width - view.originX) / pxPerMs);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
@@ -98,16 +75,8 @@ export function drawVisibleWindow(ctx: CanvasRenderingContext2D, from: number, t
   ctx.strokeRect(left + 0.5, 0.5, width - 1, height - 1);
 }
 
-interface Playhead {
-  x: number;
-  height: number;
-  color: string;
-  /** Time shown next to it, or null for none. */
-  timeMs: number | null;
-}
-
-/** Where the track is: the same line in every style. */
-export function drawPlayhead(ctx: CanvasRenderingContext2D, { x, height, color, timeMs }: Playhead) {
+/** Where the track is: the same line in every style. `timeMs` is shown next to it, unless it is null. */
+export function drawPlayhead(ctx: CanvasRenderingContext2D, x: number, height: number, color: string, timeMs: number | null) {
   ctx.save();
   // A dark edge keeps the line visible on top of bright bars.
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
@@ -146,42 +115,32 @@ export function drawHoverLine(ctx: CanvasRenderingContext2D, hoverX: number, hei
   ctx.save();
   ctx.setLineDash([4, 3]);
 
-  // Crisp translucent cyan halo stroke (avoids WebKitGTK shadowBlur tile artifacts)
   ctx.beginPath();
   ctx.moveTo(hoverX, 0);
   ctx.lineTo(hoverX, height);
+  // Crisp translucent cyan halo stroke (avoids WebKitGTK shadowBlur tile artifacts)
   ctx.strokeStyle = 'rgba(6, 182, 212, 0.28)';
   ctx.lineWidth = 3.5;
   ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(hoverX, 0);
-  ctx.lineTo(hoverX, height);
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.restore();
 }
 
-interface LoopZone {
-  view: WaveView;
-  width: number;
-  height: number;
-  durationMs: number;
-  pointA: number | null;
-  pointB: number | null;
-  color: string;
-}
-
 /** The A-B loop: a tinted zone with an edge at each point that is set and in view. */
-export function drawLoopZone(ctx: CanvasRenderingContext2D, { view, width, height, durationMs, pointA, pointB, color }: LoopZone) {
-  if (!(durationMs > 0) || (pointA === null && pointB === null)) return;
-  const xOf = (point: number | null) => (point === null ? null : xAtFraction(view, point / durationMs));
-  const xA = xOf(pointA);
-  const xB = xOf(pointB);
+export function drawLoopZone(
+  ctx: CanvasRenderingContext2D,
+  { view, width, height, durationMs }: WaveArea,
+  pointA: number | null,
+  pointB: number | null,
+  color: string,
+) {
+  const xA = pointA === null ? null : xAtFraction(view, pointA / durationMs);
+  const xB = pointB === null ? null : xAtFraction(view, pointB / durationMs);
   ctx.save();
   ctx.fillStyle = color;
-  if (xA !== null && xB !== null && xB > xA) {
+  if (xA !== null && xB !== null) {
     const left = Math.max(0, xA);
     const right = Math.min(width, xB);
     ctx.globalAlpha = 0.15;
@@ -194,18 +153,13 @@ export function drawLoopZone(ctx: CanvasRenderingContext2D, { view, width, heigh
   ctx.restore();
 }
 
-interface Marks {
-  view: WaveView;
-  width: number;
-  height: number;
-  durationMs: number;
-  positionsMs: readonly number[];
-  color: string;
-}
-
 /** A thin line through the wave at every bookmark in view. */
-export function drawMarks(ctx: CanvasRenderingContext2D, { view, width, height, durationMs, positionsMs, color }: Marks) {
-  if (!(durationMs > 0) || positionsMs.length === 0) return;
+export function drawMarks(
+  ctx: CanvasRenderingContext2D,
+  { view, width, height, durationMs }: WaveArea,
+  positionsMs: readonly number[],
+  color: string,
+) {
   ctx.fillStyle = color;
   for (const position of positionsMs) {
     const x = xAtFraction(view, position / durationMs);

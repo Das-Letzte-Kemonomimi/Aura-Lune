@@ -115,7 +115,7 @@ async fn the_index_follows_changes_to_tracks_and_albums() {
     assert!(found(&db, "let it").await.is_empty());
     assert_eq!(found(&db, "revolver").await, ["Something"]);
 
-    db.delete_tracks_by_ids(&[(id, None)]).await.unwrap();
+    db.delete_tracks_by_ids(&[id]).await.unwrap();
     assert!(found(&db, "something").await.is_empty());
     assert!(found(&db, "revolver").await.is_empty());
 }

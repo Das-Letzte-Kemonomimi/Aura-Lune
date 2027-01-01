@@ -5,13 +5,13 @@ import type { AudioFileReport } from '../../../types/audioReport';
 import { basenameOf, dirnameOf, stripFileScheme } from '../../../utils/exportPaths';
 import { isProviderUri } from '../../../utils/providerUri';
 import { isStreamUri } from '../../../utils/radioStation';
-import { Badge, Button, Callout, EmptyState, Spinner } from '../../ui';
+import { Badge, Button, Callout, EmptyState, LoadingBlock, SectionHeader } from '../../ui';
 import { AlertTriangle, BarChart2, Radio, RefreshCw } from '../../ui/icons';
 import { buildReportGroups, channelName, formatLevel } from './audioReportModel';
 import { ReportSpectrogram } from './ReportSpectrogram';
 import { InfoTip, ReportGroupCard } from './ReportValue';
 
-export interface AudioReportViewProps {
+interface AudioReportViewProps {
   trackPath?: string;
   trackTitle: string;
   currentLang?: Language;
@@ -25,8 +25,8 @@ export function AudioReportView({ trackPath, trackTitle, currentLang = 'en' }: A
   const isRadio = isStreamUri(trackPath);
   const { report, error, loading, measureAgain } = useAudioFileReport(isRadio ? null : trackPath || null);
 
-  if (isRadio) return <EmptyState icon={<Radio size={22} />} title={t.radioTitle} description={t.radioHint} />;
-  if (!trackPath) return <EmptyState icon={<BarChart2 size={22} />} title={t.emptyTitle} description={t.emptyHint} />;
+  if (isRadio) return <EmptyState icon={<Radio />} title={t.radioTitle} description={t.radioHint} />;
+  if (!trackPath) return <EmptyState icon={<BarChart2 />} title={t.emptyTitle} description={t.emptyHint} />;
 
   // The path of a streamed track leads into the app's cache, which means nothing to the listener.
   const isStreamed = isProviderUri(trackPath);
@@ -35,31 +35,24 @@ export function AudioReportView({ trackPath, trackTitle, currentLang = 'en' }: A
   return (
     <div className="@container flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-60">
-          <div className="truncate text-md font-bold text-fg">{localPath ? basenameOf(localPath) : trackTitle}</div>
-          <div className="mt-0.5 truncate text-xs text-fg-muted" title={localPath ?? undefined}>
-            {localPath ? dirnameOf(localPath) : t.streamedHint}
-          </div>
-        </div>
+        <SectionHeader
+          title={localPath ? basenameOf(localPath) : trackTitle}
+          description={localPath ? dirnameOf(localPath) : t.streamedHint}
+          className="min-w-0 flex-1 basis-60 wrap-anywhere"
+        />
         <div className="flex items-center gap-2">
           {report && <FormatBadge file={report.file} t={t} />}
-          <Button size="sm" onClick={measureAgain} disabled={loading}>
+          <Button size="sm" onClick={measureAgain} busy={loading}>
             <RefreshCw />
             {t.again}
           </Button>
         </div>
       </div>
 
-      {loading && (
-        <div className="flex flex-col items-center gap-3 py-20 text-ui text-fg-secondary" role="status">
-          <Spinner size="lg" />
-          {t.measuring}
-        </div>
-      )}
+      {loading && <LoadingBlock label={t.measuring} />}
       {error && (
-        <Callout tone="danger" icon={<AlertTriangle size={16} />}>
-          <div className="font-semibold">{t.failed}</div>
-          <div className="mt-1 text-xs break-words text-fg-secondary">{error}</div>
+        <Callout tone="danger" icon={<AlertTriangle />} title={t.failed} className="wrap-anywhere">
+          {error}
         </Callout>
       )}
       {report && <Report report={report} t={t} />}

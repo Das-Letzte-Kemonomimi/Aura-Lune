@@ -2,21 +2,19 @@ import React from 'react';
 import { Heart } from '../../ui/icons';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { cn } from '../../../utils/cn';
-import { IconButton, Spinner } from '../../ui';
-import type { PlaybackStatus } from '../../../types/player';
+import { Badge, IconButton, Spinner } from '../../ui';
 
 export type DockTrackTextProps = Pick<
   BottomPlaybackDockProps,
   | 'loc'
-  | 'currentPlayingTrack'
+  | 'status'
+  | 'libraryTrack'
   | 'effectiveDisplayTitle'
   | 'effectiveDisplayArtist'
   | 'onToggleFavorite'
   | 'onOpenAlbum'
   | 'onOpenArtist'
-> & {
-  status?: PlaybackStatus;
-};
+> & { centered?: boolean };
 
 const LINK = 'block max-w-full min-w-0 truncate rounded-md border-0 bg-transparent p-0 text-left hover:underline';
 
@@ -38,19 +36,18 @@ const TrackLine: React.FC<{ text: string; hint: string; onOpen?: () => void; cla
   );
 
 /** Title with the favourite heart, and the artist; `centered` centres both lines. */
-export const DockTrackText: React.FC<DockTrackTextProps & { centered?: boolean }> = ({
+export const DockTrackText: React.FC<DockTrackTextProps> = ({
   centered,
   loc,
   status,
-  currentPlayingTrack,
+  libraryTrack,
   effectiveDisplayTitle,
   effectiveDisplayArtist,
   onToggleFavorite,
   onOpenAlbum,
   onOpenArtist,
 }) => {
-  const isTrackLoading = Boolean(status?.is_loading);
-  const isFavorite = Boolean(currentPlayingTrack?.is_favorite);
+  const isFavorite = Boolean(libraryTrack?.is_favorite);
 
   return (
     <div className={cn('min-w-0', centered ? 'flex w-full flex-col items-center' : 'flex-1')}>
@@ -61,21 +58,18 @@ export const DockTrackText: React.FC<DockTrackTextProps & { centered?: boolean }
           onOpen={onOpenAlbum}
           className="text-sm leading-snug font-extrabold tracking-tight text-fg xl:text-base"
         />
-        {isTrackLoading && (
-          <span
-            data-testid="dock-processing-badge"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent-cyan/35 bg-accent-cyan/15 px-1.5 py-px text-micro font-semibold text-accent-cyan"
-          >
-            <Spinner size="sm" />
-            <span>{loc.bottomDock.processingTrack}</span>
-          </span>
+        {status.is_loading && (
+          <Badge data-testid="dock-processing-badge" tone="cyan" size="xs" className="shrink-0">
+            <Spinner size="sm" tone="current" />
+            {loc.bottomDock.processingTrack}
+          </Badge>
         )}
-        {onToggleFavorite && currentPlayingTrack && (
+        {libraryTrack && (
           <IconButton
             size="xs"
             label={isFavorite ? loc.bottomDock.removeFavorite : loc.bottomDock.addFavorite}
             aria-pressed={isFavorite}
-            onClick={() => onToggleFavorite(currentPlayingTrack.id)}
+            onClick={() => onToggleFavorite(libraryTrack.id)}
             className={cn('shrink-0', isFavorite && 'text-accent-pink')}
           >
             <Heart fill={isFavorite ? 'currentColor' : 'none'} />

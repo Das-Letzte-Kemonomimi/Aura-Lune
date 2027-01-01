@@ -1,256 +1,208 @@
+//! What is on air: the station's song, and its cover on Discord and in the media controls.
+
 mod resolution;
 mod stations;
 
-use super::{ActiveRadioContext, PLAYBACK_STATION_FALLBACK};
+use super::desktop_sync::cover_key;
+use super::{ActiveRadioContext, PLAYBACK_STATION_FALLBACK, RadioRuntimeState};
 use crate::AppState;
+use crate::commands::paths::is_web_url;
 use audio_engine::sync::{LockExt, RwLockExt};
+use desktop_integration::{DiscordTrackInfo, MediaTrackInfo};
 use domain::PlaybackState;
 use metadata::AlbumLookupContext;
 use serde_json::Value;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tracing::debug;
 
-use resolution::spawn_radio_cover_resolution;
-use stations::fetch_station_now_playing;
+use resolution::{TaggedSong, spawn_radio_cover_resolution};
 pub use stations::*;
 
 /// Parses an ICY stream tag (`"Artist - Title"` or plain title) into `(artist, title)`.
 pub fn parse_icy_tag(tag: &str, station_name: &str) -> (String, String) {
-    let trimmed = tag.trim();
-    if let Some((artist, title)) = trimmed.split_once(" - ") {
-        let a = artist.trim();
-        let t = title.trim();
-        if !a.is_empty() && !t.is_empty() {
-            return (a.to_string(), t.to_string());
+    let tag = tag.trim();
+    if let Some((artist, title)) = tag.split_once(" - ") {
+        let (artist, title) = (artist.trim(), title.trim());
+        if !artist.is_empty() && !title.is_empty() {
+            return (artist.to_string(), title.to_string());
         }
     }
-    let fallback_station = if station_name.trim().is_empty() {
-        PLAYBACK_STATION_FALLBACK.to_string()
-    } else {
-        station_name.trim().to_string()
-    };
-    (fallback_station, trimmed.to_string())
+    (first_name([station_name]), tag.to_string())
 }
 
-async fn resolve_default_mpris_art(state: &AppState, ctx: &ActiveRadioContext) -> Option<String> {
-    if let Some(ref local_or_media) = ctx.default_cover_url
-        && crate::media_protocol::is_media_url(local_or_media)
-        && let Some(resolved) = super::resolve_art_url_for_mpris(state, Some(local_or_media)).await
-    {
-        return Some(resolved);
+/// The first of `names` that is not blank, or what a station without a name is called.
+fn first_name<const N: usize>(names: [&str; N]) -> String {
+    names
+        .into_iter()
+        .map(str::trim)
+        .find(|name| !name.is_empty())
+        .unwrap_or(PLAYBACK_STATION_FALLBACK)
+        .to_string()
+}
+
+/// What is shown for a song on air, which has no length.
+fn on_air(title: String, artist: String, station: String) -> MediaTrackInfo {
+    MediaTrackInfo {
+        title,
+        artist,
+        album: station,
+        ..MediaTrackInfo::default()
     }
-    ctx.default_discord_cover_url.clone()
 }
 
-fn update_discord_radio_track(
-    state: &AppState,
-    title: String,
-    artist: String,
-    album: String,
-    art_url: Option<String>,
-) {
+/// Blocking: asks the engine for its state.
+fn show_on_discord(state: &AppState, song: MediaTrackInfo) {
     let Some(discord) = &state.integrations.discord_rpc else {
         return;
     };
-    discord.update_track(desktop_integration::DiscordTrackInfo {
-        title,
-        artist,
-        album,
-        duration_ms: 0,
-        art_url,
+    discord.update_track(DiscordTrackInfo {
+        title: song.title,
+        artist: song.artist,
+        album: song.album,
+        duration_ms: song.duration_ms,
+        art_url: song.art_url,
     });
-    let cur_state = state.engine.state();
-    let effective_state = if cur_state == PlaybackState::Stopped {
-        PlaybackState::Playing
-    } else {
-        cur_state
+    let shown_state = match state.engine.state() {
+        PlaybackState::Stopped => PlaybackState::Playing,
+        current => current,
     };
-    discord.update_playback_status(effective_state, 0, 0);
+    discord.update_playback_status(shown_state, 0, 0);
 }
 
-fn update_mpris_radio_track(
+/// Shows `song` with the station's own cover in the media controls, unless the next one is on air
+/// by the time the cover is ready.
+async fn show_with_station_cover(
     state: &AppState,
-    title: String,
-    artist: String,
-    album: String,
-    art_url: Option<String>,
+    ctx: &ActiveRadioContext,
+    mut song: MediaTrackInfo,
 ) {
-    state
-        .integrations
-        .media_controls
-        .update_track(desktop_integration::MediaTrackInfo {
-            title,
-            artist,
-            album,
-            duration_ms: 0,
-            art_url,
-        });
+    let local = ctx
+        .default_cover_url
+        .as_deref()
+        .filter(|url| crate::media_protocol::is_media_url(url));
+    song.art_url = super::resolve_art_url_for_mpris(state, local)
+        .await
+        .or_else(|| ctx.default_discord_cover_url.clone());
+    if state.radio.lock_safe().is_on_air(ctx) {
+        state.integrations.media_controls.update_track(song);
+    }
 }
 
 /// Syncs initial station metadata and default artwork immediately after `load_radio_stream`.
 pub fn sync_initial_station_and_spawn_api(state: &AppState, ctx: ActiveRadioContext) {
-    update_discord_radio_track(
-        state,
+    let station = on_air(
         ctx.station_name.clone(),
         ctx.station_name.clone(),
         PLAYBACK_STATION_FALLBACK.to_string(),
-        ctx.default_discord_cover_url.clone(),
+    );
+    show_on_discord(
+        state,
+        MediaTrackInfo {
+            art_url: ctx.default_discord_cover_url.clone(),
+            ..station.clone()
+        },
     );
 
-    if state.integrations.media_controls.is_active() {
-        let state_c = state.clone();
-        let ctx_c = ctx.clone();
-        let m = std::sync::Arc::clone(&state.integrations.media_controls);
+    let controls = &state.integrations.media_controls;
+    if controls.is_active() {
+        let (state_bg, ctx, controls) = (state.clone(), ctx.clone(), controls.clone());
         state.rt.spawn(async move {
-            let art_url = resolve_default_mpris_art(&state_c, &ctx_c).await;
-            m.update_track(desktop_integration::MediaTrackInfo {
-                title: ctx_c.station_name.clone(),
-                artist: ctx_c.station_name.clone(),
-                album: PLAYBACK_STATION_FALLBACK.to_string(),
-                duration_ms: 0,
-                art_url,
-            });
-            m.update_playback_status(PlaybackState::Playing);
+            show_with_station_cover(&state_bg, &ctx, station).await;
+            controls.update_playback_status(PlaybackState::Playing);
         });
     }
 
-    if detect_station_api(&ctx.station_id, &ctx.stream_url) != StationApiKind::None {
-        spawn_radio_cover_resolution(
-            state,
-            ctx,
-            String::new(),
-            String::new(),
-            String::new(),
-            true,
-        );
+    if detect_station_api(&ctx.station_id, &ctx.stream_url).is_some() {
+        spawn_radio_cover_resolution(state, ctx, None);
     }
 }
 
 /// Handles a live stream ICY metadata update: updates Discord/MPRIS immediately with cached or
 /// default station art, then resolves song-specific art online if needed.
 pub fn handle_radio_tag_update(state: &AppState, station_name: &str, tag: &str) {
-    let Some(ctx) = bump_radio_tag_seq(state) else {
+    let Some(ctx) = state.radio.lock_safe().next_song() else {
         return;
     };
 
-    state.radio.lock_safe().latest_cover = None;
+    let station = first_name([&ctx.station_name, station_name]);
+    let (artist, title) = parse_icy_tag(tag, &station);
+    let names_song = tag.contains(" - ") && !tag.trim().eq_ignore_ascii_case(&station);
+    let cache_key = names_song.then(|| cover_key(&artist, &title));
+    let song = on_air(title.clone(), artist.clone(), station);
 
-    let station = if !ctx.station_name.trim().is_empty() {
-        ctx.station_name.clone()
-    } else if !station_name.trim().is_empty() {
-        station_name.trim().to_string()
-    } else {
-        PLAYBACK_STATION_FALLBACK.to_string()
-    };
-
-    let (parsed_artist, parsed_title) = parse_icy_tag(tag, &station);
-    let has_song_split = tag.contains(" - ");
-    let is_station_banner = tag.trim().eq_ignore_ascii_case(&station);
-
-    let cache_key = if has_song_split && !is_station_banner {
-        format!(
-            "{}---{}",
-            parsed_artist.trim().to_lowercase(),
-            parsed_title.trim().to_lowercase()
-        )
-    } else {
-        String::new()
-    };
-
-    let cached_art = if !cache_key.is_empty() {
-        state
-            .integrations
-            .discord_covers
-            .read_safe()
-            .get(&cache_key)
-            .map(str::to_string)
-    } else {
-        None
-    };
-
-    if let Some(ref hit) = cached_art {
-        {
-            let mut radio = state.radio.lock_safe();
-            if radio
-                .active
-                .as_ref()
-                .is_some_and(|c| c.stream_id == ctx.stream_id && c.tag_seq == ctx.tag_seq)
-            {
-                radio.latest_cover = Some((ctx.stream_id, hit.clone()));
-            }
-        }
-        update_discord_radio_track(
-            state,
-            parsed_title.clone(),
-            parsed_artist.clone(),
-            station.clone(),
-            Some(hit.clone()),
-        );
-        update_mpris_radio_track(
-            state,
-            parsed_title,
-            parsed_artist,
-            station,
-            Some(hit.clone()),
-        );
+    let cached = cache_key.as_ref().and_then(|key| {
+        let covers = state.integrations.discord_covers.read_safe();
+        covers.get(key).map(str::to_string)
+    });
+    if let Some(art_url) = cached {
+        state.radio.lock_safe().set_cover(&ctx, &art_url);
+        let song = MediaTrackInfo {
+            art_url: Some(art_url),
+            ..song
+        };
+        show_on_discord(state, song.clone());
+        state.integrations.media_controls.update_track(song);
         return;
     }
 
-    update_discord_radio_track(
+    show_on_discord(
         state,
-        parsed_title.clone(),
-        parsed_artist.clone(),
-        station.clone(),
-        ctx.default_discord_cover_url.clone(),
+        MediaTrackInfo {
+            art_url: ctx.default_discord_cover_url.clone(),
+            ..song.clone()
+        },
     );
-
     if state.integrations.media_controls.is_active() {
-        let state_c = state.clone();
-        let ctx_c = ctx.clone();
-        let title_c = parsed_title.clone();
-        let artist_c = parsed_artist.clone();
-        let album_c = station.clone();
-        let m = std::sync::Arc::clone(&state.integrations.media_controls);
-        state.rt.spawn(async move {
-            let fallback_art = resolve_default_mpris_art(&state_c, &ctx_c).await;
-            if is_radio_tag_current(&state_c, ctx_c.stream_id, ctx_c.tag_seq) {
-                m.update_track(desktop_integration::MediaTrackInfo {
-                    title: title_c,
-                    artist: artist_c,
-                    album: album_c,
-                    duration_ms: 0,
-                    art_url: fallback_art,
-                });
-            }
-        });
+        let (state_bg, ctx) = (state.clone(), ctx.clone());
+        state
+            .rt
+            .spawn(async move { show_with_station_cover(&state_bg, &ctx, song).await });
     }
 
-    let api_kind = detect_station_api(&ctx.station_id, &ctx.stream_url);
-    let should_search = api_kind != StationApiKind::None || (!is_station_banner && has_song_split);
-    if should_search && !parsed_artist.trim().is_empty() && !parsed_title.trim().is_empty() {
-        spawn_radio_cover_resolution(state, ctx, parsed_artist, parsed_title, cache_key, false);
+    let has_api = detect_station_api(&ctx.station_id, &ctx.stream_url).is_some();
+    if (has_api || names_song) && !title.is_empty() {
+        let tagged = TaggedSong {
+            artist,
+            title,
+            cache_key,
+        };
+        spawn_radio_cover_resolution(state, ctx, Some(tagged));
     }
 }
 
-fn bump_radio_tag_seq(state: &AppState) -> Option<ActiveRadioContext> {
-    let mut radio = state.radio.lock_safe();
-    let ctx = radio.active.as_mut()?;
-    ctx.tag_seq = ctx.tag_seq.saturating_add(1);
-    Some(ctx.clone())
-}
+impl RadioRuntimeState {
+    /// Counts the song that comes on air now, which has no cover yet, and returns its context.
+    fn next_song(&mut self) -> Option<ActiveRadioContext> {
+        let ctx = self.active.as_mut()?;
+        ctx.tag_seq += 1;
+        self.latest_cover = None;
+        Some(ctx.clone())
+    }
 
-fn is_radio_tag_current(state: &AppState, stream_id: u64, tag_seq: u64) -> bool {
-    state
-        .radio
-        .lock_safe()
-        .active
-        .as_ref()
-        .is_some_and(|c| c.stream_id == stream_id && c.tag_seq == tag_seq)
+    /// Whether neither the station nor its song has changed since `ctx`.
+    fn is_on_air(&self, ctx: &ActiveRadioContext) -> bool {
+        self.active.as_ref().is_some_and(|active| {
+            active.stream_id == ctx.stream_id && active.tag_seq == ctx.tag_seq
+        })
+    }
+
+    /// Keeps the cover of the song of `ctx`, unless the next one is on air. Returns whether it did.
+    fn set_cover(&mut self, ctx: &ActiveRadioContext, url: &str) -> bool {
+        let on_air = self.is_on_air(ctx);
+        if on_air {
+            self.latest_cover = Some(url.to_string());
+        }
+        on_air
+    }
 }
 
 /// Allocates a fresh monotonic radio stream id.
 pub fn next_stream_id() -> u64 {
-    static NEXT_STREAM_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    static NEXT_STREAM_ID: AtomicU64 = AtomicU64::new(1);
     NEXT_STREAM_ID.fetch_add(1, Ordering::Relaxed)
 }
+
+#[cfg(test)]
+#[path = "radio_covers_test.rs"]
+mod tests;

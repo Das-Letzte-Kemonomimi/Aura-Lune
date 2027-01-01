@@ -1,272 +1,200 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { clientPointToLocal, getDocumentZoom } from '../../utils/canvasDraw';
-import type { WaveformCanvasProps } from './WaveformCanvas';
+import type { WavePoint } from './useWaveformTooltip';
 import { clampFraction, fractionAtX, type WaveView } from './waveformView';
 
 /** Minimum shift (px) from which dragging the DJ wave counts as scrolling rather than a click. */
 const SCROLL_DRAG_THRESHOLD_PX = 3;
 
-interface WaveformDragOptions extends Pick<WaveformCanvasProps, 'onSeek' | 'onSeekPreview' | 'onSeekCommit' | 'onSeekCancel'> {
-  canvasRef: React.RefObject<HTMLCanvasElement | null>;
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  hoverXRef: React.RefObject<number | null>;
-  isDraggingRef: React.RefObject<boolean>;
-  dragProgressRef: React.RefObject<number | null>;
-  isDragging: boolean;
-  setIsDragging: (dragging: boolean) => void;
+type WaveDrag = {
+  /** The dragged moment (0..1). */
+  fraction: number;
+} & (
+  | { kind: 'scrub' }
+  /** The wave moves with the pointer under a fixed needle. It stays put until `moved`, so a click lands on what is under the pointer. */
+  | { kind: 'pull'; startX: number; startFraction: number; trackWidth: number; moved: boolean }
+);
+
+/** What the pointer does on a wave. It stays in a ref, so hovering and dragging never render. */
+export interface WavePointer {
+  hover: { x: number; width: number } | null;
+  drag: WaveDrag | null;
+}
+
+/** What the tooltip shows for the pointer: the dragged moment, or the hovered one. */
+export function pointedMoment({ hover, drag }: WavePointer, viewFor: (width: number) => WaveView): WavePoint | null {
+  // The pulled DJ wave shows its time at the needle.
+  if (!hover || drag?.kind === 'pull') return null;
+  return { ...hover, fraction: drag ? drag.fraction : fractionAtX(viewFor(hover.width), hover.x) };
+}
+
+/** What a seek bar reports, in ms. */
+export interface SeekHandlers {
+  onSeekPreview?: (positionMs: number) => void;
+  onSeekCommit: (positionMs: number) => void;
+  /** A drag was given up (Escape): the previewed position no longer counts. */
+  onSeekCancel?: () => void;
+}
+
+interface WaveformDragOptions extends SeekHandlers {
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  /** Written here; the canvas draws from it. */
+  pointerRef: RefObject<WavePointer>;
   isScrolling: boolean;
-  /** False without a known length or a way to seek. */
-  seekable: boolean;
+  /** 0 while it is unknown: the wave cannot seek then. */
+  durationMs: number;
   /** The moment (0..1) shown now. */
   shownFraction: () => number;
   /** Where the track lies on a wave of this width, at the moment shown now. */
   viewFor: (width: number) => WaveView;
-  syncTooltip: () => void;
-  invalidate: () => void;
+  /** Shows the new state of the pointer. */
+  refresh: () => void;
+  onDraggingChange: (dragging: boolean) => void;
 }
 
 /**
- * Hovering, clicking and dragging on the waveform. The refs belong to the canvas, which draws from them.
- * A press on the whole-track styles scrubs to the pointer; the scrolling wave is pulled under its needle,
- * and a click without a pull goes to the clicked moment. Escape gives the drag up.
+ * Hovering, clicking and dragging on the waveform. A press on the whole-track styles scrubs to the pointer;
+ * the scrolling wave is pulled under its needle, and a click without a pull goes to the clicked moment.
+ * Escape gives the drag up.
  */
 export function useWaveformDrag({
   canvasRef,
-  containerRef,
-  hoverXRef,
-  isDraggingRef,
-  dragProgressRef,
-  isDragging,
-  setIsDragging,
+  pointerRef,
   isScrolling,
-  seekable,
+  durationMs,
   shownFraction,
   viewFor,
-  syncTooltip,
-  invalidate,
-  onSeek,
+  refresh,
+  onDraggingChange,
   onSeekPreview,
   onSeekCommit,
   onSeekCancel,
 }: WaveformDragOptions) {
-  // Scrolling DJ wave mode: dragging moves the track under a fixed needle (jog) instead of jumping to the cursor position
-  const scrollDragStartXRef = useRef(0);
-  const scrollDragStartRef = useRef(0);
-  const scrollDragMovedRef = useRef(false);
-  /** Width of the whole track (px) when the drag began. */
-  const scrollTrackWidthRef = useRef(1);
+  /** Ends the window listeners of the drag. */
+  const stopListeningRef = useRef(() => {});
+  const toMs = (fraction: number) => Math.round(fraction * durationMs);
 
-  /**
-   * Returns the position (0..1) pointed at by the cursor at `clientX`, its `x` relative to the canvas and the canvas width.
-   * Falls back to the container rect when the canvas has 0 layout width (e.g. jsdom tests mocking `.waveform-container`).
-   */
-  const getPctFromClientX = (clientX: number): { pct: number; x: number; width: number } => {
+  /** The moment under the pointer, its `x` on the canvas and the width of the canvas. */
+  const pointAt = (canvas: Element, clientX: number): WavePoint => {
+    const local = clientPointToLocal(canvas, clientX, 0);
+    const x = Math.max(0, Math.min(local.width, local.x));
+    return { fraction: fractionAtX(viewFor(local.width), x), x, width: local.width };
+  };
+
+  const endDrag = () => {
+    stopListeningRef.current();
+    pointerRef.current.drag = null;
+    onDraggingChange(false);
+    refresh();
+  };
+
+  /** Brings the drag to the pointer. False for a press that has not pulled the scrolling wave yet. */
+  const follow = (drag: WaveDrag, canvas: Element, clientX: number): boolean => {
+    if (drag.kind === 'scrub') {
+      const { fraction, x, width } = pointAt(canvas, clientX);
+      drag.fraction = fraction;
+      pointerRef.current.hover = { x, width };
+      return true;
+    }
+    const shift = (clientX - drag.startX) / getDocumentZoom();
+    drag.moved ||= Math.abs(shift) >= SCROLL_DRAG_THRESHOLD_PX;
+    // The wave follows the pointer, so the track moves the opposite way.
+    if (drag.moved) drag.fraction = clampFraction(drag.startFraction - shift / drag.trackWidth);
+    return drag.moved;
+  };
+
+  const moveDrag = (clientX: number) => {
+    const { drag } = pointerRef.current;
     const canvas = canvasRef.current;
-    const canvasRect = canvas?.getBoundingClientRect();
-    const target = canvas && canvasRect && canvasRect.width > 0 ? canvas : containerRef.current;
-    if (!target) return { pct: 0, x: 0, width: 0 };
-    const { x: rawX, width } = clientPointToLocal(target, clientX, 0);
-    const x = Math.max(0, Math.min(width, rawX));
-    return { pct: fractionAtX(viewFor(width), x), x, width };
+    if (!drag || !canvas || !follow(drag, canvas, clientX)) return;
+    refresh();
+    onSeekPreview?.(toMs(drag.fraction));
   };
 
-  /** New progress (0..1) after dragging the DJ wave: the wave follows the cursor, so the track moves the opposite way. */
-  const getScrollDragPct = (clientX: number): number => {
-    const dx = (clientX - scrollDragStartXRef.current) / getDocumentZoom();
-    return clampFraction(scrollDragStartRef.current - dx / scrollTrackWidthRef.current);
-  };
-
-  const beginDrag = (clientX: number, pct: number, x: number, width: number) => {
-    const shown = shownFraction();
-    isDraggingRef.current = true;
-    setIsDragging(true);
-    hoverXRef.current = x;
-
-    if (isScrolling) {
-      // The wave stays put until it is actually dragged, so a click lands on what is under the pointer.
-      scrollDragStartXRef.current = clientX;
-      scrollDragStartRef.current = shown;
-      scrollDragMovedRef.current = false;
-      scrollTrackWidthRef.current = Math.max(1, viewFor(width).trackWidth);
-      dragProgressRef.current = shown * 100;
-      syncTooltip();
-      invalidate();
-      return;
-    }
-
-    dragProgressRef.current = pct * 100;
-    syncTooltip();
-    invalidate();
-    onSeekPreview?.(pct);
-  };
-
-  const moveDrag = (clientX: number, pct: number, x: number) => {
-    if (isScrolling) {
-      if (!scrollDragMovedRef.current) {
-        if (Math.abs(clientX - scrollDragStartXRef.current) / getDocumentZoom() < SCROLL_DRAG_THRESHOLD_PX) return;
-        scrollDragMovedRef.current = true;
-      }
-      const nextPct = getScrollDragPct(clientX);
-      dragProgressRef.current = nextPct * 100;
-      syncTooltip();
-      invalidate();
-      onSeekPreview?.(nextPct);
-      return;
-    }
-
-    dragProgressRef.current = pct * 100;
-    hoverXRef.current = x;
-    syncTooltip();
-    invalidate();
-    onSeekPreview?.(pct);
-  };
-
-  /** Ends dragging and returns the position to seek to. */
-  const endDrag = (clientX: number, pct: number): number => {
-    const target = isScrolling && scrollDragMovedRef.current ? getScrollDragPct(clientX) : pct;
-    stopDrag();
-    return target;
-  };
-
-  const stopDrag = () => {
-    isDraggingRef.current = false;
-    scrollDragMovedRef.current = false;
-    dragProgressRef.current = null;
-    setIsDragging(false);
-    syncTooltip();
-    invalidate();
+  const dropDrag = (clientX: number) => {
+    const { drag } = pointerRef.current;
+    const canvas = canvasRef.current;
+    if (!drag || !canvas) return;
+    const target = follow(drag, canvas, clientX) ? drag.fraction : pointAt(canvas, clientX).fraction;
+    endDrag();
+    onSeekCommit(toMs(target));
   };
 
   const cancelDrag = () => {
-    if (!isDraggingRef.current) return;
-    stopDrag();
+    if (!pointerRef.current.drag) return;
+    endDrag();
     onSeekCancel?.();
   };
 
-  const commitSeek = (target: number) => {
-    if (onSeekCommit) {
-      onSeekCommit(target);
-    } else if (onSeek) {
-      onSeek(target);
-    }
+  const hoverAt = (clientX: number | null) => {
+    const canvas = canvasRef.current;
+    pointerRef.current.hover = canvas && clientX !== null ? pointAt(canvas, clientX) : null;
+    refresh();
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    if (!seekable) return;
-    const { pct, x, width } = getPctFromClientX(e.clientX);
+  // The window listeners live longer than one render, so they call the latest functions.
+  const latestRef = useRef({ moveDrag, dropDrag, cancelDrag, hoverAt });
+  useEffect(() => {
+    latestRef.current = { moveDrag, dropDrag, cancelDrag, hoverAt };
+  });
 
+  // The wave can disappear under the pointer (a new track starts): without this a drag would never end.
+  useEffect(
+    () => () => {
+      latestRef.current.cancelDrag();
+      latestRef.current.hoverAt(null);
+    },
+    [],
+  );
+
+  /** A drag is followed on the window, because the pointer may leave the wave. */
+  const listenOnWindow = () => {
+    stopListeningRef.current();
+    const listeners = new AbortController();
+    stopListeningRef.current = () => listeners.abort();
+    const { signal } = listeners;
+    window.addEventListener('pointermove', (e) => latestRef.current.moveDrag(e.clientX), { signal });
+    window.addEventListener('pointerup', (e) => latestRef.current.dropDrag(e.clientX), { signal });
+    window.addEventListener('pointercancel', () => latestRef.current.cancelDrag(), { signal });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      latestRef.current.cancelDrag();
+    };
+    // Captured before the app's own Escape, which would close Full Screen.
+    window.addEventListener('keydown', onKeyDown, { capture: true, signal });
+  };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    const canvas = canvasRef.current;
+    if (e.button !== 0 || durationMs <= 0 || !canvas) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
       // Pointer capture may throw if the pointer is already released or synthetic.
     }
-
-    beginDrag(e.clientX, pct, x, width);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const { pct, x } = getPctFromClientX(e.clientX);
-    if (isDraggingRef.current) {
-      moveDrag(e.clientX, pct, x);
+    const { fraction, x, width } = pointAt(canvas, e.clientX);
+    pointerRef.current.hover = { x, width };
+    listenOnWindow();
+    onDraggingChange(true);
+    if (isScrolling) {
+      const shown = shownFraction();
+      const trackWidth = Math.max(1, viewFor(width).trackWidth);
+      pointerRef.current.drag = { kind: 'pull', fraction: shown, startX: e.clientX, startFraction: shown, trackWidth, moved: false };
+      refresh();
       return;
     }
-    hoverXRef.current = x;
-    syncTooltip();
-    invalidate();
+    pointerRef.current.drag = { kind: 'scrub', fraction };
+    refresh();
+    onSeekPreview?.(toMs(fraction));
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current) return;
-
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // Pointer capture may already be released on pointerup/cancel.
-    }
-
-    const { pct } = getPctFromClientX(e.clientX);
-    commitSeek(endDrag(e.clientX, pct));
-  };
-
-  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDraggingRef.current) {
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        // Pointer capture may already be released.
-      }
-      cancelDrag();
-    }
-    hoverXRef.current = null;
-    syncTooltip();
-    invalidate();
-  };
-
-  const handlePointerLeave = () => {
-    if (!isDraggingRef.current) {
-      hoverXRef.current = null;
-      syncTooltip();
-      invalidate();
-    }
-  };
-
-  // The latest drag functions for the window listeners (registered only while dragging)
-  const dragApiRef = useRef({ getPctFromClientX, moveDrag, endDrag, commitSeek, cancelDrag });
-  useEffect(() => {
-    dragApiRef.current = { getPctFromClientX, moveDrag, endDrag, commitSeek, cancelDrag };
-  });
-
-  // The wave can disappear during a drag (a new track starts): without this the seek would never end.
-  useEffect(() => () => dragApiRef.current.cancelDrag(), []);
-
-  // Window-level drag handling, in case the cursor leaves the container
-  useEffect(() => {
-    if (!isDragging) return;
-
-    const handleWindowPointerMove = (e: PointerEvent) => {
-      const api = dragApiRef.current;
-      const { pct, x } = api.getPctFromClientX(e.clientX);
-      api.moveDrag(e.clientX, pct, x);
-    };
-
-    const handleWindowPointerUp = (e: PointerEvent) => {
-      if (!isDraggingRef.current) return;
-      const api = dragApiRef.current;
-      const { pct } = api.getPctFromClientX(e.clientX);
-      api.commitSeek(api.endDrag(e.clientX, pct));
-    };
-
-    const handleWindowPointerCancel = () => dragApiRef.current.cancelDrag();
-    // Captured before the app's own Escape, which would close Full Screen.
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      dragApiRef.current.cancelDrag();
-    };
-
-    window.addEventListener('pointermove', handleWindowPointerMove);
-    window.addEventListener('pointerup', handleWindowPointerUp);
-    window.addEventListener('pointercancel', handleWindowPointerCancel);
-    window.addEventListener('keydown', handleEscape, true);
-
-    return () => {
-      window.removeEventListener('pointermove', handleWindowPointerMove);
-      window.removeEventListener('pointerup', handleWindowPointerUp);
-      window.removeEventListener('pointercancel', handleWindowPointerCancel);
-      window.removeEventListener('keydown', handleEscape, true);
-    };
-  }, [isDragging, isDraggingRef]);
-
+  const isDragging = () => pointerRef.current.drag !== null;
   return {
-    pointerHandlers: {
-      onPointerDown: handlePointerDown,
-      onPointerMove: handlePointerMove,
-      onPointerUp: handlePointerUp,
-      onPointerCancel: handlePointerCancel,
-      onPointerLeave: handlePointerLeave,
-    },
-    commitSeek,
+    onPointerDown,
+    onPointerMove: (e: ReactPointerEvent) => isDragging() || hoverAt(e.clientX),
+    onPointerLeave: () => isDragging() || hoverAt(null),
+    onPointerCancel: () => hoverAt(null),
   };
 }

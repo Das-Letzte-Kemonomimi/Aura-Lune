@@ -1,6 +1,10 @@
 //! Small covers for lists and grids.
 
 use super::*;
+use lofty::config::ParseOptions;
+use lofty::file::TaggedFileExt;
+use lofty::probe::Probe;
+use providers::youtube::cache;
 
 /// Disk space for thumbnails and resized wallpapers; the ones unused the longest go first.
 const THUMBNAIL_CACHE_BUDGET_BYTES: u64 = 384 * 1024 * 1024;
@@ -25,32 +29,31 @@ pub fn init_thumbnail_cache_dir(dir: PathBuf) {
 pub fn thumbnail_cache_size() -> u64 {
     THUMBNAIL_DISK_DIR
         .get()
-        .map_or(0, |dir| providers::youtube::cache::dir_file_stats(dir).1)
+        .map_or(0, |dir| cache::dir_file_stats(dir).1)
 }
 
 /// Deletes the thumbnails and resized wallpapers, which are made again when they are shown.
 /// Returns the bytes freed.
 pub fn clear_thumbnail_cache_files() -> u64 {
-    THUMBNAIL_DISK_DIR.get().map_or(0, |dir| {
-        providers::youtube::cache::clear_cached_audio_dir(dir)
-    })
+    THUMBNAIL_DISK_DIR
+        .get()
+        .map_or(0, |dir| cache::clear_cached_audio_dir(dir))
 }
 
 pub(super) fn mark_used(path: &Path) {
-    providers::youtube::cache::touch_cache_file_if_stale(path, THUMBNAIL_TOUCH_INTERVAL);
+    cache::touch_cache_file_if_stale(path, THUMBNAIL_TOUCH_INTERVAL);
 }
 
 pub(super) fn thumbnail_disk_path(
     path: &Path,
     bounds: &[u32],
     size: u64,
-    mtime: std::time::SystemTime,
+    mtime: SystemTime,
 ) -> Option<PathBuf> {
     let dir = THUMBNAIL_DISK_DIR.get()?;
     let mtime_secs = mtime
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs());
     // Deterministic 128-bit FNV-1a fingerprint so thumbnails survive restarts.
     let mut h1: u64 = 0xcbf2_9ce4_8422_2325;
     let mut h2: u64 = 0xaf63_bd4c_8601_b7df;
@@ -89,19 +92,33 @@ pub(super) fn write_thumbnail_atomically(disk_path: &Path, jpeg: &[u8]) {
         .get()
         .filter(|dir| disk_path.starts_with(dir));
     if let Some(dir) = dir.filter(|_| THUMBNAIL_PRUNE.note_write(Instant::now())) {
-        providers::youtube::cache::prune_files_to_budget(
-            dir,
-            Some(disk_path),
-            THUMBNAIL_CACHE_BUDGET_BYTES,
-        );
+        cache::prune_files_to_budget(dir, Some(disk_path), THUMBNAIL_CACHE_BUDGET_BYTES);
     }
 }
 
-/// Verified `0700` per-user directory fallback when `THUMBNAIL_DISK_DIR` is unset (e.g. unit tests).
-fn fallback_thumbnail_temp_path(kind: &str, edge: u32, key: &str) -> Option<PathBuf> {
+/// Verified `0700` per-user directory for when `THUMBNAIL_DISK_DIR` is unset (e.g. unit tests).
+fn fallback_thumbnail_temp_path(edge: u32, source: &Path) -> Option<PathBuf> {
     let dir = audio_engine::private_dir::fallback_base_dir().join("thumbs");
     audio_engine::private_dir::ensure_private_dir(&dir).ok()?;
-    Some(dir.join(format!("auralune_{kind}_thumb_{edge}_{}.jpg", fnv64(key))))
+    let key = fnv64(&source.to_string_lossy());
+    Some(dir.join(format!("auralune_thumb_{edge}_{key}.jpg")))
+}
+
+/// Keeps a new thumbnail of `source` at `target`, or in the temporary folder when there is no
+/// cache folder or it cannot be written.
+fn store_thumbnail(
+    target: Option<PathBuf>,
+    source: &Path,
+    edge: u32,
+    jpeg: &[u8],
+) -> Option<PathBuf> {
+    let store = |path: &PathBuf| {
+        write_thumbnail_atomically(path, jpeg);
+        path.exists()
+    };
+    target
+        .filter(store)
+        .or_else(|| fallback_thumbnail_temp_path(edge, source).filter(store))
 }
 
 /// Returns the on-disk cached JPEG thumbnail for `src` downscaled to `edge` pixels,
@@ -111,28 +128,11 @@ pub fn thumbnail_file(src: &Path, edge: u32) -> Option<PathBuf> {
     if let Some(cached) = located.cached_thumbnail() {
         return Some(cached);
     }
-    let Located {
-        source: path,
-        thumbnail: disk_path,
-    } = located;
-
-    let bytes = fs::read(&path).ok()?;
-    if let Some(jpeg) = thumbnail_jpeg_bytes(&bytes, edge) {
-        if let Some(dp) = disk_path {
-            write_thumbnail_atomically(&dp, &jpeg);
-            if dp.exists() {
-                return Some(dp);
-            }
-        }
-        // Fallback when THUMBNAIL_DISK_DIR is not configured (e.g., isolated unit tests).
-        if let Some(temp_dp) = fallback_thumbnail_temp_path("cover", edge, &path.to_string_lossy())
-        {
-            write_thumbnail_atomically(&temp_dp, &jpeg);
-            return temp_dp.exists().then_some(temp_dp);
-        }
-    }
-
-    Some(path)
+    let Located { source, thumbnail } = located;
+    let bytes = fs::read(&source).ok()?;
+    thumbnail_jpeg_bytes(&bytes, edge)
+        .and_then(|jpeg| store_thumbnail(thumbnail, &source, edge, &jpeg))
+        .or(Some(source))
 }
 
 /// Songs remembered as having no art of their own; all are forgotten when there are more.
@@ -185,49 +185,36 @@ fn remember_folder_cover(song: PathBuf, meta: &fs::Metadata, cover: &Path) {
     );
 }
 
-/// Resolves embedded tag art (using `read_cover_art(true)`) or folder cover for an audio track,
-/// returning a downscaled cached JPEG thumbnail path fit within `edge` pixels.
-pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
-    use lofty::file::TaggedFileExt;
+/// The art in the tags of a song, as a small JPEG.
+fn embedded_art_jpeg(song: &Path, edge: u32) -> Option<Vec<u8>> {
+    let options = ParseOptions::new()
+        .read_cover_art(true)
+        .read_properties(false);
+    let file = Probe::open(song).ok()?.options(options).read().ok()?;
+    let tag = file.primary_tag().or_else(|| file.first_tag())?;
+    thumbnail_jpeg_bytes(library::cover_picture(tag)?.data(), edge)
+}
 
-    let (resolved, meta) = local_audio_file(audio_path)?;
-    if let Some(cover) = known_folder_cover(&resolved, &meta) {
+/// The thumbnail of a song's own art, or else of the cover image in its folder.
+pub fn thumbnail_for_audio(audio_path: &Path, edge: u32) -> Option<PathBuf> {
+    let (song, meta) = local_audio_file(audio_path)?;
+    if let Some(cover) = known_folder_cover(&song, &meta) {
         return thumbnail_file(&cover, edge);
     }
-    let located = locate_audio(audio_path, edge)?;
+    let located = locate_song(song, &meta, edge)?;
     if let Some(cached) = located.cached_thumbnail() {
         return Some(cached);
     }
-    let disk_path = located.thumbnail;
-
-    let parse_opts = lofty::config::ParseOptions::new()
-        .read_cover_art(true)
-        .read_properties(false);
-    if let Ok(probe) = lofty::probe::Probe::open(&resolved)
-        && let Ok(tagged_file) = probe.options(parse_opts).read()
-        && let Some(pic) = tagged_file
-            .primary_tag()
-            .or_else(|| tagged_file.first_tag())
-            .and_then(library::cover_picture)
-        && let Some(jpeg) = thumbnail_jpeg_bytes(pic.data(), edge)
+    let Located { source, thumbnail } = located;
+    if let Some(jpeg) = embedded_art_jpeg(&source, edge)
+        && let Some(stored) = store_thumbnail(thumbnail, &source, edge, &jpeg)
     {
-        if let Some(dp) = disk_path {
-            write_thumbnail_atomically(&dp, &jpeg);
-            if dp.exists() {
-                return Some(dp);
-            }
-        }
-        if let Some(temp_dp) =
-            fallback_thumbnail_temp_path("audio", edge, &resolved.to_string_lossy())
-        {
-            write_thumbnail_atomically(&temp_dp, &jpeg);
-            return temp_dp.exists().then_some(temp_dp);
-        }
+        return Some(stored);
     }
 
-    let cover = library::find_folder_cover(resolved.parent()?, None)?;
+    let cover = library::find_folder_cover(source.parent()?, None)?;
     let thumbnail = thumbnail_file(&cover, edge)?;
-    remember_folder_cover(resolved, &meta, &cover);
+    remember_folder_cover(source, &meta, &cover);
     Some(thumbnail)
 }
 

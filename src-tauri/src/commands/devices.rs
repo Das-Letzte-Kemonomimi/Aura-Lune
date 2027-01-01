@@ -26,17 +26,18 @@ pub struct AudioOutputsDto {
 pub async fn list_audio_outputs(
     state: State<'_, AppState>,
 ) -> Result<AudioOutputsDto, CommandError> {
-    let engine = state.engine.clone();
-    tokio::task::spawn_blocking(move || -> Result<AudioOutputsDto, CommandError> {
-        Ok(AudioOutputsDto {
-            outputs: DeviceManager::list_sinks()?,
-            system_default: DeviceManager::default_sink(),
-            selected: engine.preferred_output_device(),
-            active: engine.active_output_device(),
-            can_select: engine.supports_output_selection(),
+    state
+        .try_blocking(|state| {
+            let engine = &state.engine;
+            Ok::<_, CommandError>(AudioOutputsDto {
+                outputs: DeviceManager::list_sinks()?,
+                system_default: DeviceManager::default_sink(),
+                selected: engine.preferred_output_device(),
+                active: engine.active_output_device(),
+                can_select: engine.supports_output_selection(),
+            })
         })
-    })
-    .await?
+        .await
 }
 
 /// Plays Aura-Lune through the given device (`None` = system default) and remembers the choice.
@@ -47,20 +48,20 @@ pub async fn set_audio_output(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
-    let engine = state.engine.clone();
     let choice = device.clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        // Only devices the sound server lists are accepted from the UI.
-        if let Some(name) = &choice
-            && !DeviceManager::sink_exists(name)
-        {
-            return Err(CommandError::validation(format!(
-                "Unknown output device: {name}"
-            )));
-        }
-        engine.set_output_device(choice).map_err(CommandError::from)
-    })
-    .await??;
+    state
+        .try_blocking(move |state| {
+            // Only devices the sound server lists are accepted from the UI.
+            if let Some(name) = &choice
+                && !DeviceManager::sink_exists(name)
+            {
+                return Err(CommandError::validation(format!(
+                    "Unknown output device: {name}"
+                )));
+            }
+            Ok(state.engine.set_output_device(choice)?)
+        })
+        .await?;
     state
         .db
         .set_app_setting(AUDIO_OUTPUT_SETTING, device.as_deref().unwrap_or_default())
@@ -75,35 +76,25 @@ pub async fn set_audio_output(
 /// Lists all audio cards and endpoints detected on the host system via PipeWire / ALSA.
 #[tauri::command]
 pub async fn list_devices() -> Result<Vec<AudioCard>, CommandError> {
-    tokio::task::spawn_blocking(move || -> Result<Vec<AudioCard>, CommandError> {
-        DeviceManager::list_cards().map_err(CommandError::from)
-    })
-    .await?
+    Ok(tokio::task::spawn_blocking(DeviceManager::list_cards).await??)
 }
 
 /// Enables Pro Audio mode on the given audio card.
 #[tauri::command]
 pub async fn enable_pro_audio(card_name: String) -> Result<(), CommandError> {
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        DeviceManager::enable_pro_audio(&card_name).map_err(CommandError::from)
-    })
-    .await?
+    let enable = move || DeviceManager::enable_pro_audio(&card_name);
+    Ok(tokio::task::spawn_blocking(enable).await??)
 }
 
 /// Disables Pro Audio mode and restores previous profile.
 #[tauri::command]
 pub async fn disable_pro_audio(card_name: String) -> Result<String, CommandError> {
-    tokio::task::spawn_blocking(move || -> Result<String, CommandError> {
-        DeviceManager::disable_pro_audio(&card_name).map_err(CommandError::from)
-    })
-    .await?
+    let disable = move || DeviceManager::disable_pro_audio(&card_name);
+    Ok(tokio::task::spawn_blocking(disable).await??)
 }
 
-/// Alias for set_device_profile.
 #[tauri::command]
 pub async fn set_card_profile(card_name: String, profile: String) -> Result<(), CommandError> {
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        DeviceManager::set_card_profile(&card_name, &profile).map_err(CommandError::from)
-    })
-    .await?
+    let set = move || DeviceManager::set_card_profile(&card_name, &profile);
+    Ok(tokio::task::spawn_blocking(set).await??)
 }

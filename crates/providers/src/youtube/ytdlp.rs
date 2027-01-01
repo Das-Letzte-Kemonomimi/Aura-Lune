@@ -1,6 +1,6 @@
 //! Shared `yt-dlp` subprocess runner, PATH runtime detection, and audio metadata parsing.
 
-use super::cache;
+use super::cache::{self, CachedProviderSidecar};
 use super::quality::{StreamQuality, YTDLP_AUDIO_FORMAT};
 use super::ytdlp_meta::{YTDLP_PRINT_FORMAT, parse_ytdlp_print_meta, path_to_resolved_stream};
 use crate::ProviderError;
@@ -43,24 +43,6 @@ pub trait YtDlpRunner: Send + Sync {
     ) -> Result<ResolvedStream, ProviderError>;
 }
 
-pub struct DefaultYtDlpRunner;
-
-#[async_trait]
-impl YtDlpRunner for DefaultYtDlpRunner {
-    async fn resolve_audio_stream(
-        &self,
-        request: &YtDlpRequest<'_>,
-    ) -> Result<ResolvedStream, ProviderError> {
-        #[cfg(windows)]
-        let mut cmd = tokio::process::Command::new("yt-dlp");
-        #[cfg(not(windows))]
-        let cmd = tokio::process::Command::new("yt-dlp");
-        #[cfg(windows)]
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        run_ytdlp_command(cmd, request).await
-    }
-}
-
 /// Returns a locally cached audio stream when present on disk and downloaded at `min_quality` or
 /// better, refreshing its LRU mtime when stale. Files from before quality tiers count as
 /// [`StreamQuality::Best`]: they were fetched without a bitrate limit.
@@ -71,13 +53,12 @@ pub fn resolve_cached_local_stream(
 ) -> Option<ResolvedStream> {
     let safe_id = cache::sanitize_cache_id(video_id);
     let existing = cache::find_cached_audio_file(cache_dir, &safe_id)?;
-    let sidecar = cache::read_sidecar_meta(cache_dir, &safe_id);
-    let cached_quality = sidecar.as_ref().and_then(|s| s.quality).unwrap_or_default();
-    if !cached_quality.satisfies(min_quality) {
+    let sidecar = cache::read_sidecar_meta(cache_dir, &safe_id).unwrap_or_default();
+    if !sidecar.quality.unwrap_or_default().satisfies(min_quality) {
         return None;
     }
     cache::touch_cache_file_if_stale(&existing, CACHE_TOUCH_MIN_AGE);
-    path_to_resolved_stream(&existing, sidecar.as_ref()).ok()
+    path_to_resolved_stream(&existing, sidecar).ok()
 }
 
 pub fn classify_ytdlp_error(stderr: &str) -> ProviderError {
@@ -88,22 +69,25 @@ pub fn classify_ytdlp_error(stderr: &str) -> ProviderError {
         );
     }
     let lower = msg.to_ascii_lowercase();
-    if lower.contains("sign in to confirm you")
-        || lower.contains("not a bot")
-        || lower.contains("cookies are required")
-        || lower.contains("login required")
-    {
+    let mentions = |causes: &[&str]| causes.iter().any(|cause| lower.contains(cause));
+    if mentions(&[
+        "sign in to confirm you",
+        "not a bot",
+        "cookies are required",
+        "login required",
+    ]) {
         return ProviderError::Auth(
             "YouTube requested account verification for this track. Sign in to YouTube Music in Settings -> Providers (or refresh your cookies)."
                 .to_string(),
         );
     }
-    if lower.contains("signature extraction failed")
-        || lower.contains("nsig extraction failed")
-        || lower.contains("only images are available")
-        || lower.contains("requested format is not available")
-        || lower.contains("javascript runtime")
-    {
+    if mentions(&[
+        "signature extraction failed",
+        "nsig extraction failed",
+        "only images are available",
+        "requested format is not available",
+        "javascript runtime",
+    ]) {
         return ProviderError::Network(format!(
             "yt-dlp stream extraction failed ({msg}). Update yt-dlp and install Deno in {TOOLS_SETTINGS_HINT}."
         ));
@@ -144,115 +128,90 @@ pub async fn run_ytdlp_command(
     mut cmd: tokio::process::Command,
     request: &YtDlpRequest<'_>,
 ) -> Result<ResolvedStream, ProviderError> {
-    let YtDlpRequest {
-        video_id,
-        watch_url,
-        cache_dir,
-        cookies_path,
-        use_fallback_client,
-        quality,
-    } = *request;
-    let safe_id = cache::sanitize_cache_id(video_id);
+    let dir = request.cache_dir.to_path_buf();
+    let safe_id = cache::sanitize_cache_id(request.video_id);
+    let quality = request.quality;
     // A file left over from a lower quality tier (or a failed client) would make yt-dlp report
     // "already downloaded" and keep it, mislabelled with the new tier.
-    let (dir, id) = (cache_dir.to_path_buf(), safe_id.clone());
-    tokio::task::spawn_blocking(move || cache::remove_cached_audio_files(&dir, &id))
+    let (cache_dir, id) = (dir.clone(), safe_id.clone());
+    tokio::task::spawn_blocking(move || cache::remove_cached_audio_files(&cache_dir, &id))
         .await
         .map_err(|e| ProviderError::Internal(format!("Cache cleanup failed: {e}")))?;
-
-    tokio::fs::create_dir_all(cache_dir).await.map_err(|e| {
+    tokio::fs::create_dir_all(&dir).await.map_err(|e| {
         ProviderError::Internal(format!(
             "Failed to create YouTube audio cache directory: {e}"
         ))
     })?;
 
-    let output_template = cache_dir.join(format!("{safe_id}.%(ext)s"));
     // Never the user's own yt-dlp config: it could change the output path or the format.
-    cmd.arg("--ignore-config")
-        .arg("--no-playlist")
-        .arg("--no-warnings")
-        .arg("--no-simulate")
-        .arg("--concurrent-fragments")
-        .arg("4")
-        .arg("-f")
-        .arg(YTDLP_AUDIO_FORMAT)
-        .arg("-S")
-        .arg(quality.format_sort())
-        .arg("--print")
-        .arg(YTDLP_PRINT_FORMAT)
-        .arg("--print")
-        .arg("after_move:filepath")
-        .arg("-o")
-        .arg(&output_template);
-
-    if let Some(extractor_args) = player_client_extractor_args(use_fallback_client) {
-        cmd.arg("--extractor-args").arg(extractor_args);
+    cmd.args(["--ignore-config", "--no-playlist", "--no-warnings"])
+        .args(["--no-simulate", "--concurrent-fragments", "4"])
+        .args(["-f", YTDLP_AUDIO_FORMAT, "-S", &quality.format_sort()])
+        .args(["--print", YTDLP_PRINT_FORMAT])
+        .args(["--print", "after_move:filepath", "-o"])
+        .arg(dir.join(format!("{safe_id}.%(ext)s")));
+    if let Some(extractor_args) = player_client_extractor_args(request.use_fallback_client) {
+        cmd.args(["--extractor-args", &extractor_args]);
     }
-
-    if let Some(cookies) = cookies_path
+    if let Some(cookies) = request.cookies_path
         && tokio::fs::metadata(cookies).await.is_ok()
     {
         cmd.arg("--cookies").arg(cookies);
     }
+    cmd.args(["--", request.watch_url]);
 
-    cmd.arg("--").arg(watch_url).kill_on_drop(true);
-
-    let started = std::time::Instant::now();
-    let output = tokio::time::timeout(YTDLP_RESOLVE_TIMEOUT, cmd.output())
-        .await
-        .map_err(|_| {
-            tracing::warn!(
-                video_id,
-                fallback = use_fallback_client,
-                elapsed_ms = started.elapsed().as_millis() as u64,
-                "yt-dlp download timed out"
-            );
-            ProviderError::Network(YTDLP_TIMEOUT_MESSAGE.to_string())
-        })?
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                ProviderError::ToolMissing(format!(
-                    "yt-dlp is not installed. Install it in {TOOLS_SETTINGS_HINT} to stream YouTube Music."
-                ))
-            } else {
-                ProviderError::Internal(format!("Failed to start yt-dlp: {e}"))
-            }
-        })?;
-
-    let elapsed_ms = started.elapsed().as_millis() as u64;
+    let output = run_timed(cmd, request).await?;
     if !output.status.success() {
-        tracing::info!(
-            video_id,
-            fallback = use_fallback_client,
-            elapsed_ms,
-            "yt-dlp download failed"
-        );
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(classify_ytdlp_error(&stderr));
+        return Err(classify_ytdlp_error(&String::from_utf8_lossy(
+            &output.stderr,
+        )));
     }
-    if started.elapsed() >= SLOW_RESOLVE_WARN {
-        tracing::warn!(
-            video_id,
-            fallback = use_fallback_client,
-            elapsed_ms,
-            "yt-dlp download was slow (YouTube may have made the client wait)"
-        );
-    } else {
-        tracing::info!(
-            video_id,
-            fallback = use_fallback_client,
-            elapsed_ms,
-            "yt-dlp download finished"
-        );
-    }
-
-    let cache_dir = cache_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
         let stdout = String::from_utf8_lossy(&output.stdout);
-        register_download(&cache_dir, &safe_id, &stdout, quality)
+        register_download(&dir, &safe_id, &stdout, quality)
     })
     .await
     .map_err(|e| ProviderError::Internal(format!("Reading the download failed: {e}")))?
+}
+
+/// Waits for yt-dlp to end, for a limited time, and logs how long it took.
+async fn run_timed(
+    mut cmd: tokio::process::Command,
+    request: &YtDlpRequest<'_>,
+) -> Result<std::process::Output, ProviderError> {
+    let started = std::time::Instant::now();
+    let output = tokio::time::timeout(YTDLP_RESOLVE_TIMEOUT, cmd.kill_on_drop(true).output()).await;
+    let elapsed = started.elapsed();
+    let (is_suspicious, outcome) = match &output {
+        Err(_) => (true, "timed out"),
+        Ok(Ok(output)) if output.status.success() => {
+            if elapsed >= SLOW_RESOLVE_WARN {
+                (true, "was slow (YouTube may have made the client wait)")
+            } else {
+                (false, "finished")
+            }
+        }
+        Ok(_) => (false, "failed"),
+    };
+    let (video_id, fallback) = (request.video_id, request.use_fallback_client);
+    let elapsed_ms = elapsed.as_millis() as u64;
+    if is_suspicious {
+        tracing::warn!(video_id, fallback, elapsed_ms, "yt-dlp download {outcome}");
+    } else {
+        tracing::info!(video_id, fallback, elapsed_ms, "yt-dlp download {outcome}");
+    }
+    output
+        .map_err(|_| ProviderError::Network(YTDLP_TIMEOUT_MESSAGE.to_string()))?
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => missing_ytdlp(),
+            _ => ProviderError::Internal(format!("Failed to start yt-dlp: {e}")),
+        })
+}
+
+fn missing_ytdlp() -> ProviderError {
+    ProviderError::ToolMissing(format!(
+        "yt-dlp is not installed. Install it in {TOOLS_SETTINGS_HINT} to stream YouTube Music."
+    ))
 }
 
 /// Finds the file yt-dlp wrote and records its details next to it. Blocking.
@@ -262,20 +221,13 @@ fn register_download(
     stdout: &str,
     quality: StreamQuality,
 ) -> Result<ResolvedStream, ProviderError> {
-    let lines: Vec<&str> = stdout
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect();
-    let parsed_meta = lines.iter().find_map(|l| parse_ytdlp_print_meta(l));
+    let lines = stdout.lines().map(str::trim).filter(|l| !l.is_empty());
     // Only a file inside the cache counts: the printed path comes from a subprocess output.
-    let printed_path = lines
-        .iter()
+    let final_path = lines
+        .clone()
         .rev()
         .map(PathBuf::from)
-        .find(|p| crate::shared::is_file_inside_dir(cache_dir, p));
-
-    let final_path = printed_path
+        .find(|path| crate::shared::is_file_inside_dir(cache_dir, path))
         .or_else(|| cache::find_cached_audio_file(cache_dir, safe_id))
         .ok_or_else(|| {
             ProviderError::NotFound(
@@ -283,59 +235,36 @@ fn register_download(
             )
         })?;
 
-    let merged_sidecar = match (cache::read_sidecar_meta(cache_dir, safe_id), parsed_meta) {
-        (Some(mut existing), Some(fresh)) => {
-            if existing.title.is_none() {
-                existing.title = fresh.title;
-            }
-            if existing.artist.is_none() {
-                existing.artist = fresh.artist;
-            }
-            if existing.album.is_none() {
-                existing.album = fresh.album;
-            }
-            if existing.duration_ms.is_none() {
-                existing.duration_ms = fresh.duration_ms;
-            }
-            if existing.cover_url.is_none() {
-                existing.cover_url = fresh.cover_url;
-            }
-            if fresh.codec.is_some() {
-                existing.codec = fresh.codec;
-            }
-            if fresh.bitrate_kbps.is_some() {
-                existing.bitrate_kbps = fresh.bitrate_kbps;
-            }
-            if fresh.sample_rate_hz.is_some() {
-                existing.sample_rate_hz = fresh.sample_rate_hz;
-            }
-            existing.format_id = fresh.format_id;
-            Some(existing)
-        }
-        (None, Some(fresh)) => Some(fresh),
-        (existing, None) => existing,
-    };
-    // A new download is a new file: record its tier and drop the old file's loudness analysis.
-    let merged_sidecar = merged_sidecar.map(|mut sc| {
-        sc.quality = Some(quality);
-        sc.track_gain_db = None;
-        sc.track_peak = None;
-        sc
+    // The names may have been looked up already. What describes the file itself is new, and the
+    // loudness analysis of an older file goes.
+    let fresh = lines
+        .clone()
+        .find_map(parse_ytdlp_print_meta)
+        .unwrap_or_default();
+    let sidecar = cache::update_sidecar_meta(cache_dir, safe_id, |known| CachedProviderSidecar {
+        title: known.title.or(fresh.title),
+        artist: known.artist.or(fresh.artist),
+        album: known.album.or(fresh.album),
+        duration_ms: known.duration_ms.or(fresh.duration_ms),
+        cover_url: known.cover_url.or(fresh.cover_url),
+        codec: fresh.codec.or(known.codec),
+        bitrate_kbps: fresh.bitrate_kbps.or(known.bitrate_kbps),
+        sample_rate_hz: fresh.sample_rate_hz.or(known.sample_rate_hz),
+        format_id: fresh.format_id,
+        quality: Some(quality),
+        track_gain_db: None,
+        track_peak: None,
     });
-    if let Some(ref sc) = merged_sidecar {
-        cache::write_sidecar_meta(cache_dir, safe_id, sc);
-    }
-
-    path_to_resolved_stream(&final_path, merged_sidecar.as_ref())
+    path_to_resolved_stream(&final_path, sidecar)
 }
 
-pub async fn run_ytdlp_download(
+pub(super) async fn run_ytdlp_download(
     runner: Option<&dyn YtDlpRunner>,
     request: &YtDlpRequest<'_>,
 ) -> Result<ResolvedStream, ProviderError> {
     match runner {
-        Some(r) => r.resolve_audio_stream(request).await,
-        None => DefaultYtDlpRunner.resolve_audio_stream(request).await,
+        Some(runner) => runner.resolve_audio_stream(request).await,
+        None => Err(missing_ytdlp()),
     }
 }
 
@@ -347,21 +276,17 @@ pub fn detect_ytdlp_tool_limitation(
     has_ytdlp: bool,
     has_js_runtime: bool,
 ) -> Option<ProviderLimitation> {
-    if !has_ytdlp {
-        return Some(ProviderLimitation {
-            severity: LimitationSeverity::Warning,
-            summary: format!(
-                "yt-dlp is not installed. Install it in {TOOLS_SETTINGS_HINT} to stream YouTube Music."
-            ),
-        });
-    }
-    if !has_js_runtime {
-        return Some(ProviderLimitation {
-            severity: LimitationSeverity::Warning,
-            summary: format!(
-                "No JavaScript runtime was found for yt-dlp, so some YouTube Music tracks may fail to load. Install Deno in {TOOLS_SETTINGS_HINT}."
-            ),
-        });
-    }
-    None
+    let summary = match (has_ytdlp, has_js_runtime) {
+        (true, true) => return None,
+        (false, _) => format!(
+            "yt-dlp is not installed. Install it in {TOOLS_SETTINGS_HINT} to stream YouTube Music."
+        ),
+        (true, false) => format!(
+            "No JavaScript runtime was found for yt-dlp, so some YouTube Music tracks may fail to load. Install Deno in {TOOLS_SETTINGS_HINT}."
+        ),
+    };
+    Some(ProviderLimitation {
+        severity: LimitationSeverity::Warning,
+        summary,
+    })
 }

@@ -6,7 +6,7 @@ use super::{CHECKSUMS_ASSET, InstallKind, PreviousRelease, UpdateAsset, UpdateIn
 use crate::commands::error::{CommandError, ErrorCode};
 use crate::platform::TargetOs;
 use domain::version::Version;
-use metadata::http::send_with_retry;
+use metadata::http::{read_bounded_body, send_with_retry};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -72,92 +72,52 @@ pub fn is_bazzite_like(os_release: &str) -> bool {
     })
 }
 
-/// Maps an `InstallKind` to the OS whose release asset should be downloaded.
-pub fn target_os_for_install_kind(kind: InstallKind) -> TargetOs {
-    match kind {
-        InstallKind::WindowsNsis
-        | InstallKind::WindowsPortable
-        | InstallKind::WindowsPortableReadOnly => TargetOs::Windows,
-        InstallKind::AppImageManaged
-        | InstallKind::AppImageOther
-        | InstallKind::Flatpak
-        | InstallKind::System => TargetOs::Linux,
-        InstallKind::DevServer => TargetOs::CURRENT,
-    }
+/// The asset for this app among those that `matches` the kind of file.
+fn prefer_auralune(assets: &[GhAsset], matches: impl Fn(&str) -> bool) -> Option<&GhAsset> {
+    let named: Vec<(String, &GhAsset)> = assets
+        .iter()
+        .map(|asset| (asset.name.to_ascii_lowercase(), asset))
+        .filter(|(name, _)| matches(name))
+        .collect();
+    named
+        .iter()
+        .find(|(name, _)| name.contains("auralune"))
+        .or(named.first())
+        .map(|(_, asset)| *asset)
 }
 
-fn find_windows_asset<'a>(assets: &'a [GhAsset], suffix: &str) -> Option<&'a GhAsset> {
-    let is_auralune = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("auralune");
-    let matches = || {
-        assets
-            .iter()
-            .filter(|a| a.name.to_ascii_lowercase().ends_with(suffix))
+/// Picks the `.AppImage`, ignoring the tools of the bundler. The one for Bazzite is only for those
+/// who have it.
+fn select_appimage(assets: &[GhAsset], prefer_bazzite: bool) -> Option<&GhAsset> {
+    let find = |for_bazzite: bool| {
+        prefer_auralune(assets, |name| {
+            name.ends_with(".appimage")
+                && !name.starts_with("linuxdeploy")
+                && !name.contains("appimagetool")
+                && name.contains("bazzite") == for_bazzite
+        })
     };
-    matches().find(is_auralune).or_else(|| matches().next())
+    let bazzite = prefer_bazzite.then(|| find(true)).flatten();
+    bazzite.or_else(|| find(false))
 }
 
-/// Picks the release asset matching a specific [`InstallKind`]:
-/// - `WindowsPortable` / `WindowsPortableReadOnly`: `*-portable.zip` (preferring `auralune`).
-/// - `WindowsNsis`: `*-setup.exe` (preferring `auralune`).
-/// - `DevServer` on Windows: `*-setup.exe`, falling back to `*-portable.zip`.
-/// - Linux kinds: `.AppImage`, ignoring bundler helpers and honoring `prefer_bazzite`.
+/// Picks the release file for a kind of installation.
 pub fn select_asset_for_kind(
     assets: &[GhAsset],
     kind: InstallKind,
     prefer_bazzite: bool,
 ) -> Option<&GhAsset> {
+    let with_suffix = |suffix: &str| prefer_auralune(assets, |name| name.ends_with(suffix));
     match kind {
         InstallKind::WindowsPortable | InstallKind::WindowsPortableReadOnly => {
-            find_windows_asset(assets, "-portable.zip")
+            with_suffix("-portable.zip")
         }
-        InstallKind::WindowsNsis => find_windows_asset(assets, "-setup.exe"),
+        InstallKind::WindowsNsis => with_suffix("-setup.exe"),
         InstallKind::DevServer if TargetOs::CURRENT == TargetOs::Windows => {
-            find_windows_asset(assets, "-setup.exe")
-                .or_else(|| find_windows_asset(assets, "-portable.zip"))
+            with_suffix("-setup.exe").or_else(|| with_suffix("-portable.zip"))
         }
-        _ => select_asset_for(assets, target_os_for_install_kind(kind), prefer_bazzite),
+        _ => select_appimage(assets, prefer_bazzite),
     }
-}
-
-/// Picks the release installer/bundle for a specific OS:
-/// - Linux: `.AppImage`, ignoring bundler helpers and honoring `prefer_bazzite`.
-/// - Windows: `auralune` NSIS `*-setup.exe` installer.
-pub fn select_asset_for(
-    assets: &[GhAsset],
-    os: TargetOs,
-    prefer_bazzite: bool,
-) -> Option<&GhAsset> {
-    let is_auralune = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("auralune");
-    match os {
-        TargetOs::Windows => find_windows_asset(assets, "-setup.exe"),
-        TargetOs::Linux => {
-            let is_bundler_tool =
-                |name: &str| name.starts_with("linuxdeploy") || name.contains("appimagetool");
-            let appimages = || {
-                assets.iter().filter(|a| {
-                    let lower = a.name.to_ascii_lowercase();
-                    lower.ends_with(".appimage") && !is_bundler_tool(&lower)
-                })
-            };
-            let is_bazzite = |a: &&GhAsset| a.name.to_ascii_lowercase().contains("bazzite");
-            if prefer_bazzite {
-                if let Some(asset) = appimages().find(|a| is_bazzite(a) && is_auralune(a)) {
-                    return Some(asset);
-                }
-                if let Some(asset) = appimages().find(is_bazzite) {
-                    return Some(asset);
-                }
-            }
-            appimages()
-                .find(|a| !is_bazzite(a) && is_auralune(a))
-                .or_else(|| appimages().find(|a| !is_bazzite(a)))
-        }
-    }
-}
-
-/// Picks the release asset for the compiled OS.
-pub fn select_asset(assets: &[GhAsset], prefer_bazzite: bool) -> Option<&GhAsset> {
-    select_asset_for(assets, TargetOs::CURRENT, prefer_bazzite)
 }
 
 /// Extracts the SHA-256 from the API `digest` field (`sha256:<64 hex characters>`).
@@ -184,62 +144,49 @@ pub fn parse_sha256sums(text: &str, file_name: &str) -> Option<String> {
     parse_powershell_file_hash(text, file_name)
 }
 
-fn check_powershell_hash_block(
-    algorithm: Option<&str>,
-    hash: Option<&str>,
-    path: Option<&str>,
-    file_name: &str,
-) -> Option<String> {
-    if !algorithm.is_some_and(|a| a.eq_ignore_ascii_case("SHA256")) {
-        return None;
-    }
-    let hash = hash?;
-    if !is_sha256_hex(hash) {
-        return None;
-    }
-    let path = path?;
-    let basename = path.rsplit(['\\', '/']).next().unwrap_or(path);
-    (basename == file_name).then(|| hash.to_ascii_lowercase())
+/// One file in the output of PowerShell's `Get-FileHash`.
+#[derive(Default)]
+struct FileHash<'a> {
+    algorithm: Option<&'a str>,
+    hash: Option<&'a str>,
+    path: Option<&'a str>,
 }
 
-fn parse_powershell_file_hash(text: &str, file_name: &str) -> Option<String> {
-    let mut algorithm: Option<&str> = None;
-    let mut hash: Option<&str> = None;
-    let mut path: Option<&str> = None;
+impl FileHash<'_> {
+    fn sha256_of(&self, file_name: &str) -> Option<String> {
+        let hash = self.hash.filter(|hash| is_sha256_hex(hash))?;
+        let is_match = self.algorithm?.eq_ignore_ascii_case("SHA256")
+            && self.path?.rsplit(['\\', '/']).next() == Some(file_name);
+        is_match.then(|| hash.to_ascii_lowercase())
+    }
+}
 
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            if let Some(found) = check_powershell_hash_block(algorithm, hash, path, file_name) {
-                return Some(found);
+/// A blank line or another `Algorithm` starts the next file.
+fn parse_powershell_file_hash(text: &str, file_name: &str) -> Option<String> {
+    let mut files = Vec::new();
+    let mut file = FileHash::default();
+    for line in text.lines().map(str::trim) {
+        let Some((key, value)) = line.split_once(':') else {
+            if line.is_empty() {
+                files.push(std::mem::take(&mut file));
             }
-            algorithm = None;
-            hash = None;
-            path = None;
-            continue;
-        }
-        let Some((key, value)) = trimmed.split_once(':') else {
             continue;
         };
-        let key = key.trim();
-        let value = value.trim();
-        if key.eq_ignore_ascii_case("algorithm") {
-            if algorithm.is_some() {
-                if let Some(found) = check_powershell_hash_block(algorithm, hash, path, file_name) {
-                    return Some(found);
+        let value = Some(value.trim());
+        match key.trim().to_ascii_lowercase().as_str() {
+            "algorithm" => {
+                if file.algorithm.is_some() {
+                    files.push(std::mem::take(&mut file));
                 }
-                hash = None;
-                path = None;
+                file.algorithm = value;
             }
-            algorithm = Some(value);
-        } else if key.eq_ignore_ascii_case("hash") {
-            hash = Some(value);
-        } else if key.eq_ignore_ascii_case("path") {
-            path = Some(value);
+            "hash" => file.hash = value,
+            "path" => file.path = value,
+            _ => {}
         }
     }
-
-    check_powershell_hash_block(algorithm, hash, path, file_name)
+    files.push(file);
+    files.iter().find_map(|file| file.sha256_of(file_name))
 }
 
 fn truncate_notes(body: Option<&str>) -> Option<String> {
@@ -267,39 +214,28 @@ fn update_asset(
     })
 }
 
-fn build_info(
-    ctx: &CheckContext<'_>,
-    available: bool,
-    latest_version: Option<String>,
-    latest_commit: Option<String>,
-    release: &GhRelease,
-) -> UpdateInfo {
-    let asset = update_asset(release, ctx.install_kind, ctx.prefer_bazzite);
-    let can_install = available && super::can_self_install(ctx.install_kind) && asset.is_some();
-    UpdateInfo {
-        available,
-        channel: ctx.channel.to_string(),
-        current_version: ctx.version.to_string(),
-        current_commit: ctx.commit.to_string(),
-        latest_version,
-        latest_commit,
-        release_url: (!release.html_url.is_empty()).then(|| release.html_url.clone()),
-        release_notes: truncate_notes(release.body.as_deref()),
-        asset,
-        install_kind: ctx.install_kind,
-        can_install,
-        checked_at: ctx.now,
-    }
-}
-
-/// Stable channel: the semver `tag_name` from `releases/latest` versus this build's version.
+/// Compares the semver `tag_name` from `releases/latest` with this build's version.
 pub fn evaluate_stable(
     release: &GhRelease,
     ctx: &CheckContext<'_>,
 ) -> Result<UpdateInfo, CommandError> {
     let latest = release.tag_name.trim().trim_start_matches('v').to_string();
     let available = domain::version::is_newer(&latest, ctx.version)?;
-    Ok(build_info(ctx, available, Some(latest), None, release))
+    let asset = update_asset(release, ctx.install_kind, ctx.prefer_bazzite);
+    Ok(UpdateInfo {
+        available,
+        channel: ctx.channel.to_string(),
+        current_version: ctx.version.to_string(),
+        current_commit: ctx.commit.to_string(),
+        latest_version: Some(latest),
+        latest_commit: None,
+        release_url: (!release.html_url.is_empty()).then(|| release.html_url.clone()),
+        release_notes: truncate_notes(release.body.as_deref()),
+        can_install: available && super::can_self_install(ctx.install_kind) && asset.is_some(),
+        asset,
+        install_kind: ctx.install_kind,
+        checked_at: ctx.now,
+    })
 }
 
 async fn get_json<T: DeserializeOwned>(
@@ -415,28 +351,9 @@ pub async fn resolve_sha256(
             response.status()
         )));
     }
-    if response
-        .content_length()
-        .is_some_and(|len| len > MAX_CHECKSUMS_BYTES)
-    {
-        return Err(network_error(format!("{CHECKSUMS_ASSET} is too large")));
-    }
-    let mut raw = Vec::new();
-    let mut resp = response;
-    while let Some(chunk) = resp
-        .chunk()
+    let raw = read_bounded_body(response, MAX_CHECKSUMS_BYTES)
         .await
-        .map_err(|e| network_error(format!("Failed to read {CHECKSUMS_ASSET}: {e}")))?
-    {
-        let next_len = raw
-            .len()
-            .checked_add(chunk.len())
-            .ok_or_else(|| network_error(format!("{CHECKSUMS_ASSET} is too large")))?;
-        if (next_len as u64) > MAX_CHECKSUMS_BYTES {
-            return Err(network_error(format!("{CHECKSUMS_ASSET} is too large")));
-        }
-        raw.extend_from_slice(&chunk);
-    }
+        .map_err(|e| network_error(format!("Failed to read {CHECKSUMS_ASSET}: {e}")))?;
     let text = String::from_utf8(raw)
         .map_err(|e| network_error(format!("Failed to decode {CHECKSUMS_ASSET}: {e}")))?;
     parse_sha256sums(&text, &asset.name).ok_or_else(missing)

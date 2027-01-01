@@ -29,7 +29,7 @@ fn current_id(q: &PlaybackQueue) -> Option<String> {
 }
 
 fn ids(set: &[&str]) -> HashSet<String> {
-    set.iter().map(|s| s.to_string()).collect()
+    set.iter().map(ToString::to_string).collect()
 }
 
 #[test]

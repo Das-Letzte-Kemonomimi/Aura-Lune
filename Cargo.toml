@@ -18,7 +18,7 @@ members = [
 ]
 
 [workspace.package]
-version = "3.3.2"
+version = "3.3.3"
 
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -93,3 +93,27 @@ debug = false
 
 [workspace.lints.clippy]
 uninlined_format_args = "warn"
+cognitive_complexity = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+allow_attributes_without_reason = "warn"
+explicit_iter_loop = "warn"
+if_not_else = "warn"
+implicit_clone = "warn"
+manual_let_else = "warn"
+map_unwrap_or = "warn"
+match_wildcard_for_single_variants = "warn"
+option_option = "warn"
+redundant_clone = "warn"
+redundant_closure_for_method_calls = "warn"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "warn"
+single_match_else = "warn"
+unnecessary_wraps = "warn"
+unused_async = "warn"
+unused_self = "warn"
+useless_let_if_seq = "warn"
+
+[workspace.lints.rust]
+unused_qualifications = "warn"

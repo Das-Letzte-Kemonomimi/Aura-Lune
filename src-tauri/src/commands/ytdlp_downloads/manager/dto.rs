@@ -59,13 +59,13 @@ pub struct YtDlpJobDto {
     pub completed_at_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct YtDlpProgressEvent {
-    pub job: YtDlpJobDto,
+#[derive(Clone, Serialize)]
+pub(super) struct YtDlpProgressEvent<'a> {
+    pub(super) job: &'a YtDlpJobDto,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct YtDlpItemDoneEvent {
-    pub job_id: String,
-    pub item: YtDlpJobItemDto,
+#[derive(Clone, Serialize)]
+pub(super) struct YtDlpItemDoneEvent<'a> {
+    pub(super) job_id: &'a str,
+    pub(super) item: &'a YtDlpJobItemDto,
 }

@@ -7,7 +7,6 @@ import { invokeMock } from '../../test/ipcMock';
 const CACHE_KEY = 'auralune_track_key_bpm_7';
 
 const baseProps = {
-  isOpen: true,
   onClose: vi.fn(),
   currentTrackId: 7,
   currentTrackPath: '/music/a.flac',
@@ -20,7 +19,7 @@ const baseProps = {
 };
 
 function bpmInput(): HTMLInputElement {
-  return screen.getByLabelText(/bpm/i, { selector: 'input' }) as HTMLInputElement;
+  return screen.getByLabelText<HTMLInputElement>(/bpm/i, { selector: 'input' });
 }
 
 function tap(times: number, gapMs: number) {
@@ -83,13 +82,34 @@ describe('KeyBpmModal tap tempo', () => {
   });
 });
 
+describe('KeyBpmModal save', () => {
+  afterEach(cleanup);
+
+  it('stays open with the reason when the library refuses the values', async () => {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ baseKeyIndex: 0, isMinor: false, baseBpm: 100, source: 'acoustic' }));
+    invokeMock.mockRejectedValue({ code: 'storage', message: 'database is locked' });
+    const onClose = vi.fn();
+    const onUpdated = vi.fn();
+    render(<KeyBpmModal {...baseProps} onClose={onClose} onTrackKeyBpmUpdated={onUpdated} />);
+
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').keyBpm.saveKeyTempo }));
+    expect(await screen.findByText(/database is locked/)).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onUpdated).not.toHaveBeenCalled();
+
+    invokeMock.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole('button', { name: getTranslations('en').keyBpm.saveKeyTempo }));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+});
+
 describe('KeyBpmModal track change during detection', () => {
   const loc = getTranslations('en').keyBpm;
   const NEXT = { currentTrackId: 8, currentTrackPath: '/music/b.flac' };
   const detected = (bpm: number) => ({
     bpm, key_name: 'D Maj', camelot: '10B', base_key_index: 2, is_minor: false, source: 'acoustic',
   });
-  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: loc.saveAndClose });
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: loc.saveKeyTempo });
   let pending: Record<string, { resolve: (value: unknown) => void; reject: (reason: unknown) => void }>;
 
   beforeEach(() => {

@@ -1,11 +1,11 @@
 import React from 'react';
 import { Disc } from '../../ui/icons';
+import { CoverImage } from '../../ui';
 import { cn } from '../../../utils/cn';
 import { CoverLoadingOverlay } from '../CoverLoadingOverlay';
-import { stageBox, type RecordGeometry } from './vinylModel';
+import { RECORD, stageBox } from './vinylModel';
 
 interface VinylRecordProps {
-  geometry: RecordGeometry;
   coverUrl?: string | null;
   isCoverLoading?: boolean;
   isPlaying: boolean;
@@ -33,8 +33,8 @@ const SPIN_HINT_BACKGROUND =
   'conic-gradient(from 0deg, transparent 0deg 292deg, rgba(255,255,255,0.05) 312deg, transparent 332deg)';
 
 /** The black record: static grooves and sheen, with only the label and one faint arc turning. */
-export const VinylRecord: React.FC<VinylRecordProps> = ({ geometry, coverUrl, isCoverLoading, isPlaying, platterRef }) => {
-  const { center, diameter, labelRatio, holeRatio } = geometry;
+export const VinylRecord: React.FC<VinylRecordProps> = ({ coverUrl, isCoverLoading, isPlaying, platterRef }) => {
+  const { center, diameter, labelRatio, holeRatio } = RECORD;
   const radius = diameter / 2;
 
   return (
@@ -46,7 +46,7 @@ export const VinylRecord: React.FC<VinylRecordProps> = ({ geometry, coverUrl, is
       {/* Playing glow around the rim (theme accent). */}
       <div
         className={cn(
-          'absolute inset-0 rounded-full shadow-halo-xl shadow-accent-pink/25 transition-opacity duration-700',
+          'absolute inset-0 rounded-full shadow-halo-xl shadow-accent-pink/25 transition-opacity duration-ambient',
           isPlaying ? 'opacity-100' : 'opacity-0',
         )}
       />
@@ -63,25 +63,21 @@ export const VinylRecord: React.FC<VinylRecordProps> = ({ geometry, coverUrl, is
       <div ref={platterRef} data-testid="vinyl-platter" className="absolute inset-0 rounded-full will-change-transform">
         <div className="absolute inset-0 rounded-full" style={{ background: SPIN_HINT_BACKGROUND }} />
         <div
-          className={cn(
-            'absolute top-1/2 left-1/2 aspect-square -translate-1/2 overflow-hidden rounded-full',
-            !coverUrl && 'flex items-center justify-center bg-accent-gradient',
-          )}
+          className="absolute top-1/2 left-1/2 flex aspect-square -translate-1/2 items-center justify-center overflow-hidden rounded-full bg-cover-placeholder"
           style={{ width: `${labelRatio * 100}%` }}
         >
-          {coverUrl ? (
-            <img
-              key={coverUrl}
-              src={coverUrl}
-              alt=""
-              draggable={false}
-              decoding="async"
-              data-testid="vinyl-label-cover"
-              className="size-full object-cover motion-safe:animate-fade-in"
-            />
-          ) : (
-            <Disc className="size-2/5 text-on-accent/80" />
-          )}
+          <CoverImage
+            key={coverUrl}
+            src={coverUrl}
+            fallback={
+              <div className="flex size-full items-center justify-center bg-accent-gradient">
+                <Disc className="size-2/5 text-on-accent/80" />
+              </div>
+            }
+            draggable={false}
+            data-testid="vinyl-label-cover"
+            className="size-full object-cover motion-safe:animate-fade-in"
+          />
           {/* Printed edge of the label. */}
           <div className="absolute inset-0 rounded-full ring-1 ring-black/40 ring-inset" />
         </div>

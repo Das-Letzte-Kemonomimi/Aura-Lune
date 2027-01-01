@@ -8,13 +8,15 @@ const URGENT_FLUSH_DELAY: Duration = Duration::from_secs(2);
 
 pub(super) const FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 
+struct LogEntry {
+    timestamp: String,
+    level: &'static str,
+    target: String,
+    message: String,
+}
+
 enum LogCommand {
-    Entry {
-        timestamp: String,
-        level: &'static str,
-        target: String,
-        message: String,
-    },
+    Entry(LogEntry),
     Flush(mpsc::SyncSender<()>),
     Clear(mpsc::SyncSender<Result<(), LoggingError>>),
     Shutdown(mpsc::SyncSender<()>),
@@ -22,7 +24,7 @@ enum LogCommand {
 
 pub struct LogWriterHandle {
     tx: mpsc::SyncSender<LogCommand>,
-    pub(super) dropped_count: Arc<AtomicU64>,
+    dropped_count: Arc<AtomicU64>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -32,14 +34,13 @@ impl LogWriterHandle {
         prune_session_logs(&dir, config.max_files);
         prune_crash_logs(&dir, config.max_crash_files);
 
-        let capacity = config.channel_capacity.max(1);
-        let (tx, rx) = mpsc::sync_channel::<LogCommand>(capacity);
+        let (tx, rx) = mpsc::sync_channel(config.channel_capacity);
         let dropped_count = Arc::new(AtomicU64::new(0));
         let worker_dropped = Arc::clone(&dropped_count);
 
         let thread = std::thread::Builder::new()
             .name("auralune-log-writer".into())
-            .spawn(move || writer_loop(dir, config, rx, worker_dropped))?;
+            .spawn(move || writer_loop(WriterState::new(dir, config, worker_dropped), &rx))?;
 
         Ok(Self {
             tx,
@@ -49,19 +50,14 @@ impl LogWriterHandle {
     }
 
     pub fn try_log(&self, level: &'static str, target: String, message: String) {
-        let timestamp = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-        let cmd = LogCommand::Entry {
-            timestamp,
+        let entry = LogEntry {
+            timestamp: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             level,
             target,
             message,
         };
-        match self.tx.try_send(cmd) {
-            Ok(()) => {}
-            Err(mpsc::TrySendError::Full(_)) => {
-                self.dropped_count.fetch_add(1, Ordering::Relaxed);
-            }
-            Err(mpsc::TrySendError::Disconnected(_)) => {}
+        if let Err(mpsc::TrySendError::Full(_)) = self.tx.try_send(LogCommand::Entry(entry)) {
+            self.dropped_count.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -76,6 +72,7 @@ impl LogWriterHandle {
         }
     }
 
+    /// Deletes every session log and crash report, and starts an empty active file.
     pub fn clear(&self, timeout: Duration) -> Result<(), LoggingError> {
         let (ack_tx, ack_rx) = mpsc::sync_channel(1);
         self.tx
@@ -91,33 +88,35 @@ impl LogWriterHandle {
         if self.tx.send(LogCommand::Shutdown(ack_tx)).is_ok() {
             let _ = ack_rx.recv_timeout(timeout);
         }
-        {
-            let mut slot = self.thread.lock_safe();
-            if let Some(handle) = slot.take() {
-                let _ = handle.join();
-            }
+        if let Some(handle) = self.thread.lock_safe().take() {
+            let _ = handle.join();
         }
     }
 }
 
+/// Level, target and message of an entry, without secrets.
+type EntryKey = (&'static str, String, String);
+
 struct WriterState {
     dir: PathBuf,
     config: LogConfig,
-    pub(super) writer: Option<BufWriter<File>>,
+    dropped_count: Arc<AtomicU64>,
+    file: Option<BufWriter<File>>,
     current_size: u64,
     dirty: bool,
     last_flush: Instant,
     urgent_deadline: Option<Instant>,
-    last_key: Option<(&'static str, String, String)>,
+    last_key: Option<EntryKey>,
     repeat_count: u64,
 }
 
 impl WriterState {
-    pub(super) fn new(dir: PathBuf, config: LogConfig) -> Self {
+    fn new(dir: PathBuf, config: LogConfig, dropped_count: Arc<AtomicU64>) -> Self {
         let mut state = Self {
             dir,
             config,
-            writer: None,
+            dropped_count,
+            file: None,
             current_size: 0,
             dirty: false,
             last_flush: Instant::now(),
@@ -129,149 +128,104 @@ impl WriterState {
         state
     }
 
-    fn active_path(&self) -> PathBuf {
-        self.dir.join(ACTIVE_LOG_FILENAME)
-    }
-
     fn open_active_file(&mut self, truncate: bool) {
         let _ = fs::create_dir_all(&self.dir);
-        let path = self.active_path();
-        let mut opts = OpenOptions::new();
-        opts.create(true).write(true);
-        if truncate {
-            opts.truncate(true);
-        } else {
-            opts.append(true);
-        }
-        match opts.open(&path) {
-            Ok(file) => {
-                self.current_size = if truncate {
-                    0
-                } else {
-                    file.metadata().map(|m| m.len()).unwrap_or(0)
-                };
-                self.writer = Some(BufWriter::with_capacity(
-                    self.config.write_buffer_bytes.max(1024),
-                    file,
-                ));
-            }
-            Err(_) => {
-                self.writer = None;
-                self.current_size = 0;
-            }
-        }
+        let file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(truncate)
+            .append(!truncate)
+            .open(session_log_path(&self.dir, 0))
+            .ok();
+        self.current_size = file
+            .as_ref()
+            .and_then(|file| file.metadata().ok())
+            .map_or(0, |meta| meta.len());
+        self.file = file.map(|file| BufWriter::with_capacity(self.config.write_buffer_bytes, file));
     }
 
     fn flush_repeat_summary(&mut self) {
-        if self.repeat_count == 0 {
-            return;
+        let count = std::mem::take(&mut self.repeat_count);
+        if count > 0 {
+            self.write_line(&format!("... (repeated {count} times)\n"));
         }
-        let count = self.repeat_count;
-        self.repeat_count = 0;
-        let line = format!("... (repeated {count} times)\n");
-        self.write_raw_line(&line);
     }
 
     fn rotate(&mut self) {
         self.flush_buffer();
-        self.writer = None;
-        let max_files = self.config.max_files.max(1);
-        if max_files == 1 {
-            self.open_active_file(true);
-            return;
-        }
-        let oldest = rotated_log_path(&self.dir, max_files - 1);
-        let _ = fs::remove_file(oldest);
-
-        for idx in (1..max_files - 1).rev() {
-            let src = rotated_log_path(&self.dir, idx);
-            let dst = rotated_log_path(&self.dir, idx + 1);
-            if src.exists() {
-                let _ = fs::rename(src, dst);
-            }
-        }
-        let active = self.active_path();
-        if active.exists() {
-            let _ = fs::rename(&active, rotated_log_path(&self.dir, 1));
+        self.file = None;
+        let oldest = self.config.max_files - 1;
+        let _ = fs::remove_file(session_log_path(&self.dir, oldest));
+        for index in (0..oldest).rev() {
+            let _ = fs::rename(
+                session_log_path(&self.dir, index),
+                session_log_path(&self.dir, index + 1),
+            );
         }
         self.open_active_file(true);
     }
 
-    fn write_raw_line(&mut self, line: &str) {
-        let max_bytes = self.config.max_file_bytes.max(64);
-        let clamped_owned;
-        let bytes = if (line.len() as u64) > max_bytes {
-            let budget = (max_bytes as usize).saturating_sub(1);
-            let end = floor_char_boundary(line, budget);
-            clamped_owned = format!("{}\n", &line[..end]);
-            clamped_owned.as_bytes()
+    fn write_line(&mut self, line: &str) {
+        let max_bytes = self.config.max_file_bytes;
+        let clamped;
+        let line = if line.len() as u64 > max_bytes {
+            clamped = format!("{}\n", truncate_utf8(line, max_bytes as usize - 1));
+            &clamped
         } else {
-            line.as_bytes()
+            line
         };
 
-        if self.writer.is_none() {
+        if self.file.is_none() {
             self.open_active_file(false);
         }
-        if self.current_size > 0 && self.current_size.saturating_add(bytes.len() as u64) > max_bytes
-        {
+        if self.current_size > 0 && self.current_size + line.len() as u64 > max_bytes {
             self.rotate();
         }
-        if let Some(writer) = self.writer.as_mut()
-            && writer.write_all(bytes).is_ok()
+        if let Some(file) = self.file.as_mut()
+            && file.write_all(line.as_bytes()).is_ok()
         {
-            self.current_size = self.current_size.saturating_add(bytes.len() as u64);
+            self.current_size += line.len() as u64;
             self.dirty = true;
         }
     }
 
-    fn write_entry(
-        &mut self,
-        timestamp: String,
-        level: &'static str,
-        target: String,
-        message: String,
-        dropped_count: &AtomicU64,
-    ) {
-        let dropped = dropped_count.swap(0, Ordering::AcqRel);
-        let sanitized_msg = sanitize_log_text(&message);
-        let sanitized_target = sanitize_log_text(&target);
-
-        let key = (level, sanitized_target.clone(), sanitized_msg.clone());
+    fn write_entry(&mut self, entry: LogEntry) {
+        let LogEntry {
+            timestamp,
+            level,
+            target,
+            message,
+        } = entry;
+        let key = (
+            level,
+            sanitize_log_text(&target),
+            sanitize_log_text(&message),
+        );
+        let dropped = self.dropped_count.swap(0, Ordering::AcqRel);
         if dropped == 0 && self.last_key.as_ref() == Some(&key) {
-            self.repeat_count = self.repeat_count.saturating_add(1);
-            self.mark_urgency(level);
-            return;
+            self.repeat_count += 1;
+        } else {
+            self.flush_repeat_summary();
+            if dropped > 0 {
+                self.write_line(&format!(
+                    "{timestamp} WARN  [auralune::logging] Dropped {dropped} log entries under backpressure\n"
+                ));
+            }
+            let (_, target, message) = &key;
+            let message = message.replace('\r', "");
+            self.write_line(&format!("{timestamp} {level:<5} [{target}] {message}\n"));
+            self.last_key = Some(key);
         }
-
-        self.flush_repeat_summary();
-        if dropped > 0 {
-            let notice = format!(
-                "{timestamp} WARN  [auralune::logging] Dropped {dropped} log entries under backpressure\n"
-            );
-            self.write_raw_line(&notice);
-            self.mark_urgency("WARN");
-        }
-
-        let compact_msg = sanitized_msg.replace('\r', "");
-        let line = format!("{timestamp} {level:<5} [{sanitized_target}] {compact_msg}\n");
-        self.write_raw_line(&line);
-        self.last_key = Some(key);
-        self.mark_urgency(level);
-    }
-
-    fn mark_urgency(&mut self, level: &'static str) {
-        if matches!(level, "WARN" | "ERROR") {
-            let deadline = Instant::now() + URGENT_FLUSH_DELAY;
-            self.urgent_deadline = Some(match self.urgent_deadline {
-                Some(existing) if existing < deadline => existing,
-                _ => deadline,
-            });
+        // After the writes: a rotation in between resets the deadline.
+        if dropped > 0 || matches!(level, "WARN" | "ERROR") {
+            self.urgent_deadline
+                .get_or_insert_with(|| Instant::now() + URGENT_FLUSH_DELAY);
         }
     }
 
     fn flush_buffer(&mut self) {
-        if let Some(writer) = self.writer.as_mut() {
-            let _ = writer.flush();
+        if let Some(file) = self.file.as_mut() {
+            let _ = file.flush();
         }
         self.dirty = false;
         self.last_flush = Instant::now();
@@ -283,78 +237,53 @@ impl WriterState {
         self.flush_buffer();
     }
 
-    pub(super) fn clear(&mut self) -> Result<(), LoggingError> {
+    fn clear(&mut self) -> Result<(), LoggingError> {
         self.repeat_count = 0;
         self.last_key = None;
         self.dirty = false;
         self.urgent_deadline = None;
-        self.writer = None;
+        self.file = None;
 
-        if self.dir.exists() {
-            let entries =
-                fs::read_dir(&self.dir).map_err(LoggingError::io("read logs directory"))?;
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                let name_str = name.to_string_lossy();
-                if is_session_log_file(&name_str) || is_crash_log_file(&name_str) {
-                    let _ = fs::remove_file(entry.path());
-                }
-            }
-        } else {
-            fs::create_dir_all(&self.dir).map_err(LoggingError::io("create logs directory"))?;
-        }
+        remove_log_files(&self.dir).map_err(LoggingError::io("read logs directory"))?;
+        fs::create_dir_all(&self.dir).map_err(LoggingError::io("create logs directory"))?;
         self.open_active_file(true);
         Ok(())
     }
 
-    fn next_timeout(&self) -> Duration {
+    /// When the buffered lines have to be on the disk. `None` while there are none.
+    fn flush_deadline(&self) -> Option<Instant> {
         if !self.dirty && self.repeat_count == 0 {
-            return PERIODIC_FLUSH_INTERVAL;
+            return None;
         }
-        let now = Instant::now();
-        let periodic_remaining = PERIODIC_FLUSH_INTERVAL
-            .checked_sub(now.saturating_duration_since(self.last_flush))
-            .unwrap_or(Duration::ZERO);
-        match self.urgent_deadline {
-            Some(deadline) => {
-                let urgent_remaining = deadline.saturating_duration_since(now);
-                periodic_remaining.min(urgent_remaining)
-            }
-            None => periodic_remaining,
-        }
+        let periodic = self.last_flush + PERIODIC_FLUSH_INTERVAL;
+        Some(
+            self.urgent_deadline
+                .map_or(periodic, |urgent| urgent.min(periodic)),
+        )
+    }
+
+    fn next_timeout(&self) -> Duration {
+        self.flush_deadline()
+            .map_or(PERIODIC_FLUSH_INTERVAL, |deadline| {
+                deadline.saturating_duration_since(Instant::now())
+            })
     }
 
     fn flush_if_due(&mut self) {
-        if !self.dirty && self.repeat_count == 0 {
-            return;
-        }
-        let now = Instant::now();
-        let periodic_due =
-            now.saturating_duration_since(self.last_flush) >= PERIODIC_FLUSH_INTERVAL;
-        let urgent_due = self.urgent_deadline.is_some_and(|deadline| now >= deadline);
-        if periodic_due || urgent_due {
+        if self
+            .flush_deadline()
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
             self.flush_all();
         }
     }
 }
 
-fn writer_loop(
-    dir: PathBuf,
-    config: LogConfig,
-    rx: mpsc::Receiver<LogCommand>,
-    dropped_count: Arc<AtomicU64>,
-) {
-    let mut state = WriterState::new(dir, config);
+fn writer_loop(mut state: WriterState, rx: &mpsc::Receiver<LogCommand>) {
     loop {
-        let timeout = state.next_timeout();
-        match rx.recv_timeout(timeout) {
-            Ok(LogCommand::Entry {
-                timestamp,
-                level,
-                target,
-                message,
-            }) => {
-                state.write_entry(timestamp, level, target, message, &dropped_count);
+        match rx.recv_timeout(state.next_timeout()) {
+            Ok(LogCommand::Entry(entry)) => {
+                state.write_entry(entry);
                 state.flush_if_due();
             }
             Ok(LogCommand::Flush(ack)) => {
@@ -362,17 +291,14 @@ fn writer_loop(
                 let _ = ack.send(());
             }
             Ok(LogCommand::Clear(ack)) => {
-                let result = state.clear();
-                let _ = ack.send(result);
+                let _ = ack.send(state.clear());
             }
             Ok(LogCommand::Shutdown(ack)) => {
                 state.flush_all();
                 let _ = ack.send(());
                 break;
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                state.flush_if_due();
-            }
+            Err(mpsc::RecvTimeoutError::Timeout) => state.flush_if_due(),
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 state.flush_all();
                 break;

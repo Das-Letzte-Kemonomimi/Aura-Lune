@@ -9,13 +9,11 @@ use windows::Win32::Security::Credentials::{
 use windows::core::{PCWSTR, PWSTR};
 
 /// Windows Credential Manager implementation of [`SecretStore`].
-#[derive(Debug, Default)]
-pub struct WindowsCredentialManager;
+struct WindowsCredentialManager;
 
-static STORE: WindowsCredentialManager = WindowsCredentialManager;
-
-pub(super) fn default_store() -> &'static dyn SecretStore {
-    &STORE
+/// Returns the platform's default [`SecretStore`].
+pub fn default_secret_store() -> &'static dyn SecretStore {
+    &WindowsCredentialManager
 }
 
 fn target_name_wide(key: &str) -> Vec<u16> {
@@ -86,7 +84,8 @@ impl SecretStore for WindowsCredentialManager {
     }
 }
 
-pub(super) fn open_private_file_create_new(path: &Path) -> std::io::Result<std::fs::File> {
+/// Creates a brand-new private file.
+pub fn open_private_file_create_new(path: &Path) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

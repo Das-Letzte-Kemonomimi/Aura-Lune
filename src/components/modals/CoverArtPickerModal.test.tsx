@@ -32,11 +32,11 @@ describe('CoverArtPickerModal', () => {
 
     render(
       <CoverArtPickerModal
-        isOpen
         onClose={vi.fn()}
         albumId={1}
         initialAlbum="ef - a tale of memories. ORIGINAL SOUNDTRACK"
         initialArtist="TENMON & Eiichiro Yanagi"
+        trackId={null}
         onCoverApplied={vi.fn()}
         currentLang="en"
       />,
@@ -67,11 +67,11 @@ describe('CoverArtPickerModal', () => {
 
   const picker = (albumId: number, album: string) => (
     <CoverArtPickerModal
-      isOpen
       onClose={vi.fn()}
       albumId={albumId}
       initialAlbum={album}
       initialArtist="Someone"
+      trackId={null}
       onCoverApplied={vi.fn()}
       currentLang="en"
     />
@@ -147,17 +147,18 @@ describe('CoverArtPickerModal', () => {
 
     render(
       <CoverArtPickerModal
-        isOpen
         onClose={vi.fn()}
         albumId={2}
         initialAlbum="Unknown Release XYZ"
         initialArtist="Unknown"
+        trackId={null}
         onCoverApplied={vi.fn()}
         currentLang="en"
       />,
     );
 
     await waitFor(() => {
+      expect(screen.getByText('No high-resolution covers found.')).toBeTruthy();
       expect(screen.getByText(/relaxes the artist and title/i)).toBeTruthy();
     });
   });

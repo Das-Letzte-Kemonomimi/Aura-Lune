@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import type { ComponentProps } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { PlayerFaceplate, type PlayerFaceplateProps } from './PlayerFaceplate';
+import { PlayerFaceplate } from './PlayerFaceplate';
 import { DEFAULT_PLAYBACK_STATUS, type TrackRecord } from '../../../types/player';
 import { getTranslations } from '../../../i18n';
 
@@ -9,6 +10,8 @@ vi.mock('./PlayerAtmosphereMenu', () => ({ PlayerAtmosphereMenu: () => null }));
 vi.mock('./PlayerMoreMenu', () => ({ PlayerMoreMenu: () => null }));
 
 afterEach(cleanup);
+
+type PlayerFaceplateProps = ComponentProps<typeof PlayerFaceplate>;
 
 const loc = getTranslations('en');
 

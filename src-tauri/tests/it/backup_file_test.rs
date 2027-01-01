@@ -365,8 +365,10 @@ fn every_setting_the_interface_uses_is_classified() {
         source
             .split_once(&format!("export const {name} = ["))
             .and_then(|(_, rest)| rest.split_once(']'))
-            .map(|(list, _)| list.split('\'').skip(1).step_by(2).collect())
-            .unwrap_or_else(|| panic!("settings.ts must export {name}"))
+            .map_or_else(
+                || panic!("settings.ts must export {name}"),
+                |(list, _)| list.split('\'').skip(1).step_by(2).collect(),
+            )
     };
     let writable = keys_of("SETTING_KEYS");
     let read_only = keys_of("READ_ONLY_SETTING_KEYS");

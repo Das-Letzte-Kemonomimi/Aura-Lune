@@ -6,7 +6,7 @@ import { GRAPHIC_EQ_MAX_DB, GRAPHIC_EQ_MIN_DB } from '../../../../utils/graphicE
 
 const formatGain = (gain: number) => `${gain > 0 ? '+' : ''}${gain.toFixed(1)}`;
 
-export interface GraphicEqFadersProps {
+interface GraphicEqFadersProps {
   /** Gains of the ten bands in dB. */
   bands: readonly number[];
   onBandChange: (bandIndex: number, gainDb: number) => void | Promise<void>;
@@ -45,5 +45,3 @@ export const GraphicEqFaders: React.FC<GraphicEqFadersProps> = React.memo(({ ban
     })}
   </div>
 ));
-
-GraphicEqFaders.displayName = 'GraphicEqFaders';

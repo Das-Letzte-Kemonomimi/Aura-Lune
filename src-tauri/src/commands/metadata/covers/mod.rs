@@ -8,14 +8,13 @@ use super::super::error::CommandError;
 use crate::AppState;
 use audio_engine::sync::RwLockExt;
 use metadata::CoverCandidateDto;
-use metadata::cover_query::{AlbumLookupContext, CandidateContext, match_score_with_context};
+use metadata::cover_query::AlbumLookupContext;
 use std::path::Path;
 use tauri::State;
 use tracing::{info, warn};
 
 pub use apply::*;
-use apply::{AppliedCover, apply_cover_url_inner, finalize_applied_album_cover};
-use discord::clear_discord_cover_cache;
+use apply::{CoverTarget, show_album_cover};
 pub use discord::*;
 pub use fetch::*;
 
@@ -64,11 +63,9 @@ pub async fn get_track_cover(
     }
 
     // Outside library: never read arbitrary UI strings; serve only the engine's current local track.
-    let engine = state.engine.clone();
-    let engine_path = tokio::task::spawn_blocking(move || {
-        crate::media_protocol::engine_local_track_path(&engine)
-    })
-    .await?;
+    let engine_path = state
+        .run_blocking(|state| crate::media_protocol::engine_local_track_path(&state.engine))
+        .await?;
     let Some(engine_path) = engine_path else {
         return Ok(None);
     };

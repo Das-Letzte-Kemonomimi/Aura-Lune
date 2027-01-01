@@ -1,7 +1,7 @@
 use domain::device::BluetoothCodec;
 use domain::queue::{LoopMode, PlaybackQueue, QueueItem};
 use domain::renamer::{RenamerTrackInfo, format_pattern_for_track, sanitize_filename_part};
-use domain::stem_project::{slider_to_db, slider_to_linear_gain};
+use domain::stem_project::slider_to_linear_gain;
 use domain::theme::default_themes;
 use domain::transcode::TimeRange;
 
@@ -20,15 +20,12 @@ fn sample_item(id: &str, title: &str) -> QueueItem {
 #[test]
 fn test_volume_mapping_keypoints() {
     assert_eq!(slider_to_linear_gain(0.0), 0.0);
-    assert!(slider_to_db(0.0) <= -90.0);
 
     let gain_75 = slider_to_linear_gain(0.75);
     assert!((gain_75 - 1.0).abs() < 1e-5);
-    assert!(slider_to_db(0.75).abs() < 1e-4);
 
     let gain_100 = slider_to_linear_gain(1.0);
     assert!((gain_100 - 2.0).abs() < 1e-5);
-    assert!((slider_to_db(1.0) - 6.0206).abs() < 0.01);
 }
 
 #[test]
@@ -161,51 +158,46 @@ fn test_theme_validation() {
 #[test]
 fn test_codec_parsing() {
     assert_eq!(
-        BluetoothCodec::from_profile_name("a2dp-sink-ldac"),
+        BluetoothCodec::from_profile("a2dp-sink-ldac", ""),
         Some(BluetoothCodec::Ldac)
     );
     assert_eq!(
-        BluetoothCodec::from_profile_name("a2dp-sink-aptx_hd"),
+        BluetoothCodec::from_profile("a2dp-sink-aptx_hd", ""),
         Some(BluetoothCodec::AptxHd)
     );
     assert_eq!(
-        BluetoothCodec::from_profile_name("a2dp-sink-aac"),
+        BluetoothCodec::from_profile("a2dp-sink-aac", ""),
         Some(BluetoothCodec::Aac)
     );
     assert_eq!(
-        BluetoothCodec::from_profile_name("a2dp-sink-sbc_xq"),
+        BluetoothCodec::from_profile("a2dp-sink-sbc_xq", ""),
         Some(BluetoothCodec::SbcXq)
     );
     assert_eq!(
-        BluetoothCodec::from_profile_name("a2dp-sink"),
+        BluetoothCodec::from_profile("a2dp-sink", ""),
         Some(BluetoothCodec::Sbc)
     );
-    assert_eq!(BluetoothCodec::from_profile_name("headset-head-unit"), None);
+    assert_eq!(BluetoothCodec::from_profile("headset-head-unit", ""), None);
 }
 
 #[test]
-fn test_time_range_validation() {
-    let valid = TimeRange::new(500, Some(1500));
-    assert!(valid.is_ok());
-    let range = valid.unwrap();
-    assert!(range.is_active());
-    assert_eq!(range.duration_ms(), Some(1000));
+fn test_time_range_is_active_unless_it_covers_the_whole_track() {
+    let range = |start_ms, end_ms| TimeRange { start_ms, end_ms };
+    assert!(range(500, Some(1500)).is_active());
+    assert!(range(1000, None).is_active());
+    assert!(!range(0, None).is_active());
+}
 
-    let invalid = TimeRange::new(1500, Some(500));
-    assert!(invalid.is_err());
-
-    let equal = TimeRange::new(1000, Some(1000));
-    assert!(equal.is_err());
-
-    let start_only = TimeRange::new(1000, None);
-    assert!(start_only.is_ok());
-    let range_start = start_only.unwrap();
-    assert!(range_start.is_active());
-    assert_eq!(range_start.duration_ms(), None);
-
-    let zero_unbounded = TimeRange::new(0, None);
-    assert!(zero_unbounded.is_ok());
-    assert!(!zero_unbounded.unwrap().is_active());
+#[test]
+fn test_a_tag_value_that_looks_like_a_placeholder_is_kept() {
+    let info = RenamerTrackInfo {
+        title: "50% off",
+        artist: "%title%",
+        ext: "mp3",
+        ..RenamerTrackInfo::default()
+    };
+    let name = format_pattern_for_track("100% %artist% - %title% %unknown%", &info);
+    assert_eq!(name, "100% %title% - 50% off %unknown%.mp3");
 }
 
 #[test]

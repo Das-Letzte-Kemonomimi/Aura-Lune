@@ -38,7 +38,7 @@ export class SmoothClock {
   }
 
   private predict(now: number): number {
-    const first = this.events[0];
+    const first = this.events.at(0);
     const last = this.events.at(-1);
     if (!first || !last) return 0;
     const measuredMs = last.at - first.at;

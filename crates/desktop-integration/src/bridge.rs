@@ -61,54 +61,44 @@ impl EngineHostBridge {
 
 impl PlaybackHostBridge for EngineHostBridge {
     fn play(&self) -> Result<(), HostBridgeError> {
-        self.engine.play().map_err(HostBridgeError::from)
+        Ok(self.engine.play()?)
     }
 
     fn pause(&self) -> Result<(), HostBridgeError> {
-        self.engine.pause().map_err(HostBridgeError::from)
+        Ok(self.engine.pause()?)
     }
 
     fn play_pause(&self) -> Result<PlaybackState, HostBridgeError> {
         if self.engine.is_playing_or_starting() {
-            self.engine.pause().map_err(HostBridgeError::from)?;
+            self.engine.pause()?;
             Ok(PlaybackState::Paused)
         } else {
-            self.engine.play().map_err(HostBridgeError::from)?;
+            self.engine.play()?;
             Ok(PlaybackState::Playing)
         }
     }
 
     fn stop(&self) -> Result<(), HostBridgeError> {
-        self.engine.stop().map_err(HostBridgeError::from)
+        Ok(self.engine.stop()?)
     }
 
     fn next(&self) -> Result<Option<QueueItem>, HostBridgeError> {
-        self.engine.play_next().map_err(HostBridgeError::from)
+        Ok(self.engine.play_next()?)
     }
 
     fn previous(&self) -> Result<Option<QueueItem>, HostBridgeError> {
-        self.engine.play_previous().map_err(HostBridgeError::from)
+        Ok(self.engine.play_previous()?)
     }
 
     fn seek_to(&self, position_ms: u64) -> Result<(), HostBridgeError> {
-        self.engine
-            .seek(Duration::from_millis(position_ms))
-            .map_err(HostBridgeError::from)
+        Ok(self.engine.seek(Duration::from_millis(position_ms))?)
     }
 
     fn seek_by(&self, offset_ms: i64) -> Result<(), HostBridgeError> {
-        let cur = self
-            .engine
-            .position()
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
-        let dur = self
-            .engine
-            .duration()
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(i64::MAX);
-        let target = cur.saturating_add(offset_ms).clamp(0, dur.max(0)) as u64;
-        self.seek_to(target)
+        let as_ms = |time: Duration| time.as_millis() as i64;
+        let position = self.engine.position().map_or(0, as_ms);
+        let end = self.engine.duration().map_or(i64::MAX, as_ms);
+        self.seek_to(position.saturating_add(offset_ms).clamp(0, end) as u64)
     }
 
     fn set_loop_mode(&self, mode: LoopMode) {
@@ -120,22 +110,16 @@ impl PlaybackHostBridge for EngineHostBridge {
     }
 
     fn set_volume(&self, volume: f64) -> Result<(), HostBridgeError> {
-        self.engine
-            .set_volume(volume)
-            .map_err(HostBridgeError::from)
+        Ok(self.engine.set_volume(volume)?)
     }
 
     fn set_rate_ratio(&self, rate: f64) -> Result<(), HostBridgeError> {
-        self.engine
-            .set_rate_ratio(rate)
-            .map_err(HostBridgeError::from)
+        Ok(self.engine.set_rate_ratio(rate)?)
     }
 
     fn open_uri(&self, uri: &str) -> Result<(), HostBridgeError> {
-        self.engine
-            .load_uri(uri)
-            .and_then(|_| self.engine.play())
-            .map_err(HostBridgeError::from)
+        self.engine.load_uri(uri)?;
+        self.play()
     }
 
     fn quit(&self) {

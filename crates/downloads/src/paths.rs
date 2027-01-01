@@ -1,7 +1,8 @@
-//! Where downloads may be written, and temporary files.
+//! Where downloads may be written.
 
-use super::*;
+use crate::DownloadError;
 use metadata::fs_util::resolve_for_write;
+use std::path::{Path, PathBuf};
 
 /// Checks a download target against the shared `domain::paths::check_write_target` rules:
 /// an absolute path, no `..`, outside system directories and hidden `$HOME` entries
@@ -87,28 +88,4 @@ fn with_resolved(dir: PathBuf) -> impl Iterator<Item = PathBuf> {
         .ok()
         .map(domain::paths::strip_verbatim_prefix);
     std::iter::once(dir).chain(resolved)
-}
-
-/// Removes the given file on drop, unless [`TempFileGuard::disarm`] was called.
-pub(super) struct TempFileGuard {
-    path: PathBuf,
-    armed: bool,
-}
-
-impl TempFileGuard {
-    pub(super) fn new(path: PathBuf) -> Self {
-        Self { path, armed: true }
-    }
-
-    pub(super) fn disarm(&mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for TempFileGuard {
-    fn drop(&mut self) {
-        if self.armed {
-            let _ = fs::remove_file(&self.path);
-        }
-    }
 }

@@ -1,18 +1,12 @@
 //! Sound sources: loading files and streams.
 
+use super::fades::RunningGeneration;
 use super::*;
+use domain::redact::redact_urls;
 
-struct LoadingGuard<'a> {
-    target: &'a AtomicU64,
-    generation: u64,
-}
-
-impl Drop for LoadingGuard<'_> {
-    fn drop(&mut self) {
-        let _ =
-            self.target
-                .compare_exchange(self.generation, 0, Ordering::SeqCst, Ordering::SeqCst);
-    }
+/// Whether the host has to resolve `uri` over the network before it can play.
+pub(super) fn is_remote(uri: &str) -> bool {
+    uri.starts_with("auralune-provider://")
 }
 
 impl AudioEngine {
@@ -23,8 +17,7 @@ impl AudioEngine {
 
     /// Loads a local file or URI for playback, including Japanese characters and spaces in the URI.
     pub fn load_uri(&self, uri_or_path: &str) -> Result<(), AudioEngineError> {
-        let _ = self.load_uri_checked(uri_or_path)?;
-        Ok(())
+        self.load_uri_checked(uri_or_path).map(|_| ())
     }
 
     /// Loads `uri_or_path` unless a newer `load_uri*` call superseded it while resolving
@@ -41,46 +34,40 @@ impl AudioEngine {
         still_latest: impl Fn() -> bool,
     ) -> Result<bool, AudioEngineError> {
         let req_gen = self.load_generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let is_provider_uri = uri_or_path.starts_with("auralune-provider://");
-        self.loading_gen.store(req_gen, Ordering::SeqCst);
-        let _loading_guard = LoadingGuard {
-            target: &self.loading_gen,
-            generation: req_gen,
-        };
-        let (stored_uri, resolved_source) = if is_provider_uri {
+        let _loading = RunningGeneration::claim(&self.loading_gen, req_gen);
+        let (uri, spec) = if is_remote(uri_or_path) {
             let resolver = self.stream_uri_resolver.get().ok_or_else(|| {
                 AudioEngineError::Validation(
                     "No provider stream resolver is configured for remote playback.".to_string(),
                 )
             })?;
-            let resolve_started = std::time::Instant::now();
+            let started = Instant::now();
             let resolved = resolver(uri_or_path)?;
             info!(
-                "Resolved remote source in {} ms: {}",
-                resolve_started.elapsed().as_millis(),
-                uri_or_path
+                "Resolved remote source in {} ms: {uri_or_path}",
+                started.elapsed().as_millis()
             );
-            (uri_or_path.to_string(), resolved)
+            let spec = deck::SourceSpec {
+                resolved,
+                provider: true,
+            };
+            (uri_or_path.to_string(), spec)
         } else {
             let uri = crate::uri::media_uri_checked(uri_or_path)?;
-            (uri.clone(), ResolvedSourceUri::from_uri(uri))
+            (uri.clone(), deck::SourceSpec::local(uri))
         };
         let _source_guard = self.source_lock.lock_safe();
 
         if !still_latest() || self.load_generation.load(Ordering::SeqCst) != req_gen {
             info!(
                 "Skipping superseded source load for URI: {}",
-                domain::redact::redact_urls(&stored_uri)
+                redact_urls(&uri)
             );
             return Ok(false);
         }
 
-        let (pipeline, queue_sink_pad) = self.teardown_source_unlocked()?;
-        let spec = deck::SourceSpec {
-            resolved: resolved_source,
-            provider: is_provider_uri,
-        };
-        self.install_deck_unlocked(&pipeline, &queue_sink_pad, stored_uri, spec)?;
+        self.teardown_source_unlocked();
+        self.install_deck_unlocked(uri, spec)?;
         Ok(true)
     }
 
@@ -94,30 +81,21 @@ impl AudioEngine {
         let Some(item) = self.current_item() else {
             return Ok(false);
         };
-        if item.uri.starts_with("auralune-provider://") {
+        if is_remote(&item.uri) {
             return Ok(false);
         }
         let uri = crate::uri::media_uri_checked(&item.uri)?;
 
         let _source_guard = self.source_lock.lock_safe();
-        let (pipeline, queue_in) = {
+        {
             let inner = self.inner.lock_safe();
             let idle = inner.source.current_uri.is_none()
-                && inner.source.deck.is_none()
-                && inner.source.stem_mixer_elements.is_none();
+                && matches!(inner.source.loaded, Loaded::Nothing);
             if !idle || self.load_generation.load(Ordering::SeqCst) != load_generation {
                 return Ok(false);
             }
-            (inner.pipeline.clone(), inner.queue_in.clone())
-        };
-        let queue_sink_pad = queue_in
-            .static_pad("sink")
-            .ok_or(AudioEngineError::MissingElement("queue_in.sink"))?;
-        let spec = deck::SourceSpec {
-            resolved: ResolvedSourceUri::from_uri(uri.clone()),
-            provider: false,
-        };
-        self.install_deck_unlocked(&pipeline, &queue_sink_pad, uri, spec)?;
+        }
+        self.install_deck_unlocked(uri.clone(), deck::SourceSpec::local(uri))?;
         Ok(true)
     }
 
@@ -125,22 +103,13 @@ impl AudioEngine {
     /// `self.source_lock` and have removed the source before it.
     fn install_deck_unlocked(
         &self,
-        pipeline: &gst::Pipeline,
-        queue_sink_pad: &gst::Pad,
         uri: String,
         spec: deck::SourceSpec,
     ) -> Result<(), AudioEngineError> {
-        let (crossfade_ms, settings) = {
-            let inner = self.inner.lock_safe();
-            (inner.transport.crossfade_duration_ms, inner.gain_settings())
-        };
-        // A mixer only where a crossfade can happen; otherwise tracks are joined sample-exactly.
-        let mixed = crossfade_ms > 0 && spec.is_local_file();
-        let deck = deck::Deck::new(pipeline, queue_sink_pad, spec, mixed, settings)?;
-
-        info!("Loaded URI: {}", domain::redact::redact_urls(&uri));
+        let deck = self.build_deck(spec)?;
+        info!("Loaded URI: {}", redact_urls(&uri));
         let mut inner = self.inner.lock_safe();
-        inner.source.deck = Some(deck);
+        inner.source.loaded = Loaded::Track(Box::new(deck));
         if !uri.starts_with("stem") {
             inner.source.original_track_uri = Some(uri.clone());
             inner.source.active_stem_project_id = None;
@@ -152,65 +121,46 @@ impl AudioEngine {
 
     /// URI of the original track associated with the stems.
     pub fn original_track_uri(&self) -> Option<String> {
-        let inner = self.inner.lock_safe();
-        inner.source.original_track_uri.clone()
+        self.inner.lock_safe().source.original_track_uri.clone()
     }
 
     /// Returns the player's current loaded URI (global).
     pub fn current_uri(&self) -> Option<String> {
-        let inner = self.inner.lock_safe();
-        inner.source.current_uri.clone()
+        self.inner.lock_safe().source.current_uri.clone()
+    }
+
+    /// Builds a deck for `spec` in front of `queue_in`. Callers must hold `self.source_lock`.
+    pub(super) fn build_deck(
+        &self,
+        spec: deck::SourceSpec,
+    ) -> Result<deck::Deck, AudioEngineError> {
+        let (crossfade_ms, settings) = {
+            let inner = self.inner.lock_safe();
+            (inner.transport.crossfade_duration_ms, inner.gain_settings())
+        };
+        // A mixer only where a crossfade can happen; otherwise tracks are joined sample-exactly.
+        let mixed = crossfade_ms > 0 && spec.is_local_file();
+        deck::Deck::new(&self.graph, spec, mixed, settings)
     }
 
     /// Stops the pipeline and removes the current source (decoder or stem mixer) without holding
     /// `inner` across GStreamer's `State::Null` transition. Callers must hold `self.source_lock`.
-    pub(super) fn teardown_source_unlocked(
-        &self,
-    ) -> Result<(gst::Pipeline, gst::Pad), AudioEngineError> {
+    pub(super) fn teardown_source_unlocked(&self) {
         self.bump_fade_generation();
-        let (pipeline, queue_in, dsp, sink, old_deck, old_stems, unused_reverb) = {
+        let unloaded = {
             let mut inner = self.inner.lock_safe();
-            inner.transport.cached_duration = None;
-            inner.source.current_uri = None;
-            inner.transport.state = PlaybackState::Stopped;
-            inner.transport.base_media_pos = Duration::ZERO;
-            inner.transport.base_sink_pts = Duration::ZERO;
-            inner.transport.pending_seek = None;
-            inner.transport.deferred_seek_muted = false;
-            inner.transport.deferred_seek_started_at = None;
-            inner.transport.source_gen = inner.transport.source_gen.wrapping_add(1);
-            self.source_gen
-                .store(inner.transport.source_gen, Ordering::SeqCst);
-            let unused_reverb = self.unused_reverb(&inner);
-            (
-                inner.pipeline.clone(),
-                inner.queue_in.clone(),
-                inner.dsp.clone(),
-                inner.sink.clone(),
-                inner.source.deck.take(),
-                inner.source.stem_mixer_elements.take(),
-                unused_reverb,
-            )
+            self.end_source(&mut inner);
+            inner.source.unload()
         };
 
-        let _ = self.close_output(&pipeline);
-        Self::park_reverb(unused_reverb);
-        dsp.reset();
-        self.apply_output_target(&sink);
+        let _ = self.close_output();
+        self.graph.dsp.reset();
+        self.apply_output_target();
 
-        let queue_sink_pad = queue_in
-            .static_pad("sink")
-            .ok_or_else(|| AudioEngineError::MissingElement("queue_in.sink"))?;
-        if let Some(peer) = queue_sink_pad.peer() {
-            let _ = peer.unlink(&queue_sink_pad);
+        let queue_in_pad = &self.graph.queue_in_pad;
+        if let Some(peer) = queue_in_pad.peer() {
+            let _ = peer.unlink(queue_in_pad);
         }
-
-        if let Some(old_deck) = old_deck {
-            old_deck.remove(&pipeline);
-        }
-        if let Some(old_stems) = old_stems {
-            old_stems.remove(&pipeline);
-        }
-        Ok((pipeline, queue_sink_pad))
+        unloaded.remove();
     }
 }

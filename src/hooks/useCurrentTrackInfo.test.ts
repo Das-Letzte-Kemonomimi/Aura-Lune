@@ -7,11 +7,18 @@ import { getTranslations } from '../i18n';
 import { broadcastTrackUpdate } from '../state/trackUpdates';
 import { invokeMock } from '../test/ipcMock';
 
+/** What the backend answers for a file without sound. */
+const NO_WAVE = { track_id: null, sample_count: 0, peaks: [], bands: [], analyzer_version: 'fft-v1' };
+
 beforeEach(() => {
-  invokeMock.mockResolvedValue(null);
+  invokeMock.mockImplementation(async (command) => (command === 'get_track_waveform' ? NO_WAVE : null));
   clearPreloadedCoverCache();
 });
 
+
+type Options = Parameters<typeof useCurrentTrackInfo>[0];
+const useInfo = (options: Omit<Options, 'currentRadioStation' | 'libraryVersion'> & Partial<Options>) =>
+  useCurrentTrackInfo({ currentRadioStation: null, libraryVersion: 0, ...options });
 
 describe('useCurrentTrackInfo', () => {
   const loc = getTranslations('en');
@@ -95,7 +102,8 @@ describe('useCurrentTrackInfo', () => {
   };
 
   /** Answers like the backend: the track with the id, or else the one at the path. */
-  const libraryAnswer = (cmd: string, args: unknown): TrackRecord | null => {
+  const libraryAnswer = (cmd: string, args: unknown): TrackRecord | typeof NO_WAVE | null => {
+    if (cmd === 'get_track_waveform') return NO_WAVE;
     if (cmd !== 'get_library_track') return null;
     const { trackId, path } = args as { trackId: number | null; path: string | null };
     return [mockTrack1, mockTrack2].find((t) => (trackId ? t.id === trackId : t.path === path)) ?? null;
@@ -106,7 +114,7 @@ describe('useCurrentTrackInfo', () => {
 
   it('matches track and album from status', async () => {
     const { result } = renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: baseStatus,
@@ -122,7 +130,6 @@ describe('useCurrentTrackInfo', () => {
     expect(result.current.currentAlbum?.id).toBe(10);
     expect(result.current.effectiveDisplayTitle).toBe('Test Song One');
     expect(result.current.effectiveDisplayArtist).toBe('Test Artist');
-    expect(result.current.isPlayingRadio).toBe(false);
   });
 
   it('matches track by activeTrackId or filePath fallback when status track is empty', async () => {
@@ -132,7 +139,7 @@ describe('useCurrentTrackInfo', () => {
     };
 
     const { result } = renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: emptyStatus,
@@ -163,7 +170,7 @@ describe('useCurrentTrackInfo', () => {
       },
     };
     const { result } = renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: outside,
@@ -191,7 +198,7 @@ describe('useCurrentTrackInfo', () => {
     };
 
     const { result: bypassResult } = renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: bypassStatus,
@@ -203,7 +210,7 @@ describe('useCurrentTrackInfo', () => {
       })
     );
 
-    expect(bypassResult.current.dspBadgeText).toBe('Bypass');
+    expect(bypassResult.current.dspBadgeTitle).toBe('DSP Bypass');
 
     const activeDspStatus: PlaybackStatus = {
       ...baseStatus,
@@ -213,7 +220,7 @@ describe('useCurrentTrackInfo', () => {
     };
 
     const { result: activeResult } = renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: activeDspStatus,
@@ -225,11 +232,10 @@ describe('useCurrentTrackInfo', () => {
       })
     );
 
-    expect(activeResult.current.dspCombination.hasTempo).toBe(true);
-    expect(activeResult.current.dspCombination.hasPitch).toBe(true);
-    expect(activeResult.current.dspBadgeText).toContain('SoundTouch');
-    expect(activeResult.current.dspBadgeText).toContain('1.25x');
-    expect(activeResult.current.dspBadgeText).toContain('+2.00st');
+    expect(activeResult.current.dspCombination.totalSpeedRatio).toBe(1.25);
+    expect(activeResult.current.dspBadgeTitle).toContain('SoundTouch');
+    expect(activeResult.current.dspBadgeTitle).toContain('1.25x');
+    expect(activeResult.current.dspBadgeTitle).toContain('+2.00st');
   });
 
   it('handles radio station title, artist and cover, and skips frontend MPRIS overwrite', () => {
@@ -251,7 +257,7 @@ describe('useCurrentTrackInfo', () => {
 
     const { result, rerender } = renderHook(
       ({ status }: { status: PlaybackStatus }) =>
-        useCurrentTrackInfo({
+        useInfo({
           isLibraryEmpty: false,
           albums: [],
           status,
@@ -270,7 +276,6 @@ describe('useCurrentTrackInfo', () => {
       { initialProps: { status: radioStatus } },
     );
 
-    expect(result.current.isPlayingRadio).toBe(true);
     expect(result.current.effectiveDisplayTitle).toBe('DJ Anime - Epic Remix');
     expect(result.current.effectiveDisplayArtist).toBe('Anime FM');
     expect(result.current.currentCover).toBe('/radio-covers/radio-moe-jpop.png');
@@ -304,7 +309,7 @@ describe('useCurrentTrackInfo', () => {
 
     const { result, rerender } = renderHook(
       ({ radio }) =>
-        useCurrentTrackInfo({
+        useInfo({
           isLibraryEmpty: false,
           albums: [mockAlbum1],
           status: baseStatus,
@@ -367,7 +372,7 @@ describe('useCurrentTrackInfo', () => {
 
     const { result, rerender } = renderHook(
       ({ track }) =>
-        useCurrentTrackInfo({
+        useInfo({
           isLibraryEmpty: false,
           albums: [mockAlbum1],
           status: {
@@ -416,7 +421,7 @@ describe('useCurrentTrackInfo', () => {
   it('clears stale trackDirectCover when switching to a track with no embedded cover', async () => {
     const setTrackDirectCover = vi.fn();
     renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [],
         status: {
@@ -465,7 +470,7 @@ describe('useCurrentTrackInfo', () => {
       },
     };
     const { result } = renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [albumA],
         status: otherStatus,
@@ -504,7 +509,7 @@ describe('useCurrentTrackInfo', () => {
     };
 
     const { result } = renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [localAlbum],
         status: providerStatus,
@@ -527,11 +532,11 @@ describe('useCurrentTrackInfo', () => {
       if (cmd === 'get_library_track') {
         return { ...mockTrack1, is_favorite: false };
       }
-      return null;
+      return cmd === 'get_track_waveform' ? NO_WAVE : null;
     });
 
     const { result } = renderHook(() =>
-      useCurrentTrackInfo({
+      useInfo({
         isLibraryEmpty: false,
         albums: [mockAlbum1],
         status: baseStatus,
@@ -562,12 +567,12 @@ describe('useCurrentTrackInfo', () => {
         calls += 1;
         return { ...mockTrack1, title: calls === 1 ? 'Before Edit' : 'After Edit' };
       }
-      return null;
+      return cmd === 'get_track_waveform' ? NO_WAVE : null;
     });
 
     const { result, rerender } = renderHook(
       ({ version }) =>
-        useCurrentTrackInfo({
+        useInfo({
           isLibraryEmpty: false,
           albums: [mockAlbum1],
           status: baseStatus,
@@ -596,14 +601,17 @@ describe('useCurrentTrackInfo', () => {
   it('shows the own picture of a song at once when those of its album differ, and a new one after a change', async () => {
     let track = { ...mockTrack1, cover_hash: 'a' };
     const albums: AlbumRecord[] = [{ ...mockAlbum1, cover_path: '/shared.jpg', mixed_covers: true }];
-    invokeMock.mockImplementation(async (command) => (command === 'get_library_track' ? track : null));
+    invokeMock.mockImplementation(async (command) => {
+      if (command === 'get_track_waveform') return NO_WAVE;
+      return command === 'get_library_track' ? track : null;
+    });
     const status = {
       ...baseStatus,
       current_track: { id: 'q', track_id: 1, uri: mockTrack1.path, title: mockTrack1.title, artist: mockTrack1.artist, album: null, duration_ms: 1 },
     };
     const { result, rerender } = renderHook(
       (libraryVersion: number) =>
-        useCurrentTrackInfo({
+        useInfo({
           isLibraryEmpty: false, albums, status, filePath: mockTrack1.path, activeTrackId: 1,
           // Still that of the previous song.
           trackDirectCover: 'auralune-media://localhost/cover/track/2?s=256&v=1',
@@ -627,7 +635,7 @@ describe('useCurrentTrackInfo', () => {
     const none: AlbumRecord = { ...mockAlbum1, title: 'Unknown Album', cover_path: '/shared.jpg', is_placeholder: true };
     const shown = (trackDirectCover: string | null) =>
       renderHook(() =>
-        useCurrentTrackInfo({
+        useInfo({
           isLibraryEmpty: false,
           albums: [none],
           status: {

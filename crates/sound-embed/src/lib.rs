@@ -5,6 +5,11 @@
 //! run locally from its ONNX export with `tract`. This crate knows nothing about files in the
 //! library: it takes samples or text and returns unit-length vectors.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 mod frontend;
 mod model;
 mod tokenizer;

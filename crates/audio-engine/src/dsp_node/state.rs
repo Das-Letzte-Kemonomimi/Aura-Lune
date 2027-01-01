@@ -1,5 +1,6 @@
 //! Internal state, FIFO management, and processor preparation for `AuraluneDsp`.
 
+use crate::rt;
 use dsp_api::{AudioFormat, AudioProcessor, DspEngine, DspError, DspParams};
 use dsp_rubberband::RubberBandProcessor;
 use dsp_soundtouch::SoundTouchProcessor;
@@ -7,11 +8,11 @@ use gstreamer as gst;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 /// Maximum number of output blocks pushed from one `chain` call.
 /// The rest stays in the FIFO for the next call (or the drain at EOS).
-pub(super) const MAX_BLOCKS_PER_CHAIN: usize = 16;
+const MAX_BLOCKS_PER_CHAIN: usize = 16;
 /// Block size (frames) for what is left at the end of a stream.
 const DRAIN_BLOCK_FRAMES: usize = 4096;
 /// Minimum block size passed to the processors in `prepare`.
@@ -32,98 +33,93 @@ pub(super) fn engine_to_u8(engine: DspEngine) -> u8 {
     }
 }
 
-/// One slot per `engine_to_u8` value; the one of `Bypass` stays empty.
-const ENGINE_SLOTS: usize = 4;
-
-fn slot(engine: DspEngine) -> usize {
-    usize::from(engine_to_u8(engine))
-}
-
 pub(super) fn is_bypass_u8(value: u8) -> bool {
     value == engine_to_u8(DspEngine::Bypass)
 }
 
-/// Single prepared engine created outside `DspNodeState` lock and swapped in atomically.
+/// The processor of `engine`; `Bypass` has none.
+pub(crate) fn new_processor(engine: DspEngine) -> Option<Box<dyn AudioProcessor>> {
+    match engine {
+        DspEngine::Bypass => None,
+        DspEngine::RubberBand => Some(Box::new(RubberBandProcessor::new())),
+        DspEngine::RubberBandR3 => Some(Box::new(RubberBandProcessor::finer())),
+        DspEngine::SoundTouch => Some(Box::new(SoundTouchProcessor::new())),
+    }
+}
+
+/// A processor prepared for one engine, format and block size. Created outside the `DspNodeState`
+/// lock and swapped in under it.
 pub(super) struct PreparedEngine {
     engine: DspEngine,
+    format: AudioFormat,
+    max_block_frames: usize,
     processor: Box<dyn AudioProcessor>,
 }
 
-/// Prepares `processor`; `None` when that fails, so the engine counts as unprepared and is tried
-/// again on the next parameter or format change.
-fn prepared(
-    mut processor: Box<dyn AudioProcessor>,
-    format: AudioFormat,
-    max_block_frames: usize,
-    params: DspParams,
-) -> Option<Box<dyn AudioProcessor>> {
-    if let Err(e) = processor.prepare(format, max_block_frames) {
-        warn!("{} prepare failed: {e:?}", processor.name());
-        return None;
-    }
-    let _ = processor.set_params(params);
-    Some(processor)
-}
-
 impl PreparedEngine {
-    /// Creates and prepares only `engine` for `(format, block_size)`.
+    /// Creates and prepares only `engine` for `(format, block_size)`. `None` for `Bypass` and when
+    /// preparing fails, so the engine is tried again on the next parameter or format change.
     /// Expensive: call without holding the `DspNodeState` lock.
     pub(super) fn prepare(
-        engine: DspEngine,
+        params: DspParams,
         format: AudioFormat,
         block_size: usize,
-        params: DspParams,
     ) -> Option<Self> {
-        let processor: Box<dyn AudioProcessor> = match engine {
-            DspEngine::Bypass => return None,
-            DspEngine::RubberBand => Box::new(RubberBandProcessor::new()),
-            DspEngine::RubberBandR3 => Box::new(RubberBandProcessor::finer()),
-            DspEngine::SoundTouch => Box::new(SoundTouchProcessor::new()),
-        };
-        let prep_block = block_size.max(MIN_PREPARE_BLOCK);
-        let processor = prepared(processor, format, prep_block, params)?;
-        Some(Self { engine, processor })
+        let processor = new_processor(params.engine)?;
+        info!(
+            "AuraluneDsp: preparing {} for {} Hz, {} channels (block_size: {block_size})",
+            params.engine, format.sample_rate, format.channels
+        );
+        Self::with_processor(processor, params, format, block_size)
+    }
+
+    fn with_processor(
+        mut processor: Box<dyn AudioProcessor>,
+        params: DspParams,
+        format: AudioFormat,
+        block_size: usize,
+    ) -> Option<Self> {
+        let max_block_frames = block_size.max(MIN_PREPARE_BLOCK);
+        if let Err(e) = processor.prepare(format, max_block_frames) {
+            warn!("{} prepare failed: {e:?}", processor.name());
+            return None;
+        }
+        let _ = processor.set_params(params);
+        Some(Self {
+            engine: params.engine,
+            format,
+            max_block_frames,
+            processor,
+        })
+    }
+
+    pub(super) fn fits(&self, engine: DspEngine, format: AudioFormat, block_size: usize) -> bool {
+        self.engine == engine
+            && self.format == format
+            && self.max_block_frames == block_size.max(MIN_PREPARE_BLOCK)
     }
 }
 
-/// The engines prepared so far. The others hold no processor, so they take no memory.
-#[derive(Default)]
-pub(super) struct Processors([Option<Box<dyn AudioProcessor>>; ENGINE_SLOTS]);
-
-impl Processors {
-    /// `None` for `Bypass` and for an engine that was never prepared.
-    pub(super) fn get_mut(&mut self, engine: DspEngine) -> Option<&mut dyn AudioProcessor> {
-        match &mut self.0[slot(engine)] {
-            Some(processor) => Some(processor.as_mut()),
-            None => None,
-        }
-    }
-
-    fn latency_frames(&self, engine: DspEngine) -> usize {
-        self.0[slot(engine)]
-            .as_ref()
-            .map_or(0, |processor| processor.latency_frames())
-    }
-
-    fn reset(&mut self) {
-        for processor in self.0.iter_mut().flatten() {
-            let _ = processor.reset();
-        }
-    }
+/// The processor of the selected engine; `None` in `Bypass` and when it failed to prepare.
+fn processor_of(
+    prepared: &mut Option<PreparedEngine>,
+    engine: DspEngine,
+) -> Option<&mut (dyn AudioProcessor + 'static)> {
+    let prepared = prepared.as_mut()?;
+    (prepared.engine == engine).then(|| prepared.processor.as_mut())
 }
 
 pub(super) struct DspNodeState {
     pub(super) params: DspParams,
     pub(super) format: Option<AudioFormat>,
-    /// Format and block size each processor was prepared for; `None` when it must be prepared.
-    prepared_for: [Option<(AudioFormat, usize)>; ENGINE_SLOTS],
-    pub(super) processors: Processors,
-    pub(super) fifo: VecDeque<f32>,
-    pub(super) out_buffer: Vec<f32>,
+    /// The last engine that processed. It stays during `Bypass`, ready to be switched on again.
+    prepared: Option<PreparedEngine>,
+    fifo: VecDeque<f32>,
+    out_buffer: Vec<f32>,
     /// Copy of the input when the GStreamer buffer is not `f32`-aligned (rare).
-    pub(super) unaligned_input: Vec<f32>,
-    pub(super) current_pts: Option<u64>,
-    pub(super) current_offset: u64,
+    unaligned_input: Vec<f32>,
+    current_pts: Option<u64>,
+    current_offset: u64,
     pub(super) block_size: usize,
     /// The new input stream follows the previous one without a break (a gapless transition).
     pub(super) joining: bool,
@@ -140,8 +136,7 @@ impl DspNodeState {
             latency_us,
             params: DspParams::default(),
             format: None,
-            prepared_for: [None; ENGINE_SLOTS],
-            processors: Processors::default(),
+            prepared: None,
             fifo: VecDeque::new(),
             out_buffer: Vec::new(),
             unaligned_input: Vec::new(),
@@ -156,184 +151,179 @@ impl DspNodeState {
 
     /// Publishes the active processor's latency. Call after anything that may change it.
     pub(super) fn publish_latency(&self) {
-        let engine = self.params.engine;
-        let micros = self
-            .format
-            .filter(|&format| self.is_prepared_for(engine, format))
-            .and_then(|format| {
-                if engine == DspEngine::Bypass {
-                    return Some(0);
-                }
-                let frames = self.processors.latency_frames(engine);
+        let micros = match (self.format, &self.prepared) {
+            (Some(_), _) if self.params.engine == DspEngine::Bypass => Some(0),
+            (Some(format), Some(prepared)) if self.is_ready(format) => {
+                let frames = prepared.processor.latency_frames() as u64;
                 // Every engine delays the audio, so zero means the processor failed to prepare.
-                (frames > 0).then(|| frames as u64 * 1_000_000 / u64::from(format.sample_rate))
-            });
+                (frames > 0).then(|| frames * 1_000_000 / u64::from(format.sample_rate))
+            }
+            _ => None,
+        };
         self.latency_us
             .store(micros.unwrap_or(LATENCY_UNKNOWN), Ordering::Relaxed);
     }
 
-    fn prep_spec(format: AudioFormat, block_size: usize) -> (AudioFormat, usize) {
-        (format, block_size.max(MIN_PREPARE_BLOCK))
+    /// Whether the selected engine can process `format`. `Bypass` always can.
+    fn is_ready(&self, format: AudioFormat) -> bool {
+        self.can_switch_to(self.params.engine, format)
     }
 
-    pub(super) fn is_prepared_for(&self, engine: DspEngine, format: AudioFormat) -> bool {
+    fn can_switch_to(&self, engine: DspEngine, format: AudioFormat) -> bool {
         engine == DspEngine::Bypass
-            || self.prepared_for[slot(engine)] == Some(Self::prep_spec(format, self.block_size))
+            || self
+                .prepared
+                .as_ref()
+                .is_some_and(|prepared| prepared.fits(engine, format, self.block_size))
     }
 
-    pub(super) fn is_prepared(&self, engine: DspEngine) -> bool {
-        self.prepared_for[slot(engine)].is_some()
+    /// The format and block size that `engine` must be prepared for before it can take over.
+    pub(super) fn missing_preparation(&self, engine: DspEngine) -> Option<(AudioFormat, usize)> {
+        let format = self.format?;
+        (!self.can_switch_to(engine, format)).then_some((format, self.block_size))
     }
 
-    /// Makes every engine prepare again before its next use.
-    pub(super) fn invalidate_engines(&mut self) {
-        self.prepared_for = [None; ENGINE_SLOTS];
+    pub(super) fn prepared_engine(&self) -> Option<DspEngine> {
+        self.prepared.as_ref().map(|prepared| prepared.engine)
     }
 
     fn reserve_processing_buffers(&mut self, format: AudioFormat) {
         let max_in = TYPICAL_INPUT_FRAMES.max(self.block_size) * format.channels as usize;
+        let max_out = max_in * MAX_STRETCH_FACTOR;
         self.unaligned_input.clear();
         self.unaligned_input.reserve(max_in);
-        let max_out = max_in * MAX_STRETCH_FACTOR;
-        if self.out_buffer.capacity() < max_out {
-            self.out_buffer
-                .reserve(max_out.saturating_sub(self.out_buffer.len()));
-        }
-        let fifo_target = 2 * max_out;
-        if self.fifo.capacity() < fifo_target {
-            self.fifo
-                .reserve(fifo_target.saturating_sub(self.fifo.len()));
-        }
+        self.out_buffer.clear();
+        self.out_buffer.reserve(max_out);
+        self.fifo
+            .reserve((2 * max_out).saturating_sub(self.fifo.len()));
     }
 
-    /// Swaps in a single processor prepared outside the lock and reserves buffers for active processing.
-    /// Returns the displaced processor, if any (or the unused input if `format`/`block_size`
-    /// changed) so its destructor runs outside the lock.
+    /// Takes a new stream format and returns the processor of the old one, whose destructor must
+    /// run outside the lock.
+    pub(super) fn set_format(&mut self, format: AudioFormat) -> Option<PreparedEngine> {
+        if self.format == Some(format) {
+            return None;
+        }
+        self.format = Some(format);
+        self.prepared.take()
+    }
+
+    /// Swaps in a processor prepared outside the lock and reserves buffers for it.
+    /// Returns the displaced processor, or the new one if the engine, format or block size changed
+    /// meanwhile, so its destructor runs outside the lock.
     pub(super) fn install_prepared(
         &mut self,
-        format: AudioFormat,
-        block_size: usize,
-        prepared: PreparedEngine,
-    ) -> Option<Box<dyn AudioProcessor>> {
-        let PreparedEngine {
-            engine,
-            mut processor,
-        } = prepared;
-        if self.format != Some(format) || self.block_size != block_size {
-            return Some(processor);
+        mut prepared: PreparedEngine,
+    ) -> Option<PreparedEngine> {
+        let Some(format) = self.format else {
+            return Some(prepared);
+        };
+        if !prepared.fits(self.params.engine, format, self.block_size) {
+            return Some(prepared);
         }
         // Parameters may have changed while the processor was prepared outside the lock.
-        let _ = processor.set_params(self.params);
-        self.prepared_for[slot(engine)] = Some(Self::prep_spec(format, block_size));
-        let old = self.processors.0[slot(engine)].replace(processor);
+        let _ = prepared.processor.set_params(self.params);
+        let old = self.prepared.replace(prepared);
         self.reserve_processing_buffers(format);
         self.publish_latency();
         old
     }
 
-    /// Hands the parameters to the selected engine only: they are checked against its limits, which
-    /// the others may not share. Those get them when they are selected.
-    fn apply_params_to_engine(&mut self) {
-        let engine = self.params.engine;
-        if self.is_prepared(engine)
-            && let Some(processor) = self.processors.get_mut(engine)
-        {
-            let _ = processor.set_params(self.params);
-        }
-    }
-
-    pub(super) fn set_params(&mut self, params: DspParams) -> Result<(), DspError> {
-        params.validate()?;
-        let old_params = self.params;
-        self.params = params;
-        self.apply_params_to_engine();
-
-        if old_params.engine != params.engine {
-            self.on_engine_changed(old_params.engine, params.engine);
+    /// Takes over parameters that were validated before.
+    pub(super) fn set_params(&mut self, params: DspParams) {
+        let old = std::mem::replace(&mut self.params, params);
+        if let Some(processor) = processor_of(&mut self.prepared, params.engine) {
+            let _ = processor.set_params(params);
         }
 
-        // When speed (tempo/rate) or pitch changes, immediately trim the samples left in the
-        // FIFO that were produced with the old parameters. This avoids added latency
-        // and "drifting" sound before the new value settles.
-        let params_changed = (old_params.rate_ratio - params.rate_ratio).abs() > 1e-4
-            || (old_params.tempo_ratio - params.tempo_ratio).abs() > 1e-4
-            || (old_params.pitch_semitones - params.pitch_semitones).abs() > 1e-4;
-
-        if params_changed {
-            let channels = self.format.map(|f| f.channels as usize).unwrap_or(2);
-            let max_keep = 512 * channels;
-            if self.fifo.len() > max_keep {
-                self.fifo.truncate(max_keep);
-            }
-        }
-
-        self.publish_latency();
-        Ok(())
-    }
-
-    pub(super) fn set_engine(&mut self, engine: DspEngine) {
-        let old_engine = self.params.engine;
-        let limits = engine.limits();
-        self.params.engine = engine;
-        self.params.pitch_semitones = self
-            .params
-            .pitch_semitones
-            .clamp(limits.min_pitch_semitones, limits.max_pitch_semitones);
-        self.params.tempo_ratio = self
-            .params
-            .tempo_ratio
-            .clamp(limits.min_tempo_ratio, limits.max_tempo_ratio);
-        self.params.rate_ratio = self
-            .params
-            .rate_ratio
-            .clamp(dsp_api::MIN_RATE_RATIO, dsp_api::MAX_RATE_RATIO);
-        if old_engine != engine {
-            self.apply_params_to_engine();
-            self.on_engine_changed(old_engine, engine);
+        if old.engine != params.engine {
+            // Samples of the old engine must not mix with the new one. A stale PTS anchor (e.g. from
+            // Bypass passthrough) goes too, so `take_block` anchors to the next buffer's PTS.
+            self.restart_output();
+            debug!(
+                "AuraluneDsp: engine changed {} -> {}, resetting buffers",
+                old.engine, params.engine
+            );
+        } else if !old.same_sound(&params) {
+            // When speed (tempo/rate) or pitch changes, immediately trim the samples left in the
+            // FIFO that were produced with the old parameters. This avoids added latency
+            // and "drifting" sound before the new value settles.
+            let channels = self.format.map_or(2, |f| f.channels as usize);
+            self.fifo.truncate(512 * channels);
         }
         self.publish_latency();
     }
 
-    /// On an engine change reset every processor, clear the FIFO so samples from the old
-    /// engine don't mix with the new one, and drop any stale PTS anchor (e.g. from Bypass
-    /// passthrough) so `take_block` re-anchors to the next incoming buffer's PTS.
-    fn on_engine_changed(&mut self, old_engine: DspEngine, engine: DspEngine) {
-        self.processors.reset();
+    /// Drops everything processed so far; the next block starts a new timeline.
+    fn restart_output(&mut self) {
+        if let Some(prepared) = &mut self.prepared {
+            let _ = prepared.processor.reset();
+        }
+        self.clear_output();
+    }
+
+    /// Forgets the output that waits in the FIFO and its time base.
+    pub(super) fn clear_output(&mut self) {
         self.fifo.clear();
-        self.current_pts = None;
+        self.start_timeline(None);
+    }
+
+    /// The next block starts at `pts`, or at that of the next input buffer.
+    pub(super) fn start_timeline(&mut self, pts: Option<u64>) {
+        self.current_pts = pts;
         self.current_offset = 0;
-        debug!(
-            "AuraluneDsp: engine changed {:?} -> {:?}, resetting buffers",
-            old_engine, engine
-        );
     }
 
     pub(super) fn reset(&mut self) {
-        self.processors.reset();
-        self.fifo.clear();
-        self.current_pts = None;
-        self.current_offset = 0;
+        self.restart_output();
         self.joining = false;
         self.output_end_ns = None;
+    }
+
+    /// Runs the selected engine over one input buffer and collects the output in the FIFO.
+    /// `Ok(false)` when there is no processor for it.
+    pub(super) fn process(&mut self, bytes: &[u8]) -> Result<bool, DspError> {
+        let Some(processor) = processor_of(&mut self.prepared, self.params.engine) else {
+            return Ok(false);
+        };
+        let input = rt::f32_samples_or_copy(bytes, &mut self.unaligned_input);
+        self.out_buffer.clear();
+        processor.process(input, &mut self.out_buffer)?;
+        self.fifo.extend(&self.out_buffer);
+        Ok(true)
+    }
+
+    /// Takes the processed audio in at most `MAX_BLOCKS_PER_CHAIN` blocks.
+    pub(super) fn take_blocks(
+        &mut self,
+        fallback_pts: Option<u64>,
+    ) -> [Option<gst::Buffer>; MAX_BLOCKS_PER_CHAIN] {
+        // Under heavy slow-down (tempo < 1) the processor produces more frames than
+        // MAX_BLOCKS_PER_CHAIN · block_size, so grow the block to empty the whole FIFO
+        // on every call (otherwise it grows forever: reallocations and growing latency).
+        let channels = self.format.map_or(1, |f| f.channels as usize);
+        let queued_frames = self.fifo.len() / channels;
+        let block_size = self
+            .block_size
+            .max(queued_frames.div_ceil(MAX_BLOCKS_PER_CHAIN));
+        std::array::from_fn(|_| self.take_block(block_size, fallback_pts))
     }
 
     /// Everything the active processor and the FIFO still hold, for the end of a stream.
     /// Allocates: only for events that end a stream, never for each buffer.
     pub(super) fn drain_blocks(&mut self) -> Vec<gst::Buffer> {
-        let mut out_buffer = std::mem::take(&mut self.out_buffer);
-        out_buffer.clear();
-        if let Some(processor) = self.processors.get_mut(self.params.engine) {
-            let _ = processor.drain(&mut out_buffer);
+        self.out_buffer.clear();
+        if let Some(processor) = processor_of(&mut self.prepared, self.params.engine) {
+            let _ = processor.drain(&mut self.out_buffer);
         }
-        self.fifo.extend(out_buffer.iter());
-        self.out_buffer = out_buffer;
+        self.fifo.extend(&self.out_buffer);
         std::iter::from_fn(|| self.take_block(DRAIN_BLOCK_FRAMES, None)).collect()
     }
 
     /// Takes the segment of the input and returns the one to send on, `None` to keep it.
     ///
     /// The output has no stop: MP4 and Opus state where their audio ends, and slowed audio runs
-    /// past that. This holds in Bypass too, because an engine may be switched on later in the same
+    /// past that, like a slowed A-B export, whose input ends at B. This holds in Bypass too, because an engine may be switched on later in the same
     /// segment. The decoder has already cut its output to the stop.
     ///
     /// After a gapless join with an engine running, the output starts where the processed audio
@@ -343,7 +333,7 @@ impl DspNodeState {
         &mut self,
         segment: &gst::FormattedSegment<gst::ClockTime>,
     ) -> Option<gst::FormattedSegment<gst::ClockTime>> {
-        let nanos = |time: Option<gst::ClockTime>| time.map_or(0, |t| t.nseconds());
+        let nanos = |time: Option<gst::ClockTime>| time.map_or(0, gstreamer::ClockTime::nseconds);
         let joining = std::mem::take(&mut self.joining);
         let mut next = segment.clone();
         next.set_stop(gst::ClockTime::NONE);
@@ -362,11 +352,7 @@ impl DspNodeState {
 
     /// Pops up to `max_frames` frames from the FIFO as one `gst::Buffer` with correct PTS/offsets.
     /// `fallback_pts` (the input buffer's PTS) sets the time base after a reset.
-    pub(super) fn take_block(
-        &mut self,
-        max_frames: usize,
-        fallback_pts: Option<u64>,
-    ) -> Option<gst::Buffer> {
+    fn take_block(&mut self, max_frames: usize, fallback_pts: Option<u64>) -> Option<gst::Buffer> {
         let fmt = self.format?;
         let channels = fmt.channels as usize;
         let sample_rate = fmt.sample_rate as u64;
@@ -419,9 +405,7 @@ impl DspNodeState {
             }
         }
 
-        if self.current_pts.is_none() {
-            self.current_pts = Some(base_pts);
-        }
+        self.current_pts = Some(base_pts);
         self.current_offset = next_offset;
         self.output_end_ns = Some(next_pts_ns);
         Some(out)

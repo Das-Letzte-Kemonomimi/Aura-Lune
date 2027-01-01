@@ -1,13 +1,23 @@
 //! What the desktop may ask the player to do over D-Bus.
 
-use super::*;
+use crate::bridge::PlaybackHostBridge;
+use crate::media_controls::MediaTrackInfo;
+use audio_engine::AudioEngine;
+use audio_engine::sync::LockExt;
+use domain::PlaybackState;
+use mpris_server::zbus::{self, fdo};
+use mpris_server::{
+    LoopStatus, Metadata, PlaybackRate, PlaybackStatus, PlayerInterface, RootInterface, Time,
+    TrackId, Volume,
+};
+use std::sync::{Arc, Mutex};
+use tracing::{debug, info};
 
 /// Object handling RPC calls from the desktop environment (KDE/GNOME/Waybar/playerctl).
-#[derive(Clone)]
 pub struct AuraluneMprisHandler {
     engine: Arc<AudioEngine>,
     bridge: Arc<dyn PlaybackHostBridge>,
-    current_track: Arc<Mutex<ShownTrack>>,
+    current_track: Mutex<ShownTrack>,
 }
 
 /// The song shown to the desktop.
@@ -52,32 +62,45 @@ fn track_metadata(info: &MediaTrackInfo, number: u64) -> Metadata {
 }
 
 impl AuraluneMprisHandler {
-    pub fn new(engine: Arc<AudioEngine>) -> Self {
-        let bridge: Arc<dyn PlaybackHostBridge> = Arc::new(EngineHostBridge::new(engine.clone()));
-        Self::with_bridge(engine, bridge)
-    }
-
-    pub fn with_bridge(engine: Arc<AudioEngine>, bridge: Arc<dyn PlaybackHostBridge>) -> Self {
+    pub(super) fn new(engine: Arc<AudioEngine>, bridge: Arc<dyn PlaybackHostBridge>) -> Self {
         Self {
             engine,
             bridge,
-            current_track: Arc::default(),
+            current_track: Mutex::default(),
         }
-    }
-
-    pub fn set_track_info(&self, info: MediaTrackInfo) {
-        self.show_track(info);
     }
 
     /// Makes `info` the shown song and returns what the desktop is told about it.
     pub(super) fn show_track(&self, info: MediaTrackInfo) -> Metadata {
-        self.shown().show(info)
+        self.current_track.lock_safe().show(info)
     }
 
-    fn shown(&self) -> std::sync::MutexGuard<'_, ShownTrack> {
-        self.current_track
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// Runs a host bridge operation off the D-Bus executor thread.
+    ///
+    /// Methods that switch tracks or seek sleep for the micro-fades (up to ~150 ms);
+    /// called directly, they would block the Tokio thread serving MPRIS requests.
+    async fn on_bridge<T, F>(&self, f: F) -> Option<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&dyn PlaybackHostBridge) -> T + Send + 'static,
+    {
+        let bridge = Arc::clone(&self.bridge);
+        tokio::task::spawn_blocking(move || f(bridge.as_ref()))
+            .await
+            .ok()
+    }
+
+    /// Reads from the engine off the D-Bus executor thread: its locks are held during fades and
+    /// track switches.
+    async fn on_engine<T, F>(&self, f: F) -> fdo::Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&AudioEngine) -> T + Send + 'static,
+    {
+        let engine = Arc::clone(&self.engine);
+        tokio::task::spawn_blocking(move || f(&engine))
+            .await
+            .map_err(|e| fdo::Error::Failed(e.to_string()))
     }
 }
 
@@ -102,7 +125,7 @@ impl RootInterface for AuraluneMprisHandler {
         Ok(false)
     }
 
-    async fn set_fullscreen(&self, _fullscreen: bool) -> mpris_server::zbus::Result<()> {
+    async fn set_fullscreen(&self, _fullscreen: bool) -> zbus::Result<()> {
         Ok(())
     }
 
@@ -141,36 +164,6 @@ impl RootInterface for AuraluneMprisHandler {
             "audio/aac".into(),
             "audio/mp4".into(),
         ])
-    }
-}
-
-impl AuraluneMprisHandler {
-    /// Runs a host bridge operation off the D-Bus executor thread.
-    ///
-    /// Methods that switch tracks or seek sleep for the micro-fades (up to ~150 ms);
-    /// called directly, they would block the Tokio thread serving MPRIS requests.
-    async fn on_bridge<T, F>(&self, f: F) -> Option<T>
-    where
-        T: Send + 'static,
-        F: FnOnce(&dyn PlaybackHostBridge) -> T + Send + 'static,
-    {
-        let bridge = Arc::clone(&self.bridge);
-        tokio::task::spawn_blocking(move || f(bridge.as_ref()))
-            .await
-            .ok()
-    }
-
-    /// Reads from the engine off the D-Bus executor thread: its locks are held during fades and
-    /// track switches.
-    async fn on_engine<T, F>(&self, f: F) -> fdo::Result<T>
-    where
-        T: Send + 'static,
-        F: FnOnce(&AudioEngine) -> T + Send + 'static,
-    {
-        let engine = Arc::clone(&self.engine);
-        tokio::task::spawn_blocking(move || f(&engine))
-            .await
-            .map_err(|e| fdo::Error::Failed(e.to_string()))
     }
 }
 
@@ -220,7 +213,7 @@ impl PlayerInterface for AuraluneMprisHandler {
 
     async fn set_position(&self, requested: TrackId, position: Time) -> fdo::Result<()> {
         // MPRIS: a request about a song that is no longer the current one is stale.
-        if requested != track_id(self.shown().number) {
+        if requested != track_id(self.current_track.lock_safe().number) {
             debug!("MPRIS D-Bus: SetPosition for another song ignored");
             return Ok(());
         }
@@ -242,11 +235,11 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 
     async fn playback_status(&self) -> fdo::Result<PlaybackStatus> {
-        Ok(mpris_status(self.on_engine(|e| e.state()).await?))
+        Ok(mpris_status(self.on_engine(AudioEngine::state).await?))
     }
 
     async fn loop_status(&self) -> fdo::Result<LoopStatus> {
-        let status = match self.on_engine(|e| e.loop_mode()).await? {
+        let status = match self.on_engine(AudioEngine::loop_mode).await? {
             domain::LoopMode::None => LoopStatus::None,
             domain::LoopMode::Track => LoopStatus::Track,
             domain::LoopMode::Queue => LoopStatus::Playlist,
@@ -254,7 +247,7 @@ impl PlayerInterface for AuraluneMprisHandler {
         Ok(status)
     }
 
-    async fn set_loop_status(&self, loop_status: LoopStatus) -> mpris_server::zbus::Result<()> {
+    async fn set_loop_status(&self, loop_status: LoopStatus) -> zbus::Result<()> {
         let mode = match loop_status {
             LoopStatus::None => domain::LoopMode::None,
             LoopStatus::Track => domain::LoopMode::Track,
@@ -268,7 +261,7 @@ impl PlayerInterface for AuraluneMprisHandler {
         self.on_engine(|e| e.dsp_params().rate_ratio).await
     }
 
-    async fn set_rate(&self, rate: PlaybackRate) -> mpris_server::zbus::Result<()> {
+    async fn set_rate(&self, rate: PlaybackRate) -> zbus::Result<()> {
         // MPRIS: a Rate of 0.0 means pause. A tempo change rebuilds the DSP, so off the D-Bus executor.
         if rate <= 0.0 {
             self.on_bridge(|b| b.pause()).await;
@@ -279,69 +272,61 @@ impl PlayerInterface for AuraluneMprisHandler {
     }
 
     async fn shuffle(&self) -> fdo::Result<bool> {
-        self.on_engine(|e| e.shuffle()).await
+        self.on_engine(AudioEngine::shuffle).await
     }
 
-    async fn set_shuffle(&self, shuffle: bool) -> mpris_server::zbus::Result<()> {
+    async fn set_shuffle(&self, shuffle: bool) -> zbus::Result<()> {
         self.on_bridge(move |b| b.set_shuffle(shuffle)).await;
         Ok(())
     }
 
     async fn metadata(&self) -> fdo::Result<Metadata> {
-        let shown = {
-            let shown = self.shown();
-            let number = shown.number;
-            shown.info.as_ref().map(|info| track_metadata(info, number))
-        };
-        if let Some(metadata) = shown {
-            return Ok(metadata);
+        {
+            let shown = self.current_track.lock_safe();
+            if let Some(info) = &shown.info {
+                return Ok(track_metadata(info, shown.number));
+            }
         }
 
         let (queue_item, engine_duration_ms) = self
             .on_engine(|e| {
-                let duration_ms = e.duration().map_or(0, |d| d.as_millis() as i64);
+                let duration_ms = e.duration().map_or(0, |d| d.as_millis() as u64);
                 (e.current_item(), duration_ms)
             })
             .await?;
-        if let Some(queue_item) = queue_item {
-            let dur_ms = if queue_item.duration_ms > 0 {
-                queue_item.duration_ms as i64
-            } else {
-                engine_duration_ms
-            };
-            let album_str = queue_item
-                .album
-                .unwrap_or_else(|| "Auralune Library".to_string());
-            let meta = Metadata::builder()
-                .trackid(track_id(0))
-                .title(&queue_item.title)
-                .artist([&queue_item.artist])
-                .album(&album_str)
-                .length(Time::from_millis(dur_ms))
-                .build();
-            Ok(meta)
-        } else {
-            let meta = Metadata::builder()
+        let Some(item) = queue_item else {
+            return Ok(Metadata::builder()
                 .trackid(TrackId::NO_TRACK)
                 .title("Auralune Player")
                 .artist(["Kitsune"])
-                .length(Time::from_millis(engine_duration_ms))
-                .build();
-            Ok(meta)
-        }
+                .length(Time::from_millis(engine_duration_ms as i64))
+                .build());
+        };
+        let info = MediaTrackInfo {
+            title: item.title,
+            artist: item.artist,
+            album: item.album.unwrap_or_else(|| "Auralune Library".to_string()),
+            duration_ms: if item.duration_ms > 0 {
+                item.duration_ms
+            } else {
+                engine_duration_ms
+            },
+            art_url: None,
+        };
+        Ok(track_metadata(&info, 0))
     }
 
     async fn volume(&self) -> fdo::Result<Volume> {
         Ok(self.engine.volume())
     }
 
-    async fn set_volume(&self, volume: Volume) -> mpris_server::zbus::Result<()> {
+    async fn set_volume(&self, volume: Volume) -> zbus::Result<()> {
         self.on_bridge(move |b| b.set_volume(volume)).await;
         Ok(())
     }
 
     async fn position(&self) -> fdo::Result<Time> {
-        let position = self.on_engine(|e| e.position()).await?;
+        let position = self.on_engine(AudioEngine::position).await?;
         Ok(Time::from_millis(
             position.map_or(0, |d| d.as_millis() as i64),
         ))

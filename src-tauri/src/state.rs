@@ -4,8 +4,9 @@
 //! wrapped in its own `Arc` only where something outlives or is handed out without the whole state.
 
 use crate::commands::audio_report::AudioReportState;
+use crate::commands::error::CommandError;
 use crate::commands::integrations::search::PlayingUri;
-use crate::commands::library::TagRefreshState;
+
 use crate::commands::library_refresh::LibraryJobState;
 use crate::commands::playback::{
     DiscordCoverCache, MprisVolumeCoalescer, PlaybackStatusDto, RadioRuntimeState,
@@ -67,9 +68,42 @@ impl AppState {
     pub async fn run_in_order<T: Send + 'static>(
         &self,
         job: impl FnOnce(&AppState) -> T + Send + 'static,
-    ) -> Result<T, tokio::task::JoinError> {
+    ) -> Result<T, CommandError> {
         let state = self.clone();
-        run_in_turn(&self.command_turn, move || job(&state)).await
+        Ok(run_in_turn(&self.command_turn, move || job(&state)).await?)
+    }
+
+    /// [`Self::run_in_order`] for a job that can fail.
+    pub async fn try_in_order<T, E>(
+        &self,
+        job: impl FnOnce(&AppState) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, CommandError>
+    where
+        T: Send + 'static,
+        E: Into<CommandError> + Send + 'static,
+    {
+        self.run_in_order(job).await?.map_err(Into::into)
+    }
+
+    /// Runs a job that sleeps, decodes or waits for the engine on a blocking thread.
+    pub async fn run_blocking<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&AppState) -> T + Send + 'static,
+    ) -> Result<T, CommandError> {
+        let state = self.clone();
+        Ok(tokio::task::spawn_blocking(move || job(&state)).await?)
+    }
+
+    /// [`Self::run_blocking`] for a job that can fail.
+    pub async fn try_blocking<T, E>(
+        &self,
+        job: impl FnOnce(&AppState) -> Result<T, E> + Send + 'static,
+    ) -> Result<T, CommandError>
+    where
+        T: Send + 'static,
+        E: Into<CommandError> + Send + 'static,
+    {
+        self.run_blocking(job).await?.map_err(Into::into)
     }
 }
 
@@ -160,18 +194,23 @@ pub struct SettingsCache {
     pub icon_style: RwLock<String>,
 }
 
+/// A switch that is on unless it was set to "false".
+pub(crate) fn on_by_default(settings: &HashMap<String, String>, key: &str) -> bool {
+    settings.get(key).is_none_or(|value| value != "false")
+}
+
 impl SettingsCache {
     pub fn from_settings(settings: &HashMap<String, String>) -> Self {
-        let on_by_default = |key: &str| settings.get(key).is_none_or(|value| value != "false");
+        let is_on = |key| AtomicBool::new(on_by_default(settings, key));
         let icon_style = settings
             .get(APP_ICON_STYLE_SETTING)
             .map_or("lineout", String::as_str);
         Self {
-            close_to_tray: AtomicBool::new(on_by_default(CLOSE_TO_TRAY_SETTING)),
-            listening_history: AtomicBool::new(on_by_default(LISTENING_HISTORY_SETTING)),
-            desktop_notifications: AtomicBool::new(on_by_default(DESKTOP_NOTIFICATIONS_SETTING)),
-            autoplay: Arc::new(AtomicBool::new(on_by_default(AUTOPLAY_SETTING))),
-            auto_fetch_covers: AtomicBool::new(on_by_default(SETTING_AUTO_FETCH_COVERS_BG)),
+            close_to_tray: is_on(CLOSE_TO_TRAY_SETTING),
+            listening_history: is_on(LISTENING_HISTORY_SETTING),
+            desktop_notifications: is_on(DESKTOP_NOTIFICATIONS_SETTING),
+            autoplay: Arc::new(is_on(AUTOPLAY_SETTING)),
+            auto_fetch_covers: is_on(SETTING_AUTO_FETCH_COVERS_BG),
             icon_style: RwLock::new(normalize_icon_style(icon_style).to_string()),
         }
     }
@@ -205,8 +244,8 @@ impl MediaIntegrations {
 pub struct LibraryJobs {
     /// Background album cover synchronization worker state & progress.
     pub cover_sync: CoverSyncState,
-    /// Startup / on-demand tag-refresh gate.
-    pub tag_refresh: TagRefreshState,
+    /// How many songs the tag refresh of this start read again, once it is done.
+    pub tag_refresh: tokio::sync::OnceCell<usize>,
     /// One library-wide job at a time (refresh, regrouping) and the last refresh progress.
     pub library: Arc<LibraryJobState>,
     /// Wakes the folder watcher after the music folders or its setting changed.

@@ -4,7 +4,6 @@ import { cn } from '../../utils/cn';
 import { cssVars } from '../../utils/cssVars';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { textTones, type Tone } from './tones';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -23,7 +22,7 @@ function roundNudge(value: number, current: number, step: number): number {
   return Number(value.toFixed(decimals));
 }
 
-export interface NudgeButtonsProps {
+interface NudgeButtonsProps {
   value: number;
   onChange: (value: number) => void;
   /** Signed steps, one button each, e.g. `[-1, -0.1, 0.1, 1]`. */
@@ -69,18 +68,18 @@ export function NudgeButtons({
   );
 }
 
-export interface RangeSliderProps
+interface RangeSliderProps
   extends Omit<React.ComponentProps<'input'>, 'type' | 'value' | 'onChange' | 'min' | 'max'> {
   value: number;
   onChange: (value: number) => void;
   min: number;
   max: number;
-  /** One colour for the fill and the thumb instead of the accent gradient (mixer channels). */
+  /** Colour of the fill and the thumb instead of purple (mixer channels). */
   fillColor?: string;
 }
 
 /**
- * Bare horizontal range input with the gradient fill up to the thumb. Use it where the label and
+ * Bare horizontal range input, filled up to the thumb. Use it where the label and
  * readout are laid out by hand (the speed cards); otherwise use `SliderRow`. For a vertical
  * slider use `VerticalFader`.
  */
@@ -115,7 +114,7 @@ export function RangeSlider({
   );
 }
 
-export interface SliderRowProps {
+interface SliderRowProps {
   label: React.ReactNode;
   /** Accessible name when `label` is not plain text. */
   ariaLabel?: string;
@@ -124,17 +123,13 @@ export interface SliderRowProps {
   min: number;
   max: number;
   step?: number;
-  /** Readout text; defaults to the raw number. */
-  format?: (value: number) => string;
-  /** Colour of the readout; plain unless it means something (a level that clips). */
-  tone?: Tone;
-  /** Signed nudge steps shown under the slider (see `NudgeButtons`). */
-  nudges?: readonly number[];
+  /** Readout text. */
+  format: (value: number) => string;
   disabled?: boolean;
   className?: string;
 }
 
-/** Labelled range slider with a value readout and optional nudge buttons. */
+/** Labelled range slider with a value readout. */
 export function SliderRow({
   label,
   ariaLabel,
@@ -143,9 +138,7 @@ export function SliderRow({
   min,
   max,
   step = 1,
-  format = String,
-  tone,
-  nudges,
+  format,
   disabled,
   className,
 }: SliderRowProps) {
@@ -156,7 +149,7 @@ export function SliderRow({
         <label htmlFor={id} className="text-xs font-semibold text-fg-secondary">
           {label}
         </label>
-        <Badge mono className={tone ? textTones[tone] : 'text-fg'}>
+        <Badge mono className="text-fg">
           {format(value)}
         </Badge>
       </div>
@@ -170,17 +163,6 @@ export function SliderRow({
         disabled={disabled}
         onChange={onChange}
       />
-      {nudges && nudges.length > 0 && (
-        <NudgeButtons
-          value={value}
-          onChange={onChange}
-          steps={nudges}
-          min={min}
-          max={max}
-          disabled={disabled}
-          className="justify-end"
-        />
-      )}
     </div>
   );
 }

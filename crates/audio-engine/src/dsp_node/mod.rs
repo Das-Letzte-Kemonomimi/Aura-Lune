@@ -18,14 +18,15 @@ mod state;
 
 pub use element::{AuraluneDsp, MAX_SAMPLE_RATE};
 
+pub(crate) use state::new_processor;
+
 use crate::sync::LockExt;
-use dsp_api::{AudioFormat, DspCapabilities, DspEngine, DspError, DspParams};
+use dsp_api::{AudioFormat, DspEngine, DspError, DspParams};
 use gst::prelude::*;
 use gst::subclass::prelude::*;
 use gstreamer as gst;
-use state::{DspNodeState, LATENCY_UNKNOWN, PreparedEngine, engine_to_u8, is_bypass_u8};
+use state::{LATENCY_UNKNOWN, PreparedEngine, engine_to_u8, is_bypass_u8};
 use std::sync::atomic::Ordering;
-use tracing::info;
 
 impl AuraluneDsp {
     pub fn new(name: Option<&str>) -> Self {
@@ -34,108 +35,56 @@ impl AuraluneDsp {
             .build()
     }
 
-    /// Ensures `target_engine` is prepared for the active stream format outside the state lock
-    /// before committing `apply` under lock and publishing the active engine atomic.
-    fn prepare_and_apply<F>(&self, target_engine: DspEngine, mut apply: F)
-    where
-        F: FnMut(&mut DspNodeState),
-    {
-        let imp = self.imp();
-        let mut pre_prepared: Option<(AudioFormat, usize, PreparedEngine)> = None;
-        loop {
-            let mut drop_outside_lock = None;
-            let need_prep = {
-                let mut state = imp.state.lock_safe();
-                if let Some((prep_fmt, prep_blk, prepared)) = pre_prepared.take() {
-                    drop_outside_lock = state.install_prepared(prep_fmt, prep_blk, prepared);
-                }
-                match state.format {
-                    Some(format) if !state.is_prepared_for(target_engine, format) => {
-                        Some((format, state.block_size, state.params))
-                    }
-                    _ => {
-                        apply(&mut state);
-                        None
-                    }
-                }
-            };
-            drop(drop_outside_lock);
-            let Some((format, block_size, mut prep_params)) = need_prep else {
-                break;
-            };
-            let limits = target_engine.limits();
-            prep_params.engine = target_engine;
-            prep_params.pitch_semitones = prep_params
-                .pitch_semitones
-                .clamp(limits.min_pitch_semitones, limits.max_pitch_semitones);
-            prep_params.tempo_ratio = prep_params
-                .tempo_ratio
-                .clamp(limits.min_tempo_ratio, limits.max_tempo_ratio);
-            prep_params.rate_ratio = prep_params
-                .rate_ratio
-                .clamp(dsp_api::MIN_RATE_RATIO, dsp_api::MAX_RATE_RATIO);
-            info!(
-                "AuraluneDsp: preparing {:?} engine on switch for {} Hz, {} channels (block_size: {})",
-                target_engine, format.sample_rate, format.channels, block_size
-            );
-            let Some(prepared) =
-                PreparedEngine::prepare(target_engine, format, block_size, prep_params)
-            else {
-                let mut state = imp.state.lock_safe();
-                apply(&mut state);
-                break;
-            };
-            pre_prepared = Some((format, block_size, prepared));
-        }
-        self.publish_engine(target_engine);
-    }
-
+    /// Takes over `params`. A newly selected engine is prepared for the stream format outside the
+    /// state lock first, and installed in the same step as the parameters.
     pub fn set_params(&self, params: DspParams) -> Result<(), DspError> {
         params.validate()?;
-        let mut res = Ok(());
-        self.prepare_and_apply(params.engine, |state| {
-            res = state.set_params(params);
-        });
-        res
+        let imp = self.imp();
+        let mut prepared: Option<PreparedEngine> = None;
+        loop {
+            let mut state = imp.state.lock_safe();
+            let missing = state.missing_preparation(params.engine);
+            if let Some((format, block_size)) = missing
+                && !prepared
+                    .as_ref()
+                    .is_some_and(|p| p.fits(params.engine, format, block_size))
+            {
+                drop(state);
+                prepared = PreparedEngine::prepare(params, format, block_size);
+                if prepared.is_some() {
+                    continue;
+                }
+                state = imp.state.lock_safe();
+            }
+            state.set_params(params);
+            let old = prepared.and_then(|prepared| state.install_prepared(prepared));
+            drop(state);
+            drop(old);
+            break;
+        }
+        let previous = imp
+            .engine
+            .swap(engine_to_u8(params.engine), Ordering::AcqRel);
+        if params.engine == DspEngine::Bypass && !is_bypass_u8(previous) {
+            imp.bypass_reset_pending.store(true, Ordering::Release);
+        }
+        Ok(())
     }
 
-    pub fn set_engine(&self, engine: DspEngine) {
-        self.prepare_and_apply(engine, |state| {
-            state.set_engine(engine);
-        });
-    }
-
-    /// Changes the block size. Only the active engine is re-prepared outside the state lock;
-    /// the others are invalidated and prepared lazily if ever selected.
+    /// Changes the block size and prepares the selected engine again when it needs that.
     pub fn set_block_size(&self, size: usize) {
         let imp = self.imp();
-        let clamped = size.clamp(512, 16384);
-        let (format, params) = {
-            let mut state = imp.state.lock_safe();
-            state.block_size = clamped;
-            state.invalidate_engines();
-            state.publish_latency();
-            (state.format, state.params)
-        };
-        if let Some(format) = format
-            && let Some(prepared) = PreparedEngine::prepare(params.engine, format, clamped, params)
         {
-            let old = imp
-                .state
-                .lock_safe()
-                .install_prepared(format, clamped, prepared);
-            drop(old);
+            let mut state = imp.state.lock_safe();
+            state.block_size = size.clamp(512, 16384);
+            state.publish_latency();
         }
-        info!("AuraluneDsp: block_size updated to {} frames", clamped);
+        imp.prepare_selected_engine();
     }
 
-    /// The engines that hold a prepared processor, for diagnostics and testing.
-    pub fn prepared_engines(&self) -> Vec<DspEngine> {
-        let state = self.imp().state.lock_safe();
-        DspEngine::TIME_STRETCHERS
-            .into_iter()
-            .filter(|&engine| state.is_prepared(engine))
-            .collect()
+    /// The engine that holds a prepared processor, for diagnostics and testing.
+    pub fn prepared_engine(&self) -> Option<DspEngine> {
+        self.imp().state.lock_safe().prepared_engine()
     }
 
     pub fn block_size(&self) -> usize {
@@ -161,20 +110,8 @@ impl AuraluneDsp {
         self.imp().state.lock_safe().params
     }
 
-    pub fn dsp_capabilities(&self) -> DspCapabilities {
-        self.dsp_params().engine.capabilities()
-    }
-
     pub fn reset(&self) {
         self.imp().state.lock_safe().reset();
-    }
-
-    fn publish_engine(&self, engine: DspEngine) {
-        let imp = self.imp();
-        let previous = imp.engine.swap(engine_to_u8(engine), Ordering::AcqRel);
-        if is_bypass_u8(engine_to_u8(engine)) && !is_bypass_u8(previous) {
-            imp.bypass_reset_pending.store(true, Ordering::Release);
-        }
     }
 }
 

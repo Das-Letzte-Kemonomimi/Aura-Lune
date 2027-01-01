@@ -152,7 +152,7 @@ async fn navidrome() -> (NavidromeProvider, Log) {
 }
 
 fn ids(values: &[&str]) -> Vec<String> {
-    values.iter().map(|v| v.to_string()).collect()
+    values.iter().map(ToString::to_string).collect()
 }
 
 #[tokio::test]

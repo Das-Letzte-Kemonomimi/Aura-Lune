@@ -1,5 +1,5 @@
 use audio_engine::uri::media_uri;
-use audio_engine::{AudioEngine, Transcoder};
+use audio_engine::{AudioEngine, AudioEngineError, Transcoder, WhenTaken};
 use domain::transcode::{DspExportSettings, ExportFormat, TimeRange};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -47,6 +47,25 @@ fn file_uri(path: &Path) -> String {
     media_uri(&canonical.to_string_lossy())
 }
 
+/// Exports `input` the way the app does, keeping any file that has the name already.
+fn export(
+    input: &Path,
+    output: &Path,
+    format: ExportFormat,
+    dsp: Option<&DspExportSettings>,
+    range: Option<&TimeRange>,
+) -> Result<PathBuf, AudioEngineError> {
+    Transcoder::transcode_with_dsp_and_progress(
+        input,
+        output,
+        format,
+        dsp,
+        range,
+        || WhenTaken::AddNumber,
+        None::<fn(f64, u64, u64)>,
+    )
+}
+
 #[test]
 fn test_transcoding_preserves_source_file_and_creates_valid_target() {
     let temp = TempTestDir::new("transcode");
@@ -59,20 +78,24 @@ fn test_transcoding_preserves_source_file_and_creates_valid_target() {
         .len();
 
     // 1. Convert WAV -> Opus (192 kbps)
-    Transcoder::transcode(
+    export(
         &input_wav,
         &output_transcoded_opus,
         ExportFormat::Opus { bitrate_kbps: 192 },
+        None,
+        None,
     )
     .expect("Transcoding WAV -> Opus should succeed");
 
     // 2. Convert WAV -> FLAC
-    Transcoder::transcode(
+    export(
         &input_wav,
         &output_transcoded_flac,
         ExportFormat::Flac {
             compression_level: 5,
         },
+        None,
+        None,
     )
     .expect("Transcoding WAV -> FLAC should succeed");
 
@@ -125,9 +148,12 @@ fn test_transcode_range_with_dsp_nightcore() {
         reverb_level: 0.1,
         eq_bands: Some(vec![3.0, 2.0, 0.0, 0.0, 1.0, 2.0, 3.0, 2.0, 1.0, 0.0]),
     };
-    let range = TimeRange::new(200, Some(1200)).expect("Valid A-B range");
+    let range = TimeRange {
+        start_ms: 200,
+        end_ms: Some(1200),
+    };
 
-    Transcoder::transcode_with_dsp(
+    export(
         &input_wav,
         &output_range_opus,
         ExportFormat::Opus { bitrate_kbps: 192 },
@@ -168,8 +194,13 @@ fn test_transcode_range_invalid_order_rejected() {
         end_ms: Some(500),
     };
 
-    let result =
-        Transcoder::transcode_range(&input_wav, &output_wav, ExportFormat::Wav, &invalid_range);
+    let result = export(
+        &input_wav,
+        &output_wav,
+        ExportFormat::Wav,
+        None,
+        Some(&invalid_range),
+    );
 
     assert!(
         result.is_err(),
@@ -184,10 +215,19 @@ fn test_transcode_range_with_file_uri_prefix() {
     let output_wav = temp.child("test_uri_range.wav");
 
     let uri_string = file_uri(&input_wav);
-    let range = TimeRange::new(300, Some(900)).unwrap();
+    let range = TimeRange {
+        start_ms: 300,
+        end_ms: Some(900),
+    };
 
-    Transcoder::transcode_range(uri_string, &output_wav, ExportFormat::Wav, &range)
-        .expect("Transcoding from a file:// path should succeed");
+    export(
+        Path::new(&uri_string),
+        &output_wav,
+        ExportFormat::Wav,
+        None,
+        Some(&range),
+    )
+    .expect("Transcoding from a file:// path should succeed");
 
     assert!(fs::metadata(&output_wav).unwrap().len() > 1000);
 }
@@ -206,7 +246,7 @@ fn export_wav_with_tempo(range: &TimeRange, tempo: f64, rate: f64, name: &str) -
         reverb_level: 0.0,
         eq_bands: None,
     };
-    Transcoder::transcode_with_dsp(
+    export(
         &input_wav,
         &output,
         ExportFormat::Wav,
@@ -238,7 +278,10 @@ fn wav_duration_ms(path: &Path) -> f64 {
 
 #[test]
 fn test_range_export_with_slow_tempo_keeps_whole_source_range() {
-    let range = TimeRange::new(500, Some(1500)).unwrap();
+    let range = TimeRange {
+        start_ms: 500,
+        end_ms: Some(1500),
+    };
     let ms = export_wav_with_tempo(&range, 0.5, 1.0, "range_slow");
     assert!(
         (1850.0..=2150.0).contains(&ms),
@@ -248,7 +291,10 @@ fn test_range_export_with_slow_tempo_keeps_whole_source_range() {
 
 #[test]
 fn test_range_export_with_fast_tempo_and_rate_scales_duration() {
-    let range = TimeRange::new(500, Some(2500)).unwrap();
+    let range = TimeRange {
+        start_ms: 500,
+        end_ms: Some(2500),
+    };
     let ms = export_wav_with_tempo(&range, 1.25, 1.2, "range_fast");
     let expected = 2000.0 / (1.25 * 1.2);
     assert!(
@@ -265,10 +311,10 @@ fn test_transcode_rejects_same_input_and_output_path() {
     fs::copy(&input, &copy_path).unwrap();
     let original_bytes = fs::read(&copy_path).unwrap();
 
-    let err = Transcoder::transcode(&copy_path, &copy_path, ExportFormat::Wav)
+    let err = export(&copy_path, &copy_path, ExportFormat::Wav, None, None)
         .expect_err("transcoding into the input path itself must be rejected");
     assert!(
-        matches!(err, audio_engine::AudioEngineError::Validation(_)),
+        matches!(err, AudioEngineError::Validation(_)),
         "expected validation error, got: {err:?}"
     );
     assert_eq!(fs::read(&copy_path).unwrap(), original_bytes);
@@ -281,8 +327,8 @@ fn test_an_existing_file_is_kept_and_the_conversion_gets_a_free_name() {
     let wanted = temp.child("song.wav");
     fs::write(&wanted, b"another recording").unwrap();
 
-    let second = Transcoder::transcode(&input, &wanted, ExportFormat::Wav).expect("first export");
-    let third = Transcoder::transcode(&input, &wanted, ExportFormat::Wav).expect("second export");
+    let second = export(&input, &wanted, ExportFormat::Wav, None, None).expect("first export");
+    let third = export(&input, &wanted, ExportFormat::Wav, None, None).expect("second export");
 
     assert_eq!(fs::read(&wanted).unwrap(), b"another recording");
     assert_eq!(second, temp.child("song (2).wav"));
@@ -302,7 +348,7 @@ fn test_a_free_name_is_used_as_it_is() {
     let input = fixture_path("test_sine_440hz.wav");
     let wanted = temp.child("song.wav");
 
-    let written = Transcoder::transcode(&input, &wanted, ExportFormat::Wav).expect("export");
+    let written = export(&input, &wanted, ExportFormat::Wav, None, None).expect("export");
 
     assert_eq!(written, wanted);
 }
@@ -314,8 +360,14 @@ fn test_a_failed_conversion_leaves_no_file_behind() {
     fs::write(&input, b"not audio").unwrap();
     let wanted = temp.child("song.opus");
 
-    Transcoder::transcode(&input, &wanted, ExportFormat::Opus { bitrate_kbps: 128 })
-        .expect_err("a broken source cannot be converted");
+    export(
+        &input,
+        &wanted,
+        ExportFormat::Opus { bitrate_kbps: 128 },
+        None,
+        None,
+    )
+    .expect_err("a broken source cannot be converted");
 
     assert_eq!(fs::read_dir(input.parent().unwrap()).unwrap().count(), 1);
 }
@@ -332,12 +384,34 @@ fn test_a_file_with_the_temporary_name_is_kept() {
         start_ms: 500,
         end_ms: Some(200),
     };
-    Transcoder::transcode_range(&input, &wanted, ExportFormat::Wav, &reversed)
+    export(&input, &wanted, ExportFormat::Wav, None, Some(&reversed))
         .expect_err("the range ends before it starts");
     assert_eq!(fs::read(&other).unwrap(), b"unfinished download");
 
-    let written = Transcoder::transcode(&input, &wanted, ExportFormat::Wav).expect("export");
+    let written = export(&input, &wanted, ExportFormat::Wav, None, None).expect("export");
     assert_eq!(written, wanted);
     assert_eq!(fs::read(&other).unwrap(), b"unfinished download");
     assert_eq!(fs::read_dir(&temp.0).unwrap().count(), 2);
+}
+
+/// Linux file names are bytes: one that is not valid UTF-8 can be exported too.
+#[cfg(target_os = "linux")]
+#[test]
+fn test_a_file_name_that_is_not_utf8_can_be_exported() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let temp = TempTestDir::new("raw_name");
+    let input = temp.0.join(std::ffi::OsStr::from_bytes(b"caf\xe9.wav"));
+    fs::copy(fixture_path("test_sine_440hz.wav"), &input).unwrap();
+
+    let written = export(
+        &input,
+        &temp.child("out.wav"),
+        ExportFormat::Wav,
+        None,
+        None,
+    )
+    .expect("exporting a file with a Latin-1 name");
+
+    assert!(fs::metadata(written).unwrap().len() > 1000);
 }

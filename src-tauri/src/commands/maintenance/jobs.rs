@@ -70,8 +70,7 @@ fn take<T: DeserializeOwned>(path: PathBuf) -> Option<T> {
 }
 
 fn put<T: Serialize>(path: &Path, value: &T) -> Result<(), CommandError> {
-    let json = serde_json::to_vec(value).map_err(|e| CommandError::internal(e.to_string()))?;
-    Ok(write_atomic(path, json)?)
+    Ok(write_atomic(path, serde_json::to_vec(value)?)?)
 }
 
 pub fn put_job(data_dir: &Path, job: &PendingJob) -> Result<(), CommandError> {

@@ -6,23 +6,27 @@ use std::path::{Path, PathBuf};
 
 use super::StartupEnv;
 
-pub(super) const YTDLP_BIN_NAME: &str = "yt-dlp.exe";
-pub(super) const DENO_BIN_NAME: &str = "deno.exe";
-pub(super) const NODE_BIN_NAMES: &[&str] = &["node.exe"];
-pub(super) const EXECUTABLE_EXT: &str = ".exe";
+pub const YTDLP_BIN_NAME: &str = "yt-dlp.exe";
+pub const DENO_BIN_NAME: &str = "deno.exe";
+pub const NODE_BIN_NAMES: &[&str] = &["node.exe"];
+/// Executable file extension on this OS (`""` on Unix, `".exe"` on Windows).
+pub const EXECUTABLE_EXT: &str = ".exe";
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 
-pub(super) fn is_flatpak() -> bool {
+/// Whether the app runs inside a Flatpak sandbox. There, some of the app's usual jobs belong to
+/// Flatpak (updates, the desktop entry and icons, GStreamer paths) or are out of reach (the host's
+/// browser profiles). See `packaging/flatpak/README.md`.
+pub fn is_flatpak() -> bool {
     false
 }
 
-pub(super) fn is_executable_file(path: &Path) -> bool {
+pub fn is_executable_file(path: &Path) -> bool {
     path.is_file()
 }
 
-pub(super) fn find_executable_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
+pub fn find_executable_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
     let direct = dir.join(name);
     if direct.is_file() {
         return Some(direct);
@@ -40,27 +44,25 @@ pub(super) fn find_executable_in_dir(dir: &Path, name: &str) -> Option<PathBuf> 
     None
 }
 
-pub(super) fn host_path_without_appdir() -> Option<OsString> {
+/// The host's `PATH`. There is no bundle to take out of it on Windows.
+pub fn host_path_without_appdir() -> Option<OsString> {
     std::env::var_os("PATH")
 }
 
-pub(super) fn host_command(program: impl AsRef<OsStr>) -> std::process::Command {
+/// Builds a `std::process::Command` configured for running a host binary cleanly.
+pub fn host_command(program: impl AsRef<OsStr>) -> std::process::Command {
     let mut cmd = std::process::Command::new(program);
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd
 }
 
-pub(super) fn host_tokio_command(program: impl AsRef<OsStr>) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new(program);
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    cmd
-}
-
-pub(super) fn lower_child_priority(cmd: &mut tokio::process::Command) {
+/// Starts `cmd`'s child at background priority for non-interactive work.
+pub fn lower_child_priority(cmd: &mut tokio::process::Command) {
     cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
 }
 
-pub(super) fn lower_current_thread_priority() {
+/// Lowers the calling worker thread priority so audio decoding/playback threads win.
+pub fn lower_current_thread_priority() {
     use windows::Win32::System::Threading::{
         GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
     };
@@ -70,16 +72,33 @@ pub(super) fn lower_current_thread_priority() {
     }
 }
 
-pub(super) async fn mark_executable(
+/// Marks a newly installed binary as executable on OSes with POSIX mode bits.
+pub async fn mark_executable(
     _path: &Path,
     _label: &str,
 ) -> Result<(), crate::commands::error::CommandError> {
     Ok(())
 }
 
+/// Moves `staged` to `target`. An older file there is moved aside first, and back when that fails.
+async fn swap_in(staged: &Path, target: &Path, backup: &Path) -> std::io::Result<()> {
+    let replaces = target.exists();
+    if replaces {
+        tokio::fs::rename(target, backup).await?;
+    }
+    let moved = tokio::fs::rename(staged, target).await;
+    if replaces {
+        let _ = match moved {
+            Ok(()) => tokio::fs::remove_file(backup).await,
+            Err(_) => tokio::fs::rename(backup, target).await,
+        };
+    }
+    moved
+}
+
 /// Replaces `target` on Windows, tolerating brief sharing violations (e.g. AV scan or exiting tool)
 /// and falling back to moving the running executable aside to `.old` before renaming `staged`.
-pub(super) async fn replace_executable_file(
+pub async fn replace_executable_file(
     staged: &Path,
     target: &Path,
     label: &str,
@@ -93,27 +112,9 @@ pub(super) async fn replace_executable_file(
 
     let mut last_err = None;
     for attempt in 0..MAX_ATTEMPTS {
-        if !target.exists() {
-            match tokio::fs::rename(staged, target).await {
-                Ok(()) => return Ok(()),
-                Err(e) => last_err = Some(e),
-            }
-        } else {
-            let moved_old = tokio::fs::rename(target, &backup).await;
-            if moved_old.is_ok() {
-                match tokio::fs::rename(staged, target).await {
-                    Ok(()) => {
-                        let _ = tokio::fs::remove_file(&backup).await;
-                        return Ok(());
-                    }
-                    Err(e) => {
-                        let _ = tokio::fs::rename(&backup, target).await;
-                        last_err = Some(e);
-                    }
-                }
-            } else if let Err(e) = moved_old {
-                last_err = Some(e);
-            }
+        match swap_in(staged, target, &backup).await {
+            Ok(()) => return Ok(()),
+            Err(e) => last_err = Some(e),
         }
         if attempt + 1 < MAX_ATTEMPTS {
             tokio::time::sleep(Duration::from_millis(150 * (attempt as u64 + 1))).await;
@@ -130,7 +131,8 @@ pub(super) async fn replace_executable_file(
     )))
 }
 
-pub(super) fn main_window_raw_handle(app: &tauri::App) -> Option<isize> {
+/// Returns the native window handle integer when the OS media controls require one (Windows SMTC).
+pub fn main_window_raw_handle(app: &tauri::App) -> Option<isize> {
     use tauri::Manager;
     app.get_webview_window("main")
         .and_then(|w| w.hwnd().ok())
@@ -147,7 +149,7 @@ fn prepend_to_path(env: &StartupEnv, entry: &Path) {
     }
 }
 
-pub(super) fn init_environment(env: &StartupEnv) {
+pub fn init_environment(env: &StartupEnv) {
     glib::set_prgname(Some("auralune"));
     glib::set_application_name("Auralune");
 
@@ -205,10 +207,8 @@ pub(super) fn init_environment(env: &StartupEnv) {
     }
 }
 
-pub(super) fn configure_webview(_app: &tauri::App) {}
+/// Applies platform-specific WebView tweaks after window creation.
+pub fn configure_webview(_app: &tauri::App) {}
 
-pub(super) fn watch_window_obscured(
-    _window: &tauri::WebviewWindow,
-    _on_change: impl Fn(bool) + 'static,
-) {
-}
+/// Does nothing: the system tells the page itself when its window is covered.
+pub fn watch_window_obscured(_window: &tauri::WebviewWindow, _on_change: impl Fn(bool) + 'static) {}

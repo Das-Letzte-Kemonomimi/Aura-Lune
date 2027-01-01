@@ -39,11 +39,11 @@ function mockBackend(initial: ExternalToolsStatus, afterInstall?: ExternalToolsS
   return { finishInstall: () => finishInstall?.() };
 }
 
-const card = (id: 'yt_dlp' | 'deno') => within(screen.getByTestId(`tool-card-${id}`));
+const row = (id: 'yt_dlp' | 'deno') => within(screen.getByTestId(`tool-${id}`));
 /** Renders the view and waits for the first status to arrive. */
 async function renderView() {
   render(<ToolsSettingsView language="en" loc={loc} />);
-  await screen.findByTestId('tool-card-yt_dlp');
+  await screen.findByTestId('tool-yt_dlp');
 }
 
 describe('ToolsSettingsView', () => {
@@ -54,28 +54,28 @@ describe('ToolsSettingsView', () => {
     const backend = mockBackend(toolsStatus('missing', 'managed'), toolsStatus('managed', 'managed'));
     await renderView();
 
-    fireEvent.click(await card('yt_dlp').findByRole('button', { name: loc.tools.install }));
+    fireEvent.click(await row('yt_dlp').findByRole('button', { name: loc.tools.install }));
     expect(invokeMock).toHaveBeenCalledWith('tools_install', { tool: 'yt_dlp' });
     await waitFor(() => expect(listeners.has(TOOL_INSTALL_PROGRESS_EVENT)).toBe(true));
 
     act(() => listeners.get(TOOL_INSTALL_PROGRESS_EVENT)?.({ payload: { tool: 'yt_dlp', downloaded: 50, total: 200 } }));
-    expect(card('yt_dlp').getByText('Downloading… 25%')).toBeTruthy();
+    expect(row('yt_dlp').getByText('Downloading… 25%')).toBeTruthy();
     // The other tool waits for this install.
-    expect((card('deno').getByRole('button', { name: loc.tools.remove }) as HTMLButtonElement).disabled).toBe(true);
+    expect(row('deno').getByRole<HTMLButtonElement>('button', { name: loc.tools.remove }).disabled).toBe(true);
 
     await act(async () => backend.finishInstall());
-    await waitFor(() => expect(card('yt_dlp').getByText(loc.tools.sourceManaged)).toBeTruthy());
-    expect(card('yt_dlp').getByRole('button', { name: loc.tools.remove })).toBeTruthy();
+    await waitFor(() => expect(row('yt_dlp').getByText(new RegExp(loc.tools.sourceManaged))).toBeTruthy());
+    expect(row('yt_dlp').getByRole('button', { name: loc.tools.remove })).toBeTruthy();
   });
 
   it('removes the managed copy', async () => {
     mockBackend(toolsStatus('managed', 'managed'));
     await renderView();
 
-    fireEvent.click(await card('yt_dlp').findByRole('button', { name: loc.tools.remove }));
+    fireEvent.click(await row('yt_dlp').findByRole('button', { name: loc.tools.remove }));
 
     expect(invokeMock).toHaveBeenCalledWith('tools_remove', { tool: 'yt_dlp' });
-    await waitFor(() => expect(card('yt_dlp').getByText(loc.tools.sourceMissing)).toBeTruthy());
+    await waitFor(() => expect(row('yt_dlp').getByText(loc.tools.sourceMissing)).toBeTruthy());
   });
 
   it('offers an update when the daily check finds one', async () => {
@@ -86,8 +86,8 @@ describe('ToolsSettingsView', () => {
     );
     await renderView();
 
-    expect(await card('yt_dlp').findByText(loc.tools.updateAvailable)).toBeTruthy();
-    expect(card('yt_dlp').getByRole('button', { name: loc.tools.update })).toBeTruthy();
+    expect(await row('yt_dlp').findByText(loc.tools.updateAvailable)).toBeTruthy();
+    expect(row('yt_dlp').getByRole('button', { name: loc.tools.update })).toBeTruthy();
   });
 
   it('explains a Deno that is too old and a missing JavaScript runtime', async () => {
@@ -112,7 +112,7 @@ describe('ToolsSettingsView', () => {
     await renderView();
 
     expect(await screen.findByText('This version is too old. Version 2025.11.12 or newer is needed.')).toBeTruthy();
-    expect(card('yt_dlp').getByRole('button', { name: loc.tools.install })).toBeTruthy();
+    expect(row('yt_dlp').getByRole('button', { name: loc.tools.install })).toBeTruthy();
   });
 
   it('saves the auto-update toggle and checks for updates on demand', async () => {
@@ -139,6 +139,6 @@ describe('ToolsSettingsView', () => {
       }),
     );
 
-    expect(card('yt_dlp').getByText('Version 2027.01.02')).toBeTruthy();
+    expect(row('yt_dlp').getByText(/Version 2027\.01\.02/)).toBeTruthy();
   });
 });

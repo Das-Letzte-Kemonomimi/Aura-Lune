@@ -1,84 +1,55 @@
-import React from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
-import { useStableCallback } from '../useStableCallback';
-import type { TrackStatsData } from '../../components/modals/TrackStatsModal';
+import type { MouseEvent } from 'react';
+import { errorMessage, invoke, logFailure } from '../../api/ipc';
+import type { TrackRecord } from '../../types/library';
 import { fmt } from '../../utils/fmt';
+import { useAttempt } from '../useAttempt';
 import type { UseLibraryPlaybackActionsOptions } from '../useLibraryPlaybackActions';
+import { useStableCallback } from '../useStableCallback';
 
-type Options = Pick<
-  UseLibraryPlaybackActionsOptions,
-  | 'updateTracks'
-  | 'statsModalTrack'
-  | 'setStatsModalTrack'
-  | 'showMessage'
-  | 'loc'
->;
+type Options = Pick<UseLibraryPlaybackActionsOptions, 'updateTracks' | 'setStatsModalTrack' | 'showMessage' | 'loc'>;
 
 /** Ratings, favourites, play counts and the folder of a single track. */
-export function useTrackActions({
-  updateTracks,
-  statsModalTrack,
-  setStatsModalTrack,
-  showMessage,
-  loc,
-}: Options) {
-  // Reset the track's play count
+export function useTrackActions({ updateTracks, setStatsModalTrack, showMessage, loc }: Options) {
+  const attempt = useAttempt({ showMessage, loc });
+  const changeTrack = (trackId: number, change: Partial<TrackRecord>) =>
+    updateTracks((prev) => prev.map((t) => (t.id === trackId ? { ...t, ...change } : t)));
+
   const handleResetTrackPlays = useStableCallback(async (trackId: number) => {
-    try {
+    await attempt(async () => {
       await invoke('reset_track_plays', { trackId });
-      updateTracks((prev) =>
-        prev.map((t) =>
-          t.id === trackId
-            ? { ...t, play_count: 0, last_played_at: null }
-            : t
-        )
-      );
-      if (statsModalTrack && statsModalTrack.id === trackId) {
-        setStatsModalTrack((prev: TrackStatsData | null) => (prev ? { ...prev, play_count: 0, last_played_at: null } : null));
-      }
+      const neverPlayed = { play_count: 0, last_played_at: null };
+      changeTrack(trackId, neverPlayed);
+      setStatsModalTrack((shown) => (shown?.id === trackId ? { ...shown, ...neverPlayed } : shown));
       showMessage(loc.notifications.trackStatsReset);
-    } catch (e: unknown) {
-      showMessage(`${loc.common.errorPrefix} ${errorMessage(e)}`, true);
-    }
+    });
   });
 
-  // Open the parent folder
-  const handleOpenContainingFolder = useStableCallback(async (rawPath: string, e?: React.MouseEvent) => {
+  const handleOpenContainingFolder = useStableCallback(async (rawPath: string, e?: MouseEvent) => {
     e?.stopPropagation();
     if (!rawPath) return;
     try {
       const folder = await invoke<string>('open_containing_folder', { filePath: rawPath });
       showMessage(fmt(loc.notifications.openedFolder, folder));
     } catch (err: unknown) {
-      console.error('Failed to open containing folder:', errorMessage(err));
       showMessage(fmt(loc.notifications.openFolderError, errorMessage(err)), true);
     }
   });
 
-  // Set the star rating (0-5)
-  const handleSetTrackRating = useStableCallback(async (trackId: number, rating: number) => {
-    try {
-      await invoke('set_track_rating', { trackId, rating });
-      updateTracks((prev) =>
-        prev.map((t) => (t.id === trackId ? { ...t, rating } : t))
-      );
-    } catch (err: unknown) {
-      console.error('Failed to save the track rating:', errorMessage(err));
-    }
-  });
+  /** Sets the star rating (0-5). */
+  const handleSetTrackRating = useStableCallback((trackId: number, rating: number) =>
+    invoke('set_track_rating', { trackId, rating })
+      .then(() => changeTrack(trackId, { rating }))
+      .catch(logFailure('Failed to save the track rating')),
+  );
 
-  // Toggle a favourite (Favorites ❤️)
-  const handleToggleFavorite = useStableCallback(async (trackId: number, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    try {
-      const isFav = await invoke<boolean>('toggle_favorite', { trackId });
-      updateTracks((prev) =>
-        prev.map((t) => (t.id === trackId ? { ...t, is_favorite: isFav } : t))
-      );
-      showMessage(isFav ? loc.notifications.addedFavorite : loc.notifications.removedFavorite);
-    } catch (err: unknown) {
-      console.error('Failed to toggle the favourite:', errorMessage(err));
-    }
+  const handleToggleFavorite = useStableCallback((trackId: number, e?: MouseEvent) => {
+    e?.stopPropagation();
+    return invoke<boolean>('toggle_favorite', { trackId })
+      .then((isFavorite) => {
+        changeTrack(trackId, { is_favorite: isFavorite });
+        showMessage(isFavorite ? loc.notifications.addedFavorite : loc.notifications.removedFavorite);
+      })
+      .catch(logFailure('Failed to toggle the favourite'));
   });
 
   return { handleResetTrackPlays, handleOpenContainingFolder, handleSetTrackRating, handleToggleFavorite };

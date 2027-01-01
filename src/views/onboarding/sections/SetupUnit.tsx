@@ -4,7 +4,7 @@ import { SevenSegment } from '../../../components/player/SevenSegment';
 import { TapeDeckWidget } from '../../../components/player/TapeDeckWidget';
 import { VinylTurntable } from '../../../components/player/VinylTurntable';
 import { VuMeterWidget } from '../../../components/player/VuMeterWidget';
-import type { Language, Translations } from '../../../i18n';
+import type { Translations } from '../../../i18n';
 import type { NowPlayingVisualMode } from '../../../types/navigation';
 import { cn } from '../../../utils/cn';
 import { ONBOARDING_STEPS, type OnboardingStep } from '../onboardingModel';
@@ -36,7 +36,6 @@ export function SetupLamps({ loc, lit }: SetupLampsProps) {
 }
 
 export interface SetupUnitProps extends SetupLampsProps {
-  language: Language;
   deck: NowPlayingVisualMode;
   coverUrl: string;
   /** The real playback state: the decks also drive the vinyl noise, so it must never be faked. */
@@ -52,7 +51,6 @@ export interface SetupUnitProps extends SetupLampsProps {
 export function SetupUnit({
   loc,
   lit,
-  language,
   deck,
   coverUrl,
   isPlaying,
@@ -64,20 +62,20 @@ export function SetupUnit({
     <div aria-hidden="true" inert className="flex h-full min-h-0 flex-col gap-3">
       <div
         className={cn(
-          'player-deck-body my-auto max-h-110 motion-safe:transition-opacity motion-safe:duration-700',
+          'player-deck-body my-auto max-h-110 motion-safe:transition-opacity motion-safe:duration-ambient',
           !poweredOn && 'opacity-60',
         )}
       >
         <div key={deck} className="size-full motion-safe:animate-fade-in">
           {deck === 'turntable' ? (
-            <VinylTurntable variant="stage" currentLang={language} coverUrl={coverUrl} isPlaying={isPlaying} trackTitle="Auralune" />
+            <VinylTurntable loc={loc} coverUrl={coverUrl} isPlaying={isPlaying} trackTitle="Auralune" />
           ) : deck === 'tape' ? (
-            <TapeDeckWidget currentLang={language} isPlaying={isPlaying} trackTitle="Auralune" fill />
+            <TapeDeckWidget loc={loc} isPlaying={isPlaying} trackTitle="Auralune" />
           ) : deck === 'vumeter' ? (
-            <VuMeterWidget isPlaying={isPlaying} className="size-full" />
+            <VuMeterWidget isPlaying={isPlaying} />
           ) : (
             <div className="flex size-full items-center justify-center">
-              <CoverArtStage coverUrl={coverUrl} isPlaying={isPlaying} className="size-[min(100cqw,100cqh)]" />
+              <CoverArtStage coverUrl={coverUrl} isPlaying={isPlaying} />
             </div>
           )}
         </div>

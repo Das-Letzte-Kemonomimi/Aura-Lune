@@ -1,6 +1,7 @@
 //! Shared HTTP settings for the metadata services: User-Agent, timeouts, retries
 //! on transient server errors, and request rate limiting.
 
+use crate::error::MetadataError;
 use crate::net_guard::{BlockedAddress, PublicOnlyResolver};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -135,12 +136,11 @@ fn is_local_target(url: &reqwest::Url) -> bool {
         return true;
     };
     let host = host.trim_matches(['[', ']']).trim_end_matches('.');
-    match host.parse::<std::net::IpAddr>() {
-        Ok(ip) => !crate::net_guard::is_public_ip(ip),
-        Err(_) => {
-            let lower = host.to_ascii_lowercase();
-            lower == "localhost" || lower.ends_with(".localhost")
-        }
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        !crate::net_guard::is_public_ip(ip)
+    } else {
+        let lower = host.to_ascii_lowercase();
+        lower == "localhost" || lower.ends_with(".localhost")
     }
 }
 
@@ -200,19 +200,12 @@ async fn send_attempts(
         };
         let result = next.send().await;
         let delay = match &result {
-            Ok(resp) if attempt < MAX_ATTEMPTS && is_retryable_status(resp.status()) => {
-                retry_delay(
-                    attempt,
-                    resp.headers()
-                        .get(reqwest::header::RETRY_AFTER)
-                        .and_then(|v| v.to_str().ok()),
-                )
+            _ if attempt >= MAX_ATTEMPTS => return result,
+            Ok(resp) if is_retryable_status(resp.status()) => {
+                let retry_after = resp.headers().get(reqwest::header::RETRY_AFTER);
+                retry_delay(attempt, retry_after.and_then(|v| v.to_str().ok()))
             }
-            Err(e)
-                if attempt < MAX_ATTEMPTS
-                    && (e.is_connect() || e.is_timeout())
-                    && !is_blocked_address(e) =>
-            {
+            Err(e) if (e.is_connect() || e.is_timeout()) && !is_blocked_address(e) => {
                 retry_delay(attempt, None)
             }
             _ => return result,
@@ -234,6 +227,16 @@ pub enum BodyError {
     TooLarge,
     #[error(transparent)]
     Network(#[from] reqwest::Error),
+}
+
+impl BodyError {
+    /// As the error of a metadata service; `too_large` says what was larger than allowed.
+    pub(crate) fn or_too_large(self, too_large: &str) -> MetadataError {
+        match self {
+            Self::TooLarge => MetadataError::Query(too_large.to_string()),
+            Self::Network(e) => e.into(),
+        }
+    }
 }
 
 /// Reads a response of at most `max_bytes`. The size is checked while reading too, because a

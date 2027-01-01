@@ -7,7 +7,7 @@ use windows::Win32::Graphics::Dxgi::{
 use windows::Win32::System::LibraryLoader::LoadLibraryW;
 use windows::core::w;
 
-pub(super) fn detect_acceleration_provider() -> (bool, String) {
+pub(crate) fn detect_acceleration_provider() -> Option<String> {
     // 1. Check for NVIDIA CUDA driver DLL.
     // SAFETY: loading and immediately freeing `nvcuda.dll` only probes driver presence.
     if let Ok(module) = unsafe { LoadLibraryW(w!("nvcuda.dll")) }
@@ -16,7 +16,7 @@ pub(super) fn detect_acceleration_provider() -> (bool, String) {
         unsafe {
             let _ = FreeLibrary(module);
         }
-        return (true, "CUDA (NVIDIA TensorRT / CUDA)".to_string());
+        return Some("CUDA (NVIDIA TensorRT / CUDA)".to_string());
     }
 
     // 2. Enumerate DXGI adapters for a non-software GPU (DirectML / Direct3D 12).
@@ -34,14 +34,10 @@ pub(super) fn detect_acceleration_provider() -> (bool, String) {
                         .position(|&c| c == 0)
                         .unwrap_or(desc.Description.len());
                     let name = String::from_utf16_lossy(&desc.Description[..end]);
-                    return (true, format!("DirectML / DXGI ({name})"));
+                    return Some(format!("DirectML / DXGI ({name})"));
                 }
             }
         }
     }
-
-    (
-        false,
-        "CPU (High-Performance Multi-threaded AVX2/AVX-512)".to_string(),
-    )
+    None
 }

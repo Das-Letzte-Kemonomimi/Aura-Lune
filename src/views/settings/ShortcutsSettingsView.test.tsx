@@ -209,7 +209,8 @@ describe('ShortcutsSettingsView', () => {
       expect(screen.getByText(loc.shortcuts.resetAllConfirm)).toBeDefined();
       expect(saved()).toEqual({ shuffle: 'KeyU', loop: 'KeyY' });
 
-      fireEvent.click(screen.getByRole('button', { name: loc.common.confirm }));
+      const question = within(screen.getByRole('dialog', { name: loc.shortcuts.resetAll }));
+      fireEvent.click(question.getByRole('button', { name: loc.shortcuts.resetAll }));
       expect(saved()).toEqual({});
       expect(changeButton(loc.shortcuts.shuffle).textContent).toBe('S');
       expect(changeButton(loc.shortcuts.loop).textContent).toBe('L');
@@ -226,7 +227,7 @@ describe('ShortcutsSettingsView', () => {
 
     it('has nothing to reset while every key is the default', () => {
       render(<ShortcutsSettingsView loc={loc} />);
-      expect((screen.getByRole('button', { name: loc.shortcuts.resetAll }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: loc.shortcuts.resetAll }).disabled).toBe(true);
     });
   });
 

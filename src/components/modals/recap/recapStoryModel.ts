@@ -3,12 +3,11 @@
  * its covers, which track the soundtrack plays behind it, titles, the album equivalent
  * and tap zones.
  */
-import type { Translations } from '../../../i18n';
+import type { Language, Translations } from '../../../i18n';
 import type { Recap, TopItem } from '../../../types/recap';
 import { fmt } from '../../../utils/fmt';
 import type { RangeSelection } from '../../../views/stats/rangeModel';
 import { intlLocale } from '../../../views/stats/statsFormat';
-import type { Language } from '../../../i18n';
 
 export type SlideId =
   | 'intro'
@@ -99,7 +98,7 @@ function coversOf(items: readonly TopItem[]): string[] {
 
 /** Covers of the #1 artist's own music, most played first; never another artist's. */
 export function artistCovers({ tops }: Recap): string[] {
-  const top = tops.artists[0];
+  const top = tops.artists.at(0);
   if (!top) return [];
   const own = (item: TopItem) => item.subtitle === top.name;
   return coversOf([top, ...tops.albums.filter(own), ...tops.tracks.filter(own)]);
@@ -112,8 +111,7 @@ export function storyCovers({ tops }: Recap): string[] {
 
 /** The decade with the most plays; the older one wins a tie. */
 export function topDecade({ sound }: Recap): number | null {
-  const [top] = [...sound.decades].sort((a, b) => b.plays - a.plays || a.decade - b.decade);
-  return top?.decade ?? null;
+  return [...sound.decades].sort((a, b) => b.plays - a.plays || a.decade - b.decade).at(0)?.decade ?? null;
 }
 
 export type HeadlineSize = 'huge' | 'large' | 'medium';
@@ -161,7 +159,7 @@ export function soundtrackFor(id: SlideId, recap: Recap): number | null {
   const playable = recap.tops.tracks.filter((track): track is typeof track & { id: number } => track.id !== null);
   if (playable.length === 0) return null;
   if (id === 'top_artist' || id === 'more_artists') {
-    const artist = recap.tops.artists[0]?.name;
+    const artist = recap.tops.artists.at(0)?.name;
     const byArtist = artist ? playable.find((track) => track.subtitle === artist) : undefined;
     if (byArtist) return byArtist.id;
   }

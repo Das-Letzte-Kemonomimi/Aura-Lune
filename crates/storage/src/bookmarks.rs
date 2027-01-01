@@ -2,7 +2,6 @@
 
 use crate::sql_helpers::unix_now_secs;
 use crate::{Database, StorageError};
-use sqlx::Row;
 
 impl Database {
     /// Stores the playback position (bookmark) of a track.
@@ -29,12 +28,12 @@ impl Database {
 
     /// Returns the stored position of a track.
     pub async fn get_bookmark(&self, track_id: i64) -> Result<Option<u64>, StorageError> {
-        let rec = sqlx::query("SELECT position_ms FROM playback_bookmarks WHERE track_id = ?1;")
-            .bind(track_id)
-            .fetch_optional(&self.pool)
-            .await?;
-
-        Ok(rec.map(|r| r.get::<i64, _>("position_ms") as u64))
+        let position: Option<i64> =
+            sqlx::query_scalar("SELECT position_ms FROM playback_bookmarks WHERE track_id = ?1;")
+                .bind(track_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(position.map(|ms| ms as u64))
     }
 
     /// Removes the playback bookmark of a track.
@@ -54,28 +53,23 @@ impl Database {
         name: &str,
         position_ms: u64,
     ) -> Result<domain::TrackBookmark, StorageError> {
-        let now = unix_now_secs();
-
-        let rec = sqlx::query(
-            r#"
-            INSERT INTO track_bookmarks (track_id, name, position_ms, created_at)
-            VALUES (?1, ?2, ?3, ?4)
-            RETURNING id, track_id, name, position_ms, created_at;
-            "#,
+        let created_at = unix_now_secs();
+        let id = sqlx::query_scalar(
+            "INSERT INTO track_bookmarks (track_id, name, position_ms, created_at)
+             VALUES (?1, ?2, ?3, ?4) RETURNING id;",
         )
         .bind(track_id)
         .bind(name)
         .bind(position_ms as i64)
-        .bind(now)
+        .bind(created_at)
         .fetch_one(&self.pool)
         .await?;
-
         Ok(domain::TrackBookmark {
-            id: rec.get("id"),
-            track_id: rec.get("track_id"),
-            name: rec.get("name"),
-            position_ms: rec.get::<i64, _>("position_ms") as u64,
-            created_at: rec.get("created_at"),
+            id,
+            track_id,
+            name: name.to_string(),
+            position_ms,
+            created_at,
         })
     }
 
@@ -84,25 +78,26 @@ impl Database {
         &self,
         track_id: i64,
     ) -> Result<Vec<domain::TrackBookmark>, StorageError> {
-        let rows = sqlx::query(
-            "SELECT id, track_id, name, position_ms, created_at FROM track_bookmarks WHERE track_id = ?1 ORDER BY position_ms ASC;",
+        let rows: Vec<(i64, String, i64, i64)> = sqlx::query_as(
+            "SELECT id, name, position_ms, created_at FROM track_bookmarks
+             WHERE track_id = ?1 ORDER BY position_ms;",
         )
         .bind(track_id)
         .fetch_all(&self.pool)
         .await?;
 
-        let bookmarks = rows
+        Ok(rows
             .into_iter()
-            .map(|r| domain::TrackBookmark {
-                id: r.get("id"),
-                track_id: r.get("track_id"),
-                name: r.get("name"),
-                position_ms: r.get::<i64, _>("position_ms") as u64,
-                created_at: r.get("created_at"),
-            })
-            .collect();
-
-        Ok(bookmarks)
+            .map(
+                |(id, name, position_ms, created_at)| domain::TrackBookmark {
+                    id,
+                    track_id,
+                    name,
+                    position_ms: position_ms as u64,
+                    created_at,
+                },
+            )
+            .collect())
     }
 
     /// Updates the name of a time marker.

@@ -1,11 +1,9 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Sparkles, Disc, CassetteTape, Volume2, Check, Radio } from '../ui/icons';
+import React, { useEffect, useEffectEvent, useId, useState } from 'react';
+import { Sparkles, Disc, CassetteTape, Play, Square, Waves } from '../ui/icons';
 import { vinylSimulator, type VinylSimConfig } from '../../utils/vinylSimulator';
-import { type Language, getTranslations } from '../../i18n';
-import { cn } from '../../utils/cn';
+import { type Language, type Translations, getTranslations } from '../../i18n';
 import {
   Button,
-  Callout,
   Card,
   Chip,
   ModalBody,
@@ -13,12 +11,11 @@ import {
   ModalHeader,
   ModalShell,
   OptionCard,
-  RangeSlider,
   SettingRow,
-  StatusDot,
+  SliderRow,
+  ToggleCard,
 } from '../ui';
 import { ToggleSwitch } from '../common/ToggleSwitch';
-import type { Translations } from '../../i18n';
 
 /** The two simulated media. */
 const MEDIA = [
@@ -27,61 +24,30 @@ const MEDIA = [
 ] as const satisfies readonly { mode: VinylSimConfig['mode']; desc: keyof Translations['analogLoFi']; icon: React.ReactNode }[];
 
 export interface AnalogLoFiModalProps {
-  isOpen: boolean;
   onClose: () => void;
   isPlaying?: boolean;
   currentLang?: Language;
 }
 
 export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
-  isOpen,
   onClose,
   isPlaying = false,
   currentLang = 'en',
 }) => {
   const t = getTranslations(currentLang);
-  const [config, setConfig] = useState<VinylSimConfig>(() => vinylSimulator.getConfig());
-  const [previewActive, setPreviewActive] = useState<boolean>(false);
-  const previewActiveRef = useRef<boolean>(false);
-  const isPlayingRef = useRef<boolean>(isPlaying);
-  useLayoutEffect(() => {
-    isPlayingRef.current = isPlaying;
-  });
+  const [config, setConfig] = useState(() => vinylSimulator.getConfig());
+  const [previewActive, setPreviewActive] = useState(false);
   const titleId = useId();
 
+  useEffect(() => vinylSimulator.subscribe(setConfig), []);
+
+  // The preview plays the noise as if music were on. Stopping it, or closing the dialog, goes back to the real state.
+  const followPlayback = useEffectEvent(() => vinylSimulator.setPlaybackState(isPlaying));
   useEffect(() => {
-    return vinylSimulator.subscribe((newCfg) => {
-      setConfig(newCfg);
-    });
-  }, []);
-
-  // Restore real playback state if the modal unmounts while previewing.
-  useEffect(() => {
-    return () => {
-      if (previewActiveRef.current) {
-        previewActiveRef.current = false;
-        vinylSimulator.setPlaybackState(isPlayingRef.current);
-      }
-    };
-  }, []);
-
-  // While the modal is open and the user clicks preview, temporarily force the playing state
-  useEffect(() => {
-    if (!isOpen && previewActive) {
-      previewActiveRef.current = false;
-      setPreviewActive(false);
-      vinylSimulator.setPlaybackState(isPlaying);
-    }
-  }, [isOpen, isPlaying, previewActive]);
-
-  const handleTogglePreview = () => {
-    const next = !previewActive;
-    previewActiveRef.current = next;
-    setPreviewActive(next);
-    vinylSimulator.setPlaybackState(next ? true : isPlaying);
-  };
-
-  if (!isOpen) return null;
+    if (!previewActive) return;
+    vinylSimulator.setPlaybackState(true);
+    return () => followPlayback();
+  }, [previewActive]);
 
   const presets = [
     { label: t.analogLoFi.presetSubtle, value: 0.12 },
@@ -89,8 +55,6 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
     { label: t.analogLoFi.presetLofi, value: 0.50 },
     { label: t.analogLoFi.presetDeep, value: 0.80 },
   ];
-
-  const isActuallyAudible = config.enabled && (isPlaying || previewActive || !config.autoSync);
 
   return (
     <ModalShell onClose={onClose} layer="studio" size="md" labelledBy={titleId}>
@@ -103,71 +67,42 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
         closeLabel={t.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-5">
-        {/* Main ON / OFF toggle */}
-        <Callout
+      <ModalBody>
+        <ToggleCard
+          icon={<Waves />}
           tone="cyan"
-          className={cn('flex items-center justify-between gap-4', !config.enabled && 'border-line bg-white/5')}
-        >
-          <div>
-            <div className="flex items-center gap-2">
-              <StatusDot tone={config.enabled ? 'green' : 'neutral'} />
-              <span className="text-base font-bold text-fg">
-                {config.enabled ? t.analogLoFi.active : t.analogLoFi.disabled}
-              </span>
-            </div>
-            <p className="mt-1 text-ui text-fg-secondary">{t.analogLoFi.desc}</p>
-          </div>
-
-          <Button
-            variant={config.enabled ? 'tinted' : 'secondary'}
-            tone="cyan"
-            aria-pressed={config.enabled}
-            onClick={() => vinylSimulator.setEnabled(!config.enabled)}
-          >
-            {config.enabled ? t.analogLoFi.enabledBtn : t.analogLoFi.disabledBtn}
-          </Button>
-        </Callout>
+          title={t.analogLoFi.power}
+          description={t.analogLoFi.desc}
+          checked={config.enabled}
+          onChange={(on) => vinylSimulator.setEnabled(on)}
+        />
 
         {/* Medium: vinyl or tape */}
         <div role="group" aria-labelledby={`${titleId}-medium`}>
-          <span id={`${titleId}-medium`} className="label-caps mb-2.5 block">
+          <h3 id={`${titleId}-medium`} className="label-caps mb-2.5">
             {t.analogLoFi.mediumLabel}
-          </span>
+          </h3>
           <div className="grid grid-cols-2 gap-3">
-            {MEDIA.map((m) => {
-              const selected = config.mode === m.mode;
-              return (
-                <OptionCard key={m.mode} pressed={selected} onClick={() => vinylSimulator.setMode(m.mode)}>
-                  <span className={cn('flex w-full items-center justify-between', selected ? 'text-fg' : 'text-fg-secondary')}>
-                    <span className="flex items-center gap-2">
-                      {m.icon}
-                      <span className="text-md font-extrabold">{t.analogLoFi[m.mode]}</span>
-                    </span>
-                    {selected && <Check size={16} />}
-                  </span>
-                  <span className="text-xs leading-snug text-fg-secondary">{t.analogLoFi[m.desc]}</span>
-                </OptionCard>
-              );
-            })}
+            {MEDIA.map((m) => (
+              <OptionCard key={m.mode} pressed={config.mode === m.mode} onClick={() => vinylSimulator.setMode(m.mode)}>
+                <span className="flex items-center gap-2 text-md font-bold">
+                  {m.icon}
+                  {t.analogLoFi[m.mode]}
+                </span>
+                <span className="text-xs leading-snug text-fg-secondary">{t.analogLoFi[m.desc]}</span>
+              </OptionCard>
+            ))}
           </div>
         </div>
 
-        {/* Noise intensity */}
         <Card padding="sm" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <label htmlFor={`${titleId}-intensity`} className="flex items-center gap-2 text-sm font-bold text-fg">
-              <Volume2 size={18} />
-              {t.analogLoFi.noiseIntensity}
-            </label>
-            <strong className="font-mono text-lg text-fg">{Math.round(config.intensity * 100)}%</strong>
-          </div>
-          <RangeSlider
-            id={`${titleId}-intensity`}
+          <SliderRow
+            label={t.analogLoFi.noiseIntensity}
             min={0}
             max={1}
             step={0.01}
             value={config.intensity}
+            format={(v) => `${Math.round(v * 100)}%`}
             onChange={(v) => vinylSimulator.setIntensity(v)}
           />
           <div className="flex flex-wrap gap-2">
@@ -176,7 +111,7 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
                 key={preset.label}
                 pressed={Math.abs(config.intensity - preset.value) < 0.03}
                 onClick={() => vinylSimulator.setIntensity(preset.value)}
-                className="flex-1 justify-center"
+                className="flex-1"
               >
                 {preset.label} ({Math.round(preset.value * 100)}%)
               </Chip>
@@ -198,27 +133,13 @@ export const AnalogLoFiModal: React.FC<AnalogLoFiModalProps> = ({
             }
           />
         </Card>
-
-        {/* Generator status and live preview */}
-        <Card variant="inset" padding="xs" className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs text-fg-secondary">
-            <Radio size={14} className={isActuallyAudible ? 'text-accent-green' : 'text-fg-muted'} />
-            <span>
-              {t.analogLoFi.generatorStatus}{' '}
-              <strong className={isActuallyAudible ? 'text-accent-green' : 'text-fg-secondary'}>
-                {isActuallyAudible ? t.analogLoFi.statusAudible : t.analogLoFi.statusStandby}
-              </strong>
-            </span>
-          </div>
-          <Chip size="xs" pressed={previewActive} onClick={handleTogglePreview}>
-            {previewActive ? t.analogLoFi.stopPreview : t.analogLoFi.testPreview}
-          </Chip>
-        </Card>
       </ModalBody>
 
+      {/* Lets the noise be heard while nothing plays */}
       <ModalFooter>
-        <Button onClick={onClose}>
-          {t.common.close}
+        <Button disabled={!config.enabled && !previewActive} onClick={() => setPreviewActive(!previewActive)}>
+          {previewActive ? <Square /> : <Play />}
+          {previewActive ? t.analogLoFi.stopPreview : t.analogLoFi.testPreview}
         </Button>
       </ModalFooter>
     </ModalShell>

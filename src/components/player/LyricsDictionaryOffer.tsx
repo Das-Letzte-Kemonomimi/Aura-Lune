@@ -12,7 +12,6 @@ export const LyricsDictionaryOffer: React.FC<{ loc: Translations; onDismiss: () 
   const { models, downloads, error, download } = useAiModels();
   const dictionary = models?.find((model) => model.id === LYRICS_DICTIONARY_ID);
   if (!dictionary) return null;
-  const progress = downloads[dictionary.id];
   const size = toMegabytes(dictionary.file_size);
 
   return (
@@ -25,12 +24,12 @@ export const LyricsDictionaryOffer: React.FC<{ loc: Translations; onDismiss: () 
           </div>
         )}
       </div>
-      {progress === undefined ? (
+      {dictionary.id in downloads ? (
+        <ProgressBar value={downloads[dictionary.id] * 100} label={dictionary.name} className="w-35" />
+      ) : (
         <Button variant="secondary" size="sm" onClick={() => void download(dictionary.id)}>
           <Download /> {fmt(loc.aiModels.downloadBtn, size)}
         </Button>
-      ) : (
-        <ProgressBar value={progress * 100} label={dictionary.name} className="w-35" />
       )}
       <IconButton size="sm" label={loc.common.close} onClick={onDismiss}>
         <X />

@@ -5,9 +5,12 @@
 //! to MusicBrainz recordings and releases.
 
 use crate::MetadataError;
+use crate::http::{LazyClient, RateLimiter, send_with_retry_paced};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 use tracing::debug;
 
@@ -48,23 +51,56 @@ fn fpcalc_command() -> tokio::process::Command {
     tokio::process::Command::new("fpcalc")
 }
 
+fn text(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_string)
+}
+
+fn number(value: &Value) -> Option<i32> {
+    i32::try_from(value.as_i64()?).ok()
+}
+
+fn list(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
 /// The artist names of a recording or release: `A, B`.
-fn joined_artists(entity: &serde_json::Value) -> Option<String> {
-    let names: Vec<&str> = entity
-        .get("artists")?
-        .as_array()?
+fn joined_artists(entity: &Value) -> Option<String> {
+    let names: Vec<&str> = list(&entity["artists"])
         .iter()
-        .filter_map(|artist| artist.get("name")?.as_str())
+        .filter_map(|artist| artist["name"].as_str())
         .collect();
     Some(names.join(", ")).filter(|joined| !joined.is_empty())
+}
+
+/// A recording on one of its releases. `release` is null when none is known.
+fn fingerprint_match(
+    result: &Value,
+    recording: &Value,
+    release: &Value,
+) -> Option<TrackFingerprintMatchDto> {
+    let medium = &release["mediums"][0];
+    Some(TrackFingerprintMatchDto {
+        acoustid: text(&result["id"])?,
+        recording_mbid: text(&recording["id"]),
+        release_mbid: text(&release["id"]),
+        title: text(&recording["title"])?,
+        artist: joined_artists(recording).unwrap_or_else(|| "Unknown Artist".to_string()),
+        album: text(&release["title"]),
+        album_artist: joined_artists(release),
+        year: number(&release["date"]["year"]),
+        track_no: number(&medium["tracks"][0]["position"]),
+        track_total: number(&release["track_count"]),
+        disc_no: number(&medium["position"]),
+        score: (result["score"].as_f64().unwrap_or(0.0) * 100.0).clamp(0.0, 100.0) as u32,
+    })
 }
 
 /// AcoustID client for generating fingerprints and searching metadata.
 #[derive(Clone, Debug)]
 pub struct AcoustidClient {
-    http: crate::http::LazyClient,
+    http: LazyClient,
     /// AcoustID: at most 3 requests per second (shared by client clones).
-    limiter: std::sync::Arc<crate::http::RateLimiter>,
+    limiter: Arc<RateLimiter>,
 }
 
 impl Default for AcoustidClient {
@@ -76,16 +112,8 @@ impl Default for AcoustidClient {
 impl AcoustidClient {
     pub fn new() -> Self {
         Self {
-            http: crate::http::LazyClient::new(Duration::from_secs(12)),
-            limiter: std::sync::Arc::new(crate::http::RateLimiter::new(Duration::from_millis(340))),
-        }
-    }
-
-    /// Checks whether the `fpcalc` tool is available on the system.
-    pub async fn is_fpcalc_available() -> bool {
-        match fpcalc_command().arg("-v").output().await {
-            Ok(output) => output.status.success(),
-            Err(_) => false,
+            http: LazyClient::new(Duration::from_secs(12)),
+            limiter: Arc::new(RateLimiter::new(Duration::from_millis(340))),
         }
     }
 
@@ -133,24 +161,15 @@ impl AcoustidClient {
             )));
         }
 
-        let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| {
+        let parsed: Value = serde_json::from_slice(&output.stdout).map_err(|e| {
             MetadataError::AcoustId(format!("Failed to parse the fpcalc output: {e}"))
         })?;
-
-        let duration = parsed
-            .get("duration")
-            .and_then(|d| d.as_f64())
-            .ok_or_else(|| {
-                MetadataError::AcoustId("fpcalc returned no 'duration' field".to_string())
-            })?;
-
-        let fingerprint = parsed
-            .get("fingerprint")
-            .and_then(|f| f.as_str())
-            .ok_or_else(|| {
-                MetadataError::AcoustId("fpcalc returned no 'fingerprint' field".to_string())
-            })?
-            .to_string();
+        let missing =
+            |name: &str| MetadataError::AcoustId(format!("fpcalc returned no '{name}' field"));
+        let duration = parsed["duration"]
+            .as_f64()
+            .ok_or_else(|| missing("duration"))?;
+        let fingerprint = text(&parsed["fingerprint"]).ok_or_else(|| missing("fingerprint"))?;
 
         debug!(
             "Generated a Chromaprint fingerprint for {}: duration={:.1}s, fp_len={}",
@@ -183,7 +202,7 @@ impl AcoustidClient {
             ("format", "json"),
         ];
 
-        let resp = crate::http::send_with_retry_paced(
+        let resp = send_with_retry_paced(
             self.http.client()?.post(ACOUSTID_API_URL).form(&params),
             &self.limiter,
         )
@@ -196,142 +215,43 @@ impl AcoustidClient {
             )));
         }
 
-        let body: serde_json::Value = resp.json().await?;
-
-        if let Some(err_obj) = body.get("error") {
-            let msg = err_obj
-                .get("message")
-                .and_then(|m| m.as_str())
+        let body: Value = resp.json().await?;
+        if let Some(error) = body.get("error") {
+            let message = error["message"]
+                .as_str()
                 .unwrap_or("Unknown AcoustID error");
-            return Err(MetadataError::AcoustId(msg.to_string()));
+            return Err(MetadataError::AcoustId(message.to_string()));
         }
-
         Ok(Self::parse_acoustid_response(&body))
     }
 
     /// Parses the AcoustID JSON response into a list of candidates sorted by match score.
-    pub fn parse_acoustid_response(json: &serde_json::Value) -> Vec<TrackFingerprintMatchDto> {
-        let mut results = Vec::new();
-
-        let raw_results = match json.get("results").and_then(|r| r.as_array()) {
-            Some(arr) => arr,
-            None => return results,
-        };
-
-        for item in raw_results {
-            let acoustid = match item.get("id").and_then(|id| id.as_str()) {
-                Some(id) => id.to_string(),
-                None => continue,
-            };
-
-            let score_raw = item.get("score").and_then(|s| s.as_f64()).unwrap_or(0.0);
-            let score = (score_raw * 100.0).clamp(0.0, 100.0) as u32;
-
-            if let Some(recordings) = item.get("recordings").and_then(|rec| rec.as_array()) {
-                for rec in recordings {
-                    let recording_mbid = rec
-                        .get("id")
-                        .and_then(|id| id.as_str())
-                        .map(|s| s.to_string());
-                    let title = match rec.get("title").and_then(|t| t.as_str()) {
-                        Some(t) => t.to_string(),
-                        None => continue,
-                    };
-
-                    let artist =
-                        joined_artists(rec).unwrap_or_else(|| "Unknown Artist".to_string());
-
-                    // Look for releases
-                    if let Some(releases) = rec.get("releases").and_then(|rel| rel.as_array()) {
-                        for rel in releases {
-                            let release_mbid = rel
-                                .get("id")
-                                .and_then(|id| id.as_str())
-                                .map(|s| s.to_string());
-                            let album = rel
-                                .get("title")
-                                .and_then(|t| t.as_str())
-                                .map(|s| s.to_string());
-                            let album_artist = joined_artists(rel);
-
-                            let year = rel
-                                .get("date")
-                                .and_then(|d| d.get("year"))
-                                .and_then(|y| y.as_i64())
-                                .map(|y| y as i32);
-
-                            let track_total = rel
-                                .get("track_count")
-                                .and_then(|tc| tc.as_i64())
-                                .map(|tc| tc as i32);
-
-                            let (disc_no, track_no) = rel
-                                .get("mediums")
-                                .and_then(|m| m.as_array())
-                                .and_then(|arr| arr.first())
-                                .map(|medium| {
-                                    let disc = medium
-                                        .get("position")
-                                        .and_then(|p| p.as_i64())
-                                        .map(|p| p as i32);
-                                    let track = medium
-                                        .get("tracks")
-                                        .and_then(|tr| tr.as_array())
-                                        .and_then(|tr_arr| tr_arr.first())
-                                        .and_then(|t| t.get("position"))
-                                        .and_then(|p| p.as_i64())
-                                        .map(|p| p as i32);
-                                    (disc, track)
-                                })
-                                .unwrap_or((None, None));
-
-                            results.push(TrackFingerprintMatchDto {
-                                acoustid: acoustid.clone(),
-                                recording_mbid: recording_mbid.clone(),
-                                release_mbid,
-                                title: title.clone(),
-                                artist: artist.clone(),
-                                album,
-                                album_artist,
-                                year,
-                                track_no,
-                                track_total,
-                                disc_no,
-                                score,
-                            });
-                        }
-                    } else {
-                        // Without a release, add at least the recording itself
-                        results.push(TrackFingerprintMatchDto {
-                            acoustid: acoustid.clone(),
-                            recording_mbid,
-                            release_mbid: None,
-                            title,
-                            artist,
-                            album: None,
-                            album_artist: None,
-                            year: None,
-                            track_no: None,
-                            track_total: None,
-                            disc_no: None,
-                            score,
-                        });
-                    }
-                }
+    pub fn parse_acoustid_response(json: &Value) -> Vec<TrackFingerprintMatchDto> {
+        let mut matches = Vec::new();
+        for result in list(&json["results"]) {
+            for recording in list(&result["recordings"]) {
+                // Without a release, at least the recording itself is listed.
+                let releases = match list(&recording["releases"]) {
+                    [] => &[Value::Null],
+                    releases => releases,
+                };
+                let found = releases
+                    .iter()
+                    .filter_map(|release| fingerprint_match(result, recording, release));
+                matches.extend(found);
             }
         }
 
         // Best score first, and only the best of the entries that look the same.
-        results.sort_by_key(|r| std::cmp::Reverse(r.score));
+        matches.sort_by_key(|m| std::cmp::Reverse(m.score));
         let mut seen = HashSet::new();
-        results.retain(|r| {
+        matches.retain(|m| {
             seen.insert((
-                r.title.to_lowercase(),
-                r.artist.to_lowercase(),
-                r.album.as_deref().unwrap_or_default().to_lowercase(),
+                m.title.to_lowercase(),
+                m.artist.to_lowercase(),
+                m.album.as_deref().unwrap_or_default().to_lowercase(),
             ))
         });
-
-        results
+        matches
     }
 }

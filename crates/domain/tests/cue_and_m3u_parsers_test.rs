@@ -114,7 +114,7 @@ https://stream.example.com/live
         artist: Some("Artist One".to_string()),
         duration_seconds: Some(180),
     }];
-    let exported = M3uPlaylist::export_to_m3u8("My Mix", &entries, None, false);
+    let exported = M3uPlaylist::export_to_m3u8("My Mix", &entries, None);
     assert!(exported.starts_with("#EXTM3U\n"));
     assert!(exported.contains("#PLAYLIST:My Mix\n"));
     assert!(exported.contains("#EXTINF:180,Artist One - Song Alpha\n"));
@@ -168,12 +168,8 @@ fn test_m3u_export_relative_windows_file_uri() {
             duration_seconds: Some(130),
         },
     ];
-    let exported = M3uPlaylist::export_to_m3u8(
-        "WinMix",
-        &entries,
-        Some(Path::new(r"C:\Users\Alice\Music")),
-        true,
-    );
+    let exported =
+        M3uPlaylist::export_to_m3u8("WinMix", &entries, Some(Path::new(r"C:\Users\Alice\Music")));
     assert!(exported.contains("Album\\01.flac\n"), "got:\n{exported}");
     assert!(exported.contains("02.mp3\n"), "got:\n{exported}");
 }

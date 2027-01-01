@@ -27,6 +27,12 @@ async fn unreachable_stores() -> CoverArtArchiveClient {
 }
 
 /// Stores that answer every search with "nothing found".
+async fn search(client: &CoverArtArchiveClient, album: &str, artist: &str) {
+    client
+        .search_cover_candidates_for_album(album, artist, &Default::default(), None)
+        .await;
+}
+
 async fn empty_stores() -> CoverArtArchiveClient {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -44,12 +50,12 @@ async fn empty_stores() -> CoverArtArchiveClient {
 #[tokio::test]
 async fn an_album_no_store_answered_about_is_an_error() {
     let offline = unreachable_stores().await;
-    offline.search_cover_candidates("Album", "Artist").await;
+    search(&offline, "Album", "Artist").await;
     assert_eq!(miss_status(&offline, "Some Long Album", "Artist"), "error");
     assert_eq!(miss_status(&offline, "Album", "Artist"), "error");
 
     let online = empty_stores().await;
-    online.search_cover_candidates("Album", "Artist").await;
+    search(&online, "Album", "Artist").await;
     assert_ne!(miss_status(&online, "Some Long Album", "Artist"), "error");
 }
 
@@ -63,9 +69,9 @@ async fn an_album_that_needed_no_request_is_not_an_error() {
 async fn a_pass_ends_after_three_unanswered_albums_in_a_row() {
     let idle = unreachable_stores().await;
     let offline = idle.counting_own_answers();
-    offline.search_cover_candidates("Album", "Artist").await;
+    search(&offline, "Album", "Artist").await;
     let online = empty_stores().await;
-    online.search_cover_candidates("Album", "Artist").await;
+    search(&online, "Album", "Artist").await;
     let nothing_sent = offline.counting_own_answers();
 
     let mut albums = UnansweredAlbums::default();

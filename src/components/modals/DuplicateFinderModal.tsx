@@ -5,50 +5,42 @@ import { type Language, type Translations, getTranslations } from '../../i18n';
 import { useProgressiveCount } from '../../hooks/useProgressiveCount';
 import { useStableCallback } from '../../hooks/useStableCallback';
 import { useTimedMessage } from '../../hooks/useTimedMessage';
-import type { TrackRecord } from '../../types/library';
+import type { DuplicateGroup, DuplicateTrack } from '../../types/library';
 import { fmt } from '../../utils/fmt';
 import { formatBytes } from '../../utils/fileSizeFormat';
 import { formatTime } from '../../utils/timeFormat';
-import { cn } from '../../utils/cn';
-import { Badge, Button, Callout, ConfirmDialog, IconButton, ModalBody, ModalFooter, ModalHeader, ModalShell } from '../ui';
-
-type DuplicateTrack = Pick<
-  TrackRecord,
-  'id' | 'path' | 'title' | 'format' | 'sample_rate' | 'bit_depth' | 'file_size' | 'duration_ms' | 'play_count'
->;
-
-export interface DuplicateGroupDto {
-  key: string;
-  count: number;
-  tracks: DuplicateTrack[];
-}
+import { Badge, Button, Callout, Card, ConfirmButton, EmptyState, IconButton, LoadingBlock, ModalBody, ModalHeader, ModalShell } from '../ui';
 
 interface DuplicateFinderModalProps {
   onClose: () => void;
   onPlayTrack: (path: string) => void;
-  onLibraryChanged?: () => void;
-  currentLang?: Language;
+  onLibraryChanged: () => void;
+  currentLang: Language;
 }
 
 interface DuplicateGroupCardProps {
-  group: DuplicateGroupDto;
+  group: DuplicateGroup;
   loc: Translations;
   onPlay: (path: string) => void;
   onOpenFolder: (path: string) => void;
-  onRemove: (track: DuplicateTrack) => void;
+  onRemove: (track: DuplicateTrack) => Promise<void>;
 }
+
+/** The groups without a file. One that has a single file left holds no duplicate any more. */
+const withoutTrack = (groups: DuplicateGroup[], trackId: number) =>
+  groups
+    .map((group) => ({ ...group, tracks: group.tracks.filter((track) => track.id !== trackId) }))
+    .filter((group) => group.tracks.length > 1);
 
 /** One song with all its files. */
 const DuplicateGroupCard = memo(function DuplicateGroupCard({ group, loc, onPlay, onOpenFolder, onRemove }: DuplicateGroupCardProps) {
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl bg-white/5 p-3.5">
-      <div className="flex items-center justify-between">
-        <span className="text-md font-bold text-fg">
-          🎵 {group.key}
+    <Card padding="sm" className="flex flex-col gap-2.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="min-w-0 text-md font-bold wrap-break-word text-fg">{group.key}</h3>
+        <span className="shrink-0 text-xs text-fg-muted tabular-nums">
+          {group.tracks.length} {loc.duplicateFinder.copies}
         </span>
-        <Badge size="md">
-          {group.count} {loc.duplicateFinder.copies}
-        </Badge>
       </div>
 
       {/* File rows in the group */}
@@ -75,8 +67,8 @@ const DuplicateGroupCard = memo(function DuplicateGroupCard({ group, loc, onPlay
                 >
                   {track.path}
                 </span>
-                <span className="text-xs text-fg-muted">
-                  {loc.duplicateFinder.size} {formatBytes(track.file_size)} • {loc.duplicateFinder.duration} {formatTime(track.duration_ms)} • {loc.duplicateFinder.plays} {track.play_count || 0}
+                <span className="text-xs text-fg-muted tabular-nums">
+                  {loc.duplicateFinder.size} {formatBytes(track.file_size)} · {loc.duplicateFinder.duration} {formatTime(track.duration_ms)} · {loc.duplicateFinder.plays} {track.play_count || 0}
                 </span>
               </div>
 
@@ -98,19 +90,23 @@ const DuplicateGroupCard = memo(function DuplicateGroupCard({ group, loc, onPlay
                 >
                   <FolderOpen />
                 </IconButton>
-                <Button
+                <ConfirmButton
+                  variant="secondary"
                   size="sm"
-                  onClick={() => onRemove(track)}
                   title={loc.duplicateFinder.removeFromDb}
+                  question={loc.duplicateFinder.confirmRemoveDb}
+                  confirmLabel={loc.duplicateFinder.removeEntry}
+                  cancelLabel={loc.common.cancel}
+                  onConfirm={() => onRemove(track)}
                 >
                   {loc.duplicateFinder.removeEntry}
-                </Button>
+                </ConfirmButton>
               </div>
             </div>
           );
         })}
       </div>
-    </div>
+    </Card>
   );
 });
 
@@ -118,26 +114,25 @@ export function DuplicateFinderModal({
   onClose,
   onPlayTrack,
   onLibraryChanged,
-  currentLang = 'pl',
+  currentLang,
 }: DuplicateFinderModalProps) {
   const loc = getTranslations(currentLang);
   const titleId = useId();
-  const [groups, setGroups] = useState<DuplicateGroupDto[]>([]);
+  /** Null until the first scan is done. */
+  const [groups, setGroups] = useState<DuplicateGroup[] | null>(null);
   const [searchCount, setSearchCount] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, showSuccessMsg] = useTimedMessage();
-  const [pendingDeleteTrack, setPendingDeleteTrack] = useState<DuplicateTrack | null>(null);
 
   const loadDuplicates = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      setIsLoading(true);
-      setError(null);
-      const res = await invoke<DuplicateGroupDto[]>('find_duplicate_tracks');
+      const res = await invoke<DuplicateGroup[]>('find_duplicate_tracks');
       setSearchCount((count) => count + 1);
       setGroups(res);
     } catch (err: unknown) {
-      console.error('Duplicate search failed:', errorMessage(err));
       setError(errorMessage(err));
     } finally {
       setIsLoading(false);
@@ -148,20 +143,18 @@ export function DuplicateFinderModal({
     void loadDuplicates();
   }, [loadDuplicates]);
 
-  const handleConfirmRemoveFromDb = async () => {
-    if (!pendingDeleteTrack) return;
-    const { id: trackId, title } = pendingDeleteTrack;
-    setPendingDeleteTrack(null);
-
+  const handleRemove = useStableCallback(async ({ id: trackId, title }: DuplicateTrack) => {
+    setError(null);
     try {
       await invoke('delete_track_record', { trackId });
+      // Only this file leaves the list: another scan would take the whole list away for a while.
+      setGroups((prev) => prev && withoutTrack(prev, trackId));
       showSuccessMsg(fmt(loc.duplicateFinder.removeSuccess, title), 3000);
-      await loadDuplicates();
-      onLibraryChanged?.();
+      onLibraryChanged();
     } catch (err: unknown) {
       setError(fmt(loc.duplicateFinder.removeError, errorMessage(err)));
     }
-  };
+  });
 
   const onPlay = useStableCallback(onPlayTrack);
   const handleOpenFolder = useStableCallback(async (path: string) => {
@@ -172,11 +165,10 @@ export function DuplicateFinderModal({
     }
   });
   // A big library can hold thousands of groups; mounting them in steps keeps the dialog responsive.
-  const shownGroups = useProgressiveCount(groups.length, String(searchCount));
+  const shownGroups = useProgressiveCount(groups?.length ?? 0, String(searchCount));
 
   return (
-    <>
-      <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
+    <ModalShell onClose={onClose} layer="studio" size="xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
         title={loc.duplicateFinder.title}
@@ -185,52 +177,44 @@ export function DuplicateFinderModal({
         onClose={onClose}
         closeLabel={loc.common.close}
         actions={
-          <Button size="sm" onClick={loadDuplicates} disabled={isLoading} title={loc.duplicateFinder.refreshSearch}>
-            <RefreshCw className={cn(isLoading && 'motion-safe:animate-spin')} />
+          <Button size="sm" onClick={() => void loadDuplicates()} busy={isLoading} title={loc.duplicateFinder.refreshSearch}>
+            <RefreshCw />
             {loc.duplicateFinder.refresh}
           </Button>
         }
       />
 
-      <ModalBody className="flex flex-col gap-4">
+      <ModalBody>
         {error && (
-          <Callout tone="danger" icon={<AlertTriangle size={16} />} className="text-accent-red">
+          <Callout tone="danger" icon={<AlertTriangle />}>
             {error}
           </Callout>
         )}
         {successMsg && (
-          <Callout tone="green" icon={<CheckCircle2 size={16} />} className="text-accent-green">
+          <Callout tone="green" role="status" icon={<CheckCircle2 />}>
             {successMsg}
           </Callout>
         )}
 
-        {isLoading && (
-          <div className="p-10 text-center text-fg-muted">
-            {loc.duplicateFinder.scanning}
-          </div>
+        {isLoading && !groups && <LoadingBlock label={loc.duplicateFinder.scanning} />}
+
+        {groups?.length === 0 && (
+          <EmptyState
+            icon={<CheckCircle2 />}
+            title={loc.duplicateFinder.noDuplicates}
+            description={loc.duplicateFinder.noDuplicatesDesc}
+          />
         )}
 
-        {!isLoading && groups.length === 0 && (
-          <div
-            className="flex flex-col items-center gap-2.5 rounded-xl bg-white/2 px-5 py-10 text-center text-fg-muted"
-          >
-            <div className="flex size-12 items-center justify-center rounded-xl bg-accent-green/15 text-accent-green">
-              <CheckCircle2 size={24} />
-            </div>
-            <span className="text-md font-semibold text-fg">
-              {loc.duplicateFinder.noDuplicates}
-            </span>
-            <span className="max-w-100 text-ui">
-              {loc.duplicateFinder.noDuplicatesDesc}
-            </span>
-          </div>
-        )}
-
-        {!isLoading && groups.length > 0 && (
-          <div className="flex flex-col gap-3.5">
-            <div className="text-ui text-fg-secondary">
-              {fmt(loc.duplicateFinder.detectedGroups, String(groups.length), String(groups.reduce((acc, g) => acc + g.tracks.length, 0)))}
-            </div>
+        {groups && groups.length > 0 && (
+          <>
+            <p className="text-ui text-fg-secondary tabular-nums">
+              {fmt(
+                loc.duplicateFinder.detectedGroups,
+                groups.length,
+                groups.reduce((total, group) => total + group.tracks.length, 0),
+              )}
+            </p>
 
             {groups.slice(0, shownGroups).map((group) => (
               <DuplicateGroupCard
@@ -239,29 +223,12 @@ export function DuplicateFinderModal({
                 loc={loc}
                 onPlay={onPlay}
                 onOpenFolder={handleOpenFolder}
-                onRemove={setPendingDeleteTrack}
+                onRemove={handleRemove}
               />
             ))}
-          </div>
+          </>
         )}
       </ModalBody>
-
-      <ModalFooter>
-        <Button onClick={onClose}>{loc.common.close}</Button>
-      </ModalFooter>
     </ModalShell>
-
-    <ConfirmDialog
-      open={pendingDeleteTrack !== null}
-      onClose={() => setPendingDeleteTrack(null)}
-      onConfirm={handleConfirmRemoveFromDb}
-      title={loc.duplicateFinder.removeFromDb}
-      message={loc.duplicateFinder.confirmRemoveDb}
-      confirmLabel={loc.common.remove}
-      cancelLabel={loc.common.cancel}
-      icon={<AlertTriangle size={18} />}
-      layer="toolDialog"
-    />
-  </>
   );
 }

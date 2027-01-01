@@ -2,15 +2,16 @@
 
 use super::super::error::CommandError;
 use crate::AppState;
+use crate::commands::paths::is_web_url;
 use audio_engine::sync::LockExt;
 use domain::queue::QueueItem;
-use std::fs;
+
 use tauri::{Manager, State};
 use tracing::info;
 
 pub(crate) fn validate_radio_stream_url(url: &str) -> Result<String, CommandError> {
     let trimmed = url.trim();
-    if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+    if is_web_url(trimmed) {
         Ok(trimmed.to_string())
     } else {
         Err(CommandError::validation(
@@ -41,7 +42,7 @@ pub async fn load_radio_stream(
         .filter(|u| !u.is_empty());
     let clean_discord_url = default_discord_cover_url
         .map(|u| u.trim().to_string())
-        .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
+        .filter(|u| is_web_url(u));
 
     let engine = state.engine.clone();
     let state_bg = state.inner().clone();
@@ -65,8 +66,7 @@ pub async fn load_radio_stream(
 
                 *state_bg.radio.lock_safe() = super::RadioRuntimeState {
                     active: Some(ctx.clone()),
-                    latest_tag: None,
-                    latest_cover: None,
+                    ..Default::default()
                 };
 
                 let queue_item = QueueItem {
@@ -92,13 +92,7 @@ pub async fn load_radio_stream(
         return Ok(());
     }
 
-    let engine = state.engine.clone();
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        engine.play()?;
-        Ok(())
-    })
-    .await??;
-    Ok(())
+    state.try_blocking(|state| state.engine.play()).await
 }
 
 /// Validates and stores a custom radio cover image in `app_data/radio-covers/{sha256}.{ext}`.
@@ -131,13 +125,11 @@ pub async fn delete_radio_cover(
         return Ok(());
     };
     let data_dir = app.path().app_data_dir()?;
-    tokio::task::spawn_blocking(move || -> Result<(), CommandError> {
-        let path = crate::media_protocol::radio_covers_dir(&data_dir).join(&file_name);
-        match fs::remove_file(&path) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(CommandError::from(e).context("Failed to remove custom radio cover")),
+    let path = crate::media_protocol::radio_covers_dir(&data_dir).join(&file_name);
+    match tokio::fs::remove_file(&path).await {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(CommandError::from(e).context("Failed to remove custom radio cover"))
         }
-    })
-    .await?
+        _ => Ok(()),
+    }
 }

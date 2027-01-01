@@ -5,7 +5,7 @@ import { DEFAULT_PLAYBACK_STATUS } from '../types/player';
 import type { PlaybackStatus } from '../types/playback';
 
 const base: PlaybackStatus = {
-  ...(DEFAULT_PLAYBACK_STATUS as PlaybackStatus),
+  ...(DEFAULT_PLAYBACK_STATUS),
   state: 'Playing',
   position_ms: 10_000,
 };
@@ -26,7 +26,7 @@ describe('shouldCommitStatus', () => {
       shouldCommitStatus(base, {
         ...base,
         equalizer_bands: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      } as PlaybackStatus)
+      })
     ).toBe(true);
   });
 

@@ -271,7 +271,7 @@ async fn test_performance_pragmas_apply_to_every_pooled_connection() {
     for _ in 0..3 {
         conns.push(db.pool().acquire().await.unwrap());
     }
-    for conn in conns.iter_mut() {
+    for conn in &mut conns {
         let cache: i64 = sqlx::query_scalar("PRAGMA cache_size;")
             .fetch_one(&mut **conn)
             .await
@@ -543,13 +543,9 @@ async fn test_save_scanned_tracks_batch_matches_sequential_writes() {
     assert_eq!(ids.len(), 3);
     for item in &scanned {
         seq_db
-            .save_scanned_track(
-                &item.record,
-                &item.album_title,
-                &item.album_artist,
-                item.year,
-                item.cover_path.as_deref(),
-                item.release_mbid.as_deref(),
+            .save_scanned_tracks(
+                std::slice::from_ref(item),
+                &mut storage::ScanWriteCache::default(),
             )
             .await
             .unwrap();

@@ -25,21 +25,12 @@ export const SMART_SORT_FIELDS: readonly SmartSortField[] = [
   'random',
 ];
 
-export type SmartOp =
-  | 'is'
-  | 'is_not'
-  | 'contains'
-  | 'not_contains'
-  | 'at_least'
-  | 'at_most'
-  | 'between'
-  | 'within_days'
-  | 'not_within_days'
-  | 'compatible_with';
+const NUMBER_OPS = ['at_least', 'at_most', 'is', 'between'] as const;
+const DATE_OPS = ['within_days', 'not_within_days'] as const;
+const TEXT_OPS = ['is', 'is_not', 'contains', 'not_contains'] as const;
+const KEY_OPS = ['compatible_with', 'is', 'is_not'] as const;
 
-const NUMBER_OPS: readonly SmartOp[] = ['at_least', 'at_most', 'is', 'between'];
-const DATE_OPS: readonly SmartOp[] = ['within_days', 'not_within_days'];
-const TEXT_OPS: readonly SmartOp[] = ['is', 'is_not', 'contains', 'not_contains'];
+export type SmartOp = (typeof NUMBER_OPS | typeof DATE_OPS | typeof TEXT_OPS | typeof KEY_OPS)[number];
 
 /** The comparisons each field offers; the first one is the default. */
 export const SMART_OPS: Record<SmartField, readonly SmartOp[]> = {
@@ -51,9 +42,11 @@ export const SMART_OPS: Record<SmartField, readonly SmartOp[]> = {
   date_added: DATE_OPS,
   genre: TEXT_OPS,
   format: TEXT_OPS,
-  key: ['compatible_with', 'is', 'is_not'],
+  key: KEY_OPS,
   favorite: ['is'],
 };
+
+const isOneOf = <T extends SmartOp>(ops: readonly T[], op: SmartOp): op is T => ops.some((known) => known === op);
 
 /** One rule while it is being edited: the inputs hold text, valid or not. */
 export interface SmartRuleDraft {
@@ -145,21 +138,21 @@ export function draftToRule({ field, op, value, value2 }: SmartRuleDraft): Smart
     case 'genre':
     case 'format': {
       const text = value.trim();
-      return text ? ({ field, op, value: text } as SmartRule) : null;
+      return text && isOneOf(TEXT_OPS, op) ? { field, op, value: text } : null;
     }
     case 'key': {
       const text = value.trim();
-      return parseCamelotKey(text) ? ({ field, op, value: text } as SmartRule) : null;
+      return parseCamelotKey(text) && isOneOf(KEY_OPS, op) ? { field, op, value: text } : null;
     }
     case 'last_played':
     case 'date_added': {
       const days = parseNumber(value);
-      return days === null ? null : ({ field, op, value: Math.round(days) } as SmartRule);
+      return days !== null && isOneOf(DATE_OPS, op) ? { field, op, value: Math.round(days) } : null;
     }
     default: {
       const first = parseNumber(value);
-      if (first === null) return null;
-      if (op !== 'between') return { field, op, value: first } as SmartRule;
+      if (first === null || !isOneOf(NUMBER_OPS, op)) return null;
+      if (op !== 'between') return { field, op, value: first };
       const second = parseNumber(value2);
       return second === null ? null : { field, op, value: [first, second] };
     }

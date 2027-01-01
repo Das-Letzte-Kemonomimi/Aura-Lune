@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { AboutSettingsView } from './AboutSettingsView';
 import { getTranslations } from '../../i18n';
+import { HEALTHY } from '../../components/modals/health-check/healthFixture';
 import { invokeMock } from '../../test/ipcMock';
+import { renderInSettings } from '../../test/settingsWindow';
 import { fmt } from '../../utils/fmt';
 
 vi.mock('../../types/diagnostics', () => ({
@@ -26,27 +28,32 @@ vi.mock('../../types/diagnostics', () => ({
 
 const loc = getTranslations('en');
 
-const renderAbout = (onOpenHealthCheck = vi.fn(), showMessage = vi.fn()) =>
-  render(
+const renderAbout = (showMessage = vi.fn()) =>
+  renderInSettings(
     <AboutSettingsView
       appIconStyle="classic"
       appVersion="1.2.3"
       buildInfo={null}
-      language="en"
       loc={loc}
-      onOpenHealthCheck={onOpenHealthCheck}
       showMessage={showMessage}
     />,
+    'about',
   );
 
 describe('AboutSettingsView', () => {
   afterEach(cleanup);
 
-  it('keeps the Health Check button', () => {
-    const onOpenHealthCheck = vi.fn();
-    renderAbout(onOpenHealthCheck);
-    fireEvent.click(screen.getByRole('button', { name: loc.healthCheck.title }));
-    expect(onOpenHealthCheck).toHaveBeenCalledTimes(1);
+  it('runs the health check in place of the page, not in a second dialog', async () => {
+    invokeMock.mockResolvedValue(HEALTHY);
+    renderAbout();
+    fireEvent.click(screen.getByRole('button', { name: loc.settings.runHealthCheck }));
+
+    const step = await screen.findByRole('region', { name: loc.healthCheck.title });
+    expect(await screen.findByText(loc.healthCheck.verdictOk)).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+    fireEvent.keyDown(step, { key: 'Escape' });
+    expect(screen.queryByText(loc.healthCheck.verdictOk)).toBeNull();
   });
 
   it('says so when a link does not open', async () => {
@@ -54,7 +61,7 @@ describe('AboutSettingsView', () => {
       if (cmd === 'open_external_url') throw new Error('no browser');
     });
     const showMessage = vi.fn();
-    renderAbout(vi.fn(), showMessage);
+    renderAbout(showMessage);
     fireEvent.click(screen.getByRole('button', { name: loc.settings.aboutBandcampBtn }));
     await waitFor(() =>
       expect(showMessage).toHaveBeenCalledWith(fmt(loc.notifications.openLinkError, 'no browser'), true),

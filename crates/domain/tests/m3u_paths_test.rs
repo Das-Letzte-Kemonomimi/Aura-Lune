@@ -24,7 +24,7 @@ fn entry(path: &str) -> M3uEntry {
 
 /// The lines of an export that name a file, in order.
 fn exported_paths(entries: &[M3uEntry], base: Option<&str>, relative: bool) -> Vec<String> {
-    M3uPlaylist::export_to_m3u8("Mix", entries, base.map(Path::new), relative)
+    M3uPlaylist::export_to_m3u8("Mix", entries, base.map(Path::new).filter(|_| relative))
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(str::to_string)
@@ -304,7 +304,6 @@ fn a_song_without_details_is_written_with_placeholders_and_no_length() {
             duration_seconds: None,
         }],
         None,
-        false,
     );
 
     assert_eq!(
@@ -330,7 +329,7 @@ fn an_exported_playlist_reads_back_as_the_same_songs() {
         },
     ];
 
-    let exported = M3uPlaylist::export_to_m3u8("Mix", &songs, Some(Path::new("/music")), true);
+    let exported = M3uPlaylist::export_to_m3u8("Mix", &songs, Some(Path::new("/music")));
     let read_back = M3uPlaylist::parse(&exported, "Mix", Some(Path::new("/music"))).unwrap();
 
     assert_eq!(read_back.entries, songs);
@@ -339,7 +338,7 @@ fn an_exported_playlist_reads_back_as_the_same_songs() {
 #[test]
 fn a_song_whose_name_starts_with_a_hash_survives_a_relative_export() {
     let songs = [entry("/music/#1 Crush.mp3"), entry("/music/#Mixes/a.mp3")];
-    let text = M3uPlaylist::export_to_m3u8("Mix", &songs, Some(Path::new("/music")), true);
+    let text = M3uPlaylist::export_to_m3u8("Mix", &songs, Some(Path::new("/music")));
 
     assert_eq!(
         paths(&text, Some("/music")),
@@ -360,4 +359,18 @@ fn a_windows_song_outside_the_folder_with_letters_of_several_bytes_is_exported()
     let folder = r"C:\Users\Ala";
 
     assert_eq!(exported_paths(&[entry(song)], Some(folder), true), [song]);
+}
+
+#[test]
+fn a_line_break_in_a_tag_does_not_become_another_song() {
+    let song = M3uEntry {
+        title: Some("First line\r\nsecond line".to_string()),
+        ..entry("/music/a.flac")
+    };
+
+    let exported = M3uPlaylist::export_to_m3u8("My\nmix", &[song], None);
+
+    let read = M3uPlaylist::parse(&exported, "Mix", None).unwrap();
+    assert_eq!(read.entries.len(), 1);
+    assert_eq!(read.entries[0].path_or_uri, "/music/a.flac");
 }

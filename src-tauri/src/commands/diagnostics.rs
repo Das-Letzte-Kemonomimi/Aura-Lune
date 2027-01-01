@@ -4,7 +4,7 @@ use super::error::CommandError;
 use crate::AppState;
 use crate::logging::{self, DiagnosticHeader, LogStatusDto, RateLimiter};
 use chrono::Utc;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 use std::time::Duration;
 use tauri::State;
 
@@ -14,20 +14,11 @@ const MAX_FRONTEND_SOURCE_BYTES: usize = 128;
 const MAX_FRONTEND_MESSAGE_BYTES: usize = 1024;
 const MAX_FRONTEND_STACK_BYTES: usize = 3072;
 
-fn frontend_rate_limiter() -> &'static RateLimiter {
-    static LIMITER: OnceLock<RateLimiter> = OnceLock::new();
-    LIMITER.get_or_init(|| RateLimiter::new(FRONTEND_ERROR_RATE_LIMIT, FRONTEND_ERROR_WINDOW))
-}
+static FRONTEND_ERRORS: LazyLock<RateLimiter> =
+    LazyLock::new(|| RateLimiter::new(FRONTEND_ERROR_RATE_LIMIT, FRONTEND_ERROR_WINDOW));
 
 fn truncate_str(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
+    &s[..s.floor_char_boundary(max_bytes)]
 }
 
 fn collect_diagnostic_header(state: &AppState) -> DiagnosticHeader {
@@ -37,13 +28,13 @@ fn collect_diagnostic_header(state: &AppState) -> DiagnosticHeader {
     let buffer_ms = state.engine.audio_buffer_duration_ms();
     let dsp_block = state.engine.dsp_block_size();
     let engine_state = format!("{:?}", state.engine.state());
-    let engine_summary = if sample_rate > 0 {
-        format!(
-            "state={engine_state}, {sample_rate}Hz/{channels}ch, buffer={buffer_ms}ms, block={dsp_block}"
-        )
+    let stream = if sample_rate > 0 {
+        format!("{sample_rate}Hz/{channels}ch, ")
     } else {
-        format!("state={engine_state}, buffer={buffer_ms}ms, block={dsp_block}")
+        String::new()
     };
+    let engine_summary =
+        format!("state={engine_state}, {stream}buffer={buffer_ms}ms, block={dsp_block}");
 
     DiagnosticHeader {
         app_version: build.version,
@@ -64,15 +55,13 @@ fn collect_diagnostic_header(state: &AppState) -> DiagnosticHeader {
 /// Returns current log directory path, disk usage, caps, and crash indicator.
 #[tauri::command]
 pub async fn get_log_status() -> Result<LogStatusDto, CommandError> {
-    tokio::task::spawn_blocking(logging::log_status)
-        .await
-        .map_err(CommandError::from)
+    Ok(tokio::task::spawn_blocking(logging::log_status).await?)
 }
 
 /// Enables or disables session-only verbose (DEBUG) logging without changing disk caps.
 #[tauri::command]
 pub fn set_verbose_logging(enabled: bool) -> Result<bool, CommandError> {
-    logging::set_verbose_logging(enabled).map_err(CommandError::from)
+    Ok(logging::set_verbose_logging(enabled)?)
 }
 
 /// Returns a sanitized diagnostic report (compact ~16 KiB by default for Discord/GitHub clipboard).
@@ -81,13 +70,15 @@ pub async fn get_diagnostic_report(
     compact: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
-    let compact = compact.unwrap_or(true);
-    let state = state.inner().clone();
-    tokio::task::spawn_blocking(move || {
-        logging::build_diagnostic_report(&collect_diagnostic_header(&state), compact)
-    })
-    .await
-    .map_err(CommandError::from)
+    diagnostic_report(&state, compact.unwrap_or(true)).await
+}
+
+async fn diagnostic_report(state: &AppState, compact: bool) -> Result<String, CommandError> {
+    state
+        .run_blocking(move |state| {
+            logging::build_diagnostic_report(&collect_diagnostic_header(state), compact)
+        })
+        .await
 }
 
 /// Exports the full sanitized diagnostic report to a `.txt` file.
@@ -114,12 +105,7 @@ pub async fn export_diagnostic_logs(
     };
 
     let safe_path = super::paths::ensure_writable_async(target_path).await?;
-    let state = state.inner().clone();
-    let report = tokio::task::spawn_blocking(move || {
-        logging::build_diagnostic_report(&collect_diagnostic_header(&state), false)
-    })
-    .await?;
-
+    let report = diagnostic_report(&state, false).await?;
     tokio::fs::write(&safe_path, report.as_bytes()).await?;
     Ok(Some(safe_path.to_string_lossy().into_owned()))
 }
@@ -153,7 +139,7 @@ pub fn log_frontend_error(
     message: String,
     stack: Option<String>,
 ) -> Result<(), CommandError> {
-    if !frontend_rate_limiter().allow() {
+    if !FRONTEND_ERRORS.allow() {
         return Ok(());
     }
     let clean_source = truncate_str(source.trim(), MAX_FRONTEND_SOURCE_BYTES);

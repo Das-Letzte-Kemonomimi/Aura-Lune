@@ -4,9 +4,9 @@ import {
   GRAPHIC_EQ_BAND_SHAPES,
   curvePaths,
   graphicEqResponseDb,
-  logFrequencyGrid,
   sampleGraphicEqCurve,
 } from './graphicEqResponse';
+import { logFrequencyGrid } from './parametricEqMath';
 
 // Keep in sync with `GOLDEN_A` / `GOLDEN_B` in crates/audio-engine/tests/it/graphic_eq_response_test.rs,
 // which measures the real equalizer-10bands element.

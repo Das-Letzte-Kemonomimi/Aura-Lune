@@ -12,9 +12,8 @@ export interface LyricLineRowProps extends LyricLineProps {
   /** The listener is scrolling through the lyrics, so all of them should be easy to read. */
   browsing: boolean;
   isTarget: boolean;
-  isSyncMode: boolean;
-  /** Timestamp shown in sync mode. */
-  timeLabel: string;
+  /** Time of the line, shown with the button that sets it; `null` outside sync mode. */
+  timeLabel: string | null;
   syncActionLabel: string;
   syncTooltip: string;
   /** Stable handlers (receive the line index). */
@@ -28,8 +27,8 @@ const DIMMED = ['opacity-75', 'opacity-65', 'opacity-55', 'opacity-45'];
 
 /**
  * One synced lyric line. Memoised: a line renders again only when its own look changes. All lines
- * have one font size and weight; the one being sung stands out by its fill and a small scale, so
- * nothing wraps differently or moves when the song reaches it.
+ * have one size and weight; the one being sung stands out by its fill and by the others being dimmed,
+ * so nothing moves when the song reaches it.
  */
 export const LyricLineRow = React.memo(function LyricLineRow({
   index,
@@ -37,7 +36,6 @@ export const LyricLineRow = React.memo(function LyricLineRow({
   distance,
   browsing,
   isTarget,
-  isSyncMode,
   timeLabel,
   syncActionLabel,
   syncTooltip,
@@ -47,11 +45,10 @@ export const LyricLineRow = React.memo(function LyricLineRow({
 }: LyricLineRowProps) {
   return (
     <div className={cn('flex max-w-full min-w-0 items-center gap-2.5 rounded-xl', isTarget && 'bg-accent-pink/20')}>
-      {/* Timestamp in sync mode */}
-      {isSyncMode && (
+      {timeLabel !== null && (
         <div className="flex shrink-0 items-center gap-1.5 pl-2">
           <Badge mono>{timeLabel}</Badge>
-          <Button variant="secondary" size="sm" onClick={() => onSetLineTime(index)} title={syncTooltip} className="text-xxs">
+          <Button size="sm" onClick={() => onSetLineTime(index)} title={syncTooltip}>
             <Clock /> {syncActionLabel}
           </Button>
         </div>
@@ -66,8 +63,8 @@ export const LyricLineRow = React.memo(function LyricLineRow({
         onClick={() => onLineClick(index)}
         className={cn(
           'flex min-w-0 flex-1 justify-center rounded-xl px-4 py-1.5 text-center leading-normal font-bold text-fg',
-          'hover:opacity-100 focus-visible:opacity-100 motion-safe:transition-[opacity,scale] motion-safe:duration-300',
-          isActive ? 'opacity-100 motion-safe:scale-104' : browsing ? 'opacity-80' : DIMMED[distance],
+          'transition-opacity duration-slow hover:opacity-100 focus-visible:opacity-100',
+          isActive ? 'opacity-100' : browsing ? 'opacity-80' : DIMMED[distance],
         )}
       >
         <LyricLine {...line} />

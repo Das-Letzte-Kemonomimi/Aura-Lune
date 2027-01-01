@@ -85,9 +85,7 @@ async fn a_file_outside_the_library_shows_its_tags() {
     let known_id = files.in_library(&known, "Library title").await;
     let stranger = files.tagged("01 whole file name.flac");
 
-    let items = describe_paths(&files.db, &[stranger.clone(), known])
-        .await
-        .unwrap();
+    let items = describe_paths(&files.db, &[stranger.clone(), known]).await;
 
     assert_eq!(items.len(), 2);
     assert_eq!(items[0].title, "Old");
@@ -105,7 +103,7 @@ async fn a_file_without_tags_is_named_after_the_file() {
     let path = files.dir.join("Some Artist - Some Song.flac");
     std::fs::write(&path, b"not audio").unwrap();
 
-    let items = describe_paths(&files.db, &[text(&path)]).await.unwrap();
+    let items = describe_paths(&files.db, &[text(&path)]).await;
 
     assert_eq!(items[0].title, "Some Song");
     assert_eq!(items[0].artist, "Some Artist");
@@ -116,7 +114,7 @@ async fn only_audio_files_are_read_for_their_tags() {
     let files = Files::new("dropped_not_audio").await;
     let path = files.tagged("private.txt");
 
-    let items = describe_paths(&files.db, &[path]).await.unwrap();
+    let items = describe_paths(&files.db, &[path]).await;
 
     assert_eq!(items[0].title, "private");
     assert_eq!(items[0].artist, "Local File");
@@ -128,7 +126,7 @@ async fn a_file_address_shows_the_tags_of_its_file() {
     let path = files.tagged("with space.flac");
     let address = url::Url::from_file_path(&path).unwrap().to_string();
 
-    let items = describe_paths(&files.db, &[address]).await.unwrap();
+    let items = describe_paths(&files.db, &[address]).await;
 
     assert_eq!(items[0].title, "Old");
 }

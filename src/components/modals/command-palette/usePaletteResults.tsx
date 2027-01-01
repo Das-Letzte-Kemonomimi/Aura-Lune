@@ -1,128 +1,85 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Disc, Music } from '../../ui/icons';
 import { invoke } from '../../../api/ipc';
-import type { LibraryTrackPage, TrackRecord } from '../../../types/library';
+import type { AlbumRecord, LibraryTrackPage, TrackRecord } from '../../../types/library';
 import type { CommandItem } from './commandItem';
-import type { CommandPaletteModalProps } from '../CommandPaletteModal';
 
-interface PaletteResultsOptions
-  extends Pick<
-    CommandPaletteModalProps,
-    'albums' | 'onClose' | 'onPlayTrack' | 'onAddToQueue' | 'onSelectTab'
-  > {
-  query: string;
-  systemActions: CommandItem[];
-}
+const SEARCH_DEBOUNCE_MS = 120;
+const MAX_RESULTS = 45;
+/** Commands and tracks stop here, so a short query still shows albums. */
+const MAX_BEFORE_ALBUMS = 35;
 
-/** What the palette lists for a query: matching commands, tracks and albums. */
-export function usePaletteResults({
-  query,
-  systemActions,
-  albums,
-  onClose,
-  onPlayTrack,
-  onAddToQueue,
-  onSelectTab,
-}: PaletteResultsOptions): CommandItem[] {
+/** The library tracks the database finds for a query. */
+function useTrackSearch(search: string): TrackRecord[] {
   const [tracks, setTracks] = useState<TrackRecord[]>([]);
-
   useEffect(() => {
-    const trimmed = query.trim();
-    if (!trimmed) {
+    if (!search) {
       setTracks([]);
       return;
     }
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      invoke<LibraryTrackPage | undefined>('query_library_tracks', {
-        query: {
-          search: trimmed,
-          sort_field: 'default',
-          sort_order: 'asc',
-          page: 1,
-          page_size: 20,
-        },
-      })
-        .then((res) => {
-          if (!cancelled && res && Array.isArray(res.tracks)) {
-            setTracks(res.tracks);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setTracks([]);
-        });
-    }, 120);
+    const show = (found: TrackRecord[]) => {
+      if (!cancelled) setTracks(found);
+    };
+    const timer = setTimeout(() => {
+      const query = { search, sort_field: 'default', sort_order: 'asc', page: 1, page_size: 20 };
+      invoke<LibraryTrackPage>('query_library_tracks', { query }).then(
+        (page) => show(page.tracks),
+        () => show([]),
+      );
+    }, SEARCH_DEBOUNCE_MS);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      clearTimeout(timer);
     };
-  }, [query]);
+  }, [search]);
+  return tracks;
+}
 
-  return useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) {
-      return systemActions;
-    }
+interface PaletteResultsOptions {
+  query: string;
+  commands: CommandItem[];
+  albums: AlbumRecord[];
+  onPlayTrack: (track: TrackRecord) => void;
+  onAddToQueue: (track: TrackRecord) => void;
+  onOpenLibrary: () => void;
+}
 
-    const results: CommandItem[] = [];
+/** What the palette lists for a query: matching commands, tracks and albums. */
+export function usePaletteResults(options: PaletteResultsOptions): CommandItem[] {
+  const { commands, albums, onPlayTrack, onAddToQueue, onOpenLibrary } = options;
+  const search = options.query.trim();
+  const tracks = useTrackSearch(search);
+  if (!search) return commands;
 
-    // 1. System actions matching the query
-    for (const act of systemActions) {
-      if (
-        act.title.toLowerCase().includes(q) ||
-        act.subtitle?.toLowerCase().includes(q) ||
-        act.keywords?.toLowerCase().includes(q)
-      ) {
-        results.push(act);
-      }
-    }
+  const q = search.toLowerCase();
+  const matches = (...texts: (string | undefined)[]) => texts.some((text) => text?.toLowerCase().includes(q));
 
-    // 2. Library tracks, already matched by the database
-    for (const t of tracks) {
-      results.push({
-        id: `track-${t.id}`,
-        type: 'track',
-        title: t.title,
-        subtitle: `${t.artist}${t.album_artist ? ` • ${t.album_artist}` : ''}`,
-        icon: <Music size={18} />,
-        badge: t.format?.toUpperCase(),
-        onExecute: () => {
-          onPlayTrack(t);
-          onClose();
-        },
-        onSecondaryExecute: onAddToQueue
-          ? () => {
-              onAddToQueue(t);
-              onClose();
-            }
-          : undefined,
-      });
-      if (results.length >= 35) break;
-    }
-
-    // 3. Albums
-    for (const a of albums) {
-      if (
-        a.title.toLowerCase().includes(q) ||
-        a.album_artist.toLowerCase().includes(q)
-      ) {
-        results.push({
-          id: `album-${a.id}`,
-          type: 'album',
-          title: a.title,
-          subtitle: a.album_artist,
-          icon: <Disc size={18} />,
-          badge: a.year ? a.year.toString() : 'Album',
-          onExecute: () => {
-            onSelectTab('library');
-            onClose();
-          },
-        });
-      }
-      if (results.length >= 45) break;
-    }
-
-    return results;
-  }, [query, systemActions, tracks, albums, onClose, onPlayTrack, onAddToQueue, onSelectTab]);
-
+  const commandsAndTracks = [
+    ...commands.filter((item) => matches(item.title, item.subtitle, item.keywords)),
+    ...tracks.map((track): CommandItem => ({
+      id: `track-${track.id}`,
+      type: 'track',
+      title: track.title,
+      subtitle: [track.artist, track.album_artist].filter(Boolean).join(' · '),
+      icon: <Music size={18} />,
+      badge: track.format.toUpperCase(),
+      run: () => onPlayTrack(track),
+      runSecondary: () => onAddToQueue(track),
+    })),
+  ];
+  return [
+    ...commandsAndTracks.slice(0, MAX_BEFORE_ALBUMS),
+    ...albums
+      .filter((album) => matches(album.title, album.album_artist))
+      .map((album): CommandItem => ({
+        id: `album-${album.id}`,
+        type: 'album',
+        title: album.title,
+        subtitle: album.album_artist,
+        icon: <Disc size={18} />,
+        badge: album.year ? String(album.year) : undefined,
+        run: onOpenLibrary,
+      })),
+  ].slice(0, MAX_RESULTS);
 }

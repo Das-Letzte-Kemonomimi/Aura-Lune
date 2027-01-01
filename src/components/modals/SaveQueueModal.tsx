@@ -1,11 +1,9 @@
 import React, { useId, useState } from 'react';
-import { BookmarkPlus, Check, ListMusic } from '../ui/icons';
-import type { Language } from '../../i18n';
-import { getTranslations } from '../../i18n';
+import { BookmarkPlus, ListMusic, Save } from '../ui/icons';
+import { type Language, getTranslations } from '../../i18n';
 import { Button, FieldLabel, ModalBody, ModalFooter, ModalHeader, ModalShell, TextField } from '../ui';
 
 interface SaveQueueModalProps {
-  isOpen: boolean;
   currentLang?: Language;
   queueLength: number;
   onClose: () => void;
@@ -13,17 +11,14 @@ interface SaveQueueModalProps {
 }
 
 export const SaveQueueModal: React.FC<SaveQueueModalProps> = ({
-  isOpen,
   currentLang = 'pl',
   queueLength,
   onClose,
   onSave,
 }) => {
-  const [playlistName, setPlaylistName] = useState<string>('');
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [playlistName, setPlaylistName] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const id = useId();
-
-  if (!isOpen) return null;
 
   const loc = getTranslations(currentLang);
 
@@ -32,10 +27,9 @@ export const SaveQueueModal: React.FC<SaveQueueModalProps> = ({
     const trimmed = playlistName.trim();
     if (!trimmed || isSubmitting) return;
 
+    setIsSubmitting(true);
     try {
-      setIsSubmitting(true);
       await onSave(trimmed);
-      setPlaylistName('');
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -55,22 +49,24 @@ export const SaveQueueModal: React.FC<SaveQueueModalProps> = ({
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
         <ModalBody>
-          <FieldLabel htmlFor={`${id}-name`}>{loc.queue.newPlaylistName}</FieldLabel>
-          <TextField
-            id={`${id}-name`}
-            autoFocus
-            icon={<ListMusic size={16} />}
-            placeholder={loc.queue.playlistNamePlaceholder}
-            value={playlistName}
-            onChange={(e) => setPlaylistName(e.target.value)}
-          />
+          <div>
+            <FieldLabel htmlFor={`${id}-name`}>{loc.queue.newPlaylistName}</FieldLabel>
+            <TextField
+              id={`${id}-name`}
+              autoFocus
+              icon={<ListMusic size={16} />}
+              placeholder={loc.queue.playlistNamePlaceholder}
+              value={playlistName}
+              onChange={(e) => setPlaylistName(e.target.value)}
+            />
+          </div>
         </ModalBody>
 
         <ModalFooter>
           <Button onClick={onClose}>{loc.common.cancel}</Button>
-          <Button type="submit" variant="primary" disabled={!playlistName.trim() || isSubmitting}>
-            <Check />
-            {loc.common.save}
+          <Button type="submit" variant="primary" disabled={!playlistName.trim()} busy={isSubmitting}>
+            <Save />
+            {loc.queue.savePlaylist}
           </Button>
         </ModalFooter>
       </form>

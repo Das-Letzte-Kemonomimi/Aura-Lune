@@ -11,16 +11,17 @@ import type { DspEngineType } from '../../types/playback';
 
 const loc = getTranslations('en');
 
-function setup(engine: DspEngineType = 'RubberBand') {
+async function setup(engine: DspEngineType = 'RubberBand') {
   const showMessage = vi.fn();
   const persistDspSettings = vi.fn();
-  const setStatus = vi.fn();
+  const setActiveDspVibe = vi.fn();
   const { result } = renderHook(() => {
-    const effects = useAudioMasteringEffects({ status: DEFAULT_PLAYBACK_STATUS, setStatus, showMessage, loc });
+    const effects = useAudioMasteringEffects({ showMessage, loc });
     const crossfeed = useCrossfeedSettings({ showMessage, loc });
     const { handleApplySignatureProfile } = useSignatureProfiles({
-      engine,
-      setStatus,
+      status: { ...DEFAULT_PLAYBACK_STATUS, engine },
+      setStatus: vi.fn(),
+      setActiveDspVibe,
       showMessage,
       loc,
       persistDspSettings,
@@ -29,7 +30,8 @@ function setup(engine: DspEngineType = 'RubberBand') {
     });
     return { effects, crossfeed, apply: handleApplySignatureProfile };
   });
-  return { result, showMessage, persistDspSettings, apply: (id: string) => act(() => result.current.apply(id)) };
+  await act(async () => {});
+  return { result, showMessage, persistDspSettings, setActiveDspVibe, apply: (id: string) => act(() => result.current.apply(id)) };
 }
 
 const setting = (key: string, value: string) => ['set_app_setting', { key, value }] as const;
@@ -54,16 +56,18 @@ describe('useSignatureProfiles', () => {
     ['Bypass', 'RubberBand'],
     ['SoundTouch', 'RubberBand'],
   ])('a Rubber Band profile applied while %s runs uses %s', async (current, expected) => {
-    const { apply, persistDspSettings } = setup(current);
+    const { apply, persistDspSettings } = await setup(current);
 
     await apply('nightcore');
 
     expect(invokeMock).toHaveBeenCalledWith('set_dsp_params', expect.objectContaining({ engine: expected }));
-    expect(persistDspSettings).toHaveBeenCalledWith(expected, 2, 1.25, 1.25);
+    expect(persistDspSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ engine: expected, pitch_semitones: 2, tempo_ratio: 1.25, rate_ratio: 1.25 }),
+    );
   });
 
   it('switches the limiter, widener and crossfeed off visibly, saves that and keeps their values', async () => {
-    const { result, apply, showMessage } = setup();
+    const { result, apply, showMessage } = await setup();
     await act(() => result.current.effects.applyStereoWidener(true, 0.6));
     await act(() => result.current.crossfeed.applyCrossfeed(true, 'JanMeier'));
 
@@ -80,7 +84,7 @@ describe('useSignatureProfiles', () => {
   });
 
   it('shows and saves the widener amount a profile sets', async () => {
-    const { result, apply, showMessage } = setup();
+    const { result, apply, showMessage } = await setup();
 
     await apply('nightcore');
 
@@ -92,7 +96,7 @@ describe('useSignatureProfiles', () => {
   });
 
   it('shows the crossfeed values the engine got, not a custom setting from before', async () => {
-    const { result, apply } = setup();
+    const { result, apply } = await setup();
     await act(() => result.current.crossfeed.applyCrossfeed(false, 'Custom', 1200, 100));
 
     await apply('lofi_tape');
@@ -110,7 +114,7 @@ describe('useSignatureProfiles', () => {
 
   it('leaves the switch of a part that failed where it was', async () => {
     failOn('set_limiter_enabled');
-    const { result, apply, showMessage } = setup();
+    const { result, apply, showMessage } = await setup();
 
     await apply('bit_perfect');
 
@@ -120,9 +124,17 @@ describe('useSignatureProfiles', () => {
     expect(showMessage).toHaveBeenCalledWith(expect.stringContaining('engine down'), true);
   });
 
+  it('no longer shows a vibe as chosen', async () => {
+    const { apply, setActiveDspVibe } = await setup();
+
+    await apply('nightcore');
+
+    expect(setActiveDspVibe).toHaveBeenCalledWith(null);
+  });
+
   it('does not remember a sound the engine refused', async () => {
     failOn('set_dsp_params');
-    const { apply, persistDspSettings } = setup();
+    const { apply, persistDspSettings } = await setup();
 
     await apply('slowed');
 

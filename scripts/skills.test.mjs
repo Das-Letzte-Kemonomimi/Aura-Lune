@@ -26,7 +26,7 @@ describe('discoverAuthored', () => {
     write('skills/system/release/SKILL.md', skillMd('release'));
     write('skills/notes/README.md', 'not a skill');
     expect(discoverAuthored(root)).toEqual([
-      { name: 'release', area: 'system', dir: 'skills/system/release' },
+      { name: 'release', dir: 'skills/system/release' },
     ]);
   });
 });

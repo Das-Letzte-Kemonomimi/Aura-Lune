@@ -1,68 +1,18 @@
-//! OS-specific update detection, verification, finalization, and detached restart façade.
+//! OS-specific update detection, verification, finalization, and detached restart.
 
-use crate::commands::error::CommandError;
 use crate::updater::InstallKind;
-use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as imp;
-
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-use windows as imp;
+#[cfg_attr(target_os = "windows", path = "windows.rs")]
+#[cfg_attr(not(target_os = "windows"), path = "linux.rs")]
+mod imp;
+pub use imp::{
+    apply_on_quit, cleanup_stale_update_artifacts, finalize_install, prefer_bazzite,
+    probe_install_kind, restart_target, session_is_ending, spawn_detached_restart,
+};
 
 /// How this app was installed. Looked up once: it tests whether the install folder is writable.
 pub fn detect_install_kind() -> InstallKind {
-    static KIND: std::sync::OnceLock<InstallKind> = std::sync::OnceLock::new();
-    *KIND.get_or_init(imp::detect_install_kind)
-}
-
-/// [`detect_install_kind`] as it is right now, for the moment before the app is replaced.
-pub fn probe_install_kind() -> InstallKind {
-    imp::detect_install_kind()
-}
-
-pub async fn prefer_bazzite() -> bool {
-    imp::prefer_bazzite().await
-}
-
-pub fn validate_asset_binary(path: &Path) -> bool {
-    imp::validate_asset_binary(path)
-}
-
-pub async fn finalize_install(
-    kind: InstallKind,
-    staging: &Path,
-    target: &Path,
-) -> Result<(), CommandError> {
-    imp::finalize_install(kind, staging, target).await
-}
-
-pub fn restart_target(
-    kind: InstallKind,
-    home: Option<&Path>,
-    appimage: Option<&str>,
-) -> Option<PathBuf> {
-    imp::restart_target(kind, home, appimage)
-}
-
-pub fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
-    imp::spawn_detached_restart(kind, target)
-}
-
-/// Whether the OS is shutting down or signing the user out.
-pub fn session_is_ending() -> bool {
-    imp::session_is_ending()
-}
-
-/// Starts the helper that replaces the app once it has gone, without starting it again.
-pub fn apply_on_quit(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
-    imp::apply_on_quit(kind, target)
-}
-
-pub fn cleanup_stale_update_artifacts() {
-    imp::cleanup_stale_update_artifacts()
+    static KIND: LazyLock<InstallKind> = LazyLock::new(probe_install_kind);
+    *KIND
 }

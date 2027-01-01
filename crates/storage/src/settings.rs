@@ -3,6 +3,7 @@
 use crate::{Database, DspPresetRecord, StorageError};
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
+use std::collections::HashMap;
 
 impl Database {
     /// Stores a DSP preset.
@@ -26,7 +27,7 @@ impl Database {
         tempo: f64,
         rate: f64,
     ) -> Result<i64, StorageError> {
-        let rec = sqlx::query(
+        Ok(sqlx::query_scalar(
             r#"
             INSERT INTO dsp_presets (name, engine, pitch_semitones, tempo_ratio, rate_ratio)
             VALUES (?1, ?2, ?3, ?4, ?5)
@@ -44,9 +45,7 @@ impl Database {
         .bind(tempo)
         .bind(rate)
         .fetch_one(conn)
-        .await?;
-
-        Ok(rec.get::<i64, _>("id"))
+        .await?)
     }
 
     /// Returns every DSP preset.
@@ -102,12 +101,10 @@ impl Database {
 
     /// Returns a theme by its ID.
     pub async fn get_theme(&self, id: &str) -> Result<Option<domain::Theme>, StorageError> {
-        let row = sqlx::query(
-            "SELECT id, name, schema_version, tokens_json, background_ref, overlay_opacity, blur_radius, attribution FROM themes WHERE id = ?1 LIMIT 1;"
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await?;
+        let row = sqlx::query("SELECT * FROM themes WHERE id = ?1;")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
 
         row.as_ref().map(theme_from_row).transpose()
     }
@@ -115,7 +112,7 @@ impl Database {
     /// Deletes a theme; the default theme takes over if it was the active one. Returns whether it
     /// existed.
     pub async fn delete_theme(&self, id: &str) -> Result<bool, StorageError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.begin_write().await?;
         let deleted = sqlx::query("DELETE FROM themes WHERE id = ?1;")
             .bind(id)
             .execute(&mut *tx)
@@ -134,11 +131,9 @@ impl Database {
 
     /// Returns every available theme.
     pub async fn list_themes(&self) -> Result<Vec<domain::Theme>, StorageError> {
-        let rows = sqlx::query(
-            "SELECT id, name, schema_version, tokens_json, background_ref, overlay_opacity, blur_radius, attribution FROM themes ORDER BY id;"
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        let rows = sqlx::query("SELECT * FROM themes ORDER BY id;")
+            .fetch_all(&self.pool)
+            .await?;
 
         rows.iter().map(theme_from_row).collect()
     }
@@ -161,38 +156,30 @@ impl Database {
 
     /// Returns an app setting.
     pub async fn get_app_setting(&self, key: &str) -> Result<Option<String>, StorageError> {
-        let row = sqlx::query("SELECT value FROM app_settings WHERE key = ?1 LIMIT 1;")
-            .bind(key)
-            .fetch_optional(&self.pool)
-            .await?;
-
-        Ok(row.map(|r| r.get("value")))
+        Ok(
+            sqlx::query_scalar("SELECT value FROM app_settings WHERE key = ?1;")
+                .bind(key)
+                .fetch_optional(&self.pool)
+                .await?,
+        )
     }
 
     /// The settings among `keys` that are stored, in one query.
     pub async fn get_app_settings(
         &self,
         keys: &[&str],
-    ) -> Result<std::collections::HashMap<String, String>, StorageError> {
-        if keys.is_empty() {
-            return Ok(std::collections::HashMap::new());
-        }
-        let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
-            "SELECT key, value FROM app_settings WHERE key IN (",
-        );
-        let mut list = query.separated(", ");
-        for key in keys {
-            list.push_bind(*key);
-        }
-        query.push(")");
-        let rows: Vec<(String, String)> = query.build_query_as().fetch_all(&self.pool).await?;
+    ) -> Result<HashMap<String, String>, StorageError> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT key, value FROM app_settings WHERE key IN (SELECT value FROM json_each(?1));",
+        )
+        .bind(serde_json::to_string(keys)?)
+        .fetch_all(&self.pool)
+        .await?;
         Ok(rows.into_iter().collect())
     }
 
     /// Every app setting in one query (e.g. at startup, instead of many reads).
-    pub async fn list_app_settings(
-        &self,
-    ) -> Result<std::collections::HashMap<String, String>, StorageError> {
+    pub async fn list_app_settings(&self) -> Result<HashMap<String, String>, StorageError> {
         let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM app_settings;")
             .fetch_all(&self.pool)
             .await?;

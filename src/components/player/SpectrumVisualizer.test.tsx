@@ -4,7 +4,7 @@ import { SpectrumVisualizer } from './SpectrumVisualizer';
 import { receiveVisualizerFrame } from '../../state/visualizerFeed';
 import { visualizerFrameBytes } from '../../test/visualizerFrame';
 import { getTranslations } from '../../i18n';
-import { VISUALIZER_MODES } from './spectrum';
+import { VISUALIZER_MODES } from './spectrum/modeRegistry';
 import { installCanvasMock, installFakeRaf, type CanvasMock, type FakeRaf } from '../../test/canvasMock';
 
 const names = getTranslations('en').dsp.visualizerModes;

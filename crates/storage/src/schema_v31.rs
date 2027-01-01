@@ -15,12 +15,12 @@ impl Database {
             sqlx::query_scalar("SELECT name FROM pragma_table_info('tracks');")
                 .fetch_all(&mut *tx)
                 .await?;
-        if !existing.iter().any(|column| column == "cover_hash") {
-            sqlx::query("ALTER TABLE tracks ADD COLUMN cover_hash TEXT;")
+        if existing.iter().any(|column| column == "cover_hash") {
+            sqlx::query("UPDATE tracks SET tag_version = 4 WHERE tag_version > 4;")
                 .execute(&mut *tx)
                 .await?;
         } else {
-            sqlx::query("UPDATE tracks SET tag_version = 4 WHERE tag_version > 4;")
+            sqlx::query("ALTER TABLE tracks ADD COLUMN cover_hash TEXT;")
                 .execute(&mut *tx)
                 .await?;
         }

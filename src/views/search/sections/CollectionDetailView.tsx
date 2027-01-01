@@ -1,10 +1,10 @@
 import React from 'react';
-import { ArrowLeft, Clock, Disc, ListPlus, Music, Play, Shuffle, User } from '../../../components/ui/icons';
-import { Badge, Button, Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
+import { ArrowLeft, Disc, Play, Plus, Shuffle, User } from '../../../components/ui/icons';
+import { Button, Card, DetailHero, EmptyState, Skeleton } from '../../../components/ui';
 import type { CatalogItem, CollectionDetail, QueueInsertMode } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
 import { canSyncProvider } from '../../../hooks/useServerSync';
-import { formatListenTime } from '../../../utils/timeFormat';
+import { formatAlbumDuration } from '../../../utils/timeFormat';
 import { fmt } from '../../../utils/fmt';
 import { catalogKindLabel, resolveSearchCopy } from '../searchCopy';
 import { CollectionTrackList } from './CollectionTrackList';
@@ -13,28 +13,27 @@ import { ServerPlaylistActions } from './ServerPlaylistActions';
 
 interface CollectionDetailViewProps {
   loc: Translations;
+  /** `null` while it loads. */
   collection: CollectionDetail | null;
-  isLoading: boolean;
   /** The addresses of the playing song, see `usePlayingCatalogUris`. */
-  playingUris?: readonly string[];
+  playingUris: readonly string[];
   /** Id of the track whose playback is being prepared. */
-  startingItemId?: string | null;
+  startingItemId: string | null;
   onBack: () => void;
   /** `wholeList` marks Play all and Shuffle, as opposed to playing one track of the list. */
   onPlayTracks: (tracks: CatalogItem[], startIndex?: number, wholeList?: boolean) => void;
   onQueueTracks: (tracks: CatalogItem[], mode: QueueInsertMode) => void;
   /** A server playlist was renamed or lost a track: load it again. */
-  onPlaylistChanged?: () => void;
-  onPlaylistDeleted?: () => void;
+  onPlaylistChanged: () => void;
+  onPlaylistDeleted: () => void;
   /** Queues a track, or the whole album or playlist, for download. */
-  onDownload?: (target: DownloadTarget) => void;
-  showMessage?: (msg: string, isError?: boolean) => void;
+  onDownload: (target: DownloadTarget) => void;
+  showMessage: (msg: string, isError?: boolean) => void;
 }
 
-export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.memo(({
+export const CollectionDetailView: React.FC<CollectionDetailViewProps> = ({
   loc,
   collection,
-  isLoading,
   playingUris,
   startingItemId,
   onBack,
@@ -46,7 +45,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   showMessage,
 }) => {
   const copy = resolveSearchCopy(loc);
-  if (isLoading || !collection) {
+  if (!collection) {
     return (
       <div className="flex flex-col gap-5">
         <Card variant="panel" padding="md" className="@container">
@@ -57,9 +56,8 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
             </Button>
           </div>
           <div className="flex flex-col items-start gap-5 @lg:flex-row @lg:items-center">
-            <Skeleton className="size-36 shrink-0 rounded-2xl @lg:size-48" />
+            <Skeleton className="size-36 shrink-0 rounded-xl @lg:size-48" />
             <div className="flex w-full min-w-0 flex-1 flex-col gap-3">
-              <Skeleton className="h-5 w-20 rounded-md" />
               <Skeleton className="h-9 w-2/3 rounded-lg" />
               <Skeleton className="h-4 w-1/3 rounded-md" />
               <Skeleton className="h-10 w-1/2 rounded-lg" />
@@ -82,14 +80,12 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
     collection.provider_id === 'youtube' && (collection.kind === 'album' || collection.kind === 'playlist')
       ? collection.kind
       : null;
-  const changed = () => onPlaylistChanged?.();
   // A total that skips unknown lengths would be wrong, so it shows only when every track has one.
   const totalMs = playable.every((t) => t.duration_ms)
     ? playable.reduce((sum, t) => sum + (t.duration_ms ?? 0), 0)
     : 0;
 
   const handleShufflePlay = () => {
-    if (playable.length === 0) return;
     const shuffled = [...playable];
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -99,7 +95,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
   };
 
   return (
-    <div className="flex flex-col gap-5 motion-safe:animate-fade-in">
+    <div className="flex flex-col gap-5">
       <DetailHero
         size="lg"
         backdrop
@@ -108,39 +104,18 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
         coverUrl={collection.cover_url}
         coverShape={isArtist ? 'round' : 'square'}
         fallbackIcon={isArtist ? <User /> : <Disc />}
-        eyebrow={
-          <Badge className="tracking-wider uppercase">
-            {catalogKindLabel(copy, collection.kind)}
-          </Badge>
-        }
         title={collection.title}
         subtitle={collection.subtitle}
-        meta={
-          <>
-            <span className="flex items-center gap-1.5">
-              <Music size={14} />
-              {fmt(copy.tracksCount, playable.length)}
-            </span>
-            {totalMs > 0 && (
-              <>
-                <span aria-hidden="true">•</span>
-                <span className="flex items-center gap-1.5">
-                  <Clock size={14} />
-                  {formatListenTime(totalMs, {
-                    hours: loc.stats.hoursUnit,
-                    mins: loc.stats.minsUnit,
-                    secs: loc.stats.secsUnit,
-                  })}
-                </span>
-              </>
-            )}
-          </>
-        }
+        meta={[
+          catalogKindLabel(copy, collection.kind),
+          fmt(copy.tracksCount, playable.length),
+          formatAlbumDuration(totalMs),
+        ]}
         actions={
           <>
             {playable.length > 0 && (
               <>
-                <Button variant="primary" size="lg" onClick={() => onPlayTracks(playable, 0, true)}>
+                <Button variant="primary" onClick={() => onPlayTracks(playable, 0, true)}>
                   <Play fill="currentColor" />
                   {copy.playAll}
                 </Button>
@@ -149,12 +124,12 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
                   {copy.shuffleAll}
                 </Button>
                 <Button variant="secondary" onClick={() => onQueueTracks(playable, 'append')}>
-                  <ListPlus />
+                  <Plus />
                   {copy.addToQueue}
                 </Button>
               </>
             )}
-            {downloadKind && onDownload && (
+            {downloadKind && (
               <CollectionDownloadButton
                 loc={loc}
                 collection={{ kind: downloadKind, id: collection.id, title: collection.title }}
@@ -165,8 +140,8 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
               <ServerPlaylistActions
                 loc={loc}
                 playlist={collection}
-                onRenamed={changed}
-                onDeleted={() => onPlaylistDeleted?.()}
+                onRenamed={onPlaylistChanged}
+                onDeleted={onPlaylistDeleted}
                 showMessage={showMessage}
               />
             )}
@@ -176,7 +151,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
 
       {playable.length === 0 ? (
         <Card variant="panel" padding="lg">
-          <EmptyState icon={<Disc size={22} />} title={copy.emptyCollectionTitle} description={copy.emptyCollectionDesc} />
+          <EmptyState icon={<Disc />} title={copy.emptyCollectionTitle} description={copy.emptyCollectionDesc} />
         </Card>
       ) : (
         <CollectionTrackList
@@ -185,7 +160,7 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
           tracks={playable}
           playingUris={playingUris}
           startingItemId={startingItemId}
-          playlist={isServerPlaylist ? { id: collection.id, onChanged: changed } : undefined}
+          playlist={isServerPlaylist ? { id: collection.id, onChanged: onPlaylistChanged } : undefined}
           onPlay={(index) => onPlayTracks(playable, index)}
           onQueue={(track, mode) => onQueueTracks([track], mode)}
           onDownload={onDownload}
@@ -193,4 +168,4 @@ export const CollectionDetailView: React.FC<CollectionDetailViewProps> = React.m
       )}
     </div>
   );
-});
+};

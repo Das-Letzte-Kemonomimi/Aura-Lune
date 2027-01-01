@@ -30,7 +30,6 @@ export function useTrimToFit(
       }
     };
     fit();
-    if (typeof ResizeObserver === 'undefined') return;
 
     let frame: number | null = null;
     const schedule = () => {

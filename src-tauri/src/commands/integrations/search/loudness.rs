@@ -7,9 +7,11 @@
 //! if the file were tagged. The first play of a new download stays at the untagged preamp: the
 //! gain is not changed mid-track.
 
+use super::cache_meta::update_sidecar;
 use audio_engine::sync::LockExt;
 use providers::ResolvedStream;
-use providers::youtube::{read_sidecar_meta, write_sidecar_meta};
+use providers::youtube::cache::sidecar_meta_path;
+use providers::youtube::read_sidecar_meta;
 use std::collections::HashSet;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -128,10 +130,10 @@ fn analyze_and_store(path: &Path) {
         tracing::info!(file = %path.display(), "Cached file changed during the loudness analysis; result dropped");
         return;
     }
-    let mut sidecar = read_sidecar_meta(&dir, &id).unwrap_or_default();
-    sidecar.track_gain_db = Some(result.track_gain_db);
-    sidecar.track_peak = Some(result.track_peak);
-    write_sidecar_meta(&dir, &id, &sidecar);
+    update_sidecar(&sidecar_meta_path(&dir, &id), |sidecar| {
+        sidecar.track_gain_db = Some(result.track_gain_db);
+        sidecar.track_peak = Some(result.track_peak);
+    });
     tracing::info!(
         file = %path.display(),
         gain_db = result.track_gain_db,

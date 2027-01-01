@@ -6,8 +6,8 @@ import { invoke, IpcError, toIpcError, errorMessage, isIpcError } from './ipc';
 describe('api/ipc', () => {
   it('forwards command and arguments exactly as given', async () => {
     invokeMock.mockResolvedValueOnce(42);
-    await expect(invoke<number>('get_app_version')).resolves.toBe(42);
-    expect(invokeMock).toHaveBeenLastCalledWith('get_app_version');
+    await expect(invoke<number>('get_stem_limit')).resolves.toBe(42);
+    expect(invokeMock).toHaveBeenLastCalledWith('get_stem_limit');
 
     await invoke('set_volume', { volume: 0.5 });
     expect(invokeMock).toHaveBeenLastCalledWith('set_volume', { volume: 0.5 });

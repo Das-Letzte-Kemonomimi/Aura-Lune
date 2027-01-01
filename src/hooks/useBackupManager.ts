@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
+import { invoke, logFailure } from '../api/ipc';
 import type { Translations } from '../i18n';
 import { readPortablePreferences } from '../state/portablePreferences';
 import type { BackupPart, BackupPreview, CreatedBackup, RestoreMode, RestoreSummary } from '../types/backup';
 import { formatBytes } from '../utils/fileSizeFormat';
 import { fmt } from '../utils/fmt';
+import { useAttempt, type Messenger } from './useAttempt';
+import { useStableCallback } from './useStableCallback';
 
-export interface UseBackupManagerOptions {
-  loc: Translations;
-  showMessage: (msg: string, isError?: boolean) => void;
+export interface UseBackupManagerOptions extends Messenger {
   /** Reloads what a restore may have changed. */
   onRestored: () => Promise<unknown>;
 }
@@ -49,49 +49,39 @@ export function useBackupManager({ loc, showMessage, onRestored }: UseBackupMana
   const [notice, setNotice] = useState<string | null>(null);
   const { backup: t } = loc;
   const { restarting } = loc.maintenance;
-  const errorPrefix = loc.common.errorPrefix;
+  const attempt = useAttempt({ showMessage, loc });
 
-  const refreshWaitingSongs = useCallback(async () => {
-    try {
-      setWaitingSongs((await invoke<number>('count_waiting_songs')) ?? 0);
-    } catch (e: unknown) {
-      console.warn('Failed to count the waiting songs:', errorMessage(e));
-    }
-  }, []);
-  useEffect(() => {
-    void refreshWaitingSongs();
-  }, [refreshWaitingSongs]);
+  const refreshWaitingSongs = useCallback(
+    () => invoke<number>('count_waiting_songs').then(setWaitingSongs, logFailure('Failed to count the waiting songs')),
+    [],
+  );
+  useEffect(() => void refreshWaitingSongs(), [refreshWaitingSongs]);
 
   /** Runs one action at a time and reports its failure. */
-  const run = useCallback(async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>) => {
     setIsBusy(true);
     setNotice(null);
-    try {
-      await action();
-    } catch (e: unknown) {
-      showMessage(`${errorPrefix} ${errorMessage(e)}`, true);
-    } finally {
-      setIsBusy(false);
-    }
-  }, [errorPrefix, showMessage]);
+    await attempt(action);
+    setIsBusy(false);
+  };
 
-  const createBackup = useCallback((parts: BackupPart[]) => run(async () => {
+  const createBackup = useStableCallback((parts: BackupPart[]) => run(async () => {
     const created = await saveBackup(parts);
     if (!created) return;
     setIsCreateOpen(false);
     setNotice(fmt(t.saved, formatBytes(created.size_bytes), created.path));
-  }), [run, t.saved]);
+  }));
 
-  const openBackup = useCallback(() => run(async () => {
+  const openBackup = useStableCallback(() => run(async () => {
     const path = await invoke<string | null>('pick_custom_file', {
       title: t.restoreTitle,
       filter: `*.auralune-backup *.json|${t.fileType}`,
     });
     if (!path) return;
     setOpened({ path, preview: await invoke<BackupPreview>('inspect_backup', { path }) });
-  }), [run, t.fileType, t.restoreTitle]);
+  }));
 
-  const restoreBackup = useCallback((parts: BackupPart[], mode: RestoreMode) => run(async () => {
+  const restoreBackup = useStableCallback((parts: BackupPart[], mode: RestoreMode) => run(async () => {
     if (!opened) return;
     const summary = await invoke<RestoreSummary | null>('restore_backup', {
       path: opened.path,
@@ -99,19 +89,15 @@ export function useBackupManager({ loc, showMessage, onRestored }: UseBackupMana
       mode,
       interface: readPortablePreferences(),
     });
+    if (summary) await Promise.all([onRestored(), refreshWaitingSongs()]);
     setOpened(null);
-    if (!summary) {
-      setNotice(restarting);
-      return;
-    }
-    await Promise.all([onRestored(), refreshWaitingSongs()]);
-    setNotice(describeRestore(summary, t));
-  }), [onRestored, opened, refreshWaitingSongs, restarting, run, t]);
+    setNotice(summary ? describeRestore(summary, t) : restarting);
+  }));
 
-  const discardWaitingSongs = useCallback(() => run(async () => {
+  const discardWaitingSongs = useStableCallback(() => run(async () => {
     await invoke('discard_waiting_songs');
     await refreshWaitingSongs();
-  }), [refreshWaitingSongs, run]);
+  }));
 
   return {
     isCreateOpen,
@@ -128,3 +114,5 @@ export function useBackupManager({ loc, showMessage, onRestored }: UseBackupMana
     discardWaitingSongs,
   };
 }
+
+export type UseBackupManagerReturn = ReturnType<typeof useBackupManager>;

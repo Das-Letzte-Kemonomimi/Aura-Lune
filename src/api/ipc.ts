@@ -12,34 +12,23 @@
 import { invoke as tauriInvoke, type InvokeArgs } from '@tauri-apps/api/core';
 import type { CommandName } from './commands.generated';
 
-export type { CommandName } from './commands.generated';
-export { COMMAND_NAMES } from './commands.generated';
+export type { CommandName };
 
 /** Error categories returned by `CommandError` in the backend (`commands/error.rs`). */
-export type IpcErrorCode =
-  | 'storage'
-  | 'engine'
-  | 'io'
-  | 'not_found'
-  | 'validation'
-  | 'network'
-  /** A required external tool (yt-dlp, Deno) is missing; offer Settings → External tools. */
-  | 'tool_missing'
-  | 'internal'
-  /** The backend returned plain text or an unknown error shape. */
-  | 'unknown';
-
-const KNOWN_CODES: ReadonlySet<string> = new Set<IpcErrorCode>([
+const IPC_ERROR_CODES = [
   'storage',
   'engine',
   'io',
   'not_found',
   'validation',
   'network',
+  // A required external tool (yt-dlp, Deno) is missing; offer Settings → External tools.
   'tool_missing',
   'internal',
+  // The backend returned plain text or an unknown error shape.
   'unknown',
-]);
+] as const;
+export type IpcErrorCode = (typeof IPC_ERROR_CODES)[number];
 
 export class IpcError extends Error {
   readonly code: IpcErrorCode;
@@ -61,16 +50,8 @@ export class IpcError extends Error {
 /** Turns any error rejected by `invoke` into an `IpcError`. */
 export function toIpcError(command: string, raw: unknown): IpcError {
   if (raw instanceof IpcError) return raw;
-  if (typeof raw === 'string') return new IpcError(command, 'unknown', raw);
-  if (raw && typeof raw === 'object') {
-    const { code, message } = raw as { code?: unknown; message?: unknown };
-    if (typeof message === 'string') {
-      const normalized = typeof code === 'string' && KNOWN_CODES.has(code) ? (code as IpcErrorCode) : 'unknown';
-      return new IpcError(command, normalized, message);
-    }
-  }
-  if (raw instanceof Error) return new IpcError(command, 'unknown', raw.message);
-  return new IpcError(command, 'unknown', String(raw));
+  const code = raw && typeof raw === 'object' && 'code' in raw ? raw.code : undefined;
+  return new IpcError(command, IPC_ERROR_CODES.find((known) => known === code) ?? 'unknown', errorMessage(raw));
 }
 
 /**
@@ -79,6 +60,12 @@ export function toIpcError(command: string, raw: unknown): IpcError {
  * that opens Settings → External tools, so every feature that needs a tool gets the fix.
  */
 export const TOOL_MISSING_EVENT = 'auralune:tool-missing';
+
+declare global {
+  interface WindowEventMap {
+    [TOOL_MISSING_EVENT]: CustomEvent<string>;
+  }
+}
 
 /** Announces a missing external tool (see `TOOL_MISSING_EVENT`). */
 export function notifyToolMissing(message: string): void {
@@ -102,10 +89,15 @@ export async function invoke<T = unknown>(command: CommandName, args?: InvokeArg
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;
-  if (error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string') {
-    return (error as { message: string }).message;
-  }
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') return error.message;
   return String(error);
+}
+
+/** A `catch` handler for work the user need not hear about: only logs what failed. */
+export function logFailure(what: string) {
+  return (error: unknown): undefined => {
+    console.warn(`${what}:`, errorMessage(error));
+  };
 }
 
 /** Whether the error comes from the backend and has the given category. */

@@ -73,7 +73,7 @@ pub fn query_ladder(album: &str, artist: &str) -> Vec<CoverQuery> {
     let primary = full_artist
         .as_deref()
         .and_then(|a| split_artists(a).into_iter().next());
-    let head = variants.first().map(String::as_str).unwrap_or_default();
+    let head = variants.first().map_or_default(String::as_str);
     let head_norm = normalize(head);
 
     let mut ladder: Vec<CoverQuery> = Vec::new();
@@ -85,7 +85,7 @@ pub fn query_ladder(album: &str, artist: &str) -> Vec<CoverQuery> {
         let key = |q: &CoverQuery| {
             (
                 normalize(&q.album),
-                q.artist.as_deref().map(normalize).unwrap_or_default(),
+                q.artist.as_deref().map_or_default(normalize),
             )
         };
         if (query.album.is_empty() && query.artist.is_none())

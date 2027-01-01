@@ -172,7 +172,7 @@ fn previous_crossfades_back() {
     let tones = Tones::new("xfade-previous");
     let (engine, capture) = capturing_engine(CROSSFADE_MS);
     engine.restore_queue(two_tracks(&tones), Some(1));
-    engine.play_index(1).expect("play");
+    engine.play_index_at(1, None).expect("play");
     run_until(&engine, reached(500));
 
     engine.play_previous().expect("previous");

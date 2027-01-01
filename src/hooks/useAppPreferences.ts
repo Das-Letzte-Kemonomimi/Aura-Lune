@@ -1,16 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
-import { errorMessage } from '../api/ipc';
-import { setSetting } from '../api/settings';
-import type { Translations } from '../i18n';
+import { useEffect } from 'react';
 import type { AlbumPlaybackBehavior } from '../types/playback';
 import { DEFAULT_VOLUME_OSD_POSITION, type VolumeOsdPosition } from '../components/player/VolumeOsd';
 import { saveAlbumPlaybackMode } from './albumPlaybackModeSetting';
+import type { Messenger } from './useAttempt';
 import { parseBoolean, parseOneOf, usePersistedState } from './usePersistedState';
-
-export interface UseAppPreferencesOptions {
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
-}
+import { useSwitchSetting } from './useSwitchSetting';
 
 const VOLUME_OSD_POSITIONS = [
   'center',
@@ -22,108 +16,81 @@ const VOLUME_OSD_POSITIONS = [
   'off',
 ] as const;
 
-const ALBUM_PLAYBACK_MODES = ['replace', 'append', 'single'] as const;
+/** Whether the first of these on/off switches of earlier versions that was ever used says off. */
+function isSwitchedOffInBrowser(...legacyKeys: string[]): boolean {
+  try {
+    return legacyKeys.map((key) => localStorage.getItem(key)).find((raw) => raw === 'true' || raw === 'false') === 'false';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Owns user-facing app preferences (tray close, background cover sync toggle, listening history,
- * notifications, button glow, volume OSD, instant volume, and album playback mode).
+ * notifications, volume OSD, instant volume, and album playback mode).
  */
-export function useAppPreferences({ showMessage, loc }: UseAppPreferencesOptions) {
-  const [closeToTray, setCloseToTray] = useState<boolean>(true);
-  const [autoFetchCoversBg, setAutoFetchCoversBg] = useState<boolean>(true);
-  // Backend setting `listening_history_enabled` (play-event recording); the ticker caches the flag.
-  const [listeningHistoryEnabled, setListeningHistoryEnabledState] = useState<boolean>(true);
-
-  const [albumPlaybackMode, setAlbumPlaybackModeState] = usePersistedState<AlbumPlaybackBehavior>(
-    'auralune_album_playback_mode',
-    'replace',
-    { parse: parseOneOf(ALBUM_PLAYBACK_MODES) },
+export function useAppPreferences({ showMessage, loc }: Messenger) {
+  const [closeToTray, handleToggleCloseToTray] = useSwitchSetting('close_to_tray', {
+    fallback: true,
+    messages: { on: loc.notifications.minimizeTrayOn, off: loc.notifications.minimizeTrayOff },
+    showMessage,
+    loc,
+  });
+  const [autoFetchCoversBg, handleToggleAutoFetchCoversBg] = useSwitchSetting('auto_fetch_covers_bg', {
+    fallback: true,
+    showMessage,
+    loc,
+  });
+  // Whether plays are recorded; the backend ticker caches the flag. Someone who switched the old
+  // browser-side "Recap" off before the backend honoured it stays opted out.
+  const [listeningHistoryEnabled, setListeningHistoryEnabled] = useSwitchSetting('listening_history_enabled', {
+    fallback: true,
+    wasOptedOut: () => isSwitchedOffInBrowser('auralune_recap_opt_in'),
+    showMessage,
+    loc,
+  });
+  // OS notifications when a track starts.
+  const [desktopNotificationsEnabled, setDesktopNotificationsEnabled] = useSwitchSetting(
+    'desktop_notifications_enabled',
+    {
+      fallback: true,
+      wasOptedOut: () => isSwitchedOffInBrowser('auralune_desktop_notifications', 'auralune_notifications_enabled'),
+      showMessage,
+      loc,
+    },
   );
 
+  const [albumPlaybackMode, setAlbumPlaybackMode] = usePersistedState<AlbumPlaybackBehavior>(
+    'auralune_album_playback_mode',
+    'replace',
+    { parse: parseOneOf(['replace', 'append', 'single']) },
+  );
   // The backend reads its own copy for files that are opened from the file manager.
-  const setAlbumPlaybackMode = useCallback((mode: AlbumPlaybackBehavior) => {
-    setAlbumPlaybackModeState(mode);
-    saveAlbumPlaybackMode(mode);
-  }, [setAlbumPlaybackModeState]);
+  useEffect(() => saveAlbumPlaybackMode(albumPlaybackMode), [albumPlaybackMode]);
 
   const [volumeOsdPosition, setVolumeOsdPosition] = usePersistedState<VolumeOsdPosition>(
     'auralune_volume_osd_position',
     DEFAULT_VOLUME_OSD_POSITION,
     { parse: parseOneOf(VOLUME_OSD_POSITIONS) },
   );
-
   const [instantVolume, setInstantVolume] = usePersistedState('auralune_instant_volume', true, {
     parse: parseBoolean,
   });
 
-  const [buttonGlowEnabled, setButtonGlowEnabled] = usePersistedState('auralune_button_glow_enabled', true, {
-    parse: parseBoolean,
-  });
-
-  // Backend setting `desktop_notifications_enabled` (OS notifications on track playback).
-  const [desktopNotificationsEnabled, setDesktopNotificationsEnabledState] = useState<boolean>(true);
-
-  useEffect(() => {
-    document.body.classList.toggle('disable-button-glow', !buttonGlowEnabled);
-  }, [buttonGlowEnabled]);
-
-  const setListeningHistoryEnabled = useCallback((enabled: boolean) => {
-    setListeningHistoryEnabledState(enabled);
-    setSetting('listening_history_enabled', String(enabled)).catch((e: unknown) =>
-      console.warn('Failed to save listening_history_enabled:', errorMessage(e))
-    );
-  }, []);
-
-  const setDesktopNotificationsEnabled = useCallback((enabled: boolean) => {
-    setDesktopNotificationsEnabledState(enabled);
-    setSetting('desktop_notifications_enabled', String(enabled)).catch((e: unknown) =>
-      console.warn('Failed to save desktop_notifications_enabled:', errorMessage(e))
-    );
-  }, []);
-
-  const handleToggleCloseToTray = useCallback(async (enabled: boolean) => {
-    setCloseToTray(enabled);
-    try {
-      await setSetting('close_to_tray', String(enabled));
-      showMessage(
-        enabled
-          ? loc.notifications.minimizeTrayOn
-          : loc.notifications.minimizeTrayOff
-      );
-    } catch (e: unknown) {
-      console.warn('Failed to save close_to_tray:', errorMessage(e));
-    }
-  }, [loc.notifications.minimizeTrayOff, loc.notifications.minimizeTrayOn, showMessage]);
-
-  const handleToggleAutoFetchCoversBg = useCallback(async (enabled: boolean) => {
-    setAutoFetchCoversBg(enabled);
-    try {
-      await setSetting('auto_fetch_covers_bg', String(enabled));
-    } catch (e: unknown) {
-      console.warn('Failed to save auto_fetch_covers_bg:', errorMessage(e));
-    }
-  }, []);
-
   return {
     closeToTray,
-    setCloseToTray,
     handleToggleCloseToTray,
     autoFetchCoversBg,
-    setAutoFetchCoversBg,
     handleToggleAutoFetchCoversBg,
     listeningHistoryEnabled,
     setListeningHistoryEnabled,
-    setListeningHistoryEnabledState,
     albumPlaybackMode,
     setAlbumPlaybackMode,
     volumeOsdPosition,
     setVolumeOsdPosition,
     instantVolume,
     setInstantVolume,
-    buttonGlowEnabled,
-    setButtonGlowEnabled,
     desktopNotificationsEnabled,
     setDesktopNotificationsEnabled,
-    setDesktopNotificationsEnabledState,
   };
 }

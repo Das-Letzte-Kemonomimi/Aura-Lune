@@ -14,6 +14,7 @@ This file holds the rules for the whole repository. Before you edit a file, also
 
 Read these when the task needs them:
 
+- [`DESIGN.md`](DESIGN.md): how the interface should look (colours, type, layout, components, do's and don'ts); read it before any visible change
 - [`docs/developer/README.md`](docs/developer/README.md): index of module maps, hook lists, the test matrix and updater design
 - [`docs/developer/agent-pipelines.md`](docs/developer/agent-pipelines.md): IPC codegen, changelog and verification workflows, end to end
 - [`docs/developer/release-pipeline.md`](docs/developer/release-pipeline.md): releases and the `dev` → `main` merge

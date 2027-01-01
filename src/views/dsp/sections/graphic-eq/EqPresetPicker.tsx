@@ -8,7 +8,7 @@ import { presetLabel } from '../../../../utils/dspPresetLabels';
 import { groupEqPresets } from '../../../../utils/eqPresetGroups';
 import { EqMiniCurve } from '../../../../components/eq/EqMiniCurve';
 
-export interface EqPresetPickerProps {
+interface EqPresetPickerProps {
   loc: Translations;
   presets: readonly EqualizerPreset[];
   /** Id of the active preset: a listed id, the `custom` sentinel, or an unknown id. */
@@ -18,9 +18,8 @@ export interface EqPresetPickerProps {
   onSelect: (presetId: string) => void;
 }
 
-interface GalleryBodyProps extends Omit<EqPresetPickerProps, 'currentBands'> {
+interface GalleryBodyProps extends EqPresetPickerProps {
   isCustom: boolean;
-  currentBands: readonly number[];
   onPicked: () => void;
 }
 
@@ -54,9 +53,7 @@ const GalleryBody: React.FC<GalleryBodyProps> = ({ loc, presets, selectedId, isC
         const heading = loc.dsp.eqPresetCategory[group.category];
         return (
           <section key={group.category} aria-label={heading}>
-            <div aria-hidden="true" className="label-caps mb-1.5 px-1">
-              {heading}
-            </div>
+            <h3 className="label-caps mb-1.5 px-1">{heading}</h3>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               {group.presets.map((preset) => {
                 const name = presetLabel(loc, 'eq', preset.id, preset.name);
@@ -112,7 +109,7 @@ export const EqPresetPicker: React.FC<EqPresetPickerProps> = ({ loc, presets, se
             <EqMiniCurve bands={currentBands} className="h-5" />
           </span>
           {selectedLabel}
-          <ChevronDown className={cn('text-fg-muted motion-safe:transition-transform motion-safe:duration-200', open && 'rotate-180')} />
+          <ChevronDown className={cn('text-fg-muted motion-safe:transition-transform', open && 'rotate-180')} />
         </Button>
       }
     >

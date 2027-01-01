@@ -7,6 +7,11 @@
 //! - release candidates are returned for confirmation when the match is ambiguous,
 //! - covers are downloaded from Cover Art Archive and cached locally.
 
+#![cfg_attr(
+    not(test),
+    warn(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 pub mod acoustid;
 pub mod autoeq;
 pub mod cover_archive;
@@ -21,6 +26,7 @@ pub mod lyrics;
 pub mod musicbrainz;
 mod musicbrainz_credits;
 pub mod net_guard;
+pub mod single_flight;
 pub mod text;
 
 pub use acoustid::*;

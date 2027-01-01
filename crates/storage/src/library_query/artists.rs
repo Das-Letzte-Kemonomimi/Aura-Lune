@@ -35,7 +35,7 @@ const RUNNING_ORDER: &str = "COALESCE(NULLIF(t.disc_no, 0), 1), COALESCE(t.track
 impl Database {
     /// Every artist with totals. A track without credits counts for the artist its tag names.
     pub async fn list_library_artists(&self) -> Result<Vec<ArtistSummary>, StorageError> {
-        let artists = sqlx::query_as(
+        Ok(sqlx::query_as(
             r#"
             WITH credits(name, track_id, own) AS (
                 SELECT ar.name, ta.track_id, ta.role = 'primary'
@@ -62,8 +62,7 @@ impl Database {
         )
         .bind(UNKNOWN_ALBUM)
         .fetch_all(&self.pool)
-        .await?;
-        Ok(artists)
+        .await?)
     }
 
     /// The tracks of the artist with this [`ArtistSummary::name`].

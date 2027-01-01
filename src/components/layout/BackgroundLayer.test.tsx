@@ -102,7 +102,8 @@ describe('BackgroundLayer', () => {
       <BackgroundLayer themeBgImage={url} themeBlur={0} themeOverlay={0.4} />,
     );
 
-    const bg = container.querySelector('.anime-bg-layer') as HTMLElement | null;
-    expect(bg?.className).toContain('filter-none');
+    const image = container.querySelector<HTMLElement>('.anime-bg-image');
+    expect(image?.style.backgroundImage).toContain(url);
+    expect(image?.className).toContain('filter-none');
   });
 });

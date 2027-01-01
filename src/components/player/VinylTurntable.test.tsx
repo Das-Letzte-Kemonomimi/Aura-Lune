@@ -1,8 +1,10 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/react';
 import { VinylTurntable } from './VinylTurntable';
+import { getTranslations } from '../../i18n';
 import { installFakeRaf, type FakeRaf } from '../../test/canvasMock';
 
+const loc = getTranslations('en');
 let raf: FakeRaf;
 
 afterEach(() => {
@@ -11,41 +13,41 @@ afterEach(() => {
 });
 
 const platter = (container: HTMLElement) =>
-  container.querySelector('[data-testid="vinyl-platter"]') as HTMLDivElement | null;
+  container.querySelector<HTMLDivElement>('[data-testid="vinyl-platter"]');
 
 describe('VinylTurntable', () => {
   it('spins the platter while playing', () => {
     raf = installFakeRaf();
-    const { container } = render(<VinylTurntable isPlaying />);
+    const { container } = render(<VinylTurntable loc={loc} isPlaying />);
     for (let i = 0; i < 30; i++) raf.step(16);
     expect(platter(container)?.style.transform).toMatch(/^rotate\(/);
     expect(raf.pending()).toBe(1);
   });
 
-  it('does not restart its loop when tempo/rate change (regression: effect depended on target speed)', () => {
+  it('does not restart its loop when the speed changes (regression: effect depended on target speed)', () => {
     raf = installFakeRaf();
-    const { rerender } = render(<VinylTurntable isPlaying engine="RubberBand" tempo={1} />);
+    const { rerender } = render(<VinylTurntable loc={loc} isPlaying speed={1} />);
     raf.step();
     expect(raf.pending()).toBe(1);
-    rerender(<VinylTurntable isPlaying engine="RubberBand" tempo={1.4} />);
+    rerender(<VinylTurntable loc={loc} isPlaying speed={1.4} />);
     expect(raf.pending()).toBe(1);
   });
 
   it('stops its loop completely once the platter has come to rest', () => {
     raf = installFakeRaf();
-    const { rerender } = render(<VinylTurntable isPlaying />);
+    const { rerender } = render(<VinylTurntable loc={loc} isPlaying />);
     for (let i = 0; i < 40; i++) raf.step(16);
-    rerender(<VinylTurntable isPlaying={false} />);
+    rerender(<VinylTurntable loc={loc} isPlaying={false} />);
     for (let i = 0; i < 600 && raf.pending() > 0; i++) raf.step(16);
     expect(raf.pending()).toBe(0);
 
-    rerender(<VinylTurntable isPlaying />);
+    rerender(<VinylTurntable loc={loc} isPlaying />);
     expect(raf.pending()).toBe(1);
   });
 
-  it('shows the effective RPM from tempo*rate when a DSP engine is active', () => {
+  it('shows the effective RPM', () => {
     raf = installFakeRaf();
-    const { getByText } = render(<VinylTurntable isPlaying engine="RubberBand" tempo={1.5} rate={1} />);
+    const { getByText } = render(<VinylTurntable loc={loc} isPlaying speed={1.5} />);
     expect(getByText('50.0 RPM')).toBeTruthy();
   });
 
@@ -53,31 +55,31 @@ describe('VinylTurntable', () => {
     const onTogglePlayPause = vi.fn();
     const { getByRole } = render(
       <VinylTurntable
-        currentLang="en"
+        loc={loc}
         isPlaying={false}
         trackTitle="Rain and Cappuccino"
         artistName="Yorushika"
         onTogglePlayPause={onTogglePlayPause}
       />,
     );
-    fireEvent.click(getByRole('button', { name: 'Play • Yorushika - Rain and Cappuccino' }));
+    fireEvent.click(getByRole('button', { name: 'Play · Yorushika - Rain and Cappuccino' }));
     expect(onTogglePlayPause).toHaveBeenCalledOnce();
   });
 
   it('switches to 45 RPM without resizing the record', () => {
     const onRpmChange = vi.fn();
-    const { getByRole, getByTestId, rerender } = render(<VinylTurntable isPlaying={false} rpm={33} onRpmChange={onRpmChange} />);
+    const { getByRole, getByTestId, rerender } = render(<VinylTurntable loc={loc} isPlaying={false} rpm={33} onRpmChange={onRpmChange} />);
     const size33 = getByTestId('vinyl-record').style.width;
-    fireEvent.click(getByRole('button', { name: '45' }));
+    fireEvent.click(getByRole('tab', { name: '45' }));
     expect(onRpmChange).toHaveBeenCalledWith(45);
 
-    rerender(<VinylTurntable isPlaying={false} rpm={45} onRpmChange={onRpmChange} />);
-    expect(getByRole('button', { name: '45' }).getAttribute('aria-pressed')).toBe('true');
+    rerender(<VinylTurntable loc={loc} isPlaying={false} rpm={45} onRpmChange={onRpmChange} />);
+    expect(getByRole('tab', { name: '45' }).getAttribute('aria-selected')).toBe('true');
     expect(getByTestId('vinyl-record').style.width).toBe(size33);
   });
 
   it('puts the BPM and the DSP path in the speed readout tooltip', () => {
-    const { getByText } = render(<VinylTurntable isPlaying={false} bpm={120} dspTitle="Direct Bypass" />);
+    const { getByText } = render(<VinylTurntable loc={loc} isPlaying={false} bpm={120} dspTitle="Direct Bypass" />);
     const title = getByText('33⅓ RPM').getAttribute('title') ?? '';
     expect(title).toContain('120 BPM');
     expect(title).toContain('Direct Bypass');
@@ -87,18 +89,18 @@ describe('VinylTurntable', () => {
     const armAngle = (root: HTMLElement) =>
       parseFloat((root.querySelector('[data-testid="vinyl-tonearm"]') as HTMLDivElement).style.transform.replace('rotate(', ''));
 
-    const { container, rerender } = render(<VinylTurntable isPlaying progress={0} />);
+    const { container, rerender } = render(<VinylTurntable loc={loc} isPlaying progress={0} />);
     const atStart = armAngle(container);
-    rerender(<VinylTurntable isPlaying progress={0.9} />);
+    rerender(<VinylTurntable loc={loc} isPlaying progress={0.9} />);
     expect(armAngle(container)).toBeGreaterThan(atStart);
 
-    rerender(<VinylTurntable isPlaying={false} progress={0.9} />);
+    rerender(<VinylTurntable loc={loc} isPlaying={false} progress={0.9} />);
     expect(armAngle(container)).toBe(0);
   });
 
   it('renders the cover on the record label and can fade its controls', () => {
     const { getByTestId, getByText } = render(
-      <VinylTurntable variant="stage" chromeVisible={false} isPlaying={false} coverUrl="cover.jpg" />,
+      <VinylTurntable loc={loc} chromeVisible={false} isPlaying={false} coverUrl="cover.jpg" />,
     );
     expect(getByTestId('vinyl-label-cover').getAttribute('src')).toBe('cover.jpg');
     expect(getByText('33⅓').closest('div.transition-opacity')?.className).toContain('opacity-0');

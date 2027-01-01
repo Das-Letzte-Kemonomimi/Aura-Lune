@@ -14,23 +14,23 @@ import {
   Trash2,
   X,
 } from '../../../components/ui/icons';
-import type { DspEngineType, PlaybackStatus } from '../../../types/player';
+import type { DspEngineType } from '../../../types/player';
 import { DSP_ENGINE_NAMES } from '../../../utils/dspEngines';
 import type { PlayerViewProps } from '../PlayerView';
 import { MenuItem, Popover, SegmentedControl } from '../../../components/ui';
 import { useTrimToFit } from '../../../hooks/useTrimToFit';
 import { currentPositionMs } from '../../../state/livePlayback';
 import { fmt } from '../../../utils/fmt';
+import { formatTime, formatTimeMs } from '../../../utils/timeFormat';
 import { KitButton, KitGroup } from './kit';
 
 export type PlayerToolsRowProps = Pick<
   PlayerViewProps,
   | 'loc'
+  | 'status'
   | 'activeTrackId'
   | 'currentBookmark'
   | 'currentTrackBookmarks'
-  | 'formatTime'
-  | 'formatTimeMs'
   | 'handleDeleteBookmark'
   | 'handleEngineChange'
   | 'handleOpenCreateStemProject'
@@ -50,9 +50,7 @@ export type PlayerToolsRowProps = Pick<
   | 'setLoopPointA'
   | 'setLoopPointB'
   | 'showMessage'
-> & {
-  status: PlaybackStatus;
-};
+>;
 
 /** What the row gives up to stay on one line: the names next to icons, then the single line itself. */
 const TRIM_STEPS = ['', 'names', 'names wrap'] as const;
@@ -73,8 +71,6 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
   activeTrackId,
   currentBookmark,
   currentTrackBookmarks,
-  formatTime,
-  formatTimeMs,
   handleDeleteBookmark,
   handleEngineChange,
   handleOpenCreateStemProject,
@@ -111,39 +107,30 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
     }
     setIsBookmarksModalOpen(true);
   };
-  /** Closes the Analysis menu, then opens the dialog. */
-  const openFromMenu = (setOpen: (open: boolean) => void) => () => {
-    closeAnalysis();
-    setOpen(true);
-  };
+  const pointsLabel = pointCount > 0 ? fmt(loc.player.bookmarksModalTitle, String(pointCount)) : loc.player.bookmarkOptions;
+  const loopPoints = [
+    { name: 'A', value: loopPointA, set: setLoopPointA, title: loc.player.setPointAAtCurrent, message: loc.player.pointAUpdatedMsg },
+    { name: 'B', value: loopPointB, set: setLoopPointB, title: loc.player.setPointBAtCurrent, message: loc.player.pointBUpdatedMsg },
+  ];
 
   return (
     <div ref={rowRef} className="group/tools flex min-w-0 items-center gap-2 border-t border-black/35 px-3 py-1 data-[trim~=wrap]:flex-wrap">
       <KitGroup label={loc.player.loopAB}>
-        <KitButton
-          pressed={loopPointA !== null}
-          onClick={() => {
-            const pos = currentPositionMs(status.position_ms);
-            setLoopPointA(pos);
-            showMessage(fmt(loc.player.pointAUpdatedMsg, formatTimeMs(pos)));
-          }}
-          title={loopPointA !== null ? `A ${formatTimeMs(loopPointA)}\n${loc.player.setPointAAtCurrent}` : loc.player.setPointAAtCurrent}
-          className="font-bold"
-        >
-          A
-        </KitButton>
-        <KitButton
-          pressed={loopPointB !== null}
-          onClick={() => {
-            const pos = currentPositionMs(status.position_ms);
-            setLoopPointB(pos);
-            showMessage(fmt(loc.player.pointBUpdatedMsg, formatTimeMs(pos)));
-          }}
-          title={loopPointB !== null ? `B ${formatTimeMs(loopPointB)}\n${loc.player.setPointBAtCurrent}` : loc.player.setPointBAtCurrent}
-          className="font-bold"
-        >
-          B
-        </KitButton>
+        {loopPoints.map(({ name, value, set, title, message }) => (
+          <KitButton
+            key={name}
+            pressed={value !== null}
+            onClick={() => {
+              const pos = currentPositionMs(status.position_ms);
+              set(pos);
+              showMessage(fmt(message, formatTimeMs(pos)));
+            }}
+            title={value !== null ? `${name} ${formatTimeMs(value)}\n${title}` : title}
+            className="font-bold"
+          >
+            {name}
+          </KitButton>
+        ))}
         <KitButton icon={<Scissors />} title={loc.player.editLoopTooltip} onClick={() => setIsLoopEditorOpen(true)}>
           <Name>{loc.practice.editLoop}</Name>
         </KitButton>
@@ -183,13 +170,13 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
           />
         )}
         <KitButton
-          aria-label={pointCount > 0 ? fmt(loc.player.bookmarksModalTitle, String(pointCount)) : loc.player.bookmarkOptions}
-          title={pointCount > 0 ? fmt(loc.player.bookmarksModalTitle, String(pointCount)) : loc.player.bookmarkOptions}
+          aria-label={pointsLabel}
+          title={pointsLabel}
           aria-haspopup="dialog"
           onClick={openPoints}
           className="gap-0.5 px-1"
         >
-          {pointCount > 0 && <span className="font-mono font-bold text-lit-amber">{pointCount}</span>}
+          {pointCount > 0 && <span className="font-mono font-bold text-lit-amber tabular-nums">{pointCount}</span>}
           <ChevronDown className="size-3" />
         </KitButton>
       </KitGroup>
@@ -214,6 +201,7 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
         <Popover
           open={analysisOpen}
           onClose={closeAnalysis}
+          closeOnSelect
           fixed
           label={loc.nav.analysisBtn}
           className="min-w-52"
@@ -230,13 +218,13 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
             </KitButton>
           }
         >
-          <MenuItem icon={<Activity size={15} />} title={loc.nav.keyBpmTitle} onClick={openFromMenu(setIsKeyBpmModalOpen)}>
+          <MenuItem icon={<Activity />} title={loc.nav.keyBpmTitle} onClick={() => setIsKeyBpmModalOpen(true)}>
             {loc.nav.keyBpmBtn}
           </MenuItem>
-          <MenuItem icon={<BarChart2 size={15} />} title={loc.nav.analysisTitle} onClick={openFromMenu(setIsAnalysisModalOpen)}>
+          <MenuItem icon={<BarChart2 />} title={loc.nav.analysisTitle} onClick={() => setIsAnalysisModalOpen(true)}>
             {loc.nav.analysisBtn}
           </MenuItem>
-          <MenuItem icon={<Disc3 size={15} />} title={`${loc.nav.harmonicSuggester} (Camelot & BPM)`} onClick={openFromMenu(setIsHarmonicSuggesterOpen)}>
+          <MenuItem icon={<Disc3 />} title={`${loc.nav.harmonicSuggester} (Camelot & BPM)`} onClick={() => setIsHarmonicSuggesterOpen(true)}>
             {loc.nav.harmonicDj}
           </MenuItem>
         </Popover>
@@ -272,5 +260,3 @@ export const PlayerToolsRow: React.FC<PlayerToolsRowProps> = React.memo(({
     </div>
   );
 });
-
-PlayerToolsRow.displayName = 'PlayerToolsRow';

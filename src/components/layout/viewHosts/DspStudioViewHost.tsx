@@ -19,10 +19,8 @@ export function DspStudioViewHost() {
 
   return (
     <DspStudioView
-      uiScale={prefs.uiScale}
       loc={prefs.loc}
       language={prefs.language}
-      currentLang={prefs.language}
       status={playback.status}
       activeTrackKeyBpm={playback.activeTrackKeyBpm}
       dspAutoStartup={dsp.dspAutoStartup}

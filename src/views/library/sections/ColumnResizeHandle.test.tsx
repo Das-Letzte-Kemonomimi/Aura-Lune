@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
-import { ColumnResizeHandle, type ColumnResizeHandleProps } from './ColumnResizeHandle';
+import type { TrackTableFit } from '../../../components/track-table/useTrackTableFit';
+import { ColumnResizeHandle } from './ColumnResizeHandle';
 import type { LibraryColumnId } from './libraryColumnsModel';
 
 const shown: LibraryColumnId[] = ['index', 'title', 'artist', 'duration', 'actions'];
@@ -28,7 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderHandle(props: Partial<ColumnResizeHandleProps> = {}) {
+function renderHandle(fit: Partial<TrackTableFit> = {}) {
   const tableRef = createRef<HTMLDivElement>();
   const onCommit = vi.fn();
   const onSort = vi.fn();
@@ -38,13 +39,8 @@ function renderHandle(props: Partial<ColumnResizeHandleProps> = {}) {
         <ColumnResizeHandle
           id="artist"
           label="Resize column: Artist"
-          edge="start"
-          shown={shown}
-          widths={{}}
-          available={2000}
-          tableRef={tableRef}
+          fit={{ shown, hiddenByFit: [], widths: {}, available: 2000, leadingTrack: '', template: '', tableRef, ...fit }}
           onCommit={onCommit}
-          {...props}
         />
       </div>
     </div>,

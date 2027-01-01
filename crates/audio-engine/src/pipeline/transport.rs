@@ -1,14 +1,10 @@
 //! Playback control: play/pause/stop, seeking and position.
 
-use super::fades::MICRO_FADE;
+use super::fades::{FadeToken, MICRO_FADE, SILENT_LEVEL};
 use super::*;
 
-pub(super) struct PreparedPlayback {
-    pub pipeline: gst::Pipeline,
-    pub volume: gst::Element,
-    pub target_vol: f64,
-    pub deferred_seek: bool,
-}
+/// How long the pipeline may take to preroll before a seek is left to `MessageView::AsyncDone`.
+const PREROLL_TIMEOUT: gst::ClockTime = gst::ClockTime::from_mseconds(1500);
 
 #[derive(Default)]
 struct HoldState {
@@ -57,120 +53,93 @@ impl Holds {
 }
 
 impl AudioEngine {
-    /// Transitions the pipeline to `Paused` and attempts to seek to `pos` within `timeout`.
-    /// Returns `Ok(true)` if the seek completed synchronously, or `Ok(false)` if preroll has not
-    /// completed yet so the caller can keep `pending_seek` for `MessageView::AsyncDone`.
-    pub(super) fn preroll_and_seek_unlocked(
-        pipeline: &gst::Pipeline,
-        pos: Duration,
-        timeout: Duration,
-    ) -> Result<bool, AudioEngineError> {
+    /// Prerolls the pipeline and moves the source loaded now to `pos`, silently. `false` when it is
+    /// not ready yet: the seek then waits, muted, for `MessageView::AsyncDone`.
+    pub(super) fn preroll_at(&self, pos: Duration) -> Result<bool, AudioEngineError> {
+        let pipeline = &self.graph.pipeline;
+        let source_gen = self.source_gen.load(Ordering::SeqCst);
         pipeline.set_state(gst::State::Paused)?;
-        let (state_res, current, pending) =
-            pipeline.state(gst::ClockTime::from_mseconds(timeout.as_millis() as u64));
-        debug!(
-            "Preroll before initial seek {:?}: {:?} (current={:?}, pending={:?})",
-            pos, state_res, current, pending
-        );
-        let position_ns = gst::ClockTime::from_nseconds(pos.as_nanos() as u64);
-        if let Err(err) = pipeline.seek_simple(
-            gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT,
-            position_ns,
-        ) {
-            debug!(
-                "Initial seek to {:?} deferred until preroll AsyncDone: {:?}",
-                pos, err
-            );
-            return Ok(false);
+        let preroll = pipeline.state(PREROLL_TIMEOUT);
+        debug!("Preroll before initial seek {pos:?}: {preroll:?}");
+        let seeked = elements::flush_seek(pipeline, pos);
+        if let Err(err) = &seeked {
+            debug!("Initial seek to {pos:?} deferred until preroll AsyncDone: {err:?}");
+        } else {
+            let _ = pipeline.state(gst::ClockTime::from_mseconds(1000));
         }
-        let _ = pipeline.state(gst::ClockTime::from_mseconds(1000));
-        Ok(true)
+
+        let mut inner = self.inner.lock_safe();
+        if self.source_gen.load(Ordering::SeqCst) == source_gen {
+            if seeked.is_ok() {
+                inner.transport.rebase(pos, pos);
+                inner.transport.pending_seek = None;
+                inner.transport.muted_for_seek_since = None;
+            } else {
+                inner.transport.defer_seek(pos);
+            }
+        }
+        Ok(seeked.is_ok())
     }
 
-    /// Ensures a URI is loaded (from the active queue item if needed) and applies any deferred
-    /// initial seek silently in `State::Paused` before transitioning the sink to `Playing`.
-    pub(super) fn prepare_for_playback(
+    /// Starts playback for the fade `fade_gen`, at the user's volume or `silent`. Ensures a URI is
+    /// loaded (from the active queue item if needed) and applies any stored initial seek silently in
+    /// `State::Paused` before transitioning the sink to `Playing`.
+    ///
+    /// `None` when the volume is not the caller's to move: nothing was started, or the output stays
+    /// muted until a seek has landed.
+    pub(super) fn start_pipeline(
         &self,
-        initial_volume_zero: bool,
-    ) -> Result<Option<PreparedPlayback>, AudioEngineError> {
-        let (uri_to_load, deferred_seek) = {
+        fade_gen: u64,
+        silent: bool,
+    ) -> Result<Option<FadeToken>, AudioEngineError> {
+        let to_load = {
             let mut inner = self.inner.lock_safe();
-            if inner.source.current_uri.is_none() {
-                (
-                    self.queue
-                        .lock_safe()
-                        .current_item()
-                        .map(|it| it.uri.clone()),
-                    inner.transport.pending_seek.take(),
-                )
-            } else {
-                (None, None)
-            }
+            let item = match inner.source.current_uri {
+                Some(_) => None,
+                None => self.current_item(),
+            };
+            item.map(|item| (item.uri, inner.transport.pending_seek.take()))
         };
-
-        if let Some(uri) = uri_to_load
-            && !self.load_for_playback(&uri, deferred_seek)?
+        if let Some((uri, resume_at)) = to_load
+            && !self.load_for_playback(&uri, resume_at)?
         {
             return Ok(None);
         }
 
-        let (pipeline, pending_seek, start_source_gen) = {
+        let pending_seek = {
+            let mut inner = self.inner.lock_safe();
+            if inner.source.current_uri.is_none() {
+                debug!("No file loaded and no active track in the queue; nothing to play");
+                return Ok(None);
+            }
+            inner.transport.pending_seek.take()
+        };
+        // A device unplugged (or plugged back in) since the last stream is picked up here.
+        if self.graph.pipeline.current_state() == gst::State::Null {
+            self.apply_output_target();
+        }
+        if let Some(pos) = pending_seek {
+            self.preroll_at(pos)?;
+        }
+
+        let is_muted = {
             let mut inner = self.inner.lock_safe();
             if inner.source.current_uri.is_none() {
                 return Ok(None);
             }
-            (
-                inner.pipeline.clone(),
-                inner.transport.pending_seek.take(),
-                inner.transport.source_gen,
-            )
-        };
-
-        // A device unplugged (or plugged back in) since the last stream is picked up here.
-        if pipeline.current_state() == gst::State::Null {
-            self.apply_output_target(&self.output_elements().1);
-        }
-
-        let mut is_deferred = false;
-        if let Some(pos) = pending_seek {
-            if Self::preroll_and_seek_unlocked(&pipeline, pos, Duration::from_millis(1500))? {
-                let mut inner = self.inner.lock_safe();
-                if inner.transport.source_gen == start_source_gen {
-                    inner.transport.base_media_pos = pos;
-                    inner.transport.base_sink_pts = pos;
-                    inner.transport.deferred_seek_muted = false;
-                    inner.transport.deferred_seek_started_at = None;
-                }
+            let is_muted = inner.transport.muted_for_seek_since.is_some();
+            self.set_fade_level(if silent || is_muted {
+                0.0
             } else {
-                let mut inner = self.inner.lock_safe();
-                if inner.transport.source_gen == start_source_gen {
-                    // Keep the seek target and stay muted until `MessageView::AsyncDone`.
-                    inner.transport.pending_seek = Some(pos);
-                    inner.transport.base_media_pos = pos;
-                    inner.transport.base_sink_pts = pos;
-                    inner.transport.deferred_seek_muted = true;
-                    inner.transport.deferred_seek_started_at = Some(Instant::now());
-                    is_deferred = true;
-                }
-            }
-        }
-
-        let target_vol = self.fade_level();
-        let mut inner = self.inner.lock_safe();
-        if inner.source.current_uri.is_none() {
-            return Ok(None);
-        }
-        let muted = initial_volume_zero || inner.transport.deferred_seek_muted || is_deferred;
-        inner
-            .volume
-            .set_property("volume", if muted { 0.0f64 } else { target_vol });
-        inner.transport.state = PlaybackState::Playing;
-        Ok(Some(PreparedPlayback {
-            pipeline: inner.pipeline.clone(),
-            volume: inner.volume.clone(),
-            target_vol,
-            deferred_seek: inner.transport.deferred_seek_muted,
-        }))
+                self.fade_level()
+            });
+            inner.transport.state = PlaybackState::Playing;
+            is_muted
+        };
+        let token = self.fade_token(fade_gen);
+        // Outside the `inner` mutex: opening the output can take a while.
+        self.graph.pipeline.set_state(gst::State::Playing)?;
+        Ok((!is_muted).then_some(token))
     }
 
     /// Loads `uri` for a Play that found nothing loaded, to start at `resume_at`. `false` when it
@@ -193,8 +162,7 @@ impl AudioEngine {
             && held != Some(PlaybackState::Stopped)
         {
             inner.transport.pending_seek = Some(pos);
-            inner.transport.base_media_pos = pos;
-            inner.transport.base_sink_pts = pos;
+            inner.transport.rebase(pos, pos);
         }
         loaded?;
         let Some(held) = held else {
@@ -202,7 +170,7 @@ impl AudioEngine {
         };
         inner.transport.state = held;
         // The load may have cut short the fade-out of the pause.
-        inner.volume.set_property("volume", self.fade_level());
+        self.set_fade_level(self.fade_level());
         info!("The track is loaded but not started: the player is {held:?}");
         Ok(false)
     }
@@ -214,25 +182,19 @@ impl AudioEngine {
     }
 
     fn start_playing(&self) -> Result<(), AudioEngineError> {
-        let current_gen = self.bump_fade_generation();
-        let Some(prep) = self.prepare_for_playback(false)? else {
-            debug!("No file loaded and no active track in the queue; skipping play");
-            return Ok(());
-        };
-        prep.pipeline.set_state(gst::State::Playing)?;
-        if !prep.deferred_seek && self.fade_generation.load(Ordering::SeqCst) == current_gen {
-            prep.volume.set_property("volume", self.fade_level());
-            debug!(
-                "Pipeline state changed to Playing (volume: {:.2})",
-                self.volume()
-            );
+        let fade_gen = self.bump_fade_generation();
+        if let Some(token) = self.start_pipeline(fade_gen, false)?
+            && token.is_current()
+        {
+            self.set_fade_level(self.fade_level());
+            debug!("Playing (volume: {:.2})", self.volume());
         }
         Ok(())
     }
 
     /// How long the next track fades in when it could not be joined to the one before.
     pub(super) fn fade_in_after_move(&self) -> Duration {
-        if self.volume() <= 0.001 {
+        if self.volume() <= SILENT_LEVEL {
             return Duration::ZERO;
         }
         Duration::from_millis(self.crossfade_duration_ms() / 2)
@@ -255,8 +217,7 @@ impl AudioEngine {
             Some(PlaybackState::Stopped) => self.stop()?,
             Some(_) => self.pause()?,
         }
-        self.volume_element
-            .set_property("volume", self.fade_level());
+        self.set_fade_level(self.fade_level());
         Ok(false)
     }
 
@@ -269,7 +230,7 @@ impl AudioEngine {
         };
         inner.transport.state = held;
         // The load may have cut short the fade-out of the pause.
-        inner.volume.set_property("volume", self.fade_level());
+        self.set_fade_level(self.fade_level());
         info!("The next track is loaded but not started: the player is {held:?}");
         true
     }
@@ -281,35 +242,21 @@ impl AudioEngine {
         }
 
         self.holds.lift();
-        let current_gen = self.bump_fade_generation();
-        let Some(prep) = self.prepare_for_playback(true)? else {
-            debug!("No file loaded and no active track in the queue; skipping play_with_fade");
+        let fade_gen = self.bump_fade_generation();
+        let Some(token) = self.start_pipeline(fade_gen, true)? else {
             return Ok(());
         };
-        let token = self.fade_token(current_gen);
-
-        // Change the pipeline state outside the `inner` mutex
-        prep.pipeline.set_state(gst::State::Playing)?;
-
-        if prep.deferred_seek {
-            return Ok(());
-        }
-
-        let finished = MICRO_FADE.run(|t| {
-            if !token.is_current() {
-                return false;
+        let target_level = self.fade_level();
+        MICRO_FADE.run(|t| {
+            if token.is_current() {
+                self.set_fade_level(target_level * t);
             }
-            prep.volume.set_property("volume", prep.target_vol * t);
-            true
+            token.is_current()
         });
-        if !finished {
-            return Ok(());
-        }
         if token.is_current() {
-            prep.volume.set_property("volume", self.fade_level());
+            self.set_fade_level(self.fade_level());
+            debug!("Playing after a micro fade-in");
         }
-
-        debug!("Pipeline state changed to Playing with a micro fade-in");
         Ok(())
     }
 
@@ -317,12 +264,8 @@ impl AudioEngine {
     pub fn pause(&self) -> Result<(), AudioEngineError> {
         self.holds.hold(PlaybackState::Paused);
         self.bump_fade_generation();
-        let pipeline = {
-            let mut inner = self.inner.lock_safe();
-            inner.transport.state = PlaybackState::Paused;
-            inner.pipeline.clone()
-        };
-        pipeline.set_state(gst::State::Paused)?;
+        self.inner.lock_safe().transport.state = PlaybackState::Paused;
+        self.graph.pipeline.set_state(gst::State::Paused)?;
         debug!("Pipeline state changed to Paused");
         Ok(())
     }
@@ -334,27 +277,17 @@ impl AudioEngine {
         }
 
         self.holds.hold(PlaybackState::Paused);
-        let current_gen = self.bump_fade_generation();
-        let (pipeline, volume, target_vol, start_source_gen) = {
-            let inner = self.inner.lock_safe();
-            (
-                inner.pipeline.clone(),
-                inner.volume.clone(),
-                self.fade_level(),
-                inner.transport.source_gen,
-            )
-        };
-
+        let fade_gen = self.bump_fade_generation();
+        let token = self.fade_token(fade_gen);
+        let source_gen = self.source_gen.load(Ordering::SeqCst);
+        let start_level = self.fade_level();
         MICRO_FADE.run(|t| {
-            if self.source_gen.load(Ordering::SeqCst) != start_source_gen
-                || self.fade_generation.load(Ordering::SeqCst) != current_gen
-            {
-                return false;
+            if token.is_current() {
+                self.set_fade_level(start_level * (1.0 - t));
             }
-            volume.set_property("volume", target_vol * (1.0 - t));
-            true
+            token.is_current()
         });
-        let source_changed = self.source_gen.load(Ordering::SeqCst) != start_source_gen;
+        let source_changed = self.source_gen.load(Ordering::SeqCst) != source_gen;
         // The listener has picked another song, or pressed Play or Stop since.
         if self.holds.last() != Some(PlaybackState::Paused) {
             return Ok(());
@@ -374,14 +307,14 @@ impl AudioEngine {
         // Again, for a track that ended during the fade.
         self.holds.hold(PlaybackState::Paused);
 
-        pipeline.set_state(gst::State::Paused)?;
+        self.graph.pipeline.set_state(gst::State::Paused)?;
         {
             let mut inner = self.inner.lock_safe();
             inner.transport.state = PlaybackState::Paused;
-            if !inner.transport.deferred_seek_muted
-                && self.fade_generation.load(Ordering::SeqCst) == current_gen
+            if inner.transport.muted_for_seek_since.is_none()
+                && self.fade_generation.load(Ordering::SeqCst) == fade_gen
             {
-                volume.set_property("volume", self.fade_level());
+                self.set_fade_level(self.fade_level());
             }
         }
         debug!("Pipeline state changed to Paused with a micro fade-out");
@@ -404,42 +337,24 @@ impl AudioEngine {
         self.holds.hold(PlaybackState::Stopped);
         self.bump_fade_generation();
         let _source_guard = self.source_lock.lock_safe();
-        let (pipeline, unused_reverb, unloaded) = {
+        let unloaded = {
             let mut inner = self.inner.lock_safe();
-            inner.transport.state = PlaybackState::Stopped;
-            inner.transport.cached_duration = None;
-            inner.transport.base_media_pos = Duration::ZERO;
-            inner.transport.base_sink_pts = Duration::ZERO;
-            inner.transport.pending_seek = None;
-            inner.transport.deferred_seek_muted = false;
-            inner.transport.deferred_seek_started_at = None;
-            inner.transport.source_gen = inner.transport.source_gen.wrapping_add(1);
-            self.source_gen
-                .store(inner.transport.source_gen, Ordering::SeqCst);
-            let unloaded = unload.then(|| {
-                inner.source.current_uri = None;
-                (
-                    inner.source.deck.take(),
-                    inner.source.stem_mixer_elements.take(),
-                )
-            });
-            (inner.pipeline.clone(), self.unused_reverb(&inner), unloaded)
+            self.end_source(&mut inner);
+            unload.then(|| inner.source.unload())
         };
-        self.close_output(&pipeline)?;
-        Self::park_reverb(unused_reverb);
-        let Some((deck, stems)) = unloaded else {
-            self.rebuild_deck_unlocked()?;
-            debug!("Pipeline state changed to Stopped (Null)");
-            return Ok(());
-        };
-        if let Some(deck) = deck {
-            deck.remove(&pipeline);
+        self.close_output()?;
+        match unloaded {
+            Some(unloaded) => unloaded.remove(),
+            None => self.rebuild_deck_unlocked()?,
         }
-        if let Some(stems) = stems {
-            stems.remove(&pipeline);
-        }
-        debug!("Pipeline state changed to Stopped (Null), nothing loaded");
+        debug!("Pipeline state changed to Stopped (Null)");
         Ok(())
+    }
+
+    /// Nothing plays any more. Whatever still works on the source that did sees that it is over.
+    pub(super) fn end_source(&self, inner: &mut PipelineInner) {
+        inner.transport.reset();
+        self.source_gen.fetch_add(1, Ordering::SeqCst);
     }
 
     /// Whether the listener hears something or is about to: the player plays, or it loads a track
@@ -458,8 +373,7 @@ impl AudioEngine {
 
     /// Returns the current player state.
     pub fn state(&self) -> PlaybackState {
-        let inner = self.inner.lock_safe();
-        inner.transport.state
+        self.inner.lock_safe().transport.state
     }
 }
 

@@ -1,45 +1,34 @@
-import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
-import { AlertCircle, Check, Clock, Music, Wand2 } from '../ui/icons';
-import type { Language } from '../../i18n';
+import { AlertCircle, Check, Clock } from '../ui/icons';
+import type { Language, Translations } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import { parseBoolean, usePersistedState } from '../../hooks/usePersistedState';
 import { useTimedMessage } from '../../hooks/useTimedMessage';
-import {
-  nextRomajiMode,
-} from './lyricsModel';
 import { useLyricsAutoScroll } from './useLyricsAutoScroll';
-import { useRomajiMode } from './useRomajiMode';
 import { cn } from '../../utils/cn';
 import { isRemoteUri } from '../../utils/providerUri';
 import { useStableCallback } from '../../hooks/useStableCallback';
-import { plainLines } from './lyricReadings';
-import { LyricText } from './LyricLine';
+import { LyricsBody } from './LyricsBody';
 import { LyricsDictionaryOffer } from './LyricsDictionaryOffer';
 import { LyricsHeader } from './LyricsHeader';
-import { LyricsLines } from './LyricsLines';
 import { LyricsSyncToolbar } from './LyricsSyncToolbar';
-import { cleanLineEnds, formatLrcTime, shiftLine, toLrcLine } from './karaokeModel';
+import { formatLrcTime, toLrcLine } from './karaokeModel';
 import { currentPositionMs, useLivePositionMs } from '../../state/livePlayback';
-import { Button, Callout, Spinner } from '../ui';
+import { Button, Callout } from '../ui';
 import {
   autoDistributeTrackLyrics,
-  buildLyricsTrackKey,
-  clearTrackPreviousLyrics,
-  fetchLyrics,
   fetchSingingTimes,
-  loadTrackLyrics,
+  linesToSave,
+  markLyricsSaved,
   revertAutoDistributeTrackLyrics,
-  setTrackLyrics,
+  setLineTime,
   setTrackOffsetMs,
-  useTrackLyrics,
   type LyricLineDto,
   type LyricsDto,
 } from './lyricsStore';
 import { useFollowScroll } from './useFollowScroll';
 import { useSongLyrics } from './useSongLyrics';
-
-export type { LyricLineDto, LyricsDto };
 
 interface LyricsViewProps {
   trackTitle: string;
@@ -60,8 +49,19 @@ interface LyricsViewProps {
   onClose?: () => void;
 }
 
-// Format as standard LRC
-const formatTimeLrc = (ms: number): string => `[${formatLrcTime(ms)}]`;
+/** The .lrc file goes next to the audio file, so a stream has nowhere to put it. */
+const localPath = (path: string | null | undefined) => (path && !isRemoteUri(path) ? path : null);
+
+const LOOKS = {
+  panel: {
+    frame: 'transform-gpu rounded-2xl border border-line bg-surface shadow-panel will-change-transform',
+    text: 'text-xl',
+  },
+  cinema: {
+    frame: 'bg-transparent',
+    text: 'text-2xl mask-[linear-gradient(to_bottom,transparent_0%,black_8%,black_92%,transparent_100%)]',
+  },
+};
 
 /** Stamps the target line with the current time; ticks with the position, so it is a leaf. */
 const SyncNowButton: React.FC<{
@@ -71,11 +71,45 @@ const SyncNowButton: React.FC<{
 }> = ({ label, fallbackPositionMs, onStamp }) => {
   const positionMs = useLivePositionMs(fallbackPositionMs);
   return (
-    <Button variant="primary" onClick={() => onStamp(positionMs)}>
-      <Clock /> {label}: {formatTimeLrc(positionMs)}
+    <Button variant="primary" onClick={() => onStamp(positionMs)} className="tabular-nums">
+      <Clock /> {label} [{formatLrcTime(positionMs)}]
     </Button>
   );
 };
+
+/** The line manual sync sets next. */
+const SyncTargetPanel: React.FC<{
+  loc: Translations['lyricsView'];
+  lines: LyricLineDto[];
+  target: number;
+  children: React.ReactNode;
+}> = ({ loc, lines, target, children }) => (
+  <div className="flex items-center justify-between gap-3 border-b border-line bg-tint px-4.5 py-2.5">
+    <div className="flex-1 overflow-hidden">
+      <span className="label-caps">
+        {loc.syncTargetLabel.replace('{current}', String(target + 1)).replace('{total}', String(lines.length))}
+      </span>
+      <div className="truncate text-sm font-semibold text-fg">{lines[target].text || loc.endOfLyrics}</div>
+    </div>
+    {children}
+  </div>
+);
+
+/** How saving the .lrc file or placing the lines went. */
+const LyricsNotices: React.FC<{ success: string | null; error: string | null }> = ({ success, error }) => (
+  <>
+    {success && (
+      <Callout tone="green" role="status" icon={<Check />} className="mx-4 mt-3 wrap-anywhere">
+        {success}
+      </Callout>
+    )}
+    {error && (
+      <Callout tone="danger" icon={<AlertCircle />} className="mx-4 mt-3 wrap-anywhere">
+        {error}
+      </Callout>
+    )}
+  </>
+);
 
 export const LyricsView: React.FC<LyricsViewProps> = ({
   trackTitle,
@@ -92,180 +126,107 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   onClose,
 }) => {
   const loc = getTranslations(currentLang);
-  const trackKey = useMemo(
-    () => buildLyricsTrackKey({ trackPath, trackTitle, trackArtist, trackAlbum }),
-    [trackPath, trackTitle, trackArtist, trackAlbum],
-  );
-  const { lyrics, previousLyrics, offsetMs, loading, error } = useTrackLyrics(trackKey);
-  // Both are shared with every other lyrics view on screen (player, BigScreen, desktop overlay).
-  const [romajiMode, setRomajiMode] = useRomajiMode();
+  const song = useSongLyrics({ trackPath, trackTitle, trackArtist, trackAlbum, durationSec }, fallbackPositionMs);
+  const { trackKey, lyrics, previousLyrics, offsetMs } = song;
   const [dictionaryOffered, setDictionaryOffered] = usePersistedState('auralune_lyrics_dictionary_offer', true, {
     parse: parseBoolean,
   });
-  const handleCycleRomaji = () => {
-    setRomajiMode(nextRomajiMode(romajiMode));
-    // Asking for another way to read the lyrics brings a dismissed offer back.
-    setDictionaryOffered(true);
-  };
   const [autoScroll, setAutoScroll] = useLyricsAutoScroll();
-
-  const [isSyncMode, setIsSyncMode] = useState<boolean>(false);
-  const [isPlacing, setIsPlacing] = useState(false);
-  const [syncTargetIndex, setSyncTargetIndex] = useState<number>(0);
-  const [saveSuccessMsg, showSaveSuccessMsg] = useTimedMessage();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const { browsing, resume } = useFollowScroll(scrollContainerRef, song.spot, autoScroll);
 
-  // Fetch the song lyrics (skips network/disk if already cached in the shared store for this track)
-  const loadLyrics = useCallback(
-    async (force = false) => {
-      if (!trackKey) return;
-      if (force) {
-        showSaveSuccessMsg(null);
-      }
-      await loadTrackLyrics(
-        trackKey,
-        () => fetchLyrics({ trackPath, trackTitle, trackArtist, trackAlbum, durationSec }),
-        force,
-      );
-    },
-    [trackKey, trackPath, trackTitle, trackArtist, trackAlbum, durationSec, showSaveSuccessMsg],
-  );
-
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (active) {
-        void loadLyrics(false);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [loadLyrics]);
+  const [isSyncMode, setIsSyncMode] = useState(false);
+  const [isPlacing, setIsPlacing] = useState(false);
+  const [nextToSync, setNextToSync] = useState(0);
+  const [successMessage, showSuccess] = useTimedMessage();
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const editableLines = lyrics?.lines ?? [];
+  // The last line stays the target, also when a refresh brings fewer lines.
+  const syncTarget = Math.min(nextToSync, editableLines.length - 1);
 
   const shownTrackKeyRef = useRef(trackKey);
   useEffect(() => {
     shownTrackKeyRef.current = trackKey;
-    setSyncTargetIndex(0);
-    showSaveSuccessMsg(null);
-  }, [trackKey, showSaveSuccessMsg]);
+    setNextToSync(0);
+    showSuccess(null);
+    setSaveError(null);
+  }, [trackKey, showSuccess]);
 
-  const song = useSongLyrics(lyrics, romajiMode, offsetMs, fallbackPositionMs);
-  const { browsing, resume } = useFollowScroll(scrollContainerRef, song.spot, autoScroll);
-
-  // Manual sync: set the time for a specific line
-  const handleSetLineTime = (index: number, timeMs: number) => {
-    if (!lyrics) return;
-    const newLines = [...lyrics.lines];
-    newLines[index] = shiftLine(newLines[index], Math.max(0, timeMs - offsetMs) - newLines[index].time_ms);
-    setTrackLyrics(trackKey, (prev) =>
-      prev
-        ? {
-            ...prev,
-            lines: newLines,
-            is_synced: true,
-          }
-        : prev,
-    );
-    setSyncTargetIndex(Math.min(newLines.length - 1, index + 1));
+  const stampLine = (index: number, positionMs: number) => {
+    setLineTime(trackKey, index, Math.max(0, positionMs - offsetMs));
+    setNextToSync(index + 1);
   };
 
   // Stable handlers for the memoised line rows (they read the latest state when called).
-  const handleLineClick = useStableCallback((idx: number) => {
+  const handleLineClick = useStableCallback((index: number) => {
     if (isSyncMode) {
-      setSyncTargetIndex(idx);
+      setNextToSync(index);
       return;
     }
-    const line = lyrics?.lines[idx];
-    if (!line) return;
-    onSeek(Math.max(0, line.time_ms + offsetMs));
+    onSeek(Math.max(0, song.lines[index].time_ms + offsetMs));
     resume();
   });
-  const handleSetLineTimeNow = useStableCallback((idx: number) => handleSetLineTime(idx, currentPositionMs(fallbackPositionMs)));
-
+  const handleSetLineTime = useStableCallback((index: number) =>
+    stampLine(index, currentPositionMs(fallbackPositionMs)),
+  );
 
   // Estimated line times (Auto-Sync), from the separated vocals where the track has them
-  const handleAutoDistribute = async () => {
+  const placeLinesInSong = async () => {
     if (isPlacing) return;
     setIsPlacing(true);
     const singing = await fetchSingingTimes(trackId);
     setIsPlacing(false);
     const placed = autoDistributeTrackLyrics(trackKey, durationSec, singing, song.readings);
     // The song may have changed in the meantime; the message belongs to the old one.
-    if (placed && shownTrackKeyRef.current === trackKey) {
-      showSaveSuccessMsg(loc.lyricsView.autoDistributedSuccess, 4000);
-    }
+    if (placed && shownTrackKeyRef.current === trackKey) showSuccess(loc.lyricsView.autoDistributedSuccess, 4000);
   };
+  const handleAutoDistribute = () => void placeLinesInSong();
 
-  // Revert back to the lyrics state before Auto-Distribute was clicked
-  const handleRevertAutoDistribute = () => {
-    if (!revertAutoDistributeTrackLyrics(trackKey)) return;
-    showSaveSuccessMsg(null);
-  };
-
-  // Save to a local .lrc file
-  const handleSaveLrc = async () => {
-    if (!trackPath || !lyrics || !lyrics.lines || lyrics.lines.length === 0) {
-      alert(loc.lyricsView.noLyricsFound);
-      return;
-    }
-
+  const saveLrc = async (audioPath: string, saved: LyricsDto) => {
+    setSaveError(null);
     try {
-      const lrcHeader = `[ti:${trackTitle}]\n[ar:${trackArtist}]\n[al:${trackAlbum || ''}]\n[by:Auralune - Das Letzte Kemonomimi]\n\n`;
-      const savedLines = cleanLineEnds(lyrics.lines.map((l) => shiftLine(l, offsetMs)));
-      const lrcBody = savedLines.map(toLrcLine).join('\n');
-      const fullLrc = lrcHeader + lrcBody;
-
+      const header = `[ti:${trackTitle}]\n[ar:${trackArtist}]\n[al:${trackAlbum || ''}]\n[by:Auralune - Das Letzte Kemonomimi]\n\n`;
       const savedPath = await invoke<string>('save_lyrics_lrc', {
-        trackPath,
-        lrcContent: fullLrc,
+        trackPath: audioPath,
+        lrcContent: header + linesToSave(saved, offsetMs).map(toLrcLine).join('\n'),
       });
-
-      setTrackLyrics(trackKey, (prev) =>
-        prev
-          ? {
-              ...prev,
-              lines: cleanLineEnds(prev.lines.map((l) => shiftLine(l, offsetMs))),
-              source: 'local_lrc',
-            }
-          : prev,
-      );
-      clearTrackPreviousLyrics(trackKey);
-      setTrackOffsetMs(trackKey, 0);
-      showSaveSuccessMsg(`${loc.lyricsView.lrcSavedSuccess}: ${savedPath}`, 5000);
-    } catch (err: unknown) {
-      alert(`${loc.lyricsView.errorPrefix}: ${errorMessage(err)}`);
+      markLyricsSaved(trackKey, offsetMs);
+      showSuccess(`${loc.lyricsView.lrcSavedSuccess} ${savedPath}`, 5000);
+    } catch (e: unknown) {
+      setSaveError(errorMessage(e));
     }
   };
 
+  const savePath = localPath(trackPath);
   const isCinema = variant === 'cinema';
-  const chromeFade = cn('transition-opacity duration-300', !chromeVisible && 'pointer-events-none opacity-0');
+  const chromeFade = cn('transition-opacity duration-slow', !chromeVisible && 'pointer-events-none opacity-0');
   const showSyncToolbar = !isCinema || isSyncMode || offsetMs !== 0 || previousLyrics !== null;
 
   return (
     <div
       className={cn(
         'relative flex size-full min-h-0 min-w-0 max-w-full flex-col overflow-hidden',
-        isCinema
-          ? 'bg-transparent'
-          : 'transform-gpu rounded-2xl border border-line bg-surface shadow-panel will-change-transform',
+        LOOKS[variant].frame,
       )}
     >
       <LyricsHeader
         loc={loc}
         trackTitle={trackTitle}
         trackArtist={trackArtist}
-        lyrics={lyrics}
-        loading={loading}
+        song={song}
         isCinema={isCinema}
         className={chromeFade}
         isSyncMode={isSyncMode}
         onToggleSyncMode={() => setIsSyncMode(!isSyncMode)}
         autoScroll={autoScroll}
         onToggleAutoScroll={() => setAutoScroll(!autoScroll)}
-        romajiMode={song.japanese ? romajiMode : null}
-        onCycleRomaji={handleCycleRomaji}
-        onRefresh={() => void loadLyrics(true)}
+        // Asking for another way to read the lyrics brings a dismissed offer back.
+        onCycleRomaji={() => setDictionaryOffered(true)}
+        onRefresh={() => {
+          showSuccess(null);
+          setSaveError(null);
+          song.reload();
+        }}
         onClose={onClose}
       />
 
@@ -277,129 +238,51 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           offsetMs={offsetMs}
           onOffsetChange={(next) => setTrackOffsetMs(trackKey, next)}
           canUndo={previousLyrics !== null}
-          onUndo={handleRevertAutoDistribute}
+          onUndo={() => {
+            revertAutoDistributeTrackLyrics(trackKey);
+            showSuccess(null);
+            setSaveError(null);
+          }}
           isPlacing={isPlacing}
-          onAutoDistribute={() => void handleAutoDistribute()}
-          // The .lrc file goes next to the audio file, so a stream has nowhere to put it.
-          onSaveLrc={trackPath && !isRemoteUri(trackPath) ? () => void handleSaveLrc() : undefined}
+          onAutoDistribute={handleAutoDistribute}
+          onSaveLrc={savePath && lyrics?.lines.length ? () => void saveLrc(savePath, lyrics) : undefined}
         />
       )}
 
-      {/* Save success message */}
-      {saveSuccessMsg && (
-        <div
-          className="flex items-center gap-1.5 border-b border-accent-green/35 bg-accent-green/20 px-4 py-1.5 text-ui text-accent-green"
-        >
-          <Check size={14} /> {saveSuccessMsg}
-        </div>
-      )}
+      <LyricsNotices success={successMessage} error={saveError} />
 
-      {/* ACTIVE MANUAL SYNC PANEL */}
-      {isSyncMode && lyrics && lyrics.lines && lyrics.lines.length > 0 && (
-        <div
-          className="flex items-center justify-between gap-3 border-b border-line bg-tint px-4.5 py-2.5"
-        >
-          <div className="flex-1 overflow-hidden">
-            <span className="label-caps">
-              {loc.lyricsView.syncTargetLabel.replace('{i}', String(syncTargetIndex + 1)).replace('{n}', String(lyrics.lines.length))}:
-            </span>
-            <div className="truncate text-sm font-semibold text-fg">
-              {lyrics.lines[syncTargetIndex]?.text || loc.lyricsView.endOfLyrics}
-            </div>
-          </div>
-
+      {isSyncMode && editableLines.length > 0 && (
+        <SyncTargetPanel loc={loc.lyricsView} lines={editableLines} target={syncTarget}>
           <SyncNowButton
             label={loc.lyricsView.clickAtTime}
             fallbackPositionMs={fallbackPositionMs}
-            onStamp={(positionMs) => handleSetLineTime(syncTargetIndex, positionMs)}
+            onStamp={(positionMs) => stampLine(syncTarget, positionMs)}
           />
-        </div>
+        </SyncTargetPanel>
       )}
 
-      {song.needsDictionary && dictionaryOffered && romajiMode !== 'original' && (
+      {song.needsDictionary && dictionaryOffered && song.mode !== 'original' && (
         <LyricsDictionaryOffer loc={loc} onDismiss={() => setDictionaryOffered(false)} />
       )}
 
-      {/* Main lyrics display area */}
       <div
         ref={scrollContainerRef}
         className={cn(
           'flex min-h-0 min-w-0 flex-1 flex-col items-center gap-4 overflow-y-auto overflow-x-hidden px-6 py-7.5 text-center wrap-anywhere',
-          isCinema ? 'text-2xl' : 'text-xl',
-          isCinema && 'mask-[linear-gradient(to_bottom,transparent_0%,black_8%,black_92%,transparent_100%)]',
+          LOOKS[variant].text,
         )}
       >
-        {loading && (
-          <div className="flex h-full flex-col items-center justify-center gap-3.5 text-fg-secondary">
-            <Spinner size="lg" />
-            <span className="text-sm">{loc.lyricsView.searching}</span>
-          </div>
-        )}
-
-        {!loading && error && (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-fg-muted">
-            <AlertCircle size={32} className="text-fg-muted" />
-            <span className="text-sm">{loc.lyricsView.errorPrefix}: {error}</span>
-            <Button onClick={() => void loadLyrics(true)} className="mt-2.5">
-              {loc.lyricsView.retry}
-            </Button>
-          </div>
-        )}
-
-        {!loading && !error && !lyrics && (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-fg-muted">
-            <Music size={32} opacity={0.5} />
-            <span className="text-sm">{loc.lyricsView.noLyricsFound}</span>
-            <div className="max-w-80 text-ui leading-normal">
-              {loc.lyricsView.noLyricsHint.replace('{file}', trackTitle ? `${trackTitle}.lrc` : 'track.lrc')}
-            </div>
-          </div>
-        )}
-
-        {/* Synced lyrics */}
-        {!loading && song.lines.length > 0 && (
-          <LyricsLines
-            loc={loc}
-            song={song}
-            mode={romajiMode}
-            browsing={browsing}
-            syncTarget={isSyncMode ? syncTargetIndex : null}
-            onLineClick={handleLineClick}
-            onSetLineTime={handleSetLineTimeNow}
-          />
-        )}
-
-        {/* Static (plain) lyrics with an option to convert them to synced lyrics */}
-        {!loading && !lyrics?.is_synced && lyrics?.plain_lyrics && (
-          <div className="flex w-full max-w-170 min-w-0 flex-col gap-5 py-5">
-            <Callout
-              tone="purple"
-              className="flex flex-wrap items-center justify-between gap-2.5"
-            >
-              <div className="text-left text-ui text-fg-secondary">
-                {loc.lyricsView.staticNotice}
-              </div>
-              <Button variant="primary" disabled={isPlacing} onClick={() => void handleAutoDistribute()}>
-                <Wand2 /> {loc.lyricsView.autoSyncAction}
-              </Button>
-            </Callout>
-
-            <div lang={song.lang} className="text-base leading-loose whitespace-pre-line wrap-anywhere text-fg opacity-90">
-              {plainLines(lyrics.plain_lyrics).map((line, i) => {
-                const reading = song.romaji.get(line);
-                return (
-                  <React.Fragment key={i}>
-                    {i > 0 && '\n'}
-                    {romajiMode === 'romaji' && reading ? reading : <LyricText text={line} words={song.readings.get(line)} furigana={romajiMode === 'furigana'} />}
-                    {romajiMode === 'dual' && reading && `\n[${reading}]`}
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        <LyricsBody
+          loc={loc}
+          song={song}
+          browsing={browsing}
+          syncTarget={isSyncMode ? syncTarget : null}
+          onLineClick={handleLineClick}
+          onSetLineTime={handleSetLineTime}
+          isPlacing={isPlacing}
+          onAutoDistribute={handleAutoDistribute}
+        />
       </div>
     </div>
   );
 };
-

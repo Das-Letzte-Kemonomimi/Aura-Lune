@@ -1,16 +1,17 @@
 import React, { useEffect, useId, useState } from 'react';
 import { errorMessage, invoke } from '../../api/ipc';
-import { Activity, RotateCcw, Flame, Shield, Sparkles, Sliders } from '../ui/icons';
+import { Activity, RotateCcw, Flame, Shield, Sliders } from '../ui/icons';
 import { getTranslations, type Language } from '../../i18n';
 import {
   Badge,
   Button,
+  Callout,
   Chip,
   ModalBody,
-  ModalFooter,
   ModalHeader,
   ModalShell,
   OptionCard,
+  ScrollRow,
   SliderRow,
   ToggleCard,
 } from '../ui';
@@ -20,7 +21,6 @@ import { applyDynamicsState, flushDynamicsSave } from '../../utils/dynamicsPersi
 import { presetDescription, presetLabel } from '../../utils/dspPresetLabels';
 
 interface DynamicsStudioModalProps {
-  isOpen: boolean;
   onClose: () => void;
   currentLang?: Language;
   /** The saved limiter switch, also shown in the DSP view. */
@@ -31,115 +31,57 @@ interface DynamicsStudioModalProps {
 
 const RATIO_PRESETS = [1.5, 2, 3, 4, 8, 20] as const;
 
-const DEFAULT_STATE: DynamicsState = {
-  compressor: {
-    enabled: false,
-    threshold_db: -18.0,
-    ratio: 3.0,
-    soft_knee: true,
-    makeup_gain_db: 3.0,
-  },
-  saturator: {
-    enabled: false,
-    mode: 'TubeWarmth',
-    drive: 1.5,
-    warmth: 0.5,
-    mix: 0.75,
-  },
-  limiter: {
-    enabled: true,
-    ceiling_db: -0.2,
-  },
+/** Everything off but the limiter: bit-perfect below the ceiling. */
+const BYPASS: DynamicsState = {
+  compressor: { enabled: false, threshold_db: -18, ratio: 3, soft_knee: true, makeup_gain_db: 0 },
+  saturator: { enabled: false, mode: 'Off', drive: 1, warmth: 0, mix: 0 },
+  limiter: { enabled: true, ceiling_db: -0.2 },
 };
 
 export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
-  isOpen,
   onClose,
   currentLang = 'pl',
   limiterEnabled,
   applyLimiter,
 }) => {
   const loc = getTranslations(currentLang);
-  const t = loc;
-
   const titleId = useId();
-  const [state, setState] = useState<DynamicsState>(DEFAULT_STATE);
+  const [state, setState] = useState(BYPASS);
   const [presets, setPresets] = useState<DynamicsPreset[]>([]);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // Fetch the initial state and the presets on open
   useEffect(() => {
-    if (!isOpen) return;
-
     invoke<DynamicsState>('get_dynamics_state')
-      .then((loaded) => {
-        if (loaded) setState(loaded);
-      })
-      .catch((err: unknown) => {
-        console.error('get_dynamics_state failed:', errorMessage(err));
-      });
+      .then(setState)
+      .catch((err: unknown) => setError(errorMessage(err)));
 
     invoke<DynamicsPreset[]>('get_dynamics_presets')
-      .then((list) => {
-        setPresets(list ?? []);
-      })
-      .catch((err: unknown) => {
-        console.error('get_dynamics_presets failed:', errorMessage(err));
-      });
-  }, [isOpen]);
+      .then(setPresets)
+      .catch((err: unknown) => setError(errorMessage(err)));
+  }, []);
 
   // Closing the dialog saves the last change at once.
   useEffect(() => () => void flushDynamicsSave(), []);
 
-  // Apply the state to the audio engine in real time
-  const applyState = async (newState: DynamicsState) => {
+  /** Applies the state to the engine. `presetId` is the preset it is, until the next change by hand. */
+  const applyState = async (newState: DynamicsState, presetId: string | null = null) => {
+    setActivePresetId(presetId);
     setState(newState);
+    setError(null);
     try {
       await applyDynamicsState(newState);
       if (newState.limiter.enabled !== limiterEnabled) await applyLimiter(newState.limiter.enabled);
     } catch (err: unknown) {
-      console.error('Failed to apply the dynamics:', errorMessage(err));
+      setError(errorMessage(err));
     }
   };
-
-  // Preset change
-  const handleSelectPreset = (preset: DynamicsPreset) => {
-    setActivePresetId(preset.id);
-    void applyState(preset.state);
-  };
-
-  // Reset to a neutral bit-perfect bypass
-  const handleReset = () => {
-    setActivePresetId('bypass');
-    void applyState({
-      compressor: {
-        enabled: false,
-        threshold_db: -18.0,
-        ratio: 3.0,
-        soft_knee: true,
-        makeup_gain_db: 0.0,
-      },
-      saturator: {
-        enabled: false,
-        mode: 'Off',
-        drive: 1.0,
-        warmth: 0.0,
-        mix: 0.0,
-      },
-      limiter: {
-        enabled: true,
-        ceiling_db: -0.2,
-      },
-    });
-  };
-
-  if (!isOpen) return null;
 
   const setCompressor = (patch: Partial<CompressorConfig>) =>
     applyState({ ...state, compressor: { ...state.compressor, ...patch } });
   const setSaturator = (patch: Partial<SaturatorConfig>) =>
     applyState({ ...state, saturator: { ...state.saturator, ...patch } });
-  const saturatorOn = state.saturator.enabled && state.saturator.mode !== 'Off';
   const saturatorModes = [
     { id: 'TubeWarmth', label: loc.dynamicsStudio.modeTube, desc: loc.dynamicsStudio.modeTubeDesc },
     { id: 'TapeSaturation', label: loc.dynamicsStudio.modeTape, desc: loc.dynamicsStudio.modeTapeDesc },
@@ -150,48 +92,49 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
     <ModalShell onClose={onClose} layer="tool" size="2xl" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
-        title={t.nav.dynamicsStudio}
+        title={loc.nav.dynamicsStudio}
         subtitle={loc.dynamicsStudio.subtitle}
         icon={<Activity size={20} />}
         onClose={onClose}
         closeLabel={loc.common.close}
         actions={
-          <Button size="sm" onClick={handleReset} title={loc.dynamicsStudio.resetToBypass}>
+          <Button size="sm" onClick={() => void applyState(BYPASS, 'bypass')} title={loc.dynamicsStudio.resetToBypass}>
             <RotateCcw /> {loc.dynamicsStudio.bypass}
           </Button>
         }
       />
 
       {/* Presets */}
-      <div
+      <ScrollRow
         role="group"
         aria-labelledby={`${titleId}-presets`}
-        className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-black/25 px-6 py-2.5"
+        currentKey={activePresetId}
+        className="shrink-0 border-b border-line bg-black/25 px-6 py-2.5"
       >
-        <span id={`${titleId}-presets`} className="flex shrink-0 items-center gap-1 text-xs font-bold text-fg-secondary">
-          <Sparkles size={14} />
+        <h3 id={`${titleId}-presets`} className="label-caps shrink-0">
           {loc.dynamicsStudio.presets}
-        </span>
+        </h3>
         {presets.map((p) => (
           <Chip
             key={p.id}
             pressed={activePresetId === p.id}
-            onClick={() => handleSelectPreset(p)}
+            onClick={() => void applyState(p.state, p.id)}
             title={presetDescription(loc, 'dynamics', p.id, p.description)}
-            className="shrink-0 rounded-full"
+            className="shrink-0"
           >
             {presetLabel(loc, 'dynamics', p.id, p.name)}
           </Chip>
         ))}
-      </div>
+      </ScrollRow>
 
-      <ModalBody className="flex flex-col gap-5">
+      <ModalBody>
+        {error && <Callout tone="danger">{error}</Callout>}
+
         {/* Dynamic range compressor */}
         <ToggleCard
-          icon={<Sliders size={18} />}
+          icon={<Sliders />}
           tone="cyan"
           title={loc.dynamicsStudio.drcTitle}
-          badges={<Badge tone={state.compressor.enabled ? 'cyan' : 'neutral'} size="xs" className="uppercase">{state.compressor.enabled ? loc.dynamicsStudio.active : loc.dynamicsStudio.bypass}</Badge>}
           checked={state.compressor.enabled}
           onChange={(on) => setCompressor({ enabled: on })}
         >
@@ -262,10 +205,9 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
 
         {/* Analog saturator. Switching it on without a mode picks tube warmth. */}
         <ToggleCard
-          icon={<Flame size={18} />}
+          icon={<Flame />}
           tone="cyan"
           title={loc.dynamicsStudio.saturatorTitle}
-          badges={<Badge tone={saturatorOn ? 'cyan' : 'neutral'} size="xs" className="uppercase">{saturatorOn ? state.saturator.mode : loc.dynamicsStudio.bypass}</Badge>}
           checked={state.saturator.enabled}
           onChange={(on) =>
             setSaturator({ enabled: on, mode: on && state.saturator.mode === 'Off' ? 'TubeWarmth' : state.saturator.mode })
@@ -277,7 +219,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
                 key={m.id}
                 pressed={state.saturator.enabled && state.saturator.mode === m.id}
                 onClick={() => setSaturator({ mode: m.id, enabled: true })}
-                className="flex-1 gap-0.5 rounded-lg px-3 py-2"
+                className="flex-1 gap-0.5 px-3 py-2"
               >
                 <span className="text-ui font-bold">{m.label}</span>
                 <span className="text-xxs text-fg-muted">{m.desc}</span>
@@ -313,7 +255,7 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
                 max={1}
                 step={0.01}
                 value={state.saturator.mix}
-                format={(v) => `${Math.round(v * 100)}% Wet`}
+                format={(v) => `${Math.round(v * 100)}%`}
                 onChange={(v) => setSaturator({ mix: v })}
               />
             </div>
@@ -324,26 +266,15 @@ export const DynamicsStudioModal: React.FC<DynamicsStudioModalProps> = ({
 
         {/* Headphone master limiter */}
         <ToggleCard
-          icon={<Shield size={18} />}
+          icon={<Shield />}
           tone="cyan"
           title={loc.dynamicsStudio.limiterTitle}
           description={loc.dynamicsStudio.limiterDesc}
-          badges={
-            <Badge tone={state.limiter.enabled ? 'cyan' : 'neutral'} size="xs" mono>
-              Ceiling: {state.limiter.ceiling_db.toFixed(1)} dBFS
-            </Badge>
-          }
+          badges={<Badge mono>{state.limiter.ceiling_db.toFixed(1)} dBFS</Badge>}
           checked={state.limiter.enabled}
           onChange={(on) => applyState({ ...state, limiter: { ...state.limiter, enabled: on } })}
         />
       </ModalBody>
-
-      <ModalFooter className="justify-between">
-        <span className="text-xs text-fg-muted">{loc.dynamicsStudio.realTimeTip}</span>
-        <Button onClick={onClose}>
-          {loc.common.close}
-        </Button>
-      </ModalFooter>
     </ModalShell>
   );
 };

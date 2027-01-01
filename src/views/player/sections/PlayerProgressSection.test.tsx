@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { NO_ZOOM_DATA } from '../../../components/player/waveformDetail';
 import { PlayerProgressSection, type PlayerProgressSectionProps } from './PlayerProgressSection';
 import { getTranslations } from '../../../i18n';
 import { DEFAULT_PLAYBACK_STATUS } from '../../../types/player';
@@ -10,7 +11,6 @@ const loc = getTranslations('en');
 function makeProps(overrides: Partial<PlayerProgressSectionProps> = {}): PlayerProgressSectionProps {
   return {
     loc,
-    language: 'en',
     status: {
       ...DEFAULT_PLAYBACK_STATUS,
       state: 'Paused',
@@ -24,9 +24,12 @@ function makeProps(overrides: Partial<PlayerProgressSectionProps> = {}): PlayerP
     isWaveformLoading: false,
     currentBookmark: null,
     currentTrackBookmarks: [],
-    formatTimeMs: (ms) => `${ms}ms`,
     setIsLoopEditorOpen: vi.fn(),
     handleSeek: vi.fn(),
+    handleSeekPreview: vi.fn(),
+    handleSeekCommit: vi.fn(),
+    handleSeekCancel: vi.fn(),
+    trackWaveformZoom: NO_ZOOM_DATA,
     showMessage: vi.fn(),
     ...overrides,
   };
@@ -44,7 +47,7 @@ describe('PlayerProgressSection', () => {
     const handleSeekCommit = vi.fn();
     render(<PlayerProgressSection {...makeProps({ handleSeekPreview, handleSeekCommit })} />);
     const bar = screen.getByRole('slider', { name: loc.bottomDock.seekLabel });
-    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(bar.querySelector('canvas')!, 'getBoundingClientRect').mockReturnValue({
       left: 0, top: 0, width: 400, height: 64, right: 400, bottom: 64, x: 0, y: 0, toJSON: () => {},
     });
 

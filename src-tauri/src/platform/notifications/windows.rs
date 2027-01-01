@@ -30,7 +30,8 @@ fn show_toast_sync(title: &str, body: &str) -> windows::core::Result<()> {
     notifier.Show(&toast)
 }
 
-pub(super) async fn show_notification(
+/// Shows a native desktop notification (best-effort; callers check user preferences first).
+pub async fn show_notification(
     title: String,
     body: String,
     _icon: Option<String>,

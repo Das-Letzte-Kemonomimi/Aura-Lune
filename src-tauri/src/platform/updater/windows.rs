@@ -5,7 +5,7 @@ use crate::commands::error::CommandError;
 use crate::updater::{
     self, InstallKind, PORTABLE_BACKUP_DIR_NAME, PORTABLE_EXE_NAME, PORTABLE_MARKER_NAME,
     PORTABLE_STAGE_DIR_NAME, PORTABLE_STAGE_TMP_NAME, WINDOWS_NSIS_INSTALLER_NAME,
-    WINDOWS_PORTABLE_ARCHIVE_NAME, on_quit, portable, windows_script,
+    WINDOWS_PORTABLE_ARCHIVE_NAME, WindowsFolder, on_quit, portable, windows_script,
 };
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -71,7 +71,7 @@ fn resolve_powershell_exe() -> PathBuf {
 
 /// Tests real NTFS write permissions by atomically creating and removing a unique probe file.
 /// (`metadata().permissions().readonly()` ignores Windows ACLs like `Program Files`.)
-pub(super) fn probe_dir_writable(dir: &Path) -> bool {
+fn probe_dir_writable(dir: &Path) -> bool {
     let seq = PROBE_SEQ.fetch_add(1, Ordering::Relaxed);
     let probe = dir.join(format!(
         ".auralune-write-probe-{}-{seq}",
@@ -91,29 +91,28 @@ pub(super) fn probe_dir_writable(dir: &Path) -> bool {
     }
 }
 
-pub(super) fn detect_install_kind() -> InstallKind {
+/// How the app is installed right now, for the moment before it is replaced.
+pub fn probe_install_kind() -> InstallKind {
     let exe_dir = current_exe_dir();
-    let has_portable_marker = exe_dir
-        .as_deref()
-        .is_some_and(|d| d.join(PORTABLE_MARKER_NAME).is_file());
-    let has_uninstaller = exe_dir
-        .as_deref()
-        .is_some_and(|d| d.join("uninstall.exe").is_file());
-    let dir_writable = has_portable_marker && exe_dir.as_deref().is_some_and(probe_dir_writable);
-    updater::classify_windows_install(
-        has_portable_marker,
-        has_uninstaller,
-        dir_writable,
-        cfg!(debug_assertions),
-    )
+    let has_file = |name: &str| {
+        exe_dir
+            .as_deref()
+            .is_some_and(|dir| dir.join(name).is_file())
+    };
+    let folder = if has_file(PORTABLE_MARKER_NAME) {
+        WindowsFolder::Portable {
+            writable: exe_dir.as_deref().is_some_and(probe_dir_writable),
+        }
+    } else if has_file("uninstall.exe") {
+        WindowsFolder::Installed
+    } else {
+        WindowsFolder::Unmarked
+    };
+    updater::classify_windows_install(folder, cfg!(debug_assertions))
 }
 
-pub(super) async fn prefer_bazzite() -> bool {
+pub async fn prefer_bazzite() -> bool {
     false
-}
-
-pub(super) fn validate_asset_binary(path: &Path) -> bool {
-    portable::validate_pe_header(path)
 }
 
 async fn rename_with_av_retry(staging: &Path, target: &Path) -> Result<(), std::io::Error> {
@@ -136,7 +135,7 @@ async fn rename_with_av_retry(staging: &Path, target: &Path) -> Result<(), std::
     Err(last_err.unwrap_or_else(|| std::io::Error::other("Failed to replace update file")))
 }
 
-pub(super) async fn finalize_install(
+pub async fn finalize_install(
     kind: InstallKind,
     staging: &Path,
     target: &Path,
@@ -187,7 +186,9 @@ pub(super) async fn finalize_install(
     }
 }
 
-pub(super) fn restart_target(
+/// What to start the new version with: the `~/.local/bin/auralune` launcher (handles missing FUSE),
+/// the AppImage itself, or the staged Windows update payload.
+pub fn restart_target(
     kind: InstallKind,
     _home: Option<&Path>,
     _appimage: Option<&str>,
@@ -213,16 +214,19 @@ pub(super) fn restart_target(
 }
 
 /// Whether Windows is shutting down or signing the user out.
-pub(super) fn session_is_ending() -> bool {
+pub fn session_is_ending() -> bool {
     // SAFETY: takes no pointers and only reads a system metric.
     unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
 }
 
-pub(super) fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
+/// Starts a new instance in the background (in its own process group) after waiting for exit /
+/// lock release so the `single-instance` lock and file handles are gone before launch.
+pub fn spawn_detached_restart(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
     spawn_update_helper(kind, target, true)
 }
 
-pub(super) fn apply_on_quit(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
+/// Starts the helper that replaces the app once it has gone, without starting it again.
+pub fn apply_on_quit(kind: InstallKind, target: &Path) -> Result<(), CommandError> {
     // Before the helper starts, so an app opened again right away already leaves its files alone.
     if let Some(marker) = apply_marker_path() {
         if let Some(dir) = marker.parent() {
@@ -304,7 +308,7 @@ fn spawn_update_helper(
     }
 }
 
-pub(super) fn cleanup_stale_update_artifacts() {
+pub fn cleanup_stale_update_artifacts() {
     if let Some(marker) = apply_marker_path() {
         // The helper of the last quit may still be replacing the app from these files.
         if on_quit::apply_may_be_running(&marker) {
@@ -327,7 +331,7 @@ pub(super) fn cleanup_stale_update_artifacts() {
         }
     }
 
-    if detect_install_kind() == InstallKind::WindowsPortable
+    if probe_install_kind() == InstallKind::WindowsPortable
         && let Some(exe_dir) = current_exe_dir()
     {
         for name in [

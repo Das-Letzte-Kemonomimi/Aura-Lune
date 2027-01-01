@@ -98,6 +98,11 @@ describe('groupByBar with long cells', () => {
 });
 
 describe('transposeChordName', () => {
+  it('moves the sharps that are written as another natural note', () => {
+    expect(transposeChordName('E#m7', 1)).toBe('F#m7');
+    expect(transposeChordName('B#', 2)).toBe('D');
+  });
+
   it('transposes natural, sharp, flat, and slash chords', () => {
     expect(transposeChordName('A', 5)).toBe('D');
     expect(transposeChordName('Am7', 5)).toBe('Dm7');

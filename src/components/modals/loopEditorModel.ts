@@ -1,6 +1,6 @@
 import { formatTimeMs, parseTimeToMs } from '../../utils/timeFormat';
 
-export interface LoopEditorValidation {
+interface LoopEditorValidation {
   parsedA: number | null;
   parsedB: number | null;
   /** Field is empty or parses to a time. */
@@ -30,7 +30,7 @@ export function validateLoopInputs(inputA: string, inputB: string, durationMs: n
   const isOrderValid = parsedA === null || parsedB === null || parsedB > parsedA;
   const limit = durationMs !== null && durationMs > 0 ? durationMs : Number.POSITIVE_INFINITY;
   const isWithinTrack = (parsedA === null || parsedA <= limit) && (parsedB === null || parsedB <= limit);
-  const valid = isAValid && isBValid && isOrderValid && isWithinTrack;
+  const canApply = isAValid && isBValid && isOrderValid && isWithinTrack;
   return {
     parsedA,
     parsedB,
@@ -38,7 +38,7 @@ export function validateLoopInputs(inputA: string, inputB: string, durationMs: n
     isBValid,
     isOrderValid,
     isWithinTrack,
-    loopDurationMs: valid && parsedA !== null && parsedB !== null ? parsedB - parsedA : null,
-    canApply: valid,
+    loopDurationMs: canApply && parsedA !== null && parsedB !== null ? parsedB - parsedA : null,
+    canApply,
   };
 }

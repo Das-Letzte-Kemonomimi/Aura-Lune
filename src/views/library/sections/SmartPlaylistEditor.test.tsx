@@ -28,13 +28,13 @@ describe('SmartPlaylistEditor', () => {
 
   it('previews the match count and saves the typed rules', async () => {
     const { save } = renderEditor();
-    expect(screen.getByRole('button', { name: loc.common.save })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: loc.playlists.savePlaylist })).toHaveProperty('disabled', true);
 
     fireEvent.change(screen.getByLabelText(t.name), { target: { value: 'Best' } });
     fireEvent.change(screen.getByLabelText(t.valueLabel), { target: { value: '5' } });
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('12 tracks match'));
 
-    fireEvent.click(screen.getByRole('button', { name: loc.common.save }));
+    fireEvent.click(screen.getByRole('button', { name: loc.playlists.savePlaylist }));
     expect(save).toHaveBeenCalledWith(null, 'Best', {
       match_mode: 'all',
       rules: [{ field: 'rating', op: 'at_least', value: 5 }],
@@ -47,7 +47,7 @@ describe('SmartPlaylistEditor', () => {
     renderEditor({ ...newSmartDraft(), name: 'Best' });
     fireEvent.change(screen.getByLabelText(t.valueLabel), { target: { value: '' } });
     expect(screen.getByRole('status').textContent).toBe(t.incomplete);
-    expect(screen.getByRole('button', { name: loc.common.save })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: loc.playlists.savePlaylist })).toHaveProperty('disabled', true);
   });
 
   it('adds and removes rules', () => {
@@ -61,11 +61,11 @@ describe('SmartPlaylistEditor', () => {
 
   it('deletes a saved playlist only after confirming', () => {
     const { remove } = renderEditor({ ...newSmartDraft(), id: 4, name: 'Old' });
-    fireEvent.click(screen.getByRole('button', { name: t.delete }));
+    fireEvent.click(screen.getByRole('button', { name: loc.playlists.delete }));
     expect(remove).not.toHaveBeenCalled();
 
     const confirm = screen.getByText(fmt(t.deleteConfirm, 'Old')).closest<HTMLElement>('[role="dialog"]')!;
-    fireEvent.click(within(confirm).getByRole('button', { name: t.delete }));
+    fireEvent.click(within(confirm).getByRole('button', { name: loc.playlists.delete }));
     expect(remove).toHaveBeenCalledWith(4, 'Old');
   });
 });

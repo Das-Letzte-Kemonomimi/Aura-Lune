@@ -2,21 +2,21 @@ import type { Translations } from '../../../i18n';
 import type { Persona, PersonaKey } from '../recapModel';
 import type { StatsFormat } from '../statsFormat';
 
-const TITLES: Record<PersonaKey, (loc: Translations) => string> = {
-  night_owl: (loc) => loc.stats.personaNightOwl,
-  early_bird: (loc) => loc.stats.personaEarlyBird,
-  explorer: (loc) => loc.stats.personaExplorer,
-  loyalist: (loc) => loc.stats.personaLoyalist,
-  on_repeat: (loc) => loc.stats.personaOnRepeat,
-  audiophile: (loc) => loc.stats.personaAudiophile,
-  tempo_tinkerer: (loc) => loc.stats.personaTempoTinkerer,
-  album_purist: (loc) => loc.stats.personaAlbumPurist,
-  shuffle_spirit: (loc) => loc.stats.personaShuffleSpirit,
-  marathoner: (loc) => loc.stats.personaMarathoner,
+const TITLES: Record<PersonaKey, keyof Translations['stats']> = {
+  night_owl: 'personaNightOwl',
+  early_bird: 'personaEarlyBird',
+  explorer: 'personaExplorer',
+  loyalist: 'personaLoyalist',
+  on_repeat: 'personaOnRepeat',
+  audiophile: 'personaAudiophile',
+  tempo_tinkerer: 'personaTempoTinkerer',
+  album_purist: 'personaAlbumPurist',
+  shuffle_spirit: 'personaShuffleSpirit',
+  marathoner: 'personaMarathoner',
 };
 
 export function personaTitle(loc: Translations, key: PersonaKey): string {
-  return TITLES[key](loc);
+  return loc.stats[TITLES[key]];
 }
 
 /** The number that justifies a persona, as text ("42%", "5", "3 h 20 min"). */

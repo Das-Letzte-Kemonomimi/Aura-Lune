@@ -1,5 +1,5 @@
 import { useDeferredValue, useId, useMemo, useState } from 'react';
-import { Button, EmptyState, ModalBody, ModalHeader, ModalShell, TextField } from '../../../components/ui';
+import { Button, EmptyState, ModalBody, ModalHeader, ModalShell, ScrollList, TextField } from '../../../components/ui';
 import { Search, Users } from '../../../components/ui/icons';
 import { isMergeableArtist } from '../../../hooks/useArtistMerges';
 import type { Translations } from '../../../i18n';
@@ -10,7 +10,7 @@ import { normalizeStr } from '../../../utils/textNormalize';
 /** Rows on screen at once; a longer list is narrowed with the search. */
 const MAX_ROWS = 100;
 
-export interface ArtistMergeModalProps {
+interface ArtistMergeModalProps {
   /** The artist that will be listed under the picked one. */
   name: string;
   artists: readonly ArtistSummary[];
@@ -37,13 +37,13 @@ export function ArtistMergeModal({ name, artists, isBusy, onPick, onClose, loc }
     <ModalShell onClose={onClose} size="sm" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
-        icon={<Users size={20} />}
+        icon={<Users />}
         title={loc.library.artistMerge.open}
         subtitle={name}
         onClose={onClose}
         closeLabel={loc.common.close}
       />
-      <ModalBody className="flex flex-col gap-3">
+      <ModalBody>
         <p className="text-ui text-fg-secondary">{fmt(loc.library.artistMerge.hint, name)}</p>
         <TextField
           autoFocus
@@ -54,16 +54,16 @@ export function ArtistMergeModal({ name, artists, isBusy, onPick, onClose, loc }
           onChange={(e) => setSearch(e.target.value)}
         />
         {matches.length === 0 ? (
-          <EmptyState title={fmt(loc.library.artistMerge.empty, search.trim())} />
+          <EmptyState icon={<Users />} title={fmt(loc.library.artistMerge.empty, search.trim())} />
         ) : (
-          <div className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
+          <ScrollList className="flex max-h-72 flex-col gap-0.5">
             {matches.map((artist) => (
               <Button
                 key={artist.name}
                 variant="ghost"
                 disabled={isBusy}
                 onClick={() => onPick(artist.name)}
-                className="w-full shrink-0 justify-between gap-3"
+                className="w-full shrink-0 justify-between gap-3 hover:bg-tint"
               >
                 <span className="min-w-0 truncate">{artist.name}</span>
                 <span className="shrink-0 text-xs font-normal text-fg-muted">
@@ -71,7 +71,7 @@ export function ArtistMergeModal({ name, artists, isBusy, onPick, onClose, loc }
                 </span>
               </Button>
             ))}
-          </div>
+          </ScrollList>
         )}
       </ModalBody>
     </ModalShell>

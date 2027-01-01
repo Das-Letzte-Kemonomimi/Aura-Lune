@@ -47,75 +47,13 @@ pub struct PlaybackStatusDto {
 
 impl PlaybackStatusDto {
     /// Whether two statuses differ at most in the field that moves while a track plays
-    /// (`position_ms`). Lists every field, so a new one has to be sorted here.
+    /// (`position_ms`).
     pub fn same_except_live(&self, other: &Self) -> bool {
-        let Self {
-            position_ms: _,
-            state,
-            duration_ms,
-            volume,
-            pitch_semitones,
-            tempo_ratio,
-            rate_ratio,
-            engine,
-            capabilities,
-            loop_mode,
-            shuffle,
-            stop_after_current,
-            current_index,
-            shuffle_cursor,
-            queue_items_revision,
-            current_track,
-            equalizer_enabled,
-            equalizer_bands,
-            parametric_eq_enabled,
-            compressor_enabled,
-            saturator_enabled,
-            limiter_enabled,
-            clip_detected,
-            replaygain_config,
-            replaygain_status,
-            live_stream_title,
-            live_stream_cover_url,
-            provider_cover_url,
-            is_stems_active,
-            active_stem_project_id,
-            is_loading,
-            processing_stages,
-            audio_path,
-        } = self;
-        *state == other.state
-            && *duration_ms == other.duration_ms
-            && *volume == other.volume
-            && *pitch_semitones == other.pitch_semitones
-            && *tempo_ratio == other.tempo_ratio
-            && *rate_ratio == other.rate_ratio
-            && *engine == other.engine
-            && *capabilities == other.capabilities
-            && *loop_mode == other.loop_mode
-            && *shuffle == other.shuffle
-            && *stop_after_current == other.stop_after_current
-            && *current_index == other.current_index
-            && *shuffle_cursor == other.shuffle_cursor
-            && *queue_items_revision == other.queue_items_revision
-            && *current_track == other.current_track
-            && *equalizer_enabled == other.equalizer_enabled
-            && *equalizer_bands == other.equalizer_bands
-            && *parametric_eq_enabled == other.parametric_eq_enabled
-            && *compressor_enabled == other.compressor_enabled
-            && *saturator_enabled == other.saturator_enabled
-            && *limiter_enabled == other.limiter_enabled
-            && *clip_detected == other.clip_detected
-            && *replaygain_config == other.replaygain_config
-            && *replaygain_status == other.replaygain_status
-            && *live_stream_title == other.live_stream_title
-            && *live_stream_cover_url == other.live_stream_cover_url
-            && *provider_cover_url == other.provider_cover_url
-            && *is_stems_active == other.is_stems_active
-            && *active_stem_project_id == other.active_stem_project_id
-            && *is_loading == other.is_loading
-            && *processing_stages == other.processing_stages
-            && *audio_path == other.audio_path
+        let at_same_position = Self {
+            position_ms: other.position_ms,
+            ..self.clone()
+        };
+        at_same_position == *other
     }
 }
 

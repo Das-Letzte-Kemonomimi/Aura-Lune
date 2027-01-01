@@ -11,37 +11,36 @@ export function isWindowsPath(path: string): boolean {
 /** A path without a `file://` prefix (including Windows `file:///C:/...`), percent-decoded where it can be. */
 export function stripFileScheme(path: string): string {
   if (!/^file:\/\//i.test(path)) return path;
-  let raw = path.replace(/^file:\/\//i, '');
-  if (/^localhost\//i.test(raw)) {
-    raw = raw.slice('localhost'.length);
-  }
-  let decoded = raw;
+  let plain = path.replace(/^file:\/\/(?:localhost(?=\/))?/i, '');
   try {
-    decoded = decodeURIComponent(raw);
+    plain = decodeURIComponent(plain);
   } catch {
-    decoded = raw;
+    // A broken % escape: the text as it is may still be the name of the file.
   }
-  return decoded.replace(WINDOWS_DRIVE_URI_PATH_RE, '$1');
+  return plain.replace(WINDOWS_DRIVE_URI_PATH_RE, '$1');
+}
+
+const lastSeparator = (path: string) => Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+
+/** A path without the extension of its file name; a dot in a folder name or at the start of the name stays. */
+export function withoutExtension(path: string): string {
+  const dot = path.lastIndexOf('.');
+  return dot > lastSeparator(path) + 1 ? path.slice(0, dot) : path;
 }
 
 /** The final file or folder name of a path, handling both `/` and `\` separators. */
 export function basenameOf(path: string): string {
   const trimmed = path.replace(/[/\\]+$/, '');
   if (!trimmed) return path;
-  const index = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
-  return index >= 0 ? trimmed.slice(index + 1) : trimmed;
+  return trimmed.slice(lastSeparator(trimmed) + 1);
 }
 
 /** The folder of a path, without a trailing separator; `''` when it has none. */
 export function dirnameOf(path: string): string {
-  const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-  if (index < 0) return '';
-  if (index === 0) return path[0];
-  // Preserve Windows drive root (`C:\` or `C:/`).
-  if (index === 2 && /^[A-Za-z]:$/.test(path.slice(0, 2))) {
-    return path.slice(0, 3);
-  }
-  return path.slice(0, index);
+  const index = lastSeparator(path);
+  // A root (`/`, `C:\`) keeps its separator.
+  const isRoot = index === 0 || (index === 2 && /^[A-Za-z]:/.test(path));
+  return path.slice(0, isRoot ? index + 1 : Math.max(0, index));
 }
 
 /** Joins `dir` and `name` using the directory's native separator without duplicating slashes. */
@@ -54,15 +53,13 @@ export function joinPath(dir: string, name: string): string {
 
 /** Whether `candidate` equals or lies inside `root` (separator-aware, case-insensitive on Windows paths). */
 export function isPathUnder(candidate: string, root: string): boolean {
-  const cNorm = candidate.replace(/[/\\]+$/, '').replaceAll('/', '\\');
-  const rNorm = root.replace(/[/\\]+$/, '').replaceAll('/', '\\');
-  if (!rNorm) return false;
-  if (isWindowsPath(root) || isWindowsPath(candidate)) {
-    const cLower = cNorm.toLowerCase();
-    const rLower = rNorm.toLowerCase();
-    return cLower === rLower || cLower.startsWith(`${rLower}\\`);
-  }
-  return cNorm === rNorm || cNorm.startsWith(`${rNorm}\\`);
+  const ignoresCase = isWindowsPath(root) || isWindowsPath(candidate);
+  const normalize = (path: string) => {
+    const unified = path.replaceAll('/', '\\').replace(/\\+$/, '');
+    return ignoresCase ? unified.toLowerCase() : unified;
+  };
+  const folder = normalize(root);
+  return folder !== '' && `${normalize(candidate)}\\`.startsWith(`${folder}\\`);
 }
 
 /**
@@ -72,14 +69,13 @@ export function isPathUnder(candidate: string, root: string): boolean {
  */
 export function defaultExportPath(source: string | null | undefined, format: string, lastDir: string): string {
   const ext = format.toLowerCase();
-  const cleanSource = source ? stripFileScheme(source) : '';
-  if (cleanSource) {
-    const dot = cleanSource.lastIndexOf('.');
-    const slash = Math.max(cleanSource.lastIndexOf('/'), cleanSource.lastIndexOf('\\'));
-    const base = dot > slash + 1 ? cleanSource.slice(0, dot) : cleanSource;
-    const target = `${base}.${ext}`;
-    return target === cleanSource ? `${base}_converted.${ext}` : target;
-  }
-  if (!lastDir) return '';
-  return joinPath(lastDir, `converted.${ext}`);
+  if (source) return exportPathNextTo(source, ext);
+  return lastDir ? joinPath(lastDir, `converted.${ext}`) : '';
+}
+
+/** `rename` changes the file name, which comes without its extension. */
+export function exportPathNextTo(source: string, ext: string, rename = (base: string) => base): string {
+  const path = stripFileScheme(source);
+  const base = rename(withoutExtension(path));
+  return `${base}.${ext}` === path ? `${base}_converted.${ext}` : `${base}.${ext}`;
 }

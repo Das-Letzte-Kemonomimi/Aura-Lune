@@ -23,7 +23,6 @@ describe('useVirtualScroll hook', () => {
     expect(result.current.endIndex).toBe(20);
     expect(result.current.topSpacerHeight).toBe(0);
     expect(result.current.bottomSpacerHeight).toBe(0);
-    expect(result.current.isVirtualizing).toBe(false);
   });
 
   it('virtualizes large datasets and calculates spacer heights accurately', () => {
@@ -43,7 +42,6 @@ describe('useVirtualScroll hook', () => {
     );
 
     // Initial range or after scroll calculation
-    expect(result.current.isVirtualizing).toBe(true);
     expect(result.current.startIndex).toBeGreaterThanOrEqual(0);
     expect(result.current.endIndex).toBeLessThanOrEqual(1000);
     expect(result.current.topSpacerHeight).toBeGreaterThanOrEqual(0);

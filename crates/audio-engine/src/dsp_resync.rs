@@ -17,15 +17,9 @@ pub const DSP_RESYNC_DEBOUNCE: Duration = Duration::from_millis(120);
 /// Returns `true` when the audible result of `new` differs from `old` and already queued
 /// audio would therefore play stale. Bypass ignores the stored pitch / tempo / rate.
 pub fn needs_flush_resync(old: &DspParams, new: &DspParams) -> bool {
-    let old_bypass = old.is_bypass();
-    let new_bypass = new.is_bypass();
-    if old_bypass && new_bypass {
-        return false;
+    match (old.is_bypass(), new.is_bypass()) {
+        (true, true) => false,
+        (false, false) => old.engine != new.engine || !old.same_sound(new),
+        _ => true,
     }
-    if old_bypass != new_bypass || old.engine != new.engine {
-        return true;
-    }
-    (old.pitch_semitones - new.pitch_semitones).abs() > 1e-4
-        || (old.tempo_ratio - new.tempo_ratio).abs() > 1e-4
-        || (old.rate_ratio - new.rate_ratio).abs() > 1e-4
 }

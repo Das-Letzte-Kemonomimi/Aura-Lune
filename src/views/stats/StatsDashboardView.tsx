@@ -4,7 +4,7 @@ import { AlertTriangle, BarChart3, Sparkles } from '../../components/ui/icons';
 import { useLibraryComposition } from '../../hooks/useLibraryComposition';
 import { useRecap } from '../../hooks/useRecap';
 import { useTracksById } from '../../hooks/useTracksById';
-import { usePersistedState } from '../../hooks/usePersistedState';
+import { parseOneOf, usePersistedState } from '../../hooks/usePersistedState';
 import type { Language } from '../../i18n';
 import { getTranslations } from '../../i18n';
 import type { TrackRecord } from '../../types/library';
@@ -32,7 +32,6 @@ type StatsTab = (typeof STATS_TABS)[number];
 
 const TAB_STORAGE_KEY = 'auralune_stats_tab';
 
-const parseTab = (raw: string | null): StatsTab => STATS_TABS.find((tab) => tab === raw) ?? 'overview';
 const serializeSelection = (selection: RangeSelection) => JSON.stringify(selection);
 
 /** Listening statistics: one range over the Overview, Rhythm and Sound tabs, plus the Library tab, which has no range. */
@@ -48,12 +47,14 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
   const [utcOffsetMin] = useState(() => -new Date().getTimezoneOffset());
   const [nowSecs] = useState(() => Math.floor(Date.now() / 1000));
   const format = useMemo(() => createStatsFormat(loc, currentLang), [loc, currentLang]);
-  const [initialSelection] = useState(() => defaultSelection());
+  const [initialSelection] = useState(defaultSelection);
   const [selection, setSelection] = usePersistedState<RangeSelection>(RANGE_STORAGE_KEY, initialSelection, {
     parse: parseSelection,
     serialize: serializeSelection,
   });
-  const [tab, setTab] = usePersistedState<StatsTab>(TAB_STORAGE_KEY, 'overview', { parse: parseTab });
+  const [tab, setTab] = usePersistedState<StatsTab>(TAB_STORAGE_KEY, 'overview', {
+    parse: parseOneOf(STATS_TABS),
+  });
   const { data: recap, loading, error, reload } = useRecap(toRecapRange(selection));
 
   const composition = useLibraryComposition(tab === 'library');
@@ -76,7 +77,7 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
       return (
         <Card variant="panel" padding="none">
           <EmptyState
-            icon={<BarChart3 size={22} />}
+            icon={<BarChart3 />}
             title={loc.stats.rangeEmpty}
             description={loc.recapModal.noHistoryDesc}
           />
@@ -101,7 +102,7 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
 
   return (
     <ViewPage>
-      <div className="flex flex-col gap-4">
+      <Card variant="panel" padding="md" className="flex flex-col gap-4">
         <PageHeader
           icon={<BarChart3 />}
           title={loc.stats.title}
@@ -131,16 +132,14 @@ export const StatsDashboardView: React.FC<StatsDashboardViewProps> = ({
             />
           )}
         </div>
-      </div>
+      </Card>
 
       {loading && <StatsLoading label={loc.stats.loading} />}
 
       {error !== null && (
-        <Callout tone="danger" icon={<AlertTriangle size={16} />}>
+        <Callout tone="danger" icon={<AlertTriangle />} title={loc.stats.loadError}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              <strong>{loc.stats.loadError}</strong> {error}
-            </span>
+            <span className="min-w-0 flex-1">{error}</span>
             <Button size="sm" onClick={reload}>
               {loc.stats.retry}
             </Button>

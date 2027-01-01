@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DownloadsManager } from '../../hooks/useDownloadsManager';
+import { mockDownloadsManager } from '../../test/downloadsManager';
 import { getTranslations } from '../../i18n';
 import type { YtDlpJobDto, YtDlpJobItemDto, YtDlpProbeResultDto } from '../../types/downloads';
 import { DownloadsView } from './DownloadsView';
@@ -52,50 +52,12 @@ function makeJob(overrides: Partial<YtDlpJobDto> = {}): YtDlpJobDto {
   };
 }
 
-function createMockManager(overrides: Partial<DownloadsManager> = {}): DownloadsManager {
-  return {
-    ytdlpMissing: false,
-    defaultDir: '/music',
-    setDefaultDir: vi.fn(),
-    defaultFormat: 'original',
-    setDefaultFormat: vi.fn(),
-    defaultBitrate: '0',
-    setDefaultBitrate: vi.fn(),
-    defaultFolderStructure: 'playlist',
-    setDefaultFolderStructure: vi.fn(),
-    autoQueue: false,
-    setAutoQueue: vi.fn(),
-    autoPlayFirst: false,
-    setAutoPlayFirst: vi.fn(),
-    maxConcurrency: 1,
-    setMaxConcurrency: vi.fn(),
-    probeResult: null,
-    isProbing: false,
-    probeError: null,
-    isEnqueuing: false,
-    enqueueError: null,
-    setEnqueueError: vi.fn(),
-    probeUrl: vi.fn(async () => null),
-    clearProbe: vi.fn(),
-    enqueue: vi.fn(async () => makeJob({ state: 'Pending', percent: 0, items: [] })),
-    cancelJob: vi.fn(async () => {}),
-    retryJob: vi.fn(async () => {}),
-    clearFinished: vi.fn(async () => {}),
-    pickFolder: vi.fn(async () => null),
-    openContainingFolder: vi.fn(),
-    playItem: vi.fn(),
-    playItemNext: vi.fn(),
-    queueItem: vi.fn(async () => {}),
-    ...overrides,
-  };
-}
-
 afterEach(cleanup);
 
 describe('DownloadsView', () => {
   it('validates URLs and submits enqueue requests', async () => {
     const enqueue = vi.fn(async () => makeJob());
-    const manager = createMockManager({ enqueue });
+    const manager = mockDownloadsManager({ enqueue });
 
     render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
 
@@ -130,7 +92,7 @@ describe('DownloadsView', () => {
       ],
     };
     const enqueue = vi.fn(async () => makeJob());
-    const manager = createMockManager({ probeResult, enqueue });
+    const manager = mockDownloadsManager({ probeResult, enqueue });
 
     render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
     const urlInput = screen.getByLabelText(loc.urlImport.urlLabel);
@@ -171,7 +133,7 @@ describe('DownloadsView', () => {
 
     it('starts afresh when a new link is pasted', async () => {
       vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: async () => newLink } });
-      const manager = createMockManager({ probeResult });
+      const manager = mockDownloadsManager({ probeResult });
       render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
       const urlInput = screen.getByLabelText<HTMLInputElement>(loc.urlImport.urlLabel);
       fireEvent.change(urlInput, { target: { value: oldLink } });
@@ -188,7 +150,7 @@ describe('DownloadsView', () => {
     });
 
     it('does not use a preview left over from before the form was opened', async () => {
-      const manager = createMockManager({ probeResult });
+      const manager = mockDownloadsManager({ probeResult });
       render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
       expect(screen.queryByText('Old Playlist')).toBeNull();
 
@@ -199,7 +161,7 @@ describe('DownloadsView', () => {
     });
 
     it('gives up a running check when the link is edited', () => {
-      const manager = createMockManager({ isProbing: true });
+      const manager = mockDownloadsManager({ isProbing: true });
       render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
       fireEvent.change(screen.getByLabelText(loc.urlImport.urlLabel), { target: { value: newLink } });
       expect(manager.clearProbe).toHaveBeenCalled();
@@ -228,7 +190,7 @@ describe('DownloadsView', () => {
       state: 'Completed',
     });
 
-    const manager = createMockManager();
+    const manager = mockDownloadsManager();
 
     render(<DownloadsView loc={loc} jobs={[activeJob, failedJob, finishedJob]} downloads={manager} />);
 
@@ -263,7 +225,7 @@ describe('DownloadsView', () => {
         makeItem({ id: 'b', title: 'Gone Song', state: 'Failed', percent: 0 }),
       ],
     });
-    const manager = createMockManager();
+    const manager = mockDownloadsManager();
 
     render(<DownloadsView loc={loc} jobs={[partial]} downloads={manager} />);
 
@@ -273,9 +235,19 @@ describe('DownloadsView', () => {
     expect(manager.retryJob).toHaveBeenCalledWith(partial);
   });
 
+  it('says that a download which finishes while it is shown is done', () => {
+    const view = (state: YtDlpJobDto['state']) => (
+      <DownloadsView loc={loc} jobs={[makeJob({ state, items: [] })]} downloads={mockDownloadsManager()} />
+    );
+    const { rerender } = render(view('Downloading'));
+    expect(screen.getByText(loc.downloads.stateDownloading)).toBeTruthy();
+    rerender(view('Completed'));
+    expect(screen.getByRole('img', { name: loc.downloads.stateCompleted })).toBeTruthy();
+  });
+
   it('does not show a partly finished list as done', () => {
     const job = makeJob({ title: 'Album', is_playlist: true, completed_items: 1, total_items: 4, percent: 100 });
-    render(<DownloadsView loc={loc} jobs={[job]} downloads={createMockManager()} />);
+    render(<DownloadsView loc={loc} jobs={[job]} downloads={mockDownloadsManager()} />);
 
     expect(screen.getByRole('progressbar', { name: 'Album' }).getAttribute('aria-valuenow')).toBe('25');
     expect(screen.getByText('25%')).toBeTruthy();
@@ -287,13 +259,13 @@ describe('DownloadsView', () => {
       makeJob({ id: 'first', items: [makeItem({ id: 'a' })] }),
       makeJob({ id: 'retry', items: [makeItem({ id: 'b' })] }),
     ];
-    render(<DownloadsView loc={loc} jobs={jobs} downloads={createMockManager()} />);
+    render(<DownloadsView loc={loc} jobs={jobs} downloads={mockDownloadsManager()} />);
 
     expect(screen.getAllByRole('button', { name: loc.urlImport.playNow })).toHaveLength(1);
   });
 
   it('shows the yt-dlp missing callout when yt-dlp is unavailable', () => {
-    const manager = createMockManager({ ytdlpMissing: true });
+    const manager = mockDownloadsManager({ ytdlpMissing: true });
     render(<DownloadsView loc={loc} jobs={[]} downloads={manager} />);
 
     expect(screen.getByText(loc.tools.urlImportNeedsYtdlp)).toBeTruthy();

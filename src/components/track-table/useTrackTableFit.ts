@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { type RefObject, useMemo, useRef, useState } from 'react';
+import { useNodeWidth } from '../../hooks/useElementWidth';
 import {
   fitTable,
   gridTemplate,
@@ -18,21 +19,25 @@ export interface TrackTableFit extends TableFit {
   leadingTrack: string;
   /** `grid-template-columns` of the header and every row. */
   template: string;
+  /** The element holding `template` in its `--track-cols` variable. */
+  tableRef: RefObject<HTMLDivElement | null>;
 }
 
-/** Fits the chosen columns into a table of `width` px and builds the grid template its rows share. */
-export function useTrackTableFit(
-  cfg: LibraryTableConfig,
-  width: number,
-  gutterPx: number,
-  actionsWidthPx?: number,
-): TrackTableFit {
+/**
+ * Fits the chosen columns into the table and builds the grid template its rows share. `measureRef`
+ * goes on an empty element as wide as the rows; the table may mount later (behind an empty state).
+ */
+export function useTrackTableFit(cfg: LibraryTableConfig, gutterPx: number, actionsWidthPx?: number) {
   const { visible, widths, order } = cfg;
-  return useMemo(() => {
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [measureEl, measureRef] = useState<HTMLDivElement | null>(null);
+  const width = useNodeWidth(measureEl);
+  const fit = useMemo<TrackTableFit>(() => {
     const available = width > 0 ? width - gutterPx : 0;
     const effectiveWidths = actionsWidthPx === undefined ? widths : { ...widths, actions: actionsWidthPx };
-    const fit = fitTable({ visible, widths: effectiveWidths, order }, available);
+    const columns = fitTable({ visible, widths: effectiveWidths, order }, available);
     const leadingTrack = `${gutterPx}px `;
-    return { ...fit, available, leadingTrack, template: `${leadingTrack}${gridTemplate(fit.shown, fit.widths)}` };
+    return { ...columns, available, leadingTrack, template: `${leadingTrack}${gridTemplate(columns.shown, columns.widths)}`, tableRef };
   }, [visible, widths, order, width, gutterPx, actionsWidthPx]);
+  return { fit, measureRef };
 }

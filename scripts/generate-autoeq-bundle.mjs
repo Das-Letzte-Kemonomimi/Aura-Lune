@@ -12,23 +12,22 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ROOT, isMain, parseFlags } from './lib/cli.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_OUT = path.join(ROOT, 'src/data/autoeq/bundle.json');
 const RAW_BASE = 'https://raw.githubusercontent.com/jaakkopasanen/AutoEq';
 
 /** Centre frequencies of the ten FixedBandEQ filters; the engine bands are the same ten. */
-export const FIXED_BAND_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const FIXED_BAND_FREQS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const MIN_GAIN_DB = -24;
 const MAX_GAIN_DB = 12;
 /** Peak filter Q of every FixedBandEQ band. */
 const FIXED_BAND_Q = 1.41;
 
-export const FORMS = ['over-ear', 'in-ear', 'earbud'];
+const FORMS = ['over-ear', 'in-ear', 'earbud'];
 
 /** Best measurement first. Sources not listed rank after these, alphabetically. */
-export const DEFAULT_SOURCE_PRIORITY = [
+const DEFAULT_SOURCE_PRIORITY = [
   'oratory1990',
   'crinacle',
   'Rtings',
@@ -58,20 +57,11 @@ export function parseFixedBandEq(text) {
   }
   if (filters.length !== FIXED_BAND_FREQS.length) return null;
 
-  let clamped = 0;
-  const bands = [];
-  for (let i = 0; i < filters.length; i++) {
-    const filter = filters[i];
-    if (filter.fc !== FIXED_BAND_FREQS[i] || Math.abs(filter.q - FIXED_BAND_Q) > 0.01) return null;
-    if (!Number.isFinite(filter.gain)) return null;
-    const gain = Math.min(MAX_GAIN_DB, Math.max(MIN_GAIN_DB, filter.gain));
-    if (gain !== filter.gain) clamped += 1;
-    bands.push(gain);
-  }
+  if (filters.some(({ fc, q }, i) => fc !== FIXED_BAND_FREQS[i] || Math.abs(q - FIXED_BAND_Q) > 0.01)) return null;
 
-  const preamp = Number(preampMatch[1]);
-  if (!Number.isFinite(preamp)) return null;
-  return { preampDb: Math.min(0, preamp), bands, clamped };
+  const bands = filters.map(({ gain }) => Math.min(MAX_GAIN_DB, Math.max(MIN_GAIN_DB, gain)));
+  const clamped = filters.filter(({ gain }, i) => gain !== bands[i]).length;
+  return { preampDb: Math.min(0, Number(preampMatch[1])), bands, clamped };
 }
 
 /**
@@ -150,109 +140,79 @@ export function encodeBundle(profiles, upstreamCommit) {
   };
 }
 
-function parseArgs(argv) {
-  const args = {};
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) throw new Error(`Unexpected argument: ${arg}`);
-    const value = argv[i + 1];
-    if (value === undefined || value.startsWith('--')) throw new Error(`Missing value for ${arg}`);
-    args[arg.slice(2)] = value;
-    i += 1;
-  }
-  return args;
-}
-
+/** Runs `worker` for every item, `limit` at a time, and returns the results in the order of `items`. */
 async function mapWithConcurrency(items, limit, worker) {
-  const results = new Array(items.length);
-  let next = 0;
+  const results = [];
+  const queue = items.entries();
   const run = async () => {
-    for (;;) {
-      const index = next++;
-      if (index >= items.length) return;
-      results[index] = await worker(items[index], index);
-    }
+    for (const [index, item] of queue) results[index] = await worker(item);
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  await Promise.all(Array.from({ length: limit }, run));
   return results;
 }
 
-async function fetchText(url) {
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const res = await fetch(url);
-    if (res.ok) return res.text();
-    if (res.status === 404) return null;
-    if (attempt === 3) throw new Error(`${res.status} for ${url}`);
-    await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
-  }
-  return null;
+async function fetchText(url, attempt = 1) {
+  const res = await fetch(url);
+  if (res.ok) return res.text();
+  if (res.status === 404) return null;
+  if (attempt === 3) throw new Error(`${res.status} for ${url}`);
+  await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+  return fetchText(url, attempt + 1);
 }
 
 const profilePath = (entry) => `${entry.source}/${entry.dir}/${entry.name}/${entry.name} FixedBandEQ.txt`;
 
-export async function generate(args) {
-  const out = path.resolve(args.out ?? DEFAULT_OUT);
-  const priority = args.priority ? args.priority.split(',').map((s) => s.trim()) : DEFAULT_SOURCE_PRIORITY;
-  const limit = args.limit ? Number(args.limit) : Infinity;
-  if (!(limit > 0)) throw new Error('--limit must be a positive number');
-
-  let readIndex;
-  let readProfile;
-  let commit;
-  if (args.repo) {
-    const repo = path.resolve(args.repo);
-    commit = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    readIndex = async () => fs.readFileSync(path.join(repo, 'results/INDEX.md'), 'utf8');
-    readProfile = async (entry) => {
-      const file = path.join(repo, 'results', profilePath(entry));
+/** AutoEq at one commit: how to read a file below `results/`, `null` when it does not exist. */
+function openUpstream({ repo, commit = '' }) {
+  if (repo) {
+    const dir = path.resolve(repo);
+    const read = (name) => {
+      const file = path.join(dir, 'results', name);
       return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
     };
-  } else {
-    commit = args.commit;
-    if (!commit || !/^[0-9a-f]{40}$/.test(commit)) throw new Error('Pass --repo <checkout> or --commit <40-hex sha>');
-    const base = `${RAW_BASE}/${commit}/results`;
-    readIndex = () => fetchText(`${base}/INDEX.md`);
-    readProfile = (entry) => fetchText(`${base}/${profilePath(entry).split('/').map(encodeURIComponent).join('/')}`);
+    return { commit: execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), read };
   }
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('Pass --repo <checkout> or --commit <40-hex sha>');
+  const url = (name) => `${RAW_BASE}/${commit}/results/${name.split('/').map(encodeURIComponent).join('/')}`;
+  return { commit, read: (name) => fetchText(url(name)) };
+}
 
-  const indexText = await readIndex();
+async function generate({ out = DEFAULT_OUT, priority, limit = 'Infinity', ...source }) {
+  const maxProfiles = Number(limit);
+  if (!(maxProfiles > 0)) throw new Error('--limit must be a positive number');
+  const { commit, read } = openUpstream(source);
+
+  const indexText = await read('INDEX.md');
   if (!indexText) throw new Error('INDEX.md not found');
   const entries = parseIndexMd(indexText);
-  const chosen = pickBestEntries(entries, priority);
+  const chosen = pickBestEntries(entries, priority?.split(',').map((name) => name.trim()));
   console.log(`Index: ${entries.length} entries, ${chosen.length} distinct models.`);
 
   const parsed = await mapWithConcurrency(chosen, 12, async (entry) => {
-    const text = await readProfile(entry);
-    return { entry, data: text ? parseFixedBandEq(text) : null };
+    const text = await read(profilePath(entry));
+    return { ...entry, ...(text ? parseFixedBandEq(text) : null) };
   });
+  const profiles = parsed.filter((profile) => profile.bands !== undefined);
+  const clamped = profiles.filter((profile) => profile.clamped > 0);
+  const kept = profiles.slice(0, maxProfiles);
 
-  const profiles = [];
-  let skipped = 0;
-  let clampedProfiles = 0;
-  for (const { entry, data } of parsed) {
-    if (!data) {
-      skipped += 1;
-      continue;
-    }
-    if (data.clamped > 0) clampedProfiles += 1;
-    profiles.push({ ...entry, preampDb: data.preampDb, bands: data.bands });
-  }
-  const kept = profiles.slice(0, Number.isFinite(limit) ? limit : undefined);
-
-  const bundle = encodeBundle(kept, commit);
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  const json = `${JSON.stringify(bundle)}\n`;
-  fs.writeFileSync(out, json);
+  const json = `${JSON.stringify(encodeBundle(kept, commit))}\n`;
+  const file = path.resolve(out);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, json);
   console.log(
-    `Wrote ${kept.length} profiles (${skipped} skipped, ${clampedProfiles} with a gain clamped to ${MAX_GAIN_DB} dB) ` +
-      `to ${path.relative(ROOT, out)}: ${(Buffer.byteLength(json) / 1024).toFixed(0)} KB, upstream ${commit.slice(0, 7)}.`,
+    `Wrote ${kept.length} profiles (${parsed.length - profiles.length} skipped, ${clamped.length} with a gain clamped to ${MAX_GAIN_DB} dB) ` +
+      `to ${path.relative(ROOT, file)}: ${(Buffer.byteLength(json) / 1024).toFixed(0)} KB, upstream ${commit.slice(0, 7)}.`,
   );
-  return bundle;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  generate(parseArgs(process.argv.slice(2))).catch((error) => {
-    console.error(error instanceof Error ? error.message : error);
+const VALUES = ['repo', 'commit', 'out', 'priority', 'limit'];
+
+if (isMain(import.meta)) {
+  const { flags } = parseFlags(process.argv.slice(2), { values: VALUES });
+  generate(flags).catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    // Not `exitCode`: the other downloads would run to the end of the queue first.
     process.exit(1);
   });
 }

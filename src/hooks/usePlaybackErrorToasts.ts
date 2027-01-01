@@ -16,7 +16,7 @@ interface PlaybackErrorPayload {
  */
 export function usePlaybackErrorToasts(showMessage: (text: string, isError?: boolean) => void): void {
   useTauriEvent<PlaybackErrorPayload>(PLAYBACK_ERROR_EVENT, (payload) => {
-    if (!payload?.message) return;
+    if (!payload.message) return;
     if (payload.code === 'tool_missing') {
       notifyToolMissing(payload.message);
       return;

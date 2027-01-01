@@ -9,34 +9,19 @@ import {
   Pin,
   PinOff,
   Sparkles,
-  Upload,
   Zap,
 } from '../../../components/ui/icons';
 import { IconButton, MenuDivider, MenuItem, Popover, SegmentedControl } from '../../../components/ui';
 import { useTrimToFit } from '../../../hooks/useTrimToFit';
 import type { Translations } from '../../../i18n';
-import type { AmbienceMode } from '../../../components/player/ambienceModes';
 import { cn } from '../../../utils/cn';
+import { CoverMenuItems, type CoverMenuItemsProps } from '../sections/CoverMenuItems';
 import { KitButton, KitGroup } from '../sections/kit';
-import {
-  BIG_SCREEN_BACKDROPS,
-  type BigScreenAmbientSpectrum,
-  type BigScreenBackdropMode,
-  type BigScreenSidePanel,
-} from './bigScreenModel';
-import type { BigScreenDspVibe, BigScreenViewProps } from './bigScreenTypes';
-
-const QUICK_VIBES: readonly {
-  id: BigScreenDspVibe;
-  label: (t: Translations) => string;
-  desc: (t: Translations) => string;
-}[] = [
-  { id: 'nightcore', label: (t) => t.quickVibes.nightcore, desc: (t) => t.quickVibes.nightcoreDesc },
-  { id: 'slowed', label: (t) => t.quickVibes.slowed, desc: (t) => t.quickVibes.slowedDesc },
-  { id: 'vocal', label: (t) => t.quickVibes.vocal, desc: (t) => t.quickVibes.vocalDesc },
-  { id: 'bass', label: (t) => t.quickVibes.bass, desc: (t) => t.quickVibes.bassDesc },
-  { id: 'flat', label: (t) => t.quickVibes.flat, desc: (t) => t.quickVibes.flatDesc },
-];
+import { vibeItems, visualModeItems } from '../sections/playerDisplayModel';
+import { BIG_SCREEN_BACKDROPS, type BigScreenBackdropMode, type BigScreenSidePanel } from './bigScreenModel';
+import type { BigScreenViewProps } from './bigScreenTypes';
+import type { BigScreenLook } from './useBigScreenLook';
+import type { HudHold } from './useHudVisibility';
 
 const BACKDROP_NAMES: Record<BigScreenBackdropMode, (t: Translations) => string> = {
   'cover-aura': (t) => t.bigScreen.backdropCoverAura,
@@ -63,239 +48,188 @@ const BUTTON_CLASS = 'h-8';
 
 type OpenMenu = 'vibes' | 'look' | 'more' | null;
 
-export type BigScreenHudProps = Pick<
-  BigScreenViewProps,
-  | 'isRadioStream'
-  | 'activeDspVibe'
-  | 'visualMode'
-  | 'onVisualModeChange'
-  | 'onCreateStemProject'
-  | 'onMatchCover'
-  | 'onUploadCover'
-  | 'onApplyDspVibe'
-  | 'onClose'
-> & {
-  showHud: boolean;
-  pinHud: boolean;
-  onTogglePinHud: () => void;
-  t: Translations;
-  sidePanel: BigScreenSidePanel;
-  onSelectSidePanel: (panel: BigScreenSidePanel) => void;
-  backdropMode: BigScreenBackdropMode;
-  onSelectBackdropMode: (mode: BigScreenBackdropMode) => void;
-  ambienceMode: AmbienceMode;
-  ambienceEnabled: boolean;
-  onToggleAmbienceEnabled: () => void;
-  ambientSpectrum: BigScreenAmbientSpectrum;
-  onToggleAmbientSpectrum: () => void;
-  onPopoverOpenChange: (open: boolean) => void;
-  /** Pointer and focus handlers that keep the controls from fading. */
-  chromeHandlers: React.HTMLAttributes<HTMLDivElement>;
-};
+type BigScreenHudProps = CoverMenuItemsProps &
+  Pick<
+    BigScreenViewProps,
+    | 'activeDspVibe'
+    | 'handleApplyDspVibe'
+    | 'nowPlayingVisualMode'
+    | 'handleSelectNowPlayingVisualMode'
+    | 'handleOpenCreateStemProject'
+    | 'ambienceMode'
+    | 'onClose'
+  > & {
+    look: BigScreenLook;
+    showHud: boolean;
+    canEditCover: boolean;
+    onHold: (reason: HudHold, active: boolean) => void;
+    /** Pointer and focus handlers that keep the controls from fading. */
+    chromeHandlers: React.HTMLAttributes<HTMLDivElement>;
+  };
 
 /** Top bar of the full player: the deck switch, the panels, and the menus for what is rarely needed. */
-export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
-  isRadioStream = false,
-  activeDspVibe = null,
-  visualMode,
-  onVisualModeChange,
-  onCreateStemProject,
-  onMatchCover,
-  onUploadCover,
-  onApplyDspVibe,
-  onClose,
-  showHud,
-  pinHud,
-  onTogglePinHud,
-  t,
-  sidePanel,
-  onSelectSidePanel,
-  backdropMode,
-  onSelectBackdropMode,
-  ambienceMode,
-  ambienceEnabled,
-  onToggleAmbienceEnabled,
-  ambientSpectrum,
-  onToggleAmbientSpectrum,
-  onPopoverOpenChange,
-  chromeHandlers,
-}) => {
+export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo((props) => {
+  const { loc, look, activeDspVibe, ambienceMode, canEditCover, chromeHandlers, onClose, onHold, showHud } = props;
+  const { backdropMode, pinHud, sidePanel } = look;
   const [menu, setMenu] = useState<OpenMenu>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const toggleMenu = (id: OpenMenu) => () => setMenu((open) => (open === id ? null : id));
-  /** Closes the menu, then acts. */
-  const pick = (action: () => void) => () => {
-    closeMenu();
-    action();
-  };
-  const menuTrigger = (id: OpenMenu) => ({ 'aria-haspopup': 'menu' as const, 'aria-expanded': menu === id, onClick: toggleMenu(id) });
+  const menuTrigger = (id: OpenMenu) => ({
+    'aria-haspopup': 'menu' as const,
+    'aria-expanded': menu === id,
+    onClick: () => setMenu(menu === id ? null : id),
+  });
+  const pinLabel = pinHud ? loc.bigScreen.unpinHud : loc.bigScreen.pinHud;
 
   const barRef = useRef<HTMLDivElement>(null);
   useTrimToFit(barRef, barRef, BAR_STEPS);
 
-  useEffect(() => {
-    onPopoverOpenChange(menu !== null);
-  }, [menu, onPopoverOpenChange]);
-
-  const canEditCover = !isRadioStream && Boolean(onMatchCover || onUploadCover);
+  useEffect(() => onHold('menu', menu !== null), [menu, onHold]);
 
   return (
     <div
       ref={barRef}
       role="toolbar"
-      aria-label={t.player.fullScreen}
+      aria-label={loc.player.fullScreen}
       {...chromeHandlers}
       className={cn(
-        'group/bar relative z-20 flex min-w-0 items-center gap-4 transition-opacity duration-300',
+        'group/bar relative z-20 flex min-w-0 items-center gap-4 transition-opacity duration-slow',
         !showHud && 'pointer-events-none opacity-0',
       )}
     >
       <SegmentedControl
-        label={t.player.displayModeLabel}
+        label={loc.player.displayModeLabel}
         size="sm"
-        value={visualMode}
-        onChange={onVisualModeChange}
+        value={props.nowPlayingVisualMode}
+        onChange={props.handleSelectNowPlayingVisualMode}
         className="shrink-0"
-        items={[
-          { value: 'cover', label: t.player.displayCover },
-          { value: 'turntable', label: t.player.displayVinyl },
-          { value: 'tape', label: t.player.displayTape },
-          { value: 'vumeter', label: 'VU' },
-        ]}
+        items={visualModeItems(loc)}
       />
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <KitGroup label={t.player.songTabs}>
+        <KitGroup label={loc.player.songTabs}>
           {PANELS.map(({ id, icon, label, title }) => (
             <KitButton
               key={id}
               icon={icon}
+              tone="purple"
               pressed={sidePanel === id}
-              aria-label={label(t)}
-              title={title(t)}
-              onClick={() => onSelectSidePanel(sidePanel === id ? 'none' : id)}
+              aria-label={label(loc)}
+              title={title(loc)}
+              onClick={() => look.togglePanel(id)}
               className={BUTTON_CLASS}
             >
-              <span className={PANEL_NAME_CLASS}>{label(t)}</span>
+              <span className={PANEL_NAME_CLASS}>{label(loc)}</span>
             </KitButton>
           ))}
         </KitGroup>
 
-        <KitGroup label={t.player.more}>
-          {onApplyDspVibe && (
-            <Popover
-              open={menu === 'vibes'}
-              onClose={closeMenu}
-              align="end"
-              label={t.player.vibes}
-              trigger={
-                <KitButton
-                  icon={<Zap />}
-                  pressed={activeDspVibe !== null}
-                  aria-label={t.player.vibes}
-                  title={t.player.vibes}
-                  className={BUTTON_CLASS}
-                  {...menuTrigger('vibes')}
-                >
-                  <span className={MENU_NAME_CLASS}>{t.player.vibes}</span>
-                </KitButton>
-              }
-            >
-              {QUICK_VIBES.map((v) => (
-                <MenuItem
-                  key={v.id}
-                  selected={activeDspVibe === v.id}
-                  title={v.desc(t)}
-                  onClick={pick(() => void onApplyDspVibe(v.id))}
-                >
-                  {v.label(t)}
-                </MenuItem>
-              ))}
-            </Popover>
-          )}
+        <KitGroup label={loc.player.more}>
+          <Popover
+            open={menu === 'vibes'}
+            onClose={closeMenu}
+            closeOnSelect
+            align="end"
+            label={loc.player.vibes}
+            trigger={
+              <KitButton
+                icon={<Zap />}
+                pressed={activeDspVibe !== null}
+                aria-label={loc.player.vibes}
+                title={loc.player.vibes}
+                className={BUTTON_CLASS}
+                {...menuTrigger('vibes')}
+              >
+                <span className={MENU_NAME_CLASS}>{loc.player.vibes}</span>
+              </KitButton>
+            }
+          >
+            {vibeItems(loc).map(({ id, icon: Icon, label, desc }) => (
+              <MenuItem key={id} icon={<Icon />} selected={activeDspVibe === id} title={desc} onClick={() => void props.handleApplyDspVibe(id)}>
+                {label}
+              </MenuItem>
+            ))}
+          </Popover>
 
           <Popover
             open={menu === 'look'}
             onClose={closeMenu}
             align="end"
-            label={t.bigScreen.cinemaSettings}
+            label={loc.bigScreen.cinemaSettings}
             trigger={
               <KitButton
                 icon={<Palette />}
-                aria-label={t.bigScreen.cinemaSettings}
-                title={`${t.bigScreen.cinemaSettings} (${t.bigScreen.shortcutsHint})`}
+                aria-label={loc.bigScreen.cinemaSettings}
+                title={`${loc.bigScreen.cinemaSettings} (${loc.bigScreen.shortcutsHint})`}
                 className={BUTTON_CLASS}
                 {...menuTrigger('look')}
               >
-                <span className={MENU_NAME_CLASS}>{t.bigScreen.cinemaSettings}</span>
+                <span className={MENU_NAME_CLASS}>{loc.bigScreen.cinemaSettings}</span>
               </KitButton>
             }
           >
-            <div className="label-caps px-2.5 py-1">{t.bigScreen.backdrop}</div>
+            <div className="label-caps px-2.5 py-1">{loc.bigScreen.backdrop}</div>
             {BIG_SCREEN_BACKDROPS.map((mode) => (
-              <MenuItem key={mode} selected={backdropMode === mode} onClick={pick(() => onSelectBackdropMode(mode))}>
-                {BACKDROP_NAMES[mode](t)}
+              <MenuItem
+                key={mode}
+                selected={backdropMode === mode}
+                onClick={() => {
+                  closeMenu();
+                  look.setBackdropMode(mode);
+                }}
+              >
+                {BACKDROP_NAMES[mode](loc)}
               </MenuItem>
             ))}
             <MenuDivider />
             <MenuItem
-              selected={ambienceEnabled && ambienceMode !== 'off'}
+              selected={look.ambienceEnabled && ambienceMode !== 'off'}
               disabled={ambienceMode === 'off'}
-              onClick={onToggleAmbienceEnabled}
+              onClick={() => look.setAmbienceEnabled(!look.ambienceEnabled)}
             >
-              {t.bigScreen.ambienceFx}
+              {loc.bigScreen.ambienceFx}
             </MenuItem>
-            <MenuItem selected={ambientSpectrum === 'ribbon'} onClick={onToggleAmbientSpectrum}>
-              {t.bigScreen.ambientSpectrum}
+            <MenuItem
+              selected={look.ambientSpectrum === 'ribbon'}
+              onClick={() => look.setAmbientSpectrum(look.ambientSpectrum === 'ribbon' ? 'off' : 'ribbon')}
+            >
+              {loc.bigScreen.ambientSpectrum}
             </MenuItem>
           </Popover>
 
-          {(onCreateStemProject || canEditCover) && (
-            <Popover
-              open={menu === 'more'}
-              onClose={closeMenu}
-              align="end"
-              label={t.player.more}
-              trigger={
-                <IconButton size="toolbar" label={t.player.more} className="text-fg-secondary" {...menuTrigger('more')}>
-                  <MoreHorizontal />
-                </IconButton>
-              }
-            >
-              {onCreateStemProject && (
-                <MenuItem icon={<Layers size={16} />} onClick={pick(onCreateStemProject)}>
-                  {t.bigScreen.createStemProject}
-                </MenuItem>
-              )}
-              {canEditCover && onMatchCover && (
-                <MenuItem icon={<Sparkles size={16} />} title={t.covers.matchCoverTitle} onClick={pick(onMatchCover)}>
-                  {t.covers.matchCover}
-                </MenuItem>
-              )}
-              {canEditCover && onUploadCover && (
-                <MenuItem icon={<Upload size={16} />} onClick={pick(onUploadCover)}>
-                  {t.covers.uploadCustomCover}
-                </MenuItem>
-              )}
-            </Popover>
-          )}
+          <Popover
+            open={menu === 'more'}
+            onClose={closeMenu}
+            closeOnSelect
+            align="end"
+            label={loc.player.more}
+            trigger={
+              <IconButton size="toolbar" label={loc.player.more} className="text-fg-secondary" {...menuTrigger('more')}>
+                <MoreHorizontal />
+              </IconButton>
+            }
+          >
+            <MenuItem icon={<Layers />} onClick={props.handleOpenCreateStemProject}>
+              {loc.bigScreen.createStemProject}
+            </MenuItem>
+            {canEditCover && <CoverMenuItems {...props} />}
+          </Popover>
         </KitGroup>
 
-        <KitGroup label={t.player.fullScreen}>
+        <KitGroup label={loc.player.fullScreen}>
           <IconButton
             size="toolbar"
             aria-pressed={pinHud}
-            label={pinHud ? t.bigScreen.unpinHud : t.bigScreen.pinHud}
-            title={`${pinHud ? t.bigScreen.unpinHud : t.bigScreen.pinHud} (H)`}
-            onClick={onTogglePinHud}
-            className={pinHud ? 'bg-accent-cyan/25 text-lit-cyan' : 'text-fg-secondary'}
+            label={pinLabel}
+            title={`${pinLabel} (H)`}
+            onClick={() => look.setPinHud(!pinHud)}
+            className={pinHud ? 'bg-accent-purple/35 text-fg' : 'text-fg-secondary'}
           >
             {pinHud ? <Pin /> : <PinOff />}
           </IconButton>
           <IconButton
             size="toolbar"
-            label={`${t.common.close} (Esc)`}
-            title={`${t.common.close} (Esc / F11)`}
+            label={`${loc.common.close} (Esc)`}
+            title={`${loc.common.close} (Esc / F11)`}
             onClick={onClose}
             className="text-fg-secondary"
           >
@@ -306,5 +240,3 @@ export const BigScreenHud: React.FC<BigScreenHudProps> = React.memo(({
     </div>
   );
 });
-
-BigScreenHud.displayName = 'BigScreenHud';

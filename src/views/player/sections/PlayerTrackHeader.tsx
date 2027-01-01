@@ -1,13 +1,18 @@
 import React from 'react';
-import { ListMusic } from '../../../components/ui/icons';
-import type { PlaybackStatus } from '../../../types/player';
+import { Disc, ListMusic, Radio, User, Users } from '../../../components/ui/icons';
 import type { PlayerViewProps } from '../PlayerView';
-import { Badge, Spinner, StatusDot } from '../../../components/ui';
+import { Badge, Spinner } from '../../../components/ui';
 import { cn } from '../../../utils/cn';
 import { fmt } from '../../../utils/fmt';
+import { buildArtistSegments, primaryArtistName } from './artistLinks';
 
-/** The album name: a click opens the album, a drag selects the text. A real button would not let WebKit select it. */
-const AlbumLink: React.FC<{ title: string; className: string; onOpen: () => void }> = ({ title, className, onOpen }) => (
+/** A metadata link: a click opens it in the library, a drag selects the text. A real button would not let WebKit select it. */
+const SelectableLink: React.FC<{
+  children: React.ReactNode;
+  title: string;
+  className: string;
+  onOpen: () => void;
+}> = ({ children, title, className, onOpen }) => (
   <span
     role="link"
     tabIndex={0}
@@ -25,25 +30,27 @@ const AlbumLink: React.FC<{ title: string; className: string; onOpen: () => void
     }}
     className={cn(
       className,
-      'cursor-pointer rounded-sm hover:text-fg hover:underline hover:underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent-purple',
+      'cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-accent-purple',
     )}
     title={title}
   >
-    {title}
+    {children}
   </span>
 );
 
 export type PlayerTrackHeaderProps = Pick<
   PlayerViewProps,
   | 'loc'
+  | 'status'
   | 'currentAlbum'
+  | 'currentTrackArtists'
   | 'cleanLiveTitle'
   | 'nowPlayingPlaylist'
   | 'effectiveDisplayTitle'
   | 'effectiveDisplayArtist'
   | 'handleOpenAlbumInLibrary'
+  | 'handleOpenArtistInLibrary'
 > & {
-  status: PlaybackStatus;
   /** `lg` for the full player, which is read from further away. */
   size?: 'md' | 'lg';
 };
@@ -52,32 +59,82 @@ export type PlayerTrackHeaderProps = Pick<
 export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
   cleanLiveTitle,
   currentAlbum,
+  currentTrackArtists,
   effectiveDisplayArtist,
   effectiveDisplayTitle,
   handleOpenAlbumInLibrary,
+  handleOpenArtistInLibrary,
   loc,
   nowPlayingPlaylist,
   status,
   size = 'md',
 }) => {
   const albumTitle = currentAlbum?.title || status.current_track?.album || '';
-  const albumClass = 'min-w-0 shrink-2 truncate select-text text-ui font-medium text-fg-secondary';
+  const albumClass = 'min-w-0 truncate select-text text-ui font-medium text-fg-secondary';
+  const credited = buildArtistSegments(effectiveDisplayArtist, currentTrackArtists);
+  // Without a credited name in the text, all of it opens the main artist.
+  const artistSegments = credited.some((segment) => segment.artistName !== null)
+    ? credited
+    : [{ text: effectiveDisplayArtist, artistName: primaryArtistName(currentTrackArtists) ?? effectiveDisplayArtist }];
+  const ArtistIcon = currentTrackArtists.length > 1 ? Users : User;
 
   return (
     <div className="min-w-0 flex-1">
-      <h2 className={cn('truncate select-text leading-tight font-extrabold tracking-tight text-fg', size === 'lg' ? 'text-3xl short:text-2xl' : 'text-2xl')} title={effectiveDisplayTitle}>
+      <h2
+        className={cn(
+          'truncate select-text leading-tight font-extrabold tracking-tight text-fg',
+          size === 'lg' ? 'text-3xl short:text-2xl' : 'text-2xl',
+        )}
+        title={effectiveDisplayTitle}
+      >
         {effectiveDisplayTitle}
       </h2>
       <div className="mt-0.5 flex min-h-5 min-w-0 items-center gap-x-2.5">
-        <span className="min-w-0 truncate text-md font-semibold text-lit-pink select-text" title={effectiveDisplayArtist}>
-          {effectiveDisplayArtist}
-        </span>
+        {effectiveDisplayArtist && (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ArtistIcon size={13} aria-hidden="true" className="shrink-0 text-lit-pink/80" />
+            <span
+              className="min-w-0 truncate text-md font-semibold text-lit-pink select-text"
+              title={handleOpenArtistInLibrary ? undefined : effectiveDisplayArtist}
+            >
+              {handleOpenArtistInLibrary
+                ? artistSegments.map(({ text, artistName }, idx) =>
+                    artistName ? (
+                      <SelectableLink
+                        key={idx}
+                        title={`${loc.bottomDock.goToArtist}: ${artistName}`}
+                        className="hover:underline hover:underline-offset-2"
+                        onOpen={() => handleOpenArtistInLibrary(artistName)}
+                      >
+                        {text}
+                      </SelectableLink>
+                    ) : (
+                      text
+                    ),
+                  )
+                : effectiveDisplayArtist}
+            </span>
+          </span>
+        )}
         {albumTitle && (
-          currentAlbum ? (
-            <AlbumLink title={albumTitle} className={albumClass} onOpen={() => handleOpenAlbumInLibrary(currentAlbum)} />
-          ) : (
-            <span className={albumClass} title={albumTitle}>{albumTitle}</span>
-          )
+          <span className={cn('flex min-w-0 shrink-2 items-center gap-1.5', currentAlbum && 'group')}>
+            <Disc
+              size={13}
+              aria-hidden="true"
+              className={cn('shrink-0 text-fg-muted', currentAlbum && 'transition-colors group-hover:text-accent-cyan')}
+            />
+            {currentAlbum ? (
+              <SelectableLink
+                title={`${loc.bottomDock.goToAlbum}: ${albumTitle}`}
+                className={cn(albumClass, 'group-hover:text-fg group-hover:underline group-hover:underline-offset-2')}
+                onOpen={() => handleOpenAlbumInLibrary(currentAlbum)}
+              >
+                {albumTitle}
+              </SelectableLink>
+            ) : (
+              <span className={albumClass} title={albumTitle}>{albumTitle}</span>
+            )}
+          </span>
         )}
         {nowPlayingPlaylist && (
           <Badge
@@ -93,14 +150,14 @@ export const PlayerTrackHeader: React.FC<PlayerTrackHeaderProps> = React.memo(({
       </div>
       {status.is_loading && (
         <Badge tone="cyan" size="sm" className="mt-1.5 gap-1.5">
-          <Spinner size="sm" />
+          <Spinner size="sm" tone="current" />
           {loc.bottomDock.processingTrack}
         </Badge>
       )}
       {cleanLiveTitle && (
         <Badge tone="pink" size="sm" className="mt-1.5 max-w-full gap-1.5" title={cleanLiveTitle}>
-          <StatusDot tone="red" pulse className="size-1.5" />
-          <span className="truncate">LIVE: <span className="select-text">{cleanLiveTitle}</span></span>
+          <Radio size={12} className="shrink-0" />
+          <span className="truncate select-text">{cleanLiveTitle}</span>
         </Badge>
       )}
     </div>

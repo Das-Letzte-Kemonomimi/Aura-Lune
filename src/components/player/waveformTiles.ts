@@ -3,7 +3,8 @@
  * 16 s per screen), so it is drawn in tiles as they come into view. A frame only copies the few visible
  * tiles. Coordinates are device pixels, counted from the start of the track.
  */
-import { rgba, type BandPalette } from './waveformColors';
+import { createLayer, rgba } from './canvasArt';
+import type { BandPalette } from './waveformColors';
 import { BYTES_PER_FRAME, type WaveformDetail } from './waveformDetail';
 import { peakLevel, spectralColor } from './waveformGeometry';
 
@@ -27,7 +28,7 @@ export interface ZoomedWaveSpec {
   palette: BandPalette;
 }
 
-export interface ZoomedBars {
+interface ZoomedBars {
   framesPerBar: number;
   /** Distance between the starts of two bars; may be a fraction. */
   pitch: number;
@@ -36,7 +37,7 @@ export interface ZoomedBars {
   count: number;
 }
 
-export function zoomedBars({ detail, pxPerMs, scale }: Pick<ZoomedWaveSpec, 'detail' | 'pxPerMs' | 'scale'>): ZoomedBars {
+export function zoomedBars({ detail, pxPerMs, scale }: ZoomedWaveSpec): ZoomedBars {
   const pxPerFrame = (pxPerMs * 1000) / detail.frameRate;
   const framesPerBar = Math.max(1, Math.ceil((MIN_BAR_PITCH * scale) / pxPerFrame));
   return {
@@ -82,16 +83,6 @@ export function drawTile(ctx: CanvasRenderingContext2D, spec: ZoomedWaveSpec, in
   }
 }
 
-function renderTile(spec: ZoomedWaveSpec, index: number): HTMLCanvasElement | null {
-  const tile = document.createElement('canvas');
-  tile.width = TILE_WIDTH;
-  tile.height = spec.height;
-  const ctx = tile.getContext('2d');
-  if (!ctx) return null;
-  drawTile(ctx, spec, index);
-  return tile;
-}
-
 /** Keeps the tiles last used; any change of the track, zoom, size or colours starts over. */
 export class WaveformTileCache {
   private tiles = new Map<number, HTMLCanvasElement>();
@@ -118,7 +109,6 @@ export class WaveformTileCache {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (let index = from; index <= to; index++) {
       const tile = this.tile(index, spec);
-      if (!tile) continue;
       const x = origin + index * TILE_WIDTH;
       const copy = (start: number, end: number, alpha: number) => {
         const left = Math.max(x, start);
@@ -134,13 +124,18 @@ export class WaveformTileCache {
     this.trim(Math.max(0, to - from + 1) + SPARE_TILES);
   }
 
-  private tile(index: number, spec: ZoomedWaveSpec): HTMLCanvasElement | null {
-    const tile = this.tiles.get(index) ?? renderTile(spec, index);
-    if (!tile) return null;
+  private tile(index: number, spec: ZoomedWaveSpec): HTMLCanvasElement {
+    const tile = this.tiles.get(index) ?? this.render(index, spec);
     // Moves it to the end: the map keeps the least recently used tile first.
     this.tiles.delete(index);
     this.tiles.set(index, tile);
     return tile;
+  }
+
+  private render(index: number, spec: ZoomedWaveSpec): HTMLCanvasElement {
+    const ctx = createLayer(TILE_WIDTH, spec.height);
+    drawTile(ctx, spec, index);
+    return ctx.canvas;
   }
 
   private trim(limit: number): void {

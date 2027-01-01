@@ -6,6 +6,7 @@ import { useVisibleInterval } from './useVisibleInterval';
 export const ANALYSIS_POLL_MS = 2000;
 
 /** Progress of an analysis that runs in the background, and the switch that pauses it. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- names the answer of the command, which only the caller knows
 export function useBackgroundAnalysis<Status>(statusCommand: CommandName, switchCommand: CommandName) {
   const [status, setStatus] = useState<Status | null>(null);
   // Kept apart: the next read clears a failed read, but must not hide why the switch failed.

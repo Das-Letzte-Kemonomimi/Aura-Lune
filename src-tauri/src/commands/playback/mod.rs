@@ -12,8 +12,8 @@ use super::error::CommandError;
 use crate::AppState;
 use crate::commands::queue::after_track_switch;
 use audio_engine::sync::{LockExt, RwLockExt};
-pub(crate) use desktop_sync::parse_discord_metadata_keys;
 pub use desktop_sync::*;
+pub(crate) use desktop_sync::{cover_key, parse_discord_metadata_keys};
 use domain::PlaybackState;
 use domain::bit_perfect::ProcessingStage;
 use domain::output_path::AudioPathInfo;
@@ -29,9 +29,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use storage::Database;
 use tauri::{Emitter, Manager, State};
-use tracing::info;
+use tracing::{info, warn};
 
 pub use commands::*;
 pub use dto::*;
@@ -59,7 +58,8 @@ pub struct ActiveRadioContext {
 pub struct RadioRuntimeState {
     pub active: Option<ActiveRadioContext>,
     pub latest_tag: Option<String>,
-    pub latest_cover: Option<(u64, String)>,
+    /// The cover found for the song on air.
+    pub latest_cover: Option<String>,
 }
 
 /// Clears live stream radio state (stream context, ICY tag, and resolved online cover).
@@ -118,20 +118,15 @@ impl MprisVolumeCoalescer {
     }
 }
 
-/// What a file becomes in the queue: its library song, or else what its tags say.
-pub async fn resolve_queue_item(path: &str, db: &Database) -> QueueItem {
-    match super::library::describe_paths(db, &[path.to_string()]).await {
-        Ok(mut items) if !items.is_empty() => items.swap_remove(0),
-        _ => queue_item_from_tags(path).await,
-    }
-}
-
 /// The queue item of a file that is not in the library: its tags, or else its file name.
 pub(super) async fn queue_item_from_tags(path: &str) -> QueueItem {
-    let fallback_stem = Path::new(path)
+    let stem = Path::new(path)
         .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "Unknown Track".to_string());
+        .map_or("Unknown Track".into(), |stem| stem.to_string_lossy());
+    let (named_artist, named_title) = match stem.split_once(" - ") {
+        Some((artist, title)) => (artist.trim(), title.trim()),
+        None => ("Local File", stem.as_ref()),
+    };
 
     // Reading tags (lofty) is blocking I/O, so off the Tokio threads. The path may come from the UI.
     let owned_path = path.to_string();
@@ -142,38 +137,30 @@ pub(super) async fn queue_item_from_tags(path: &str) -> QueueItem {
     .await
     .ok()
     .flatten();
-
-    let (title, artist, album, duration_ms) = if let Some(m) = tags {
-        let t = if !m.title.trim().is_empty() {
-            m.title
-        } else if let Some((_, parsed_title)) = fallback_stem.split_once(" - ") {
-            parsed_title.trim().to_string()
+    let (title, artist, album) = match tags {
+        Some(tags) => (tags.title, tags.artist, tags.album),
+        None => Default::default(),
+    };
+    let or_named = |tag: String, named: &str| {
+        if tag.trim().is_empty() {
+            named.to_string()
         } else {
-            fallback_stem.clone()
-        };
-
-        let a = if !m.artist.trim().is_empty() {
-            m.artist
-        } else if let Some((parsed_artist, _)) = fallback_stem.split_once(" - ") {
-            parsed_artist.trim().to_string()
-        } else {
-            "Local File".to_string()
-        };
-
-        (t, a, m.album, 0)
-    } else if let Some((a, t)) = fallback_stem.split_once(" - ") {
-        (t.trim().to_string(), a.trim().to_string(), None, 0)
-    } else {
-        (fallback_stem, "Local File".to_string(), None, 0)
+            tag
+        }
     };
 
     QueueItem {
         id: crate::commands::queue::new_queue_item_id("file"),
         track_id: None,
         uri: path.to_string(),
-        title,
-        artist,
+        title: or_named(title, named_title),
+        artist: or_named(artist, named_artist),
         album,
-        duration_ms,
+        duration_ms: 0,
     }
+}
+
+/// Whether an address names a track of a provider, such as YouTube Music.
+pub fn is_provider_uri(uri: &str) -> bool {
+    uri.starts_with("auralune-provider://")
 }

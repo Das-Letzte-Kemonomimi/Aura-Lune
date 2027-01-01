@@ -4,7 +4,6 @@ import {
   SHORTCUT_ACTIONS,
   bindingFromEvent,
   findConflict,
-  findConflictDetail,
   getShortcutAction,
   isBrowserReserved,
   matchAction,
@@ -195,17 +194,17 @@ describe('parseShortcutOverrides', () => {
 
 describe('findConflict', () => {
   it('names the action that already uses the key', () => {
-    expect(findConflict(defaults, 'shuffle', { code: 'KeyN', mod: false, shift: false, alt: false })).toBe('nextTrack');
+    expect(findConflict(defaults, 'shuffle', { code: 'KeyN', mod: false, shift: false, alt: false })?.id).toBe('nextTrack');
   });
 
   it('treats a key an action reads by character as taken whatever Shift does', () => {
-    expect(findConflict(defaults, 'shuffle', { code: 'Equal', mod: false, shift: true, alt: false })).toBe('tempoUp');
+    expect(findConflict(defaults, 'shuffle', { code: 'Equal', mod: false, shift: true, alt: false })?.id).toBe('tempoUp');
   });
 
   it('reports the fixed action for a reserved key', () => {
     const found = findConflict(defaults, 'shuffle', { code: 'KeyK', mod: true, shift: false, alt: false });
-    expect(found).toBe('commandPalette');
-    expect(getShortcutAction(found as ShortcutActionId).fixed).toBe(true);
+    expect(found?.id).toBe('commandPalette');
+    expect(getShortcutAction('commandPalette').fixed).toBe(true);
   });
 
   it('is clear for a free key and ignores the action’s own key', () => {
@@ -284,8 +283,8 @@ describe('findConflict with the character a key produces', () => {
   const numpad1 = { code: 'Numpad1', mod: false, shift: false, alt: false };
 
   it('flags a key that produces a character a built-in reads', () => {
-    expect(findConflict(defaults, 'shuffle', numpad1, '1')).toBe('goPlayer');
-    expect(findConflict(defaults, 'shuffle', { ...numpad1, code: 'NumpadAdd' }, '+')).toBe('tempoUp');
+    expect(findConflict(defaults, 'shuffle', numpad1, '1')?.id).toBe('goPlayer');
+    expect(findConflict(defaults, 'shuffle', { ...numpad1, code: 'NumpadAdd' }, '+')?.id).toBe('tempoUp');
   });
 
   it('ignores the character when it is not known or does not match', () => {
@@ -298,7 +297,7 @@ describe('findConflict with the character a key produces', () => {
   });
 
   it('names the combination of the other action that clashes', () => {
-    const found = findConflictDetail(defaults, 'shuffle', { code: 'F2', mod: false, shift: false, alt: false });
+    const found = findConflict(defaults, 'shuffle', { code: 'F2', mod: false, shift: false, alt: false });
     expect(found?.id).toBe('miniPlayer');
     expect(found?.binding).toBe(getShortcutAction('miniPlayer').defaults[0]);
   });

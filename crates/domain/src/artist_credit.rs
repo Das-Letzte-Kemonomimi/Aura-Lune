@@ -58,36 +58,24 @@ const FEATURED_INFIXES: &[&str] = &[" featuring ", " feat.", " feat ", " ft.", "
 /// belong to one act's name (`Simon & Garfunkel`, `TENMON & Eiichiro Yanagi`).
 const CREDIT_SEPARATORS: &[&str] = &[";", " / ", "、"];
 
-/// What a bracketed or quoted block inside an artist string means.
-enum BlockKind {
-    Voice(String),
-    Featured(String),
-}
-
-/// Classifies the inside of a `(...)`, `[...]` or `"..."` block.
-fn classify_block(inner: &str) -> Option<BlockKind> {
+/// The voice or featured credit inside a `(...)`, `[...]` or `"..."` block.
+fn classify_block(inner: &str) -> Option<(CreditRole, &str)> {
     let trimmed = inner.trim();
     let lower = trimmed.to_lowercase();
     if let Some(rest) = lower.strip_prefix("cv") {
         // `cv: X`, `cv. X`, `CV.X`, `cv X`, but not a word that merely starts with "cv".
         let sep_len = rest.len() - rest.trim_start_matches([':', '.', ' ']).len();
-        if sep_len > 0 {
-            return Some(BlockKind::Voice(trimmed[2 + sep_len..].trim().to_string()));
-        }
-        return None;
+        return (sep_len > 0).then(|| (CreditRole::Voice, trimmed[2 + sep_len..].trim()));
     }
-    for prefix in ["featuring ", "feat.", "feat ", "ft."] {
-        if lower.starts_with(prefix) {
-            return Some(BlockKind::Featured(
-                trimmed[prefix.len()..].trim().to_string(),
-            ));
-        }
-    }
-    None
+    ["featuring ", "feat.", "feat ", "ft."]
+        .into_iter()
+        .find(|prefix| lower.starts_with(prefix))
+        .map(|prefix| (CreditRole::Featured, trimmed[prefix.len()..].trim()))
 }
 
-/// Removes voice and featured blocks from `s` and returns the remaining (primary) text.
-fn extract_blocks(s: &str, voices: &mut Vec<String>, featured: &mut Vec<String>) -> String {
+/// Moves the voice and featured blocks of `s` into `blocks` and returns the remaining (primary)
+/// text.
+fn extract_blocks<'a>(s: &'a str, blocks: &mut Vec<(CreditRole, &'a str)>) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some((open_idx, open)) = rest.char_indices().find(|(_, c)| "([\"“".contains(*c)) {
@@ -104,13 +92,9 @@ fn extract_blocks(s: &str, voices: &mut Vec<String>, featured: &mut Vec<String>)
         let inner = &rest[after_open..after_open + close_rel];
         let block_end = after_open + close_rel + close.len_utf8();
         match classify_block(inner) {
-            Some(BlockKind::Voice(name)) => {
+            Some(block) => {
                 out.push_str(&rest[..open_idx]);
-                voices.push(name);
-            }
-            Some(BlockKind::Featured(name)) => {
-                out.push_str(&rest[..open_idx]);
-                featured.push(name);
+                blocks.push(block);
             }
             None => out.push_str(&rest[..block_end]),
         }
@@ -121,40 +105,29 @@ fn extract_blocks(s: &str, voices: &mut Vec<String>, featured: &mut Vec<String>)
 }
 
 /// Splits `s` at the first featured infix (`A feat. B` → `("A", Some("B"))`).
-fn split_featured_infix(s: &str) -> (String, Option<String>) {
+fn split_featured_infix(s: &str) -> (&str, Option<&str>) {
     let lower = s.to_lowercase();
     // Lowercasing can change byte lengths outside ASCII; only trust positions when it did not.
     if lower.len() != s.len() {
-        return (s.to_string(), None);
+        return (s, None);
     }
     let hit = FEATURED_INFIXES
         .iter()
         .filter_map(|m| lower.find(m).map(|idx| (idx, m.len())))
         .min_by_key(|(idx, _)| *idx);
     match hit {
-        Some((idx, len)) => (s[..idx].to_string(), Some(s[idx + len..].to_string())),
-        None => (s.to_string(), None),
+        Some((idx, len)) => (&s[..idx], Some(&s[idx + len..])),
+        None => (s, None),
     }
 }
 
-/// Splits a part into independent credits on [`CREDIT_SEPARATORS`].
-fn split_credits(s: &str) -> Vec<String> {
-    let mut parts = vec![s.to_string()];
-    for sep in CREDIT_SEPARATORS {
-        parts = parts
-            .iter()
-            .flat_map(|p| p.split(sep).map(str::to_string).collect::<Vec<_>>())
-            .collect();
-    }
-    parts
-        .into_iter()
-        .map(|p| p.trim().to_string())
-        .filter(|p| !p.is_empty())
-        .collect()
-}
-
+/// Adds the independent credits of a part, split on [`CREDIT_SEPARATORS`].
 fn push_split(credits: &mut Vec<Credit>, part: &str, role: CreditRole) {
-    credits.extend(split_credits(part).iter().map(|n| Credit::new(n, role)));
+    let mut names = vec![part];
+    for separator in CREDIT_SEPARATORS {
+        names = names.iter().flat_map(|n| n.split(separator)).collect();
+    }
+    credits.extend(names.iter().map(|name| Credit::new(name, role)));
 }
 
 /// Parses a raw artist tag into primary, featured and voice credits.
@@ -170,9 +143,14 @@ pub fn parse_artist_credits(raw: &str) -> Vec<Credit> {
         return Vec::new();
     }
 
-    let mut voices = Vec::new();
-    let mut featured_blocks = Vec::new();
-    let remainder = extract_blocks(normalized, &mut voices, &mut featured_blocks);
+    let mut blocks = Vec::new();
+    let remainder = extract_blocks(normalized, &mut blocks);
+    let of_role = |role| {
+        let names = blocks.iter().filter(move |(r, _)| *r == role);
+        names.map(|(_, name)| *name).collect::<Vec<&str>>()
+    };
+    let voices = of_role(CreditRole::Voice);
+    let featured_blocks = of_role(CreditRole::Featured);
     let (primary_part, featured_infix) = split_featured_infix(remainder.trim());
 
     let mut credits: Vec<Credit> = Vec::new();
@@ -186,22 +164,19 @@ pub fn parse_artist_credits(raw: &str) -> Vec<Credit> {
         _ => None,
     };
 
-    match paired {
-        Some((names, vas)) => {
-            credits.extend(names.iter().map(|n| Credit::new(n, CreditRole::Primary)));
-            for part in featured_blocks.iter().chain(featured_infix.iter()) {
-                push_split(&mut credits, part, CreditRole::Featured);
-            }
-            credits.extend(vas.iter().map(|n| Credit::new(n, CreditRole::Voice)));
+    if let Some((names, vas)) = paired {
+        credits.extend(names.iter().map(|n| Credit::new(n, CreditRole::Primary)));
+        for part in featured_blocks.into_iter().chain(featured_infix) {
+            push_split(&mut credits, part, CreditRole::Featured);
         }
-        None => {
-            push_split(&mut credits, &primary_part, CreditRole::Primary);
-            for part in featured_infix.iter().chain(featured_blocks.iter()) {
-                push_split(&mut credits, part, CreditRole::Featured);
-            }
-            for voice in &voices {
-                push_split(&mut credits, voice, CreditRole::Voice);
-            }
+        credits.extend(vas.iter().map(|n| Credit::new(n, CreditRole::Voice)));
+    } else {
+        push_split(&mut credits, primary_part, CreditRole::Primary);
+        for part in featured_infix.into_iter().chain(featured_blocks) {
+            push_split(&mut credits, part, CreditRole::Featured);
+        }
+        for voice in voices {
+            push_split(&mut credits, voice, CreditRole::Voice);
         }
     }
 
@@ -218,8 +193,7 @@ pub fn primary_artist_name(raw: &str) -> String {
     parse_artist_credits(raw)
         .into_iter()
         .find(|c| c.role == CreditRole::Primary)
-        .map(|c| c.name)
-        .unwrap_or_else(|| raw.trim().to_string())
+        .map_or_else(|| raw.trim().to_string(), |c| c.name)
 }
 
 fn is_vowel(c: char) -> bool {
@@ -300,18 +274,14 @@ fn is_vowel_sign(c: char) -> bool {
     matches!(c, '\u{0900}'..='\u{109F}' | '\u{1780}'..='\u{17FF}') && is_combining_mark(c)
 }
 
-/// A name without what spelling varies in: NFKC and lowercase, diacritics and macrons stripped,
-/// punctuation turned into spaces, and no spaces in a text of Japanese letters only.
-fn fold_for_match(text: &str) -> String {
-    fold_keeping(text, |_| false)
-}
-
-/// [`fold_for_match`] for a title, which also keeps the vowel signs. Artist keys are stored, so
+/// [`fold_keeping`] for a title, which also keeps the vowel signs. Artist keys are stored, so
 /// theirs stays as it is.
 pub(crate) fn fold_title_for_match(text: &str) -> String {
     fold_keeping(text, is_vowel_sign)
 }
 
+/// A name without what spelling varies in: NFKC and lowercase, diacritics and macrons stripped,
+/// punctuation turned into spaces, and no spaces in a text of Japanese letters only.
 fn fold_keeping(text: &str, is_sign: fn(char) -> bool) -> String {
     let folded: String = text.nfkc().collect::<String>().to_lowercase();
     let plain: String = folded
@@ -343,14 +313,13 @@ fn fold_keeping(text: &str, is_sign: fn(char) -> bool) -> String {
 /// `Tenmon & Eiichirou Yanagi` ≡ `TENMON & Eiichiro Yanagi`. Spaces inside a Japanese name do not
 /// count (`岡部 啓一` ≡ `岡部啓一`). A name of symbols only (`!!!`) is its own key.
 pub fn artist_match_key(name: &str) -> String {
-    let separated = fold_for_match(name);
+    let separated = fold_keeping(name, |_| false);
     let mut tokens: Vec<String> = separated
         .split_whitespace()
         .map(collapse_long_vowels)
         .collect();
     if tokens.is_empty() {
-        let folded: String = name.nfkc().collect::<String>().to_lowercase();
-        return folded.split_whitespace().collect::<Vec<_>>().join(" ");
+        return crate::album_grouping::album_title_key(name);
     }
     tokens.sort_unstable();
     tokens.join(" ")
@@ -375,6 +344,5 @@ pub fn pick_display_name<'a>(variants: impl Iterator<Item = (&'a str, usize)>) -
                 .then_with(|| uppercase(a).cmp(&uppercase(b)))
                 .then_with(|| b.cmp(a))
         })
-        .map(|(name, _)| name)
-        .unwrap_or("")
+        .map_or("", |(name, _)| name)
 }

@@ -19,10 +19,10 @@ export function changelogSummaries(root) {
   return {
     name: 'auralune:changelog-summaries',
     resolveId(id) {
-      return id === MODULE_ID ? RESOLVED_ID : undefined;
+      return id === MODULE_ID ? RESOLVED_ID : null;
     },
     load(id) {
-      if (id !== RESOLVED_ID) return undefined;
+      if (id !== RESOLVED_ID) return null;
       const releases = readReleases(root);
       for (const file of [UNRELEASED_PATH, ...releases.map(({ version }) => releasePath(version))]) {
         this.addWatchFile(path.resolve(root, file));
@@ -32,7 +32,7 @@ export function changelogSummaries(root) {
     },
     /** Also covers a release file that was just created, which nothing imports yet. */
     hotUpdate({ file, timestamp }) {
-      if (this.environment.name !== 'client' || !file.replaceAll('\\', '/').startsWith(dir)) return undefined;
+      if (this.environment.name !== 'client' || !file.replaceAll('\\', '/').startsWith(dir)) return;
       const module = this.environment.moduleGraph.getModuleById(RESOLVED_ID);
       if (module) this.environment.moduleGraph.invalidateModule(module, new Set(), timestamp, true);
       this.environment.hot.send({ type: 'full-reload' });

@@ -2,7 +2,6 @@
 
 use crate::schema_v23::create_search_index;
 use crate::{Database, StorageError};
-use domain::DomainError;
 use serde::Serialize;
 use sqlx::{Connection, SqliteConnection};
 use tracing::warn;
@@ -138,8 +137,9 @@ async fn ensure_tables_are_whole(conn: &mut SqliteConnection) -> Result<(), Stor
             .fetch_one(&mut *conn)
             .await?;
         if state != "ok" {
-            let problem = format!("The table {table} is damaged: {state}");
-            return Err(DomainError::Validation(problem).into());
+            return Err(StorageError::invalid(format!(
+                "The table {table} is damaged: {state}"
+            )));
         }
     }
     Ok(())
@@ -167,7 +167,7 @@ async fn mend(conn: &mut SqliteConnection) -> Result<(), StorageError> {
 
 /// Builds the indexes and the search on new pages, in a database of this or an older version.
 /// Changes nothing when a table is damaged.
-async fn rebuild_indexes(conn: &mut SqliteConnection) -> Result<(), StorageError> {
+async fn build_on_new_pages(conn: &mut SqliteConnection) -> Result<(), StorageError> {
     // The answer is known, but SQLite also reads the query statistics now. If they are damaged,
     // that fails once, and it must not be in the transaction.
     has_damaged_pages(conn).await;
@@ -198,6 +198,20 @@ async fn forget_schema(conn: &mut SqliteConnection) -> Result<(), StorageError> 
 }
 
 impl Database {
+    /// Builds the indexes anew without reading the old ones, and writes the file afresh.
+    async fn rebuild_indexes(&self) -> Result<(), StorageError> {
+        let mut conn = self.pool.acquire().await?;
+        let rebuilt = build_on_new_pages(&mut conn).await;
+        forget_schema(&mut conn).await?;
+        drop(conn);
+        rebuilt?;
+        // Only leaves the damaged pages out of the file, which nothing refers to any more.
+        if let Err(e) = sqlx::query("VACUUM;").execute(&self.pool).await {
+            warn!("Could not write the database file afresh: {e}");
+        }
+        Ok(())
+    }
+
     /// Brings the tables up to date. When damage stops that, builds the indexes anew and tries
     /// once more, because the listener cannot reach the repair in the settings yet.
     pub(crate) async fn migrate_or_mend(&self) -> Result<(), StorageError> {
@@ -208,17 +222,9 @@ impl Database {
             return Err(e);
         }
         warn!("The database is damaged: {e}; building its indexes anew");
-        let mut conn = self.pool.acquire().await?;
-        let rebuilt = rebuild_indexes(&mut conn).await;
-        forget_schema(&mut conn).await?;
-        drop(conn);
-        if let Err(reason) = rebuilt {
+        if let Err(reason) = self.rebuild_indexes().await {
             warn!("That did not help: {reason}");
             return Err(e);
-        }
-        // Only leaves the damaged pages out of the file, which nothing refers to any more.
-        if let Err(e) = sqlx::query("VACUUM;").execute(&self.pool).await {
-            warn!("Could not write the database file afresh: {e}");
         }
         self.run_migrations().await
     }

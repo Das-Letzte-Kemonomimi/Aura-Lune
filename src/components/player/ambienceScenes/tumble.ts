@@ -1,10 +1,11 @@
+import { stamp } from '../canvasArt';
 import { createField } from './field';
 import { DEPTH_LAYERS, windAt, wrap, type DepthLayer } from './motion';
 import { bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 /** Something flat that tumbles down: a petal, a leaf. */
-export interface TumbleKind {
+interface TumbleKind {
   /** Particles at 1080p. */
   count: number;
   /** Size of the artwork square in units, in the middle depth layer. */
@@ -57,7 +58,7 @@ export function tumbleScene(stage: AmbienceStage, kind: TumbleKind): AmbienceSce
           halfOf(layer) * 2,
           resolution,
           (sprite) => kind.paint(sprite, variant, sizeOf(layer), back),
-          { blur: layer.blur },
+          layer.blur,
         );
       return kind.variants.map((_, variant) => ({ front: bake(variant, false), back: bake(variant, true) }));
     }),
@@ -106,7 +107,6 @@ export function tumbleScene(stage: AmbienceStage, kind: TumbleKind): AmbienceSce
       const facing = Math.cos(p.flip);
       const { front, back } = baked[depth][p.variant];
       const sprite = facing < 0 ? back : front;
-      if (!sprite) return;
       const angle = p.angle + swing * kind.tilt;
       const scale = p.scale * stage.resolution;
       const squash = (facing < 0 ? -1 : 1) * Math.max(THINNEST, Math.abs(facing)) * scale;
@@ -114,9 +114,7 @@ export function tumbleScene(stage: AmbienceStage, kind: TumbleKind): AmbienceSce
       const sin = Math.sin(angle);
       ctx.globalAlpha = layer.alpha;
       ctx.setTransform(cos * scale, sin * scale, -sin * squash, cos * squash, p.x * stage.resolution, p.y * stage.resolution);
-      ctx.drawImage(sprite, -half, -half, half * 2, half * 2);
+      stamp(ctx, sprite, 0, 0, half);
     });
-    ctx.globalAlpha = 1;
-    ctx.setTransform(stage.resolution, 0, 0, stage.resolution, 0, 0);
   };
 }

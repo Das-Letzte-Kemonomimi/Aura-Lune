@@ -153,14 +153,8 @@ pub async fn rebuild_library(
     info!("Tauri command: rebuild_library");
     let data_dir = app.path().app_data_dir()?;
     let _guard = state.jobs.library.begin().await?;
-    make_copy(
-        &state.db,
-        &data_dir,
-        CopyReason::RebuildLibrary,
-        interface,
-        None,
-    )
-    .await?;
+    let reason = CopyReason::RebuildLibrary;
+    make_copy(&state.db, &data_dir, reason, interface, None).await?;
     let covers = state.db.clear_derived_data().await?;
     let result = run_refresh_backed_up(RefreshMode::Full, None, &app, &state).await;
     // Covers from the internet, and those of songs on a drive that is not connected.

@@ -14,6 +14,10 @@ describe('resolveExportRange', () => {
 });
 
 describe('rangeExportPath', () => {
+  it('keeps the folder of a source without an extension whose folder name has a dot', () => {
+    expect(rangeExportPath('/music/v1.2/song', 'Opus', { startMs: 0, endMs: 500 })).toBe('/music/v1.2/song_loop_0-500.opus');
+  });
+
   it('names the range and replaces the one of an earlier export', () => {
     expect(rangeExportPath('file:///music/song.flac', 'Opus', { startMs: 500, endMs: null })).toBe('/music/song_loop_500-end.opus');
     expect(rangeExportPath('/music/song_loop_500-end.opus', 'Wav', { startMs: 0, endMs: 900 })).toBe('/music/song_loop_0-900.wav');

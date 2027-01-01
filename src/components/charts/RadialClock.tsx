@@ -6,7 +6,7 @@ import { defaultFormat, type ChartBaseProps } from './chartTypes';
 import { maxOf, polarToCartesian, ringSegmentPath } from './scale';
 
 /** Drawn in the surrounding text colour, so it suits a coloured page such as a Recap slide. */
-export interface RadialClockProps extends Omit<ChartBaseProps, 'tone'> {
+interface RadialClockProps extends Omit<ChartBaseProps, 'tone'> {
   /** Listening per local hour, 24 entries starting at 00:00. */
   byHour: readonly number[];
   /** The hour to draw at full strength; defaults to the busiest one. */

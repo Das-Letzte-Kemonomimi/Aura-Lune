@@ -1,16 +1,11 @@
-//! Hardware (GPU) acceleration detection façade.
+//! Detection of a hardware (GPU) acceleration provider for ML inference, by name.
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-use linux as imp;
+pub(crate) use linux::detect_acceleration_provider;
 
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
-use windows as imp;
-
-/// Detects an available hardware (GPU) acceleration provider for ML inference.
-pub fn detect_acceleration_provider() -> (bool, String) {
-    imp::detect_acceleration_provider()
-}
+pub(crate) use windows::detect_acceleration_provider;

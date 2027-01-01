@@ -17,20 +17,23 @@ export function QueueDrawerHost() {
   const { loc } = usePreferencesState();
   const { isQueueOpen } = useModalState();
   const { setIsQueueOpen, setIsSaveQueueModalOpen } = useModalActions();
-  const { queue, status } = usePlaybackState();
+  const { queue } = usePlaybackState();
   const { autoplayEnabled } = useDspState();
   const { handleToggleAutoplay } = useDspActions();
   const { clearQueue, playQueueIndex, moveQueueItem, removeFromQueue } = usePlaybackActions();
   const { albums } = useLibraryState();
   const close = useCallback(() => setIsQueueOpen(false), [setIsQueueOpen]);
-  const openSaveQueue = useCallback(() => setIsSaveQueueModalOpen(true), [setIsSaveQueueModalOpen]);
+  // The dialog takes the place of the drawer instead of opening over it.
+  const openSaveQueue = useCallback(() => {
+    close();
+    setIsSaveQueueModalOpen(true);
+  }, [close, setIsSaveQueueModalOpen]);
 
   return (
     <QueueDrawer
       isOpen={isQueueOpen}
       onClose={close}
       queue={queue}
-      status={status}
       albums={albums}
       infinityQueue={autoplayEnabled}
       onToggleInfinityQueue={handleToggleAutoplay}

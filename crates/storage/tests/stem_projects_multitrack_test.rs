@@ -26,9 +26,6 @@ async fn test_stem_tracks_storage() {
     let stems = fetched_stems.unwrap();
     assert_eq!(stems.vocals_path, "/tmp/stems/vocals.flac");
     assert_eq!(stems.drums_path, "/tmp/stems/drums.flac");
-
-    db.delete_stem_tracks(track_id).await.unwrap();
-    assert!(db.get_stem_tracks(track_id).await.unwrap().is_none());
 }
 
 #[tokio::test]
@@ -157,16 +154,25 @@ async fn test_stem_project_mixes_and_active_mix() {
     assert_eq!(mixes[0].name, "Acapella Boost");
     assert_eq!(mixes[0].channels.get("lead_vocal").unwrap().volume, 0.85);
 
-    db.set_active_stem_project_mix(proj_id, "Acapella Boost")
-        .await
-        .unwrap();
-    let proj = db.get_stem_project(proj_id).await.unwrap().unwrap();
-    assert_eq!(proj.active_mix_name, Some("Acapella Boost".to_string()));
-
-    db.delete_stem_project_mix(mix_id).await.unwrap();
-    assert!(db.get_stem_project_mixes(proj_id).await.unwrap().is_empty());
+    // Saving under the same name replaces the mix; another name is a second one.
+    let louder = domain::StemProjectMix {
+        master_volume: 1.5,
+        updated_at: "2026-11-14T19:31:00Z".to_string(),
+        ..sample_mix.clone()
+    };
+    db.save_stem_project_mix(&louder).await.unwrap();
+    let mixes = db.get_stem_project_mixes(proj_id).await.unwrap();
+    assert_eq!(mixes.len(), 1);
+    assert_eq!(mixes[0].master_volume, 1.5);
+    let other = domain::StemProjectMix {
+        name: "Other".to_string(),
+        ..sample_mix
+    };
+    db.save_stem_project_mix(&other).await.unwrap();
+    assert_eq!(db.get_stem_project_mixes(proj_id).await.unwrap().len(), 2);
 
     db.delete_stem_project(proj_id).await.unwrap();
+    assert!(db.get_stem_project_mixes(proj_id).await.unwrap().is_empty());
     assert!(db.get_stem_project(proj_id).await.unwrap().is_none());
 }
 

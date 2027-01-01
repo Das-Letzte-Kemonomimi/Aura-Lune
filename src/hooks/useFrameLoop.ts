@@ -55,19 +55,13 @@ export function useFrameLoop(
   onFrame: (frame: FrameInfo) => boolean | void,
   { active = true, maxFps, inBackground = 'slow', target }: FrameLoopOptions = {},
 ): { wake: () => void; redraw: () => void } {
-  const onFrameRef = useRef(onFrame);
-  const activeRef = useRef(active);
-  const maxFpsRef = useRef(maxFps);
-  const inBackgroundRef = useRef(inBackground);
+  const latestRef = useRef({ onFrame, active, maxFps, inBackground });
   const visibleRef = useRef(true);
   const controlRef = useRef<LoopControl>(NO_LOOP);
 
   // The latest values for the loop (without restarting the effect).
   useEffect(() => {
-    onFrameRef.current = onFrame;
-    activeRef.current = active;
-    maxFpsRef.current = maxFps;
-    inBackgroundRef.current = inBackground;
+    latestRef.current = { onFrame, active, maxFps, inBackground };
   });
 
   useEffect(() => {
@@ -78,13 +72,13 @@ export function useFrameLoop(
     // and the screen refresh that draws it is not lost (a 60 fps cap gave 48 fps at 144 Hz).
     let due = 0;
 
-    const isSlow = () => currentWindowActivity() === 'background' && inBackgroundRef.current === 'slow';
+    const isSlow = () => currentWindowActivity() === 'background' && latestRef.current.inBackground === 'slow';
     const shouldRun = () => {
       const activity = currentWindowActivity();
       if (activity === 'hidden') return false;
-      if (activity === 'frozen' && inBackgroundRef.current !== 'live') return false;
-      if (activity === 'background' && inBackgroundRef.current === 'freeze') return false;
-      return activeRef.current && visibleRef.current;
+      if (activity === 'frozen' && latestRef.current.inBackground !== 'live') return false;
+      if (activity === 'background' && latestRef.current.inBackground === 'freeze') return false;
+      return latestRef.current.active && visibleRef.current;
     };
     const requestFrame = () => {
       timer = null;
@@ -98,7 +92,7 @@ export function useFrameLoop(
         return;
       }
       const slow = isSlow();
-      const cap = slow ? Math.min(maxFpsRef.current ?? BACKGROUND_FPS, BACKGROUND_FPS) : maxFpsRef.current;
+      const cap = slow ? Math.min(latestRef.current.maxFps ?? BACKGROUND_FPS, BACKGROUND_FPS) : latestRef.current.maxFps;
       if (cap) {
         const interval = 1000 / cap;
         if (last !== null && now < due - 1) {
@@ -110,7 +104,7 @@ export function useFrameLoop(
       }
       const dt = last === null ? 0 : Math.min(MAX_DT_SEC, (now - last) / 1000);
       last = now;
-      const keepRunning = onFrameRef.current({ dt, now });
+      const keepRunning = latestRef.current.onFrame({ dt, now });
       if (keepRunning === false) {
         last = null;
         return;
@@ -139,10 +133,10 @@ export function useFrameLoop(
     /** One frame of a loop that rests in a visible window. */
     const drawOnce = (now: number) => {
       raf = null;
-      onFrameRef.current({ dt: 0, now });
+      latestRef.current.onFrame({ dt: 0, now });
     };
     const hurry = () => {
-      const canBeSeen = currentWindowActivity() !== 'hidden' && activeRef.current && visibleRef.current;
+      const canBeSeen = currentWindowActivity() !== 'hidden' && latestRef.current.active && visibleRef.current;
       if (canBeSeen && !shouldRun()) {
         raf ??= requestAnimationFrame(drawOnce);
         return;
@@ -161,16 +155,13 @@ export function useFrameLoop(
     });
 
     let observer: IntersectionObserver | undefined;
-    const element = target?.current;
-    if (element && typeof IntersectionObserver !== 'undefined') {
+    if (target?.current && typeof IntersectionObserver !== 'undefined') {
       observer = new IntersectionObserver((entries) => {
-        const entry = entries[entries.length - 1];
-        if (!entry) return;
-        visibleRef.current = entry.isIntersecting;
+        visibleRef.current = entries.at(-1)?.isIntersecting ?? visibleRef.current;
         if (visibleRef.current) start();
         else stop();
       });
-      observer.observe(element);
+      observer.observe(target.current);
     }
 
     start();

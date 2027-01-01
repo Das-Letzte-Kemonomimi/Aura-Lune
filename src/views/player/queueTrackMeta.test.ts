@@ -8,7 +8,7 @@ const track = { id: 7, path: '/m/zen.flac', title: 'Zenzenzense', artist: 'RADWI
   album_id: 3, duration_ms: 1, format: 'FLAC', sample_rate: 96000, channels: 2, bit_depth: 24,
   file_size: 1, modified_time: 1, disc_no: null, track_no: null } as TrackRecord;
 const item = (over: Partial<QueueItem>): QueueItem =>
-  ({ id: 'q', track_id: null, uri: '/x/song.mp3', title: 'S', artist: 'A', album: null, duration_ms: 1, ...over }) as QueueItem;
+  ({ id: 'q', track_id: null, uri: '/x/song.mp3', title: 'S', artist: 'A', album: null, duration_ms: 1, ...over });
 
 describe('resolveQueueTrackMetaFromLookup', () => {
   it('matches by track id and takes album cover and quality from the library', () => {

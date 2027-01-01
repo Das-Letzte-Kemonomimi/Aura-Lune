@@ -11,13 +11,11 @@ pub const DEFAULT_PROVIDER_CACHE_MAX_MB: u64 = 2048; // 2 GiB
 pub fn parse_cache_policy(settings: &HashMap<String, String>) -> (bool, u64) {
     let enabled = settings
         .get(PROVIDER_CACHE_ENABLED_KEY)
-        .map(|v| v != "false")
-        .unwrap_or(true);
+        .is_none_or(|v| v != "false");
     let max_mb = settings
         .get(PROVIDER_CACHE_MAX_MB_KEY)
         .and_then(|v| v.trim().parse::<u64>().ok())
-        .map(|v| v.clamp(64, 65_536))
-        .unwrap_or(DEFAULT_PROVIDER_CACHE_MAX_MB);
+        .map_or(DEFAULT_PROVIDER_CACHE_MAX_MB, |v| v.clamp(64, 65_536));
     (enabled, max_mb)
 }
 

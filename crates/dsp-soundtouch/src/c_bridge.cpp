@@ -7,151 +7,81 @@
 #include "c_bridge.h"
 #include <new>
 
+using soundtouch::SoundTouch;
+
+/// Runs `action` on the instance and returns 0. No exception may cross into Rust: -1 means
+/// that there is no instance, -2 that the library threw.
+template <typename Action>
+static int with_instance(SoundTouchHandle handle, Action action) {
+    if (!handle) return -1;
+    try {
+        action(*static_cast<SoundTouch*>(handle));
+        return 0;
+    } catch (...) {
+        return -2;
+    }
+}
+
 extern "C" {
 
 SoundTouchHandle soundtouch_create(void) {
     try {
-        return new (std::nothrow) soundtouch::SoundTouch();
+        return new (std::nothrow) SoundTouch();
     } catch (...) {
         return nullptr;
     }
 }
 
 void soundtouch_destroy(SoundTouchHandle handle) {
-    if (handle) {
-        try {
-            delete static_cast<soundtouch::SoundTouch*>(handle);
-        } catch (...) {
-            // Ignore exceptions in the destructor
-        }
-    }
+    with_instance(handle, [](SoundTouch& st) { delete &st; });
 }
 
 int soundtouch_set_sample_rate(SoundTouchHandle handle, unsigned int sample_rate) {
-    if (!handle) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->setSampleRate(sample_rate);
-        return 0;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [=](SoundTouch& st) { st.setSampleRate(sample_rate); });
 }
 
 int soundtouch_set_channels(SoundTouchHandle handle, unsigned int channels) {
-    if (!handle) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->setChannels(channels);
-        return 0;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [=](SoundTouch& st) { st.setChannels(channels); });
 }
 
 int soundtouch_set_rate(SoundTouchHandle handle, double rate) {
-    if (!handle) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->setRate(rate);
-        return 0;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [=](SoundTouch& st) { st.setRate(rate); });
 }
 
 int soundtouch_set_tempo(SoundTouchHandle handle, double tempo) {
-    if (!handle) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->setTempo(tempo);
-        return 0;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [=](SoundTouch& st) { st.setTempo(tempo); });
 }
 
 int soundtouch_set_pitch(SoundTouchHandle handle, double pitch) {
-    if (!handle) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->setPitch(pitch);
-        return 0;
-    } catch (...) {
-        return -2;
-    }
-}
-
-int soundtouch_set_pitch_semitones(SoundTouchHandle handle, double semitones) {
-    if (!handle) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->setPitchSemiTones(semitones);
-        return 0;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [=](SoundTouch& st) { st.setPitch(pitch); });
 }
 
 int soundtouch_put_samples(SoundTouchHandle handle, const float* samples, unsigned int num_frames) {
-    if (!handle || !samples || num_frames == 0) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->putSamples(samples, num_frames);
-        return 0;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [=](SoundTouch& st) { st.putSamples(samples, num_frames); });
 }
 
 unsigned int soundtouch_receive_samples(SoundTouchHandle handle, float* output, unsigned int max_frames) {
-    if (!handle || !output || max_frames == 0) return 0;
-    try {
-        return static_cast<soundtouch::SoundTouch*>(handle)->receiveSamples(output, max_frames);
-    } catch (...) {
-        return 0;
-    }
-}
-
-unsigned int soundtouch_num_samples(SoundTouchHandle handle) {
-    if (!handle) return 0;
-    try {
-        return static_cast<soundtouch::SoundTouch*>(handle)->numSamples();
-    } catch (...) {
-        return 0;
-    }
+    unsigned int received = 0;
+    with_instance(handle, [&](SoundTouch& st) { received = st.receiveSamples(output, max_frames); });
+    return received;
 }
 
 int soundtouch_flush(SoundTouchHandle handle) {
-    if (!handle) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->flush();
-        return 0;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [](SoundTouch& st) { st.flush(); });
 }
 
 int soundtouch_clear(SoundTouchHandle handle) {
-    if (!handle) return -1;
-    try {
-        static_cast<soundtouch::SoundTouch*>(handle)->clear();
-        return 0;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [](SoundTouch& st) { st.clear(); });
 }
 
 int soundtouch_set_setting(SoundTouchHandle handle, int setting_id, int value) {
-    if (!handle) return -1;
-    try {
-        bool ok = static_cast<soundtouch::SoundTouch*>(handle)->setSetting(setting_id, value);
-        return ok ? 0 : -1;
-    } catch (...) {
-        return -2;
-    }
+    return with_instance(handle, [=](SoundTouch& st) { st.setSetting(setting_id, value); });
 }
 
 int soundtouch_get_setting(SoundTouchHandle handle, int setting_id) {
-    if (!handle) return -1;
-    try {
-        return static_cast<soundtouch::SoundTouch*>(handle)->getSetting(setting_id);
-    } catch (...) {
-        return -2;
-    }
+    int value = -1;
+    with_instance(handle, [&](SoundTouch& st) { value = st.getSetting(setting_id); });
+    return value;
 }
 
 }

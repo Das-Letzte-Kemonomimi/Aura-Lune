@@ -62,7 +62,8 @@ function fire(type: string, data?: DropData): Event {
 
 function mount(overrides: Partial<Parameters<typeof useFileDrop>[0]> = {}) {
   const handleDropPaths = vi.fn().mockResolvedValue(undefined);
-  const view = renderHook((props: Partial<Parameters<typeof useFileDrop>[0]>) => useFileDrop({ handleDropPaths, ...props }), {
+  const view = renderHook((props: Partial<Parameters<typeof useFileDrop>[0]>) => 
+    useFileDrop({ handleDropPaths, isWallpaperDropActive: false, onDropWallpaperPath: vi.fn(), ...props }), {
     initialProps: overrides,
   });
   return { handleDropPaths, ...view };

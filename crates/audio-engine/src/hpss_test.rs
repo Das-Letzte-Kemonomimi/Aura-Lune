@@ -464,12 +464,7 @@ fn max_abs_diff(a: &[f32], b: &[f32]) -> f32 {
 fn test_streaming_hpss_matches_full_matrix_reference() {
     // 0.5 s: far more frames than the ring buffer (15), plus partial edges.
     let (left, right) = mixed_test_signal(22_050);
-    let new = separate_stereo_hpss(
-        left.clone(),
-        right.clone(),
-        44100,
-        None::<&mut fn(f32, &str)>,
-    );
+    let new = separate_stereo_hpss(left.clone(), right.clone(), 44100, &mut |_, _| {});
     let old = reference_separate_stereo_hpss(&left, &right, 44100, None::<&mut fn(f32, &str)>);
     for (name, a, b) in [
         ("vocals", &new.vocals, &old.vocals),
@@ -496,12 +491,7 @@ fn test_hpss_stems_sum_exactly_to_the_input() {
     left.iter_mut()
         .chain(right.iter_mut())
         .for_each(|s| *s *= 0.5);
-    let stems = separate_stereo_hpss(
-        left.clone(),
-        right.clone(),
-        44100,
-        None::<&mut fn(f32, &str)>,
-    );
+    let stems = separate_stereo_hpss(left.clone(), right.clone(), 44100, &mut |_, _| {});
     for (input, v, d, b, o) in [
         (
             &left,
@@ -530,7 +520,7 @@ fn test_hpss_reports_progress_in_order() {
     let (left, right) = mixed_test_signal(4_096);
     let mut steps = Vec::new();
     let mut cb = |p: f32, _msg: &str| steps.push(p);
-    separate_stereo_hpss(left.clone(), right.clone(), 44100, Some(&mut cb));
+    separate_stereo_hpss(left, right, 44100, &mut cb);
     assert_eq!(steps, vec![0.35, 0.50, 0.65, 0.80]);
 }
 
@@ -538,12 +528,7 @@ fn test_hpss_reports_progress_in_order() {
 fn test_hpss_short_input_falls_back_to_passthrough() {
     let left = vec![0.1f32; 1000];
     let right = vec![0.2f32; 1000];
-    let stems = separate_stereo_hpss(
-        left.clone(),
-        right.clone(),
-        44100,
-        None::<&mut fn(f32, &str)>,
-    );
+    let stems = separate_stereo_hpss(left.clone(), right, 44100, &mut |_, _| {});
     assert_eq!(stems.vocals.0, left);
     assert!(stems.drums.0.iter().all(|&s| s == 0.0));
 }

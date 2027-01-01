@@ -15,21 +15,18 @@ import {
   audioPathView,
 } from './audio-path/audioPathModel';
 
-export type { AudioPathTrackInfo };
-
 interface AudioPathInspectorModalProps {
-  isOpen: boolean;
   onClose: () => void;
   status: PlaybackStatus;
-  currentTrack?: AudioPathTrackInfo | null;
-  outputs?: AudioOutputs | null;
+  currentTrack: AudioPathTrackInfo | null;
+  outputs: AudioOutputs | null;
   /** The user's own preamp, without what the equalizers add. */
-  preampDb?: number;
+  preampDb: number;
   currentLang?: Language;
-  onResetBitPerfect?: () => void;
-  onTurnOffStage?: (stage: ProcessingStage) => Promise<void>;
+  onResetBitPerfect: () => void;
+  onTurnOffStage: (stage: ProcessingStage) => Promise<void>;
   /** Opens the controls of a stage; the caller closes the inspector. */
-  onOpenTarget?: (target: StageTarget) => void;
+  onOpenTarget: (target: StageTarget) => void;
 }
 
 const VERDICT_LOOK: Record<PathVerdict, { tone: ToneOrNeutral; icon: React.ReactNode }> = {
@@ -54,12 +51,11 @@ function verdictText({ verdict, stages }: AudioPathView, { audioPath: t }: Trans
 
 /** Answers "is this bit-perfect, and if not, why?": the verdict, then the path from file to device. */
 export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = ({
-  isOpen,
   onClose,
   status,
   currentTrack,
-  outputs = null,
-  preampDb = 0,
+  outputs,
+  preampDb,
   currentLang = 'en',
   onResetBitPerfect,
   onTurnOffStage,
@@ -72,8 +68,6 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
     () => audioPathView({ status, track: currentTrack, outputs, preampDb, loc }),
     [status, currentTrack, outputs, preampDb, loc],
   );
-  if (!isOpen) return null;
-
   const t = loc.audioPath;
   const { tone, icon } = VERDICT_LOOK[view.verdict];
   const { title, hint } = verdictText(view, loc);
@@ -83,7 +77,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
   const turnOff = async (stage: ProcessingStage) => {
     setBusyStage(stage);
     try {
-      await onTurnOffStage?.(stage);
+      await onTurnOffStage(stage);
     } finally {
       setBusyStage(null);
     }
@@ -100,7 +94,7 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
         closeLabel={loc.common.close}
       />
 
-      <ModalBody className="flex flex-col gap-5">
+      <ModalBody>
         <div role="status" className="flex items-center gap-4">
           <IconTile size="lg" tone={tone} className="[&_svg]:size-6">
             {icon}
@@ -119,8 +113,8 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
                 node={node}
                 isLast={index === nodes.length - 1}
                 loc={loc}
-                busy={busyStage !== null}
-                onTurnOff={onTurnOffStage && ((stage) => void turnOff(stage))}
+                busyStage={busyStage}
+                onTurnOff={(stage) => void turnOff(stage)}
                 onOpen={onOpenTarget}
               />
             ))}
@@ -128,17 +122,14 @@ export const AudioPathInspectorModal: React.FC<AudioPathInspectorModalProps> = (
         )}
       </ModalBody>
 
-      <ModalFooter className="justify-between">
-        {onResetBitPerfect && view.canReset ? (
+      {view.canReset && (
+        <ModalFooter>
           <Button onClick={onResetBitPerfect}>
             <RotateCcw />
             {t.resetBtn}
           </Button>
-        ) : (
-          <span />
-        )}
-        <Button onClick={onClose}>{loc.common.close}</Button>
-      </ModalFooter>
+        </ModalFooter>
+      )}
     </ModalShell>
   );
 };

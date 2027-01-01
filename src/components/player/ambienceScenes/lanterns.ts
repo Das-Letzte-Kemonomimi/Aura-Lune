@@ -1,7 +1,8 @@
+import { stamp, withStops } from '../canvasArt';
 import { createField } from './field';
 import { DEPTH_LAYERS, windAt, wrap } from './motion';
 import { lit } from './pulse';
-import { bakeSprite, createSprites } from './sprites';
+import { bakeSprite, createSprites, withFade } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 interface Lantern {
@@ -30,9 +31,7 @@ const HALF = 40;
 /** A paper sky lantern, open at the bottom, lit from inside. */
 function paintLantern(ctx: CanvasRenderingContext2D, [low, middle, high]: readonly [string, string, string], size: number) {
   ctx.scale(size, size);
-  const glow = ctx.createRadialGradient(0, 4, 4, 0, 4, HALF - 4);
-  for (let i = 0; i <= 8; i += 1) glow.addColorStop(i / 8, `rgba(255, 150, 50, ${(0.42 * (1 - i / 8) ** 2).toFixed(4)})`);
-  ctx.fillStyle = glow;
+  ctx.fillStyle = withFade(ctx.createRadialGradient(0, 4, 4, 0, 4, HALF - 4), [255, 150, 50], 0.42);
   ctx.fillRect(-HALF, -HALF, HALF * 2, HALF * 2);
 
   const top = -HEIGHT / 2;
@@ -45,10 +44,11 @@ function paintLantern(ctx: CanvasRenderingContext2D, [low, middle, high]: readon
   ctx.quadraticCurveTo(half * 0.8, top, half * 0.96, top * 0.66);
   ctx.bezierCurveTo(half * 1.12, top * 0.3, half * 0.85, bottom * 0.3, half * 0.66, bottom);
   ctx.closePath();
-  const paper = ctx.createRadialGradient(0, bottom * 0.75, 1, 0, bottom * 0.4, HEIGHT * 0.92);
-  paper.addColorStop(0, low);
-  paper.addColorStop(0.45, middle);
-  paper.addColorStop(1, high);
+  const paper = withStops(ctx.createRadialGradient(0, bottom * 0.75, 1, 0, bottom * 0.4, HEIGHT * 0.92), [
+    [0, low],
+    [0.45, middle],
+    [1, high],
+  ]);
   ctx.fillStyle = paper;
   ctx.fill();
 
@@ -82,7 +82,7 @@ export function lanternsScene(stage: AmbienceStage): AmbienceScene {
   const sprites = createSprites(stage, (resolution) =>
     DEPTH_LAYERS.map(({ size, blur }) =>
       TINTS.map((tint) =>
-        bakeSprite(HALF * 2 * size, HALF * 2 * size, resolution, (sprite) => paintLantern(sprite, tint, size), { blur: blur * 0.7 }),
+        bakeSprite(HALF * 2 * size, HALF * 2 * size, resolution, (sprite) => paintLantern(sprite, tint, size), blur * 0.7),
       ),
     ),
   );
@@ -112,7 +112,6 @@ export function lanternsScene(stage: AmbienceStage): AmbienceScene {
       l.y = wrap(l.y - l.rise * k, stage.height, half);
 
       const sprite = baked[depth][l.tint];
-      if (!sprite) return;
       const angle = Math.cos(l.sway) * 0.09;
       const scale = l.scale * resolution;
       const cos = Math.cos(angle) * scale;
@@ -120,9 +119,7 @@ export function lanternsScene(stage: AmbienceStage): AmbienceScene {
       const flame = 0.92 + (Math.sin(l.flicker) + Math.sin(l.flicker * 2.7)) * 0.04;
       ctx.globalAlpha = lit(Math.min(1, layer.alpha + 0.1) * flame, stage.pulse, 0.2);
       ctx.setTransform(cos, sin, -sin, cos, l.x * resolution, l.y * resolution);
-      ctx.drawImage(sprite, -half, -half, half * 2, half * 2);
+      stamp(ctx, sprite, 0, 0, half);
     });
-    ctx.globalAlpha = 1;
-    ctx.setTransform(resolution, 0, 0, resolution, 0, 0);
   };
 }

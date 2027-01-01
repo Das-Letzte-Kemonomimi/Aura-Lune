@@ -1,8 +1,7 @@
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invokeMock } from '../test/ipcMock';
 import { toastsStore } from '../state/volatileStores';
-import type { TrackRecord } from '../types/library';
 import {
   useDspActions,
   useDspState,
@@ -40,7 +39,21 @@ function useAllContexts() {
 
 type Contexts = ReturnType<typeof useAllContexts>;
 
+const IDLE_JOB = { running: false, phase: '', processed: 0, total: 0 };
+/** What the backend answers while nothing is stored. */
+const ANSWERS = new Map<string, unknown>([
+  ['get_equalizer_presets', []],
+  ['list_playlists', []],
+  ['list_smart_playlists', []],
+  ['list_library_folders', []],
+  ['get_library_summary', { total_tracks: 0, total_albums: 0, total_duration_ms: 0 }],
+  ['get_library_albums_with_stats', []],
+  ['get_library_refresh_progress', IDLE_JOB],
+  ['get_cover_sync_progress', IDLE_JOB],
+]);
+
 async function renderProviders() {
+  invokeMock.mockImplementation(async (command) => ANSWERS.get(command));
   const seen: { current: Contexts | null } = { current: null };
   function Probe() {
     seen.current = useAllContexts();
@@ -87,16 +100,5 @@ describe('AppProviders', () => {
     act(() => before.preferencesActions.showMessage('Something failed', true));
     expect(toastsStore.get().map((toast) => toast.text)).toEqual(['Something failed']);
     expect(changedValues(before, get())).toEqual([]);
-  });
-
-  it('closes the "add to playlist" dialog once the song is in', async () => {
-    const { get } = await renderProviders();
-    const track = { id: 7, title: 'Song' } as TrackRecord;
-    act(() => get().modalActions.openAddToPlaylist(track));
-    expect(get().modals.trackToAddToPlaylist).toBe(track);
-
-    await act(() => get().libraryActions.handleAddTrackToPlaylist(3, 7));
-    expect(invokeMock).toHaveBeenCalledWith('add_track_to_playlist', { playlistId: 3, trackId: 7 });
-    await waitFor(() => expect(get().modals.showPlaylistModal).toBe(false));
   });
 });

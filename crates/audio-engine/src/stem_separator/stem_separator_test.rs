@@ -2,7 +2,7 @@ use super::*;
 
 /// The old two-pass helpers (allocate per stage, scale with a separate `map`), kept as the
 /// reference for the in-place filter chain.
-fn reference_biquad(samples: &[f32], (b0, b1, b2, a1, a2): super::filters::Coeffs) -> Vec<f32> {
+fn reference_biquad(samples: &[f32], (b0, b1, b2, a1, a2): filters::Coeffs) -> Vec<f32> {
     let mut out = Vec::with_capacity(samples.len());
     let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
     for &s in samples {
@@ -54,24 +54,12 @@ fn filter_chain_matches_separate_passes_and_scaling_bit_for_bit() {
 }
 
 #[test]
-fn in_place_sums_follow_the_original_expressions() {
-    let a = (
-        test_signal(64),
-        test_signal(64).iter().map(|s| -s).collect::<Vec<_>>(),
-    );
-    let b = (vec![0.25f32; 64], vec![-0.5f32; 64]);
-
-    let mut acc = a.clone();
-    add_in_place(&mut acc, &b);
-    assert_eq!(acc.0, a.0.iter().map(|s| s + 0.25).collect::<Vec<_>>());
-
-    let mut diff = a.clone();
-    subtract_in_place(&mut diff, &b);
-    assert_eq!(diff.1, a.1.iter().map(|s| s + 0.5).collect::<Vec<_>>());
-
-    let mut rev = b.clone();
-    reverse_subtract_in_place(&mut rev, &a);
-    assert_eq!(rev.0, a.0.iter().map(|s| s - 0.25).collect::<Vec<_>>());
+fn signals_are_combined_sample_by_sample_in_each_channel() {
+    let mut target = (vec![1.0f32, 2.0], vec![3.0, 4.0]);
+    combine(&mut target, &(vec![0.5, 0.25], vec![-1.0, 1.0]), |t, o| {
+        t - o
+    });
+    assert_eq!(target, (vec![0.5, 1.75], vec![4.0, 3.0]));
 }
 
 #[test]

@@ -11,7 +11,7 @@ export function SearchSuggestionsCard({ copy }: { copy: SearchCopy }) {
   const [enabled, setEnabled] = useSuggestionsPreference();
 
   return (
-    <Card padding="none" className="rounded-2xl">
+    <Card variant="inset" padding="none">
       <SettingRow
         compact
         icon={<Search size={16} />}

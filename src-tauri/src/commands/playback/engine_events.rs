@@ -43,7 +43,7 @@ pub(super) fn handle_player_event(
                     Ok(Some(played)) => after_track_switch(state, Some(&played), false),
                     Ok(None) => {}
                     Err(e) => {
-                        report_failed_load(state, "Failed to advance to next remote track", e)
+                        report_failed_load(state, "Failed to advance to next remote track", e);
                     }
                 }
             });

@@ -70,7 +70,7 @@ async fn a_dropped_cache_writes_nothing() {
 fn changing_the_library_keeps_genres_and_forgets_shelves() {
     let dir = temp_dir("library");
     let cache = cache(&dir);
-    cache.save_categories(&mut [BrowseCategory {
+    cache.save_categories(&[BrowseCategory {
         id: "genre:Rock".to_string(),
         provider_id: "jellyfin".to_string(),
         title: "Rock".to_string(),
@@ -120,8 +120,8 @@ async fn category_covers_are_fetched_once_per_session_even_without_the_disk_cach
         }
     };
 
-    let first = cache.resolve_category_covers(&categories, 1, fetch).await;
-    let second = cache.resolve_category_covers(&categories, 1, fetch).await;
+    let first = cache.resolve_category_covers(&categories, fetch).await;
+    let second = cache.resolve_category_covers(&categories, fetch).await;
     assert_eq!(first["rock"], "cover-rock");
     assert_eq!(first, second);
     assert_eq!(fetches.load(Ordering::SeqCst), 2);
@@ -131,6 +131,6 @@ async fn category_covers_are_fetched_once_per_session_even_without_the_disk_cach
     assert_eq!(listed[1].cover_url.as_deref(), Some("cover-jazz"));
 
     cache.clear();
-    cache.resolve_category_covers(&categories, 1, fetch).await;
+    cache.resolve_category_covers(&categories, fetch).await;
     assert_eq!(fetches.load(Ordering::SeqCst), 4);
 }

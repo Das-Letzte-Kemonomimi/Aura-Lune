@@ -1,20 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AutoEqModal } from './AutoEqModal';
 import { getTranslations } from '../../i18n';
 import { invokeMock } from '../../test/ipcMock';
 import * as database from '../../utils/autoEqDatabase';
-import type { AutoEqBands, AutoEqProfile } from '../../utils/autoEqDatabase';
+import type { AutoEqProfile } from '../../utils/autoEqDatabase';
 import { matchEngineToTarget } from '../../utils/graphicEqMatch';
 
 vi.mock('../../utils/autoEqDatabase', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../utils/autoEqDatabase')>()),
+  ...(await importOriginal<typeof database>()),
   loadAutoEqBundle: vi.fn(),
 }));
 
 const loc = getTranslations('en');
 
-function makeProfile(name: string, source: string, form: AutoEqProfile['form'], bands: AutoEqBands, preampDb: number): AutoEqProfile {
+function makeProfile(name: string, source: string, form: AutoEqProfile['form'], bands: number[], preampDb: number): AutoEqProfile {
   return { id: `${form}|${name}`, name, source, rig: '', form, bands, preampDb, origin: 'bundled' };
 }
 
@@ -24,7 +24,6 @@ const ARIA = makeProfile('Moondrop Aria', 'crinacle', 'in-ear', [0.8, 0.4, -0.2,
 
 function setup(overrides: Partial<React.ComponentProps<typeof AutoEqModal>> = {}) {
   const props = {
-    isOpen: true,
     onClose: vi.fn(),
     onApplyProfile: vi.fn(),
     onResetFlat: vi.fn(),
@@ -91,14 +90,13 @@ describe('AutoEqModal', () => {
     expect(screen.getByRole('heading', { name: 'Sennheiser HD 650' })).toBeTruthy();
   });
 
-  it('applies the selected profile fitted to the equalizer by default, and marks it as active', async () => {
+  it('applies the selected profile fitted to the equalizer by default', async () => {
     const { onApplyProfile } = setup();
     await screen.findByRole('button', { name: /^Sennheiser HD 600/ });
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`${loc.autoEq.applyBtn} Sennheiser HD 600`) }));
 
     const fitted = matchEngineToTarget(HD600.bands, -7.5);
     expect(onApplyProfile).toHaveBeenCalledWith(fitted.bands, fitted.preampDb, 'Sennheiser HD 600');
-    await waitFor(() => expect(within(nameButton('Sennheiser HD 600')).getByText(loc.autoEq.active)).toBeTruthy());
   });
 
   it('applies the profile exactly as published when matching is switched off, and remembers the choice', async () => {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Disc, Search, Sparkles, User } from '../../../components/ui/icons';
-import { Button, Card, EmptyState, Skeleton } from '../../../components/ui';
+import { Button, Card, EmptyState, Skeleton, SectionHeader } from '../../../components/ui';
 import type { SearchFilterKind } from '../../../hooks/useSearchIntegrations';
 import type { CatalogItem, CatalogItemKind, QueueInsertMode, SearchResults } from '../../../types/integrations';
 import type { Translations } from '../../../i18n';
@@ -8,7 +8,6 @@ import { AlbumCard, albumGridClass, playlistGridClass } from '../../../component
 import { buildProviderTrackUri } from '../../../utils/providerUri';
 import { resolveSearchCopy } from '../searchCopy';
 import { CatalogCarousel } from './CatalogCarousel';
-import { CatalogSectionHeader } from './CatalogSectionHeader';
 import { CatalogTrackRow } from './CatalogTrackRow';
 import { LoadMoreFooter } from './LoadMoreFooter';
 import type { DownloadTarget } from './DownloadButton';
@@ -17,23 +16,23 @@ import { TopResultCard } from './TopResultCard';
 
 interface SearchResultsSectionProps {
   loc: Translations;
-  results: SearchResults;
+  /** `null` while a search runs. */
+  results: SearchResults | null;
   /** "All" shows a preview of every kind; a kind shows everything found of it. */
   filterKind: SearchFilterKind;
-  isLoading: boolean;
   /** A further page is on its way. */
   isLoadingMore: boolean;
   loadMoreFailed: boolean;
   onLoadMore: () => void;
   /** The addresses of the playing song, see `usePlayingCatalogUris`. */
-  playingUris?: readonly string[];
+  playingUris: readonly string[];
   /** Id of the item whose playback is being prepared. */
-  startingItemId?: string | null;
+  startingItemId: string | null;
   onPlayTrack: (tracks: CatalogItem[], index: number) => void;
   onPlaySingle: (item: CatalogItem) => void;
   onQueueItems: (items: CatalogItem[], mode: QueueInsertMode) => void;
   onOpenCollection: (item: CatalogItem) => void;
-  onDownload?: (target: DownloadTarget) => void;
+  onDownload: (target: DownloadTarget) => void;
   /** Asks for everything of one kind (switches the filter). */
   onShowAll: (kind: CatalogItemKind) => void;
 }
@@ -64,18 +63,17 @@ function ResultsSkeleton() {
       </div>
       <div className="flex gap-3 overflow-hidden">
         {Array.from({ length: 6 }).map((_, idx) => (
-          <Skeleton key={idx} className="aspect-square w-40 shrink-0 rounded-xl" />
+          <Skeleton key={idx} className="aspect-square w-40 shrink-0 rounded-lg" />
         ))}
       </div>
     </Card>
   );
 }
 
-export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.memo(({
+export const SearchResultsSection: React.FC<SearchResultsSectionProps> = ({
   loc,
   results,
   filterKind,
-  isLoading,
   isLoadingMore,
   loadMoreFailed,
   onLoadMore,
@@ -90,7 +88,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
 }) => {
   const copy = resolveSearchCopy(loc);
 
-  if (isLoading) return <ResultsSkeleton />;
+  if (!results) return <ResultsSkeleton />;
 
   const isPreview = filterKind === 'all';
   // Only one kind has further pages; the overview leads there with "show all".
@@ -102,7 +100,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
     return (
       <Card variant="panel" padding="lg">
         <EmptyState
-          icon={<Search size={24} />}
+          icon={<Search />}
           title={copy.noResultsTitle}
           description={copy.noResultsDesc}
         />
@@ -123,7 +121,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
 
   const songs = tracks.length > 0 && (
     <section className="flex min-w-0 flex-col gap-3">
-      <CatalogSectionHeader
+      <SectionHeader
         {...CATALOG_KIND_STYLE.track}
         title={copy.songsSection}
         count={isPreview ? undefined : countLabel(tracks.length)}
@@ -137,7 +135,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
             copy={copy}
             track={track}
             index={idx}
-            isCurrent={playingUris?.includes(buildProviderTrackUri(track.provider_id, track.id)) ?? false}
+            isCurrent={playingUris.includes(buildProviderTrackUri(track.provider_id, track.id))}
             isStarting={startingItemId === track.id}
             // The whole list, not just the visible rows, so the queue is the same either way.
             onPlay={(index) => onPlayTrack(tracks, index)}
@@ -154,7 +152,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
       {topResult ? (
         <div className={OVERVIEW_GRID}>
           <section className="flex min-w-0 flex-col gap-3">
-            <CatalogSectionHeader icon={<Sparkles size={18} />} title={copy.topResultTitle} />
+            <SectionHeader icon={<Sparkles />} title={copy.topResultTitle} />
             <TopResultCard
               copy={copy}
               item={topResult}
@@ -189,7 +187,7 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
         }
         return (
           <section key={kind} className="flex min-w-0 flex-col gap-4">
-            <CatalogSectionHeader {...CATALOG_KIND_STYLE[kind]} title={copy[titleKey]} count={countLabel(items.length)} />
+            <SectionHeader {...CATALOG_KIND_STYLE[kind]} title={copy[titleKey]} count={countLabel(items.length)} />
             <div className={gridClass}>
               {items.map((item, idx) => (
                 <AlbumCard
@@ -220,4 +218,4 @@ export const SearchResultsSection: React.FC<SearchResultsSectionProps> = React.m
       )}
     </Card>
   );
-});
+};

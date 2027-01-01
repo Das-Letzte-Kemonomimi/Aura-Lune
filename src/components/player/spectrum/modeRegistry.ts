@@ -32,21 +32,15 @@ export type VisualizerMode = (typeof VISUALIZER_MODES)[number];
 export const DEFAULT_VISUALIZER_MODE: VisualizerMode = 'bars';
 
 /** Removed radial/XY modes and the wide-strip mode that replaced each of them. */
-export const LEGACY_MODE_MAP: Readonly<Record<string, string>> = {
-  anime_circle: 'synthwave',
-  circular: 'analyzer',
-  lissajous: 'stereo_split',
-};
-
-export function isVisualizerMode(value: unknown): value is VisualizerMode {
-  return typeof value === 'string' && (VISUALIZER_MODES as readonly string[]).includes(value);
-}
+const LEGACY_MODES = new Map<string, VisualizerMode>([
+  ['anime_circle', 'synthwave'],
+  ['circular', 'analyzer'],
+  ['lissajous', 'stereo_split'],
+]);
 
 /** A saved mode id → a current mode: valid ids stay, legacy ids migrate, anything else is `undefined`. */
 export function parseVisualizerMode(raw: string): VisualizerMode | undefined {
-  if (isVisualizerMode(raw)) return raw;
-  const migrated = Object.hasOwn(LEGACY_MODE_MAP, raw) ? LEGACY_MODE_MAP[raw] : undefined;
-  return isVisualizerMode(migrated) ? migrated : undefined;
+  return VISUALIZER_MODES.find((mode) => mode === raw) ?? LEGACY_MODES.get(raw);
 }
 
 export function nextVisualizerMode(mode: VisualizerMode): VisualizerMode {

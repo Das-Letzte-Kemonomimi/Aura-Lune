@@ -27,10 +27,8 @@ export const PlayerVisualizer: React.FC<PlayerVisualizerProps> = React.memo(({ l
 
   return (
     <div
-      className={cn(
-        'relative transition-[height] duration-200 motion-reduce:transition-none',
-        isLarge ? 'h-52' : 'h-26 short:h-16',
-      )}
+      // The size snaps: every frame of a changing height would draw the canvas anew.
+      className={cn('relative', isLarge ? 'h-52' : 'h-26 short:h-16')}
     >
       <button
         type="button"
@@ -38,7 +36,7 @@ export const PlayerVisualizer: React.FC<PlayerVisualizerProps> = React.memo(({ l
         onClick={showNext}
         aria-label={`${name}. ${loc.shortcuts.nextVisualizer}`}
         title={titled('nextVisualizer', loc.shortcuts.nextVisualizer)}
-        className="block size-full rounded-xl text-left"
+        className="block size-full rounded-xl text-left hover:bg-white/5"
       >
         <SpectrumVisualizer isPlaying={isPlaying} currentLang={language} minimal className="h-full" />
       </button>
@@ -91,5 +89,3 @@ export const PlayerVisualizer: React.FC<PlayerVisualizerProps> = React.memo(({ l
     </div>
   );
 });
-
-PlayerVisualizer.displayName = 'PlayerVisualizer';

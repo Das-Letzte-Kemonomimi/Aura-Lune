@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueueDrawer, type QueueDrawerProps } from './QueueDrawer';
 import { getTranslations } from '../../i18n';
-import type { PlaybackStatus } from '../../types/player';
 import type { QueueItem } from '../../types/queue';
 
 const loc = getTranslations('en');
@@ -24,7 +23,6 @@ const props = (n: number, overrides: Partial<QueueDrawerProps> = {}): QueueDrawe
   isOpen: true,
   onClose: vi.fn(),
   queue: { items: items(n), current_index: 0, loop_mode: 'None', shuffle: false, shuffle_order: [], shuffle_cursor: 0 },
-  status: { state: 'Playing' } as PlaybackStatus,
   albums: [],
   infinityQueue: false,
   onToggleInfinityQueue: vi.fn(),
@@ -32,6 +30,7 @@ const props = (n: number, overrides: Partial<QueueDrawerProps> = {}): QueueDrawe
   onPlayQueueIndex: vi.fn(),
   onMoveQueueItem: vi.fn(),
   onRemoveFromQueue: vi.fn(),
+  onSaveQueue: vi.fn(),
   formatTime: (ms) => `${Math.round(ms / 1000)}s`,
   loc,
   ...overrides,

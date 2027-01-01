@@ -13,15 +13,13 @@ const chipVariants = cva(
         sm: cn('px-2.5 py-1 text-xs', iconSize.chip.sm),
         /** Level with a default `Button`. */
         md: cn('px-2.5 py-2 text-ui', iconSize.chip.md),
-        /** Level with a large `Button` (big screen). */
-        lg: cn('px-5 py-2.5 text-sm', iconSize.chip.lg),
       },
     },
     defaultVariants: { size: 'sm' },
   },
 );
 
-export interface ChipProps
+interface ChipProps
   extends Omit<React.ComponentProps<'button'>, 'aria-pressed'>,
     VariantProps<typeof chipVariants> {
   /** Toggled on. Rendered as `aria-pressed`, which also drives the pressed look. */
@@ -41,7 +39,7 @@ export function Chip({ pressed, tone = 'purple', size, type = 'button', classNam
   );
 }
 
-export interface OptionCardProps extends Omit<React.ComponentProps<'button'>, 'aria-pressed'> {
+interface OptionCardProps extends Omit<React.ComponentProps<'button'>, 'aria-pressed'> {
   /** The selected option. Rendered as `aria-pressed`, which also drives the selected look. */
   pressed: boolean;
   tone?: Tone;

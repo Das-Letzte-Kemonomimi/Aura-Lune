@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Callout, Select, SegmentedControl, SettingRow, SettingsGroup } from '../../components/ui';
+import { Button, Callout, SettingRow, SettingsGroup } from '../../components/ui';
 import { FolderOpen } from '../../components/ui/icons';
 import { MAX_CONCURRENCY_CHOICES, type DownloadsManager } from '../../hooks/useDownloadsManager';
 import type { Translations } from '../../i18n';
@@ -10,6 +10,7 @@ import {
   folderLayouts,
   formatQualityNote,
 } from '../downloads/downloadFormatModel';
+import { SegmentedRow, SelectRow } from './ChoiceRow';
 import { ToggleRow } from './ToggleRow';
 
 export type DownloadDefaults = Pick<
@@ -47,7 +48,6 @@ export const DownloadDefaultsGroup: React.FC<{ loc: Translations; downloads: Dow
         description={<span className="font-mono break-all">{downloads.defaultDir}</span>}
         control={
           <Button
-            variant="secondary"
             size="sm"
             onClick={() => {
               setHasPicked(true);
@@ -61,58 +61,35 @@ export const DownloadDefaultsGroup: React.FC<{ loc: Translations; downloads: Dow
         }
       >
         {hasPicked && downloads.enqueueError && (
-          <Callout tone="danger" role="alert">
-            {downloads.enqueueError}
-          </Callout>
+          <Callout tone="danger">{downloads.enqueueError}</Callout>
         )}
       </SettingRow>
-      <SettingRow
-        compact
+      <SelectRow
         title={loc.urlImport.targetFormat}
         description={formatQualityNote(loc, downloads.defaultFormat)}
-        control={
-          <Select
-            aria-label={loc.urlImport.targetFormat}
-            value={downloads.defaultFormat}
-            options={downloadFormats(loc).map((format) => ({ value: format.id, label: format.name }))}
-            onChange={(format) => {
-              downloads.setDefaultFormat(format);
-              downloads.setDefaultBitrate(defaultBitrateFor(format));
-            }}
-            align="end"
-            className="w-48"
-          />
-        }
+        value={downloads.defaultFormat}
+        options={downloadFormats(loc).map((format) => ({ value: format.id, label: format.name }))}
+        onChange={(format) => {
+          downloads.setDefaultFormat(format);
+          downloads.setDefaultBitrate(defaultBitrateFor(format));
+        }}
+        className="w-48"
       />
       {bitrates && (
-        <SettingRow
-          compact
+        <SelectRow
           title={loc.urlImport.encodingQuality}
-          control={
-            <Select
-              aria-label={loc.urlImport.encodingQuality}
-              value={downloads.defaultBitrate}
-              options={bitrates.map((choice) => ({ value: choice.id, label: choice.label }))}
-              onChange={downloads.setDefaultBitrate}
-              align="end"
-              className="w-52"
-            />
-          }
+          value={downloads.defaultBitrate}
+          options={bitrates.map((choice) => ({ value: choice.id, label: choice.label }))}
+          onChange={downloads.setDefaultBitrate}
+          className="w-52"
         />
       )}
-      <SettingRow
-        compact
+      <SelectRow
         title={text.folderLayout}
-        control={
-          <Select
-            aria-label={text.folderLayout}
-            value={downloads.defaultFolderStructure}
-            options={folderLayouts(loc)}
-            onChange={downloads.setDefaultFolderStructure}
-            align="end"
-            className="w-64"
-          />
-        }
+        value={downloads.defaultFolderStructure}
+        options={folderLayouts(loc)}
+        onChange={downloads.setDefaultFolderStructure}
+        className="w-64"
       />
       <ToggleRow title={loc.downloads.autoQueueToggle} checked={downloads.autoQueue} onChange={downloads.setAutoQueue} />
       <ToggleRow
@@ -120,21 +97,12 @@ export const DownloadDefaultsGroup: React.FC<{ loc: Translations; downloads: Dow
         checked={downloads.autoPlayFirst}
         onChange={downloads.setAutoPlayFirst}
       />
-      <SettingRow
-        compact
+      <SegmentedRow
         title={text.atOnce}
         description={text.atOnceDesc}
-        control={
-          <SegmentedControl
-            size="sm"
-            label={text.atOnce}
-            items={MAX_CONCURRENCY_CHOICES.map((count) => ({ value: String(count), label: String(count) }))}
-            value={String(downloads.maxConcurrency)}
-            onChange={(value) =>
-              downloads.setMaxConcurrency(MAX_CONCURRENCY_CHOICES.find((count) => String(count) === value) ?? 1)
-            }
-          />
-        }
+        items={MAX_CONCURRENCY_CHOICES.map((count) => ({ value: count, label: String(count) }))}
+        value={downloads.maxConcurrency}
+        onChange={downloads.setMaxConcurrency}
       />
     </SettingsGroup>
   );

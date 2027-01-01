@@ -18,4 +18,11 @@ describe('TextField', () => {
     fireEvent.change(input, { target: { value: 'Lune' } });
     expect(onChange).toHaveBeenCalled();
   });
+
+  it('marks a refused value and says why', () => {
+    render(<TextField aria-label="Address" error="Enter a web address" defaultValue="x" />);
+    const input = screen.getByRole('textbox', { name: 'Address' });
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Enter a web address');
+  });
 });

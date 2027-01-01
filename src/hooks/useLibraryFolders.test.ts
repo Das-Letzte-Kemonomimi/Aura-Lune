@@ -57,6 +57,16 @@ describe('useLibraryFolders', () => {
     expect(invokeMock).toHaveBeenCalledWith('set_app_setting', { key: 'library_watch_folders', value: 'false' });
   });
 
+  it('puts a switch back when it could not be saved', async () => {
+    mockBackend({ folders: [music] });
+    const { result } = setup();
+    await waitFor(() => expect(result.current.libraryFolders).toEqual([music]));
+
+    invokeMock.mockRejectedValue(new Error('database is locked'));
+    await act(async () => result.current.handleToggleWatchLibraryFolders(false));
+    await waitFor(() => expect(result.current.watchLibraryFolders).toBe(true));
+  });
+
   it('adds the picked folder and checks it', async () => {
     mockBackend({ picked: '/home/me/Music' });
     const { result, startLibraryCheck } = setup();

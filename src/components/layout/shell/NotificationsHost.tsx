@@ -14,26 +14,27 @@ import { toastsStore } from '../../../state/volatileStores';
 import { Toaster } from '../../ui';
 import { BackgroundExportBadge } from '../BackgroundExportBadge';
 import { BackgroundScanBadge } from '../BackgroundScanBadge';
-import { isDockVisible } from '../dockVisibility';
+import { useIsDockVisible } from '../useIsDockVisible';
 
 /** Messages and the progress of work in the background, above dialogs and the big screen. */
 export function NotificationsHost() {
   const { loc } = usePreferencesState();
-  const { activeTab, isPlayerScrolledDown, isBigScreen } = useShellState();
-  const { dismissToast } = useShellActions();
+  const { isBigScreen } = useShellState();
+  const { dismissToast, holdToasts } = useShellActions();
   const toasts = useSnapshot(toastsStore);
-  const { status, currentPlayingTrack, filePath, transcode } = usePlaybackState();
+  const { transcode } = usePlaybackState();
   const { libraryRefresh } = useLibraryState();
   const { cancelLibraryJob } = useLibraryActions();
   const { isOnboardingOpen } = useModalState();
   const { setIsExportOpen } = useModalActions();
   const openExport = useCallback(() => setIsExportOpen(true), [setIsExportOpen]);
-  const dockVisible = isDockVisible({ activeTab, isPlayerScrolledDown, status, currentPlayingTrack, filePath });
+  const dockVisible = useIsDockVisible();
 
   return (
     <Toaster
       toasts={toasts}
       onDismiss={dismissToast}
+      onHold={holdToasts}
       closeLabel={loc.common.close}
       aboveDock={!isBigScreen && dockVisible}
     >

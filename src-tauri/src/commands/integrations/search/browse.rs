@@ -1,7 +1,9 @@
 //! Searching and browsing the active provider.
 
+use super::cache_meta::fill;
 use super::*;
 use providers::provider::MusicProvider;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// Longest wait for suggestions. They share the request pace of the real search, and a list that
@@ -21,9 +23,10 @@ fn take_listed_names(
 ) {
     let is_server = item.provider_id != providers::youtube::PROVIDER_ID;
     let take = |stored: &mut Option<String>, listed: Option<&str>| {
-        let listed = listed.map(str::trim).filter(|name| !name.is_empty());
-        if listed.is_some() && (is_server || stored.is_none()) {
-            *stored = listed.map(str::to_string);
+        if (is_server || stored.is_none())
+            && let Some(name) = cache_meta::filled(listed)
+        {
+            *stored = Some(name.to_string());
         }
     };
     take(title, Some(&item.title));
@@ -38,70 +41,49 @@ pub(super) async fn record_provider_covers(
     items: Vec<CatalogItem>,
 ) {
     let (_held, items) = cache_meta::hold_for_items(&state.providers, asked, items).await;
-    let cache_enabled = state
-        .providers
-        .cache_enabled
-        .load(std::sync::atomic::Ordering::Relaxed);
-    let data_dir = state.providers.data_dir.clone();
-    let st = state.clone();
-    let _ = tokio::task::spawn_blocking(move || {
-        for item in &items {
-            let logical_uri = build_logical_uri(&item.provider_id, item.kind, &item.id);
-            let raw_cover = item
-                .cover_url
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
-            let effective_cover = cache_meta::effective_provider_cover_url(
-                &item.provider_id,
-                item.kind,
-                &item.id,
-                raw_cover,
-            );
-            if cache_enabled && item.kind == CatalogItemKind::Track {
-                cache_meta::update_any_sidecar_meta(&data_dir, &item.provider_id, &item.id, |sc| {
-                    take_listed_names(item, &mut sc.title, &mut sc.artist, &mut sc.album);
-                    if sc.duration_ms.is_none() {
-                        sc.duration_ms = item.duration_ms;
-                    }
-                    if let Some(c) = raw_cover
-                        && sc.cover_url.is_none()
-                    {
-                        sc.cover_url = Some(c.to_string());
-                    }
-                });
+    let _ = state
+        .run_blocking(move |state| {
+            for item in &items {
+                record_listed_item(state, item);
             }
-            let meta = cache_meta::build_cached_track_meta(&st, &logical_uri, None)
-                .map(|mut m| {
-                    take_listed_names(item, &mut m.title, &mut m.artist, &mut m.album);
-                    if m.duration_ms.is_none() {
-                        m.duration_ms = item.duration_ms;
-                    }
-                    if effective_cover.is_some() {
-                        m.cover_url = effective_cover.clone();
-                    }
-                    m
-                })
-                .unwrap_or(providers::ProviderTrackMeta {
-                    uri: logical_uri.clone(),
-                    provider_id: item.provider_id.clone(),
-                    title: Some(item.title.clone()),
-                    artist: item.subtitle.clone(),
-                    album: item.album.clone(),
-                    duration_ms: item.duration_ms,
-                    cover_url: effective_cover,
-                    quality_label: providers::format_provider_quality_label(
-                        &item.provider_id,
-                        None,
-                        None,
-                        None,
-                    ),
-                    ..Default::default()
-                });
-            cache_meta::store_provider_track_meta(&st, meta);
-        }
-    })
-    .await;
+        })
+        .await;
+}
+
+fn record_listed_item(state: &AppState, item: &CatalogItem) {
+    let providers = &state.providers;
+    let listed_cover = cache_meta::filled(item.cover_url.as_deref());
+    if item.kind == CatalogItemKind::Track && providers.cache_enabled.load(Ordering::Relaxed) {
+        cache_meta::update_any_sidecar_meta(
+            &providers.data_dir,
+            &item.provider_id,
+            &item.id,
+            |sidecar| {
+                take_listed_names(
+                    item,
+                    &mut sidecar.title,
+                    &mut sidecar.artist,
+                    &mut sidecar.album,
+                );
+                fill(&mut sidecar.duration_ms, item.duration_ms);
+                fill(&mut sidecar.cover_url, listed_cover.map(str::to_string));
+            },
+        );
+    }
+
+    let uri = build_logical_uri(&item.provider_id, item.kind, &item.id);
+    let mut meta = cache_meta::build_cached_track_meta(state, &uri, None)
+        .unwrap_or_else(|| cache_meta::unknown_track_meta(&item.provider_id, &uri));
+    take_listed_names(item, &mut meta.title, &mut meta.artist, &mut meta.album);
+    fill(&mut meta.duration_ms, item.duration_ms);
+    meta.cover_url = cache_meta::effective_provider_cover_url(
+        &item.provider_id,
+        item.kind,
+        &item.id,
+        listed_cover,
+    )
+    .or(meta.cover_url);
+    cache_meta::store_provider_track_meta(state, meta);
 }
 
 #[tauri::command]
@@ -109,8 +91,7 @@ pub async fn search_browse_categories(
     provider_id: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<BrowseCategory>, CommandError> {
-    let registry = current_registry(&state).await;
-    let provider = registry.get(&provider_id)?;
+    let provider = provider_by_id(&state, &provider_id).await?;
     Ok(provider.browse_categories().await?)
 }
 
@@ -120,8 +101,7 @@ pub async fn search_fetch_category_covers(
     categories: Vec<BrowseCategory>,
     state: State<'_, AppState>,
 ) -> Result<HashMap<String, String>, CommandError> {
-    let registry = current_registry(&state).await;
-    let provider = registry.get(&provider_id)?;
+    let provider = provider_by_id(&state, &provider_id).await?;
     Ok(provider.resolve_category_covers(&categories).await)
 }
 
@@ -132,8 +112,7 @@ pub async fn search_browse_category_detail(
     params: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<BrowsePage, CommandError> {
-    let registry = current_registry(&state).await;
-    let provider = registry.get(&provider_id)?;
+    let provider = provider_by_id(&state, &provider_id).await?;
     Ok(provider
         .browse_category_items(&category_id, params.as_deref())
         .await?)
@@ -144,8 +123,7 @@ pub async fn search_get_user_library(
     provider_id: String,
     state: State<'_, AppState>,
 ) -> Result<BrowsePage, CommandError> {
-    let registry = current_registry(&state).await;
-    let provider = registry.get(&provider_id)?;
+    let provider = provider_by_id(&state, &provider_id).await?;
     Ok(provider.get_user_library().await?)
 }
 
@@ -156,16 +134,12 @@ pub async fn search_clear_stream_cache(state: State<'_, AppState>) -> Result<u64
     for provider in registry.all_providers() {
         freed = freed.saturating_add(provider.clear_stream_cache().await?);
     }
-    let dir = state.providers.data_dir.clone();
-    let extra =
-        tokio::task::spawn_blocking(move || cache_meta::clear_all_provider_caches_sync(&dir))
-            .await
-            .unwrap_or(0);
-    {
-        let mut meta = state.providers.track_meta.write_safe();
-        for entry in meta.values_mut() {
-            entry.is_cached = false;
-        }
+    let extra = state
+        .run_blocking(|state| cache_meta::clear_all_provider_caches_sync(&state.providers.data_dir))
+        .await
+        .unwrap_or(0);
+    for entry in state.providers.track_meta.write_safe().values_mut() {
+        entry.is_cached = false;
     }
     state.providers.covers.write_safe().clear();
     Ok(freed.saturating_add(extra))
@@ -184,8 +158,7 @@ pub async fn search_query(
     if trimmed.is_empty() {
         return Err(CommandError::validation("Search query must not be empty."));
     }
-    let registry = current_registry(&state).await;
-    let provider = registry.get(&provider_id)?;
+    let provider = provider_by_id(&state, &provider_id).await?;
     let page = provider
         .search(&trimmed, kind, limit.unwrap_or(25), cursor.as_deref())
         .await?;
@@ -219,8 +192,7 @@ pub async fn search_suggest(
     query: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, CommandError> {
-    let registry = current_registry(&state).await;
-    let provider = registry.get(&provider_id)?;
+    let provider = provider_by_id(&state, &provider_id).await?;
     Ok(suggestions_within(provider.as_ref(), &query, SUGGEST_TIMEOUT).await?)
 }
 
@@ -232,8 +204,7 @@ pub async fn search_get_collection(
     params: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CollectionDetail, CommandError> {
-    let registry = current_registry(&state).await;
-    let provider = registry.get(&provider_id)?;
+    let provider = provider_by_id(&state, &provider_id).await?;
     Ok(provider
         .get_collection_tracks(kind, &item_id, params.as_deref())
         .await?)

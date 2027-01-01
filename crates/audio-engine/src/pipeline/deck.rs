@@ -13,8 +13,8 @@
 
 use super::envelope::watch_mixer_position;
 use super::track_gain::GainSettings;
-use super::track_source::discard;
 use super::*;
+use crate::elements::{discard, make, pad};
 
 pub(super) use super::track_source::{SourceSpec, TrackSource};
 
@@ -24,9 +24,21 @@ pub(super) struct PreparedNext {
     pub(super) following: gapless::Following,
     /// The crossfade setting it was prepared for.
     pub(super) crossfade_ms: u64,
-    /// Once it is on the mixer: the current track's media time at which it starts, and for how
-    /// long the two overlap.
-    pub(super) scheduled: Option<(Duration, Duration)>,
+    /// Its place on the mixer, once it has one.
+    pub(super) scheduled: Option<Overlap>,
+}
+
+/// Where two tracks play together, measured on the one that ends.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Overlap {
+    pub(super) starts_at: Duration,
+    pub(super) length: Duration,
+}
+
+/// A track in the deck besides the current one.
+pub(super) enum OtherTrack {
+    Next,
+    Outgoing,
 }
 
 /// The track that is fading out under the current one.
@@ -50,22 +62,58 @@ pub(super) struct Deck {
 }
 
 impl Deck {
-    /// Builds a deck playing `spec` into `queue_in`, with a mixer when `mixed`.
+    /// Builds a deck playing `spec` into the pipeline, with a mixer when `mixed`.
     pub(super) fn new(
-        pipeline: &gst::Pipeline,
-        queue_in_pad: &gst::Pad,
+        graph: &Graph,
         spec: SourceSpec,
         mixed: bool,
         settings: GainSettings,
     ) -> Result<Self, AudioEngineError> {
-        let (join, mixer_position) = add_join(pipeline, queue_in_pad, mixed)?;
-        let mut current = TrackSource::build(pipeline, spec, settings, false)
-            .inspect_err(|_| discard(pipeline, &join))?;
-        if let Err(err) = current.connect(&join, 0) {
-            current.unplug(pipeline, &join);
+        let mut deck = Self::with_join(graph, spec, mixed, settings)?;
+        if let Err(err) = deck.current.connect(&deck.join, 0) {
+            deck.remove();
             return Err(err);
         }
-        current.start();
+        deck.current.start();
+        Ok(deck)
+    }
+
+    /// Builds a mixer deck with two sources held back: `incoming` becomes the current track and
+    /// `outgoing` fades out under it. The caller prerolls, connects and releases both.
+    pub(super) fn held_pair(
+        graph: &Graph,
+        outgoing: SourceSpec,
+        incoming: SourceSpec,
+        length: Duration,
+        settings: GainSettings,
+    ) -> Result<Self, AudioEngineError> {
+        let mut deck = Self::with_join(graph, incoming, true, settings)?;
+        deck.current.hold();
+        deck.current.start();
+        match TrackSource::build(&graph.pipeline, outgoing, settings, false) {
+            Ok(mut source) => {
+                source.hold();
+                source.start();
+                deck.outgoing = Some(Outgoing { source, length });
+                Ok(deck)
+            }
+            Err(err) => {
+                deck.remove();
+                Err(err)
+            }
+        }
+    }
+
+    /// Builds the join and the source of `spec`, which is not connected yet.
+    fn with_join(
+        graph: &Graph,
+        spec: SourceSpec,
+        mixed: bool,
+        settings: GainSettings,
+    ) -> Result<Self, AudioEngineError> {
+        let (join, mixer_position) = add_join(graph, mixed)?;
+        let current = TrackSource::build(&graph.pipeline, spec, settings, false)
+            .inspect_err(|_| discard(&join))?;
         Ok(Self {
             join,
             mixer_position,
@@ -74,43 +122,6 @@ impl Deck {
             outgoing: None,
             rejected: None,
         })
-    }
-
-    /// Builds a mixer deck with two sources held back: `incoming` becomes the current track and
-    /// `outgoing` fades out under it. The caller prerolls, connects and releases both.
-    pub(super) fn held_pair(
-        pipeline: &gst::Pipeline,
-        queue_in_pad: &gst::Pad,
-        outgoing: SourceSpec,
-        incoming: SourceSpec,
-        length: Duration,
-        settings: GainSettings,
-    ) -> Result<Self, AudioEngineError> {
-        let (join, mixer_position) = add_join(pipeline, queue_in_pad, true)?;
-        let mut current = TrackSource::build(pipeline, incoming, settings, false)
-            .inspect_err(|_| discard(pipeline, &join))?;
-        current.hold();
-        current.start();
-        let mut deck = Self {
-            join,
-            mixer_position,
-            current,
-            next: None,
-            outgoing: None,
-            rejected: None,
-        };
-        match TrackSource::build(pipeline, outgoing, settings, false) {
-            Ok(mut source) => {
-                source.hold();
-                source.start();
-                deck.outgoing = Some(Outgoing { source, length });
-                Ok(deck)
-            }
-            Err(err) => {
-                deck.remove(pipeline);
-                Err(err)
-            }
-        }
     }
 
     /// Whether the join can overlap two tracks.
@@ -146,7 +157,7 @@ impl Deck {
         } else {
             source.preroll_on_its_own();
             if let Err(err) = source.connect(join, 0) {
-                source.unplug(pipeline, join);
+                source.unplug();
                 return Err(err);
             }
         }
@@ -154,36 +165,50 @@ impl Deck {
         Ok(source)
     }
 
+    /// Makes the prepared track the current one. Returns the track it takes over from, and where
+    /// the two overlap if they were on the mixer.
+    pub(super) fn promote_next(&mut self) -> Option<(TrackSource, Option<Overlap>)> {
+        let next = self.next.take()?;
+        self.rejected = None;
+        let finished = std::mem::replace(&mut self.current, next.source);
+        self.current.unlock_state();
+        Some((finished, next.scheduled))
+    }
+
+    /// The track `object` (a bus message source) belongs to, if that is not the current one.
+    pub(super) fn other_track(&self, object: &gst::Object) -> Option<OtherTrack> {
+        let is_from = |source: &TrackSource| source.contains(object);
+        if self.next.as_ref().is_some_and(|next| is_from(&next.source)) {
+            return Some(OtherTrack::Next);
+        }
+        let outgoing = self.outgoing.as_ref()?;
+        is_from(&outgoing.source).then_some(OtherTrack::Outgoing)
+    }
+
     /// Takes the whole deck out of the pipeline. Returns what the playing source was decoding, so
     /// the deck can be rebuilt.
-    pub(super) fn remove(self, pipeline: &gst::Pipeline) -> SourceSpec {
+    pub(super) fn remove(self) -> SourceSpec {
         let spec = self.current.spec().clone();
         if let Some(next) = self.next {
-            next.source.unplug(pipeline, &self.join);
+            next.source.unplug();
         }
         if let Some(outgoing) = self.outgoing {
-            outgoing.source.unplug(pipeline, &self.join);
+            outgoing.source.unplug();
         }
-        self.current.unplug(pipeline, &self.join);
-        discard(pipeline, &self.join);
+        self.current.unplug();
+        discard(&self.join);
         spec
     }
 }
 
 fn add_join(
-    pipeline: &gst::Pipeline,
-    queue_in_pad: &gst::Pad,
+    graph: &Graph,
     mixed: bool,
 ) -> Result<(gst::Element, Option<Arc<AtomicU64>>), AudioEngineError> {
-    let factory = if mixed { "audiomixer" } else { "concat" };
-    let join = gst::ElementFactory::make(factory)
-        .build()
-        .map_err(|_| AudioEngineError::MissingElement(factory))?;
-    pipeline.add(&join)?;
-    let output = join
-        .static_pad("src")
-        .ok_or(AudioEngineError::MissingElement("join.src"))?;
-    output.link(queue_in_pad)?;
+    let join = make(if mixed { "audiomixer" } else { "concat" })?;
+    graph.pipeline.add(&join)?;
+    let output = pad(&join, "src")?;
+    output.link(&graph.queue_in_pad)?;
     let position = mixed.then(|| watch_mixer_position(&output));
     if let Err(err) = join.sync_state_with_parent() {
         debug!("sync_state_with_parent info (normal in State::Null): {err:?}");

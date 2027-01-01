@@ -1,179 +1,116 @@
-import { useCallback, useRef, useState, type RefObject } from 'react';
+import { useRef, useState } from 'react';
 import { errorMessage } from '../api/ipc';
 import { browseSearchCategories, fetchSearchCategoryCovers, getSearchUserLibrary } from '../api/search';
 import type { BrowseCategory, BrowseSection, ProviderStatus } from '../types/integrations';
+import { useStableCallback } from './useStableCallback';
+
+/** Categories whose covers are asked for together. */
+const COVER_BATCH = 6;
 
 /**
  * The start page of a search provider: its categories with their covers, and the signed-in user's library.
- * Both are cached per provider. Only the latest load may write; `activeProviderIdRef` also drops answers
- * for a provider that is no longer shown.
+ * Both are cached per provider. Only the latest load may write.
  */
-export function useSearchCategories(activeProviderIdRef: RefObject<string>) {
+export function useSearchCategories() {
   const [categories, setCategories] = useState<BrowseCategory[]>([]);
   const [userLibrarySections, setUserLibrarySections] = useState<BrowseSection[]>([]);
   const [isLoadingCategories, setIsLoadingCategories] = useState(false);
   const [browseError, setBrowseError] = useState<string | null>(null);
   const [isLoadingCategoryCovers, setIsLoadingCategoryCovers] = useState(false);
 
-  const categoriesCacheRef = useRef<Record<string, BrowseCategory[]>>({});
-  const userLibraryCacheRef = useRef<Record<string, BrowseSection[]>>({});
-  const categoriesGenRef = useRef(0);
-  const coversFetchGenRef = useRef(0);
-  const userLibGenRef = useRef(0);
+  const categoriesCacheRef = useRef(new Map<string, BrowseCategory[]>());
+  const userLibraryCacheRef = useRef(new Map<string, BrowseSection[]>());
+  const latestLoadRef = useRef(0);
 
-  const enrichCategoryCovers = useCallback(
-    (providerId: string, list: BrowseCategory[]) => {
-      const missing = list.filter((c) => !c.cover_url);
-      const gen = ++coversFetchGenRef.current;
-      if (missing.length === 0) {
-        setIsLoadingCategoryCovers(false);
-        return;
-      }
-
-      const BATCH_SIZE = 6;
-      const batches: BrowseCategory[][] = [];
-      for (let i = 0; i < missing.length; i += BATCH_SIZE) {
-        batches.push(missing.slice(i, i + BATCH_SIZE));
-      }
-
-      setIsLoadingCategoryCovers(true);
-      let cursor = 0;
-      const workerCount = Math.min(2, batches.length);
-
-      const applyCoversMap = (coverMap: Record<string, string>) => {
-        if (coversFetchGenRef.current !== gen || !coverMap) return;
-        if (Object.keys(coverMap).length === 0) return;
-        const merge = (items: BrowseCategory[]) =>
-          items.map((item) => {
-            const url = coverMap[item.id];
-            return url && !item.cover_url ? { ...item, cover_url: url } : item;
-          });
-        if (categoriesCacheRef.current[providerId]) {
-          categoriesCacheRef.current[providerId] = merge(
-            categoriesCacheRef.current[providerId],
-          );
-        }
-        setCategories((prev) =>
-          prev.some((c) => c.provider_id === providerId) ? merge(prev) : prev,
-        );
-      };
-
-      const runWorker = async () => {
-        while (cursor < batches.length) {
-          if (coversFetchGenRef.current !== gen) return;
-          const batch = batches[cursor++];
-          if (!batch) continue;
-          try {
-            const coverMap = await fetchSearchCategoryCovers(providerId, batch);
-            applyCoversMap(coverMap);
-          } catch {
-            // Best-effort category cover enrichment; tiles keep their colored border fallback.
-          }
-        }
-      };
-
-      void Promise.all(Array.from({ length: workerCount }, () => runWorker())).finally(
-        () => {
-          if (coversFetchGenRef.current === gen) {
-            setIsLoadingCategoryCovers(false);
-          }
-        },
-      );
-    },
-    [],
-  );
-
-  const loadUserLibraryFor = useCallback(async (provider: ProviderStatus, force = false) => {
-    const gen = ++userLibGenRef.current;
-    if (
-      provider.auth_status.kind !== 'signed_in' ||
-      !provider.capabilities.supports_user_library
-    ) {
-      setUserLibrarySections([]);
-      return;
-    }
-    if (!force && userLibraryCacheRef.current[provider.id]) {
-      setUserLibrarySections(userLibraryCacheRef.current[provider.id]);
-      return;
-    }
-    try {
-      const page = await getSearchUserLibrary(provider.id);
-      if (userLibGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
-      const sections = page?.sections ?? [];
-      if (page?.is_complete) userLibraryCacheRef.current[provider.id] = sections;
-      setUserLibrarySections(sections);
-    } catch {
-      if (userLibGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
-      setUserLibrarySections([]);
-    }
-  }, [activeProviderIdRef]);
-
-  const loadCategoriesFor = useCallback(
-    async (provider: ProviderStatus, force = false) => {
-      const gen = ++categoriesGenRef.current;
-      void loadUserLibraryFor(provider, force);
-      // An overtaken load no longer ends the loading state itself.
-      setIsLoadingCategories(false);
-      if (!provider.capabilities.supports_browse) {
-        setCategories([]);
-        setBrowseError(null);
-        return;
-      }
-      if (provider.auth_status.kind === 'signed_out') {
-        setCategories([]);
-        setBrowseError(null);
-        return;
-      }
-      if (!force && categoriesCacheRef.current[provider.id]) {
-        const cached = categoriesCacheRef.current[provider.id];
-        setCategories(cached);
-        setBrowseError(null);
-        enrichCategoryCovers(provider.id, cached);
-        return;
-      }
-      setIsLoadingCategories(true);
-      setBrowseError(null);
-      try {
-        const rawList = await browseSearchCategories(provider.id);
-        if (categoriesGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
-        const list = Array.isArray(rawList) ? rawList : [];
-        categoriesCacheRef.current[provider.id] = list;
-        setCategories(list);
-        enrichCategoryCovers(provider.id, list);
-      } catch (e: unknown) {
-        if (categoriesGenRef.current !== gen || activeProviderIdRef.current !== provider.id) return;
-        const msg = errorMessage(e);
-        setBrowseError(msg);
-        setCategories([]);
-      } finally {
-        if (categoriesGenRef.current === gen) setIsLoadingCategories(false);
-      }
-    },
-    [activeProviderIdRef, enrichCategoryCovers, loadUserLibraryFor],
-  );
-
-  /** Empties the page and drops every load that is still running. */
-  const clearCategories = useCallback(() => {
-    categoriesGenRef.current += 1;
-    coversFetchGenRef.current += 1;
-    userLibGenRef.current += 1;
+  /** Drops every load that is still running. Answers whether the load started now is still the latest. */
+  const startLoad = () => {
+    const load = ++latestLoadRef.current;
     setIsLoadingCategories(false);
     setIsLoadingCategoryCovers(false);
-    setCategories([]);
-    setUserLibrarySections([]);
     setBrowseError(null);
-  }, []);
+    return () => latestLoadRef.current === load;
+  };
 
-  /** Forgets what is cached for one provider, or for all of them. */
-  const forgetCategories = useCallback((providerId: string | null) => {
-    if (providerId === null) {
-      categoriesCacheRef.current = {};
-      userLibraryCacheRef.current = {};
+  const loadCovers = async (providerId: string, list: BrowseCategory[], isLatest: () => boolean) => {
+    const missing = list.filter((category) => !category.cover_url);
+    if (missing.length === 0) return;
+    setIsLoadingCategoryCovers(true);
+
+    const loadBatches = async () => {
+      while (isLatest() && missing.length > 0) {
+        const batch = missing.splice(0, COVER_BATCH);
+        // Without a cover a tile keeps its coloured border, so a failure is not worth a message.
+        const covers = await fetchSearchCategoryCovers(providerId, batch).catch(() => null);
+        if (!covers || !isLatest()) continue;
+        const addCovers = (items: BrowseCategory[]) =>
+          items.map((item) => ({ ...item, cover_url: item.cover_url || (covers[item.id] ?? null) }));
+        const cached = categoriesCacheRef.current.get(providerId);
+        if (cached) categoriesCacheRef.current.set(providerId, addCovers(cached));
+        setCategories(addCovers);
+      }
+    };
+    // Two at a time, so that a slow batch does not hold back the others.
+    await Promise.all([loadBatches(), loadBatches()]);
+    if (isLatest()) setIsLoadingCategoryCovers(false);
+  };
+
+  const loadUserLibrary = async (provider: ProviderStatus, force: boolean, isLatest: () => boolean) => {
+    if (provider.auth_status.kind !== 'signed_in' || !provider.capabilities.supports_user_library) {
+      setUserLibrarySections([]);
       return;
     }
-    delete categoriesCacheRef.current[providerId];
-    delete userLibraryCacheRef.current[providerId];
-  }, []);
+    const cached = force ? undefined : userLibraryCacheRef.current.get(provider.id);
+    if (cached) {
+      setUserLibrarySections(cached);
+      return;
+    }
+    const page = await getSearchUserLibrary(provider.id).catch(() => null);
+    if (!isLatest()) return;
+    if (page?.is_complete) userLibraryCacheRef.current.set(provider.id, page.sections);
+    setUserLibrarySections(page?.sections ?? []);
+  };
+
+  const loadCategoriesFor = useStableCallback(async (provider: ProviderStatus, force: boolean) => {
+    const isLatest = startLoad();
+    void loadUserLibrary(provider, force, isLatest);
+    if (!provider.capabilities.supports_browse || provider.auth_status.kind === 'signed_out') {
+      setCategories([]);
+      return;
+    }
+    let list = force ? undefined : categoriesCacheRef.current.get(provider.id);
+    if (!list) {
+      setIsLoadingCategories(true);
+      try {
+        list = await browseSearchCategories(provider.id);
+      } catch (e: unknown) {
+        if (!isLatest()) return;
+        setBrowseError(errorMessage(e));
+        setCategories([]);
+        setIsLoadingCategories(false);
+        return;
+      }
+      if (!isLatest()) return;
+      setIsLoadingCategories(false);
+      categoriesCacheRef.current.set(provider.id, list);
+    }
+    setCategories(list);
+    void loadCovers(provider.id, list, isLatest);
+  });
+
+  /** Empties the page and drops every load that is still running. */
+  const clearCategories = useStableCallback(() => {
+    startLoad();
+    setCategories([]);
+    setUserLibrarySections([]);
+  });
+
+  /** Forgets what is cached for one provider, or for all of them (`null`). */
+  const forgetCategories = useStableCallback((providerId: string | null) => {
+    for (const cache of [categoriesCacheRef.current, userLibraryCacheRef.current]) {
+      if (providerId === null) cache.clear();
+      else cache.delete(providerId);
+    }
+  });
 
   return {
     categories,

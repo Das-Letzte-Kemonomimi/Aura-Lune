@@ -188,7 +188,7 @@ fn converting_the_stream_for_the_output_breaks_bit_perfect() {
     assert_only(ProcessingStage::Resample, |p| p.resampled = true);
     assert_only(ProcessingStage::ChannelMix, |p| p.channels_mixed = true);
     assert_only(ProcessingStage::SampleFormat, |p| {
-        p.samples_converted = true
+        p.samples_converted = true;
     });
 }
 

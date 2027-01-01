@@ -1,26 +1,17 @@
-import { useCallback, useState } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
+import { useState } from 'react';
+import { invoke } from '../api/ipc';
+import { useAttempt, type Messenger } from './useAttempt';
+import { useStableCallback } from './useStableCallback';
 
-interface UseMiniPlayerOptions {
-  showMessage?: (message: string, isError?: boolean) => void;
-  /** Start of the toast text, e.g. "Error:". */
-  errorPrefix?: string;
-}
-
-/** Manages the floating mini-player window mode via Tauri IPC. */
-export function useMiniPlayer({ showMessage, errorPrefix = '' }: UseMiniPlayerOptions = {}) {
+/** The floating mini-player window. */
+export function useMiniPlayer(messenger: Messenger) {
+  const attempt = useAttempt(messenger);
   const [isMiniPlayer, setIsMiniPlayer] = useState(false);
 
-  const toggleMiniPlayer = useCallback(async () => {
-    const next = !isMiniPlayer;
-    try {
-      await invoke('set_mini_player_mode', { mini: next });
-      setIsMiniPlayer(next);
-    } catch (e: unknown) {
-      console.error('Failed to toggle the mini-player mode:', errorMessage(e));
-      showMessage?.(`${errorPrefix} ${errorMessage(e)}`.trim(), true);
-    }
-  }, [isMiniPlayer, showMessage, errorPrefix]);
+  const toggleMiniPlayer = useStableCallback(async () => {
+    const mini = !isMiniPlayer;
+    if (await attempt(() => invoke('set_mini_player_mode', { mini }))) setIsMiniPlayer(mini);
+  });
 
-  return { isMiniPlayer, setIsMiniPlayer, toggleMiniPlayer };
+  return { isMiniPlayer, toggleMiniPlayer };
 }

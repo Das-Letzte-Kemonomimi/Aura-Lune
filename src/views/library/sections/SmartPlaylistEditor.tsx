@@ -5,7 +5,7 @@ import type { SmartField, SmartSortField } from '../../../types/smartPlaylist';
 import { fmt } from '../../../utils/fmt';
 import {
   Button,
-  ConfirmDialog,
+  ConfirmButton,
   FieldLabel,
   IconButton,
   ModalBody,
@@ -16,7 +16,7 @@ import {
   Select,
   TextField,
 } from '../../../components/ui';
-import { Check, ListFilter, Plus, Trash2, X } from '../../../components/ui/icons';
+import { ListFilter, Plus, Save, Trash2, X } from '../../../components/ui/icons';
 import {
   SMART_FIELDS,
   SMART_OPS,
@@ -120,9 +120,9 @@ export const SmartPlaylistEditor: React.FC<SmartPlaylistEditorProps> = ({ loc, a
   const t = loc.smartPlaylists;
   const id = useId();
   const [isSaving, setIsSaving] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [preview, setPreview] = useState<{ key: string; count: number } | null>(null);
   const { countMatches, setDraft } = api;
+  const savedId = draft.id;
 
   const rules = draftToRules(draft);
   const rulesKey = rules ? JSON.stringify(rules) : null;
@@ -145,11 +145,11 @@ export const SmartPlaylistEditor: React.FC<SmartPlaylistEditorProps> = ({ loc, a
   }, [rulesKey, countMatches]);
 
   const update = (patch: Partial<SmartDraft>) => setDraft({ ...draft, ...patch });
-  const canSave = Boolean(draft.name.trim() && rules) && !isSaving;
+  const canSave = Boolean(draft.name.trim() && rules);
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!rules || !canSave) return;
+    if (!rules || !canSave || isSaving) return;
     setIsSaving(true);
     try {
       await api.save(draft.id, draft.name, rules);
@@ -158,138 +158,126 @@ export const SmartPlaylistEditor: React.FC<SmartPlaylistEditorProps> = ({ loc, a
     }
   };
 
-  const handleDelete = () => {
-    setConfirmingDelete(false);
-    if (draft.id !== null) void api.remove(draft.id, draft.name);
-  };
-
   return (
-    <>
-      <ModalShell onClose={api.close} size="lg" labelledBy={`${id}-title`}>
-        <ModalHeader
-          titleId={`${id}-title`}
-          title={draft.id === null ? t.new : t.edit}
-          subtitle={t.subtitle}
-          icon={<ListFilter size={20} />}
-          onClose={api.close}
-          closeLabel={loc.common.close}
-        />
-
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
-          <ModalBody className="flex flex-col gap-4">
-            <div>
-              <FieldLabel htmlFor={`${id}-name`}>{t.name}</FieldLabel>
-              <TextField
-                id={`${id}-name`}
-                autoFocus
-                placeholder={t.namePlaceholder}
-                value={draft.name}
-                onChange={(e) => update({ name: e.target.value })}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="label-caps">{t.matchLabel}</span>
-              <SegmentedControl
-                size="sm"
-                label={t.matchLabel}
-                value={draft.matchMode}
-                onChange={(matchMode) => update({ matchMode })}
-                items={[
-                  { value: 'all', label: t.matchAll },
-                  { value: 'any', label: t.matchAny },
-                ]}
-              />
-            </div>
-
-            {draft.rules.length === 0 ? (
-              <p className="text-ui text-fg-muted">{t.noRules}</p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {draft.rules.map((rule) => (
-                  <RuleRow
-                    key={rule.uid}
-                    loc={loc}
-                    rule={rule}
-                    onChange={(next) => update({ rules: draft.rules.map((r) => (r.uid === next.uid ? next : r)) })}
-                    onRemove={() => update({ rules: draft.rules.filter((r) => r.uid !== rule.uid) })}
-                  />
-                ))}
-              </ul>
-            )}
-            <Button size="sm" className="self-start" onClick={() => update({ rules: [...draft.rules, newRuleDraft('genre')] })}>
-              <Plus /> {t.addRule}
-            </Button>
-
-            <div className="flex flex-wrap items-start gap-3 border-t border-line pt-4">
-              <div>
-                <FieldLabel htmlFor={`${id}-sort`}>{t.sortLabel}</FieldLabel>
-                <Select<SmartSortField | 'none'>
-                  id={`${id}-sort`}
-                  size="sm"
-                  className="w-48"
-                  value={draft.sortField}
-                  options={[
-                    { value: 'none', label: t.sortNone },
-                    ...SMART_SORT_FIELDS.map((field) => ({ value: field, label: t.sorts[field] })),
-                  ]}
-                  onChange={(sortField) => update({ sortField })}
-                />
-              </div>
-              {draft.sortField !== 'none' && draft.sortField !== 'random' && (
-                <Select
-                  size="sm"
-                  aria-label={t.directionLabel}
-                  className="w-40 self-end"
-                  value={draft.descending ? 'desc' : 'asc'}
-                  options={[
-                    { value: 'asc', label: t.ascending },
-                    { value: 'desc', label: t.descending },
-                  ]}
-                  onChange={(direction) => update({ descending: direction === 'desc' })}
-                />
-              )}
-              <div>
-                <FieldLabel htmlFor={`${id}-limit`}>{t.limitLabel}</FieldLabel>
-                <TextField
-                  id={`${id}-limit`}
-                  size="sm"
-                  inputMode="numeric"
-                  placeholder={t.limitPlaceholder}
-                  className="w-32"
-                  value={draft.limit}
-                  onChange={(e) => update({ limit: e.target.value })}
-                />
-              </div>
-            </div>
-          </ModalBody>
-
-          <ModalFooter>
-            <span role="status" className="mr-auto text-ui text-fg-muted">
-              {!rulesKey ? t.incomplete : preview?.key === rulesKey ? fmt(t.matchCount, String(preview.count)) : ''}
-            </span>
-            {draft.id !== null && (
-              <Button variant="danger" onClick={() => setConfirmingDelete(true)}>
-                <Trash2 /> {t.delete}
-              </Button>
-            )}
-            <Button onClick={api.close}>{loc.common.cancel}</Button>
-            <Button type="submit" variant="primary" disabled={!canSave}>
-              <Check /> {loc.common.save}
-            </Button>
-          </ModalFooter>
-        </form>
-      </ModalShell>
-      <ConfirmDialog
-        open={confirmingDelete}
-        onClose={() => setConfirmingDelete(false)}
-        onConfirm={handleDelete}
-        title={t.delete}
-        message={fmt(t.deleteConfirm, draft.name)}
-        confirmLabel={t.delete}
-        cancelLabel={loc.common.cancel}
-        icon={<Trash2 />}
+    <ModalShell onClose={api.close} size="lg" labelledBy={`${id}-title`}>
+      <ModalHeader
+        titleId={`${id}-title`}
+        title={draft.id === null ? t.new : t.edit}
+        subtitle={t.subtitle}
+        icon={<ListFilter />}
+        onClose={api.close}
+        closeLabel={loc.common.close}
       />
-    </>
+
+      <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+        <ModalBody>
+          <div>
+            <FieldLabel htmlFor={`${id}-name`}>{t.name}</FieldLabel>
+            <TextField
+              id={`${id}-name`}
+              autoFocus
+              placeholder={t.namePlaceholder}
+              value={draft.name}
+              onChange={(e) => update({ name: e.target.value })}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-ui font-semibold text-fg">{t.matchLabel}</span>
+            <SegmentedControl
+              size="sm"
+              label={t.matchLabel}
+              value={draft.matchMode}
+              onChange={(matchMode) => update({ matchMode })}
+              items={[
+                { value: 'all', label: t.matchAll },
+                { value: 'any', label: t.matchAny },
+              ]}
+            />
+          </div>
+
+          {draft.rules.length === 0 ? (
+            <p className="text-ui text-fg-muted">{t.noRules}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {draft.rules.map((rule) => (
+                <RuleRow
+                  key={rule.uid}
+                  loc={loc}
+                  rule={rule}
+                  onChange={(next) => update({ rules: draft.rules.map((r) => (r.uid === next.uid ? next : r)) })}
+                  onRemove={() => update({ rules: draft.rules.filter((r) => r.uid !== rule.uid) })}
+                />
+              ))}
+            </ul>
+          )}
+          <Button size="sm" className="self-start" onClick={() => update({ rules: [...draft.rules, newRuleDraft('genre')] })}>
+            <Plus /> {t.addRule}
+          </Button>
+
+          <div className="flex flex-wrap items-start gap-3 border-t border-line pt-4">
+            <div>
+              <FieldLabel htmlFor={`${id}-sort`}>{t.sortLabel}</FieldLabel>
+              <Select<SmartSortField | 'none'>
+                id={`${id}-sort`}
+                size="sm"
+                className="w-48"
+                value={draft.sortField}
+                options={[
+                  { value: 'none', label: t.sortNone },
+                  ...SMART_SORT_FIELDS.map((field) => ({ value: field, label: t.sorts[field] })),
+                ]}
+                onChange={(sortField) => update({ sortField })}
+              />
+            </div>
+            {draft.sortField !== 'none' && draft.sortField !== 'random' && (
+              <Select
+                size="sm"
+                aria-label={t.directionLabel}
+                className="w-40 self-end"
+                value={draft.descending ? 'desc' : 'asc'}
+                options={[
+                  { value: 'asc', label: t.ascending },
+                  { value: 'desc', label: t.descending },
+                ]}
+                onChange={(direction) => update({ descending: direction === 'desc' })}
+              />
+            )}
+            <div>
+              <FieldLabel htmlFor={`${id}-limit`}>{t.limitLabel}</FieldLabel>
+              <TextField
+                id={`${id}-limit`}
+                size="sm"
+                inputMode="numeric"
+                placeholder={t.limitPlaceholder}
+                className="w-32"
+                value={draft.limit}
+                onChange={(e) => update({ limit: e.target.value })}
+              />
+            </div>
+          </div>
+        </ModalBody>
+
+        <ModalFooter>
+          {savedId !== null && (
+            <ConfirmButton
+              question={fmt(t.deleteConfirm, draft.name)}
+              confirmLabel={loc.playlists.delete}
+              cancelLabel={loc.common.cancel}
+              onConfirm={() => api.remove(savedId, draft.name)}
+            >
+              <Trash2 /> {loc.playlists.delete}
+            </ConfirmButton>
+          )}
+          <span role="status" className="mr-auto text-ui text-fg-muted tabular-nums">
+            {!rulesKey ? t.incomplete : preview?.key === rulesKey ? fmt(t.matchCount, String(preview.count)) : ''}
+          </span>
+          <Button onClick={api.close}>{loc.common.cancel}</Button>
+          <Button type="submit" variant="primary" disabled={!canSave} busy={isSaving}>
+            <Save /> {loc.playlists.savePlaylist}
+          </Button>
+        </ModalFooter>
+      </form>
+    </ModalShell>
   );
 };

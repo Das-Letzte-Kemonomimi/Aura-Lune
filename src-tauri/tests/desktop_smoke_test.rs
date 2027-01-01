@@ -28,7 +28,7 @@ fn test_desktop_backend_smoke() {
 
     // Check the EQ
     engine.set_equalizer_band(0, 4.0).expect("EQ band 0 gain");
-    assert_eq!(engine.get_equalizer_bands()[0], 4.0);
+    assert_eq!(engine.sound_profile().equalizer_bands[0], 4.0);
 
     engine.stop().expect("Stop in the smoke test");
 }

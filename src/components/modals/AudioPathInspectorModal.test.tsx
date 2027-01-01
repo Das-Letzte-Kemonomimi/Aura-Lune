@@ -24,9 +24,11 @@ function show(stages: ProcessingStage[], isPlaying = true) {
   const handlers = { onResetBitPerfect: vi.fn(), onTurnOffStage: vi.fn(async () => {}), onOpenTarget: vi.fn() };
   render(
     <AudioPathInspectorModal
-      isOpen
       onClose={vi.fn()}
       currentLang="en"
+      currentTrack={null}
+      outputs={null}
+      preampDb={0}
       status={{
         ...DEFAULT_PLAYBACK_STATUS,
         state: isPlaying ? 'Playing' : 'Stopped',

@@ -6,10 +6,10 @@ import { WaveformStyleSwitch } from '../../components/player/WaveformStyleSwitch
 import { getTranslations } from '../../i18n';
 import { TestAppContexts } from '../../test/appContexts';
 import type { NowPlayingVisualMode } from '../../types/navigation';
-import { formatTime } from '../../utils/timeFormat';
+import { DEFAULT_PLAYBACK_STATUS } from '../../types/player';
 import { PlayerCounter } from '../player/sections/PlayerCounter';
 import { PlayerSettingsView, type PlayerSettingsViewProps } from './PlayerSettingsView';
-import { useAppSettingsModalProps } from './useAppSettingsModalProps';
+import { AppSettingsHost } from './AppSettingsHost';
 
 afterEach(() => {
   cleanup();
@@ -53,7 +53,7 @@ describe('PlayerSettingsView', () => {
 
   it('cannot switch the Full Screen ambience while there is no particle effect', () => {
     const { rerender } = render(<Page ambienceMode="off" />);
-    const ambience = () => screen.getByRole('switch', { name: loc.bigScreen.ambienceFx }) as HTMLInputElement;
+    const ambience = () => screen.getByRole<HTMLInputElement>('switch', { name: loc.bigScreen.ambienceFx });
     expect(ambience().disabled).toBe(true);
 
     rerender(<Page ambienceMode="snow" />);
@@ -82,7 +82,7 @@ describe('PlayerSettingsView', () => {
   it('saves the detail of the particle effect and whether it moves with the music', () => {
     render(<Page />);
     const detail = (name: string) => screen.getByRole('tab', { name });
-    const music = screen.getByRole('switch', { name: loc.settings.player.moveWithMusic }) as HTMLInputElement;
+    const music = screen.getByRole<HTMLInputElement>('switch', { name: loc.settings.player.moveWithMusic });
     expect(detail(loc.settings.player.detailBalanced).getAttribute('aria-selected')).toBe('true');
     expect(music.checked).toBe(false);
 
@@ -112,22 +112,25 @@ describe('PlayerSettingsView', () => {
   it('shares the waveform style with the switch on the waveform, and shows the zoom only for the DJ wave', () => {
     render(
       <>
-        <Page />
+        <div data-testid="page">
+          <Page />
+        </div>
         <div data-testid="stage">
           <WaveformStyleSwitch loc={loc} />
         </div>
       </>,
     );
+    const page = within(screen.getByTestId('page'));
     const stage = within(screen.getByTestId('stage'));
-    const zoomRows = () => screen.queryAllByRole('tablist', { name: loc.waveform.zoomGroupLabel });
+    const zoomRows = () => page.queryAllByRole('tablist', { name: loc.waveform.zoomGroupLabel });
     expect(zoomRows()).toEqual([]);
 
-    fireEvent.click(stage.getByRole('button', { name: loc.waveform.styleScrolling }));
-    expect(screen.getByRole('tab', { name: loc.waveform.styleScrolling }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(stage.getByRole('tab', { name: loc.waveform.styleScrolling }));
+    expect(page.getByRole('tab', { name: loc.waveform.styleScrolling }).getAttribute('aria-selected')).toBe('true');
     expect(zoomRows()).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole('tab', { name: loc.waveform.styleBars }));
-    expect(stage.getByRole('button', { name: loc.waveform.styleBars }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(page.getByRole('tab', { name: loc.waveform.styleBars }));
+    expect(stage.getByRole('tab', { name: loc.waveform.styleBars }).getAttribute('aria-selected')).toBe('true');
     expect(zoomRows()).toEqual([]);
   });
 
@@ -135,7 +138,7 @@ describe('PlayerSettingsView', () => {
     render(
       <>
         <Page />
-        <PlayerCounter loc={loc} formatTime={formatTime} fallbackPositionMs={5000} durationMs={60000} />
+        <PlayerCounter loc={loc} status={{ ...DEFAULT_PLAYBACK_STATUS, position_ms: 5000, duration_ms: 60000 }} />
       </>,
     );
     const toggle = screen.getByRole('switch', { name: loc.settings.player.clockRemaining });
@@ -149,10 +152,12 @@ describe('PlayerSettingsView', () => {
 
   it('changes the particle effect in a way that also switches its sounds', () => {
     const selectAmbienceMode = vi.fn();
-    const Host = () => <PlayerSettingsView {...useAppSettingsModalProps().playerProps} />;
     render(
-      <TestAppContexts preferences={{ updateManager: {} as never, ambienceMode: 'off', selectAmbienceMode }}>
-        <Host />
+      <TestAppContexts
+        preferences={{ updateManager: {} as never, ambienceMode: 'off', selectAmbienceMode }}
+        modals={{ settingsTab: 'player' }}
+      >
+        <AppSettingsHost />
       </TestAppContexts>,
     );
 

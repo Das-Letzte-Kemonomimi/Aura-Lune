@@ -85,7 +85,7 @@ fn play_index_to_a_missing_file_keeps_the_old_song_audible() {
         item("gone", missing()),
     ]);
 
-    assert!(engine.play_index(1).is_err());
+    assert!(engine.play_index_at(1, None).is_err());
 
     assert_old_song_still_audible(&engine, "a");
 }

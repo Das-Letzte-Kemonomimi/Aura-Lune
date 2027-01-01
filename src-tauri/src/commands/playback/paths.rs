@@ -2,66 +2,41 @@
 
 use super::*;
 use crate::commands::error::ErrorCode;
-use crate::commands::paths::ensure_readable;
+use crate::commands::paths::{ensure_readable, is_web_url, real_path, real_path_or_given};
 use std::sync::LazyLock;
 use storage::Database;
 
+const SAMPLE_FILE_NAME: &str = "Skrzydła Białe.flac";
+static EMBEDDED_SAMPLE: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../tests/fixtures/Skrzydła Białe.flac"
+));
+
 pub fn resolve_or_extract_sample_track(data_dir: &Path) -> Option<SampleTrackDto> {
-    let mut candidates = vec![
-        data_dir.join("sample").join("Skrzydła Białe.flac"),
-        PathBuf::from("tests/fixtures/Skrzydła Białe.flac"),
-    ];
-    for sys_path in crate::platform::paths::system_sample_track_paths() {
-        candidates.push(PathBuf::from(sys_path));
-    }
-
-    for candidate in &candidates {
-        if candidate.exists() && candidate.is_file() {
-            let path_str = domain::paths::strip_verbatim_prefix(
-                candidate
-                    .canonicalize()
-                    .unwrap_or_else(|_| candidate.clone()),
-            )
-            .to_string_lossy()
-            .to_string();
-            return Some(SampleTrackDto {
-                path: path_str,
-                title: "Skrzydła Białe".to_string(),
-                artist: "Das Letzte Kemonomimi".to_string(),
-                album: Some("Skrzydła Białe".to_string()),
-                duration_ms: 56820,
-                genre: Some("Folk-Rock".to_string()),
-            });
-        }
-    }
-
-    static EMBEDDED_SAMPLE: &[u8] = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../tests/fixtures/Skrzydła Białe.flac"
-    ));
-    let target_path = data_dir.join("sample").join("Skrzydła Białe.flac");
-    if let Some(parent) = target_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if std::fs::write(&target_path, EMBEDDED_SAMPLE).is_ok() {
-        let path_str = domain::paths::strip_verbatim_prefix(
-            target_path
-                .canonicalize()
-                .unwrap_or_else(|_| target_path.clone()),
-        )
-        .to_string_lossy()
-        .to_string();
-        Some(SampleTrackDto {
-            path: path_str,
-            title: "Skrzydła Białe".to_string(),
-            artist: "Das Letzte Kemonomimi".to_string(),
-            album: Some("Skrzydła Białe".to_string()),
-            duration_ms: 56820,
-            genre: Some("Folk-Rock".to_string()),
-        })
+    let extracted = data_dir.join("sample").join(SAMPLE_FILE_NAME);
+    let installed = crate::platform::paths::system_sample_track_paths().iter();
+    let found = [
+        extracted.clone(),
+        Path::new("tests/fixtures").join(SAMPLE_FILE_NAME),
+    ]
+    .into_iter()
+    .chain(installed.map(PathBuf::from))
+    .find(|path| path.is_file());
+    let file = if let Some(file) = found {
+        file
     } else {
-        None
-    }
+        std::fs::create_dir_all(extracted.parent()?).ok()?;
+        std::fs::write(&extracted, EMBEDDED_SAMPLE).ok()?;
+        extracted
+    };
+    Some(SampleTrackDto {
+        path: real_path_or_given(&file).to_string_lossy().into_owned(),
+        title: "Skrzydła Białe".to_string(),
+        artist: "Das Letzte Kemonomimi".to_string(),
+        album: Some("Skrzydła Białe".to_string()),
+        duration_ms: 56820,
+        genre: Some("Folk-Rock".to_string()),
+    })
 }
 
 /// Endings of the files that may be played: those the library reads, and containers GStreamer
@@ -80,10 +55,7 @@ pub static PLAYABLE_EXTENSIONS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
 /// unchanged. A path or `file://` address must lead to an audio file, which comes back with its
 /// links resolved. Blocking.
 pub fn playable_source(raw: &str) -> Result<String, CommandError> {
-    let is_remote = ["http://", "https://", "auralune-provider://"]
-        .iter()
-        .any(|scheme| raw.starts_with(scheme));
-    if is_remote {
+    if is_web_url(raw) || is_provider_uri(raw) {
         return Ok(raw.to_string());
     }
     let file = ensure_readable(&audio_engine::uri::local_path(raw), &PLAYABLE_EXTENSIONS)?;
@@ -101,7 +73,7 @@ pub async fn playable_or_library_source(db: &Database, raw: &str) -> Result<Stri
     };
     let path = audio_engine::uri::local_path(raw);
     let resolved = tokio::task::spawn_blocking(move || {
-        let file = domain::paths::strip_verbatim_prefix(path.canonicalize()?);
+        let file = real_path(&path)?;
         Ok::<_, std::io::Error>(file.is_file().then_some(file))
     })
     .await??;
@@ -131,78 +103,47 @@ fn file_address(file: &Path) -> Result<String, CommandError> {
         })
 }
 
+/// The address in a program argument: a web address, or a file that exists. A relative path is
+/// one of `cwd`, the folder that the program was started in, or else of this process.
 pub fn normalize_path_or_url(input: &str, cwd: Option<&str>) -> Option<String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return None;
     }
-
+    if is_web_url(trimmed) {
+        return Some(trimmed.to_string());
+    }
     if trimmed.starts_with("file://") {
-        if let Ok(parsed) = url::Url::parse(trimmed)
-            && let Ok(path) = parsed.to_file_path()
-            && path.exists()
-        {
-            return Some(path.to_string_lossy().to_string());
-        }
-        let stripped = domain::paths::strip_file_uri_str(trimmed);
-        let p = Path::new(stripped.as_ref());
-        if p.exists() {
-            return Some(p.to_string_lossy().to_string());
-        }
-    } else if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        return Some(trimmed.to_string());
-    }
-
-    let p = Path::new(trimmed);
-    if p.is_file() {
-        if let Ok(canonical) = p.canonicalize() {
-            return Some(
-                domain::paths::strip_verbatim_prefix(canonical)
-                    .to_string_lossy()
-                    .to_string(),
-            );
-        }
-        return Some(trimmed.to_string());
-    }
-
-    if let Some(c) = cwd {
-        let joined = Path::new(c).join(trimmed);
-        if joined.is_file() {
-            if let Ok(canonical) = joined.canonicalize() {
-                return Some(
-                    domain::paths::strip_verbatim_prefix(canonical)
-                        .to_string_lossy()
-                        .to_string(),
-                );
-            }
-            return Some(joined.to_string_lossy().to_string());
+        let parsed = url::Url::parse(trimmed)
+            .ok()
+            .and_then(|url| url.to_file_path().ok());
+        let stripped = PathBuf::from(domain::paths::strip_file_uri_str(trimmed).as_ref());
+        let existing = parsed.into_iter().chain([stripped]).find(|p| p.exists());
+        if let Some(path) = existing {
+            return Some(path.to_string_lossy().into_owned());
         }
     }
-
-    None
+    let path = Path::new(cwd.unwrap_or_default()).join(trimmed);
+    path.is_file()
+        .then(|| real_path_or_given(&path).to_string_lossy().into_owned())
 }
 
 pub fn is_supported_audio(path: &str) -> bool {
-    let p = Path::new(path);
-    domain::paths::has_allowed_extension(p, domain::paths::AUDIO_EXTENSIONS)
-        || domain::paths::has_allowed_extension(p, domain::paths::PLAYBACK_DROP_EXTENSIONS)
+    [
+        domain::paths::AUDIO_EXTENSIONS,
+        domain::paths::PLAYBACK_DROP_EXTENSIONS,
+    ]
+    .iter()
+    .any(|extensions| domain::paths::has_allowed_extension(Path::new(path), extensions))
 }
 
 pub fn extract_audio_paths_from_args(args: &[String], cwd: Option<&str>) -> Vec<String> {
-    let mut results = Vec::new();
-    for arg in args.iter().skip(1) {
-        if arg.starts_with('-') {
-            continue;
-        }
-        if let Some(valid_path) = normalize_path_or_url(arg, cwd)
-            && (is_supported_audio(&valid_path)
-                || valid_path.starts_with("http://")
-                || valid_path.starts_with("https://"))
-        {
-            results.push(valid_path);
-        }
-    }
-    results
+    args.iter()
+        .skip(1)
+        .filter(|arg| !arg.starts_with('-'))
+        .filter_map(|arg| normalize_path_or_url(arg, cwd))
+        .filter(|path| is_web_url(path) || is_supported_audio(path))
+        .collect()
 }
 
 #[tauri::command]
@@ -211,20 +152,16 @@ pub async fn get_default_music_dir() -> Result<String, CommandError> {
 }
 
 fn default_music_dir() -> Result<String, CommandError> {
-    if let Some(music) = crate::platform::paths::default_music_dir().filter(|p| p.exists()) {
-        return Ok(music.to_string_lossy().to_string());
-    }
-    if let Some(downloads) = crate::platform::paths::default_downloads_dir().filter(|p| p.exists())
-    {
-        return Ok(downloads.to_string_lossy().to_string());
-    }
-    if let Some(home) = crate::platform::paths::home_dir() {
-        return Ok(home.to_string_lossy().to_string());
-    }
-    // Never suggest a shared temp directory: the UI falls back to the folder picker instead.
-    Err(CommandError::not_found(
-        "No home directory is set; choose a music folder manually",
-    ))
+    use crate::platform::paths;
+    let existing = [paths::default_music_dir(), paths::default_downloads_dir()]
+        .into_iter()
+        .flatten()
+        .find(|dir| dir.exists());
+    let dir = existing.or_else(paths::home_dir).ok_or_else(|| {
+        // Never suggest a shared temp directory: the UI falls back to the folder picker instead.
+        CommandError::not_found("No home directory is set; choose a music folder manually")
+    })?;
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 #[tauri::command]

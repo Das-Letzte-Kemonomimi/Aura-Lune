@@ -120,11 +120,6 @@ pub(super) async fn recap_totals(
         (None, Some(first)) => ((range.to - first).max(0) + 86_399) / 86_400,
         (None, None) => 0,
     };
-    let avg_ms_per_active_day = if current.active_days > 0 {
-        current.listened_ms / current.active_days
-    } else {
-        0
-    };
 
     let starts_by = |limit: i64| listening_since.is_some_and(|since| since <= limit);
     let prev = if range.has_previous() && starts_by(range.prev_from + PREVIOUS_SLACK_SECS) {
@@ -135,9 +130,9 @@ pub(super) async fn recap_totals(
     };
 
     Ok(RecapTotalsDto {
+        avg_ms_per_active_day: current.listened_ms / current.active_days.max(1),
         current,
         days_in_range,
-        avg_ms_per_active_day,
         has_baseline: starts_by(range.from - BASELINE_SECS),
         prev,
         listening_since,

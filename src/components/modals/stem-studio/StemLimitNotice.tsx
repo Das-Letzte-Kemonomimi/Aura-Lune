@@ -36,7 +36,7 @@ export function StemLimitNotice({ trackId, projectId, separated, className, t }:
   if (!limitMs) return null;
   return (
     <Callout tone="amber" className={className}>
-      {fmt(t.stems.limitNotice, String(Math.round(limitMs / 60_000)))}
+      {fmt(t.stems.limitNotice, Math.round(limitMs / 60_000))}
     </Callout>
   );
 }

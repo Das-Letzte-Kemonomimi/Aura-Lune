@@ -1,7 +1,8 @@
+import { stamp, type Rgb } from '../canvasArt';
 import { createField } from './field';
 import { DEPTH_LAYERS, wrap } from './motion';
 import { lit } from './pulse';
-import { bakeLight, createSprites, type Rgb } from './sprites';
+import { bakeLight, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 const TRAIL_POINTS = 3;
@@ -89,20 +90,17 @@ export function firefliesScene(stage: AmbienceStage): AmbienceScene {
       // On a beat also the dark ones glow a little.
       const light = lit(blinkAt(f.blink) * Math.min(1, layer.alpha + 0.15), stage.pulse, 0.3 * layer.alpha);
       const sprite = baked[depth][f.color];
-      if (light < 0.01 || !sprite) return;
+      if (light < 0.01) return;
       const radius = GLOW_RADIUS * layer.size;
       // `trailAt` is the oldest point, so the tail gets brighter and larger towards the firefly.
       for (let i = 0; i < TRAIL_POINTS; i += 1) {
         const point = ((f.trailAt + i) % TRAIL_POINTS) * 2;
         const near = (i + 1) / (TRAIL_POINTS + 1);
-        const half = radius * (0.15 + near * 0.3);
         ctx.globalAlpha = light * near * 0.3;
-        ctx.drawImage(sprite, f.trail[point] - half, f.trail[point + 1] - half, half * 2, half * 2);
+        stamp(ctx, sprite, f.trail[point], f.trail[point + 1], radius * (0.15 + near * 0.3));
       }
       ctx.globalAlpha = light;
-      ctx.drawImage(sprite, f.x - radius, f.y - radius, radius * 2, radius * 2);
+      stamp(ctx, sprite, f.x, f.y, radius);
     });
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   };
 }

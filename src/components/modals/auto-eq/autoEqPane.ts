@@ -3,7 +3,7 @@ import type { AutoEqProfile } from '../../../utils/autoEqDatabase';
 
 /** The gains and preamp that get applied (the profile's own, or fitted to the engine). */
 export interface AppliedSettings {
-  bands: number[];
+  bands: readonly number[];
   preampDb: number;
 }
 
@@ -15,8 +15,6 @@ export interface AutoEqPaneProps {
   /** Fit the ten gains to the engine's real filters (see `graphicEqMatch`). */
   matchEngine: boolean;
   onMatchEngineChange: (value: boolean) => void;
-  /** Id of the profile applied from this dialog, if any. */
-  appliedId: string | null;
-  onApply: (profile: AutoEqProfile, settings: AppliedSettings) => void;
+  onApply: (profile: AutoEqProfile, settings: AppliedSettings) => void | Promise<void>;
   onResetFlat: () => void;
 }

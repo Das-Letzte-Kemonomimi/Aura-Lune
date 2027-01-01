@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { errorMessage, invoke } from '../../api/ipc';
-import { getSetting, setSetting } from '../../api/settings';
+import { useEffect, useRef, useState } from 'react';
+import { errorMessage, invoke, logFailure } from '../../api/ipc';
+import { restoreSetting, saveSetting } from '../../api/settings';
 import { autoPreampDb, clampPreampDb, parseFiniteSetting } from '../../utils/preamp';
 import type { UseDspManagerOptions } from '../useDspManager';
+import { useStableCallback } from '../useStableCallback';
 
 /** The always-on preamp, the graphic EQ's Auto preamp and the clip indicator. */
 export function useDspPreamp({ status, setStatus }: Pick<UseDspManagerOptions, 'status' | 'setStatus'>) {
@@ -10,28 +11,19 @@ export function useDspPreamp({ status, setStatus }: Pick<UseDspManagerOptions, '
   const [preampAuto, setPreampAuto] = useState<boolean>(false);
   // The preamp a device's sound profile came with, and the bands it came with.
   const [profilePreamp, setProfilePreamp] = useState<{ bands: string; db: number } | null>(null);
-  const preampSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
-    // The engine value is re-applied by useAppBootstrap; this only restores the controls.
-    getSetting('preamp_db')
-      .then((val) => setPreampDb(clampPreampDb(parseFiniteSetting(val, 0))))
-      .catch((e: unknown) => console.warn('Failed to read preamp_db:', errorMessage(e)));
-
-    getSetting('preamp_auto')
-      .then((val) => setPreampAuto(val === 'true'))
-      .catch((e: unknown) => console.warn('Failed to read preamp_auto:', errorMessage(e)));
+    void restoreSetting('preamp_db', (val) => {
+      const db = clampPreampDb(parseFiniteSetting(val, 0));
+      setPreampDb(db);
+      if (db !== 0) invoke('set_preamp', { preampDb: db }).catch(logFailure('Failed to apply preamp_db'));
+    });
+    void restoreSetting('preamp_auto', (val) => setPreampAuto(val === 'true'));
+    return () => clearTimeout(saveTimerRef.current);
   }, []);
 
-  useEffect(
-    () => () => {
-      if (preampSaveTimeoutRef.current) clearTimeout(preampSaveTimeoutRef.current);
-    },
-    [],
-  );
-
-  // Preamp Handlers
-  const handlePreampChange = useCallback(async (db: number) => {
+  const handlePreampChange = useStableCallback(async (db: number) => {
     const next = clampPreampDb(db);
     setPreampDb(next);
     let applied = true;
@@ -42,39 +34,28 @@ export function useDspPreamp({ status, setStatus }: Pick<UseDspManagerOptions, '
       applied = false;
     }
     // Slider drags send many values: save only the last one.
-    if (preampSaveTimeoutRef.current) clearTimeout(preampSaveTimeoutRef.current);
-    preampSaveTimeoutRef.current = setTimeout(() => {
-      setSetting('preamp_db', String(next)).catch((e: unknown) =>
-        console.warn('Failed to save preamp_db:', errorMessage(e))
-      );
-    }, 250);
+    clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => void saveSetting('preamp_db', String(next)), 250);
     return applied;
-  }, []);
+  });
 
   // The clip LED latches in the engine; clicking it clears the latch.
-  const handleResetClipIndicator = useCallback(async () => {
-    try {
-      await invoke('reset_clip_indicator');
-      setStatus((prev) => (prev.clip_detected ? { ...prev, clip_detected: false } : prev));
-    } catch (e: unknown) {
-      console.warn('Failed to reset the clip indicator:', errorMessage(e));
-    }
-  }, [setStatus]);
+  const handleResetClipIndicator = useStableCallback(() =>
+    invoke('reset_clip_indicator')
+      .then(() => setStatus((prev) => (prev.clip_detected ? { ...prev, clip_detected: false } : prev)))
+      .catch(logFailure('Failed to reset the clip indicator')),
+  );
 
-  const handleTogglePreampAuto = useCallback(async () => {
+  const handleTogglePreampAuto = useStableCallback(async () => {
     const next = !preampAuto;
     setPreampAuto(next);
     setProfilePreamp(null);
-    setSetting('preamp_auto', next ? 'true' : 'false').catch((e: unknown) =>
-      console.warn('Failed to save preamp_auto:', errorMessage(e))
-    );
+    void saveSetting('preamp_auto', String(next));
     // Turning Auto off drops its cut; while on, the effect below keeps it in step with the bands.
     if (!next) {
-      await invoke('set_equalizer_preamp', { preampDb: 0 }).catch((e: unknown) =>
-        console.warn('Failed to reset the EQ preamp:', errorMessage(e))
-      );
+      await invoke('set_equalizer_preamp', { preampDb: 0 }).catch(logFailure('Failed to reset the EQ preamp'));
     }
-  }, [preampAuto]);
+  });
 
   // A loaded device profile keeps its own preamp until one of its bands is changed. The bands and
   // the profile arrive separately, in either order.
@@ -83,9 +64,7 @@ export function useDspPreamp({ status, setStatus }: Pick<UseDspManagerOptions, '
   // Only while Auto is on: otherwise a band change would overwrite an AutoEQ profile's preamp.
   useEffect(() => {
     if (!preampAuto || !status.equalizer_enabled) return;
-    invoke('set_equalizer_preamp', { preampDb: autoPreampValue }).catch((e: unknown) =>
-      console.warn('Failed to apply the Auto preamp:', errorMessage(e))
-    );
+    invoke('set_equalizer_preamp', { preampDb: autoPreampValue }).catch(logFailure('Failed to apply the Auto preamp'));
   }, [preampAuto, status.equalizer_enabled, autoPreampValue]);
 
   return {

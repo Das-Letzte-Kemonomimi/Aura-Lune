@@ -3,21 +3,17 @@
 
 #[cfg(target_os = "linux")]
 use auralune_desktop::commands::error::{CommandError, ErrorCode};
-use auralune_desktop::platform::TargetOs;
 #[cfg(target_os = "linux")]
-use auralune_desktop::platform::updater::finalize_install;
+use auralune_desktop::platform::updater::{finalize_install, restart_target};
 use auralune_desktop::updater::check::{
     CheckContext, GhAsset, GhRelease, check_release, digest_sha256, evaluate_stable, find_previous,
-    is_bazzite_like, parse_sha256sums, resolve_sha256, select_asset, select_asset_for,
-    select_asset_for_kind, select_previous, target_os_for_install_kind,
+    is_bazzite_like, parse_sha256sums, resolve_sha256, select_asset_for_kind, select_previous,
 };
-#[cfg(target_os = "linux")]
-use auralune_desktop::updater::install::restart_target;
-use auralune_desktop::updater::install::{looks_like_appimage, staging_path, validate_asset_url};
+use auralune_desktop::updater::install::{staging_path, validate_asset_url};
 use auralune_desktop::updater::{
     CHECK_INTERVAL_SECS, InstallKind, RETRY_AFTER_FAILURE_SECS, STARTUP_MIN_GAP_SECS, UpdateAsset,
-    background_check_due, can_self_install, checks_for_updates, retry_paused, should_check,
-    skips_left_version, startup_check_due,
+    background_check_due, can_self_install, checks_for_updates, file_starts_with, retry_paused,
+    should_check, skips_left_version, startup_check_due,
 };
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -65,127 +61,69 @@ fn ctx<'a>(
     }
 }
 
-#[test]
-fn asset_selection_prefers_bazzite_only_when_asked() {
-    let assets = vec![
-        asset("Auralune_1.2.0_bazzite_amd64.AppImage"),
-        asset("Auralune_1.2.0_amd64.AppImage"),
-        asset("SHA256SUMS"),
-    ];
-    assert_eq!(
-        select_asset_for(&assets, TargetOs::Linux, true)
-            .unwrap()
-            .name,
-        "Auralune_1.2.0_bazzite_amd64.AppImage"
-    );
-    assert_eq!(
-        select_asset_for(&assets, TargetOs::Linux, false)
-            .unwrap()
-            .name,
-        "Auralune_1.2.0_amd64.AppImage"
-    );
+fn selected(names: &[&str], kind: InstallKind, prefer_bazzite: bool) -> Option<String> {
+    let assets: Vec<GhAsset> = names.iter().map(|name| asset(name)).collect();
+    select_asset_for_kind(&assets, kind, prefer_bazzite).map(|asset| asset.name.clone())
 }
 
 #[test]
-fn asset_selection_falls_back_and_ignores_non_appimages() {
-    let generic_only = vec![asset("Auralune_1.2.0_amd64.AppImage"), asset("notes.txt")];
-    assert_eq!(
-        select_asset_for(&generic_only, TargetOs::Linux, true)
-            .unwrap()
-            .name,
-        "Auralune_1.2.0_amd64.AppImage"
-    );
-    let bazzite_only = vec![asset("Auralune_1.2.0_bazzite_amd64.AppImage")];
-    assert!(select_asset_for(&bazzite_only, TargetOs::Linux, false).is_none());
-    assert!(select_asset_for(&[asset("SHA256SUMS")], TargetOs::Linux, false).is_none());
-
-    let with_bundler_tools = vec![
-        asset("linuxdeploy-plugin-appimage.AppImage"),
-        asset("linuxdeploy-07333c6-x86_64.AppImage"),
-        asset("Auralune_1.2.0_amd64.AppImage"),
+fn the_appimage_for_bazzite_is_chosen_only_when_asked() {
+    const GENERIC: &str = "Auralune_1.2.0_amd64.AppImage";
+    const BAZZITE: &str = "Auralune_1.2.0_bazzite_amd64.AppImage";
+    const TOOL: &str = "linuxdeploy-plugin-appimage.AppImage";
+    let cases: [(&[&str], bool, Option<&str>); 9] = [
+        (&[BAZZITE, GENERIC, "SHA256SUMS"], true, Some(BAZZITE)),
+        (&[BAZZITE, GENERIC, "SHA256SUMS"], false, Some(GENERIC)),
+        (&[GENERIC, "notes.txt"], true, Some(GENERIC)),
+        (&[BAZZITE], false, None),
+        (&["SHA256SUMS"], false, None),
+        (
+            &[TOOL, "linuxdeploy-07333c6-x86_64.AppImage", GENERIC],
+            false,
+            Some(GENERIC),
+        ),
+        (&[TOOL], false, None),
+        (&["Other.AppImage", GENERIC], false, Some(GENERIC)),
+        (&["Other.AppImage"], false, Some("Other.AppImage")),
     ];
-    assert_eq!(
-        select_asset_for(&with_bundler_tools, TargetOs::Linux, false)
-            .unwrap()
-            .name,
-        "Auralune_1.2.0_amd64.AppImage"
-    );
-    assert!(
-        select_asset_for(
-            &[asset("linuxdeploy-plugin-appimage.AppImage")],
-            TargetOs::Linux,
-            false
-        )
-        .is_none()
-    );
+    for (names, prefer_bazzite, expected) in cases {
+        let found = selected(names, InstallKind::AppImageManaged, prefer_bazzite);
+        assert_eq!(found.as_deref(), expected, "{names:?}, {prefer_bazzite}");
+    }
 }
 
 #[test]
 fn windows_asset_selection_matches_install_kind() {
-    let assets = vec![
-        asset("Auralune_2.7.1_amd64.AppImage"),
-        asset("Auralune_2.7.1_x64-portable.zip"),
-        asset("Auralune_2.7.1_x64-setup.exe"),
-        asset("helper-tool.exe"),
-        asset("SHA256SUMS"),
+    let names = [
+        "Auralune_2.7.1_amd64.AppImage",
+        "Auralune_2.7.1_x64-portable.zip",
+        "Auralune_2.7.1_x64-setup.exe",
+        "helper-tool.exe",
+        "SHA256SUMS",
     ];
+    for (kind, expected) in [
+        (InstallKind::WindowsNsis, "Auralune_2.7.1_x64-setup.exe"),
+        (
+            InstallKind::WindowsPortable,
+            "Auralune_2.7.1_x64-portable.zip",
+        ),
+        (
+            InstallKind::WindowsPortableReadOnly,
+            "Auralune_2.7.1_x64-portable.zip",
+        ),
+        (InstallKind::System, "Auralune_2.7.1_amd64.AppImage"),
+    ] {
+        assert_eq!(selected(&names, kind, false).as_deref(), Some(expected));
+    }
     assert_eq!(
-        select_asset_for(&assets, TargetOs::Windows, false)
-            .unwrap()
-            .name,
-        "Auralune_2.7.1_x64-setup.exe"
-    );
-    assert_eq!(
-        select_asset_for_kind(&assets, InstallKind::WindowsNsis, false)
-            .unwrap()
-            .name,
-        "Auralune_2.7.1_x64-setup.exe"
-    );
-    assert_eq!(
-        select_asset_for_kind(&assets, InstallKind::WindowsPortable, false)
-            .unwrap()
-            .name,
-        "Auralune_2.7.1_x64-portable.zip"
-    );
-    assert_eq!(
-        select_asset_for_kind(&assets, InstallKind::WindowsPortableReadOnly, false)
-            .unwrap()
-            .name,
-        "Auralune_2.7.1_x64-portable.zip"
-    );
-    assert_eq!(
-        select_asset_for(&assets, TargetOs::Linux, false)
-            .unwrap()
-            .name,
-        "Auralune_2.7.1_amd64.AppImage"
-    );
-    let current = select_asset(&assets, false).unwrap();
-    assert_eq!(
-        current.name,
-        select_asset_for(&assets, TargetOs::CURRENT, false)
-            .unwrap()
-            .name
-    );
-    assert_eq!(
-        target_os_for_install_kind(InstallKind::WindowsNsis),
-        TargetOs::Windows
-    );
-    assert_eq!(
-        target_os_for_install_kind(InstallKind::WindowsPortable),
-        TargetOs::Windows
-    );
-    assert_eq!(
-        target_os_for_install_kind(InstallKind::WindowsPortableReadOnly),
-        TargetOs::Windows
-    );
-    assert!(
-        select_asset_for(
-            &[asset("Auralune_2.7.1_x64-portable.zip")],
-            TargetOs::Windows,
+        selected(
+            &["Auralune_2.7.1_x64-portable.zip"],
+            InstallKind::WindowsNsis,
             false
-        )
-        .is_none()
+        ),
+        None
     );
+    let assets: Vec<GhAsset> = names.iter().map(|name| asset(name)).collect();
 
     // evaluate_stable sets can_install correctly for Windows portable variants.
     let portable_ctx = ctx("stable", "2.7.0", "x", InstallKind::WindowsPortable);
@@ -682,36 +620,18 @@ async fn checksum_comes_from_digest_then_sha256sums_and_is_otherwise_refused() {
     assert_eq!(serde_json::to_value(&err).unwrap()["code"], "validation");
 }
 
-#[cfg(target_os = "linux")]
 #[test]
-fn downloaded_file_must_look_like_an_elf_appimage() {
+fn a_program_is_told_from_an_error_page_by_its_first_bytes() {
     let dir = std::env::temp_dir().join(format!("auralune-update-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let elf = dir.join("ok.AppImage");
     let html = dir.join("bad.AppImage");
     std::fs::write(&elf, b"\x7fELF\x02\x01\x01").unwrap();
     std::fs::write(&html, b"<html>rate limited</html>").unwrap();
-    assert!(looks_like_appimage(&elf));
-    assert!(!looks_like_appimage(&html));
-    assert!(!looks_like_appimage(&dir.join("missing")));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[cfg(target_os = "windows")]
-#[test]
-fn downloaded_file_must_look_like_a_windows_pe_installer() {
-    let dir = std::env::temp_dir().join(format!("auralune-update-test-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let pe = dir.join("ok-setup.exe");
-    let html = dir.join("bad-setup.exe");
-    let elf = dir.join("linux.AppImage");
-    std::fs::write(&pe, b"MZ\x90\x00").unwrap();
-    std::fs::write(&html, b"<html>rate limited</html>").unwrap();
-    std::fs::write(&elf, b"\x7fELF\x02\x01\x01").unwrap();
-    assert!(looks_like_appimage(&pe));
-    assert!(!looks_like_appimage(&html));
-    assert!(!looks_like_appimage(&elf));
-    assert!(!looks_like_appimage(&dir.join("missing")));
+    assert!(file_starts_with(&elf, b"\x7fELF"));
+    assert!(!file_starts_with(&elf, b"MZ"));
+    assert!(!file_starts_with(&html, b"\x7fELF"));
+    assert!(!file_starts_with(&dir.join("missing"), b"\x7fELF"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

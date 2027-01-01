@@ -27,7 +27,7 @@ function renderControl(overrides: Partial<PreampControlProps> = {}) {
 describe('PreampControl', () => {
   it('shows the value in the dB field', () => {
     renderControl({ preampDb: 3.5 });
-    expect((screen.getByTestId('preamp-input') as HTMLInputElement).value).toBe('3.5');
+    expect(screen.getByTestId<HTMLInputElement>('preamp-input').value).toBe('3.5');
   });
 
   it('steps 0.1 dB with arrows and 1 dB with Shift', () => {
@@ -41,7 +41,7 @@ describe('PreampControl', () => {
 
   it('applies a typed value on Enter', () => {
     const props = renderControl({ preampDb: 0 });
-    const input = screen.getByTestId('preamp-input') as HTMLInputElement;
+    const input = screen.getByTestId<HTMLInputElement>('preamp-input');
     fireEvent.change(input, { target: { value: '-3,7' } });
     expect(props.onPreampChange).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -58,7 +58,7 @@ describe('PreampControl', () => {
 
   it('reverts invalid or escaped input without changing the preamp', () => {
     const props = renderControl({ preampDb: 2 });
-    const input = screen.getByTestId('preamp-input') as HTMLInputElement;
+    const input = screen.getByTestId<HTMLInputElement>('preamp-input');
     fireEvent.change(input, { target: { value: 'abc' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(input.value).toBe('2.0');

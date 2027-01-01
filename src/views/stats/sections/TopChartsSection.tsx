@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BarList, type BarListItem, type RankChipLabels } from '../../../components/charts/BarList';
 import { IconButton, SegmentedControl } from '../../../components/ui';
-import { BarChart3, Medal, Play } from '../../../components/ui/icons';
+import { BarChart3, Medal } from '../../../components/ui/icons';
 import type { TrackRecord } from '../../../types/library';
 import type { TopItem } from '../../../types/recap';
 import { fmt } from '../../../utils/fmt';
@@ -41,7 +41,8 @@ export const TopChartsSection = React.memo(function TopChartsSection({
   };
 
   const toItem = (item: TopItem, index: number): BarListItem => {
-    const track = tab === 'tracks' && item.id !== null ? tracksById.get(item.id) : undefined;
+    const { id } = item;
+    const track = tab === 'tracks' && id !== null ? tracksById.get(id) : undefined;
     const plays = item.plays > 0 ? `${format.number(item.plays)} ${loc.stats.playsUnit}` : null;
     const time = format.time(item.listened_ms);
     // Genres are ranked by listening time, the other lists by plays: bars follow the ranking.
@@ -55,30 +56,24 @@ export const TopChartsSection = React.memo(function TopChartsSection({
       display: parts.filter(Boolean).join(' · '),
       coverUrl: item.cover_path,
       movement: rankMovement(index + 1, item.prev_rank, comparable),
-      actions: track && (
-        <>
+      ...(track && {
+        onSelect: () => onPlayTrack(track),
+        selectLabel: loc.stats.playTrackTooltip,
+        actions: (
           <IconButton size="sm" label={loc.stats.viewTrackStatsTooltip} onClick={() => onOpenStatsModal(track)}>
             <BarChart3 />
           </IconButton>
-          <IconButton size="sm" label={loc.stats.playTrackTooltip} onClick={() => onPlayTrack(track)}>
-            <Play fill="currentColor" />
-          </IconButton>
-        </>
-      ),
+        ),
+      }),
+      ...(tab === 'artists' && { onSelect: () => onOpenArtist(item.name) }),
+      ...(tab === 'albums' && id !== null && { onSelect: () => onOpenAlbum(id) }),
     };
   };
 
   const items = recap.tops[tab];
-  const open = (index: number) => {
-    const item = items[index];
-    if (tab === 'artists') onOpenArtist(item.name);
-    if (tab === 'albums' && item.id !== null) onOpenAlbum(item.id);
-  };
-  const opens = tab === 'artists' || tab === 'albums';
-  const rows = items.map(toItem);
   return (
     <SectionFrame
-      icon={<Medal size={16} />}
+      icon={<Medal />}
       title={loc.stats.topCharts}
       aside={
         <SegmentedControl
@@ -100,10 +95,10 @@ export const TopChartsSection = React.memo(function TopChartsSection({
       ) : (
         <BarList
           label={loc.stats.topCharts}
-          items={rows}
+          items={items.map(toItem)}
           tone="pink"
           rankChipLabels={chipLabels}
-          onSelect={opens ? (key) => open(rows.findIndex((row) => row.key === key)) : undefined}
+          coverShape={tab === 'artists' ? 'round' : 'square'}
         />
       )}
     </SectionFrame>

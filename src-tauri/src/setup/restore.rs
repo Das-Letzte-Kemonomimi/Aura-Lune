@@ -12,15 +12,18 @@ use crate::commands::playback::{ActiveRadioContext, resolve_or_extract_sample_tr
 use crate::commands::queue::{find_download, with_downloads};
 use audio_engine::AudioEngine;
 use desktop_integration::MediaTrackInfo;
+use domain::dynamics::DYNAMICS_SETTING_KEY;
+use domain::parametric_eq::PARAMETRIC_EQ_SETTING_KEY;
 use domain::queue::{PlaybackQueue, QueueItem};
 use domain::{ParametricEqState, PlaybackState};
 use dsp_api::{DspEngine, DspParams};
 use std::collections::HashMap;
 use std::path::Path;
+use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 use storage::{Database, TrackRecord};
-use tracing::info;
+use tracing::{info, warn};
 
 /// Setting key for the last volume (0.0–1.0); written on quit, read on start-up.
 pub const VOLUME_SETTING_KEY: &str = "playback_volume";
@@ -32,77 +35,31 @@ pub fn apply_startup_audio_settings(
     engine: &AudioEngine,
     settings: &HashMap<String, String>,
 ) -> Option<f64> {
-    let eq_enabled = settings
-        .get("eq_enabled_on_startup")
-        .is_some_and(|val| val == "true");
-    engine.set_equalizer_enabled(eq_enabled);
-
-    // Restore the parametric EQ exactly as the user left it (fresh profile keeps PEQ bypassed).
-    if let Some(saved) = settings
-        .get(domain::parametric_eq::PARAMETRIC_EQ_SETTING_KEY)
-        .and_then(|json| ParametricEqState::from_saved_json(json))
-    {
-        match engine.set_parametric_eq_state(&saved) {
-            Ok(()) => info!(
-                "Restored the saved parametric EQ (enabled={})",
-                saved.enabled
-            ),
-            Err(e) => tracing::warn!("Failed to restore the parametric EQ: {e}"),
-        }
+    let is_on = |key: &str| settings.get(key).is_some_and(|value| value == "true");
+    engine.set_equalizer_enabled(is_on("eq_enabled_on_startup"));
+    // Exactly as the user left it (a fresh profile keeps it bypassed).
+    if let Some(json) = settings.get(PARAMETRIC_EQ_SETTING_KEY) {
+        restore_parametric_eq(engine, json);
     }
-
-    if let Some(json) = settings.get(domain::dynamics::DYNAMICS_SETTING_KEY) {
+    if let Some(json) = settings.get(DYNAMICS_SETTING_KEY) {
         restore_dynamics(engine, json);
     }
 
-    if settings.get("dsp_restore_on_startup").map(String::as_str) == Some("true") {
-        if let Some(saved_json) = settings.get("dsp_saved_settings") {
-            #[derive(serde::Deserialize)]
-            struct SavedDsp {
-                engine: String,
-                pitch_semitones: f64,
-                tempo_ratio: f64,
-                rate_ratio: f64,
-            }
-            if let Ok(saved) = serde_json::from_str::<SavedDsp>(saved_json) {
-                let target_engine = DspEngine::from_name(&saved.engine);
-                let _ = engine.set_dsp_engine(target_engine);
-                if let Ok(params) = DspParams::new(
-                    target_engine,
-                    saved.pitch_semitones,
-                    saved.tempo_ratio,
-                    saved.rate_ratio,
-                ) {
-                    let _ = engine.set_dsp_params(params);
-                }
-                info!(
-                    "Restored the saved DSP settings on start-up: {:?}, pitch={}, tempo={}, rate={}",
-                    target_engine, saved.pitch_semitones, saved.tempo_ratio, saved.rate_ratio
-                );
-            }
+    if is_on("dsp_restore_on_startup") {
+        if let Some(json) = settings.get("dsp_saved_settings") {
+            restore_dsp(engine, json);
         }
     } else {
-        let default_engine_setting = settings.get("dsp_default_engine").map(String::as_str);
-        let target_engine = DspEngine::from_name(default_engine_setting.unwrap_or_default());
-        let _ = engine.set_dsp_engine(target_engine);
-        info!(
-            "Started the DSP engine in default mode: {:?}",
-            target_engine
-        );
+        let name = settings.get("dsp_default_engine").map(String::as_str);
+        let default_engine = DspEngine::from_name(name.unwrap_or_default());
+        let _ = engine.set_dsp_engine(default_engine);
+        info!("Started the DSP engine in default mode: {default_engine:?}");
     }
 
-    if let Some(ms) = settings
-        .get("audio_buffer_ms")
-        .and_then(|buf_str| buf_str.parse::<u64>().ok())
-    {
-        let safe_ms = if ms < 250 { 600 } else { ms };
-        let _ = engine.set_audio_buffer_duration_ms(safe_ms);
+    if let Some(ms) = parsed::<u64>(settings, "audio_buffer_ms") {
+        let _ = engine.set_audio_buffer_duration_ms(if ms < 250 { 600 } else { ms });
     }
-
-    if let Some(size) = settings
-        .get("dsp_block_size")
-        .and_then(|block_str| block_str.parse::<usize>().ok())
-    {
+    if let Some(size) = parsed(settings, "dsp_block_size") {
         let _ = engine.set_dsp_block_size(size);
     }
 
@@ -112,23 +69,62 @@ pub fn apply_startup_audio_settings(
     }
 
     // Volume is remembered independently of session restore (written when the app quits).
-    let saved_volume = settings
-        .get(VOLUME_SETTING_KEY)
-        .and_then(|v| v.parse::<f64>().ok())
-        .filter(|v| v.is_finite());
-    if let Some(vol) = saved_volume {
-        let clamped = vol.clamp(0.0, 1.0);
-        let _ = engine.set_volume(clamped);
-        info!("Restored the saved volume: {:.2}", clamped);
+    let saved_volume = parsed::<f64>(settings, VOLUME_SETTING_KEY).filter(|v| v.is_finite());
+    if let Some(volume) = saved_volume {
+        let volume = volume.clamp(0.0, 1.0);
+        let _ = engine.set_volume(volume);
+        info!("Restored the saved volume: {volume:.2}");
     }
     saved_volume
+}
+
+fn parsed<T: FromStr>(settings: &HashMap<String, String>, key: &str) -> Option<T> {
+    settings.get(key)?.parse().ok()
+}
+
+fn restore_parametric_eq(engine: &AudioEngine, json: &str) {
+    let Some(saved) = ParametricEqState::from_saved_json(json) else {
+        return;
+    };
+    match engine.set_parametric_eq_state(&saved) {
+        Ok(()) => info!(
+            "Restored the saved parametric EQ (enabled={})",
+            saved.enabled
+        ),
+        Err(e) => warn!("Failed to restore the parametric EQ: {e}"),
+    }
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct SavedDsp {
+    engine: String,
+    pitch_semitones: f64,
+    tempo_ratio: f64,
+    rate_ratio: f64,
+}
+
+fn restore_dsp(engine: &AudioEngine, json: &str) {
+    let Ok(saved) = serde_json::from_str::<SavedDsp>(json) else {
+        return;
+    };
+    let dsp = DspEngine::from_name(&saved.engine);
+    let _ = engine.set_dsp_engine(dsp);
+    if let Ok(params) = DspParams::new(
+        dsp,
+        saved.pitch_semitones,
+        saved.tempo_ratio,
+        saved.rate_ratio,
+    ) {
+        let _ = engine.set_dsp_params(params);
+    }
+    info!("Restored the saved DSP settings on start-up: {saved:?}");
 }
 
 fn restore_dynamics(engine: &AudioEngine, json: &str) {
     let saved = match engine.get_dynamics_state().with_saved_json(json) {
         Ok(saved) => saved,
         Err(e) => {
-            tracing::warn!("Ignored the unreadable saved dynamics settings: {e}");
+            warn!("Ignored the unreadable saved dynamics settings: {e}");
             return;
         }
     };
@@ -137,7 +133,7 @@ fn restore_dynamics(engine: &AudioEngine, json: &str) {
             "Restored the saved dynamics (compressor={}, saturator={})",
             saved.compressor.enabled, saved.saturator.enabled
         ),
-        Err(e) => tracing::warn!("Failed to restore the dynamics: {e}"),
+        Err(e) => warn!("Failed to restore the dynamics: {e}"),
     }
 }
 

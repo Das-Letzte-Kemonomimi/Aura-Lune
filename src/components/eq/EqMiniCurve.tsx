@@ -9,7 +9,7 @@ const VIEW_HEIGHT = 40;
 const BOX = { width: VIEW_WIDTH, height: VIEW_HEIGHT, minDb: -12, maxDb: 12 };
 const ZERO_Y = (1 - (0 - BOX.minDb) / (BOX.maxDb - BOX.minDb)) * VIEW_HEIGHT;
 
-export interface EqMiniCurveProps {
+interface EqMiniCurveProps {
   /** Gains of the ten bands in dB. */
   bands: readonly number[];
   className?: string;

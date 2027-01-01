@@ -4,6 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { Button, IconButton } from './Button';
 import { X } from './icons';
+import { iconSize } from './iconSize';
 import { IconTile } from './IconTile';
 import type { Tone } from './tones';
 
@@ -69,7 +70,7 @@ const panelVariants = cva(
   },
 );
 
-export interface ModalShellProps extends VariantProps<typeof backdropVariants>, VariantProps<typeof panelVariants> {
+interface ModalShellProps extends VariantProps<typeof backdropVariants>, VariantProps<typeof panelVariants> {
   onClose: () => void;
   /** Id of the element that names the dialog (usually its title heading). */
   labelledBy?: string;
@@ -77,8 +78,6 @@ export interface ModalShellProps extends VariantProps<typeof backdropVariants>, 
   label?: string;
   /** Extra classes for the panel, e.g. a different surface or padding. */
   className?: string;
-  /** Runtime-only panel styles (computed sizes, per-item colours). */
-  style?: React.CSSProperties;
   /** Close when the backdrop itself is clicked. */
   closeOnBackdrop?: boolean;
   children: React.ReactNode;
@@ -99,7 +98,7 @@ const openModals: { token: symbol; z: number }[] = [];
 const topmostModal = () => openModals.reduce((top, m) => (m.z >= top.z ? m : top), openModals[0]);
 
 /** Registers an open dialog or drawer; Escape calls `onClose` only while it is the one on top. */
-function useModalStack(z: number, onClose: () => void) {
+function useModalStack(z: number, onClose: () => void, active = true) {
   // Read through a ref so a new `onClose` each render neither re-subscribes nor reorders the stack.
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -107,6 +106,7 @@ function useModalStack(z: number, onClose: () => void) {
   }, [onClose]);
 
   useEffect(() => {
+    if (!active) return;
     const entry = { token: Symbol('modal'), z };
     openModals.push(entry);
     const onKeyDown = (e: KeyboardEvent) => {
@@ -120,7 +120,7 @@ function useModalStack(z: number, onClose: () => void) {
       document.removeEventListener('keydown', onKeyDown);
       openModals.splice(openModals.indexOf(entry), 1);
     };
-  }, [z]);
+  }, [z, active]);
 }
 
 /**
@@ -142,7 +142,6 @@ export function ModalShell({
   labelledBy,
   label,
   className,
-  style,
   layer,
   placement,
   size,
@@ -176,7 +175,6 @@ export function ModalShell({
         aria-labelledby={labelledBy}
         aria-label={label}
         className={cn(panelVariants({ size }), className)}
-        style={style}
       >
         {children}
       </div>
@@ -184,24 +182,28 @@ export function ModalShell({
   );
 }
 
-export interface DrawerProps extends Omit<React.ComponentProps<'div'>, 'role'> {
+interface DrawerProps extends Omit<React.ComponentProps<'div'>, 'role'> {
   onClose: () => void;
   /** Id of the element that names the drawer. */
   labelledBy?: string;
+  /** Closed and sliding out (`usePresence`): it no longer answers Escape or takes the focus. */
+  leaving?: boolean;
 }
 
 /**
  * Panel sliding in from the right edge, without a backdrop. Escape closes it unless a dialog is
  * above it; compose it with `ModalHeader`.
  */
-export function Drawer({ onClose, labelledBy, className, ...props }: DrawerProps) {
-  useModalStack(DRAWER_Z, onClose);
+export function Drawer({ onClose, labelledBy, leaving = false, className, ...props }: DrawerProps) {
+  useModalStack(DRAWER_Z, onClose, !leaving);
   return (
     <div
       role="dialog"
       aria-labelledby={labelledBy}
+      inert={leaving}
       className={cn(
-        'fixed inset-y-0 right-0 z-50 flex w-105 max-w-[90vw] flex-col border-l border-line-accent bg-modal text-fg shadow-drawer motion-safe:animate-drawer-in',
+        'fixed inset-y-0 right-0 z-50 flex w-105 max-w-[90vw] flex-col border-l border-line-accent bg-modal text-fg shadow-drawer',
+        leaving ? 'animate-drawer-out' : 'motion-safe:animate-drawer-in',
         className,
       )}
       {...props}
@@ -209,7 +211,7 @@ export function Drawer({ onClose, labelledBy, className, ...props }: DrawerProps
   );
 }
 
-export interface ModalHeaderProps {
+interface ModalHeaderProps {
   title: React.ReactNode;
   /** Id of the title heading; pass the same value to `ModalShell`'s `labelledBy`. */
   titleId?: string;
@@ -223,7 +225,6 @@ export interface ModalHeaderProps {
   closeLabel?: string;
   /** Extra controls placed before the close button. */
   actions?: React.ReactNode;
-  className?: string;
 }
 
 /** Title bar of a dialog: icon tile, title, subtitle, actions and the close button. */
@@ -236,14 +237,17 @@ export function ModalHeader({
   onClose,
   closeLabel = 'Close',
   actions,
-  className,
 }: ModalHeaderProps) {
   return (
-    <div className={cn('flex shrink-0 items-center gap-3 border-b border-line px-6 py-4', className)}>
-      {icon && <IconTile tone={tone}>{icon}</IconTile>}
+    <div className="flex shrink-0 items-center gap-3 border-b border-line px-6 py-4">
+      {icon && (
+        <IconTile tone={tone} className={iconSize.pageHeader}>
+          {icon}
+        </IconTile>
+      )}
       {/* The title keeps a readable width; wide actions (tab bars) wrap instead of squeezing it out. */}
       <div className="min-w-40 flex-1">
-        <h2 id={titleId} className="truncate text-lg font-bold text-fg">
+        <h2 id={titleId} className="line-clamp-2 text-lg leading-snug font-bold text-fg">
           {title}
         </h2>
         {subtitle && <p className="mt-0.5 text-xs text-fg-muted">{subtitle}</p>}
@@ -258,9 +262,9 @@ export function ModalHeader({
   );
 }
 
-/** Scrolling content area of a dialog. */
+/** Scrolling content area of a dialog: it scrolls instead of squashing its panels. The right padding leaves the scrollbar its 0.375rem. */
 export function ModalBody({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div className={cn('min-h-0 flex-1 overflow-y-auto px-6 py-4', className)} {...props} />;
+  return <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-scroll py-4 pr-4.5 pl-6 *:shrink-0', className)} {...props} />;
 }
 
 /** Action row at the bottom of a dialog; buttons align to the right. */
@@ -273,7 +277,7 @@ export function ModalFooter({ className, ...props }: React.ComponentProps<'div'>
   );
 }
 
-export interface ConfirmDialogProps {
+interface ConfirmDialogProps {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
@@ -281,14 +285,13 @@ export interface ConfirmDialogProps {
   message: React.ReactNode;
   confirmLabel: string;
   cancelLabel: string;
-  icon?: React.ReactNode;
+  icon: React.ReactNode;
   tone?: Tone;
   confirmVariant?: 'primary' | 'danger';
-  layer?: ModalShellProps['layer'];
   busy?: boolean;
 }
 
-/** Non-blocking confirmation modal replacing native window.confirm(). */
+/** Confirmation on a page. Inside a dialog use `ConfirmButton`: dialogs never open over dialogs. */
 export function ConfirmDialog({
   open,
   onClose,
@@ -300,14 +303,13 @@ export function ConfirmDialog({
   icon,
   tone = 'red',
   confirmVariant = 'danger',
-  layer = 'nested',
   busy = false,
 }: ConfirmDialogProps) {
   const titleId = useId();
   if (!open) return null;
 
   return (
-    <ModalShell onClose={onClose} layer={layer} size="sm" labelledBy={titleId}>
+    <ModalShell onClose={onClose} size="sm" labelledBy={titleId}>
       <ModalHeader
         titleId={titleId}
         title={title}
@@ -323,7 +325,7 @@ export function ConfirmDialog({
         <Button onClick={onClose} disabled={busy}>
           {cancelLabel}
         </Button>
-        <Button variant={confirmVariant} onClick={onConfirm} disabled={busy}>
+        <Button variant={confirmVariant} onClick={onConfirm} busy={busy}>
           {confirmLabel}
         </Button>
       </ModalFooter>

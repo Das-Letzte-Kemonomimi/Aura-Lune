@@ -1,6 +1,7 @@
+import { createLayer, stamp, type Rgb } from '../canvasArt';
 import { createScatter } from './motion';
 import { lit } from './pulse';
-import { bakeLight, bakeSprite, createSprites, type Rgb } from './sprites';
+import { bakeLight, bakeSprite, createSprites } from './sprites';
 import type { AmbienceScene, AmbienceStage } from './stage';
 
 /** The light is drawn on this small canvas and scaled up: it has no detail that could get lost. */
@@ -62,7 +63,7 @@ function bakeRay([low, high]: readonly [Rgb, Rgb]) {
       ctx.fillStyle = gradient;
       ctx.fillRect(-RAY_WIDTH / 2, -bottom, RAY_WIDTH, RAY_HEIGHT);
     },
-    { blur: 1 },
+    1,
   );
 }
 
@@ -78,16 +79,11 @@ export function auroraScene(stage: AmbienceStage): AmbienceScene {
   });
   const phases = RIBBONS.map(() => rng() * 100);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = SKY_WIDTH;
-  canvas.height = SKY_HEIGHT;
-  const sky = canvas.getContext('2d');
+  const sky = createLayer(SKY_WIDTH, SKY_HEIGHT);
   let tick = 0;
   let sinceRedraw = REDRAW_FRAMES;
 
-  const drawRibbon = (target: CanvasRenderingContext2D, ribbon: Ribbon, phase: number) => {
-    const sprite = rays[ribbon.color];
-    if (!sprite) return;
+  const drawRibbon = (ribbon: Ribbon, phase: number) => {
     const t = tick * 0.0032 * ribbon.drift + phase;
     for (let x = -RAY_WIDTH; x < SKY_WIDTH + RAY_WIDTH; x += RAY_STEP) {
       const across = x / SKY_WIDTH;
@@ -97,8 +93,8 @@ export function auroraScene(stage: AmbienceStage): AmbienceScene {
       const ray = 0.72 + 0.18 * Math.sin(across * 41 + t * 5) + 0.1 * Math.sin(across * 83 - t * 7);
       const height = RAY_HEIGHT * ribbon.height * (0.75 + 0.25 * ray + 0.2 * fold);
       const bottom = (ribbon.y + fold * ribbon.wave) * SKY_HEIGHT;
-      target.globalAlpha = ribbon.alpha * patch * ray;
-      target.drawImage(sprite, x - RAY_WIDTH, bottom - height, RAY_WIDTH * 2, height);
+      sky.globalAlpha = ribbon.alpha * patch * ray;
+      sky.drawImage(rays[ribbon.color], x - RAY_WIDTH, bottom - height, RAY_WIDTH * 2, height);
     }
   };
 
@@ -106,28 +102,21 @@ export function auroraScene(stage: AmbienceStage): AmbienceScene {
     tick += k;
     const starSprite = star();
     ctx.globalCompositeOperation = 'lighter';
-    if (starSprite) {
-      for (const s of stars) {
-        s.phase += s.speed * k;
-        const half = STAR_RADIUS * s.size;
-        ctx.globalAlpha = 0.6 + Math.sin(s.phase) * 0.35;
-        ctx.drawImage(starSprite, s.x * stage.width - half, s.y * stage.height - half, half * 2, half * 2);
-      }
+    for (const s of stars) {
+      s.phase += s.speed * k;
+      ctx.globalAlpha = 0.6 + Math.sin(s.phase) * 0.35;
+      stamp(ctx, starSprite, s.x * stage.width, s.y * stage.height, STAR_RADIUS * s.size);
     }
     sinceRedraw += k;
     // Half a frame of tolerance: the time between two pictures is never exact.
-    if (sky && sinceRedraw >= REDRAW_FRAMES - 0.5) {
+    if (sinceRedraw >= REDRAW_FRAMES - 0.5) {
       sinceRedraw = 0;
       sky.globalCompositeOperation = 'source-over';
       sky.clearRect(0, 0, SKY_WIDTH, SKY_HEIGHT);
       sky.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < RIBBONS.length; i += 1) drawRibbon(sky, RIBBONS[i], phases[i]);
+      RIBBONS.forEach((ribbon, i) => drawRibbon(ribbon, phases[i]));
     }
-    if (sky) {
-      ctx.globalAlpha = lit(0.8, stage.pulse, 0.2);
-      ctx.drawImage(canvas, 0, 0, stage.width, stage.height * SKY_SHARE);
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = lit(0.8, stage.pulse, 0.2);
+    ctx.drawImage(sky.canvas, 0, 0, stage.width, stage.height * SKY_SHARE);
   };
 }

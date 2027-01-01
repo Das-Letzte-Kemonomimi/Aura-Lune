@@ -1,12 +1,18 @@
 import React from 'react';
 import { SegmentedControl, SliderRow } from '../../../components/ui';
 import { ToggleRow } from '../ToggleRow';
-import type { AudioSettingsProps } from './audioSettingsProps';
+import type { Translations } from '../../../i18n';
 
-export type CrossfeedOptionProps = Pick<
-  AudioSettingsProps,
-  'crossfeedEnabled' | 'loc' | 'onSetCrossfeed' | 'crossfeedPreset' | 'crossfeedFcut' | 'crossfeedFeed'
->;
+type CrossfeedPreset = 'Default' | 'ChuMoy' | 'JanMeier' | 'Custom';
+
+export interface CrossfeedOptionProps {
+  loc: Translations;
+  crossfeedEnabled: boolean;
+  crossfeedPreset: CrossfeedPreset;
+  crossfeedFcut: number;
+  crossfeedFeed: number;
+  onSetCrossfeed: (enabled: boolean, preset: CrossfeedPreset, fcut?: number, feed?: number) => void;
+}
 
 export const CrossfeedOption: React.FC<CrossfeedOptionProps> = ({
   crossfeedEnabled,
@@ -16,12 +22,12 @@ export const CrossfeedOption: React.FC<CrossfeedOptionProps> = ({
   loc,
   onSetCrossfeed,
 }) => {
-  const presets = [
-    { id: 'Default', label: loc.settings.crossfeedPresetDefault },
-    { id: 'ChuMoy', label: loc.settings.crossfeedPresetChuMoy },
-    { id: 'JanMeier', label: loc.settings.crossfeedPresetJanMeier },
-    { id: 'Custom', label: loc.settings.crossfeedPresetCustom },
-  ] as const;
+  const presets: { value: CrossfeedPreset; label: string }[] = [
+    { value: 'Default', label: loc.settings.crossfeedPresetDefault },
+    { value: 'ChuMoy', label: loc.settings.crossfeedPresetChuMoy },
+    { value: 'JanMeier', label: loc.settings.crossfeedPresetJanMeier },
+    { value: 'Custom', label: loc.settings.crossfeedPresetCustom },
+  ];
   const slidersEnabled = crossfeedEnabled && crossfeedPreset === 'Custom';
 
   return (
@@ -33,11 +39,10 @@ export const CrossfeedOption: React.FC<CrossfeedOptionProps> = ({
     >
       {crossfeedEnabled && (
         <div className="flex flex-col gap-3">
-          {/* Preset choice: Default / ChuMoy / JanMeier / Custom */}
           <SegmentedControl
             size="sm"
             label={loc.settings.crossfeedTitle}
-            items={presets.map((p) => ({ value: p.id, label: p.label }))}
+            items={presets}
             value={crossfeedPreset}
             onChange={(id) => onSetCrossfeed(crossfeedEnabled, id)}
             className="self-start"

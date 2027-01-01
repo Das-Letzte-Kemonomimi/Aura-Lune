@@ -19,7 +19,7 @@ const iconTileVariants = cva('flex shrink-0 items-center justify-center', {
   defaultVariants: { size: 'md', outlined: false },
 });
 
-export interface IconTileProps extends VariantProps<typeof iconTileVariants> {
+interface IconTileProps extends VariantProps<typeof iconTileVariants> {
   tone?: ToneOrNeutral;
   className?: string;
   children: React.ReactNode;

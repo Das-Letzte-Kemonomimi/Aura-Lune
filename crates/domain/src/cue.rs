@@ -27,189 +27,170 @@ pub struct CueSheet {
     pub tracks: Vec<CueTrack>,
 }
 
+/// A `TRACK` whose lines are still being read.
+struct OpenTrack {
+    number: u32,
+    title: Option<String>,
+    performer: Option<String>,
+    /// Where the track starts, and in which `FILE`.
+    start: Option<(u64, String)>,
+}
+
 impl CueSheet {
     /// Parses the contents of a `.cue` file.
     pub fn parse(content: &str) -> Result<Self, DomainError> {
-        let mut album_title = None;
-        let mut album_artist = None;
-        let mut genre = None;
-        let mut date = None;
-        let mut audio_file = String::new();
-
-        let mut tracks: Vec<CueTrack> = Vec::new();
-        let mut current_track_num: Option<u32> = None;
-        let mut current_title: Option<String> = None;
-        let mut current_performer: Option<String> = None;
-        let mut current_start_ms: Option<u64> = None;
-        let mut current_file = String::new();
+        let mut sheet = Self {
+            file_path: String::new(),
+            album_title: None,
+            album_artist: None,
+            genre: None,
+            date: None,
+            tracks: Vec::new(),
+        };
+        let mut open: Option<OpenTrack> = None;
 
         for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-
-            let parts: Vec<&str> = trimmed.split_whitespace().collect();
-            if parts.is_empty() {
-                continue;
-            }
-
-            let cmd = parts[0].to_uppercase();
-
-            if cmd == "REM" && parts.len() >= 3 {
-                let rem_type = parts[1].to_uppercase();
-                let after_rem = rest_after_first_token(trimmed);
-                let rem_val = clean_quotes(rest_after_first_token(after_rem));
-                if rem_type == "GENRE" {
-                    genre = Some(rem_val);
-                } else if rem_type == "DATE" || rem_type == "YEAR" {
-                    date = Some(rem_val);
+            let (command, rest) = split_first_word(line);
+            match command.to_uppercase().as_str() {
+                "REM" => {
+                    let (kind, value) = split_first_word(rest);
+                    let field = match kind.to_uppercase().as_str() {
+                        "GENRE" => &mut sheet.genre,
+                        "DATE" | "YEAR" => &mut sheet.date,
+                        _ => continue,
+                    };
+                    if !value.is_empty() {
+                        *field = Some(unquoted(value));
+                    }
                 }
-            } else if cmd == "PERFORMER" {
-                let val = extract_quoted_or_rest(trimmed);
-                if current_track_num.is_some() {
-                    current_performer = Some(val);
-                } else {
-                    album_artist = Some(val);
+                "PERFORMER" => {
+                    let field = match &mut open {
+                        Some(track) => &mut track.performer,
+                        None => &mut sheet.album_artist,
+                    };
+                    *field = Some(unquoted(rest));
                 }
-            } else if cmd == "TITLE" {
-                let val = extract_quoted_or_rest(trimmed);
-                if current_track_num.is_some() {
-                    current_title = Some(val);
-                } else {
-                    album_title = Some(val);
+                "TITLE" => {
+                    let field = match &mut open {
+                        Some(track) => &mut track.title,
+                        None => &mut sheet.album_title,
+                    };
+                    *field = Some(unquoted(rest));
                 }
-            } else if cmd == "FILE" {
-                audio_file = extract_file_target(trimmed);
-            } else if cmd == "TRACK" && parts.len() >= 2 {
-                // Store the previous track, if any
-                if let (Some(num), Some(start_ms)) = (current_track_num, current_start_ms) {
-                    tracks.push(CueTrack {
-                        number: num,
-                        title: current_title
-                            .take()
-                            .unwrap_or_else(|| format!("Track {num:02}")),
-                        performer: current_performer.take().or_else(|| album_artist.clone()),
-                        audio_file: std::mem::take(&mut current_file),
-                        start_offset_ms: start_ms,
-                        end_offset_ms: None,
-                        duration_ms: None,
-                    });
+                "FILE" => sheet.file_path = file_target(rest),
+                "TRACK" => {
+                    sheet.finish(open.take());
+                    open = split_first_word(rest)
+                        .0
+                        .parse()
+                        .ok()
+                        .map(|number| OpenTrack {
+                            number,
+                            title: None,
+                            performer: None,
+                            start: None,
+                        });
                 }
-
-                current_track_num = parts[1].parse::<u32>().ok();
-                current_title = None;
-                current_performer = None;
-                current_start_ms = None;
-            } else if cmd == "INDEX" && parts.len() >= 3 {
-                let index_num = parts[1];
-                let time_str = parts[2];
-                // We want INDEX 01 as the track's start point
-                if (index_num == "01" || (index_num == "00" && current_start_ms.is_none()))
-                    && let Some(ms) = parse_cue_timestamp(time_str)
-                {
-                    current_start_ms = Some(ms);
-                    // The gap (INDEX 00) can sit at the end of the previous file.
-                    current_file.clone_from(&audio_file);
+                "INDEX" => {
+                    let (index, time) = split_first_word(rest);
+                    let Some(track) = &mut open else { continue };
+                    // INDEX 01 is where the track starts; the gap before it (INDEX 00) can sit at
+                    // the end of the previous file.
+                    if (index == "01" || (index == "00" && track.start.is_none()))
+                        && let Some(ms) = parse_cue_timestamp(split_first_word(time).0)
+                    {
+                        track.start = Some((ms, sheet.file_path.clone()));
+                    }
                 }
+                _ => {}
             }
         }
+        sheet.finish(open);
 
-        // Add the last track
-        if let (Some(num), Some(start_ms)) = (current_track_num, current_start_ms) {
-            tracks.push(CueTrack {
-                number: num,
-                title: current_title
-                    .take()
-                    .unwrap_or_else(|| format!("Track {num:02}")),
-                performer: current_performer.take().or_else(|| album_artist.clone()),
-                audio_file: current_file,
-                start_offset_ms: start_ms,
-                end_offset_ms: None,
-                duration_ms: None,
-            });
-        }
-
-        if tracks.is_empty() {
+        if sheet.tracks.is_empty() {
             return Err(DomainError::Parse(
                 "No valid TRACK entries found in the CUE file".to_string(),
             ));
         }
 
-        // Some sheets name their file after the tracks
-        for track in &mut tracks {
+        // Some sheets name their file after the tracks.
+        for track in &mut sheet.tracks {
             if track.audio_file.is_empty() {
-                track.audio_file.clone_from(&audio_file);
+                track.audio_file.clone_from(&sheet.file_path);
             }
         }
-
-        // Compute the duration of the inner tracks (next track's start in the same file minus the current start)
-        for i in 0..tracks.len() {
-            if i + 1 < tracks.len() && tracks[i + 1].audio_file == tracks[i].audio_file {
-                let next_start = tracks[i + 1].start_offset_ms;
-                let cur_start = tracks[i].start_offset_ms;
-                if next_start >= cur_start {
-                    let dur = next_start - cur_start;
-                    tracks[i].duration_ms = Some(dur);
-                    tracks[i].end_offset_ms = Some(next_start);
-                }
+        // A track ends where the next one of the same file starts.
+        for i in 1..sheet.tracks.len() {
+            let [track, next] = &mut sheet.tracks[i - 1..=i] else {
+                continue;
+            };
+            if next.audio_file == track.audio_file
+                && let Some(duration) = next.start_offset_ms.checked_sub(track.start_offset_ms)
+            {
+                track.duration_ms = Some(duration);
+                track.end_offset_ms = Some(next.start_offset_ms);
             }
         }
+        Ok(sheet)
+    }
 
-        Ok(CueSheet {
-            file_path: audio_file,
-            album_title,
-            album_artist,
-            genre,
-            date,
-            tracks,
-        })
+    /// Adds a track whose lines have all been read. One without a start is dropped.
+    fn finish(&mut self, track: Option<OpenTrack>) {
+        let Some(OpenTrack {
+            number,
+            title,
+            performer,
+            start: Some((start_offset_ms, audio_file)),
+        }) = track
+        else {
+            return;
+        };
+        self.tracks.push(CueTrack {
+            number,
+            title: title.unwrap_or_else(|| format!("Track {number:02}")),
+            performer: performer.or_else(|| self.album_artist.clone()),
+            audio_file,
+            start_offset_ms,
+            end_offset_ms: None,
+            duration_ms: None,
+        });
     }
 }
 
-fn clean_quotes(s: &str) -> String {
-    let t = s.trim();
-    if t.starts_with('"') && t.ends_with('"') && t.len() >= 2 {
-        t[1..t.len() - 1].to_string()
-    } else {
-        t.to_string()
-    }
+/// The first word of a line and the trimmed text after it.
+fn split_first_word(line: &str) -> (&str, &str) {
+    let line = line.trim();
+    line.split_once(char::is_whitespace)
+        .map_or((line, ""), |(word, rest)| (word, rest.trim_start()))
 }
 
-fn rest_after_first_token(line: &str) -> &str {
-    let trimmed = line.trim_start();
-    match trimmed.find(char::is_whitespace) {
-        Some(idx) => trimmed[idx..].trim(),
-        None => "",
-    }
+fn unquoted(text: &str) -> String {
+    text.strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or(text)
+        .to_string()
 }
 
-fn extract_quoted_or_rest(line: &str) -> String {
-    clean_quotes(rest_after_first_token(line))
-}
-
-fn extract_file_target(line: &str) -> String {
-    let after = rest_after_first_token(line);
-    if let Some(start_idx) = after.find('"')
-        && let Some(end_idx) = after[start_idx + 1..].find('"')
-    {
-        return after[start_idx + 1..start_idx + 1 + end_idx].to_string();
-    }
-    // Fallback: the first word
-    after.split_whitespace().next().unwrap_or("").to_string()
+/// The name in `"My Album.flac" WAVE`: the quoted part, or else the first word.
+fn file_target(text: &str) -> String {
+    let quoted = text
+        .split_once('"')
+        .and_then(|(_, rest)| rest.split_once('"'));
+    quoted
+        .map_or_else(|| split_first_word(text).0, |(name, _)| name)
+        .to_string()
 }
 
 /// Converts a CUE MM:SS:FF timestamp to milliseconds.
 /// 1 second = 75 frames (CD audio standard).
 fn parse_cue_timestamp(ts: &str) -> Option<u64> {
-    let parts: Vec<&str> = ts.split(':').collect();
-    if parts.len() != 3 {
+    let parts: Vec<u32> = ts
+        .split(':')
+        .map(|part| part.parse().ok())
+        .collect::<Option<_>>()?;
+    let &[minutes, seconds, frames] = parts.as_slice() else {
         return None;
-    }
-    let minutes: u64 = parts[0].parse().ok()?;
-    let seconds: u64 = parts[1].parse().ok()?;
-    let frames: u64 = parts[2].parse().ok()?;
-
-    let total_ms = (minutes * 60 + seconds) * 1000 + (frames * 1000) / 75;
-    Some(total_ms)
+    };
+    let (minutes, seconds, frames) = (u64::from(minutes), u64::from(seconds), u64::from(frames));
+    Some((minutes * 60 + seconds) * 1000 + frames * 1000 / 75)
 }

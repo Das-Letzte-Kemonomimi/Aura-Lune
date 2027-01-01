@@ -25,8 +25,8 @@ function renderPicker(hiddenByFit: LibraryColumnPickerProps['hiddenByFit'] = [])
 describe('LibraryColumnPicker', () => {
   it('lists the optional columns with their state, but not title or actions', () => {
     renderPicker();
-    expect((screen.getByRole('checkbox', { name: loc.library.colGenre }) as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByRole('checkbox', { name: loc.library.sortArtist }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: loc.library.colGenre }).checked).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: loc.library.sortArtist }).checked).toBe(true);
     expect(screen.queryByRole('checkbox', { name: loc.library.actions })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: loc.library.sortTitle })).toBeNull();
   });

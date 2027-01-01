@@ -1,107 +1,62 @@
 //! Sends the current track to Discord.
 
-use super::*;
-
-/// How long until Discord's progress bar has passed the end of a track that started at
-/// `start_unix`; the bar has to be reset if the track is still playing by then.
-pub(super) fn time_until_overrun(
-    start_unix: u64,
-    duration_ms: u64,
-    now_unix: u64,
-) -> Option<Duration> {
-    let duration_secs = duration_ms / 1000;
-    (duration_secs > 0)
-        .then(|| Duration::from_secs((start_unix + duration_secs + 2).saturating_sub(now_unix)))
-}
+use super::{DiscordRpcWorker, unix_now};
+use crate::discord_rpc::build_activity_payload;
+use crate::discord_rpc::transport::send_ipc_frame;
+use domain::PlaybackState;
+use serde_json::{Value, json};
+use tracing::{debug, info};
 
 impl DiscordRpcWorker {
     pub(super) async fn refresh_activity(&mut self) {
         if !self.enabled {
             return;
         }
-
         let track = match &self.current_track {
-            Some(t) => t.clone(),
-            None => {
-                self.clear_discord_activity().await;
-                return;
-            }
+            Some(track) if self.playback_state != PlaybackState::Stopped => track.clone(),
+            _ => return self.clear_activity().await,
         };
-
-        if self.playback_state == PlaybackState::Stopped {
-            self.clear_discord_activity().await;
-            return;
-        }
-
         if !self.try_connect().await {
             return;
         }
 
-        let nonce = self.next_nonce();
-        let pid = std::process::id();
-
         let now_unix = unix_now();
-
         let position_ms = self.live_position_ms();
-        let elapsed_secs = position_ms / 1000;
-        let start_time = now_unix.saturating_sub(elapsed_secs);
-        self.last_start_unix = Some(start_time);
-
         let activity = build_activity_payload(
             &track,
             self.playback_state,
             position_ms,
-            self.current_duration_ms,
+            self.duration_ms,
             now_unix,
         );
-
-        let payload = serde_json::json!({
-            "cmd": "SET_ACTIVITY",
-            "args": {
-                "pid": pid,
-                "activity": activity
-            },
-            "nonce": nonce
-        })
-        .to_string();
-
-        if let Some(writer) = self.writer.as_mut() {
-            if let Err(e) = send_ipc_frame(writer, 1, &payload).await {
-                debug!("Failed to send SET_ACTIVITY to Discord: {}", e);
-                self.connection_lost();
-            } else {
-                info!("Sent the activity to Discord RPC: {}", track.title);
-                self.update_shared_status();
-            }
-        }
+        self.shown_start_unix = (self.playback_state == PlaybackState::Playing)
+            .then(|| now_unix.saturating_sub(position_ms / 1000));
+        self.send_activity(activity).await;
     }
 
-    pub(super) async fn clear_discord_activity(&mut self) {
-        if self.writer.is_none() {
-            self.update_shared_status();
-            return;
-        }
+    /// Shows nothing on Discord and drops what was about to be sent.
+    pub(super) async fn clear_activity(&mut self) {
+        self.flush_at = None;
+        self.cover_hold = None;
+        self.shown_start_unix = None;
+        self.send_activity(Value::Null).await;
+    }
 
-        let nonce = self.next_nonce();
-        let pid = std::process::id();
-        let payload = serde_json::json!({
-            "cmd": "SET_ACTIVITY",
-            "args": {
-                "pid": pid,
-                "activity": serde_json::Value::Null
-            },
-            "nonce": nonce
-        })
-        .to_string();
-
-        if let Some(writer) = self.writer.as_mut() {
-            if let Err(e) = send_ipc_frame(writer, 1, &payload).await {
-                debug!("Failed to clear the Discord activity: {}", e);
-                self.connection_lost();
-            } else {
-                debug!("Cleared the Discord RPC activity");
-                self.update_shared_status();
+    async fn send_activity(&mut self, activity: Value) {
+        if let Some(connection) = &mut self.connection {
+            self.nonce_counter += 1;
+            let payload = json!({
+                "cmd": "SET_ACTIVITY",
+                "args": { "pid": std::process::id(), "activity": activity },
+                "nonce": self.nonce_counter.to_string()
+            })
+            .to_string();
+            if let Err(e) = send_ipc_frame(&mut connection.writer, 1, &payload).await {
+                debug!("Failed to send SET_ACTIVITY to Discord: {e}");
+                return self.connection_lost();
             }
+            info!("Sent the activity to Discord RPC: {}", activity["details"]);
         }
+        self.update_shared_status();
     }
 }

@@ -34,6 +34,15 @@ pub fn extend_f32_samples(bytes: &[u8], out: &mut Vec<f32>) {
     );
 }
 
+/// The samples of a buffer: a view of its bytes, or their copy in `scratch` when it is unaligned.
+pub fn f32_samples_or_copy<'a>(bytes: &'a [u8], scratch: &'a mut Vec<f32>) -> &'a [f32] {
+    f32_samples(bytes).unwrap_or_else(|| {
+        scratch.clear();
+        extend_f32_samples(bytes, scratch);
+        scratch
+    })
+}
+
 /// Applies `f` to every `f32` sample in the buffer in place, even when the buffer is unaligned.
 pub fn map_f32_samples_in_place(bytes: &mut [u8], mut f: impl FnMut(f32) -> f32) {
     if let Some(samples) = f32_samples_mut(bytes) {

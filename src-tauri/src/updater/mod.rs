@@ -13,10 +13,9 @@ pub mod portable;
 pub mod windows_script;
 
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
-/// Repository with the releases.
-pub const RELEASES_REPO: &str = "Das-Letzte-Kemonomimi/Aura-Lune";
 /// GitHub API base for the releases repository.
 pub const GITHUB_API_BASE: &str = "https://api.github.com/repos/Das-Letzte-Kemonomimi/Aura-Lune";
 /// Name of the asset with the SHA-256 checksums (`sha256sum *.AppImage`).
@@ -121,36 +120,37 @@ pub fn classify_install(
             InstallKind::System
         };
     };
-    let managed_dir = home.and_then(|home| {
-        let parent = Path::new(appimage).parent()?;
-        (parent == home.join(".local/share/auralune")).then_some(())
-    });
-    if managed_dir.is_some() && writable {
+    let is_managed = Path::new(appimage)
+        .parent()
+        .zip(home)
+        .is_some_and(|(folder, home)| folder == home.join(".local/share/auralune"));
+    if is_managed && writable {
         InstallKind::AppImageManaged
     } else {
         InstallKind::AppImageOther
     }
 }
 
-/// Classifies a Windows installation based on markers and writability next to the running executable.
-pub fn classify_windows_install(
-    has_portable_marker: bool,
-    has_uninstaller: bool,
-    dir_writable: bool,
-    debug: bool,
-) -> InstallKind {
-    if has_portable_marker {
-        if dir_writable {
-            InstallKind::WindowsPortable
-        } else {
+/// What the files next to a Windows executable say about how it was installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowsFolder {
+    /// The portable archive, which has a marker file.
+    Portable {
+        writable: bool,
+    },
+    /// The NSIS installer, which leaves an uninstaller.
+    Installed,
+    Unmarked,
+}
+
+pub fn classify_windows_install(folder: WindowsFolder, debug: bool) -> InstallKind {
+    match folder {
+        WindowsFolder::Portable { writable: true } => InstallKind::WindowsPortable,
+        WindowsFolder::Installed => InstallKind::WindowsNsis,
+        WindowsFolder::Unmarked if debug => InstallKind::DevServer,
+        WindowsFolder::Portable { writable: false } | WindowsFolder::Unmarked => {
             InstallKind::WindowsPortableReadOnly
         }
-    } else if has_uninstaller {
-        InstallKind::WindowsNsis
-    } else if debug {
-        InstallKind::DevServer
-    } else {
-        InstallKind::WindowsPortableReadOnly
     }
 }
 
@@ -172,53 +172,47 @@ pub fn install_target_for(
     kind: InstallKind,
     appimage: Option<&str>,
     local_app_data: Option<&Path>,
-) -> Option<std::path::PathBuf> {
+) -> Option<PathBuf> {
+    let windows_file = |name| Some(local_app_data?.join("auralune").join("updates").join(name));
     match kind {
-        InstallKind::AppImageManaged => appimage.map(std::path::PathBuf::from),
-        InstallKind::WindowsNsis => local_app_data.map(|dir| {
-            dir.join("auralune")
-                .join("updates")
-                .join(WINDOWS_NSIS_INSTALLER_NAME)
-        }),
-        InstallKind::WindowsPortable => local_app_data.map(|dir| {
-            dir.join("auralune")
-                .join("updates")
-                .join(WINDOWS_PORTABLE_ARCHIVE_NAME)
-        }),
+        InstallKind::AppImageManaged => appimage.map(PathBuf::from),
+        InstallKind::WindowsNsis => windows_file(WINDOWS_NSIS_INSTALLER_NAME),
+        InstallKind::WindowsPortable => windows_file(WINDOWS_PORTABLE_ARCHIVE_NAME),
         _ => None,
     }
 }
 
 /// The AppImage file (or Windows NSIS staging path) the installer writes to.
-pub fn install_target(kind: InstallKind, appimage: Option<&str>) -> Option<std::path::PathBuf> {
+pub fn install_target(kind: InstallKind, appimage: Option<&str>) -> Option<PathBuf> {
     let local_app_data = std::env::var_os("LOCALAPPDATA")
         .filter(|v| !v.is_empty())
-        .map(std::path::PathBuf::from);
+        .map(PathBuf::from);
     install_target_for(kind, appimage, local_app_data.as_deref())
 }
 
 /// Whether the AppImage file is writable (needs write permission on the directory and the file itself).
 pub fn appimage_is_writable(appimage: &Path) -> bool {
-    let file_ok = std::fs::metadata(appimage)
-        .map(|m| !m.permissions().readonly())
-        .unwrap_or(false);
-    let dir_ok = appimage
-        .parent()
-        .and_then(|d| std::fs::metadata(d).ok())
-        .map(|m| !m.permissions().readonly())
-        .unwrap_or(false);
-    file_ok && dir_ok
+    let is_writable =
+        |path: &Path| std::fs::metadata(path).is_ok_and(|meta| !meta.permissions().readonly());
+    is_writable(appimage) && appimage.parent().is_some_and(is_writable)
+}
+
+/// Whether a file starts with `magic`, which tells a program from an error page.
+pub fn file_starts_with(path: &Path, magic: &[u8]) -> bool {
+    let mut head = vec![0; magic.len()];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .is_ok_and(|()| head == magic)
 }
 
 /// Information about the current build, from the process environment.
 pub fn current_build_info() -> BuildInfo {
-    let install_kind = crate::platform::updater::detect_install_kind();
     BuildInfo {
         version: BUILD_VERSION.to_string(),
         commit: BUILD_COMMIT.to_string(),
         commit_short: short_commit(BUILD_COMMIT),
         channel: BUILD_CHANNEL.to_string(),
-        install_kind,
+        install_kind: crate::platform::updater::detect_install_kind(),
         capabilities: crate::platform::current_capabilities(),
     }
 }
@@ -226,14 +220,7 @@ pub fn current_build_info() -> BuildInfo {
 /// Whether a check should run: forced, or at least [`CHECK_INTERVAL_SECS`] have passed.
 /// A clock set back before the last check (`now < last`) is treated as expired.
 pub fn should_check(now: u64, last_checked: Option<u64>, force: bool) -> bool {
-    if force {
-        return true;
-    }
-    match last_checked {
-        None => true,
-        Some(last) if now < last => true,
-        Some(last) => now - last >= CHECK_INTERVAL_SECS,
-    }
+    force || last_checked.is_none_or(|last| now < last || now - last >= CHECK_INTERVAL_SECS)
 }
 
 /// Whether the background loop should query GitHub now. `last_checked` is the persisted time of the

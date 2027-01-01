@@ -12,14 +12,13 @@ describe('ToggleRow', () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
-  it('exposes the switch under the row title and renders badges and children', () => {
+  it('exposes the switch under the row title and renders children', () => {
     render(
-      <ToggleRow title="Discord" checked badges={<span>Connected</span>} onChange={vi.fn()}>
+      <ToggleRow title="Discord" checked onChange={vi.fn()}>
         <span>advanced</span>
       </ToggleRow>,
     );
-    expect((screen.getByRole('switch', { name: 'Discord' }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('switch', { name: 'Discord' }).checked).toBe(true);
     expect(screen.getByText('advanced')).toBeTruthy();
   });
 });

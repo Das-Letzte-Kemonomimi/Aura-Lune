@@ -1,4 +1,5 @@
 import React from 'react';
+import type { DownloadsManager } from '../../../hooks/useDownloadsManager';
 import type { Translations } from '../../../i18n';
 import type { YtDlpJobDto, YtDlpJobItemDto } from '../../../types/downloads';
 import { formatDuration } from '../../../utils/timeFormat';
@@ -8,54 +9,35 @@ import { Badge, Button, Card, EmptyState, IconButton, SectionHeader } from '../.
 export interface FinishedListProps {
   loc: Translations;
   jobs: YtDlpJobDto[];
-  onPlayItem: (item: YtDlpJobItemDto) => void;
-  onPlayItemNext: (item: YtDlpJobItemDto) => void;
-  onQueueItem: (item: YtDlpJobItemDto) => void;
-  onOpenFolder: (path: string) => void;
+  downloads: Pick<DownloadsManager, 'playItem' | 'playItemNext' | 'queueItem' | 'openContainingFolder'>;
 }
 
-export const FinishedList: React.FC<FinishedListProps> = ({
-  loc,
-  jobs,
-  onPlayItem,
-  onPlayItemNext,
-  onQueueItem,
-  onOpenFolder,
-}) => {
+export const FinishedList: React.FC<FinishedListProps> = ({ loc, jobs, downloads }) => {
   // A retry delivers the songs already on disk again: one row per file, the newest.
-  const finishedItems = [
-    ...new Map(
-      jobs
-        .flatMap((job) => job.items.filter((item) => item.state === 'Completed' && item.file_path))
-        .map((item) => [item.file_path, item]),
-    ).values(),
-  ];
+  const finishedItems = new Map<string, YtDlpJobItemDto>();
+  for (const item of jobs.flatMap((job) => job.items)) {
+    if (item.state === 'Completed' && item.file_path) finishedItems.set(item.file_path, item);
+  }
 
   return (
     <Card variant="panel" padding="md" className="flex flex-col gap-4">
       <SectionHeader
         title={loc.downloads.finishedTitle}
         description={loc.downloads.finishedSubtitle}
-        icon={<CheckCircle2 size={18} />}
-        actions={
-          finishedItems.length > 0 ? (
-            <Badge size="xs" mono>
-              {finishedItems.length}
-            </Badge>
-          ) : undefined
-        }
+        count={finishedItems.size || undefined}
+        icon={<CheckCircle2 />}
       />
 
-      {finishedItems.length === 0 ? (
+      {finishedItems.size === 0 ? (
         <EmptyState
-          icon={<CheckCircle2 size={22} />}
+          icon={<CheckCircle2 />}
           title={loc.downloads.emptyFinishedTitle}
           description={loc.downloads.emptyFinishedDesc}
           className="py-6"
         />
       ) : (
         <div className="flex flex-col gap-2">
-          {finishedItems.map((item) => {
+          {[...finishedItems].map(([filePath, item]) => {
             const artist = item.track?.artist;
             const duration = item.track?.duration_ms;
             return (
@@ -69,35 +51,33 @@ export const FinishedList: React.FC<FinishedListProps> = ({
                       </Badge>
                     )}
                   </div>
-                  <div className="truncate text-xs text-fg-muted">
-                    {[artist, duration ? formatDuration(duration) : null].filter(Boolean).join(' • ') || item.file_path}
+                  <div className="truncate text-xs text-fg-muted tabular-nums">
+                    {[artist, duration ? formatDuration(duration) : null].filter(Boolean).join(' · ') || filePath}
                   </div>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <Button size="sm" variant="secondary" onClick={() => onPlayItem(item)}>
-                    <Play size={13} fill="currentColor" />
+                  <Button size="sm" onClick={() => downloads.playItem(item)}>
+                    <Play fill="currentColor" />
                     {loc.urlImport.playNow}
                   </Button>
-                  <Button size="sm" onClick={() => onPlayItemNext(item)}>
+                  <Button size="sm" onClick={() => downloads.playItemNext(item)}>
                     {loc.downloads.playNext}
                   </Button>
                   <IconButton
                     size="sm"
                     label={loc.urlImport.addToQueue}
-                    onClick={() => onQueueItem(item)}
+                    onClick={() => void downloads.queueItem(item)}
                   >
-                    <ListPlus size={14} />
+                    <ListPlus />
                   </IconButton>
-                  {item.file_path && (
-                    <IconButton
-                      size="sm"
-                      label={loc.urlImport.showInFolder}
-                      onClick={() => onOpenFolder(item.file_path ?? '')}
-                    >
-                      <FolderOpen size={14} />
-                    </IconButton>
-                  )}
+                  <IconButton
+                    size="sm"
+                    label={loc.urlImport.showInFolder}
+                    onClick={() => downloads.openContainingFolder(filePath)}
+                  >
+                    <FolderOpen />
+                  </IconButton>
                 </div>
               </Card>
             );

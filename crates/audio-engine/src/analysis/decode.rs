@@ -6,6 +6,9 @@
 //! ends decoding with an error instead of blocking the analysis thread forever.
 
 use crate::AnalysisError;
+use crate::elements::{
+    RunningPipeline, clock_time, connect_audio_pad, link_chain, make, make_with, pad,
+};
 use domain::audio_report::DecodedFormat;
 use gst::prelude::*;
 use gstreamer as gst;
@@ -48,10 +51,16 @@ pub(super) struct NativeFormat {
     pub(super) channels: u32,
 }
 
+fn float_caps() -> gst_audio::AudioCapsBuilder<gst::caps::NoFeature> {
+    // Caps can only be built once GStreamer runs.
+    let _ = gst::init();
+    gst_audio::AudioCapsBuilder::new_interleaved().format(gst_audio::AudioFormat::F32le)
+}
+
 /// Pipeline decoding a file to interleaved `f32` samples, at a given or its own sample rate and
-/// channel count. On drop the pipeline is always set to `Null`.
+/// channel count.
 pub(super) struct DecodeSession {
-    pipeline: gst::Pipeline,
+    pipeline: RunningPipeline,
     appsink: gst_app::AppSink,
     /// Where the decoder's own output enters the conversion.
     decoded_pad: gst::Pad,
@@ -59,82 +68,51 @@ pub(super) struct DecodeSession {
 
 impl DecodeSession {
     pub(super) fn open(uri_or_path: &str, rate: u32, channels: u32) -> Result<Self, AnalysisError> {
-        let _ = gst::init();
-        let caps = gst_audio::AudioCapsBuilder::new_interleaved()
-            .format(gst_audio::AudioFormat::F32le)
-            .rate(rate as i32)
-            .channels(channels as i32)
-            .build();
-        Self::open_with_caps(uri_or_path, &caps)
+        Self::start(
+            uri_or_path,
+            &float_caps()
+                .rate(rate as i32)
+                .channels(channels as i32)
+                .build(),
+        )
     }
 
     /// Keeps the file's own sample rate and channel count, so nothing is resampled or mixed.
     pub(super) fn open_native(uri_or_path: &str) -> Result<Self, AnalysisError> {
-        let _ = gst::init();
-        let caps = gst_audio::AudioCapsBuilder::new_interleaved()
-            .format(gst_audio::AudioFormat::F32le)
-            .build();
-        Self::open_with_caps(uri_or_path, &caps)
+        Self::start(uri_or_path, &float_caps().build())
     }
 
-    fn open_with_caps(uri_or_path: &str, caps: &gst::Caps) -> Result<Self, AnalysisError> {
+    fn start(uri_or_path: &str, caps: &gst::Caps) -> Result<Self, AnalysisError> {
         let uri = crate::uri::media_uri_checked(uri_or_path)?;
-        let make = |name: &str| {
-            gst::ElementFactory::make(name)
-                .build()
-                .map_err(|e| format!("Missing GStreamer element {name}: {e}"))
-        };
-
-        let pipeline = gst::Pipeline::new();
-        let uridecodebin = gst::ElementFactory::make("uridecodebin")
-            .property("uri", &uri)
-            .build()
-            .map_err(|e| format!("Missing uridecodebin: {e}"))?;
-        let audioconvert = make("audioconvert")?;
-        let audioresample = make("audioresample")?;
-        let capsfilter = gst::ElementFactory::make("capsfilter")
-            .property("caps", caps)
-            .build()
-            .map_err(|e| format!("Missing capsfilter: {e}"))?;
+        let pipeline = RunningPipeline(gst::Pipeline::new());
+        let decoder = make_with("uridecodebin", |e| e.property("uri", &uri))?;
         let appsink = gst_app::AppSink::builder()
             .caps(caps)
             .property("sync", false)
             .max_buffers(2000)
             .drop(false)
             .build();
-
+        let chain = [
+            make("audioconvert")?,
+            make("audioresample")?,
+            make_with("capsfilter", |e| e.property("caps", caps))?,
+            appsink.clone().upcast(),
+        ];
         pipeline
-            .add_many([
-                &uridecodebin,
-                &audioconvert,
-                &audioresample,
-                &capsfilter,
-                appsink.upcast_ref(),
-            ])
+            .add(&decoder)
+            .and_then(|()| pipeline.add_many(&chain))
             .map_err(|e| format!("Failed to add elements to the pipeline: {e}"))?;
-        gst::Element::link_many([
-            &audioconvert,
-            &audioresample,
-            &capsfilter,
-            appsink.upcast_ref(),
-        ])
-        .map_err(|e| format!("Failed to link elements: {e}"))?;
-
-        let convert_sink_pad = audioconvert
-            .static_pad("sink")
-            .ok_or_else(|| "audioconvert has no sink pad".to_string())?;
-        crate::pads::connect_audio_pad(&uridecodebin, convert_sink_pad.clone());
-
-        let session = Self {
-            pipeline,
-            appsink,
-            decoded_pad: convert_sink_pad,
-        };
-        session
-            .pipeline
+        link_chain(&chain, "the decoder")?;
+        let decoded_pad = pad(&chain[0], "sink")?;
+        connect_audio_pad(&decoder, decoded_pad.clone());
+        pipeline
             .set_state(gst::State::Playing)
             .map_err(|e| format!("Failed to start the decoder: {e}"))?;
-        Ok(session)
+        Ok(Self {
+            pipeline,
+            appsink,
+            decoded_pad,
+        })
     }
 
     /// Sample format of the decoder's output, known once samples have arrived.
@@ -188,27 +166,16 @@ impl DecodeSession {
         max_wait: Duration,
         mut on_chunk: impl FnMut(NativeFormat, &[f32]) -> bool,
     ) -> DecodeEnd {
-        let mut known: Option<(gst::Caps, NativeFormat)> = None;
         let mut unreadable = false;
         let end = self.pull(max_wait, |sample, samples| {
-            let Some(caps) = sample.caps() else {
+            let info = sample.caps().map(gst_audio::AudioInfo::from_caps);
+            let Some(Ok(info)) = info else {
                 unreadable = true;
                 return false;
             };
-            let format = match &known {
-                Some((seen, format)) if seen.as_ref() == caps => *format,
-                _ => {
-                    let Ok(info) = gst_audio::AudioInfo::from_caps(caps) else {
-                        unreadable = true;
-                        return false;
-                    };
-                    let format = NativeFormat {
-                        rate: info.rate(),
-                        channels: info.channels(),
-                    };
-                    known = Some((caps.to_owned(), format));
-                    format
-                }
+            let format = NativeFormat {
+                rate: info.rate(),
+                channels: info.channels(),
             };
             on_chunk(format, samples)
         });
@@ -237,9 +204,7 @@ impl DecodeSession {
             if start.elapsed() >= max_wait {
                 return DecodeEnd::TimedOut;
             }
-            let Some(sample) = self.appsink.try_pull_sample(gst::ClockTime::from_mseconds(
-                PULL_TIMEOUT.as_millis() as u64,
-            )) else {
+            let Some(sample) = self.appsink.try_pull_sample(clock_time(PULL_TIMEOUT)) else {
                 if self.appsink.is_eos() {
                     return DecodeEnd::Eos;
                 }
@@ -252,24 +217,11 @@ impl DecodeSession {
                 continue;
             };
             // Alignment-checked cast; an unaligned buffer is copied.
-            let samples = match crate::rt::f32_samples(map.as_slice()) {
-                Some(s) => s,
-                None => {
-                    unaligned.clear();
-                    crate::rt::extend_f32_samples(map.as_slice(), &mut unaligned);
-                    &unaligned
-                }
-            };
+            let samples = crate::rt::f32_samples_or_copy(map.as_slice(), &mut unaligned);
             if !on_chunk(&sample, samples) {
                 return DecodeEnd::Stopped;
             }
         }
-    }
-}
-
-impl Drop for DecodeSession {
-    fn drop(&mut self) {
-        let _ = self.pipeline.set_state(gst::State::Null);
     }
 }
 
@@ -300,11 +252,14 @@ pub fn decode_snippet_for_analysis(
     uri_or_path: &str,
     max_duration_sec: f64,
 ) -> Result<Vec<f32>, AnalysisError> {
-    decode_mono_22k(
-        uri_or_path,
-        max_duration_sec,
-        analysis_timeout(max_duration_sec),
-    )
+    let (samples, end) = decode_mono_22k(uri_or_path, max_duration_sec)?;
+    if end == DecodeEnd::TimedOut {
+        tracing::warn!(
+            "Decoding for analysis stopped by the timeout; used {} s of audio",
+            samples.len() / ANALYSIS_SAMPLE_RATE as usize
+        );
+    }
+    Ok(samples)
 }
 
 /// Like [`decode_snippet_for_analysis`], but exceeding the timeout after collecting some samples
@@ -313,8 +268,7 @@ pub fn decode_complete_for_analysis(
     uri_or_path: &str,
     max_duration_sec: f64,
 ) -> Result<Vec<f32>, AnalysisError> {
-    let max_wait = analysis_timeout(max_duration_sec);
-    match collect_mono_22k(uri_or_path, max_duration_sec, max_wait)? {
+    match decode_mono_22k(uri_or_path, max_duration_sec)? {
         (_, DecodeEnd::TimedOut) => Err(AnalysisError::Timeout(
             "Timed out decoding the track for analysis".to_string(),
         )),
@@ -335,12 +289,8 @@ pub fn decode_sound_clip(
         tracing::debug!("Could not seek in the file; taking the clip from its beginning");
     }
     let target = (duration_ms * u64::from(SOUND_CLIP_SAMPLE_RATE) / 1000) as usize;
-    let mut collected: Vec<f32> = Vec::with_capacity(target);
-    let end = session.run(analysis_timeout(duration_ms as f64 / 1000.0), |chunk| {
-        let room = target.saturating_sub(collected.len());
-        collected.extend_from_slice(&chunk[..chunk.len().min(room)]);
-        collected.len() < target
-    });
+    let max_wait = analysis_timeout(duration_ms as f64 / 1000.0);
+    let (collected, end) = collect(&session, target, max_wait);
     // A truncated clip would be stored as the song's sound, so a timeout is an error.
     if end == DecodeEnd::TimedOut && !collected.is_empty() {
         return Err(AnalysisError::Timeout(
@@ -355,38 +305,28 @@ fn analysis_timeout(max_duration_sec: f64) -> Duration {
     Duration::from_secs_f64((max_duration_sec / 10.0).max(6.0))
 }
 
-/// Decodes up to `max_duration_sec` seconds of a track (mono, [`ANALYSIS_SAMPLE_RATE`] Hz, F32LE),
-/// spending at most `max_wait` on decoding.
-pub(super) fn decode_mono_22k(
-    uri_or_path: &str,
-    max_duration_sec: f64,
-    max_wait: Duration,
-) -> Result<Vec<f32>, AnalysisError> {
-    let (samples, end) = collect_mono_22k(uri_or_path, max_duration_sec, max_wait)?;
-    if end == DecodeEnd::TimedOut {
-        tracing::warn!(
-            "Decoding for analysis stopped by the timeout; used {} s of audio",
-            samples.len() / ANALYSIS_SAMPLE_RATE as usize
-        );
-    }
-    Ok(samples)
-}
-
-/// The decoded samples, never none of them, and why decoding stopped.
-fn collect_mono_22k(
-    uri_or_path: &str,
-    max_duration_sec: f64,
-    max_wait: Duration,
-) -> Result<(Vec<f32>, DecodeEnd), AnalysisError> {
-    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
-    let target = (max_duration_sec * ANALYSIS_SAMPLE_RATE as f64).round() as usize;
-    let mut collected: Vec<f32> =
-        Vec::with_capacity(target.min(ANALYSIS_SAMPLE_RATE as usize * 600));
+/// Takes the first `target` samples, and says why decoding stopped.
+fn collect(session: &DecodeSession, target: usize, max_wait: Duration) -> (Vec<f32>, DecodeEnd) {
+    // Reserves ten minutes at most: the target can lie far beyond the end of the track.
+    let reserved = target.min(ANALYSIS_SAMPLE_RATE as usize * 600);
+    let mut collected: Vec<f32> = Vec::with_capacity(reserved);
     let end = session.run(max_wait, |chunk| {
         let room = target.saturating_sub(collected.len());
         collected.extend_from_slice(&chunk[..chunk.len().min(room)]);
         collected.len() < target
     });
+    (collected, end)
+}
+
+/// Decodes up to `max_duration_sec` seconds of a track (mono, [`ANALYSIS_SAMPLE_RATE`] Hz, F32LE).
+/// Returns the samples, never none of them, and why decoding stopped.
+fn decode_mono_22k(
+    uri_or_path: &str,
+    max_duration_sec: f64,
+) -> Result<(Vec<f32>, DecodeEnd), AnalysisError> {
+    let session = DecodeSession::open(uri_or_path, ANALYSIS_SAMPLE_RATE, 1)?;
+    let target = (max_duration_sec * ANALYSIS_SAMPLE_RATE as f64).round() as usize;
+    let (collected, end) = collect(&session, target, analysis_timeout(max_duration_sec));
     let any = !collected.is_empty();
     let samples = finish(any, end.clone(), collected, "mono")?;
     Ok((samples, end))

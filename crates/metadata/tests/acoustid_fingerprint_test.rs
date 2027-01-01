@@ -70,3 +70,17 @@ fn equal_matches_are_listed_once_even_with_another_one_between_them() {
         .collect();
     assert_eq!(found, [("OMNIA", 90), ("Other", 80)]);
 }
+
+#[test]
+fn a_recording_without_releases_is_still_listed() {
+    let json = serde_json::json!({
+        "results": [{ "id": "a", "score": 0.9, "recordings": [
+            { "id": "r1", "title": "No field" },
+            { "id": "r2", "title": "Empty list", "releases": [] }
+        ]}]
+    });
+    let matches = AcoustidClient::parse_acoustid_response(&json);
+    let titles: Vec<&str> = matches.iter().map(|m| m.title.as_str()).collect();
+    assert_eq!(titles, ["No field", "Empty list"]);
+    assert!(matches.iter().all(|m| m.album.is_none()));
+}

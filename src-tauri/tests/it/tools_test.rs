@@ -6,9 +6,8 @@ use auralune_desktop::commands::tools::install::{
     extract_zip_entry, install_spec, install_spec_for,
 };
 use auralune_desktop::commands::tools::versions::{
-    DENO_MIN_VERSION, DenoCandidate, choose_js_runtime, deno_asset_name, deno_asset_name_for,
-    meets_min_version, parse_version_triplet, version_token, ytdlp_asset_name,
-    ytdlp_asset_name_for,
+    DENO_MIN_VERSION, DenoCandidate, choose_js_runtime, deno_asset_name_for, meets_min_version,
+    parse_version_triplet, version_token, ytdlp_asset_name_for,
 };
 use auralune_desktop::platform::TargetOs;
 use auralune_desktop::platform::env::JsRuntimeKind;
@@ -33,9 +32,7 @@ fn asset_names_cover_supported_architectures_only() {
         deno_asset_name_for(TargetOs::Linux, "aarch64"),
         Some("deno-aarch64-unknown-linux-gnu.zip")
     );
-    assert!(ytdlp_asset_name("x86_64").is_some());
-    assert!(deno_asset_name("x86_64").is_some());
-    assert_eq!(ytdlp_asset_name("riscv64"), None);
+    assert_eq!(ytdlp_asset_name_for(TargetOs::Linux, "riscv64"), None);
     assert!(install_spec(ToolId::Deno, "riscv64").is_err());
 }
 
@@ -191,7 +188,7 @@ async fn live_install_puts_managed_tools_in_use() {
 
     for tool in ToolId::ALL {
         let started = std::time::Instant::now();
-        install_tool(&data_dir, tool, None)
+        install_tool(&data_dir, tool, Box::new(|_, _| {}))
             .await
             .unwrap_or_else(|e| panic!("installing {} failed: {e:?}", tool.label()));
         eprintln!("{} installed in {:?}", tool.label(), started.elapsed());

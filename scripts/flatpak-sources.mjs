@@ -11,8 +11,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { readReleases } from './changelog-store.mjs';
+import { ROOT, isMain } from './lib/cli.mjs';
 
 const CRATES_IO = 'registry+https://github.com/rust-lang/crates.io-index';
 const NPM_CACHE = 'flatpak-node/npm-cache/_cacache';
@@ -23,7 +23,7 @@ const METAINFO_RELEASES = 5;
 const sha = (algorithm, data) => createHash(algorithm).update(data).digest('hex');
 
 /** `[[package]]` tables of a Cargo.lock as `{ name, version, source, checksum }`. */
-export function parseCargoLock(text) {
+function parseCargoLock(text) {
   return text
     .split(/^\[\[package\]\]$/m)
     .slice(1)
@@ -141,18 +141,17 @@ export function metainfoReleases(releases) {
     .join('\n');
 }
 
-function buildCommit(root) {
+function buildCommit() {
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
   } catch {
     return 'unknown';
   }
 }
 
 function main() {
-  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-  const out = path.join(root, 'packaging/flatpak/generated');
+  const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+  const out = path.join(ROOT, 'packaging/flatpak/generated');
   fs.mkdirSync(out, { recursive: true });
   const write = (file, content) => fs.writeFileSync(path.join(out, file), content);
   const writeJson = (file, value) => write(file, `${JSON.stringify(value, null, 2)}\n`);
@@ -165,15 +164,13 @@ function main() {
     'com.auralune.player.metainfo.xml',
     read('packaging/flatpak/com.auralune.player.metainfo.xml.in').replace(
       '@RELEASES@',
-      metainfoReleases(readReleases(root)),
+      metainfoReleases(readReleases(ROOT)),
     ),
   );
-  write('build-commit', `${buildCommit(root)}\n`);
+  write('build-commit', `${buildCommit()}\n`);
 
   const count = (sources, type) => sources.filter((s) => s.type === type).length;
   console.log(`Flatpak sources: ${count(cargo, 'archive')} crates, ${count(node, 'file')} npm packages`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  main();
-}
+if (isMain(import.meta)) main();

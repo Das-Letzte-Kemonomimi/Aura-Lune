@@ -5,20 +5,43 @@
 //! lower than alphanumeric ones. Build metadata (`+abc`) is ignored.
 
 use crate::DomainError;
-use std::cmp::Ordering;
 
-/// A parsed semantic version.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A parsed semantic version. The order of the fields and variants is the order of versions.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {
-    pub major: u64,
-    pub minor: u64,
-    pub patch: u64,
-    /// Suffix identifiers (`dev.1` → `["dev", "1"]`); empty for a stable release.
-    pub pre: Vec<String>,
+    major: u64,
+    minor: u64,
+    patch: u64,
+    stage: Stage,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Stage {
+    /// The suffix identifiers: `dev.1` is `[Text("dev"), Number(1)]`.
+    Prerelease(Vec<Identifier>),
+    Stable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Identifier {
+    Number(u64),
+    Text(String),
+}
+
+impl Identifier {
+    fn parse(text: &str) -> Option<Self> {
+        if text.is_empty() {
+            return None;
+        }
+        Some(
+            text.parse()
+                .map_or_else(|_| Self::Text(text.to_string()), Self::Number),
+        )
+    }
 }
 
 impl Version {
-    /// Parsuje `1.2.3`, `v1.2.3`, `1.2.3-dev` i `1.2.3-rc.1+build`.
+    /// Parses `1.2.3`, `v1.2.3`, `1.2.3-dev` and `1.2.3-rc.1+build`.
     pub fn parse(input: &str) -> Result<Self, DomainError> {
         let invalid = || DomainError::Validation(format!("Invalid version number: {input:?}"));
         let trimmed = input.trim();
@@ -40,64 +63,24 @@ impl Version {
         if numbers.next().is_some() {
             return Err(invalid());
         }
-        let pre = match pre {
-            None => Vec::new(),
-            Some("") => return Err(invalid()),
-            Some(p) => p.split('.').map(str::to_string).collect(),
+        let stage = match pre {
+            None => Stage::Stable,
+            Some(pre) => {
+                let identifiers = pre.split('.').map(Identifier::parse).collect::<Option<_>>();
+                Stage::Prerelease(identifiers.ok_or_else(invalid)?)
+            }
         };
-        if pre.iter().any(|id| id.is_empty()) {
-            return Err(invalid());
-        }
         Ok(Self {
             major,
             minor,
             patch,
-            pre,
+            stage,
         })
     }
 
     /// Whether this is a pre-release (e.g. `1.1.6-dev`).
     pub fn is_prerelease(&self) -> bool {
-        !self.pre.is_empty()
-    }
-}
-
-fn compare_identifiers(a: &str, b: &str) -> Ordering {
-    match (a.parse::<u64>(), b.parse::<u64>()) {
-        (Ok(x), Ok(y)) => x.cmp(&y),
-        (Ok(_), Err(_)) => Ordering::Less,
-        (Err(_), Ok(_)) => Ordering::Greater,
-        (Err(_), Err(_)) => a.cmp(b),
-    }
-}
-
-impl Ord for Version {
-    fn cmp(&self, other: &Self) -> Ordering {
-        let core =
-            (self.major, self.minor, self.patch).cmp(&(other.major, other.minor, other.patch));
-        if core != Ordering::Equal {
-            return core;
-        }
-        match (self.pre.is_empty(), other.pre.is_empty()) {
-            (true, true) => Ordering::Equal,
-            (true, false) => Ordering::Greater,
-            (false, true) => Ordering::Less,
-            (false, false) => {
-                for (a, b) in self.pre.iter().zip(&other.pre) {
-                    let ord = compare_identifiers(a, b);
-                    if ord != Ordering::Equal {
-                        return ord;
-                    }
-                }
-                self.pre.len().cmp(&other.pre.len())
-            }
-        }
-    }
-}
-
-impl PartialOrd for Version {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
+        self.stage != Stage::Stable
     }
 }
 

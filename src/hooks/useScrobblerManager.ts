@@ -1,248 +1,234 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { errorMessage, invoke, openExternalUrl } from '../api/ipc';
-import { getSetting, setSetting } from '../api/settings';
-import type { Translations } from '../i18n';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { errorMessage, invoke, logFailure, openExternalUrl } from '../api/ipc';
+import { restoreSetting, saveSetting, setSetting } from '../api/settings';
 import { fmt } from '../utils/fmt';
+import type { Messenger } from './useAttempt';
+import { useStableCallback } from './useStableCallback';
+import { useSwitchSetting } from './useSwitchSetting';
 import { useVisibleInterval } from './useVisibleInterval';
 
-export interface UseScrobblerManagerOptions {
-  /** Whether the settings page that shows the Discord connection is open. */
-  isDiscordStatusShown: boolean;
-  showMessage: (msg: string, isError?: boolean) => void;
-  loc: Translations;
+const DEFAULT_DISCORD_CLIENT_ID = '1563876157387186226';
+
+interface DiscordRpcStatus {
+  enabled: boolean;
+  connected: boolean;
+  client_id: string;
 }
 
-export function useScrobblerManager({
-  isDiscordStatusShown,
-  showMessage,
-  loc,
-}: UseScrobblerManagerOptions) {
-  // 1. Discord RPC State
-  const [discordRpcEnabled, setDiscordRpcEnabled] = useState<boolean>(true);
-  const [discordRpcConnected, setDiscordRpcConnected] = useState<boolean>(false);
-  const [discordClientId, setDiscordClientId] = useState<string>('1563876157387186226');
-  const [isEditingDiscordClientId, setIsEditingDiscordClientId] = useState<boolean>(false);
-  const isEditingDiscordClientIdRef = useRef(isEditingDiscordClientId);
-  useEffect(() => {
-    isEditingDiscordClientIdRef.current = isEditingDiscordClientId;
-  }, [isEditingDiscordClientId]);
+/** The services that take listens: switched on and signed in. */
+export interface ScrobbleAccounts {
+  listenbrainzToken: string | null;
+  lastfm: { session_key: string; api_key: string | null; api_secret: string | null } | null;
+}
 
-  const handleToggleDiscordRpc = useCallback(async (enabled: boolean) => {
-    setDiscordRpcEnabled(enabled);
+/** The track whose listen each service already got. It is sent again only after a new start. */
+export interface SentScrobbles {
+  listenbrainz: number | null;
+  lastfm: number | null;
+}
+
+export const NO_SENT_SCROBBLES: SentScrobbles = { listenbrainz: null, lastfm: null };
+
+export interface UseScrobblerManagerOptions extends Messenger {
+  /** Whether the settings page that shows the Discord connection is open. */
+  isDiscordStatusShown: boolean;
+}
+
+/** Discord Rich Presence: the switch, the application id and the connection. */
+function useDiscordPresence({ isDiscordStatusShown, showMessage, loc }: UseScrobblerManagerOptions) {
+  const [status, setStatus] = useState<DiscordRpcStatus>({
+    enabled: true,
+    connected: false,
+    client_id: DEFAULT_DISCORD_CLIENT_ID,
+  });
+
+  const readStatus = useStableCallback(() =>
+    invoke<DiscordRpcStatus>('get_discord_rpc_status')
+      .then((next) => setStatus({ ...next, client_id: next.client_id || DEFAULT_DISCORD_CLIENT_ID }))
+      .catch(logFailure('Failed to read the Discord status')),
+  );
+  useEffect(() => {
+    void readStatus();
+  }, [isDiscordStatusShown, readStatus]);
+  useVisibleInterval(() => void readStatus(), 3000, isDiscordStatusShown);
+
+  const handleToggleDiscordRpc = useStableCallback(async (enabled: boolean) => {
+    setStatus((prev) => ({ ...prev, enabled }));
     try {
       await invoke('set_discord_rpc_enabled', { enabled });
-      showMessage(
-        enabled
-          ? loc.notifications.discordRpcOn
-          : loc.notifications.discordRpcOff
-      );
-      const st = await invoke<{ enabled: boolean; connected: boolean; client_id: string }>('get_discord_rpc_status');
-      if (st) {
-        setDiscordRpcConnected(st.connected);
-      }
+      showMessage(enabled ? loc.notifications.discordRpcOn : loc.notifications.discordRpcOff);
+      await readStatus();
     } catch (e: unknown) {
       console.warn('Error in set_discord_rpc_enabled:', errorMessage(e));
     }
-  }, [loc.notifications.discordRpcOff, loc.notifications.discordRpcOn, showMessage]);
+  });
 
-  const handleSaveDiscordClientId = useCallback(async (newId: string) => {
-    const finalId = newId.trim() || '1563876157387186226';
-    setDiscordClientId(finalId);
-    setIsEditingDiscordClientId(false);
+  const handleSaveDiscordClientId = useStableCallback(async (newId: string) => {
+    const clientId = newId.trim() || DEFAULT_DISCORD_CLIENT_ID;
+    setStatus((prev) => ({ ...prev, client_id: clientId }));
     try {
-      await invoke('set_discord_rpc_client_id', { clientId: finalId });
-      showMessage('Updated the Discord Application ID');
+      await invoke('set_discord_rpc_client_id', { clientId });
+      showMessage(loc.notifications.discordAppIdSaved);
     } catch (e: unknown) {
       console.warn('Error in set_discord_rpc_client_id:', errorMessage(e));
     }
-  }, [showMessage]);
+  });
 
+  return {
+    discordRpcEnabled: status.enabled,
+    discordRpcConnected: status.connected,
+    discordClientId: status.client_id,
+    handleToggleDiscordRpc,
+    handleSaveDiscordClientId,
+  };
+}
+
+function useListenbrainz({ showMessage, loc }: Messenger) {
+  const [token, setToken] = useState('');
+  const [user, setUser] = useState<string | null>(null);
+  const [isTesting, setIsTesting] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [isEnabled, handleToggleListenbrainz] = useSwitchSetting('listenbrainz_enabled', {
+    fallback: false,
+    messages: { on: loc.notifications.listenbrainzOn, off: loc.notifications.listenbrainzOff },
+    showMessage,
+    loc,
+  });
   useEffect(() => {
-    invoke<{ enabled: boolean; connected: boolean; client_id: string }>('get_discord_rpc_status')
-      .then((st) => {
-        if (st) {
-          setDiscordRpcEnabled(st.enabled);
-          setDiscordRpcConnected(st.connected);
-          const cid = st.client_id || '1563876157387186226';
-          setDiscordClientId(cid);
-        }
-      })
-      .catch((e: unknown) => console.warn('Error reading get_discord_rpc_status:', errorMessage(e)));
-
-    getSetting('listenbrainz_token')
-      .then((val) => {
-        if (val) setListenbrainzToken(val);
-      })
-      .catch((e: unknown) => console.warn('Error reading listenbrainz_token:', errorMessage(e)));
-
-    getSetting('listenbrainz_enabled')
-      .then((val) => {
-        if (val !== null && val !== undefined) setListenbrainzEnabled(val === 'true');
-      })
-      .catch((e: unknown) => console.warn('Error reading listenbrainz_enabled:', errorMessage(e)));
-
-    getSetting('lastfm_session_key')
-      .then((val) => {
-        if (val) setLastfmSessionKey(val);
-      })
-      .catch((e: unknown) => console.warn('Error reading lastfm_session_key:', errorMessage(e)));
-
-    getSetting('lastfm_username')
-      .then((val) => {
-        if (val) setLastfmUsername(val);
-      })
-      .catch((e: unknown) => console.warn('Error reading lastfm_username:', errorMessage(e)));
-
-    getSetting('lastfm_enabled')
-      .then((val) => {
-        if (val !== null && val !== undefined) setLastfmEnabled(val === 'true');
-      })
-      .catch((e: unknown) => console.warn('Error reading lastfm_enabled:', errorMessage(e)));
-
-    getSetting('lastfm_custom_key')
-      .then((val) => {
-        if (val) setLastfmCustomKey(val);
-      })
-      .catch((e: unknown) => console.warn('Error reading lastfm_custom_key:', errorMessage(e)));
-
-    getSetting('lastfm_custom_secret')
-      .then((val) => {
-        if (val) setLastfmCustomSecret(val);
-      })
-      .catch((e: unknown) => console.warn('Error reading lastfm_custom_secret:', errorMessage(e)));
+    void restoreSetting('listenbrainz_token', (saved) => setToken(saved ?? ''));
   }, []);
 
-  const pollDiscordStatus = useCallback(() => {
-    invoke<{ enabled: boolean; connected: boolean; client_id: string }>('get_discord_rpc_status')
-      .then((st) => {
-        if (st) {
-          setDiscordRpcEnabled(st.enabled);
-          setDiscordRpcConnected(st.connected);
-          if (!isEditingDiscordClientIdRef.current) {
-            setDiscordClientId(st.client_id || '1563876157387186226');
-          }
-        }
-      })
-      .catch((e: unknown) => console.warn('Failed to poll Discord RPC status:', errorMessage(e)));
-  }, []);
-  useEffect(() => {
-    if (isDiscordStatusShown) pollDiscordStatus();
-  }, [isDiscordStatusShown, pollDiscordStatus]);
-  useVisibleInterval(pollDiscordStatus, 3000, isDiscordStatusShown);
-
-  // 2. ListenBrainz Scrobbler State
-  const [listenbrainzToken, setListenbrainzToken] = useState<string>('');
-  const [listenbrainzEnabled, setListenbrainzEnabled] = useState<boolean>(false);
-  const [listenbrainzUser, setListenbrainzUser] = useState<string | null>(null);
-  const [listenbrainzTesting, setListenbrainzTesting] = useState<boolean>(false);
-  const [listenbrainzStatusMsg, setListenbrainzStatusMsg] = useState<string | null>(null);
-  const [scrobbledTrackId, setScrobbledTrackId] = useState<number | null>(null);
-
-  const handleTestListenbrainz = useCallback(async () => {
-    if (!listenbrainzToken.trim()) {
-      setListenbrainzStatusMsg(loc.settings.listenbrainzInvalid);
+  const handleTestListenbrainz = useStableCallback(async () => {
+    const trimmed = token.trim();
+    if (!trimmed) {
+      setStatusMsg(loc.settings.listenbrainzInvalid);
       return;
     }
-    setListenbrainzTesting(true);
-    setListenbrainzStatusMsg(null);
+    setIsTesting(true);
+    setStatusMsg(null);
     try {
-      const userName = await invoke<string>('validate_listenbrainz_token', { token: listenbrainzToken.trim() });
-      setListenbrainzUser(userName);
-      setListenbrainzStatusMsg(`${loc.settings.listenbrainzValid}: @${userName}`);
-      await setSetting('listenbrainz_token', listenbrainzToken.trim());
-      showMessage(`ListenBrainz: logged in as @${userName}`);
+      const userName = await invoke<string>('validate_listenbrainz_token', { token: trimmed });
+      setUser(userName);
+      setStatusMsg(`${loc.settings.listenbrainzValid}: @${userName}`);
+      await setSetting('listenbrainz_token', trimmed);
+      showMessage(fmt(loc.notifications.listenBrainzSignedIn, `@${userName}`));
     } catch (err: unknown) {
-      setListenbrainzUser(null);
-      setListenbrainzStatusMsg(`${loc.settings.listenbrainzInvalid}: ${errorMessage(err)}`);
+      setUser(null);
+      setStatusMsg(`${loc.settings.listenbrainzInvalid}: ${errorMessage(err)}`);
     } finally {
-      setListenbrainzTesting(false);
+      setIsTesting(false);
     }
-  }, [listenbrainzToken, loc.settings.listenbrainzInvalid, loc.settings.listenbrainzValid, showMessage]);
+  });
 
-  const handleToggleListenbrainz = useCallback(async (enabled: boolean) => {
-    setListenbrainzEnabled(enabled);
-    try {
-      await setSetting('listenbrainz_enabled', enabled ? 'true' : 'false');
-      showMessage(
-        enabled
-          ? loc.notifications.listenbrainzOn
-          : loc.notifications.listenbrainzOff
-      );
-    } catch (e: unknown) {
-      console.warn('Error saving listenbrainz_enabled:', errorMessage(e));
-    }
-  }, [loc.notifications.listenbrainzOff, loc.notifications.listenbrainzOn, showMessage]);
+  const handleListenbrainzTokenChange = useStableCallback((next: string) => {
+    setToken(next);
+    return saveSetting('listenbrainz_token', next);
+  });
 
-  const handleListenbrainzTokenChange = useCallback(async (token: string) => {
-    setListenbrainzToken(token);
-    try {
-      await setSetting('listenbrainz_token', token);
-    } catch (e: unknown) {
-      console.warn('Error saving listenbrainz_token:', errorMessage(e));
-    }
+  return {
+    listenbrainzToken: token,
+    listenbrainzEnabled: isEnabled,
+    listenbrainzUser: user,
+    listenbrainzTesting: isTesting,
+    listenbrainzStatusMsg: statusMsg,
+    handleTestListenbrainz,
+    handleToggleListenbrainz,
+    handleListenbrainzTokenChange,
+  };
+}
+
+/** What the last sign-in step led to. The kind is kept with the text, which stays in the language it was made in. */
+export interface LastfmStatus {
+  kind: 'waiting' | 'ok' | 'error';
+  text: string;
+}
+
+function useLastfm({ showMessage, loc }: Messenger) {
+  const [sessionKey, setSessionKey] = useState('');
+  const [username, setUsername] = useState<string | null>(null);
+  const [isTesting, setIsTesting] = useState(false);
+  const [status, setStatus] = useState<LastfmStatus | null>(null);
+  const [pendingToken, setPendingToken] = useState<string | null>(null);
+  const [customKey, setCustomKey] = useState('');
+  const [customSecret, setCustomSecret] = useState('');
+  const [isEnabled, handleToggleLastfm] = useSwitchSetting('lastfm_enabled', {
+    fallback: false,
+    messages: { on: loc.notifications.lastfmOn, off: loc.notifications.lastfmOff },
+    showMessage,
+    loc,
+  });
+  useEffect(() => {
+    void restoreSetting('lastfm_session_key', (saved) => setSessionKey(saved ?? ''));
+    void restoreSetting('lastfm_username', (saved) => setUsername(saved || null));
+    void restoreSetting('lastfm_custom_key', (saved) => setCustomKey(saved ?? ''));
+    void restoreSetting('lastfm_custom_secret', (saved) => setCustomSecret(saved ?? ''));
   }, []);
 
-  // 3. Last.fm Scrobbler State
-  const [lastfmSessionKey, setLastfmSessionKey] = useState<string>('');
-  const [lastfmUsername, setLastfmUsername] = useState<string | null>(null);
-  const [lastfmEnabled, setLastfmEnabled] = useState<boolean>(false);
-  const [lastfmTesting, setLastfmTesting] = useState<boolean>(false);
-  const [lastfmStatusMsg, setLastfmStatusMsg] = useState<string | null>(null);
-  const [lastfmPendingToken, setLastfmPendingToken] = useState<string | null>(null);
-  const [lastfmCustomKey, setLastfmCustomKey] = useState<string>('');
-  const [lastfmCustomSecret, setLastfmCustomSecret] = useState<string>('');
-  const [lastfmScrobbledTrackId, setLastfmScrobbledTrackId] = useState<number | null>(null);
+  /** The listener's own API account, or `null` for the one built into the app. */
+  const apiKey = customKey.trim() || null;
+  const apiSecret = customSecret.trim() || null;
 
-  const handleConnectLastfm = useCallback(async () => {
-    setLastfmTesting(true);
-    setLastfmStatusMsg(null);
+  const signIn = async (step: () => Promise<void>) => {
+    setIsTesting(true);
     try {
-      const res = await invoke<{ token: string; auth_url: string }>('lastfm_get_auth_url', {
-        apiKey: lastfmCustomKey.trim() || null,
-      });
+      await step();
+    } catch (err: unknown) {
+      setStatus({ kind: 'error', text: `${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}` });
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
+  const handleConnectLastfm = useStableCallback(async () => {
+    setStatus(null);
+    await signIn(async () => {
+      const res = await invoke<{ token: string; auth_url: string }>('lastfm_get_auth_url', { apiKey });
       try {
         await openExternalUrl(res.auth_url);
       } catch (e: unknown) {
-        setLastfmStatusMsg(fmt(loc.notifications.openLinkError, errorMessage(e)));
+        setStatus({ kind: 'error', text: fmt(loc.notifications.openLinkError, errorMessage(e)) });
         return;
       }
-      setLastfmPendingToken(res.token);
-      setLastfmStatusMsg(loc.settings.lastfmAuthWaiting);
-    } catch (err: unknown) {
-      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}`);
-    } finally {
-      setLastfmTesting(false);
-    }
-  }, [lastfmCustomKey, loc.notifications.openLinkError, loc.settings.lastfmAuthWaiting, loc.settings.lastfmInvalidSession]);
+      setPendingToken(res.token);
+      setStatus({ kind: 'waiting', text: loc.settings.lastfmAuthWaiting });
+    });
+  });
 
-  const handleConfirmLastfmAuth = useCallback(async () => {
-    if (!lastfmPendingToken) return;
-    setLastfmTesting(true);
-    try {
+  const handleConfirmLastfmAuth = useStableCallback(async () => {
+    if (!pendingToken) return;
+    await signIn(async () => {
       const session = await invoke<{ username: string; session_key: string }>('lastfm_fetch_session', {
-        token: lastfmPendingToken,
-        apiKey: lastfmCustomKey.trim() || null,
-        apiSecret: lastfmCustomSecret.trim() || null,
+        token: pendingToken,
+        apiKey,
+        apiSecret,
       });
-      setLastfmSessionKey(session.session_key);
-      setLastfmUsername(session.username);
-      setLastfmPendingToken(null);
-      setLastfmStatusMsg(`${loc.settings.lastfmConnectedAs}: @${session.username}`);
+      setSessionKey(session.session_key);
+      setUsername(session.username);
+      setPendingToken(null);
+      setStatus({ kind: 'ok', text: `${loc.settings.lastfmConnectedAs}: @${session.username}` });
       await setSetting('lastfm_session_key', session.session_key);
       await setSetting('lastfm_username', session.username);
       showMessage(fmt(loc.notifications.lastfmLoginSuccess, session.username));
-    } catch (err: unknown) {
-      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}`);
-    } finally {
-      setLastfmTesting(false);
-    }
-  }, [lastfmCustomKey, lastfmCustomSecret, lastfmPendingToken, loc.notifications.lastfmLoginSuccess, loc.settings.lastfmConnectedAs, loc.settings.lastfmInvalidSession, showMessage]);
+    });
+  });
 
-  const handleDisconnectLastfm = useCallback(async () => {
-    setLastfmSessionKey('');
-    setLastfmUsername(null);
-    setLastfmPendingToken(null);
-    setLastfmStatusMsg(null);
+  const handleValidateLastfmSession = useStableCallback(async () => {
+    const trimmed = sessionKey.trim();
+    if (!trimmed) return;
+    await signIn(async () => {
+      const user = await invoke<string>('lastfm_validate_session', { sessionKey: trimmed, apiKey, apiSecret });
+      setUsername(user);
+      setStatus({ kind: 'ok', text: `${loc.settings.lastfmConnectedAs}: @${user}` });
+      await setSetting('lastfm_username', user);
+      showMessage(fmt(loc.notifications.lastfmConnected, user));
+    });
+  });
+
+  const handleDisconnectLastfm = useStableCallback(async () => {
+    setSessionKey('');
+    setUsername(null);
+    setPendingToken(null);
+    setStatus(null);
     try {
       await setSetting('lastfm_session_key', '');
       await setSetting('lastfm_username', '');
@@ -250,101 +236,29 @@ export function useScrobblerManager({
     } catch (e: unknown) {
       console.warn('Error clearing Last.fm session:', errorMessage(e));
     }
-  }, [loc.notifications.lastfmDisconnected, showMessage]);
+  });
 
-  const handleManualLastfmSessionKeyChange = useCallback(async (key: string) => {
-    setLastfmSessionKey(key);
-    try {
-      await setSetting('lastfm_session_key', key);
-    } catch (e: unknown) {
-      console.warn('Error saving lastfm_session_key:', errorMessage(e));
-    }
-  }, []);
+  const handleManualLastfmSessionKeyChange = useStableCallback((key: string) => {
+    setSessionKey(key);
+    return saveSetting('lastfm_session_key', key);
+  });
 
-  const handleValidateLastfmSession = useCallback(async () => {
-    if (!lastfmSessionKey.trim()) return;
-    setLastfmTesting(true);
-    try {
-      const user = await invoke<string>('lastfm_validate_session', {
-        sessionKey: lastfmSessionKey.trim(),
-        apiKey: lastfmCustomKey.trim() || null,
-        apiSecret: lastfmCustomSecret.trim() || null,
-      });
-      setLastfmUsername(user);
-      setLastfmStatusMsg(`${loc.settings.lastfmConnectedAs}: @${user}`);
-      await setSetting('lastfm_username', user);
-      showMessage(fmt(loc.notifications.lastfmConnected, user));
-    } catch (err: unknown) {
-      setLastfmStatusMsg(`${loc.settings.lastfmInvalidSession}: ${errorMessage(err)}`);
-    } finally {
-      setLastfmTesting(false);
-    }
-  }, [lastfmCustomKey, lastfmCustomSecret, lastfmSessionKey, loc.notifications.lastfmConnected, loc.settings.lastfmConnectedAs, loc.settings.lastfmInvalidSession, showMessage]);
-
-  const handleToggleLastfm = useCallback(async (enabled: boolean) => {
-    setLastfmEnabled(enabled);
-    try {
-      await setSetting('lastfm_enabled', enabled ? 'true' : 'false');
-      showMessage(
-        enabled
-          ? loc.notifications.lastfmOn
-          : loc.notifications.lastfmOff
-      );
-    } catch (e: unknown) {
-      console.warn('Error saving lastfm_enabled:', errorMessage(e));
-    }
-  }, [loc.notifications.lastfmOff, loc.notifications.lastfmOn, showMessage]);
-
-  const handleSaveLastfmCustomKeys = useCallback(async (key: string, secret: string) => {
-    setLastfmCustomKey(key);
-    setLastfmCustomSecret(secret);
-    try {
-      await setSetting('lastfm_custom_key', key);
-      await setSetting('lastfm_custom_secret', secret);
-    } catch (e: unknown) {
-      console.warn('Error saving Last.fm custom keys:', errorMessage(e));
-    }
-  }, []);
+  const handleSaveLastfmCustomKeys = useStableCallback(async (key: string, secret: string) => {
+    setCustomKey(key);
+    setCustomSecret(secret);
+    await saveSetting('lastfm_custom_key', key);
+    await saveSetting('lastfm_custom_secret', secret);
+  });
 
   return {
-    discordRpcEnabled,
-    setDiscordRpcEnabled,
-    discordRpcConnected,
-    setDiscordRpcConnected,
-    discordClientId,
-    setDiscordClientId,
-    isEditingDiscordClientId,
-    setIsEditingDiscordClientId,
-    handleToggleDiscordRpc,
-    handleSaveDiscordClientId,
-    listenbrainzToken,
-    setListenbrainzToken,
-    listenbrainzEnabled,
-    setListenbrainzEnabled,
-    listenbrainzUser,
-    setListenbrainzUser,
-    listenbrainzTesting,
-    listenbrainzStatusMsg,
-    scrobbledTrackId,
-    setScrobbledTrackId,
-    handleTestListenbrainz,
-    handleToggleListenbrainz,
-    handleListenbrainzTokenChange,
-    lastfmSessionKey,
-    setLastfmSessionKey,
-    lastfmUsername,
-    setLastfmUsername,
-    lastfmEnabled,
-    setLastfmEnabled,
-    lastfmTesting,
-    lastfmStatusMsg,
-    lastfmPendingToken,
-    lastfmCustomKey,
-    setLastfmCustomKey,
-    lastfmCustomSecret,
-    setLastfmCustomSecret,
-    lastfmScrobbledTrackId,
-    setLastfmScrobbledTrackId,
+    lastfmSessionKey: sessionKey,
+    lastfmUsername: username,
+    lastfmEnabled: isEnabled,
+    lastfmTesting: isTesting,
+    lastfmStatus: status,
+    lastfmPendingToken: pendingToken,
+    lastfmCustomKey: customKey,
+    lastfmCustomSecret: customSecret,
     handleConnectLastfm,
     handleConfirmLastfmAuth,
     handleDisconnectLastfm,
@@ -353,4 +267,32 @@ export function useScrobblerManager({
     handleToggleLastfm,
     handleSaveLastfmCustomKeys,
   };
+}
+
+/** The services that are told what plays: Discord, ListenBrainz and Last.fm. */
+export function useScrobblerManager(options: UseScrobblerManagerOptions) {
+  const discord = useDiscordPresence(options);
+  const listenbrainz = useListenbrainz(options);
+  const lastfm = useLastfm(options);
+
+  const { listenbrainzEnabled, listenbrainzToken } = listenbrainz;
+  const { lastfmEnabled, lastfmSessionKey, lastfmCustomKey, lastfmCustomSecret } = lastfm;
+  const scrobbleAccounts = useMemo<ScrobbleAccounts>(
+    () => ({
+      listenbrainzToken: listenbrainzEnabled && listenbrainzToken ? listenbrainzToken : null,
+      lastfm:
+        lastfmEnabled && lastfmSessionKey
+          ? {
+              session_key: lastfmSessionKey,
+              api_key: lastfmCustomKey.trim() || null,
+              api_secret: lastfmCustomSecret.trim() || null,
+            }
+          : null,
+    }),
+    [listenbrainzEnabled, listenbrainzToken, lastfmEnabled, lastfmSessionKey, lastfmCustomKey, lastfmCustomSecret],
+  );
+  // A ref, because several statuses can arrive before React applies a new state.
+  const sentScrobblesRef = useRef(NO_SENT_SCROBBLES);
+
+  return { ...discord, ...listenbrainz, ...lastfm, scrobbleAccounts, sentScrobblesRef };
 }

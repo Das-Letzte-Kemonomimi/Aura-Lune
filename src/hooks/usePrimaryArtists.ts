@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { errorMessage, invoke } from '../api/ipc';
+import { invoke, logFailure } from '../api/ipc';
 import type { TrackRecord } from '../types/library';
 import type { ArtistsByTrack } from '../utils/trackArtists';
 
@@ -16,11 +16,11 @@ export function usePrimaryArtists(tracks: readonly TrackRecord[]): ArtistsByTrac
     }
     let cancelled = false;
     const trackIds = [...new Set(tracks.map((track) => track.id))];
-    invoke<Record<string, string[]> | undefined>('get_primary_artists', { trackIds })
+    invoke<Record<string, string[]>>('get_primary_artists', { trackIds })
       .then((names) => {
-        if (!cancelled) setByTrack(new Map(Object.entries(names ?? {}).map(([id, artists]) => [Number(id), artists])));
+        if (!cancelled) setByTrack(new Map(Object.entries(names).map(([id, artists]) => [Number(id), artists])));
       })
-      .catch((e: unknown) => console.warn('Failed to load the artists of the playlist:', errorMessage(e)));
+      .catch(logFailure('Failed to load the artists of the playlist'));
     return () => {
       cancelled = true;
     };

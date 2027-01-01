@@ -16,7 +16,7 @@ use sqlx::SqliteConnection;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub use artists::{ArtistIndexEntry, TrackArtist};
+pub use artists::TrackArtist;
 
 /// Version of the grouping rules. Raise it when a change should regroup existing libraries, which
 /// happens once at the next start.
@@ -172,9 +172,7 @@ impl Database {
             return Ok(plan.summary());
         }
 
-        // Takes the write lock at once: this reads first, and a play saved in between would
-        // otherwise make the first write fail.
-        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut tx = self.begin_write().await?;
         let current = Library::load(&mut tx).await?;
         if current != *library {
             plan = Plan::of(Arc::new(current)).await?;

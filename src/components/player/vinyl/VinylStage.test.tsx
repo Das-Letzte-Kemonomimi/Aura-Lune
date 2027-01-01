@@ -34,8 +34,8 @@ describe('VinylStage', () => {
 
   it('is a labelled play/pause button when given a handler', () => {
     const onToggle = vi.fn();
-    const { getByRole } = render(<VinylStage isPlaying={false} onTogglePlayPause={onToggle} label="Play • Artist - Title" />);
-    fireEvent.click(getByRole('button', { name: 'Play • Artist - Title' }));
+    const { getByRole } = render(<VinylStage isPlaying={false} onTogglePlayPause={onToggle} label="Play · Artist - Title" />);
+    fireEvent.click(getByRole('button', { name: 'Play · Artist - Title' }));
     expect(onToggle).toHaveBeenCalledOnce();
   });
 

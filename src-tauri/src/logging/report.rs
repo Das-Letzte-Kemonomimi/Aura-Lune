@@ -2,6 +2,13 @@
 
 use super::*;
 
+const TRUNCATION_NOTICE: &str =
+    "\n... [truncated for clipboard - use \"Export Log File\" for full logs]\n";
+
+const CRASH_TITLE: &str = "\n## Recent Crash Report\n";
+
+const LOG_TITLE: &str = "\n## Recent Session Logs\n";
+
 #[derive(Debug, Clone, Default)]
 pub struct DiagnosticHeader {
     pub app_version: String,
@@ -20,151 +27,107 @@ pub struct DiagnosticHeader {
 
 pub fn build_diagnostic_report(header: &DiagnosticHeader, compact_for_clipboard: bool) -> String {
     flush();
-    let config = LogConfig::default();
-    let Some(runtime) = RUNTIME.get() else {
-        return format_header_section(header);
-    };
-    let Some(dir) = runtime.log_dir.as_deref() else {
-        return format_header_section(header);
-    };
-    build_diagnostic_report_in_dir(dir, &config, header, compact_for_clipboard)
+    match RUNTIME.get().and_then(|runtime| runtime.log_dir.as_deref()) {
+        Some(dir) => build_diagnostic_report_in_dir(
+            dir,
+            &LogConfig::default(),
+            header,
+            compact_for_clipboard,
+        ),
+        None => format_header_section(header),
+    }
 }
 
+/// The header, the last crash and the session log. For the clipboard (Discord, GitHub issues)
+/// each part is cut so that the report stays within `CLIPBOARD_REPORT_MAX_BYTES`.
 pub fn build_diagnostic_report_in_dir(
     dir: &Path,
     config: &LogConfig,
     header: &DiagnosticHeader,
     compact_for_clipboard: bool,
 ) -> String {
-    let header_block = format_header_section(header);
-    let crash_block = read_file_tail(
+    let header = format_header_section(header);
+    let crash = read_file_tail(
         &dir.join(CRASH_LATEST_FILENAME),
         config.max_crash_file_bytes,
     )
-    .filter(|s| !s.trim().is_empty())
-    .map(|s| sanitize_log_text(&s));
-
-    let active_max = if compact_for_clipboard {
-        CLIPBOARD_REPORT_MAX_BYTES * 2
+    .map_or_default(|text| sanitize_log_text(&text));
+    let log = sanitize_log_text(&if compact_for_clipboard {
+        read_file_tail(&session_log_path(dir, 0), CLIPBOARD_REPORT_MAX_BYTES * 2)
+            .unwrap_or_default()
     } else {
-        config.max_file_bytes as usize
-    };
-    let mut session_log = String::new();
-    let active_text =
-        read_file_tail(&dir.join(ACTIVE_LOG_FILENAME), active_max).unwrap_or_default();
-    if !compact_for_clipboard && active_text.len() < (config.max_file_bytes as usize) / 2 {
-        let prev_budget = (config.max_file_bytes as usize).saturating_sub(active_text.len());
-        if let Some(prev) = read_file_tail(&rotated_log_path(dir, 1), prev_budget)
-            && !prev.trim().is_empty()
-        {
-            session_log.push_str("--- Previous session log (tail) ---\n");
-            session_log.push_str(&prev);
-            if !prev.ends_with('\n') {
-                session_log.push('\n');
-            }
-            session_log.push_str("--- Current session log ---\n");
-        }
-    }
-    session_log.push_str(&active_text);
-    let session_log = sanitize_log_text(&session_log);
+        read_session_logs(dir, config.max_file_bytes as usize)
+    });
 
-    if !compact_for_clipboard {
-        let mut out = String::with_capacity(header_block.len() + session_log.len() + 256);
-        out.push_str(&header_block);
-        if let Some(crash) = crash_block {
-            out.push_str("\n## Recent Crash Report\n");
-            out.push_str(&crash);
-            if !crash.ends_with('\n') {
-                out.push('\n');
-            }
-        }
-        out.push_str("\n## Recent Session Logs\n");
-        if session_log.trim().is_empty() {
-            out.push_str("(no session log entries yet)\n");
-        } else {
-            out.push_str(&session_log);
-            if !session_log.ends_with('\n') {
-                out.push('\n');
-            }
-        }
-        return out;
-    }
-
-    // Compact mode for clipboard (Discord / GitHub issues): strictly <= CLIPBOARD_REPORT_MAX_BYTES.
-    let mut out = truncate_utf8(&header_block, CLIPBOARD_REPORT_MAX_BYTES / 2).to_string();
-    let mut truncated = out.len() < header_block.len();
-
-    if let Some(crash) = crash_block {
-        let section_title = "\n## Recent Crash Report\n";
-        let remaining = CLIPBOARD_REPORT_MAX_BYTES
-            .saturating_sub(out.len())
-            .saturating_sub(TRUNCATION_NOTICE.len());
-        if remaining > section_title.len() + 64 {
-            let crash_budget = remaining.min(CLIPBOARD_REPORT_MAX_BYTES / 3);
-            let slice = truncate_utf8(&crash, crash_budget.saturating_sub(section_title.len()));
-            if slice.len() < crash.len() {
-                truncated = true;
-            }
-            out.push_str(section_title);
-            out.push_str(slice);
-            if !slice.ends_with('\n') {
-                out.push('\n');
-            }
-        } else {
-            truncated = true;
-        }
-    }
-
-    let logs_title = "\n## Recent Session Logs\n";
-    let reserve = if truncated {
-        TRUNCATION_NOTICE.len()
+    let (header_limit, crash_limit) = if compact_for_clipboard {
+        (
+            CLIPBOARD_REPORT_MAX_BYTES / 2,
+            CLIPBOARD_REPORT_MAX_BYTES / 3,
+        )
     } else {
-        0
+        (usize::MAX, usize::MAX)
     };
-    let remaining = CLIPBOARD_REPORT_MAX_BYTES
-        .saturating_sub(out.len())
-        .saturating_sub(logs_title.len())
-        .saturating_sub(reserve);
+    let mut report = truncate_utf8(&header, header_limit).to_string();
+    let mut truncated = report.len() < header.len();
 
-    if remaining > 32 {
-        out.push_str(logs_title);
-        if session_log.trim().is_empty() {
-            let empty_msg = "(no session log entries yet)\n";
-            if empty_msg.len() <= remaining {
-                out.push_str(empty_msg);
-            }
-        } else if session_log.len() <= remaining {
-            out.push_str(&session_log);
-            if !session_log.ends_with('\n') {
-                out.push('\n');
-            }
-        } else {
-            truncated = true;
-            let notice_reserve = TRUNCATION_NOTICE.len().saturating_sub(reserve);
-            let tail_budget = remaining.saturating_sub(notice_reserve);
-            let tail = tail_utf8_lines(&session_log, tail_budget);
-            out.push_str(tail);
-            if !tail.is_empty() && !tail.ends_with('\n') {
-                out.push('\n');
-            }
-        }
-    } else if !session_log.trim().is_empty() {
-        truncated = true;
+    if !crash.trim().is_empty() {
+        let shown = truncate_utf8(&crash, crash_limit);
+        truncated |= shown.len() < crash.len();
+        push_section(&mut report, CRASH_TITLE, shown);
     }
 
-    if truncated && out.len() + TRUNCATION_NOTICE.len() <= CLIPBOARD_REPORT_MAX_BYTES {
-        out.push_str(TRUNCATION_NOTICE);
+    let log_limit = if compact_for_clipboard {
+        // One byte for the line break that a section may need at its end.
+        CLIPBOARD_REPORT_MAX_BYTES - (report.len() + LOG_TITLE.len() + TRUNCATION_NOTICE.len() + 1)
+    } else {
+        usize::MAX
+    };
+    let shown = tail_utf8_lines(&log, log_limit);
+    truncated |= shown.len() < log.len();
+    if log.trim().is_empty() {
+        push_section(&mut report, LOG_TITLE, "(no session log entries yet)\n");
+    } else {
+        push_section(&mut report, LOG_TITLE, shown);
     }
-    if out.len() > CLIPBOARD_REPORT_MAX_BYTES {
-        let end = floor_char_boundary(&out, CLIPBOARD_REPORT_MAX_BYTES);
-        out.truncate(end);
+
+    if truncated {
+        report.push_str(TRUNCATION_NOTICE);
     }
-    out
+    report
+}
+
+/// The active session log, after the end of the previous one when it is still short.
+fn read_session_logs(dir: &Path, max_bytes: usize) -> String {
+    let active = read_file_tail(&session_log_path(dir, 0), max_bytes).unwrap_or_default();
+    if active.len() >= max_bytes / 2 {
+        return active;
+    }
+    let previous =
+        read_file_tail(&session_log_path(dir, 1), max_bytes - active.len()).unwrap_or_default();
+    if previous.trim().is_empty() {
+        return active;
+    }
+    let mut logs = String::new();
+    push_section(
+        &mut logs,
+        "--- Previous session log (tail) ---\n",
+        &previous,
+    );
+    push_section(&mut logs, "--- Current session log ---\n", &active);
+    logs
+}
+
+fn push_section(report: &mut String, title: &str, text: &str) {
+    report.push_str(title);
+    report.push_str(text);
+    if !report.ends_with('\n') {
+        report.push('\n');
+    }
 }
 
 fn format_header_section(header: &DiagnosticHeader) -> String {
     let timestamp = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    let sanitized_dir = sanitize_log_text(&header.log_dir);
+    let log_dir = sanitize_log_text(&header.log_dir);
     format!(
         "=== Aura-Lune Diagnostic Report ===\n\
          Generated:   {timestamp}\n\
@@ -174,7 +137,7 @@ fn format_header_section(header: &DiagnosticHeader) -> String {
          GStreamer:   {}\n\
          Engine:      {}\n\
          Verbose:     {}\n\
-         Log Dir:     {}\n\
+         Log Dir:     {log_dir}\n\
          Log Usage:   {} / {} bytes (dropped: {})\n",
         header.app_version,
         header.build_channel,
@@ -184,7 +147,6 @@ fn format_header_section(header: &DiagnosticHeader) -> String {
         header.gstreamer_version,
         header.engine_summary,
         header.verbose_enabled,
-        sanitized_dir,
         header.total_bytes,
         header.max_total_bytes,
         header.dropped_count,
@@ -193,55 +155,29 @@ fn format_header_section(header: &DiagnosticHeader) -> String {
 
 fn read_file_tail(path: &Path, max_bytes: usize) -> Option<String> {
     let mut file = File::open(path).ok()?;
-    let len = file.metadata().ok()?.len();
-    if len == 0 || max_bytes == 0 {
-        return Some(String::new());
+    let skipped = file.metadata().ok()?.len().saturating_sub(max_bytes as u64);
+    file.seek(SeekFrom::Start(skipped)).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    match text.split_once('\n') {
+        // The first line is probably cut.
+        Some((_, whole_lines)) if skipped > 0 => Some(whole_lines.to_string()),
+        _ => Some(text.into_owned()),
     }
-    let to_read = (len as usize).min(max_bytes);
-    if len as usize > to_read {
-        let _ = file.seek(SeekFrom::End(-(to_read as i64)));
-    }
-    let mut buf = Vec::with_capacity(to_read);
-    file.read_to_end(&mut buf).ok()?;
-    let text = String::from_utf8_lossy(&buf).into_owned();
-    if len as usize > to_read
-        && let Some(pos) = text.find('\n')
-    {
-        return Some(text[pos + 1..].to_string());
-    }
-    Some(text)
-}
-
-pub(super) fn floor_char_boundary(s: &str, mut index: usize) -> usize {
-    if index >= s.len() {
-        return s.len();
-    }
-    while index > 0 && !s.is_char_boundary(index) {
-        index -= 1;
-    }
-    index
 }
 
 pub(super) fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
-    if s.len() <= max_bytes {
-        return s;
-    }
-    &s[..floor_char_boundary(s, max_bytes)]
+    &s[..s.floor_char_boundary(max_bytes)]
 }
 
 fn tail_utf8_lines(s: &str, max_bytes: usize) -> &str {
     if s.len() <= max_bytes {
         return s;
     }
-    let mut start = s.len().saturating_sub(max_bytes);
-    while start < s.len() && !s.is_char_boundary(start) {
-        start += 1;
+    let tail = &s[s.ceil_char_boundary(s.len() - max_bytes)..];
+    match tail.split_once('\n') {
+        Some((_, whole_lines)) if !whole_lines.is_empty() => whole_lines,
+        _ => tail,
     }
-    let tail = &s[start..];
-    if let Some(nl) = tail.find('\n')
-        && nl + 1 < tail.len()
-    {
-        return &tail[nl + 1..];
-    }
-    tail
 }

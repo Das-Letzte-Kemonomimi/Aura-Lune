@@ -29,53 +29,22 @@ function parseHex(hex: string): [number, number, number] {
 }
 
 /**
- * `size` evenly spaced `rgb()` strings along the colour `stops` (equally spaced), built once so the
- * drawers pick a ready string per row or cell instead of formatting colours every frame.
- */
-export function buildColorLut(stops: readonly string[], size: number): string[] {
-  const rgb = stops.map(parseHex);
-  const lut: string[] = [];
-  if (size <= 0 || rgb.length === 0) return lut;
-  for (let i = 0; i < size; i++) {
-    const t = size === 1 ? 0 : i / (size - 1);
-    const pos = t * (rgb.length - 1);
-    const k = Math.min(rgb.length - 2, Math.floor(pos));
-    if (k < 0) {
-      lut.push(`rgb(${rgb[0][0]}, ${rgb[0][1]}, ${rgb[0][2]})`);
-      continue;
-    }
-    const f = pos - k;
-    const [a, b] = [rgb[k], rgb[k + 1]];
-    const r = Math.round(a[0] + (b[0] - a[0]) * f);
-    const g = Math.round(a[1] + (b[1] - a[1]) * f);
-    const bl = Math.round(a[2] + (b[2] - a[2]) * f);
-    lut.push(`rgb(${r}, ${g}, ${bl})`);
-  }
-  return lut;
-}
-
-/**
- * Like `buildColorLut`, but packed as `size` × RGB bytes for pixel writes (`ImageData`), where colour
- * strings are no use. Entry `i` is at `lut[i * 3 .. i * 3 + 2]`.
+ * `size` evenly spaced colours along the equally spaced `stops` (at least 2), packed as
+ * RGB bytes for pixel writes (`ImageData`). Entry `i` is at `lut[i * 3 .. i * 3 + 2]`.
  */
 export function buildRgbLut(stops: readonly string[], size: number): Uint8Array {
   const rgb = stops.map(parseHex);
-  const lut = new Uint8Array(Math.max(0, size) * 3);
-  if (size <= 0 || rgb.length === 0) return lut;
+  const lut = new Uint8Array(size * 3);
   for (let i = 0; i < size; i++) {
-    const pos = (size === 1 ? 0 : i / (size - 1)) * (rgb.length - 1);
-    const k = Math.max(0, Math.min(rgb.length - 2, Math.floor(pos)));
-    const f = rgb.length === 1 ? 0 : pos - k;
-    const a = rgb[k];
-    const b = rgb[Math.min(rgb.length - 1, k + 1)];
-    for (let ch = 0; ch < 3; ch++) lut[i * 3 + ch] = Math.round(a[ch] + (b[ch] - a[ch]) * f);
+    const pos = (i / Math.max(1, size - 1)) * (rgb.length - 1);
+    const k = Math.min(rgb.length - 2, Math.floor(pos));
+    for (let ch = 0; ch < 3; ch++) lut[i * 3 + ch] = Math.round(rgb[k][ch] + (rgb[k + 1][ch] - rgb[k][ch]) * (pos - k));
   }
   return lut;
 }
 
-/** Adds evenly spaced `stops` to a gradient. */
-export function addStops(gradient: CanvasGradient, stops: readonly string[]): CanvasGradient {
-  const last = Math.max(1, stops.length - 1);
-  stops.forEach((color, i) => gradient.addColorStop(i / last, color));
-  return gradient;
+/** Like `buildRgbLut`, but as `rgb()` strings, so drawers need not format a colour per row or cell. */
+export function buildColorLut(stops: readonly string[], size: number): string[] {
+  const lut = buildRgbLut(stops, size);
+  return Array.from({ length: size }, (_, i) => `rgb(${lut.subarray(i * 3, i * 3 + 3).join(', ')})`);
 }

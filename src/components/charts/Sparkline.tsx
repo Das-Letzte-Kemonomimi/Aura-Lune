@@ -7,7 +7,7 @@ import { ChartTable } from './ChartTable';
 import { defaultFormat, type ChartBaseProps } from './chartTypes';
 import { sparklineGeometry } from './scale';
 
-export interface SparklineProps extends ChartBaseProps {
+interface SparklineProps extends ChartBaseProps {
   values: readonly number[];
   /** Name of each point (a month), for the table and tooltips; same length as `values`. */
   categories: readonly string[];

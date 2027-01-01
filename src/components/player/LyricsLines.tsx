@@ -3,13 +3,11 @@ import type { Translations } from '../../i18n';
 import { InterludeDots } from './InterludeDots';
 import { formatLrcTime } from './karaokeModel';
 import { LyricLineRow, MAX_DISTANCE } from './LyricLineRow';
-import type { RomajiMode } from './lyricsModel';
 import type { SongLyrics } from './useSongLyrics';
 
-interface LyricsLinesProps {
+export interface LyricsLinesProps {
   loc: Translations;
   song: SongLyrics;
-  mode: RomajiMode;
   browsing: boolean;
   /** The line manual sync sets next, or `null` outside sync mode. */
   syncTarget: number | null;
@@ -21,13 +19,12 @@ interface LyricsLinesProps {
 export const LyricsLines: React.FC<LyricsLinesProps> = ({
   loc,
   song,
-  mode,
   browsing,
   syncTarget,
   onLineClick,
   onSetLineTime,
 }) => {
-  const { lines, timed, interludes, spot, readings, romaji, lang, timing } = song;
+  const { mode, lines, timed, interludes, spot, readings, romaji, lang, timing } = song;
   const isSyncMode = syncTarget !== null;
   return (
     <div lang={lang} className="flex w-full max-w-205 min-w-0 flex-col gap-2 pt-[15vh] pb-[25vh]">
@@ -54,8 +51,7 @@ export const LyricsLines: React.FC<LyricsLinesProps> = ({
               distance={Math.min(MAX_DISTANCE, Math.floor(Math.abs(idx - spot)))}
               browsing={browsing || isSyncMode}
               isTarget={idx === syncTarget}
-              isSyncMode={isSyncMode}
-              timeLabel={isSyncMode ? `[${formatLrcTime(Math.max(0, line.time_ms + timing.offsetMs))}]` : ''}
+              timeLabel={isSyncMode ? `[${formatLrcTime(Math.max(0, line.time_ms + timing.offsetMs))}]` : null}
               syncActionLabel={loc.lyricsView.syncLineAction}
               syncTooltip={loc.lyricsView.syncLineTooltip}
               onLineClick={onLineClick}

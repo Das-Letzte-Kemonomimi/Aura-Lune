@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getTranslations } from '../../../i18n';
 import type { ProviderStatus } from '../../../types/integrations';
 import { SearchHeader } from './SearchHeader';
@@ -41,6 +41,7 @@ function renderHeader(props: Partial<React.ComponentProps<typeof SearchHeader>> 
     onClearSearch: vi.fn(),
     onSelectProvider: vi.fn(),
     onOpenProviders: vi.fn(),
+    onOpenDownloads: vi.fn(),
   };
   render(
     <SearchHeader
@@ -52,6 +53,7 @@ function renderHeader(props: Partial<React.ComponentProps<typeof SearchHeader>> 
       filterKind="all"
       isSearching={false}
       hasResults={false}
+      activeDownloads={0}
       {...handlers}
       {...props}
     />,
@@ -102,7 +104,7 @@ describe('SearchHeader', () => {
     const { onSelectProvider } = renderHeader();
 
     const jellyfin = screen.getByRole('tab', { name: /Jellyfin/ });
-    expect(within(jellyfin).getByRole('img', { name: copy.signedInBadge })).toBeTruthy();
+    expect(jellyfin.title).toContain(copy.signedInBadge);
     fireEvent.click(jellyfin);
     expect(onSelectProvider).toHaveBeenCalledWith('jellyfin');
 

@@ -104,8 +104,7 @@ describe('LoadMoreFooter', () => {
     update({ isLoading: true });
 
     expect(document.activeElement).toBe(button);
-    expect(button.getAttribute('aria-disabled')).toBe('true');
-    expect(button.textContent).toBe(copy.loadingMore);
+    expect(button.getAttribute('aria-busy')).toBe('true');
     fireEvent.click(button);
     expect(onLoadMore).not.toHaveBeenCalled();
     expect(watching()).toHaveLength(0);

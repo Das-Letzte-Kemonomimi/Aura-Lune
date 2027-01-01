@@ -1,6 +1,8 @@
 //! The URLs of the media protocol: how they are built and what they may name.
 
-use super::{DEFAULT_COVER_SIZE, MEDIA_SCHEME, media_origin};
+use super::{
+    DEFAULT_COVER_SIZE, LARGE_COVER_SIZE, MEDIA_ORIGIN_WINDOWS, MEDIA_SCHEME, media_origin,
+};
 use crate::commands::paths::{BACKGROUND_EXTENSIONS, IMAGE_EXTENSIONS};
 
 /// Builds a media URL for a library track's embedded or folder artwork.
@@ -78,23 +80,15 @@ pub enum MediaRoute {
 }
 
 fn parse_cover_size(query: Option<&str>) -> Option<u32> {
-    let Some(q) = query else {
-        return Some(DEFAULT_COVER_SIZE);
-    };
-    for pair in q.split('&') {
-        if pair.is_empty() {
-            continue;
-        }
-        let (key, val) = pair.split_once('=').unwrap_or((pair, ""));
-        if key == "s" {
-            return match val {
-                "256" => Some(256),
-                "768" => Some(768),
-                _ => None,
-            };
-        }
+    let asked = query.unwrap_or_default().split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        (key == "s").then_some(value)
+    });
+    match asked {
+        None | Some("256") => Some(DEFAULT_COVER_SIZE),
+        Some("768") => Some(LARGE_COVER_SIZE),
+        Some(_) => None,
     }
-    Some(DEFAULT_COVER_SIZE)
 }
 
 fn is_valid_hashed_filename(name: &str, allowed_extensions: &[&str]) -> bool {
@@ -112,6 +106,11 @@ fn is_valid_hashed_filename(name: &str, allowed_extensions: &[&str]) -> bool {
             .any(|allowed| allowed.eq_ignore_ascii_case(ext))
 }
 
+/// The name of a file in one of the content-addressed folders.
+fn hashed_file_name(name: &str, allowed_extensions: &[&str]) -> Option<String> {
+    is_valid_hashed_filename(name, allowed_extensions).then(|| name.to_string())
+}
+
 fn parse_id(raw: &str) -> Option<i64> {
     raw.parse().ok().filter(|&id| id > 0)
 }
@@ -125,79 +124,54 @@ pub fn parse_media_route(raw: &str) -> Option<MediaRoute> {
     }
 
     let path_and_query = if let Some(rest) = trimmed.strip_prefix(&format!("{MEDIA_SCHEME}://")) {
-        let (_, path_part) = rest.split_once('/')?;
-        path_part
-    } else if let Some(rest) = trimmed.strip_prefix("https://auralune-media.localhost/") {
-        rest
+        rest.split_once('/')?.1
+    } else if let Some(rest) = trimmed.strip_prefix(MEDIA_ORIGIN_WINDOWS) {
+        rest.strip_prefix('/')?
     } else if trimmed.contains("://") {
-        // Reject unknown schemes (including plain http://auralune-media.localhost/).
+        // Unknown schemes, plain http://auralune-media.localhost/ among them.
         return None;
     } else {
-        trimmed.trim_start_matches('/')
+        trimmed
     };
 
     let (path, query) = match path_and_query.split_once('?') {
-        Some((p, q)) => (p, Some(q)),
+        Some((path, query)) => (path, Some(query)),
         None => (path_and_query, None),
     };
 
     let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
     match segments.as_slice() {
-        ["cover", "album", id_str] => {
-            let album_id = parse_id(id_str)?;
-            let size = parse_cover_size(query)?;
-            Some(MediaRoute::AlbumCover { album_id, size })
-        }
-        ["cover", "track", id_str] => {
-            let track_id = parse_id(id_str)?;
-            let size = parse_cover_size(query)?;
-            Some(MediaRoute::TrackCover { track_id, size })
-        }
-        ["cover", "current"] => {
-            let size = parse_cover_size(query)?;
-            Some(MediaRoute::CurrentCover { size })
-        }
-        ["bg", file_name] => {
-            if !is_valid_hashed_filename(file_name, BACKGROUND_EXTENSIONS) {
-                return None;
-            }
-            Some(MediaRoute::Background {
-                file_name: (*file_name).to_string(),
-            })
-        }
-        ["audio", "track", id_str] => {
-            let track_id = parse_id(id_str)?;
-            Some(MediaRoute::TrackAudio { track_id })
-        }
-        ["radio-cover", file_name] => {
-            if !is_valid_hashed_filename(file_name, IMAGE_EXTENSIONS) {
-                return None;
-            }
-            Some(MediaRoute::RadioCover {
-                file_name: (*file_name).to_string(),
-            })
-        }
-        ["playlist-cover", file_name] => {
-            if !is_valid_playlist_cover_filename(file_name) {
-                return None;
-            }
-            Some(MediaRoute::PlaylistCover {
-                file_name: (*file_name).to_string(),
-            })
-        }
+        ["cover", "album", id] => Some(MediaRoute::AlbumCover {
+            album_id: parse_id(id)?,
+            size: parse_cover_size(query)?,
+        }),
+        ["cover", "track", id] => Some(MediaRoute::TrackCover {
+            track_id: parse_id(id)?,
+            size: parse_cover_size(query)?,
+        }),
+        ["cover", "current"] => Some(MediaRoute::CurrentCover {
+            size: parse_cover_size(query)?,
+        }),
+        ["audio", "track", id] => Some(MediaRoute::TrackAudio {
+            track_id: parse_id(id)?,
+        }),
+        ["bg", name] => Some(MediaRoute::Background {
+            file_name: hashed_file_name(name, BACKGROUND_EXTENSIONS)?,
+        }),
+        ["radio-cover", name] => Some(MediaRoute::RadioCover {
+            file_name: hashed_file_name(name, IMAGE_EXTENSIONS)?,
+        }),
+        ["playlist-cover", name] => Some(MediaRoute::PlaylistCover {
+            file_name: hashed_file_name(name, IMAGE_EXTENSIONS)?,
+        }),
         ["provider-cover", provider_id, encoded_id] => {
-            if provider_id.is_empty()
-                || !provider_id
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-            {
-                return None;
-            }
+            let is_safe_provider = provider_id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
             let cover_id = providers::decode_uri_segment(encoded_id)?;
-            if cover_id.trim().is_empty() || cover_id.contains('\\') || cover_id.contains("..") {
-                return None;
-            }
-            Some(MediaRoute::ProviderCover {
+            let is_safe_cover =
+                !cover_id.trim().is_empty() && !cover_id.contains('\\') && !cover_id.contains("..");
+            (is_safe_provider && is_safe_cover).then(|| MediaRoute::ProviderCover {
                 provider_id: (*provider_id).to_string(),
                 cover_id,
             })

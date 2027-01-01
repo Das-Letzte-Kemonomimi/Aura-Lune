@@ -3,25 +3,6 @@
 use super::*;
 
 impl CoverArtArchiveClient {
-    /// Returns the best cover only when it really is the wanted album
-    /// (`match_score >= AUTO_ACCEPT_SCORE`).
-    pub async fn find_best_cover(
-        &self,
-        album: &str,
-        artist: &str,
-        title_hint: Option<&str>,
-        mb: Option<&MusicBrainzClient>,
-    ) -> Option<CoverCandidateDto> {
-        self.find_best_cover_for_album(
-            album,
-            artist,
-            title_hint,
-            &AlbumLookupContext::default(),
-            mb,
-        )
-        .await
-    }
-
     /// Context-aware best cover lookup (`match_score >= AUTO_ACCEPT_SCORE`) for single-album auto-fetch
     /// and Discord Rich Presence.
     pub async fn find_best_cover_for_album(
@@ -36,10 +17,8 @@ impl CoverArtArchiveClient {
             let candidates = self
                 .search_cover_candidates_for_album(album, artist, ctx, mb)
                 .await;
-            if let Some(best) = candidates
-                .into_iter()
-                .find(|c| c.match_score >= AUTO_ACCEPT_SCORE)
-            {
+            let best = candidates.into_iter().next();
+            if let Some(best) = best.filter(|c| c.match_score >= AUTO_ACCEPT_SCORE) {
                 return Some(best);
             }
         }
@@ -110,26 +89,15 @@ impl CoverArtArchiveClient {
                 && top.match_score.saturating_sub(other.match_score) <= 6
                 && cover_query::normalize(&other.title) != cover_query::normalize(&top.title)
         });
-        let needs_track_verification = cover_query::is_ambiguity_prone(album, artist)
-            || has_close_conflict
-            || top.match_score < 95;
-
-        if needs_track_verification && !ctx.sample_tracks.is_empty() {
-            let track_verified = self
-                .verify_candidate_tracks(top, &ctx.sample_tracks, mb)
-                .await;
-            match track_verified {
-                Some(true) => return Some(top.clone()),
-                Some(false) => return None,
-                None if has_close_conflict || cover_query::is_ambiguity_prone(album, artist) => {
-                    return None;
-                }
-                None => {}
-            }
-        } else if has_close_conflict {
-            return None;
-        }
-
-        Some(top.clone())
+        let ambiguous = has_close_conflict || cover_query::is_ambiguity_prone(album, artist);
+        let verify = (ambiguous || top.match_score < 95) && !ctx.sample_tracks.is_empty();
+        let accepted = if verify {
+            self.verify_candidate_tracks(top, &ctx.sample_tracks, mb)
+                .await
+                .unwrap_or(!ambiguous)
+        } else {
+            !has_close_conflict
+        };
+        accepted.then(|| top.clone())
     }
 }

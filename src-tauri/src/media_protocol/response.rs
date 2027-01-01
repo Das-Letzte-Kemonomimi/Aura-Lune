@@ -2,6 +2,7 @@
 
 use crate::media_cache::fnv64;
 use std::path::Path;
+use tauri::http::response::Builder;
 use tauri::http::{Response, StatusCode, header};
 
 pub(super) const CACHE_CONTROL_IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -15,75 +16,62 @@ pub(super) const CACHE_CONTROL_SERVER_COVER: &str = "no-cache";
 /// Covers and the Recap soundtrack are loaded with `crossOrigin="anonymous"` so the Recap can draw
 /// them on a canvas (share card) and feed them to an `AnalyserNode` without tainting either. The
 /// scheme is only reachable from inside the app's own WebView, so a wildcard exposes nothing.
-pub(super) const ALLOW_ANY_ORIGIN: &str = "*";
+const ALLOW_ANY_ORIGIN: &str = "*";
+
+pub(super) fn with_status(status: StatusCode) -> Builder {
+    Response::builder()
+        .status(status)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+}
+
+pub(super) fn finish(response: Builder, body: Vec<u8>) -> Response<Vec<u8>> {
+    response
+        .body(body)
+        .unwrap_or_else(|_| Response::new(Vec::new()))
+}
 
 pub(super) fn response_404() -> Response<Vec<u8>> {
-    Response::builder()
-        .status(StatusCode::NOT_FOUND)
-        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
-        .body(Vec::new())
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+    let response = with_status(StatusCode::NOT_FOUND)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8");
+    finish(response, Vec::new())
 }
 
 /// The caller's copy, named by `etag`, is still the current one.
 pub(super) fn response_304(etag: &str, cache_control: &str) -> Response<Vec<u8>> {
-    Response::builder()
-        .status(StatusCode::NOT_MODIFIED)
+    let response = with_status(StatusCode::NOT_MODIFIED)
         .header(header::ETAG, etag)
-        .header(header::CACHE_CONTROL, cache_control)
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
-        .body(Vec::new())
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+        .header(header::CACHE_CONTROL, cache_control);
+    finish(response, Vec::new())
 }
 
 pub(super) fn response_405() -> Response<Vec<u8>> {
-    Response::builder()
-        .status(StatusCode::METHOD_NOT_ALLOWED)
-        .header(header::ALLOW, "GET, HEAD, OPTIONS")
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
-        .body(Vec::new())
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+    let response =
+        with_status(StatusCode::METHOD_NOT_ALLOWED).header(header::ALLOW, "GET, HEAD, OPTIONS");
+    finish(response, Vec::new())
 }
 
 pub(super) fn response_416(total_len: u64) -> Response<Vec<u8>> {
-    Response::builder()
-        .status(StatusCode::RANGE_NOT_SATISFIABLE)
-        .header(header::CONTENT_RANGE, format!("bytes */{total_len}"))
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
-        .body(Vec::new())
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+    let response = with_status(StatusCode::RANGE_NOT_SATISFIABLE)
+        .header(header::CONTENT_RANGE, format!("bytes */{total_len}"));
+    finish(response, Vec::new())
 }
 
 /// Builds a CORS preflight response for `OPTIONS` requests against `auralune-media`.
 pub fn response_options() -> Response<Vec<u8>> {
-    Response::builder()
-        .status(StatusCode::NO_CONTENT)
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
+    let response = with_status(StatusCode::NO_CONTENT)
         .header(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, HEAD, OPTIONS")
         .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range, Content-Type")
-        .header(header::ACCESS_CONTROL_MAX_AGE, "86400")
-        .body(Vec::new())
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+        .header(header::ACCESS_CONTROL_MAX_AGE, "86400");
+    finish(response, Vec::new())
 }
 
-pub(super) fn response_bytes_with_cache(
-    status: StatusCode,
-    content_type: &str,
-    cache_control: &str,
-    bytes: Vec<u8>,
-    head_only: bool,
-) -> Response<Vec<u8>> {
-    let len = bytes.len();
-    let body = if head_only { Vec::new() } else { bytes };
-    Response::builder()
-        .status(status)
-        .header(header::CONTENT_TYPE, content_type)
-        .header(header::CACHE_CONTROL, cache_control)
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW_ANY_ORIGIN)
-        .header(header::CONTENT_LENGTH, len.to_string())
-        .body(body)
-        .unwrap_or_else(|_| Response::new(Vec::new()))
+/// Answers with a cover that is not kept on the disk.
+pub(super) fn response_uncached(mime: &str, bytes: Vec<u8>, head_only: bool) -> Response<Vec<u8>> {
+    let response = with_status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::CONTENT_LENGTH, bytes.len());
+    finish(response, if head_only { Vec::new() } else { bytes })
 }
 
 /// Whether an `If-None-Match` header names `etag`.

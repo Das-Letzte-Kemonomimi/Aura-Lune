@@ -104,10 +104,8 @@ fn restore_startup_disabled_clears_queue_cursor_and_does_not_load_session() {
         shuffle: false,
         shuffle_order: Vec::new(),
         shuffle_cursor: 0,
-        active_stream: None,
         items_revision: 1,
-        vacated_slot: None,
-        cleared_by_user: false,
+        ..PlaybackQueue::default()
     };
 
     let session_json = serde_json::to_string(&SavedSessionState {
@@ -237,10 +235,8 @@ fn duplicate_queue_entries_preserve_exact_queue_item_id_and_snapshot() {
         shuffle: false,
         shuffle_order: Vec::new(),
         shuffle_cursor: 0,
-        active_stream: None,
         items_revision: 1,
-        vacated_slot: None,
-        cleared_by_user: false,
+        ..PlaybackQueue::default()
     };
 
     let session = SavedSessionState {

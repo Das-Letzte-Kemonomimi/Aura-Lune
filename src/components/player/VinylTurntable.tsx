@@ -1,26 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { Sparkles } from '../ui/icons';
-import { vinylSimulator, type VinylSimConfig } from '../../utils/vinylSimulator';
-import { getTranslations, type Language } from '../../i18n';
-import { playbackSpeed } from '../../utils/playbackSpeed';
+import { vinylSimulator } from '../../utils/vinylSimulator';
+import type { Translations } from '../../i18n';
 import { cn } from '../../utils/cn';
-import { Chip, StatusDot } from '../ui';
+import { Chip, SegmentedControl, StatusDot } from '../ui';
+import { useLoFiNoise } from './useLoFiNoise';
 import { VinylStage } from './vinyl/VinylStage';
 import { rpmReadout, type VinylRpm } from './vinyl/vinylModel';
 
-const AnalogLoFiModal = React.lazy(() =>
-  import('../modals/AnalogLoFiModal').then((m) => ({ default: m.AnalogLoFiModal }))
-);
-
 interface VinylTurntableProps {
-  currentLang?: Language;
+  loc: Translations;
   coverUrl?: string | null;
   isCoverLoading?: boolean;
   isPlaying: boolean;
-  tempo?: number; // DSP tempo multiplier (e.g. 0.35x - 3.00x)
-  rate?: number;  // playback rate multiplier (e.g. 1.0x)
-  engine?: string; // current DSP engine, a `DspEngineType`
-  isDspActive?: boolean; // whether DSP is actively processing (not in Direct Bypass)
+  /** Effective playback speed (DSP tempo × rate), 1 = nominal. */
+  speed?: number;
   bpm?: number | null;
   /** Track progress 0..1: the tonearm moves from the lead-in to the run-out groove. */
   progress?: number;
@@ -32,152 +26,99 @@ interface VinylTurntableProps {
   rpm?: VinylRpm;
   onRpmChange?: (rpm: VinylRpm) => void;
   onOpenLoFi?: () => void;
-  /** `stage` fills the height of its container; the record stays as large as fits. */
-  variant?: 'deck' | 'stage';
   /** Set to false to fade the speed switch, Lo-Fi FX and readout. */
   chromeVisible?: boolean;
-  className?: string;
 }
 
-/** Now Playing and full player vinyl mode: a turntable plinth holding the record-and-tonearm stage, with the speed switch, Lo-Fi FX and speed readout under it. */
+/**
+ * Vinyl mode of Now Playing and the full player: a turntable plinth holding the record-and-tonearm stage,
+ * with the speed switch, Lo-Fi FX and speed readout under it. It fills its container.
+ */
 export const VinylTurntable: React.FC<VinylTurntableProps> = ({
-  currentLang,
+  loc,
   coverUrl,
   isCoverLoading,
   isPlaying,
-  tempo = 1.0,
-  rate = 1.0,
-  engine = 'Bypass',
-  isDspActive,
+  speed = 1,
   bpm,
   progress = 0,
   dspTitle,
   trackTitle,
   artistName,
   onTogglePlayPause,
-  rpm: controlledRpm,
+  rpm = 33,
   onRpmChange,
   onOpenLoFi,
-  variant = 'deck',
   chromeVisible = true,
-  className,
 }) => {
-  const t = getTranslations(currentLang);
-  const displayTitle = trackTitle || t.stems.modalTrackDefault || 'Track';
-  const displayArtist = artistName || 'Auralune Player';
-  const [localRpm, setLocalRpm] = useState<VinylRpm>(33);
-  const rpm = controlledRpm ?? localRpm;
-  const setRpm = (newRpm: VinylRpm) => {
-    setLocalRpm(newRpm);
-    onRpmChange?.(newRpm);
-  };
+  const t = loc.player;
+  const noise = useLoFiNoise();
+  useEffect(() => vinylSimulator.setPlaybackState(isPlaying), [isPlaying]);
+  useEffect(() => vinylSimulator.setRpm(rpm), [rpm]);
 
-  const [simConfig, setSimConfig] = useState<VinylSimConfig>(() => vinylSimulator.getConfig());
-  const [internalLoFiModalOpen, setInternalLoFiModalOpen] = useState(false);
-
-  const handleOpenLoFi = () => {
-    if (onOpenLoFi) {
-      onOpenLoFi();
-    } else {
-      setInternalLoFiModalOpen(true);
-    }
-  };
-
-  useEffect(() => vinylSimulator.subscribe(setSimConfig), []);
-
-  useEffect(() => {
-    vinylSimulator.setPlaybackState(isPlaying);
-  }, [isPlaying]);
-
-  useEffect(() => {
-    vinylSimulator.setRpm(rpm);
-  }, [rpm]);
-
-  // In Direct Bypass the sound flows bit-perfect at 1.0x, so the record turns at its nominal speed.
-  const effectiveSpeed = playbackSpeed({ engine, tempo, rate, isDspActive });
-
-  const readoutTitle = [
-    bpm ? `${t.dsp?.tempo || 'Tempo'}: ${bpm} BPM (${Math.round(bpm * effectiveSpeed)} BPM)` : null,
-    dspTitle,
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  const lofiLabel = simConfig.enabled
-    ? `${simConfig.mode === 'vinyl' ? t.player.displayVinyl : t.player.displayTape} ${Math.round(simConfig.intensity * 100)}%`
-    : 'LO-FI';
-
-  const isStage = variant === 'stage';
+  const song = `${artistName || 'Auralune Player'} - ${trackTitle || loc.stems.modalTrackDefault}`;
+  const tempo = bpm ? `${loc.dsp.tempo}: ${bpm} BPM (${Math.round(bpm * speed)} BPM)` : null;
+  const noiseName = noise.mode === 'vinyl' ? t.displayVinyl : t.displayTape;
 
   return (
     <div
       className={cn(
-        'flex w-full flex-col items-center overflow-hidden rounded-3xl border border-line bg-linear-to-br from-surface via-deep to-ink inset-shadow-well transition-shadow duration-700',
-        isStage ? 'h-full justify-between gap-1.5 rounded-xl px-3 py-2.5' : 'max-w-69 gap-2.5 p-3.5',
+        'flex size-full flex-col items-center justify-between gap-1.5 overflow-hidden rounded-xl border border-line bg-linear-to-br from-surface via-deep to-ink px-3 py-2.5 inset-shadow-well',
         isPlaying ? 'shadow-halo-xl shadow-accent-pink/20' : 'shadow-panel',
-        className,
       )}
     >
       <VinylStage
-        className={isStage ? 'm-auto w-[min(100%,calc(100cqh-3.6rem))]' : undefined}
+        className="m-auto w-[min(100%,calc(100cqh-4.1rem))]"
         coverUrl={coverUrl}
         isCoverLoading={isCoverLoading}
         isPlaying={isPlaying}
-        speed={effectiveSpeed}
+        speed={speed}
         rpm={rpm}
         progress={progress}
         onTogglePlayPause={onTogglePlayPause}
-        label={`${isPlaying ? t.player.pause : t.player.play} • ${displayArtist} - ${displayTitle}`}
+        label={`${isPlaying ? t.pause : t.play} · ${song}`}
       />
 
-      {/* Speed switch, Lo-Fi FX and the live speed readout */}
       <div
         className={cn(
-          'flex w-full min-w-0 items-center gap-1.5 transition-opacity duration-300',
-          !chromeVisible ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100',
+          'flex w-full min-w-0 items-center gap-1.5 transition-opacity duration-slow',
+          chromeVisible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0',
         )}
       >
-        <div className="flex items-center gap-0.5 rounded-lg bg-black/25 p-0.5">
-          <Chip size="xs" pressed={rpm === 33} onClick={() => setRpm(33)} title={t.player.vinylSpeed33} className="px-1.5">
-            33⅓
-          </Chip>
-          <Chip size="xs" pressed={rpm === 45} onClick={() => setRpm(45)} title={t.player.vinylSpeed45} className="px-1.5">
-            45
-          </Chip>
-        </div>
+        <SegmentedControl
+          label="RPM"
+          size="sm"
+          value={rpm === 45 ? '45' : '33'}
+          onChange={(speed) => onRpmChange?.(speed === '45' ? 45 : 33)}
+          items={[
+            { value: '33', label: '33⅓', title: t.vinylSpeed33 },
+            { value: '45', label: '45', title: t.vinylSpeed45 },
+          ]}
+          className="shrink-0 flex-nowrap"
+        />
 
         <Chip
           size="xs"
           tone="cyan"
-          pressed={simConfig.enabled}
-          onClick={handleOpenLoFi}
-          title={t.player.vinylLoFiTooltip}
+          pressed={noise.enabled}
+          onClick={onOpenLoFi}
+          title={t.vinylLoFiTooltip}
           className="min-w-0 gap-1"
         >
           <Sparkles />
-          <span className="truncate uppercase">{lofiLabel}</span>
+          <span className="truncate">
+            {noise.enabled ? `${noiseName} ${Math.round(noise.intensity * 100)}%` : 'Lo-Fi'}
+          </span>
         </Chip>
 
         <span
-          title={readoutTitle || undefined}
+          title={[tempo, dspTitle].filter(Boolean).join('\n') || undefined}
           className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-2xs whitespace-nowrap text-fg-muted"
         >
-          <StatusDot tone={isPlaying ? (rpm === 45 ? 'pink' : 'green') : 'neutral'} className="size-1.5" />
-          {rpmReadout(rpm, effectiveSpeed, isPlaying)}
+          <StatusDot tone={isPlaying ? 'pink' : 'neutral'} className="size-1.5" />
+          {rpmReadout(rpm, speed, isPlaying)}
         </span>
       </div>
-
-      {/* Standalone pop-up modal (when there is no parent handler) */}
-      {internalLoFiModalOpen && (
-        <React.Suspense fallback={null}>
-          <AnalogLoFiModal
-            isOpen={internalLoFiModalOpen}
-            onClose={() => setInternalLoFiModalOpen(false)}
-            isPlaying={isPlaying}
-            currentLang={currentLang}
-          />
-        </React.Suspense>
-      )}
     </div>
   );
 };

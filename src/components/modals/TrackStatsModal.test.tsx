@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { invokeMock } from '../../test/ipcMock';
 import { loadLocale } from '../../i18n';
-import { TrackStatsModal, type TrackStatsData } from './TrackStatsModal';
+import type { TrackStatsData } from '../../types/library';
+import { TrackStatsModal } from './TrackStatsModal';
 import type { TrackListeningStats } from '../../types/recap';
 
 const track: TrackStatsData = {
@@ -37,32 +38,38 @@ const stats: TrackListeningStats = {
 afterEach(cleanup);
 
 describe('TrackStatsModal', () => {
-  it('renders nothing without a track', () => {
-    const { container } = render(<TrackStatsModal track={null} currentLang="en" onClose={vi.fn()} />);
-    expect(container.innerHTML).toBe('');
-    expect(invokeMock).not.toHaveBeenCalled();
-  });
-
   it('shows the recorded listening history of the track', async () => {
     invokeMock.mockResolvedValue(stats);
-    render(<TrackStatsModal track={track} currentLang="en" onClose={vi.fn()} />);
+    render(<TrackStatsModal track={track} currentLang="en" onClose={vi.fn()} onResetPlays={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('25%')).toBeTruthy());
     expect(invokeMock).toHaveBeenCalledWith('get_track_listening_stats', {
       trackId: 42,
       utcOffsetMin: -new Date().getTimezoneOffset(),
     });
     expect(screen.getByText('75%')).toBeTruthy();
+    expect(screen.getByText('Track length: 4:00')).toBeTruthy();
     expect(screen.getByText('1 h 5 min')).toBeTruthy();
     expect(screen.getByText('Best day: 2024-03-05')).toBeTruthy();
     expect(screen.getByRole('table', { name: 'Plays in the last 12 months' })).toBeTruthy();
   });
 
+  it('asks before it resets the play count', async () => {
+    invokeMock.mockResolvedValue(stats);
+    const onResetPlays = vi.fn();
+    render(<TrackStatsModal track={track} currentLang="en" onClose={vi.fn()} onResetPlays={onResetPlays} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Stats' }));
+    expect(onResetPlays).not.toHaveBeenCalled();
+
+    const question = within(screen.getByRole('dialog', { name: 'Reset Stats' }));
+    fireEvent.click(question.getByRole('button', { name: 'Reset Stats' }));
+    await waitFor(() => expect(onResetPlays).toHaveBeenCalledExactlyOnceWith(42));
+  });
+
   it('localises the technical details instead of using fixed units', async () => {
     invokeMock.mockResolvedValue(stats);
     await loadLocale('de');
-    render(<TrackStatsModal track={track} currentLang="de" onClose={vi.fn()} />);
+    render(<TrackStatsModal track={track} currentLang="de" onClose={vi.fn()} onResetPlays={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('75%')).toBeTruthy());
-    expect(screen.getByText(/ID #42/)).toBeTruthy();
     expect(screen.getByText(/24-Bit/)).toBeTruthy();
     expect(screen.getByText(/96 kHz/)).toBeTruthy();
     expect(screen.getByText('6 Kan.')).toBeTruthy();
@@ -70,7 +77,7 @@ describe('TrackStatsModal', () => {
 
   it('still shows the track when the history cannot be loaded', async () => {
     invokeMock.mockRejectedValue(new Error('boom'));
-    render(<TrackStatsModal track={track} currentLang="en" onClose={vi.fn()} />);
+    render(<TrackStatsModal track={track} currentLang="en" onClose={vi.fn()} onResetPlays={vi.fn()} />);
     expect(await screen.findByText('Could not load statistics')).toBeTruthy();
     expect(screen.getByText('Neon Rain')).toBeTruthy();
     // Without the recorded time the total falls back to plays x length: 3 x 4 min.

@@ -26,22 +26,21 @@ export interface UsePlaybackDomainOptions {
 
 export function usePlaybackDomain({ player, preferences, modals, library, playlists, dsp }: UsePlaybackDomainOptions) {
   const { status, setStatus, filePath, setFilePath, activeTrackId, setActiveTrackId } = player;
-  const { showMessage, loc, language } = preferences;
+  const { showMessage, loc } = preferences;
   const { updateTracks, albums, loadLibrary } = library;
 
   const queueManager = usePlaybackQueue({
-    onNotify: showMessage,
-    onTrackSelected: ({ uri, trackId, title }) => {
-      if (uri) setFilePath(uri);
-      if (trackId) setActiveTrackId(trackId);
-      setStatus((prev) => ({ ...prev, state: 'Playing' }));
-      showMessage(fmt(loc.notifications.playingMsg, title));
-    },
-    albums,
+    showMessage,
     loc,
+    albums,
     onPlaylistSaved: playlists.refreshPlaylists,
+    onTrackSelected: (item) => {
+      if (item.uri) setFilePath(item.uri);
+      if (item.track_id) setActiveTrackId(item.track_id);
+      setStatus((prev) => ({ ...prev, state: 'Playing' }));
+      showMessage(fmt(loc.notifications.playingMsg, item.title));
+    },
   });
-  const { queue, refreshQueue } = queueManager;
 
   const controller = usePlaybackController({
     status,
@@ -49,25 +48,16 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
     setFilePath,
     activeTrackId,
     setActiveTrackId,
-    queue,
-    refreshQueue,
-    onQueueStatusSync: queueManager.syncQueueFromStatus,
-    onRefreshShuffleOrder: queueManager.refreshShuffleOrder,
+    queue: queueManager.queue,
+    syncQueueFromStatus: queueManager.syncQueueFromStatus,
+    refreshShuffleOrder: queueManager.refreshShuffleOrder,
     seekFadeEnabled: dsp.seekFadeEnabled,
     instantVolume: preferences.instantVolume,
     updateTracks,
     albums,
     setReplaygainStatus: dsp.setReplaygainStatus,
-    listenbrainzEnabled: preferences.listenbrainzEnabled,
-    listenbrainzToken: preferences.listenbrainzToken,
-    scrobbledTrackId: preferences.scrobbledTrackId,
-    setScrobbledTrackId: preferences.setScrobbledTrackId,
-    lastfmEnabled: preferences.lastfmEnabled,
-    lastfmSessionKey: preferences.lastfmSessionKey,
-    lastfmCustomKey: preferences.lastfmCustomKey,
-    lastfmCustomSecret: preferences.lastfmCustomSecret,
-    lastfmScrobbledTrackId: preferences.lastfmScrobbledTrackId,
-    setLastfmScrobbledTrackId: preferences.setLastfmScrobbledTrackId,
+    scrobbleAccounts: preferences.scrobbleAccounts,
+    sentScrobblesRef: preferences.sentScrobblesRef,
     showMessage,
     loc,
   });
@@ -100,7 +90,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
       ownDspRef: dsp.ownDspRef,
       handleSeekCommit: controller.handleSeekCommit,
       trackId: currentPlayingTrack?.id ?? activeTrackId,
-      trackUri: status.current_track?.uri ?? filePath ?? null,
+      trackUri: status.current_track?.uri ?? filePath,
       trackBpm: trackInfo.activeTrackKeyBpm.bpm,
       showMessage,
       loc,
@@ -119,9 +109,7 @@ export function usePlaybackDomain({ player, preferences, modals, library, playli
       activeTrackId,
       reverbEnabled: dsp.reverbEnabled,
       reverbLevel: dsp.reverbLevel,
-      language,
       loc,
-      t: loc,
       showMessage,
       isExportOpen: modals.isExportOpen,
       setIsExportOpen: modals.setIsExportOpen,

@@ -24,7 +24,7 @@ const dbPercent = (db: number) => {
 };
 const freqLabel = (freq: number) => (freq >= 1000 ? `${freq / 1000}k` : `${freq}`);
 
-export interface GraphicEqCurveProps {
+interface GraphicEqCurveProps {
   /** Gains of the ten bands in dB. */
   bands: readonly number[];
   /** Whether the equalizer is processing; the curve is dimmed while it is off. */
@@ -33,11 +33,10 @@ export interface GraphicEqCurveProps {
   label: string;
   /** A reference curve drawn as a dashed line (e.g. the response a profile was designed for). */
   targetCurve?: readonly CurvePoint[];
-  className?: string;
 }
 
 /** Live frequency response of the 10-band graphic EQ (what the engine really applies). */
-export const GraphicEqCurve: React.FC<GraphicEqCurveProps> = React.memo(({ bands, enabled, label, targetCurve, className }) => {
+export const GraphicEqCurve: React.FC<GraphicEqCurveProps> = React.memo(({ bands, enabled, label, targetCurve }) => {
   // Two curves can be on screen at once (the AutoEQ preview next to the live one): one id each.
   const gradientId = `graphicEqArea${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   const { line, area } = useMemo(() => curvePaths(sampleGraphicEqCurve(bands, 200), BOX), [bands]);
@@ -58,7 +57,7 @@ export const GraphicEqCurve: React.FC<GraphicEqCurveProps> = React.memo(({ bands
       aria-label={label}
       data-testid="graphic-eq-curve"
       data-enabled={enabled}
-      className={cn('relative h-44 overflow-hidden rounded-lg border border-line bg-ink/20', className)}
+      className="relative mt-4 h-44 overflow-hidden rounded-lg border border-line bg-ink/20"
     >
       <svg viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="none" className="absolute inset-0 size-full">
         <defs>
@@ -112,7 +111,7 @@ export const GraphicEqCurve: React.FC<GraphicEqCurveProps> = React.memo(({ bands
           />
         )}
 
-        <g className={cn('text-accent-pink motion-safe:transition-opacity motion-safe:duration-200', !enabled && 'opacity-35')}>
+        <g className={cn('text-accent-pink transition-opacity', !enabled && 'opacity-35')}>
           {area && <path d={area} fill={`url(#${gradientId})`} />}
           {line && (
             <path

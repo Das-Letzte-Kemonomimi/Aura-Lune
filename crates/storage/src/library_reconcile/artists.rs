@@ -1,25 +1,11 @@
-//! Artist rows, track credits and the artist index.
+//! Artist rows and track credits.
 
 use super::{ArtistRow, CreditRow, Library};
 use crate::{Database, StorageError};
 use domain::artist_directory::{ArtistDirectory, DirectoryCredit};
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, SqliteConnection};
+use sqlx::SqliteConnection;
 use std::collections::{HashMap, HashSet};
-
-/// Rows per multi-row `INSERT` into `track_artists` (4 parameters each).
-const CREDIT_INSERT_CHUNK: usize = 200;
-
-/// One canonical artist with the tracks it is credited on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ArtistIndexEntry {
-    pub id: i64,
-    pub name: String,
-    /// Tracks where the artist is a primary credit.
-    pub primary_track_ids: Vec<i64>,
-    /// Tracks where the artist is featured or a voice actor.
-    pub other_track_ids: Vec<i64>,
-}
 
 /// One artist credited on a track.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,26 +117,19 @@ impl ArtistPlan {
             self.ids.insert(artist.key, id);
         }
 
-        let rows: Vec<CreditRow> = self
+        let rows: Vec<_> = self
             .credits
             .iter()
             .flat_map(|(track_id, credits)| credit_rows(*track_id, credits, &self.ids))
+            .map(|row| (row.track_id, row.artist_id, row.role, row.position))
             .collect();
-        for chunk in rows.chunks(CREDIT_INSERT_CHUNK) {
-            let values = vec!["(?, ?, ?, ?)"; chunk.len()].join(", ");
-            let sql = format!(
-                "INSERT INTO track_artists (track_id, artist_id, role, position) VALUES {values};"
-            );
-            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
-            for row in chunk {
-                query = query
-                    .bind(row.track_id)
-                    .bind(row.artist_id)
-                    .bind(&row.role)
-                    .bind(row.position);
-            }
-            query.execute(&mut *conn).await?;
-        }
+        sqlx::query(
+            "INSERT INTO track_artists (track_id, artist_id, role, position)
+             SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3 FROM json_each(?1);",
+        )
+        .bind(serde_json::to_string(&rows)?)
+        .execute(&mut *conn)
+        .await?;
         Ok(())
     }
 }
@@ -233,42 +212,6 @@ impl PartialEq<&CreditRow> for CreditRow {
 }
 
 impl Database {
-    /// Canonical artists with their primary and other (featured / voice) tracks, by name.
-    pub async fn artist_index(&self) -> Result<Vec<ArtistIndexEntry>, StorageError> {
-        let rows = sqlx::query(
-            r#"
-            SELECT ar.id, ar.name,
-                   GROUP_CONCAT(CASE WHEN ta.role = 'primary' THEN ta.track_id END) AS primary_ids,
-                   GROUP_CONCAT(CASE WHEN ta.role != 'primary' THEN ta.track_id END) AS other_ids
-            FROM artists ar
-            JOIN track_artists ta ON ta.artist_id = ar.id
-            GROUP BY ar.id
-            ORDER BY ar.name COLLATE NOCASE, ar.id;
-            "#,
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        let parse = |v: Option<String>| -> Vec<i64> {
-            let mut ids: Vec<i64> = v
-                .unwrap_or_default()
-                .split(',')
-                .filter_map(|s| s.trim().parse().ok())
-                .collect();
-            ids.sort_unstable();
-            ids.dedup();
-            ids
-        };
-        Ok(rows
-            .into_iter()
-            .map(|r| ArtistIndexEntry {
-                id: r.get("id"),
-                name: r.get("name"),
-                primary_track_ids: parse(r.get("primary_ids")),
-                other_track_ids: parse(r.get("other_ids")),
-            })
-            .collect())
-    }
-
     /// The credits of each track, in the order its tag names them. Tracks without any are left out.
     pub async fn list_track_artists(
         &self,

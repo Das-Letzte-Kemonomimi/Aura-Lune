@@ -15,6 +15,6 @@ describe('Checkbox', () => {
 
   it('works bare with an accessible name of its own', () => {
     render(<Checkbox aria-label="Band 1" defaultChecked />);
-    expect((screen.getByRole('checkbox', { name: 'Band 1' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Band 1' }).checked).toBe(true);
   });
 });

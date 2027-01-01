@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { usePlaybackController } from './usePlaybackController';
+import { usePlaybackController, type UsePlaybackControllerOptions } from './usePlaybackController';
+import { NO_SENT_SCROBBLES } from './useScrobblerManager';
 import { livePlayback } from '../state/livePlayback';
 import { setHostActivity } from '../state/windowActivity';
 import type { PlaybackProgress, PlaybackStatus } from '../types/playback';
@@ -32,7 +33,7 @@ describe('usePlaybackController', () => {
   let setStatus: ReturnType<typeof vi.fn>;
   let setFilePath: ReturnType<typeof vi.fn>;
   let setActiveTrackId: ReturnType<typeof vi.fn>;
-  let refreshQueue: ReturnType<typeof vi.fn>;
+  let syncQueueFromStatus: ReturnType<typeof vi.fn>;
   let updateTracks: ReturnType<typeof vi.fn>;
   let setReplaygainStatus: ReturnType<typeof vi.fn>;
   let showMessage: ReturnType<typeof vi.fn>;
@@ -89,7 +90,7 @@ describe('usePlaybackController', () => {
 
     setFilePath = vi.fn();
     setActiveTrackId = vi.fn();
-    refreshQueue = vi.fn(async () => {});
+    syncQueueFromStatus = vi.fn();
     updateTracks = vi.fn();
     setReplaygainStatus = vi.fn();
     showMessage = vi.fn();
@@ -107,26 +108,29 @@ describe('usePlaybackController', () => {
     vi.useRealTimers();
   });
 
-  function setupHook(overrides: Partial<Parameters<typeof usePlaybackController>[0]> = {}) {
-    return renderHook(() =>
-      usePlaybackController({
-        status: mockStatus,
-        setStatus: setStatus as any,
-        setFilePath: setFilePath as any,
-        activeTrackId: 10,
-        setActiveTrackId: setActiveTrackId as any,
-        queue: mockQueue,
-        refreshQueue: refreshQueue as any,
-        seekFadeEnabled: true,
-        updateTracks: updateTracks as any,
-        albums: [],
-        setReplaygainStatus: setReplaygainStatus as any,
-        showMessage: showMessage as any,
-        loc,
-        ...overrides,
-      })
-    );
-  }
+  const hookOptions = (overrides: Partial<UsePlaybackControllerOptions> = {}): UsePlaybackControllerOptions => ({
+    status: mockStatus,
+    setStatus: setStatus as any,
+    setFilePath: setFilePath as any,
+    activeTrackId: 10,
+    setActiveTrackId: setActiveTrackId as any,
+    queue: mockQueue,
+    syncQueueFromStatus: syncQueueFromStatus as any,
+    refreshShuffleOrder: vi.fn().mockResolvedValue(undefined),
+    seekFadeEnabled: true,
+    instantVolume: true,
+    updateTracks: updateTracks as any,
+    albums: [],
+    setReplaygainStatus: setReplaygainStatus as any,
+    scrobbleAccounts: { listenbrainzToken: null, lastfm: null },
+    sentScrobblesRef: { current: NO_SENT_SCROBBLES },
+    showMessage: showMessage as any,
+    loc,
+    ...overrides,
+  });
+
+  const setupHook = (overrides: Partial<UsePlaybackControllerOptions> = {}) =>
+    renderHook(() => usePlaybackController(hookOptions(overrides)));
 
   it('forgets the id of the song before when a file outside the library plays', () => {
     setupHook();
@@ -199,26 +203,7 @@ describe('usePlaybackController', () => {
   });
 
   it('handlePlayPause leaves the choice between play and pause to the player', async () => {
-    const { result } = renderHook(
-      (props: Partial<Parameters<typeof usePlaybackController>[0]>) =>
-        usePlaybackController({
-          status: mockStatus,
-          setStatus: setStatus as any,
-          setFilePath: setFilePath as any,
-          activeTrackId: 10,
-          setActiveTrackId: setActiveTrackId as any,
-          queue: mockQueue,
-          refreshQueue: refreshQueue as any,
-          seekFadeEnabled: true,
-          updateTracks: updateTracks as any,
-          albums: [],
-          setReplaygainStatus: setReplaygainStatus as any,
-          showMessage: showMessage as any,
-          loc,
-          ...props,
-        }),
-      { initialProps: { status: mockStatus } }
-    );
+    const { result } = setupHook();
 
     await act(async () => {
       await result.current.handlePlayPause();
@@ -230,7 +215,7 @@ describe('usePlaybackController', () => {
   });
 
   it('prevents duplicate ListenBrainz scrobbles across rapid 50 ms status ticks before re-render', async () => {
-    const setScrobbledTrackId = vi.fn();
+    const sentScrobblesRef = { current: NO_SENT_SCROBBLES };
     const track = {
       id: 77,
       title: 'Fast Tick Song',
@@ -251,10 +236,8 @@ describe('usePlaybackController', () => {
 
     mockInvoke.mockImplementation(async (cmd: string) => (cmd === 'get_library_track' ? track : undefined));
     setupHook({
-      listenbrainzEnabled: true,
-      listenbrainzToken: 'tok-123',
-      scrobbledTrackId: null,
-      setScrobbledTrackId,
+      scrobbleAccounts: { listenbrainzToken: 'tok-123', lastfm: null },
+      sentScrobblesRef,
     });
     await act(async () => {});
     mockInvoke.mockClear();
@@ -284,7 +267,7 @@ describe('usePlaybackController', () => {
       ([cmd]) => cmd === 'submit_listenbrainz_listen',
     );
     expect(scrobbleCalls).toHaveLength(1);
-    expect(setScrobbledTrackId).toHaveBeenCalledWith(77);
+    expect(sentScrobblesRef.current.listenbrainz).toBe(77);
   });
 
   it('handleSeekPreview moves the live position without re-rendering App or firing IPC seek', () => {
@@ -382,23 +365,8 @@ describe('usePlaybackController', () => {
 
   it('handleToggleMute mutes and restores last non-zero volume', async () => {
     const { result, rerender } = renderHook(
-      (props: any) =>
-        usePlaybackController({
-          status: mockStatus,
-          setStatus,
-          setFilePath,
-          activeTrackId: 10,
-          setActiveTrackId,
-          queue: mockQueue,
-          refreshQueue,
-          seekFadeEnabled: true,
-          updateTracks,
-          albums: [],
-          setReplaygainStatus,
-          showMessage,
-          loc,
-          ...props,
-        }),
+      (props: Partial<UsePlaybackControllerOptions>) =>
+        usePlaybackController(hookOptions(props)),
       { initialProps: { status: { ...mockStatus, volume: 0.8 }, instantVolume: true } }
     );
 
@@ -460,7 +428,7 @@ describe('usePlaybackController', () => {
       await result.current.handleCycleLoopMode();
     });
     expect(mockInvoke).toHaveBeenCalledWith('set_loop_mode', { mode: 'Queue' });
-    expect(refreshQueue).toHaveBeenCalled();
+    expect(syncQueueFromStatus).toHaveBeenLastCalledWith({ loop_mode: 'Queue' });
   });
 
   describe('status events from the backend ticker', () => {
@@ -730,21 +698,7 @@ describe('usePlaybackController', () => {
         useEffect(() => {
           commits++;
         });
-        usePlaybackController({
-          status: st,
-          setStatus: setSt,
-          setFilePath: setFilePath as any,
-          activeTrackId: 10,
-          setActiveTrackId: setActiveTrackId as any,
-          queue: mockQueue,
-          refreshQueue: refreshQueue as any,
-          seekFadeEnabled: true,
-          updateTracks: updateTracks as any,
-          albums: [],
-          setReplaygainStatus: setRg,
-          showMessage: showMessage as any,
-          loc,
-        });
+        usePlaybackController(hookOptions({ status: st, setStatus: setSt, setReplaygainStatus: setRg }));
         return { st, rg };
       });
       await act(async () => {});
@@ -790,21 +744,7 @@ describe('usePlaybackController', () => {
           current_track: restoredTrack,
         });
         const [, setRg] = useState<[number, number, boolean]>([0, 0, false]);
-        return usePlaybackController({
-          status: st,
-          setStatus: setSt,
-          setFilePath: setFilePath as any,
-          activeTrackId: 10,
-          setActiveTrackId: setActiveTrackId as any,
-          queue: mockQueue,
-          refreshQueue: refreshQueue as any,
-          seekFadeEnabled: true,
-          updateTracks: updateTracks as any,
-          albums: [],
-          setReplaygainStatus: setRg,
-          showMessage: showMessage as any,
-          loc,
-        });
+        return usePlaybackController(hookOptions({ status: st, setStatus: setSt, setReplaygainStatus: setRg }));
       });
       await act(async () => {});
 

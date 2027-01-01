@@ -198,7 +198,10 @@ async fn an_existing_file_is_kept_unless_overwriting_is_allowed() {
 async fn an_existing_loop_export_is_kept_too() {
     let music = Music::new().await;
     let output = music.add_file("Song_loop_0-200.wav");
-    let range = TimeRange::new(0, Some(200)).unwrap();
+    let range = TimeRange {
+        start_ms: 0,
+        end_ms: Some(200),
+    };
 
     let error = music.export_range(&output, false, Some(range)).await;
     assert_eq!(error.unwrap_err().code, ErrorCode::Validation);

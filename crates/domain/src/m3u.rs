@@ -1,9 +1,12 @@
 use crate::DomainError;
+use crate::paths::{
+    is_windows_path, starts_with_ignore_ascii_case, strip_file_uri_str, strip_verbatim_prefix_str,
+};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Component, Path};
 
 /// A single track entry in an M3U/M3U8 file.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct M3uEntry {
     /// Path to a local file or a URI (e.g. file:// or http(s)://)
     pub path_or_uri: String,
@@ -41,76 +44,46 @@ impl M3uPlaylist {
         base_dir: Option<&Path>,
     ) -> Result<Self, DomainError> {
         let mut entries = Vec::new();
-        let mut pending_duration: Option<i64> = None;
-        let mut pending_artist: Option<String> = None;
-        let mut pending_title: Option<String> = None;
+        // What the last #EXTINF line says about the path that follows it.
+        let mut pending = M3uEntry::default();
         // Some Windows programs start the file with a byte order mark.
         let content = content.strip_prefix('\u{feff}').unwrap_or(content);
 
-        for raw_line in content.lines() {
-            let line = raw_line.trim();
-            if line.is_empty() {
+        for line in content.lines().map(str::trim) {
+            if let Some((duration, label)) = line
+                .strip_prefix("#EXTINF:")
+                .and_then(|info| info.split_once(','))
+            {
+                let (artist, title) = match label.split_once(" - ") {
+                    Some((artist, title)) => (non_blank(artist), non_blank(title)),
+                    None => (None, non_blank(label)),
+                };
+                pending = M3uEntry {
+                    path_or_uri: String::new(),
+                    title,
+                    artist,
+                    duration_seconds: duration.trim().parse().ok(),
+                };
                 continue;
             }
-
-            if let Some(info_content) = line.strip_prefix("#EXTINF:") {
-                if let Some(comma_idx) = info_content.find(',') {
-                    let dur_part = info_content[..comma_idx].trim();
-                    let title_part = info_content[comma_idx + 1..].trim();
-
-                    if let Ok(dur) = dur_part.parse::<i64>() {
-                        pending_duration = Some(dur);
-                    }
-
-                    // Try to split into "Artist - Title"
-                    if let Some(dash_idx) = title_part.find(" - ") {
-                        let artist = title_part[..dash_idx].trim().to_string();
-                        let title = title_part[dash_idx + 3..].trim().to_string();
-                        pending_artist = if !artist.is_empty() {
-                            Some(artist)
-                        } else {
-                            None
-                        };
-                        pending_title = if !title.is_empty() { Some(title) } else { None };
-                    } else if !title_part.is_empty() {
-                        pending_title = Some(title_part.to_string());
-                    }
-                }
-                continue;
-            }
-
-            // Ignore other header directives and comments starting with #
-            if line.starts_with('#') {
+            // Other directives and comments.
+            if line.is_empty() || line.starts_with('#') {
                 continue;
             }
 
             // Normalise Windows path separators (\ -> /) for Linux compatibility
-            let normalized_path = line.replace('\\', "/");
-
-            let is_win_drive = normalized_path.len() >= 3
-                && normalized_path.as_bytes()[0].is_ascii_alphabetic()
-                && normalized_path.as_bytes()[1] == b':'
-                && normalized_path.as_bytes()[2] == b'/';
-            let resolved_path = if normalized_path.starts_with("file://")
-                || normalized_path.starts_with("http://")
-                || normalized_path.starts_with("https://")
-                || normalized_path.starts_with('/')
-                || is_win_drive
-            {
-                normalized_path
-            } else if let Some(dir) = base_dir {
-                let joined = dir.join(&normalized_path);
-                // Canonicalise or simplify the path
-                normalize_path(&joined)
-            } else {
-                normalized_path
+            let path = line.replace('\\', "/");
+            let is_absolute = ["file://", "http://", "https://", "/"]
+                .iter()
+                .any(|start| path.starts_with(start))
+                || is_windows_path(&path);
+            let path_or_uri = match base_dir {
+                Some(dir) if !is_absolute => normalize_path(&dir.join(&path)),
+                _ => path,
             };
-
             entries.push(M3uEntry {
-                path_or_uri: resolved_path,
-                title: pending_title.take(),
-                artist: pending_artist.take(),
-                duration_seconds: pending_duration.take(),
+                path_or_uri,
+                ..std::mem::take(&mut pending)
             });
         }
 
@@ -120,81 +93,51 @@ impl M3uPlaylist {
         })
     }
 
-    /// Exports the playlist entries in the `#EXTM3U` format (UTF-8 M3U8).
+    /// Exports the playlist entries in the `#EXTM3U` format (UTF-8 M3U8). Files inside
+    /// `relative_to` are written relative to it.
     pub fn export_to_m3u8(
         playlist_name: &str,
         entries: &[M3uEntry],
-        base_dir: Option<&Path>,
-        use_relative_paths: bool,
+        relative_to: Option<&Path>,
     ) -> String {
-        let mut out = String::from("#EXTM3U\n");
-        out.push_str(&format!("#PLAYLIST:{playlist_name}\n\n"));
-
+        // A tag may hold line breaks, and the rest of it would be read as a path.
+        let one_line = |text: &str| text.replace(['\r', '\n'], " ");
+        let mut out = format!("#EXTM3U\n#PLAYLIST:{}\n\n", one_line(playlist_name));
         for entry in entries {
-            let dur = entry.duration_seconds.unwrap_or(-1);
-            let title = entry.title.as_deref().unwrap_or("Unknown Title");
-            let artist = entry.artist.as_deref().unwrap_or("Unknown Artist");
-
-            out.push_str(&format!("#EXTINF:{dur},{artist} - {title}\n"));
-
-            let path_to_write = if use_relative_paths {
-                if let Some(base) = base_dir {
-                    compute_relative_path(&entry.path_or_uri, base)
-                } else {
-                    entry.path_or_uri.clone()
-                }
-            } else {
-                entry.path_or_uri.clone()
-            };
-
-            out.push_str(&path_to_write);
-            out.push('\n');
+            let duration = entry.duration_seconds.unwrap_or(-1);
+            let artist = one_line(entry.artist.as_deref().unwrap_or("Unknown Artist"));
+            let title = one_line(entry.title.as_deref().unwrap_or("Unknown Title"));
+            let path = relative_to.map_or_else(
+                || entry.path_or_uri.clone(),
+                |folder| compute_relative_path(&entry.path_or_uri, folder),
+            );
+            out.push_str(&format!("#EXTINF:{duration},{artist} - {title}\n{path}\n"));
         }
-
         out
     }
 }
 
-/// Simplifies and normalises a system path (removes redundant . and ..).
+fn non_blank(text: &str) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// `path` with forward slashes and without the redundant `.` and `..`.
 fn normalize_path(path: &Path) -> String {
-    let mut components = Vec::new();
-    let mut has_prefix = false;
-    let mut has_root = false;
-
-    for comp in path.components() {
-        match comp {
-            std::path::Component::Prefix(p) => {
-                has_prefix = true;
-                components.push(p.as_os_str().to_string_lossy().to_string());
+    let mut start = String::new();
+    let mut names = Vec::new();
+    for part in path.components() {
+        match part {
+            Component::Prefix(prefix) => start.push_str(&prefix.as_os_str().to_string_lossy()),
+            Component::RootDir => start.push('/'),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                names.pop();
             }
-            std::path::Component::RootDir => {
-                has_root = true;
-            }
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                if components.len() > usize::from(has_prefix) {
-                    components.pop();
-                }
-            }
-            std::path::Component::Normal(s) => {
-                components.push(s.to_string_lossy().to_string());
-            }
+            Component::Normal(name) => names.push(name.to_string_lossy()),
         }
     }
-
-    if has_prefix {
-        components.join("/")
-    } else if has_root {
-        if components.is_empty() {
-            "/".to_string()
-        } else {
-            format!("/{}", components.join("/"))
-        }
-    } else if components.is_empty() {
-        ".".to_string()
-    } else {
-        components.join("/")
-    }
+    format!("{start}{}", names.join("/"))
 }
 
 /// A relative path as a playlist line: one that starts with `#` would be read as a comment.
@@ -212,15 +155,15 @@ fn compute_relative_path(target_path: &str, base_dir: &Path) -> String {
         return target_path.to_string();
     }
 
-    let clean_path = crate::paths::strip_file_uri_str(target_path);
+    let clean_path = strip_file_uri_str(target_path);
     let base_raw = base_dir.to_string_lossy();
-    let base_clean = crate::paths::strip_verbatim_prefix_str(&base_raw);
+    let base_clean = strip_verbatim_prefix_str(&base_raw);
 
-    if crate::paths::is_windows_path(&clean_path) || crate::paths::is_windows_path(&base_clean) {
+    if is_windows_path(&clean_path) || is_windows_path(&base_clean) {
         let target_norm = clean_path.replace('/', "\\");
         let base_norm = base_clean.replace('/', "\\");
         let base_trimmed = base_norm.trim_end_matches('\\');
-        if crate::paths::starts_with_ignore_ascii_case(&target_norm, base_trimmed)
+        if starts_with_ignore_ascii_case(&target_norm, base_trimmed)
             && target_norm.as_bytes().get(base_trimmed.len()) == Some(&b'\\')
         {
             return not_a_comment(&target_norm[base_trimmed.len() + 1..]);

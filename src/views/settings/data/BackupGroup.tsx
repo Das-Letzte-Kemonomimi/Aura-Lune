@@ -1,23 +1,23 @@
-import { useState } from 'react';
-import { Button, Callout, ConfirmDialog, SettingRow, SettingsGroup } from '../../../components/ui';
-import { Check, Download, Trash2, Upload } from '../../../components/ui/icons';
-import { useBackupManager } from '../../../hooks/useBackupManager';
+import { Button, Callout, ConfirmButton, SettingRow, SettingsGroup } from '../../../components/ui';
+import { Check, Download, Upload } from '../../../components/ui/icons';
+import type { UseBackupManagerReturn } from '../../../hooks/useBackupManager';
+import { useRunningAction } from '../../../hooks/useRunningAction';
 import type { Language, Translations } from '../../../i18n';
 import { fmt } from '../../../utils/fmt';
-import { CreateBackupDialog } from './CreateBackupDialog';
-import { RestoreBackupDialog } from './RestoreBackupDialog';
+import { CreateBackupStep } from './CreateBackupStep';
+import { RestoreBackupStep } from './RestoreBackupStep';
 
 export interface BackupGroupProps {
   loc: Translations;
   language: Language;
-  showMessage: (msg: string, isError?: boolean) => void;
-  onRestored: () => Promise<unknown>;
+  /** An action of the page is running. */
+  busy: boolean;
+  backup: UseBackupManagerReturn;
 }
 
 /** Creating a backup file, restoring from one, and the songs that still wait for their data. */
-export function BackupGroup({ loc, language, showMessage, onRestored }: BackupGroupProps) {
-  const backup = useBackupManager({ loc, showMessage, onRestored });
-  const [isDiscardOpen, setIsDiscardOpen] = useState(false);
+export function BackupGroup({ loc, language, busy, backup }: BackupGroupProps) {
+  const { run, buttonState } = useRunningAction<'open'>(busy);
   const { backup: t } = loc;
 
   return (
@@ -28,7 +28,7 @@ export function BackupGroup({ loc, language, showMessage, onRestored }: BackupGr
           title={t.createTitle}
           description={t.createDesc}
           control={
-            <Button onClick={backup.openCreate} disabled={backup.isBusy}>
+            <Button size="sm" onClick={backup.openCreate} disabled={busy}>
               <Download /> {t.create}
             </Button>
           }
@@ -38,7 +38,7 @@ export function BackupGroup({ loc, language, showMessage, onRestored }: BackupGr
           title={t.restoreTitle}
           description={t.restoreDesc}
           control={
-            <Button onClick={() => void backup.openBackup()} disabled={backup.isBusy}>
+            <Button size="sm" onClick={() => void run('open', backup.openBackup)} {...buttonState('open')}>
               <Upload /> {t.restore}
             </Button>
           }
@@ -49,50 +49,44 @@ export function BackupGroup({ loc, language, showMessage, onRestored }: BackupGr
             title={fmt(t.waitingTitle, backup.waitingSongs)}
             description={t.waitingDesc}
             control={
-              <Button variant="danger" onClick={() => setIsDiscardOpen(true)} disabled={backup.isBusy}>
-                <Trash2 /> {t.discard}
-              </Button>
+              <ConfirmButton
+                size="sm"
+                disabled={busy}
+                question={t.discardMessage}
+                confirmLabel={t.discardConfirm}
+                cancelLabel={loc.common.cancel}
+                onConfirm={backup.discardWaitingSongs}
+              >
+                {t.discard}
+              </ConfirmButton>
             }
           />
         )}
       </SettingsGroup>
       {backup.notice && (
-        <Callout tone="green" role="status" icon={<Check size={16} />} className="wrap-anywhere">
+        <Callout tone="green" role="status" icon={<Check />} className="wrap-anywhere">
           {backup.notice}
         </Callout>
       )}
 
       {backup.isCreateOpen && (
-        <CreateBackupDialog
+        <CreateBackupStep
           loc={loc}
-          busy={backup.isBusy}
-          onClose={backup.closeCreate}
+          busy={busy}
+          onBack={backup.closeCreate}
           onCreate={(parts) => void backup.createBackup(parts)}
         />
       )}
       {backup.preview && (
-        <RestoreBackupDialog
+        <RestoreBackupStep
           loc={loc}
           language={language}
           preview={backup.preview}
-          busy={backup.isBusy}
-          onClose={backup.closePreview}
+          busy={busy}
+          onBack={backup.closePreview}
           onRestore={(parts, mode) => void backup.restoreBackup(parts, mode)}
         />
       )}
-      <ConfirmDialog
-        open={isDiscardOpen}
-        onClose={() => setIsDiscardOpen(false)}
-        onConfirm={() => {
-          setIsDiscardOpen(false);
-          void backup.discardWaitingSongs();
-        }}
-        title={t.discardTitle}
-        message={t.discardMessage}
-        confirmLabel={t.discard}
-        cancelLabel={loc.common.cancel}
-        icon={<Trash2 />}
-      />
     </>
   );
 }

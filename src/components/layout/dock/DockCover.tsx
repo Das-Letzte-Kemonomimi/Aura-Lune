@@ -3,6 +3,7 @@ import { Disc, Maximize2 } from '../../ui/icons';
 import { type BottomPlaybackDockProps } from '../BottomPlaybackDock';
 import { cn } from '../../../utils/cn';
 import { CoverLoadingOverlay } from '../../player/CoverLoadingOverlay';
+import { CoverImage } from '../../ui';
 
 export type DockCoverProps = Pick<
   BottomPlaybackDockProps,
@@ -19,45 +20,40 @@ export const DockCover: React.FC<DockCoverProps> = ({
   onOpenPlayer,
   compact,
 }) => {
-  const isTrackLoading = Boolean(status.is_loading);
-  const showOverlay = Boolean(isCoverLoading || isTrackLoading);
   const isInteractive = activeTab !== 'player';
 
   const className = cn(
-    'group relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border p-0 border-line shadow-lift shadow-black/40 transition-colors',
+    'group relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-cover-placeholder p-0 shadow-lift',
     isInteractive && 'hover:border-line-accent',
     compact ? 'size-11' : 'size-13.5 max-md:size-11.5',
-    !currentCover && 'bg-accent-gradient',
   );
-  const style = currentCover ? { background: `url("${currentCover}") center/cover no-repeat` } : undefined;
 
   const content = (
     <>
-      {!currentCover && (
-        <Disc size={compact ? 22 : 26} className={cn('text-on-accent', status.state === 'Playing' && 'motion-safe:animate-spin-slow')} />
-      )}
+      <CoverImage
+        src={currentCover}
+        fallback={<Disc size={compact ? 22 : 26} className={cn('text-fg-muted', status.state === 'Playing' && 'motion-safe:animate-spin-slow')} />}
+        draggable={false}
+        className="absolute inset-0 size-full object-cover"
+      />
       {isInteractive && (
         <span
           aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-center bg-black/55 text-fg opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 motion-safe:transition-opacity"
+          className="absolute inset-0 flex items-center justify-center bg-black/55 text-fg opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
         >
           <Maximize2 size={18} />
         </span>
       )}
       <CoverLoadingOverlay
-        isLoading={showOverlay}
+        isLoading={isCoverLoading || Boolean(status.is_loading)}
         size="sm"
-        label={isTrackLoading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
+        label={status.is_loading ? loc.bottomDock.processingTrack : loc.radio.loadingCover}
       />
     </>
   );
 
   if (!isInteractive) {
-    return (
-      <div className={className} style={style}>
-        {content}
-      </div>
-    );
+    return <div className={className}>{content}</div>;
   }
 
   return (
@@ -67,7 +63,6 @@ export const DockCover: React.FC<DockCoverProps> = ({
       onClick={onOpenPlayer}
       title={loc.bottomDock.openFullPlayer}
       className={className}
-      style={style}
     >
       {content}
     </button>

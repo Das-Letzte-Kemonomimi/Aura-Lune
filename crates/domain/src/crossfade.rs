@@ -14,18 +14,14 @@ pub fn overlap(
     requested.min(current_spare).min(limit)
 }
 
-/// Equal-power gains `(outgoing, incoming)` at `progress` through the overlap (0 = its start,
-/// 1 = its end). Their squares always add up to one, so the loudness does not dip in the middle.
-pub fn equal_power_gains(progress: f64) -> (f64, f64) {
-    (fade_out_gain(progress), fade_in_gain(progress))
-}
-
-/// The outgoing half of [`equal_power_gains`].
+/// Equal-power gain of the outgoing track at `progress` through the overlap (0 = its start, 1 = its
+/// end). Its square and that of [`fade_in_gain`] add up to one, so the loudness does not dip in the
+/// middle.
 pub fn fade_out_gain(progress: f64) -> f64 {
     angle(progress).cos()
 }
 
-/// The incoming half of [`equal_power_gains`].
+/// Equal-power gain of the incoming track, see [`fade_out_gain`].
 pub fn fade_in_gain(progress: f64) -> f64 {
     angle(progress).sin()
 }

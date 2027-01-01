@@ -55,7 +55,7 @@ export interface AudioPathView {
 
 export interface AudioPathInput {
   status: PlaybackStatus;
-  track: AudioPathTrackInfo | null | undefined;
+  track: AudioPathTrackInfo | null;
   outputs: AudioOutputs | null;
   /** The user's own preamp; the equalizers can add theirs. */
   preampDb: number;
@@ -85,7 +85,7 @@ const joined = (parts: readonly (string | 0 | false | null | undefined)[]) => pa
  * The library record of the file that plays. The app's current track can fall back to the library
  * selection, which says nothing about a radio stream.
  */
-function playingFile(status: PlaybackStatus, track: AudioPathTrackInfo | null | undefined) {
+function playingFile(status: PlaybackStatus, track: AudioPathTrackInfo | null) {
   const item = status.current_track;
   if (!item || !track) return null;
   const isSame = item.track_id != null ? track.id === item.track_id : track.path === item.uri;
@@ -155,24 +155,25 @@ function devicePoint({ status, outputs, loc }: AudioPathInput): PathPoint | null
   };
 }
 
+function engineValue(status: PlaybackStatus, delayText: string): string {
+  const { pitch_semitones: pitch, tempo_ratio: tempo, rate_ratio: rate } = status;
+  const latency = status.audio_path?.dsp_latency_ms;
+  return joined([
+    DSP_ENGINE_NAMES[status.engine],
+    Math.abs(tempo * rate - 1) > 0.001 && `${(tempo * rate).toFixed(2)}x`,
+    Math.abs(pitch) > 0.01 && `${pitch > 0 ? '+' : ''}${pitch.toFixed(1)} st`,
+    latency != null && fmt(delayText, latency.toFixed(0)),
+  ]);
+}
+
 function stageValue(id: ProcessingStage, { status, track, loc }: AudioPathInput): string | undefined {
   const t = loc.audioPath;
   const path = status.audio_path;
   switch (id) {
-    case 'replay_gain': {
-      const mode = status.replaygain_config?.mode;
-      return mode === 'Track' ? t.modeTrack : mode === 'Album' ? t.modeAlbum : undefined;
-    }
-    case 'dsp_engine': {
-      const { tempo_ratio: tempo, pitch_semitones: pitch, rate_ratio: rate } = status;
-      const latency = path?.dsp_latency_ms;
-      return joined([
-        DSP_ENGINE_NAMES[status.engine],
-        Math.abs(tempo * rate - 1) > 0.001 && `${(tempo * rate).toFixed(2)}x`,
-        Math.abs(pitch) > 0.01 && `${pitch > 0 ? '+' : ''}${pitch.toFixed(1)} st`,
-        latency != null && fmt(t.delay, latency.toFixed(0)),
-      ]);
-    }
+    case 'replay_gain':
+      return { Off: undefined, Track: t.modeTrack, Album: t.modeAlbum }[status.replaygain_config?.mode ?? 'Off'];
+    case 'dsp_engine':
+      return engineValue(status, t.delay);
     case 'graphic_eq': {
       const bands = status.equalizer_bands?.length;
       return bands ? fmt(t.bands, bands) : undefined;

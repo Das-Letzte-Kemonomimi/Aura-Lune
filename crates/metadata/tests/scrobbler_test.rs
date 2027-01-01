@@ -1,8 +1,6 @@
 use metadata::ScrobbleError;
 use metadata::lastfm::{LastFmClient, md5_hex};
-use metadata::listenbrainz::{
-    AdditionalInfoPayload, ListenItemPayload, SubmitListensRequest, TrackMetadataPayload,
-};
+use metadata::listenbrainz::listen_body;
 use std::collections::BTreeMap;
 
 #[test]
@@ -39,29 +37,28 @@ fn test_lastfm_signature_calculation() {
 }
 
 #[test]
-fn test_listenbrainz_payload_serialization() {
-    let payload = SubmitListensRequest {
-        listen_type: "single".to_string(),
-        payload: vec![ListenItemPayload {
-            listened_at: Some(1698200000),
-            track_metadata: TrackMetadataPayload {
-                artist_name: "Das Letzte Kemonomimi".to_string(),
-                track_name: "Skrzydła Białe".to_string(),
-                release_name: Some("Auralune OST".to_string()),
-                additional_info: AdditionalInfoPayload {
-                    duration_ms: Some(215000),
-                    ..Default::default()
-                },
-            },
-        }],
-    };
+fn test_listenbrainz_payload() {
+    let body = listen_body(
+        "Das Letzte Kemonomimi",
+        "Skrzydła Białe",
+        Some("Auralune OST"),
+        Some(215_000),
+        Some(1_698_200_000),
+    );
+    assert_eq!(body["listen_type"], "single");
+    let listen = &body["payload"][0];
+    assert_eq!(listen["listened_at"], 1_698_200_000);
+    let track = &listen["track_metadata"];
+    assert_eq!(track["artist_name"], "Das Letzte Kemonomimi");
+    assert_eq!(track["track_name"], "Skrzydła Białe");
+    assert_eq!(track["release_name"], "Auralune OST");
+    assert_eq!(track["additional_info"]["media_player"], "Auralune");
+    assert_eq!(track["additional_info"]["duration_ms"], 215_000);
 
-    let json = serde_json::to_string(&payload).unwrap();
-    assert!(json.contains("\"listen_type\":\"single\""));
-    assert!(json.contains("\"artist_name\":\"Das Letzte Kemonomimi\""));
-    assert!(json.contains("\"track_name\":\"Skrzydła Białe\""));
-    assert!(json.contains("\"media_player\":\"Auralune\""));
-    assert!(json.contains("\"listened_at\":1698200000"));
+    // The service refuses nulls, so what is unknown is left out.
+    let playing = listen_body("A", "B", None, None, None).to_string();
+    assert!(playing.contains(r#""listen_type":"playing_now""#));
+    assert!(!playing.contains("null"), "{playing}");
 }
 
 #[tokio::test]
